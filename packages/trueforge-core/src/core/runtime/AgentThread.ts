@@ -696,25 +696,37 @@ export class AgentThread {
   toPolicyDecisionAppend(
     policiesByServer: ReadonlyMap<string, Record<string, ToolApprovalPolicy>>,
     asOf: Date,
-  ): ThreadContextAppend | undefined {
-    return this.toThreadContextAppend(
-      getPendingApprovalToolCalls(this.context)
-        .filter(toolCall => {
-          const policies = policiesByServer.get(toolCall.tool_info.mcp_server_name);
-          const toolName = toolCall.tool_info.original_tool_name;
-          // Own-property only — Record bracket access inherits Object.prototype (e.g. `constructor`).
-          if (policies === undefined || !Object.hasOwn(policies, toolName)) {
-            return false;
-          }
-          const policy = policies[toolName];
-          return policy !== undefined && ToolSet.isPolicyApplicable(policy, asOf);
-        })
-        .map(toolCall => ({
-          type: EventType.USER_TOOL_APPROVAL,
-          tool_call_id: toolCall.id,
-          approval: { status: 'allow' as const },
-        })),
+  ): { append: ThreadContextAppend; approvals: UserToolApprovalEvent[] } | undefined {
+    const covered = getPendingApprovalToolCalls(this.context).filter(toolCall => {
+      const policies = policiesByServer.get(toolCall.tool_info.mcp_server_name);
+      const toolName = toolCall.tool_info.original_tool_name;
+      // Own-property only — Record bracket access inherits Object.prototype (e.g. `constructor`).
+      if (policies === undefined || !Object.hasOwn(policies, toolName)) {
+        return false;
+      }
+      const policy = policies[toolName];
+      return policy !== undefined && ToolSet.isPolicyApplicable(policy, asOf);
+    });
+    const createdAt = asOf.toISOString();
+    const approvals: UserToolApprovalEvent[] = covered.map(toolCall => ({
+      type: EventType.USER_TOOL_APPROVAL,
+      id: newEventId(),
+      created_at: createdAt,
+      thread_id: this.threadId,
+      tool_call_id: toolCall.id,
+      approval: { status: 'allow' },
+    }));
+    const append = this.toThreadContextAppend(
+      approvals.map(approval => ({
+        type: EventType.USER_TOOL_APPROVAL,
+        tool_call_id: approval.tool_call_id,
+        approval: approval.approval,
+      })),
     );
+    if (append === undefined) {
+      return undefined;
+    }
+    return { append, approvals };
   }
 
   applyContextAppend(append: Pick<ThreadContextAppend, 'context' | 'current_context_usage'>): void {

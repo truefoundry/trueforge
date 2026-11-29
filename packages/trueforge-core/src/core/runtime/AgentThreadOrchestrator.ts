@@ -305,6 +305,7 @@ export class AgentThreadOrchestrator {
   //
   // Emits one APPROVAL_POLICY_APPLY per policy event that includes:
   //  - per-thread context appends for approvals the policy covers;
+  //  - one user.tool_approval per call already waiting on that policy;
   //  - MCP server patches with merged approval policies;
   //  - the policy event itself.
   private *applyApprovalPolicies(
@@ -314,6 +315,7 @@ export class AgentThreadOrchestrator {
     const affectedMcpServers = new Set(policies.map(p => p.server_name));
     const policiesByServer = new Map<string, Record<string, ToolApprovalPolicy>>();
     const context_appends: ThreadContextAppend[] = [];
+    const approvals: UserToolApprovalEvent[] = [];
 
     for (const thread of this.agentThreads.values()) {
       let appliedAny = false;
@@ -333,14 +335,15 @@ export class AgentThreadOrchestrator {
         continue;
       }
 
-      const append = thread.toPolicyDecisionAppend(
+      const resolved = thread.toPolicyDecisionAppend(
         policiesByServer,
         // Consume time: do not clear pending approvals with a policy that has
         // already expired while queued.
         new Date(),
       );
-      if (append) {
-        context_appends.push(append);
+      if (resolved !== undefined) {
+        context_appends.push(resolved.append);
+        approvals.push(...resolved.approvals);
       }
     }
 
@@ -359,6 +362,7 @@ export class AgentThreadOrchestrator {
       type: InternalEventType.APPROVAL_POLICY_APPLY,
       event,
       context_appends,
+      approvals,
       mcp_servers_patches,
     };
 
