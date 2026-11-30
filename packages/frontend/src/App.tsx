@@ -37,6 +37,8 @@ const SENTRY_DSN = import.meta.env.VITE_SENTRY_DSN;
 if (SENTRY_DSN) {
   Sentry.init({
     dsn: SENTRY_DSN,
+    // Alert rules route on these tags, so priority can be retuned in Sentry without a release.
+    initialScope: { tags: { service: 'trueforge-ui', priority: 'p1' } },
     integrations: [
       Sentry.browserTracingIntegration({ instrumentPageLoad: false, instrumentNavigation: false, enableInp: false }),
     ],
