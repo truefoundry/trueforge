@@ -479,18 +479,11 @@ function RecentChatsHeading({
 }) {
   const shell = useOptionalShellMode();
   const ChatHistorySearchButton = useSlot('ChatHistorySearchButton');
-  const activeRemoteId = useAuiState(s => s.threadListItem.remoteId);
   const historyFilter = shell?.historyAgentFilter;
   const historyFilterIntent = historyFilter?.intent;
   const isHistoryFilter = historyFilterIntent === 'history';
-  const showFilter =
-    shell?.isLibraryEnabled === true &&
-    (isHistoryFilter ||
-      historyFilterIntent === 'try-agent' ||
-      shell.mode.status !== 'active' ||
-      shell.mode.isMutable ||
-      shell.pendingSessionId != null ||
-      activeRemoteId != null);
+  // Funnel is for browsing history — hide it during Try Agent; show everywhere else when library is on.
+  const showFilter = shell?.isLibraryEnabled === true && historyFilterIntent !== 'try-agent';
   const heading = isHistoryFilter && historyFilter != null ? `Chats for ${historyFilter.agentName}` : 'Chat History';
 
   const headingNode = (

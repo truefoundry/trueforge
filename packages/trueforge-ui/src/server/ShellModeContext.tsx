@@ -289,7 +289,29 @@ export function ShellModeProvider({
   const [sharedSessionId, setSharedSessionId] = useState<string | null>(null);
   const [libraryAgentId, setLibraryAgentId] = useState<string | null>(null);
   const [schedulesOpenState, setSchedulesOpenState] = useState(false);
-  const [historyAgentFilter, setHistoryAgentFilter] = useState<HistoryAgentFilter | null>(null);
+  const [historyAgentFilter, setHistoryAgentFilterState] = useState<HistoryAgentFilter | null>(null);
+  // Try Agent reuses historyAgentFilter for chrome/URL — stash the funnel selection so Back restores it.
+  const funnelFilterStashRef = useRef<HistoryAgentFilter | null>(null);
+  const setHistoryAgentFilter = useCallback((next: HistoryAgentFilter | null) => {
+    setHistoryAgentFilterState(prev => {
+      if (next?.intent === 'try-agent') {
+        if (prev?.intent === 'history') funnelFilterStashRef.current = prev;
+        return next;
+      }
+      if (next?.intent === 'history') {
+        funnelFilterStashRef.current = null;
+        return next;
+      }
+      // Clearing: leaving Try restores the stashed funnel filter; explicit All chats clears both.
+      if (prev?.intent === 'try-agent') {
+        const restored = funnelFilterStashRef.current;
+        funnelFilterStashRef.current = null;
+        return restored;
+      }
+      funnelFilterStashRef.current = null;
+      return null;
+    });
+  }, []);
   const [pendingSessionId, setPendingSessionId] = useState<string | undefined>(undefined);
   const [pendingSessionEpoch, setPendingSessionEpoch] = useState(0);
   const [sessionAccessError, setSessionAccessError] = useState<string | null>(null);
@@ -568,6 +590,7 @@ export function ShellModeProvider({
       isComposerEnabled,
       isLibraryEnabled,
       bumpEpoch,
+      setHistoryAgentFilter,
       setSettingsOpen,
       setSessionsOpen,
       setSchedulesOpen,
@@ -632,7 +655,7 @@ export function ShellModeProvider({
     });
     chatSeedRef.current = seed;
     selectLibraryAgent({ isMutable: true, isCreateAgent: false, agentSpec: seed });
-  }, [isComposerEnabled, refreshCapabilities, selectLibraryAgent, webSearchEnabled]);
+  }, [isComposerEnabled, refreshCapabilities, selectLibraryAgent, setHistoryAgentFilter, webSearchEnabled]);
 
   const isActiveAgentBuilder =
     effectiveMode.status === 'active' && effectiveMode.isMutable && effectiveMode.isCreateAgent;
@@ -995,6 +1018,7 @@ export function ShellModeProvider({
       openLibraryHome,
       runtimeKey,
       historyAgentFilter,
+      setHistoryAgentFilter,
       listSessionsAgentId,
       pendingSessionId,
       pendingSessionEpoch,

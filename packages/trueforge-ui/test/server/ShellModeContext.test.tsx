@@ -861,6 +861,37 @@ describe('ShellModeProvider', () => {
     expect(result.current.listSessionsAgentId).toBeUndefined();
   });
 
+  it('restores a stashed funnel filter when leaving Try Agent', () => {
+    const { result } = renderHook(() => useShellMode(), {
+      wrapper: wrap({ mode: 'AgentLibraryWithComposer' }),
+    });
+
+    act(() =>
+      result.current.setHistoryAgentFilter({
+        agentId: 'funnel-id',
+        agentName: 'Funnel Agent',
+        intent: 'history',
+      }),
+    );
+    act(() =>
+      result.current.selectLibraryAgent({
+        isMutable: false,
+        agentId: 'try-id',
+        agentName: 'Try Agent',
+      }),
+    );
+    expect(result.current.historyAgentFilter?.intent).toBe('try-agent');
+    expect(result.current.listSessionsAgentId).toBeUndefined();
+
+    act(() => result.current.setHistoryAgentFilter(null));
+    expect(result.current.historyAgentFilter).toEqual({
+      agentId: 'funnel-id',
+      agentName: 'Funnel Agent',
+      intent: 'history',
+    });
+    expect(result.current.listSessionsAgentId).toBe('funnel-id');
+  });
+
   it('does not use an agent name as the history agent id', () => {
     const { result } = renderHook(() => useShellMode(), {
       wrapper: wrap({ mode: 'AgentLibraryWithComposer' }),
