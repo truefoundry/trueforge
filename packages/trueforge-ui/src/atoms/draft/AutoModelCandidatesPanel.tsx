@@ -2,13 +2,7 @@
 
 import { useMemo, useState } from 'react';
 
-import {
-  AUTO_ROUTING_TIERS,
-  tierCells,
-  tierCoverageCounts,
-  tierLabel,
-  uncoveredTiers,
-} from '../../containers/SettingsBuilder/autoRoutingTiers.js';
+import { AUTO_ROUTING_TIERS, tierCells, tierLabel } from '../../containers/SettingsBuilder/autoRoutingTiers.js';
 import { Icon } from '../../icons/Icon.js';
 import type { AutoRoutingCategory, ModelSelection } from '../../server/types.js';
 import { cn } from '../lib/cn.js';
@@ -16,9 +10,10 @@ import { Button } from '../primitives/Button.js';
 import { Checkbox } from '../primitives/Checkbox.js';
 import { Tooltip } from '../primitives/Tooltip.js';
 import {
+  autoRoutingCategories,
+  autoSelectionProblem,
   isAutoCandidate,
   MAX_AUTO_CANDIDATE_MODELS,
-  MIN_AUTO_CANDIDATE_MODELS,
   removedAutoCandidates,
   tierRangeLabel,
 } from './autoModel.js';
@@ -37,11 +32,6 @@ export type AutoModelCandidatesPanelProps = {
 function accountOf(modelName: string): string {
   const slash = modelName.lastIndexOf('/');
   return slash > 0 ? modelName.slice(0, slash) : modelName;
-}
-
-function categoriesOf(model: ModelSelection): AutoRoutingCategory[] {
-  const routing = model.properties.autoRouting;
-  return routing?.supported === true ? routing.categories : [];
 }
 
 /** Four steps, simplest to hardest task tier; the lit steps are the ones the model serves. */
@@ -151,33 +141,14 @@ function withRemovedRows({
     removed: [],
   }));
   for (const name of removedRows) {
-    const known = models.find(model => model.name === name);
-    const heading = known === undefined ? accountOf(name) : known.provider.name.trim() || 'Other';
+    // Model names are `account/model`, so any listed model of the same account shows what its provider is called.
+    const sibling = models.find(model => accountOf(model.name) === accountOf(name));
+    const heading = sibling === undefined ? accountOf(name) : sibling.provider.name.trim() || 'Other';
     const existing = result.find(section => section.name === heading);
     if (existing === undefined) result.unshift({ name: heading, models: [], removed: [name] });
     else existing.removed.push(name);
   }
   return result;
-}
-
-/** What stops Apply, or null when the selection can be saved. */
-function selectionProblem({
-  count,
-  removed,
-  uncovered,
-}: {
-  count: number;
-  removed: number;
-  uncovered: readonly AutoRoutingCategory[];
-}) {
-  // The server rejects candidates that settings no longer enable, so they must be unticked first.
-  if (removed > 0) return `untick ${String(removed)} unavailable ${removed === 1 ? 'model' : 'models'}`;
-  if (count < MIN_AUTO_CANDIDATE_MODELS) return `pick at least ${String(MIN_AUTO_CANDIDATE_MODELS)}`;
-  if (uncovered.length > 0) {
-    const tiers = new Intl.ListFormat('en').format(uncovered.map(tierLabel));
-    return `add a model that handles ${tiers}`;
-  }
-  return null;
 }
 
 /**
@@ -203,10 +174,7 @@ export function AutoModelCandidatesPanel({ models, saved, query, onApply, onCanc
   const limitReason = atLimit
     ? `Auto can use at most ${String(MAX_AUTO_CANDIDATE_MODELS)} models. Remove one to add another.`
     : null;
-  const uncovered = uncoveredTiers(
-    tierCoverageCounts(routable.filter(model => selected.includes(model.name)).map(categoriesOf)),
-  );
-  const problem = selectionProblem({ count: selected.length, removed: removed.size, uncovered });
+  const problem = autoSelectionProblem({ candidateModels: selected, models });
 
   const toggle = (name: string) =>
     setSelected(previous => (previous.includes(name) ? previous.filter(item => item !== name) : [...previous, name]));
@@ -235,7 +203,7 @@ export function AutoModelCandidatesPanel({ models, saved, query, onApply, onCanc
                 <CandidateRow
                   key={model.id || model.name}
                   label={displayModelLabel(model.name)}
-                  categories={categoriesOf(model)}
+                  categories={autoRoutingCategories(model)}
                   checked={selected.includes(model.name)}
                   blockedReason={limitReason}
                   onToggle={() => toggle(model.name)}

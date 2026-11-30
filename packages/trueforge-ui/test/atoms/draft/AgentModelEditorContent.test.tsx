@@ -165,7 +165,15 @@ const autoModels: ModelSelection[] = [
 const savedCandidates = ['anthropic/sonnet', 'anthropic/haiku', 'anthropic/opus', 'openai/gpt-5'];
 const workspaceCandidates = [...savedCandidates, 'openai/gpt-5-mini', 'openai/gpt-5-nano'];
 
-function renderWithAuto({ spec: currentSpec, compact = false }: { spec: AgentSpec; compact?: boolean }) {
+function renderWithAuto({
+  spec: currentSpec,
+  compact = false,
+  initialCatalog = { models: autoModels, loading: false },
+}: {
+  spec: AgentSpec;
+  compact?: boolean;
+  initialCatalog?: { models: ModelSelection[]; loading: boolean };
+}) {
   const onChange = vi.fn();
   const onClose = vi.fn();
   const server = createMockAgentUIServer({
@@ -180,15 +188,15 @@ function renderWithAuto({ spec: currentSpec, compact = false }: { spec: AgentSpe
     }),
   });
   const Layout = compact ? CompactLayoutProvider : Fragment;
-  function Editor() {
+  function Editor({ catalog }: { catalog: { models: ModelSelection[]; loading: boolean } }) {
     const [query, setQuery] = useState('');
     return (
       <ServerProvider server={server}>
         <Layout>
           <AgentModelEditorContent
             spec={currentSpec}
-            models={autoModels}
-            loading={false}
+            models={catalog.models}
+            loading={catalog.loading}
             error={null}
             query={query}
             onQueryChange={setQuery}
@@ -199,8 +207,12 @@ function renderWithAuto({ spec: currentSpec, compact = false }: { spec: AgentSpe
       </ServerProvider>
     );
   }
-  render(<Editor />);
-  return { onChange, onClose };
+  const { rerender } = render(<Editor catalog={initialCatalog} />);
+  return {
+    onChange,
+    onClose,
+    loadCatalog: () => rerender(<Editor catalog={{ models: autoModels, loading: false }} />),
+  };
 }
 
 describe('AgentModelEditorContent with Auto', () => {
@@ -324,9 +336,10 @@ describe('AgentModelEditorContent with Auto', () => {
     });
 
     expect(await screen.findByRole('option', { name: /retired/ })).toHaveTextContent('No longer in workspace list');
-    // Filed under its account like every other row, not captioned with it.
+    // Filed under the provider heading its account's other models use, not captioned or given a second heading.
+    expect(screen.getAllByRole('group', { name: 'OpenAI' })).toHaveLength(1);
     expect(
-      within(screen.getByRole('group', { name: 'openai' })).getByRole('option', { name: /retired/ }),
+      within(screen.getByRole('group', { name: 'OpenAI' })).getByRole('option', { name: /retired/ }),
     ).toBeVisible();
     expect(screen.getByRole('option', { name: /retired/ })).not.toHaveTextContent('openai');
     expect(screen.getByText(/^5 of 7 selected/)).toBeInTheDocument();
@@ -334,6 +347,24 @@ describe('AgentModelEditorContent with Auto', () => {
     fireEvent.click(screen.getByRole('option', { name: /retired/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
     expect(onChange).toHaveBeenCalledWith({ model: { type: 'auto', candidateModels: savedCandidates } });
+  });
+
+  it('starts from the workspace Auto models when the catalog finishes loading after the picker opened', async () => {
+    const { loadCatalog } = renderWithAuto({
+      spec: { model: { type: 'auto', candidateModels: [] } },
+      initialCatalog: { models: [], loading: true },
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Auto/ }));
+    expect(screen.getByRole('status')).toHaveTextContent('Loading…');
+
+    loadCatalog();
+
+    expect(
+      await screen.findByText(
+        `${String(workspaceCandidates.length)} of ${String(workspaceCandidates.length)} selected`,
+      ),
+    ).toBeInTheDocument();
   });
 
   it('lists Auto first in the compact provider list and opens its candidates', async () => {

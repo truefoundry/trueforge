@@ -22,6 +22,7 @@ import {
 import {
   AUTO_MODEL_LABEL,
   autoCandidateNames,
+  autoSelectionProblem,
   modelSelectionKey,
   removedAutoCandidates,
   syncedAutoModel,
@@ -317,6 +318,13 @@ export function AgentConfigPanel({
   const autoCandidates = autoModel === null ? [] : autoCandidateNames({ model: autoModel, models });
   const removedCandidates =
     autoModel === null ? [] : removedAutoCandidates({ candidateModels: autoModel.candidateModels, models });
+  const syncedCandidates = autoModel === null ? [] : syncedAutoModel({ model: autoModel, models }).candidateModels;
+  const syncProblem = autoSelectionProblem({ candidateModels: syncedCandidates, models });
+  // Syncing applies at once, so it must not produce a list the server would refuse on save.
+  const syncBlockedReason =
+    removedCandidates.length === 0 || syncProblem === null
+      ? undefined
+      : `Can't sync: workspace models aren't enough (${syncProblem}).`;
   const canEditModel = onChange !== undefined && !disabled;
   const runtimeConfig = runtimeConfigSummary(spec.config, { webSearchAvailable, memoryOffered });
   const instructionPreview = instructions.trim();
@@ -496,10 +504,11 @@ export function AgentConfigPanel({
               ) : null}
               <AutoModelRemovedWarning
                 removedCount={removedCandidates.length}
+                syncBlockedReason={syncBlockedReason}
                 onReview={canEditModel ? () => setModelMenuOpen(true) : undefined}
                 onSync={
                   canEditModel
-                    ? () => onChange({ ...spec, model: syncedAutoModel({ model: autoModel, models }) })
+                    ? () => onChange({ ...spec, model: { type: 'auto', candidateModels: syncedCandidates } })
                     : undefined
                 }
               />

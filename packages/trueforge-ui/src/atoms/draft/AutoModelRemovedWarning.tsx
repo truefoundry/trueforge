@@ -11,6 +11,8 @@ export type AutoModelRemovedWarningProps = {
   onReview?: () => void;
   /** The button is hidden when the agent cannot be edited. */
   onSync?: () => void;
+  /** Why syncing would leave an agent that cannot be saved; the button is disabled while it is set. */
+  syncBlockedReason?: string | undefined;
   className?: string;
 };
 
@@ -19,7 +21,13 @@ function modelCountLabel(count: number): string {
 }
 
 /** Warning label for saved Auto candidates the workspace no longer lists; hovering it explains and offers fixes. */
-export function AutoModelRemovedWarning({ removedCount, onReview, onSync, className }: AutoModelRemovedWarningProps) {
+export function AutoModelRemovedWarning({
+  removedCount,
+  onReview,
+  onSync,
+  syncBlockedReason,
+  className,
+}: AutoModelRemovedWarningProps) {
   if (removedCount <= 0) return null;
 
   return (
@@ -36,8 +44,11 @@ export function AutoModelRemovedWarning({ removedCount, onReview, onSync, classN
             Workspace model list changed since this agent was saved.
           </span>
           <span className="text-text-secondary text-xs leading-snug">
-            {`${modelCountLabel(removedCount)} ${removedCount === 1 ? 'is' : 'are'} no longer in the workspace list. The agent still attempts routing across all saved candidates until a request succeeds, but requests may fail if an admin removed a provider.`}
+            {`${modelCountLabel(removedCount)} ${removedCount === 1 ? 'is' : 'are'} no longer in the workspace list, so requests may fail. Syncing removes ${removedCount === 1 ? 'it' : 'them'} and adds workspace models where needed to keep Auto valid.`}
           </span>
+          {syncBlockedReason === undefined ? null : (
+            <span className="text-warning-bg text-xs leading-snug">{syncBlockedReason}</span>
+          )}
           {onReview !== undefined || onSync !== undefined ? (
             // The card is portaled outside a parent dropdown, whose outside-click handler would close it
             // on mousedown and swallow these clicks.
@@ -48,7 +59,7 @@ export function AutoModelRemovedWarning({ removedCount, onReview, onSync, classN
                 </Button.Secondary>
               ) : null}
               {onSync !== undefined ? (
-                <Button.Primary type="button" size="large" onClick={onSync}>
+                <Button.Primary type="button" size="large" disabled={syncBlockedReason !== undefined} onClick={onSync}>
                   <Icon name="refresh-cw" aria-hidden />
                   Sync with workspace
                 </Button.Primary>

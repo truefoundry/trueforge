@@ -159,15 +159,21 @@ export function AgentModelEditorContent({
     onClose?.();
   };
 
-  const autoPanel = (
-    <AutoModelCandidatesPanel
-      models={models}
-      saved={savedCandidates}
-      query={query}
-      onApply={applyAuto}
-      onCancel={() => onClose?.()}
-    />
-  );
+  // The checklist copies the saved candidates once, and they come from the catalog when the agent names none.
+  const autoPanel =
+    loading && models.length === 0 ? (
+      <p className="text-text-secondary px-2 py-6 text-center text-sm" role="status">
+        Loading…
+      </p>
+    ) : (
+      <AutoModelCandidatesPanel
+        models={models}
+        saved={savedCandidates}
+        query={query}
+        onApply={applyAuto}
+        onCancel={() => onClose?.()}
+      />
+    );
 
   const search = (
     <label className="relative block">

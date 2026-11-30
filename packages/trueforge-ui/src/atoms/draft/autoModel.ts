@@ -1,4 +1,9 @@
-import { AUTO_ROUTING_TIERS, tierLabel } from '../../containers/SettingsBuilder/autoRoutingTiers.js';
+import {
+  AUTO_ROUTING_TIERS,
+  tierCoverageCounts,
+  tierLabel,
+  uncoveredTiers,
+} from '../../containers/SettingsBuilder/autoRoutingTiers.js';
 import type {
   AgentBuilderCapabilitiesResponse,
   AutoModel,
@@ -24,7 +29,7 @@ export const AUTO_MODEL_TOOLTIP_LINES = [
 /** Selects Auto; the empty list leaves the choice to the tenant's Auto models. */
 export const AUTO_MODEL_PATCH: AutoModel = { type: 'auto', candidateModels: [] };
 
-/** Mirror the server's limits on an Auto spec's `candidateModels` when it names any. */
+/** The server's limits on the models Auto may route among, for agents and the tenant's Auto settings alike. */
 export const MIN_AUTO_CANDIDATE_MODELS = 4;
 export const MAX_AUTO_CANDIDATE_MODELS = 10;
 
@@ -47,6 +52,12 @@ export function tierRangeLabel(categories: readonly AutoRoutingCategory[]): stri
   if (first === last) return `${tierLabel(first)} only`;
   const isStretch = AUTO_ROUTING_TIERS.indexOf(last) - AUTO_ROUTING_TIERS.indexOf(first) + 1 === served.length;
   return isStretch ? `${tierLabel(first)} – ${tierLabel(last)}` : served.map(tierLabel).join(', ');
+}
+
+/** The tiers a model serves; none when Auto cannot route to it. */
+export function autoRoutingCategories(model: ModelSelection): AutoRoutingCategory[] {
+  const routing = model.properties.autoRouting;
+  return routing?.supported === true ? routing.categories : [];
 }
 
 /** The models an Auto spec routes among: its own list, or the workspace's Auto models when it names none. */
@@ -79,13 +90,48 @@ export function removedAutoCandidates({
 }
 
 /**
- * Drops removed candidates. When fewer than the minimum remain, the spec falls back to the workspace's
- * own Auto models (an empty list), since a shorter explicit list would be rejected on save.
+ * Drops the candidates the workspace no longer offers, then adds workspace Auto models until the list is valid again:
+ * first for uncovered tiers, then up to the minimum count. A list that is already valid only loses the removed names.
  */
 export function syncedAutoModel({ model, models }: { model: AutoModel; models: readonly ModelSelection[] }): AutoModel {
   const removed = new Set(removedAutoCandidates({ candidateModels: model.candidateModels, models }));
-  const kept = model.candidateModels.filter(name => !removed.has(name));
-  return { type: 'auto', candidateModels: kept.length >= MIN_AUTO_CANDIDATE_MODELS ? kept : [] };
+  const chosen = model.candidateModels.filter(name => !removed.has(name));
+  const pool = models.filter(item => isAutoCandidate(item) && !chosen.includes(item.name));
+  const uncoveredBy = (names: readonly string[]) =>
+    uncoveredTiers(tierCoverageCounts(models.filter(item => names.includes(item.name)).map(autoRoutingCategories)));
+
+  while (chosen.length < MAX_AUTO_CANDIDATE_MODELS) {
+    const uncovered = uncoveredBy(chosen);
+    const forTier = pool.find(item => autoRoutingCategories(item).some(tier => uncovered.includes(tier)));
+    const next = forTier ?? (chosen.length < MIN_AUTO_CANDIDATE_MODELS ? pool[0] : undefined);
+    if (next === undefined) break;
+    chosen.push(next.name);
+    pool.splice(pool.indexOf(next), 1);
+  }
+  return { type: 'auto', candidateModels: chosen };
+}
+
+/**
+ * What stops a candidate list from being saved, or null when the server would accept it: every name is offered to
+ * Auto, there are enough of them, and together they serve every routing tier.
+ */
+export function autoSelectionProblem({
+  candidateModels,
+  models,
+}: {
+  candidateModels: readonly string[];
+  models: readonly ModelSelection[];
+}): string | null {
+  const removed = removedAutoCandidates({ candidateModels, models }).length;
+  // The server rejects candidates that settings no longer enable, so they must go first.
+  if (removed > 0) return `untick ${String(removed)} unavailable ${removed === 1 ? 'model' : 'models'}`;
+  if (candidateModels.length < MIN_AUTO_CANDIDATE_MODELS) return `pick at least ${String(MIN_AUTO_CANDIDATE_MODELS)}`;
+  const chosen = models.filter(model => isAutoCandidate(model) && candidateModels.includes(model.name));
+  const uncovered = uncoveredTiers(tierCoverageCounts(chosen.map(autoRoutingCategories)));
+  if (uncovered.length > 0) {
+    return `add a model that handles ${new Intl.ListFormat('en').format(uncovered.map(tierLabel))}`;
+  }
+  return null;
 }
 
 /** The key a model has in model lists: its name, or `AUTO_MODEL` for Auto. */

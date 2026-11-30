@@ -471,7 +471,9 @@ describe('AgentConfigPanel with an Auto model', () => {
     id: name.slice(name.indexOf('/') + 1),
     name,
     provider: { name: 'Anthropic' },
-    properties: { autoRouting: { supported: true, enabled: true, categories: ['answer'] } },
+    properties: {
+      autoRouting: { supported: true, enabled: true, categories: ['answer', 'execute', 'analyze', 'frontier'] },
+    },
   });
   const workspaceModels = ['sonnet', 'haiku', 'opus', 'fable'].map(name => routable(`anthropic/${name}`));
   const candidateModels = workspaceModels.map(item => item.name);
@@ -480,17 +482,19 @@ describe('AgentConfigPanel with an Auto model', () => {
     candidates = candidateModels,
     onChange = vi.fn(),
     disabled = false,
+    models = workspaceModels,
   }: {
     candidates?: string[];
     onChange?: (next: AgentSpec) => void;
     disabled?: boolean;
+    models?: ModelSelection[];
   }) {
     const autoSpec: AgentSpec = { model: { type: 'auto', candidateModels: candidates } };
     render(
       <SlotsProvider>
         <AgentConfigPanel
           spec={autoSpec}
-          models={workspaceModels}
+          models={models}
           modelsLoading={false}
           modelsError={null}
           skillsAvailable={false}
@@ -532,6 +536,37 @@ describe('AgentConfigPanel with an Auto model', () => {
     fireEvent.click(within(card).getByRole('button', { name: 'Sync with workspace' }));
 
     expect(onChange).toHaveBeenCalledWith({ model: { type: 'auto', candidateModels } });
+  });
+
+  it('tops the list up from the workspace when syncing would leave too few candidates', async () => {
+    const onChange = vi.fn();
+    renderAuto({ candidates: [...candidateModels.slice(0, 3), 'anthropic/retired'], onChange });
+
+    fireEvent.mouseEnter(screen.getByText('1 model removed from workspace list'));
+    const card = await screen.findByRole('tooltip');
+    expect(card).not.toHaveTextContent("Can't sync");
+    fireEvent.click(within(card).getByRole('button', { name: 'Sync with workspace' }));
+
+    expect(onChange).toHaveBeenCalledWith({ model: { type: 'auto', candidateModels } });
+  });
+
+  it('disables Sync when the workspace models cannot make a valid list', async () => {
+    const onChange = vi.fn();
+    renderAuto({
+      candidates: [candidateModels[0], candidateModels[1], 'anthropic/retired'],
+      onChange,
+      models: workspaceModels.slice(0, 2),
+    });
+
+    fireEvent.mouseEnter(screen.getByText('1 model removed from workspace list'));
+    const card = await screen.findByRole('tooltip');
+    expect(card).toHaveTextContent("Can't sync: workspace models aren't enough (pick at least 4).");
+    const sync = within(card).getByRole('button', { name: 'Sync with workspace' });
+    expect(sync).toBeDisabled();
+    fireEvent.click(sync);
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(within(card).getByRole('button', { name: 'Review changes' })).toBeEnabled();
   });
 
   it('opens the model picker from Review changes', async () => {

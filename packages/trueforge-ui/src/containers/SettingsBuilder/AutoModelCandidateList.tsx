@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 
+import { MAX_AUTO_CANDIDATE_MODELS, MIN_AUTO_CANDIDATE_MODELS } from '../../atoms/draft/autoModel.js';
 import { displayModelLabel } from '../../atoms/draft/DraftModelCatalogPanel.js';
 import { cn } from '../../atoms/lib/cn.js';
 import { Button } from '../../atoms/primitives/Button.js';
@@ -16,10 +17,6 @@ import { getErrorMessage } from '../../utils/getErrorMessage.js';
 import AutoModelPickerPopover, { type PickerBlock } from './AutoModelPickerPopover.js';
 import { AUTO_ROUTING_TIERS, tierCoverageCounts, tierLabel, uncoveredTiers } from './autoRoutingTiers.js';
 import { TierCells, TierColumnHeaders } from './TierCells.js';
-
-/** Mirrors the server's limits on `candidate_models` (empty until models are chosen). */
-const MAX_CANDIDATE_MODELS = 10;
-const MIN_CANDIDATE_MODELS = 4;
 
 /** Model name, one column per tier, then the remove button. Every row shares it so the tier columns line up. */
 const GRID_CLASS = 'grid items-center px-6';
@@ -93,7 +90,7 @@ function describeSelection({
 }): { text: string; warning: boolean } {
   if (selectedCount === 0) {
     return {
-      text: `No models selected.${dirty ? ` Pick at least ${String(MIN_CANDIDATE_MODELS)} to update.` : ' With none selected, Auto stays unavailable.'}`,
+      text: `No models selected.${dirty ? ` Pick at least ${String(MIN_AUTO_CANDIDATE_MODELS)} to update.` : ' With none selected, Auto stays unavailable.'}`,
       warning: false,
     };
   }
@@ -106,7 +103,7 @@ function describeSelection({
   }
   if (hasProblem && dirty) return { text: 'Remove the flagged models to update.', warning: false };
   if (belowMinimum && dirty)
-    return { text: `Pick at least ${String(MIN_CANDIDATE_MODELS)} to update.`, warning: false };
+    return { text: `Pick at least ${String(MIN_AUTO_CANDIDATE_MODELS)} to update.`, warning: false };
   return { text: '', warning: false };
 }
 
@@ -148,8 +145,8 @@ const AutoModelCandidateList = ({ candidateModels, saving, onSave }: AutoModelCa
 
   const selectedSet = useMemo(() => new Set(selected), [selected]);
   const dirty = useMemo(() => !sameSelection({ left: selected, right: candidateModels }), [selected, candidateModels]);
-  const atLimit = selected.length >= MAX_CANDIDATE_MODELS;
-  const belowMinimum = selected.length < MIN_CANDIDATE_MODELS;
+  const atLimit = selected.length >= MAX_AUTO_CANDIDATE_MODELS;
+  const belowMinimum = selected.length < MIN_AUTO_CANDIDATE_MODELS;
   const status = describeSelection({
     selectedCount: selected.length,
     gaps,
@@ -165,7 +162,7 @@ const AutoModelCandidateList = ({ candidateModels, saving, onSave }: AutoModelCa
       atLimit
         ? {
             title: 'Model limit reached',
-            text: `Auto can use at most ${String(MAX_CANDIDATE_MODELS)} models. Remove one to add another.`,
+            text: `Auto can use at most ${String(MAX_AUTO_CANDIDATE_MODELS)} models. Remove one to add another.`,
           }
         : null,
     [atLimit],
