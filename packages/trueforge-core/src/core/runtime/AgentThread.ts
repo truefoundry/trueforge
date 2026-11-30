@@ -710,11 +710,11 @@ export class AgentThread {
     const createdAt = asOf.toISOString();
     const approvals: UserToolApprovalEvent[] = covered.map(toolCall => ({
       type: EventType.USER_TOOL_APPROVAL,
-      id: newEventId(),
-      created_at: createdAt,
       thread_id: this.threadId,
       tool_call_id: toolCall.id,
       approval: { status: 'allow' },
+      id: newEventId(),
+      created_at: createdAt,
     }));
     const append = this.toThreadContextAppend(
       approvals.map(approval => ({
