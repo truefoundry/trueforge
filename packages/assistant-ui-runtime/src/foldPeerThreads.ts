@@ -10,6 +10,7 @@ import {
   EVENT_TYPE,
   isEventDelta,
   TOOL_INFO_TYPE,
+  type ModelMessageEvent,
   type ThreadContextCompactionFinishedEvent,
   type ThreadContextCompactionStartedEvent,
   type ThreadCreatedEvent,
@@ -149,6 +150,24 @@ export class PeerThreadFoldState {
     }
     return bucket;
   }
+}
+
+/**
+ * The model the root thread's most recent `model.message` ran on. Messages from older rows may carry no model,
+ * so the search continues backward until one does.
+ */
+export function deriveLastUsedModel(state: PeerThreadFoldState): ModelMessageEvent['model'] {
+  const bucket = state.threads.get(ROOT_THREAD_ID);
+  if (bucket === undefined) {
+    return undefined;
+  }
+  for (const id of bucket.modelMessageIds.toReversed()) {
+    const event = bucket.events.get(id);
+    if (event?.type === EVENT_TYPE.MODEL_MESSAGE && event.model !== undefined) {
+      return event.model;
+    }
+  }
+  return undefined;
 }
 
 /** Pull the human-readable error off a thread.done error state, or a fallback label. */

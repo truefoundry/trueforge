@@ -31,6 +31,7 @@ export {
   useTrueForgeDownloadSandboxFile,
   useTrueForgeFlushAgentSpec,
   useTrueForgeHistoryPagination,
+  useTrueForgeLastUsedModel,
   useTrueForgeMcpAuth,
   useTrueForgeReload,
   useTrueForgeResetFromTurn,

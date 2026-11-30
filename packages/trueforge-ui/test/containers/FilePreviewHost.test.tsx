@@ -41,6 +41,7 @@ function PreviewHarness({
       isLoadingOlderHistory: false,
       loadOlderHistory: async () => {},
       draft: null,
+      lastUsedModel: undefined,
     }),
   });
 

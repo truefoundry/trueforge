@@ -81,6 +81,7 @@ function renderAssistantMessageWithExtras(
         isLoadingOlderHistory: false,
         loadOlderHistory: async () => {},
         draft: null,
+        lastUsedModel: undefined,
       }),
     });
     return (

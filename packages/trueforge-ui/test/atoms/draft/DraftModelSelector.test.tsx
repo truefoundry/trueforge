@@ -11,12 +11,14 @@ import { createMockAgentUIServer, createMockCatalog, tenantSessionSharing } from
 import { allSettingsSections } from '../../server/settingsCapabilityFixture.js';
 
 let agentSpec: AgentSpec | undefined;
+let lastUsedModel: { name: string; params?: { reasoningEffort?: string } } | undefined;
 const updateAgentSpec = vi.fn();
 
 vi.mock('@truefoundry/trueforge-assistant-ui-runtime', async importOriginal => ({
   ...(await importOriginal<typeof import('@truefoundry/trueforge-assistant-ui-runtime')>()),
   useTrueForgeAgentSpec: () => ({ agentSpec }),
   useTrueForgeUpdateAgentSpec: () => updateAgentSpec,
+  useTrueForgeLastUsedModel: () => lastUsedModel,
 }));
 
 const models: ModelSelection[] = [
@@ -80,6 +82,7 @@ describe('DraftModelSelector', () => {
       },
     };
     updateAgentSpec.mockReset();
+    lastUsedModel = undefined;
   });
 
   it('shows a model warning on the closed control and its list row', async () => {
@@ -346,6 +349,33 @@ describe('DraftModelSelector', () => {
       fireEvent.click(await screen.findByRole('option', { name: /Auto/ }));
 
       expect(updateAgentSpec).toHaveBeenCalledWith({ model: { type: 'auto', candidateModels: [] } });
+    });
+
+    describe('when Auto is selected', () => {
+      beforeEach(() => {
+        agentSpec = { model: { type: 'auto', candidateModels: [] } };
+      });
+
+      it('names the model Auto last chose in the hover hint', async () => {
+        lastUsedModel = { name: 'acct/gpt-6-sol', params: { reasoningEffort: 'high' } };
+        renderSelector({}, withAuto);
+
+        const trigger = await screen.findByRole('button', { name: 'Select model' });
+        await waitFor(() => expect(trigger).toHaveTextContent('Auto'));
+        fireEvent.mouseEnter(trigger);
+
+        expect(await screen.findByRole('tooltip')).toHaveTextContent('Auto · last used acct/gpt-6-sol · high');
+      });
+
+      it('shows no hover hint until Auto has routed this conversation', async () => {
+        renderSelector({}, withAuto);
+
+        const trigger = await screen.findByRole('button', { name: 'Select model' });
+        await waitFor(() => expect(trigger).toHaveTextContent('Auto'));
+        fireEvent.mouseEnter(trigger);
+
+        expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+      });
     });
 
     it('shows no empty state when the search only matches Auto', async () => {
