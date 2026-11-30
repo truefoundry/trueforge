@@ -1418,6 +1418,13 @@ export function runStoreContractSuite<TTransaction>(
       return mustGet(await store.getSession({ tenant_id: tenant, session_id: sessionId })).last_turn_details;
     }
 
+    async function expectFinishedLastTurn(store: Store, status: 'done' | 'cancelled') {
+      const details = await lastTurnDetails(store);
+      expect(details).toMatchObject({ id: 'turn-1', state: { status } });
+      expect(typeof details?.state.completed_at).toBe('string');
+      return details;
+    }
+
     async function setNonTerminalState(store: Store, turnId: string, state: NonTerminalTurnState) {
       await store.updateTurnNonTerminalState({
         active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
@@ -1475,7 +1482,7 @@ export function runStoreContractSuite<TTransaction>(
       expect(await lastTurnDetails(store)).toEqual({ id: 'turn-1', state: { status: 'running' } });
 
       await finishTurn(store, 'turn-1');
-      expect(await lastTurnDetails(store)).toEqual({ id: 'turn-1', state: { status: 'done' } });
+      await expectFinishedLastTurn(store, 'done');
     });
 
     it('freezeAndGetTurn records cancelled, and a repeat freeze leaves it unchanged', async () => {
@@ -1483,9 +1490,9 @@ export function runStoreContractSuite<TTransaction>(
       await seedSession(store);
       await store.createTurn(makeCreateTurnInput({ sessionId, turnId: 'turn-1' }));
       await freezeTurn(store, 'turn-1');
-      expect(await lastTurnDetails(store)).toEqual({ id: 'turn-1', state: { status: 'cancelled' } });
+      const cancelled = await expectFinishedLastTurn(store, 'cancelled');
       await freezeTurn(store, 'turn-1');
-      expect(await lastTurnDetails(store)).toEqual({ id: 'turn-1', state: { status: 'cancelled' } });
+      expect(await lastTurnDetails(store)).toEqual(cancelled);
     });
 
     it('a superseded turn changing status does not touch the newer last turn', async () => {
@@ -1522,7 +1529,7 @@ export function runStoreContractSuite<TTransaction>(
           turn_done_event: makeTurnDoneEvent(terminal),
           metrics: createEmptyAgentThreadMetrics(),
         });
-        const expected = { id: 'turn-1', state: { status } };
+        const expected = { id: 'turn-1', state: { status, completed_at: terminal.completed_at } };
 
         await expect(setNonTerminalState(store, 'turn-1', makePausedTurnState())).rejects.toBeInstanceOf(
           TurnNotRunningError,
@@ -1592,7 +1599,7 @@ export function runStoreContractSuite<TTransaction>(
       expect(await lastTurnDetails(store)).toEqual({ id: 'turn-1', state: { status: 'paused' } });
 
       await freezeTurn(store, 'turn-1');
-      expect(await lastTurnDetails(store)).toEqual({ id: 'turn-1', state: { status: 'cancelled' } });
+      await expectFinishedLastTurn(store, 'cancelled');
 
       await store.createTurn(
         makeCreateTurnInput({ sessionId, turnId: 'turn-2', previousTurnId: 'turn-1', firstTurnId: 'turn-1' }),

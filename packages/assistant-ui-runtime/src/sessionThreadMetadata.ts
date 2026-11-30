@@ -21,13 +21,18 @@ export function sessionDisplayTitle(session: Session, defaultAgentSpec?: AgentSp
   return session.title ?? session.agentName ?? session.id;
 }
 
+/** When renames or spec edits bump `updatedAt`, the list age still follows the last finished turn. */
+export function sessionLastMessageAt(session: Pick<Session, 'updatedAt' | 'lastTurnDetails'>): string {
+  return session.lastTurnDetails?.state.completedAt ?? session.updatedAt;
+}
+
 /** Map a Session DTO onto RemoteThreadMetadata (mutability + display name in custom). */
 export function sessionToThreadMetadata(session: Session, title: string | undefined): RemoteThreadMetadata {
   return {
     status: 'regular',
     remoteId: session.id,
     title,
-    lastMessageAt: new Date(session.updatedAt),
+    lastMessageAt: new Date(sessionLastMessageAt(session)),
     custom: {
       isMutable: session.isMutable,
       ...(session.agentName != null ? { agentName: session.agentName } : {}),

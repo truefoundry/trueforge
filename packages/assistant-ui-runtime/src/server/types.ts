@@ -302,6 +302,7 @@ export type TurnStatus = (typeof TURN_STATUS)[keyof typeof TURN_STATUS];
 /** Slim turn state on session list/detail payloads (`last_turn_details.state`). */
 export interface SessionLastTurnState {
   status: TurnStatus;
+  completedAt?: string;
 }
 
 /** The session's most recent turn; null until the first turn. */

@@ -50,7 +50,12 @@ export const SessionMetricsSchema = z
   .openapi('SessionMetrics');
 
 /** Not strict: parsing a full turn state keeps only the fields listed here. */
-export const SessionLastTurnStateSchema = z.object({ status: TurnStatusSchema }).openapi('SessionLastTurnState');
+export const SessionLastTurnStateSchema = z
+  .object({
+    status: TurnStatusSchema,
+    completed_at: z.string().optional().describe('ISO 8601 time the turn finished; absent while running or paused.'),
+  })
+  .openapi('SessionLastTurnState');
 
 /** The session's last turn, always written as one document. */
 export const SessionLastTurnDetailsSchema = z

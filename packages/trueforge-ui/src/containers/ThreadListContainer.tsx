@@ -42,7 +42,7 @@ import { useSessionListStatusPoll } from '../hooks/useSessionListStatusPoll.js';
 import { Icon } from '../icons/Icon.js';
 import { useOptionalServer } from '../server/ServerContext.js';
 import { shellIsCreateAgent, useOptionalShellMode } from '../server/ShellModeContext.js';
-import { sessionListStartTimestamp } from '../server/types.js';
+import { sessionLastMessageAt, sessionListStartTimestamp } from '../server/types.js';
 import { useSlot } from '../theme/SlotsProvider.js';
 import { useToasterOptional } from './ToasterContainer.js';
 
@@ -613,7 +613,10 @@ export function ThreadListContainer({ onThreadOpen, variant = 'default' }: Threa
         const statusByRemoteId = new Map(
           page.data.map(
             session =>
-              [session.id, { status: session.lastTurnDetails?.state.status, updatedAt: session.updatedAt }] as const,
+              [
+                session.id,
+                { status: session.lastTurnDetails?.state.status, lastMessageAt: sessionLastMessageAt(session) },
+              ] as const,
           ),
         );
         const threadsState = auiRef.current.threads().getState();
@@ -629,11 +632,11 @@ export function ThreadListContainer({ onThreadOpen, variant = 'default' }: Threa
           if (polled == null) continue;
           const prevStatus = readThreadLastTurnStatus(item.custom);
           const prevActivity = readThreadLastActivityAt(item.custom) ?? item.lastMessageAt;
-          if (polled.status === prevStatus && !isNewerActivityAt(polled.updatedAt, prevActivity)) continue;
+          if (polled.status === prevStatus && !isNewerActivityAt(polled.lastMessageAt, prevActivity)) continue;
           void auiRef.current
             .threads()
             .item({ id: item.id })
-            .updateCustom(threadCustomWithLastTurnStatus(item.custom, polled.status ?? null, polled.updatedAt));
+            .updateCustom(threadCustomWithLastTurnStatus(item.custom, polled.status ?? null, polled.lastMessageAt));
         }
       } catch {
         // Keep showing the last known status on transient poll failures.

@@ -9,6 +9,11 @@ from .turn_status import TurnStatus
 
 
 class SessionLastTurnState(UncheckedBaseModel):
+    completed_at: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    ISO 8601 time the turn finished; absent while running or paused.
+    """
+
     status: TurnStatus
 
     if IS_PYDANTIC_V2:

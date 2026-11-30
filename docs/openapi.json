@@ -4826,6 +4826,10 @@
       },
       "SessionLastTurnState": {
         "properties": {
+          "completed_at": {
+            "description": "ISO 8601 time the turn finished; absent while running or paused.",
+            "type": "string"
+          },
           "status": {
             "$ref": "#/components/schemas/TurnStatus"
           }

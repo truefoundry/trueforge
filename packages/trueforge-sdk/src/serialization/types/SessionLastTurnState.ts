@@ -9,11 +9,13 @@ export const SessionLastTurnState: core.serialization.ObjectSchema<
     serializers.SessionLastTurnState.Raw,
     TrueForge.SessionLastTurnState
 > = core.serialization.object({
+    completedAt: core.serialization.property("completed_at", core.serialization.string().optional()),
     status: TurnStatus,
 });
 
 export declare namespace SessionLastTurnState {
     export interface Raw {
+        completed_at?: string | null;
         status: TurnStatus.Raw;
     }
 }

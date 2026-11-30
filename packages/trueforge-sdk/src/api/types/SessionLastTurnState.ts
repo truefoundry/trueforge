@@ -3,5 +3,7 @@
 import type * as TrueForge from "../index.js";
 
 export interface SessionLastTurnState {
+    /** ISO 8601 time the turn finished; absent while running or paused. */
+    completedAt?: string;
     status: TrueForge.TurnStatus;
 }
