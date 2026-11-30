@@ -37,6 +37,8 @@ const SENTRY_DSN = import.meta.env.VITE_SENTRY_DSN;
 if (SENTRY_DSN) {
   Sentry.init({
     dsn: SENTRY_DSN,
+    // Alert rules route on these tags, so priority can be retuned in Sentry without a release.
+    initialScope: { tags: { service: 'trueforge-ui', priority: 'p1' } },
     integrations: [
       Sentry.browserTracingIntegration({ instrumentPageLoad: false, instrumentNavigation: false, enableInp: false }),
     ],
@@ -65,7 +67,7 @@ const authAwareFetch = SENTRY_DSN ? withSentryRootSpan(createAuthAwareFetch()) :
 const bootClient = createTrueForgeClient({ baseUrl: API_BASE_URL, fetch: authAwareFetch });
 const routerBasename = uiRouterBasename();
 
-/** Host brand: primary CTA fill is a gradient (see `index.css`); keep solid token for accents. */
+/** Host brand: solid indigo-500 in light; gradient fill in dark (see `index.css`). */
 const appTheme: ThemeConfig = {
   className: 'harness-primary-gradient',
   tokens: {
