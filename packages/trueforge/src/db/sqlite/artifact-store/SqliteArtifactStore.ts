@@ -166,25 +166,21 @@ export class SqliteArtifactStore implements IArtifactStore {
         }
         // No row when the artifact is missing, in another tenant, or not the caller's.
         const artifact = await db
-          .updateTable('artifact')
-          .set(eb => ({
-            latest_version: eb('latest_version', '+', 1),
-            latest_entry_point: input.files_metadata.entry_point,
-            updated_at: timestamp,
-          }))
+          .selectFrom('artifact')
+          .select('latest_version')
           .where('tenant_id', '=', input.tenant_id)
           .where('id', '=', input.artifact_id)
           .where(sql`json_extract(created_by_subject, '$.subject_id')`, '=', input.created_by_subject.subject_id)
-          .returning('latest_version')
           .executeTakeFirst();
         if (artifact === undefined) {
           return undefined;
         }
+        const version = artifact.latest_version + 1;
         const row = await db
           .insertInto('artifact_version')
           .values({
             artifact_id: input.artifact_id,
-            version: artifact.latest_version,
+            version,
             files_metadata: jsonbBind(input.files_metadata),
             created_by_subject: jsonbBind(input.created_by_subject),
             created_by_session_id: input.created_by_session_id,
@@ -193,6 +189,12 @@ export class SqliteArtifactStore implements IArtifactStore {
           })
           .returning(versionColumns)
           .executeTakeFirstOrThrow();
+        await db
+          .updateTable('artifact')
+          .set({ latest_version: version, latest_entry_point: input.files_metadata.entry_point, updated_at: timestamp })
+          .where('tenant_id', '=', input.tenant_id)
+          .where('id', '=', input.artifact_id)
+          .execute();
         return toVersionRecord(row);
       });
   }
