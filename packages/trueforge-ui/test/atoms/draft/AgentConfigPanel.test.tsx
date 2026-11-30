@@ -553,7 +553,7 @@ describe('AgentConfigPanel with an Auto model', () => {
   it('disables Sync when the workspace models cannot make a valid list', async () => {
     const onChange = vi.fn();
     renderAuto({
-      candidates: [candidateModels[0], candidateModels[1], 'anthropic/retired'],
+      candidates: [...candidateModels.slice(0, 2), 'anthropic/retired'],
       onChange,
       models: workspaceModels.slice(0, 2),
     });
