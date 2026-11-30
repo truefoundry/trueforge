@@ -82,15 +82,15 @@ export function DraftModelSelector({ disabled }: DraftModelSelectorProps) {
   // New Chat fills a missing name from the catalog. A saved chat keeps its model so opening it does not PATCH.
   useEffect(() => {
     if (!updateAgentSpec || loading) return;
-    const first = newChatCatalogModel({ draftSessionId, currentKey, models, isAutoModelKept });
-    if (first === undefined) {
+    const seedModel = newChatCatalogModel({ draftSessionId, currentKey, models, isAutoModelKept });
+    if (seedModel === undefined) {
       if (draftSessionId == null && models.length > 0) seededDefaultModelRef.current = null;
       return;
     }
-    if (seededDefaultModelRef.current === first.name) return;
-    seededDefaultModelRef.current = first.name;
+    if (seededDefaultModelRef.current === seedModel.name) return;
+    seededDefaultModelRef.current = seedModel.name;
     updateAgentSpec({
-      model: modelPatchWithReasoningEffort(first.name, currentParams, first.properties.reasoningEfforts),
+      model: modelPatchWithReasoningEffort(seedModel.name, currentParams, seedModel.properties.reasoningEfforts),
     });
   }, [draftSessionId, updateAgentSpec, loading, models, isAutoModelKept, currentKey, currentParams]);
 
