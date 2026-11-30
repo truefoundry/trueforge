@@ -3,7 +3,7 @@ import {
   decodeOffsetPageToken,
   paginateOffsetRows,
 } from '@truefoundry/trueforge-core/agent-session/store/OffsetPageToken';
-import { sql, type Kysely, type Selectable, type Transaction } from 'kysely';
+import { sql, type Kysely, type Selectable } from 'kysely';
 import { ArtifactFilesMetadataSchema } from '../../../schemas/artifact';
 import {
   type ArtifactRecord,
@@ -117,7 +117,37 @@ export class PostgresArtifactStore implements IArtifactStore {
 
   async createVersion(input: CreateArtifactVersionInput): Promise<ArtifactVersionRecord | undefined> {
     return this.#db.transaction().execute(async db => {
-      const artifact = await this.#advanceArtifact(input, db);
+      if (input.name !== null) {
+        await db
+          .insertInto('artifact')
+          .values({
+            id: input.artifact_id,
+            name: input.name,
+            tenant_id: input.tenant_id,
+            latest_version: 0,
+            latest_entry_point: null,
+            created_by_subject: json(input.created_by_subject),
+            created_by_session_id: input.created_by_session_id,
+            created_by_agent_id: input.created_by_agent_id,
+            created_at: now(),
+            updated_at: now(),
+          })
+          .onConflict(oc => oc.column('id').doNothing())
+          .execute();
+      }
+      // Row lock serializes concurrent pushes; no row when the artifact is missing, in another tenant, or not the caller's.
+      const artifact = await db
+        .updateTable('artifact')
+        .set(eb => ({
+          latest_version: eb('latest_version', '+', 1),
+          latest_entry_point: input.files_metadata.entry_point,
+          updated_at: now(),
+        }))
+        .where('tenant_id', '=', input.tenant_id)
+        .where('id', '=', input.artifact_id)
+        .where(sql`created_by_subject->>'subject_id'`, '=', input.created_by_subject.subject_id)
+        .returning('latest_version')
+        .executeTakeFirst();
       if (artifact === undefined) {
         return undefined;
       }
@@ -136,48 +166,5 @@ export class PostgresArtifactStore implements IArtifactStore {
         .executeTakeFirstOrThrow();
       return toVersionRecord(row);
     });
-  }
-
-  /**
-   * Creates the artifact at version 1 or bumps the caller's existing one in a single row-locking statement,
-   * so concurrent pushes serialize; undefined when it is missing (without a name), in another tenant, or not the caller's.
-   */
-  async #advanceArtifact(
-    input: CreateArtifactVersionInput,
-    db: Transaction<Database>,
-  ): Promise<{ latest_version: number } | undefined> {
-    const latest = { latest_entry_point: input.files_metadata.entry_point, updated_at: now() };
-    if (input.name === null) {
-      return db
-        .updateTable('artifact')
-        .set(eb => ({ latest_version: eb('latest_version', '+', 1), ...latest }))
-        .where('tenant_id', '=', input.tenant_id)
-        .where('id', '=', input.artifact_id)
-        .where(sql`created_by_subject->>'subject_id'`, '=', input.created_by_subject.subject_id)
-        .returning('latest_version')
-        .executeTakeFirst();
-    }
-    return db
-      .insertInto('artifact')
-      .values({
-        id: input.artifact_id,
-        name: input.name,
-        tenant_id: input.tenant_id,
-        latest_version: 1,
-        ...latest,
-        created_by_subject: json(input.created_by_subject),
-        created_by_session_id: input.created_by_session_id,
-        created_by_agent_id: input.created_by_agent_id,
-        created_at: now(),
-      })
-      .onConflict(oc =>
-        oc
-          .column('id')
-          .doUpdateSet(eb => ({ latest_version: eb('artifact.latest_version', '+', 1), ...latest }))
-          .where('artifact.tenant_id', '=', input.tenant_id)
-          .where(sql`artifact.created_by_subject->>'subject_id'`, '=', input.created_by_subject.subject_id),
-      )
-      .returning('latest_version')
-      .executeTakeFirst();
   }
 }
