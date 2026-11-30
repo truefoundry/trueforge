@@ -193,7 +193,7 @@
             "type": "array"
           },
           "model": {
-            "$ref": "#/components/schemas/Model"
+            "$ref": "#/components/schemas/ModelDefinition"
           },
           "response_format": {
             "$ref": "#/components/schemas/ResponseFormat"
@@ -395,6 +395,31 @@
         ],
         "type": "object"
       },
+      "AutoModel": {
+        "additionalProperties": false,
+        "properties": {
+          "candidate_models": {
+            "description": "Full names (account/model) of 4 to 10 models the router may choose from.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "type": "array"
+          },
+          "type": {
+            "description": "Route each turn to the cheapest candidate model that suits the task.",
+            "enum": [
+              "auto"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "candidate_models"
+        ],
+        "type": "object"
+      },
       "AutoModelRoutingConfiguration": {
         "additionalProperties": false,
         "properties": {
@@ -435,6 +460,31 @@
         },
         "type": "object"
       },
+      "AutoRouting": {
+        "description": "Whether the model supports Auto routing and, if so, how.",
+        "discriminator": {
+          "mapping": {},
+          "propertyName": "supported"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/SupportedAutoRouting"
+          },
+          {
+            "$ref": "#/components/schemas/UnsupportedAutoRouting"
+          }
+        ]
+      },
+      "AutoRoutingCategory": {
+        "description": "A routing category a model can serve.",
+        "enum": [
+          "basic",
+          "standard",
+          "advanced",
+          "frontier"
+        ],
+        "type": "string"
+      },
       "AvailableMCPServer": {
         "additionalProperties": false,
         "properties": {
@@ -463,6 +513,14 @@
       "AvailableModel": {
         "additionalProperties": false,
         "properties": {
+          "canonical_model": {
+            "description": "Provider-neutral model id; null when unknown.",
+            "minLength": 1,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "model_id": {
             "description": "Upstream, provider-specific identifier sent to the provider API.",
             "type": "string"
@@ -472,7 +530,7 @@
             "type": "string"
           },
           "properties": {
-            "$ref": "#/components/schemas/ModelProperties"
+            "$ref": "#/components/schemas/ResolvedModelProperties"
           },
           "provider": {
             "$ref": "#/components/schemas/AvailableModelProvider"
@@ -487,6 +545,7 @@
           "name",
           "model_id",
           "provider",
+          "canonical_model",
           "properties"
         ],
         "type": "object"
@@ -1673,6 +1732,31 @@
         ],
         "type": "object"
       },
+      "FixedModel": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "Model FQN: `provider/model`, e.g. `openai/gpt-5.2`.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/ModelParams"
+          },
+          "type": {
+            "description": "Run every turn on the model named in `name`.",
+            "enum": [
+              "fixed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "name"
+        ],
+        "type": "object"
+      },
       "GenerativeUIConfig": {
         "default": {
           "enabled": true
@@ -2156,6 +2240,25 @@
             "type": "boolean"
           }
         },
+        "type": "object"
+      },
+      "LegacyModel": {
+        "additionalProperties": false,
+        "deprecated": true,
+        "description": "Deprecated: send a fixed model with `type: \"fixed\"` instead.",
+        "properties": {
+          "name": {
+            "description": "Model FQN: `provider/model`, e.g. `openai/gpt-5.2`.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/ModelParams"
+          }
+        },
+        "required": [
+          "name"
+        ],
         "type": "object"
       },
       "LegacyTurnInputItem": {
@@ -3102,6 +3205,19 @@
         ],
         "type": "object"
       },
+      "ModelDefinition": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/FixedModel"
+          },
+          {
+            "$ref": "#/components/schemas/AutoModel"
+          },
+          {
+            "$ref": "#/components/schemas/LegacyModel"
+          }
+        ]
+      },
       "ModelMessageDeltaEvent": {
         "properties": {
           "content": {
@@ -3701,6 +3817,37 @@
         },
         "required": [
           "error"
+        ],
+        "type": "object"
+      },
+      "ResolvedModelProperties": {
+        "additionalProperties": false,
+        "description": "Model capability metadata and Auto routing support.",
+        "properties": {
+          "auto_routing": {
+            "$ref": "#/components/schemas/AutoRouting"
+          },
+          "context_length": {
+            "description": "Maximum context window size in tokens.",
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "max_output_tokens": {
+            "description": "Maximum output tokens the model can generate.",
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "reasoning_efforts": {
+            "description": "Supported reasoning-effort values for this model.",
+            "items": {
+              "$ref": "#/components/schemas/ReasoningEffort"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "auto_routing"
         ],
         "type": "object"
       },
@@ -5234,6 +5381,36 @@
         ],
         "type": "object"
       },
+      "SupportedAutoRouting": {
+        "additionalProperties": false,
+        "properties": {
+          "categories": {
+            "description": "Categories the model can serve.",
+            "items": {
+              "$ref": "#/components/schemas/AutoRoutingCategory"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "enabled": {
+            "description": "Whether the model is in the tenant's Auto candidate list.",
+            "type": "boolean"
+          },
+          "supported": {
+            "description": "The model supports Auto routing.",
+            "enum": [
+              true
+            ],
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "supported",
+          "categories",
+          "enabled"
+        ],
+        "type": "object"
+      },
       "TextContent": {
         "properties": {
           "text": {
@@ -5487,7 +5664,7 @@
             "type": "string"
           },
           "model": {
-            "$ref": "#/components/schemas/ThreadSwitchModelEventModel"
+            "$ref": "#/components/schemas/Model"
           },
           "thread_id": {
             "description": "Thread the model was selected for.",
@@ -5507,36 +5684,6 @@
           "created_at",
           "thread_id",
           "model"
-        ],
-        "type": "object"
-      },
-      "ThreadSwitchModelEventModel": {
-        "description": "The chosen model and its parameters.",
-        "properties": {
-          "name": {
-            "description": "Name of the chosen model, `provider/model`.",
-            "type": "string"
-          },
-          "params": {
-            "$ref": "#/components/schemas/ThreadSwitchModelEventParams"
-          }
-        },
-        "required": [
-          "name",
-          "params"
-        ],
-        "type": "object"
-      },
-      "ThreadSwitchModelEventParams": {
-        "description": "Model parameters chosen with the model.",
-        "properties": {
-          "reasoning_effort": {
-            "description": "Reasoning effort chosen for the model.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "reasoning_effort"
         ],
         "type": "object"
       },
@@ -6517,6 +6664,28 @@
             "$ref": "#/components/schemas/UserMCPAuthContinueInputEvent"
           }
         ]
+      },
+      "UnsupportedAutoRouting": {
+        "additionalProperties": false,
+        "properties": {
+          "supported": {
+            "description": "The model does not support Auto routing.",
+            "enum": [
+              false
+            ],
+            "type": "boolean"
+          },
+          "unsupported_reason": {
+            "description": "Why the model does not support Auto routing.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "supported",
+          "unsupported_reason"
+        ],
+        "type": "object"
       },
       "UpdateAgentRequest": {
         "additionalProperties": false,
@@ -9059,7 +9228,7 @@
     },
     "/api/v1/models": {
       "get": {
-        "description": "Configured models as a slim FQN list for the composer.",
+        "description": "Configured models as a slim FQN list for the composer. Each model reports whether it supports Auto routing and, if so, the categories it serves.",
         "responses": {
           "200": {
             "content": {

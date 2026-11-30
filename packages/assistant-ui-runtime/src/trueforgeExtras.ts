@@ -3,7 +3,7 @@
 import type { AssistantClient } from '@assistant-ui/store';
 import { useAui } from '@assistant-ui/store';
 import { useCallback, useSyncExternalStore } from 'react';
-import type { McpAuthRequiredEvent } from './server/index.js';
+import type { McpAuthRequiredEvent, ModelMessageEvent } from './server/index.js';
 
 import type { PendingApproval, PendingToolResponse } from './collectPending.js';
 import type { AgentSpecUpdate } from './draft/agentSpec.js';
@@ -31,6 +31,8 @@ export interface TrueForgeRuntimeExtras {
   /** True when a turn is running that this server cannot stream to the client. */
   resumeUnavailable: boolean;
   sandboxId: string | undefined;
+  /** The model the conversation's latest model message ran on; undefined before any message reports one. */
+  lastUsedModel: ModelMessageEvent['model'];
   respondToToolApproval: (response: RespondToToolApprovalOptions) => Promise<void>;
   respondToToolResponse: (response: RespondToToolResponseOptions) => Promise<void>;
   continueMcpAuth: () => Promise<void>;

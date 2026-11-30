@@ -23,8 +23,11 @@ if typing.TYPE_CHECKING:
     from .ask_user_questions_config import AskUserQuestionsConfig
     from .auto_capability import AutoCapability
     from .auto_capability_status import AutoCapabilityStatus
+    from .auto_model import AutoModel
     from .auto_model_routing_configuration import AutoModelRoutingConfiguration
     from .auto_model_routing_configuration_patch import AutoModelRoutingConfigurationPatch
+    from .auto_routing import AutoRouting
+    from .auto_routing_category import AutoRoutingCategory
     from .available_mcp_server import AvailableMcpServer
     from .available_model import AvailableModel
     from .available_model_provider import AvailableModelProvider
@@ -82,6 +85,7 @@ if typing.TYPE_CHECKING:
     from .file_content import FileContent
     from .finish_reason import FinishReason
     from .fireworks_model_provider import FireworksModelProvider
+    from .fixed_model import FixedModel
     from .generative_ui_config import GenerativeUiConfig
     from .get_agent_code_snippets_response import GetAgentCodeSnippetsResponse
     from .get_agent_response import GetAgentResponse
@@ -114,6 +118,7 @@ if typing.TYPE_CHECKING:
     from .initial_user_message import InitialUserMessage
     from .input_tokens_compaction_trigger import InputTokensCompactionTrigger
     from .large_tool_response_config import LargeToolResponseConfig
+    from .legacy_model import LegacyModel
     from .legacy_turn_input_item import LegacyTurnInputItem
     from .list_agents_response import ListAgentsResponse
     from .list_artifacts_response import ListArtifactsResponse
@@ -166,6 +171,7 @@ if typing.TYPE_CHECKING:
     from .memory_provider_manifest import MemoryProviderManifest
     from .metrics_unit import MetricsUnit
     from .model import Model
+    from .model_definition import ModelDefinition
     from .model_message_delta_event import ModelMessageDeltaEvent
     from .model_message_event import ModelMessageEvent
     from .model_message_event_content import ModelMessageEventContent
@@ -187,6 +193,7 @@ if typing.TYPE_CHECKING:
     from .remote_mcp_server_manifest import RemoteMcpServerManifest
     from .request_error_response import RequestErrorResponse
     from .request_error_response_error import RequestErrorResponseError
+    from .resolved_model_properties import ResolvedModelProperties
     from .resource_name import ResourceName
     from .resource_permission import ResourcePermission
     from .response_format import ResponseFormat
@@ -251,6 +258,7 @@ if typing.TYPE_CHECKING:
     from .skill_manifest import SkillManifest
     from .skill_version import SkillVersion
     from .subject import Subject
+    from .supported_auto_routing import SupportedAutoRouting
     from .text_content import TextContent
     from .thread_context_compaction_finished_event import ThreadContextCompactionFinishedEvent
     from .thread_context_compaction_started_event import ThreadContextCompactionStartedEvent
@@ -260,8 +268,6 @@ if typing.TYPE_CHECKING:
     from .thread_state_done import ThreadStateDone
     from .thread_state_error import ThreadStateError
     from .thread_switch_model_event import ThreadSwitchModelEvent
-    from .thread_switch_model_event_model import ThreadSwitchModelEventModel
-    from .thread_switch_model_event_params import ThreadSwitchModelEventParams
     from .timezone import Timezone
     from .together_ai_model_provider import TogetherAiModelProvider
     from .token_pagination import TokenPagination
@@ -295,6 +301,7 @@ if typing.TYPE_CHECKING:
     from .turn_update_event_state import TurnUpdateEventState
     from .turn_user_event import TurnUserEvent
     from .turn_user_event_message import TurnUserEventMessage
+    from .unsupported_auto_routing import UnsupportedAutoRouting
     from .update_artifact_response import UpdateArtifactResponse
     from .user import User
     from .user_mcp_auth_continue_event import UserMcpAuthContinueEvent
@@ -332,8 +339,11 @@ _dynamic_imports: typing.Dict[str, str] = {
     "AskUserQuestionsConfig": ".ask_user_questions_config",
     "AutoCapability": ".auto_capability",
     "AutoCapabilityStatus": ".auto_capability_status",
+    "AutoModel": ".auto_model",
     "AutoModelRoutingConfiguration": ".auto_model_routing_configuration",
     "AutoModelRoutingConfigurationPatch": ".auto_model_routing_configuration_patch",
+    "AutoRouting": ".auto_routing",
+    "AutoRoutingCategory": ".auto_routing_category",
     "AvailableMcpServer": ".available_mcp_server",
     "AvailableModel": ".available_model",
     "AvailableModelProvider": ".available_model_provider",
@@ -391,6 +401,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "FileContent": ".file_content",
     "FinishReason": ".finish_reason",
     "FireworksModelProvider": ".fireworks_model_provider",
+    "FixedModel": ".fixed_model",
     "GenerativeUiConfig": ".generative_ui_config",
     "GetAgentCodeSnippetsResponse": ".get_agent_code_snippets_response",
     "GetAgentResponse": ".get_agent_response",
@@ -423,6 +434,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "InitialUserMessage": ".initial_user_message",
     "InputTokensCompactionTrigger": ".input_tokens_compaction_trigger",
     "LargeToolResponseConfig": ".large_tool_response_config",
+    "LegacyModel": ".legacy_model",
     "LegacyTurnInputItem": ".legacy_turn_input_item",
     "ListAgentsResponse": ".list_agents_response",
     "ListArtifactsResponse": ".list_artifacts_response",
@@ -475,6 +487,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "MemoryProviderManifest": ".memory_provider_manifest",
     "MetricsUnit": ".metrics_unit",
     "Model": ".model",
+    "ModelDefinition": ".model_definition",
     "ModelMessageDeltaEvent": ".model_message_delta_event",
     "ModelMessageEvent": ".model_message_event",
     "ModelMessageEventContent": ".model_message_event_content",
@@ -496,6 +509,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "RemoteMcpServerManifest": ".remote_mcp_server_manifest",
     "RequestErrorResponse": ".request_error_response",
     "RequestErrorResponseError": ".request_error_response_error",
+    "ResolvedModelProperties": ".resolved_model_properties",
     "ResourceName": ".resource_name",
     "ResourcePermission": ".resource_permission",
     "ResponseFormat": ".response_format",
@@ -560,6 +574,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "SkillManifest": ".skill_manifest",
     "SkillVersion": ".skill_version",
     "Subject": ".subject",
+    "SupportedAutoRouting": ".supported_auto_routing",
     "TextContent": ".text_content",
     "ThreadContextCompactionFinishedEvent": ".thread_context_compaction_finished_event",
     "ThreadContextCompactionStartedEvent": ".thread_context_compaction_started_event",
@@ -569,8 +584,6 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ThreadStateDone": ".thread_state_done",
     "ThreadStateError": ".thread_state_error",
     "ThreadSwitchModelEvent": ".thread_switch_model_event",
-    "ThreadSwitchModelEventModel": ".thread_switch_model_event_model",
-    "ThreadSwitchModelEventParams": ".thread_switch_model_event_params",
     "Timezone": ".timezone",
     "TogetherAiModelProvider": ".together_ai_model_provider",
     "TokenPagination": ".token_pagination",
@@ -604,6 +617,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "TurnUpdateEventState": ".turn_update_event_state",
     "TurnUserEvent": ".turn_user_event",
     "TurnUserEventMessage": ".turn_user_event_message",
+    "UnsupportedAutoRouting": ".unsupported_auto_routing",
     "UpdateArtifactResponse": ".update_artifact_response",
     "User": ".user",
     "UserMcpAuthContinueEvent": ".user_mcp_auth_continue_event",
@@ -665,8 +679,11 @@ __all__ = [
     "AskUserQuestionsConfig",
     "AutoCapability",
     "AutoCapabilityStatus",
+    "AutoModel",
     "AutoModelRoutingConfiguration",
     "AutoModelRoutingConfigurationPatch",
+    "AutoRouting",
+    "AutoRoutingCategory",
     "AvailableMcpServer",
     "AvailableModel",
     "AvailableModelProvider",
@@ -724,6 +741,7 @@ __all__ = [
     "FileContent",
     "FinishReason",
     "FireworksModelProvider",
+    "FixedModel",
     "GenerativeUiConfig",
     "GetAgentCodeSnippetsResponse",
     "GetAgentResponse",
@@ -756,6 +774,7 @@ __all__ = [
     "InitialUserMessage",
     "InputTokensCompactionTrigger",
     "LargeToolResponseConfig",
+    "LegacyModel",
     "LegacyTurnInputItem",
     "ListAgentsResponse",
     "ListArtifactsResponse",
@@ -808,6 +827,7 @@ __all__ = [
     "MemoryProviderManifest",
     "MetricsUnit",
     "Model",
+    "ModelDefinition",
     "ModelMessageDeltaEvent",
     "ModelMessageEvent",
     "ModelMessageEventContent",
@@ -829,6 +849,7 @@ __all__ = [
     "RemoteMcpServerManifest",
     "RequestErrorResponse",
     "RequestErrorResponseError",
+    "ResolvedModelProperties",
     "ResourceName",
     "ResourcePermission",
     "ResponseFormat",
@@ -893,6 +914,7 @@ __all__ = [
     "SkillManifest",
     "SkillVersion",
     "Subject",
+    "SupportedAutoRouting",
     "TextContent",
     "ThreadContextCompactionFinishedEvent",
     "ThreadContextCompactionStartedEvent",
@@ -902,8 +924,6 @@ __all__ = [
     "ThreadStateDone",
     "ThreadStateError",
     "ThreadSwitchModelEvent",
-    "ThreadSwitchModelEventModel",
-    "ThreadSwitchModelEventParams",
     "Timezone",
     "TogetherAiModelProvider",
     "TokenPagination",
@@ -937,6 +957,7 @@ __all__ = [
     "TurnUpdateEventState",
     "TurnUserEvent",
     "TurnUserEventMessage",
+    "UnsupportedAutoRouting",
     "UpdateArtifactResponse",
     "User",
     "UserMcpAuthContinueEvent",

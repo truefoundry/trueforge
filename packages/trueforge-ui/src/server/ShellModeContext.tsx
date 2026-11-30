@@ -205,7 +205,7 @@ type ShellModeContextValue = {
 const ShellModeContext = createContext<ShellModeContextValue | null>(null);
 
 const FALLBACK_MUTABLE_SPEC: AgentSpec = {
-  model: { name: 'openai-main/gpt-4.1' },
+  model: { type: 'fixed', name: 'openai-main/gpt-4.1' },
 };
 
 function mutableSeedFromConfig(config: AgentConfig): AgentSpec {
@@ -251,12 +251,9 @@ function libraryAgentId(agent: Pick<AgentLibraryEntry, 'agentId' | 'name'>): str
 
 export function ShellModeProvider({
   agentConfig = DEFAULT_AGENT_CONFIG,
-  initialSettingsOpen = false,
   children,
 }: {
   agentConfig?: AgentConfig;
-  /** Open settings on first paint (e.g. host boot with no models). Does not re-open later. */
-  initialSettingsOpen?: boolean;
   children: ReactNode;
 }) {
   const queryClient = useServerQueryClient();
@@ -284,7 +281,7 @@ export function ShellModeProvider({
   const [clearEpoch, setClearEpoch] = useState(0);
   const [agentsListEpoch, setAgentsListEpoch] = useState(0);
   const [environmentsListEpoch, setEnvironmentsListEpoch] = useState(0);
-  const [settingsOpenState, setSettingsOpenState] = useState(initialSettingsOpen);
+  const [settingsOpenState, setSettingsOpenState] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('models');
   const [agentConfigOpenState, setAgentConfigOpenState] = useState(false);
   const [libraryOpenState, setLibraryOpenState] = useState(false);
@@ -469,8 +466,10 @@ export function ShellModeProvider({
   }, [queryClient]);
 
   const invalidateEnvironmentsList = useCallback(() => {
+    // Pickers and the manage page use different environment keys under this prefix.
+    void queryClient.invalidateQueries({ queryKey: queryKeys.environments.all() });
     setEnvironmentsListEpoch(n => n + 1);
-  }, []);
+  }, [queryClient]);
 
   const lockedAgentName = agentConfig.mode === 'SingleAgent' ? agentConfig.name : '';
   const effectiveMode: ShellMode = useMemo(() => {
