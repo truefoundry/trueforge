@@ -32,11 +32,11 @@ const SPEC_MODEL = 'test-provider/test-model';
 const DEFAULTS = { max_tokens: 128 };
 
 const routable: RoutableModel[] = [
-  { name: 'a/claude-sonnet-5-5', canonicalModel: 'anthropic/claude-sonnet-5-5', cost: 4 },
-  { name: 'a/claude-haiku-5-5', canonicalModel: 'anthropic/claude-haiku-5-5', cost: 0.5 },
-  { name: HAIKU, canonicalModel: 'anthropic/claude-haiku-5-5', cost: 0.2 },
-  { name: 'a/gpt-6-luna', canonicalModel: 'openai/gpt-6-luna', cost: undefined },
-  { name: FRONTIER, canonicalModel: 'anthropic/claude-fable-5-2', cost: 1 },
+  { name: 'a/claude-sonnet-5-5', canonical_model: 'anthropic/claude-sonnet-5-5', cost: 4 },
+  { name: 'a/claude-haiku-5-5', canonical_model: 'anthropic/claude-haiku-5-5', cost: 0.5 },
+  { name: HAIKU, canonical_model: 'anthropic/claude-haiku-5-5', cost: 0.2 },
+  { name: 'a/gpt-6-luna', canonical_model: 'openai/gpt-6-luna', cost: undefined },
+  { name: FRONTIER, canonical_model: 'anthropic/claude-fable-5-2', cost: 1 },
 ];
 
 function decisionFor(category: string | undefined) {
@@ -64,7 +64,7 @@ function decisionFor(category: string | undefined) {
   };
 }
 
-/** `direct` for a conversation and `fixed_steps` for a task, unless `category` overrides both. */
+/** `basic` for a conversation and `standard` for a task, unless `category` overrides both. */
 function routing(category?: (input: DecisionModelCreateParams['input']) => string | undefined): {
   deps: ModelRouterDeps;
   calls: DecisionModelCreateParams[];
@@ -77,7 +77,7 @@ function routing(category?: (input: DecisionModelCreateParams['input']) => strin
           create: body => {
             calls.push(body);
             const chosen =
-              category !== undefined ? category(body.input) : typeof body.input === 'string' ? 'fixed_steps' : 'direct';
+              category !== undefined ? category(body.input) : typeof body.input === 'string' ? 'standard' : 'basic';
             return Promise.resolve(decisionFor(chosen));
           },
         },
@@ -783,7 +783,7 @@ describe('auto model selection', () => {
     const turn = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({
-        modelRouting: routing(input => (typeof input === 'string' ? undefined : 'direct')).deps,
+        modelRouting: routing(input => (typeof input === 'string' ? undefined : 'basic')).deps,
         defaultModelParams: DEFAULTS,
         llmCreate: subAgentReplies(bodies),
       }),
@@ -804,8 +804,8 @@ describe('auto model selection', () => {
     for await (const event of turn.stream()) void event;
 
     expect(route.calls).toHaveLength(2);
-    expect(offeredCategories(route.calls[0])).toEqual(['direct', 'fixed_steps', 'adaptive', 'frontier']);
-    expect(offeredCategories(route.calls[1])).toEqual(['direct', 'fixed_steps', 'adaptive']);
+    expect(offeredCategories(route.calls[0])).toEqual(['basic', 'standard', 'advanced', 'frontier']);
+    expect(offeredCategories(route.calls[1])).toEqual(['basic', 'standard', 'advanced']);
   });
 
   it('routes an auto root classified as frontier to the frontier cluster, and records it', async () => {
@@ -835,7 +835,7 @@ describe('auto model selection', () => {
     const turn = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({
-        modelRouting: routing(input => (typeof input === 'string' ? 'frontier' : 'direct')).deps,
+        modelRouting: routing(input => (typeof input === 'string' ? 'frontier' : 'basic')).deps,
         defaultModelParams: DEFAULTS,
         onModel: name => names.push(name),
         llmCreate: subAgentReplies(bodies),

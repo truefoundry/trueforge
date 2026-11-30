@@ -3,7 +3,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { useResolvedServer } from '@/containers/useResolvedServer.js';
-import type { ListPermissionsResponse, PermissionsServer } from '@/server/types.js';
+import type { AgentBuilderCapabilitiesResponse, ListPermissionsResponse, PermissionsServer } from '@/server/types.js';
 import { createMockAgentUIServer, createMockCatalog, tenantSessionSharing } from '../server/mockServer.js';
 import { allSettingsSections } from '../server/settingsCapabilityFixture.js';
 
@@ -93,6 +93,29 @@ describe('useResolvedServer', () => {
       permissions,
     });
     expect(result.current.server?.permissions).toBe(permissions);
+  });
+
+  it('keeps host-loaded capabilities on the resolved state', async () => {
+    mockCreateTrueForgeAgentUIServer.mockClear();
+    const capabilities: AgentBuilderCapabilitiesResponse['data'] = {
+      sandbox: { enabled: false, environments: { enabled: false } },
+      skill: { enabled: true },
+      auto: { status: 'disabled' },
+      sessionSharing: tenantSessionSharing,
+    };
+    const { result } = renderHook(() =>
+      useResolvedServer({
+        type: 'trueforge',
+        token: 'tok',
+        capabilities,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(result.current.status).toBe('ready');
+    });
+    expect(result.current.status === 'ready' ? result.current.capabilities : undefined).toBe(capabilities);
+    expect(mockCreateTrueForgeAgentUIServer).toHaveBeenCalledWith({ token: 'tok' });
   });
 
   it('attaches an optional catalog onto the trueforge server when factory returns one', async () => {
