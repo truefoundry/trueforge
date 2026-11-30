@@ -123,7 +123,7 @@ describe('AgentModelEditorContent', () => {
   });
 });
 
-const ALL_TIERS = ['answer', 'execute', 'analyze', 'frontier'] satisfies AutoRoutingCategory[];
+const ALL_TIERS = ['basic', 'standard', 'advanced', 'frontier'] satisfies AutoRoutingCategory[];
 
 function routable({
   name,
@@ -147,11 +147,11 @@ function routable({
 
 const autoModels: ModelSelection[] = [
   routable({ name: 'anthropic/sonnet', provider: 'Anthropic' }),
-  routable({ name: 'anthropic/haiku', provider: 'Anthropic', categories: ['answer'] }),
-  routable({ name: 'anthropic/opus', provider: 'Anthropic', categories: ['answer'] }),
+  routable({ name: 'anthropic/haiku', provider: 'Anthropic', categories: ['basic'] }),
+  routable({ name: 'anthropic/opus', provider: 'Anthropic', categories: ['basic'] }),
   routable({ name: 'openai/gpt-5', provider: 'OpenAI' }),
-  routable({ name: 'openai/gpt-5-mini', provider: 'OpenAI', categories: ['answer'] }),
-  routable({ name: 'openai/gpt-5-nano', provider: 'OpenAI', categories: ['answer'] }),
+  routable({ name: 'openai/gpt-5-mini', provider: 'OpenAI', categories: ['basic'] }),
+  routable({ name: 'openai/gpt-5-nano', provider: 'OpenAI', categories: ['basic'] }),
   // Supported by Auto, but an admin has not enabled it in settings.
   routable({ name: 'openai/gpt-5-pro', provider: 'OpenAI', enabled: false }),
   {
@@ -275,17 +275,25 @@ describe('AgentModelEditorContent with Auto', () => {
     expect(within(screen.getByRole('group', { name: 'OpenAI' })).getAllByRole('option')).toHaveLength(3);
   });
 
-  it('explains the tiers a model serves in a tooltip on its meter', async () => {
+  it('shows the tier columns and the tiers each model covers, as the settings picker does', async () => {
     renderWithAuto({ spec: autoSpec });
     await screen.findByRole('button', { name: 'Auto 4' });
 
-    expect(screen.getByRole('option', { name: /sonnet/ })).toHaveTextContent('Handles All tiers');
-    expect(screen.getByRole('option', { name: /haiku/ })).toHaveTextContent('Handles Answer only');
-
-    fireEvent.mouseEnter(within(screen.getByRole('option', { name: /haiku/ })).getByText('Handles Answer only'));
-    const tip = await screen.findByRole('tooltip');
-    expect(tip).toHaveTextContent('Handles Answer only');
-    expect(tip).toHaveTextContent('simplest to hardest: Answer, Execute, Analyze, Frontier');
+    for (const tier of ['Basic', 'Standard', 'Advanced', 'Frontier']) {
+      expect(screen.getByText(tier)).toBeInTheDocument();
+    }
+    const sonnet = screen.getByRole('option', { name: /sonnet/ });
+    expect(
+      within(sonnet)
+        .getAllByRole('img')
+        .map(cell => cell.getAttribute('aria-label')),
+    ).toEqual(['Covers Basic', 'Covers Standard', 'Covers Advanced', 'Covers Frontier']);
+    const haiku = screen.getByRole('option', { name: /haiku/ });
+    expect(
+      within(haiku)
+        .getAllByRole('img')
+        .map(cell => cell.getAttribute('aria-label')),
+    ).toEqual(['Covers Basic', 'Does not cover Standard', 'Does not cover Advanced', 'Does not cover Frontier']);
   });
 
   it('blocks Apply while a routing tier has no selected model', async () => {
@@ -299,7 +307,7 @@ describe('AgentModelEditorContent with Auto', () => {
     });
     await screen.findByRole('button', { name: 'Auto 4' });
 
-    expect(screen.getByText(/add a model that handles Execute, Analyze, and Frontier/)).toBeInTheDocument();
+    expect(screen.getByText(/add a model that handles Standard, Advanced, and Frontier/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
 
     fireEvent.click(screen.getByRole('option', { name: /sonnet/ }));

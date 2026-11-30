@@ -5,7 +5,6 @@ import {
   autoSelectionProblem,
   removedAutoCandidates,
   syncedAutoModel,
-  tierRangeLabel,
 } from '@/atoms/draft/autoModel.js';
 import type { AutoRoutingCategory, ModelSelection } from '@/server/types.js';
 
@@ -13,7 +12,7 @@ function model({
   name,
   enabled,
   supported = true,
-  categories = ['answer'],
+  categories = ['basic'],
 }: {
   name: string;
   enabled: boolean;
@@ -98,11 +97,11 @@ describe('syncedAutoModel', () => {
 
   it('adds the workspace model that covers a tier the remaining candidates miss', () => {
     const tiered = [
-      model({ name: 'b/one', enabled: true, categories: ['answer', 'execute'] }),
-      model({ name: 'b/two', enabled: true, categories: ['answer'] }),
-      model({ name: 'b/three', enabled: true, categories: ['answer'] }),
-      model({ name: 'b/four', enabled: true, categories: ['answer'] }),
-      model({ name: 'b/five', enabled: true, categories: ['analyze', 'frontier'] }),
+      model({ name: 'b/one', enabled: true, categories: ['basic', 'standard'] }),
+      model({ name: 'b/two', enabled: true, categories: ['basic'] }),
+      model({ name: 'b/three', enabled: true, categories: ['basic'] }),
+      model({ name: 'b/four', enabled: true, categories: ['basic'] }),
+      model({ name: 'b/five', enabled: true, categories: ['advanced', 'frontier'] }),
     ];
 
     expect(
@@ -116,11 +115,11 @@ describe('syncedAutoModel', () => {
 
 describe('autoSelectionProblem', () => {
   const tiered = [
-    model({ name: 'b/one', enabled: true, categories: ['answer', 'execute'] }),
-    model({ name: 'b/two', enabled: true, categories: ['analyze'] }),
+    model({ name: 'b/one', enabled: true, categories: ['basic', 'standard'] }),
+    model({ name: 'b/two', enabled: true, categories: ['advanced'] }),
     model({ name: 'b/three', enabled: true, categories: ['frontier'] }),
-    model({ name: 'b/four', enabled: true, categories: ['answer'] }),
-    model({ name: 'b/five', enabled: true, categories: ['answer'] }),
+    model({ name: 'b/four', enabled: true, categories: ['basic'] }),
+    model({ name: 'b/five', enabled: true, categories: ['basic'] }),
   ];
 
   it('accepts a list that is available, long enough and covers every tier', () => {
@@ -145,18 +144,5 @@ describe('autoSelectionProblem', () => {
     expect(autoSelectionProblem({ candidateModels: ['b/one', 'b/two', 'b/four', 'b/five'], models: tiered })).toBe(
       'add a model that handles Frontier',
     );
-  });
-});
-
-describe('tierRangeLabel', () => {
-  it.each([
-    [['answer', 'execute', 'analyze', 'frontier'], 'All tiers'],
-    [['execute', 'analyze', 'frontier'], 'Execute – Frontier'],
-    [['answer', 'execute'], 'Answer – Execute'],
-    [['frontier'], 'Frontier only'],
-    [['answer', 'analyze'], 'Answer, Analyze'],
-    [[], ''],
-  ] as const)('describes %j as "%s"', (categories, label) => {
-    expect(tierRangeLabel(categories)).toBe(label);
   });
 });

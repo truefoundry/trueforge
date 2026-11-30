@@ -2,7 +2,9 @@
 
 import { useMemo, useState } from 'react';
 
-import { AUTO_ROUTING_TIERS, tierCells, tierLabel } from '../../containers/SettingsBuilder/autoRoutingTiers.js';
+import type { PickerBlock } from '../../containers/SettingsBuilder/AutoModelPickerPopover.js';
+import { AUTO_ROUTING_TIERS } from '../../containers/SettingsBuilder/autoRoutingTiers.js';
+import { TierCells, TierColumnHeaders } from '../../containers/SettingsBuilder/TierCells.js';
 import { Icon } from '../../icons/Icon.js';
 import type { AutoRoutingCategory, ModelSelection } from '../../server/types.js';
 import { cn } from '../lib/cn.js';
@@ -15,7 +17,6 @@ import {
   isAutoCandidate,
   MAX_AUTO_CANDIDATE_MODELS,
   removedAutoCandidates,
-  tierRangeLabel,
 } from './autoModel.js';
 import { displayModelLabel, groupModelsByProvider, type ProviderSection } from './DraftModelCatalogPanel.js';
 import { modelMatchesQuery, normalizeModelSearchText } from './modelSearch.js';
@@ -34,36 +35,10 @@ function accountOf(modelName: string): string {
   return slash > 0 ? modelName.slice(0, slash) : modelName;
 }
 
-/** Four steps, simplest to hardest task tier; the lit steps are the ones the model serves. */
-function TierMeter({ categories }: { categories: readonly AutoRoutingCategory[] }) {
-  const range = tierRangeLabel(categories);
-  return (
-    <Tooltip
-      side="top"
-      interactive={false}
-      className="max-w-60 whitespace-normal p-2 text-left shadow-lg"
-      content={
-        <span className="flex flex-col gap-1">
-          <span className="font-medium">{`Handles ${range}`}</span>
-          <span className="text-text-secondary">
-            {`Tasks are sorted into tiers, simplest to hardest: ${AUTO_ROUTING_TIERS.map(tierLabel).join(', ')}.`}
-          </span>
-        </span>
-      }
-    >
-      <span className="flex shrink-0 gap-[0.1875rem]">
-        <span className="sr-only">{`Handles ${range}`}</span>
-        {tierCells(categories).map(cell => (
-          <span
-            key={cell.category}
-            aria-hidden
-            className={cn('h-1 w-3 rounded-sm', cell.covered ? 'bg-primary-button-bg' : 'bg-text-secondary/30')}
-          />
-        ))}
-      </span>
-    </Tooltip>
-  );
-}
+/** Model name, then one column per tier, shared by the header and every row so the columns line up. */
+const GRID_STYLE = {
+  gridTemplateColumns: `minmax(0,1fr) repeat(${AUTO_ROUTING_TIERS.length},4.5rem)`,
+};
 
 type CandidateRowProps = {
   label: string;
@@ -72,38 +47,46 @@ type CandidateRowProps = {
   categories: readonly AutoRoutingCategory[];
   checked: boolean;
   /** Why an unticked row cannot be ticked; a ticked row can always be unticked. */
-  blockedReason: string | null;
+  block: PickerBlock | null;
   onToggle: () => void;
 };
 
-function CandidateRow({ label, caption, categories, checked, blockedReason, onToggle }: CandidateRowProps) {
-  const blocked = !checked && blockedReason !== null;
+function CandidateRow({ label, caption, categories, checked, block, onToggle }: CandidateRowProps) {
+  const blocked = !checked && block !== null;
   const row = (
     <button
       type="button"
       role="option"
       aria-selected={checked}
+      aria-label={label}
       // Not `disabled`, so keyboard users can still reach the reason.
       aria-disabled={blocked || undefined}
       className={cn(
-        'flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left text-sm',
-        blocked ? 'cursor-not-allowed opacity-50' : 'hover:bg-ghost-button-hover',
+        'text-text-primary grid w-full items-center px-3 text-left text-sm focus-visible:bg-ghost-button-hover focus-visible:outline-none',
+        blocked ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:bg-ghost-button-hover',
       )}
+      style={GRID_STYLE}
       onClick={() => {
         if (!blocked) onToggle();
       }}
     >
-      <Checkbox checked={checked} className="size-4" />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-normal">{label}</span>
-        {caption === undefined ? null : (
-          <span className="text-warning-bg mt-0.5 block truncate text-[0.625rem]">{caption}</span>
-        )}
+      <span className="flex min-w-0 items-center gap-3 py-1.5">
+        <Checkbox checked={checked} className="size-4.5 rounded-[0.3125rem]" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate">{label}</span>
+          {caption === undefined ? null : <span className="text-warning-bg block truncate text-xs">{caption}</span>}
+        </span>
       </span>
-      {caption === undefined ? null : (
-        <Icon name="triangle-exclamation" className="text-warning-bg size-4 shrink-0" aria-hidden />
+      {caption === undefined ? (
+        <TierCells categories={categories} className="h-11" />
+      ) : (
+        <span
+          className="h-11 content-center justify-self-center"
+          style={{ gridColumn: `2 / span ${String(AUTO_ROUTING_TIERS.length)}` }}
+        >
+          <Icon name="triangle-exclamation" className="text-warning-bg size-4" aria-hidden />
+        </span>
       )}
-      {categories.length > 0 ? <TierMeter categories={categories} /> : null}
     </button>
   );
   if (!blocked) return row;
@@ -111,11 +94,16 @@ function CandidateRow({ label, caption, categories, checked, blockedReason, onTo
     <Tooltip
       side="top"
       interactive={false}
-      triggerClassName="w-full"
-      className="max-w-xs whitespace-normal p-2 text-left shadow-lg"
-      content={blockedReason}
+      triggerClassName="block w-full"
+      className="bg-text-primary text-primary-bg w-[16.25rem] rounded-lg px-3 py-2.5 text-left text-[0.8125rem] leading-[1.1875rem] whitespace-normal shadow-lg"
+      content={
+        <>
+          <span className="block font-semibold">{block.title}</span>
+          <span className="block">{block.text}</span>
+        </>
+      }
     >
-      {row}
+      <span className="block w-full">{row}</span>
     </Tooltip>
   );
 }
@@ -171,8 +159,11 @@ export function AutoModelCandidatesPanel({ models, saved, query, onApply, onCanc
     models,
   });
   const atLimit = selected.length >= MAX_AUTO_CANDIDATE_MODELS;
-  const limitReason = atLimit
-    ? `Auto can use at most ${String(MAX_AUTO_CANDIDATE_MODELS)} models. Remove one to add another.`
+  const limitBlock: PickerBlock | null = atLimit
+    ? {
+        title: 'Model limit reached',
+        text: `Auto can use at most ${String(MAX_AUTO_CANDIDATE_MODELS)} models. Remove one to add another.`,
+      }
     : null;
   const problem = autoSelectionProblem({ candidateModels: selected, models });
 
@@ -182,10 +173,17 @@ export function AutoModelCandidatesPanel({ models, saved, query, onApply, onCanc
   return (
     <div className="flex min-h-0 min-w-0 flex-auto flex-col overflow-hidden">
       <div className="flex min-h-0 flex-auto flex-col overflow-y-auto">
-        <div role="listbox" aria-label="Auto candidate models" aria-multiselectable className="flex flex-col p-1">
+        <div
+          className="border-border text-text-secondary sticky top-0 z-10 grid items-center border-b bg-card-bg px-3 py-2 text-xs"
+          style={GRID_STYLE}
+        >
+          <div />
+          <TierColumnHeaders />
+        </div>
+        <div role="listbox" aria-label="Auto candidate models" aria-multiselectable className="flex flex-col py-1">
           {sections.map(section => (
             <div key={section.name} role="group" aria-label={section.name}>
-              <div className="text-text-secondary truncate px-2 pt-2.5 pb-1 text-[0.6875rem] tracking-wide uppercase">
+              <div className="text-text-secondary truncate px-3 pt-2.5 pb-1 text-[0.6875rem] tracking-[0.08em] uppercase">
                 {section.name}
               </div>
               {section.removed.map(name => (
@@ -195,7 +193,7 @@ export function AutoModelCandidatesPanel({ models, saved, query, onApply, onCanc
                   caption="No longer in workspace list"
                   categories={[]}
                   checked
-                  blockedReason={null}
+                  block={null}
                   onToggle={() => toggle(name)}
                 />
               ))}
@@ -205,7 +203,7 @@ export function AutoModelCandidatesPanel({ models, saved, query, onApply, onCanc
                   label={displayModelLabel(model.name)}
                   categories={autoRoutingCategories(model)}
                   checked={selected.includes(model.name)}
-                  blockedReason={limitReason}
+                  block={limitBlock}
                   onToggle={() => toggle(model.name)}
                 />
               ))}

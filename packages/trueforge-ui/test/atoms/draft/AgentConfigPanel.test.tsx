@@ -472,7 +472,7 @@ describe('AgentConfigPanel with an Auto model', () => {
     name,
     provider: { name: 'Anthropic' },
     properties: {
-      autoRouting: { supported: true, enabled: true, categories: ['answer', 'execute', 'analyze', 'frontier'] },
+      autoRouting: { supported: true, enabled: true, categories: ['basic', 'standard', 'advanced', 'frontier'] },
     },
   });
   const workspaceModels = ['sonnet', 'haiku', 'opus', 'fable'].map(name => routable(`anthropic/${name}`));
