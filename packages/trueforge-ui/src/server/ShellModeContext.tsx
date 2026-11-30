@@ -289,7 +289,31 @@ export function ShellModeProvider({
   const [sharedSessionId, setSharedSessionId] = useState<string | null>(null);
   const [libraryAgentId, setLibraryAgentId] = useState<string | null>(null);
   const [schedulesOpenState, setSchedulesOpenState] = useState(false);
-  const [historyAgentFilter, setHistoryAgentFilter] = useState<HistoryAgentFilter | null>(null);
+  const [historyAgentFilter, setHistoryAgentFilterState] = useState<HistoryAgentFilter | null>(null);
+  // Keep in sync for stash logic — never mutate refs inside a setState updater (Strict Mode may retry).
+  const historyAgentFilterRef = useRef<HistoryAgentFilter | null>(null);
+  // Try Agent reuses historyAgentFilter for chrome/URL — stash the funnel selection so Back restores it.
+  const funnelFilterStashRef = useRef<HistoryAgentFilter | null>(null);
+  const setHistoryAgentFilter = useCallback((next: HistoryAgentFilter | null) => {
+    const prev = historyAgentFilterRef.current;
+    let resolved: HistoryAgentFilter | null;
+    if (next?.intent === 'try-agent') {
+      if (prev?.intent === 'history') funnelFilterStashRef.current = prev;
+      resolved = next;
+    } else if (next?.intent === 'history') {
+      funnelFilterStashRef.current = null;
+      resolved = next;
+    } else if (prev?.intent === 'try-agent') {
+      // Leaving Try restores the stashed funnel filter; empty stash → All chats.
+      resolved = funnelFilterStashRef.current;
+      funnelFilterStashRef.current = null;
+    } else {
+      funnelFilterStashRef.current = null;
+      resolved = null;
+    }
+    historyAgentFilterRef.current = resolved;
+    setHistoryAgentFilterState(resolved);
+  }, []);
   const [pendingSessionId, setPendingSessionId] = useState<string | undefined>(undefined);
   const [pendingSessionEpoch, setPendingSessionEpoch] = useState(0);
   const [sessionAccessError, setSessionAccessError] = useState<string | null>(null);
@@ -495,7 +519,9 @@ export function ShellModeProvider({
   const listSessionsAgentId = useMemo(() => {
     if (locked) return lockedAgentName;
     if (!isLibraryEnabled) return undefined;
-    return historyAgentFilter?.agentId;
+    // Try Agent keeps its own chrome/URL filter, but sidebar history stays unfiltered.
+    if (historyAgentFilter?.intent !== 'history') return undefined;
+    return historyAgentFilter.agentId;
   }, [locked, lockedAgentName, isLibraryEnabled, historyAgentFilter]);
 
   const bumpEpoch = useCallback((isMutable: boolean) => {
@@ -566,6 +592,7 @@ export function ShellModeProvider({
       isComposerEnabled,
       isLibraryEnabled,
       bumpEpoch,
+      setHistoryAgentFilter,
       setSettingsOpen,
       setSessionsOpen,
       setSchedulesOpen,
@@ -630,7 +657,7 @@ export function ShellModeProvider({
     });
     chatSeedRef.current = seed;
     selectLibraryAgent({ isMutable: true, isCreateAgent: false, agentSpec: seed });
-  }, [isComposerEnabled, refreshCapabilities, selectLibraryAgent, webSearchEnabled]);
+  }, [isComposerEnabled, refreshCapabilities, selectLibraryAgent, setHistoryAgentFilter, webSearchEnabled]);
 
   const isActiveAgentBuilder =
     effectiveMode.status === 'active' && effectiveMode.isMutable && effectiveMode.isCreateAgent;
@@ -993,6 +1020,7 @@ export function ShellModeProvider({
       openLibraryHome,
       runtimeKey,
       historyAgentFilter,
+      setHistoryAgentFilter,
       listSessionsAgentId,
       pendingSessionId,
       pendingSessionEpoch,
