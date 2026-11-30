@@ -661,4 +661,50 @@ describe('ComposerContainer', () => {
     });
     expect(updateAgentSpecMock).not.toHaveBeenCalled();
   });
+
+  it('blocks send on a stored chat whose model left the catalog while skills are still loading', async () => {
+    agentSpecState.draftSessionId = 'session-old';
+    agentSpecState.agentSpec = {
+      model: { type: 'fixed', name: 'adfadfv/retired-model' },
+    };
+    const server = createMockAgentUIServer({
+      getModels: async () => [
+        {
+          id: 'fable',
+          name: 'tfy-ai-anthropic/claude-fable-5-2',
+          provider: { name: 'Anthropic' },
+          properties: { reasoningEfforts: [] },
+        },
+      ],
+      getSkills: () => new Promise<never>(() => undefined),
+      sandboxEnvironments: createMockSandboxEnvironmentServer({
+        listEnvironments: async () => ({ data: [defaultSandboxEnv] }),
+      }),
+    });
+
+    render(
+      <ServerProvider server={server}>
+        <ShellModeProvider
+          agentConfig={{
+            mode: 'AgentComposer',
+            defaultAgentSpec: { model: { type: 'fixed', name: 'test/model' } },
+          }}
+        >
+          <RuntimeHarness messages={[]}>
+            <ComposerBusyProvider>
+              <ComposerContainer />
+            </ComposerBusyProvider>
+          </RuntimeHarness>
+        </ShellModeProvider>
+      </ServerProvider>,
+    );
+
+    const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message input' });
+    fireEvent.change(input, { target: { value: 'hi' } });
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Select an available model' })).toBeDisabled();
+    });
+    expect(updateAgentSpecMock).not.toHaveBeenCalled();
+  });
 });

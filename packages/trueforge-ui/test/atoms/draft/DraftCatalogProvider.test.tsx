@@ -26,6 +26,7 @@ function CatalogProbe() {
       <output data-testid="skills">{catalog.skills.map(skill => skill.name).join(',')}</output>
       <output data-testid="connectors">{catalog.connectors.map(connector => connector.name).join(',')}</output>
       <output data-testid="loading">{String(catalog.loading)}</output>
+      <output data-testid="models-settled">{String(catalog.modelsSettled)}</output>
       <output data-testid="error">{catalog.error ?? ''}</output>
     </div>
   );
@@ -356,6 +357,37 @@ describe('DraftCatalogProvider', () => {
     expect(screen.getByTestId('skills')).toHaveTextContent('Release notes');
     expect(screen.getByTestId('connectors')).toHaveTextContent('GitHub');
     expect(screen.getByTestId('error')).toBeEmptyDOMElement();
+  });
+
+  it('marks models settled once the model list resolves, even while skills and connectors still load', async () => {
+    const skills = deferred<AgentSkill[]>();
+    const connectors = deferred<ConnectorState[]>();
+    const server = createMockAgentUIServer({
+      getModels: async () => [{ id: 'gpt-4.1', name: 'openai/gpt-4.1', provider: { name: 'OpenAI' }, properties: {} }],
+      getSkills: () => skills.promise,
+      getMcp: () => connectors.promise,
+    });
+
+    render(
+      <ServerProvider server={server}>
+        <DraftCatalogProvider>
+          <CatalogProbe />
+        </DraftCatalogProvider>
+      </ServerProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Load catalog' }));
+
+    await waitFor(() => expect(screen.getByTestId('models')).toHaveTextContent('openai/gpt-4.1'));
+    expect(screen.getByTestId('loading')).toHaveTextContent('true');
+    expect(screen.getByTestId('models-settled')).toHaveTextContent('true');
+
+    await act(async () => {
+      skills.resolve([]);
+      connectors.resolve([]);
+      await Promise.all([skills.promise, connectors.promise]);
+    });
+    await waitFor(() => expect(screen.getByTestId('loading')).toHaveTextContent('false'));
   });
 
   it('surfaces catalog failures and leaves loading state', async () => {

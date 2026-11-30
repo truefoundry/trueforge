@@ -233,15 +233,14 @@ function MutableDraftComposer({
 }) {
   const { pending: sandboxPending } = useResolveDraftSandboxEnvironment();
   const { agentSpec } = useTrueForgeAgentSpec();
-  const { models, loaded: modelsLoaded, loading: modelsLoading } = useDraftCatalog();
+  const { models, loaded, loading, modelsSettled } = useDraftCatalog();
   const capabilities = useServerCapabilities();
   const modelKey = agentSpec ? modelSelectionKey(agentSpec.model).trim() : '';
   const hasModel = modelKey.length > 0;
   // A saved chat can still name a model the catalog dropped. Send stays off until the user picks one,
   // instead of rewriting the spec (and PATCHing the session) on open.
   const modelUnavailable =
-    modelsLoaded &&
-    !modelsLoading &&
+    modelsSettled &&
     models.length > 0 &&
     hasModel &&
     !isCatalogModelAvailable({
@@ -250,7 +249,7 @@ function MutableDraftComposer({
       isAutoModelKept: keepsAutoModel(capabilities),
     });
   const sendBlockedReason =
-    !hasModel && (!modelsLoaded || modelsLoading)
+    !hasModel && (!loaded || loading)
       ? 'Loading models…'
       : modelUnavailable
         ? 'Select an available model'
