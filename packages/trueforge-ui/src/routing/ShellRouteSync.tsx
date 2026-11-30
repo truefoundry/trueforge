@@ -493,16 +493,9 @@ export function ShellRouteSync({
       applyPlace(urlPlace);
     }
     if (urlPlace.type !== 'agent' && placeOwnsHistoryAgentSearch(urlPlace)) {
-      const fromUrl = readHistoryAgentSearch(location.search);
-      // Closing Agents/Settings often lands on `/` with no query; keep a funnel filter already in shell.
-      if (
-        fromUrl == null &&
-        shell.historyAgentFilter?.intent === 'history' &&
-        shell.historyAgentFilter.agentName.length > 0
-      ) {
-        return;
-      }
-      applyHistoryAgentSearch(fromUrl);
+      // Missing history_agent_name means All chats (e.g. browser Back to an unfiltered URL).
+      // Funnel persistence across Agents/Settings is shell→URL rewriting the query on return.
+      applyHistoryAgentSearch(readHistoryAgentSearch(location.search));
     } else if (
       !placeOwnsHistoryAgentSearch(urlPlace) &&
       shouldClearHistoryAgentFilterOnLeave(shell.historyAgentFilter?.intent)

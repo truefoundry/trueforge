@@ -545,6 +545,27 @@ describe('ShellRouteSync', () => {
     expect(shell.historyAgentFilter).toBeNull();
   });
 
+  it('clears the funnel filter when the browser goes Back to an unfiltered chat URL', () => {
+    renderSync({
+      initialEntries: ['/', '/?history_agent_name=helper'],
+      agentConfig: { mode: 'AgentLibraryWithComposer' },
+    });
+
+    act(() =>
+      shell.setHistoryAgentFilter({
+        agentId: 'helper-id',
+        agentName: 'helper',
+        intent: 'history',
+      }),
+    );
+    expect(search).toBe('?history_agent_name=helper');
+
+    act(() => navigateApp(-1));
+    expect(pathname).toBe('/');
+    expect(search).toBe('');
+    expect(shell.historyAgentFilter).toBeNull();
+  });
+
   it('applies and mirrors the build-agent route', () => {
     renderSync({ initialEntries: ['/build-agent'] });
     expect(shell.mode).toMatchObject({ status: 'active', isMutable: true, isCreateAgent: true });
