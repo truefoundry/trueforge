@@ -29,6 +29,8 @@ import {
   AUTO_MODEL_UNAVAILABLE_HINT,
   keepsAutoModel,
   modelSelectionKey,
+  newChatCatalogModel,
+  unavailableSavedModelWarning,
 } from './autoModel.js';
 import { useDraftCatalog } from './DraftCatalogProvider.js';
 import { displayModelLabel, DraftModelCatalogPanel, ModelWarningMark, ProviderMark } from './DraftModelCatalogPanel.js';
@@ -47,8 +49,8 @@ export type DraftModelSelectorProps = {
 };
 
 export function DraftModelSelector({ disabled }: DraftModelSelectorProps) {
-  const { models, loading, loaded, ensureLoaded } = useDraftCatalog();
-  const { agentSpec } = useTrueForgeAgentSpec();
+  const { models, loading, loaded, error: catalogError, ensureLoaded } = useDraftCatalog();
+  const { agentSpec, draftSessionId } = useTrueForgeAgentSpec();
   const lastUsedModel = useTrueForgeLastUsedModel();
   const updateAgentSpec = useTrueForgeUpdateAgentSpec();
   const catalog = useOptionalCatalogServer();
@@ -77,31 +79,32 @@ export function DraftModelSelector({ disabled }: DraftModelSelectorProps) {
     ensureLoaded();
   }, [ensureLoaded]);
 
-  // Keep agentSpec in sync with the visual default: when no model is set (or the
-  // current name is not in the catalog), commit the first available catalog model.
+  // New Chat fills a missing name from the catalog. A saved chat keeps its model so opening it does not PATCH.
   useEffect(() => {
-    if (!updateAgentSpec || loading || models.length === 0) return;
-    const first = models[0];
-    if (first === undefined) return;
-    const firstValue = first.name;
-    const currentName = currentKey?.trim() ?? '';
-    if (currentName) {
-      const available = currentName === AUTO_MODEL ? isAutoModelKept : models.some(m => m.name === currentName);
-      if (available) {
-        seededDefaultModelRef.current = null;
-        return;
-      }
+    if (!updateAgentSpec || loading) return;
+    const seedModel = newChatCatalogModel({ draftSessionId, currentKey, models, isAutoModelKept });
+    if (seedModel === undefined) {
+      if (draftSessionId == null && models.length > 0) seededDefaultModelRef.current = null;
+      return;
     }
-    if (seededDefaultModelRef.current === firstValue) return;
-    seededDefaultModelRef.current = firstValue;
+    if (seededDefaultModelRef.current === seedModel.name) return;
+    seededDefaultModelRef.current = seedModel.name;
     updateAgentSpec({
-      model: modelPatchWithReasoningEffort(firstValue, currentParams, first.properties.reasoningEfforts),
+      model: modelPatchWithReasoningEffort(seedModel.name, currentParams, seedModel.properties.reasoningEfforts),
     });
-  }, [updateAgentSpec, loading, models, isAutoModelKept, currentKey, currentParams]);
+  }, [draftSessionId, updateAgentSpec, loading, models, isAutoModelKept, currentKey, currentParams]);
 
   const selectedName = currentKey ?? models[0]?.name ?? '';
   const selected = models.find(m => m.name === selectedName);
-  const selectedWarning = selected?.warning?.trim();
+  const selectedWarning =
+    selected?.warning?.trim() ||
+    unavailableSavedModelWarning({
+      draftSessionId,
+      catalogSettled: loaded && !loading && catalogError == null,
+      currentKey,
+      models,
+      isAutoModelKept,
+    });
   const currentEffort = currentParams?.reasoningEffort;
   // Other rows show what selecting them would apply (see `modelPatchWithReasoningEffort`).
   const effortFor = (model: ModelSelection): string | undefined =>
