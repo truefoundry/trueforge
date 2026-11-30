@@ -7,6 +7,7 @@ import {
 } from '@truefoundry/trueforge-assistant-ui-runtime';
 import { useRef, useState } from 'react';
 
+import { useToasterOptional } from '../containers/ToasterContainer.js';
 import { useCanCreateAgent } from '../hooks/useCanCreateAgent.js';
 import { useSaveAgentVisible } from '../hooks/useChatChromeActionsVisible.js';
 import { useResourcePermissions } from '../hooks/useResourcePermissions.js';
@@ -65,6 +66,7 @@ function SaveAgentButtonContent({
   const adoptAgentSpec = useTrueForgeAdoptAgentSpec();
   const builder = useOptionalServer();
   const shell = useOptionalShellMode();
+  const toaster = useToasterOptional();
   const agentId = shell?.mode.status === 'active' ? shell.mode.agentId : undefined;
   const { allows } = useResourcePermissions({
     resourceType: 'agent',
@@ -140,9 +142,16 @@ function SaveAgentButtonContent({
         agentSpec: draftSpec,
       });
       shell?.invalidateAgentsList();
+      // Close before toasting so the stack is not remounted out of the open drawer.
       setOpen(false);
       setDescription('');
       setDraftSpec(null);
+      const successTitle = intent === 'create' ? 'Agent created' : 'Agent updated';
+      const successDescription =
+        intent === 'create' ? `Created “${normalizedName}”.` : `Saved changes to “${normalizedName}”.`;
+      window.setTimeout(() => {
+        toaster?.showSuccess({ title: successTitle, description: successDescription });
+      }, 0);
     } catch (caught) {
       setError(getErrorMessage(caught, 'Could not save agent'));
     } finally {

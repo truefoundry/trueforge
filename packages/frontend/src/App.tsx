@@ -5,6 +5,7 @@ import {
   ThemeProvider,
   TrueForgeUI,
   useTheme,
+  type AgentBuilderCapabilitiesResponse,
   type AnalyticsConfig,
   type SlotOverrides,
   type ThemeConfig,
@@ -93,7 +94,11 @@ function Loader() {
 type BootState =
   | { status: 'loading' }
   | { status: 'error'; message: string }
-  | { status: 'ready'; defaultAgentSpec: HarnessAgentSpec };
+  | {
+      status: 'ready';
+      defaultAgentSpec: HarnessAgentSpec;
+      capabilities: AgentBuilderCapabilitiesResponse['data'];
+    };
 
 export function App() {
   const authError = parseAuthErrorReason(window.location.search);
@@ -151,6 +156,7 @@ export function App() {
           // The shell's onboarding flow connects the first model; the draft picks it up afterwards.
           setBoot({
             status: 'ready',
+            capabilities,
             defaultAgentSpec: {
               model: { type: 'fixed', name: '' },
               config: sandboxConfig,
@@ -161,6 +167,7 @@ export function App() {
         const defaultReasoningEffort = resolveReasoningEffort(first.properties.reasoningEfforts, undefined);
         setBoot({
           status: 'ready',
+          capabilities,
           defaultAgentSpec: {
             model: {
               type: 'fixed',
@@ -258,6 +265,7 @@ export function App() {
           type: 'trueforge',
           baseUrl: API_BASE_URL,
           fetch: authAwareFetch,
+          capabilities: boot.capabilities,
         }}
         layout="sidebar"
         withRouter

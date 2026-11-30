@@ -1,6 +1,7 @@
 import { readDraftTrueforgeEnabled } from '@truefoundry/trueforge-assistant-ui-runtime/server';
 
 import { AUTO_MODEL_PATCH } from '../atoms/draft/autoModel.js';
+import { CONTROLLED_PARAM_KEYS } from '../atoms/draft/reasoningEffort.js';
 import type { AgentRuntimeConfig, AgentSpec } from './types.js';
 
 /** @deprecated Migrated into chat/agent keys on first read. */
@@ -153,13 +154,20 @@ export function selectAgentDraftSpecPreferences(spec: AgentSpec): AgentSpec {
   };
 }
 
+function withoutCustomModelParams(model: AgentSpec['model']): AgentSpec['model'] {
+  if (model.type !== 'fixed' || model.params === undefined) return model;
+  const params = Object.fromEntries(Object.entries(model.params).filter(([key]) => CONTROLLED_PARAM_KEYS.has(key)));
+  const { params: _previous, ...rest } = model;
+  return Object.keys(params).length > 0 ? { ...rest, params } : rest;
+}
+
 /**
  * Fresh New Agent seed after save/reset: keep model + runtime toggles, drop
- * instructions / initial messages / MCP / skills from the previous build.
+ * instructions / initial messages / MCP / skills / custom model params from the previous build.
  */
 export function freshAgentBuilderSeed(spec: AgentSpec): AgentSpec {
   return {
-    model: spec.model,
+    model: withoutCustomModelParams(spec.model),
     ...(spec.config !== undefined ? { config: spec.config } : {}),
   };
 }
