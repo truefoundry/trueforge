@@ -29,9 +29,14 @@ import { deriveChatPlace, derivePlace } from './derivePlace.js';
 import { buildPath, matchLocation, placesEqual, sanitizeSearchForPlace } from './paths.js';
 import type { ResolvedRoutes, RoutePlace, ShellSnapshot } from './types.js';
 
-// Filter intent follows chat history across chat/session URLs, but must not leak into unrelated surfaces.
+// URL query for history/try-agent only belongs on chat/session places — never /library, /settings, etc.
 function placeOwnsHistoryAgentSearch(place: RoutePlace): boolean {
   return place.type === 'root' || place.type === 'agent' || place.type === 'session';
+}
+
+/** Funnel filters stay while browsing Agents/Settings; Try Agent chrome clears when leaving chat. */
+function shouldClearHistoryAgentFilterOnLeave(intent: HistoryAgentSearch['intent'] | undefined): boolean {
+  return intent === 'try-agent';
 }
 
 function isSessionsPlace(place: RoutePlace): boolean {
@@ -45,11 +50,9 @@ function isSessionsPlace(place: RoutePlace): boolean {
 export function ShellRouteSync({
   routes,
   activeRemoteId,
-  initialSettingsOpen,
 }: {
   routes: ResolvedRoutes;
   activeRemoteId: string | undefined;
-  initialSettingsOpen: boolean;
 }) {
   const shell = useShellMode();
   const server = useOptionalServer();
@@ -82,6 +85,7 @@ export function ShellRouteSync({
 
   const snapshot: ShellSnapshot = {
     settingsOpen: shell.settingsOpen,
+    settingsSection: shell.settingsSection,
     libraryOpen: shell.libraryOpen,
     sessionsOpen: shell.sessionsOpen,
     sharedSessionId: shell.sharedSessionId,
@@ -269,7 +273,11 @@ export function ShellRouteSync({
     (target: RoutePlace) => {
       switch (target.type) {
         case 'settings':
-          shell.setSettingsOpen(true);
+          // Environments owns `/environments`. Restoring `/settings` must leave that
+          // section or derivePlace remaps immediately back to `/environments`.
+          // Appearance is always mounted (no capability gate), so it stays valid when
+          // Models is hidden — unlike falling back to sections[0], which can be Environments.
+          shell.setSettingsOpen(true, shell.settingsSection === 'environments' ? 'appearance' : undefined);
           return;
         case 'library':
           shell.setLibraryOpen(true);
@@ -309,8 +317,8 @@ export function ShellRouteSync({
     [shell, activeRemoteId, goToRoot, openAgent, openSession],
   );
 
-  // Boot: URL wins, except an explicit `initialSettingsOpen` overlay. Boot is the
-  // sole authority for the first commit and sets the final URL + `prevPlaceRef`.
+  // Boot: the URL wins. Boot is the sole authority for the first commit and sets the
+  // final URL + `prevPlaceRef`.
   useEffect(() => {
     if (bootedRef.current) return;
     const configuredUrlPlace = matchLocation({
@@ -341,7 +349,6 @@ export function ShellRouteSync({
           : null;
     bootHistoryAgentRef.current = historyAgentSearch;
     appliedUrlPlaceRef.current = urlPlace;
-    const settingsOnBoot = settingsChromeEnabled && (initialSettingsOpen || urlPlace.type === 'settings');
 
     if (urlPlace.type === 'settings') {
       if (settingsChromeEnabled) shell.setSettingsOpen(true);
@@ -358,22 +365,23 @@ export function ShellRouteSync({
     } else {
       const chatPlace = deriveChatPlace(snapshot);
       if (!placesEqual(chatPlace, urlPlace)) applyPlace(urlPlace);
-      if (settingsOnBoot) shell.setSettingsOpen(true);
     }
     if (urlPlace.type !== 'agent' && historyAgentSearch != null) {
       applyHistoryAgentSearch(historyAgentSearch);
-    } else if (!placeOwnsHistoryAgentSearch(urlPlace)) {
+    } else if (
+      !placeOwnsHistoryAgentSearch(urlPlace) &&
+      shouldClearHistoryAgentFilterOnLeave(shell.historyAgentFilter?.intent)
+    ) {
       applyHistoryAgentSearch(null);
     }
 
-    const desiredPlace: RoutePlace = settingsOnBoot ? { type: 'settings' } : urlPlace;
-    bootPlaceRef.current = placesEqual(place, desiredPlace) ? null : desiredPlace;
-    const desiredPath = buildPath(desiredPlace, effectiveRoutes);
+    bootPlaceRef.current = placesEqual(place, urlPlace) ? null : urlPlace;
+    const desiredPath = buildPath(urlPlace, effectiveRoutes);
     const desiredSearch = updateHistoryAgentSearch(
-      sanitizeSearchForPlace(desiredPlace, location.search),
+      sanitizeSearchForPlace(urlPlace, location.search),
       historyAgentSearch,
     );
-    prevPlaceRef.current = desiredPlace;
+    prevPlaceRef.current = urlPlace;
     if (desiredPath != null && (desiredPath !== location.pathname || desiredSearch !== location.search)) {
       selfNavPathRef.current = desiredPath !== location.pathname ? desiredPath : null;
       navigate({ pathname: desiredPath, search: desiredSearch, hash: location.hash }, { replace: true });
@@ -410,11 +418,16 @@ export function ShellRouteSync({
             agentName: shell.historyAgentFilter.agentName,
           }
       : null;
-    if (!ownsHistoryAgentSearch && shell.historyAgentFilter != null) {
+    if (
+      !ownsHistoryAgentSearch &&
+      shell.historyAgentFilter != null &&
+      shouldClearHistoryAgentFilterOnLeave(shell.historyAgentFilter.intent)
+    ) {
       requestedHistoryAgentRef.current = null;
       shell.setHistoryAgentFilter(null);
     }
     if (shell.historyAgentFilter != null) bootHistoryAgentRef.current = null;
+    // Non-chat places drop the query from the URL; funnel `history` intent stays in shell state.
     const targetSearch = updateHistoryAgentSearch(sanitizeSearchForPlace(place, latestSearch), historyAgentSearch);
 
     const prev = prevPlaceRef.current;
@@ -483,8 +496,13 @@ export function ShellRouteSync({
       applyPlace(urlPlace);
     }
     if (urlPlace.type !== 'agent' && placeOwnsHistoryAgentSearch(urlPlace)) {
+      // Missing history_agent_name means All chats (e.g. browser Back to an unfiltered URL).
+      // Funnel persistence across Agents/Settings is shell→URL rewriting the query on return.
       applyHistoryAgentSearch(readHistoryAgentSearch(location.search));
-    } else if (!placeOwnsHistoryAgentSearch(urlPlace)) {
+    } else if (
+      !placeOwnsHistoryAgentSearch(urlPlace) &&
+      shouldClearHistoryAgentFilterOnLeave(shell.historyAgentFilter?.intent)
+    ) {
       applyHistoryAgentSearch(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

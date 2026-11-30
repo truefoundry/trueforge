@@ -16,8 +16,8 @@ export {
   repositoryItemsFromMessages,
 } from './convertTurnMessages.js';
 export type { ConvertTurnsResult } from './convertTurnMessages.js';
-export { draftSessionTitle, mergeAgentSpec } from './draft/agentSpec.js';
-export type { AgentSpecUpdate, DraftSession } from './draft/agentSpec.js';
+export { draftSessionTitle, fixedModelName, mergeAgentSpec, modelParams } from './draft/agentSpec.js';
+export type { AgentSpecUpdate, DraftSession, ModelUpdate } from './draft/agentSpec.js';
 export { createDraftSessionBridge } from './draft/draftSessionBridge.js';
 export type { DraftSessionBridge } from './draft/draftSessionBridge.js';
 export { createTrueForgeDraftThreadListAdapter } from './draft/trueforgeDraftThreadListAdapter.js';
@@ -31,6 +31,7 @@ export {
   useTrueForgeDownloadSandboxFile,
   useTrueForgeFlushAgentSpec,
   useTrueForgeHistoryPagination,
+  useTrueForgeLastUsedModel,
   useTrueForgeMcpAuth,
   useTrueForgeReload,
   useTrueForgeResetFromTurn,
@@ -60,6 +61,7 @@ export type {
 export { findPausedAssistantMessage, messageHasPendingRequiredActions } from './requiredActionInputs.js';
 export { sessionListStartTimestamp } from './sessionListStartTimestamp.js';
 export { getSession } from './sessions.js';
+export { isThreadSwitchModelEvent } from './threadSwitchModel.js';
 export { messageHasPendingApprovals } from './toolApproval.js';
 export type { RespondToToolApprovalOptions } from './toolApproval.js';
 export { messageHasPendingResponses } from './toolResponse.js';
@@ -117,6 +119,8 @@ export type {
   AgentUIServerPort,
   ApprovalDecision,
   AuthenticateConnectorRequest,
+  AutoModel,
+  AutoRoutingCategory,
   CatalogServer,
   CodeSnippet,
   CodeSnippetSampleCode,
@@ -151,6 +155,7 @@ export type {
   CreateWebSearchProviderRequest,
   CreateWebSearchRequest,
   DefinedSkill,
+  FixedModel,
   GithubSkill,
   ImportGithubSkillRequest,
   ListPermissionsRequest,
@@ -167,6 +172,7 @@ export type {
   MemoryProviderBase,
   MemoryProviderCatalogEntry,
   Model,
+  ModelAutoRouting,
   ModelCatalogServer,
   ModelEntry,
   ModelMessageEvent,
@@ -220,10 +226,12 @@ export type {
   SkillSelectorEntry,
   Subject,
   SubscribeToTurnRequest,
+  TenantAutoModelRouting,
   TenantConfiguration,
   TenantConfigurationSwitch,
   TerminalTurnState,
   ThreadCreatedEvent,
+  ThreadSwitchModelEvent,
   ToolApprovalPolicyAllowSession,
   ToolApprovalPolicyItem,
   ToolApprovalRequiredEvent,

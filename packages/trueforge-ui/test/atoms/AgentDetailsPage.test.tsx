@@ -102,7 +102,7 @@ const detail: AgentDetail = {
   name: 'release-notes-writer',
   description: 'Produces concise release notes from merged PRs.',
   agentSpec: {
-    model: { name: 'openai/gpt-5.1', params: { maxTokens: 16000 } },
+    model: { type: 'fixed', name: 'openai/gpt-5.1', params: { maxTokens: 16000 } },
     instructions: '# Who you are\n\nWrite concise release notes.',
     skills: [{ name: 'release-writing' }],
     mcpServers: [{ name: 'github' }],
@@ -228,7 +228,7 @@ describe('AgentDetailsPage', () => {
     const deleteAgent = vi.fn(async () => {});
     renderPage({ serverOverrides: { deleteAgent } });
 
-    expect(await screen.findByRole('button', { name: 'Try agent' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Chat with agent' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit agent' })).not.toBeInTheDocument();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Actions for release-notes-writer' }));
@@ -264,8 +264,8 @@ describe('AgentDetailsPage', () => {
       },
     });
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Try agent' })).toBeEnabled());
-    fireEvent.click(screen.getByRole('button', { name: 'Try agent' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Chat with agent' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Chat with agent' }));
     expect(screen.getByTestId('shell-mode')).toHaveTextContent('agent-1:false');
 
     fireEvent.click(screen.getByRole('button', { name: 'Actions for release-notes-writer' }));

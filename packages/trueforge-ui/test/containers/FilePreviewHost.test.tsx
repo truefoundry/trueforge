@@ -41,6 +41,7 @@ function PreviewHarness({
       isLoadingOlderHistory: false,
       loadOlderHistory: async () => {},
       draft: null,
+      lastUsedModel: undefined,
     }),
   });
 
@@ -86,6 +87,11 @@ describe('sandbox file preview', () => {
         expect(downloadSandboxFile).toHaveBeenCalledTimes(2);
       });
       expect(anchorClick).toHaveBeenCalledTimes(2);
+
+      fireEvent.click(within(panel).getByRole('button', { name: 'Reload preview' }));
+      await waitFor(() => {
+        expect(downloadSandboxFile).toHaveBeenCalledTimes(3);
+      });
 
       fireEvent.click(within(panel).getByRole('button', { name: 'Close preview' }));
       expect(screen.queryByRole('complementary', { name: 'Preview of report.txt' })).not.toBeInTheDocument();

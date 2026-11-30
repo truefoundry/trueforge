@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { modelParams } from '@truefoundry/trueforge-assistant-ui-runtime';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AgentConfigPanel } from '@/atoms/draft/AgentConfigPanel.js';
@@ -47,6 +48,7 @@ const catalogProps = {
 
 const spec: AgentSpec = {
   model: {
+    type: 'fixed',
     name: model.name,
     params: {
       maxTokens: 25000,
@@ -98,7 +100,7 @@ describe('AgentConfigPanel', () => {
     expect(screen.queryByText('Initial messages')).not.toBeInTheDocument();
     expect(
       screen.getByRole('heading', { name: 'Skills' }).closest('div.items-start')?.querySelector('svg'),
-    ).toHaveClass('lucide-lightbulb');
+    ).toHaveClass('lucide-scroll-text');
     expect(screen.getByRole('heading', { name: 'Agent Config' }).parentElement).toHaveClass(
       'min-h-14',
       'border-b',
@@ -190,8 +192,9 @@ describe('AgentConfigPanel', () => {
     expect(onChange).toHaveBeenCalledWith({
       ...spec,
       model: {
+        type: 'fixed',
         name: secondModel.name,
-        params: { ...spec.model.params, reasoningEffort: undefined },
+        params: { ...modelParams(spec.model), reasoningEffort: undefined },
       },
     });
     expect(onOpenEditor).not.toHaveBeenCalledWith('model');
@@ -460,5 +463,127 @@ describe('AgentConfigPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Close agent config' }));
     expect(onClose).toHaveBeenCalledOnce();
+  });
+});
+
+describe('AgentConfigPanel with an Auto model', () => {
+  const routable = (name: string): ModelSelection => ({
+    id: name.slice(name.indexOf('/') + 1),
+    name,
+    provider: { name: 'Anthropic' },
+    properties: {
+      autoRouting: { supported: true, enabled: true, categories: ['basic', 'standard', 'advanced', 'frontier'] },
+    },
+  });
+  const workspaceModels = ['sonnet', 'haiku', 'opus', 'fable'].map(name => routable(`anthropic/${name}`));
+  const candidateModels = workspaceModels.map(item => item.name);
+
+  function renderAuto({
+    candidates = candidateModels,
+    onChange = vi.fn(),
+    disabled = false,
+    models = workspaceModels,
+  }: {
+    candidates?: string[];
+    onChange?: (next: AgentSpec) => void;
+    disabled?: boolean;
+    models?: ModelSelection[];
+  }) {
+    const autoSpec: AgentSpec = { model: { type: 'auto', candidateModels: candidates } };
+    render(
+      <SlotsProvider>
+        <AgentConfigPanel
+          spec={autoSpec}
+          models={models}
+          modelsLoading={false}
+          modelsError={null}
+          skillsAvailable={false}
+          instructions=""
+          onOpenEditor={vi.fn()}
+          onChange={onChange}
+          disabled={disabled}
+        />
+      </SlotsProvider>,
+    );
+    return autoSpec;
+  }
+
+  it('summarises the candidates instead of model parameters', () => {
+    renderAuto({});
+
+    expect(screen.getByRole('button', { name: 'Edit Model' })).toHaveTextContent('Auto · 4 models');
+    expect(screen.getByRole('button', { name: 'Edit candidate models' })).toHaveTextContent(
+      'candidates: sonnet, haiku, opus, fable',
+    );
+    expect(screen.queryByRole('button', { name: 'Model settings' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit model settings' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/removed from workspace list/)).not.toBeInTheDocument();
+  });
+
+  it('counts the workspace Auto models when the agent names no candidates', () => {
+    renderAuto({ candidates: [] });
+
+    expect(screen.getByRole('button', { name: 'Edit Model' })).toHaveTextContent('Auto · 4 models');
+  });
+
+  it('warns about candidates the workspace dropped and syncs them away on hover', async () => {
+    const onChange = vi.fn();
+    renderAuto({ candidates: [...candidateModels, 'anthropic/retired'], onChange });
+
+    fireEvent.mouseEnter(screen.getByText('1 model removed from workspace list'));
+    const card = await screen.findByRole('tooltip');
+    expect(card).toHaveTextContent('Workspace model list changed since this agent was saved.');
+    fireEvent.click(within(card).getByRole('button', { name: 'Sync with workspace' }));
+
+    expect(onChange).toHaveBeenCalledWith({ model: { type: 'auto', candidateModels } });
+  });
+
+  it('tops the list up from the workspace when syncing would leave too few candidates', async () => {
+    const onChange = vi.fn();
+    renderAuto({ candidates: [...candidateModels.slice(0, 3), 'anthropic/retired'], onChange });
+
+    fireEvent.mouseEnter(screen.getByText('1 model removed from workspace list'));
+    const card = await screen.findByRole('tooltip');
+    expect(card).not.toHaveTextContent("Can't sync");
+    fireEvent.click(within(card).getByRole('button', { name: 'Sync with workspace' }));
+
+    expect(onChange).toHaveBeenCalledWith({ model: { type: 'auto', candidateModels } });
+  });
+
+  it('disables Sync when the workspace models cannot make a valid list', async () => {
+    const onChange = vi.fn();
+    renderAuto({
+      candidates: [...candidateModels.slice(0, 2), 'anthropic/retired'],
+      onChange,
+      models: workspaceModels.slice(0, 2),
+    });
+
+    fireEvent.mouseEnter(screen.getByText('1 model removed from workspace list'));
+    const card = await screen.findByRole('tooltip');
+    expect(card).toHaveTextContent("Can't sync: workspace models aren't enough (pick at least 4).");
+    const sync = within(card).getByRole('button', { name: 'Sync with workspace' });
+    expect(sync).toBeDisabled();
+    fireEvent.click(sync);
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(within(card).getByRole('button', { name: 'Review changes' })).toBeEnabled();
+  });
+
+  it('opens the model picker from Review changes', async () => {
+    renderAuto({ candidates: [...candidateModels, 'anthropic/retired'] });
+
+    fireEvent.mouseEnter(screen.getByText('1 model removed from workspace list'));
+    fireEvent.click(within(await screen.findByRole('tooltip')).getByRole('button', { name: 'Review changes' }));
+
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+  });
+
+  it('offers no fixes in the warning while the agent cannot be edited', async () => {
+    renderAuto({ candidates: [...candidateModels, 'anthropic/retired'], disabled: true });
+
+    fireEvent.mouseEnter(screen.getByText('1 model removed from workspace list'));
+    const card = await screen.findByRole('tooltip');
+
+    expect(within(card).queryByRole('button')).not.toBeInTheDocument();
   });
 });

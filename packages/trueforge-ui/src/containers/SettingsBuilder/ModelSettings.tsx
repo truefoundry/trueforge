@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useTrackAnalytics } from '@/analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '@/analytics/events.js';
+import { cn } from '@/atoms/lib/cn.js';
 import { Button } from '@/atoms/primitives/Button.js';
 import { CatalogLogo } from '@/atoms/primitives/CatalogLogo.js';
 import ConfirmDeleteDialog from '@/atoms/primitives/ConfirmDeleteDialog.js';
@@ -15,6 +16,7 @@ import ConfigureModelProviderForm, {
 import CustomModelProviderForm, {
   type CustomProviderDraft,
 } from '@/containers/SettingsBuilder/CustomModelProviderForm.js';
+import { buildCreateModelProviderRequest } from '@/containers/SettingsBuilder/modelProviderRequest.js';
 import { useToasterOptional } from '@/containers/ToasterContainer.js';
 import { Icon } from '@/icons/Icon.js';
 import { useCatalogServer, useServerCapabilities, useServerCapabilitiesSettled } from '@/server/ServerContext.js';
@@ -58,6 +60,8 @@ const ModelSettings = () => {
   // switch is the caller's to change. Unsettled capabilities withhold the provider calls.
   const canManageProviders = capabilitiesSettled && capabilities?.settings?.modelProviders?.manageProviders !== false;
   const showAutoMode = capabilities != null && capabilities.auto.status !== 'not_configured';
+  // Alongside providers, Auto mode joins their column so the whole page is one scroll area, not two half-height panes.
+  const autoWithProviders = showAutoMode && canManageProviders;
 
   const [query, setQuery] = useState('');
   const [configured, setConfigured] = useState<ModelProviderBase[]>([]);
@@ -189,13 +193,7 @@ const ModelSettings = () => {
     setKeyError(null);
     await runMutation(
       async () => {
-        await modelCatalog.createModelProvider({
-          type: entry.type,
-          name: entry.name,
-          ...(draft.baseUrl ? { baseUrl: draft.baseUrl } : {}),
-          apiKey: draft.apiKey,
-          models: entry.models,
-        });
+        await modelCatalog.createModelProvider(buildCreateModelProviderRequest({ entry, draft }));
       },
       err => setKeyError(getErrorMessage(err, 'Request failed')),
     );
@@ -336,11 +334,9 @@ const ModelSettings = () => {
   return (
     <>
       <h3 className="text-xl font-semibold tracking-tight text-text-primary">Models</h3>
-      <p className="mt-1 text-sm text-text-secondary">
-        {canManageProviders
-          ? 'Connect providers and choose which models are available.'
-          : 'Choose how models are picked for your chats.'}
-      </p>
+      {canManageProviders ? (
+        <p className="mt-1 text-sm text-text-secondary">Connect providers and choose which models are available.</p>
+      ) : null}
 
       {error ? (
         <p className="mt-3 rounded-md border border-failure-bg/30 bg-failure-bg/10 px-3 py-2 text-sm text-failure-bg">
@@ -348,11 +344,17 @@ const ModelSettings = () => {
         </p>
       ) : null}
 
-      {showAutoMode ? <AutoModeSetting /> : null}
+      {/* The pane doesn't scroll, so a tall Auto card scrolls on its own. */}
+      {showAutoMode && !autoWithProviders ? (
+        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+          <AutoModeSetting />
+        </div>
+      ) : null}
 
       {canManageProviders ? (
-        <div className="mt-4 min-h-0 min-w-0 flex-1 overflow-y-hidden">
-          <div className="flex h-full min-w-0 flex-col gap-3">
+        <div className={cn('mt-4 min-h-0 min-w-0 flex-1', autoWithProviders ? 'overflow-y-auto' : 'overflow-y-hidden')}>
+          <div className={cn('flex min-w-0 flex-col gap-3', !autoWithProviders && 'h-full')}>
+            {autoWithProviders ? <AutoModeSetting /> : null}
             <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
               <div className="min-w-0 flex-1">
                 <SearchInput query={query} setQuery={setQuery} placeholder="Search providers and models" />
@@ -371,7 +373,7 @@ const ModelSettings = () => {
               </Button.Secondary>
             </div>
 
-            <div className="flex flex-1 flex-col gap-2 overflow-y-auto">
+            <div className={cn('flex flex-col gap-2', !autoWithProviders && 'flex-1 overflow-y-auto')}>
               {loading ? <p className="py-8 text-center text-sm text-text-secondary">Loading…</p> : null}
 
               {!loading && matchingConfigured.length > 0 ? (

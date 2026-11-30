@@ -7,17 +7,20 @@ import { useRef, useState, type KeyboardEvent } from 'react';
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../analytics/events.js';
 import { withSessionProps } from '../analytics/sessionProps.js';
+import { isCatalogModelAvailable, keepsAutoModel, modelSelectionKey } from '../atoms/draft/autoModel.js';
 import { DraftCatalogProvider, useDraftCatalog } from '../atoms/draft/DraftCatalogProvider.js';
 import { useResolveDraftSandboxEnvironment } from '../atoms/environments/useResolveDraftSandboxEnvironment.js';
 import { useComposerBusyState } from '../hooks/useComposerBusyState.js';
 import { useComposerPauseView } from '../hooks/useComposerPauseView.js';
 import { useActiveSessionCanManage } from '../hooks/useResourcePermissions.js';
+import { useServerCapabilities } from '../server/ServerContext.js';
 import { useOptionalShellMode } from '../server/ShellModeContext.js';
 import { SlotsProvider, useSlot, useSlotIsDefault } from '../theme/SlotsProvider.js';
 import { partitionDroppedFiles } from '../utils/partitionDroppedFiles.js';
 import { ApprovalNavContainer } from './ApprovalNavContainer.js';
 import { AskUserContainer } from './AskUserContainer.js';
 import { ComposerAttachmentsContainer } from './AttachmentsContainer.js';
+import { ComposerAssistantAgentsPickerContainer } from './ComposerAssistantAgentsPickerContainer.js';
 import { CustomActionContainer } from './CustomActionContainer.js';
 import { McpAuthContainer } from './McpAuthContainer.js';
 import { useToasterOptional } from './ToasterContainer.js';
@@ -66,7 +69,7 @@ function ComposerBody({
   const { agentSpec } = useTrueForgeAgentSpec();
   // Named (immutable) agents use a server-side model; only draft/mutable composers pick one here.
   const requiresModel = shell == null || (shell.mode.status === 'active' && shell.mode.isMutable);
-  const hasModel = Boolean(agentSpec?.model?.name?.trim());
+  const hasModel = Boolean(agentSpec && modelSelectionKey(agentSpec.model).trim());
   const { isBusy, send, resetBusy } = useComposerBusyState();
   const canManageSession = useActiveSessionCanManage();
   const cancel = useTrueForgeCancel();
@@ -97,7 +100,7 @@ function ComposerBody({
           has_attachments: hasAttachments,
           attachment_count: attachmentCount,
           requires_model: requiresModel,
-          model: agentSpec?.model?.name,
+          model: agentSpec ? modelSelectionKey(agentSpec.model) : undefined,
         },
         { sessionId, ...shellAgent },
       ),
@@ -230,14 +233,30 @@ function MutableDraftComposer({
 }) {
   const { pending: sandboxPending } = useResolveDraftSandboxEnvironment();
   const { agentSpec } = useTrueForgeAgentSpec();
-  const { loaded: modelsLoaded, loading: modelsLoading } = useDraftCatalog();
-  const hasModel = Boolean(agentSpec?.model?.name?.trim());
+  const { models, loaded: modelsLoaded, loading: modelsLoading } = useDraftCatalog();
+  const capabilities = useServerCapabilities();
+  const modelKey = agentSpec ? modelSelectionKey(agentSpec.model).trim() : '';
+  const hasModel = modelKey.length > 0;
+  // A saved chat can still name a model the catalog dropped. Send stays off until the user picks one,
+  // instead of rewriting the spec (and PATCHing the session) on open.
+  const modelUnavailable =
+    modelsLoaded &&
+    !modelsLoading &&
+    models.length > 0 &&
+    hasModel &&
+    !isCatalogModelAvailable({
+      modelKey,
+      models,
+      isAutoModelKept: keepsAutoModel(capabilities),
+    });
   const sendBlockedReason =
     !hasModel && (!modelsLoaded || modelsLoading)
       ? 'Loading models…'
-      : sandboxPending
-        ? 'Preparing sandbox…'
-        : undefined;
+      : modelUnavailable
+        ? 'Select an available model'
+        : sandboxPending
+          ? 'Preparing sandbox…'
+          : undefined;
 
   return (
     <ComposerBody
@@ -282,6 +301,21 @@ function ComposerWithOptionalDraft({
   return <ComposerBody placeholder={placeholder} connectedToBanner={connectedToBanner} />;
 }
 
+function ComposerWithAssistantPicker({
+  placeholder,
+  connectedToBanner = false,
+}: {
+  placeholder: string;
+  connectedToBanner?: boolean;
+}) {
+  return (
+    <div className="flex w-full flex-col gap-2">
+      <ComposerAssistantAgentsPickerContainer />
+      <ComposerWithOptionalDraft placeholder={placeholder} connectedToBanner={connectedToBanner} />
+    </div>
+  );
+}
+
 export function ComposerContainer({
   placeholder = 'Ask anything... (Shift+Enter for new line)',
 }: ComposerContainerProps) {
@@ -300,11 +334,11 @@ export function ComposerContainer({
     ) : null;
 
   if (pauseChrome == null) {
-    return <ComposerWithOptionalDraft placeholder={placeholder} />;
+    return <ComposerWithAssistantPicker placeholder={placeholder} />;
   }
 
-  // Approval sits flush on the composer. Ask User keeps a small gap. MCP tucks the
-  // composer over the card’s bottom edge (screenshot stack).
+  // Pause stacks stay flush against the composer shell — do not insert the
+  // Assistant/Agents picker between chrome and input (breaks connectedToBanner / -mt offsets).
   if (pauseView.kind === 'approval') {
     return (
       <div data-slot="aui_composer-pause" data-pause-kind={pauseView.kind} className="flex w-full flex-col">

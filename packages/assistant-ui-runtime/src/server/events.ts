@@ -24,6 +24,7 @@ export const EVENT_TYPE = {
   SANDBOX_CREATED: 'sandbox.created',
   THREAD_CREATED: 'thread.created',
   THREAD_DONE: 'thread.done',
+  THREAD_SWITCH_MODEL: 'thread.switch_model',
   TOOL_APPROVAL_REQUIRED: 'tool.approval_required',
   TOOL_RESPONSE: 'tool.response',
   TOOL_RESPONSE_REQUIRED: 'tool.response_required',
@@ -105,7 +106,7 @@ export interface ModelMessageEvent {
   finishReason?: string | null;
   createdAt: string;
   usage?: unknown;
-  model?: { name: string };
+  model?: { name: string; params?: { reasoningEffort?: string } };
 }
 
 export interface ModelMessageDeltaEvent {
@@ -174,6 +175,14 @@ export interface ThreadCreatedEvent {
   title: string;
   agentInfo: AgentInfo;
   parent: AgentParent;
+  createdAt: string;
+}
+
+export interface ThreadSwitchModelEvent {
+  type: typeof EVENT_TYPE.THREAD_SWITCH_MODEL;
+  id: string;
+  threadId: string;
+  model: { name: string; params?: { reasoningEffort?: string } };
   createdAt: string;
 }
 
@@ -300,6 +309,7 @@ export type TurnEvent =
   | ModelMessageEvent
   | ToolResponseEvent
   | ThreadCreatedEvent
+  | ThreadSwitchModelEvent
   | ThreadDoneEvent
   | ThreadContextCompactionStartedEvent
   | ThreadContextCompactionFinishedEvent

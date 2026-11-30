@@ -9,8 +9,15 @@ import { Switch } from '../../atoms/primitives/Switch.js';
 import { useServerQueryClient } from '../../server/queryClient.js';
 import { queryKeys } from '../../server/queryKeys.js';
 import { useOptionalConfigurationServer, useOptionalRefreshServerCapabilities } from '../../server/ServerContext.js';
+import type { UpdateTenantConfigurationRequest } from '../../server/types.js';
 import { getErrorMessage } from '../../utils/getErrorMessage.js';
 import { useToasterOptional } from '../ToasterContainer.js';
+import AutoModelCandidateList from './AutoModelCandidateList.js';
+import { AUTO_ROUTING_TIERS, tierLabel } from './autoRoutingTiers.js';
+
+const TIER_LIST = new Intl.ListFormat('en', { type: 'disjunction' }).format(AUTO_ROUTING_TIERS.map(tierLabel));
+
+type AutoModelRoutingChange = NonNullable<UpdateTenantConfigurationRequest['autoModelRouting']>;
 
 /** The tenant's Auto mode switch. Renders nothing without a configuration port. */
 const AutoModeSetting = () => {
@@ -34,17 +41,22 @@ const AutoModeSetting = () => {
 
   const saveMutation = useMutation(
     {
-      mutationFn: (next: boolean) =>
+      mutationFn: (change: AutoModelRoutingChange) =>
         configuration == null
           ? Promise.reject(new Error('Configuration server is not configured.'))
-          : configuration.updateConfiguration({ autoModelRouting: { enabled: next } }),
-      onSuccess: saved => {
+          : configuration.updateConfiguration({ autoModelRouting: change }),
+      onSuccess: (saved, change) => {
         queryClient.setQueryData(queryKeys.settings.configuration(), saved);
-        // The model picker offers or withholds Auto with this switch.
+        // Auto's availability depends on this setting.
         refreshCapabilities?.();
-        const { enabled } = saved.autoModelRouting;
-        toaster?.showSuccess({ title: enabled ? 'Auto mode turned on' : 'Auto mode turned off' });
-        track(AnalyticsEvents.Settings.AUTO_MODE_TENANT_TOGGLED, { enabled });
+        const { enabled, candidateModels } = saved.autoModelRouting;
+        if (change.candidateModels === undefined) {
+          toaster?.showSuccess({ title: enabled ? 'Auto model routing turned on' : 'Auto model routing turned off' });
+          track(AnalyticsEvents.Settings.AUTO_MODE_TENANT_TOGGLED, { enabled });
+        } else {
+          toaster?.showSuccess({ title: 'Models updated' });
+          track(AnalyticsEvents.Settings.AUTO_MODE_CANDIDATE_MODELS_SAVED, { model_count: candidateModels.length });
+        }
       },
     },
     queryClient,
@@ -57,7 +69,10 @@ const AutoModeSetting = () => {
     : configurationQuery.isError
       ? getErrorMessage(configurationQuery.error, 'Failed to load the Auto mode setting')
       : null;
-  const enabled = configurationQuery.data?.autoModelRouting.enabled;
+  const routing = configurationQuery.data?.autoModelRouting;
+  // The UI follows the click immediately; a failed save reverts to the saved value.
+  const pendingEnabled = saveMutation.isPending ? saveMutation.variables.enabled : undefined;
+  const enabled = pendingEnabled ?? routing?.enabled;
 
   return (
     <>
@@ -70,23 +85,41 @@ const AutoModeSetting = () => {
         <Skeleton data-testid="auto-mode-setting-skeleton" className="mt-4 h-16 w-full rounded-xl" />
       ) : null}
       {enabled !== undefined ? (
-        <div className="mt-4 flex items-center justify-between gap-4 rounded-xl border border-border bg-card-bg p-3">
-          <div className="min-w-0">
-            <h4 className="text-sm font-medium text-text-primary">Allow Auto mode</h4>
-            <p className="mt-0.5 text-xs text-text-secondary">
-              {enabled
-                ? 'Chats can pick Auto, which chooses a model for each turn and each subagent.'
-                : 'Auto is unavailable, including in chats that already use it, and subagents run on their parent model.'}
-            </p>
+        <div className="mt-4">
+          <div className="rounded-xl border border-border bg-card-bg">
+            <div className="flex items-start justify-between gap-6 p-6">
+              <div className="flex min-w-0 max-w-[42.5rem] flex-col gap-1.5">
+                <h4 className="text-lg font-semibold text-text-primary">Auto model routing</h4>
+                <p className="text-pretty text-sm leading-[1.375rem] text-text-secondary">
+                  {enabled
+                    ? `Each task is matched to a tier: ${TIER_LIST}. Auto picks a suitable model from the ones you select, so include at least one for every tier.`
+                    : 'Intelligently picks a suitable model for each task.'}
+                </p>
+              </div>
+              <Switch
+                size="md"
+                checked={enabled}
+                disabled={saveMutation.isPending}
+                // Held while saving without dimming, so the switch doesn't flash.
+                className="disabled:opacity-100"
+                aria-label="Auto model routing"
+                onCheckedChange={next => {
+                  saveMutation.mutate({ enabled: next });
+                }}
+              />
+            </div>
+            {enabled && routing ? (
+              <AutoModelCandidateList
+                // Restarts the draft when the saved list changes.
+                key={JSON.stringify(routing.candidateModels)}
+                candidateModels={routing.candidateModels}
+                saving={saveMutation.isPending}
+                onSave={next => {
+                  saveMutation.mutate({ candidateModels: next });
+                }}
+              />
+            ) : null}
           </div>
-          <Switch
-            checked={enabled}
-            disabled={saveMutation.isPending}
-            aria-label="Allow Auto mode"
-            onCheckedChange={next => {
-              saveMutation.mutate(next);
-            }}
-          />
         </div>
       ) : null}
     </>

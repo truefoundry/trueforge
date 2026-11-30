@@ -16,7 +16,7 @@ const AGENT: AgentRecord = {
   tenant_id: TENANT,
   name: 'named',
   description: 'Test agent.',
-  manifest: AgentSpecSchema.parse({ model: { name: 'p/m' } }),
+  manifest: AgentSpecSchema.parse({ model: { type: 'fixed', name: 'p/m' } }),
   external_id: 'ext-agent',
   created_by_subject: { subject_id: 'user-1', subject_type: 'user', subject_display_name: 'User' },
   created_at: '2026-01-01T00:00:00.000Z',
@@ -118,37 +118,5 @@ describe('TrueFoundryModelProviderStore authorization', () => {
     }
     await expect(store.resolveInvokeHeaders({ record: provider })).resolves.toEqual({});
     expect(client.vendToken).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('TrueFoundryModelProviderStore decision models', () => {
-  it('resolves a decision model by name but never lists it', async () => {
-    const client = {
-      listProviderIntegrations: jest.fn().mockResolvedValue([
-        { name: 'gpt-4', manifest: { model_types: ['chat'] }, providerAccount: { name: 'openai-main' } },
-        { name: 'jev-1.13.0', manifest: { model_types: ['decision'] }, providerAccount: { name: 'typesafe' } },
-      ]),
-      listGatewayInstallations: jest
-        .fn()
-        .mockResolvedValue([{ isDefault: true, manifest: { url: 'https://gateway.example' } }]),
-      vendToken: jest.fn().mockResolvedValue({ subjectToken: SUBJECT_TOKEN, actorToken: ACTOR_TOKEN }),
-    } as unknown as TrueFoundryServiceFoundryServerClient;
-    const store = new TrueFoundryModelProviderStore({
-      client,
-      requestContext: createTrueFoundryRequestContext({
-        tenant_id: TENANT,
-        subject: { id: 'user-1', type: 'user', display_name: 'User' },
-        roles: [],
-        user_credential: CALLER_TOKEN,
-      }),
-      agent: undefined,
-      logger: createLogger({ silent: true }),
-    });
-
-    const listed = await store.listModels({ tenant_id: TENANT });
-    expect(listed.map(model => model.name)).toEqual(['openai-main/gpt-4']);
-    await expect(
-      store.getProvider({ tenant_id: TENANT, name: 'typesafe', model_name: 'jev-1.13.0' }),
-    ).resolves.toMatchObject({ name: 'typesafe' });
   });
 });

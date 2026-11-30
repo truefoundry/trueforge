@@ -193,7 +193,7 @@
             "type": "array"
           },
           "model": {
-            "$ref": "#/components/schemas/Model"
+            "$ref": "#/components/schemas/ModelDefinition"
           },
           "response_format": {
             "$ref": "#/components/schemas/ResponseFormat"
@@ -338,32 +338,11 @@
             "format": "date-time",
             "type": "string"
           },
-          "created_by_agent_id": {
-            "description": "Registry agent of the creating session. Null when the session used an inline agent spec.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "created_by_session_id": {
-            "type": "string"
-          },
           "created_by_subject": {
             "$ref": "#/components/schemas/Subject"
           },
-          "entry_point": {
-            "description": "Latest version's default file to render, as a path relative to the version. Null before the first version.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "id": {
             "type": "string"
-          },
-          "latest_version": {
-            "description": "Latest version.",
-            "type": "integer"
           },
           "name": {
             "type": "string"
@@ -376,11 +355,7 @@
         "required": [
           "id",
           "name",
-          "latest_version",
-          "entry_point",
           "created_by_subject",
-          "created_by_session_id",
-          "created_by_agent_id",
           "created_at",
           "updated_at"
         ],
@@ -420,18 +395,95 @@
         ],
         "type": "object"
       },
+      "AutoModel": {
+        "additionalProperties": false,
+        "properties": {
+          "candidate_models": {
+            "description": "Full names (account/model) of 4 to 10 models the router may choose from.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "type": "array"
+          },
+          "type": {
+            "description": "Route each turn to the cheapest candidate model that suits the task.",
+            "enum": [
+              "auto"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "candidate_models"
+        ],
+        "type": "object"
+      },
       "AutoModelRoutingConfiguration": {
         "additionalProperties": false,
         "properties": {
+          "candidate_models": {
+            "description": "Full names (account/model) of 4 to 10 models auto routing may pick from. Empty until models are chosen.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "type": "array"
+          },
           "enabled": {
             "description": "Whether this tenant may use auto model routing, which picks a model for each turn and each subagent.",
             "type": "boolean"
           }
         },
         "required": [
-          "enabled"
+          "enabled",
+          "candidate_models"
         ],
         "type": "object"
+      },
+      "AutoModelRoutingConfigurationPatch": {
+        "additionalProperties": false,
+        "properties": {
+          "candidate_models": {
+            "description": "Full names (account/model) of 4 to 10 models auto routing may pick from.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "type": "array"
+          },
+          "enabled": {
+            "description": "Whether this tenant may use auto model routing, which picks a model for each turn and each subagent.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "AutoRouting": {
+        "description": "Whether the model supports Auto routing and, if so, how.",
+        "discriminator": {
+          "mapping": {},
+          "propertyName": "supported"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/SupportedAutoRouting"
+          },
+          {
+            "$ref": "#/components/schemas/UnsupportedAutoRouting"
+          }
+        ]
+      },
+      "AutoRoutingCategory": {
+        "description": "A routing category a model can serve.",
+        "enum": [
+          "basic",
+          "standard",
+          "advanced",
+          "frontier"
+        ],
+        "type": "string"
       },
       "AvailableMCPServer": {
         "additionalProperties": false,
@@ -461,6 +513,14 @@
       "AvailableModel": {
         "additionalProperties": false,
         "properties": {
+          "canonical_model": {
+            "description": "Provider-neutral model id; null when unknown.",
+            "minLength": 1,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "model_id": {
             "description": "Upstream, provider-specific identifier sent to the provider API.",
             "type": "string"
@@ -470,7 +530,7 @@
             "type": "string"
           },
           "properties": {
-            "$ref": "#/components/schemas/ModelProperties"
+            "$ref": "#/components/schemas/ResolvedModelProperties"
           },
           "provider": {
             "$ref": "#/components/schemas/AvailableModelProvider"
@@ -485,6 +545,7 @@
           "name",
           "model_id",
           "provider",
+          "canonical_model",
           "properties"
         ],
         "type": "object"
@@ -1104,7 +1165,7 @@
         "additionalProperties": false,
         "properties": {
           "auto_model_routing": {
-            "$ref": "#/components/schemas/AutoModelRoutingConfiguration"
+            "$ref": "#/components/schemas/AutoModelRoutingConfigurationPatch"
           },
           "memory": {
             "$ref": "#/components/schemas/MemoryConfiguration"
@@ -1671,6 +1732,31 @@
         ],
         "type": "object"
       },
+      "FixedModel": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "Model FQN: `provider/model`, e.g. `openai/gpt-5.2`.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/ModelParams"
+          },
+          "type": {
+            "description": "Run every turn on the model named in `name`.",
+            "enum": [
+              "fixed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "name"
+        ],
+        "type": "object"
+      },
       "GenerativeUIConfig": {
         "default": {
           "enabled": true
@@ -2156,6 +2242,25 @@
         },
         "type": "object"
       },
+      "LegacyModel": {
+        "additionalProperties": false,
+        "deprecated": true,
+        "description": "Deprecated: send a fixed model with `type: \"fixed\"` instead.",
+        "properties": {
+          "name": {
+            "description": "Model FQN: `provider/model`, e.g. `openai/gpt-5.2`.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/ModelParams"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "LegacyTurnInputItem": {
         "discriminator": {
           "mapping": {
@@ -2419,6 +2524,20 @@
         "required": [
           "data",
           "pagination"
+        ],
+        "type": "object"
+      },
+      "ListSessionArtifactsResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/Artifact"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
         ],
         "type": "object"
       },
@@ -3086,6 +3205,19 @@
         ],
         "type": "object"
       },
+      "ModelDefinition": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/FixedModel"
+          },
+          {
+            "$ref": "#/components/schemas/AutoModel"
+          },
+          {
+            "$ref": "#/components/schemas/LegacyModel"
+          }
+        ]
+      },
       "ModelMessageDeltaEvent": {
         "properties": {
           "content": {
@@ -3430,27 +3562,6 @@
           }
         ]
       },
-      "ModelSnapshot": {
-        "description": "Model and effort the new thread runs on.",
-        "properties": {
-          "effort": {
-            "description": "Reasoning effort for that model. Null when none was resolved.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "name": {
-            "description": "Resolved model name, `provider/model`.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "effort"
-        ],
-        "type": "object"
-      },
       "MoonshotModelProvider": {
         "additionalProperties": false,
         "properties": {
@@ -3706,6 +3817,37 @@
         },
         "required": [
           "error"
+        ],
+        "type": "object"
+      },
+      "ResolvedModelProperties": {
+        "additionalProperties": false,
+        "description": "Model capability metadata and Auto routing support.",
+        "properties": {
+          "auto_routing": {
+            "$ref": "#/components/schemas/AutoRouting"
+          },
+          "context_length": {
+            "description": "Maximum context window size in tokens.",
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "max_output_tokens": {
+            "description": "Maximum output tokens the model can generate.",
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "reasoning_efforts": {
+            "description": "Supported reasoning-effort values for this model.",
+            "items": {
+              "$ref": "#/components/schemas/ReasoningEffort"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "auto_routing"
         ],
         "type": "object"
       },
@@ -4586,6 +4728,7 @@
             "thread.context_compaction_started": "#/components/schemas/ThreadContextCompactionStartedEvent",
             "thread.created": "#/components/schemas/ThreadCreatedEvent",
             "thread.done": "#/components/schemas/ThreadDoneEvent",
+            "thread.switch_model": "#/components/schemas/ThreadSwitchModelEvent",
             "tool.approval_required": "#/components/schemas/ToolApprovalRequiredEvent",
             "tool.response": "#/components/schemas/ToolResponseEvent",
             "tool.response_required": "#/components/schemas/ToolResponseRequiredEvent",
@@ -4617,6 +4760,9 @@
           },
           {
             "$ref": "#/components/schemas/ThreadCreatedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ThreadSwitchModelEvent"
           },
           {
             "$ref": "#/components/schemas/ThreadDoneEvent"
@@ -5235,6 +5381,36 @@
         ],
         "type": "object"
       },
+      "SupportedAutoRouting": {
+        "additionalProperties": false,
+        "properties": {
+          "categories": {
+            "description": "Categories the model can serve.",
+            "items": {
+              "$ref": "#/components/schemas/AutoRoutingCategory"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "enabled": {
+            "description": "Whether the model is in the tenant's Auto candidate list.",
+            "type": "boolean"
+          },
+          "supported": {
+            "description": "The model supports Auto routing.",
+            "enum": [
+              true
+            ],
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "supported",
+          "categories",
+          "enabled"
+        ],
+        "type": "object"
+      },
       "TextContent": {
         "properties": {
           "text": {
@@ -5345,9 +5521,6 @@
           "id": {
             "description": "Unique identifier for the event (monotonic ULID).",
             "type": "string"
-          },
-          "model": {
-            "$ref": "#/components/schemas/ModelSnapshot"
           },
           "parent": {
             "$ref": "#/components/schemas/AgentParent"
@@ -5477,6 +5650,40 @@
         "required": [
           "status",
           "error"
+        ],
+        "type": "object"
+      },
+      "ThreadSwitchModelEvent": {
+        "properties": {
+          "created_at": {
+            "description": "ISO 8601 event timestamp.",
+            "type": "string"
+          },
+          "id": {
+            "description": "Unique identifier for the event (monotonic ULID).",
+            "type": "string"
+          },
+          "model": {
+            "$ref": "#/components/schemas/Model"
+          },
+          "thread_id": {
+            "description": "Thread the model was selected for.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Model routing chose the model a thread runs on, before its first model call.",
+            "enum": [
+              "thread.switch_model"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id",
+          "created_at",
+          "thread_id",
+          "model"
         ],
         "type": "object"
       },
@@ -6279,6 +6486,7 @@
             "thread.context_compaction_started": "#/components/schemas/ThreadContextCompactionStartedEvent",
             "thread.created": "#/components/schemas/ThreadCreatedEvent",
             "thread.done": "#/components/schemas/ThreadDoneEvent",
+            "thread.switch_model": "#/components/schemas/ThreadSwitchModelEvent",
             "tool.approval_required": "#/components/schemas/ToolApprovalRequiredEvent",
             "tool.response": "#/components/schemas/ToolResponseEvent",
             "tool.response_required": "#/components/schemas/ToolResponseRequiredEvent",
@@ -6304,6 +6512,9 @@
           },
           {
             "$ref": "#/components/schemas/ThreadCreatedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ThreadSwitchModelEvent"
           },
           {
             "$ref": "#/components/schemas/ThreadDoneEvent"
@@ -6454,6 +6665,28 @@
           }
         ]
       },
+      "UnsupportedAutoRouting": {
+        "additionalProperties": false,
+        "properties": {
+          "supported": {
+            "description": "The model does not support Auto routing.",
+            "enum": [
+              false
+            ],
+            "type": "boolean"
+          },
+          "unsupported_reason": {
+            "description": "Why the model does not support Auto routing.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "supported",
+          "unsupported_reason"
+        ],
+        "type": "object"
+      },
       "UpdateAgentRequest": {
         "additionalProperties": false,
         "properties": {
@@ -6468,6 +6701,33 @@
         },
         "required": [
           "manifest"
+        ],
+        "type": "object"
+      },
+      "UpdateArtifactRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "New artifact name. Whitespace is collapsed and trimmed; must not be blank.",
+            "maxLength": 50,
+            "minLength": 1,
+            "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u202A-\\u202E\\u2066-\\u2069/\\\\:*?\"<>|]*$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "UpdateArtifactResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Artifact"
+          }
+        },
+        "required": [
+          "data"
         ],
         "type": "object"
       },
@@ -7998,17 +8258,6 @@
             }
           },
           {
-            "description": "When set, only artifacts created in this session are returned.",
-            "in": "query",
-            "name": "created_by_session_id",
-            "required": false,
-            "schema": {
-              "description": "When set, only artifacts created in this session are returned.",
-              "minLength": 1,
-              "type": "string"
-            }
-          },
-          {
             "description": "Case-insensitive substring match on artifact name.",
             "in": "query",
             "name": "name",
@@ -8065,6 +8314,94 @@
           "artifacts"
         ],
         "x-fern-sdk-method-name": "list"
+      }
+    },
+    "/api/v1/artifacts/{artifact_id}/update": {
+      "post": {
+        "description": "Update an artifact.",
+        "parameters": [
+          {
+            "description": "Artifact identifier.",
+            "in": "path",
+            "name": "artifact_id",
+            "required": true,
+            "schema": {
+              "description": "Artifact identifier.",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateArtifactRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateArtifactResponse"
+                }
+              }
+            },
+            "description": "Artifact updated."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid request body."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthenticated."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Caller is not the artifact creator."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Artifact not found."
+          }
+        },
+        "summary": "Update an artifact",
+        "tags": [
+          "Artifacts"
+        ],
+        "x-fern-sdk-group-name": [
+          "artifacts"
+        ],
+        "x-fern-sdk-method-name": "update"
       }
     },
     "/api/v1/auth/callback": {
@@ -8891,7 +9228,7 @@
     },
     "/api/v1/models": {
       "get": {
-        "description": "Configured models as a slim FQN list for the composer.",
+        "description": "Configured models as a slim FQN list for the composer. Each model reports whether it supports Auto routing and, if so, the categories it serves.",
         "responses": {
           "200": {
             "content": {
@@ -10469,6 +10806,65 @@
         "x-fern-sdk-method-name": "update"
       }
     },
+    "/api/v1/sessions/{session_id}/artifacts": {
+      "get": {
+        "description": "List artifacts with a version created in this session, most recently updated first.",
+        "parameters": [
+          {
+            "description": "Session identifier.",
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "description": "Session identifier.",
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListSessionArtifactsResponse"
+                }
+              }
+            },
+            "description": "Artifacts of the session."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Caller cannot read this session."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Session not found."
+          }
+        },
+        "summary": "List session artifacts",
+        "tags": [
+          "Agent Sessions"
+        ],
+        "x-fern-sdk-group-name": [
+          "sessions"
+        ],
+        "x-fern-sdk-method-name": "list_artifacts"
+      }
+    },
     "/api/v1/sessions/{session_id}/cancel": {
       "post": {
         "description": "Cancel the running last turn for a session. Only the session creator may cancel.",
@@ -11664,7 +12060,7 @@
         "x-fern-sdk-method-name": "get"
       },
       "patch": {
-        "description": "Updates the switches present in the body and leaves the rest. Turning web search off applies to new chats; chats already using it keep it.",
+        "description": "Updates the switches present in the body and leaves the rest. Turning web search off applies to new chats; chats already using it keep it. Auto candidate models must be models the caller has access to and, where model routing is on, cover every routing category.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -11694,7 +12090,7 @@
                 }
               }
             },
-            "description": "Invalid request body."
+            "description": "Invalid request body, a candidate model the caller cannot access, or candidate models that leave a routing category without a model."
           },
           "401": {
             "content": {

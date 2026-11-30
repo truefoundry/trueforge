@@ -5,21 +5,19 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
+from .model_params import ModelParams
 
 
-class ModelSnapshot(UncheckedBaseModel):
-    """
-    Model and effort the new thread runs on.
-    """
-
-    effort: typing.Optional[str] = pydantic.Field(default=None)
-    """
-    Reasoning effort for that model. Null when none was resolved.
-    """
-
+class FixedModel(UncheckedBaseModel):
     name: str = pydantic.Field()
     """
-    Resolved model name, `provider/model`.
+    Model FQN: `provider/model`, e.g. `openai/gpt-5.2`.
+    """
+
+    params: typing.Optional[ModelParams] = None
+    type: typing.Literal["fixed"] = pydantic.Field(default="fixed")
+    """
+    Run every turn on the model named in `name`.
     """
 
     if IS_PYDANTIC_V2:

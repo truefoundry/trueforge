@@ -3,16 +3,17 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
+import { ModelParams } from "./ModelParams.js";
 
-export const ModelSnapshot: core.serialization.ObjectSchema<serializers.ModelSnapshot.Raw, TrueForge.ModelSnapshot> =
+export const LegacyModel: core.serialization.ObjectSchema<serializers.LegacyModel.Raw, TrueForge.LegacyModel> =
     core.serialization.object({
-        effort: core.serialization.string().nullable(),
         name: core.serialization.string(),
+        params: ModelParams.optional(),
     });
 
-export declare namespace ModelSnapshot {
+export declare namespace LegacyModel {
     export interface Raw {
-        effort?: string | null;
         name: string;
+        params?: ModelParams.Raw | null;
     }
 }

@@ -60,6 +60,7 @@ function Harness({
       isLoadingOlderHistory,
       loadOlderHistory,
       draft: null,
+      lastUsedModel: undefined,
     }),
   });
 

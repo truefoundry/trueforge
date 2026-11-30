@@ -4,8 +4,17 @@
  */
 
 // Runtime
-export { ModelParamsSchema, ModelSchema } from './llm/model';
-export type { Model, ModelParams } from './llm/model';
+export {
+  AUTO_MODEL,
+  MAX_AUTO_CANDIDATE_MODELS,
+  MIN_AUTO_CANDIDATE_MODELS,
+  ModelDefinitionSchema,
+  ModelParamsSchema,
+  ModelSchema,
+  modelNames,
+  parseModelFqn,
+} from './llm/model';
+export type { AutoModel, FixedModel, Model, ModelDefinition, ModelParams } from './llm/model';
 export type { AgentDefinition } from './runtime/AgentDefinition';
 export { modelSnapshotFromAgent } from './runtime/AgentModel';
 export type { AgentModel } from './runtime/AgentModel';
@@ -32,6 +41,7 @@ export type { UserMessage } from './runtime/UserInputMessage';
 export type { AgentCapability, CapabilityState, JsonValue } from './capabilities/AgentCapability';
 export type {
   AgentContextProcessorOutput,
+  AgentThreadContext,
   AgentThreadExecutionContext,
   PostToolCallAgentContextProcessor,
   PreLLMEphemeralAgentContextProcessor,
@@ -123,13 +133,12 @@ export { OpenAIDecisionModel } from './decision/OpenAIDecisionModel';
 export {
   CONVERSATION_ROUTING_INSTRUCTIONS,
   DEFAULT_ROUTING_QUESTION,
+  ROOT_ROUTING_CATEGORIES,
   TASK_ROUTING_INSTRUCTIONS,
   type RoutingCategory,
   type RoutingQuestion,
 } from './modelRouting/question';
 export {
-  AUTO_MODEL,
-  canRouteEveryCategory,
   createModelRouter,
   selectModel,
   type ModelRouterDeps,
@@ -153,6 +162,7 @@ export {
   ThreadContextCompactionStartedEventSchema,
   ThreadCreatedEventSchema,
   ThreadDoneEventSchema,
+  ThreadSwitchModelEventSchema,
   ToolApprovalRequiredEventSchema,
   ToolResponseEventSchema,
   ToolResponseRequiredEventSchema,

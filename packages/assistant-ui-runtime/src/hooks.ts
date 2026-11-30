@@ -4,6 +4,7 @@ import { useAui, useAuiState } from '@assistant-ui/store';
 import { useMemo } from 'react';
 
 import { MESSAGE_CUSTOM_KEY } from './messageCustomMetadata.js';
+import type { ModelMessageEvent } from './server/index.js';
 import type { RespondToToolApprovalOptions } from './toolApproval.js';
 import type { RespondToToolResponseOptions } from './toolResponse.js';
 import {
@@ -80,6 +81,9 @@ export const useTrueForgeContinueMcpAuth = () => {
 
 /** Current sandboxId for this session, if a sandbox has been created. */
 export const useTrueForgeSandboxId = (): string | undefined => useTrueForgeRuntimeExtras()?.sandboxId;
+
+/** The model this conversation's latest model message ran on, whether Auto routed it or the agent fixed it. */
+export const useTrueForgeLastUsedModel = (): ModelMessageEvent['model'] => useTrueForgeRuntimeExtras()?.lastUsedModel;
 
 /** Turn that produced the message being rendered. Only defined inside a message scope. */
 export const useTrueForgeTurnId = (): string | undefined =>

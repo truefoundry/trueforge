@@ -62,7 +62,7 @@ function mockServer(
     agentId: string;
     description?: string;
     agentSpec?: {
-      model: { name: string };
+      model: { type: 'fixed'; name: string };
       skills?: Array<{ id: string; name: string }>;
       mcpServers?: Array<{ id: string; name: string }>;
     };
@@ -194,7 +194,7 @@ describe('AgentsLibrary', () => {
         name: 'alpha-agent',
         agentId: 'alpha-agent',
         description: 'Alpha handles triage.',
-        agentSpec: { model: { name: 'openai/gpt-4.1' } },
+        agentSpec: { model: { type: 'fixed' as const, name: 'openai/gpt-4.1' } },
       },
       { name: 'beta-agent', agentId: 'beta-agent' },
     ]);
@@ -206,12 +206,12 @@ describe('AgentsLibrary', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open library' }));
     expect(screen.getByRole('heading', { name: 'Agents Registry' })).toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Try agent alpha-agent' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Chat with agent alpha-agent' })).toBeInTheDocument();
     });
     expect(screen.getByText('gpt-4.1')).toBeInTheDocument();
     expect(screen.getByText('no tools')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Try agent beta-agent' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Chat with agent beta-agent' }));
     expect(onSelectAgent).toHaveBeenCalledWith('beta-agent');
     expect(track).toHaveBeenCalledWith(
       AnalyticsEvents.Library.AGENT_TRIED,
@@ -233,7 +233,7 @@ describe('AgentsLibrary', () => {
               agentId: 'alpha-agent',
               description: 'Alpha handles triage.',
               agentSpec: {
-                model: { name: 'openai/gpt-4.1' },
+                model: { type: 'fixed' as const, name: 'openai/gpt-4.1' },
                 skills: [{ id: 's1', name: 'Skill' }],
                 mcpServers: [{ id: 'm1', name: 'Connector' }],
               },
@@ -248,7 +248,7 @@ describe('AgentsLibrary', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Open library' }));
 
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: 'Try agent alpha-agent' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Chat with agent alpha-agent' })).toBeInTheDocument();
       });
 
       expect(screen.queryByRole('table')).not.toBeInTheDocument();
@@ -258,7 +258,7 @@ describe('AgentsLibrary', () => {
       expect(cards).toHaveLength(1);
       const card = cards[0]!;
       expect(within(card).getByRole('button', { name: 'Open alpha-agent' })).toBeInTheDocument();
-      expect(within(card).getByRole('button', { name: 'Try agent alpha-agent' })).toBeInTheDocument();
+      expect(within(card).getByRole('button', { name: 'Chat with agent alpha-agent' })).toBeInTheDocument();
       expect(within(card).getByLabelText('openai/gpt-4.1')).toBeInTheDocument();
       expect(within(card).getByText('1 MCP')).toBeInTheDocument();
       expect(within(card).getByText('1 skill')).toBeInTheDocument();
@@ -273,20 +273,20 @@ describe('AgentsLibrary', () => {
     });
   });
 
-  it('keeps Try visible and skips name-echo descriptions under the agent title', async () => {
+  it('keeps Chat visible and skips name-echo descriptions under the agent title', async () => {
     const longDescription = `${'Lorem ipsum dolor sit amet, '.repeat(20)}consectetur.`;
     const server = mockServer([
       {
         name: 'verbose-agent',
         agentId: 'verbose-agent',
         description: longDescription,
-        agentSpec: { model: { name: 'openai/gpt-4.1' } },
+        agentSpec: { model: { type: 'fixed' as const, name: 'openai/gpt-4.1' } },
       },
       {
         name: 'echo-agent',
         agentId: 'echo-agent',
         description: 'echo-agent',
-        agentSpec: { model: { name: 'openai/gpt-4.1' } },
+        agentSpec: { model: { type: 'fixed' as const, name: 'openai/gpt-4.1' } },
       },
     ]);
 
@@ -294,7 +294,7 @@ describe('AgentsLibrary', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open library' }));
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Try agent verbose-agent' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Chat with agent verbose-agent' })).toBeInTheDocument();
     });
     expect(screen.getByRole('columnheader', { name: 'Agent' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Configuration' })).toBeInTheDocument();
@@ -308,7 +308,10 @@ describe('AgentsLibrary', () => {
       {
         name: 'writer',
         agentId: 'writer-id',
-        agentSpec: { model: { name: 'openai-main/gpt-4.1' }, skills: [{ id: 's1', name: 'Skill' }] },
+        agentSpec: {
+          model: { type: 'fixed' as const, name: 'openai-main/gpt-4.1' },
+          skills: [{ id: 's1', name: 'Skill' }],
+        },
       },
       { name: 'try-only', agentId: 'try-only' },
     ]);
@@ -332,17 +335,17 @@ describe('AgentsLibrary', () => {
     expect(screen.queryByRole('menuitem', { name: 'Edit' })).not.toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Clone' })).not.toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Try agent try-only' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Chat with agent try-only' })).toBeInTheDocument();
   });
 
-  it('keeps Try and Clone available with USE while disabling Edit and Delete', async () => {
+  it('keeps Chat and Clone available with USE while disabling Edit and Delete', async () => {
     const server = createMockAgentUIServer({
       searchAgents: vi.fn(async () => ({
         data: [
           {
             name: 'shared-agent',
             agentId: 'shared-id',
-            agentSpec: { model: { name: 'openai/gpt-5' } },
+            agentSpec: { model: { type: 'fixed' as const, name: 'openai/gpt-5' } },
           },
         ],
       })),
@@ -361,7 +364,7 @@ describe('AgentsLibrary', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open library' }));
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Try agent shared-agent' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Chat with agent shared-agent' })).toBeEnabled();
     });
     fireEvent.click(screen.getByRole('button', { name: 'Actions for shared-agent' }));
     await waitFor(() => {
@@ -383,7 +386,7 @@ describe('AgentsLibrary', () => {
           {
             name: 'shared-agent',
             agentId: 'shared-id',
-            agentSpec: { model: { name: 'openai/gpt-5' } },
+            agentSpec: { model: { type: 'fixed' as const, name: 'openai/gpt-5' } },
           },
         ],
       })),
@@ -421,7 +424,7 @@ describe('AgentsLibrary', () => {
             name: 'writer',
             agentId: 'writer-id',
             description: 'Writes release notes.',
-            agentSpec: { model: { name: 'openai-main/gpt-4.1' } },
+            agentSpec: { model: { type: 'fixed' as const, name: 'openai-main/gpt-4.1' } },
           },
         ],
       })),
@@ -449,7 +452,7 @@ describe('AgentsLibrary', () => {
       expect(saveAgent).toHaveBeenCalledWith({
         agentName: 'writer-clone',
         description: 'Writes release notes.',
-        agentSpec: { model: { name: 'openai-main/gpt-4.1' } },
+        agentSpec: { model: { type: 'fixed' as const, name: 'openai-main/gpt-4.1' } },
         intent: 'create',
       });
     });
@@ -467,7 +470,7 @@ describe('AgentsLibrary', () => {
           {
             name: 'writer',
             agentId: 'writer-id',
-            agentSpec: { model: { name: 'openai-main/gpt-4.1' } },
+            agentSpec: { model: { type: 'fixed' as const, name: 'openai-main/gpt-4.1' } },
           },
         ],
       })),
@@ -507,7 +510,7 @@ describe('AgentsLibrary', () => {
         name: 'algo-art',
         agentId: 'algo-art',
         agentSpec: {
-          model: { name: 'openai/gpt-5-5' },
+          model: { type: 'fixed' as const, name: 'openai/gpt-5-5' },
           skills: [{ id: 's1', name: 'paint' }],
           mcpServers: [{ id: 'm1', name: 'github' }],
         },
@@ -515,7 +518,7 @@ describe('AgentsLibrary', () => {
       {
         name: 'model-only',
         agentId: 'model-only',
-        agentSpec: { model: { name: 'openai/gpt-4.1' } },
+        agentSpec: { model: { type: 'fixed' as const, name: 'openai/gpt-4.1' } },
       },
       { name: 'bare', agentId: 'bare' },
     ]);
@@ -537,7 +540,7 @@ describe('AgentsLibrary', () => {
     expect(screen.getByLabelText('MCP: github')).toBeInTheDocument();
     expect(screen.getByLabelText('Skills: paint')).toBeInTheDocument();
     expect(screen.getByText('no tools')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Try agent bare' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Chat with agent bare' })).toBeInTheDocument();
     expect(screen.getByLabelText('Configuration unavailable for bare')).toBeInTheDocument();
   });
 
@@ -546,7 +549,7 @@ describe('AgentsLibrary', () => {
       {
         name: 'writer',
         agentId: 'writer',
-        agentSpec: { model: { name: 'openai-main/gpt-4.1' } },
+        agentSpec: { model: { type: 'fixed' as const, name: 'openai-main/gpt-4.1' } },
       },
     ]);
 
@@ -558,7 +561,7 @@ describe('AgentsLibrary', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open library' }));
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Try agent writer' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Chat with agent writer' })).toBeInTheDocument();
     });
     expect(screen.queryByRole('button', { name: 'Actions for writer' })).not.toBeInTheDocument();
   });
@@ -573,6 +576,34 @@ describe('AgentsLibrary', () => {
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'No Agents Found' })).toBeInTheDocument();
       expect(screen.getByText('Build one in a chat, then save it as an agent.')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Build Now' })).toBeInTheDocument();
+    });
+  });
+
+  it('opens New Agent from Build Now on the empty registry', async () => {
+    const server = mockServer([]);
+
+    function Probe() {
+      const shell = useShellMode();
+      return (
+        <>
+          <LibraryHarness />
+          <span data-testid="create-agent">
+            {shell.mode.status === 'active' && shell.mode.isCreateAgent ? 'yes' : 'no'}
+          </span>
+          <span data-testid="library-open">{shell.libraryOpen ? 'open' : 'closed'}</span>
+        </>
+      );
+    }
+
+    renderLibrary(<Probe />, { server });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open library' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Build Now' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('create-agent')).toHaveTextContent('yes');
+      expect(screen.getByTestId('library-open')).toHaveTextContent('closed');
     });
   });
 
@@ -591,6 +622,7 @@ describe('AgentsLibrary', () => {
       expect(screen.getByText(/No search results found for/)).toBeInTheDocument();
     });
     expect(screen.queryByText('Build one in a chat, then save it as an agent.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Build Now' })).not.toBeInTheDocument();
   });
 
   it('seeds search from agent_name on first paint and keeps the URL in sync', async () => {
@@ -618,7 +650,7 @@ describe('AgentsLibrary', () => {
     });
     // First enabled fetch must already use the deep-link name (no unfiltered preamble).
     expect(searchAgents.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ query: 'ask-ai-clone' }));
-    expect(await screen.findByRole('button', { name: 'Try agent ask-ai-clone' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Chat with agent ask-ai-clone' })).toBeInTheDocument();
     expect(new URL(window.location.href).searchParams.get('theme')).toBe('dark');
 
     fireEvent.change(screen.getByPlaceholderText('Search agents'), { target: { value: '' } });
@@ -661,7 +693,7 @@ describe('AgentsLibraryButton', () => {
     fireEvent.click(screen.getByRole('button', { name: /Agents/ }));
     expect(track).toHaveBeenCalledTimes(1);
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Try agent alpha-agent' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Chat with agent alpha-agent' })).toBeInTheDocument();
     });
   });
 
@@ -852,7 +884,7 @@ describe('AgentsLibraryButton', () => {
     renderLibrary(<LibraryHarness />, { server });
     fireEvent.click(screen.getByRole('button', { name: 'Open library' }));
 
-    await screen.findByRole('button', { name: 'Try agent alpha-agent' });
+    await screen.findByRole('button', { name: 'Chat with agent alpha-agent' });
     expect(screen.getByLabelText('Schedule count unavailable for alpha-agent')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add schedule for alpha-agent' })).not.toBeInTheDocument();
 
@@ -864,19 +896,19 @@ describe('AgentsLibraryButton', () => {
     renderLibrary(<LibraryHarness />, { server: mockServer([{ name: 'alpha-agent', agentId: 'alpha-agent' }]) });
     fireEvent.click(screen.getByRole('button', { name: 'Open library' }));
 
-    await screen.findByRole('button', { name: 'Try agent alpha-agent' });
+    await screen.findByRole('button', { name: 'Chat with agent alpha-agent' });
     expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled();
   });
 
   it('paginates with next and previous and resets page token when page size changes', async () => {
-    const all = Array.from({ length: 15 }, (_, i) => ({
+    const all = Array.from({ length: 30 }, (_, i) => ({
       name: `agent-${String(i).padStart(2, '0')}`,
       agentId: `agent-${i}`,
     }));
-    const searchAgents = vi.fn(async ({ limit = 10, pageToken }: { limit?: number; pageToken?: string } = {}) => {
+    const searchAgents = vi.fn(async ({ limit = 25, pageToken }: { limit?: number; pageToken?: string } = {}) => {
       if (pageToken === 'tok_2') {
-        return { data: all.slice(10), previousPageToken: 'tok_1' };
+        return { data: all.slice(25), previousPageToken: 'tok_1' };
       }
       const data = all.slice(0, limit);
       return {
@@ -889,36 +921,36 @@ describe('AgentsLibraryButton', () => {
     renderLibrary(<LibraryHarness />, { server });
     fireEvent.click(screen.getByRole('button', { name: 'Open library' }));
 
-    await screen.findByRole('button', { name: 'Try agent agent-00' });
-    expect(searchAgents).toHaveBeenLastCalledWith({ query: undefined, limit: 10 });
+    await screen.findByRole('button', { name: 'Chat with agent agent-00' });
+    expect(searchAgents).toHaveBeenLastCalledWith({ query: undefined, limit: 25 });
     expect(screen.getByRole('button', { name: 'Next page' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
     await waitFor(() => {
-      expect(searchAgents).toHaveBeenLastCalledWith({ query: undefined, limit: 10, pageToken: 'tok_2' });
+      expect(searchAgents).toHaveBeenLastCalledWith({ query: undefined, limit: 25, pageToken: 'tok_2' });
     });
-    await screen.findByRole('button', { name: 'Try agent agent-10' });
+    await screen.findByRole('button', { name: 'Chat with agent agent-25' });
     expect(screen.getByRole('button', { name: 'Previous page' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Previous page' }));
     await waitFor(() => {
-      expect(searchAgents).toHaveBeenLastCalledWith({ query: undefined, limit: 10, pageToken: 'tok_1' });
+      expect(searchAgents).toHaveBeenLastCalledWith({ query: undefined, limit: 25, pageToken: 'tok_1' });
     });
-    await screen.findByRole('button', { name: 'Try agent agent-00' });
+    await screen.findByRole('button', { name: 'Chat with agent agent-00' });
 
     // A revisited page is served from the cache.
     const callsBeforeRevisit = searchAgents.mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
-    await screen.findByRole('button', { name: 'Try agent agent-10' });
+    await screen.findByRole('button', { name: 'Chat with agent agent-25' });
     expect(searchAgents).toHaveBeenCalledTimes(callsBeforeRevisit);
 
-    // PopoverSelect: open rows-per-page and pick 25
+    // PopoverSelect: open rows-per-page and pick 10 (away from default 25)
     fireEvent.click(screen.getByRole('button', { name: 'Rows per page' }));
-    fireEvent.click(await screen.findByRole('option', { name: '25' }));
+    fireEvent.click(await screen.findByRole('option', { name: '10' }));
     await waitFor(() => {
-      expect(searchAgents).toHaveBeenLastCalledWith({ query: undefined, limit: 25 });
+      expect(searchAgents).toHaveBeenLastCalledWith({ query: undefined, limit: 10 });
     });
   });
 
@@ -946,7 +978,7 @@ describe('AgentsLibraryButton', () => {
   it('omits creator chrome when no agent has createdBySubject', async () => {
     renderLibrary(<LibraryHarness />, { server: mockServer() });
     fireEvent.click(screen.getByRole('button', { name: 'Open library' }));
-    await screen.findByRole('button', { name: 'Try agent alpha-agent' });
+    await screen.findByRole('button', { name: 'Chat with agent alpha-agent' });
     expect(screen.queryByRole('columnheader', { name: 'Created by' })).not.toBeInTheDocument();
     expect(document.querySelector('[data-slot="avatar-fallback"]')).not.toBeInTheDocument();
   });
@@ -1010,7 +1042,13 @@ describe('AgentsLibraryButton', () => {
     }));
     const server = createMockAgentUIServer({
       searchAgents: vi.fn(async () => ({
-        data: [{ name: 'metrics-agent', agentId: 'metrics-agent', agentSpec: { model: { name: 'openai/gpt-4.1' } } }],
+        data: [
+          {
+            name: 'metrics-agent',
+            agentId: 'metrics-agent',
+            agentSpec: { model: { type: 'fixed' as const, name: 'openai/gpt-4.1' } },
+          },
+        ],
       })),
       sessions: createMockAgentSessionsServer({ listSessions }),
       metrics: createMockAgentMetricsServer({ getMeters, getChartData }),
@@ -1034,7 +1072,7 @@ describe('AgentsLibraryButton', () => {
     expect(screen.getByLabelText('Total spend $4.50')).toBeInTheDocument();
     expect(screen.getByText('$0.38 per session')).toBeInTheDocument();
     const sparkline = screen.getByRole('img', { name: 'Daily spend over 14 days for metrics-agent' });
-    expect(sparkline).toHaveClass('text-success-bg');
+    expect(sparkline).toHaveClass('text-indigo-500');
     fireEvent.mouseMove(sparkline, { clientX: 0, clientY: 8 });
     const utcDay = new Intl.DateTimeFormat(undefined, {
       month: 'short',
@@ -1072,7 +1110,13 @@ describe('AgentsLibraryButton', () => {
     ]);
     const server = createMockAgentUIServer({
       searchAgents: vi.fn(async () => ({
-        data: [{ name: 'metrics-agent', agentId: 'metrics-agent', agentSpec: { model: { name: 'openai/gpt-4.1' } } }],
+        data: [
+          {
+            name: 'metrics-agent',
+            agentId: 'metrics-agent',
+            agentSpec: { model: { type: 'fixed' as const, name: 'openai/gpt-4.1' } },
+          },
+        ],
       })),
       metrics: createMockAgentMetricsServer({ getMeters }),
     });

@@ -27,7 +27,7 @@ import { EventSubscriptionRegistry } from '../../../src/runtime/event-subscripti
 /** Parsed rather than built literally, so config defaults match what the create route stores. */
 function agentSpec(): AgentSpec {
   return AgentSpecSchema.parse({
-    model: { name: 'openai/gpt-4o' },
+    model: { type: 'fixed', name: 'openai/gpt-4o' },
     config: { sandbox: { enabled: true } },
   });
 }
@@ -43,6 +43,7 @@ async function buildApp() {
   app.route(
     '/',
     createTurnsRouter({
+      decisionModel: undefined,
       activeTurns: new ActiveTurnRegistry({ logger: createLogger({ silent: true }) }),
       authorizer: new TrueForgeAuthorizer(),
       eventSubscriptions: new EventSubscriptionRegistry(undefined),

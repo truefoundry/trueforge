@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { cloneElement, isValidElement, useEffect, useLayoutEffect, type ReactNode } from 'react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AgentUnsavedChangesStatus } from '@/atoms/AgentUnsavedChangesStatus.js';
 import { SaveAgentButton } from '@/atoms/SaveAgentButton.js';
 import {
   AgentConfigInstructionsProvider,
   useAgentConfigInstructions,
 } from '@/atoms/draft/AgentConfigInstructionsContext.js';
+import { ToasterProvider } from '@/containers/ToasterContainer.js';
 import { ServerProvider } from '@/server/ServerContext.js';
 import { ShellModeProvider, useShellMode, type AgentConfig } from '@/server/ShellModeContext.js';
 import type {
@@ -21,6 +23,7 @@ import { SlotsProvider } from '@/theme/SlotsProvider.js';
 import { createMockAgentUIServer } from '../server/mockServer.js';
 
 let agentSpec: AgentSpec;
+let instructionsOverride: string | undefined;
 const flushAgentSpec = vi.fn(async () => undefined);
 const adoptAgentSpec = vi.fn();
 const updateAgentSpec = vi.fn();
@@ -91,13 +94,15 @@ function renderButton({
   });
   const tree = () => (
     <SlotsProvider>
-      <ServerProvider server={server}>
-        <ShellModeProvider agentConfig={agentConfig}>
-          <OpenAgentBuilderOnMount>
-            {isValidElement(children) ? cloneElement(children) : children}
-          </OpenAgentBuilderOnMount>
-        </ShellModeProvider>
-      </ServerProvider>
+      <ToasterProvider>
+        <ServerProvider server={server}>
+          <ShellModeProvider agentConfig={agentConfig}>
+            <OpenAgentBuilderOnMount>
+              {isValidElement(children) ? cloneElement(children) : children}
+            </OpenAgentBuilderOnMount>
+          </ShellModeProvider>
+        </ServerProvider>
+      </ToasterProvider>
     </SlotsProvider>
   );
   const rendered = render(tree());
@@ -128,7 +133,12 @@ function BoundMutableSaveButton({
       agentSpec,
     });
   }, [agentId, agentName, description, selectLibraryAgent]);
-  return <SaveAgentButton />;
+  return (
+    <>
+      <AgentUnsavedChangesStatus instructionsOverride={instructionsOverride} />
+      <SaveAgentButton instructionsOverride={instructionsOverride} />
+    </>
+  );
 }
 
 function CloneDraftSaveButton({ agentName, description }: { agentName: string; description?: string }) {
@@ -173,8 +183,9 @@ function deferred<T>() {
 
 describe('SaveAgentButton', () => {
   beforeEach(() => {
+    instructionsOverride = undefined;
     agentSpec = {
-      model: { name: 'openai/gpt-4.1' },
+      model: { type: 'fixed', name: 'openai/gpt-4.1' },
       instructions: 'Be helpful.',
       mcpServers: [{ id: 'github', name: 'GitHub' }],
       skills: [{ id: 'research', name: 'Research' }],
@@ -200,7 +211,7 @@ describe('SaveAgentButton', () => {
 
   it('is hidden when the draft has no model', () => {
     agentSpec = {
-      model: { name: '' },
+      model: { type: 'fixed', name: '' },
       skills: [{ id: 's1', name: 'Skill One' }],
     };
     renderButton();
@@ -274,7 +285,7 @@ describe('SaveAgentButton', () => {
     await waitFor(() => expect(flushAgentSpec).toHaveBeenCalledOnce());
 
     agentSpec = {
-      model: { name: 'openai/gpt-4.1' },
+      model: { type: 'fixed', name: 'openai/gpt-4.1' },
       instructions: 'Latest flushed instructions.',
       mcpServers: [{ id: 'slack', name: 'Slack' }],
       skills: [{ id: 'writing', name: 'Writing' }],
@@ -371,6 +382,58 @@ describe('SaveAgentButton', () => {
     await waitFor(() =>
       expect(saveAgent).toHaveBeenCalledWith(expect.objectContaining({ agentName: 'writer', intent: 'update' })),
     );
+    await waitFor(() => {
+      expect(screen.getByText('Agent updated')).toBeInTheDocument();
+    });
+  });
+
+  it('shows Unsaved changes only while the live spec differs from the saved agent', async () => {
+    const { rerenderButton } = renderButton({
+      children: <BoundMutableSaveButton agentId="writer" description="Writes docs." />,
+    });
+    await screen.findByRole('button', { name: 'Update Agent' });
+    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
+
+    agentSpec = { ...agentSpec, model: { type: 'fixed', name: 'anthropic/claude-sonnet-4-6' } };
+    rerenderButton();
+    expect(await screen.findByText('Unsaved changes')).toBeInTheDocument();
+
+    agentSpec = { ...agentSpec, model: { type: 'fixed', name: 'openai/gpt-4.1' } };
+    rerenderButton();
+    await waitFor(() => expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument());
+  });
+
+  it('never shows Unsaved changes on a New Agent draft, even after its spec is edited', async () => {
+    const { rerenderButton } = renderButton({
+      children: (
+        <>
+          <AgentUnsavedChangesStatus />
+          <SaveAgentButton />
+        </>
+      ),
+    });
+    await screen.findByRole('button', { name: 'Save Agent' });
+
+    agentSpec = { ...agentSpec, model: { type: 'fixed', name: 'anthropic/claude-sonnet-4-6' } };
+    rerenderButton();
+    await act(() => new Promise(resolve => setTimeout(resolve, 1100)));
+    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
+  });
+
+  it('compares the unsaved indicator against instructionsOverride, matching what Save stores', async () => {
+    const { rerenderButton } = renderButton({
+      children: <BoundMutableSaveButton agentId="writer" description="Writes docs." />,
+    });
+    await screen.findByRole('button', { name: 'Update Agent' });
+    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
+
+    instructionsOverride = 'Drawer-only edit.';
+    rerenderButton();
+    expect(await screen.findByText('Unsaved changes')).toBeInTheDocument();
+
+    instructionsOverride = 'Be helpful.';
+    rerenderButton();
+    await waitFor(() => expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument());
   });
 
   it('treats a named create draft (clone) as Save Agent create, not update', async () => {
@@ -422,7 +485,7 @@ describe('SaveAgentButton', () => {
       agentName: 'my-agent',
       description: 'My agent description.',
       agentSpec: {
-        model: { name: 'openai/gpt-4.1', params: undefined },
+        model: { type: 'fixed', name: 'openai/gpt-4.1', params: undefined },
         instructions: 'Be helpful.',
         mcpServers: [{ id: 'github', name: 'GitHub' }],
         skills: [{ id: 'research', name: 'Research' }],
@@ -433,17 +496,20 @@ describe('SaveAgentButton', () => {
     });
     await waitFor(() =>
       expect(adoptAgentSpec).toHaveBeenCalledWith({
-        agentSpec: expect.objectContaining({ model: { name: 'openai/gpt-4.1', params: undefined } }),
+        agentSpec: expect.objectContaining({ model: { type: 'fixed', name: 'openai/gpt-4.1', params: undefined } }),
         updatedAt: '2026-08-12T08:00:00.000Z',
       }),
     );
     expect(screen.getByRole('button', { name: 'Update Agent' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save Agent' })).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('Agent created')).toBeInTheDocument();
+    });
   });
 
   it('preserves opaque mount fields without exposing resource editors', async () => {
     agentSpec = {
-      model: { name: 'openai/gpt-4.1' },
+      model: { type: 'fixed', name: 'openai/gpt-4.1' },
       mcpServers: [{ id: 'github', name: 'GitHub', enableTools: ['@read-only'], config: { project: 'sdk' } }],
       skills: [{ id: 'research', name: 'Research', fqn: 'skills/research:1', config: { depth: 2 } }],
     };
@@ -551,7 +617,7 @@ describe('SaveAgentButton', () => {
 
   it('prefills description on update intent', async () => {
     agentSpec = {
-      model: { name: 'openai/gpt-4.1' },
+      model: { type: 'fixed', name: 'openai/gpt-4.1' },
       instructions: 'Be helpful.',
     };
     renderButton({
