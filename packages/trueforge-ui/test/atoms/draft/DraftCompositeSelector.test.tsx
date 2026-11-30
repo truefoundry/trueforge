@@ -11,6 +11,7 @@ import { CompactLayoutProvider } from '@/atoms/lib/CompactLayoutContext.js';
 import { ServerProvider } from '@/server/ServerContext.js';
 import type {
   AgentBuilderCapabilitiesResponse,
+  AgentRuntimeConfig,
   AgentSkill,
   AgentSpec,
   CatalogServer,
@@ -124,6 +125,11 @@ function renderSelector({
   return render(track ? <AnalyticsProvider track={track}>{laidOut}</AnalyticsProvider> : laidOut);
 }
 
+// `trueforge` is read through a guard, not declared on AgentRuntimeConfig, so a literal would fail excess-property checks.
+function trueforgeOff(config: AgentRuntimeConfig = {}): AgentRuntimeConfig {
+  return Object.assign({}, config, { trueforge: { enabled: false } });
+}
+
 function openAddMenu() {
   fireEvent.click(screen.getByRole('button', { name: 'Add' }));
 }
@@ -154,6 +160,9 @@ describe('DraftCompositeSelector', () => {
 
   it('shows the plus trigger with Connectors and Skills rows only for a valid model', () => {
     const view = renderSelector({ onAttach: vi.fn() });
+    const add = screen.getByRole('button', { name: 'Add' });
+    fireEvent.mouseEnter(add);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Add files, connectors, skills and more');
     openAddMenu();
     expect(screen.getByRole('menuitem', { name: 'Add Files or photos' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: /Connectors/ })).toBeInTheDocument();
@@ -864,7 +873,7 @@ describe('DraftCompositeSelector', () => {
       ...agentSpec,
       mcpServers: [],
       skills: [],
-      config: { trueforge: { enabled: false }, webSearch: { enabled: false } },
+      config: trueforgeOff({ webSearch: { enabled: false } }),
     };
     renderSelector();
 
@@ -873,7 +882,7 @@ describe('DraftCompositeSelector', () => {
   });
 
   it('shows no selection chips when nothing is selected', () => {
-    agentSpec = { ...agentSpec, mcpServers: [], skills: [], config: { trueforge: { enabled: false } } };
+    agentSpec = { ...agentSpec, mcpServers: [], skills: [], config: trueforgeOff() };
     renderSelector();
 
     expect(screen.queryByRole('img')).not.toBeInTheDocument();

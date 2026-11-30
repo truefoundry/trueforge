@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 import { Icon } from '../../icons/Icon.js';
 import { auiButtonClass } from '../lib/buttonClasses.js';
@@ -64,6 +64,13 @@ export function DraftComposerActionsMenu({
   const [drilledId, setDrilledId] = useState<string | null>(null);
   const open = openProp ?? internalOpen;
 
+  // A parent can close the menu without going through onOpenChange, so reset on `open` itself.
+  useEffect(() => {
+    if (open) return;
+    setOpenSubmenuId(null);
+    setDrilledId(null);
+  }, [open]);
+
   if (actions.length === 0) return null;
 
   // One flat action needs no menu: the button runs it and shows that action's icon.
@@ -85,13 +92,8 @@ export function DraftComposerActionsMenu({
     );
   }
 
-  // Resetting nested state on close keeps the next open from showing a stale panel.
   const handleOpenChange = (next: boolean) => {
     if (openProp === undefined) setInternalOpen(next);
-    if (!next) {
-      setOpenSubmenuId(null);
-      setDrilledId(null);
-    }
     onOpenChange?.(next);
   };
 
