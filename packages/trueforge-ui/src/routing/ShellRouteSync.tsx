@@ -27,9 +27,14 @@ import { deriveChatPlace, derivePlace } from './derivePlace.js';
 import { buildPath, matchLocation, placesEqual, sanitizeSearchForPlace } from './paths.js';
 import type { ResolvedRoutes, RoutePlace, ShellSnapshot } from './types.js';
 
-// Filter intent follows chat history across chat/session URLs, but must not leak into unrelated surfaces.
+// URL query for history/try-agent only belongs on chat/session places — never /library, /settings, etc.
 function placeOwnsHistoryAgentSearch(place: RoutePlace): boolean {
   return place.type === 'root' || place.type === 'agent' || place.type === 'session';
+}
+
+/** Funnel filters stay while browsing Agents/Settings; Try Agent chrome clears when leaving chat. */
+function shouldClearHistoryAgentFilterOnLeave(intent: HistoryAgentSearch['intent'] | undefined): boolean {
+  return intent === 'try-agent';
 }
 
 function isSessionsPlace(place: RoutePlace): boolean {
@@ -360,7 +365,10 @@ export function ShellRouteSync({
     }
     if (urlPlace.type !== 'agent' && historyAgentSearch != null) {
       applyHistoryAgentSearch(historyAgentSearch);
-    } else if (!placeOwnsHistoryAgentSearch(urlPlace)) {
+    } else if (
+      !placeOwnsHistoryAgentSearch(urlPlace) &&
+      shouldClearHistoryAgentFilterOnLeave(shell.historyAgentFilter?.intent)
+    ) {
       applyHistoryAgentSearch(null);
     }
 
@@ -407,11 +415,16 @@ export function ShellRouteSync({
             agentName: shell.historyAgentFilter.agentName,
           }
       : null;
-    if (!ownsHistoryAgentSearch && shell.historyAgentFilter != null) {
+    if (
+      !ownsHistoryAgentSearch &&
+      shell.historyAgentFilter != null &&
+      shouldClearHistoryAgentFilterOnLeave(shell.historyAgentFilter.intent)
+    ) {
       requestedHistoryAgentRef.current = null;
       shell.setHistoryAgentFilter(null);
     }
     if (shell.historyAgentFilter != null) bootHistoryAgentRef.current = null;
+    // Non-chat places drop the query from the URL; funnel `history` intent stays in shell state.
     const targetSearch = updateHistoryAgentSearch(sanitizeSearchForPlace(place, latestSearch), historyAgentSearch);
 
     const prev = prevPlaceRef.current;
@@ -480,8 +493,13 @@ export function ShellRouteSync({
       applyPlace(urlPlace);
     }
     if (urlPlace.type !== 'agent' && placeOwnsHistoryAgentSearch(urlPlace)) {
+      // Missing history_agent_name means All chats (e.g. browser Back to an unfiltered URL).
+      // Funnel persistence across Agents/Settings is shell→URL rewriting the query on return.
       applyHistoryAgentSearch(readHistoryAgentSearch(location.search));
-    } else if (!placeOwnsHistoryAgentSearch(urlPlace)) {
+    } else if (
+      !placeOwnsHistoryAgentSearch(urlPlace) &&
+      shouldClearHistoryAgentFilterOnLeave(shell.historyAgentFilter?.intent)
+    ) {
       applyHistoryAgentSearch(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
