@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 
 import { displayModelLabel } from '../../atoms/draft/DraftModelCatalogPanel.js';
 import { cn } from '../../atoms/lib/cn.js';
@@ -14,14 +14,11 @@ import { useOptionalServer } from '../../server/ServerContext.js';
 import type { AutoRoutingCategory, ModelSelection } from '../../server/types.js';
 import { getErrorMessage } from '../../utils/getErrorMessage.js';
 import AutoModelPickerPopover, { type PickerBlock } from './AutoModelPickerPopover.js';
-import {
-  AUTO_ROUTING_TIERS,
-  tierCells,
-  tierCoverageCounts,
-  tierLabel,
-  uncoveredTiers,
-  type TierCell,
-} from './autoRoutingTiers.js';
+import { AUTO_ROUTING_TIERS, tierCoverageCounts, tierLabel, uncoveredTiers } from './autoRoutingTiers.js';
+import { TierCells, TierColumnHeaders } from './TierCells.js';
+
+/** Room below the footer while the picker is open, so the page can scroll down to the whole popover. */
+const PICKER_ROOM_REM = 25;
 
 /** Mirrors the server's limits on `candidate_models` (empty until models are chosen). */
 const MAX_CANDIDATE_MODELS = 10;
@@ -116,43 +113,6 @@ function describeSelection({
   return { text: '', warning: false };
 }
 
-/** A tier's column of a model's row: the covered stretch is a bar through its dots, which are bigger at the ends. */
-function TierCellView({ cell, index, previous }: { cell: TierCell; index: number; previous: TierCell | undefined }) {
-  const first = index === 0;
-  const last = index === AUTO_ROUTING_TIERS.length - 1;
-  const label = tierLabel(cell.category);
-  return (
-    <div
-      role="img"
-      aria-label={cell.covered ? `Covers ${label}` : `Does not cover ${label}`}
-      className="relative flex h-16 items-center justify-center"
-    >
-      <span
-        aria-hidden
-        className={cn(
-          'absolute top-1/2 h-0.5 -translate-y-1/2 bg-border',
-          first ? 'left-1/2 right-0' : last ? 'left-0 right-1/2' : 'inset-x-0',
-        )}
-      />
-      {previous?.joinsNext === true ? (
-        <span aria-hidden className="absolute left-0 top-1/2 h-1 w-1/2 -translate-y-1/2 bg-primary-button-bg" />
-      ) : null}
-      {cell.joinsNext ? (
-        <span aria-hidden className="absolute right-0 top-1/2 h-1 w-1/2 -translate-y-1/2 bg-primary-button-bg" />
-      ) : null}
-      <span
-        aria-hidden
-        className={cn(
-          'relative rounded-full',
-          !cell.covered && 'size-2 bg-text-secondary/30',
-          cell.covered && cell.isEnd && 'size-4 border-4 border-primary-button-bg bg-primary-button-text',
-          cell.covered && !cell.isEnd && 'size-2 bg-primary-button-bg',
-        )}
-      />
-    </div>
-  );
-}
-
 /**
  * The models Auto may route to, laid out against the four tiers so gaps are visible. Each model's tiers come from
  * the server and are read-only. The draft stays local until saved; remount with a new `key` to reset it from the
@@ -162,7 +122,6 @@ const AutoModelCandidateList = ({ candidateModels, saving, onSave }: AutoModelCa
   const server = useOptionalServer();
   const queryClient = useServerQueryClient();
   const listboxId = useId();
-  const footerRef = useRef<HTMLDivElement>(null);
   const addButtonRef = useRef<HTMLButtonElement>(null);
 
   const [selected, setSelected] = useState<string[]>(candidateModels);
@@ -221,17 +180,7 @@ const AutoModelCandidateList = ({ candidateModels, saving, onSave }: AutoModelCa
   );
   const close = useCallback(() => setOpen(false), []);
 
-  useEffect(() => {
-    if (!open) return;
-    const handleOutsidePress = (event: MouseEvent) => {
-      if (event.target instanceof Node && footerRef.current?.contains(event.target)) return;
-      close();
-    };
-    document.addEventListener('mousedown', handleOutsidePress);
-    return () => document.removeEventListener('mousedown', handleOutsidePress);
-  }, [open, close]);
-
-  const handleFooterKeyDown = useCallback(
+  const handleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
       if (event.key !== 'Escape' || !open) return;
       // Closes only the picker; without this the settings dialog would close with it.
@@ -252,14 +201,10 @@ const AutoModelCandidateList = ({ candidateModels, saving, onSave }: AutoModelCa
   }
 
   return (
-    <div className="border-t border-border">
+    <div className="border-t border-border" onKeyDown={handleKeyDown}>
       <div className={cn(GRID_CLASS, 'pb-2 pt-4 text-xs uppercase tracking-[0.08em]')} style={GRID_STYLE}>
         <div className="text-text-secondary">Model</div>
-        {AUTO_ROUTING_TIERS.map(tier => (
-          <div key={tier} className="whitespace-nowrap text-center text-text-primary">
-            {tierLabel(tier)}
-          </div>
-        ))}
+        <TierColumnHeaders />
         <div />
       </div>
       {rows.length === 0 ? (
@@ -268,7 +213,6 @@ const AutoModelCandidateList = ({ candidateModels, saving, onSave }: AutoModelCa
         </p>
       ) : null}
       {rows.map(row => {
-        const cells = tierCells(row.categories);
         return (
           <div key={row.name} className={cn(GRID_CLASS, 'min-h-16 border-t border-border')} style={GRID_STYLE}>
             <div className="flex min-w-0 flex-col gap-0.5">
@@ -277,9 +221,7 @@ const AutoModelCandidateList = ({ candidateModels, saving, onSave }: AutoModelCa
                 <div className="truncate text-[0.8125rem] text-failure-bg">{row.problem}</div>
               ) : null}
             </div>
-            {cells.map((cell, index) => (
-              <TierCellView key={cell.category} cell={cell} index={index} previous={cells[index - 1]} />
-            ))}
+            <TierCells categories={row.categories} className="h-16" />
             <button
               type="button"
               aria-label={`Remove ${row.name}`}
@@ -317,11 +259,7 @@ const AutoModelCandidateList = ({ candidateModels, saving, onSave }: AutoModelCa
         </p>
       ) : null}
 
-      <div
-        ref={footerRef}
-        className="relative flex items-center justify-between gap-4 border-t border-border px-6 py-3.5"
-        onKeyDown={handleFooterKeyDown}
-      >
+      <div className="flex items-center justify-between gap-4 border-t border-border px-6 py-3.5">
         <Button.Secondary
           ref={addButtonRef}
           size="small"
@@ -348,16 +286,24 @@ const AutoModelCandidateList = ({ candidateModels, saving, onSave }: AutoModelCa
             </Button.Primary>
           ) : null}
         </div>
-        {open ? (
+      </div>
+      {open ? (
+        <div
+          data-testid="auto-model-picker-room"
+          className="relative"
+          style={{ height: `${String(PICKER_ROOM_REM)}rem` }}
+        >
           <AutoModelPickerPopover
+            anchorRef={addButtonRef}
+            onClose={close}
             listboxId={listboxId}
             models={models}
             selected={selectedSet}
             limitBlock={limitBlock}
             onToggle={toggle}
           />
-        ) : null}
-      </div>
+        </div>
+      ) : null}
     </div>
   );
 };

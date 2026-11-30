@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ChangeEvent, type RefObject } from 'react';
 
 import { groupModelsByProvider, type ProviderSection } from '../../atoms/draft/DraftModelCatalogPanel.js';
 import { modelMatchesQuery, normalizeModelSearchText } from '../../atoms/draft/modelSearch.js';
@@ -9,12 +9,21 @@ import { auiInputClass } from '../../atoms/lib/inputClasses.js';
 import { Checkbox } from '../../atoms/primitives/Checkbox.js';
 import { Tooltip } from '../../atoms/primitives/Tooltip.js';
 import type { ModelSelection } from '../../server/types.js';
-import { tierCells } from './autoRoutingTiers.js';
+import { AUTO_ROUTING_TIERS } from './autoRoutingTiers.js';
+import { TierCells, TierColumnHeaders } from './TierCells.js';
 
 /** Why a model can't be ticked right now, shown in a tooltip on the row. */
 export type PickerBlock = { title: string; text: string };
 
+/** Model name, then one column per tier, shared by the header and every row so the columns line up. */
+const GRID_STYLE = {
+  gridTemplateColumns: `minmax(0,1fr) repeat(${AUTO_ROUTING_TIERS.length},4.5rem)`,
+};
+
 type AutoModelPickerPopoverProps = {
+  /** The button the popover hangs off; clicks on it are the owner's to handle. */
+  anchorRef: RefObject<HTMLElement | null>;
+  onClose: () => void;
   listboxId: string;
   models: readonly ModelSelection[];
   selected: ReadonlySet<string>;
@@ -80,29 +89,28 @@ const Option = memo(({ model, checked, limitBlock, onToggle }: OptionProps) => {
       // Not `disabled`: the row must stay focusable so keyboard users can reach the tooltip's reason.
       aria-disabled={block != null || undefined}
       className={cn(
-        'flex w-full items-center gap-3 px-3.5 py-2.25 text-left text-sm text-text-primary focus-visible:bg-ghost-button-hover focus-visible:outline-none',
+        'grid w-full items-center px-3.5 text-left text-sm text-text-primary focus-visible:bg-ghost-button-hover focus-visible:outline-none',
         block == null ? 'cursor-pointer hover:bg-ghost-button-hover' : 'cursor-not-allowed opacity-50',
       )}
+      style={GRID_STYLE}
       onClick={() => {
         if (block == null) onToggle(model.name);
       }}
     >
-      <Checkbox checked={checked} className="size-4.5 rounded-[0.3125rem]" />
-      <span className="min-w-0 flex-1 truncate">{model.id}</span>
+      <span className="flex min-w-0 items-center gap-3">
+        <Checkbox checked={checked} className="size-4.5 rounded-[0.3125rem]" />
+        <span className="truncate">{model.id}</span>
+      </span>
       {unsupported == null ? (
-        <>
-          <span aria-hidden className="flex shrink-0 gap-[0.1875rem]">
-            {tierCells(categories).map(cell => (
-              <span
-                key={cell.category}
-                className={cn('h-1 w-3.5 rounded-sm', cell.covered ? 'bg-primary-button-bg' : 'bg-text-secondary/30')}
-              />
-            ))}
-          </span>
-        </>
+        <TierCells categories={categories} className="h-11" />
       ) : (
-        <span className="shrink-0 rounded-full border border-text-secondary/30 px-2 py-px text-xs text-text-secondary">
-          Not supported
+        <span
+          className="h-11 content-center justify-self-center"
+          style={{ gridColumn: `2 / span ${String(AUTO_ROUTING_TIERS.length)}` }}
+        >
+          <span className="rounded-full border border-text-secondary/30 px-2 py-px text-xs text-text-secondary">
+            Not supported
+          </span>
         </span>
       )}
     </button>
@@ -131,10 +139,18 @@ Option.displayName = 'AutoModelPickerOption';
 
 /**
  * Searchable list of every model, grouped by provider, for ticking the ones Auto may route to. Supported models come
- * first, then models without Auto routing support stay listed but locked, with the reason on hover or focus. It overlays the card below its footer, so
- * the owner must be `relative`.
+ * first, then models without Auto routing support, which stay listed but locked with the reason on hover or focus. It
+ * is positioned inside the room its owner reserves below the anchor, so it scrolls with the page.
  */
-const AutoModelPickerPopover = ({ listboxId, models, selected, limitBlock, onToggle }: AutoModelPickerPopoverProps) => {
+const AutoModelPickerPopover = ({
+  anchorRef,
+  onClose,
+  listboxId,
+  models,
+  selected,
+  limitBlock,
+  onToggle,
+}: AutoModelPickerPopoverProps) => {
   const popoverRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
 
@@ -144,15 +160,21 @@ const AutoModelPickerPopover = ({ listboxId, models, selected, limitBlock, onTog
     [models, needle],
   );
 
-  // The card sits in a scrolling pane, so a popover opened near its bottom edge would otherwise start off-screen.
+  // The popover sits outside the owner's footer, so it handles its own outside presses.
   useEffect(() => {
-    popoverRef.current?.scrollIntoView?.({ block: 'nearest' });
-  }, []);
+    const handleOutsidePress = (event: MouseEvent) => {
+      if (!(event.target instanceof Node)) return;
+      if (popoverRef.current?.contains(event.target) || anchorRef.current?.contains(event.target)) return;
+      onClose();
+    };
+    document.addEventListener('mousedown', handleOutsidePress);
+    return () => document.removeEventListener('mousedown', handleOutsidePress);
+  }, [anchorRef, onClose]);
 
   return (
     <div
       ref={popoverRef}
-      className="aui-popup-enter absolute left-6 top-14 z-10 flex w-[27.5rem] max-w-[calc(100%-3rem)] flex-col rounded-[0.625rem] border border-input-border bg-input-box-bg shadow-[0_1rem_2.5rem_rgba(0,0,0,0.5)]"
+      className="aui-popup-enter absolute left-6 top-1 z-10 flex max-h-[calc(100%-0.25rem)] w-[40rem] max-w-[calc(100%-3rem)] flex-col rounded-[0.625rem] border border-input-border bg-input-box-bg shadow-lg"
     >
       <div className="border-b border-border p-2.5">
         <input
@@ -166,11 +188,18 @@ const AutoModelPickerPopover = ({ listboxId, models, selected, limitBlock, onTog
         />
       </div>
       <div
+        className="grid items-center border-b border-border px-3.5 py-2 text-[0.6875rem] uppercase tracking-[0.08em]"
+        style={GRID_STYLE}
+      >
+        <div />
+        <TierColumnHeaders />
+      </div>
+      <div
         id={listboxId}
         role="listbox"
         aria-multiselectable
         aria-label="Models Auto can choose from"
-        className="max-h-80 overflow-y-auto py-1.5"
+        className="min-h-0 flex-1 overflow-y-auto py-1.5"
       >
         {sections.map((section, sectionIndex) => {
           const headingId = `${listboxId}-provider-${String(sectionIndex)}`;

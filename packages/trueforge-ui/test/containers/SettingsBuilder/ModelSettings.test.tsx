@@ -2,6 +2,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { AUTO_ROUTING_TIERS, tierLabel } from '@/containers/SettingsBuilder/autoRoutingTiers.js';
 import type { CustomProviderDraft } from '@/containers/SettingsBuilder/CustomModelProviderForm.js';
 import ModelSettings from '@/containers/SettingsBuilder/ModelSettings.js';
 import { ServerProvider } from '@/server/ServerContext.js';
@@ -455,10 +456,15 @@ describe('ModelSettings Auto mode switch', () => {
     it('lists every model by provider with its tiers, and shows unsupported ones as not supported', async () => {
       renderPicker({ saved: covering });
 
-      await openPicker();
+      const list = await openPicker();
       expect(option('haiku')).toHaveAttribute('aria-selected', 'true');
       expect(option('grok')).toHaveAttribute('aria-selected', 'false');
-      expect(within(option('sonnet')).queryByText('Standard – Advanced')).toBeNull();
+      // Same tier grid as the card: a header per tier, then covered or uncovered cells on each row.
+      for (const tier of AUTO_ROUTING_TIERS) {
+        expect(within(list.parentElement ?? list).getByText(tierLabel(tier))).toBeInTheDocument();
+      }
+      expect(within(option('sonnet')).getByRole('img', { name: 'Covers Standard' })).toBeInTheDocument();
+      expect(within(option('sonnet')).getByRole('img', { name: 'Does not cover Basic' })).toBeInTheDocument();
       expect(within(option('fable')).getByText('Not supported')).toBeInTheDocument();
       expect(option('fable')).toHaveAttribute('aria-disabled', 'true');
       expect(option('grok')).not.toHaveAttribute('aria-disabled');
@@ -670,6 +676,17 @@ describe('ModelSettings Auto mode switch', () => {
       fireEvent.click(option('fable'));
 
       expect(screen.queryByRole('button', { name: 'Remove acct/fable' })).toBeNull();
+    });
+
+    it('opens in room reserved below the footer, so the page can scroll to it, and gives the room back on close', async () => {
+      renderPicker();
+      expect(screen.queryByTestId('auto-model-picker-room')).toBeNull();
+
+      const list = await openPicker();
+      expect(screen.getByTestId('auto-model-picker-room')).toContainElement(list);
+
+      fireEvent.mouseDown(document.body);
+      expect(screen.queryByTestId('auto-model-picker-room')).toBeNull();
     });
 
     it('closes the list on Escape and returns focus to the button', async () => {
