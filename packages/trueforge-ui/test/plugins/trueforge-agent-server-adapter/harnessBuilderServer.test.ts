@@ -8,8 +8,8 @@ import {
 } from '@/plugins/trueforge-agent-server-adapter/builderServer.js';
 import { allSettingsSections } from '../../server/settingsCapabilityFixture.js';
 
-const SUPPORTED_WIRE = { supported: true, enabled: false, categories: ['execute', 'analyze'] };
-const SUPPORTED_UI = { supported: true, enabled: false, categories: ['execute', 'analyze'] };
+const SUPPORTED_WIRE = { supported: true, enabled: false, categories: ['standard', 'advanced'] };
+const SUPPORTED_UI = { supported: true, enabled: false, categories: ['standard', 'advanced'] };
 const UNSUPPORTED_WIRE = { supported: false, unsupported_reason: 'The model has no canonical model mapping.' };
 const UNSUPPORTED_UI = { supported: false, unsupportedReason: 'The model has no canonical model mapping.' };
 
@@ -62,7 +62,7 @@ describe('harnessBuilderServer', () => {
           contextLength: 200_000,
           maxOutputTokens: 100_000,
           reasoningEfforts: ['low', 'medium', 'high'],
-          autoRouting: { supported: true, enabled: true, categories: ['answer', 'execute'] },
+          autoRouting: { supported: true, enabled: true, categories: ['basic', 'standard'] },
         },
         warning: "Reasoning effort is not configured for this model, which may affect TrueForge's performance.",
       },

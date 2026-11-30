@@ -266,7 +266,7 @@ describe('ModelSettings Auto mode switch', () => {
     );
     renderAutoSettings({
       auto: { status: 'enabled' },
-      models: [{ name: 'acct/haiku', categories: ['answer', 'execute'] }],
+      models: [{ name: 'acct/haiku', categories: ['basic', 'standard'] }],
       configuration: { getConfiguration: async () => autoOn, updateConfiguration },
     });
 
@@ -292,7 +292,7 @@ describe('ModelSettings Auto mode switch', () => {
     const updateConfiguration = vi.fn(() => Promise.reject(new Error('Save failed')));
     renderAutoSettings({
       auto: { status: 'enabled' },
-      models: [{ name: 'acct/haiku', categories: ['answer', 'execute'] }],
+      models: [{ name: 'acct/haiku', categories: ['basic', 'standard'] }],
       configuration: { getConfiguration: async () => autoOn, updateConfiguration },
     });
 
@@ -350,11 +350,11 @@ describe('ModelSettings Auto mode switch', () => {
   });
 
   describe('model candidate list', () => {
-    const haiku = { name: 'acct/haiku', categories: ['answer', 'execute'] } satisfies TestModel;
-    const sonnet = { name: 'acct/sonnet', categories: ['execute', 'analyze'] } satisfies TestModel;
-    const opus = { name: 'acct/opus', categories: ['analyze', 'frontier'] } satisfies TestModel;
-    const gemini = { name: 'acct/gemini', categories: ['execute'] } satisfies TestModel;
-    const grok = { name: 'acct/grok', categories: ['answer'] } satisfies TestModel;
+    const haiku = { name: 'acct/haiku', categories: ['basic', 'standard'] } satisfies TestModel;
+    const sonnet = { name: 'acct/sonnet', categories: ['standard', 'advanced'] } satisfies TestModel;
+    const opus = { name: 'acct/opus', categories: ['advanced', 'frontier'] } satisfies TestModel;
+    const gemini = { name: 'acct/gemini', categories: ['standard'] } satisfies TestModel;
+    const grok = { name: 'acct/grok', categories: ['basic'] } satisfies TestModel;
     const fable = { name: 'acct/fable', unsupportedReason: 'This model does not support tool calling.' };
     const catalog: TestModel[] = [haiku, sonnet, opus, gemini, grok, fable];
     // Together these cover every tier.
@@ -398,9 +398,9 @@ describe('ModelSettings Auto mode switch', () => {
       const row = rowOf('acct/haiku');
       expect(within(row).getByText('haiku')).toBeInTheDocument();
       expect(within(row).queryByText('acct')).toBeNull();
-      expect(within(row).getByRole('img', { name: 'Covers Answer' })).toBeInTheDocument();
-      expect(within(row).getByRole('img', { name: 'Covers Execute' })).toBeInTheDocument();
-      expect(within(row).getByRole('img', { name: 'Does not cover Analyze' })).toBeInTheDocument();
+      expect(within(row).getByRole('img', { name: 'Covers Basic' })).toBeInTheDocument();
+      expect(within(row).getByRole('img', { name: 'Covers Standard' })).toBeInTheDocument();
+      expect(within(row).getByRole('img', { name: 'Does not cover Advanced' })).toBeInTheDocument();
       expect(within(row).getByRole('img', { name: 'Does not cover Frontier' })).toBeInTheDocument();
 
       expect(screen.getAllByText('1 model')).toHaveLength(2);
@@ -431,7 +431,7 @@ describe('ModelSettings Auto mode switch', () => {
 
     it('lists supported models by provider, then unsupported ones by provider, alphabetically', async () => {
       const unsupported = (name: string) => ({ name, unsupportedReason: 'No tools.' });
-      const supported = (name: string) => ({ name, categories: ['answer'] satisfies AutoRoutingCategory[] });
+      const supported = (name: string) => ({ name, categories: ['basic'] satisfies AutoRoutingCategory[] });
       renderPicker({
         models: [
           unsupported('aaa/a2'),
@@ -458,7 +458,7 @@ describe('ModelSettings Auto mode switch', () => {
       await openPicker();
       expect(option('haiku')).toHaveAttribute('aria-selected', 'true');
       expect(option('grok')).toHaveAttribute('aria-selected', 'false');
-      expect(within(option('sonnet')).queryByText('Execute – Analyze')).toBeNull();
+      expect(within(option('sonnet')).queryByText('Standard – Advanced')).toBeNull();
       expect(within(option('fable')).getByText('Not supported')).toBeInTheDocument();
       expect(option('fable')).toHaveAttribute('aria-disabled', 'true');
       expect(option('grok')).not.toHaveAttribute('aria-disabled');
@@ -574,7 +574,7 @@ describe('ModelSettings Auto mode switch', () => {
 
       await screen.findByRole('button', { name: 'Add models' });
       expect(screen.getByRole('status')).toHaveTextContent(
-        'Answer, Analyze, Frontier have no model. Add a model that covers them.',
+        'Basic, Advanced, Frontier have no model. Add a model that covers them.',
       );
     });
 
@@ -607,7 +607,7 @@ describe('ModelSettings Auto mode switch', () => {
     it('stops at ten models and frees a slot when one is removed', async () => {
       const many = Array.from({ length: 12 }, (_, index) => ({
         name: `acct/model-${String(index).padStart(2, '0')}`,
-        categories: ['answer', 'execute', 'analyze', 'frontier'] satisfies AutoRoutingCategory[],
+        categories: ['basic', 'standard', 'advanced', 'frontier'] satisfies AutoRoutingCategory[],
       }));
       renderPicker({ models: many });
 

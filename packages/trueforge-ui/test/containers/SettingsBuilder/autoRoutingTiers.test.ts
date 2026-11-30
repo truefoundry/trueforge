@@ -10,21 +10,21 @@ import {
 
 describe('autoRoutingTiers', () => {
   it('orders the tiers from simplest to most complex under the names the settings page shows', () => {
-    expect(AUTO_ROUTING_TIERS.map(tierLabel)).toEqual(['Answer', 'Execute', 'Analyze', 'Frontier']);
+    expect(AUTO_ROUTING_TIERS.map(tierLabel)).toEqual(['Basic', 'Standard', 'Advanced', 'Frontier']);
   });
 
   describe('tierCells', () => {
     it('marks both ends of a covered stretch and joins the tiers between them', () => {
-      expect(tierCells(['execute', 'analyze', 'frontier'])).toEqual([
-        { category: 'answer', covered: false, isEnd: false, joinsNext: false },
-        { category: 'execute', covered: true, isEnd: true, joinsNext: true },
-        { category: 'analyze', covered: true, isEnd: false, joinsNext: true },
+      expect(tierCells(['standard', 'advanced', 'frontier'])).toEqual([
+        { category: 'basic', covered: false, isEnd: false, joinsNext: false },
+        { category: 'standard', covered: true, isEnd: true, joinsNext: true },
+        { category: 'advanced', covered: true, isEnd: false, joinsNext: true },
         { category: 'frontier', covered: true, isEnd: true, joinsNext: false },
       ]);
     });
 
     it('draws a lone tier as a single end', () => {
-      expect(tierCells(['analyze']).map(cell => [cell.covered, cell.isEnd, cell.joinsNext])).toEqual([
+      expect(tierCells(['advanced']).map(cell => [cell.covered, cell.isEnd, cell.joinsNext])).toEqual([
         [false, false, false],
         [false, false, false],
         [true, true, false],
@@ -33,9 +33,9 @@ describe('autoRoutingTiers', () => {
     });
 
     it('does not bridge a tier the model skips', () => {
-      const cells = tierCells(['answer', 'analyze']);
+      const cells = tierCells(['basic', 'advanced']);
       expect(cells.map(cell => cell.joinsNext)).toEqual([false, false, false, false]);
-      expect(cells.filter(cell => cell.isEnd).map(cell => cell.category)).toEqual(['answer', 'analyze']);
+      expect(cells.filter(cell => cell.isEnd).map(cell => cell.category)).toEqual(['basic', 'advanced']);
     });
 
     it('covers nothing for an empty list', () => {
@@ -45,14 +45,14 @@ describe('autoRoutingTiers', () => {
 
   describe('coverage counts', () => {
     it('counts the models serving each tier and names the tiers nobody serves', () => {
-      const counts = tierCoverageCounts([['answer', 'execute'], ['execute', 'analyze'], ['execute']]);
+      const counts = tierCoverageCounts([['basic', 'standard'], ['standard', 'advanced'], ['standard']]);
       expect(counts).toEqual([1, 3, 1, 0]);
       expect(uncoveredTiers(counts)).toEqual(['frontier']);
     });
 
     it('reports every tier as uncovered when nothing is selected', () => {
       expect(tierCoverageCounts([])).toEqual([0, 0, 0, 0]);
-      expect(uncoveredTiers([0, 0, 0, 0])).toEqual(['answer', 'execute', 'analyze', 'frontier']);
+      expect(uncoveredTiers([0, 0, 0, 0])).toEqual(['basic', 'standard', 'advanced', 'frontier']);
     });
   });
 });

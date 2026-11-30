@@ -24,7 +24,7 @@ export interface ProviderEntry {
 }
 
 /** A kind of task Auto routing matches a model to, simplest first. */
-export type AutoRoutingCategory = 'answer' | 'execute' | 'analyze' | 'frontier';
+export type AutoRoutingCategory = 'basic' | 'standard' | 'advanced' | 'frontier';
 
 /** Whether Auto may route to a model, and for which categories. */
 export type ModelAutoRouting =
