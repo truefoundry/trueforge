@@ -3,7 +3,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { useResolvedServer } from '@/containers/useResolvedServer.js';
-import type { ListPermissionsResponse, PermissionsServer } from '@/server/types.js';
+import type { AgentBuilderCapabilitiesResponse, ListPermissionsResponse, PermissionsServer } from '@/server/types.js';
 import { createMockAgentUIServer, createMockCatalog, tenantSessionSharing } from '../server/mockServer.js';
 import { allSettingsSections } from '../server/settingsCapabilityFixture.js';
 
@@ -97,10 +97,10 @@ describe('useResolvedServer', () => {
 
   it('keeps host-loaded capabilities on the resolved state', async () => {
     mockCreateTrueForgeAgentUIServer.mockClear();
-    const capabilities = {
+    const capabilities: AgentBuilderCapabilitiesResponse['data'] = {
       sandbox: { enabled: false, environments: { enabled: false } },
       skill: { enabled: true },
-      auto: { enabled: false },
+      auto: { status: 'disabled' },
       sessionSharing: tenantSessionSharing,
     };
     const { result } = renderHook(() =>

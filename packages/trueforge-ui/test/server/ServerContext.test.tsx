@@ -15,7 +15,7 @@ import {
   useServerCapabilities,
   useServerCapabilitiesSettled,
 } from '@/server/ServerContext.js';
-import type { AgentUIServer, CatalogServer } from '@/server/types.js';
+import type { AgentBuilderCapabilitiesResponse, AgentUIServer, CatalogServer } from '@/server/types.js';
 import { createMockAgentUIServer, tenantSessionSharing } from './mockServer.js';
 
 const catalog: CatalogServer = {
@@ -122,7 +122,7 @@ describe('ServerProvider', () => {
   });
 
   it('retains existing capabilities when a refresh fails', async () => {
-    const initialCapabilities = {
+    const initialCapabilities: AgentBuilderCapabilitiesResponse['data'] = {
       sandbox: { enabled: true, environments: { enabled: true } },
       skill: { enabled: true },
       auto: { status: 'not_configured' },
@@ -149,10 +149,10 @@ describe('ServerProvider', () => {
   });
 
   it('uses seeded capabilities without fetching until refresh', async () => {
-    const seeded = {
+    const seeded: AgentBuilderCapabilitiesResponse['data'] = {
       sandbox: { enabled: true, environments: { enabled: true } },
       skill: { enabled: false },
-      auto: { enabled: false },
+      auto: { status: 'disabled' },
       sessionSharing: tenantSessionSharing,
     };
     const getCapabilities = vi.fn(async () => ({
