@@ -1,10 +1,17 @@
 'use client';
 
-import { useTrueForgeAgentSpec, useTrueForgeUpdateAgentSpec } from '@truefoundry/trueforge-assistant-ui-runtime';
+import {
+  fixedModelName,
+  modelParams,
+  useTrueForgeAgentSpec,
+  useTrueForgeUpdateAgentSpec,
+} from '@truefoundry/trueforge-assistant-ui-runtime';
 import { useEffect, useRef } from 'react';
 
 import {
+  chatAutoModelDefaultPending,
   type DraftPreferenceKind,
+  markChatAutoModelDefaulted,
   persistedMemoryEnabled,
   persistedWebSearchEnabled,
   recoverMemoryAfterCapabilityAvailable,
@@ -16,8 +23,9 @@ import { useServerCapabilities } from '../../server/ServerContext.js';
 import { useShellMode } from '../../server/ShellModeContext.js';
 import type { AgentSkill, AgentSpec, ConnectorState, ModelSelection } from '../../server/types.js';
 import { mountName } from '../lib/mountName.js';
+import { AUTO_MODEL, AUTO_MODEL_PATCH, keepsAutoModel, modelSelectionKey } from './autoModel.js';
 import { useDraftCatalog } from './DraftCatalogProvider.js';
-import { modelPatchWithReasoningEffort } from './reasoningEffort.js';
+import { hasReasoningEfforts, modelPatchWithReasoningEffort } from './reasoningEffort.js';
 import { skillFamilyId } from './SkillVersionSelector.js';
 
 function readDraftSandboxEnabled(spec: AgentSpec): boolean | undefined {
@@ -74,21 +82,28 @@ export function reconcileDraftSpecPreferences({
   skills,
   connectors,
   skillsEnabled,
+  isAutoModelKept,
+  replaceMissingModel,
 }: {
   agentSpec: AgentSpec;
   models: ModelSelection[];
   skills: AgentSkill[];
   connectors: ConnectorState[];
   skillsEnabled: boolean | undefined;
+  isAutoModelKept: boolean;
+  /** False for a resumed chat: keep the saved model instead of rewriting it when the catalog no longer lists it. */
+  replaceMissingModel?: boolean;
 }): Partial<AgentSpec> {
   const update: Partial<AgentSpec> = {};
-  const selectedModel = agentSpec.model.name.trim();
-  if (!models.some(model => model.name === selectedModel)) {
+  const selectedModel = modelSelectionKey(agentSpec.model).trim();
+  const modelAvailable =
+    selectedModel === AUTO_MODEL ? isAutoModelKept : models.some(model => model.name === selectedModel);
+  if (replaceMissingModel !== false && !modelAvailable) {
     const fallback = models[0];
     if (fallback !== undefined) {
       update.model = modelPatchWithReasoningEffort(
         fallback.name,
-        agentSpec.model.params,
+        modelParams(agentSpec.model),
         fallback.properties.reasoningEfforts,
       );
     }
@@ -224,6 +239,7 @@ export function DraftSpecPreferenceBridge() {
   const webSearchEnabled = capabilities?.webSearch?.enabled;
   // Capabilities omit memory when no provider is configured, which means unavailable.
   const memoryEnabled = capabilities == null ? undefined : (capabilities.memory?.enabled ?? false);
+  const isAutoModelKept = keepsAutoModel(capabilities);
   const prevWebSearchEnabledRef = useRef(webSearchEnabled);
   const prevMemoryEnabledRef = useRef(memoryEnabled);
   const { models, skills, connectors, loaded, error, ensureLoaded } = useDraftCatalog();
@@ -237,9 +253,36 @@ export function DraftSpecPreferenceBridge() {
   // An existing chat or a saved agent keeps the web search it was stored with, matching
   // the server: the tenant switch gates turning web search on, not keeping it on.
   const editsStoredSpec = preferenceKind === 'chat' ? draftSessionId != null : boundAgentId != null;
+  const previousModelNameRef = useRef<string | null>(null);
+  // When storage can't persist the marker, this stops the switch from re-forcing Auto over later picks.
+  const autoModelDefaultAppliedRef = useRef(false);
   useEffect(() => {
     if (isPlainDraft) ensureLoaded();
   }, [ensureLoaded, isPlainDraft]);
+
+  useEffect(() => {
+    if (!isMutableDraft) {
+      previousModelNameRef.current = null;
+      return;
+    }
+    const selected = models.find(model => model.name === (agentSpec && fixedModelName(agentSpec.model)));
+    if (agentSpec == null || selected === undefined) return;
+    const previousName = previousModelNameRef.current;
+    previousModelNameRef.current = selected.name;
+    // Clear a sticky effort only when the selection changes onto a model with no efforts.
+    // An effort set while staying on the current model is explicit.
+    if (!canReconcileLiveSpec || updateAgentSpec == null) return;
+    if (previousName === null || previousName === selected.name) return;
+    if (
+      hasReasoningEfforts(selected.properties.reasoningEfforts) ||
+      modelParams(agentSpec.model)?.reasoningEffort === undefined
+    ) {
+      return;
+    }
+    updateAgentSpec({
+      model: modelPatchWithReasoningEffort(selected.name, modelParams(agentSpec.model), undefined),
+    });
+  }, [agentSpec, canReconcileLiveSpec, isMutableDraft, models, updateAgentSpec]);
 
   useEffect(() => {
     if (isPlainDraft && canReconcileLiveSpec && agentSpec != null) {
@@ -320,6 +363,27 @@ export function DraftSpecPreferenceBridge() {
   ]);
 
   useEffect(() => {
+    // One-time: the first time Auto is enabled for this user, switch the New Chat draft to it.
+    if (!isPlainDraft || preferenceKind !== 'chat' || editsStoredSpec) return;
+    if (!canReconcileLiveSpec || agentSpec == null || updateAgentSpec == null) return;
+    if (capabilities?.auto.status !== 'enabled' || autoModelDefaultAppliedRef.current) return;
+    if (!chatAutoModelDefaultPending()) return;
+    autoModelDefaultAppliedRef.current = true;
+    markChatAutoModelDefaulted(agentSpec);
+    if (agentSpec.model.type !== 'auto') {
+      updateAgentSpec({ model: AUTO_MODEL_PATCH });
+    }
+  }, [
+    agentSpec,
+    canReconcileLiveSpec,
+    capabilities?.auto.status,
+    editsStoredSpec,
+    isPlainDraft,
+    preferenceKind,
+    updateAgentSpec,
+  ]);
+
+  useEffect(() => {
     if (
       !isPlainDraft ||
       !canReconcileLiveSpec ||
@@ -337,6 +401,9 @@ export function DraftSpecPreferenceBridge() {
       skills,
       connectors,
       skillsEnabled: capabilities?.skill.enabled,
+      isAutoModelKept,
+      // Opening a saved chat must not PATCH a new model onto it. New Chat still fills a missing name.
+      replaceMissingModel: !(preferenceKind === 'chat' && draftSessionId != null),
     });
     if (Object.keys(update).length > 0) {
       updateAgentSpec(update);
@@ -346,10 +413,13 @@ export function DraftSpecPreferenceBridge() {
     canReconcileLiveSpec,
     capabilities?.skill.enabled,
     connectors,
+    draftSessionId,
     error,
     isPlainDraft,
+    isAutoModelKept,
     loaded,
     models,
+    preferenceKind,
     skills,
     updateAgentSpec,
   ]);

@@ -1,8 +1,11 @@
 import type { AgentSpec } from '@truefoundry/trueforge-core/agent-session';
 import {
+  AUTO_MODEL,
+  MIN_AUTO_CANDIDATE_MODELS,
+  parseModelFqn,
   Sandbox,
   SkillMounter,
-  type AgentDefinition,
+  type AgentModel,
   type AgentTracing,
   type DaytonaSandboxEnvironment,
   type McpConnection,
@@ -14,8 +17,9 @@ import {
 import { HTTPException } from 'hono/http-exception';
 import { join } from 'node:path';
 import type { Logger } from 'winston';
-import configuration from '../config';
+import configuration, { enabledTenantModelRouting, type TrueFoundryModelRouting } from '../config';
 import {
+  getAutoModelRoutingForTenant,
   isMemoryEnabledForTenant,
   isWebSearchEnabledForTenant,
   type IConfigurationStore,
@@ -39,18 +43,9 @@ import {
 } from '../sandbox/providerUtils';
 import type { ReasoningEffort } from '../schemas/modelProvider';
 import { hasConfiguredWebSearchProvider } from '../websearch/providers';
+import { validateAutoCandidateModels } from './autoModelRouting';
 
-/** Split `provider/model` FQN. Returns undefined when the shape is not exactly one slash. */
-export function parseModelFqn(name: string): { providerName: string; modelName: string } | undefined {
-  const slash = name.indexOf('/');
-  if (slash <= 0 || slash === name.length - 1) {
-    return undefined;
-  }
-  if (name.includes('/', slash + 1)) {
-    return undefined;
-  }
-  return { providerName: name.slice(0, slash), modelName: name.slice(slash + 1) };
-}
+export const AUTO_MODE_TURNED_OFF_MESSAGE = 'Auto mode is turned off for this tenant';
 
 /**
  * Load turn-ready model config and defaults for a configured FQN (`provider/model`).
@@ -70,7 +65,7 @@ export async function getModelDetails({
 }): Promise<{
   providerConfig: VercelAIProviderConfig;
   defaultModelParams: ModelParams;
-  modelProperties: AgentDefinition['modelProperties'];
+  modelProperties: AgentModel['properties'];
   reasoningEfforts: ReasoningEffort[] | undefined;
 }> {
   const parsed = parseModelFqn(name);
@@ -288,6 +283,9 @@ export async function validateAgentSpec({
   memoryProviderStore,
   configurationStore,
   previousSpec,
+  agentId,
+  modelRouting,
+  allowDefaultCandidates = false,
 }: {
   spec: AgentSpec;
   tenant_id: string;
@@ -301,19 +299,60 @@ export async function validateAgentSpec({
   memoryProviderStore: IMemoryProviderStore;
   configurationStore: IConfigurationStore;
   previousSpec: AgentSpec | undefined;
+  agentId: string | undefined;
+  /** This process's model routing config. `auto` is rejected when this tenant's routing is off. */
+  modelRouting: TrueFoundryModelRouting | undefined;
+  allowDefaultCandidates?: boolean;
 }): Promise<void> {
-  const resolved = await getModelDetails({
-    tenant_id,
-    name: spec.model.name,
-    store: modelProviderStore,
-  });
-  const reasoningEffort = spec.model.params?.reasoning_effort;
-  if (reasoningEffort !== undefined) {
-    const efforts = resolved.reasoningEfforts;
-    if (efforts && efforts.length > 0 && !efforts.some(effort => effort === reasoningEffort)) {
+  // An auto model is only valid when this tenant routes models and allows Auto mode, and its candidates can route
+  // every category.
+  if (spec.model.type === AUTO_MODEL) {
+    if (enabledTenantModelRouting(modelRouting, tenant_id) === undefined) {
       throw new HTTPException(422, {
-        message: `Reasoning effort "${reasoningEffort}" is not supported by model "${spec.model.name}"`,
+        message: 'Model "auto" requires model routing to be enabled for this tenant',
       });
+    }
+    const autoModelRouting = await getAutoModelRoutingForTenant({ tenant_id, store: configurationStore });
+    if (!autoModelRouting.enabled) {
+      throw new HTTPException(422, { message: AUTO_MODE_TURNED_OFF_MESSAGE });
+    }
+    const listed = spec.model.candidate_models;
+    // Only a chat may leave the list empty; a saved agent must list its own models.
+    if (listed.length === 0 && !allowDefaultCandidates) {
+      throw new HTTPException(422, {
+        message: `model.candidate_models needs at least ${String(MIN_AUTO_CANDIDATE_MODELS)} models`,
+      });
+    }
+    if (listed.length > 0) {
+      const rejection = await validateAutoCandidateModels({ names: listed, tenant_id, modelProviderStore });
+      if (rejection?.type === 'inaccessible') {
+        throw new HTTPException(422, { message: 'candidate_models must only contain models you have access to' });
+      }
+      if (rejection?.type === 'rejected') {
+        throw new HTTPException(422, { message: rejection.message });
+      }
+      // Auto only routes among the models an admin enabled in settings. A stored spec keeps the candidates it
+      // already had, so removing one from settings does not break saved agents.
+      const enabled = new Set(autoModelRouting.candidate_models);
+      const kept = new Set(previousSpec?.model.type === AUTO_MODEL ? previousSpec.model.candidate_models : []);
+      if (listed.some(name => !enabled.has(name) && !kept.has(name))) {
+        throw new HTTPException(422, { message: 'candidate_models must only contain models enabled for Auto' });
+      }
+    }
+  } else {
+    const resolved = await getModelDetails({
+      tenant_id,
+      name: spec.model.name,
+      store: modelProviderStore,
+    });
+    const reasoningEffort = spec.model.params?.reasoning_effort;
+    if (reasoningEffort !== undefined) {
+      const efforts = resolved.reasoningEfforts;
+      if (efforts && efforts.length > 0 && !efforts.some(effort => effort === reasoningEffort)) {
+        throw new HTTPException(422, {
+          message: `Reasoning effort "${reasoningEffort}" is not supported by model "${spec.model.name}"`,
+        });
+      }
     }
   }
 
@@ -338,7 +377,11 @@ export async function validateAgentSpec({
 
   const requestedSkills = spec.skills ?? [];
   if (requestedSkills.length > 0) {
-    await skillStore.validateAgentSkills({ tenant_id, skills: requestedSkills });
+    await skillStore.validateAgentSkills({
+      tenant_id,
+      skills: requestedSkills,
+      agent_id: agentId,
+    });
   }
 
   const wantsSandbox = spec.config.sandbox.enabled;

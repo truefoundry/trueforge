@@ -45,7 +45,7 @@ export function AgentDetailsHeader({ agentId, detail, onBack }: AgentDetailsHead
 
   return (
     <PageHeader
-      className="bg-primary-bg"
+      className="bg-card-bg"
       start={
         <button
           type="button"
@@ -71,13 +71,13 @@ export function AgentDetailsHeader({ agentId, detail, onBack }: AgentDetailsHead
           <PermissionGuard allowed={canUse}>
             <Button.Primary
               type="button"
-              aria-label="Try agent"
+              aria-label="Chat with agent"
               size="large"
               disabled={detail == null}
               onClick={handleTry}
             >
-              <Icon name="play" className="size-3.5" />
-              Try
+              <Icon name="message-square-more" className="size-3.5" />
+              Chat
             </Button.Primary>
           </PermissionGuard>
           {detail != null ? (

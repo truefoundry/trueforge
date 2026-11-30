@@ -63,6 +63,17 @@ const MemoryCapabilitySchema = z
   .describe('Present only when the tenant has a memory provider; absent means memory settings are hidden.')
   .openapi('MemoryCapability');
 
+const AutoCapabilitySchema = z
+  .object({
+    status: z
+      .enum(['not_configured', 'disabled', 'enabled'])
+      .describe(
+        'Whether Auto can be selected. `enabled`: it can be used. `disabled`: it is turned off, see `reason`. `not_configured`: it is not available here.',
+      ),
+    reason: z.string().optional().describe('Present when status is disabled. Explains why.'),
+  })
+  .openapi('AutoCapability');
+
 const SessionSharingCapabilitySchema = z
   .object({
     granularity: z
@@ -73,6 +84,7 @@ const SessionSharingCapabilitySchema = z
   })
   .openapi('SessionSharingCapability');
 
+export type AutoCapability = z.infer<typeof AutoCapabilitySchema>;
 export type SessionSharingCapability = z.infer<typeof SessionSharingCapabilitySchema>;
 
 const CapabilitiesDataSchema = z
@@ -82,6 +94,7 @@ const CapabilitiesDataSchema = z
     settings: SettingsCapabilitySchema,
     web_search: WebSearchCapabilitySchema,
     memory: MemoryCapabilitySchema.optional(),
+    auto: AutoCapabilitySchema,
     session_sharing: SessionSharingCapabilitySchema,
   })
   .openapi('CapabilitiesData');

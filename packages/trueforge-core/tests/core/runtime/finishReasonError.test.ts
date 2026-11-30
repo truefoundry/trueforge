@@ -45,17 +45,24 @@ async function runUntilDone({
     createNonStream: jest.fn(),
   };
   const thread = new AgentThread({
+    lastUsedModel: null,
     threadId: 'main',
     title: 'Main',
     tracing: NOOP_AGENT_TRACING,
     logger: silentLogger,
     definition: {
-      modelClient,
-      modelName: TEST_MODEL_NAME,
       instruction: 'test',
       toolSets: [],
-      ...(modelParams !== undefined ? { modelParams } : {}),
     },
+    resolveModel: () =>
+      Promise.resolve({
+        model: {
+          client: modelClient,
+          name: TEST_MODEL_NAME,
+          ...(modelParams !== undefined ? { params: modelParams } : {}),
+        },
+        routed: false,
+      }),
     context: [{ role: 'user', content: 'hi' }],
   });
   for await (const event of thread.execute({ signal: new AbortController().signal })) {

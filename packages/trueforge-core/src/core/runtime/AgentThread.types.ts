@@ -2,38 +2,43 @@ import type { Logger } from 'winston';
 import { z } from 'zod';
 import type { AgentCapability, CapabilityState, JsonValue } from '../capabilities/AgentCapability';
 import type { RegisteredPassthroughEvent, WithRegisteredPassthrough } from '../events/PassthroughEvents';
-import type {
-  AgentInfo,
-  AgentOutputEvent,
-  AgentParent,
-  ApprovalDecisionMessage,
-  BaseMCPAuthRequiredEvent,
-  MCPInitializeEvent,
-  MCPServerAuthInfo,
-  MCPServerInitInfo,
-  ModelMessageDeltaEvent,
-  ModelMessageEvent,
-  SandboxCreatedEvent,
-  ThreadContextCompactionFinishedEvent,
-  ThreadContextCompactionStartedEvent,
-  ThreadCreatedEvent,
-  ThreadOverwriteContextEvent,
-  ThreadStateError,
-  ToolApprovalRequiredEvent,
-  ToolResponseEvent,
-  ToolResponseRequiredEvent,
-  UserMCPAuthContinueEvent,
-  UserMessage,
-  UserToolApprovalEvent,
-  UserToolApprovalPolicyEvent,
-  UserToolResponseEvent,
+import {
+  ModelSnapshotSchema,
+  type AgentInfo,
+  type AgentOutputEvent,
+  type AgentParent,
+  type ApprovalDecisionMessage,
+  type BaseMCPAuthRequiredEvent,
+  type MCPInitializeEvent,
+  type MCPServerAuthInfo,
+  type MCPServerInitInfo,
+  type ModelMessageDeltaEvent,
+  type ModelMessageEvent,
+  type ModelSnapshot,
+  type SandboxCreatedEvent,
+  type ThreadContextCompactionFinishedEvent,
+  type ThreadContextCompactionStartedEvent,
+  type ThreadCreatedEvent,
+  type ThreadOverwriteContextEvent,
+  type ThreadStateError,
+  type ThreadSwitchModelEvent,
+  type ToolApprovalRequiredEvent,
+  type ToolResponseEvent,
+  type ToolResponseRequiredEvent,
+  type UserMCPAuthContinueEvent,
+  type UserMessage,
+  type UserToolApprovalEvent,
+  type UserToolApprovalPolicyEvent,
+  type UserToolResponseEvent,
 } from '../events/schema';
 import type { InternalEnrichedAssistantMessage, LLMToolMessage, LLMUserMessage } from '../llm/LLMTypes';
 import type { HarnessSandbox } from '../sandbox/Sandbox';
 import type { AgentTracing } from '../tracing/AgentTracing';
 import type { AgentDefinition } from './AgentDefinition';
+import type { AgentModel } from './AgentModel';
 import type { CurrentContextUsage } from './contextUsage';
 
+export { ModelSnapshotSchema, type ModelSnapshot };
 export type { AgentInfo, AgentParent };
 
 /** Canonical string constants for internal (non-wire) orchestration event `type` fields. */
@@ -158,6 +163,7 @@ export type AgentSendInput = UserToolApprovalEvent | UserToolResponseEvent | Use
 export type AgentThreadSendBatch = UserMessage[] | (UserToolApprovalEvent | UserToolResponseEvent)[];
 
 export type AgentThreadEvent =
+  | ThreadSwitchModelEvent
   | ModelMessageEvent
   | ModelMessageDeltaEvent
   | ToolResponseEvent
@@ -207,6 +213,8 @@ export interface AgentThreadSnapshot {
   current_context_usage: CurrentContextUsage;
   parent: AgentParent | null;
   agent_info: AgentInfo | null;
+  /** Model and effort this thread resolved to. Updated every turn for the main thread, and set when a subagent is created. */
+  model: ModelSnapshot | null;
   completion: SubAgentCompletion | null;
   pending_mcp_auth: boolean;
   /** Cross-turn capability KV. Keys: capability.state.key; `tfy.` reserved for builtins. */
@@ -215,6 +223,8 @@ export interface AgentThreadSnapshot {
 
 export interface AgentThreadConstructorInput {
   definition: AgentDefinition;
+  /** Resolves the thread's model when it first runs. `routed` when model routing chose it. */
+  resolveModel: () => Promise<{ model: AgentModel; routed: boolean }>;
   threadId: string;
   title: string;
   parent?: AgentParent | undefined;
@@ -231,6 +241,8 @@ export interface AgentThreadConstructorInput {
    * turn / fresh sub-agent. The constructor is the sole hydration site.
    */
   capabilityState?: CapabilityState | undefined;
+  /** Model this thread last ran on. Null when it has not run before. */
+  lastUsedModel: ModelSnapshot | null;
   tracing: AgentTracing;
   logger: Logger;
 }

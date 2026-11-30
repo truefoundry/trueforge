@@ -1,4 +1,5 @@
 import { TURN_STATUS, type TurnStatus } from '../../server/types.js';
+import { readSessionIsCreateAgent } from './sessionCreateAgent.js';
 
 /** Matches TrueForge `PATCH /sessions/{id}` title max. */
 export const MAX_SESSION_TITLE_LENGTH = 50;
@@ -83,21 +84,24 @@ export function formatRelativeShort(date: Date, now: Date = new Date()): string 
 }
 
 /**
- * Indices into `threadIds` ordered newest-first by `lastMessageAt`.
- * Stabilizes UI when assistant-ui appends a switched-to thread at the end.
- * Missing `lastMessageAt` (empty local "New Chat") sorts as newest so it stays on top.
+ * Indices into `threadIds`, newest activity first.
+ * A poll or the live stream can stamp `lastActivityAt` after `lastMessageAt` was loaded;
+ * the later of the two moves that chat above rows that have not been touched since.
+ * Missing both times (empty local "New Chat") sorts as newest so it stays on top.
+ * Equal times keep the original index so a switched-to thread appended at the end stays stable.
  */
 export function threadListIndicesByRecency({
   threadIds,
   threadItems,
 }: {
   threadIds: readonly string[];
-  threadItems: readonly { id: string; remoteId?: string | null; lastMessageAt?: Date | null }[];
+  threadItems: readonly { id: string; remoteId?: string | null; lastMessageAt?: Date | null; custom?: unknown }[];
 }): number[] {
   const timeByKey = new Map<string, number>();
   for (const item of threadItems) {
+    const activityAt = laterActivityAt(item.lastMessageAt ?? undefined, readThreadLastActivityAt(item.custom));
     // Empty / not-yet-messaged threads have no timestamp; treat as newest.
-    const t = item.lastMessageAt?.getTime() ?? Number.POSITIVE_INFINITY;
+    const t = activityAt?.getTime() ?? Number.POSITIVE_INFINITY;
     timeByKey.set(item.id, t);
     if (item.remoteId != null) timeByKey.set(item.remoteId, t);
   }
@@ -120,6 +124,21 @@ export function readThreadIsMutable(custom: unknown): boolean | undefined {
   if (!('isMutable' in custom)) return undefined;
   const value = Reflect.get(custom, 'isMutable');
   return typeof value === 'boolean' ? value : undefined;
+}
+
+/** Builder intent from thread-list custom.metadata (pass-through from session DTO). */
+export function readThreadIsCreateAgent(custom: unknown): boolean {
+  if (custom == null || typeof custom !== 'object') return false;
+  if (!('metadata' in custom)) return false;
+  const metadata = Reflect.get(custom, 'metadata');
+  if (typeof metadata !== 'object' || metadata === null) return false;
+  const record: Record<string, string> = {};
+  for (const key of Object.keys(metadata)) {
+    const value = Reflect.get(metadata, key);
+    if (typeof value !== 'string') continue;
+    record[key] = value;
+  }
+  return readSessionIsCreateAgent(record);
 }
 
 /** Activity time stamped by the status poll. Newer than `lastMessageAt` after a fresh pause. */
@@ -189,13 +208,16 @@ export function threadListItemIsMutable(custom: unknown): boolean {
  * safe to keep. Blank drafts (no agentName/agentId) may share one shell; an
  * Edit-bound shell must remount via `openHistorySession` when leaving its
  * pending session so Update does not keep the previous agentName over another
- * draft's runtime spec.
+ * draft's runtime spec. Builder vs normal chat also remounts so the config
+ * drawer opens or closes with the row.
  */
 export function canReuseMutableShell({
   sessionMutable,
   shellMutable,
   shellAgentName,
   shellAgentId,
+  sessionIsCreateAgent = false,
+  shellIsCreateAgent = false,
   remoteId,
   pendingSessionId,
 }: {
@@ -203,10 +225,13 @@ export function canReuseMutableShell({
   shellMutable: boolean;
   shellAgentName?: string;
   shellAgentId?: string;
+  sessionIsCreateAgent?: boolean;
+  shellIsCreateAgent?: boolean;
   remoteId?: string | null;
   pendingSessionId?: string;
 }): boolean {
   if (!sessionMutable || !shellMutable) return false;
+  if (sessionIsCreateAgent !== shellIsCreateAgent) return false;
   const editBound = (shellAgentName != null && shellAgentName !== '') || (shellAgentId != null && shellAgentId !== '');
   if (!editBound) return true;
   return remoteId != null && remoteId === pendingSessionId;

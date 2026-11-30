@@ -95,6 +95,7 @@ function renderSelector({
         data: {
           sandbox: { enabled: true, environments: { enabled: true } },
           skill: { enabled: true },
+          auto: { status: 'not_configured' },
           sessionSharing: tenantSessionSharing,
         },
       })),
@@ -122,7 +123,7 @@ describe('DraftCompositeSelector', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     draftSessionId = undefined;
     agentSpec = {
-      model: { name: 'openai/gpt-4.1' },
+      model: { type: 'fixed', name: 'openai/gpt-4.1' },
       mcpServers: [{ id: 'slack', name: 'Slack' }],
       skills: [{ id: 'research', name: 'Research' }],
     };
@@ -147,7 +148,7 @@ describe('DraftCompositeSelector', () => {
     expect(screen.getByRole('button', { name: /Skills/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Capabilities/ })).not.toBeInTheDocument();
 
-    agentSpec = { ...agentSpec, model: { name: '  ' } };
+    agentSpec = { ...agentSpec, model: { type: 'fixed', name: '  ' } };
     view.rerender(
       <ServerProvider server={createMockAgentUIServer()}>
         <DraftCatalogProvider>
@@ -302,6 +303,7 @@ describe('DraftCompositeSelector', () => {
         data: {
           sandbox: { enabled: false, environments: { enabled: false } },
           skill: { enabled: false, reason: 'Skills run in a sandbox, which is not configured.' },
+          auto: { status: 'not_configured' },
           sessionSharing: tenantSessionSharing,
         },
       }),
@@ -323,6 +325,7 @@ describe('DraftCompositeSelector', () => {
         data: {
           sandbox: { enabled: true, environments: { enabled: true } },
           skill: { enabled: false, reason: 'Skills are not available.' },
+          auto: { status: 'not_configured' },
           sessionSharing: tenantSessionSharing,
         },
       }),
@@ -350,6 +353,7 @@ describe('DraftCompositeSelector', () => {
         data: {
           sandbox: { enabled: true, environments: { enabled: true } },
           skill: { enabled: true },
+          auto: { status: 'not_configured' },
           sessionSharing: tenantSessionSharing,
           settings: allSettingsSections(false),
         },
@@ -377,6 +381,7 @@ describe('DraftCompositeSelector', () => {
         data: {
           sandbox: { enabled: false, environments: { enabled: false } },
           skill: { enabled: false, reason: 'Skills run in a sandbox, which is not configured.' },
+          auto: { status: 'not_configured' },
           sessionSharing: tenantSessionSharing,
         },
       }),
@@ -602,6 +607,7 @@ describe('DraftCompositeSelector', () => {
         data: {
           sandbox: { enabled: true, environments: { enabled: true } },
           skill: { enabled: true },
+          auto: { status: 'not_configured' },
           sessionSharing: tenantSessionSharing,
           webSearch: { enabled: true },
         },
@@ -658,6 +664,7 @@ describe('DraftCompositeSelector', () => {
         data: {
           sandbox: { enabled: true, environments: { enabled: true } },
           skill: { enabled: true },
+          auto: { status: 'not_configured' },
           sessionSharing: tenantSessionSharing,
           webSearch: { enabled: false },
         },
@@ -699,6 +706,7 @@ describe('DraftCompositeSelector', () => {
         data: {
           sandbox: { enabled: true },
           skill: { enabled: true },
+          auto: { status: 'not_configured' },
           sessionSharing: tenantSessionSharing,
           webSearch: { enabled: false, reason: 'Web search is turned off for this tenant.' },
         },
@@ -721,6 +729,7 @@ describe('DraftCompositeSelector', () => {
         data: {
           sandbox: { enabled: true },
           skill: { enabled: true },
+          auto: { status: 'not_configured' },
           sessionSharing: tenantSessionSharing,
           webSearch: { enabled: false },
         },
@@ -751,6 +760,7 @@ describe('DraftCompositeSelector', () => {
         data: {
           sandbox: { enabled: true },
           skill: { enabled: true },
+          auto: { status: 'not_configured' },
           sessionSharing: tenantSessionSharing,
           webSearch: { enabled: true },
         },

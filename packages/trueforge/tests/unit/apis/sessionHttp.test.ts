@@ -20,6 +20,7 @@ import { McpServerWithAuthStore } from '../../../src/db/McpServerWithAuthStore';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import { SqliteAccessControlStore } from '../../../src/db/sqlite/access-control-store/SqliteAccessControlStore';
 import { SqliteAgentStore } from '../../../src/db/sqlite/agent-store/SqliteAgentStore';
+import { SqliteArtifactStore } from '../../../src/db/sqlite/artifact-store/SqliteArtifactStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
 import { SqliteConfigurationStore } from '../../../src/db/sqlite/configuration-store/SqliteConfigurationStore';
 import { SqliteMcpServerStore } from '../../../src/db/sqlite/mcp-server-store/SqliteMcpServerStore';
@@ -36,6 +37,7 @@ import { SqliteWebSearchProviderStore } from '../../../src/db/sqlite/web-search-
 import { EmptyUserStore } from '../../../src/db/userStore';
 import { ActiveTurnRegistry } from '../../../src/runtime/activeTurns';
 import { EventSubscriptionRegistry } from '../../../src/runtime/event-subscription/index.js';
+import { ListSessionArtifactsResponseSchema } from '../../../src/schemas/artifact';
 import { GetSessionResponseSchema, ListSessionsResponseSchema } from '../../../src/schemas/session';
 import {
   GetSessionMetricsChartDataResponseSchema,
@@ -44,7 +46,7 @@ import {
 } from '../../../src/schemas/sessionMetrics';
 
 const inlineSpec = AgentSpecSchema.parse({
-  model: { name: 'anthropic/claude-sonnet-4-6' },
+  model: { type: 'fixed', name: 'anthropic/claude-sonnet-4-6' },
   instructions: 'inline',
 });
 
@@ -81,6 +83,7 @@ const denyAllAuthorizer: Authorizer = {
 describe('sessions HTTP agent binding', () => {
   let app: OpenAPIHono;
   let agentStore: SqliteAgentStore;
+  let artifactStore: SqliteArtifactStore;
   let sessionStore: SqliteSessionStore;
   let sessionMetricsStore: SqliteSessionMetricsStore;
   let configurationStore: SqliteConfigurationStore;
@@ -107,6 +110,7 @@ describe('sessions HTTP agent binding', () => {
     memoryProviderStore = new SqliteMemoryProviderStore(db);
     configurationStore = new SqliteConfigurationStore(db);
     agentStore = new SqliteAgentStore(db);
+    artifactStore = new SqliteArtifactStore(db);
 
     await modelProviderStore.upsertProvider({
       tenant_id: 'default',
@@ -131,6 +135,7 @@ describe('sessions HTTP agent binding', () => {
     const deps: SessionsRouterDeps<Transaction<Database>> = {
       accessControlStore: new SqliteAccessControlStore(db),
       activeTurns: new ActiveTurnRegistry({ logger: createLogger({ silent: true }) }),
+      artifactStore,
       authorizer: new TrueForgeAuthorizer(),
       logger: createLogger({ silent: true }),
       redis: createClient(),
@@ -157,6 +162,7 @@ describe('sessions HTTP agent binding', () => {
     app.route(
       '/',
       createTurnsRouter({
+        decisionModel: undefined,
         activeTurns: deps.activeTurns,
         authorizer: deps.authorizer,
         eventSubscriptions: new EventSubscriptionRegistry(undefined),
@@ -177,6 +183,7 @@ describe('sessions HTTP agent binding', () => {
             skillStore,
             sandboxProviderStore,
             webSearchProviderStore,
+            configurationStore,
             memory: undefined,
           }),
         sandboxEnvironmentStore,
@@ -240,7 +247,7 @@ describe('sessions HTTP agent binding', () => {
       jsonInit('POST', {
         agent: {
           spec: AgentSpecSchema.parse({
-            model: { name: 'anthropic/claude-sonnet-4-6' },
+            model: { type: 'fixed', name: 'anthropic/claude-sonnet-4-6' },
             instructions: 'inline',
             config: { sandbox: { enabled: true } },
           }),
@@ -283,7 +290,7 @@ describe('sessions HTTP agent binding', () => {
       name: 'named-agent',
       description: 'Test agent.',
       manifest: AgentSpecSchema.parse({
-        model: { name: 'anthropic/claude-sonnet-4-6' },
+        model: { type: 'fixed', name: 'anthropic/claude-sonnet-4-6' },
         instructions: 'from-registry',
       }),
       external_id: null,
@@ -305,7 +312,7 @@ describe('sessions HTTP agent binding', () => {
     expect(listJson.data.some(row => row.id === json.data.id)).toBe(true);
   });
 
-  it('returns caller-scoped metrics for a named agent', async () => {
+  it('returns both tenant-wide and caller metrics to the manager of a named agent', async () => {
     const agent = await agentStore.createAgent({
       tenant_id: 'default',
       created_by_subject: {
@@ -355,7 +362,9 @@ describe('sessions HTTP agent binding', () => {
     expect(response.status).toBe(200);
     const meters = GetSessionMetricsMeterResponseSchema.parse(await response.json());
     expect(meters.data.meters).toHaveLength(12);
-    expect(meters.data.meters.find(meter => meter.name === 'total_sessions')?.aggregate_value).toBe(1);
+    // An `all` scope does not partition agents per user, so totals cover both sessions.
+    expect(meters.data.meters.find(meter => meter.name === 'total_sessions')?.aggregate_value).toBe(2);
+    expect(meters.data.meters.find(meter => meter.name === 'total_sessions')?.created_by_me_aggregate_value).toBe(1);
     expect(meters.data.meters.find(meter => meter.name === 'total_turns')?.aggregate_value).toBe(0);
     expect(meters.data.meters.find(meter => meter.name === 'total_cost_in_usd')?.aggregate_value).toBe(0);
     expect(meters.data.meters.find(meter => meter.name === 'avg_turns_per_session')?.aggregate_value).toBe(0);
@@ -366,7 +375,7 @@ describe('sessions HTTP agent binding', () => {
     );
     expect(sessionsChartResponse.status).toBe(200);
     const sessionsChart = GetSessionMetricsChartDataResponseSchema.parse(await sessionsChartResponse.json());
-    expect(sessionsChart.data.graphs[0]?.graph_lines[0]?.values.reduce((sum, point) => sum + point.value, 0)).toBe(1);
+    expect(sessionsChart.data.graphs[0]?.graph_lines[0]?.values.reduce((sum, point) => sum + point.value, 0)).toBe(2);
   });
 
   it('lets an agent manager read named sessions, events, and metrics but not mutate them', async () => {
@@ -395,7 +404,8 @@ describe('sessions HTTP agent binding', () => {
             ? { kind: 'agent_external_ids', agent_external_ids: ['managed-agent-external'] }
             : { kind: 'agent_external_ids', agent_external_ids: [] },
         ),
-      canAccessAgent: () => Promise.resolve(false),
+      canAccessAgent: input =>
+        Promise.resolve(input.action === 'manage' && input.agent.external_id === 'managed-agent-external'),
       getPermissions: async ({ resourceType, resourceIds }) => ({
         type: resourceType,
         permissions: Object.fromEntries(resourceIds.map(id => [id, []])),
@@ -448,11 +458,78 @@ describe('sessions HTTP agent binding', () => {
     const metrics = GetSessionMetricsMeterResponseSchema.parse(
       await (await managerApp.request(`/api/internal/metrics/meters?${query.toString()}`)).json(),
     );
+    // The manager sees the agent's whole total while their own half stays empty.
     expect(metrics.data.meters.find(meter => meter.name === 'total_sessions')?.aggregate_value).toBe(1);
+    expect(metrics.data.meters.find(meter => meter.name === 'total_sessions')?.created_by_me_aggregate_value).toBe(0);
 
     expect((await managerApp.request('/managed-session', jsonInit('PATCH', {}))).status).toBe(403);
     expect((await managerApp.request('/managed-session', { method: 'DELETE' })).status).toBe(403);
     expect((await managerApp.request('/managed-session/cancel', { method: 'POST' })).status).toBe(403);
+  });
+
+  it('hides tenant-wide metrics from a caller with no manage grant', async () => {
+    const agent = await agentStore.createAgent({
+      tenant_id: 'default',
+      created_by_subject: { subject_id: 'owner', subject_type: 'user', subject_display_name: 'Owner' },
+      name: 'unmanaged-agent',
+      description: 'Test agent.',
+      manifest: inlineSpec,
+      external_id: 'unmanaged-agent-external',
+    });
+    for (const { session_id, subject_id } of [
+      { session_id: 'unmanaged-own-session', subject_id: STANDALONE_REQUEST_CONTEXT.subject.id },
+      { session_id: 'unmanaged-other-session', subject_id: 'someone-else' },
+    ]) {
+      await sessionStore.createSession({
+        tenant_id: 'default',
+        session_id,
+        created_by_subject: { subject_id, subject_type: 'user', subject_display_name: subject_id },
+        agent: { type: 'reference', id: agent.id, name: agent.name },
+        custom: null,
+        metadata: {},
+        external_id: null,
+        source: null,
+      });
+    }
+    const viewerAuthorizer: Authorizer = {
+      // An `all` list scope with no manage right on the agent: the shape that OIDC deployments produce.
+      listAgentAccess: () => Promise.resolve({ kind: 'all' }),
+      canAccessAgent: input => Promise.resolve(input.action !== 'manage'),
+      getPermissions: ({ resourceType, resourceIds }) =>
+        Promise.resolve({
+          type: resourceType,
+          permissions: Object.fromEntries(resourceIds.map(id => [id, []])),
+        }),
+    };
+    const viewerApp = new OpenAPIHono();
+    viewerApp.route(
+      '/api/internal/metrics',
+      createInternalMetricsRouter({
+        sessionMetricsStore,
+        resolveRequestContext: sessionDeps.resolveRequestContext,
+        resolveAgentStore: sessionDeps.resolveAgentStore,
+        authorizer: viewerAuthorizer,
+      }),
+    );
+    const query = new URLSearchParams({
+      agent_id: agent.id,
+      start_timestamp: new Date(Date.now() - 60_000).toISOString(),
+      end_timestamp: new Date(Date.now() + 60_000).toISOString(),
+    });
+
+    const meters = GetSessionMetricsMeterResponseSchema.parse(
+      await (await viewerApp.request(`/api/internal/metrics/meters?${query.toString()}`)).json(),
+    );
+
+    expect(meters.data.meters.every(meter => meter.aggregate_value === null)).toBe(true);
+    expect(meters.data.meters.find(meter => meter.name === 'total_sessions')?.created_by_me_aggregate_value).toBe(1);
+
+    const chart = GetSessionMetricsChartDataResponseSchema.parse(
+      await (
+        await viewerApp.request(`/api/internal/metrics/charts-data?${query.toString()}&chart_name=sessions_over_time`)
+      ).json(),
+    );
+    expect(chart.data.graphs[0]?.graph_lines[0]?.values.reduce((sum, point) => sum + point.value, 0)).toBe(1);
   });
 
   it('returns the static session metrics charts', async () => {
@@ -480,7 +557,7 @@ describe('sessions HTTP agent binding', () => {
     expect(response.status).toBe(400);
   });
 
-  it("rejects access to another user's session on get/update/delete/cancel/events and scopes list", async () => {
+  it("rejects access to another user's session on get/update/delete/cancel/events/artifacts and scopes list", async () => {
     await sessionStore.createSession({
       tenant_id: 'default',
       session_id: 'other-user-session',
@@ -530,6 +607,7 @@ describe('sessions HTTP agent binding', () => {
       ['/other-user-session', { method: 'DELETE' }],
       ['/other-user-session/cancel', { method: 'POST' }],
       ['/other-user-session/events', undefined],
+      ['/other-user-session/artifacts', undefined],
       [
         '/other-user-session/turns/any-turn/events',
         jsonInit('POST', {
@@ -551,6 +629,32 @@ describe('sessions HTTP agent binding', () => {
     }
 
     expect((await app.request(`/${json.data.id}`)).status).toBe(200);
+  });
+
+  it('lists the artifacts of a session', async () => {
+    const created = await app.request('/', jsonInit('POST', { agent: { spec: inlineSpec } }));
+    const { data: session } = (await created.json()) as { data: { id: string } };
+    const artifact = await artifactStore.createArtifact({
+      tenant_id: 'default',
+      name: 'Report',
+      created_by_subject: { subject_id: 'someone-else', subject_type: 'user', subject_display_name: 'someone-else' },
+      created_by_session_id: 'another-session',
+      created_by_agent_id: null,
+    });
+    await artifactStore.createVersion({
+      tenant_id: 'default',
+      artifact_id: artifact.id,
+      files_metadata: { entry_point: 'index.html', total_bytes: 1, root_path: 'uploads/report' },
+      created_by_subject: artifact.created_by_subject,
+      created_by_session_id: session.id,
+      created_by_agent_id: null,
+    });
+
+    const listed = await app.request(`/${session.id}/artifacts`);
+    expect(listed.status).toBe(200);
+    const { data } = ListSessionArtifactsResponseSchema.parse(await listed.json());
+    expect(data.map(a => a.id)).toEqual([artifact.id]);
+    expect((await app.request('/missing-session/artifacts')).status).toBe(404);
   });
 
   it('POST /sessions/{id}/turns/{turn_id}/events mints ids for events', async () => {
@@ -676,7 +780,7 @@ describe('sessions HTTP agent binding', () => {
       name: 'named-agent',
       description: 'Test agent.',
       manifest: AgentSpecSchema.parse({
-        model: { name: 'anthropic/claude-sonnet-4-6' },
+        model: { type: 'fixed', name: 'anthropic/claude-sonnet-4-6' },
         instructions: 'from-registry',
       }),
       external_id: null,
@@ -968,7 +1072,7 @@ describe('sessions HTTP agent binding', () => {
       name: 'web-search-agent',
       description: 'Test agent.',
       manifest: AgentSpecSchema.parse({
-        model: { name: 'anthropic/claude-sonnet-4-6' },
+        model: { type: 'fixed', name: 'anthropic/claude-sonnet-4-6' },
         instructions: 'searches',
         config: { web_search: { enabled: true } },
       }),
@@ -981,7 +1085,11 @@ describe('sessions HTTP agent binding', () => {
 
     await configurationStore.upsertConfiguration({
       tenant_id: 'default',
-      manifest: { web_search: { enabled: false }, memory: { enabled: false } },
+      manifest: {
+        web_search: { enabled: false },
+        memory: { enabled: false },
+        auto_model_routing: { enabled: true, candidate_models: [] },
+      },
     });
     try {
       // The agent was saved while web search was allowed, so its stored spec is grandfathered.
@@ -999,7 +1107,11 @@ describe('sessions HTTP agent binding', () => {
     } finally {
       await configurationStore.upsertConfiguration({
         tenant_id: 'default',
-        manifest: { web_search: { enabled: true }, memory: { enabled: false } },
+        manifest: {
+          web_search: { enabled: true },
+          memory: { enabled: false },
+          auto_model_routing: { enabled: true, candidate_models: [] },
+        },
       });
     }
 
@@ -1018,7 +1130,7 @@ describe('sessions HTTP agent binding', () => {
       name: 'stale-model-agent',
       description: 'Test agent.',
       manifest: AgentSpecSchema.parse({
-        model: { name: 'anthropic/model-that-was-removed' },
+        model: { type: 'fixed', name: 'anthropic/model-that-was-removed' },
         instructions: 'test',
       }),
       external_id: null,

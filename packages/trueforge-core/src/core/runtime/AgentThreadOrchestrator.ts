@@ -579,12 +579,7 @@ export class AgentThreadOrchestrator {
         yield {
           type: EventType.THREAD_CREATED,
           id: newEventId(),
-          agent_info: {
-            type: 'dynamic',
-            name: chunk.agent_info.name,
-            input: chunk.agent_info.input,
-            model: chunk.agent_info.model,
-          },
+          agent_info: chunk.agent_info,
           created_at: new Date().toISOString(),
           parent,
           title: chunk.agent_info.name,

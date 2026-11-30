@@ -4,10 +4,22 @@
  */
 
 // Runtime
-export { ModelParamsSchema, ModelSchema } from './llm/model';
-export type { Model, ModelParams } from './llm/model';
+export {
+  AUTO_MODEL,
+  MAX_AUTO_CANDIDATE_MODELS,
+  MIN_AUTO_CANDIDATE_MODELS,
+  ModelDefinitionSchema,
+  ModelParamsSchema,
+  ModelSchema,
+  modelNames,
+  parseModelFqn,
+} from './llm/model';
+export type { AutoModel, FixedModel, Model, ModelDefinition, ModelParams } from './llm/model';
 export type { AgentDefinition } from './runtime/AgentDefinition';
+export { modelSnapshotFromAgent } from './runtime/AgentModel';
+export type { AgentModel } from './runtime/AgentModel';
 export { AgentThread } from './runtime/AgentThread';
+export { ModelSnapshotSchema } from './runtime/AgentThread.types';
 export type {
   AgentInfo,
   AgentParent,
@@ -17,6 +29,7 @@ export type {
   AgentThreadEvent,
   AgentThreadExecutionEvent,
   AgentThreadExecutionResult,
+  ModelSnapshot,
   SubAgentCompletion,
 } from './runtime/AgentThread.types';
 export { AgentThreadOrchestrator, DEFAULT_MAX_PARALLEL_SUB_AGENTS } from './runtime/AgentThreadOrchestrator';
@@ -28,6 +41,7 @@ export type { UserMessage } from './runtime/UserInputMessage';
 export type { AgentCapability, CapabilityState, JsonValue } from './capabilities/AgentCapability';
 export type {
   AgentContextProcessorOutput,
+  AgentThreadContext,
   AgentThreadExecutionContext,
   PostToolCallAgentContextProcessor,
   PreLLMEphemeralAgentContextProcessor,
@@ -104,7 +118,34 @@ export type { AgentMetadata, ILLM, LLMCreateParams, LLMCreateParamsStreaming, LL
 export { ResponseFormatSchema, toOpenAIResponseFormat } from './llm/responseFormat';
 export type { ResponseFormat } from './llm/responseFormat';
 export { SUPPORTED_REASONING_EFFORTS, VERCEL_AI_PROVIDER_NAMES, VercelAILLM } from './llm/VercelAILLM';
-export type { VercelAILLMConfig, VercelAIProviderConfig, VercelAIProviderName } from './llm/VercelAILLM';
+export type {
+  ReasoningEffort,
+  VercelAILLMConfig,
+  VercelAIProviderConfig,
+  VercelAIProviderName,
+} from './llm/VercelAILLM';
+
+// Decision model contracts
+export type { Decision, DecisionModel, DecisionModelCreateParams, IDecisionModel } from './decision/IDecisionModel';
+export { OpenAIDecisionModel } from './decision/OpenAIDecisionModel';
+
+// Model routing
+export {
+  CONVERSATION_ROUTING_INSTRUCTIONS,
+  DEFAULT_ROUTING_QUESTION,
+  ROOT_ROUTING_CATEGORIES,
+  TASK_ROUTING_INSTRUCTIONS,
+  type RoutingCategory,
+  type RoutingQuestion,
+} from './modelRouting/question';
+export {
+  createModelRouter,
+  selectModel,
+  type ModelRouterDeps,
+  type RoutableModel,
+  type RouteInput,
+  type RoutedModel,
+} from './modelRouting/router';
 
 // Event contracts
 export {
@@ -121,6 +162,7 @@ export {
   ThreadContextCompactionStartedEventSchema,
   ThreadCreatedEventSchema,
   ThreadDoneEventSchema,
+  ThreadSwitchModelEventSchema,
   ToolApprovalRequiredEventSchema,
   ToolResponseEventSchema,
   ToolResponseRequiredEventSchema,

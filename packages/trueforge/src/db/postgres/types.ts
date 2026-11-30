@@ -21,11 +21,13 @@ import type {
   ContextMessage,
   JsonValue,
   MCPServerInitInfo,
+  ModelSnapshot,
   SandboxInfo,
   SubAgentCompletion,
 } from '@truefoundry/trueforge-core/core';
 import type { CurrentContextUsage } from '@truefoundry/trueforge-core/core/runtime/contextUsage';
 import type { ColumnType, Generated, JSONColumnType } from 'kysely';
+import type { ArtifactFilesMetadata } from '../../schemas/artifact';
 import type { ConfigurationManifest } from '../../schemas/configuration';
 import type { McpServerManifest } from '../../schemas/mcpServer';
 import type { MemoryProviderManifest } from '../../schemas/memoryProvider';
@@ -51,6 +53,7 @@ export interface TurnThreadCheckpoint {
   parent: AgentParent | null;
   completion: SubAgentCompletion | null;
   pending_mcp_auth: boolean;
+  model: ModelSnapshot | null;
 }
 
 /** Turn-level checkpoint — threads live in `turn_thread`; only owned top-level keys remain. */
@@ -642,6 +645,35 @@ export interface OAuthPendingAuthorizationTable {
 }
 
 /**
+ * PRIMARY KEY (id).
+ */
+export interface ArtifactTable {
+  id: string;
+  tenant_id: string;
+  name: string;
+  latest_version: number;
+  latest_entry_point: string | null;
+  created_by_subject: JSONColumnType<Subject, Subject, Subject>;
+  created_by_session_id: string;
+  created_by_agent_id: string | null;
+  created_at: Date;
+  updated_at: Date;
+}
+
+/**
+ * PRIMARY KEY (artifact_id, version); FK → artifact ON DELETE CASCADE.
+ */
+export interface ArtifactVersionTable {
+  artifact_id: string;
+  version: number;
+  files_metadata: JSONColumnType<ArtifactFilesMetadata, ArtifactFilesMetadata, ArtifactFilesMetadata>;
+  created_at: Date;
+  created_by_subject: JSONColumnType<Subject, Subject, Subject>;
+  created_by_session_id: string;
+  created_by_agent_id: string | null;
+}
+
+/**
  * Write-heat summary: `turn_thread` is the one deliberately-hot table with its hot
  * columns (`context_ids`, `current_context_usage`) isolated from the pointer-carried
  * big ones (`agent_info`, `checkpoint`); `session`, `turn`, and
@@ -680,4 +712,6 @@ export interface Database {
   mcp_server: McpServerTable;
   oauth_token: OAuthTokenTable;
   oauth_pending_authorization: OAuthPendingAuthorizationTable;
+  artifact: ArtifactTable;
+  artifact_version: ArtifactVersionTable;
 }

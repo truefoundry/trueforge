@@ -112,6 +112,7 @@ import { createController } from './controller';
 import { memoryIngestFromConfig } from './controller/memoryIngest';
 import type { IAccessControlStore } from './db/accessControlStore';
 import type { IAgentStore } from './db/agentStore';
+import type { IArtifactStore } from './db/artifactStore';
 import type { IConfigurationStore } from './db/configurationStore';
 import type { IMcpServerWithAuthStore } from './db/mcpServerStore';
 import { McpServerWithAuthStore } from './db/McpServerWithAuthStore';
@@ -152,6 +153,7 @@ import { EventSubscriptionRegistry } from './runtime/event-subscription';
 import { enableRedisOpenTelemetry, type ConnectedRedis } from './runtime/redis';
 import { initSentry } from './sentry';
 import { printStandaloneStartupBanner } from './startupBanner';
+import { loadDecisionModel } from './truefoundry/decisionModel';
 import { TrueFoundryAuthorizer } from './truefoundry/TrueFoundryAuthorizer';
 import { TrueFoundryMemoryProviderStore } from './truefoundry/TrueFoundryMemoryProviderStore';
 import { TrueFoundrySandboxEnvironmentStore } from './truefoundry/TrueFoundrySandboxEnvironmentStore';
@@ -165,6 +167,7 @@ interface ServerPersistence<TTransaction> {
   accessControlStore: IAccessControlStore<TTransaction>;
   /** extra pre-resolved stores for scheduled runs */
   agentStore: IAgentStore<TTransaction>;
+  artifactStore: IArtifactStore;
   destroyDb: () => Promise<void>;
   mcpOAuthStore: IMcpServerWithAuthStore<TTransaction>;
   /** Connected Redis (client + mode) for distributed peering; undefined in standalone. */
@@ -291,6 +294,7 @@ async function createStandalonePersistence(options: {
       import('./db/sqlite/schedule-store/SqliteScheduleStore'),
       import('./db/sqlite/sandbox-environment-store/SqliteSandboxEnvironmentStore'),
       import('./db/sqlite/access-control-store/SqliteAccessControlStore'),
+      import('./db/sqlite/artifact-store/SqliteArtifactStore'),
     ]),
   ]);
   const [
@@ -309,6 +313,7 @@ async function createStandalonePersistence(options: {
     { SqliteScheduleStore },
     { SqliteSandboxEnvironmentStore },
     { SqliteAccessControlStore },
+    { SqliteArtifactStore },
   ] = sqliteStores;
 
   const db = createSqliteDb(sqlitePath);
@@ -342,6 +347,7 @@ async function createStandalonePersistence(options: {
   return {
     accessControlStore: new SqliteAccessControlStore(db),
     agentStore,
+    artifactStore: new SqliteArtifactStore(db),
     destroyDb: () => db.destroy(),
     mcpOAuthStore: mcpServerStore,
     redis: undefined,
@@ -417,6 +423,7 @@ async function createDistributedPersistence(options: {
       import('./db/postgres/schedule-store/PostgresScheduleStore'),
       import('./db/postgres/sandbox-environment-store/PostgresSandboxEnvironmentStore'),
       import('./db/postgres/access-control-store/PostgresAccessControlStore'),
+      import('./db/postgres/artifact-store/PostgresArtifactStore'),
     ]),
   ]);
   const [
@@ -434,6 +441,7 @@ async function createDistributedPersistence(options: {
     { PostgresScheduleStore },
     { PostgresSandboxEnvironmentStore },
     { PostgresAccessControlStore },
+    { PostgresArtifactStore },
   ] = postgresStores;
 
   logger.info('Connecting to Postgres');
@@ -504,6 +512,7 @@ async function createDistributedPersistence(options: {
   return {
     accessControlStore: new PostgresAccessControlStore(db),
     agentStore,
+    artifactStore: new PostgresArtifactStore(db),
     destroyDb: () => db.destroy(),
     mcpOAuthStore: mcpServerWithAuthStore,
     redis: await connectRedis({
@@ -547,6 +556,7 @@ async function createServerRuntime<TTransaction>(persistence: ServerPersistence<
   const {
     accessControlStore,
     agentStore,
+    artifactStore,
     destroyDb,
     mcpOAuthStore,
     redis,
@@ -565,6 +575,7 @@ async function createServerRuntime<TTransaction>(persistence: ServerPersistence<
   } = persistence;
 
   const memoryProviders = new MemoryProviderCache({ logger });
+  const decisionModel = await loadDecisionModel({ client: serviceFoundryClient });
 
   const activeTurns = new ActiveTurnRegistry<TTransaction>({
     pausedKeepaliveMs: configuration.TURN_PAUSED_KEEPALIVE_SECONDS * 1000,
@@ -649,8 +660,10 @@ async function createServerRuntime<TTransaction>(persistence: ServerPersistence<
     accessControlStore,
     activeTurns,
     agentStore,
+    artifactStore,
     authenticator,
     authorizer,
+    decisionModel,
     eventSubscriptions,
     logger,
     mcpCatalog: McpCatalog.load(),

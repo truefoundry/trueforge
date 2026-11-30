@@ -25,6 +25,7 @@ import { CatalogLogo } from '../primitives/CatalogLogo.js';
 import { Checkbox } from '../primitives/Checkbox.js';
 import { Tooltip } from '../primitives/Tooltip.js';
 import { WEB_SEARCH_ONE_WAY_OFF_HINT, WEB_SEARCH_UNAVAILABLE_HINT, webSearchGate } from './agentCapabilities.js';
+import { modelSelectionKey } from './autoModel.js';
 import { DraftCatalogEmptyState } from './DraftCatalogEmptyState.js';
 import { useDraftCatalog } from './DraftCatalogProvider.js';
 import { connectorsWithSelectedStubs } from './mcpConnectorStubs.js';
@@ -60,7 +61,7 @@ type AttachTab = 'connectors' | 'skills' | 'environments';
 
 const TABS: { id: AttachTab; label: string; icon: string }[] = [
   { id: 'connectors', label: 'Connectors', icon: 'plug' },
-  { id: 'skills', label: 'Skills', icon: 'lightbulb' },
+  { id: 'skills', label: 'Skills', icon: 'scroll-text' },
   { id: 'environments', label: 'Environment', icon: 'monitor' },
 ];
 
@@ -292,7 +293,6 @@ function SearchField({
 
 export type DraftCompositeSelectorProps = {
   disabled?: boolean;
-  isRunning?: boolean;
   onAttach?: () => void;
 };
 
@@ -322,7 +322,7 @@ function RowNote({ children, icon = 'lock' }: { children: string; icon?: 'lock' 
   );
 }
 
-export function DraftCompositeSelector({ disabled, isRunning, onAttach }: DraftCompositeSelectorProps) {
+export function DraftCompositeSelector({ disabled, onAttach }: DraftCompositeSelectorProps) {
   const DraftComposerActionsMenu = useSlot('DraftComposerActionsMenu');
   const { skills, connectors, connectorLogos, loading, ensureLoaded, refreshConnectors } = useDraftCatalog();
   const capabilities = useServerCapabilities();
@@ -390,7 +390,7 @@ export function DraftCompositeSelector({ disabled, isRunning, onAttach }: DraftC
   const selectedMcp = open ? localMcp : specMcp;
   const selectedSkills = open ? localSkills : specSkills;
   const selectedMcpIds = useMemo(() => new Set(selectedMcp.map(m => m.id)), [selectedMcp]);
-  const hasValidModel = Boolean(agentSpec?.model?.name.trim());
+  const hasValidModel = Boolean(agentSpec && modelSelectionKey(agentSpec.model).trim());
   const toolsCount =
     selectedMcp.length + selectedSkills.length + (webSearchEnabled ? 1 : 0) + (trueforgeEnabled ? 1 : 0);
   const toolsTooltip = useMemo(() => {
@@ -909,12 +909,12 @@ export function DraftCompositeSelector({ disabled, isRunning, onAttach }: DraftC
   return (
     <div ref={containerRef} className="relative flex flex-wrap items-center">
       {compactLayout ? (
-        <DraftComposerActionsMenu actions={compactActions} disabled={disabled || isRunning} />
+        <DraftComposerActionsMenu actions={compactActions} disabled={disabled} />
       ) : hasValidModel ? (
         <Tooltip content={toolsTooltip} className="max-w-xs whitespace-pre-line text-left" side="top">
           <button
             type="button"
-            disabled={disabled || isRunning}
+            disabled={disabled}
             aria-label={`Tools (${toolsCount})`}
             aria-haspopup="dialog"
             aria-expanded={open}
@@ -941,7 +941,7 @@ export function DraftCompositeSelector({ disabled, isRunning, onAttach }: DraftC
         <Tooltip content="Attach a file">
           <button
             type="button"
-            disabled={disabled || isRunning}
+            disabled={disabled}
             aria-label="Attach a file"
             className={auiButtonClass({ variant: 'ghost', size: 'icon' })}
             onClick={onAttach}

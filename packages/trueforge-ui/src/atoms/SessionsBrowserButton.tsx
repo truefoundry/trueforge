@@ -14,9 +14,11 @@ import {
 } from '../utils/sessionShareUrl.js';
 import {
   auiButtonClass,
+  shellHoverClassName,
+  shellNavSelectedClassName,
   shellRailSelectedClassName,
   sidebarButtonRadiusClassName,
-  sidebarRailButtonClassName,
+  sidebarCompactNavButtonClassName,
 } from './lib/buttonClasses.js';
 import { cn } from './lib/cn.js';
 import { ShellLink } from './primitives/ShellLink.js';
@@ -46,11 +48,15 @@ export function SessionsBrowserButton({ className, compact = false }: SessionsBr
       className={auiButtonClass({
         variant: 'ghost',
         className: cn(
-          'font-normal shadow-none hover:bg-secondary-button-hover hover:text-ghost-button-text',
+          'font-normal shadow-none',
           compact
-            ? cn(sidebarRailButtonClassName, 'text-inherit')
-            : cn(sidebarButtonRadiusClassName, 'h-8 w-full !justify-start px-2.5 text-sm text-sidebar-text'),
-          sessionsOpen && shellRailSelectedClassName,
+            ? sidebarCompactNavButtonClassName
+            : cn(
+                sidebarButtonRadiusClassName,
+                'h-8 w-full !justify-start px-2.5 text-sm text-sidebar-text',
+                shellHoverClassName,
+              ),
+          sessionsOpen && (compact ? shellRailSelectedClassName : shellNavSelectedClassName),
         ),
       })}
       onNavigate={() => {
@@ -67,13 +73,8 @@ export function SessionsBrowserButton({ className, compact = false }: SessionsBr
         shell.setSessionsOpen(true);
       }}
     >
-      <Icon name="layers-2" size={compact ? 16 : undefined} />
-      {compact ? null : (
-        <>
-          <span className="truncate">Sessions</span>
-          <Icon name="chevron-right" className="ml-auto size-3.5 shrink-0 opacity-60" />
-        </>
-      )}
+      <Icon name="layers-2" />
+      {compact ? null : <span className="truncate">Sessions</span>}
     </ShellLink>
   );
 

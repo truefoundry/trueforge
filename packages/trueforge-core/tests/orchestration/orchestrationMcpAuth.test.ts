@@ -6,7 +6,7 @@ import { AgentThreadOrchestrator } from '../../src/core/runtime/AgentThreadOrche
 import { NOOP_AGENT_TRACING } from '../../src/core/tracing/NoopAgentTracing';
 import { withTimeout } from '../../src/core/util/promiseUtils';
 import { makeSilentLogger, TEST_MODEL_NAME } from '../core/harnessMocks';
-import { textReplyStream } from './helpers/helpers';
+import { textReplyStream, threadModelClient } from './helpers/helpers';
 
 function makeAuthBlockedThread(threadId: string): AgentThread {
   const authToolSet: IToolSet = {
@@ -31,19 +31,25 @@ function makeAuthBlockedThread(threadId: string): AgentThread {
     hasApplicableApprovalPolicy: jest.fn(() => false),
   };
   const input: AgentThreadConstructorInput = {
+    lastUsedModel: null,
     definition: {
-      modelClient: {
-        create: jest.fn(() => textReplyStream(`${threadId} done`)),
-        createNonStream: jest.fn(),
-      },
-      modelName: TEST_MODEL_NAME,
       instruction: undefined,
       messages: [{ role: 'user', content: 'continue' }],
-      modelParams: undefined,
       responseFormat: undefined,
       iterationLimit: undefined,
       toolSets: undefined,
     },
+    resolveModel: () =>
+      Promise.resolve({
+        model: {
+          client: {
+            create: jest.fn(() => textReplyStream(`${threadId} done`)),
+            createNonStream: jest.fn(),
+          },
+          name: TEST_MODEL_NAME,
+        },
+        routed: false,
+      }),
     threadId,
     title: threadId,
     parent: undefined,
@@ -121,7 +127,7 @@ describe('orchestration: MCP auth continuation', () => {
     while (!step.done) {
       step = await withTimeout(iterator.next(), 1_000, 'MCP-auth resumed completion');
     }
-    expect(first.definition.modelClient.create).toHaveBeenCalledTimes(1);
-    expect(second.definition.modelClient.create).toHaveBeenCalledTimes(1);
+    expect(threadModelClient(first).create).toHaveBeenCalledTimes(1);
+    expect(threadModelClient(second).create).toHaveBeenCalledTimes(1);
   });
 });

@@ -11,6 +11,7 @@ describe("ServerClient", () => {
 
         const rawResponseBody = {
             data: {
+                auto: { reason: "reason", status: "not_configured" },
                 memory: { enabled: true, reason: "reason" },
                 sandbox: { enabled: true, environments: { enabled: true } },
                 session_sharing: { granularity: "tenant" },
@@ -38,6 +39,10 @@ describe("ServerClient", () => {
         const response = await client.server.getCapabilities();
         expect(response).toEqual({
             data: {
+                auto: {
+                    reason: "reason",
+                    status: "not_configured",
+                },
                 memory: {
                     enabled: true,
                     reason: "reason",

@@ -285,10 +285,16 @@ describe('capability_state (tfy.plan fixture)', () => {
       ],
     };
     const thread = new AgentThread({
-      definition: {
-        modelClient: makeMockILLM({ create: jest.fn().mockImplementation(() => emptyLlmStream()) }),
-        modelName: TEST_MODEL_NAME,
-      },
+      lastUsedModel: null,
+      definition: {},
+      resolveModel: () =>
+        Promise.resolve({
+          model: {
+            client: makeMockILLM({ create: jest.fn().mockImplementation(() => emptyLlmStream()) }),
+            name: TEST_MODEL_NAME,
+          },
+          routed: false,
+        }),
       threadId: MAIN_THREAD_ID,
       title: 'main',
       capabilities: [badCapability],

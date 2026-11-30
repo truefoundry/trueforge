@@ -18,6 +18,7 @@ function capabilitiesResponse(settingsEnabled: boolean): AgentBuilderCapabilitie
       sandbox: { enabled: true },
       skill: { enabled: true },
       settings: allSettingsSections(settingsEnabled),
+      auto: { status: 'not_configured' },
       sessionSharing: tenantSessionSharing,
     },
   };

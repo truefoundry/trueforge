@@ -23,10 +23,20 @@ export interface ProviderEntry {
   logo?: string;
 }
 
+/** A kind of task Auto routing matches a model to, simplest first. */
+export type AutoRoutingCategory = 'basic' | 'standard' | 'advanced' | 'frontier';
+
+/** Whether Auto may route to a model, and for which categories. */
+export type ModelAutoRouting =
+  | { supported: true; enabled: boolean; categories: AutoRoutingCategory[] }
+  | { supported: false; unsupportedReason: string };
+
 export interface ModelProperties {
   reasoningEfforts?: string[];
   contextLength?: number;
   maxOutputTokens?: number;
+  /** Omitted when the host does not report Auto routing support. */
+  autoRouting?: ModelAutoRouting;
 }
 
 /** Model selector row. Host extends for apiModel, modelId, etc. */
@@ -121,10 +131,20 @@ export interface ModelParams {
   parallelToolCalls?: boolean;
 }
 
-export interface Model {
+/** A single model, always used as given. */
+export interface FixedModel {
+  type: 'fixed';
   name: string;
   params?: ModelParams;
 }
+
+/** The server picks among `candidateModels` (account/model names) for each turn. */
+export interface AutoModel {
+  type: 'auto';
+  candidateModels: string[];
+}
+
+export type Model = FixedModel | AutoModel;
 
 export interface AgentCapabilityConfig {
   enabled?: boolean;
@@ -601,6 +621,12 @@ export interface AgentBuilderCapabilitiesResponse {
     webSearch?: { enabled: boolean; reason?: string };
     /** Absent when the host does not offer memory, which hides memory settings; `reason` explains a locked toggle. */
     memory?: { enabled: boolean; reason?: string };
+    /**
+     * `not_configured` when the host does not set up auto model routing, which hides Auto and its settings switch.
+     * `disabled` shows Auto as unselectable with `reason`; `enabled` when the tenant allows it and the user has the
+     * models it picks from.
+     */
+    auto: { status: 'not_configured' | 'disabled' | 'enabled'; reason?: string };
     /** Finest supported sharing scope; `subject` allows invite-by-user as well as tenant-wide sharing. */
     sessionSharing: { granularity: 'tenant' | 'subject' };
   };
@@ -1088,16 +1114,25 @@ export interface TenantConfigurationSwitch {
   enabled: boolean;
 }
 
+/** Auto mode's switch plus the models an admin lets it pick from. */
+export interface TenantAutoModelRouting extends TenantConfigurationSwitch {
+  /** Full model names (account/model) Auto may pick from. Empty until models are chosen. */
+  candidateModels: string[];
+}
+
 /** Tenant-wide feature switches an admin controls, independent of any provider catalog. */
 export interface TenantConfiguration {
   webSearch: TenantConfigurationSwitch;
   memory: TenantConfigurationSwitch;
+  autoModelRouting: TenantAutoModelRouting;
 }
 
 export interface UpdateTenantConfigurationRequest {
   /** Omit a switch to leave it as stored. */
   webSearch?: TenantConfigurationSwitch;
   memory?: TenantConfigurationSwitch;
+  /** Fields left out keep their stored value. */
+  autoModelRouting?: { enabled?: boolean; candidateModels?: string[] };
 }
 
 /**
@@ -1443,7 +1478,10 @@ export interface AgentMetricChartDefinition {
 
 export interface AgentMetricMeter {
   name: string;
-  aggregateValue: number;
+  /** Across every session on the agent; null when the caller may not see other users' sessions. */
+  aggregateValue: number | null;
+  /** Across the sessions the caller created. */
+  createdByMeAggregateValue: number;
   description: string;
   unit: string;
 }

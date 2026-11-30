@@ -84,7 +84,8 @@ export type SelectLibraryAgentRequest = {
   agentSpec?: AgentSpec;
 };
 
-export type SettingsSection = 'appearance' | 'models' | 'connectors' | 'skills' | 'sandbox' | 'web-search' | 'memory';
+export type SettingsSection =
+  'appearance' | 'models' | 'connectors' | 'skills' | 'sandbox' | 'environments' | 'web-search' | 'memory';
 
 export type HistoryAgentFilter = {
   agentId?: string;
@@ -204,7 +205,7 @@ type ShellModeContextValue = {
 const ShellModeContext = createContext<ShellModeContextValue | null>(null);
 
 const FALLBACK_MUTABLE_SPEC: AgentSpec = {
-  model: { name: 'openai-main/gpt-4.1' },
+  model: { type: 'fixed', name: 'openai-main/gpt-4.1' },
 };
 
 function mutableSeedFromConfig(config: AgentConfig): AgentSpec {
@@ -250,12 +251,9 @@ function libraryAgentId(agent: Pick<AgentLibraryEntry, 'agentId' | 'name'>): str
 
 export function ShellModeProvider({
   agentConfig = DEFAULT_AGENT_CONFIG,
-  initialSettingsOpen = false,
   children,
 }: {
   agentConfig?: AgentConfig;
-  /** Open settings on first paint (e.g. host boot with no models). Does not re-open later. */
-  initialSettingsOpen?: boolean;
   children: ReactNode;
 }) {
   const queryClient = useServerQueryClient();
@@ -283,7 +281,7 @@ export function ShellModeProvider({
   const [clearEpoch, setClearEpoch] = useState(0);
   const [agentsListEpoch, setAgentsListEpoch] = useState(0);
   const [environmentsListEpoch, setEnvironmentsListEpoch] = useState(0);
-  const [settingsOpenState, setSettingsOpenState] = useState(initialSettingsOpen);
+  const [settingsOpenState, setSettingsOpenState] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('models');
   const [agentConfigOpenState, setAgentConfigOpenState] = useState(false);
   const [libraryOpenState, setLibraryOpenState] = useState(false);
@@ -291,21 +289,50 @@ export function ShellModeProvider({
   const [sharedSessionId, setSharedSessionId] = useState<string | null>(null);
   const [libraryAgentId, setLibraryAgentId] = useState<string | null>(null);
   const [schedulesOpenState, setSchedulesOpenState] = useState(false);
-  const [environmentsOpenState, setEnvironmentsOpenState] = useState(false);
-  const [historyAgentFilter, setHistoryAgentFilter] = useState<HistoryAgentFilter | null>(null);
+  const [historyAgentFilter, setHistoryAgentFilterState] = useState<HistoryAgentFilter | null>(null);
+  // Keep in sync for stash logic — never mutate refs inside a setState updater (Strict Mode may retry).
+  const historyAgentFilterRef = useRef<HistoryAgentFilter | null>(null);
+  // Try Agent reuses historyAgentFilter for chrome/URL — stash the funnel selection so Back restores it.
+  const funnelFilterStashRef = useRef<HistoryAgentFilter | null>(null);
+  const setHistoryAgentFilter = useCallback((next: HistoryAgentFilter | null) => {
+    const prev = historyAgentFilterRef.current;
+    let resolved: HistoryAgentFilter | null;
+    if (next?.intent === 'try-agent') {
+      if (prev?.intent === 'history') funnelFilterStashRef.current = prev;
+      resolved = next;
+    } else if (next?.intent === 'history') {
+      funnelFilterStashRef.current = null;
+      resolved = next;
+    } else if (prev?.intent === 'try-agent') {
+      // Leaving Try restores the stashed funnel filter; empty stash → All chats.
+      resolved = funnelFilterStashRef.current;
+      funnelFilterStashRef.current = null;
+    } else {
+      funnelFilterStashRef.current = null;
+      resolved = null;
+    }
+    historyAgentFilterRef.current = resolved;
+    setHistoryAgentFilterState(resolved);
+  }, []);
   const [pendingSessionId, setPendingSessionId] = useState<string | undefined>(undefined);
   const [pendingSessionEpoch, setPendingSessionEpoch] = useState(0);
   const [sessionAccessError, setSessionAccessError] = useState<string | null>(null);
-  const settingsEnabled = isSettingsChromeEnabled({ catalog, capabilities });
-  const settingsOpen = settingsEnabled && settingsOpenState;
-  const sessionsEnabled = isSessionsChromeEnabled({ sessions: sessionsServer });
-  const schedulesEnabled = isSchedulesChromeEnabled({ schedules: scheduleServer });
-  const schedulesOpen = schedulesEnabled && schedulesOpenState;
   const environmentsEnabled = isEnvironmentsChromeEnabled({
     sandboxEnvironments: sandboxEnvironmentServer,
     capabilities,
   });
-  const environmentsOpen = environmentsEnabled && environmentsOpenState;
+  // Environments is a Settings tab, so Settings chrome stays available when only it is enabled.
+  const settingsEnabled = isSettingsChromeEnabled({
+    catalog,
+    capabilities,
+    sandboxEnvironments: sandboxEnvironmentServer,
+  });
+  const settingsOpen = settingsEnabled && settingsOpenState;
+  const sessionsEnabled = isSessionsChromeEnabled({ sessions: sessionsServer });
+  const schedulesEnabled = isSchedulesChromeEnabled({ schedules: scheduleServer });
+  const schedulesOpen = schedulesEnabled && schedulesOpenState;
+  // Environments lives under Settings; keep `environmentsOpen` for callers/routes.
+  const environmentsOpen = environmentsEnabled && settingsOpen && settingsSection === 'environments';
   const libraryOpen = isLibraryEnabled && libraryOpenState;
   const sessionsOpen = sessionsEnabled && sessionsOpenState;
   const setSessionsOpen = useCallback(
@@ -316,7 +343,6 @@ export function ShellModeProvider({
         setLibraryOpenState(false);
         setLibraryAgentId(null);
         setSchedulesOpenState(false);
-        setEnvironmentsOpenState(false);
       } else {
         replaceSessionShareSearch({
           view: null,
@@ -336,7 +362,6 @@ export function ShellModeProvider({
       setLibraryOpenState(false);
       setLibraryAgentId(null);
       setSchedulesOpenState(false);
-      setEnvironmentsOpenState(false);
       setSharedSessionId(sessionId);
       setSessionsOpenState(true);
     },
@@ -354,7 +379,6 @@ export function ShellModeProvider({
         setAgentConfigOpenState(false);
         setSessionsOpen(false);
         setSchedulesOpenState(false);
-        setEnvironmentsOpenState(false);
       }
       setLibraryAgentId(null);
       setLibraryOpenState(open);
@@ -368,7 +392,6 @@ export function ShellModeProvider({
       setAgentConfigOpenState(false);
       setSessionsOpen(false);
       setSchedulesOpenState(false);
-      setEnvironmentsOpenState(false);
       setLibraryOpenState(true);
       setLibraryAgentId(agentId);
     },
@@ -388,7 +411,6 @@ export function ShellModeProvider({
         setLibraryAgentId(null);
         setSessionsOpen(false);
         setSchedulesOpenState(false);
-        setEnvironmentsOpenState(false);
       }
       setSettingsOpenState(settingsEnabled && open);
     },
@@ -402,7 +424,6 @@ export function ShellModeProvider({
         setLibraryAgentId(null);
         setSessionsOpen(false);
         setSchedulesOpenState(false);
-        setEnvironmentsOpenState(false);
       }
       setAgentConfigOpenState(open);
     },
@@ -416,7 +437,6 @@ export function ShellModeProvider({
         setLibraryOpenState(false);
         setLibraryAgentId(null);
         setSessionsOpen(false);
-        setEnvironmentsOpenState(false);
       }
       setSchedulesOpenState(schedulesEnabled && open);
     },
@@ -425,24 +445,23 @@ export function ShellModeProvider({
   const setEnvironmentsOpen = useCallback(
     (open: boolean) => {
       if (open) {
-        setSettingsOpenState(false);
-        setAgentConfigOpenState(false);
-        setLibraryOpenState(false);
-        setLibraryAgentId(null);
-        setSessionsOpen(false);
-        setSchedulesOpenState(false);
+        if (!environmentsEnabled) return;
+        setSettingsOpen(true, 'environments');
+        return;
       }
-      setEnvironmentsOpenState(environmentsEnabled && open);
+      if (settingsSection === 'environments') {
+        setSettingsOpen(false);
+      }
     },
-    [environmentsEnabled, setSessionsOpen],
+    [environmentsEnabled, setSettingsOpen, settingsSection],
   );
 
   const settingsCapability = capabilities?.settings;
   useEffect(() => {
-    if (catalog == null || !hasAnySettingsSectionEnabled(settingsCapability)) {
+    if (catalog == null || (!hasAnySettingsSectionEnabled(settingsCapability) && !environmentsEnabled)) {
       setSettingsOpenState(false);
     }
-  }, [settingsCapability, catalog]);
+  }, [settingsCapability, catalog, environmentsEnabled]);
 
   useEffect(() => {
     if (!sessionsEnabled) {
@@ -458,10 +477,10 @@ export function ShellModeProvider({
   }, [schedulesEnabled]);
 
   useEffect(() => {
-    if (!environmentsEnabled) {
-      setEnvironmentsOpenState(false);
+    if (!environmentsEnabled && settingsSection === 'environments') {
+      setSettingsSection('models');
     }
-  }, [environmentsEnabled]);
+  }, [environmentsEnabled, settingsSection]);
 
   const invalidateAgentsList = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.agents.all() });
@@ -471,8 +490,10 @@ export function ShellModeProvider({
   }, [queryClient]);
 
   const invalidateEnvironmentsList = useCallback(() => {
+    // Pickers and the manage page use different environment keys under this prefix.
+    void queryClient.invalidateQueries({ queryKey: queryKeys.environments.all() });
     setEnvironmentsListEpoch(n => n + 1);
-  }, []);
+  }, [queryClient]);
 
   const lockedAgentName = agentConfig.mode === 'SingleAgent' ? agentConfig.name : '';
   const effectiveMode: ShellMode = useMemo(() => {
@@ -498,7 +519,9 @@ export function ShellModeProvider({
   const listSessionsAgentId = useMemo(() => {
     if (locked) return lockedAgentName;
     if (!isLibraryEnabled) return undefined;
-    return historyAgentFilter?.agentId;
+    // Try Agent keeps its own chrome/URL filter, but sidebar history stays unfiltered.
+    if (historyAgentFilter?.intent !== 'history') return undefined;
+    return historyAgentFilter.agentId;
   }, [locked, lockedAgentName, isLibraryEnabled, historyAgentFilter]);
 
   const bumpEpoch = useCallback((isMutable: boolean) => {
@@ -569,6 +592,7 @@ export function ShellModeProvider({
       isComposerEnabled,
       isLibraryEnabled,
       bumpEpoch,
+      setHistoryAgentFilter,
       setSettingsOpen,
       setSessionsOpen,
       setSchedulesOpen,
@@ -633,7 +657,7 @@ export function ShellModeProvider({
     });
     chatSeedRef.current = seed;
     selectLibraryAgent({ isMutable: true, isCreateAgent: false, agentSpec: seed });
-  }, [isComposerEnabled, refreshCapabilities, selectLibraryAgent, webSearchEnabled]);
+  }, [isComposerEnabled, refreshCapabilities, selectLibraryAgent, setHistoryAgentFilter, webSearchEnabled]);
 
   const isActiveAgentBuilder =
     effectiveMode.status === 'active' && effectiveMode.isMutable && effectiveMode.isCreateAgent;
@@ -996,6 +1020,7 @@ export function ShellModeProvider({
       openLibraryHome,
       runtimeKey,
       historyAgentFilter,
+      setHistoryAgentFilter,
       listSessionsAgentId,
       pendingSessionId,
       pendingSessionEpoch,

@@ -107,17 +107,22 @@ export function AgentSessionListRow({
             {title}
           </span>
           {statusDotClass != null ? (
-            <span data-slot="session-status-dot" className="shrink-0">
+            <span data-slot="session-status-dot" className="inline-flex shrink-0 items-center">
               <StatusDot className="size-1.5" colorClassName={statusDotClass} pulse={paused} />
             </span>
           ) : failed ? (
-            <span data-slot="session-status-failed" className="shrink-0 text-failure-bg" aria-hidden>
+            <span
+              data-slot="session-status-failed"
+              className="inline-flex shrink-0 items-center text-failure-bg"
+              aria-hidden
+            >
               <Icon name="circle-exclamation-point" className="size-3.5" />
             </span>
           ) : null}
           {statusLabel != null ? <span className="sr-only">{statusLabel}</span> : null}
           {scheduleId != null ? (
             <Tooltip
+              triggerClassName="shrink-0 items-center"
               content={
                 <span className="flex flex-col items-start gap-0.5">
                   <span className="font-medium">Scheduled Run</span>
@@ -154,7 +159,7 @@ export function AgentSessionListRow({
             >
               <span
                 aria-label="Scheduled run"
-                className="inline-flex shrink-0"
+                className="inline-flex items-center"
                 onMouseEnter={resolveScheduleName}
                 onFocus={resolveScheduleName}
               >

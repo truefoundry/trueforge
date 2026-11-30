@@ -165,13 +165,12 @@ describe('AgentThread LLM request mapping (end-to-end)', () => {
 
     const assistant = makeAssistantWithReplayFields();
     const thread = new AgentThread({
+      lastUsedModel: null,
       threadId: 'main',
       title: 'Main',
       tracing: NOOP_AGENT_TRACING,
       logger: makeSilentLogger(),
       definition: {
-        modelClient,
-        modelName: TEST_MODEL_NAME,
         instruction: 'test',
         toolSets: [],
         responseFormat: ResponseFormatSchema.parse({
@@ -180,6 +179,14 @@ describe('AgentThread LLM request mapping (end-to-end)', () => {
           json_schema: { name: 'out', nested_ext: 'keep' },
         }),
       },
+      resolveModel: () =>
+        Promise.resolve({
+          model: {
+            client: modelClient,
+            name: TEST_MODEL_NAME,
+          },
+          routed: false,
+        }),
       // Prior-turn assistant in context — must be replayed with gateway semantics.
       context: [{ role: 'user', content: 'prev' }, assistant],
     });

@@ -13,6 +13,7 @@ import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import { SqliteAccessControlStore } from '../../../src/db/sqlite/access-control-store/SqliteAccessControlStore';
 import { SqliteAgentStore } from '../../../src/db/sqlite/agent-store/SqliteAgentStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
+import { SqliteConfigurationStore } from '../../../src/db/sqlite/configuration-store/SqliteConfigurationStore';
 import { SqliteMcpServerStore } from '../../../src/db/sqlite/mcp-server-store/SqliteMcpServerStore';
 import { SqliteModelProviderStore } from '../../../src/db/sqlite/model-provider-store/SqliteModelProviderStore';
 import { SqliteSandboxEnvironmentStore } from '../../../src/db/sqlite/sandbox-environment-store/SqliteSandboxEnvironmentStore';
@@ -52,7 +53,7 @@ async function postTurnRejectingWith(error: AgentHarnessError): Promise<Response
       Promise.resolve({
         session_id: 's1',
         tenant_id: STANDALONE_REQUEST_CONTEXT.tenant_id,
-        agent_spec: { model: { name: 'test-provider/test-model' } },
+        agent_spec: { model: { type: 'fixed', name: 'test-provider/test-model' } },
         record: {
           last_turn_details: null,
           created_by_subject: {
@@ -60,7 +61,7 @@ async function postTurnRejectingWith(error: AgentHarnessError): Promise<Response
             subject_type: STANDALONE_REQUEST_CONTEXT.subject.type,
             subject_display_name: STANDALONE_REQUEST_CONTEXT.subject.display_name,
           },
-          agent: { type: 'inline', spec: { model: { name: 'test-provider/test-model' } } },
+          agent: { type: 'inline', spec: { model: { type: 'fixed', name: 'test-provider/test-model' } } },
         },
         createTurn: () => Promise.reject(error),
       }),
@@ -71,6 +72,7 @@ async function postTurnRejectingWith(error: AgentHarnessError): Promise<Response
   app.route(
     '/',
     createTurnsRouter({
+      decisionModel: undefined,
       activeTurns: new ActiveTurnRegistry({ logger: createLogger({ silent: true }) }),
       authorizer: new TrueForgeAuthorizer(),
       eventSubscriptions: new EventSubscriptionRegistry(undefined),
@@ -91,6 +93,7 @@ async function postTurnRejectingWith(error: AgentHarnessError): Promise<Response
           skillStore: new SqliteSkillStore(db),
           sandboxProviderStore: new SqliteSandboxProviderStore(db),
           webSearchProviderStore: new SqliteWebSearchProviderStore(db),
+          configurationStore: new SqliteConfigurationStore(db),
           memory: undefined,
         }),
       sandboxEnvironmentStore: new SqliteSandboxEnvironmentStore(db),
@@ -115,6 +118,7 @@ describe('harness rejections on POST /{session_id}/turns', () => {
     ['agent_sandbox_required', 422],
     ['invalid_send_input', 422],
     ['tool_name_collision', 422],
+    ['auto_model_unavailable', 422],
     ['invalid_file_input', 400],
   ] as const)('maps %s to %i', async (code, status) => {
     const response = await postTurnRejectingWith(new AgentHarnessError(code, 'rejected'));

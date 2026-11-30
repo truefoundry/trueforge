@@ -8,9 +8,11 @@ import { useOptionalShellMode } from '../server/ShellModeContext.js';
 import { isSchedulesChromeEnabled } from '../server/serverChrome.js';
 import {
   auiButtonClass,
+  shellHoverClassName,
+  shellNavSelectedClassName,
   shellRailSelectedClassName,
   sidebarButtonRadiusClassName,
-  sidebarRailButtonClassName,
+  sidebarCompactNavButtonClassName,
 } from './lib/buttonClasses.js';
 import { cn } from './lib/cn.js';
 import { ShellLink } from './primitives/ShellLink.js';
@@ -39,11 +41,15 @@ export function SchedulesButton({ className, compact = false }: SchedulesButtonP
       className={auiButtonClass({
         variant: 'ghost',
         className: cn(
-          'font-normal shadow-none hover:bg-secondary-button-hover hover:text-ghost-button-text',
+          'font-normal shadow-none',
           compact
-            ? cn(sidebarRailButtonClassName, 'text-inherit')
-            : cn(sidebarButtonRadiusClassName, 'h-8 w-full !justify-start px-2.5 text-sm text-sidebar-text'),
-          open && shellRailSelectedClassName,
+            ? sidebarCompactNavButtonClassName
+            : cn(
+                sidebarButtonRadiusClassName,
+                'h-8 w-full !justify-start px-2.5 text-sm text-sidebar-text',
+                shellHoverClassName,
+              ),
+          open && (compact ? shellRailSelectedClassName : shellNavSelectedClassName),
         ),
       })}
       onNavigate={() => {
@@ -51,13 +57,8 @@ export function SchedulesButton({ className, compact = false }: SchedulesButtonP
         shell.setSchedulesOpen(!open);
       }}
     >
-      <Icon name="clock-7" size={compact ? 16 : undefined} />
-      {compact ? null : (
-        <>
-          <span className="truncate">Schedules</span>
-          <Icon name="chevron-right" className="ml-auto size-3.5 shrink-0 opacity-60" />
-        </>
-      )}
+      <Icon name="clock-7" />
+      {compact ? null : <span className="truncate">Schedules</span>}
     </ShellLink>
   );
 

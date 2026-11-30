@@ -1,5 +1,6 @@
 import type { Logger } from 'winston';
 import type { AgentCapability } from '../core/capabilities/AgentCapability';
+import { AgentHarnessError } from '../core/errors';
 import type { ToolApprovalPolicy } from '../core/events/schema';
 import type { ILLM } from '../core/llm/ILLM';
 import type { ModelParams } from '../core/llm/model';
@@ -14,8 +15,14 @@ import {
   DEFAULT_REQUIRE_APPROVAL_FOR_TOOLS,
 } from '../core/mcp/toolSelectors';
 import { ToolSet } from '../core/mcp/ToolSet';
-import type { AgentDefinition } from '../core/runtime/AgentDefinition';
-import type { AgentInfo } from '../core/runtime/AgentThread.types';
+import {
+  createModelRouter,
+  type ModelRouterDeps,
+  type RouteInput,
+  type RoutedModel,
+} from '../core/modelRouting/router';
+import type { AgentModel } from '../core/runtime/AgentModel';
+import type { AgentInfo, ModelSnapshot } from '../core/runtime/AgentThread.types';
 import type { HarnessSandbox, SandboxInfo } from '../core/sandbox/Sandbox';
 import type { AgentTracing } from '../core/tracing/AgentTracing';
 import { NOOP_AGENT_TRACING } from '../core/tracing/NoopAgentTracing';
@@ -39,6 +46,19 @@ export type TurnSandboxFactory = (input: {
 
 function specWantsSandbox(spec: AgentSpec): boolean {
   return spec.config.sandbox.enabled;
+}
+
+/** A saved effort replaces the freshly resolved one. `null` means the thread ran with none. */
+function applySavedEffort(baseParams: ModelParams, effort: string | null | undefined): ModelParams {
+  if (effort === undefined) {
+    return baseParams;
+  }
+  if (effort === null) {
+    const params = { ...baseParams };
+    delete params.reasoning_effort;
+    return params;
+  }
+  return { ...baseParams, reasoning_effort: effort };
 }
 
 /** Runtime id and display name of the built-in TrueForge management MCP. */
@@ -73,7 +93,7 @@ function toSelectors(entry: {
 interface ResolvedModel {
   modelClient: ILLM;
   defaultModelParams: ModelParams;
-  modelProperties?: AgentDefinition['modelProperties'];
+  modelProperties?: AgentModel['properties'];
   /** Explicit `undefined` when the host has no provider label for the model call series. */
   providerType: VercelAIProviderName | undefined;
 }
@@ -85,10 +105,12 @@ export class TurnResourceResolver<
   readonly #models = new Map<string, Promise<ResolvedModel>>();
   #sandbox?: HarnessSandbox | undefined;
   readonly maxParallelSubAgents?: number;
+  readonly autoModelRouterAvailable: boolean;
+  readonly #routeModel: ((route: RouteInput) => Promise<RoutedModel | undefined>) | undefined;
 
   constructor(
     protected readonly deps: {
-      /** Model name → client and defaults. Called once per resolved definition; may load provider config. */
+      /** Model name → client and defaults. Called once per model name per turn; may load provider config. */
       llm: (model: string) => Promise<ResolvedModel>;
       /**
        * MCP id → connection. Spec servers use their name as the id.
@@ -115,6 +137,8 @@ export class TurnResourceResolver<
        * `resolveAgentDefinition` without calling `super` does not mount them.
        */
       rootCapabilities?: (() => readonly AgentCapability[]) | undefined;
+      /** Inputs for routing a thread to a model; undefined to not route. */
+      modelRouting: ModelRouterDeps | undefined;
       /** Forwarded to RemoteMCP / AgentThread (required by their constructors). */
       logger: Logger;
     },
@@ -122,6 +146,12 @@ export class TurnResourceResolver<
     if (deps.maxParallelSubAgents !== undefined) {
       this.maxParallelSubAgents = deps.maxParallelSubAgents;
     }
+    this.#routeModel = deps.modelRouting === undefined ? undefined : createModelRouter(deps.modelRouting, deps.logger);
+    this.autoModelRouterAvailable = this.#routeModel !== undefined;
+  }
+
+  get routingCandidateModels(): readonly string[] {
+    return this.deps.modelRouting?.candidateModels ?? [];
   }
 
   get webSearchProvider(): IWebSearchProvider | undefined {
@@ -179,16 +209,26 @@ export class TurnResourceResolver<
    * process's connection (local bridge); the sandbox VM keeps running and the
    * next turn reattaches via `existing.sandbox_id`.
    *
-   * Tool sources (MCP connections) are intentionally NOT closed: the run's
-   * AbortSignal already aborts their in-flight calls, and connections are
-   * per-run objects that are simply dropped. If deterministic MCP socket
-   * release is ever needed, add it here — no contract change required.
+   * Also closes each RemoteMCP. SSE keeps a GET open after the turn is done,
+   * and dropping the object waits for that GET to time out. Model clients are
+   * created per request on the process-wide model fetch pool, so this does not
+   * close them.
    *
    * Subclasses that acquire additional resources MUST override, release
    * their own resources best-effort, and call `await super.close()`.
    * Idempotent; never throws.
    */
   async close(): Promise<void> {
+    const sources = [...this.#sources.values()];
+    this.#sources.clear();
+    await Promise.all(
+      sources.map(async sourcePromise => {
+        const source = await sourcePromise.catch(() => undefined);
+        if (source instanceof RemoteMCP) {
+          await source.close().catch(() => undefined);
+        }
+      }),
+    );
     const sandbox = this.#sandbox;
     this.#sandbox = undefined;
     await sandbox?.close().catch(() => {
@@ -252,32 +292,52 @@ export class TurnResourceResolver<
       ...(trueforgeToolSet === undefined ? [] : [{ systemToolSets: [trueforgeToolSet] }]),
       ...(agentInfo === undefined ? (this.deps.rootCapabilities?.() ?? []) : []),
     ];
-    // Sub-agents may request a different catalog model via agent_info.model;
-    // resolve that name so modelClient matches the override (not just a label).
-    const modelName = agentInfo?.model ?? spec.model.name;
-    const resolvedModel = await this.getModel(modelName);
     return {
       definition: {
-        modelClient: resolvedModel.modelClient,
-        modelName,
-        ...(resolvedModel.providerType !== undefined ? { providerType: resolvedModel.providerType } : {}),
-        modelProperties: resolvedModel.modelProperties,
         // Sub-agents receive the delegated task as a user message; their system
         // prompt is SUB_AGENT_IDENTITY (added by AgentThread), not user instructions.
         instruction: agentInfo ? undefined : spec.instructions,
         messages: agentInfo
           ? [{ role: 'user' as const, content: agentInfo.input }]
           : spec.messages?.map(m => ({ role: 'user' as const, content: m.content })),
-        modelParams: {
-          ...resolvedModel.defaultModelParams,
-          ...spec.model.params,
-        },
         // Sub-agents should return free-form summaries to the parent, not the user-facing structured response.
         responseFormat: agentInfo ? undefined : spec.response_format,
         iterationLimit: spec.config.iteration_limit,
         toolSets,
       },
       ...(extraCapabilities.length === 0 ? {} : { extraCapabilities }),
+    };
+  }
+
+  async resolveModel(input: {
+    spec: AgentSpec;
+    model: ModelSnapshot | undefined;
+    routingInput: RouteInput | undefined;
+  }): Promise<{ model: AgentModel; routed: boolean }> {
+    const { spec } = input;
+    const specModel = spec.model;
+    const routed = input.routingInput === undefined ? undefined : await this.#routeModel?.(input.routingInput);
+    const chosen = routed === undefined ? input.model : { name: routed.model, effort: routed.effort };
+    const name = chosen?.name ?? (specModel.type === 'fixed' ? specModel.name : undefined);
+    if (name === undefined) {
+      throw new AgentHarnessError('auto_model_unavailable', 'Auto model selection could not choose a model');
+    }
+    const resolvedModel = await this.getModel(name);
+    // The spec's params belong to its own model, and routing drops them; any other model runs on its defaults. A chosen
+    // effort replaces either.
+    const baseParams =
+      routed === undefined && specModel.type === 'fixed' && name === specModel.name
+        ? { ...resolvedModel.defaultModelParams, ...specModel.params }
+        : { ...resolvedModel.defaultModelParams };
+    return {
+      model: {
+        client: resolvedModel.modelClient,
+        name,
+        ...(resolvedModel.providerType !== undefined ? { providerType: resolvedModel.providerType } : {}),
+        properties: resolvedModel.modelProperties,
+        params: applySavedEffort(baseParams, chosen?.effort),
+      },
+      routed: routed !== undefined,
     };
   }
 

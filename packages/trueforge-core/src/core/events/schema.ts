@@ -38,6 +38,7 @@ export const EventType = {
   SANDBOX_CREATED: 'sandbox.created',
   THREAD_CREATED: 'thread.created',
   THREAD_DONE: 'thread.done',
+  THREAD_SWITCH_MODEL: 'thread.switch_model',
   TOOL_RESPONSE: 'tool.response',
   TOOL_APPROVAL_REQUIRED: 'tool.approval_required',
   TOOL_RESPONSE_REQUIRED: 'tool.response_required',
@@ -67,6 +68,16 @@ export const AgentInfoSchema = z
     model: z.string().min(1).optional().describe('Optional model override for the subagent.'),
   })
   .openapi('AgentInfo');
+
+/** Model and effort a thread resolved to. */
+export const ModelSnapshotSchema = z
+  .object({
+    name: z.string().describe('Resolved model name, `provider/model`.'),
+    effort: z.string().nullable().describe('Reasoning effort for that model. Null when none was resolved.'),
+  })
+  .openapi('ModelSnapshot');
+
+export type ModelSnapshot = z.infer<typeof ModelSnapshotSchema>;
 
 export const ApprovalDecisionAllowSchema = z
   .object({ status: z.literal('allow').describe('Allow the pending tool call(s).') })
@@ -304,6 +315,18 @@ export const ThreadCreatedEventSchema = z
   })
   .openapi('ThreadCreatedEvent');
 
+export const ThreadSwitchModelEventSchema = z
+  .object({
+    type: z
+      .literal(EventType.THREAD_SWITCH_MODEL)
+      .describe('Model routing chose the model a thread runs on, before its first model call.'),
+    id: EventIdSchema,
+    created_at: z.string().describe('ISO 8601 event timestamp.'),
+    thread_id: z.string().describe('Thread the model was selected for.'),
+    model: ModelSchema,
+  })
+  .openapi('ThreadSwitchModelEvent');
+
 export const ThreadStateDoneSchema = z
   .object({
     status: z.literal('done').describe('Thread completed successfully.'),
@@ -497,6 +520,7 @@ export const AgentOutputEventSchema = z.discriminatedUnion('type', [
   ModelMessageEventSchema,
   ToolResponseEventSchema,
   ThreadCreatedEventSchema,
+  ThreadSwitchModelEventSchema,
   ThreadDoneEventSchema,
   ThreadContextCompactionStartedEventSchema,
   ThreadContextCompactionFinishedEventSchema,
@@ -528,6 +552,7 @@ export type ModelMessageEvent = z.infer<typeof ModelMessageEventSchema>;
 export type ModelMessageDeltaEvent = z.infer<typeof ModelMessageDeltaEventSchema>;
 export type ToolResponseEvent = z.infer<typeof ToolResponseEventSchema>;
 export type ThreadCreatedEvent = z.infer<typeof ThreadCreatedEventSchema>;
+export type ThreadSwitchModelEvent = z.infer<typeof ThreadSwitchModelEventSchema>;
 export type ThreadStateError = z.infer<typeof ThreadStateErrorSchema>;
 export type ThreadState = z.infer<typeof ThreadStateSchema>;
 export type ThreadDoneEvent = z.infer<typeof ThreadDoneEventSchema>;

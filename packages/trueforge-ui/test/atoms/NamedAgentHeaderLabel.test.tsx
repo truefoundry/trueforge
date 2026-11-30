@@ -26,7 +26,7 @@ function SelectEditable() {
           isCreateAgent: true,
           agentId: 'reviewer',
           agentName: 'reviewer',
-          agentSpec: { model: { name: 'openai/gpt-4.1' } },
+          agentSpec: { model: { type: 'fixed', name: 'openai/gpt-4.1' } },
         })
       }
     >
@@ -45,7 +45,7 @@ function SelectCloneDraft() {
           isMutable: true,
           isCreateAgent: true,
           agentName: 'reviewer-clone',
-          agentSpec: { model: { name: 'openai/gpt-4.1' } },
+          agentSpec: { model: { type: 'fixed', name: 'openai/gpt-4.1' } },
         })
       }
     >
@@ -77,7 +77,27 @@ describe('NamedAgentHeaderLabel', () => {
         </RuntimeHarness>
       </ShellModeProvider>,
     );
-    expect(screen.getByRole('heading', { name: 'support' })).toBeInTheDocument();
+    const heading = screen.getByRole('heading', { name: 'support' });
+    expect(heading).toBeInTheDocument();
+    expect(heading.querySelector('svg')).not.toBeNull();
+  });
+
+  it('shows an agent icon before the name in Try Agent mode', () => {
+    render(
+      <ShellModeProvider agentConfig={{ mode: 'AgentLibraryWithComposer' }}>
+        <RuntimeHarness messages={[]}>
+          <SelectNamed />
+          <NamedAgentHeaderLabel />
+        </RuntimeHarness>
+      </ShellModeProvider>,
+    );
+
+    act(() => {
+      screen.getByRole('button', { name: 'select' }).click();
+    });
+
+    const heading = screen.getByRole('heading', { name: /reviewer/ });
+    expect(heading.querySelector('svg')).not.toBeNull();
   });
 
   it('shows New Chat for unnamed draft chats', () => {
@@ -108,7 +128,7 @@ describe('NamedAgentHeaderLabel', () => {
     expect(screen.getByRole('heading', { name: 'New Agent' })).toBeInTheDocument();
   });
 
-  it('shows an Editing label for a saved agent opened in mutable mode', () => {
+  it('shows only the agent name for a saved agent opened in mutable mode', () => {
     render(
       <ShellModeProvider agentConfig={{ mode: 'AgentComposer' }}>
         <RuntimeHarness messages={[]}>
@@ -122,10 +142,11 @@ describe('NamedAgentHeaderLabel', () => {
       screen.getByRole('button', { name: 'edit' }).click();
     });
 
-    expect(screen.getByRole('heading', { name: 'reviewer Editing' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'reviewer' })).toBeInTheDocument();
+    expect(screen.queryByText('Editing')).not.toBeInTheDocument();
   });
 
-  it('shows the clone draft name without an Editing label', () => {
+  it('shows the clone draft name', () => {
     render(
       <ShellModeProvider agentConfig={{ mode: 'AgentComposer' }}>
         <RuntimeHarness messages={[]}>

@@ -1,7 +1,9 @@
 import { AgentSpecSchema } from '@truefoundry/trueforge-core/agent-session';
 import { HTTPException } from 'hono/http-exception';
+import { parseTrueFoundryModelRouting } from '../../../src/config';
 import { validateGitAgentSkills } from '../../../src/db/gitSkillMounts';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
+import type { ModelInfo } from '../../../src/db/modelProviderStore';
 import type { ISkillStore } from '../../../src/db/skillStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
 import { SqliteConfigurationStore } from '../../../src/db/sqlite/configuration-store/SqliteConfigurationStore';
@@ -24,6 +26,23 @@ const SUBJECT = {
   subject_type: 'user' as const,
   subject_display_name: 'Tester',
 };
+
+const routableModel = (name: string, canonical_model: string | null): ModelInfo => ({
+  name,
+  model_id: name,
+  provider: { name: 'acct' },
+  properties: {},
+  canonical_model,
+  cost: 1,
+});
+// Together these serve every routing category: basic, standard, advanced and frontier.
+const COVERING = [
+  routableModel('acct/haiku', 'anthropic/claude-haiku-5-5'),
+  routableModel('acct/sonnet', 'anthropic/claude-sonnet-5-5'),
+  routableModel('acct/luna', 'openai/gpt-6-luna'),
+  routableModel('acct/fable', 'anthropic/claude-fable-5-2'),
+];
+const autoModel = { type: 'auto', candidate_models: COVERING.map(model => model.name) };
 
 async function createSandboxEnvironment(store: SqliteSandboxEnvironmentStore, name: string): Promise<void> {
   await store.createEnvironment({
@@ -106,6 +125,8 @@ describe('validateAgentSpec', () => {
       memoryProviderStore: new SqliteMemoryProviderStore(db),
       configurationStore: new SqliteConfigurationStore(db),
       previousSpec: undefined,
+      agentId: undefined,
+      modelRouting: undefined,
     };
   }
 
@@ -138,7 +159,7 @@ describe('validateAgentSpec', () => {
     await expect(
       validateAgentSpec({
         spec: AgentSpecSchema.parse({
-          model: { name: 'test-provider/test-model' },
+          model: { type: 'fixed', name: 'test-provider/test-model' },
           instructions: 'test',
           config: { sandbox: { enabled: false } },
         }),
@@ -150,12 +171,260 @@ describe('validateAgentSpec', () => {
     expect(getSandboxProvider).not.toHaveBeenCalled();
   });
 
+  it('rejects auto when model routing is off for the tenant', async () => {
+    const stores = await setup();
+    await expect(
+      validateAgentSpec({
+        spec: AgentSpecSchema.parse({
+          model: autoModel,
+          instructions: 'test',
+        }),
+        tenant_id: 'default',
+        created_by_subject_id: 'test-subject',
+        ...stores,
+      }),
+    ).rejects.toMatchObject({
+      status: 422,
+      message: 'Model "auto" requires model routing to be enabled for this tenant',
+    } satisfies Partial<HTTPException>);
+  });
+
+  it('rejects auto when a candidate model is not accessible, without naming it', async () => {
+    const stores = await setup();
+    jest.spyOn(stores.modelProviderStore, 'listModels').mockResolvedValue(COVERING);
+    const modelRouting = parseTrueFoundryModelRouting(
+      JSON.stringify({
+        decision_model: { name: 'typesafe/jev-1.13.0', api_key: 'test-routing-key' },
+        tenants: { default: { enabled: 'on' } },
+      }),
+    );
+    const rejection = validateAgentSpec({
+      spec: AgentSpecSchema.parse({
+        model: { type: 'auto', candidate_models: [...autoModel.candidate_models, 'acct/secret'] },
+        instructions: 'test',
+      }),
+      tenant_id: 'default',
+      created_by_subject_id: 'test-subject',
+      ...stores,
+      modelRouting,
+    });
+
+    await expect(rejection).rejects.toMatchObject({
+      status: 422,
+      message: 'candidate_models must only contain models you have access to',
+    } satisfies Partial<HTTPException>);
+    await expect(rejection).rejects.not.toMatchObject({ message: expect.stringContaining('acct/secret') });
+  });
+
+  it.each([
+    ['has no canonical id', null],
+    ['has a canonical id no cluster lists', 'acme/custom-llm'],
+  ])('rejects auto when a candidate model %s, without naming it', async (_label, canonical_model) => {
+    const stores = await setup();
+    const custom = routableModel('acct/custom-llm', canonical_model);
+    jest.spyOn(stores.modelProviderStore, 'listModels').mockResolvedValue([...COVERING, custom]);
+    const modelRouting = parseTrueFoundryModelRouting(
+      JSON.stringify({
+        decision_model: { name: 'typesafe/jev-1.13.0', api_key: 'test-routing-key' },
+        tenants: { default: { enabled: 'on' } },
+      }),
+    );
+    const rejection = validateAgentSpec({
+      spec: AgentSpecSchema.parse({
+        model: { type: 'auto', candidate_models: [...autoModel.candidate_models, custom.name] },
+        instructions: 'test',
+      }),
+      tenant_id: 'default',
+      created_by_subject_id: 'test-subject',
+      ...stores,
+      modelRouting,
+    });
+
+    await expect(rejection).rejects.toMatchObject({
+      status: 422,
+      message: 'candidate_models must only contain models that support Auto routing',
+    } satisfies Partial<HTTPException>);
+    await expect(rejection).rejects.not.toMatchObject({ message: expect.stringContaining('custom-llm') });
+  });
+
+  it('rejects auto when its candidate models cannot route every category', async () => {
+    const stores = await setup();
+    const extras = [1, 2].map(index => routableModel(`acct/extra-${String(index)}`, 'google/gemini-3-8-flash'));
+    jest.spyOn(stores.modelProviderStore, 'listModels').mockResolvedValue([...COVERING, ...extras]);
+    const modelRouting = parseTrueFoundryModelRouting(
+      JSON.stringify({
+        decision_model: { name: 'typesafe/jev-1.13.0', api_key: 'test-routing-key' },
+        tenants: { default: { enabled: 'on' } },
+      }),
+    );
+    await expect(
+      validateAgentSpec({
+        spec: AgentSpecSchema.parse({
+          // Haiku, Luna and Flash serve the cheaper categories only; advanced and frontier get no model.
+          model: { type: 'auto', candidate_models: ['acct/haiku', 'acct/luna', ...extras.map(model => model.name)] },
+          instructions: 'test',
+        }),
+        tenant_id: 'default',
+        created_by_subject_id: 'test-subject',
+        ...stores,
+        modelRouting,
+      }),
+    ).rejects.toMatchObject({
+      status: 422,
+      message: expect.stringContaining("don't cover every tier"),
+    } satisfies Partial<HTTPException>);
+  });
+
+  describe("auto against the tenant's Auto models", () => {
+    const emptyAuto = AgentSpecSchema.parse({
+      model: { type: 'auto', candidate_models: [] },
+      instructions: 'test',
+    });
+    const routingOn = () =>
+      parseTrueFoundryModelRouting(
+        JSON.stringify({
+          decision_model: { name: 'typesafe/jev-1.13.0', api_key: 'test-routing-key' },
+          tenants: { default: { enabled: 'on' } },
+        }),
+      );
+
+    async function setupTenantList(tenantModels: ModelInfo[], accessibleModels = tenantModels) {
+      const stores = await setup();
+      jest.spyOn(stores.modelProviderStore, 'listModels').mockResolvedValue(accessibleModels);
+      await stores.configurationStore.upsertConfiguration({
+        tenant_id: 'default',
+        manifest: {
+          web_search: { enabled: true },
+          memory: { enabled: true },
+          auto_model_routing: { enabled: true, candidate_models: tenantModels.map(model => model.name) },
+        },
+      });
+      return stores;
+    }
+
+    it('accepts listed candidates that the tenant enabled and that can route every category', async () => {
+      const stores = await setupTenantList(COVERING);
+      await expect(
+        validateAgentSpec({
+          spec: AgentSpecSchema.parse({ model: autoModel, instructions: 'test' }),
+          tenant_id: 'default',
+          created_by_subject_id: 'test-subject',
+          ...stores,
+          modelRouting: routingOn(),
+        }),
+      ).resolves.toBeUndefined();
+    });
+
+    it('rejects a candidate the tenant did not enable, without naming it', async () => {
+      const disabled = routableModel('acct/disabled', 'google/gemini-3-8-flash');
+      const stores = await setupTenantList(COVERING, [...COVERING, disabled]);
+      const rejection = validateAgentSpec({
+        spec: AgentSpecSchema.parse({
+          model: { type: 'auto', candidate_models: [...autoModel.candidate_models, disabled.name] },
+          instructions: 'test',
+        }),
+        tenant_id: 'default',
+        created_by_subject_id: 'test-subject',
+        ...stores,
+        modelRouting: routingOn(),
+      });
+
+      await expect(rejection).rejects.toMatchObject({
+        status: 422,
+        message: 'candidate_models must only contain models enabled for Auto',
+      } satisfies Partial<HTTPException>);
+      await expect(rejection).rejects.not.toMatchObject({ message: expect.stringContaining('disabled') });
+    });
+
+    it('keeps a candidate the stored spec already had after the tenant stopped enabling it', async () => {
+      const retired = routableModel('acct/retired', 'google/gemini-3-8-flash');
+      const stores = await setupTenantList(COVERING, [...COVERING, retired]);
+      const spec = AgentSpecSchema.parse({
+        model: { type: 'auto', candidate_models: [...autoModel.candidate_models, retired.name] },
+        instructions: 'test',
+      });
+      await expect(
+        validateAgentSpec({
+          spec,
+          tenant_id: 'default',
+          created_by_subject_id: 'test-subject',
+          ...stores,
+          previousSpec: spec,
+          modelRouting: routingOn(),
+        }),
+      ).resolves.toBeUndefined();
+    });
+
+    it("accepts it in a chat when the tenant's models can route every category", async () => {
+      const stores = await setupTenantList(COVERING);
+      await expect(
+        validateAgentSpec({
+          spec: emptyAuto,
+          tenant_id: 'default',
+          created_by_subject_id: 'test-subject',
+          ...stores,
+          modelRouting: routingOn(),
+          allowDefaultCandidates: true,
+        }),
+      ).resolves.toBeUndefined();
+    });
+
+    it('rejects it on a saved agent, which must list its own models', async () => {
+      const stores = await setupTenantList(COVERING);
+      await expect(
+        validateAgentSpec({
+          spec: emptyAuto,
+          tenant_id: 'default',
+          created_by_subject_id: 'test-subject',
+          ...stores,
+          modelRouting: routingOn(),
+        }),
+      ).rejects.toMatchObject({
+        status: 422,
+        message: 'model.candidate_models needs at least 4 models',
+      } satisfies Partial<HTTPException>);
+    });
+  });
+
+  it('rejects auto when the tenant turned Auto mode off, even with model routing on', async () => {
+    const stores = await setup();
+    await stores.configurationStore.upsertConfiguration({
+      tenant_id: 'default',
+      manifest: {
+        web_search: { enabled: true },
+        memory: { enabled: true },
+        auto_model_routing: { enabled: false, candidate_models: [] },
+      },
+    });
+    const modelRouting = parseTrueFoundryModelRouting(
+      JSON.stringify({
+        decision_model: { name: 'typesafe/jev-1.13.0', api_key: 'test-routing-key' },
+        tenants: { default: { enabled: 'on' } },
+      }),
+    );
+    await expect(
+      validateAgentSpec({
+        spec: AgentSpecSchema.parse({
+          model: autoModel,
+          instructions: 'test',
+        }),
+        tenant_id: 'default',
+        created_by_subject_id: 'test-subject',
+        ...stores,
+        modelRouting,
+      }),
+    ).rejects.toMatchObject({
+      status: 422,
+      message: 'Auto mode is turned off for this tenant',
+    } satisfies Partial<HTTPException>);
+  });
+
   it('rejects malformed model FQN with 422', async () => {
     const stores = await setup();
     await expect(
       validateAgentSpec({
         spec: AgentSpecSchema.parse({
-          model: { name: 'not-a-fqn' },
+          model: { type: 'fixed', name: 'not-a-fqn' },
           instructions: 'test',
         }),
         tenant_id: 'default',
@@ -173,7 +442,7 @@ describe('validateAgentSpec', () => {
     await expect(
       validateAgentSpec({
         spec: AgentSpecSchema.parse({
-          model: { name: 'missing-provider/test-model' },
+          model: { type: 'fixed', name: 'missing-provider/test-model' },
           instructions: 'test',
         }),
         tenant_id: 'default',
@@ -191,7 +460,7 @@ describe('validateAgentSpec', () => {
     await expect(
       validateAgentSpec({
         spec: AgentSpecSchema.parse({
-          model: { name: 'test-provider/missing-model' },
+          model: { type: 'fixed', name: 'test-provider/missing-model' },
           instructions: 'test',
         }),
         tenant_id: 'default',
@@ -209,7 +478,7 @@ describe('validateAgentSpec', () => {
     await expect(
       validateAgentSpec({
         spec: AgentSpecSchema.parse({
-          model: { name: 'test-provider/test-model', params: { reasoning_effort: 'medium' } },
+          model: { type: 'fixed', name: 'test-provider/test-model', params: { reasoning_effort: 'medium' } },
           instructions: 'test',
         }),
         tenant_id: 'default',
@@ -227,7 +496,7 @@ describe('validateAgentSpec', () => {
     await expect(
       validateAgentSpec({
         spec: AgentSpecSchema.parse({
-          model: { name: 'test-provider/test-model' },
+          model: { type: 'fixed', name: 'test-provider/test-model' },
           instructions: 'test',
           mcp_servers: [{ name: 'missing-mcp' }],
         }),
@@ -246,7 +515,7 @@ describe('validateAgentSpec', () => {
     await expect(
       validateAgentSpec({
         spec: AgentSpecSchema.parse({
-          model: { name: 'test-provider/test-model' },
+          model: { type: 'fixed', name: 'test-provider/test-model' },
           instructions: 'test',
           skills: [{ name: 'missing-skill' }],
         }),
@@ -265,7 +534,7 @@ describe('validateAgentSpec', () => {
     await expect(
       validateAgentSpec({
         spec: AgentSpecSchema.parse({
-          model: { name: 'test-provider/test-model' },
+          model: { type: 'fixed', name: 'test-provider/test-model' },
           instructions: 'test',
           config: { sandbox: { enabled: true } },
         }),
@@ -284,7 +553,7 @@ describe('validateAgentSpec', () => {
     await expect(
       validateAgentSpec({
         spec: AgentSpecSchema.parse({
-          model: { name: 'test-provider/test-model' },
+          model: { type: 'fixed', name: 'test-provider/test-model' },
           instructions: 'test',
           config: { web_search: { enabled: true } },
         }),
@@ -304,7 +573,7 @@ describe('validateAgentSpec', () => {
     await expect(
       validateAgentSpec({
         spec: AgentSpecSchema.parse({
-          model: { name: 'test-provider/test-model' },
+          model: { type: 'fixed', name: 'test-provider/test-model' },
           instructions: 'test',
           config: { web_search: { enabled: true } },
         }),
@@ -320,12 +589,16 @@ describe('validateAgentSpec', () => {
     jest.mocked(hasConfiguredWebSearchProvider).mockResolvedValue(true);
     await stores.configurationStore.upsertConfiguration({
       tenant_id: 'default',
-      manifest: { web_search: { enabled: false }, memory: { enabled: true } },
+      manifest: {
+        web_search: { enabled: false },
+        memory: { enabled: true },
+        auto_model_routing: { enabled: true, candidate_models: [] },
+      },
     });
     await expect(
       validateAgentSpec({
         spec: AgentSpecSchema.parse({
-          model: { name: 'test-provider/test-model' },
+          model: { type: 'fixed', name: 'test-provider/test-model' },
           instructions: 'test',
           config: { web_search: { enabled: true } },
         }),
@@ -344,12 +617,16 @@ describe('validateAgentSpec', () => {
     jest.mocked(hasConfiguredWebSearchProvider).mockResolvedValue(true);
     await stores.configurationStore.upsertConfiguration({
       tenant_id: 'default',
-      manifest: { web_search: { enabled: false }, memory: { enabled: true } },
+      manifest: {
+        web_search: { enabled: false },
+        memory: { enabled: true },
+        auto_model_routing: { enabled: true, candidate_models: [] },
+      },
     });
     await expect(
       validateAgentSpec({
         spec: AgentSpecSchema.parse({
-          model: { name: 'test-provider/test-model' },
+          model: { type: 'fixed', name: 'test-provider/test-model' },
           instructions: 'test',
           config: { web_search: { enabled: true } },
         }),
@@ -357,7 +634,7 @@ describe('validateAgentSpec', () => {
         created_by_subject_id: 'test-subject',
         ...stores,
         previousSpec: AgentSpecSchema.parse({
-          model: { name: 'test-provider/test-model' },
+          model: { type: 'fixed', name: 'test-provider/test-model' },
           instructions: 'test',
           config: { web_search: { enabled: true } },
         }),
@@ -370,7 +647,7 @@ describe('validateAgentSpec', () => {
     await expect(
       validateAgentSpec({
         spec: AgentSpecSchema.parse({
-          model: { name: 'test-provider/test-model' },
+          model: { type: 'fixed', name: 'test-provider/test-model' },
           instructions: 'test',
           config: { web_search: { enabled: true } },
         }),
@@ -378,7 +655,7 @@ describe('validateAgentSpec', () => {
         created_by_subject_id: 'test-subject',
         ...stores,
         previousSpec: AgentSpecSchema.parse({
-          model: { name: 'test-provider/test-model' },
+          model: { type: 'fixed', name: 'test-provider/test-model' },
           instructions: 'test',
           config: { web_search: { enabled: true } },
         }),
@@ -390,12 +667,16 @@ describe('validateAgentSpec', () => {
     const stores = await setup();
     await stores.configurationStore.upsertConfiguration({
       tenant_id: 'default',
-      manifest: { web_search: { enabled: false }, memory: { enabled: true } },
+      manifest: {
+        web_search: { enabled: false },
+        memory: { enabled: true },
+        auto_model_routing: { enabled: true, candidate_models: [] },
+      },
     });
     await expect(
       validateAgentSpec({
         spec: AgentSpecSchema.parse({
-          model: { name: 'test-provider/test-model' },
+          model: { type: 'fixed', name: 'test-provider/test-model' },
           instructions: 'test',
           config: { web_search: { enabled: false } },
         }),
@@ -403,7 +684,7 @@ describe('validateAgentSpec', () => {
         created_by_subject_id: 'test-subject',
         ...stores,
         previousSpec: AgentSpecSchema.parse({
-          model: { name: 'test-provider/test-model' },
+          model: { type: 'fixed', name: 'test-provider/test-model' },
           instructions: 'test',
           config: { web_search: { enabled: true } },
         }),
@@ -415,12 +696,16 @@ describe('validateAgentSpec', () => {
     const stores = await setup();
     await stores.configurationStore.upsertConfiguration({
       tenant_id: 'default',
-      manifest: { web_search: { enabled: true }, memory: { enabled: false } },
+      manifest: {
+        web_search: { enabled: true },
+        memory: { enabled: false },
+        auto_model_routing: { enabled: true, candidate_models: [] },
+      },
     });
     await expect(
       validateAgentSpec({
         spec: AgentSpecSchema.parse({
-          model: { name: 'test-provider/test-model' },
+          model: { type: 'fixed', name: 'test-provider/test-model' },
           instructions: 'test',
           config: { memory: { enabled: true } },
         }),
@@ -438,10 +723,14 @@ describe('validateAgentSpec', () => {
     const stores = await setup();
     await stores.configurationStore.upsertConfiguration({
       tenant_id: 'default',
-      manifest: { web_search: { enabled: true }, memory: { enabled: false } },
+      manifest: {
+        web_search: { enabled: true },
+        memory: { enabled: false },
+        auto_model_routing: { enabled: true, candidate_models: [] },
+      },
     });
     const memorySpec = AgentSpecSchema.parse({
-      model: { name: 'test-provider/test-model' },
+      model: { type: 'fixed', name: 'test-provider/test-model' },
       instructions: 'test',
       config: { memory: { enabled: true } },
     });
@@ -464,12 +753,16 @@ describe('validateAgentSpec', () => {
     });
     await stores.configurationStore.upsertConfiguration({
       tenant_id: 'default',
-      manifest: { web_search: { enabled: true }, memory: { enabled: false } },
+      manifest: {
+        web_search: { enabled: true },
+        memory: { enabled: false },
+        auto_model_routing: { enabled: true, candidate_models: [] },
+      },
     });
     await expect(
       validateAgentSpec({
         spec: AgentSpecSchema.parse({
-          model: { name: 'test-provider/test-model' },
+          model: { type: 'fixed', name: 'test-provider/test-model' },
           instructions: 'test',
           config: { memory: { enabled: true } },
         }),
@@ -477,7 +770,7 @@ describe('validateAgentSpec', () => {
         created_by_subject_id: 'test-subject',
         ...stores,
         previousSpec: AgentSpecSchema.parse({
-          model: { name: 'test-provider/test-model' },
+          model: { type: 'fixed', name: 'test-provider/test-model' },
           instructions: 'test',
           config: { memory: { enabled: false } },
         }),
@@ -492,12 +785,16 @@ describe('validateAgentSpec', () => {
     const stores = await setup();
     await stores.configurationStore.upsertConfiguration({
       tenant_id: 'default',
-      manifest: { web_search: { enabled: true }, memory: { enabled: true } },
+      manifest: {
+        web_search: { enabled: true },
+        memory: { enabled: true },
+        auto_model_routing: { enabled: true, candidate_models: [] },
+      },
     });
     await expect(
       validateAgentSpec({
         spec: AgentSpecSchema.parse({
-          model: { name: 'test-provider/test-model' },
+          model: { type: 'fixed', name: 'test-provider/test-model' },
           instructions: 'test',
           config: { memory: { enabled: true } },
         }),
@@ -520,7 +817,7 @@ describe('validateAgentSpec', () => {
     await expect(
       validateAgentSpec({
         spec: AgentSpecSchema.parse({
-          model: { name: 'test-provider/test-model' },
+          model: { type: 'fixed', name: 'test-provider/test-model' },
           instructions: 'test',
           config: { memory: { enabled: true } },
         }),
@@ -535,7 +832,11 @@ describe('validateAgentSpec', () => {
     const stores = await setup();
     await stores.configurationStore.upsertConfiguration({
       tenant_id: 'default',
-      manifest: { web_search: { enabled: true }, memory: { enabled: true } },
+      manifest: {
+        web_search: { enabled: true },
+        memory: { enabled: true },
+        auto_model_routing: { enabled: true, candidate_models: [] },
+      },
     });
     await stores.memoryProviderStore.upsertProvider({
       tenant_id: 'default',
@@ -544,7 +845,7 @@ describe('validateAgentSpec', () => {
     await expect(
       validateAgentSpec({
         spec: AgentSpecSchema.parse({
-          model: { name: 'test-provider/test-model' },
+          model: { type: 'fixed', name: 'test-provider/test-model' },
           instructions: 'test',
           config: { memory: { enabled: true } },
         }),
@@ -572,7 +873,7 @@ describe('validateAgentSpec', () => {
     await expect(
       validateAgentSpec({
         spec: AgentSpecSchema.parse({
-          model: { name: 'test-provider/test-model' },
+          model: { type: 'fixed', name: 'test-provider/test-model' },
           instructions: 'test',
           skills: [{ name: 'demo' }],
         }),
@@ -604,7 +905,7 @@ describe('validateAgentSpec', () => {
     await expect(
       validateAgentSpec({
         spec: AgentSpecSchema.parse({
-          model: { name: 'test-provider/test-model' },
+          model: { type: 'fixed', name: 'test-provider/test-model' },
           instructions: 'test',
           config: { sandbox: { enabled: true, environment_name: 'team-base' } },
         }),
@@ -632,7 +933,7 @@ describe('validateAgentSpec', () => {
     await expect(
       validateAgentSpec({
         spec: AgentSpecSchema.parse({
-          model: { name: 'test-provider/test-model' },
+          model: { type: 'fixed', name: 'test-provider/test-model' },
           instructions: 'test',
           config: { sandbox: { enabled: true } },
         }),
@@ -666,7 +967,7 @@ describe('validateAgentSpec', () => {
     await expect(
       validateAgentSpec({
         spec: AgentSpecSchema.parse({
-          model: { name: 'test-provider/test-model' },
+          model: { type: 'fixed', name: 'test-provider/test-model' },
           instructions: 'test',
           config: { sandbox: { enabled: true, environment_name: 'shared-env' } },
         }),
@@ -699,7 +1000,7 @@ describe('validateAgentSpec', () => {
         .spyOn(stores.sandboxEnvironmentStore, 'getEnvironment')
         .mockResolvedValue({ environment: { enabled: false } } as never);
       const spec = AgentSpecSchema.parse({
-        model: { name: 'test-provider/test-model' },
+        model: { type: 'fixed', name: 'test-provider/test-model' },
         instructions: 'test',
         config: { sandbox: { enabled: true, environment_name: 'retired-env' } },
       });
@@ -745,7 +1046,7 @@ describe('validateAgentSpec', () => {
     await expect(
       validateAgentSpec({
         spec: AgentSpecSchema.parse({
-          model: { name: 'test-provider/test-model' },
+          model: { type: 'fixed', name: 'test-provider/test-model' },
           instructions: 'test',
           config: { sandbox: { enabled: true } },
         }),
@@ -804,7 +1105,7 @@ describe('validateAgentSpec', () => {
     await expect(
       validateAgentSpec({
         spec: AgentSpecSchema.parse({
-          model: { name: 'test-provider/test-model' },
+          model: { type: 'fixed', name: 'test-provider/test-model' },
           instructions: 'test',
           skills: [{ name: fqn }],
         }),
@@ -831,7 +1132,7 @@ describe('validateAgentSpec', () => {
     await expect(
       validateAgentSpec({
         spec: AgentSpecSchema.parse({
-          model: { name: 'test-provider/test-model' },
+          model: { type: 'fixed', name: 'test-provider/test-model' },
           instructions: 'test',
           skills: [{ name: 'agent-skill:acme/team-a/echo:3', preload: false }],
         }),
@@ -843,6 +1144,7 @@ describe('validateAgentSpec', () => {
     expect(validateAgentSkills).toHaveBeenCalledWith({
       tenant_id: 'default',
       skills: [{ name: 'agent-skill:acme/team-a/echo:3', preload: false }],
+      agent_id: undefined,
     });
   });
 
@@ -868,7 +1170,7 @@ describe('validateAgentSpec', () => {
     await expect(
       validateAgentSpec({
         spec: AgentSpecSchema.parse({
-          model: { name: 'test-provider/test-model' },
+          model: { type: 'fixed', name: 'test-provider/test-model' },
           instructions: 'test',
           skills: [{ name: 'echo', preload: true }],
         }),

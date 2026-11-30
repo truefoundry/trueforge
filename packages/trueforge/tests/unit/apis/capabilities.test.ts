@@ -1,5 +1,6 @@
 import { OpenAPIHono } from '@hono/zod-openapi';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import type { Kysely } from 'kysely';
 import type { Configuration } from 'openid-client';
 import { createLogger } from 'winston';
 import { createCapabilitiesRouter } from '../../../src/apis/capabilities';
@@ -9,11 +10,15 @@ import { createAuthMiddleware } from '../../../src/auth/middleware';
 import { disableOidcAuth, enableOidcAuth, initOidc } from '../../../src/auth/oidc';
 import { OidcAuthenticator } from '../../../src/auth/oidcAuthenticator';
 import { StandaloneAuthenticator } from '../../../src/auth/standaloneAuthenticator';
-import configuration, { type OIDCConfig } from '../../../src/config';
+import configuration, { parseTrueFoundryModelRouting, type OIDCConfig } from '../../../src/config';
 import type { IConfigurationStore } from '../../../src/db/configurationStore';
 import type { IMemoryProviderStore } from '../../../src/db/memoryProviderStore';
+import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
+import type { IModelProviderStore, ModelInfo } from '../../../src/db/modelProviderStore';
 import type { ISandboxEnvironmentStore, SandboxEnvironmentWithVersion } from '../../../src/db/sandboxEnvironmentStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
+import { SqliteModelProviderStore } from '../../../src/db/sqlite/model-provider-store/SqliteModelProviderStore';
+import type { Database } from '../../../src/db/sqlite/types';
 import { EmptyUserStore, type IUserStore } from '../../../src/db/userStore';
 import type { IWebSearchProviderStore } from '../../../src/db/webSearchProviderStore';
 import { setCachedLocalSandboxSupport } from '../../../src/sandbox/localRuntime';
@@ -43,6 +48,34 @@ const ALL_SETTINGS_OFF = {
 const NO_PROVIDER_REASON = 'Web search needs a provider, which is not configured.';
 const TENANT_OFF_REASON = 'Web search is turned off for this tenant - an admin can turn it back on in settings.';
 const MEMORY_TENANT_OFF_REASON = 'Memory is turned off for this tenant - an admin can turn it back on in settings.';
+const AUTO_TENANT_OFF_REASON = 'Auto mode is turned off for this tenant - it can be turned back on in settings.';
+const AUTO_MODELS_RESTRICTED_REASON =
+  'Auto mode has no usable models - models need to be added to the global list of candidate models in settings.';
+
+function routableModel({ name, canonical_model }: { name: string; canonical_model: string | null }): ModelInfo {
+  return {
+    name,
+    model_id: name,
+    provider: { name: 'acct' },
+    properties: {},
+    canonical_model,
+    cost: 1,
+  };
+}
+
+/** Lists a fixed set of models, standing in for a catalog that reports canonical ids. */
+class ListedModelsStore extends SqliteModelProviderStore {
+  readonly #models: ModelInfo[];
+
+  constructor({ db, models }: { db: Kysely<Database>; models: ModelInfo[] }) {
+    super(db);
+    this.#models = models;
+  }
+
+  override listModels(): Promise<ModelInfo[]> {
+    return Promise.resolve(this.#models);
+  }
+}
 
 let mockActiveDefaultStatus: SandboxEnvironmentVersionStatus | undefined;
 let mockLatestDefaultStatus: SandboxEnvironmentVersionStatus | undefined;
@@ -103,15 +136,21 @@ describe('capabilities routers', () => {
     webSearchStore,
     tenantWebSearchEnabled = true,
     tenantMemoryEnabled = true,
+    tenantAutoEnabled = true,
+    tenantAutoCandidateModels = [],
     hasMemoryProvider = true,
     userStore = new EmptyUserStore(),
+    modelProviderStore,
   }: {
     authenticator?: Authenticator;
     webSearchStore?: IWebSearchProviderStore;
     tenantWebSearchEnabled?: boolean;
     tenantMemoryEnabled?: boolean;
+    tenantAutoEnabled?: boolean;
+    tenantAutoCandidateModels?: string[];
     hasMemoryProvider?: boolean;
     userStore?: IUserStore;
+    modelProviderStore?: IModelProviderStore;
   } = {}): OpenAPIHono {
     const db = createSqliteDb(':memory:');
     const emptyWebSearchStore: IWebSearchProviderStore = {
@@ -134,7 +173,11 @@ describe('capabilities routers', () => {
     };
     const storedConfiguration = {
       tenant_id: 'default',
-      manifest: { web_search: { enabled: tenantWebSearchEnabled }, memory: { enabled: tenantMemoryEnabled } },
+      manifest: {
+        web_search: { enabled: tenantWebSearchEnabled },
+        memory: { enabled: tenantMemoryEnabled },
+        auto_model_routing: { enabled: tenantAutoEnabled, candidate_models: tenantAutoCandidateModels },
+      },
       updated_at: '2026-01-01T00:00:00.000Z',
     };
     const configurationStore: IConfigurationStore = {
@@ -149,6 +192,7 @@ describe('capabilities routers', () => {
         webSearchProviderStore: webSearchStore ?? emptyWebSearchStore,
         configurationStore,
         memoryProviderStore: memoryStore,
+        resolveModelProviderStore: () => modelProviderStore ?? new SqliteModelProviderStore(db),
         userStore,
         withTransaction: (() => {
           const run = <T>(callback: (trx: never) => Promise<T>): Promise<T> =>
@@ -182,6 +226,7 @@ describe('capabilities routers', () => {
         settings: ALL_SETTINGS_ON,
         web_search: { enabled: false, reason: NO_PROVIDER_REASON },
         memory: { enabled: true },
+        auto: { status: 'not_configured' },
         session_sharing: { granularity: 'tenant' },
       },
     });
@@ -260,6 +305,146 @@ describe('capabilities routers', () => {
     expect(body).not.toHaveProperty('data.memory');
   });
 
+  describe('auto', () => {
+    const routingForDefaultTenant = parseTrueFoundryModelRouting(
+      JSON.stringify({
+        decision_model: { name: 'typesafe/jev-1.13.0', api_key: 'test-routing-key' },
+        tenants: { default: { enabled: 'on' } },
+      }),
+    );
+
+    const routingKeys = ['STANDALONE', 'TRUEFOUNDRY_SERVICEFOUNDRY_SERVER_URL', 'TRUEFOUNDRY_MODEL_ROUTING'] as const;
+    let previousRouting: Map<(typeof routingKeys)[number], unknown> | undefined;
+
+    function enableModelRouting() {
+      previousRouting = new Map(routingKeys.map(key => [key, Reflect.get(configuration, key)]));
+      Reflect.set(configuration, 'STANDALONE', false);
+      Reflect.set(configuration, 'TRUEFOUNDRY_SERVICEFOUNDRY_SERVER_URL', 'http://sfy.example');
+      Reflect.set(configuration, 'TRUEFOUNDRY_MODEL_ROUTING', routingForDefaultTenant);
+    }
+
+    afterEach(() => {
+      for (const [key, value] of previousRouting ?? []) {
+        Reflect.set(configuration, key, value);
+      }
+      previousRouting = undefined;
+    });
+
+    it('reports auto not configured, without a reason, when model routing is not set up for the tenant', async () => {
+      disableOidcAuth();
+      const response = await makeRouter().request('/');
+      expect(response.status).toBe(200);
+      expect(await response.json()).toHaveProperty('data.auto', { status: 'not_configured' });
+    });
+
+    it('reports auto disabled with a reason when the tenant turned it off', async () => {
+      disableOidcAuth();
+      enableModelRouting();
+      const response = await makeRouter({ tenantAutoEnabled: false }).request('/');
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        data: { auto: { status: 'disabled', reason: AUTO_TENANT_OFF_REASON } },
+      });
+    });
+
+    it('reports auto unavailable when the admin picked models but the user has none of them', async () => {
+      disableOidcAuth();
+      enableModelRouting();
+      const db = createSqliteDb(':memory:');
+      await migrateSqliteToLatest(db);
+      const response = await makeRouter({
+        tenantAutoCandidateModels: ['acct/sonnet'],
+        modelProviderStore: new SqliteModelProviderStore(db),
+      }).request('/');
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        data: { auto: { status: 'disabled', reason: 'Auto mode is not available for now' } },
+      });
+    });
+
+    describe('with an admin candidate list', () => {
+      // Sonnet alone covers every routing category; Haiku misses the advanced one.
+      const sonnet = 'acct/sonnet';
+      const haiku = 'acct/haiku';
+      const outsideClusters = 'acct/unclustered';
+
+      async function autoStatus(candidateModels: string[]) {
+        disableOidcAuth();
+        enableModelRouting();
+        const db = createSqliteDb(':memory:');
+        const response = await makeRouter({
+          tenantAutoCandidateModels: candidateModels,
+          modelProviderStore: new ListedModelsStore({
+            db,
+            models: [
+              routableModel({ name: sonnet, canonical_model: 'anthropic/claude-sonnet-5-5' }),
+              routableModel({ name: haiku, canonical_model: 'anthropic/claude-haiku-5-5' }),
+              routableModel({ name: outsideClusters, canonical_model: null }),
+            ],
+          }),
+        }).request('/');
+        expect(response.status).toBe(200);
+        return await response.json();
+      }
+
+      it('enables auto when the allowed models can route every category', async () => {
+        expect(await autoStatus([sonnet])).toMatchObject({ data: { auto: { status: 'enabled' } } });
+      });
+
+      it('ignores allowed models the user does not have access to', async () => {
+        expect(await autoStatus([sonnet, 'acct/not-visible'])).toMatchObject({
+          data: { auto: { status: 'enabled' } },
+        });
+      });
+
+      it('tells the admin when the allowed models cannot route every category', async () => {
+        expect(await autoStatus([haiku])).toMatchObject({
+          data: { auto: { status: 'disabled', reason: AUTO_MODELS_RESTRICTED_REASON } },
+        });
+      });
+
+      it('disables auto for an empty candidate list, even though the user has routable models', async () => {
+        expect(await autoStatus([])).toMatchObject({
+          data: { auto: { status: 'disabled', reason: AUTO_MODELS_RESTRICTED_REASON } },
+        });
+      });
+
+      it('disables auto when allowed models are outside every routing cluster', async () => {
+        expect(await autoStatus([outsideClusters])).toMatchObject({
+          data: { auto: { status: 'disabled', reason: AUTO_MODELS_RESTRICTED_REASON } },
+        });
+      });
+
+      it('reports the generic reason when the user lacks the models regardless of the candidate list', async () => {
+        disableOidcAuth();
+        enableModelRouting();
+        const response = await makeRouter({
+          tenantAutoCandidateModels: [haiku],
+          modelProviderStore: new ListedModelsStore({
+            db: createSqliteDb(':memory:'),
+            models: [routableModel({ name: haiku, canonical_model: 'anthropic/claude-haiku-5-5' })],
+          }),
+        }).request('/');
+        expect(await response.json()).toMatchObject({
+          data: { auto: { status: 'disabled', reason: 'Auto mode is not available for now' } },
+        });
+      });
+    });
+
+    it('keeps the model providers section closed while the platform owns the catalog, even with auto set up', async () => {
+      disableOidcAuth();
+      enableModelRouting();
+      const response = await makeRouter({ tenantAutoEnabled: false }).request('/');
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        data: {
+          auto: { status: 'disabled' },
+          settings: { model_providers: { enabled: false, manage_providers: false } },
+        },
+      });
+    });
+  });
+
   it.each([
     { granularity: 'tenant', userStore: new EmptyUserStore() },
     {
@@ -296,6 +481,7 @@ describe('capabilities routers', () => {
         settings: ALL_SETTINGS_ON,
         web_search: { enabled: false, reason: NO_PROVIDER_REASON },
         memory: { enabled: true },
+        auto: { status: 'not_configured' },
         session_sharing: { granularity: 'tenant' },
       },
     });
@@ -315,6 +501,7 @@ describe('capabilities routers', () => {
         settings: ALL_SETTINGS_ON,
         web_search: { enabled: false, reason: NO_PROVIDER_REASON },
         memory: { enabled: true },
+        auto: { status: 'not_configured' },
         session_sharing: { granularity: 'tenant' },
       },
     });
@@ -528,6 +715,7 @@ describe('capabilities routers', () => {
           webSearchProviderStore: emptyWebSearchStore,
           configurationStore: allOnConfigurationStore,
           memoryProviderStore: zepMemoryStore,
+          resolveModelProviderStore: () => new SqliteModelProviderStore(db),
           userStore: new EmptyUserStore(),
           withTransaction: (() => {
             const run = <T>(callback: (trx: never) => Promise<T>): Promise<T> =>
@@ -557,6 +745,7 @@ describe('capabilities routers', () => {
           settings: ALL_SETTINGS_ON,
           web_search: { enabled: false, reason: NO_PROVIDER_REASON },
           memory: { enabled: true },
+          auto: { status: 'not_configured' },
           session_sharing: { granularity: 'tenant' },
         },
       });
@@ -578,6 +767,7 @@ describe('capabilities routers', () => {
           settings: ALL_SETTINGS_OFF,
           web_search: { enabled: false, reason: NO_PROVIDER_REASON },
           memory: { enabled: true },
+          auto: { status: 'not_configured' },
           session_sharing: { granularity: 'tenant' },
         },
       });

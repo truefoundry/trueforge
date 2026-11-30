@@ -10,6 +10,7 @@ import {
   laterActivityAt,
   PAUSED_STATUS_DOT_MAX_AGE_MS,
   readThreadAgentName,
+  readThreadIsCreateAgent,
   readThreadIsMutable,
   readThreadLastActivityAt,
   readThreadLastTurnStatus,
@@ -167,6 +168,25 @@ describe('threadListIndicesByRecency', () => {
     ).toEqual([1, 0]);
   });
 
+  it('moves a row above later-loaded chats when lastActivityAt is newer', () => {
+    const loadedLater = new Date('2026-08-06T12:00:00.000Z');
+    const loadedEarlier = new Date('2026-08-06T10:00:00.000Z');
+    expect(
+      threadListIndicesByRecency({
+        threadIds: ['first', 'fifth'],
+        threadItems: [
+          { id: 'first', remoteId: 'first', lastMessageAt: loadedLater },
+          {
+            id: 'fifth',
+            remoteId: 'fifth',
+            lastMessageAt: loadedEarlier,
+            custom: { lastActivityAt: '2026-08-06T13:00:00.000Z' },
+          },
+        ],
+      }),
+    ).toEqual([1, 0]);
+  });
+
   it('pins threads without lastMessageAt above dated history (empty New Chat)', () => {
     const older = new Date('2026-08-06T11:00:00.000Z');
     const newer = new Date('2026-08-06T12:00:00.000Z');
@@ -181,6 +201,16 @@ describe('threadListIndicesByRecency', () => {
         ],
       }),
     ).toEqual([2, 1, 0]);
+  });
+});
+
+describe('readThreadIsCreateAgent', () => {
+  it('reads builder intent from custom.metadata', () => {
+    expect(readThreadIsCreateAgent({ metadata: { 'tfg.is_create_agent': 'true' } })).toBe(true);
+    expect(readThreadIsCreateAgent({ metadata: { 'tfg.is_create_agent': 'false' } })).toBe(false);
+    expect(readThreadIsCreateAgent({ metadata: { is_create_agent: 'true' } })).toBe(true);
+    expect(readThreadIsCreateAgent({ isMutable: true })).toBe(false);
+    expect(readThreadIsCreateAgent(null)).toBe(false);
   });
 });
 
@@ -215,6 +245,42 @@ describe('canReuseMutableShell', () => {
         shellMutable: true,
         shellAgentName: 'writer',
         remoteId: 'sess-a',
+        pendingSessionId: 'sess-a',
+      }),
+    ).toBe(true);
+  });
+
+  it('blocks reuse when builder vs normal chat flags differ', () => {
+    expect(
+      canReuseMutableShell({
+        sessionMutable: true,
+        shellMutable: true,
+        sessionIsCreateAgent: true,
+        shellIsCreateAgent: false,
+        remoteId: 'sess-b',
+        pendingSessionId: 'sess-a',
+      }),
+    ).toBe(false);
+    expect(
+      canReuseMutableShell({
+        sessionMutable: true,
+        shellMutable: true,
+        sessionIsCreateAgent: false,
+        shellIsCreateAgent: true,
+        remoteId: 'sess-b',
+        pendingSessionId: 'sess-a',
+      }),
+    ).toBe(false);
+  });
+
+  it('allows reuse when both sides are builder chats', () => {
+    expect(
+      canReuseMutableShell({
+        sessionMutable: true,
+        shellMutable: true,
+        sessionIsCreateAgent: true,
+        shellIsCreateAgent: true,
+        remoteId: 'sess-b',
         pendingSessionId: 'sess-a',
       }),
     ).toBe(true);
