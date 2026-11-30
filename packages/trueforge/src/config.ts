@@ -169,6 +169,14 @@ const TrueFoundryModelRoutingSchema = z.object({
     })
     .strict()
     .default(DEFAULT_ROUTING_QUESTION.categories),
+  /** What the decision model is asked about the root thread's conversation and about a subagent's task; each defaults. */
+  instructions: z
+    .object({
+      conversation: RoutingDescriptionSchema.default(DEFAULT_ROUTING_QUESTION.instructions.conversation),
+      task: RoutingDescriptionSchema.default(DEFAULT_ROUTING_QUESTION.instructions.task),
+    })
+    .strict()
+    .default(DEFAULT_ROUTING_QUESTION.instructions),
   /** The decision model every tenant classifies with (`account/model`), called with the virtual account's `api_key`. */
   decision_model: z.object({
     name: z.string().min(1),
@@ -1142,8 +1150,10 @@ export type DistributedServerConfiguration = SharedServerConfiguration & {
   TRUEFOUNDRY_TENANT_ID_TO_ALLOWED_MODEL_PROVIDER_ACCOUNTS: Record<string, string[]>;
   /**
    * Optional model routing for subagents and `auto` root agents (TrueFoundry mode only). JSON object with optional
-   * `categories` overriding what each routing category means, the shared `decision_model` (with the `api_key` of
-   * its virtual account, whose tenant needs a gateway logging config with `log: false`), and per-tenant entries:
+   * `categories` overriding what each routing category means, optional `instructions` (`conversation`, `task`)
+   * overriding what the decision model is asked for the root thread and for subagents, the shared `decision_model`
+   * (with the `api_key` of its virtual account, whose tenant needs a gateway logging config with `log: false`), and
+   * per-tenant entries:
    * `enabled` (`off` | `on`). Unset, or a tenant not listed → off.
    * Env: `TRUEFOUNDRY_MODEL_ROUTING`.
    */
