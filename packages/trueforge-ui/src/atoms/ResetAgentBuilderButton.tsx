@@ -31,7 +31,7 @@ export function ResetAgentBuilderButton() {
             <DialogTitle>Reset agent config</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-text-secondary">
-            Instructions, connectors, and skills will be cleared and the chat will restart.
+            Instructions, connectors, skills, and custom model parameters will be cleared and the chat will restart.
           </p>
           <DialogFooter>
             <Button.Secondary type="button" onClick={() => setConfirmOpen(false)}>

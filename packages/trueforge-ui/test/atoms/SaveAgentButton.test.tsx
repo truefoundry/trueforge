@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { cloneElement, isValidElement, useEffect, useLayoutEffect, type ReactNode } from 'react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AgentUnsavedChangesStatus } from '@/atoms/AgentUnsavedChangesStatus.js';
 import { SaveAgentButton } from '@/atoms/SaveAgentButton.js';
 import {
   AgentConfigInstructionsProvider,
@@ -21,6 +22,7 @@ import { SlotsProvider } from '@/theme/SlotsProvider.js';
 import { createMockAgentUIServer } from '../server/mockServer.js';
 
 let agentSpec: AgentSpec;
+let instructionsOverride: string | undefined;
 const flushAgentSpec = vi.fn(async () => undefined);
 const adoptAgentSpec = vi.fn();
 const updateAgentSpec = vi.fn();
@@ -128,7 +130,12 @@ function BoundMutableSaveButton({
       agentSpec,
     });
   }, [agentId, agentName, description, selectLibraryAgent]);
-  return <SaveAgentButton />;
+  return (
+    <>
+      <AgentUnsavedChangesStatus instructionsOverride={instructionsOverride} />
+      <SaveAgentButton instructionsOverride={instructionsOverride} />
+    </>
+  );
 }
 
 function CloneDraftSaveButton({ agentName, description }: { agentName: string; description?: string }) {
@@ -173,6 +180,7 @@ function deferred<T>() {
 
 describe('SaveAgentButton', () => {
   beforeEach(() => {
+    instructionsOverride = undefined;
     agentSpec = {
       model: { type: 'fixed', name: 'openai/gpt-4.1' },
       instructions: 'Be helpful.',
@@ -380,11 +388,44 @@ describe('SaveAgentButton', () => {
     await screen.findByRole('button', { name: 'Update Agent' });
     expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
 
-    agentSpec = { ...agentSpec, model: { name: 'anthropic/claude-sonnet-4-6' } };
+    agentSpec = { ...agentSpec, model: { type: 'fixed', name: 'anthropic/claude-sonnet-4-6' } };
     rerenderButton();
     expect(await screen.findByText('Unsaved changes')).toBeInTheDocument();
 
-    agentSpec = { ...agentSpec, model: { name: 'openai/gpt-4.1' } };
+    agentSpec = { ...agentSpec, model: { type: 'fixed', name: 'openai/gpt-4.1' } };
+    rerenderButton();
+    await waitFor(() => expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument());
+  });
+
+  it('never shows Unsaved changes on a New Agent draft, even after its spec is edited', async () => {
+    const { rerenderButton } = renderButton({
+      children: (
+        <>
+          <AgentUnsavedChangesStatus />
+          <SaveAgentButton />
+        </>
+      ),
+    });
+    await screen.findByRole('button', { name: 'Save Agent' });
+
+    agentSpec = { ...agentSpec, model: { type: 'fixed', name: 'anthropic/claude-sonnet-4-6' } };
+    rerenderButton();
+    await act(() => new Promise(resolve => setTimeout(resolve, 1100)));
+    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
+  });
+
+  it('compares the unsaved indicator against instructionsOverride, matching what Save stores', async () => {
+    const { rerenderButton } = renderButton({
+      children: <BoundMutableSaveButton agentId="writer" description="Writes docs." />,
+    });
+    await screen.findByRole('button', { name: 'Update Agent' });
+    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
+
+    instructionsOverride = 'Drawer-only edit.';
+    rerenderButton();
+    expect(await screen.findByText('Unsaved changes')).toBeInTheDocument();
+
+    instructionsOverride = 'Be helpful.';
     rerenderButton();
     await waitFor(() => expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument());
   });

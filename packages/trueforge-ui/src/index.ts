@@ -531,6 +531,8 @@ export { AgentsLibrary } from './atoms/AgentsLibrary.js';
 export type { AgentsLibraryProps } from './atoms/AgentsLibrary.js';
 export { AgentsLibraryButton } from './atoms/AgentsLibraryButton.js';
 export type { AgentsLibraryButtonProps } from './atoms/AgentsLibraryButton.js';
+export { AgentUnsavedChangesStatus } from './atoms/AgentUnsavedChangesStatus.js';
+export type { AgentUnsavedChangesStatusProps } from './atoms/AgentUnsavedChangesStatus.js';
 export { ApprovalNavBanner } from './atoms/ApprovalNavBanner.js';
 export type { ApprovalNavBannerProps } from './atoms/ApprovalNavBanner.js';
 export { AgentConfigEditors } from './atoms/draft/AgentConfigEditors.js';

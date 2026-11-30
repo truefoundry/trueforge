@@ -36,6 +36,7 @@ import { AgentLibraryUsageCells } from '../atoms/AgentLibraryUsage.js';
 import { AgentSearchListPanel } from '../atoms/AgentSearchListPanel.js';
 import { AgentLibraryRow, AgentsLibrary } from '../atoms/AgentsLibrary.js';
 import { AgentsLibraryButton } from '../atoms/AgentsLibraryButton.js';
+import { AgentUnsavedChangesStatus } from '../atoms/AgentUnsavedChangesStatus.js';
 import { ApprovalNavBanner } from '../atoms/ApprovalNavBanner.js';
 import { AssistantMessageBubble } from '../atoms/AssistantMessageBubble.js';
 import { AttachmentCard } from '../atoms/AttachmentCard.js';
@@ -289,6 +290,7 @@ export const defaultSlots = {
   EnvironmentsPage,
   EnvironmentsButton,
   SaveAgentButton,
+  AgentUnsavedChangesStatus,
   SaveAgentForm,
   UnsavedChangesIndicator,
   SelectAgentEmptyState,
