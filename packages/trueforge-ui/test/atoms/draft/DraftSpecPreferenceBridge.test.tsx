@@ -10,7 +10,7 @@ import {
   writeDraftSpecPreferences,
 } from '@/server/draftSpecPreferences.js';
 import { ServerProvider } from '@/server/ServerContext.js';
-import type { AgentBuilderCapabilitiesResponse, AgentSpec } from '@/server/types.js';
+import type { AgentBuilderCapabilitiesResponse, AgentSpec, ModelSelection } from '@/server/types.js';
 import { createMockAgentUIServer, tenantSessionSharing } from '../../server/mockServer.js';
 
 const AUTO = { type: 'auto' as const, candidateModels: [] };
@@ -52,11 +52,14 @@ async function expectMemoryUntouched() {
 function renderBridge({
   memory,
   auto = { status: 'not_configured' },
+  models = [],
 }: {
   memory?: { enabled: boolean };
   auto?: AgentBuilderCapabilitiesResponse['data']['auto'];
+  models?: ModelSelection[];
 } = {}) {
   const server = createMockAgentUIServer({
+    getModels: async () => models,
     getCapabilities: async () => ({
       data: {
         sandbox: { enabled: true },
@@ -308,6 +311,25 @@ describe('DraftSpecPreferenceBridge Auto default', () => {
       expect(update.model).not.toEqual(AUTO);
     }
     expect(chatAutoModelDefaultPending()).toBe(true);
+  });
+
+  it('does not replace a stored chat model that left the catalog', async () => {
+    draftSessionId = 'session-old';
+    agentSpec = {
+      model: { type: 'fixed', name: 'removed/model', params: { reasoningEffort: 'low' } },
+      skills: [{ name: 'Gone' }],
+    };
+
+    renderBridge({
+      models: [{ id: 'live', name: 'live/model', provider: { name: 'Live' }, properties: {} }],
+    });
+
+    await waitFor(() => {
+      expect(updateAgentSpec).toHaveBeenCalledWith(expect.objectContaining({ skills: [] }));
+    });
+    for (const [update] of updateAgentSpec.mock.calls) {
+      expect(update.model).toBeUndefined();
+    }
   });
 });
 
