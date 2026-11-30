@@ -140,53 +140,56 @@ export class SqliteArtifactStore implements IArtifactStore {
   }
 
   async createVersion(input: CreateArtifactVersionInput): Promise<ArtifactVersionRecord | undefined> {
-    // BEGIN IMMEDIATE takes the write lock up front so the read-then-insert cannot race another writer.
+    // BEGIN IMMEDIATE takes the write lock up front so the artifact bump and version insert cannot race another writer.
     return this.#db
       .transaction()
       .setAccessMode('read write')
       .execute(async db => {
         const timestamp = nowIso();
-        const selectArtifact = () =>
-          db
-            .selectFrom('artifact')
-            .select([
-              'id',
-              'latest_version',
-              sql<string>`json_extract(created_by_subject, '$.subject_id')`.as('created_by_subject_id'),
-            ])
-            .where('tenant_id', '=', input.tenant_id)
-            .where('id', '=', input.artifact_id)
-            .executeTakeFirst();
-        let artifact = await selectArtifact();
-        if (artifact === undefined && input.name !== null) {
-          await db
-            .insertInto('artifact')
-            .values({
-              id: input.artifact_id,
-              name: input.name,
-              tenant_id: input.tenant_id,
-              latest_version: 0,
-              latest_entry_point: null,
-              created_by_subject: jsonbBind(input.created_by_subject),
-              created_by_session_id: input.created_by_session_id,
-              created_by_agent_id: input.created_by_agent_id,
-              created_at: timestamp,
-              updated_at: timestamp,
-            })
-            .onConflict(oc => oc.column('id').doNothing())
-            .execute();
-          // Re-read: the id may belong to another tenant.
-          artifact = await selectArtifact();
-        }
-        if (artifact?.created_by_subject_id !== input.created_by_subject.subject_id) {
+        const latest = { latest_entry_point: input.files_metadata.entry_point, updated_at: timestamp };
+        const createdBySubjectId = input.created_by_subject.subject_id;
+        // Creates at version 1 or bumps the caller's artifact; no row when it is missing (without a name),
+        // in another tenant, or not the caller's.
+        const artifact =
+          input.name === null
+            ? await db
+                .updateTable('artifact')
+                .set(eb => ({ latest_version: eb('latest_version', '+', 1), ...latest }))
+                .where('tenant_id', '=', input.tenant_id)
+                .where('id', '=', input.artifact_id)
+                .where(sql`json_extract(created_by_subject, '$.subject_id')`, '=', createdBySubjectId)
+                .returning('latest_version')
+                .executeTakeFirst()
+            : await db
+                .insertInto('artifact')
+                .values({
+                  id: input.artifact_id,
+                  name: input.name,
+                  tenant_id: input.tenant_id,
+                  latest_version: 1,
+                  ...latest,
+                  created_by_subject: jsonbBind(input.created_by_subject),
+                  created_by_session_id: input.created_by_session_id,
+                  created_by_agent_id: input.created_by_agent_id,
+                  created_at: timestamp,
+                })
+                .onConflict(oc =>
+                  oc
+                    .column('id')
+                    .doUpdateSet(eb => ({ latest_version: eb('artifact.latest_version', '+', 1), ...latest }))
+                    .where('artifact.tenant_id', '=', input.tenant_id)
+                    .where(sql`json_extract(artifact.created_by_subject, '$.subject_id')`, '=', createdBySubjectId),
+                )
+                .returning('latest_version')
+                .executeTakeFirst();
+        if (artifact === undefined) {
           return undefined;
         }
-        const version = artifact.latest_version + 1;
         const row = await db
           .insertInto('artifact_version')
           .values({
-            artifact_id: artifact.id,
-            version,
+            artifact_id: input.artifact_id,
+            version: artifact.latest_version,
             files_metadata: jsonbBind(input.files_metadata),
             created_by_subject: jsonbBind(input.created_by_subject),
             created_by_session_id: input.created_by_session_id,
@@ -195,15 +198,6 @@ export class SqliteArtifactStore implements IArtifactStore {
           })
           .returning(versionColumns)
           .executeTakeFirstOrThrow();
-        await db
-          .updateTable('artifact')
-          .set({
-            latest_version: version,
-            latest_entry_point: input.files_metadata.entry_point,
-            updated_at: timestamp,
-          })
-          .where('id', '=', artifact.id)
-          .execute();
         return toVersionRecord(row);
       });
   }

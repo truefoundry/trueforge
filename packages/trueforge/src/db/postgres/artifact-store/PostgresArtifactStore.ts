@@ -117,36 +117,15 @@ export class PostgresArtifactStore implements IArtifactStore {
 
   async createVersion(input: CreateArtifactVersionInput): Promise<ArtifactVersionRecord | undefined> {
     return this.#db.transaction().execute(async db => {
-      let artifact = await this.#lockArtifact(input, db);
-      if (artifact === undefined && input.name !== null) {
-        await db
-          .insertInto('artifact')
-          .values({
-            id: input.artifact_id,
-            name: input.name,
-            tenant_id: input.tenant_id,
-            latest_version: 0,
-            latest_entry_point: null,
-            created_by_subject: json(input.created_by_subject),
-            created_by_session_id: input.created_by_session_id,
-            created_by_agent_id: input.created_by_agent_id,
-            created_at: now(),
-            updated_at: now(),
-          })
-          .onConflict(oc => oc.column('id').doNothing())
-          .execute();
-        // Re-read: a concurrent push may have inserted the id first, or it may belong to another tenant.
-        artifact = await this.#lockArtifact(input, db);
-      }
-      if (artifact?.created_by_subject_id !== input.created_by_subject.subject_id) {
+      const artifact = await this.#advanceArtifact(input, db);
+      if (artifact === undefined) {
         return undefined;
       }
-      const version = artifact.latest_version + 1;
       const row = await db
         .insertInto('artifact_version')
         .values({
-          artifact_id: artifact.id,
-          version,
+          artifact_id: input.artifact_id,
+          version: artifact.latest_version,
           files_metadata: json(input.files_metadata),
           created_by_subject: json(input.created_by_subject),
           created_by_session_id: input.created_by_session_id,
@@ -155,30 +134,50 @@ export class PostgresArtifactStore implements IArtifactStore {
         })
         .returningAll()
         .executeTakeFirstOrThrow();
-      await db
-        .updateTable('artifact')
-        .set({
-          latest_version: version,
-          latest_entry_point: input.files_metadata.entry_point,
-          updated_at: now(),
-        })
-        .where('id', '=', artifact.id)
-        .execute();
       return toVersionRecord(row);
     });
   }
 
-  /** Row lock so concurrent version writes for one artifact queue instead of racing. */
-  async #lockArtifact(
-    input: { tenant_id: string; artifact_id: string },
+  /**
+   * Creates the artifact at version 1 or bumps the caller's existing one in a single row-locking statement,
+   * so concurrent pushes serialize; undefined when it is missing (without a name), in another tenant, or not the caller's.
+   */
+  async #advanceArtifact(
+    input: CreateArtifactVersionInput,
     db: Transaction<Database>,
-  ): Promise<{ id: string; latest_version: number; created_by_subject_id: string } | undefined> {
+  ): Promise<{ latest_version: number } | undefined> {
+    const latest = { latest_entry_point: input.files_metadata.entry_point, updated_at: now() };
+    if (input.name === null) {
+      return db
+        .updateTable('artifact')
+        .set(eb => ({ latest_version: eb('latest_version', '+', 1), ...latest }))
+        .where('tenant_id', '=', input.tenant_id)
+        .where('id', '=', input.artifact_id)
+        .where(sql`created_by_subject->>'subject_id'`, '=', input.created_by_subject.subject_id)
+        .returning('latest_version')
+        .executeTakeFirst();
+    }
     return db
-      .selectFrom('artifact')
-      .select(['id', 'latest_version', sql<string>`created_by_subject->>'subject_id'`.as('created_by_subject_id')])
-      .where('tenant_id', '=', input.tenant_id)
-      .where('id', '=', input.artifact_id)
-      .forUpdate()
+      .insertInto('artifact')
+      .values({
+        id: input.artifact_id,
+        name: input.name,
+        tenant_id: input.tenant_id,
+        latest_version: 1,
+        ...latest,
+        created_by_subject: json(input.created_by_subject),
+        created_by_session_id: input.created_by_session_id,
+        created_by_agent_id: input.created_by_agent_id,
+        created_at: now(),
+      })
+      .onConflict(oc =>
+        oc
+          .column('id')
+          .doUpdateSet(eb => ({ latest_version: eb('artifact.latest_version', '+', 1), ...latest }))
+          .where('artifact.tenant_id', '=', input.tenant_id)
+          .where(sql`artifact.created_by_subject->>'subject_id'`, '=', input.created_by_subject.subject_id),
+      )
+      .returning('latest_version')
       .executeTakeFirst();
   }
 }
