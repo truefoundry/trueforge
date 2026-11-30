@@ -162,9 +162,9 @@ const TrueFoundryModelRoutingSchema = z.object({
   /** What each category means to the decision model; `frontier` defaults when the other three are given. */
   categories: z
     .object({
-      conversational: RoutingDescriptionSchema,
-      multi_step: RoutingDescriptionSchema,
-      long_horizon: RoutingDescriptionSchema,
+      basic: RoutingDescriptionSchema,
+      standard: RoutingDescriptionSchema,
+      advanced: RoutingDescriptionSchema,
       frontier: RoutingDescriptionSchema.default(DEFAULT_ROUTING_QUESTION.categories.frontier),
     })
     .strict()

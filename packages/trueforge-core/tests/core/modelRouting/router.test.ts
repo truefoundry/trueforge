@@ -56,14 +56,14 @@ function classifiesAs(category?: string): IDecisionModel {
 
 describe('selectModel', () => {
   it('picks the cheapest pair in the cluster, across accounts', () => {
-    expect(selectModel({ category: 'multi_step', models })?.routed).toEqual({
+    expect(selectModel({ category: 'standard', models })?.routed).toEqual({
       model: 'b/claude-haiku-5-5',
       effort: 'high',
     });
   });
 
   it('gives a cost tie to the lower effort', () => {
-    expect(selectModel({ category: 'conversational', models })?.routed).toEqual({
+    expect(selectModel({ category: 'basic', models })?.routed).toEqual({
       model: 'b/claude-haiku-5-5',
       effort: 'low',
     });
@@ -71,11 +71,11 @@ describe('selectModel', () => {
 
   it('puts models without a cost last', () => {
     const withoutCostFirst = [models[3], models[0]].filter(model => model !== undefined);
-    expect(selectModel({ category: 'multi_step', models: withoutCostFirst })?.routed.model).toBe('a/claude-sonnet-5-5');
+    expect(selectModel({ category: 'standard', models: withoutCostFirst })?.routed.model).toBe('a/claude-sonnet-5-5');
   });
 
   it('returns nothing when the user has none of the cluster models', () => {
-    expect(selectModel({ category: 'long_horizon', models: haikuOnly })).toBeUndefined();
+    expect(selectModel({ category: 'advanced', models: haikuOnly })).toBeUndefined();
   });
 
   it('picks the cheapest pair in the frontier cluster', () => {
@@ -85,13 +85,13 @@ describe('selectModel', () => {
     });
   });
 
-  it('offers a model at max effort to frontier as well as long_horizon when it is in both clusters', () => {
+  it('offers a model at max effort to frontier as well as advanced when it is in both clusters', () => {
     const sonnet = models.filter(model => model.canonicalModel === 'anthropic/claude-sonnet-5-5');
     expect(selectModel({ category: 'frontier', models: sonnet })?.routed).toEqual({
       model: 'a/claude-sonnet-5-5',
       effort: 'max',
     });
-    expect(selectModel({ category: 'long_horizon', models: sonnet })?.routed).toEqual({
+    expect(selectModel({ category: 'advanced', models: sonnet })?.routed).toEqual({
       model: 'a/claude-sonnet-5-5',
       effort: 'high',
     });
@@ -125,7 +125,7 @@ describe('createModelRouter', () => {
   }
 
   it("routes to the classified cluster's cheapest pair", async () => {
-    await expect(route(classifiesAs('multi_step'))).resolves.toEqual({ model: 'b/claude-haiku-5-5', effort: 'high' });
+    await expect(route(classifiesAs('standard'))).resolves.toEqual({ model: 'b/claude-haiku-5-5', effort: 'high' });
   });
 
   it('routes to the frontier cluster when the caller offers it', async () => {
@@ -157,7 +157,7 @@ describe('createModelRouter', () => {
   });
 
   it("picks nothing when the user has none of the cluster's models", async () => {
-    await expect(route(classifiesAs('long_horizon'), () => Promise.resolve(haikuOnly))).resolves.toBeUndefined();
+    await expect(route(classifiesAs('advanced'), () => Promise.resolve(haikuOnly))).resolves.toBeUndefined();
   });
 
   it('picks nothing when the classifier fails', async () => {
@@ -179,7 +179,7 @@ describe('createModelRouter', () => {
         {
           classifier: () =>
             classifierStarted.then(() => ({
-              client: classifiesAs('conversational'),
+              client: classifiesAs('basic'),
               properties: { contextLength: 16_000 },
             })),
           question: DEFAULT_ROUTING_QUESTION,
@@ -203,8 +203,7 @@ describe('createModelRouter', () => {
     const listModels = jest.fn(() => Promise.resolve(models));
     const routeModel = createModelRouter(
       {
-        classifier: () =>
-          Promise.resolve({ client: classifiesAs('conversational'), properties: { contextLength: 16_000 } }),
+        classifier: () => Promise.resolve({ client: classifiesAs('basic'), properties: { contextLength: 16_000 } }),
         question: DEFAULT_ROUTING_QUESTION,
         listModels,
         candidateModels,
@@ -230,18 +229,18 @@ describe('createModelRouter', () => {
     }
 
     it('picks nothing when there are no candidates', async () => {
-      await expect(routeAmong([], classifiesAs('conversational'))).resolves.toBeUndefined();
+      await expect(routeAmong([], classifiesAs('basic'))).resolves.toBeUndefined();
     });
 
     it('never picks a model outside the candidates, even a cheaper one', async () => {
-      await expect(routeAmong(['a/claude-haiku-5-5'], classifiesAs('multi_step'))).resolves.toEqual({
+      await expect(routeAmong(['a/claude-haiku-5-5'], classifiesAs('standard'))).resolves.toEqual({
         model: 'a/claude-haiku-5-5',
         effort: 'high',
       });
     });
 
     it('picks nothing when the classifier answers a category the candidates do not serve', async () => {
-      await expect(routeAmong(['a/claude-haiku-5-5'], classifiesAs('long_horizon'))).resolves.toBeUndefined();
+      await expect(routeAmong(['a/claude-haiku-5-5'], classifiesAs('advanced'))).resolves.toBeUndefined();
     });
   });
 });
@@ -303,12 +302,12 @@ describe('classification', () => {
       }).body.questions[0];
       return question !== undefined && 'choices' in question ? question.choices.map(choice => choice.value) : [];
     };
-    expect(offered(ROOT_ROUTING_CATEGORIES)).toEqual(['conversational', 'multi_step', 'long_horizon', 'frontier']);
-    expect(offered(SUBAGENT_ROUTING_CATEGORIES)).toEqual(['conversational', 'multi_step', 'long_horizon']);
+    expect(offered(ROOT_ROUTING_CATEGORIES)).toEqual(['basic', 'standard', 'advanced', 'frontier']);
+    expect(offered(SUBAGENT_ROUTING_CATEGORIES)).toEqual(['basic', 'standard', 'advanced']);
   });
 
   it('reads the category, or nothing when the decision has none', () => {
-    expect(readClassification(decisionFor('multi_step'))?.category).toBe('multi_step');
+    expect(readClassification(decisionFor('standard'))?.category).toBe('standard');
     expect(readClassification(decisionFor())).toBeUndefined();
   });
 });

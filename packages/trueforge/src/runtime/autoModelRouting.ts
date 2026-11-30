@@ -33,9 +33,9 @@ export function canRouteEveryCategory(models: readonly RoutableModel[]): boolean
 }
 
 const ROUTING_CATEGORY_LABELS: Record<RoutingCategory, string> = {
-  conversational: 'Conversational',
-  multi_step: 'Multi-step',
-  long_horizon: 'Long-horizon',
+  basic: 'Basic',
+  standard: 'Standard',
+  advanced: 'Advanced',
   frontier: 'Frontier',
 };
 

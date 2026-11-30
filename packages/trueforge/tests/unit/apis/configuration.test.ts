@@ -292,7 +292,7 @@ describe('settings configuration router', () => {
     });
 
     describe('with model routing set up for the tenant', () => {
-      // flash covers conversational and multi_step, argon covers long_horizon, fable covers frontier.
+      // flash covers basic and standard, argon covers advanced, fable covers frontier.
       const canonicalModels = {
         'acct/flash': 'google/gemini-3-8-flash',
         'acct/argon': 'google/gemini-4-argon',
@@ -323,7 +323,7 @@ describe('settings configuration router', () => {
         expect(await onlyFrontier.json()).toEqual({
           error: {
             message:
-              "The selected models don't cover every tier. Add a model for each of these tiers: Conversational, Multi-step, and Long-horizon.",
+              "The selected models don't cover every tier. Add a model for each of these tiers: Basic, Standard, and Advanced.",
           },
         });
         expect(await savedList(store)).toEqual([]);
