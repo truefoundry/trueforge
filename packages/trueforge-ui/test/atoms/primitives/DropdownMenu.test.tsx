@@ -2,8 +2,31 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { DropdownMenu, DropdownMenuItem, DropdownMenuSeparator } from '@/atoms/primitives/DropdownMenu.js';
+import { DropdownSubmenu } from '@/atoms/primitives/DropdownSubmenu.js';
 
 describe('DropdownMenu', () => {
+  it('leaves arrow keys alone while focus is inside a nested submenu panel', () => {
+    render(
+      <DropdownMenu trigger={<button>Actions</button>} open onOpenChange={() => undefined}>
+        <DropdownMenuItem>Add files</DropdownMenuItem>
+        <DropdownSubmenu trigger={<DropdownMenuItem>Skills</DropdownMenuItem>} open onOpenChange={() => undefined}>
+          <div role="menuitemcheckbox" aria-checked={false} tabIndex={0}>
+            Research
+          </div>
+          <div role="menuitemcheckbox" aria-checked={false} tabIndex={0}>
+            Writer
+          </div>
+        </DropdownSubmenu>
+      </DropdownMenu>,
+    );
+
+    const research = screen.getByRole('menuitemcheckbox', { name: 'Research' });
+    research.focus();
+    fireEvent.keyDown(research, { key: 'ArrowDown' });
+
+    expect(research).toHaveFocus();
+  });
+
   it('opens and closes from clicks, menu selection, and outside interaction', () => {
     const onTriggerClick = vi.fn();
     const onSelect = vi.fn();

@@ -144,6 +144,10 @@ export function DropdownMenu({
         return;
       }
 
+      // Focus inside a portaled nested menu belongs to that panel, not to this menu's rows.
+      const activeMenu = active instanceof HTMLElement ? active.closest('[role="menu"]') : null;
+      if (activeMenu != null && activeMenu !== menuRef.current) return;
+
       const items = Array.from(
         menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? [],
       );

@@ -24,8 +24,8 @@ export function DraftEnvironmentPanel({ onClose }: DraftEnvironmentPanelProps) {
   // Turns reuse the session sandbox; changing environment after create would only update the spec.
   const environmentLocked = draftSessionId != null;
   const [query, setQuery] = useState('');
-  // Loads on mount, so each open of this panel reads the current environment list.
-  const { environments, defaultEnvironment, loading } = useSandboxEnvironments();
+  // The panel mounts per open; always refetch so a build that finished since the last open shows up.
+  const { environments, defaultEnvironment, loading } = useSandboxEnvironments({ refetchOnMount: true });
 
   // Naming none means the tenant default applies, so show it rather than nothing selected.
   const currentEnvName = readSandboxEnvironmentName(agentSpec?.config?.sandbox) ?? defaultEnvironment?.name;
