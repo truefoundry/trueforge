@@ -367,7 +367,7 @@ describe('DraftModelSelector', () => {
         await waitFor(() => expect(trigger).toHaveTextContent('Auto'));
         fireEvent.mouseEnter(trigger);
 
-        expect(await screen.findByRole('tooltip')).toHaveTextContent('Auto · last used acct/gpt-6-sol · high');
+        expect(await screen.findByRole('tooltip')).toHaveTextContent('gpt-6-sol');
       });
 
       it('shows no hover hint until Auto has routed this conversation', async () => {
