@@ -33,22 +33,22 @@ export function ResetAgentBuilderButton() {
           <p className="text-sm text-text-secondary">
             Instructions, connectors, skills, and custom model parameters will be cleared and the chat will restart.
           </p>
-          <DialogFooter>
-            <Button.Secondary type="button" onClick={() => setConfirmOpen(false)}>
-              Cancel
-            </Button.Secondary>
-            <Button.Primary
-              type="button"
-              onClick={() => {
-                track(AnalyticsEvents.Config.RESET);
-                shell.resetAgentBuilder(agentSpec ?? undefined);
-                setConfirmOpen(false);
-              }}
-            >
-              Reset
-            </Button.Primary>
-          </DialogFooter>
         </DialogContent>
+        <DialogFooter>
+          <Button.Secondary type="button" onClick={() => setConfirmOpen(false)}>
+            Cancel
+          </Button.Secondary>
+          <Button.Primary
+            type="button"
+            onClick={() => {
+              track(AnalyticsEvents.Config.RESET);
+              shell.resetAgentBuilder(agentSpec ?? undefined);
+              setConfirmOpen(false);
+            }}
+          >
+            Reset
+          </Button.Primary>
+        </DialogFooter>
       </Dialog>
     </>
   );
