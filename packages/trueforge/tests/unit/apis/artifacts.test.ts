@@ -1,3 +1,4 @@
+import { MAX_ARTIFACT_NAME_LENGTH } from '@truefoundry/trueforge-core/core';
 import { createArtifactsRouter } from '../../../src/apis/artifacts';
 import {
   createdBySubjectFromRequestContext,
@@ -9,7 +10,6 @@ import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import { SqliteArtifactStore } from '../../../src/db/sqlite/artifact-store/SqliteArtifactStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
 import { ListArtifactsResponseSchema, UpdateArtifactResponseSchema } from '../../../src/schemas/artifact';
-import { MAX_TITLE_LENGTH } from '../../../src/schemas/common';
 import { newId } from '../../../src/utils/id';
 import { mountWithErrorHandler } from '../mountWithErrorHandler';
 
@@ -124,7 +124,9 @@ describe('artifacts router', () => {
     expect(UpdateArtifactResponseSchema.safeParse(body).success).toBe(true);
     expect((await update({ id: artifact.id, body: { name: '   ' } })).status).toBe(400);
     expect((await update({ id: artifact.id, body: { name: 'a|b' } })).status).toBe(400);
-    expect((await update({ id: artifact.id, body: { name: ` ${'a'.repeat(MAX_TITLE_LENGTH)}` } })).status).toBe(400);
+    expect((await update({ id: artifact.id, body: { name: ` ${'a'.repeat(MAX_ARTIFACT_NAME_LENGTH)}` } })).status).toBe(
+      400,
+    );
     const normalized = await update({ id: artifact.id, body: { name: '  a\u2029\u2029b  ' } });
     expect(normalized.status).toBe(200);
     expect(UpdateArtifactResponseSchema.parse(await normalized.json()).data.name).toBe('a b');

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { normalize } from 'node:path/posix';
 import type { Logger } from 'winston';
 import { z } from 'zod';
+import { ArtifactNameSchema } from '../../artifacts/artifactName';
 import type { IArtifactsProvider } from '../../artifacts/ArtifactsProvider';
 import { checkArtifactPush } from '../../artifacts/pushChecks';
 import { type CallToolResponse, toolResultResponse } from '../../mcp/IMCPServer';
@@ -22,7 +23,7 @@ const pushArtifactInputSchema = z
       .min(1)
       .optional()
       .describe('Artifact to add a new version to. Omit to create a new artifact.'),
-    name: z.string().min(1).optional().describe('Name of the new artifact. Required when artifact_id is omitted.'),
+    name: ArtifactNameSchema.optional().describe('Name of the new artifact. Required when artifact_id is omitted.'),
     dir: z.string().min(1).describe('Absolute sandbox directory to push. Every file under it is uploaded.'),
     entry_point: z
       .string()
@@ -99,11 +100,7 @@ class ArtifactTools extends LocalToolMCP {
         return failure('name is required when artifact_id is omitted.', undefined);
       }
       newName = input.name;
-      try {
-        artifactId = provider.artifacts.newArtifactId({ name: newName });
-      } catch (error) {
-        return failure(error instanceof Error ? error.message : String(error), undefined);
-      }
+      artifactId = provider.artifacts.newArtifactId();
     }
 
     let metadata: SandboxMetadata;

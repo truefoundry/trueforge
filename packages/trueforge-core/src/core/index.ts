@@ -330,6 +330,7 @@ export type {
 export type { MemoryFact, ScopedMemory } from './memory/ScopedMemory';
 
 // Artifacts
+export { ArtifactNameSchema, MAX_ARTIFACT_NAME_LENGTH } from './artifacts/artifactName';
 export type {
   ArtifactObject,
   ArtifactPushLimits,

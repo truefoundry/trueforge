@@ -773,12 +773,10 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
       sandboxId,
       command: input.command(paths),
       timeoutSeconds: input.timeoutSeconds,
-      maxOutputBytes: ARTIFACT_TRANSFER_MAX_OUTPUT_BYTES,
     });
     if (!run.success) {
       throw new Error(run.error);
     }
-    // Some providers buffer the whole output, so check again before parsing.
     if (Buffer.byteLength(run.response.result, 'utf-8') > ARTIFACT_TRANSFER_MAX_OUTPUT_BYTES) {
       throw new Error(`artifact transfer output exceeds ${String(ARTIFACT_TRANSFER_MAX_OUTPUT_BYTES)} bytes`);
     }

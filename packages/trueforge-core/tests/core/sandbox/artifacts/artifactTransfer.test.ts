@@ -236,7 +236,6 @@ describe('Sandbox artifact transfer', () => {
     expect(command).toContain(`umask 077 && mkdir -p '${ARTIFACTS_DIR}/uploads'`);
     expect(command).toContain(`python3 '${SCRIPT}' metadata '/home/trueforge/it'\\''s'`);
     expect(execs.at(-1)?.timeoutSeconds).toBe(120);
-    expect(execs.at(-1)?.maxOutputBytes).toBe(ARTIFACT_TRANSFER_MAX_OUTPUT_BYTES);
   });
 
   it('rejects output over the cap before parsing it', async () => {

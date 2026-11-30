@@ -1,5 +1,4 @@
-import { ArtifactNameSchema } from '../../../src/schemas/artifact';
-import { MAX_TITLE_LENGTH } from '../../../src/schemas/common';
+import { ArtifactNameSchema, MAX_ARTIFACT_NAME_LENGTH } from '../../../src/core/artifacts/artifactName';
 
 const isValid = (name: string) => ArtifactNameSchema.safeParse(name).success;
 
@@ -34,12 +33,12 @@ describe('ArtifactNameSchema', () => {
   });
 
   it('checks the length before normalization', () => {
-    expect(ArtifactNameSchema.parse('a'.repeat(MAX_TITLE_LENGTH))).toHaveLength(MAX_TITLE_LENGTH);
-    expect(ArtifactNameSchema.parse(`a  ${'b'.repeat(MAX_TITLE_LENGTH - 3)}`)).toBe(
-      `a ${'b'.repeat(MAX_TITLE_LENGTH - 3)}`,
+    expect(ArtifactNameSchema.parse('a'.repeat(MAX_ARTIFACT_NAME_LENGTH))).toHaveLength(MAX_ARTIFACT_NAME_LENGTH);
+    expect(ArtifactNameSchema.parse(`a  ${'b'.repeat(MAX_ARTIFACT_NAME_LENGTH - 3)}`)).toBe(
+      `a ${'b'.repeat(MAX_ARTIFACT_NAME_LENGTH - 3)}`,
     );
-    expect(isValid('a'.repeat(MAX_TITLE_LENGTH + 1))).toBe(false);
-    expect(isValid(`  ${'a'.repeat(MAX_TITLE_LENGTH - 1)}`)).toBe(false);
+    expect(isValid('a'.repeat(MAX_ARTIFACT_NAME_LENGTH + 1))).toBe(false);
+    expect(isValid(`  ${'a'.repeat(MAX_ARTIFACT_NAME_LENGTH - 1)}`)).toBe(false);
   });
 
   it.each([

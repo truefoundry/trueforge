@@ -96,11 +96,11 @@ describe('resolveTurnArtifactsProvider', () => {
   it('creates artifacts and versions bound to the session', async () => {
     const { provider, createArtifactWithVersion, createVersion } = setup();
     const files_metadata = FILES_METADATA;
-    const id = provider?.artifacts.newArtifactId({ name: 'Q3 report' }) ?? '';
+    const id = provider?.artifacts.newArtifactId() ?? '';
 
     expect(id).toMatch(/^[0-9a-z]{26}$/);
     await expect(
-      provider?.artifacts.createArtifactWithVersion({ id, name: '  Q3   report ', files_metadata }),
+      provider?.artifacts.createArtifactWithVersion({ id, name: 'Q3 report', files_metadata }),
     ).resolves.toMatchObject({ version: 1 });
     await provider?.artifacts.createVersion({ artifact_id: id, files_metadata });
 
@@ -113,14 +113,5 @@ describe('resolveTurnArtifactsProvider', () => {
       ...createdBy,
     });
     expect(createVersion).toHaveBeenCalledWith({ tenant_id: 't1', artifact_id: id, files_metadata, ...createdBy });
-  });
-
-  it('rejects an invalid artifact name', async () => {
-    const { provider, createArtifactWithVersion } = setup();
-    expect(() => provider?.artifacts.newArtifactId({ name: 'a/b' })).toThrow('Invalid artifact name');
-    await expect(
-      provider?.artifacts.createArtifactWithVersion({ id: 'x', name: 'a/b', files_metadata: FILES_METADATA }),
-    ).rejects.toThrow('Invalid artifact name');
-    expect(createArtifactWithVersion).not.toHaveBeenCalled();
   });
 });

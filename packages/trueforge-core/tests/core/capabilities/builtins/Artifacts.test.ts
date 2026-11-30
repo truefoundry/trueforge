@@ -37,7 +37,7 @@ function setup(
   const uploadRequests: ArtifactUploadRequest[] = [];
   const createdVersions: CreateVersionInput[] = [];
   const listedPrefixes: string[] = [];
-  const newArtifactId = jest.fn((_input: { name: string }) => 'art-new');
+  const newArtifactId = jest.fn(() => 'art-new');
   const gatherArtifactDirMetadata = jest.fn((_dir: string) =>
     run(options.metadata ?? { success: true, exit_code: 0, error: null, files: FILES }),
   );
@@ -124,7 +124,7 @@ describe('push_artifact', () => {
 
     expect(isError).toBe(false);
     expect(body).toEqual({ artifact_id: 'art-new', version: 1, url: '/artifacts/art-new/v1' });
-    expect(newArtifactId).toHaveBeenCalledWith({ name: 'Q3 report' });
+    expect(newArtifactId).toHaveBeenCalledTimes(1);
     const rootPath = createArtifactWithVersion.mock.calls[0]?.[0].files_metadata.root_path ?? '';
     expect(rootPath).toMatch(/^artifacts\/t1\/art-new\/[0-9a-f-]+$/);
     expect(listedPrefixes).toEqual([`${rootPath}/`]);
@@ -173,15 +173,19 @@ describe('push_artifact', () => {
     expect(gatherArtifactDirMetadata).not.toHaveBeenCalled();
   });
 
-  it('fails on an invalid name without scanning the directory', async () => {
+  it('rejects an invalid name at input validation without scanning the directory', async () => {
     const { call, newArtifactId, gatherArtifactDirMetadata } = setup();
-    newArtifactId.mockImplementation(() => {
-      throw new Error('Invalid artifact name');
-    });
-    const { isError, body } = await call({ name: '!!', dir: '/home/trueforge/report', entry_point: 'index.html' });
+    const { isError, body } = await call({ name: 'a/b', dir: '/home/trueforge/report', entry_point: 'index.html' });
     expect(isError).toBe(true);
-    expect(String(body['error_message'])).toContain('Invalid artifact name');
+    expect(body['error']).toBe('Validation failed');
+    expect(newArtifactId).not.toHaveBeenCalled();
     expect(gatherArtifactDirMetadata).not.toHaveBeenCalled();
+  });
+
+  it('normalizes the name before creating the artifact', async () => {
+    const { call, createArtifactWithVersion } = setup();
+    await call({ name: '  Q3   report ', dir: '/home/trueforge/report', entry_point: 'index.html' });
+    expect(createArtifactWithVersion.mock.calls[0]?.[0].name).toBe('Q3 report');
   });
 
   it.each<[string, Parameters<typeof setup>[0], Record<string, unknown>, string]>([

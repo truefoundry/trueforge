@@ -1,19 +1,9 @@
 import type { Subject } from '@truefoundry/trueforge-core/agent-session';
 import type { IArtifactsProvider } from '@truefoundry/trueforge-core/core';
-import { z } from 'zod';
 import type { ArtifactsConfig } from '../config';
 import type { IArtifactStore } from '../db/artifactStore';
 import type { ResolveObjectStore } from '../resolvers';
-import { ArtifactNameSchema } from '../schemas/artifact';
 import { newId } from '../utils/id';
-
-function parseName(name: string): string {
-  const parsed = ArtifactNameSchema.safeParse(name);
-  if (!parsed.success) {
-    throw new Error(`Invalid artifact name: ${z.prettifyError(parsed.error)}`);
-  }
-  return parsed.data;
-}
 
 /**
  * `push_artifact` provider for one turn, or undefined when artifacts are off for the tenant. Records
@@ -53,15 +43,12 @@ export function resolveTurnArtifactsProvider(input: {
         }
         return undefined;
       },
-      newArtifactId: ({ name }) => {
-        parseName(name);
-        return newId();
-      },
+      newArtifactId: newId,
       createArtifactWithVersion: async ({ id, name, files_metadata }) => {
         const { version } = await artifactStore.createArtifactWithVersion({
           id,
           tenant_id,
-          name: parseName(name),
+          name,
           files_metadata,
           ...createdBy,
         });

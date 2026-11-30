@@ -27,9 +27,9 @@ interface ArtifactFilesMetadata {
 export interface ScopedArtifacts {
   /** Error message when the artifact is missing or the user may not push to it; undefined when allowed. */
   checkPushAccess(input: { artifact_id: string }): Promise<string | undefined>;
-  /** Validates the name and mints an id for a new artifact; nothing is stored. Throws on an invalid name. */
-  newArtifactId(input: { name: string }): string;
-  /** Creates the artifact with version 1 in one write. */
+  /** Mints an id for a new artifact; nothing is stored. */
+  newArtifactId(): string;
+  /** Creates the artifact with version 1 in one write. `name` is already validated by `ArtifactNameSchema`. */
   createArtifactWithVersion(input: {
     id: string;
     name: string;
