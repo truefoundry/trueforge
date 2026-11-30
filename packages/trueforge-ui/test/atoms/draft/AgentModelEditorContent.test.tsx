@@ -169,23 +169,28 @@ function renderWithAuto({
   spec: currentSpec,
   compact = false,
   initialCatalog = { models: autoModels, loading: false },
+  capabilitiesPending = false,
 }: {
   spec: AgentSpec;
   compact?: boolean;
   initialCatalog?: { models: ModelSelection[]; loading: boolean };
+  capabilitiesPending?: boolean;
 }) {
   const onChange = vi.fn();
   const onClose = vi.fn();
   const server = createMockAgentUIServer({
-    getCapabilities: async () => ({
-      data: {
-        sandbox: { enabled: true, environments: { enabled: true } },
-        skill: { enabled: true },
-        sessionSharing: tenantSessionSharing,
-        settings: allSettingsSections(true),
-        auto: { status: 'enabled' },
-      },
-    }),
+    getCapabilities: () =>
+      capabilitiesPending
+        ? new Promise<never>(() => undefined)
+        : Promise.resolve({
+            data: {
+              sandbox: { enabled: true, environments: { enabled: true } },
+              skill: { enabled: true },
+              sessionSharing: tenantSessionSharing,
+              settings: allSettingsSections(true),
+              auto: { status: 'enabled' },
+            },
+          }),
   });
   const Layout = compact ? CompactLayoutProvider : Fragment;
   function Editor({ catalog }: { catalog: { models: ModelSelection[]; loading: boolean } }) {
@@ -373,6 +378,19 @@ describe('AgentModelEditorContent with Auto', () => {
         `${String(workspaceCandidates.length)} of ${String(workspaceCandidates.length)} selected`,
       ),
     ).toBeInTheDocument();
+  });
+
+  it('opens on the Auto checklist for an Auto agent while capabilities are still loading', () => {
+    renderWithAuto({ spec: autoSpec, capabilitiesPending: true });
+
+    expect(screen.getByRole('button', { name: /^Auto/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('listbox', { name: 'Auto candidate models' })).toBeInTheDocument();
+  });
+
+  it('keeps Auto out of the list for a fixed-model agent until capabilities load', () => {
+    renderWithAuto({ spec, capabilitiesPending: true });
+
+    expect(screen.queryByRole('button', { name: /^Auto/ })).not.toBeInTheDocument();
   });
 
   it('lists Auto first in the compact provider list and opens its candidates', async () => {

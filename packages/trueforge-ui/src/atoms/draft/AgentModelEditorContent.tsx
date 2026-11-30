@@ -100,7 +100,9 @@ export function AgentModelEditorContent({
   const [compactAutoOpen, setCompactAutoOpen] = useState(false);
   const needle = normalizeModelSearchText(query);
 
-  const autoAvailable = capabilities != null && capabilities.auto.status !== 'not_configured';
+  // While capabilities load, an agent already on Auto keeps its view (as `keepsAutoModel` does); others wait to learn.
+  const autoAvailable =
+    capabilities == null ? spec.model.type === 'auto' : capabilities.auto.status !== 'not_configured';
   const autoDisabledHint =
     capabilities != null && capabilities.auto.status === 'disabled'
       ? (capabilities.auto.reason ?? AUTO_MODEL_UNAVAILABLE_HINT)
