@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 
 import { displayModelLabel } from '../../atoms/draft/DraftModelCatalogPanel.js';
 import { cn } from '../../atoms/lib/cn.js';
@@ -16,9 +16,6 @@ import { getErrorMessage } from '../../utils/getErrorMessage.js';
 import AutoModelPickerPopover, { type PickerBlock } from './AutoModelPickerPopover.js';
 import { AUTO_ROUTING_TIERS, tierCoverageCounts, tierLabel, uncoveredTiers } from './autoRoutingTiers.js';
 import { TierCells, TierColumnHeaders } from './TierCells.js';
-
-/** Room below the footer while the picker is open, so the page can scroll down to the whole popover. */
-const PICKER_ROOM_REM = 25;
 
 /** Mirrors the server's limits on `candidate_models` (empty until models are chosen). */
 const MAX_CANDIDATE_MODELS = 10;
@@ -123,6 +120,7 @@ const AutoModelCandidateList = ({ candidateModels, saving, onSave }: AutoModelCa
   const queryClient = useServerQueryClient();
   const listboxId = useId();
   const addButtonRef = useRef<HTMLButtonElement>(null);
+  const pickerRef = useRef<HTMLDivElement>(null);
 
   const [selected, setSelected] = useState<string[]>(candidateModels);
   const [open, setOpen] = useState(false);
@@ -179,6 +177,16 @@ const AutoModelCandidateList = ({ candidateModels, saving, onSave }: AutoModelCa
     [],
   );
   const close = useCallback(() => setOpen(false), []);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutsidePress = (event: MouseEvent) => {
+      if (event.target instanceof Node && pickerRef.current?.contains(event.target)) return;
+      close();
+    };
+    document.addEventListener('mousedown', handleOutsidePress);
+    return () => document.removeEventListener('mousedown', handleOutsidePress);
+  }, [open, close]);
 
   const handleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
@@ -260,19 +268,30 @@ const AutoModelCandidateList = ({ candidateModels, saving, onSave }: AutoModelCa
       ) : null}
 
       <div className="flex items-center justify-between gap-4 border-t border-border px-6 py-3.5">
-        <Button.Secondary
-          ref={addButtonRef}
-          size="small"
-          type="button"
-          aria-haspopup="listbox"
-          aria-expanded={open}
-          aria-controls={open ? listboxId : undefined}
-          disabled={saving}
-          onClick={() => setOpen(current => !current)}
-        >
-          <Icon name="plus" />
-          Add models
-        </Button.Secondary>
+        <div ref={pickerRef} className="relative">
+          <Button.Secondary
+            ref={addButtonRef}
+            size="small"
+            type="button"
+            aria-haspopup="listbox"
+            aria-expanded={open}
+            aria-controls={open ? listboxId : undefined}
+            disabled={saving}
+            onClick={() => setOpen(current => !current)}
+          >
+            <Icon name="plus" />
+            Add models
+          </Button.Secondary>
+          {open ? (
+            <AutoModelPickerPopover
+              listboxId={listboxId}
+              models={models}
+              selected={selectedSet}
+              limitBlock={limitBlock}
+              onToggle={toggle}
+            />
+          ) : null}
+        </div>
         <div className="flex min-w-0 items-center justify-end gap-3">
           <p
             role="status"
@@ -287,23 +306,6 @@ const AutoModelCandidateList = ({ candidateModels, saving, onSave }: AutoModelCa
           ) : null}
         </div>
       </div>
-      {open ? (
-        <div
-          data-testid="auto-model-picker-room"
-          className="relative"
-          style={{ height: `${String(PICKER_ROOM_REM)}rem` }}
-        >
-          <AutoModelPickerPopover
-            anchorRef={addButtonRef}
-            onClose={close}
-            listboxId={listboxId}
-            models={models}
-            selected={selectedSet}
-            limitBlock={limitBlock}
-            onToggle={toggle}
-          />
-        </div>
-      ) : null}
     </div>
   );
 };

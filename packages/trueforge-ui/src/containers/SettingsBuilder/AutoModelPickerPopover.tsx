@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useEffect, useMemo, useRef, useState, type ChangeEvent, type RefObject } from 'react';
+import { memo, useMemo, useState, type ChangeEvent } from 'react';
 
 import { groupModelsByProvider, type ProviderSection } from '../../atoms/draft/DraftModelCatalogPanel.js';
 import { modelMatchesQuery, normalizeModelSearchText } from '../../atoms/draft/modelSearch.js';
@@ -21,9 +21,6 @@ const GRID_STYLE = {
 };
 
 type AutoModelPickerPopoverProps = {
-  /** The button the popover hangs off; clicks on it are the owner's to handle. */
-  anchorRef: RefObject<HTMLElement | null>;
-  onClose: () => void;
   listboxId: string;
   models: readonly ModelSelection[];
   selected: ReadonlySet<string>;
@@ -140,18 +137,9 @@ Option.displayName = 'AutoModelPickerOption';
 /**
  * Searchable list of every model, grouped by provider, for ticking the ones Auto may route to. Supported models come
  * first, then models without Auto routing support, which stay listed but locked with the reason on hover or focus. It
- * is positioned inside the room its owner reserves below the anchor, so it scrolls with the page.
+ * opens below the owner's `relative` wrapper as an overlay, so it adds no height or width to the card.
  */
-const AutoModelPickerPopover = ({
-  anchorRef,
-  onClose,
-  listboxId,
-  models,
-  selected,
-  limitBlock,
-  onToggle,
-}: AutoModelPickerPopoverProps) => {
-  const popoverRef = useRef<HTMLDivElement>(null);
+const AutoModelPickerPopover = ({ listboxId, models, selected, limitBlock, onToggle }: AutoModelPickerPopoverProps) => {
   const [query, setQuery] = useState('');
 
   const needle = normalizeModelSearchText(query);
@@ -160,22 +148,8 @@ const AutoModelPickerPopover = ({
     [models, needle],
   );
 
-  // The popover sits outside the owner's footer, so it handles its own outside presses.
-  useEffect(() => {
-    const handleOutsidePress = (event: MouseEvent) => {
-      if (!(event.target instanceof Node)) return;
-      if (popoverRef.current?.contains(event.target) || anchorRef.current?.contains(event.target)) return;
-      onClose();
-    };
-    document.addEventListener('mousedown', handleOutsidePress);
-    return () => document.removeEventListener('mousedown', handleOutsidePress);
-  }, [anchorRef, onClose]);
-
   return (
-    <div
-      ref={popoverRef}
-      className="aui-popup-enter absolute left-6 top-1 z-10 flex max-h-[calc(100%-0.25rem)] w-[40rem] max-w-[calc(100%-3rem)] flex-col rounded-[0.625rem] border border-input-border bg-input-box-bg shadow-lg"
-    >
+    <div className="aui-popup-enter absolute left-0 top-full z-50 mt-2 flex max-h-[24.5rem] w-[40rem] max-w-[calc(100vw-3rem)] flex-col overflow-hidden rounded-lg border border-border bg-card-bg text-text-primary shadow-lg">
       <div className="border-b border-border p-2.5">
         <input
           type="search"
@@ -183,7 +157,7 @@ const AutoModelPickerPopover = ({
           onChange={(event: ChangeEvent<HTMLInputElement>) => setQuery(event.target.value)}
           placeholder="Search models"
           aria-label="Search models"
-          className={auiInputClass('h-9 bg-card-bg')}
+          className={auiInputClass('h-9')}
           autoFocus
         />
       </div>

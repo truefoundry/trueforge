@@ -678,15 +678,13 @@ describe('ModelSettings Auto mode switch', () => {
       expect(screen.queryByRole('button', { name: 'Remove acct/fable' })).toBeNull();
     });
 
-    it('opens in room reserved below the footer, so the page can scroll to it, and gives the room back on close', async () => {
+    it('opens as an overlay beside the button, adding no room of its own to the card', async () => {
       renderPicker();
-      expect(screen.queryByTestId('auto-model-picker-room')).toBeNull();
 
       const list = await openPicker();
-      expect(screen.getByTestId('auto-model-picker-room')).toContainElement(list);
-
-      fireEvent.mouseDown(document.body);
-      expect(screen.queryByTestId('auto-model-picker-room')).toBeNull();
+      const popover = list.parentElement;
+      expect(popover).toHaveClass('absolute');
+      expect(screen.getByRole('button', { name: 'Add models' }).parentElement).toContainElement(popover);
     });
 
     it('closes the list on Escape and returns focus to the button', async () => {
