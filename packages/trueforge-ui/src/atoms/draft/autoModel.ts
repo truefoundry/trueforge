@@ -119,6 +119,67 @@ export function modelSelectionKey(model: Model): string {
   return model.type === 'auto' ? AUTO_MODEL : model.name;
 }
 
+/** Shown when a saved chat still names a model the catalog no longer lists. */
+export const MODEL_UNAVAILABLE_WARNING = 'This model is no longer available. Choose another to continue.';
+
+/** True when the draft can send on this selection: Auto while it can be picked, or a listed model name. */
+export function isCatalogModelAvailable({
+  modelKey,
+  models,
+  isAutoModelKept,
+}: {
+  modelKey: string;
+  models: readonly { name: string }[];
+  isAutoModelKept: boolean;
+}): boolean {
+  const name = modelKey.trim();
+  if (name.length === 0) return false;
+  return name === AUTO_MODEL ? isAutoModelKept : models.some(model => model.name === name);
+}
+
+/**
+ * First catalog model for a New Chat whose selection is empty or no longer listed.
+ * A saved chat returns undefined so opening it does not rewrite the stored model.
+ */
+export function newChatCatalogModel({
+  draftSessionId,
+  currentKey,
+  models,
+  isAutoModelKept,
+}: {
+  draftSessionId: string | undefined;
+  currentKey: string | undefined;
+  models: readonly ModelSelection[];
+  isAutoModelKept: boolean;
+}): ModelSelection | undefined {
+  if (draftSessionId != null || models.length === 0) return undefined;
+  const currentName = currentKey?.trim() ?? '';
+  if (currentName !== '' && isCatalogModelAvailable({ modelKey: currentName, models, isAutoModelKept })) {
+    return undefined;
+  }
+  return models[0];
+}
+
+/** Warning for a saved chat whose model the catalog no longer lists. Undefined while that chat can still send. */
+export function unavailableSavedModelWarning({
+  draftSessionId,
+  catalogSettled,
+  currentKey,
+  models,
+  isAutoModelKept,
+}: {
+  draftSessionId: string | undefined;
+  catalogSettled: boolean;
+  currentKey: string | undefined;
+  models: readonly { name: string }[];
+  isAutoModelKept: boolean;
+}): string | undefined {
+  if (draftSessionId == null || !catalogSettled || models.length === 0) return undefined;
+  const name = currentKey?.trim() ?? '';
+  if (name === '' || isCatalogModelAvailable({ modelKey: name, models, isAutoModelKept })) return undefined;
+  return MODEL_UNAVAILABLE_WARNING;
+}
+
 /** Auto stays selected while capabilities load, and is dropped once they say it can't be picked. */
 export function keepsAutoModel(capabilities: AgentBuilderCapabilitiesResponse['data'] | null): boolean {
   return capabilities == null || capabilities.auto.status === 'enabled';

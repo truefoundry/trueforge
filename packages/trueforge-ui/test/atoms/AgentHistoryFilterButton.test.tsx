@@ -141,6 +141,49 @@ describe('AgentHistoryFilterButton', () => {
     expect(screen.getByTestId('runtime-key').textContent).not.toBe(runtimeKeyBeforeClear);
   });
 
+  it('does not remount when All chats is re-clicked during Try Agent', async () => {
+    const server = mockServer();
+
+    function TryAgentControls() {
+      const shell = useShellMode();
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() =>
+              shell.selectLibraryAgent({
+                isMutable: false,
+                agentId: 'helper-id',
+                agentName: 'helper',
+              })
+            }
+          >
+            Start try agent
+          </button>
+          <AgentHistoryFilterButton />
+        </>
+      );
+    }
+
+    render(<TryAgentControls />, {
+      wrapper: wrap({ agentConfig: { mode: 'AgentLibraryWithComposer' }, server }),
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Start try agent' }));
+    });
+    expect(screen.getByTestId('filter-value')).toHaveTextContent('helper:try-agent');
+    const runtimeKeyOnTry = screen.getByTestId('runtime-key').textContent;
+
+    fireEvent.click(screen.getByRole('button', { name: /Filter chat history/i }));
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: 'All chats' })).toBeInTheDocument());
+    await act(async () => {
+      fireEvent.click(screen.getByRole('menuitem', { name: 'All chats' }));
+    });
+    expect(screen.getByTestId('filter-value')).toHaveTextContent('helper:try-agent');
+    expect(screen.getByTestId('runtime-key').textContent).toBe(runtimeKeyOnTry);
+  });
+
   it('hides All chats while a search query is active', async () => {
     const searchAgents = vi.fn(async (req?: { query?: string }) => {
       const q = req?.query?.trim().toLowerCase() ?? '';
@@ -188,6 +231,49 @@ describe('AgentHistoryFilterButton', () => {
     });
     expect(screen.queryByRole('menuitem', { name: /From SDK/i })).not.toBeInTheDocument();
     expect(screen.getByRole('menu', { name: /Filter agents/i }).querySelector('.min-h-48')).not.toBeNull();
+  });
+
+  it('pins the selected agent to the top after remount when it is not on the first page', async () => {
+    const searchAgents = vi.fn(async () => ({
+      data: [
+        { name: 'Alpha', agentId: 'alpha' },
+        { name: 'Beta', agentId: 'beta' },
+      ],
+    }));
+    const server = mockServer({ searchAgents });
+
+    function SetFilterThenRemount() {
+      const shell = useShellMode();
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() =>
+              shell.setHistoryAgentFilter({
+                agentId: 'zeta',
+                agentName: 'Zeta',
+                intent: 'history',
+              })
+            }
+          >
+            Set filter
+          </button>
+          <AgentHistoryFilterButton />
+        </>
+      );
+    }
+
+    render(<SetFilterThenRemount />, {
+      wrapper: wrap({ agentConfig: { mode: 'AgentLibraryWithComposer' }, server }),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Set filter' }));
+    fireEvent.click(screen.getByRole('button', { name: /Filter chat history/i }));
+
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: /Zeta/i })).toBeInTheDocument());
+    const items = screen.getAllByRole('menuitem').map(item => item.textContent ?? '');
+    const agentItems = items.filter(text => text !== 'All chats');
+    expect(agentItems[0]).toMatch(/Zeta/);
   });
 
   it('opens a bottom sheet on mobile', async () => {
