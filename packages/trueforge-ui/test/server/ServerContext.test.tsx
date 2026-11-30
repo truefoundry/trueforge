@@ -15,7 +15,7 @@ import {
   useServerCapabilities,
   useServerCapabilitiesSettled,
 } from '@/server/ServerContext.js';
-import type { AgentUIServer, CatalogServer } from '@/server/types.js';
+import type { AgentBuilderCapabilitiesResponse, AgentUIServer, CatalogServer } from '@/server/types.js';
 import { createMockAgentUIServer, tenantSessionSharing } from './mockServer.js';
 
 const catalog: CatalogServer = {
@@ -122,7 +122,7 @@ describe('ServerProvider', () => {
   });
 
   it('retains existing capabilities when a refresh fails', async () => {
-    const initialCapabilities = {
+    const initialCapabilities: AgentBuilderCapabilitiesResponse['data'] = {
       sandbox: { enabled: true, environments: { enabled: true } },
       skill: { enabled: true },
       auto: { status: 'not_configured' },
@@ -146,6 +146,44 @@ describe('ServerProvider', () => {
     await waitFor(() => expect(getCapabilities).toHaveBeenCalledTimes(2));
 
     expect(result.current.capabilities).toEqual(initialCapabilities);
+  });
+
+  it('uses seeded capabilities without fetching until refresh', async () => {
+    const seeded: AgentBuilderCapabilitiesResponse['data'] = {
+      sandbox: { enabled: true, environments: { enabled: true } },
+      skill: { enabled: false },
+      auto: { status: 'disabled' },
+      sessionSharing: tenantSessionSharing,
+    };
+    const getCapabilities = vi.fn(async () => ({
+      data: {
+        ...seeded,
+        skill: { enabled: true },
+      },
+    }));
+    const server = createMockAgentUIServer({ getCapabilities });
+    const { result } = renderHook(
+      () => ({
+        capabilities: useServerCapabilities(),
+        settled: useServerCapabilitiesSettled(),
+        refresh: useOptionalRefreshServerCapabilities(),
+      }),
+      {
+        wrapper: ({ children }) => (
+          <ServerProvider server={server} capabilities={seeded}>
+            {children}
+          </ServerProvider>
+        ),
+      },
+    );
+
+    expect(result.current.settled).toBe(true);
+    expect(result.current.capabilities).toEqual(seeded);
+    expect(getCapabilities).not.toHaveBeenCalled();
+
+    act(() => result.current.refresh?.());
+    await waitFor(() => expect(getCapabilities).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(result.current.capabilities).toEqual({ ...seeded, skill: { enabled: true } }));
   });
 
   it('settles when the initial capabilities request fails', async () => {

@@ -99,7 +99,7 @@ describe('ResetAgentBuilderButton', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
 
     const dialog = screen.getByRole('dialog', { name: 'Reset agent config' });
-    expect(dialog).toHaveTextContent('Instructions, connectors, and skills will be cleared');
+    expect(dialog).toHaveTextContent('Instructions, connectors, skills, and custom model parameters will be cleared');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog', { name: 'Reset agent config' })).not.toBeInTheDocument();
 
