@@ -142,13 +142,16 @@ function SaveAgentButtonContent({
         agentSpec: draftSpec,
       });
       shell?.invalidateAgentsList();
-      toaster?.showSuccess({
-        title: intent === 'create' ? 'Agent created' : 'Agent updated',
-        description: intent === 'create' ? `Created “${normalizedName}”.` : `Saved changes to “${normalizedName}”.`,
-      });
+      // Close before toasting so the stack is not remounted out of the open drawer.
       setOpen(false);
       setDescription('');
       setDraftSpec(null);
+      const successTitle = intent === 'create' ? 'Agent created' : 'Agent updated';
+      const successDescription =
+        intent === 'create' ? `Created “${normalizedName}”.` : `Saved changes to “${normalizedName}”.`;
+      window.setTimeout(() => {
+        toaster?.showSuccess({ title: successTitle, description: successDescription });
+      }, 0);
     } catch (caught) {
       setError(getErrorMessage(caught, 'Could not save agent'));
     } finally {

@@ -382,7 +382,9 @@ describe('SaveAgentButton', () => {
     await waitFor(() =>
       expect(saveAgent).toHaveBeenCalledWith(expect.objectContaining({ agentName: 'writer', intent: 'update' })),
     );
-    expect(await screen.findByText('Agent updated')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('Agent updated')).toBeInTheDocument();
+    });
   });
 
   it('shows Unsaved changes only while the live spec differs from the saved agent', async () => {
@@ -500,7 +502,9 @@ describe('SaveAgentButton', () => {
     );
     expect(screen.getByRole('button', { name: 'Update Agent' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save Agent' })).not.toBeInTheDocument();
-    expect(await screen.findByText('Agent created')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('Agent created')).toBeInTheDocument();
+    });
   });
 
   it('preserves opaque mount fields without exposing resource editors', async () => {
