@@ -166,6 +166,65 @@ describe('createModelRouter', () => {
     await expect(route({ create: () => Promise.reject(new Error('HTTP 403')) })).resolves.toBeUndefined();
   });
 
+  it('reports a decision-model call failure, and not a bad answer or a model-list failure', async () => {
+    const routeLogger = createLogger({ silent: true });
+    const errorLog = jest.spyOn(routeLogger, 'error');
+    const failure = new Error('HTTP 403');
+    const deps = {
+      question: DEFAULT_ROUTING_QUESTION,
+      listModels: () => Promise.resolve(models),
+      candidateModels,
+    };
+    const router = (classifier: IDecisionModel) =>
+      createModelRouter(
+        { ...deps, classifier: () => Promise.resolve({ client: classifier, properties: { contextLength: 16_000 } }) },
+        routeLogger,
+      );
+
+    await expect(router({ create: () => Promise.reject(failure) })(routeInput)).resolves.toBeUndefined();
+    expect(errorLog).toHaveBeenCalledWith(
+      'Decision model call failed',
+      expect.objectContaining({
+        thread_id: 'child',
+        reportable_error: expect.objectContaining({ error: failure, extra: { thread_id: 'child' } }),
+      }),
+    );
+
+    errorLog.mockClear();
+    await expect(router(classifiesAs())(routeInput)).resolves.toBeUndefined();
+    await expect(router(classifiesAs('unknown'))(routeInput)).resolves.toBeUndefined();
+    expect(errorLog).not.toHaveBeenCalled();
+
+    errorLog.mockClear();
+    await expect(
+      createModelRouter(
+        {
+          ...deps,
+          classifier: () => Promise.reject(failure),
+          listModels: () => Promise.resolve(models),
+        },
+        routeLogger,
+      )(routeInput),
+    ).resolves.toBeUndefined();
+    expect(errorLog).toHaveBeenCalledWith(
+      'Decision model call failed',
+      expect.objectContaining({ reportable_error: expect.objectContaining({ error: failure }) }),
+    );
+
+    errorLog.mockClear();
+    await expect(
+      createModelRouter(
+        {
+          ...deps,
+          classifier: () => Promise.resolve({ client: classifiesAs('direct'), properties: { contextLength: 16_000 } }),
+          listModels: () => Promise.reject(new Error('catalog down')),
+        },
+        routeLogger,
+      )(routeInput),
+    ).resolves.toBeUndefined();
+    expect(errorLog).not.toHaveBeenCalled();
+  });
+
   it('picks nothing when listing models fails while the classifier is still starting', async () => {
     const unhandled: unknown[] = [];
     const onUnhandled = (error: unknown) => {

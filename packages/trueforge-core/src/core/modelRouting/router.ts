@@ -1,7 +1,7 @@
 import type { Logger } from 'winston';
 import type { DecisionInputMessage, DecisionModel } from '../decision/IDecisionModel';
 import { type ReasoningEffort, SUPPORTED_REASONING_EFFORTS } from '../llm/VercelAILLM';
-import { describeUnknownError } from '../util/errorLogFields';
+import { describeUnknownError, extractErrorLogFields } from '../util/errorLogFields';
 import { classificationRequest, readClassification } from './classification';
 import { ROUTING_CLUSTERS } from './clusters';
 import type { RoutingCategory, RoutingQuestion } from './question';
@@ -105,13 +105,22 @@ export function createModelRouter(
     const startedMs = Date.now();
     let isTruncated: boolean | undefined;
 
+    const reportDecisionFailure = (error: unknown): never => {
+      logger.error('Decision model call failed', {
+        thread_id: route.threadId,
+        ...extractErrorLogFields(error),
+        reportable_error: { error, extra: { thread_id: route.threadId } },
+      });
+      throw error;
+    };
+
     const decide = async (): Promise<Outcome> => {
       models ??= deps.listModels().catch((error: unknown) => {
         models = undefined;
         throw error;
       });
       // Awaited together so a model-list failure is handled while the classifier is still starting.
-      const [allModels, classifier] = await Promise.all([models, deps.classifier()]);
+      const [allModels, classifier] = await Promise.all([models, deps.classifier().catch(reportDecisionFailure)]);
       const userModels = allModels.filter(model => route.candidateModels.includes(model.name));
       const request = classificationRequest({
         input: route.input,
@@ -121,9 +130,11 @@ export function createModelRouter(
         contextLength: classifier.properties.contextLength,
       });
       isTruncated = request.isTruncated;
-      const decision = await classifier.client.create(request.body, {
-        metadata: { 'tfg.thread_id': route.threadId },
-      });
+      const decision = await classifier.client
+        .create(request.body, {
+          metadata: { 'tfg.thread_id': route.threadId },
+        })
+        .catch(reportDecisionFailure);
       const classification = readClassification(decision);
       if (classification === undefined) {
         return { reason: 'decision_error', routed: undefined, fields: { answers: decision.answers } };

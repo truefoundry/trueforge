@@ -21,7 +21,7 @@ function logContextTags(): Record<string, string> {
 
 export function captureCriticalException(
   err: unknown,
-  options?: { tags?: Record<string, string>; extra?: Record<string, unknown> },
+  options?: { tags?: Record<string, string>; extra?: Record<string, unknown>; level?: 'warning' },
 ): void {
   const tags: Record<string, string> = { ...logContextTags(), ...options?.tags };
   Sentry.withScope(scope => {
@@ -30,6 +30,9 @@ export function captureCriticalException(
     }
     if (options?.extra) {
       scope.setExtras(options.extra);
+    }
+    if (options?.level === 'warning') {
+      scope.setLevel('warning');
     }
     Sentry.captureException(err);
   });

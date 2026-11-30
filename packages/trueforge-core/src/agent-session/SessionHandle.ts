@@ -773,7 +773,12 @@ export class SessionHandle<
     const requested = request?.model === undefined ? undefined : { name: request.model, effort: null };
     if (previousThread === undefined) {
       if (request === undefined) {
-        throw new Error(`Unreachable: subagent ${threadId} was created without a request`);
+        const error = new Error(`Unreachable: subagent ${threadId} was created without a request`);
+        resolver.logger.error('Sub-agent was created without a request', {
+          thread_id: threadId,
+          reportable_error: { error, extra: { thread_id: threadId } },
+        });
+        throw error;
       }
       // The classifier requires the name and input to classify the task.
       const routingInput: RouteInput = {
