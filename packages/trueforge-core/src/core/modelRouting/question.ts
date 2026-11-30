@@ -19,10 +19,7 @@ export const ROOT_ROUTING_CATEGORIES = [
 
 /** Judged on the conversation as a whole: a simple follow-up on a hard topic should not drop it to a lower category. */
 export const CONVERSATION_ROUTING_INSTRUCTIONS =
-  'Focus on the last few exchanges of the conversation together, not only the latest user message, and on the topic ' +
-  'they are about. Which category best describes the work they need? Within the same topic, choose a lower category ' +
-  'only when the user has been asking for simpler work repeatedly, over several messages; a single simple message ' +
-  'on the same topic does not lower it. A message that starts a new topic is judged on its own.';
+  'Focus on the last few exchanges of the conversation together, not only the latest user message, and on the topic they are about. Which category best describes the work they need? Within the same topic, choose a lower category only when the user has been asking for simpler work repeatedly, over several messages; a single simple message on the same topic does not lower it. A message that starts a new topic is judged on its own.';
 
 export const TASK_ROUTING_INSTRUCTIONS = 'Which category best describes what this task needs to be completed?';
 
