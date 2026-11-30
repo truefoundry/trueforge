@@ -149,6 +149,12 @@ export type TooltipProps = {
   open?: boolean;
   /** When true (default) the tooltip stays open while the cursor is inside the popup. */
   interactive?: boolean;
+  /** Forwarded to the trigger so a wrapping tooltip can still be a menu button. */
+  'aria-controls'?: string;
+  'aria-expanded'?: boolean;
+  'aria-haspopup'?: 'dialog' | 'menu' | boolean;
+  onKeyDown?: React.KeyboardEventHandler<Element>;
+  onClick?: React.MouseEventHandler<Element>;
 };
 
 export function Tooltip({
@@ -162,6 +168,11 @@ export function Tooltip({
   anchor = null,
   open,
   interactive = true,
+  'aria-controls': ariaControls,
+  'aria-expanded': ariaExpanded,
+  'aria-haspopup': ariaHaspopup,
+  onKeyDown,
+  onClick,
 }: TooltipProps) {
   const [uncontrolledVisible, setUncontrolledVisible] = useState(false);
   const visible = open ?? uncontrolledVisible;
@@ -275,6 +286,13 @@ export function Tooltip({
   type AnyProps = React.HTMLAttributes<Element>;
   const p = children.props as AnyProps;
   const child = cloneElement(children as React.ReactElement<AnyProps>, {
+    ...(ariaControls === undefined ? {} : { 'aria-controls': ariaControls }),
+    ...(ariaExpanded === undefined ? {} : { 'aria-expanded': ariaExpanded }),
+    ...(ariaHaspopup === undefined ? {} : { 'aria-haspopup': ariaHaspopup }),
+    onKeyDown(e: React.KeyboardEvent<Element>) {
+      onKeyDown?.(e);
+      (p.onKeyDown as ((e: React.KeyboardEvent<Element>) => void) | undefined)?.(e);
+    },
     onMouseEnter(e: React.MouseEvent<Element>) {
       if (followCursor) cursorXRef.current = e.clientX;
       if (interactive) {
@@ -311,6 +329,7 @@ export function Tooltip({
     },
     onClick(e: React.MouseEvent<Element>) {
       if (dismissOnClick) hide();
+      onClick?.(e);
       (p.onClick as ((e: React.MouseEvent<Element>) => void) | undefined)?.(e);
     },
   });
@@ -329,7 +348,8 @@ export function Tooltip({
             }}
             className={cn(
               interactive ? 'pointer-events-auto' : 'pointer-events-none',
-              'fixed z-[200] max-w-[calc(100vw-1rem)]',
+              // Menus sit at z-200 and their submenus at z-210, so a chip tip would paint behind an open panel.
+              'fixed z-[220] max-w-[calc(100vw-1rem)]',
               'whitespace-nowrap rounded bg-card-bg px-2 py-1 text-xs text-text-primary shadow-md',
               className,
             )}

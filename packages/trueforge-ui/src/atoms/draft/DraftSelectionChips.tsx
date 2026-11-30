@@ -12,8 +12,10 @@ import type { DraftMount } from './draftMounts.js';
 // Built-in and connector chips beyond this collapse into one "+N" chip so the composer row stays on one line.
 const MAX_TOOL_CHIPS = 3;
 
-const CHIP_CLASS =
-  'inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-primary-button-bg/20 bg-primary-button-bg/10 px-1.5 text-xs font-medium text-text-primary';
+const CHIP_BASE_CLASS =
+  'inline-flex h-6 shrink-0 items-center rounded-md border border-primary-button-bg/20 bg-primary-button-bg/10 text-xs font-medium text-text-primary';
+const ICON_CHIP_CLASS = `${CHIP_BASE_CLASS} w-6 justify-center`;
+const CHIP_CLASS = `${CHIP_BASE_CLASS} gap-1 px-1.5`;
 
 export type DraftSelectionChipsProps = {
   builtIns?: readonly DraftBuiltInTool[];
@@ -61,7 +63,7 @@ export function DraftSelectionChips({ builtIns = [], connectors, skills }: Draft
         const logo = tool.kind === 'connector' ? connectorLogos[tool.name] : undefined;
         return (
           <Tooltip key={`${tool.kind}:${tool.id}`} content={tool.name} className="max-w-xs whitespace-normal">
-            <span role="img" aria-label={tool.name} className={CHIP_CLASS}>
+            <span role="img" aria-label={tool.name} className={ICON_CHIP_CLASS}>
               {tool.kind === 'built-in' ? (
                 <Icon name={tool.icon} className="size-4 shrink-0" />
               ) : logo ? (
@@ -75,7 +77,7 @@ export function DraftSelectionChips({ builtIns = [], connectors, skills }: Draft
       })}
       {hidden.length > 0 ? (
         <Tooltip content={namesTooltip(hidden)} className="max-w-xs whitespace-normal">
-          <span role="img" aria-label={`${hidden.length} more tools`} className={CHIP_CLASS}>
+          <span role="img" aria-label={`${hidden.length} more tools`} className={ICON_CHIP_CLASS}>
             <span aria-hidden="true">+{hidden.length}</span>
           </span>
         </Tooltip>

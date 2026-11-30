@@ -8,6 +8,7 @@ import { useCompactLayout } from '../lib/CompactLayoutContext.js';
 import { DropdownMenuItem } from '../primitives/DropdownMenu.js';
 import { DropdownSubmenu } from '../primitives/DropdownSubmenu.js';
 import { ResponsiveDropdownMenu } from '../primitives/ResponsiveDropdownMenu.js';
+import { Tooltip } from '../primitives/Tooltip.js';
 
 export type DraftComposerAction = {
   id: string;
@@ -28,14 +29,20 @@ export type DraftComposerActionsMenuProps = {
 };
 
 // Shared width for every nested panel, so Connectors, Skills, and Environment line up.
-const SUBMENU_PANEL_CLASS = 'w-[21rem] max-w-[min(21rem,calc(100vw-2rem))]';
+const SUBMENU_PANEL_CLASS = 'w-[21rem] max-w-[min(21rem,calc(100vw-2rem))] px-3 py-4';
 
 const PLUS_BUTTON_CLASS = auiButtonClass({ variant: 'ghost', size: 'icon', className: 'size-8 rounded-full' });
+
+const MENU_CONTAINER_CLASS = 'w-48 gap-1 px-3 py-4';
+const MENU_ROW_CLASS = 'gap-1.5 px-2 py-1.25 text-xs';
+
+const ADD_MENU_TOOLTIP = 'Add files, connectors, skills and more';
+const ADD_FILES_TOOLTIP = 'Add files';
 
 function ActionLabel({ action }: { action: DraftComposerAction }) {
   return (
     <>
-      <Icon name={action.icon} className="text-text-secondary size-4 shrink-0" />
+      <Icon name={action.icon} className="text-text-secondary size-3.5 shrink-0" />
       <span>{action.label}</span>
     </>
   );
@@ -64,16 +71,17 @@ export function DraftComposerActionsMenu({
   const [onlyAction] = actions;
   if (onlyAction != null && actions.length === 1 && onlyAction.submenu == null) {
     return (
-      <button
-        type="button"
-        aria-label={onlyAction.label}
-        title={onlyAction.label}
-        disabled={disabled}
-        className={PLUS_BUTTON_CLASS}
-        onClick={onlyAction.onSelect}
-      >
-        <Icon name={onlyAction.icon} className="size-4" />
-      </button>
+      <Tooltip content={onlyAction.id === 'attach' ? ADD_FILES_TOOLTIP : onlyAction.label}>
+        <button
+          type="button"
+          aria-label={onlyAction.label}
+          disabled={disabled}
+          className={PLUS_BUTTON_CLASS}
+          onClick={onlyAction.onSelect}
+        >
+          <Icon name={onlyAction.icon} className="size-4" />
+        </button>
+      </Tooltip>
     );
   }
 
@@ -99,6 +107,7 @@ export function DraftComposerActionsMenu({
       return (
         <DropdownMenuItem
           key={action.id}
+          className={MENU_ROW_CLASS}
           onClick={() => {
             action.onSelect?.();
             handleOpenChange(false);
@@ -112,6 +121,7 @@ export function DraftComposerActionsMenu({
       return (
         <DropdownMenuItem
           key={action.id}
+          className={MENU_ROW_CLASS}
           aria-haspopup="menu"
           onClick={() => {
             setDrilledId(action.id);
@@ -131,7 +141,7 @@ export function DraftComposerActionsMenu({
         onOpenChange={next => setSubmenuOpen(action, next)}
         className={SUBMENU_PANEL_CLASS}
         trigger={
-          <DropdownMenuItem aria-expanded={submenuOpen}>
+          <DropdownMenuItem className={MENU_ROW_CLASS} aria-expanded={submenuOpen}>
             <ActionLabel action={action} />
             <Icon name="chevron-right" className="text-text-secondary ml-auto size-3.5 shrink-0" />
           </DropdownMenuItem>
@@ -145,8 +155,8 @@ export function DraftComposerActionsMenu({
   const body =
     drilled?.submenu != null ? (
       <>
-        <DropdownMenuItem onClick={() => setDrilledId(null)}>
-          <Icon name="chevron-left" className="text-text-secondary size-4 shrink-0" />
+        <DropdownMenuItem className={MENU_ROW_CLASS} onClick={() => setDrilledId(null)}>
+          <Icon name="chevron-left" className="text-text-secondary size-3.5 shrink-0" />
           <span>Back</span>
         </DropdownMenuItem>
         {drilled.submenu}
@@ -159,15 +169,17 @@ export function DraftComposerActionsMenu({
     <ResponsiveDropdownMenu
       align="start"
       side="top"
-      className="w-48"
+      className={MENU_CONTAINER_CLASS}
       sheetLabel="Add to composer"
       open={open}
       onOpenChange={handleOpenChange}
       closeOnClick={false}
       trigger={
-        <button type="button" aria-label="Add" title="Add" disabled={disabled} className={PLUS_BUTTON_CLASS}>
-          <Icon name="plus" className="size-4" />
-        </button>
+        <Tooltip content={ADD_MENU_TOOLTIP}>
+          <button type="button" aria-label="Add" disabled={disabled} className={PLUS_BUTTON_CLASS}>
+            <Icon name="plus" className="size-4" />
+          </button>
+        </Tooltip>
       }
     >
       {body}

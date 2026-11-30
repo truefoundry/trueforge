@@ -10,7 +10,10 @@ describe('ComposerLeftSection', () => {
 
     const trigger = screen.getByRole('button', { name: 'Add Files or photos' });
     expect(trigger).toHaveAttribute('type', 'button');
+    expect(trigger).not.toHaveAttribute('title');
     expect(trigger.querySelector('svg')).toHaveClass('lucide-paperclip');
+    fireEvent.mouseEnter(trigger);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Add files');
     expect(screen.queryByRole('button', { name: 'Attach' })).not.toBeInTheDocument();
     fireEvent.click(trigger);
     expect(onAttach).toHaveBeenCalledOnce();

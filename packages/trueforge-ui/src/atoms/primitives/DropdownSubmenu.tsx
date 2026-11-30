@@ -28,29 +28,29 @@ function clamp({ value, min, max }: { value: number; min: number; max: number })
 }
 
 function resolvePanelPosition({
-  triggerRect,
+  anchor,
   panelWidth,
   panelHeight,
   preferredSide,
 }: {
-  triggerRect: DOMRect;
+  anchor: { top: number; left: number; right: number };
   panelWidth: number;
   panelHeight: number;
   preferredSide: 'right' | 'left';
 }): { top: number; left: number } {
-  const spaceRight = window.innerWidth - triggerRect.right - VIEWPORT_MARGIN_PX;
-  const spaceLeft = triggerRect.left - VIEWPORT_MARGIN_PX;
+  const spaceRight = window.innerWidth - anchor.right - VIEWPORT_MARGIN_PX;
+  const spaceLeft = anchor.left - VIEWPORT_MARGIN_PX;
   const openLeft =
     preferredSide === 'left'
       ? spaceLeft >= panelWidth || spaceLeft >= spaceRight
       : spaceRight < panelWidth && spaceLeft > spaceRight;
 
-  const left = openLeft ? triggerRect.left - PANEL_GAP_PX - panelWidth : triggerRect.right + PANEL_GAP_PX;
+  const left = openLeft ? anchor.left - PANEL_GAP_PX - panelWidth : anchor.right + PANEL_GAP_PX;
 
   // Prefer aligning to the trigger top; if that clips the bottom, shift up so the panel stays on screen.
   const maxTop = window.innerHeight - VIEWPORT_MARGIN_PX - panelHeight;
   const top = clamp({
-    value: triggerRect.top,
+    value: anchor.top,
     min: VIEWPORT_MARGIN_PX,
     max: Math.max(VIEWPORT_MARGIN_PX, maxTop),
   });
@@ -99,12 +99,13 @@ export function DropdownSubmenu({
     const el = rootRef.current;
     if (!el) return;
     const triggerRect = el.getBoundingClientRect();
+    const menuRect = el.closest('[role="menu"]')?.getBoundingClientRect() ?? triggerRect;
     const panel = panelRef.current;
     const panelWidth = panel?.offsetWidth || ESTIMATED_PANEL_WIDTH_PX;
     const panelHeight = panel?.offsetHeight || ESTIMATED_PANEL_HEIGHT_PX;
     setPos(
       resolvePanelPosition({
-        triggerRect,
+        anchor: { top: triggerRect.top, left: menuRect.left, right: menuRect.right },
         panelWidth,
         panelHeight,
         preferredSide: side,
