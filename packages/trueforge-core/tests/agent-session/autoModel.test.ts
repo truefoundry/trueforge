@@ -64,7 +64,7 @@ function decisionFor(category: string | undefined) {
   };
 }
 
-/** `answer` for a conversation and `execute` for a task, unless `category` overrides both. */
+/** `conversational` for a conversation and `multi_step` for a task, unless `category` overrides both. */
 function routing(category?: (input: DecisionModelCreateParams['input']) => string | undefined): {
   deps: ModelRouterDeps;
   calls: DecisionModelCreateParams[];
@@ -77,7 +77,11 @@ function routing(category?: (input: DecisionModelCreateParams['input']) => strin
           create: body => {
             calls.push(body);
             const chosen =
-              category !== undefined ? category(body.input) : typeof body.input === 'string' ? 'execute' : 'answer';
+              category !== undefined
+                ? category(body.input)
+                : typeof body.input === 'string'
+                  ? 'multi_step'
+                  : 'conversational';
             return Promise.resolve(decisionFor(chosen));
           },
         },
@@ -783,7 +787,7 @@ describe('auto model selection', () => {
     const turn = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({
-        modelRouting: routing(input => (typeof input === 'string' ? undefined : 'answer')).deps,
+        modelRouting: routing(input => (typeof input === 'string' ? undefined : 'conversational')).deps,
         defaultModelParams: DEFAULTS,
         llmCreate: subAgentReplies(bodies),
       }),
@@ -804,8 +808,8 @@ describe('auto model selection', () => {
     for await (const event of turn.stream()) void event;
 
     expect(route.calls).toHaveLength(2);
-    expect(offeredCategories(route.calls[0])).toEqual(['answer', 'execute', 'analyze', 'frontier']);
-    expect(offeredCategories(route.calls[1])).toEqual(['answer', 'execute', 'analyze']);
+    expect(offeredCategories(route.calls[0])).toEqual(['conversational', 'multi_step', 'long_horizon', 'frontier']);
+    expect(offeredCategories(route.calls[1])).toEqual(['conversational', 'multi_step', 'long_horizon']);
   });
 
   it('routes an auto root classified as frontier to the frontier cluster, and records it', async () => {
@@ -835,7 +839,7 @@ describe('auto model selection', () => {
     const turn = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({
-        modelRouting: routing(input => (typeof input === 'string' ? 'frontier' : 'answer')).deps,
+        modelRouting: routing(input => (typeof input === 'string' ? 'frontier' : 'conversational')).deps,
         defaultModelParams: DEFAULTS,
         onModel: name => names.push(name),
         llmCreate: subAgentReplies(bodies),

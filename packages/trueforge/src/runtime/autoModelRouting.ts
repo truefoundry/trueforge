@@ -32,13 +32,16 @@ export function canRouteEveryCategory(models: readonly RoutableModel[]): boolean
   return uncoveredRoutingCategories(models).length === 0;
 }
 
-function capitalize(word: string): string {
-  return word.charAt(0).toUpperCase() + word.slice(1);
-}
+const ROUTING_CATEGORY_LABELS: Record<RoutingCategory, string> = {
+  conversational: 'Conversational',
+  multi_step: 'Multi-step',
+  long_horizon: 'Long-horizon',
+  frontier: 'Frontier',
+};
 
 /** Error message naming the categories no candidate model serves, or undefined when all are covered. */
 export function describeUncoveredCandidateCategories(candidateModels: readonly ModelInfo[]): string | undefined {
-  const tiers = uncoveredRoutingCategories(candidateModels).map(capitalize);
+  const tiers = uncoveredRoutingCategories(candidateModels).map(category => ROUTING_CATEGORY_LABELS[category]);
   if (tiers.length === 0) {
     return undefined;
   }

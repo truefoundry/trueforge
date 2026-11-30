@@ -236,7 +236,7 @@ describe('parseTrueFoundryModelRouting', () => {
         tenants: { internal: { enabled: 'on' } },
         ...(categories === undefined ? {} : { categories }),
       });
-    const three = { answer: 'a', execute: 'e', analyze: 'z' };
+    const three = { conversational: 'c', multi_step: 'm', long_horizon: 'l' };
 
     it('defaults to the tested four when unset', () => {
       expect(parseTrueFoundryModelRouting(routing())?.categories).toEqual(DEFAULT_ROUTING_QUESTION.categories);
