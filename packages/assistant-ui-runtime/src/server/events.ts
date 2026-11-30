@@ -106,7 +106,7 @@ export interface ModelMessageEvent {
   finishReason?: string | null;
   createdAt: string;
   usage?: unknown;
-  model?: { name: string };
+  model?: { name: string; params?: { reasoningEffort?: string } };
 }
 
 export interface ModelMessageDeltaEvent {

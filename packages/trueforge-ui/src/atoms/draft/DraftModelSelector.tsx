@@ -3,6 +3,7 @@
 import {
   modelParams,
   useTrueForgeAgentSpec,
+  useTrueForgeLastUsedModel,
   useTrueForgeUpdateAgentSpec,
 } from '@truefoundry/trueforge-assistant-ui-runtime';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -23,6 +24,7 @@ import { Button } from '../primitives/Button.js';
 import { Tooltip } from '../primitives/Tooltip.js';
 import {
   AUTO_MODEL,
+  AUTO_MODEL_LABEL,
   AUTO_MODEL_PATCH,
   AUTO_MODEL_UNAVAILABLE_HINT,
   keepsAutoModel,
@@ -47,6 +49,7 @@ export type DraftModelSelectorProps = {
 export function DraftModelSelector({ disabled }: DraftModelSelectorProps) {
   const { models, loading, loaded, ensureLoaded } = useDraftCatalog();
   const { agentSpec } = useTrueForgeAgentSpec();
+  const lastUsedModel = useTrueForgeLastUsedModel();
   const updateAgentSpec = useTrueForgeUpdateAgentSpec();
   const catalog = useOptionalCatalogServer();
   const capabilities = useServerCapabilities();
@@ -109,6 +112,14 @@ export function DraftModelSelector({ disabled }: DraftModelSelectorProps) {
     selected !== undefined && hasReasoningEfforts(selected.properties.reasoningEfforts)
       ? reasoningEffortLabel(currentEffort)
       : undefined;
+  // Auto has no model of its own; the hint is the model the conversation last ran on, and absent until one has.
+  const lastUsedEffort = lastUsedModel?.params?.reasoningEffort;
+  const triggerHint =
+    selectedName === AUTO_MODEL
+      ? lastUsedModel === undefined
+        ? undefined
+        : `${AUTO_MODEL_LABEL} · last used ${lastUsedModel.name}${lastUsedEffort === undefined ? '' : ` · ${lastUsedEffort}`}`
+      : selectedName || 'Select model';
   const label = selected
     ? displayModelLabel(selected.name)
     : selectedName
@@ -222,7 +233,7 @@ export function DraftModelSelector({ disabled }: DraftModelSelectorProps) {
 
   return (
     <div ref={containerRef} className="relative flex min-w-0 items-center gap-1">
-      <Tooltip content={selectedName || 'Select model'} className="max-w-xs whitespace-normal break-all">
+      <Tooltip content={triggerHint} className="max-w-xs whitespace-normal break-all">
         <button
           type="button"
           disabled={disabled}
@@ -238,7 +249,7 @@ export function DraftModelSelector({ disabled }: DraftModelSelectorProps) {
           onClick={() => (open ? close() : setOpen(true))}
         >
           {selectedName === AUTO_MODEL ? (
-            <Icon name="wand-sparkles" className="size-3.5 shrink-0" aria-hidden />
+            <Icon name="shuffle" className="size-3.5 shrink-0" aria-hidden />
           ) : (
             <ProviderMark logo={selected?.provider.logo} label={account} className="size-4 text-xs" />
           )}

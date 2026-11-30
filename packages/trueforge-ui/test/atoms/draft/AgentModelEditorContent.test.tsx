@@ -263,6 +263,19 @@ describe('AgentModelEditorContent with Auto', () => {
     expect(within(screen.getByRole('group', { name: 'OpenAI' })).getAllByRole('option')).toHaveLength(3);
   });
 
+  it('explains the tiers a model serves in a tooltip on its meter', async () => {
+    renderWithAuto({ spec: autoSpec });
+    await screen.findByRole('button', { name: 'Auto 4' });
+
+    expect(screen.getByRole('option', { name: /sonnet/ })).toHaveTextContent('Handles All tiers');
+    expect(screen.getByRole('option', { name: /haiku/ })).toHaveTextContent('Handles Answer only');
+
+    fireEvent.mouseEnter(within(screen.getByRole('option', { name: /haiku/ })).getByText('Handles Answer only'));
+    const tip = await screen.findByRole('tooltip');
+    expect(tip).toHaveTextContent('Handles Answer only');
+    expect(tip).toHaveTextContent('simplest to hardest: Answer, Execute, Analyze, Frontier');
+  });
+
   it('blocks Apply while a routing tier has no selected model', async () => {
     renderWithAuto({
       spec: {
@@ -274,7 +287,7 @@ describe('AgentModelEditorContent with Auto', () => {
     });
     await screen.findByRole('button', { name: 'Auto 4' });
 
-    expect(screen.getByText(/no model for Execute, Analyze, and Frontier/)).toBeInTheDocument();
+    expect(screen.getByText(/add a model that handles Execute, Analyze, and Frontier/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
 
     fireEvent.click(screen.getByRole('option', { name: /sonnet/ }));
@@ -286,7 +299,7 @@ describe('AgentModelEditorContent with Auto', () => {
       spec: { model: { type: 'auto', candidateModels: [...savedCandidates, 'openai/gpt-5-pro'] } },
     });
 
-    expect(await screen.findByRole('option', { name: /gpt-5-pro/ })).toHaveTextContent('no longer in workspace list');
+    expect(await screen.findByRole('option', { name: /gpt-5-pro/ })).toHaveTextContent('No longer in workspace list');
     expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
     expect(screen.getByText(/untick 1 unavailable model/)).toBeInTheDocument();
     // The rows say what is wrong, so the picker carries no separate warning or hover card.
@@ -302,7 +315,7 @@ describe('AgentModelEditorContent with Auto', () => {
       spec: { model: { type: 'auto', candidateModels: [...savedCandidates, 'google/gemma'] } },
     });
 
-    expect(await screen.findByRole('option', { name: /gemma/ })).toHaveTextContent('no longer in workspace list');
+    expect(await screen.findByRole('option', { name: /gemma/ })).toHaveTextContent('No longer in workspace list');
   });
 
   it('lists a saved candidate the workspace dropped, and drops it once unticked', async () => {
@@ -310,7 +323,12 @@ describe('AgentModelEditorContent with Auto', () => {
       spec: { model: { type: 'auto', candidateModels: [...savedCandidates, 'openai/retired'] } },
     });
 
-    expect(await screen.findByRole('option', { name: /retired/ })).toHaveTextContent('no longer in workspace list');
+    expect(await screen.findByRole('option', { name: /retired/ })).toHaveTextContent('No longer in workspace list');
+    // Filed under its account like every other row, not captioned with it.
+    expect(
+      within(screen.getByRole('group', { name: 'openai' })).getByRole('option', { name: /retired/ }),
+    ).toBeVisible();
+    expect(screen.getByRole('option', { name: /retired/ })).not.toHaveTextContent('openai');
     expect(screen.getByText(/^5 of 7 selected/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('option', { name: /retired/ }));

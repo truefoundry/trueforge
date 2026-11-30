@@ -1,4 +1,11 @@
-import type { AgentBuilderCapabilitiesResponse, AutoModel, Model, ModelSelection } from '../../server/types.js';
+import { AUTO_ROUTING_TIERS, tierLabel } from '../../containers/SettingsBuilder/autoRoutingTiers.js';
+import type {
+  AgentBuilderCapabilitiesResponse,
+  AutoModel,
+  AutoRoutingCategory,
+  Model,
+  ModelSelection,
+} from '../../server/types.js';
 
 /** Key of the Auto row in model lists and selections. It is not a model name: the spec says `type: 'auto'`. */
 export const AUTO_MODEL = 'auto';
@@ -25,6 +32,21 @@ export const MAX_AUTO_CANDIDATE_MODELS = 10;
 export function isAutoCandidate(model: ModelSelection): boolean {
   const routing = model.properties.autoRouting;
   return routing?.supported === true && routing.enabled;
+}
+
+/**
+ * Which task tiers a model serves, in words: "All tiers", "Execute – Frontier", "Frontier only". Tiers run from
+ * simplest to hardest, so a stretch reads as a range; a gap in the list is spelled out instead.
+ */
+export function tierRangeLabel(categories: readonly AutoRoutingCategory[]): string {
+  const served = AUTO_ROUTING_TIERS.filter(tier => categories.includes(tier));
+  const [first] = served;
+  const last = served.at(-1);
+  if (first === undefined || last === undefined) return '';
+  if (served.length === AUTO_ROUTING_TIERS.length) return 'All tiers';
+  if (first === last) return `${tierLabel(first)} only`;
+  const isStretch = AUTO_ROUTING_TIERS.indexOf(last) - AUTO_ROUTING_TIERS.indexOf(first) + 1 === served.length;
+  return isStretch ? `${tierLabel(first)} – ${tierLabel(last)}` : served.map(tierLabel).join(', ');
 }
 
 /** The models an Auto spec routes among: its own list, or the workspace's Auto models when it names none. */

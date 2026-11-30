@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { autoCandidateNames, removedAutoCandidates, syncedAutoModel } from '@/atoms/draft/autoModel.js';
+import { autoCandidateNames, removedAutoCandidates, syncedAutoModel, tierRangeLabel } from '@/atoms/draft/autoModel.js';
 import type { ModelSelection } from '@/server/types.js';
 
 function model({ name, enabled, supported = true }: { name: string; enabled: boolean; supported?: boolean }) {
@@ -78,5 +78,18 @@ describe('syncedAutoModel', () => {
     expect(
       syncedAutoModel({ model: { type: 'auto', candidateModels: ['a/one', 'a/two', 'gone/model'] }, models }),
     ).toEqual({ type: 'auto', candidateModels: [] });
+  });
+});
+
+describe('tierRangeLabel', () => {
+  it.each([
+    [['answer', 'execute', 'analyze', 'frontier'], 'All tiers'],
+    [['execute', 'analyze', 'frontier'], 'Execute – Frontier'],
+    [['answer', 'execute'], 'Answer – Execute'],
+    [['frontier'], 'Frontier only'],
+    [['answer', 'analyze'], 'Answer, Analyze'],
+    [[], ''],
+  ] as const)('describes %j as "%s"', (categories, label) => {
+    expect(tierRangeLabel(categories)).toBe(label);
   });
 });

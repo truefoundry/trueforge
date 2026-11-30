@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 
 import {
+  AUTO_ROUTING_TIERS,
   tierCells,
   tierCoverageCounts,
   tierLabel,
@@ -19,8 +20,9 @@ import {
   MAX_AUTO_CANDIDATE_MODELS,
   MIN_AUTO_CANDIDATE_MODELS,
   removedAutoCandidates,
+  tierRangeLabel,
 } from './autoModel.js';
-import { displayModelLabel, groupModelsByProvider } from './DraftModelCatalogPanel.js';
+import { displayModelLabel, groupModelsByProvider, type ProviderSection } from './DraftModelCatalogPanel.js';
 import { modelMatchesQuery, normalizeModelSearchText } from './modelSearch.js';
 
 export type AutoModelCandidatesPanelProps = {
@@ -42,9 +44,40 @@ function categoriesOf(model: ModelSelection): AutoRoutingCategory[] {
   return routing?.supported === true ? routing.categories : [];
 }
 
+/** Four steps, simplest to hardest task tier; the lit steps are the ones the model serves. */
+function TierMeter({ categories }: { categories: readonly AutoRoutingCategory[] }) {
+  const range = tierRangeLabel(categories);
+  return (
+    <Tooltip
+      side="top"
+      interactive={false}
+      className="max-w-60 whitespace-normal p-2 text-left shadow-lg"
+      content={
+        <span className="flex flex-col gap-1">
+          <span className="font-medium">{`Handles ${range}`}</span>
+          <span className="text-text-secondary">
+            {`Tasks are sorted into tiers, simplest to hardest: ${AUTO_ROUTING_TIERS.map(tierLabel).join(', ')}.`}
+          </span>
+        </span>
+      }
+    >
+      <span className="flex shrink-0 gap-[0.1875rem]">
+        <span className="sr-only">{`Handles ${range}`}</span>
+        {tierCells(categories).map(cell => (
+          <span
+            key={cell.category}
+            aria-hidden
+            className={cn('h-1 w-3 rounded-sm', cell.covered ? 'bg-primary-button-bg' : 'bg-text-secondary/30')}
+          />
+        ))}
+      </span>
+    </Tooltip>
+  );
+}
+
 type CandidateRowProps = {
   label: string;
-  /** Set for a saved candidate the workspace no longer offers, which has no tiers to draw. */
+  /** Set for a saved candidate the workspace no longer offers, which has no tiers to show. */
   caption?: string;
   categories: readonly AutoRoutingCategory[];
   checked: boolean;
@@ -55,7 +88,6 @@ type CandidateRowProps = {
 
 function CandidateRow({ label, caption, categories, checked, blockedReason, onToggle }: CandidateRowProps) {
   const blocked = !checked && blockedReason !== null;
-  const covered = categories.map(tierLabel).join(', ');
   const row = (
     <button
       type="button"
@@ -81,16 +113,7 @@ function CandidateRow({ label, caption, categories, checked, blockedReason, onTo
       {caption === undefined ? null : (
         <Icon name="triangle-exclamation" className="text-warning-bg size-4 shrink-0" aria-hidden />
       )}
-      {categories.length > 0 ? (
-        <span aria-hidden title={covered} className="flex shrink-0 gap-[0.1875rem]">
-          {tierCells(categories).map(cell => (
-            <span
-              key={cell.category}
-              className={cn('h-1 w-3 rounded-sm', cell.covered ? 'bg-primary-button-bg' : 'bg-text-secondary/30')}
-            />
-          ))}
-        </span>
-      ) : null}
+      {categories.length > 0 ? <TierMeter categories={categories} /> : null}
     </button>
   );
   if (!blocked) return row;
@@ -107,6 +130,36 @@ function CandidateRow({ label, caption, categories, checked, blockedReason, onTo
   );
 }
 
+type CandidateSection = { name: string; models: ModelSelection[]; removed: string[] };
+
+/**
+ * Files each removed candidate under its provider's heading, so rows read the same as the rest of the list. A
+ * candidate the workspace has dropped entirely has no provider name, so its account (the name's prefix) stands in.
+ */
+function withRemovedRows({
+  sections,
+  removedRows,
+  models,
+}: {
+  sections: ProviderSection[];
+  removedRows: string[];
+  models: readonly ModelSelection[];
+}): CandidateSection[] {
+  const result: CandidateSection[] = sections.map(section => ({
+    name: section.name,
+    models: section.models,
+    removed: [],
+  }));
+  for (const name of removedRows) {
+    const known = models.find(model => model.name === name);
+    const heading = known === undefined ? accountOf(name) : known.provider.name.trim() || 'Other';
+    const existing = result.find(section => section.name === heading);
+    if (existing === undefined) result.unshift({ name: heading, models: [], removed: [name] });
+    else existing.removed.push(name);
+  }
+  return result;
+}
+
 /** What stops Apply, or null when the selection can be saved. */
 function selectionProblem({
   count,
@@ -120,7 +173,10 @@ function selectionProblem({
   // The server rejects candidates that settings no longer enable, so they must be unticked first.
   if (removed > 0) return `untick ${String(removed)} unavailable ${removed === 1 ? 'model' : 'models'}`;
   if (count < MIN_AUTO_CANDIDATE_MODELS) return `pick at least ${String(MIN_AUTO_CANDIDATE_MODELS)}`;
-  if (uncovered.length > 0) return `no model for ${new Intl.ListFormat('en').format(uncovered.map(tierLabel))}`;
+  if (uncovered.length > 0) {
+    const tiers = new Intl.ListFormat('en').format(uncovered.map(tierLabel));
+    return `add a model that handles ${tiers}`;
+  }
   return null;
 }
 
@@ -138,9 +194,11 @@ export function AutoModelCandidatesPanel({ models, saved, query, onApply, onCanc
   );
   const routable = useMemo(() => models.filter(isAutoCandidate), [models]);
   const removedRows = selected.filter(name => removed.has(name) && normalizeModelSearchText(name).includes(needle));
-  const sections = groupModelsByProvider(
-    needle ? routable.filter(model => modelMatchesQuery({ model, needle })) : routable,
-  );
+  const sections = withRemovedRows({
+    sections: groupModelsByProvider(needle ? routable.filter(model => modelMatchesQuery({ model, needle })) : routable),
+    removedRows,
+    models,
+  });
   const atLimit = selected.length >= MAX_AUTO_CANDIDATE_MODELS;
   const limitReason = atLimit
     ? `Auto can use at most ${String(MAX_AUTO_CANDIDATE_MODELS)} models. Remove one to add another.`
@@ -157,26 +215,22 @@ export function AutoModelCandidatesPanel({ models, saved, query, onApply, onCanc
     <div className="flex min-h-0 min-w-0 flex-auto flex-col overflow-hidden">
       <div className="flex min-h-0 flex-auto flex-col overflow-y-auto">
         <div role="listbox" aria-label="Auto candidate models" aria-multiselectable className="flex flex-col p-1">
-          {removedRows.length > 0 ? (
-            <div role="group" aria-label="No longer in workspace list">
-              {removedRows.map(name => (
+          {sections.map(section => (
+            <div key={section.name} role="group" aria-label={section.name}>
+              <div className="text-text-secondary truncate px-2 pt-2.5 pb-1 text-[0.6875rem] tracking-wide uppercase">
+                {section.name}
+              </div>
+              {section.removed.map(name => (
                 <CandidateRow
                   key={name}
                   label={displayModelLabel(name)}
-                  caption={`${accountOf(name)} · no longer in workspace list`}
+                  caption="No longer in workspace list"
                   categories={[]}
                   checked
                   blockedReason={null}
                   onToggle={() => toggle(name)}
                 />
               ))}
-            </div>
-          ) : null}
-          {sections.map(section => (
-            <div key={section.name} role="group" aria-label={section.name}>
-              <div className="text-text-secondary truncate px-2 pt-2.5 pb-1 text-[0.6875rem] tracking-wide uppercase">
-                {section.name}
-              </div>
               {section.models.map(model => (
                 <CandidateRow
                   key={model.id || model.name}
@@ -189,7 +243,7 @@ export function AutoModelCandidatesPanel({ models, saved, query, onApply, onCanc
               ))}
             </div>
           ))}
-          {removedRows.length + sections.length === 0 ? (
+          {sections.length === 0 ? (
             <p className="text-text-secondary px-2 py-6 text-center text-sm" role="status">
               No models
             </p>
