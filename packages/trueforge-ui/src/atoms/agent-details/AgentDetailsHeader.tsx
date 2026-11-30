@@ -76,7 +76,7 @@ export function AgentDetailsHeader({ agentId, detail, onBack }: AgentDetailsHead
               disabled={detail == null}
               onClick={handleTry}
             >
-              <Icon name="play" className="size-3.5" />
+              <Icon name="message-square-more" className="size-3.5" />
               Chat
             </Button.Primary>
           </PermissionGuard>
