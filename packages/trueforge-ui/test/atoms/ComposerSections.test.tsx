@@ -4,12 +4,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { ComposerLeftSection, ComposerRightSection, ComposerSendButton } from '@/atoms/ComposerSections.js';
 
 describe('ComposerLeftSection', () => {
-  it('renders a plus button that adds files or photos directly', () => {
+  it('renders an attachment button that adds files or photos directly', () => {
     const onAttach = vi.fn();
     render(<ComposerLeftSection disabled={false} isRunning={false} onAttach={onAttach} />);
 
     const trigger = screen.getByRole('button', { name: 'Add Files or photos' });
     expect(trigger).toHaveAttribute('type', 'button');
+    expect(trigger.querySelector('svg')).toHaveClass('lucide-paperclip');
     expect(screen.queryByRole('button', { name: 'Attach' })).not.toBeInTheDocument();
     fireEvent.click(trigger);
     expect(onAttach).toHaveBeenCalledOnce();

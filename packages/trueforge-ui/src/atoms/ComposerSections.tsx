@@ -35,7 +35,7 @@ export type ComposerLeftSectionSlot = (props: ComposerLeftSectionProps) => React
 export type ComposerRightSectionSlot = (props: ComposerRightSectionProps) => ReactNode;
 export type ComposerSendButtonSlot = (props: ComposerSendButtonProps) => ReactNode;
 
-/** Plus menu with only Add Files: thread composers without a mutable draft spec have no other sources. */
+/** Direct Add Files control: thread composers without a mutable draft spec have no other sources. */
 export function ComposerLeftSection({ disabled, onAttach }: ComposerLeftSectionProps) {
   const DraftComposerActionsMenu = useSlot('DraftComposerActionsMenu');
   if (!onAttach) return null;

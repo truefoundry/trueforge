@@ -6,18 +6,22 @@ import { Icon } from '../../icons/Icon.js';
 import { CatalogLogo } from '../primitives/CatalogLogo.js';
 import { Tooltip } from '../primitives/Tooltip.js';
 import { useDraftCatalog } from './DraftCatalogProvider.js';
+import type { DraftBuiltInTool } from './draftBuiltInTools.js';
 import type { DraftMount } from './draftMounts.js';
 
-// Chips beyond this collapse into one "+N" chip so the composer row stays on one line.
-const MAX_CONNECTOR_CHIPS = 3;
+// Built-in and connector chips beyond this collapse into one "+N" chip so the composer row stays on one line.
+const MAX_TOOL_CHIPS = 3;
 
 const CHIP_CLASS =
   'inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-primary-button-bg/20 bg-primary-button-bg/10 px-1.5 text-xs font-medium text-text-primary';
 
 export type DraftSelectionChipsProps = {
+  builtIns?: readonly DraftBuiltInTool[];
   connectors: DraftMount[];
   skills: DraftMount[];
 };
+
+type ToolChip = ({ kind: 'built-in' } & DraftBuiltInTool) | ({ kind: 'connector' } & DraftMount);
 
 function namesTooltip(items: readonly { id: string; name: string }[]) {
   return (
@@ -31,33 +35,39 @@ function namesTooltip(items: readonly { id: string; name: string }[]) {
   );
 }
 
-/** Summary of the selected connectors and skills, shown beside the plus button. */
-export function DraftSelectionChips({ connectors, skills }: DraftSelectionChipsProps) {
+/** Summary of the enabled built-in tools, connectors, and skills, shown beside the plus button. */
+export function DraftSelectionChips({ builtIns = [], connectors, skills }: DraftSelectionChipsProps) {
   const { connectorLogos, ensureLoaded } = useDraftCatalog();
   const hasSelection = connectors.length > 0 || skills.length > 0;
 
-  // Logos come from the catalog, which only loads on request; load it once something is selected.
+  // Logos come from the catalog, which only loads on request; load it once a connector is selected.
   useEffect(() => {
     if (hasSelection) ensureLoaded();
   }, [hasSelection, ensureLoaded]);
 
-  if (!hasSelection) return null;
+  if (!hasSelection && builtIns.length === 0) return null;
 
-  const visible = connectors.slice(0, MAX_CONNECTOR_CHIPS);
-  const hidden = connectors.slice(MAX_CONNECTOR_CHIPS);
+  const tools: ToolChip[] = [
+    ...builtIns.map(tool => ({ ...tool, kind: 'built-in' as const })),
+    ...connectors.map(connector => ({ ...connector, kind: 'connector' as const })),
+  ];
+  const visible = tools.slice(0, MAX_TOOL_CHIPS);
+  const hidden = tools.slice(MAX_TOOL_CHIPS);
   const skillNames = skills.map(skill => skill.name);
 
   return (
     <>
-      {visible.map(connector => {
-        const logo = connectorLogos[connector.name];
+      {visible.map(tool => {
+        const logo = tool.kind === 'connector' ? connectorLogos[tool.name] : undefined;
         return (
-          <Tooltip key={connector.id} content={connector.name} className="max-w-xs whitespace-normal">
-            <span role="img" aria-label={connector.name} className={CHIP_CLASS}>
-              {logo ? (
+          <Tooltip key={`${tool.kind}:${tool.id}`} content={tool.name} className="max-w-xs whitespace-normal">
+            <span role="img" aria-label={tool.name} className={CHIP_CLASS}>
+              {tool.kind === 'built-in' ? (
+                <Icon name={tool.icon} className="size-4 shrink-0" />
+              ) : logo ? (
                 <CatalogLogo src={logo} className="size-4 shrink-0" />
               ) : (
-                <span aria-hidden="true">{connector.name.charAt(0).toUpperCase()}</span>
+                <span aria-hidden="true">{tool.name.charAt(0).toUpperCase()}</span>
               )}
             </span>
           </Tooltip>
@@ -65,7 +75,7 @@ export function DraftSelectionChips({ connectors, skills }: DraftSelectionChipsP
       })}
       {hidden.length > 0 ? (
         <Tooltip content={namesTooltip(hidden)} className="max-w-xs whitespace-normal">
-          <span role="img" aria-label={`${hidden.length} more connectors`} className={CHIP_CLASS}>
+          <span role="img" aria-label={`${hidden.length} more tools`} className={CHIP_CLASS}>
             <span aria-hidden="true">+{hidden.length}</span>
           </span>
         </Tooltip>

@@ -159,7 +159,7 @@ describe('draft composer sections', () => {
     expect(screen.getByText('Config open')).toBeInTheDocument();
   });
 
-  it('shows the same plus button in the builder and attaches directly', () => {
+  it('shows an attachment button in the builder and opens the file picker directly', () => {
     const onAttach = vi.fn();
     render(
       <ShellModeProvider agentConfig={{ mode: 'AgentComposer' }}>
@@ -169,7 +169,10 @@ describe('draft composer sections', () => {
       </ShellModeProvider>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Add Files or photos' }));
+    const attach = screen.getByRole('button', { name: 'Add Files or photos' });
+    expect(attach.querySelector('svg')).toHaveClass('lucide-paperclip');
+    expect(screen.queryByRole('button', { name: 'Add' })).not.toBeInTheDocument();
+    fireEvent.click(attach);
 
     expect(onAttach).toHaveBeenCalledOnce();
     expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();

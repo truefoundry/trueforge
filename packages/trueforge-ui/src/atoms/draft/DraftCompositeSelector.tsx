@@ -9,6 +9,7 @@ import { useServerCapabilities } from '../../server/ServerContext.js';
 import type { AgentSkill, ConnectorState } from '../../server/types.js';
 import { useSlot } from '../../theme/SlotsProvider.js';
 import { modelSelectionKey } from './autoModel.js';
+import { enabledBuiltInTools } from './draftBuiltInTools.js';
 import type { DraftComposerAction } from './DraftComposerActionsMenu.js';
 import { DraftConnectorsPanel } from './DraftConnectorsPanel.js';
 import { DraftEnvironmentPanel } from './DraftEnvironmentPanel.js';
@@ -48,6 +49,10 @@ export function DraftCompositeSelector({ disabled, onAttach }: DraftCompositeSel
   const hasValidModel = Boolean(agentSpec && modelSelectionKey(agentSpec.model).trim());
   const specMcp = useMemo(() => draftMountsFromSpec(agentSpec?.mcpServers), [agentSpec?.mcpServers]);
   const specSkills = useMemo(() => draftMountsFromSpec(agentSpec?.skills), [agentSpec?.skills]);
+  const builtIns = useMemo(
+    () => enabledBuiltInTools({ config: agentSpec?.config, capabilities }),
+    [agentSpec?.config, capabilities],
+  );
   const selectedMcp = open ? localMcp : specMcp;
   const selectedSkills = open ? localSkills : specSkills;
 
@@ -184,7 +189,7 @@ export function DraftCompositeSelector({ disabled, onAttach }: DraftCompositeSel
   return (
     <div className="flex min-w-0 items-center gap-1.5">
       <DraftComposerActionsMenu actions={menuActions} disabled={disabled} open={open} onOpenChange={handleOpenChange} />
-      <DraftSelectionChips connectors={selectedMcp} skills={selectedSkills} />
+      <DraftSelectionChips builtIns={builtIns} connectors={selectedMcp} skills={selectedSkills} />
     </div>
   );
 }

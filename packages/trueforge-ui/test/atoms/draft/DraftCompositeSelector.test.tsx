@@ -232,9 +232,7 @@ describe('DraftCompositeSelector', () => {
     openAddMenu();
     openSubmenu(/Connectors/);
 
-    // TrueForge is on by default, so Selected includes it plus the pinned MCP mount.
-    expect(await screen.findByText('Selected (2)')).toBeInTheDocument();
-    expect(screen.getByRole('menuitemcheckbox', { name: /TrueForge/ })).toHaveAttribute('aria-checked', 'true');
+    expect(await screen.findByText('Selected (1)')).toBeInTheDocument();
     expect(screen.getByRole('menuitemcheckbox', { name: /Slack/ })).toHaveAttribute('aria-checked', 'true');
   });
 
@@ -613,7 +611,7 @@ describe('DraftCompositeSelector', () => {
     expect(updateAgentSpec).not.toHaveBeenCalled();
   });
 
-  it('shows enabled Web search under Selected and toggles draft config when available', async () => {
+  it('shows Web search under Built-in and toggles draft config when available', async () => {
     agentSpec = {
       ...agentSpec,
       config: { webSearch: { enabled: true } },
@@ -632,12 +630,12 @@ describe('DraftCompositeSelector', () => {
 
     openAddMenu();
     openSubmenu(/Connectors/);
+    expect(screen.getByText('Built-in')).toBeInTheDocument();
     await waitFor(() => {
       const row = screen.getByRole('menuitemcheckbox', { name: /Web search/ });
       expect(row).toBeEnabled();
       expect(row).toHaveAttribute('aria-checked', 'true');
     });
-    expect(screen.getByText(/Selected \(/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /Web search/ }));
     expect(updateAgentSpec).toHaveBeenCalledWith({
@@ -652,13 +650,12 @@ describe('DraftCompositeSelector', () => {
     );
   });
 
-  it('lists TrueForge under Selected by default and lets the user turn it off', () => {
+  it('enables TrueForge under Built-in by default and lets the user turn it off', () => {
     renderSelector();
     openAddMenu();
     openSubmenu(/Connectors/);
     const row = screen.getByRole('menuitemcheckbox', { name: /TrueForge/ });
     expect(row).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByText(/Selected \(/)).toBeInTheDocument();
 
     fireEvent.click(row);
     expect(updateAgentSpec).toHaveBeenCalledWith({
@@ -814,17 +811,20 @@ describe('DraftCompositeSelector', () => {
     };
     renderSelector();
 
+    // TrueForge is on by default and counts toward the three-chip cap with connectors.
+    expect(screen.getByRole('img', { name: 'TrueForge' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Slack' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'GitHub' })).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'Jira' })).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'Jira' })).not.toBeInTheDocument();
     expect(screen.queryByRole('img', { name: 'Notion' })).not.toBeInTheDocument();
-    expect(screen.getByRole('img', { name: '2 more connectors' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '3 more tools' })).toBeInTheDocument();
     expect(screen.getByText('2 Skills')).toBeInTheDocument();
 
     fireEvent.mouseEnter(screen.getByRole('img', { name: 'Slack' }));
     expect(screen.getByRole('tooltip')).toHaveTextContent('Slack');
 
-    fireEvent.mouseEnter(screen.getByRole('img', { name: '2 more connectors' }));
+    fireEvent.mouseEnter(screen.getByRole('img', { name: '3 more tools' }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Jira');
     expect(screen.getByRole('tooltip')).toHaveTextContent('Notion');
     expect(screen.getByRole('tooltip')).toHaveTextContent('Linear');
 
@@ -833,8 +833,47 @@ describe('DraftCompositeSelector', () => {
     expect(screen.getByRole('tooltip')).toHaveTextContent('Writing');
   });
 
+  it('shows enabled built-in tools as chips beside the plus button', () => {
+    agentSpec = { ...agentSpec, mcpServers: [], skills: [], config: { webSearch: { enabled: true } } };
+    renderSelector();
+
+    expect(screen.getByRole('img', { name: 'TrueForge' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Web search' })).toBeInTheDocument();
+
+    fireEvent.mouseEnter(screen.getByRole('img', { name: 'Web search' }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Web search');
+  });
+
+  it('counts built-in tools toward the three-chip cap', () => {
+    agentSpec = {
+      ...agentSpec,
+      mcpServers: [{ id: 'slack', name: 'Slack' }],
+      skills: [],
+      config: { webSearch: { enabled: true } },
+    };
+    renderSelector();
+
+    expect(screen.getAllByRole('img')).toHaveLength(3);
+    expect(screen.getByRole('img', { name: 'TrueForge' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Web search' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Slack' })).toBeInTheDocument();
+  });
+
+  it('drops a built-in chip once that tool is turned off', () => {
+    agentSpec = {
+      ...agentSpec,
+      mcpServers: [],
+      skills: [],
+      config: { trueforge: { enabled: false }, webSearch: { enabled: false } },
+    };
+    renderSelector();
+
+    expect(screen.queryByRole('img', { name: 'TrueForge' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'Web search' })).not.toBeInTheDocument();
+  });
+
   it('shows no selection chips when nothing is selected', () => {
-    agentSpec = { ...agentSpec, mcpServers: [], skills: [] };
+    agentSpec = { ...agentSpec, mcpServers: [], skills: [], config: { trueforge: { enabled: false } } };
     renderSelector();
 
     expect(screen.queryByRole('img')).not.toBeInTheDocument();

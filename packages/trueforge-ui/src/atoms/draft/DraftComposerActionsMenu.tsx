@@ -59,7 +59,8 @@ export function DraftComposerActionsMenu({
 
   if (actions.length === 0) return null;
 
-  // One flat action needs no menu: the plus button runs it directly.
+  // One flat action needs no menu: the button runs it and shows that action's icon.
+  // A lone Add Files action therefore reads as an attachment control, not a plus menu.
   const [onlyAction] = actions;
   if (onlyAction != null && actions.length === 1 && onlyAction.submenu == null) {
     return (
@@ -71,7 +72,7 @@ export function DraftComposerActionsMenu({
         className={PLUS_BUTTON_CLASS}
         onClick={onlyAction.onSelect}
       >
-        <Icon name="plus" className="size-4" />
+        <Icon name={onlyAction.icon} className="size-4" />
       </button>
     );
   }

@@ -18,8 +18,8 @@ export function DraftComposerLeftSection({ disabled, onAttach }: ComposerLeftSec
   const compact = useCompactLayout();
   const isMobile = useIsMobile();
   const isBuilder = shell != null && shellIsCreateAgent(shell.mode);
-  // Agent config lives in the plus menu only when the side panel can't be shown;
-  // with attach alone the menu collapses to a direct attach button.
+  // Agent config lives in the plus menu only when the side panel can't be shown.
+  // With attach alone the control is that action's icon and opens the file picker.
   const builderActions = [
     ...(compact
       ? [

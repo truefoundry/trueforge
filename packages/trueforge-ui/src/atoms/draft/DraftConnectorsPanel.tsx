@@ -1,7 +1,6 @@
 'use client';
 
 import { useTrueForgeAgentSpec, useTrueForgeUpdateAgentSpec } from '@truefoundry/trueforge-assistant-ui-runtime';
-import { readDraftTrueforgeEnabled } from '@truefoundry/trueforge-assistant-ui-runtime/server';
 import { useEffect, useMemo, useState } from 'react';
 
 import { isSettingsSectionEnabled } from '../../server/serverChrome.js';
@@ -9,23 +8,26 @@ import { useOptionalCatalogServer, useServerCapabilities } from '../../server/Se
 import { useOptionalShellMode } from '../../server/ShellModeContext.js';
 import type { ConnectorState } from '../../server/types.js';
 import { WEB_SEARCH_ONE_WAY_OFF_HINT, WEB_SEARCH_UNAVAILABLE_HINT, webSearchGate } from './agentCapabilities.js';
+import {
+  isTrueforgeEnabled,
+  isWebSearchEnabled,
+  TRUEFORGE_BUILTIN_DESCRIPTION,
+  TRUEFORGE_BUILTIN_TITLE,
+  WEB_SEARCH_BUILTIN_DESCRIPTION,
+  WEB_SEARCH_BUILTIN_TITLE,
+} from './draftBuiltInTools.js';
 import { DraftCatalogEmptyState } from './DraftCatalogEmptyState.js';
 import { useDraftCatalog } from './DraftCatalogProvider.js';
 import {
   CatalogRow,
   CatalogSearchField,
   ConnectorConnectButton,
+  isUnauthenticatedDcrConnector,
   RowNote,
   SectionHeading,
-  isUnauthenticatedDcrConnector,
 } from './DraftCatalogRow.js';
 import type { DraftMount } from './draftMounts.js';
 import { connectorsWithSelectedStubs } from './mcpConnectorStubs.js';
-
-const WEB_SEARCH_BUILTIN_TITLE = 'Web search';
-const WEB_SEARCH_BUILTIN_DESCRIPTION = 'Search the web for up-to-date answers';
-const TRUEFORGE_BUILTIN_TITLE = 'TrueForge';
-const TRUEFORGE_BUILTIN_DESCRIPTION = 'Create and update agents, schedules, and sandbox environments';
 
 export type DraftConnectorsPanelProps = {
   selected: DraftMount[];
@@ -51,7 +53,7 @@ export function DraftConnectorsPanel({ selected, onToggleConnector, onClose }: D
   }, [ensureLoaded]);
 
   const webSearchDisabledReason = capabilities?.webSearch?.reason ?? WEB_SEARCH_UNAVAILABLE_HINT;
-  const webSearchEnabled = agentSpec?.config?.webSearch?.enabled ?? capabilities?.webSearch?.enabled === true;
+  const webSearchEnabled = isWebSearchEnabled({ config: agentSpec?.config, capabilities });
   // A chat that already searches the web keeps it until the user turns it off; only
   // turning it back on needs the capability.
   const { locked: webSearchLocked, offIsFinal: webSearchOffIsFinal } = webSearchGate({
@@ -59,7 +61,7 @@ export function DraftConnectorsPanel({ selected, onToggleConnector, onClose }: D
     enabled: webSearchEnabled,
   });
   const canToggleWebSearch = !webSearchLocked;
-  const trueforgeEnabled = readDraftTrueforgeEnabled(agentSpec?.config) !== false;
+  const trueforgeEnabled = isTrueforgeEnabled(agentSpec?.config);
   const canConfigureConnectors =
     isSettingsSectionEnabled({ settings: capabilities?.settings, section: 'mcpServers' }) &&
     settingsCatalog?.connectorCatalog != null;
@@ -109,14 +111,6 @@ export function DraftConnectorsPanel({ selected, onToggleConnector, onClose }: D
   }, [catalogConnectors, needle]);
   const pinnedSelectedConnectors = filteredConnectors.filter(c => pinnedMcpIds.has(c.id));
   const pinnedAvailableConnectors = filteredConnectors.filter(c => !pinnedMcpIds.has(c.id));
-  // Checked built-ins live under Selected with MCP mounts; unchecked ones stay under Built-in.
-  const selectedTrueforge = showTrueforgeBuiltin && trueforgeEnabled;
-  const selectedWebSearch = showWebSearchBuiltin && webSearchEnabled;
-  const builtinTrueforge = showTrueforgeBuiltin && !trueforgeEnabled;
-  const builtinWebSearch = showWebSearchBuiltin && !webSearchEnabled;
-  const selectedBuiltinCount = Number(selectedTrueforge) + Number(selectedWebSearch);
-  const selectedCount = pinnedSelectedConnectors.length + selectedBuiltinCount;
-  const showBuiltinSection = builtinTrueforge || builtinWebSearch;
 
   const openSettings = () => {
     onClose();
@@ -139,48 +133,42 @@ export function DraftConnectorsPanel({ selected, onToggleConnector, onClose }: D
     />
   );
 
-  const renderTrueforgeRow = () => (
-    <CatalogRow
-      title={TRUEFORGE_BUILTIN_TITLE}
-      description={TRUEFORGE_BUILTIN_DESCRIPTION}
-      fallbackIcon="bot"
-      checked={trueforgeEnabled}
-      onToggle={toggleTrueforge}
-    />
-  );
-
-  const renderWebSearchRow = () => (
-    <>
-      <CatalogRow
-        title={WEB_SEARCH_BUILTIN_TITLE}
-        description={WEB_SEARCH_BUILTIN_DESCRIPTION}
-        fallbackIcon="searchGlobe"
-        checked={webSearchEnabled}
-        disabled={!canToggleWebSearch}
-        disabledReason={webSearchDisabledReason}
-        onToggle={toggleWebSearch}
-      />
-      {canToggleWebSearch ? null : <RowNote>{webSearchDisabledReason}</RowNote>}
-      {webSearchOffIsFinal ? <RowNote icon="info">{WEB_SEARCH_ONE_WAY_OFF_HINT}</RowNote> : null}
-    </>
-  );
-
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <CatalogSearchField value={query} onChange={setQuery} placeholder="Search connectors..." />
       <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-2">
-        {showBuiltinSection ? (
+        {showTrueforgeBuiltin || showWebSearchBuiltin ? (
           <>
             <SectionHeading label="Built-in" />
-            {builtinTrueforge ? renderTrueforgeRow() : null}
-            {builtinWebSearch ? renderWebSearchRow() : null}
+            {showTrueforgeBuiltin ? (
+              <CatalogRow
+                title={TRUEFORGE_BUILTIN_TITLE}
+                description={TRUEFORGE_BUILTIN_DESCRIPTION}
+                fallbackIcon="bot"
+                checked={trueforgeEnabled}
+                onToggle={toggleTrueforge}
+              />
+            ) : null}
+            {showWebSearchBuiltin ? (
+              <>
+                <CatalogRow
+                  title={WEB_SEARCH_BUILTIN_TITLE}
+                  description={WEB_SEARCH_BUILTIN_DESCRIPTION}
+                  fallbackIcon="searchGlobe"
+                  checked={webSearchEnabled}
+                  disabled={!canToggleWebSearch}
+                  disabledReason={webSearchDisabledReason}
+                  onToggle={toggleWebSearch}
+                />
+                {canToggleWebSearch ? null : <RowNote>{webSearchDisabledReason}</RowNote>}
+                {webSearchOffIsFinal ? <RowNote icon="info">{WEB_SEARCH_ONE_WAY_OFF_HINT}</RowNote> : null}
+              </>
+            ) : null}
           </>
         ) : null}
-        {selectedCount > 0 ? (
+        {pinnedSelectedConnectors.length > 0 ? (
           <>
-            <SectionHeading label="Selected" count={selectedCount} />
-            {selectedTrueforge ? renderTrueforgeRow() : null}
-            {selectedWebSearch ? renderWebSearchRow() : null}
+            <SectionHeading label="Selected" count={pinnedSelectedConnectors.length} />
             {pinnedSelectedConnectors.map(renderConnector)}
           </>
         ) : null}
