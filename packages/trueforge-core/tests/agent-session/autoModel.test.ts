@@ -340,6 +340,79 @@ describe('auto model selection', () => {
     );
   });
 
+  it('reports a classifier outage once, not again as a routing failure', async () => {
+    const logger = makeSilentLogger();
+    const errorLog = jest.spyOn(logger, 'error');
+    const { session } = await createSession(autoSpec);
+    const failure = new Error('HTTP 403');
+    const turn = await session.createTurn({
+      ...turnInput(mintTestTurnId(), 'hello'),
+      resolver: makeTestResolver({
+        logger,
+        modelRouting: {
+          ...routing().deps,
+          classifier: () =>
+            Promise.resolve({
+              client: { create: () => Promise.reject(failure) },
+              properties: { contextLength: 16_000 },
+            }),
+        },
+      }),
+    });
+    for await (const event of turn.stream()) void event;
+
+    expect(errorLog).toHaveBeenCalledWith(
+      'Decision model call failed',
+      expect.objectContaining({
+        reportable_error: expect.objectContaining({ error: failure, extra: { thread_id: MAIN_THREAD_ID } }),
+      }),
+    );
+    expect(errorLog).not.toHaveBeenCalledWith(
+      'Auto routing did not pick a model for the root thread',
+      expect.anything(),
+    );
+    expect(errorLog).not.toHaveBeenCalledWith(
+      'Agent thread execution failed',
+      expect.objectContaining({ reportable_error: expect.anything() }),
+    );
+  });
+
+  it('reports a classifier outage on a subagent as the outage only, without the fallback warning', async () => {
+    const logger = makeSilentLogger();
+    const errorLog = jest.spyOn(logger, 'error');
+    const warnLog = jest.spyOn(logger, 'warn');
+    const { session } = await createSession(autoSpec, true);
+    const bodies: LLMCreateParamsStreaming[] = [];
+    const route = routing();
+    const turn = await session.createTurn({
+      ...turnInput(mintTestTurnId(), 'hello'),
+      resolver: makeTestResolver({
+        logger,
+        modelRouting: {
+          ...route.deps,
+          classifier: () =>
+            Promise.resolve({
+              client: {
+                create: body =>
+                  typeof body.input === 'string'
+                    ? Promise.reject(new Error('HTTP 403'))
+                    : Promise.resolve(decisionFor('direct')),
+              },
+              properties: { contextLength: 16_000 },
+            }),
+        },
+        llmCreate: subAgentReplies(bodies),
+      }),
+    });
+    for await (const event of turn.stream()) void event;
+
+    expect(errorLog).toHaveBeenCalledWith('Decision model call failed', expect.anything());
+    expect(warnLog).not.toHaveBeenCalledWith(
+      'Sub-agent model routing failed; falling back to the root model',
+      expect.anything(),
+    );
+  });
+
   it('selects the root model once a new turn runs, and records it', async () => {
     const { store, session } = await createSession(autoSpec);
     const turn = await session.createTurn({
