@@ -8,6 +8,7 @@ import { AnalyticsEvents } from '../../analytics/events.js';
 import { useServerCapabilities } from '../../server/ServerContext.js';
 import type { AgentSkill, ConnectorState } from '../../server/types.js';
 import { useSlot } from '../../theme/SlotsProvider.js';
+import { modelSelectionKey } from './autoModel.js';
 import type { DraftComposerAction } from './DraftComposerActionsMenu.js';
 import { DraftConnectorsPanel } from './DraftConnectorsPanel.js';
 import { DraftEnvironmentPanel } from './DraftEnvironmentPanel.js';
@@ -44,7 +45,7 @@ export function DraftCompositeSelector({ disabled, onAttach }: DraftCompositeSel
   localSkillsRef.current = localSkills;
 
   const environmentsCapabilityEnabled = capabilities?.sandbox?.environments?.enabled === true;
-  const hasValidModel = Boolean(agentSpec?.model?.name.trim());
+  const hasValidModel = Boolean(agentSpec && modelSelectionKey(agentSpec.model).trim());
   const specMcp = useMemo(() => draftMountsFromSpec(agentSpec?.mcpServers), [agentSpec?.mcpServers]);
   const specSkills = useMemo(() => draftMountsFromSpec(agentSpec?.skills), [agentSpec?.skills]);
   const selectedMcp = open ? localMcp : specMcp;
