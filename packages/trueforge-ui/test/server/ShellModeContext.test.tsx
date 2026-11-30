@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { StrictMode, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -862,8 +862,13 @@ describe('ShellModeProvider', () => {
   });
 
   it('restores a stashed funnel filter when leaving Try Agent', () => {
+    const Inner = wrap({ mode: 'AgentLibraryWithComposer' });
     const { result } = renderHook(() => useShellMode(), {
-      wrapper: wrap({ mode: 'AgentLibraryWithComposer' }),
+      wrapper: ({ children }) => (
+        <StrictMode>
+          <Inner>{children}</Inner>
+        </StrictMode>
+      ),
     });
 
     act(() =>

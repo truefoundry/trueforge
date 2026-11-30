@@ -290,27 +290,29 @@ export function ShellModeProvider({
   const [libraryAgentId, setLibraryAgentId] = useState<string | null>(null);
   const [schedulesOpenState, setSchedulesOpenState] = useState(false);
   const [historyAgentFilter, setHistoryAgentFilterState] = useState<HistoryAgentFilter | null>(null);
+  // Keep in sync for stash logic — never mutate refs inside a setState updater (Strict Mode may retry).
+  const historyAgentFilterRef = useRef<HistoryAgentFilter | null>(null);
   // Try Agent reuses historyAgentFilter for chrome/URL — stash the funnel selection so Back restores it.
   const funnelFilterStashRef = useRef<HistoryAgentFilter | null>(null);
   const setHistoryAgentFilter = useCallback((next: HistoryAgentFilter | null) => {
-    setHistoryAgentFilterState(prev => {
-      if (next?.intent === 'try-agent') {
-        if (prev?.intent === 'history') funnelFilterStashRef.current = prev;
-        return next;
-      }
-      if (next?.intent === 'history') {
-        funnelFilterStashRef.current = null;
-        return next;
-      }
-      // Clearing: leaving Try restores the stashed funnel filter; explicit All chats clears both.
-      if (prev?.intent === 'try-agent') {
-        const restored = funnelFilterStashRef.current;
-        funnelFilterStashRef.current = null;
-        return restored;
-      }
+    const prev = historyAgentFilterRef.current;
+    let resolved: HistoryAgentFilter | null;
+    if (next?.intent === 'try-agent') {
+      if (prev?.intent === 'history') funnelFilterStashRef.current = prev;
+      resolved = next;
+    } else if (next?.intent === 'history') {
       funnelFilterStashRef.current = null;
-      return null;
-    });
+      resolved = next;
+    } else if (prev?.intent === 'try-agent') {
+      // Leaving Try restores the stashed funnel filter; empty stash → All chats.
+      resolved = funnelFilterStashRef.current;
+      funnelFilterStashRef.current = null;
+    } else {
+      funnelFilterStashRef.current = null;
+      resolved = null;
+    }
+    historyAgentFilterRef.current = resolved;
+    setHistoryAgentFilterState(resolved);
   }, []);
   const [pendingSessionId, setPendingSessionId] = useState<string | undefined>(undefined);
   const [pendingSessionEpoch, setPendingSessionEpoch] = useState(0);
