@@ -7,7 +7,6 @@
 import os
 import sys
 import json
-import time
 import base64
 import asyncio
 import logging
@@ -56,8 +55,8 @@ class _ServerConfig(TypedDict):
 
 # A gated call returns a ticket; the host is polled for the outcome on this cadence. Polling
 # keeps each bridge request short, since a decision can take far longer than a tool call.
+# The host owns the deadline, so the loop below has no bound of its own.
 _APPROVAL_POLL_INTERVAL_SECONDS = 2.0
-_APPROVAL_TIMEOUT_SECONDS = 600.0
 
 _raw_servers = os.environ.get("TFY_MCP_SERVERS")
 _servers_map: dict[str, _ServerConfig] = json.loads(base64.b64decode(_raw_servers).decode()) if _raw_servers else {}
@@ -154,32 +153,26 @@ async def _nats_request(subject: str, payload: dict[str, Any]) -> Any:
             logger.debug("Error closing NATS connection", exc_info=True)
 
 
-def _approval_id(raw: Any) -> str | None:
+def _pending_tool_call_id(raw: Any) -> str | None:
     """Ticket handed back when the call needs a user decision, else None."""
     if not isinstance(raw, dict):
         return None
     pending = raw.get("approval_pending")
     if not isinstance(pending, dict):
         return None
-    approval_id = pending.get("approval_id")
-    return approval_id if isinstance(approval_id, str) and approval_id else None
+    tool_call_id = pending.get("tool_call_id")
+    return tool_call_id if isinstance(tool_call_id, str) and tool_call_id else None
 
 
-async def _await_approval(server: str, tool: str, approval_id: str) -> Any:
-    deadline = time.monotonic() + _APPROVAL_TIMEOUT_SECONDS
+async def _await_approval(tool_call_id: str) -> Any:
     while True:
         await asyncio.sleep(_APPROVAL_POLL_INTERVAL_SECONDS)
         raw = await _nats_request(
             _require_nats_subject(),
-            {"op": "await_approval", "approval_id": approval_id},
+            {"op": "await_approval", "tool_call_id": tool_call_id},
         )
-        if _approval_id(raw) is None:
+        if _pending_tool_call_id(raw) is None:
             return raw
-        if time.monotonic() >= deadline:
-            raise RuntimeError(
-                f"Approval for '{server}/{tool}' was not granted within "
-                f"{int(_APPROVAL_TIMEOUT_SECONDS)}s"
-            ) from None
 
 
 def _project_call_tool_result(server: str, tool: str, result: CallToolResult) -> Any:
@@ -212,9 +205,9 @@ async def call_tool(server: str, tool: str, body: dict[str, Any]) -> Any:
         _require_nats_subject(),
         {"op": "call_tool", "server": server, "tool": tool, "arguments": body},
     )
-    approval_id = _approval_id(raw)
-    if approval_id is not None:
-        raw = await _await_approval(server, tool, approval_id)
+    pending_tool_call_id = _pending_tool_call_id(raw)
+    if pending_tool_call_id is not None:
+        raw = await _await_approval(pending_tool_call_id)
     try:
         result = CallToolResult.model_validate(raw)
     except Exception as e:

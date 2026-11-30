@@ -446,6 +446,21 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
           result2 = await call_tool("{server}", "{tool2}", body={"param2": result1["value1"]}) # Here we need outputSchema to know value1 exists.
           print(result2) # Note in this case, we do not need outputSchema of result2 as we are not using any fields.
 
+        The Agent MUST NOT fan out a large number of concurrent calls to the same MCP server.
+        Every call goes over one bridge request to the host and then to that server, so a wide
+        asyncio.gather is slower than it looks and can trip the server's own rate limits.
+        The Agent MUST call sequentially, or bound concurrency to a few calls at a time.
+
+           Code:  # Never do this for a large list.
+                  results = await asyncio.gather(*[call_tool("{server}", "{tool_a}", body={"id": i}) for i in ids])
+
+                  # Do this instead.
+                  limit = asyncio.Semaphore(4)
+                  async def fetch(i):
+                      async with limit:
+                          return await call_tool("{server}", "{tool_a}", body={"id": i})
+                  results = await asyncio.gather(*[fetch(i) for i in ids])
+
         The Agent MUST NOT use Code Mode just to print the full raw response of a tool. The Agent MUST call the tool directly in this case, there are other mechanisms in place to ensure
         large tool call outputs are not loaded in context.
         

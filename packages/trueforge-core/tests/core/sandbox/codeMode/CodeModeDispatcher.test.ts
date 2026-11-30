@@ -39,7 +39,7 @@ function approvalRequiredServer(): IToolSet {
   return server;
 }
 
-function expectApprovalId(reply: { ok: boolean; result?: unknown }): string {
+function expectApprovalToolCallId(reply: { ok: boolean; result?: unknown }): string {
   expect(reply.ok).toBe(true);
   const result: unknown = reply.result;
   if (
@@ -48,12 +48,12 @@ function expectApprovalId(reply: { ok: boolean; result?: unknown }): string {
     !('approval_pending' in result) ||
     typeof result.approval_pending !== 'object' ||
     result.approval_pending === null ||
-    !('approval_id' in result.approval_pending) ||
-    typeof result.approval_pending.approval_id !== 'string'
+    !('tool_call_id' in result.approval_pending) ||
+    typeof result.approval_pending.tool_call_id !== 'string'
   ) {
     throw new Error(`expected an approval ticket, got ${JSON.stringify(result)}`);
   }
-  return result.approval_pending.approval_id;
+  return result.approval_pending.tool_call_id;
 }
 
 describe('CodeModeDispatcher', () => {
@@ -240,10 +240,10 @@ describe('CodeModeDispatcher', () => {
       request: { op: 'call_tool', server: 'github', tool: 'tool_a' },
       traceCarrier: {},
     });
-    const approvalId = expectApprovalId(call);
+    const toolCallId = expectApprovalToolCallId(call);
 
     const poll = await dispatcher.dispatch({
-      request: { op: 'await_approval', approval_id: approvalId },
+      request: { op: 'await_approval', tool_call_id: toolCallId },
       traceCarrier: {},
     });
 
@@ -260,11 +260,11 @@ describe('CodeModeDispatcher', () => {
       request: { op: 'call_tool', server: 'github', tool: 'tool_a' },
       traceCarrier: {},
     });
-    const approvalId = expectApprovalId(call);
-    await dispatcher.dispatch({ request: { op: 'await_approval', approval_id: approvalId }, traceCarrier: {} });
+    const toolCallId = expectApprovalToolCallId(call);
+    await dispatcher.dispatch({ request: { op: 'await_approval', tool_call_id: toolCallId }, traceCarrier: {} });
 
     const again = await dispatcher.dispatch({
-      request: { op: 'await_approval', approval_id: approvalId },
+      request: { op: 'await_approval', tool_call_id: toolCallId },
       traceCarrier: {},
     });
 
@@ -280,11 +280,11 @@ describe('CodeModeDispatcher', () => {
       request: { op: 'call_tool', server: 'github', tool: 'tool_a' },
       traceCarrier: {},
     });
-    const approvalId = expectApprovalId(call);
+    const toolCallId = expectApprovalToolCallId(call);
 
     dispatcher.close();
     const poll = await dispatcher.dispatch({
-      request: { op: 'await_approval', approval_id: approvalId },
+      request: { op: 'await_approval', tool_call_id: toolCallId },
       traceCarrier: {},
     });
 

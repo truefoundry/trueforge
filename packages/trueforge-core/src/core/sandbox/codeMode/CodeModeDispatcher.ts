@@ -197,8 +197,8 @@ export class CodeModeDispatcher {
    * so the entry is created already rejected; a broker will later supply that outcome instead.
    */
   private openApproval(params: { server: string; tool: string }): CodeModeApprovalPending {
-    const approvalId = randomUUID();
-    this.awaiting.set(approvalId, {
+    const toolCallId = `call_cm_${randomUUID()}`;
+    this.awaiting.set(toolCallId, {
       settled: {
         ok: false,
         error: new CodeModeApprovalUnavailableError(
@@ -206,18 +206,18 @@ export class CodeModeDispatcher {
         ),
       },
     });
-    return { approval_pending: { approval_id: approvalId } };
+    return { approval_pending: { tool_call_id: toolCallId } };
   }
 
-  private handleAwaitApproval(req: { approval_id: string }): Promise<unknown> {
-    const pending = this.awaiting.get(req.approval_id);
+  private handleAwaitApproval(req: { tool_call_id: string }): Promise<unknown> {
+    const pending = this.awaiting.get(req.tool_call_id);
     if (pending === undefined) {
-      return Promise.reject(new InvalidMCPUsageError(`Unknown approval '${req.approval_id}'`));
+      return Promise.reject(new InvalidMCPUsageError(`Unknown approval for tool call '${req.tool_call_id}'`));
     }
     if (pending.settled === null) {
-      return Promise.resolve({ approval_pending: { approval_id: req.approval_id } });
+      return Promise.resolve({ approval_pending: { tool_call_id: req.tool_call_id } });
     }
-    this.awaiting.delete(req.approval_id);
+    this.awaiting.delete(req.tool_call_id);
     return pending.settled.ok ? Promise.resolve(pending.settled.result) : Promise.reject(pending.settled.error);
   }
 }
