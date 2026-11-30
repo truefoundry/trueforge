@@ -19,16 +19,17 @@ import {
   createModelRouter,
   type ModelRouterDeps,
   type RouteInput,
-  type RoutedModel,
+  type RouteResult,
 } from '../core/modelRouting/router';
 import type { AgentModel } from '../core/runtime/AgentModel';
 import type { AgentInfo, ModelSnapshot } from '../core/runtime/AgentThread.types';
 import type { HarnessSandbox, SandboxInfo } from '../core/sandbox/Sandbox';
 import type { AgentTracing } from '../core/tracing/AgentTracing';
 import { NOOP_AGENT_TRACING } from '../core/tracing/NoopAgentTracing';
+import { extractErrorLogFields } from '../core/util/errorLogFields';
 import type { IWebSearchProvider } from '../core/web-search/WebSearchProvider';
 import type { ITurnResourceResolver, ResolvedAgentDefinition } from './ITurnResourceResolver';
-import type { TurnRecord } from './models/TurnRecord';
+import { MAIN_THREAD_ID, type TurnRecord } from './models/TurnRecord';
 import type { AgentSpec } from './schemas/agentSpec';
 
 /**
@@ -71,6 +72,58 @@ const TRUEFORGE_MCP_SELECTORS: ToolSelectorConfig = {
   requireApprovalForTools: DEFAULT_REQUIRE_APPROVAL_FOR_TOOLS,
 };
 
+function reportDecisionCallFailure(input: { logger: Logger; threadId: string; error: Error }): void {
+  input.logger.error('Decision model call failed', {
+    thread_id: input.threadId,
+    ...extractErrorLogFields(input.error),
+    reportable_error: { error: input.error, extra: { thread_id: input.threadId } },
+  });
+}
+
+/** A sub-agent still runs when routing cannot place it. The fallback is the root's model, or the one it was asked for. */
+function reportSubAgentRoutingFallback(input: { logger: Logger; threadId: string; fallbackModel: string }): void {
+  const error = new Error('Sub-agent model routing failed; falling back to the root model');
+  input.logger.warn(error.message, {
+    thread_id: input.threadId,
+    fallback_model: input.fallbackModel,
+    reportable_error: {
+      error,
+      extra: { thread_id: input.threadId, fallback_model: input.fallbackModel },
+      level: 'warning',
+    },
+  });
+}
+
+/**
+ * No model can run this thread. A failed route on the root is an error; a resume with nothing saved, or a sub-agent
+ * with nothing to fall back to, is a state that should not occur. `alreadyReported` skips the alert when the decision
+ * call failure was reported.
+ */
+function throwMissingAutoModel(input: {
+  logger: Logger;
+  routingInput: RouteInput | undefined;
+  alreadyReported: boolean;
+}): never {
+  const threadId = input.routingInput?.threadId;
+  const message =
+    input.routingInput === undefined
+      ? 'Auto thread resumed with no saved model'
+      : threadId === MAIN_THREAD_ID
+        ? 'Auto routing did not pick a model for the root thread'
+        : 'Sub-agent has no model to fall back to';
+  const error = new AgentHarnessError('auto_model_unavailable', 'Auto model selection could not choose a model');
+  if (!input.alreadyReported) {
+    input.logger.error(message, {
+      ...(threadId !== undefined ? { thread_id: threadId } : {}),
+      reportable_error: {
+        error,
+        ...(threadId !== undefined ? { extra: { thread_id: threadId } } : {}),
+      },
+    });
+  }
+  throw error;
+}
+
 function toSelectors(entry: {
   enable_tools: string[];
   disable_tools: string[];
@@ -106,7 +159,7 @@ export class TurnResourceResolver<
   #sandbox?: HarnessSandbox | undefined;
   readonly maxParallelSubAgents?: number;
   readonly autoModelRouterAvailable: boolean;
-  readonly #routeModel: ((route: RouteInput) => Promise<RoutedModel | undefined>) | undefined;
+  readonly #routeModel: ((route: RouteInput) => Promise<RouteResult>) | undefined;
 
   constructor(
     protected readonly deps: {
@@ -316,11 +369,40 @@ export class TurnResourceResolver<
   }): Promise<{ model: AgentModel; routed: boolean }> {
     const { spec } = input;
     const specModel = spec.model;
-    const routed = input.routingInput === undefined ? undefined : await this.#routeModel?.(input.routingInput);
+    const routingInput = input.routingInput;
+    const routeModel = this.#routeModel;
+    const result = routingInput !== undefined && routeModel !== undefined ? await routeModel(routingInput) : undefined;
+    const routed = result?.type === 'routed' ? result.routed : undefined;
+    const decisionCallError = result?.type === 'none' ? result.decisionCallError : undefined;
+    if (routingInput !== undefined && decisionCallError !== undefined) {
+      reportDecisionCallFailure({
+        logger: this.deps.logger,
+        threadId: routingInput.threadId,
+        error: decisionCallError,
+      });
+    }
+    const fallbackModel = input.model?.name ?? (specModel.type === 'fixed' ? specModel.name : undefined);
+    if (
+      routingInput !== undefined &&
+      result?.type === 'none' &&
+      decisionCallError === undefined &&
+      fallbackModel !== undefined &&
+      routingInput.threadId !== MAIN_THREAD_ID
+    ) {
+      reportSubAgentRoutingFallback({
+        logger: this.deps.logger,
+        threadId: routingInput.threadId,
+        fallbackModel,
+      });
+    }
     const chosen = routed === undefined ? input.model : { name: routed.model, effort: routed.effort };
     const name = chosen?.name ?? (specModel.type === 'fixed' ? specModel.name : undefined);
     if (name === undefined) {
-      throw new AgentHarnessError('auto_model_unavailable', 'Auto model selection could not choose a model');
+      throwMissingAutoModel({
+        logger: this.deps.logger,
+        routingInput: result === undefined ? undefined : routingInput,
+        alreadyReported: decisionCallError !== undefined,
+      });
     }
     const resolvedModel = await this.getModel(name);
     // The spec's params belong to its own model, and routing drops them; any other model runs on its defaults. A chosen

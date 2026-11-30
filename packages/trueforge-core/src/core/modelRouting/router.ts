@@ -91,19 +91,26 @@ interface Outcome {
   fields: Record<string, unknown>;
 }
 
+/** `decisionCallError` is set only when the decision-model call itself threw, not for an unusable answer. */
+export type RouteResult =
+  { type: 'routed'; routed: RoutedModel } | { type: 'none'; decisionCallError: Error | undefined };
+
 /**
  * Routes threads to a model: classify the task, then pick the cheapest pair in that cluster. Never throws; resolves to
- * undefined when it can't pick one, and the caller keeps its own model.
+ * `none` when it can't pick one, and the caller keeps its own model.
  */
-export function createModelRouter(
-  deps: ModelRouterDeps,
-  logger: Logger,
-): (route: RouteInput) => Promise<RoutedModel | undefined> {
+export function createModelRouter(deps: ModelRouterDeps, logger: Logger): (route: RouteInput) => Promise<RouteResult> {
   let models: Promise<RoutableModel[]> | undefined;
 
   return async route => {
     const startedMs = Date.now();
     let isTruncated: boolean | undefined;
+    let decisionCallError: Error | undefined;
+
+    const recordDecisionCallError = (error: unknown): never => {
+      decisionCallError = error instanceof Error ? error : new Error(describeUnknownError(error), { cause: error });
+      throw error;
+    };
 
     const decide = async (): Promise<Outcome> => {
       models ??= deps.listModels().catch((error: unknown) => {
@@ -111,7 +118,7 @@ export function createModelRouter(
         throw error;
       });
       // Awaited together so a model-list failure is handled while the classifier is still starting.
-      const [allModels, classifier] = await Promise.all([models, deps.classifier()]);
+      const [allModels, classifier] = await Promise.all([models, deps.classifier().catch(recordDecisionCallError)]);
       const userModels = allModels.filter(model => route.candidateModels.includes(model.name));
       const request = classificationRequest({
         input: route.input,
@@ -121,9 +128,11 @@ export function createModelRouter(
         contextLength: classifier.properties.contextLength,
       });
       isTruncated = request.isTruncated;
-      const decision = await classifier.client.create(request.body, {
-        metadata: { 'tfg.thread_id': route.threadId },
-      });
+      const decision = await classifier.client
+        .create(request.body, {
+          metadata: { 'tfg.thread_id': route.threadId },
+        })
+        .catch(recordDecisionCallError);
       const classification = readClassification(decision);
       if (classification === undefined) {
         return { reason: 'decision_error', routed: undefined, fields: { answers: decision.answers } };
@@ -163,6 +172,8 @@ export function createModelRouter(
       reason: outcome.reason,
       ...outcome.fields,
     });
-    return outcome.routed;
+    return outcome.routed === undefined
+      ? { type: 'none', decisionCallError }
+      : { type: 'routed', routed: outcome.routed };
   };
 }

@@ -9,7 +9,12 @@ import {
   SUBAGENT_ROUTING_CATEGORIES,
   TASK_ROUTING_INSTRUCTIONS,
 } from '../../../src/core/modelRouting/question';
-import { createModelRouter, selectModel, type RoutableModel } from '../../../src/core/modelRouting/router';
+import {
+  createModelRouter,
+  selectModel,
+  type RoutableModel,
+  type RouteResult,
+} from '../../../src/core/modelRouting/router';
 import type { ContextMessage } from '../../../src/core/runtime/AgentThread.types';
 import { internalSystemMessage } from '../../../src/core/runtime/contextUtils';
 import { buildUploadedFilesAnnouncement } from '../../../src/core/runtime/UserInputMessage';
@@ -114,6 +119,8 @@ describe('createModelRouter', () => {
     candidateModels,
   };
 
+  const picked = (result: RouteResult) => (result.type === 'routed' ? result.routed : undefined);
+
   function route(classifier: IDecisionModel, listModels = () => Promise.resolve(models)) {
     return createModelRouter(
       {
@@ -123,7 +130,7 @@ describe('createModelRouter', () => {
         candidateModels,
       },
       logger,
-    )(routeInput);
+    )(routeInput).then(picked);
   }
 
   it("routes to the classified cluster's cheapest pair", async () => {
@@ -140,7 +147,7 @@ describe('createModelRouter', () => {
       },
       logger,
     );
-    await expect(rootRoute({ ...routeInput, categories: ROOT_ROUTING_CATEGORIES })).resolves.toEqual({
+    await expect(rootRoute({ ...routeInput, categories: ROOT_ROUTING_CATEGORIES }).then(picked)).resolves.toEqual({
       model: 'a/claude-fable-5-2',
       effort: 'medium',
     });
@@ -164,6 +171,45 @@ describe('createModelRouter', () => {
 
   it('picks nothing when the classifier fails', async () => {
     await expect(route({ create: () => Promise.reject(new Error('HTTP 403')) })).resolves.toBeUndefined();
+  });
+
+  it('returns the decision-model call error, and none for a bad answer or a model-list failure', async () => {
+    const routeLogger = createLogger({ silent: true });
+    const errorLog = jest.spyOn(routeLogger, 'error');
+    const failure = new Error('HTTP 403');
+    const deps = {
+      question: DEFAULT_ROUTING_QUESTION,
+      listModels: () => Promise.resolve(models),
+      candidateModels,
+    };
+    const router = (classifier: IDecisionModel) =>
+      createModelRouter(
+        { ...deps, classifier: () => Promise.resolve({ client: classifier, properties: { contextLength: 16_000 } }) },
+        routeLogger,
+      );
+
+    await expect(router({ create: () => Promise.reject(failure) })(routeInput)).resolves.toEqual({
+      type: 'none',
+      decisionCallError: failure,
+    });
+    await expect(
+      createModelRouter({ ...deps, classifier: () => Promise.reject(failure) }, routeLogger)(routeInput),
+    ).resolves.toEqual({ type: 'none', decisionCallError: failure });
+
+    const noError = { type: 'none', decisionCallError: undefined };
+    await expect(router(classifiesAs())(routeInput)).resolves.toEqual(noError);
+    await expect(router(classifiesAs('unknown'))(routeInput)).resolves.toEqual(noError);
+    await expect(
+      createModelRouter(
+        {
+          ...deps,
+          classifier: () => Promise.resolve({ client: classifiesAs('direct'), properties: { contextLength: 16_000 } }),
+          listModels: () => Promise.reject(new Error('catalog down')),
+        },
+        routeLogger,
+      )(routeInput),
+    ).resolves.toEqual(noError);
+    expect(errorLog).not.toHaveBeenCalled();
   });
 
   it('picks nothing when listing models fails while the classifier is still starting', async () => {
@@ -191,7 +237,7 @@ describe('createModelRouter', () => {
         logger,
       )(routeInput);
       releaseClassifier();
-      await expect(pending).resolves.toBeUndefined();
+      await expect(pending.then(picked)).resolves.toBeUndefined();
       await new Promise<void>(resolve => {
         setImmediate(resolve);
       });
@@ -227,7 +273,7 @@ describe('createModelRouter', () => {
           candidateModels,
         },
         logger,
-      )({ ...routeInput, candidateModels: routeCandidates });
+      )({ ...routeInput, candidateModels: routeCandidates }).then(picked);
     }
 
     it('picks nothing when there are no candidates', async () => {
