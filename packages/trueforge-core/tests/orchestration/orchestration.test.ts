@@ -56,7 +56,7 @@ describe('orchestration: mocked LLM and no tools', () => {
             },
             name: TEST_MODEL_NAME,
           },
-          routed: false,
+          decision: null,
         }),
       threadId: THREAD_ID,
       title: 'orchestration',
