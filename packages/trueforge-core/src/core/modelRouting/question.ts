@@ -17,15 +17,19 @@ export const ROOT_ROUTING_CATEGORIES = [
   'frontier',
 ] as const satisfies readonly RoutingCategory[];
 
+/** Judged on the conversation as a whole: a simple follow-up on a hard topic should not drop it to a lower category. */
 export const CONVERSATION_ROUTING_INSTRUCTIONS =
-  'Given the conversation so far, which category best describes what the latest user message needs to be completed?';
+  'Focus on the last few exchanges of the conversation together, not only the latest user message, and on the topic ' +
+  'they are about. Which category best describes the work they need? Within the same topic, choose a lower category ' +
+  'only when the user has been asking for simpler work repeatedly, over several messages; a single simple message ' +
+  'on the same topic does not lower it. A message that starts a new topic is judged on its own.';
 
 export const TASK_ROUTING_INSTRUCTIONS = 'Which category best describes what this task needs to be completed?';
 
 export const DEFAULT_ROUTING_QUESTION: RoutingQuestion = {
   categories: {
     basic:
-      'The answer follows directly from the task text and general knowledge, and the work is routine: no tool is needed and nothing has to be worked out carefully.',
+      "The conversation's work is routine: everything it asks for follows from general knowledge, no tool is needed, and nothing has to be worked out carefully.",
     standard:
       'Needs tools, but the task spells out every action: one call or several, carried out as stated, where no step depends on the result of a previous one. Tool results are only passed along or reported, never used to decide what to do next.',
     advanced:
