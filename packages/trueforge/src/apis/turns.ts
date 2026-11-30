@@ -393,7 +393,6 @@ function turnModelRouting(input: {
     classifier: () => Promise.resolve(decisionModel),
     question: {
       categories: routing.categories,
-      instructions: routing.instructions,
     },
     listModels: () =>
       listAutoCandidateModels({ tenant_id, modelProviderStore, autoModelRouting: input.autoModelRouting }),

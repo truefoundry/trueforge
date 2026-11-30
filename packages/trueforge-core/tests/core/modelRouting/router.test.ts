@@ -108,7 +108,7 @@ describe('createModelRouter', () => {
   const routeInput = {
     threadId: 'child',
     input: 'Name: research\n\nTask:\nCompare pricing of three CI tools.',
-    kind: 'task' as const,
+    instructions: TASK_ROUTING_INSTRUCTIONS,
     categories: SUBAGENT_ROUTING_CATEGORIES,
     candidateModels,
   };
@@ -214,28 +214,6 @@ describe('createModelRouter', () => {
     await routeModel(routeInput);
     await routeModel(routeInput);
     expect(listModels).toHaveBeenCalledTimes(1);
-  });
-
-  it("asks the question's instructions for the route's kind", async () => {
-    const create = jest.fn<ReturnType<IDecisionModel['create']>, Parameters<IDecisionModel['create']>>(() =>
-      Promise.resolve(decisionFor('basic')),
-    );
-    const instructions = { conversation: 'What does the conversation need?', task: 'What does the task need?' };
-    const routeModel = createModelRouter(
-      {
-        classifier: () => Promise.resolve({ client: { create }, properties: { contextLength: 16_000 } }),
-        question: { ...DEFAULT_ROUTING_QUESTION, instructions },
-        listModels: () => Promise.resolve(models),
-        candidateModels,
-      },
-      logger,
-    );
-    await routeModel(routeInput);
-    await routeModel({ ...routeInput, kind: 'conversation' });
-    expect(create.mock.calls.map(([body]) => body.questions[0]?.instructions)).toEqual([
-      instructions.task,
-      instructions.conversation,
-    ]);
   });
 
   describe('with candidate models', () => {

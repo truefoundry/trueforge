@@ -136,7 +136,6 @@ export {
   ROOT_ROUTING_CATEGORIES,
   TASK_ROUTING_INSTRUCTIONS,
   type RoutingCategory,
-  type RoutingKind,
   type RoutingQuestion,
 } from './modelRouting/question';
 export {

@@ -4,7 +4,7 @@ import { type ReasoningEffort, SUPPORTED_REASONING_EFFORTS } from '../llm/Vercel
 import { describeUnknownError } from '../util/errorLogFields';
 import { classificationRequest, readClassification } from './classification';
 import { ROUTING_CLUSTERS } from './clusters';
-import type { RoutingCategory, RoutingKind, RoutingQuestion } from './question';
+import type { RoutingCategory, RoutingQuestion } from './question';
 
 /** One of the models the user has access to. */
 export interface RoutableModel {
@@ -77,8 +77,8 @@ export interface RouteInput {
   threadId: string;
   /** What to classify: text, or an ordered list of messages. */
   input: string | DecisionInputMessage[];
-  /** Picks which of the question's instructions the decision model is asked. */
-  kind: RoutingKind;
+  /** The caller writes this for a task or for a conversation. */
+  instructions: string;
   /** The categories the classifier may choose from; an answer outside them picks nothing. */
   categories: readonly RoutingCategory[];
   /** The models (`provider/model`) it may be routed to. None routes nowhere. */
@@ -116,7 +116,7 @@ export function createModelRouter(
       const request = classificationRequest({
         input: route.input,
         question: deps.question,
-        instructions: deps.question.instructions[route.kind],
+        instructions: route.instructions,
         categories: route.categories,
         contextLength: classifier.properties.contextLength,
       });

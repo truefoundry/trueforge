@@ -257,35 +257,6 @@ describe('parseTrueFoundryModelRouting', () => {
     });
   });
 
-  describe('instructions', () => {
-    const routing = (instructions?: Record<string, string>) =>
-      JSON.stringify({
-        decision_model: { name: 'typesafe/jev-1.13.0', api_key: 'test-routing-key' },
-        tenants: { internal: { enabled: 'on' } },
-        ...(instructions === undefined ? {} : { instructions }),
-      });
-
-    it('defaults both when unset', () => {
-      expect(parseTrueFoundryModelRouting(routing())?.instructions).toEqual(DEFAULT_ROUTING_QUESTION.instructions);
-    });
-
-    it('overrides one and keeps the default for the other', () => {
-      expect(parseTrueFoundryModelRouting(routing({ conversation: 'c?' }))?.instructions).toEqual({
-        conversation: 'c?',
-        task: DEFAULT_ROUTING_QUESTION.instructions.task,
-      });
-    });
-
-    it('rejects unknown and empty instructions', () => {
-      expect(() => parseTrueFoundryModelRouting(routing({ extra: 'x' }))).toThrow(
-        'Environment variable TRUEFOUNDRY_MODEL_ROUTING must be a JSON object',
-      );
-      expect(() => parseTrueFoundryModelRouting(routing({ task: ' ' }))).toThrow(
-        'Environment variable TRUEFOUNDRY_MODEL_ROUTING must be a JSON object',
-      );
-    });
-  });
-
   it('rejects a decision model without its api_key', () => {
     expect(() =>
       parseTrueFoundryModelRouting(

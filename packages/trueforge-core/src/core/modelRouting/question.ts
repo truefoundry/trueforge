@@ -1,13 +1,8 @@
 export interface RoutingQuestion {
   categories: { basic: string; standard: string; advanced: string; frontier: string };
-  /** What the decision model is asked: about the root thread's conversation, or about a subagent's delegated task. */
-  instructions: { conversation: string; task: string };
 }
 
 export type RoutingCategory = keyof RoutingQuestion['categories'];
-
-/** What a route classifies: the root thread's conversation, or a subagent's delegated task. */
-export type RoutingKind = keyof RoutingQuestion['instructions'];
 
 /** What a subagent's delegated task can be classified as: never `frontier`. */
 export const SUBAGENT_ROUTING_CATEGORIES = [
@@ -42,5 +37,4 @@ export const DEFAULT_ROUTING_QUESTION: RoutingQuestion = {
     frontier:
       'Reserve for tasks that are both (a) genuinely hard, meaning multi-stage, open-ended or novel problems where the approach itself must be designed and weaker models are likely to fail, and (b) where subtle errors would be hard to detect or costly. Long output, many tool calls, routine coding, or high stakes alone do not qualify.',
   },
-  instructions: { conversation: CONVERSATION_ROUTING_INSTRUCTIONS, task: TASK_ROUTING_INSTRUCTIONS },
 };
