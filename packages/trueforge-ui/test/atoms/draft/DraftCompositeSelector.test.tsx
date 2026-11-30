@@ -232,7 +232,9 @@ describe('DraftCompositeSelector', () => {
     openAddMenu();
     openSubmenu(/Connectors/);
 
-    expect(await screen.findByText('Selected (1)')).toBeInTheDocument();
+    // TrueForge is on by default, so Selected includes it plus the pinned MCP mount.
+    expect(await screen.findByText('Selected (2)')).toBeInTheDocument();
+    expect(screen.getByRole('menuitemcheckbox', { name: /TrueForge/ })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('menuitemcheckbox', { name: /Slack/ })).toHaveAttribute('aria-checked', 'true');
   });
 
@@ -611,7 +613,7 @@ describe('DraftCompositeSelector', () => {
     expect(updateAgentSpec).not.toHaveBeenCalled();
   });
 
-  it('shows Web search under Built-in and toggles draft config when available', async () => {
+  it('shows enabled Web search under Selected and toggles draft config when available', async () => {
     agentSpec = {
       ...agentSpec,
       config: { webSearch: { enabled: true } },
@@ -630,12 +632,12 @@ describe('DraftCompositeSelector', () => {
 
     openAddMenu();
     openSubmenu(/Connectors/);
-    expect(screen.getByText('Built-in')).toBeInTheDocument();
     await waitFor(() => {
       const row = screen.getByRole('menuitemcheckbox', { name: /Web search/ });
       expect(row).toBeEnabled();
       expect(row).toHaveAttribute('aria-checked', 'true');
     });
+    expect(screen.getByText(/Selected \(/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /Web search/ }));
     expect(updateAgentSpec).toHaveBeenCalledWith({
@@ -650,12 +652,13 @@ describe('DraftCompositeSelector', () => {
     );
   });
 
-  it('enables TrueForge under Built-in by default and lets the user turn it off', () => {
+  it('lists TrueForge under Selected by default and lets the user turn it off', () => {
     renderSelector();
     openAddMenu();
     openSubmenu(/Connectors/);
     const row = screen.getByRole('menuitemcheckbox', { name: /TrueForge/ });
     expect(row).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByText(/Selected \(/)).toBeInTheDocument();
 
     fireEvent.click(row);
     expect(updateAgentSpec).toHaveBeenCalledWith({
@@ -817,6 +820,17 @@ describe('DraftCompositeSelector', () => {
     expect(screen.queryByRole('img', { name: 'Notion' })).not.toBeInTheDocument();
     expect(screen.getByRole('img', { name: '2 more connectors' })).toBeInTheDocument();
     expect(screen.getByText('2 Skills')).toBeInTheDocument();
+
+    fireEvent.mouseEnter(screen.getByRole('img', { name: 'Slack' }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Slack');
+
+    fireEvent.mouseEnter(screen.getByRole('img', { name: '2 more connectors' }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Notion');
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Linear');
+
+    fireEvent.mouseEnter(screen.getByLabelText('Skills: Research, Writing'));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Research');
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Writing');
   });
 
   it('shows no selection chips when nothing is selected', () => {
