@@ -104,6 +104,18 @@ export function AgentHistoryFilterButton() {
 
   // Reset the active session so the newly scoped history starts from a clean runtime and first page.
   const pick = (filter: HistoryAgentFilter | null) => {
+    // Try Agent looks like All chats selected — don't remount New Chat on a no-op re-click.
+    const sameAllChats = filter == null && selected == null;
+    const sameAgent =
+      filter != null &&
+      selected != null &&
+      filter.agentId === selected.agentId &&
+      filter.agentName === selected.agentName;
+    if (sameAllChats || sameAgent) {
+      setOpen(false);
+      return;
+    }
+
     if (shell?.isComposerEnabled === true) {
       shell.openDraft();
     } else {

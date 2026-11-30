@@ -141,6 +141,49 @@ describe('AgentHistoryFilterButton', () => {
     expect(screen.getByTestId('runtime-key').textContent).not.toBe(runtimeKeyBeforeClear);
   });
 
+  it('does not remount when All chats is re-clicked during Try Agent', async () => {
+    const server = mockServer();
+
+    function TryAgentControls() {
+      const shell = useShellMode();
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() =>
+              shell.selectLibraryAgent({
+                isMutable: false,
+                agentId: 'helper-id',
+                agentName: 'helper',
+              })
+            }
+          >
+            Start try agent
+          </button>
+          <AgentHistoryFilterButton />
+        </>
+      );
+    }
+
+    render(<TryAgentControls />, {
+      wrapper: wrap({ agentConfig: { mode: 'AgentLibraryWithComposer' }, server }),
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Start try agent' }));
+    });
+    expect(screen.getByTestId('filter-value')).toHaveTextContent('helper:try-agent');
+    const runtimeKeyOnTry = screen.getByTestId('runtime-key').textContent;
+
+    fireEvent.click(screen.getByRole('button', { name: /Filter chat history/i }));
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: 'All chats' })).toBeInTheDocument());
+    await act(async () => {
+      fireEvent.click(screen.getByRole('menuitem', { name: 'All chats' }));
+    });
+    expect(screen.getByTestId('filter-value')).toHaveTextContent('helper:try-agent');
+    expect(screen.getByTestId('runtime-key').textContent).toBe(runtimeKeyOnTry);
+  });
+
   it('hides All chats while a search query is active', async () => {
     const searchAgents = vi.fn(async (req?: { query?: string }) => {
       const q = req?.query?.trim().toLowerCase() ?? '';
