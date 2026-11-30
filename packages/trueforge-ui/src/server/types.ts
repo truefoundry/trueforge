@@ -180,8 +180,4 @@ export type {
   WebSearchProviderCatalogEntry,
 } from '@truefoundry/trueforge-assistant-ui-runtime/server';
 
-export {
-  TURN_STATUS,
-  sessionLastMessageAt,
-  sessionListStartTimestamp,
-} from '@truefoundry/trueforge-assistant-ui-runtime/server';
+export { TURN_STATUS, sessionListStartTimestamp } from '@truefoundry/trueforge-assistant-ui-runtime/server';

@@ -13,7 +13,9 @@ import {
   readThreadIsCreateAgent,
   readThreadIsMutable,
   readThreadLastActivityAt,
+  readThreadLastTurnCompletedAt,
   readThreadLastTurnStatus,
+  threadCustomWithLastTurnCompletedAt,
   threadCustomWithLastTurnStatus,
   threadListIndicesByRecency,
   threadListItemIsMutable,
@@ -133,6 +135,17 @@ describe('readThreadLastActivityAt', () => {
     expect(isNewerActivityAt('nope', older)).toBe(false);
     expect(laterActivityAt(older, newer)).toBe(newer);
     expect(laterActivityAt(newer, undefined)).toBe(newer);
+  });
+});
+
+describe('lastTurnCompletedAt', () => {
+  it('sets, replaces, and clears the completion time without mutating the input', () => {
+    const custom = { isMutable: true, lastTurnCompletedAt: '2026-11-16T00:00:00.000Z' };
+    const updated = threadCustomWithLastTurnCompletedAt(custom, '2026-11-17T00:00:00.000Z');
+    expect(readThreadLastTurnCompletedAt(updated)?.toISOString()).toBe('2026-11-17T00:00:00.000Z');
+    expect(threadCustomWithLastTurnCompletedAt(custom, undefined)).toEqual({ isMutable: true });
+    expect(custom.lastTurnCompletedAt).toBe('2026-11-16T00:00:00.000Z');
+    expect(readThreadLastTurnCompletedAt({})).toBeUndefined();
   });
 });
 
