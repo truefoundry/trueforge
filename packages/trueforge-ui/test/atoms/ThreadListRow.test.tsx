@@ -270,28 +270,6 @@ describe('ThreadListRow', () => {
     expect(tip).toHaveTextContent('18h');
   });
 
-  it('ages the hover tip by the last finished turn over later session activity', () => {
-    const lastMessageAt = new Date(Date.now() - 60 * 60_000);
-    const lastTurnCompletedAt = new Date(Date.now() - 3 * 24 * 60 * 60_000);
-    const { container } = render(
-      <SlotsProvider>
-        <ThreadListRow
-          title="Renamed chat"
-          active={false}
-          onSelect={() => {}}
-          lastMessageAt={lastMessageAt}
-          lastTurnCompletedAt={lastTurnCompletedAt}
-        />
-      </SlotsProvider>,
-    );
-
-    const row = container.querySelector('[data-slot="aui_thread-list-item"]');
-    expect(row).toBeInstanceOf(HTMLElement);
-    if (!(row instanceof HTMLElement)) return;
-    fireEvent.mouseEnter(row);
-    expect(screen.getByRole('tooltip')).toHaveTextContent('3d');
-  });
-
   it('keeps age in the hover tip when the trailing slot shows a status dot', () => {
     const lastMessageAt = new Date(Date.now() - 18 * 60 * 60_000);
     const { container } = render(

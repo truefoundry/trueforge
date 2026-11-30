@@ -25,10 +25,8 @@ export type ThreadListRowProps = {
   showTryAgentIcon?: boolean;
   /** Last-turn status for trailing status dot / running title shimmer. */
   lastTurnStatus?: TurnStatus;
-  /** Paused-dot freshness; hover-tip age when no turn has finished. */
+  /** Hover-tip age only (not shown in the row). */
   lastMessageAt?: Date;
-  /** Hover-tip age (not shown in the row). */
-  lastTurnCompletedAt?: Date;
   /** Overflow actions (e.g. rename / delete menu) — rendered as a sibling of the title button. */
   actions?: ReactNode;
   className?: string;
@@ -122,7 +120,6 @@ export function ThreadListRow({
   showTryAgentIcon = false,
   lastTurnStatus,
   lastMessageAt,
-  lastTurnCompletedAt,
   actions,
   className,
 }: ThreadListRowProps) {
@@ -135,8 +132,7 @@ export function ThreadListRow({
   const paused = isPausedTurnStatus(lastTurnStatus);
   // Chat history keeps paused chrome; failed runs are session-list only.
   const statusLabel = running || statusDotClass != null ? lastTurnStatusLabel(lastTurnStatus) : undefined;
-  const ageAt = lastTurnCompletedAt ?? lastMessageAt;
-  const age = ageAt != null ? formatRelativeShort(ageAt) : undefined;
+  const age = lastMessageAt != null ? formatRelativeShort(lastMessageAt) : undefined;
   const showAgentIcon = showTryAgentIcon && !running && statusDotClass == null;
   const hasTrailing = running || statusDotClass != null || showAgentIcon || actions != null;
 

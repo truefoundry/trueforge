@@ -8,10 +8,10 @@ import {
   isNewerActivityAt,
   readThreadLastActivityAt,
   readThreadLastTurnStatus,
-  threadCustomWithLastTurnCompletedAt,
   threadCustomWithLastTurnStatus,
 } from '../atoms/lib/threadListMeta.js';
 import { useOptionalServer } from '../server/ServerContext.js';
+import { sessionLastMessageAt } from '../server/types.js';
 
 type LiveThreadMessage = {
   role: string;
@@ -103,15 +103,11 @@ export function useSyncThreadListLastTurnStatus(): void {
         const latestCustom = aui.threadListItem().getState().custom;
         const statusSame = (readThreadLastTurnStatus(latestCustom) ?? null) === nextStatus;
         const prevActivity = readThreadLastActivityAt(latestCustom) ?? lastMessageAtRef.current;
-        if (statusSame && !isNewerActivityAt(session.updatedAt, prevActivity)) return;
+        const lastMessageAt = sessionLastMessageAt(session);
+        if (statusSame && !isNewerActivityAt(lastMessageAt, prevActivity)) return;
         return aui
           .threadListItem()
-          .updateCustom(
-            threadCustomWithLastTurnCompletedAt(
-              threadCustomWithLastTurnStatus(latestCustom, nextStatus, session.updatedAt),
-              session.lastTurnDetails?.state.completedAt,
-            ),
-          );
+          .updateCustom(threadCustomWithLastTurnStatus(latestCustom, nextStatus, lastMessageAt));
       })
       .catch(() => undefined);
 

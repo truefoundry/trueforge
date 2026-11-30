@@ -141,36 +141,14 @@ export function readThreadIsCreateAgent(custom: unknown): boolean {
   return readSessionIsCreateAgent(record);
 }
 
-function readThreadCustomDate(custom: unknown, key: string): Date | undefined {
+/** Activity time stamped by the status poll. Newer than `lastMessageAt` after a fresh pause. */
+export function readThreadLastActivityAt(custom: unknown): Date | undefined {
   if (custom == null || typeof custom !== 'object') return undefined;
-  if (!(key in custom)) return undefined;
-  const value = Reflect.get(custom, key);
+  if (!('lastActivityAt' in custom)) return undefined;
+  const value = Reflect.get(custom, 'lastActivityAt');
   if (typeof value !== 'string') return undefined;
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? undefined : date;
-}
-
-/** Activity time stamped by the status poll. Newer than `lastMessageAt` after a fresh pause. */
-export function readThreadLastActivityAt(custom: unknown): Date | undefined {
-  return readThreadCustomDate(custom, 'lastActivityAt');
-}
-
-/** Renames and spec edits bump `updatedAt`, so the hover age reads the last finished turn instead. */
-export function readThreadLastTurnCompletedAt(custom: unknown): Date | undefined {
-  return readThreadCustomDate(custom, 'lastTurnCompletedAt');
-}
-
-/** Merge the last turn's completion time into thread-list custom (omits the key while it is unfinished). */
-export function threadCustomWithLastTurnCompletedAt(
-  custom: Record<string, unknown>,
-  completedAt: string | undefined,
-): Record<string, unknown> {
-  const base = { ...custom };
-  Reflect.deleteProperty(base, 'lastTurnCompletedAt');
-  if (completedAt != null) {
-    base.lastTurnCompletedAt = completedAt;
-  }
-  return base;
 }
 
 /** True when `nextIso` is a valid time strictly after `prev`. Missing `prev` counts as newer. */

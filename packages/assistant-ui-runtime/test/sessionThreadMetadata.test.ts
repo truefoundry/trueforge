@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Session } from '../src/server/index.js';
-import { sessionDisplayTitle, sessionToThreadMetadata } from '../src/sessionThreadMetadata.js';
+import { sessionDisplayTitle, sessionLastMessageAt, sessionToThreadMetadata } from '../src/sessionThreadMetadata.js';
 
 function session(partial: Partial<Session> & Pick<Session, 'id'>): Session {
   return {
@@ -34,18 +34,26 @@ describe('sessionToThreadMetadata', () => {
     expect(result.custom).toEqual({ isMutable: true });
   });
 
-  it('stamps the last turn completion time on custom', () => {
+  it('omits empty metadata objects', () => {
+    const result = sessionToThreadMetadata(session({ id: 'chat-session', metadata: {} }), 'Chat');
+    expect(result.custom).toEqual({ isMutable: true });
+  });
+});
+
+describe('sessionLastMessageAt', () => {
+  it('prefers the last turn completion over a later session update', () => {
     const completedAt = '2026-09-08T10:00:00.000Z';
     const result = sessionToThreadMetadata(
       session({ id: 's1', lastTurnDetails: { id: 't1', state: { status: 'done', completedAt } } }),
       'Chat',
     );
-    expect(result.custom).toEqual({ isMutable: true, lastTurnStatus: 'done', lastTurnCompletedAt: completedAt });
+    expect(result.lastMessageAt).toEqual(new Date(completedAt));
   });
 
-  it('omits empty metadata objects', () => {
-    const result = sessionToThreadMetadata(session({ id: 'chat-session', metadata: {} }), 'Chat');
-    expect(result.custom).toEqual({ isMutable: true });
+  it('falls back to updatedAt when the last turn has not finished', () => {
+    expect(
+      sessionLastMessageAt(session({ id: 's1', lastTurnDetails: { id: 't1', state: { status: 'paused' } } })),
+    ).toBe('2026-09-09T01:00:00.000Z');
   });
 });
 
