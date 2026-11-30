@@ -5,7 +5,7 @@ import {
   STANDALONE_REQUEST_CONTEXT,
   type RequestContext,
 } from '../../../src/auth/identity';
-import type { CreateArtifactWithVersionInput } from '../../../src/db/artifactStore';
+import type { CreateArtifactVersionInput } from '../../../src/db/artifactStore';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import { SqliteArtifactStore } from '../../../src/db/sqlite/artifact-store/SqliteArtifactStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
@@ -19,9 +19,17 @@ describe('artifacts router', () => {
   let reportId: string;
   let notMineId: string;
 
-  async function createArtifact(input: Omit<CreateArtifactWithVersionInput, 'id' | 'files_metadata'>) {
+  async function createArtifact(
+    input: Omit<CreateArtifactVersionInput, 'artifact_id' | 'name' | 'files_metadata'> & { name: string },
+  ) {
     const files_metadata = { entry_point: 'index.html', total_bytes: 1, root_path: 'uploads/index.html' };
-    return (await artifactStore.createArtifactWithVersion({ ...input, id: newId(), files_metadata })).artifact;
+    const artifact_id = newId();
+    await artifactStore.createVersion({ ...input, artifact_id, files_metadata });
+    const artifact = await artifactStore.getArtifact({ tenant_id: input.tenant_id, id: artifact_id });
+    if (artifact === undefined) {
+      throw new Error('Expected artifact to be created');
+    }
+    return artifact;
   }
 
   async function listTitles(query: string): Promise<string[]> {

@@ -31,17 +31,6 @@ export interface ArtifactVersionRecord {
   created_at: string;
 }
 
-export interface CreateArtifactWithVersionInput {
-  id: string;
-  tenant_id: string;
-  name: string;
-  files_metadata: ArtifactFilesMetadata;
-  created_by_subject: Subject;
-  created_by_session_id: string;
-  /** The session's registry agent; null for inline-spec sessions. */
-  created_by_agent_id: string | null;
-}
-
 export interface ListArtifactsInput {
   tenant_id: string;
   created_by_subject_id: string;
@@ -71,6 +60,8 @@ export interface UpdateArtifactInput {
 export interface CreateArtifactVersionInput {
   tenant_id: string;
   artifact_id: string;
+  /** Name for creating the artifact when it does not exist; null to require an existing one. */
+  name: string | null;
   files_metadata: ArtifactFilesMetadata;
   created_by_subject: Subject;
   created_by_session_id: string;
@@ -79,10 +70,6 @@ export interface CreateArtifactVersionInput {
 }
 
 export interface IArtifactStore {
-  /** Atomically inserts the artifact and its version 1 for files already uploaded for it. */
-  createArtifactWithVersion(
-    input: CreateArtifactWithVersionInput,
-  ): Promise<{ artifact: ArtifactRecord; version: ArtifactVersionRecord }>;
   /** Undefined when the artifact is not in the tenant. */
   getArtifact(input: GetArtifactInput): Promise<ArtifactRecord | undefined>;
   /**
@@ -95,8 +82,10 @@ export interface IArtifactStore {
   /** Artifacts with at least one version created in the session, most recently updated first. */
   listSessionArtifacts(input: ListSessionArtifactsInput): Promise<ArtifactRecord[]>;
   /**
-   * Atomically inserts the next version for files already uploaded for it and
-   * advances `latest_version`, `latest_entry_point` and `updated_at`. Undefined when the artifact is not in the tenant.
+   * Atomically inserts the next version for files already uploaded for it and advances `latest_version`,
+   * `latest_entry_point` and `updated_at`, first inserting the artifact when it is not in the tenant and `name`
+   * is set. Undefined when the artifact is not in the tenant and `name` is null, or was not created by
+   * `created_by_subject`.
    */
   createVersion(input: CreateArtifactVersionInput): Promise<ArtifactVersionRecord | undefined>;
 }

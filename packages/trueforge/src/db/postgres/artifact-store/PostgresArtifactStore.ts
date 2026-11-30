@@ -9,7 +9,6 @@ import {
   type ArtifactRecord,
   type ArtifactVersionRecord,
   type CreateArtifactVersionInput,
-  type CreateArtifactWithVersionInput,
   type GetArtifactInput,
   type IArtifactStore,
   type ListArtifactsInput,
@@ -51,43 +50,6 @@ export class PostgresArtifactStore implements IArtifactStore {
 
   constructor(db: Kysely<Database>) {
     this.#db = db;
-  }
-
-  async createArtifactWithVersion(
-    input: CreateArtifactWithVersionInput,
-  ): Promise<{ artifact: ArtifactRecord; version: ArtifactVersionRecord }> {
-    return this.#db.transaction().execute(async db => {
-      const artifact = await db
-        .insertInto('artifact')
-        .values({
-          id: input.id,
-          name: input.name,
-          tenant_id: input.tenant_id,
-          latest_version: 1,
-          latest_entry_point: input.files_metadata.entry_point,
-          created_by_subject: json(input.created_by_subject),
-          created_by_session_id: input.created_by_session_id,
-          created_by_agent_id: input.created_by_agent_id,
-          created_at: now(),
-          updated_at: now(),
-        })
-        .returningAll()
-        .executeTakeFirstOrThrow();
-      const version = await db
-        .insertInto('artifact_version')
-        .values({
-          artifact_id: input.id,
-          version: 1,
-          files_metadata: json(input.files_metadata),
-          created_by_subject: json(input.created_by_subject),
-          created_by_session_id: input.created_by_session_id,
-          created_by_agent_id: input.created_by_agent_id,
-          created_at: now(),
-        })
-        .returningAll()
-        .executeTakeFirstOrThrow();
-      return { artifact: toArtifactRecord(artifact), version: toVersionRecord(version) };
-    });
   }
 
   async getArtifact(input: GetArtifactInput): Promise<ArtifactRecord | undefined> {
@@ -155,8 +117,28 @@ export class PostgresArtifactStore implements IArtifactStore {
 
   async createVersion(input: CreateArtifactVersionInput): Promise<ArtifactVersionRecord | undefined> {
     return this.#db.transaction().execute(async db => {
-      const artifact = await this.#lockArtifact(input, db);
-      if (artifact === undefined) {
+      let artifact = await this.#lockArtifact(input, db);
+      if (artifact === undefined && input.name !== null) {
+        await db
+          .insertInto('artifact')
+          .values({
+            id: input.artifact_id,
+            name: input.name,
+            tenant_id: input.tenant_id,
+            latest_version: 0,
+            latest_entry_point: null,
+            created_by_subject: json(input.created_by_subject),
+            created_by_session_id: input.created_by_session_id,
+            created_by_agent_id: input.created_by_agent_id,
+            created_at: now(),
+            updated_at: now(),
+          })
+          .onConflict(oc => oc.column('id').doNothing())
+          .execute();
+        // Re-read: a concurrent push may have inserted the id first, or it may belong to another tenant.
+        artifact = await this.#lockArtifact(input, db);
+      }
+      if (artifact?.created_by_subject_id !== input.created_by_subject.subject_id) {
         return undefined;
       }
       const version = artifact.latest_version + 1;
@@ -190,10 +172,10 @@ export class PostgresArtifactStore implements IArtifactStore {
   async #lockArtifact(
     input: { tenant_id: string; artifact_id: string },
     db: Transaction<Database>,
-  ): Promise<{ id: string; latest_version: number } | undefined> {
+  ): Promise<{ id: string; latest_version: number; created_by_subject_id: string } | undefined> {
     return db
       .selectFrom('artifact')
-      .select(['id', 'latest_version'])
+      .select(['id', 'latest_version', sql<string>`created_by_subject->>'subject_id'`.as('created_by_subject_id')])
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.artifact_id)
       .forUpdate()

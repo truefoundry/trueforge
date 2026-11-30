@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { normalize } from 'node:path/posix';
+import { ulid } from 'ulid';
 import type { Logger } from 'winston';
 import { z } from 'zod';
 import { ArtifactNameSchema } from '../../artifacts/artifactName';
@@ -94,13 +95,14 @@ class ArtifactTools extends LocalToolMCP {
     }
 
     let artifactId = input.artifact_id;
-    let newName: string | undefined;
+    // Only a freshly minted id may create an artifact, so an unknown caller-supplied id never does.
+    let newName: string | null = null;
     if (artifactId === undefined) {
       if (input.name === undefined) {
         return failure('name is required when artifact_id is omitted.', undefined);
       }
       newName = input.name;
-      artifactId = provider.artifacts.newArtifactId();
+      artifactId = ulid().toLowerCase();
     }
 
     let metadata: SandboxMetadata;
@@ -155,10 +157,11 @@ class ArtifactTools extends LocalToolMCP {
       }
 
       const files_metadata = { entry_point: input.entry_point, total_bytes: check.total_bytes, root_path: rootPath };
-      const version =
-        newName === undefined
-          ? await provider.artifacts.createVersion({ artifact_id: artifactId, files_metadata })
-          : await provider.artifacts.createArtifactWithVersion({ id: artifactId, name: newName, files_metadata });
+      const version = await provider.artifacts.createVersion({
+        artifact_id: artifactId,
+        name: newName,
+        files_metadata,
+      });
       if (version === undefined) {
         return failure(`Artifact not found: ${artifactId}`, metadata);
       }

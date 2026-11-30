@@ -3,7 +3,6 @@ import type { IArtifactsProvider } from '@truefoundry/trueforge-core/core';
 import type { ArtifactsConfig } from '../config';
 import type { IArtifactStore } from '../db/artifactStore';
 import type { ResolveObjectStore } from '../resolvers';
-import { newId } from '../utils/id';
 
 /**
  * `push_artifact` provider for one turn, or undefined when artifacts are off for the tenant. Records
@@ -15,7 +14,7 @@ export function resolveTurnArtifactsProvider(input: {
   /** The session's registry agent; null for inline-spec sessions. */
   agent_id: string | null;
   subject: Subject;
-  artifactStore: Pick<IArtifactStore, 'getArtifact' | 'createArtifactWithVersion' | 'createVersion'> | undefined;
+  artifactStore: Pick<IArtifactStore, 'getArtifact' | 'createVersion'> | undefined;
   resolveObjectStore: ResolveObjectStore | undefined;
   artifactsConfig: ArtifactsConfig | undefined;
 }): IArtifactsProvider | undefined {
@@ -43,19 +42,8 @@ export function resolveTurnArtifactsProvider(input: {
         }
         return undefined;
       },
-      newArtifactId: newId,
-      createArtifactWithVersion: async ({ id, name, files_metadata }) => {
-        const { version } = await artifactStore.createArtifactWithVersion({
-          id,
-          tenant_id,
-          name,
-          files_metadata,
-          ...createdBy,
-        });
-        return version;
-      },
-      createVersion: ({ artifact_id, files_metadata }) =>
-        artifactStore.createVersion({ tenant_id, artifact_id, files_metadata, ...createdBy }),
+      createVersion: ({ artifact_id, name, files_metadata }) =>
+        artifactStore.createVersion({ tenant_id, artifact_id, name, files_metadata, ...createdBy }),
     },
   };
 }

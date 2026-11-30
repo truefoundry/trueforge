@@ -161,8 +161,6 @@ describe('builtinsFromSpec artifacts', () => {
     tenantId: 't1',
     artifacts: {
       checkPushAccess: () => Promise.resolve(undefined),
-      newArtifactId: () => 'a1',
-      createArtifactWithVersion: () => Promise.resolve({ version: 1 }),
       createVersion: () => Promise.resolve({ version: 1 }),
     },
     objectStore: {

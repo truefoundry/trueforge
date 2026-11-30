@@ -44,8 +44,7 @@ function setup(
     created_by_agent_id: 'agent-1',
     created_at: '2026-11-26T00:00:00.000Z',
   };
-  const createArtifactWithVersion = jest.fn(() => Promise.resolve({ artifact: artifactRecord(), version }));
-  const createVersion = jest.fn((): Promise<ArtifactVersionRecord | undefined> => Promise.resolve(undefined));
+  const createVersion = jest.fn((): Promise<ArtifactVersionRecord | undefined> => Promise.resolve(version));
   const provider = resolveTurnArtifactsProvider({
     tenant_id: 't1',
     session_id: 's1',
@@ -53,14 +52,13 @@ function setup(
     subject: SUBJECT,
     artifactStore: {
       getArtifact: ({ id }) => Promise.resolve(options.existing?.id === id ? options.existing : undefined),
-      createArtifactWithVersion,
       createVersion,
     },
     resolveObjectStore: () => ('objectStore' in options ? options.objectStore : OBJECT_STORE),
     artifactsConfig: ARTIFACTS_CONFIG,
     ...options.overrides,
   });
-  return { provider, createArtifactWithVersion, createVersion };
+  return { provider, createVersion };
 }
 
 describe('resolveTurnArtifactsProvider', () => {
@@ -93,25 +91,22 @@ describe('resolveTurnArtifactsProvider', () => {
     await expect(provider?.artifacts.checkPushAccess({ artifact_id: 'art-1' })).resolves.toBe(expected);
   });
 
-  it('creates artifacts and versions bound to the session', async () => {
-    const { provider, createArtifactWithVersion, createVersion } = setup();
+  it('creates versions bound to the session', async () => {
+    const { provider, createVersion } = setup();
     const files_metadata = FILES_METADATA;
-    const id = provider?.artifacts.newArtifactId() ?? '';
 
-    expect(id).toMatch(/^[0-9a-z]{26}$/);
     await expect(
-      provider?.artifacts.createArtifactWithVersion({ id, name: 'Q3 report', files_metadata }),
+      provider?.artifacts.createVersion({ artifact_id: 'art-new', name: 'Q3 report', files_metadata }),
     ).resolves.toMatchObject({ version: 1 });
-    await provider?.artifacts.createVersion({ artifact_id: id, files_metadata });
 
-    const createdBy = { created_by_subject: SUBJECT, created_by_session_id: 's1', created_by_agent_id: 'agent-1' };
-    expect(createArtifactWithVersion).toHaveBeenCalledWith({
-      id,
+    expect(createVersion).toHaveBeenCalledWith({
       tenant_id: 't1',
+      artifact_id: 'art-new',
       name: 'Q3 report',
       files_metadata,
-      ...createdBy,
+      created_by_subject: SUBJECT,
+      created_by_session_id: 's1',
+      created_by_agent_id: 'agent-1',
     });
-    expect(createVersion).toHaveBeenCalledWith({ tenant_id: 't1', artifact_id: id, files_metadata, ...createdBy });
   });
 });

@@ -9,7 +9,6 @@ import {
   type ArtifactRecord,
   type ArtifactVersionRecord,
   type CreateArtifactVersionInput,
-  type CreateArtifactWithVersionInput,
   type GetArtifactInput,
   type IArtifactStore,
   type ListArtifactsInput,
@@ -77,44 +76,6 @@ export class SqliteArtifactStore implements IArtifactStore {
     this.#db = db;
   }
 
-  async createArtifactWithVersion(
-    input: CreateArtifactWithVersionInput,
-  ): Promise<{ artifact: ArtifactRecord; version: ArtifactVersionRecord }> {
-    return this.#db.transaction().execute(async db => {
-      const timestamp = nowIso();
-      const artifact = await db
-        .insertInto('artifact')
-        .values({
-          id: input.id,
-          name: input.name,
-          tenant_id: input.tenant_id,
-          latest_version: 1,
-          latest_entry_point: input.files_metadata.entry_point,
-          created_by_subject: jsonbBind(input.created_by_subject),
-          created_by_session_id: input.created_by_session_id,
-          created_by_agent_id: input.created_by_agent_id,
-          created_at: timestamp,
-          updated_at: timestamp,
-        })
-        .returning(recordColumns)
-        .executeTakeFirstOrThrow();
-      const version = await db
-        .insertInto('artifact_version')
-        .values({
-          artifact_id: input.id,
-          version: 1,
-          files_metadata: jsonbBind(input.files_metadata),
-          created_by_subject: jsonbBind(input.created_by_subject),
-          created_by_session_id: input.created_by_session_id,
-          created_by_agent_id: input.created_by_agent_id,
-          created_at: timestamp,
-        })
-        .returning(versionColumns)
-        .executeTakeFirstOrThrow();
-      return { artifact: toArtifactRecord(artifact), version: toVersionRecord(version) };
-    });
-  }
-
   async getArtifact(input: GetArtifactInput): Promise<ArtifactRecord | undefined> {
     const row = await this.#db
       .selectFrom('artifact')
@@ -179,41 +140,71 @@ export class SqliteArtifactStore implements IArtifactStore {
   }
 
   async createVersion(input: CreateArtifactVersionInput): Promise<ArtifactVersionRecord | undefined> {
-    return this.#db.transaction().execute(async db => {
-      const artifact = await db
-        .selectFrom('artifact')
-        .select(['id', 'latest_version'])
-        .where('tenant_id', '=', input.tenant_id)
-        .where('id', '=', input.artifact_id)
-        .executeTakeFirst();
-      if (artifact === undefined) {
-        return undefined;
-      }
-      const version = artifact.latest_version + 1;
-      const timestamp = nowIso();
-      const row = await db
-        .insertInto('artifact_version')
-        .values({
-          artifact_id: artifact.id,
-          version,
-          files_metadata: jsonbBind(input.files_metadata),
-          created_by_subject: jsonbBind(input.created_by_subject),
-          created_by_session_id: input.created_by_session_id,
-          created_by_agent_id: input.created_by_agent_id,
-          created_at: timestamp,
-        })
-        .returning(versionColumns)
-        .executeTakeFirstOrThrow();
-      await db
-        .updateTable('artifact')
-        .set({
-          latest_version: version,
-          latest_entry_point: input.files_metadata.entry_point,
-          updated_at: timestamp,
-        })
-        .where('id', '=', artifact.id)
-        .execute();
-      return toVersionRecord(row);
-    });
+    // BEGIN IMMEDIATE takes the write lock up front so the read-then-insert cannot race another writer.
+    return this.#db
+      .transaction()
+      .setAccessMode('read write')
+      .execute(async db => {
+        const timestamp = nowIso();
+        const selectArtifact = () =>
+          db
+            .selectFrom('artifact')
+            .select([
+              'id',
+              'latest_version',
+              sql<string>`json_extract(created_by_subject, '$.subject_id')`.as('created_by_subject_id'),
+            ])
+            .where('tenant_id', '=', input.tenant_id)
+            .where('id', '=', input.artifact_id)
+            .executeTakeFirst();
+        let artifact = await selectArtifact();
+        if (artifact === undefined && input.name !== null) {
+          await db
+            .insertInto('artifact')
+            .values({
+              id: input.artifact_id,
+              name: input.name,
+              tenant_id: input.tenant_id,
+              latest_version: 0,
+              latest_entry_point: null,
+              created_by_subject: jsonbBind(input.created_by_subject),
+              created_by_session_id: input.created_by_session_id,
+              created_by_agent_id: input.created_by_agent_id,
+              created_at: timestamp,
+              updated_at: timestamp,
+            })
+            .onConflict(oc => oc.column('id').doNothing())
+            .execute();
+          // Re-read: the id may belong to another tenant.
+          artifact = await selectArtifact();
+        }
+        if (artifact?.created_by_subject_id !== input.created_by_subject.subject_id) {
+          return undefined;
+        }
+        const version = artifact.latest_version + 1;
+        const row = await db
+          .insertInto('artifact_version')
+          .values({
+            artifact_id: artifact.id,
+            version,
+            files_metadata: jsonbBind(input.files_metadata),
+            created_by_subject: jsonbBind(input.created_by_subject),
+            created_by_session_id: input.created_by_session_id,
+            created_by_agent_id: input.created_by_agent_id,
+            created_at: timestamp,
+          })
+          .returning(versionColumns)
+          .executeTakeFirstOrThrow();
+        await db
+          .updateTable('artifact')
+          .set({
+            latest_version: version,
+            latest_entry_point: input.files_metadata.entry_point,
+            updated_at: timestamp,
+          })
+          .where('id', '=', artifact.id)
+          .execute();
+        return toVersionRecord(row);
+      });
   }
 }

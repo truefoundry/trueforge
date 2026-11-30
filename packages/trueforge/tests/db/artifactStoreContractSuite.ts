@@ -10,6 +10,7 @@ const COLLABORATOR: Subject = {
   subject_type: 'user',
   subject_display_name: 'collaborator',
 };
+const FILES_METADATA = { entry_point: 'index.html', total_bytes: 100, root_path: 'uploads/index.html' };
 const AGENT_ID = 'agent-1';
 
 const LIST_DEFAULTS: ListArtifactsInput = {
@@ -33,15 +34,21 @@ export function runArtifactStoreContractSuite(getStore: () => IArtifactStore): v
     sessionId = 'session-1',
     agentId = AGENT_ID,
   }: { tenantId?: string; name?: string; subject?: Subject; sessionId?: string; agentId?: string | null } = {}) {
-    return getStore().createArtifactWithVersion({
-      id: newId(),
+    const id = newId();
+    const version = await getStore().createVersion({
       tenant_id: tenantId,
+      artifact_id: id,
       name,
-      files_metadata: { entry_point: 'index.html', total_bytes: 100, root_path: 'uploads/index.html' },
+      files_metadata: FILES_METADATA,
       created_by_subject: subject,
       created_by_session_id: sessionId,
       created_by_agent_id: agentId,
     });
+    const artifact = await getStore().getArtifact({ tenant_id: tenantId, id });
+    if (version === undefined || artifact === undefined) {
+      throw new Error('Expected artifact to be created');
+    }
+    return { artifact, version };
   }
 
   async function createArtifact(options: Parameters<typeof createArtifactWithVersion>[0] = {}) {
@@ -64,6 +71,7 @@ export function runArtifactStoreContractSuite(getStore: () => IArtifactStore): v
     const version = await getStore().createVersion({
       tenant_id: TENANT,
       artifact_id: artifactId,
+      name: null,
       files_metadata: { entry_point: entryPoint, total_bytes: 100, root_path: `uploads/${entryPoint}` },
       created_by_subject: subject,
       created_by_session_id: sessionId,
@@ -100,7 +108,7 @@ export function runArtifactStoreContractSuite(getStore: () => IArtifactStore): v
     expect(version).toEqual({
       artifact_id: created.id,
       version: 1,
-      files_metadata: { entry_point: 'index.html', total_bytes: 100, root_path: 'uploads/index.html' },
+      files_metadata: FILES_METADATA,
       created_at: created.created_at,
       ...createdBy,
     });
@@ -212,7 +220,6 @@ export function runArtifactStoreContractSuite(getStore: () => IArtifactStore): v
     const v3 = await createVersion({
       artifactId: artifact.id,
       entryPoint: 'report/index.html',
-      subject: COLLABORATOR,
       sessionId: 'session-2',
       agentId: null,
     });
@@ -238,7 +245,7 @@ export function runArtifactStoreContractSuite(getStore: () => IArtifactStore): v
     );
     expect(v3).toEqual(
       expect.objectContaining({
-        created_by_subject: COLLABORATOR,
+        created_by_subject: SUBJECT,
         created_by_session_id: 'session-2',
         created_by_agent_id: null,
       }),
@@ -260,19 +267,43 @@ export function runArtifactStoreContractSuite(getStore: () => IArtifactStore): v
     expect(await store.listSessionArtifacts({ ...input, session_id: 'session-3' })).toEqual([]);
   });
 
-  it('rejects versions for artifacts in other tenants', async () => {
+  it.each<[string, { tenant_id?: string; name?: string | null; created_by_subject?: Subject }]>([
+    ['in another tenant', { tenant_id: OTHER_TENANT }],
+    ['in another tenant even with a name', { tenant_id: OTHER_TENANT, name: 'Taken' }],
+    ['created by another subject', { created_by_subject: COLLABORATOR, name: 'Taken' }],
+  ])('rejects versions for artifacts %s', async (_name, overrides) => {
     const store = getStore();
     const artifact = await createArtifact();
     expect(
       await store.createVersion({
-        tenant_id: OTHER_TENANT,
+        tenant_id: TENANT,
         artifact_id: artifact.id,
-        files_metadata: { entry_point: 'index.html', total_bytes: 1, root_path: 'uploads/other' },
+        name: null,
+        files_metadata: FILES_METADATA,
+        created_by_subject: SUBJECT,
+        created_by_session_id: 'session-1',
+        created_by_agent_id: AGENT_ID,
+        ...overrides,
+      }),
+    ).toBeUndefined();
+    expect(await store.getArtifact({ tenant_id: TENANT, id: artifact.id })).toEqual(artifact);
+    expect(await store.getArtifact({ tenant_id: OTHER_TENANT, id: artifact.id })).toBeUndefined();
+  });
+
+  it('does not create a missing artifact without a name', async () => {
+    const store = getStore();
+    const id = newId();
+    expect(
+      await store.createVersion({
+        tenant_id: TENANT,
+        artifact_id: id,
+        name: null,
+        files_metadata: FILES_METADATA,
         created_by_subject: SUBJECT,
         created_by_session_id: 'session-1',
         created_by_agent_id: AGENT_ID,
       }),
     ).toBeUndefined();
-    expect((await store.listArtifacts(LIST_DEFAULTS)).data[0]?.latest_version).toBe(1);
+    expect(await store.getArtifact({ tenant_id: TENANT, id })).toBeUndefined();
   });
 }

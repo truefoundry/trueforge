@@ -16,7 +16,6 @@ const FILES = [
 ];
 
 type CreateVersionInput = Parameters<ScopedArtifacts['createVersion']>[0];
-type CreateArtifactWithVersionInput = Parameters<ScopedArtifacts['createArtifactWithVersion']>[0];
 type StoredObjects = Awaited<ReturnType<IArtifactsProvider['objectStore']['listObjects']>>;
 
 const storedFiles = (prefix: string): StoredObjects =>
@@ -37,23 +36,16 @@ function setup(
   const uploadRequests: ArtifactUploadRequest[] = [];
   const createdVersions: CreateVersionInput[] = [];
   const listedPrefixes: string[] = [];
-  const newArtifactId = jest.fn(() => 'art-new');
   const gatherArtifactDirMetadata = jest.fn((_dir: string) =>
     run(options.metadata ?? { success: true, exit_code: 0, error: null, files: FILES }),
   );
-  const createArtifactWithVersion = jest.fn((input: CreateArtifactWithVersionInput) => {
-    createdVersions.push({ artifact_id: input.id, files_metadata: input.files_metadata });
-    return Promise.resolve({ version: 1 });
-  });
   const provider: IArtifactsProvider = {
     tenantId: 't1',
     artifacts: {
       checkPushAccess: () => Promise.resolve(options.accessDenied),
-      newArtifactId,
-      createArtifactWithVersion,
       createVersion: input => {
         createdVersions.push(input);
-        return Promise.resolve({ version: 2 });
+        return Promise.resolve({ version: input.name === null ? 2 : 1 });
       },
     },
     objectStore: {
@@ -98,8 +90,6 @@ function setup(
     uploadRequests,
     createdVersions,
     listedPrefixes,
-    newArtifactId,
-    createArtifactWithVersion,
     gatherArtifactDirMetadata,
   };
 }
@@ -115,7 +105,7 @@ describe('push_artifact', () => {
   });
 
   it('uploads every file, then creates the artifact with its first version', async () => {
-    const { call, uploadRequests, listedPrefixes, newArtifactId, createArtifactWithVersion } = setup();
+    const { call, uploadRequests, listedPrefixes, createdVersions } = setup();
     const { isError, body } = await call({
       name: 'Q3 report',
       dir: '/home/trueforge/report',
@@ -123,16 +113,19 @@ describe('push_artifact', () => {
     });
 
     expect(isError).toBe(false);
-    expect(body).toEqual({ artifact_id: 'art-new', version: 1, url: '/artifacts/art-new/v1' });
-    expect(newArtifactId).toHaveBeenCalledTimes(1);
-    const rootPath = createArtifactWithVersion.mock.calls[0]?.[0].files_metadata.root_path ?? '';
-    expect(rootPath).toMatch(/^artifacts\/t1\/art-new\/[0-9a-f-]+$/);
+    const artifactId = String(body['artifact_id']);
+    expect(artifactId).toMatch(/^[0-9a-z]{26}$/);
+    expect(body).toEqual({ artifact_id: artifactId, version: 1, url: `/artifacts/${artifactId}/v1` });
+    const rootPath = createdVersions[0]?.files_metadata.root_path ?? '';
+    expect(rootPath).toMatch(new RegExp(`^artifacts/t1/${artifactId}/[0-9a-f-]+$`));
     expect(listedPrefixes).toEqual([`${rootPath}/`]);
-    expect(createArtifactWithVersion).toHaveBeenCalledWith({
-      id: 'art-new',
-      name: 'Q3 report',
-      files_metadata: { entry_point: 'index.html', total_bytes: 8, root_path: rootPath },
-    });
+    expect(createdVersions).toEqual([
+      {
+        artifact_id: artifactId,
+        name: 'Q3 report',
+        files_metadata: { entry_point: 'index.html', total_bytes: 8, root_path: rootPath },
+      },
+    ]);
     expect(uploadRequests[0]).toEqual({
       concurrency: 4,
       base_path: '/home/trueforge/report',
@@ -145,7 +138,7 @@ describe('push_artifact', () => {
   });
 
   it('adds a version to an existing artifact', async () => {
-    const { call, newArtifactId, createArtifactWithVersion, createdVersions } = setup();
+    const { call, createdVersions } = setup();
     const { isError, body } = await call({
       artifact_id: 'art-1',
       dir: '/home/trueforge/report',
@@ -153,9 +146,7 @@ describe('push_artifact', () => {
     });
     expect(isError).toBe(false);
     expect(body).toMatchObject({ artifact_id: 'art-1', version: 2 });
-    expect(newArtifactId).not.toHaveBeenCalled();
-    expect(createArtifactWithVersion).not.toHaveBeenCalled();
-    expect(createdVersions[0]?.artifact_id).toBe('art-1');
+    expect(createdVersions[0]).toMatchObject({ artifact_id: 'art-1', name: null });
   });
 
   it('normalizes entry_point', async () => {
@@ -174,18 +165,17 @@ describe('push_artifact', () => {
   });
 
   it('rejects an invalid name at input validation without scanning the directory', async () => {
-    const { call, newArtifactId, gatherArtifactDirMetadata } = setup();
+    const { call, gatherArtifactDirMetadata } = setup();
     const { isError, body } = await call({ name: 'a/b', dir: '/home/trueforge/report', entry_point: 'index.html' });
     expect(isError).toBe(true);
     expect(body['error']).toBe('Validation failed');
-    expect(newArtifactId).not.toHaveBeenCalled();
     expect(gatherArtifactDirMetadata).not.toHaveBeenCalled();
   });
 
   it('normalizes the name before creating the artifact', async () => {
-    const { call, createArtifactWithVersion } = setup();
+    const { call, createdVersions } = setup();
     await call({ name: '  Q3   report ', dir: '/home/trueforge/report', entry_point: 'index.html' });
-    expect(createArtifactWithVersion.mock.calls[0]?.[0].name).toBe('Q3 report');
+    expect(createdVersions[0]?.name).toBe('Q3 report');
   });
 
   it.each<[string, Parameters<typeof setup>[0], Record<string, unknown>, string]>([

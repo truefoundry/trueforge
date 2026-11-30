@@ -27,17 +27,13 @@ interface ArtifactFilesMetadata {
 export interface ScopedArtifacts {
   /** Error message when the artifact is missing or the user may not push to it; undefined when allowed. */
   checkPushAccess(input: { artifact_id: string }): Promise<string | undefined>;
-  /** Mints an id for a new artifact; nothing is stored. */
-  newArtifactId(): string;
-  /** Creates the artifact with version 1 in one write. `name` is already validated by `ArtifactNameSchema`. */
-  createArtifactWithVersion(input: {
-    id: string;
-    name: string;
-    files_metadata: ArtifactFilesMetadata;
-  }): Promise<{ version: number }>;
-  /** Undefined when the artifact no longer exists. */
+  /**
+   * Adds the next version, first creating the artifact when it does not exist and `name` (already validated by
+   * `ArtifactNameSchema`) is set. Undefined when the artifact is missing with a null `name`, or not the user's.
+   */
   createVersion(input: {
     artifact_id: string;
+    name: string | null;
     files_metadata: ArtifactFilesMetadata;
   }): Promise<{ version: number } | undefined>;
 }
