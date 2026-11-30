@@ -205,7 +205,7 @@ type ShellModeContextValue = {
 const ShellModeContext = createContext<ShellModeContextValue | null>(null);
 
 const FALLBACK_MUTABLE_SPEC: AgentSpec = {
-  model: { name: 'openai-main/gpt-4.1' },
+  model: { type: 'fixed', name: 'openai-main/gpt-4.1' },
 };
 
 function mutableSeedFromConfig(config: AgentConfig): AgentSpec {
@@ -466,8 +466,10 @@ export function ShellModeProvider({
   }, [queryClient]);
 
   const invalidateEnvironmentsList = useCallback(() => {
+    // Pickers and the manage page use different environment keys under this prefix.
+    void queryClient.invalidateQueries({ queryKey: queryKeys.environments.all() });
     setEnvironmentsListEpoch(n => n + 1);
-  }, []);
+  }, [queryClient]);
 
   const lockedAgentName = agentConfig.mode === 'SingleAgent' ? agentConfig.name : '';
   const effectiveMode: ShellMode = useMemo(() => {
