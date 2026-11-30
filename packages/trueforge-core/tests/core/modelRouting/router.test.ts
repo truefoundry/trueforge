@@ -9,12 +9,7 @@ import {
   SUBAGENT_ROUTING_CATEGORIES,
   TASK_ROUTING_INSTRUCTIONS,
 } from '../../../src/core/modelRouting/question';
-import {
-  canRouteEveryCategory,
-  createModelRouter,
-  selectModel,
-  type RoutableModel,
-} from '../../../src/core/modelRouting/router';
+import { createModelRouter, selectModel, type RoutableModel } from '../../../src/core/modelRouting/router';
 import type { ContextMessage } from '../../../src/core/runtime/AgentThread.types';
 import { internalSystemMessage } from '../../../src/core/runtime/contextUtils';
 import { buildUploadedFilesAnnouncement } from '../../../src/core/runtime/UserInputMessage';
@@ -109,30 +104,14 @@ describe('selectModel', () => {
   });
 });
 
-describe('canRouteEveryCategory', () => {
-  const flash: RoutableModel = { name: 'a/gemini-3-8-flash', canonicalModel: 'google/gemini-3-8-flash', cost: 1 };
-  const argon: RoutableModel = { name: 'a/gemini-4-argon', canonicalModel: 'google/gemini-4-argon', cost: 2 };
-  const fable: RoutableModel = { name: 'a/claude-fable-5-2', canonicalModel: 'anthropic/claude-fable-5-2', cost: 8 };
-
-  it('needs a model in every cluster, frontier included', () => {
-    // Covers direct, fixed_steps and adaptive, but nothing in frontier.
-    expect(canRouteEveryCategory([flash, argon])).toBe(false);
-    expect(canRouteEveryCategory([flash, argon, fable])).toBe(true);
-  });
-
-  it('is met by a model that sits in both adaptive and frontier clusters at different efforts', () => {
-    const sol: RoutableModel = { name: 'a/gpt-6-1-sol', canonicalModel: 'openai/gpt-6-1-sol', cost: 5 };
-    const luna: RoutableModel = { name: 'a/gpt-6-luna', canonicalModel: 'openai/gpt-6-luna', cost: 1 };
-    expect(canRouteEveryCategory([luna, sol])).toBe(true);
-  });
-});
-
 describe('createModelRouter', () => {
+  const candidateModels = models.map(model => model.name);
   const routeInput = {
     threadId: 'child',
     input: 'Name: research\n\nTask:\nCompare pricing of three CI tools.',
     instructions: TASK_ROUTING_INSTRUCTIONS,
     categories: SUBAGENT_ROUTING_CATEGORIES,
+    candidateModels,
   };
 
   function route(classifier: IDecisionModel, listModels = () => Promise.resolve(models)) {
@@ -141,6 +120,7 @@ describe('createModelRouter', () => {
         classifier: () => Promise.resolve({ client: classifier, properties: { contextLength: 16_000 } }),
         question: DEFAULT_ROUTING_QUESTION,
         listModels,
+        candidateModels,
       },
       logger,
     )(routeInput);
@@ -156,6 +136,7 @@ describe('createModelRouter', () => {
         classifier: () => Promise.resolve({ client: classifiesAs('frontier'), properties: { contextLength: 16_000 } }),
         question: DEFAULT_ROUTING_QUESTION,
         listModels: () => Promise.resolve(models),
+        candidateModels,
       },
       logger,
     );
@@ -205,6 +186,7 @@ describe('createModelRouter', () => {
             })),
           question: DEFAULT_ROUTING_QUESTION,
           listModels: () => Promise.reject(new Error('catalog down')),
+          candidateModels,
         },
         logger,
       )(routeInput);
@@ -226,12 +208,42 @@ describe('createModelRouter', () => {
         classifier: () => Promise.resolve({ client: classifiesAs('direct'), properties: { contextLength: 16_000 } }),
         question: DEFAULT_ROUTING_QUESTION,
         listModels,
+        candidateModels,
       },
       logger,
     );
     await routeModel(routeInput);
     await routeModel(routeInput);
     expect(listModels).toHaveBeenCalledTimes(1);
+  });
+
+  describe('with candidate models', () => {
+    function routeAmong(routeCandidates: readonly string[], classifier: IDecisionModel) {
+      return createModelRouter(
+        {
+          classifier: () => Promise.resolve({ client: classifier, properties: { contextLength: 16_000 } }),
+          question: DEFAULT_ROUTING_QUESTION,
+          listModels: () => Promise.resolve(models),
+          candidateModels,
+        },
+        logger,
+      )({ ...routeInput, candidateModels: routeCandidates });
+    }
+
+    it('picks nothing when there are no candidates', async () => {
+      await expect(routeAmong([], classifiesAs('direct'))).resolves.toBeUndefined();
+    });
+
+    it('never picks a model outside the candidates, even a cheaper one', async () => {
+      await expect(routeAmong(['a/claude-haiku-5-5'], classifiesAs('fixed_steps'))).resolves.toEqual({
+        model: 'a/claude-haiku-5-5',
+        effort: 'high',
+      });
+    });
+
+    it('picks nothing when the classifier answers a category the candidates do not serve', async () => {
+      await expect(routeAmong(['a/claude-haiku-5-5'], classifiesAs('adaptive'))).resolves.toBeUndefined();
+    });
   });
 });
 

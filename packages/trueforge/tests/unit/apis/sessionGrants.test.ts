@@ -15,6 +15,7 @@ import { McpServerWithAuthStore } from '../../../src/db/McpServerWithAuthStore';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import { SqliteAccessControlStore } from '../../../src/db/sqlite/access-control-store/SqliteAccessControlStore';
 import { SqliteAgentStore } from '../../../src/db/sqlite/agent-store/SqliteAgentStore';
+import { SqliteArtifactStore } from '../../../src/db/sqlite/artifact-store/SqliteArtifactStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
 import { SqliteConfigurationStore } from '../../../src/db/sqlite/configuration-store/SqliteConfigurationStore';
 import { SqliteMcpServerStore } from '../../../src/db/sqlite/mcp-server-store/SqliteMcpServerStore';
@@ -138,6 +139,7 @@ function buildApp(input: { db: Kysely<Database>; sessionStore: SqliteSessionStor
     createSessionsRouter({
       accessControlStore,
       activeTurns: new ActiveTurnRegistry({ logger }),
+      artifactStore: new SqliteArtifactStore(db),
       authorizer: new TrueForgeAuthorizer(),
       logger,
       redis: createClient(),
@@ -180,7 +182,10 @@ describe('session grants API', () => {
       created_by_subject: { subject_id: 'owner', subject_type: 'user', subject_display_name: 'Owner' },
       agent: {
         type: 'inline',
-        spec: AgentSpecSchema.parse({ model: { name: 'test-provider/test-model' }, instructions: 'test' }),
+        spec: AgentSpecSchema.parse({
+          model: { type: 'fixed', name: 'test-provider/test-model' },
+          instructions: 'test',
+        }),
       },
       custom: null,
       metadata: {},

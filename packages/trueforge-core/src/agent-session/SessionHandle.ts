@@ -3,6 +3,7 @@
  */
 import { AgentHarnessError } from '../core/errors';
 import { newEventId, type TurnUserEvent, type UserMessage } from '../core/events/schema';
+import { AUTO_MODEL } from '../core/llm/model';
 import { routingConversation } from '../core/modelRouting/conversation';
 import {
   CONVERSATION_ROUTING_INSTRUCTIONS,
@@ -10,7 +11,7 @@ import {
   SUBAGENT_ROUTING_CATEGORIES,
   TASK_ROUTING_INSTRUCTIONS,
 } from '../core/modelRouting/question';
-import { AUTO_MODEL, type RouteInput } from '../core/modelRouting/router';
+import type { RouteInput } from '../core/modelRouting/router';
 import type { AgentDefinition } from '../core/runtime/AgentDefinition';
 import { modelSnapshotFromAgent } from '../core/runtime/AgentModel';
 import { AgentThread } from '../core/runtime/AgentThread';
@@ -123,6 +124,18 @@ function threadIdsForCurrentTurn(snapshot: TurnSnapshot | undefined): string[] {
   return snapshot ? Object.keys(snapshot.threads) : [MAIN_THREAD_ID];
 }
 
+/** The models a thread may be routed to: the spec's own candidates, else the tenant's. */
+function routingCandidateModels({
+  spec,
+  resolver,
+}: {
+  spec: AgentSpec;
+  resolver: Pick<ITurnResourceResolver, 'routingCandidateModels'>;
+}): readonly string[] {
+  const own = spec.model.type === AUTO_MODEL ? spec.model.candidate_models : [];
+  return own.length > 0 ? own : resolver.routingCandidateModels;
+}
+
 export class SessionHandle<
   TTransaction = never,
   TSessionCustom extends object = Record<string, never>,
@@ -214,7 +227,7 @@ export class SessionHandle<
     // and rethrow — same pattern as the gateway's sessionTurnHandler, which
     // wraps getAgent/handler.init and calls gatewayStore.dispose() on failure.
     try {
-      const { orchestrator, agentThreads } = await this.assembleTurn({
+      const { orchestrator, agentThreads, mainThreadModel } = await this.assembleTurn({
         previous,
         resuming: false,
         userMessage: input.input,
@@ -275,6 +288,7 @@ export class SessionHandle<
           capability_state: thread.toSnapshot().capability_state,
         })),
         update_session_title_if_not_exist: input.update_session_title_if_not_exist ?? null,
+        main_thread_model: mainThreadModel,
       });
 
       const refreshed = await this.store.getSession({
@@ -455,11 +469,15 @@ export class SessionHandle<
     resolver: ITurnResourceResolver<TTurnCustom>;
     abortController: AbortController;
     pendingTurnEvents: TurnUserEvent[];
-  }): Promise<{ orchestrator: AgentThreadOrchestrator; agentThreads: Map<string, AgentThread> }> {
+  }): Promise<{
+    orchestrator: AgentThreadOrchestrator;
+    agentThreads: Map<string, AgentThread>;
+    mainThreadModel: ModelSnapshot | null;
+  }> {
     const tracing = input.resolver.createTracing();
     const agent = this.session.agent;
     const spec = agent.type === 'inline' ? agent.spec : await input.resolver.resolveAgentSpec({ agent_id: agent.id });
-    if (spec.model.name === AUTO_MODEL && !input.resolver.autoModelRouterAvailable) {
+    if (spec.model.type === AUTO_MODEL && !input.resolver.autoModelRouterAvailable) {
       throw new AgentHarnessError('auto_model_unavailable', 'Auto mode is turned off for this tenant');
     }
     const sandbox = await input.resolver.resolveSandbox({
@@ -526,7 +544,11 @@ export class SessionHandle<
         previousMcpServers !== null && previousMcpServers !== undefined ? Object.values(previousMcpServers) : [],
     });
 
-    return { orchestrator, agentThreads };
+    const mainThreadModel: ModelSnapshot | null =
+      spec.model.type === AUTO_MODEL
+        ? null
+        : { name: spec.model.name, effort: spec.model.params?.reasoning_effort ?? null };
+    return { orchestrator, agentThreads, mainThreadModel };
   }
 
   private async resolveAgentDefinitions(input: {
@@ -640,6 +662,7 @@ export class SessionHandle<
       pendingMCPAuth: input.previousThreadSnapshot?.pending_mcp_auth,
       capabilities,
       capabilityState: input.previousThreadSnapshot?.capability_state ?? undefined,
+      lastUsedModel: input.previousThreadSnapshot?.model ?? null,
       tracing: input.tracing,
       logger: input.resolver.logger,
     });
@@ -704,6 +727,7 @@ export class SessionHandle<
         parent: params.parent,
         agentInfo: params.request,
         capabilities,
+        lastUsedModel: null,
         tracing: input.tracing,
         logger: input.resolver.logger,
       });
@@ -732,16 +756,18 @@ export class SessionHandle<
     const previousThread = input.previous?.snapshot.threads[threadId];
     const saved = previousThread?.model ?? undefined;
     if (input.isRoot) {
-      const routes = spec.model.name === AUTO_MODEL && !input.resuming;
+      const { model: specModel } = spec;
+      const routes = specModel.type === AUTO_MODEL && !input.resuming;
       const routingInput: RouteInput | undefined = routes
         ? {
             threadId: MAIN_THREAD_ID,
             input: routingConversation(previousThread?.context ?? [], input.userMessage ?? []),
             instructions: CONVERSATION_ROUTING_INSTRUCTIONS,
             categories: ROOT_ROUTING_CATEGORIES,
+            candidateModels: routingCandidateModels({ spec, resolver }),
           }
         : undefined;
-      const model = spec.model.name === AUTO_MODEL && input.resuming ? saved : undefined;
+      const model = specModel.type === AUTO_MODEL && input.resuming ? saved : undefined;
       return () => resolver.resolveModel({ spec, model, routingInput });
     }
     const requested = request?.model === undefined ? undefined : { name: request.model, effort: null };
@@ -755,6 +781,7 @@ export class SessionHandle<
         input: `Name: ${request.name}\n\nTask:\n${request.input}`,
         instructions: TASK_ROUTING_INSTRUCTIONS,
         categories: SUBAGENT_ROUTING_CATEGORIES,
+        candidateModels: routingCandidateModels({ spec, resolver }),
       };
       return () => resolver.resolveModel({ spec, model: requested ?? input.rootModel, routingInput });
     }

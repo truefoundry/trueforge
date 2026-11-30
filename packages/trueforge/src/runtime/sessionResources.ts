@@ -1,6 +1,8 @@
 import type { AgentSpec } from '@truefoundry/trueforge-core/agent-session';
 import {
   AUTO_MODEL,
+  MIN_AUTO_CANDIDATE_MODELS,
+  parseModelFqn,
   Sandbox,
   SkillMounter,
   type AgentModel,
@@ -17,7 +19,7 @@ import { join } from 'node:path';
 import type { Logger } from 'winston';
 import configuration, { enabledTenantModelRouting, type TrueFoundryModelRouting } from '../config';
 import {
-  isAutoEnabledForTenant,
+  getAutoModelRoutingForTenant,
   isMemoryEnabledForTenant,
   isWebSearchEnabledForTenant,
   type IConfigurationStore,
@@ -41,20 +43,9 @@ import {
 } from '../sandbox/providerUtils';
 import type { ReasoningEffort } from '../schemas/modelProvider';
 import { hasConfiguredWebSearchProvider } from '../websearch/providers';
+import { validateAutoCandidateModels } from './autoModelRouting';
 
 export const AUTO_MODE_TURNED_OFF_MESSAGE = 'Auto mode is turned off for this tenant';
-
-/** Split `provider/model` FQN. Returns undefined when the shape is not exactly one slash. */
-export function parseModelFqn(name: string): { providerName: string; modelName: string } | undefined {
-  const slash = name.indexOf('/');
-  if (slash <= 0 || slash === name.length - 1) {
-    return undefined;
-  }
-  if (name.includes('/', slash + 1)) {
-    return undefined;
-  }
-  return { providerName: name.slice(0, slash), modelName: name.slice(slash + 1) };
-}
 
 /**
  * Load turn-ready model config and defaults for a configured FQN (`provider/model`).
@@ -294,6 +285,7 @@ export async function validateAgentSpec({
   previousSpec,
   agentId,
   modelRouting,
+  allowDefaultCandidates = false,
 }: {
   spec: AgentSpec;
   tenant_id: string;
@@ -310,21 +302,35 @@ export async function validateAgentSpec({
   agentId: string | undefined;
   /** This process's model routing config. `auto` is rejected when this tenant's routing is off. */
   modelRouting: TrueFoundryModelRouting | undefined;
+  allowDefaultCandidates?: boolean;
 }): Promise<void> {
-  // `auto` names no catalog model. It is only valid when this tenant routes models and allows Auto mode.
-  if (spec.model.name === AUTO_MODEL) {
+  // An auto model is only valid when this tenant routes models and allows Auto mode, and its candidates can route
+  // every category.
+  if (spec.model.type === AUTO_MODEL) {
     if (enabledTenantModelRouting(modelRouting, tenant_id) === undefined) {
       throw new HTTPException(422, {
         message: 'Model "auto" requires model routing to be enabled for this tenant',
       });
     }
-    if (spec.model.params !== undefined && Object.keys(spec.model.params).length > 0) {
+    const autoModelRouting = await getAutoModelRoutingForTenant({ tenant_id, store: configurationStore });
+    if (!autoModelRouting.enabled) {
+      throw new HTTPException(422, { message: AUTO_MODE_TURNED_OFF_MESSAGE });
+    }
+    const listed = spec.model.candidate_models;
+    // Only a chat may leave the list empty; a saved agent must list its own models.
+    if (listed.length === 0 && !allowDefaultCandidates) {
       throw new HTTPException(422, {
-        message: 'Model "auto" does not accept model params',
+        message: `model.candidate_models needs at least ${String(MIN_AUTO_CANDIDATE_MODELS)} models`,
       });
     }
-    if (!(await isAutoEnabledForTenant({ tenant_id, store: configurationStore }))) {
-      throw new HTTPException(422, { message: AUTO_MODE_TURNED_OFF_MESSAGE });
+    if (listed.length > 0) {
+      const rejection = await validateAutoCandidateModels({ names: listed, tenant_id, modelProviderStore });
+      if (rejection?.type === 'inaccessible') {
+        throw new HTTPException(422, { message: 'candidate_models must only contain models you have access to' });
+      }
+      if (rejection?.type === 'rejected') {
+        throw new HTTPException(422, { message: rejection.message });
+      }
     }
   } else {
     const resolved = await getModelDetails({

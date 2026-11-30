@@ -7,14 +7,15 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
 
 
-class ThreadSwitchModelEventParams(UncheckedBaseModel):
+class AutoModelRoutingConfigurationPatch(UncheckedBaseModel):
+    candidate_models: typing.Optional[typing.List[str]] = pydantic.Field(default=None)
     """
-    Model parameters chosen with the model.
+    Full names (account/model) of 4 to 10 models auto routing may pick from.
     """
 
-    reasoning_effort: str = pydantic.Field()
+    enabled: typing.Optional[bool] = pydantic.Field(default=None)
     """
-    Reasoning effort chosen for the model.
+    Whether this tenant may use auto model routing, which picks a model for each turn and each subagent.
     """
 
     if IS_PYDANTIC_V2:

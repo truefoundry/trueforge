@@ -97,7 +97,6 @@ type BootState =
   | {
       status: 'ready';
       defaultAgentSpec: HarnessAgentSpec;
-      openSettings: boolean;
       capabilities: AgentBuilderCapabilitiesResponse['data'];
     };
 
@@ -154,12 +153,12 @@ export function App() {
         const first = models[0];
         const sandboxConfig = { sandbox: { enabled: capabilities.sandbox.enabled } };
         if (first === undefined) {
+          // The shell's onboarding flow connects the first model; the draft picks it up afterwards.
           setBoot({
             status: 'ready',
-            openSettings: capabilities.settings.modelProviders.enabled,
             capabilities,
             defaultAgentSpec: {
-              model: { name: '' },
+              model: { type: 'fixed', name: '' },
               config: sandboxConfig,
             },
           });
@@ -168,10 +167,10 @@ export function App() {
         const defaultReasoningEffort = resolveReasoningEffort(first.properties.reasoningEfforts, undefined);
         setBoot({
           status: 'ready',
-          openSettings: false,
           capabilities,
           defaultAgentSpec: {
             model: {
+              type: 'fixed',
               name: first.name,
               ...(defaultReasoningEffort ? { params: { reasoningEffort: defaultReasoningEffort } } : {}),
             },
@@ -275,7 +274,6 @@ export function App() {
           mode: 'AgentLibraryWithComposer',
           defaultAgentSpec: boot.defaultAgentSpec,
         }}
-        initialSettingsOpen={boot.openSettings}
         currentUser={{ subjectId: session.subjectId, displayName: session.displayName }}
         overrides={overrides}
         theme={appTheme}

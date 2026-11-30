@@ -121,10 +121,20 @@ export interface ModelParams {
   parallelToolCalls?: boolean;
 }
 
-export interface Model {
+/** A single model, always used as given. */
+export interface FixedModel {
+  type: 'fixed';
   name: string;
   params?: ModelParams;
 }
+
+/** The server picks among `candidateModels` (account/model names) for each turn. */
+export interface AutoModel {
+  type: 'auto';
+  candidateModels: string[];
+}
+
+export type Model = FixedModel | AutoModel;
 
 export interface AgentCapabilityConfig {
   enabled?: boolean;
@@ -1094,18 +1104,25 @@ export interface TenantConfigurationSwitch {
   enabled: boolean;
 }
 
+/** Auto mode's switch plus the models an admin lets it pick from. */
+export interface TenantAutoModelRouting extends TenantConfigurationSwitch {
+  /** Full model names (account/model) Auto may pick from. Empty until models are chosen. */
+  candidateModels: string[];
+}
+
 /** Tenant-wide feature switches an admin controls, independent of any provider catalog. */
 export interface TenantConfiguration {
   webSearch: TenantConfigurationSwitch;
   memory: TenantConfigurationSwitch;
-  autoModelRouting: TenantConfigurationSwitch;
+  autoModelRouting: TenantAutoModelRouting;
 }
 
 export interface UpdateTenantConfigurationRequest {
   /** Omit a switch to leave it as stored. */
   webSearch?: TenantConfigurationSwitch;
   memory?: TenantConfigurationSwitch;
-  autoModelRouting?: TenantConfigurationSwitch;
+  /** Fields left out keep their stored value. */
+  autoModelRouting?: { enabled?: boolean; candidateModels?: string[] };
 }
 
 /**

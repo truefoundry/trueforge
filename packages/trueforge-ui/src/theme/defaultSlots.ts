@@ -6,6 +6,7 @@ import { AskUserPrompt } from '../atoms/adapters/AskUserPromptAdapter.js';
 import { ContextCompactionCard } from '../atoms/adapters/ContextCompactionCardAdapter.js';
 import { McpAuthPrompt } from '../atoms/adapters/McpAuthPromptAdapter.js';
 import { ReasoningCard } from '../atoms/adapters/ReasoningCardAdapter.js';
+import { ThreadSwitchModelCard } from '../atoms/adapters/ThreadSwitchModelCardAdapter.js';
 
 import { StepTree, StepTreeItem } from '../atoms/agent-chat/StepTree.js';
 import { AgentCodeBlock } from '../atoms/agent-details/AgentCodeBlock.js';
@@ -32,6 +33,7 @@ import type {
   AgentSessionsProps,
 } from '../atoms/agent-details/types.js';
 import { AgentLibraryUsageCells } from '../atoms/AgentLibraryUsage.js';
+import { AgentSearchListPanel } from '../atoms/AgentSearchListPanel.js';
 import { AgentLibraryRow, AgentsLibrary } from '../atoms/AgentsLibrary.js';
 import { AgentsLibraryButton } from '../atoms/AgentsLibraryButton.js';
 import { ApprovalNavBanner } from '../atoms/ApprovalNavBanner.js';
@@ -40,8 +42,10 @@ import { AttachmentCard } from '../atoms/AttachmentCard.js';
 import { AttachmentPickerButton } from '../atoms/AttachmentPickerButton.js';
 import { AttachmentPreviewDialog } from '../atoms/AttachmentPreviewDialog.js';
 import { ChatFileDownload } from '../atoms/ChatFileDownload.js';
+import { ChatHistorySearchButton } from '../atoms/ChatHistorySearchButton.js';
 import { ClearChatButton } from '../atoms/ClearChatButton.js';
 import { CodeEditor } from '../atoms/CodeEditor.js';
+import { ComposerAssistantAgentsPicker } from '../atoms/ComposerAssistantAgentsPicker.js';
 import { ComposerLeftSection, ComposerRightSection, ComposerSendButton } from '../atoms/ComposerSections.js';
 import { ComposerShell } from '../atoms/ComposerShell.js';
 import { AgentConfigEditors } from '../atoms/draft/AgentConfigEditors.js';
@@ -78,6 +82,11 @@ import { MessageErrorBanner } from '../atoms/MessageErrorBanner.js';
 import { MessageIndicator } from '../atoms/MessageIndicator.js';
 import { MessageTimestamp } from '../atoms/MessageTimestamp.js';
 import { MonacoEditorCore } from '../atoms/MonacoEditorCore.js';
+import { OnboardingConnectorRow } from '../atoms/onboarding/OnboardingConnectorRow.js';
+import { OnboardingFrame } from '../atoms/onboarding/OnboardingFrame.js';
+import { OnboardingOptionLabel } from '../atoms/onboarding/OnboardingOptionLabel.js';
+import { OnboardingStepFooter } from '../atoms/onboarding/OnboardingStepFooter.js';
+import { OnboardingStepper } from '../atoms/onboarding/OnboardingStepper.js';
 import { OpenUiFenceBlock } from '../atoms/OpenUiFenceBlock.js';
 import { PermissionGuard } from '../atoms/PermissionGuard.js';
 import { ResetAgentBuilderButton } from '../atoms/ResetAgentBuilderButton.js';
@@ -117,6 +126,7 @@ import { UserMessageEdit } from '../atoms/UserMessageEdit.js';
 import { WelcomeScreen } from '../atoms/WelcomeScreen.js';
 import { AgentMetricsContainer } from '../containers/AgentMetricsContainer.js';
 import { AgentSessionTimelineContainer } from '../containers/AgentSessionTimelineContainer.js';
+import { OnboardingContainer } from '../containers/Onboarding/OnboardingContainer.js';
 import { BrandLogo } from './brand.js';
 import type { AtomSlots } from './SlotsProvider.js';
 
@@ -163,6 +173,8 @@ export const defaultSlots = {
   AccordionSummary,
   AccordionDetails,
   BrandLogo,
+  AgentSearchListPanel,
+  ComposerAssistantAgentsPicker,
   ComposerShell,
   ComposerLeftSection,
   ComposerRightSection,
@@ -214,6 +226,12 @@ export const defaultSlots = {
   MonacoEditorCore,
   CodeEditor,
   WelcomeScreen,
+  Onboarding: OnboardingContainer,
+  OnboardingFrame,
+  OnboardingStepper,
+  OnboardingStepFooter,
+  OnboardingOptionLabel,
+  OnboardingConnectorRow,
   ToolCallCard,
   ToolCallContentBlock,
   ToolApprovalBar,
@@ -225,6 +243,7 @@ export const defaultSlots = {
   AgentStepsCard,
   ReasoningCard,
   ContextCompactionCard,
+  ThreadSwitchModelCard,
   AskUserPrompt,
   McpAuthPrompt,
   AttachmentCard,
@@ -232,6 +251,7 @@ export const defaultSlots = {
   AttachmentPickerButton,
   ScrollToBottomButton,
   ThreadListRow,
+  ChatHistorySearchButton,
   ThreadListNewButton,
   AgentsLibrary,
   AgentLibraryRow,
