@@ -2,20 +2,32 @@
 
 import { useTrackAnalytics } from '../../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../../analytics/events.js';
-import { useSessionArtifactsAvailable } from '../../containers/SessionArtifactsContainer.js';
+import { useAuiState } from '../../assistant-ui.js';
 import { useOptionalSessionArtifactsPanel } from '../../containers/SessionArtifactsPanelContext.js';
 import { Icon } from '../../icons/Icon.js';
+import { useServerQueryClient } from '../../server/queryClient.js';
+import { queryKeys } from '../../server/queryKeys.js';
 import { Button } from '../primitives/Button.js';
 
-/** Header control that shows or hides the session artifacts card; appears once the session has artifacts. */
+/** Header control that shows or hides the session artifacts card; always available so artifacts can be checked on demand. */
 export function SessionArtifactsToggleButton() {
-  const available = useSessionArtifactsAvailable();
   const panel = useOptionalSessionArtifactsPanel();
   const track = useTrackAnalytics();
+  const queryClient = useServerQueryClient();
+  const sessionId = useAuiState(state => state.threadListItem.remoteId);
 
-  if (!available || panel == null) return null;
+  if (panel == null) return null;
 
   const { open, setOpen } = panel;
+
+  const toggleArtifacts = () => {
+    track(AnalyticsEvents.Artifact.SESSION_CARD_TOGGLED, { open: !open });
+    // The listing is not polled while closed, so opening marks it stale and the reopened query refetches.
+    if (!open && sessionId != null && sessionId !== '') {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.artifacts.session(sessionId) });
+    }
+    setOpen(!open);
+  };
 
   return (
     <Button.Ghost
@@ -24,10 +36,7 @@ export function SessionArtifactsToggleButton() {
       className="hidden lg:inline-flex"
       aria-pressed={open}
       title={open ? 'Hide artifacts' : 'Show artifacts'}
-      onClick={() => {
-        track(AnalyticsEvents.Artifact.SESSION_CARD_TOGGLED, { open: !open });
-        setOpen(!open);
-      }}
+      onClick={toggleArtifacts}
     >
       <Icon name="gallery-horizontal-end" />
       Artifacts

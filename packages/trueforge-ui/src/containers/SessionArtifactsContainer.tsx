@@ -25,38 +25,43 @@ export const SESSION_ARTIFACTS_RUN_POLL_MS = 5000;
 /** Shared by the card column and the composer inset so both move in step when the card is toggled. */
 export const SESSION_ARTIFACTS_TRANSITION_CLASS = 'duration-200 ease-out motion-reduce:transition-none';
 
+function useStoredSessionId(): string | null {
+  const sessionId = useAuiState(state => state.threadListItem.remoteId);
+  return sessionId == null || sessionId === '' ? null : sessionId;
+}
+
+/** Lists only while the card is open: a closed card neither fetches nor polls, and reopening refetches. */
 function useSessionArtifactsQuery() {
   const artifactServer = useOptionalArtifactServer();
-  const sessionId = useAuiState(state => state.threadListItem.remoteId);
+  const sessionId = useStoredSessionId();
   const isRunning = useAuiState(state => state.thread.isRunning);
+  const panel = useOptionalSessionArtifactsPanel();
+  const open = panel?.open ?? true;
   const queryClient = useServerQueryClient();
   const query = useQuery(
     {
       queryKey: queryKeys.artifacts.session(sessionId ?? ''),
       queryFn:
-        artifactServer == null || sessionId == null || sessionId === ''
+        artifactServer == null || sessionId == null
           ? skipToken
           : () => artifactServer.listSessionArtifacts({ sessionId }),
-      refetchInterval: isRunning ? SESSION_ARTIFACTS_RUN_POLL_MS : false,
+      enabled: open,
+      refetchInterval: open && isRunning ? SESSION_ARTIFACTS_RUN_POLL_MS : false,
     },
     queryClient,
   );
-  return { artifactServer, sessionId: sessionId ?? null, artifacts: query.data };
-}
-
-/** True when the active session has artifacts, whether or not the card is currently shown. */
-export function useSessionArtifactsAvailable(): boolean {
-  return (useSessionArtifactsQuery().artifacts?.length ?? 0) > 0;
+  return { artifactServer, sessionId, artifacts: query.data };
 }
 
 /** True when the card column is on screen, so the composer leaves room for it. */
 export function useSessionArtifactsVisible(): boolean {
-  const available = useSessionArtifactsAvailable();
+  const artifactServer = useOptionalArtifactServer();
+  const sessionId = useStoredSessionId();
   const panel = useOptionalSessionArtifactsPanel();
-  return available && (panel?.open ?? true);
+  return artifactServer != null && sessionId != null && (panel?.open ?? true);
 }
 
-/** Card listing the artifacts the active session produced; renders nothing when there are none. */
+/** Card listing the artifacts the active session produced; the column collapses when the header toggle closes it. */
 export function SessionArtifactsContainer() {
   const SessionArtifactsCard = useSlot('SessionArtifactsCard');
   const queryClient = useServerQueryClient();
@@ -76,7 +81,7 @@ export function SessionArtifactsContainer() {
     wasRunning.current = isRunning;
   }, [isRunning, queryClient, sessionId]);
 
-  if (artifactServer == null || artifacts == null || artifacts.length === 0) return null;
+  if (artifactServer == null || sessionId == null) return null;
 
   const open = panel?.open !== false;
   const openArtifact = (artifact: Artifact) => {
@@ -98,12 +103,14 @@ export function SessionArtifactsContainer() {
       )}
     >
       <div className="w-[20rem] p-4">
-        <SessionArtifactsCard
-          artifacts={artifacts}
-          selectedKey={preview.target?.turnId}
-          onOpen={openArtifact}
-          onShowMore={() => track(AnalyticsEvents.Artifact.SESSION_CARD_SHOW_MORE)}
-        />
+        {artifacts == null ? null : (
+          <SessionArtifactsCard
+            artifacts={artifacts}
+            selectedKey={preview.target?.turnId}
+            onOpen={openArtifact}
+            onShowMore={() => track(AnalyticsEvents.Artifact.SESSION_CARD_SHOW_MORE)}
+          />
+        )}
       </div>
     </div>
   );

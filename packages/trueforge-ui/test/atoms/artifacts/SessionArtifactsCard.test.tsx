@@ -49,6 +49,11 @@ describe('SessionArtifactsCard', () => {
     expect(onShowMore).toHaveBeenCalledTimes(1);
   });
 
+  it('shows an empty state without rows', () => {
+    render(<SessionArtifactsCard artifacts={[]} selectedKey={undefined} onOpen={vi.fn()} />);
+    expect(screen.getByText('No artifacts yet')).toBeInTheDocument();
+  });
+
   it('hides the toggle when everything fits', () => {
     render(<SessionArtifactsCard artifacts={artifacts.slice(0, 3)} selectedKey={undefined} onOpen={vi.fn()} />);
     expect(screen.queryByRole('button', { name: /Show/ })).not.toBeInTheDocument();

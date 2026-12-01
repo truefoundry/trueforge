@@ -58,6 +58,18 @@ describe('ThreadViewportShell', () => {
     expect(screen.getByTestId('viewport')).not.toHaveClass('overflow-y-auto');
   });
 
+  it('keeps the message row from flex-shrinking so sticky asides can pin', () => {
+    render(
+      <ThreadViewportShell data-testid="viewport" aside={<aside data-testid="aside">Artifacts</aside>}>
+        <p>Messages</p>
+      </ThreadViewportShell>,
+    );
+
+    const content = screen.getByTestId('viewport').querySelector('[data-slot="aui_thread-content"]');
+    expect(content?.parentElement).toHaveClass('min-h-full', 'shrink-0');
+    expect(screen.getByTestId('aside')).toBeInTheDocument();
+  });
+
   it('supports a wider content surface without changing the default', () => {
     render(<ThreadViewportShell contentMaxWidth="60rem" data-testid="viewport" />);
 

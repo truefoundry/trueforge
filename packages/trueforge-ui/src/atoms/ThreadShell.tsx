@@ -49,7 +49,7 @@ export const ThreadViewportShell = forwardRef<HTMLDivElement, ThreadViewportShel
       )}
       {...rest}
     >
-      <div className="flex min-h-full w-full min-w-0">
+      <div className="flex min-h-full w-full min-w-0 shrink-0">
         <div
           data-slot="aui_thread-content"
           className={cn(

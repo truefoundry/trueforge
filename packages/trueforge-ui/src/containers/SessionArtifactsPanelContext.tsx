@@ -9,9 +9,15 @@ type SessionArtifactsPanelValue = {
 
 const SessionArtifactsPanelContext = createContext<SessionArtifactsPanelValue | null>(null);
 
-/** Shared by the header toggle and the thread so both agree on whether the artifacts card is shown. */
-export function SessionArtifactsPanelProvider({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState(true);
+/** Shared by the header toggle and the thread so both agree on whether the artifacts card is shown. Starts closed so no listing is fetched until the user asks for it. */
+export function SessionArtifactsPanelProvider({
+  children,
+  defaultOpen = false,
+}: {
+  children: ReactNode;
+  defaultOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
   const value = useMemo(() => ({ open, setOpen }), [open]);
   return <SessionArtifactsPanelContext.Provider value={value}>{children}</SessionArtifactsPanelContext.Provider>;
 }

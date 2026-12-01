@@ -42,6 +42,7 @@ export function SessionArtifactsCard({
       )}
     >
       <h2 className="px-1 text-xs font-medium text-text-secondary">Artifacts</h2>
+      {artifacts.length === 0 ? <p className="px-1 py-1.5 text-xs text-text-secondary">No artifacts yet</p> : null}
       <FileTree
         items={visible}
         getPath={getArtifactPath}

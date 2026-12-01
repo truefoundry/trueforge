@@ -53,10 +53,12 @@ function renderContainer({
   artifacts,
   track,
   withToggle = false,
+  defaultOpen = true,
 }: {
   artifacts: ReturnType<typeof createMockArtifactServer> | undefined;
   track?: (eventName: string, data?: Record<string, string | number | boolean | undefined>) => void;
   withToggle?: boolean;
+  defaultOpen?: boolean;
 }) {
   const server = createMockAgentUIServer({
     catalog: createMockCatalog(),
@@ -67,7 +69,7 @@ function renderContainer({
       <AnalyticsProvider {...(track === undefined ? {} : { track })}>
         <ServerProvider server={server}>
           <FilePreviewProvider>
-            <SessionArtifactsPanelProvider>
+            <SessionArtifactsPanelProvider defaultOpen={defaultOpen}>
               {withToggle ? <SessionArtifactsToggleButton /> : null}
               <SessionArtifactsContainer />
               <PreviewProbe />
@@ -153,20 +155,38 @@ describe('SessionArtifactsContainer', () => {
     expect(track).toHaveBeenCalledWith(AnalyticsEvents.Artifact.SESSION_CARD_TOGGLED, { open: true });
   });
 
-  it('shows no toggle when the session has no artifacts', async () => {
+  it('keeps the toggle available and shows an empty state when the session has no artifacts', async () => {
     const listSessionArtifacts = vi.fn(async () => []);
     renderContainer({ artifacts: createMockArtifactServer({ listSessionArtifacts }), withToggle: true });
 
-    await waitFor(() => expect(listSessionArtifacts).toHaveBeenCalled());
-    expect(screen.queryByRole('button', { name: 'Artifacts' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Artifacts' })).toBeInTheDocument();
+    expect(await screen.findByText('No artifacts yet')).toBeInTheDocument();
   });
 
-  it('renders nothing when the session has no artifacts', async () => {
-    const listSessionArtifacts = vi.fn(async () => []);
-    renderContainer({ artifacts: createMockArtifactServer({ listSessionArtifacts }) });
+  it('does not list or poll while closed, and refetches each time it is opened', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    runtimeState.isRunning = true;
+    const listSessionArtifacts = vi.fn(async () => [artifact('a1', 'report.html')]);
+    renderContainer({
+      artifacts: createMockArtifactServer({ listSessionArtifacts }),
+      withToggle: true,
+      defaultOpen: false,
+    });
 
-    await waitFor(() => expect(listSessionArtifacts).toHaveBeenCalled());
-    expect(screen.queryByLabelText('Session artifacts')).not.toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(SESSION_ARTIFACTS_RUN_POLL_MS * 2));
+    expect(listSessionArtifacts).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Artifacts' }));
+    expect(await screen.findByText('report.html')).toBeInTheDocument();
+    expect(listSessionArtifacts).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Artifacts' }));
+    const callsWhileClosed = listSessionArtifacts.mock.calls.length;
+    await act(() => vi.advanceTimersByTimeAsync(SESSION_ARTIFACTS_RUN_POLL_MS * 2));
+    expect(listSessionArtifacts).toHaveBeenCalledTimes(callsWhileClosed);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Artifacts' }));
+    await waitFor(() => expect(listSessionArtifacts.mock.calls.length).toBeGreaterThan(callsWhileClosed));
   });
 
   it('renders nothing without an artifact server or a stored session', async () => {
