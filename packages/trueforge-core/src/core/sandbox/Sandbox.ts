@@ -696,7 +696,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     };
   }
 
-  async writeArtifact(input: {
+  async writeToolResultDump(input: {
     fileName: string;
     content: Buffer;
     sourceTool?: MappedMCPTool | undefined;
