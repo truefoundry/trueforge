@@ -256,6 +256,10 @@ function ingestEventIntoBucket(bucket: ThreadBucket, message: TurnStreamingEvent
   if (message.type === EVENT_TYPE.TOOL_RESPONSE) {
     bucket.toolResults.set(message.toolCallId, message.content);
     bucket.pendingResponses.delete(message.toolCallId);
+    // A call that produced a result is no longer waiting on anyone. Code Mode decisions are
+    // settled by the host and never echoed as `user.tool_approval`, so the outcome is the only
+    // event that retires the card; without this the composer keeps counting it as pending.
+    bucket.pendingApprovals.delete(message.toolCallId);
     return;
   }
 

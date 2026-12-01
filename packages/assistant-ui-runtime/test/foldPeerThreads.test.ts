@@ -568,6 +568,25 @@ describe('foldPeerThreads', () => {
     expect(bucket.approvalDecisions.get('call_cm_1')?.approved).toBe(true);
   });
 
+  it('a Code Mode outcome retires the card even with no decision echo', () => {
+    const state = seedCodeModeApproval();
+    const bucket = state.threads.get(ROOT_THREAD_ID)!;
+    expect(bucket.pendingApprovals.has('call_cm_1')).toBe(true);
+
+    // The host settles these itself and never emits `user.tool_approval`, so the outcome has to
+    // clear the pending set or the composer keeps reporting a tool that needs input.
+    ingestTurnEvent(state, {
+      type: 'tool.response',
+      id: 'resp-cm',
+      createdAt,
+      threadId: ROOT_THREAD_ID,
+      toolCallId: 'call_cm_1',
+      content: '{"ok":true}',
+    });
+
+    expect(bucket.pendingApprovals.has('call_cm_1')).toBe(false);
+  });
+
   it('a Code Mode call resolves into a completed tool call once its outcome arrives', () => {
     const state = seedCodeModeApproval();
     recordToolApprovalInFold(state, { toolCallId: 'call_cm_1', approved: true });
