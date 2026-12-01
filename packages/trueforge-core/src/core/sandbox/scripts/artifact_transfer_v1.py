@@ -23,6 +23,7 @@ import base64
 import hashlib
 import http.client
 import json
+import mimetypes
 import os
 import stat
 import sys
@@ -140,7 +141,10 @@ def _upload_one(base_path: str, f: dict) -> dict:
     except OSError as e:
         result["error"] = f"read_failed: {e.strerror}"
         return result
-    request = urllib.request.Request(f["url"], data=body, method="PUT", headers=f["headers"])
+    # urllib would otherwise send application/x-www-form-urlencoded, which S3 stores on the object.
+    content_type = mimetypes.guess_type(rel)[0] or "application/octet-stream"
+    headers = {"Content-Type": content_type, **f["headers"]}
+    request = urllib.request.Request(f["url"], data=body, method="PUT", headers=headers)
     try:
         with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as resp:
             result["status"] = resp.status

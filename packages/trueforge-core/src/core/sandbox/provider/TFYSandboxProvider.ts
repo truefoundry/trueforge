@@ -312,7 +312,8 @@ export class TFYSandboxProvider implements SandboxProvider {
     return dedent`
     SANDBOX RULES:
     - The Agent's first sandbox command should be \`pwd\` to discover the working directory.
-    - uploads, skills, and tool-results live in that working directory (not /tmp or /opt).
+    - uploads, skills, tool-results, and artifacts live in that working directory (not /tmp or /opt).
+    - artifacts is reserved for the platform; the Agent must NOT put its own files there.
     - ALL file creation and writes MUST stay within that working directory.
     - The Agent must NOT write to /tmp/, ~/, or any absolute path outside the working directory.
   `;
