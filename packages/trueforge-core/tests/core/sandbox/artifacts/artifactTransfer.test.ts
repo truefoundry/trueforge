@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,7 +9,7 @@ import {
   buildArtifactUploadRequestFile,
 } from '../../../../src/core/sandbox/artifacts/artifactTransfer';
 import type { ExecResult, SandboxExecParams, SandboxProvider } from '../../../../src/core/sandbox/provider/Provider';
-import { Sandbox } from '../../../../src/core/sandbox/Sandbox';
+import { ArtifactTransferError, Sandbox } from '../../../../src/core/sandbox/Sandbox';
 import { sandboxScripts } from '../../../../src/core/sandbox/sandboxScripts.gen';
 import { NOOP_AGENT_TRACING } from '../../../../src/core/tracing/NoopAgentTracing';
 import { makeSilentLogger } from '../../harnessMocks';
@@ -76,6 +76,23 @@ describe('artifact_transfer_v1.py', () => {
       'img/chart.png',
       'index.html',
     ]);
+  });
+
+  // Root can read a chmod 000 dir, so the walk would not fail.
+  (process.getuid?.() === 0 ? it.skip : it)('metadata fails on an unreadable subdir', () => {
+    const report = makeReport();
+    const locked = join(report, 'img');
+    chmodSync(locked, 0o000);
+    try {
+      expect(run('metadata', report).output).toEqual({
+        success: false,
+        exit_code: 1,
+        error: 'cannot read img: Permission denied',
+        files: [],
+      });
+    } finally {
+      chmodSync(locked, 0o700);
+    }
   });
 
   it('metadata rejects a missing dir', () => {
@@ -175,7 +192,7 @@ describe('Sandbox artifact transfer', () => {
   const METADATA_OUTPUT = { success: true, exit_code: 0, error: null, files: [] };
   const UPLOAD_OUTPUT = { success: true, exit_code: 0, files: [] };
 
-  function makeSandbox(metadataResult = JSON.stringify(METADATA_OUTPUT)): {
+  function makeSandbox(metadataResult: string | ExecResult = JSON.stringify(METADATA_OUTPUT)): {
     sandbox: Sandbox;
     execs: SandboxExecParams[];
     uploads: string[];
@@ -197,7 +214,9 @@ describe('Sandbox artifact transfer', () => {
           : params.command.includes(' upload ')
             ? JSON.stringify(UPLOAD_OUTPUT)
             : '';
-        return Promise.resolve({ success: true, response: { exitCode: 0, result } });
+        return Promise.resolve(
+          typeof result === 'string' ? { success: true, response: { exitCode: 0, result } } : result,
+        );
       },
       getAdditionalInstructions: () => undefined,
       getToolResultDumpDir: () => '/prov/tool-results',
@@ -248,6 +267,18 @@ describe('Sandbox artifact transfer', () => {
     );
     expect(parse).not.toHaveBeenCalledWith(oversized);
     parse.mockRestore();
+  });
+
+  it('carries the newly created sandbox on a failure after the sandbox is ready', async () => {
+    const { sandbox } = makeSandbox({ success: false, error: 'connection reset' });
+
+    const error: unknown = await sandbox.gatherArtifactDirMetadata('/home/trueforge/report').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ArtifactTransferError);
+    expect(error).toMatchObject({
+      message: 'connection reset',
+      sandboxInfo: { sandbox_id: 'v1:test:raw-1' },
+      sandboxCreated: true,
+    });
   });
 
   it('upload copies the script and request, then runs and deletes the request in one exec', async () => {

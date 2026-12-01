@@ -340,6 +340,7 @@ export type {
 export type { MemoryFact, ScopedMemory } from './memory/ScopedMemory';
 
 // Artifacts
+export { ArtifactFilesMetadataSchema, type ArtifactFilesMetadata } from './artifacts/artifactFilesMetadata';
 export { ArtifactNameSchema, MAX_ARTIFACT_NAME_LENGTH } from './artifacts/artifactName';
 export { isSafeRelativePath } from './artifacts/artifactPath';
 export type { ArtifactFile, ArtifactPushLimits, IArtifactsProvider, IObjectStore } from './artifacts/ArtifactsProvider';

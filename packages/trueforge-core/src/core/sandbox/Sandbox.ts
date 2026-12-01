@@ -106,6 +106,19 @@ export interface ArtifactTransferRun<T> {
   sandboxCreated: boolean;
 }
 
+/** A transfer that failed after the sandbox was ready, so callers can still record a newly created sandbox. */
+export class ArtifactTransferError extends Error {
+  readonly sandboxInfo: SandboxInfo;
+  readonly sandboxCreated: boolean;
+
+  constructor(params: { sandboxInfo: SandboxInfo; sandboxCreated: boolean; cause: unknown }) {
+    super(params.cause instanceof Error ? params.cause.message : String(params.cause), { cause: params.cause });
+    this.name = 'ArtifactTransferError';
+    this.sandboxInfo = params.sandboxInfo;
+    this.sandboxCreated = params.sandboxCreated;
+  }
+}
+
 export interface SandboxStoredFile {
   filePath: string;
   sandboxCreated?: SandboxInfo | undefined;
@@ -755,7 +768,26 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     timeoutSeconds: number;
   }): Promise<ArtifactTransferRun<T>> {
     const { sandboxInfo, sandboxCreated } = await this.ensureReadySandbox();
-    const sandboxId = this.providerSandboxId(sandboxInfo.sandbox_id);
+    const created = sandboxCreated !== undefined;
+    try {
+      const result = await this.execArtifactTransferScript({
+        ...input,
+        sandboxId: this.providerSandboxId(sandboxInfo.sandbox_id),
+      });
+      return { result, sandboxInfo, sandboxCreated: created };
+    } catch (error) {
+      throw new ArtifactTransferError({ sandboxInfo, sandboxCreated: created, cause: error });
+    }
+  }
+
+  private async execArtifactTransferScript<T>(input: {
+    sandboxId: string;
+    schema: z.ZodType<T>;
+    requestFile: ((paths: ArtifactTransferPaths) => { remotePath: string; content: Buffer }) | undefined;
+    command: (paths: ArtifactTransferPaths) => string;
+    timeoutSeconds: number;
+  }): Promise<T> {
+    const { sandboxId } = input;
     const paths: ArtifactTransferPaths = {
       scriptPath: this.provider.getArtifactTransferPath(sandboxId),
       artifactsDir: this.provider.getArtifactsDir(sandboxId),
@@ -790,7 +822,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     } catch (e) {
       throw new Error(`artifact transfer returned invalid output: ${run.response.result}`, { cause: e });
     }
-    return { result: input.schema.parse(output), sandboxInfo, sandboxCreated: sandboxCreated !== undefined };
+    return input.schema.parse(output);
   }
 
   /**
