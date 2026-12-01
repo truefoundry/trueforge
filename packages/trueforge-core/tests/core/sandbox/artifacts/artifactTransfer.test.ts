@@ -16,7 +16,8 @@ import { NOOP_AGENT_TRACING } from '../../../../src/core/tracing/NoopAgentTracin
 import { makeSilentLogger } from '../../harnessMocks';
 
 const isWindows = process.platform === 'win32';
-// Creating file symlinks on Windows needs admin or Developer Mode.
+// Windows CI can't create file symlinks (needs admin/Developer Mode) and chmod 000 doesn't deny reads there;
+// the script's checks still apply.
 const itUnix = isWindows ? it.skip : it;
 const PYTHON = isWindows ? 'python' : 'python3';
 
@@ -98,8 +99,8 @@ describe('artifact_transfer_v1.py', () => {
     expect(metadataPaths(report)).toEqual(['img/chart.png', 'index.html']);
   });
 
-  // Root can read a chmod 000 dir, and chmod cannot deny reads on Windows, so the walk would not fail.
-  (isWindows || process.getuid?.() === 0 ? it.skip : it)('metadata fails on an unreadable subdir', () => {
+  // Root can read a chmod 000 dir, so the walk would not fail.
+  (process.getuid?.() === 0 ? it.skip : itUnix)('metadata fails on an unreadable subdir', () => {
     const report = makeReport();
     const locked = join(report, 'img');
     chmodSync(locked, 0o000);
