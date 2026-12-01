@@ -1,3 +1,5 @@
+import type { ArtifactFilesMetadata } from './artifactFilesMetadata';
+
 export interface ArtifactPushLimits {
   max_files: number;
   max_total_bytes: number;
@@ -17,12 +19,6 @@ export interface IObjectStore {
   presignPut(file: ArtifactFile): Promise<{ url: string; headers: Record<string, string> }>;
   /** Every object whose path starts with `prefix`. */
   listObjects(input: { prefix: string }): Promise<Pick<ArtifactFile, 'relative_path' | 'size_bytes'>[]>;
-}
-
-interface ArtifactFilesMetadata {
-  entry_point: string;
-  total_bytes: number;
-  root_path: string;
 }
 
 /** The user's access to an artifact; only `write` allows pushing new versions. */
