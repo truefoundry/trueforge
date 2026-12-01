@@ -127,8 +127,6 @@ describe('withDecisionCallMetadata', () => {
         'tfg.thread_id': 'main',
         'tfg.session_id': 'sess-1',
         'tfg.turn_id': 'turn-1',
-        'tfg.agent_id': 'agent-1',
-        'tfg.agent_name': 'my-agent',
       },
     ]);
   });
