@@ -100,8 +100,8 @@ jobs:
         if: steps.pin-uri.outputs.changed == 'true'
         uses: actions/create-github-app-token@v3
         with:
-          client-id: ${{ secrets.TRUEFORGE_GENERATE_SDK_APP_ID }}
-          private-key: ${{ secrets.TRUEFORGE_GENERATE_SDK_APP_PRIVATE_KEY }}
+          client-id: ${{ secrets.TRUEFORGE_DEV_APP_CLIENT_ID }}
+          private-key: ${{ secrets.TRUEFORGE_DEV_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
 

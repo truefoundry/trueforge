@@ -34,7 +34,7 @@ If `docker-compose.yml` or `docker-compose.dev.yml` changes, flag when shared Po
 
 ### GitHub token choice (workflows)
 
-Flag a workflow that pushes commits to `main` or `release-v*`, opens or merges PRs into those branches, or writes to another repository using `secrets.GITHUB_TOKEN` instead of a TrueForge Dev Bot App installation token (`TRUEFORGE_GENERATE_SDK_APP_ID` / `TRUEFORGE_GENERATE_SDK_APP_PRIVATE_KEY` via `actions/create-github-app-token`).
+Flag a workflow that pushes commits to `main` or `release-v*`, opens or merges PRs into those branches, or writes to another repository using `secrets.GITHUB_TOKEN` instead of a TrueForge Dev Bot App installation token (`TRUEFORGE_DEV_APP_CLIENT_ID` / `TRUEFORGE_DEV_APP_PRIVATE_KEY` via `actions/create-github-app-token`).
 
 Flag minting that App token for same-repo API reads or for creating package git tags / GitHub Releases when `secrets.GITHUB_TOKEN` is enough.
 
