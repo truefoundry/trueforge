@@ -6,7 +6,7 @@ import type {
   ArtifactUploadRequest,
   ArtifactUploadResult,
 } from '../../../../src/core/sandbox/artifacts/artifactTransfer';
-import type { ArtifactTransferRun } from '../../../../src/core/sandbox/Sandbox';
+import { ArtifactTransferError, type ArtifactTransferRun } from '../../../../src/core/sandbox/Sandbox';
 import { NOOP_AGENT_TRACING } from '../../../../src/core/tracing/NoopAgentTracing';
 import { makeSilentLogger } from '../../harnessMocks';
 
@@ -30,6 +30,7 @@ function run<T>(result: T): Promise<ArtifactTransferRun<T>> {
 function setup(
   options: {
     metadata?: ArtifactDirMetadata;
+    gatherError?: Error;
     uploaded?: ArtifactUploadResult;
     stored?: (prefix: string) => StoredObjects;
     existing?: ArtifactAccess;
@@ -39,7 +40,9 @@ function setup(
   const createdVersions: CreateVersionInput[] = [];
   const listedPrefixes: string[] = [];
   const gatherArtifactDirMetadata = jest.fn((_dir: string) =>
-    run(options.metadata ?? { success: true, exit_code: 0, error: null, files: FILES }),
+    options.gatherError === undefined
+      ? run(options.metadata ?? { success: true, exit_code: 0, error: null, files: FILES })
+      : Promise.reject(options.gatherError),
   );
   const provider: IArtifactsProvider = {
     tenantId: 't1',
@@ -82,6 +85,8 @@ function setup(
     }
     const [content] = response.result.content;
     return {
+      sandboxInfo: response.sandboxInfo,
+      sandboxCreated: response.sandboxCreated,
       isError: response.result.isError === true,
       body: JSON.parse(content?.type === 'text' ? content.text : '{}') as Record<string, unknown>,
     };
@@ -254,5 +259,22 @@ describe('push_artifact', () => {
     expect(isError).toBe(true);
     expect(String(body['error_message'])).toContain(expected);
     expect(createdVersions).toHaveLength(0);
+  });
+
+  it('keeps a newly created sandbox when the transfer fails after creating it', async () => {
+    const { call } = setup({
+      gatherError: new ArtifactTransferError({
+        sandboxInfo: SANDBOX_INFO,
+        sandboxCreated: true,
+        cause: new Error('connection reset'),
+      }),
+    });
+    const response = await call({ name: 'R', dir: '/home/trueforge/report', entry_point: 'index.html' });
+    expect(response).toEqual({
+      sandboxInfo: SANDBOX_INFO,
+      sandboxCreated: true,
+      isError: true,
+      body: { error_message: 'Push failed: connection reset' },
+    });
   });
 });
