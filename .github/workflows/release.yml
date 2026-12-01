@@ -478,8 +478,8 @@ jobs:
       checkout_ref: ${{ needs.version-release.outputs.sha }}
       artifactory_registry_url: ${{ vars.TRUEFOUNDRY_ARTIFACTORY_REGISTRY_URL }}
       artifactory_repository_url: ${{ vars.TRUEFOUNDRY_ARTIFACTORY_PUBLIC_REPOSITORY }}
-      enable_quay: true
-      quay_org: tfy-images
+      # TODO: set enable_quay: true and quay_org once quay-push GitHub Environment + Quay robot federation are configured for this public repo.
+      enable_quay: false
       image_artifact_name: trueforge
       image_tag: ${{ needs.resolve-image.outputs.image_tag }}
       image_context: .
@@ -509,8 +509,8 @@ jobs:
       checkout_ref: ${{ needs.version-release.outputs.sha }}
       artifactory_registry_url: ${{ vars.TRUEFOUNDRY_ARTIFACTORY_REGISTRY_URL }}
       artifactory_repository_url: ${{ vars.TRUEFOUNDRY_ARTIFACTORY_PRIVATE_REPOSITORY }}
-      enable_quay: true
-      quay_org: tfy-private-images
+      # TODO: set enable_quay: true and quay_org once quay-push GitHub Environment + Quay robot federation are configured for this public repo.
+      enable_quay: false
       image_artifact_name: trueforge
       image_tag: ${{ needs.resolve-image.outputs.image_tag }}
       image_context: .
