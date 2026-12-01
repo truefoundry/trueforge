@@ -14,7 +14,7 @@ export function resolveTurnArtifactsProvider(input: {
   /** The session's registry agent; null for inline-spec sessions. */
   agent_id: string | null;
   subject: Subject;
-  artifactStore: Pick<IArtifactStore, 'getArtifact' | 'createArtifact' | 'createVersion'> | undefined;
+  artifactStore: Pick<IArtifactStore, 'getArtifact' | 'createVersion'> | undefined;
   resolveObjectStore: ResolveObjectStore | undefined;
   artifactsConfig: ArtifactsConfig | undefined;
 }): IArtifactsProvider | undefined {
@@ -26,7 +26,6 @@ export function resolveTurnArtifactsProvider(input: {
   if (objectStore === undefined) {
     return undefined;
   }
-  const createdBy = { created_by_subject: subject, created_by_session_id: session_id, created_by_agent_id: agent_id };
   return {
     tenantId: tenant_id,
     objectStore,
@@ -41,14 +40,16 @@ export function resolveTurnArtifactsProvider(input: {
       return { name: artifact.name, access };
     },
     createVersion: async ({ artifact_id, name, files_metadata }) => {
-      const artifact = await artifactStore.getArtifact({ tenant_id, id: artifact_id });
-      if (artifact === undefined) {
-        if (name === null) {
-          return undefined;
-        }
-        await artifactStore.createArtifact({ id: artifact_id, tenant_id, name, ...createdBy });
-      }
-      return artifactStore.createVersion({ tenant_id, artifact_id, files_metadata, ...createdBy });
+      const created = await artifactStore.createVersion({
+        tenant_id,
+        artifact_id,
+        name,
+        files_metadata,
+        created_by_subject: subject,
+        created_by_session_id: session_id,
+        created_by_agent_id: agent_id,
+      });
+      return created === undefined ? undefined : { version: created.version };
     },
   };
 }
