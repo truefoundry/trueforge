@@ -221,7 +221,9 @@ const AutoModelCandidateList = ({ candidateModels, saving, onSave }: AutoModelCa
         return (
           <div key={row.name} className={cn(GRID_CLASS, 'min-h-16 border-t border-border')} style={GRID_STYLE}>
             <div className="flex min-w-0 flex-col gap-0.5">
-              <div className="truncate text-[0.9375rem] font-medium text-text-primary">{row.label}</div>
+              <div className="truncate text-[0.9375rem] font-medium text-text-primary" title={row.name}>
+                {row.label}
+              </div>
               {row.problem !== null ? (
                 <div className="truncate text-[0.8125rem] text-failure-bg">{row.problem}</div>
               ) : null}
