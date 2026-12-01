@@ -71,6 +71,8 @@ export const ListArtifactFilesRequestQuerySchema = z
   .object({
     path: z
       .string()
+      // Leaves room for the root path within S3's 1024-byte key limit.
+      .max(512)
       .refine(
         path => path === '' || isSafeRelativePath(path.replace(/\/$/, '')),
         'Must be a relative directory path without empty, "." or ".." segments.',

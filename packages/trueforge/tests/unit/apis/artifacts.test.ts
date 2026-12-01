@@ -164,6 +164,11 @@ describe('artifacts router', () => {
     }
   });
 
+  it('rejects file paths longer than 512 characters', async () => {
+    expect((await app.request(`/${reportId}/files?path=${'a'.repeat(513)}`)).status).toBe(400);
+    expect((await app.request(`/${reportId}/files?path=${'a'.repeat(511)}/`)).status).toBe(404);
+  });
+
   it('returns 404 for files of a missing path, a version without stored files, or without an object store', async () => {
     expect((await app.request(`/${reportId}/files?path=missing/`)).status).toBe(404);
     expect((await app.request(`/${reportId}/files?path=index.html`)).status).toBe(404);

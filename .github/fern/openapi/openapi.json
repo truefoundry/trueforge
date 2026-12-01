@@ -8569,6 +8569,7 @@
             "required": false,
             "schema": {
               "description": "Directory to list, relative to the artifact files (e.g. `data/`). Defaults to the top level.",
+              "maxLength": 512,
               "type": "string"
             }
           }
