@@ -8624,6 +8624,7 @@
         "tags": [
           "Artifacts"
         ],
+        "x-fern-request-name": "ListArtifactFilesRequest",
         "x-fern-sdk-group-name": [
           "artifacts"
         ],

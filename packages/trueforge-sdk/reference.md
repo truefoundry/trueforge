@@ -608,7 +608,7 @@ await client.artifacts.listFiles("artifact_id");
 <dl>
 <dd>
 
-**request:** `TrueForge.ListFilesArtifactsRequest` 
+**request:** `TrueForge.ListArtifactFilesRequest` 
     
 </dd>
 </dl>

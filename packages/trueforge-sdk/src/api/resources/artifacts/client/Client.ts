@@ -253,7 +253,7 @@ export class ArtifactsClient {
      * List one directory of the artifact's latest version, with download URLs for files. A 404 can mean a newer version replaced the path.
      *
      * @param {string} artifact_id - Artifact identifier.
-     * @param {TrueForge.ListFilesArtifactsRequest} request
+     * @param {TrueForge.ListArtifactFilesRequest} request
      * @param {ArtifactsClient.RequestOptions} requestOptions - Request-specific configuration.
      *
      * @throws {@link TrueForge.BadRequestError}
@@ -268,7 +268,7 @@ export class ArtifactsClient {
      */
     public listFiles(
         artifact_id: string,
-        request: TrueForge.ListFilesArtifactsRequest = {},
+        request: TrueForge.ListArtifactFilesRequest = {},
         requestOptions?: ArtifactsClient.RequestOptions,
     ): core.HttpResponsePromise<TrueForge.ListArtifactFilesResponse> {
         return core.HttpResponsePromise.fromPromise(this.__listFiles(artifact_id, request, requestOptions));
@@ -276,7 +276,7 @@ export class ArtifactsClient {
 
     private async __listFiles(
         artifact_id: string,
-        request: TrueForge.ListFilesArtifactsRequest = {},
+        request: TrueForge.ListArtifactFilesRequest = {},
         requestOptions?: ArtifactsClient.RequestOptions,
     ): Promise<core.WithRawResponse<TrueForge.ListArtifactFilesResponse>> {
         const { path } = request;

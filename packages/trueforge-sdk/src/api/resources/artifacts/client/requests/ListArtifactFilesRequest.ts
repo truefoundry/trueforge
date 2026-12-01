@@ -4,7 +4,7 @@
  * @example
  *     {}
  */
-export interface ListFilesArtifactsRequest {
+export interface ListArtifactFilesRequest {
     /** Directory to list, relative to the artifact files (e.g. `data/`). Defaults to the top level. */
     path?: string;
 }

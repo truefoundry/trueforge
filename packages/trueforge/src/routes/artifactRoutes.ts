@@ -89,6 +89,7 @@ export const listArtifactFilesRoute = createRoute({
     "List one directory of the artifact's latest version, with download URLs for files. A 404 can mean a newer version replaced the path.",
   'x-fern-sdk-group-name': ['artifacts'],
   'x-fern-sdk-method-name': 'list_files',
+  'x-fern-request-name': 'ListArtifactFilesRequest',
   request: {
     params: ArtifactIdParamsSchema,
     query: ListArtifactFilesRequestQuerySchema,
