@@ -58,11 +58,11 @@ function pushArtifactToolDescription(limits: IArtifactsProvider['limits']): stri
     'Push a sandbox directory as a new artifact, or as a new version of an existing artifact. Returns the artifact id, name and URL.',
     '',
     'Rules:',
-    '- Omit artifact_id and set name to create an artifact; set artifact_id to update an existing artifact.',
-    `- At most ${String(limits.max_files)} files and ${String(limits.max_total_bytes)} bytes in total; empty files are rejected.`,
+    '- To create an artifact, the Agent must omit artifact_id and set name; to update one, the Agent must set its artifact_id.',
+    `- The Agent must push at most ${String(limits.max_files)} files and ${String(limits.max_total_bytes)} bytes in total; empty files are rejected.`,
     '- Symlinks and special files are skipped.',
-    '- entry_point must be a file in dir.',
-    '- artifact_id must be an artifact this user created.',
+    '- The Agent must set entry_point to a file in dir.',
+    '- The Agent must only set artifact_id to an artifact this user created.',
   ].join('\n');
 }
 
