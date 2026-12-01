@@ -29,7 +29,8 @@ export type DraftComposerActionsMenuProps = {
 };
 
 // Shared width for every nested panel, so Connectors, Skills, and Environment line up.
-const SUBMENU_PANEL_CLASS = 'w-[21rem] max-w-[min(21rem,calc(100vw-2rem))] px-3 py-4';
+// The 16px/12px inset lives on the panel itself; this shell must not add padding or it stacks.
+const SUBMENU_PANEL_CLASS = 'w-[21rem] max-w-[min(21rem,calc(100vw-2rem))]';
 
 const PLUS_BUTTON_CLASS = auiButtonClass({ variant: 'ghost', size: 'icon', className: 'size-8 rounded-full' });
 

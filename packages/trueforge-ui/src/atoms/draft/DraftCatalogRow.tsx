@@ -14,7 +14,7 @@ import { Tooltip } from '../primitives/Tooltip.js';
 
 export function SectionHeading({ label, count }: { label: string; count?: number }) {
   return (
-    <div className="text-text-secondary px-3 pt-2 pb-1 text-[0.6875rem] font-medium tracking-wide uppercase">
+    <div className="text-text-secondary pt-2 pb-1 text-[0.6875rem] font-medium tracking-wide uppercase">
       {count == null ? label : `${label} (${count})`}
     </div>
   );
@@ -25,7 +25,7 @@ export function RowNote({ children, icon = 'lock' }: { children: string; icon?: 
   return (
     <div
       role="status"
-      className="border-primary-button-bg/30 bg-primary-button-bg/5 text-text-primary mx-3 mb-2 flex items-start gap-2 rounded-lg border p-3"
+      className="border-primary-button-bg/30 bg-primary-button-bg/5 text-text-primary mb-2 flex items-start gap-2 rounded-lg border p-3"
     >
       <Icon name={icon} className="text-primary-button-bg mt-px size-3 shrink-0" />
       <span className="text-xs leading-snug">{children}</span>
@@ -43,7 +43,7 @@ export function CatalogSearchField({
   placeholder: string;
 }) {
   return (
-    <label className="relative mx-3 my-2 block">
+    <label className="relative mb-2 block">
       <Icon
         name="search"
         className="text-text-secondary pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2"
@@ -173,7 +173,7 @@ export function CatalogRow({
         aria-disabled={disabled || undefined}
         tabIndex={disabled ? -1 : 0}
         className={cn(
-          'hover:bg-ghost-button-hover flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-left',
+          'hover:bg-ghost-button-hover flex w-full cursor-pointer items-center gap-2 rounded-md py-2 text-left',
           disabled && 'cursor-default opacity-50 hover:bg-transparent',
         )}
         onClick={() => {
@@ -207,7 +207,7 @@ export function CatalogRow({
       type="button"
       role={role}
       aria-checked={checked}
-      className="hover:bg-ghost-button-hover flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-left"
+      className="hover:bg-ghost-button-hover flex w-full cursor-pointer items-center gap-2 rounded-md py-2 text-left"
       onClick={onToggle}
     >
       {content}

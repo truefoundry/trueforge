@@ -82,10 +82,10 @@ export function DraftSkillsPanel({ selected, onToggleSkill, onClose }: DraftSkil
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col px-3 py-4">
       <CatalogSearchField value={query} onChange={setQuery} placeholder="Search skills..." />
       {skillsDisabled && skillsDisabledReason ? <RowNote>{skillsDisabledReason}</RowNote> : null}
-      <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-2">
+      <div className="min-h-0 flex-1 overflow-y-auto">
         {pinnedSelectedSkills.length > 0 ? (
           <>
             <SectionHeading label="Selected" count={pinnedSelectedSkills.length} />

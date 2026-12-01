@@ -134,9 +134,9 @@ export function DraftConnectorsPanel({ selected, onToggleConnector, onClose }: D
   );
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col px-3 py-4">
       <CatalogSearchField value={query} onChange={setQuery} placeholder="Search connectors..." />
-      <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-2">
+      <div className="min-h-0 flex-1 overflow-y-auto">
         {showTrueforgeBuiltin || showWebSearchBuiltin ? (
           <>
             <SectionHeading label="Built-in" />

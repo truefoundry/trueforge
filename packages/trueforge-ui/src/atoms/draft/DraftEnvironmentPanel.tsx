@@ -72,9 +72,9 @@ export function DraftEnvironmentPanel({ onClose }: DraftEnvironmentPanelProps) {
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col px-3 py-4">
       <CatalogSearchField value={query} onChange={setQuery} placeholder="Search environment..." />
-      <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-2">
+      <div className="min-h-0 flex-1 overflow-y-auto">
         {environmentLocked ? <RowNote>{ENVIRONMENT_LOCKED_HINT}</RowNote> : null}
         {filteredEnvironments.map(env => {
           const isSelected = currentEnvName === env.value;
