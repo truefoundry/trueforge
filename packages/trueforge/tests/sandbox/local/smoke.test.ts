@@ -320,6 +320,7 @@ async function withCodeModeTransport(params: {
       }),
     ],
     approvalsEnabled: params.approvalsEnabled ?? false,
+    approvalTimeoutMs: 120_000,
     logger: makeSilentCodeModeLogger(),
   });
   const install = transport.getClientInstall({ sandboxId: params.sandboxRootPath });

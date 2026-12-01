@@ -994,6 +994,11 @@ export interface SharedServerConfiguration {
    * Env: `CODE_MODE_APPROVALS_ENABLED`. Default false.
    */
   CODE_MODE_APPROVALS_ENABLED: boolean;
+  /**
+   * How long a Code Mode approval ticket stays valid before the gated call fails.
+   * Env: `CODE_MODE_APPROVAL_TIMEOUT_MS`. Default 2 minutes.
+   */
+  CODE_MODE_APPROVAL_TIMEOUT_MS: number;
   SENTRY_ENABLED: boolean;
   SENTRY_DSN: string | undefined;
   SENTRY_ADDITIONAL_TAGS: Record<string, string>;
@@ -1431,6 +1436,11 @@ const shared: SharedServerConfiguration = {
     envKey: 'CODE_MODE_APPROVALS_ENABLED',
     raw: getEnv('CODE_MODE_APPROVALS_ENABLED'),
     defaultValue: false,
+  }),
+  CODE_MODE_APPROVAL_TIMEOUT_MS: parsePositiveInt({
+    envKey: 'CODE_MODE_APPROVAL_TIMEOUT_MS',
+    raw: getEnv('CODE_MODE_APPROVAL_TIMEOUT_MS'),
+    defaultValue: 2 * 60 * 1000,
   }),
   SENTRY_ENABLED: parseBoolean({
     envKey: 'SENTRY_ENABLED',

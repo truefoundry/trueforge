@@ -47,6 +47,7 @@ function makeSandbox(options: {
     sandbox: new Sandbox({
       provider,
       codeModeApprovalsEnabled: false,
+      codeModeApprovalTimeoutMs: 120_000,
       mcpRequestTimeoutMs: options.mcpRequestTimeoutMs,
       mcpConnectTimeoutMs: options.mcpConnectTimeoutMs,
       logger: makeSilentLogger(),

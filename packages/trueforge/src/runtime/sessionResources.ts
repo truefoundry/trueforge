@@ -256,6 +256,7 @@ export function buildTurnSandbox<TEnvironment = undefined>(input: {
     existingSandboxId: input.existingSandboxId,
     fileDownloadEnabled: input.fileDownloadEnabled,
     codeModeApprovalsEnabled: configuration.CODE_MODE_APPROVALS_ENABLED,
+    codeModeApprovalTimeoutMs: configuration.CODE_MODE_APPROVAL_TIMEOUT_MS,
     mcpRequestTimeoutMs: configuration.MCP_REQUEST_TIMEOUT_MS,
     mcpConnectTimeoutMs: configuration.MCP_CONNECT_TIMEOUT_MS,
     skillMounter: new SkillMounter({ skills: input.skills ?? [] }),

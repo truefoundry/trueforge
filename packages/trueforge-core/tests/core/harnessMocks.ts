@@ -91,6 +91,7 @@ export function makeStubPublicSandbox(): Sandbox {
   return new Sandbox({
     provider,
     codeModeApprovalsEnabled: false,
+    codeModeApprovalTimeoutMs: 120_000,
     mcpRequestTimeoutMs: 60_000,
     mcpConnectTimeoutMs: 5_000,
     logger: makeSilentLogger(),

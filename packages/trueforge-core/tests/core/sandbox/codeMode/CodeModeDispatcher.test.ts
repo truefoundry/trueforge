@@ -2,11 +2,21 @@ import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { McpConnectionError } from '../../../../src/core/errors';
 import type { CallToolResponse, IToolSet, ListToolsResponse } from '../../../../src/core/mcp/IMCPServer';
 import { DEFAULT_REQUIRE_APPROVAL_FOR_TOOLS, toolRequiresApproval } from '../../../../src/core/mcp/toolSelectors';
-import { CodeModeDispatcher } from '../../../../src/core/sandbox/codeMode/CodeModeDispatcher';
+import {
+  CodeModeDispatcher,
+  MAX_OUTSTANDING_APPROVALS,
+} from '../../../../src/core/sandbox/codeMode/CodeModeDispatcher';
 import { makeMockIMCPServer, makeSilentLogger, OBJECT_INPUT_SCHEMA } from '../../harnessMocks';
 
+const APPROVAL_TIMEOUT_MS = 120_000;
+
 function makeDispatcher(toolSets: readonly IToolSet[], approvalsEnabled = false): CodeModeDispatcher {
-  return new CodeModeDispatcher({ toolSets, approvalsEnabled, logger: makeSilentLogger() });
+  return new CodeModeDispatcher({
+    toolSets,
+    approvalsEnabled,
+    approvalTimeoutMs: APPROVAL_TIMEOUT_MS,
+    logger: makeSilentLogger(),
+  });
 }
 
 /** A server whose only tool carries the given annotations and would otherwise return a result. */
@@ -272,6 +282,78 @@ describe('CodeModeDispatcher', () => {
     if (again.ok) throw new Error('unreachable');
     expect(again.source).toBe('caller');
     expect(again.error).toMatch(/Unknown approval/);
+  });
+
+  it('refuses a gated call once too many tickets are left outstanding', async () => {
+    const dispatcher = makeDispatcher([approvalRequiredServer()], true);
+    const gatedCall = (): Promise<{ ok: boolean; result?: unknown; error?: string; source?: string }> =>
+      dispatcher.dispatch({ request: { op: 'call_tool', server: 'github', tool: 'tool_a' }, traceCarrier: {} });
+    for (let i = 0; i < MAX_OUTSTANDING_APPROVALS; i++) {
+      expectApprovalToolCallId(await gatedCall());
+    }
+
+    const overflow = await gatedCall();
+
+    expect(overflow.ok).toBe(false);
+    expect(overflow.source).toBe('caller');
+    expect(overflow.error).toMatch(/awaiting approval/);
+  });
+
+  it('polling a ticket frees its slot', async () => {
+    const dispatcher = makeDispatcher([approvalRequiredServer()], true);
+    const gatedCall = (): Promise<{ ok: boolean; result?: unknown }> =>
+      dispatcher.dispatch({ request: { op: 'call_tool', server: 'github', tool: 'tool_a' }, traceCarrier: {} });
+    const firstToolCallId = expectApprovalToolCallId(await gatedCall());
+    for (let i = 1; i < MAX_OUTSTANDING_APPROVALS; i++) {
+      expectApprovalToolCallId(await gatedCall());
+    }
+
+    await dispatcher.dispatch({ request: { op: 'await_approval', tool_call_id: firstToolCallId }, traceCarrier: {} });
+
+    expectApprovalToolCallId(await gatedCall());
+  });
+
+  it('a ticket polled after its window expires is caller fault', async () => {
+    jest.useFakeTimers();
+    try {
+      const dispatcher = makeDispatcher([approvalRequiredServer()], true);
+      const call = await dispatcher.dispatch({
+        request: { op: 'call_tool', server: 'github', tool: 'tool_a' },
+        traceCarrier: {},
+      });
+      const toolCallId = expectApprovalToolCallId(call);
+
+      jest.advanceTimersByTime(APPROVAL_TIMEOUT_MS);
+      const poll = await dispatcher.dispatch({
+        request: { op: 'await_approval', tool_call_id: toolCallId },
+        traceCarrier: {},
+      });
+
+      expect(poll.ok).toBe(false);
+      if (poll.ok) throw new Error('unreachable');
+      expect(poll.source).toBe('caller');
+      expect(poll.error).toMatch(/Approval for 'github\/tool_a' expired/);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('expired tickets stop occupying the outstanding limit', async () => {
+    jest.useFakeTimers();
+    try {
+      const dispatcher = makeDispatcher([approvalRequiredServer()], true);
+      const gatedCall = (): Promise<{ ok: boolean; result?: unknown }> =>
+        dispatcher.dispatch({ request: { op: 'call_tool', server: 'github', tool: 'tool_a' }, traceCarrier: {} });
+      for (let i = 0; i < MAX_OUTSTANDING_APPROVALS; i++) {
+        expectApprovalToolCallId(await gatedCall());
+      }
+
+      jest.advanceTimersByTime(APPROVAL_TIMEOUT_MS);
+
+      expectApprovalToolCallId(await gatedCall());
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('closing the dispatcher ends a script still waiting on an approval', async () => {

@@ -101,6 +101,8 @@ export interface SandboxOptions<TEnvironment = undefined> {
    * handed a ticket to poll instead.
    */
   codeModeApprovalsEnabled: boolean;
+  /** How long a Code Mode approval ticket stays valid before the gated call fails. */
+  codeModeApprovalTimeoutMs: number;
   /** Used to derive the Code Mode NATS wait as request + connect. */
   mcpRequestTimeoutMs: number;
   mcpConnectTimeoutMs: number;
@@ -216,6 +218,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
   private codeExecToolSets: readonly IToolSet[] = [];
   private readonly fileDownloadEnabled: boolean;
   private readonly codeModeApprovalsEnabled: boolean;
+  private readonly codeModeApprovalTimeoutMs: number;
   private readonly requestTimeoutSeconds: number;
   private readonly skillMounter?: ISkillMounter | undefined;
   private cachedSkillsSection?: string | undefined;
@@ -247,6 +250,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     this.skillMounter = options.skillMounter;
     this.fileDownloadEnabled = options.fileDownloadEnabled ?? false;
     this.codeModeApprovalsEnabled = options.codeModeApprovalsEnabled;
+    this.codeModeApprovalTimeoutMs = options.codeModeApprovalTimeoutMs;
     const mcpBoundTimeoutMs = options.mcpRequestTimeoutMs + options.mcpConnectTimeoutMs;
     this.requestTimeoutSeconds = Math.ceil(mcpBoundTimeoutMs / 1000) + NATS_REQUEST_TIMEOUT_BUFFER_SECONDS;
     this.logger = options.logger.child({ module: 'Sandbox' });
@@ -291,6 +295,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     this.codeModeDispatcher = new CodeModeDispatcher({
       toolSets: servers,
       approvalsEnabled: this.codeModeApprovalsEnabled,
+      approvalTimeoutMs: this.codeModeApprovalTimeoutMs,
       logger: this.logger,
     });
     this.codeModeTransport = this.provider.createCodeModeTransport();

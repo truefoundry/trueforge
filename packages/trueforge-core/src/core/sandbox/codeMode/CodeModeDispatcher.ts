@@ -30,10 +30,28 @@ class CodeModeApprovalUnavailableError extends Error {
   override readonly name = 'CodeModeApprovalUnavailableError';
 }
 
-/** A gated call waiting on a decision. `settled` is null until the outcome is known. */
+/** The ticket outlived its window: no decision arrived, or the script stopped collecting. */
+class CodeModeApprovalExpiredError extends Error {
+  override readonly name = 'CodeModeApprovalExpiredError';
+}
+
+/**
+ * A gated call waiting on a decision. `settled` is null until the outcome is known, and the
+ * ticket stops being honored at `expiresAt` whether or not it settled.
+ */
 interface PendingApproval {
+  readonly server: string;
+  readonly tool: string;
+  readonly expiresAt: number;
   settled: { ok: true; result: CallToolResult } | { ok: false; error: Error } | null;
 }
+
+/**
+ * Cap on tickets one turn may leave outstanding. Polling retires a ticket, so a script only
+ * reaches this by issuing gated calls and ignoring them; past this many unanswered approvals it
+ * is spending host memory rather than waiting on a user.
+ */
+export const MAX_OUTSTANDING_APPROVALS = 32;
 
 function isHttpClientError(error: unknown): error is { status: number } {
   if (typeof error !== 'object' || error === null || !('status' in error)) {
@@ -45,6 +63,10 @@ function isHttpClientError(error: unknown): error is { status: number } {
 
 function classifyErrorSource(e: unknown): CodeModeErrorSource {
   if (e instanceof InvalidMCPUsageError) {
+    return 'caller';
+  }
+  // Like an unknown ticket: nothing is wrong on the host, and re-polling cannot help.
+  if (e instanceof CodeModeApprovalExpiredError) {
     return 'caller';
   }
   if (isHttpClientError(e)) {
@@ -67,16 +89,23 @@ const _w3cExtractor = new W3CTraceContextPropagator();
 export class CodeModeDispatcher {
   private readonly toolSets: Map<string, IToolSet>;
   private readonly approvalsEnabled: boolean;
+  private readonly approvalTimeoutMs: number;
   private readonly awaiting = new Map<string, PendingApproval>();
   private readonly logger: CodeModeLogger;
   private closed = false;
 
-  constructor(params: { toolSets: readonly IToolSet[]; approvalsEnabled: boolean; logger: CodeModeLogger }) {
+  constructor(params: {
+    toolSets: readonly IToolSet[];
+    approvalsEnabled: boolean;
+    approvalTimeoutMs: number;
+    logger: CodeModeLogger;
+  }) {
     this.toolSets = new Map();
     for (const server of params.toolSets) {
       this.toolSets.set(server.name, server);
     }
     this.approvalsEnabled = params.approvalsEnabled;
+    this.approvalTimeoutMs = params.approvalTimeoutMs;
     this.logger = params.logger.child({ module: 'CodeModeDispatcher' });
   }
 
@@ -197,8 +226,19 @@ export class CodeModeDispatcher {
    * so the entry is created already rejected; a broker will later supply that outcome instead.
    */
   private openApproval(params: { server: string; tool: string }): CodeModeApprovalPending {
+    const now = Date.now();
+    this.dropExpired(now);
+    if (this.awaiting.size >= MAX_OUTSTANDING_APPROVALS) {
+      throw new InvalidMCPUsageError(
+        `Too many Code Mode tool calls are awaiting approval (limit ${String(MAX_OUTSTANDING_APPROVALS)}); ` +
+          `await the outstanding ones before calling '${params.server}/${params.tool}'`,
+      );
+    }
     const toolCallId = `call_cm_${randomUUID()}`;
     this.awaiting.set(toolCallId, {
+      server: params.server,
+      tool: params.tool,
+      expiresAt: now + this.approvalTimeoutMs,
       settled: {
         ok: false,
         error: new CodeModeApprovalUnavailableError(
@@ -209,10 +249,28 @@ export class CodeModeDispatcher {
     return { approval_pending: { tool_call_id: toolCallId } };
   }
 
+  /** Expiry is lazy: a script that walks away leaves its tickets to the next opener. */
+  private dropExpired(now: number): void {
+    for (const [toolCallId, pending] of this.awaiting) {
+      if (pending.expiresAt <= now) {
+        this.awaiting.delete(toolCallId);
+      }
+    }
+  }
+
   private handleAwaitApproval(req: { tool_call_id: string }): Promise<unknown> {
     const pending = this.awaiting.get(req.tool_call_id);
     if (pending === undefined) {
       return Promise.reject(new InvalidMCPUsageError(`Unknown approval for tool call '${req.tool_call_id}'`));
+    }
+    if (pending.expiresAt <= Date.now()) {
+      this.awaiting.delete(req.tool_call_id);
+      return Promise.reject(
+        new CodeModeApprovalExpiredError(
+          `Approval for '${pending.server}/${pending.tool}' expired after ` +
+            `${String(this.approvalTimeoutMs)}ms; the tool did not run`,
+        ),
+      );
     }
     if (pending.settled === null) {
       return Promise.resolve({ approval_pending: { tool_call_id: req.tool_call_id } });

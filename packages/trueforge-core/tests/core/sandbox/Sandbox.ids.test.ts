@@ -37,6 +37,7 @@ function makeSandbox(provider: SandboxProvider, existingSandboxId?: string): San
     provider,
     existingSandboxId,
     codeModeApprovalsEnabled: false,
+    codeModeApprovalTimeoutMs: 120_000,
     mcpRequestTimeoutMs: 60_000,
     mcpConnectTimeoutMs: 5_000,
     logger: makeSilentLogger(),
