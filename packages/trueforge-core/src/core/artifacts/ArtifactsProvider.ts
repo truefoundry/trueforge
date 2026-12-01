@@ -21,7 +21,7 @@ export interface IObjectStore {
   presignGet(file: Pick<ArtifactFile, 'relative_path'>): Promise<string>;
   /**
    * Every file whose path starts with `prefix`, or with `single_level` only the immediate children of the
-   * `prefix` directory (ending with `/`): sub-directories (ending with `/`), then files.
+   * `prefix` directory (ending with `/`): files, then sub-directories (ending with `/`).
    */
   listObjects(input: { prefix: string; single_level: boolean }): Promise<ObjectStoreEntry[]>;
 }

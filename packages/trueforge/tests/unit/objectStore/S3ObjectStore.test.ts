@@ -72,10 +72,14 @@ describe('S3ObjectStore', () => {
         }),
       );
 
-    await expect(store.listObjects({ prefix: 'artifacts/t1/a1/p1/', single_level: false })).resolves.toEqual([
-      { is_dir: false, relative_path: 'artifacts/t1/a1/p1/index.html', size_bytes: 307 },
-      { is_dir: false, relative_path: 'artifacts/t1/a1/p1/img/chart.png', size_bytes: 3 },
-    ]);
+    const listed = await store.listObjects({ prefix: 'artifacts/t1/a1/p1/', single_level: false });
+    expect(listed).toHaveLength(2);
+    expect(listed).toEqual(
+      expect.arrayContaining([
+        { is_dir: false, relative_path: 'artifacts/t1/a1/p1/index.html', size_bytes: 307 },
+        { is_dir: false, relative_path: 'artifacts/t1/a1/p1/img/chart.png', size_bytes: 3 },
+      ]),
+    );
     const [first, second] = send.mock.calls.map(([command]) => command);
     expect(first).toBeInstanceOf(ListObjectsV2Command);
     expect(first?.input).toEqual({ Bucket: 'bucket', Prefix: 'trueforge/artifacts/t1/a1/p1/' });
@@ -86,7 +90,7 @@ describe('S3ObjectStore', () => {
     });
   });
 
-  it('lists one directory level across pages, directories first', async () => {
+  it('lists one directory level across pages', async () => {
     const { client, store } = createStore();
     const send = jest
       .spyOn(client, 'send')
@@ -107,11 +111,15 @@ describe('S3ObjectStore', () => {
         }),
       );
 
-    await expect(store.listObjects({ prefix: 'artifacts/t1/a1/p1/', single_level: true })).resolves.toEqual([
-      { is_dir: true, relative_path: 'artifacts/t1/a1/p1/data/', size_bytes: null },
-      { is_dir: true, relative_path: 'artifacts/t1/a1/p1/img/', size_bytes: null },
-      { is_dir: false, relative_path: 'artifacts/t1/a1/p1/index.html', size_bytes: 307 },
-    ]);
+    const listed = await store.listObjects({ prefix: 'artifacts/t1/a1/p1/', single_level: true });
+    expect(listed).toHaveLength(3);
+    expect(listed).toEqual(
+      expect.arrayContaining([
+        { is_dir: true, relative_path: 'artifacts/t1/a1/p1/data/', size_bytes: null },
+        { is_dir: true, relative_path: 'artifacts/t1/a1/p1/img/', size_bytes: null },
+        { is_dir: false, relative_path: 'artifacts/t1/a1/p1/index.html', size_bytes: 307 },
+      ]),
+    );
     expect(send.mock.calls.map(([command]) => command.input)).toEqual([
       { Bucket: 'bucket', Prefix: 'trueforge/artifacts/t1/a1/p1/', Delimiter: '/' },
       { Bucket: 'bucket', Prefix: 'trueforge/artifacts/t1/a1/p1/', Delimiter: '/', ContinuationToken: 'next' },

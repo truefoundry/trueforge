@@ -63,7 +63,7 @@ export class S3ObjectStore implements IObjectStore {
       }
       continuationToken = page.IsTruncated === true ? page.NextContinuationToken : undefined;
     } while (continuationToken !== undefined);
-    return [...dirs, ...files];
+    return [...files, ...dirs];
   }
 
   #key(relativePath: string): string {

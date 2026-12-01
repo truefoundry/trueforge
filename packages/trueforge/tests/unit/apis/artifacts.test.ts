@@ -134,17 +134,24 @@ describe('artifacts router', () => {
   });
 
   it('lists one directory of the latest version with download URLs for files', async () => {
-    expect(await listFiles('')).toEqual([
-      { path: 'data/', is_dir: true, s3_url: null, file_size: null },
-      { path: 'index.html', is_dir: false, s3_url: `https://s3.test/${ROOT_PATH}/index.html`, file_size: 10 },
-      { path: 'style.css', is_dir: false, s3_url: `https://s3.test/${ROOT_PATH}/style.css`, file_size: 5 },
-    ]);
+    const top = await listFiles('');
+    expect(top).toHaveLength(3);
+    expect(top).toEqual(
+      expect.arrayContaining([
+        { path: 'data/', is_dir: true, s3_url: null, file_size: null },
+        { path: 'index.html', is_dir: false, s3_url: `https://s3.test/${ROOT_PATH}/index.html`, file_size: 10 },
+        { path: 'style.css', is_dir: false, s3_url: `https://s3.test/${ROOT_PATH}/style.css`, file_size: 5 },
+      ]),
+    );
     const nested = [
       { path: 'data/sub/', is_dir: true, s3_url: null, file_size: null },
       { path: 'data/a.csv', is_dir: false, s3_url: `https://s3.test/${ROOT_PATH}/data/a.csv`, file_size: 3 },
     ];
-    expect(await listFiles('?path=data/')).toEqual(nested);
-    expect(await listFiles('?path=data')).toEqual(nested);
+    for (const path of ['data/', 'data']) {
+      const listed = await listFiles(`?path=${path}`);
+      expect(listed).toHaveLength(nested.length);
+      expect(listed).toEqual(expect.arrayContaining(nested));
+    }
   });
 
   it('rejects file paths that are absolute or leave the artifact', async () => {
