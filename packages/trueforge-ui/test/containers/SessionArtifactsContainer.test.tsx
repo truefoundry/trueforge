@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AnalyticsProvider } from '@/analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '@/analytics/events.js';
 import { SessionArtifactsToggleButton } from '@/atoms/artifacts/SessionArtifactsToggleButton.js';
+import { CompactLayoutProvider } from '@/atoms/lib/CompactLayoutContext.js';
 import { SESSION_ARTIFACTS_RUN_POLL_MS, SessionArtifactsContainer } from '@/containers/SessionArtifactsContainer.js';
 import { SessionArtifactsPanelProvider } from '@/containers/SessionArtifactsPanelContext.js';
 import { FilePreviewProvider, useFilePreview } from '@/filePreview/FilePreviewContext.js';
@@ -54,17 +55,19 @@ function renderContainer({
   track,
   withToggle = false,
   defaultOpen = true,
+  compact = false,
 }: {
   artifacts: ReturnType<typeof createMockArtifactServer> | undefined;
   track?: (eventName: string, data?: Record<string, string | number | boolean | undefined>) => void;
   withToggle?: boolean;
   defaultOpen?: boolean;
+  compact?: boolean;
 }) {
   const server = createMockAgentUIServer({
     catalog: createMockCatalog(),
     ...(artifacts === undefined ? {} : { artifacts }),
   });
-  return render(
+  const tree = (
     <SlotsProvider>
       <AnalyticsProvider {...(track === undefined ? {} : { track })}>
         <ServerProvider server={server}>
@@ -77,8 +80,9 @@ function renderContainer({
           </FilePreviewProvider>
         </ServerProvider>
       </AnalyticsProvider>
-    </SlotsProvider>,
+    </SlotsProvider>
   );
+  return render(compact ? <CompactLayoutProvider>{tree}</CompactLayoutProvider> : tree);
 }
 
 describe('SessionArtifactsContainer', () => {
@@ -147,6 +151,8 @@ describe('SessionArtifactsContainer', () => {
     // The column collapses in place rather than unmounting, so it can animate.
     expect(column()).toHaveAttribute('data-state', 'closed');
     expect(column()).toHaveClass('invisible');
+    // Collapsed height keeps the scroll from holding space for the hidden card.
+    expect(column()).toHaveClass('h-0');
     expect(screen.getByRole('button', { name: 'Artifacts' })).toHaveAttribute('aria-pressed', 'false');
     expect(track).toHaveBeenCalledWith(AnalyticsEvents.Artifact.SESSION_CARD_TOGGLED, { open: false });
 
@@ -187,6 +193,26 @@ describe('SessionArtifactsContainer', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Artifacts' }));
     await waitFor(() => expect(listSessionArtifacts.mock.calls.length).toBeGreaterThan(callsWhileClosed));
+  });
+
+  it('hides the card and toggle in compact layouts, where there is no room beside the chat', () => {
+    const listSessionArtifacts = vi.fn(async () => [artifact('a1', 'report.html')]);
+    renderContainer({
+      artifacts: createMockArtifactServer({ listSessionArtifacts }),
+      withToggle: true,
+      compact: true,
+    });
+
+    expect(screen.queryByRole('button', { name: 'Artifacts' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Session artifacts')).not.toBeInTheDocument();
+    expect(listSessionArtifacts).not.toHaveBeenCalled();
+  });
+
+  it('hides the toggle until the thread has a stored session', () => {
+    runtimeState.remoteId = null;
+    renderContainer({ artifacts: createMockArtifactServer(), withToggle: true });
+
+    expect(screen.queryByRole('button', { name: 'Artifacts' })).not.toBeInTheDocument();
   });
 
   it('renders nothing without an artifact server or a stored session', async () => {

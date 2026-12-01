@@ -8,6 +8,7 @@ import { AnalyticsEvents } from '../analytics/events.js';
 import { useAuiState } from '../assistant-ui.js';
 import { artifactPreviewTarget } from '../atoms/artifacts/artifactDisplay.js';
 import { cn } from '../atoms/lib/cn.js';
+import { useCompactLayout } from '../atoms/lib/CompactLayoutContext.js';
 import { useFilePreview } from '../filePreview/FilePreviewContext.js';
 import { useServerQueryClient } from '../server/queryClient.js';
 import { queryKeys } from '../server/queryKeys.js';
@@ -30,6 +31,14 @@ function useStoredSessionId(): string | null {
   return sessionId == null || sessionId === '' ? null : sessionId;
 }
 
+/** Gates the card and its toggle. This happens in compact layouts (dock, widget), which have no room beside the chat, and before the first message creates a session. */
+export function useSessionArtifactsSupported(): boolean {
+  const artifactServer = useOptionalArtifactServer();
+  const sessionId = useStoredSessionId();
+  const compact = useCompactLayout();
+  return artifactServer != null && sessionId != null && !compact;
+}
+
 /** Lists only while the card is open: a closed card neither fetches nor polls, and reopening refetches. */
 function useSessionArtifactsQuery() {
   const artifactServer = useOptionalArtifactServer();
@@ -37,6 +46,7 @@ function useSessionArtifactsQuery() {
   const isRunning = useAuiState(state => state.thread.isRunning);
   const panel = useOptionalSessionArtifactsPanel();
   const open = panel?.open ?? true;
+  const supported = useSessionArtifactsSupported();
   const queryClient = useServerQueryClient();
   const query = useQuery(
     {
@@ -45,7 +55,7 @@ function useSessionArtifactsQuery() {
         artifactServer == null || sessionId == null
           ? skipToken
           : () => artifactServer.listSessionArtifacts({ sessionId }),
-      enabled: open,
+      enabled: open && supported,
       refetchInterval: open && isRunning ? SESSION_ARTIFACTS_RUN_POLL_MS : false,
     },
     queryClient,
@@ -55,10 +65,9 @@ function useSessionArtifactsQuery() {
 
 /** True when the card column is on screen, so the composer leaves room for it. */
 export function useSessionArtifactsVisible(): boolean {
-  const artifactServer = useOptionalArtifactServer();
-  const sessionId = useStoredSessionId();
+  const supported = useSessionArtifactsSupported();
   const panel = useOptionalSessionArtifactsPanel();
-  return artifactServer != null && sessionId != null && (panel?.open ?? true);
+  return supported && (panel?.open ?? true);
 }
 
 /** Card listing the artifacts the active session produced; the column collapses when the header toggle closes it. */
@@ -70,6 +79,7 @@ export function SessionArtifactsContainer() {
   const panel = useOptionalSessionArtifactsPanel();
   const { open: openFilePreview } = preview;
   const isRunning = useAuiState(state => state.thread.isRunning);
+  const supported = useSessionArtifactsSupported();
   const { artifactServer, sessionId, artifacts } = useSessionArtifactsQuery();
 
   // A turn can create artifacts, so the list is refreshed when the run ends rather than on every stream tick.
@@ -81,7 +91,7 @@ export function SessionArtifactsContainer() {
     wasRunning.current = isRunning;
   }, [isRunning, queryClient, sessionId]);
 
-  if (artifactServer == null || sessionId == null) return null;
+  if (!supported || artifactServer == null || sessionId == null) return null;
 
   const open = panel?.open !== false;
   const openArtifact = (artifact: Artifact) => {
@@ -99,7 +109,7 @@ export function SessionArtifactsContainer() {
       className={cn(
         SESSION_ARTIFACTS_TRANSITION_CLASS,
         'sticky top-0 hidden shrink-0 self-start overflow-hidden transition-[width,opacity,visibility] lg:block',
-        open ? 'w-[20rem] opacity-100' : 'invisible w-0 opacity-0',
+        open ? 'w-[20rem] opacity-100' : 'invisible h-0 w-0 opacity-0',
       )}
     >
       <div className="w-[20rem] p-4">

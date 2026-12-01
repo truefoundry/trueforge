@@ -69,20 +69,4 @@ describe('SessionArtifactsCard', () => {
     expect(onOpen).toHaveBeenCalledWith(artifacts[0]);
     expect(screen.getByRole('button', { name: /b\.html/ })).toHaveClass('bg-secondary-button-hover');
   });
-
-  it('nests artifacts that share a folder under an expandable row', () => {
-    render(
-      <SessionArtifactsCard
-        artifacts={[artifact('1', 'assets/logo.png'), artifact('2', 'assets/hero.png'), artifact('3', 'demo.mp4')]}
-        selectedKey={undefined}
-        onOpen={vi.fn()}
-      />,
-    );
-
-    const folder = screen.getByRole('button', { name: /assets/ });
-    expect(screen.getByText('logo.png')).toBeInTheDocument();
-    fireEvent.click(folder);
-    expect(screen.queryByText('logo.png')).not.toBeInTheDocument();
-    expect(screen.getByText('demo.mp4')).toBeInTheDocument();
-  });
 });

@@ -5,7 +5,6 @@ import { useState } from 'react';
 import { Icon } from '../../icons/Icon.js';
 import type { Artifact } from '../../server/types.js';
 import { cn } from '../lib/cn.js';
-import { FileTree } from '../primitives/FileTree.js';
 import { artifactPreviewKey, artifactType } from './artifactDisplay.js';
 
 /** Rows shown before "Show N more", so a long session does not cover the chat. */
@@ -18,9 +17,6 @@ export type SessionArtifactsCardProps = {
   onShowMore?: () => void;
   className?: string;
 };
-
-const getArtifactPath = (artifact: Artifact) => artifact.name;
-const getArtifactKey = (artifact: Artifact) => artifact.id;
 
 export function SessionArtifactsCard({
   artifacts,
@@ -38,20 +34,20 @@ export function SessionArtifactsCard({
     setExpanded(current => !current);
   };
 
-  const renderArtifactRow = ({ item, name }: { item: Artifact; name: string }) => {
-    const type = artifactType(item);
+  const renderArtifactRow = (artifact: Artifact) => {
+    const type = artifactType(artifact);
     return (
       <button
         type="button"
-        title={item.name}
-        onClick={() => onOpen(item)}
+        title={artifact.name}
+        onClick={() => onOpen(artifact)}
         className={cn(
           'flex w-full cursor-pointer items-center gap-2 rounded-md px-1 py-1.5 text-left text-xs text-text-primary hover:bg-secondary-button-hover',
-          artifactPreviewKey(item) === selectedKey && 'bg-secondary-button-hover',
+          artifactPreviewKey(artifact) === selectedKey && 'bg-secondary-button-hover',
         )}
       >
         <Icon name={type.icon} size={14} className="text-primary-button-bg" />
-        <span className="min-w-0 flex-1 truncate">{name}</span>
+        <span className="min-w-0 flex-1 truncate">{artifact.name}</span>
         <span className="shrink-0 text-[0.625rem] text-text-secondary">{type.label}</span>
       </button>
     );
@@ -67,7 +63,11 @@ export function SessionArtifactsCard({
     >
       <h2 className="px-1 text-xs font-medium text-text-secondary">Artifacts</h2>
       {artifacts.length === 0 ? <p className="px-1 py-1.5 text-xs text-text-secondary">No artifacts yet</p> : null}
-      <FileTree items={visible} getPath={getArtifactPath} getKey={getArtifactKey} renderItem={renderArtifactRow} />
+      <ul className="flex flex-col gap-1">
+        {visible.map(artifact => (
+          <li key={artifact.id}>{renderArtifactRow(artifact)}</li>
+        ))}
+      </ul>
       {hiddenCount > 0 ? (
         <button
           type="button"

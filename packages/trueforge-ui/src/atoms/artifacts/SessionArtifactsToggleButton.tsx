@@ -3,20 +3,22 @@
 import { useTrackAnalytics } from '../../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../../analytics/events.js';
 import { useAuiState } from '../../assistant-ui.js';
+import { useSessionArtifactsSupported } from '../../containers/SessionArtifactsContainer.js';
 import { useOptionalSessionArtifactsPanel } from '../../containers/SessionArtifactsPanelContext.js';
 import { Icon } from '../../icons/Icon.js';
 import { useServerQueryClient } from '../../server/queryClient.js';
 import { queryKeys } from '../../server/queryKeys.js';
 import { Button } from '../primitives/Button.js';
 
-/** Header control that shows or hides the session artifacts card; always available so artifacts can be checked on demand. */
+/** Header control that shows or hides the session artifacts card. Hidden when the card cannot show, so it never flips an empty column. */
 export function SessionArtifactsToggleButton() {
   const panel = useOptionalSessionArtifactsPanel();
+  const supported = useSessionArtifactsSupported();
   const track = useTrackAnalytics();
   const queryClient = useServerQueryClient();
   const sessionId = useAuiState(state => state.threadListItem.remoteId);
 
-  if (panel == null) return null;
+  if (panel == null || !supported) return null;
 
   const { open, setOpen } = panel;
 
