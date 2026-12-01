@@ -1,3 +1,4 @@
+import dedent from 'dedent';
 import { randomUUID } from 'node:crypto';
 import { normalize } from 'node:path/posix';
 import { ulid } from 'ulid';
@@ -6,6 +7,7 @@ import { z } from 'zod';
 import { ArtifactNameSchema } from '../../artifacts/artifactName';
 import type { IArtifactsProvider } from '../../artifacts/ArtifactsProvider';
 import { checkArtifactPush } from '../../artifacts/pushChecks';
+import type { InstructionBuilder } from '../../InstructionBuilder';
 import { type CallToolResponse, toolResultResponse } from '../../mcp/IMCPServer';
 import { defineTool, LocalToolMCP, type ToolDefinition } from '../../mcp/LocalToolMCP';
 import type { HarnessSandbox, SandboxInfo } from '../../sandbox/Sandbox';
@@ -15,6 +17,7 @@ import type { AgentCapability } from '../AgentCapability';
 
 export const ARTIFACTS_SERVER_ID = 'artifacts';
 export const PUSH_ARTIFACT_TOOL_NAME = 'push_artifact';
+const ARTIFACTS_INSTRUCTION_TAG = 'artifacts';
 const UPLOAD_CONCURRENCY = 4;
 
 const pushArtifactInputSchema = z
@@ -36,12 +39,26 @@ const pushArtifactInputSchema = z
 
 type PushArtifactInput = z.infer<typeof pushArtifactInputSchema>;
 
+function buildArtifactsInstruction(builder: InstructionBuilder): void {
+  builder.addSection(
+    ARTIFACTS_INSTRUCTION_TAG,
+    dedent`
+      ${PUSH_ARTIFACT_TOOL_NAME} is a system tool that saves files built in the sandbox as an artifact: a named, versioned set of files (e.g. a report, web page or dashboard) the user can open later.
+
+      When to use it:
+      - The user asks to save, publish or share files built in the sandbox.
+      - The user asks to change an artifact pushed earlier: push the updated files to its artifact_id to add a new version instead of creating a new artifact.
+    `,
+  );
+}
+
 /** What the tool does and its limits — param details live on the Zod schema `.describe`s. */
 function pushArtifactToolDescription(limits: IArtifactsProvider['limits']): string {
   return [
-    'Save a sandbox directory as a new version of an artifact the user can open later. Returns the artifact id, version and URL.',
+    'Push a sandbox directory as a new artifact, or as a new version of an existing artifact. Returns the artifact id, name, version and URL.',
     '',
     'Rules:',
+    '- Omit artifact_id and set name to create an artifact; set artifact_id to update an existing artifact.',
     `- At most ${String(limits.max_files)} files and ${String(limits.max_total_bytes)} bytes in total; empty files are rejected.`,
     '- Symlinks and special files are skipped.',
     '- entry_point must be a file in dir.',
@@ -87,22 +104,25 @@ class ArtifactTools extends LocalToolMCP {
 
   private async push(input: PushArtifactInput): Promise<CallToolResponse> {
     const { provider, sandbox, logger } = this.#options;
+    let artifactId: string;
+    let name: string;
     if (input.artifact_id !== undefined) {
-      const denied = await provider.artifacts.checkPushAccess({ artifact_id: input.artifact_id });
-      if (denied !== undefined) {
-        return failure(denied, undefined);
+      const artifact = await provider.getArtifactAccess({ artifact_id: input.artifact_id });
+      if (artifact === undefined) {
+        return failure(`Artifact not found: ${input.artifact_id}`, undefined);
       }
-    }
-
-    let artifactId = input.artifact_id;
-    // Only a freshly minted id may create an artifact, so an unknown caller-supplied id never does.
-    let newName: string | null = null;
-    if (artifactId === undefined) {
+      if (artifact.access !== 'write') {
+        return failure('User does not have access to push to this artifact.', undefined);
+      }
+      artifactId = input.artifact_id;
+      name = artifact.name;
+    } else {
       if (input.name === undefined) {
         return failure('name is required when artifact_id is omitted.', undefined);
       }
-      newName = input.name;
+      // Only a freshly minted id may create an artifact, so an unknown caller-supplied id never does.
       artifactId = ulid().toLowerCase();
+      name = input.name;
     }
 
     let metadata: SandboxMetadata;
@@ -125,7 +145,7 @@ class ArtifactTools extends LocalToolMCP {
       const files = await Promise.all(
         check.files.map(async file => {
           const { url, headers } = await provider.objectStore.presignPut({
-            key: keyOf(file.relative_path),
+            relative_path: keyOf(file.relative_path),
             size_bytes: file.size_bytes,
             sha256_b64: file.sha256_b64,
           });
@@ -146,7 +166,7 @@ class ArtifactTools extends LocalToolMCP {
       // The presigned PUTs are the only writers under this fresh prefix and S3 rejects a body that does not
       // match the signed size and sha256, so the expected keys at the expected sizes mean the approved bytes.
       const stored = new Map(
-        (await provider.objectStore.listObjects({ prefix: `${rootPath}/` })).map(o => [o.key, o.size_bytes]),
+        (await provider.objectStore.listObjects({ prefix: `${rootPath}/` })).map(o => [o.relative_path, o.size_bytes]),
       );
       const mismatched = [
         ...check.files.filter(f => stored.get(keyOf(f.relative_path)) !== f.size_bytes).map(f => f.relative_path),
@@ -156,18 +176,18 @@ class ArtifactTools extends LocalToolMCP {
         return failure(`Upload verification failed: ${mismatched.join(', ')}`, metadata);
       }
 
+      if (input.artifact_id === undefined) {
+        await provider.createArtifact({ artifact_id: artifactId, name });
+      }
       const files_metadata = { entry_point: input.entry_point, total_bytes: check.total_bytes, root_path: rootPath };
-      const version = await provider.artifacts.createVersion({
-        artifact_id: artifactId,
-        name: newName,
-        files_metadata,
-      });
+      const version = await provider.createVersion({ artifact_id: artifactId, files_metadata });
       if (version === undefined) {
         return failure(`Artifact not found: ${artifactId}`, metadata);
       }
       return toolResultResponse({
         text: JSON.stringify({
           artifact_id: artifactId,
+          name,
           version: version.version,
           // TODO: placeholder; no UI or server route serves this path yet.
           url: `/artifacts/${artifactId}/v${String(version.version)}`,
@@ -183,5 +203,5 @@ class ArtifactTools extends LocalToolMCP {
 
 /** Root-thread `push_artifact`; mounted only when the turn has a sandbox and the host an artifacts provider. */
 export function artifacts(options: ArtifactsOptions): AgentCapability {
-  return { systemToolSets: [new ArtifactTools(options)] };
+  return { systemToolSets: [new ArtifactTools(options)], instructionBuilders: [buildArtifactsInstruction] };
 }

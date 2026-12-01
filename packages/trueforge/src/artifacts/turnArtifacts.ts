@@ -31,29 +31,19 @@ export function resolveTurnArtifactsProvider(input: {
     tenantId: tenant_id,
     objectStore,
     limits: { max_files: artifactsConfig.max_files, max_total_bytes: artifactsConfig.max_total_bytes },
-    artifacts: {
-      checkPushAccess: async ({ artifact_id }) => {
-        const artifact = await artifactStore.getArtifact({ tenant_id, id: artifact_id });
-        if (artifact === undefined) {
-          return `Artifact not found: ${artifact_id}`;
-        }
-        if (artifact.created_by_subject.subject_id !== subject.subject_id) {
-          return 'User does not have access to push to this artifact.';
-        }
+    getArtifactAccess: async ({ artifact_id }) => {
+      const artifact = await artifactStore.getArtifact({ tenant_id, id: artifact_id });
+      if (artifact === undefined) {
         return undefined;
-      },
-      createVersion: async ({ artifact_id, name, files_metadata }) => {
-        const artifact = await artifactStore.getArtifact({ tenant_id, id: artifact_id });
-        if (artifact === undefined) {
-          if (name === null) {
-            return undefined;
-          }
-          await artifactStore.createArtifact({ id: artifact_id, tenant_id, name, ...createdBy });
-        } else if (artifact.created_by_subject.subject_id !== subject.subject_id) {
-          return undefined;
-        }
-        return artifactStore.createVersion({ tenant_id, artifact_id, files_metadata, ...createdBy });
-      },
+      }
+      // Only the creator can push new versions.
+      const access = artifact.created_by_subject.subject_id === subject.subject_id ? 'write' : 'none';
+      return { name: artifact.name, access };
     },
+    createArtifact: async ({ artifact_id, name }) => {
+      await artifactStore.createArtifact({ id: artifact_id, tenant_id, name, ...createdBy });
+    },
+    createVersion: ({ artifact_id, files_metadata }) =>
+      artifactStore.createVersion({ tenant_id, artifact_id, files_metadata, ...createdBy }),
   };
 }

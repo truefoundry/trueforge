@@ -1,6 +1,6 @@
 import { ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import type { ArtifactObject, IObjectStore } from '@truefoundry/trueforge-core/core';
+import type { ArtifactFile, IObjectStore } from '@truefoundry/trueforge-core/core';
 import type { S3Config } from '../config';
 
 export class S3ObjectStore implements IObjectStore {
@@ -16,10 +16,10 @@ export class S3ObjectStore implements IObjectStore {
     this.#presignTtlSeconds = input.presignTtlSeconds;
   }
 
-  async presignPut({ key, size_bytes, sha256_b64 }: ArtifactObject) {
+  async presignPut({ relative_path, size_bytes, sha256_b64 }: ArtifactFile) {
     const command = new PutObjectCommand({
       Bucket: this.#bucket,
-      Key: this.#key(key),
+      Key: this.#key(relative_path),
       ContentLength: size_bytes,
       ChecksumSHA256: sha256_b64,
     });
@@ -33,7 +33,7 @@ export class S3ObjectStore implements IObjectStore {
   }
 
   async listObjects({ prefix }: { prefix: string }) {
-    const objects: Pick<ArtifactObject, 'key' | 'size_bytes'>[] = [];
+    const objects: Pick<ArtifactFile, 'relative_path' | 'size_bytes'>[] = [];
     const rootLength = this.#key('').length;
     let continuationToken: string | undefined;
     do {
@@ -46,7 +46,7 @@ export class S3ObjectStore implements IObjectStore {
       );
       for (const object of page.Contents ?? []) {
         if (object.Key !== undefined && object.Size !== undefined) {
-          objects.push({ key: object.Key.slice(rootLength), size_bytes: object.Size });
+          objects.push({ relative_path: object.Key.slice(rootLength), size_bytes: object.Size });
         }
       }
       continuationToken = page.IsTruncated === true ? page.NextContinuationToken : undefined;
@@ -54,8 +54,8 @@ export class S3ObjectStore implements IObjectStore {
     return objects;
   }
 
-  #key(key: string): string {
-    return this.#prefix === '' ? key : `${this.#prefix}/${key}`;
+  #key(relativePath: string): string {
+    return this.#prefix === '' ? relativePath : `${this.#prefix}/${relativePath}`;
   }
 }
 

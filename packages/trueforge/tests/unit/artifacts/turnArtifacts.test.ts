@@ -85,62 +85,38 @@ describe('resolveTurnArtifactsProvider', () => {
   });
 
   it.each([
-    ['a missing artifact', undefined, 'Artifact not found: art-1'],
+    ['a missing artifact', undefined, undefined],
     [
       "another user's artifact",
       artifactRecord({ created_by_subject: { ...SUBJECT, subject_id: 'u2' } }),
-      'User does not have access to push to this artifact.',
+      { name: 'Report', access: 'none' },
     ],
-    ["the user's own artifact", artifactRecord(), undefined],
-  ])('checks push access to %s', async (_name, existing, expected) => {
+    ["the user's own artifact", artifactRecord(), { name: 'Report', access: 'write' }],
+  ])('returns the access to %s', async (_name, existing, expected) => {
     const { provider } = setup(existing === undefined ? {} : { existing });
-    await expect(provider?.artifacts.checkPushAccess({ artifact_id: 'art-1' })).resolves.toBe(expected);
+    await expect(provider?.getArtifactAccess({ artifact_id: 'art-1' })).resolves.toEqual(expected);
   });
 
-  it('creates a missing artifact, then its version, bound to the session', async () => {
-    const { provider, createArtifact, createVersion } = setup();
-    const files_metadata = FILES_METADATA;
+  it('creates an artifact bound to the session', async () => {
+    const { provider, createArtifact } = setup();
 
-    await expect(
-      provider?.artifacts.createVersion({ artifact_id: 'art-new', name: 'Q3 report', files_metadata }),
-    ).resolves.toMatchObject({ version: 1 });
+    await provider?.createArtifact({ artifact_id: 'art-new', name: 'Q3 report' });
 
     expect(createArtifact).toHaveBeenCalledWith({ id: 'art-new', tenant_id: 't1', name: 'Q3 report', ...CREATED_BY });
-    expect(createVersion).toHaveBeenCalledWith({
-      tenant_id: 't1',
-      artifact_id: 'art-new',
-      files_metadata,
-      ...CREATED_BY,
-    });
   });
 
-  it('only creates a version for an existing artifact', async () => {
-    const { provider, createArtifact, createVersion } = setup({ existing: artifactRecord() });
+  it('creates a version bound to the session', async () => {
+    const { provider, createVersion } = setup({ existing: artifactRecord() });
 
     await expect(
-      provider?.artifacts.createVersion({ artifact_id: 'art-1', name: null, files_metadata: FILES_METADATA }),
+      provider?.createVersion({ artifact_id: 'art-1', files_metadata: FILES_METADATA }),
     ).resolves.toMatchObject({ version: 1 });
 
-    expect(createArtifact).not.toHaveBeenCalled();
     expect(createVersion).toHaveBeenCalledWith({
       tenant_id: 't1',
       artifact_id: 'art-1',
       files_metadata: FILES_METADATA,
       ...CREATED_BY,
     });
-  });
-
-  it.each([
-    ['a missing artifact without a name', undefined, null],
-    ["another user's artifact", artifactRecord({ created_by_subject: { ...SUBJECT, subject_id: 'u2' } }), 'Taken'],
-  ])('does not version %s', async (_name, existing, name) => {
-    const { provider, createArtifact, createVersion } = setup(existing === undefined ? {} : { existing });
-
-    await expect(
-      provider?.artifacts.createVersion({ artifact_id: 'art-1', name, files_metadata: FILES_METADATA }),
-    ).resolves.toBeUndefined();
-
-    expect(createArtifact).not.toHaveBeenCalled();
-    expect(createVersion).not.toHaveBeenCalled();
   });
 });

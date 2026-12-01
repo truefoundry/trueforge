@@ -2,7 +2,7 @@ import { ListObjectsV2Command, S3Client } from '@aws-sdk/client-s3';
 import { S3ObjectStore } from '../../../src/objectStore/S3ObjectStore';
 
 const SHA256_B64 = 'jNu2+qtXI4r4KfDiYJuqkhR0bqxH82xwinR2S54qVEM=';
-const OBJECT = { key: 'artifacts/t1/a1/p1/index.html', size_bytes: 307, sha256_b64: SHA256_B64 };
+const OBJECT = { relative_path: 'artifacts/t1/a1/p1/index.html', size_bytes: 307, sha256_b64: SHA256_B64 };
 
 function createStore(prefix = 'trueforge') {
   const client = new S3Client({
@@ -26,7 +26,7 @@ describe('S3ObjectStore', () => {
     expect(request.headers).toEqual({ 'content-length': '307', 'x-amz-checksum-sha256': SHA256_B64 });
   });
 
-  it('uses the key as-is when the prefix is empty', async () => {
+  it('uses the path as-is when the prefix is empty', async () => {
     const { client, store } = createStore('');
     const send = jest
       .spyOn(client, 'send')
@@ -36,7 +36,7 @@ describe('S3ObjectStore', () => {
 
     const url = new URL((await store.presignPut(OBJECT)).url);
     await expect(store.listObjects({ prefix: 'artifacts/t1/a1/p1/' })).resolves.toEqual([
-      { key: 'artifacts/t1/a1/p1/index.html', size_bytes: 307 },
+      { relative_path: 'artifacts/t1/a1/p1/index.html', size_bytes: 307 },
     ]);
 
     expect(url.pathname).toBe('/artifacts/t1/a1/p1/index.html');
@@ -64,8 +64,8 @@ describe('S3ObjectStore', () => {
       );
 
     await expect(store.listObjects({ prefix: 'artifacts/t1/a1/p1/' })).resolves.toEqual([
-      { key: 'artifacts/t1/a1/p1/index.html', size_bytes: 307 },
-      { key: 'artifacts/t1/a1/p1/img/chart.png', size_bytes: 3 },
+      { relative_path: 'artifacts/t1/a1/p1/index.html', size_bytes: 307 },
+      { relative_path: 'artifacts/t1/a1/p1/img/chart.png', size_bytes: 3 },
     ]);
     const [first, second] = send.mock.calls.map(([command]) => command);
     expect(first).toBeInstanceOf(ListObjectsV2Command);

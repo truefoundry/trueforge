@@ -1,15 +1,8 @@
 import type { ArtifactDirMetadata } from '../sandbox/artifacts/artifactTransfer';
-import type { ArtifactPushLimits } from './ArtifactsProvider';
-
-interface ArtifactPushFile {
-  // Relative to the pushed directory; also the object key suffix.
-  relative_path: string;
-  size_bytes: number;
-  sha256_b64: string;
-}
+import type { ArtifactFile, ArtifactPushLimits } from './ArtifactsProvider';
 
 type ArtifactPushCheckResult =
-  { ok: true; files: ArtifactPushFile[]; total_bytes: number } | { ok: false; errors: string[] };
+  { ok: true; files: ArtifactFile[]; total_bytes: number } | { ok: false; errors: string[] };
 
 function isSafeRelativePath(path: string): boolean {
   return (
