@@ -540,14 +540,14 @@ describe('AgentConfigPanel with an Auto model', () => {
 
   it('tops the list up from the workspace when syncing would leave too few candidates', async () => {
     const onChange = vi.fn();
-    renderAuto({ candidates: [...candidateModels.slice(0, 3), 'anthropic/retired'], onChange });
+    renderAuto({ candidates: [...candidateModels.slice(0, 2), 'anthropic/retired'], onChange });
 
     fireEvent.mouseEnter(screen.getByText('1 model removed from workspace list'));
     const card = await screen.findByRole('tooltip');
     expect(card).not.toHaveTextContent("Can't sync");
     fireEvent.click(within(card).getByRole('button', { name: 'Sync with workspace' }));
 
-    expect(onChange).toHaveBeenCalledWith({ model: { type: 'auto', candidateModels } });
+    expect(onChange).toHaveBeenCalledWith({ model: { type: 'auto', candidateModels: candidateModels.slice(0, 3) } });
   });
 
   it('disables Sync when the workspace models cannot make a valid list', async () => {
@@ -560,7 +560,7 @@ describe('AgentConfigPanel with an Auto model', () => {
 
     fireEvent.mouseEnter(screen.getByText('1 model removed from workspace list'));
     const card = await screen.findByRole('tooltip');
-    expect(card).toHaveTextContent("Can't sync: workspace models aren't enough (pick at least 4).");
+    expect(card).toHaveTextContent("Can't sync: workspace models aren't enough (pick at least 3).");
     const sync = within(card).getByRole('button', { name: 'Sync with workspace' });
     expect(sync).toBeDisabled();
     fireEvent.click(sync);
