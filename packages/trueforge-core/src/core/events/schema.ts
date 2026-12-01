@@ -4,6 +4,7 @@ import { monotonicFactory } from 'ulid';
 import {
   CompletionUsageSchema,
   EnrichedAssistantMessageSchema,
+  EnrichedToolCallSchema,
   ExtendedChunkDeltaSchema,
   FinishReasonSchema,
   InternalEnrichedAssistantMessageSchema,
@@ -485,13 +486,30 @@ export const ToolCallRefSchema = z
   })
   .openapi('ToolCallRef');
 
+/**
+ * A ref points at a tool call in an earlier `model.message`. A full tool call carries its own
+ * name, arguments and server because the harness minted it and no model message names it.
+ * No shared literal discriminator exists, so this cannot be a discriminated union.
+ */
+export const PendingApprovalToolCallSchema = z
+  .union([ToolCallRefSchema, EnrichedToolCallSchema])
+  .openapi('PendingApprovalToolCall');
+
 export const ToolApprovalRequiredEventSchema = z
   .object({
     type: z.literal(EventType.TOOL_APPROVAL_REQUIRED).describe('One or more tool calls need human approval.'),
     id: EventIdSchema,
     created_at: z.string().describe('ISO 8601 event timestamp.'),
     thread_id: z.string().describe('Thread that owns the pending tool calls.'),
-    tool_calls: z.array(ToolCallRefSchema).describe('Tool calls waiting for approval.'),
+    source_tool_call_id: z
+      .string()
+      .optional()
+      .describe('Sandbox tool call whose script made these calls. Absent when the model called the tool directly.'),
+    expires_at: z
+      .string()
+      .optional()
+      .describe('ISO 8601 deadline shared by every tool call here. Absent when the wait is unbounded.'),
+    tool_calls: z.array(PendingApprovalToolCallSchema).describe('Tool calls waiting for approval.'),
   })
   .openapi('ToolApprovalRequiredEvent');
 
@@ -566,6 +584,7 @@ export type MCPAuthRequiredEvent = z.infer<typeof MCPAuthRequiredEventSchema>;
 export type MCPServerInitInfo = z.infer<typeof MCPServerInitInfoSchema>;
 export type MCPInitializeEvent = z.infer<typeof MCPInitializeEventSchema>;
 export type SandboxCreatedEvent = z.infer<typeof SandboxCreatedEventSchema>;
+export type PendingApprovalToolCall = z.infer<typeof PendingApprovalToolCallSchema>;
 export type ToolApprovalRequiredEvent = z.infer<typeof ToolApprovalRequiredEventSchema>;
 export type ToolResponseRequiredEvent = z.infer<typeof ToolResponseRequiredEventSchema>;
 export type ActionRequiredEvent = z.infer<typeof ActionRequiredEventSchema>;

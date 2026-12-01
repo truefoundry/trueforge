@@ -3,7 +3,9 @@ import { context, defaultTextMapGetter } from '@opentelemetry/api';
 import { unsuppressTracing, W3CTraceContextPropagator } from '@opentelemetry/core';
 import { randomUUID } from 'node:crypto';
 import { McpConnectionError } from '../../errors';
+import type { InternalToolCallInfo } from '../../llm/LLMTypes';
 import {
+  type CallToolResponse,
   isApprovalRequiredResponse,
   isAuthRequired,
   isCallToolResponseCreateSubAgent,
@@ -11,7 +13,9 @@ import {
   type IToolSet,
 } from '../../mcp/IMCPServer';
 import { DEFAULT_REQUIRE_APPROVAL_FOR_TOOLS, toolRequiresApproval } from '../../mcp/toolSelectors';
+import { toToolCallInfo } from '../../runtime/contextUtils';
 import { extractErrorLogFields } from '../../util/errorLogFields';
+import type { CodeModeApprovalBroker } from './CodeModeApprovalBroker';
 import type { CodeModeApprovalPending, CodeModeErrorSource, CodeModeReply, CodeModeRequest } from './types';
 
 /** Minimal logger surface used by Code Mode (avoids a hard winston dep for PoC binders). */
@@ -23,11 +27,6 @@ export interface CodeModeLogger {
 // Caller-caused failure: retrying won't help.
 class InvalidMCPUsageError extends Error {
   override readonly name = 'InvalidMCPUsageError';
-}
-
-/** The call needs a user decision, but nothing can collect one yet. Classified `internal`. */
-class CodeModeApprovalUnavailableError extends Error {
-  override readonly name = 'CodeModeApprovalUnavailableError';
 }
 
 /** The ticket outlived its window: no decision arrived, or the script stopped collecting. */
@@ -52,6 +51,13 @@ interface PendingApproval {
  * is spending host memory rather than waiting on a user.
  */
 export const MAX_OUTSTANDING_APPROVALS = 32;
+
+/**
+ * How long a ticket outlives its approval window. The broker owns the decision deadline and
+ * settles the call when it lapses; the script still needs a poll or two to observe that outcome,
+ * so the ticket must not vanish underneath it. Past this the entry is only holding a slot.
+ */
+const TICKET_GRACE_MS = 10_000;
 
 function isHttpClientError(error: unknown): error is { status: number } {
   if (typeof error !== 'object' || error === null || !('status' in error)) {
@@ -91,6 +97,10 @@ export class CodeModeDispatcher {
   private readonly approvalsEnabled: boolean;
   private readonly approvalTimeoutMs: number;
   private readonly awaiting = new Map<string, PendingApproval>();
+  private readonly approvals: CodeModeApprovalBroker | undefined;
+  // One dispatcher serves every concurrent exec, so each script's thread is looked up by the
+  // exec id it reports rather than held as a single current value.
+  private readonly execThreads = new Map<string, string>();
   private readonly logger: CodeModeLogger;
   private closed = false;
 
@@ -98,6 +108,7 @@ export class CodeModeDispatcher {
     toolSets: readonly IToolSet[];
     approvalsEnabled: boolean;
     approvalTimeoutMs: number;
+    approvals?: CodeModeApprovalBroker | undefined;
     logger: CodeModeLogger;
   }) {
     this.toolSets = new Map();
@@ -106,12 +117,25 @@ export class CodeModeDispatcher {
     }
     this.approvalsEnabled = params.approvalsEnabled;
     this.approvalTimeoutMs = params.approvalTimeoutMs;
+    this.approvals = params.approvals;
     this.logger = params.logger.child({ module: 'CodeModeDispatcher' });
+  }
+
+  /** Called by Sandbox around each exec so bridged calls can name their originating thread. */
+  beginExec(params: { sourceToolCallId: string; threadId: string }): void {
+    this.execThreads.set(params.sourceToolCallId, params.threadId);
+  }
+
+  /** The script is gone once its exec returns, so anything it left waiting is abandoned. */
+  endExec(sourceToolCallId: string): void {
+    this.execThreads.delete(sourceToolCallId);
+    this.approvals?.closeExec(sourceToolCallId);
   }
 
   close(): void {
     this.closed = true;
     this.awaiting.clear();
+    this.execThreads.clear();
   }
 
   async dispatch(params: {
@@ -177,6 +201,7 @@ export class CodeModeDispatcher {
     server: string;
     tool: string;
     arguments?: Record<string, unknown> | undefined;
+    source_tool_call_id?: string | undefined;
   }): Promise<unknown> {
     const { server, tool, arguments: args } = req;
     const toolSet = this.getToolSet(server);
@@ -191,7 +216,13 @@ export class CodeModeDispatcher {
       throw new InvalidMCPUsageError(`Tool '${server}/${tool}' creates a sub-agent and is not callable from sandbox`);
     }
     if (this.approvalsEnabled && isApprovalRequiredResponse(response)) {
-      return this.openApproval({ server, tool });
+      return this.openApproval({
+        server,
+        tool,
+        args: args ?? {},
+        toolInfo: response.approvalRequired.tool_info,
+        sourceToolCallId: req.source_tool_call_id,
+      });
     }
     if (!isCallToolResponseResult(response)) {
       throw new InvalidMCPUsageError(
@@ -222,10 +253,18 @@ export class CodeModeDispatcher {
   }
 
   /**
-   * Hand the script a ticket to poll instead of a result. Nothing can collect a decision yet,
-   * so the entry is created already rejected; a broker will later supply that outcome instead.
+   * Hand the script a ticket to poll instead of a result, and register the call with the broker
+   * so a user decision can settle it. The decision is replayed through `callTool` rather than
+   * short-circuited, keeping Code Mode on the same path as a direct call: a policy granted
+   * meanwhile still allows the call, and a denial produces the usual error result.
    */
-  private openApproval(params: { server: string; tool: string }): CodeModeApprovalPending {
+  private openApproval(params: {
+    server: string;
+    tool: string;
+    args: Record<string, unknown>;
+    toolInfo: InternalToolCallInfo;
+    sourceToolCallId: string | undefined;
+  }): CodeModeApprovalPending {
     const now = Date.now();
     this.dropExpired(now);
     if (this.awaiting.size >= MAX_OUTSTANDING_APPROVALS) {
@@ -234,19 +273,91 @@ export class CodeModeDispatcher {
           `await the outstanding ones before calling '${params.server}/${params.tool}'`,
       );
     }
+
+    const threadId = params.sourceToolCallId === undefined ? undefined : this.execThreads.get(params.sourceToolCallId);
+    if (this.approvals === undefined || params.sourceToolCallId === undefined || threadId === undefined) {
+      throw new InvalidMCPUsageError(
+        `Tool '${params.server}/${params.tool}' needs approval, which cannot be collected for this run; ` +
+          `call it directly instead`,
+      );
+    }
+
     const toolCallId = `call_cm_${randomUUID()}`;
     this.awaiting.set(toolCallId, {
       server: params.server,
       tool: params.tool,
-      expiresAt: now + this.approvalTimeoutMs,
-      settled: {
-        ok: false,
-        error: new CodeModeApprovalUnavailableError(
-          `Tool '${params.server}/${params.tool}' needs approval, which is not available yet`,
-        ),
-      },
+      expiresAt: now + this.approvalTimeoutMs + TICKET_GRACE_MS,
+      settled: null,
     });
+
+    const toolSet = this.getToolSet(params.server);
+    void this.approvals
+      .open({
+        threadId,
+        toolCallId,
+        sourceToolCallId: params.sourceToolCallId,
+        toolCall: {
+          id: toolCallId,
+          type: 'function',
+          function: { name: params.tool, arguments: JSON.stringify(params.args) },
+          tool_info: toToolCallInfo(params.toolInfo),
+        },
+      })
+      .then(async decision => {
+        const response = await toolSet.callTool(
+          { name: params.tool, arguments: params.args },
+          { approvalDecision: decision, toolCallId, threadId },
+        );
+        this.settleApproval({ toolCallId, threadId, server: params.server, tool: params.tool, response });
+      })
+      .catch((e: unknown) => {
+        const entry = this.awaiting.get(toolCallId);
+        if (entry?.settled === null) {
+          entry.settled = { ok: false, error: e instanceof Error ? e : new Error('Approved tool call failed') };
+        }
+        this.logger.error('Code Mode approved tool call failed', {
+          ...extractErrorLogFields(e),
+          reportable_error: { error: e },
+        });
+      });
+
     return { approval_pending: { tool_call_id: toolCallId } };
+  }
+
+  /**
+   * Record the outcome for the polling script, and report the same outcome to the broker so the
+   * card closes with exactly what the script saw.
+   */
+  private settleApproval(params: {
+    toolCallId: string;
+    threadId: string;
+    server: string;
+    tool: string;
+    response: CallToolResponse;
+  }): void {
+    const entry = this.awaiting.get(params.toolCallId);
+    // Gone already means the exec ended or the ticket expired; the script is no longer listening.
+    if (entry?.settled !== null) {
+      return;
+    }
+    if (isCallToolResponseResult(params.response)) {
+      entry.settled = { ok: true, result: params.response.result };
+      this.approvals?.reportOutcome({
+        toolCallId: params.toolCallId,
+        threadId: params.threadId,
+        content: JSON.stringify(params.response.result),
+      });
+      return;
+    }
+    const error = new InvalidMCPUsageError(
+      `Tool '${params.server}/${params.tool}' requires interactive handling and is not callable from sandbox`,
+    );
+    entry.settled = { ok: false, error };
+    this.approvals?.reportOutcome({
+      toolCallId: params.toolCallId,
+      threadId: params.threadId,
+      content: error.message,
+    });
   }
 
   /** Expiry is lazy: a script that walks away leaves its tickets to the next opener. */
@@ -265,6 +376,8 @@ export class CodeModeDispatcher {
     }
     if (pending.expiresAt <= Date.now()) {
       this.awaiting.delete(req.tool_call_id);
+      // The broker normally settles the call at the window; reaching here means the script
+      // stopped polling long enough for the ticket itself to lapse.
       return Promise.reject(
         new CodeModeApprovalExpiredError(
           `Approval for '${pending.server}/${pending.tool}' expired after ` +

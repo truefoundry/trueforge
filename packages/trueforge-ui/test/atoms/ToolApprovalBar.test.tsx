@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ToolApprovalBar, type ApprovalOption } from '@/atoms/ToolApprovalBar.js';
@@ -123,5 +123,47 @@ describe('ToolApprovalBar', () => {
     );
     expect(screen.getByText('Tool Approval Denied')).toBeInTheDocument();
     expect(screen.getByText('Reason: Policy blocked it')).toBeInTheDocument();
+  });
+
+  it('counts down to the approval deadline and then reads as expired', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
+    try {
+      render(<ToolApprovalBar toolName="shell" onSelect={() => {}} expiresAt="2026-01-01T00:00:44.000Z" readOnly />);
+
+      expect(screen.getByRole('timer')).toHaveAccessibleName('Approval expires in 00:44');
+      expect(screen.getByText('00:44')).toBeInTheDocument();
+
+      act(() => {
+        vi.advanceTimersByTime(2000);
+      });
+      expect(screen.getByText('00:42')).toBeInTheDocument();
+
+      act(() => {
+        vi.advanceTimersByTime(42_000);
+      });
+      expect(screen.getByText('expired')).toBeInTheDocument();
+      expect(screen.getByRole('timer')).toHaveAccessibleName('Approval expired');
+
+      // The deadline passed, so nothing is left ticking.
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('omits the countdown without a deadline and once the approval is decided', () => {
+    const { rerender } = render(<ToolApprovalBar toolName="shell" onSelect={() => {}} />);
+    expect(screen.queryByRole('timer')).not.toBeInTheDocument();
+
+    rerender(
+      <ToolApprovalBar
+        toolName="shell"
+        onSelect={() => {}}
+        expiresAt="2026-01-01T00:00:44.000Z"
+        status={{ type: 'approved' }}
+      />,
+    );
+    expect(screen.queryByRole('timer')).not.toBeInTheDocument();
   });
 });

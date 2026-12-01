@@ -49,7 +49,9 @@ import { XferFileInfoSchema, type XferFileInfo } from '../schemas/xferFileInfo.j
 
 const execFileAsync = promisify(execFile);
 
-const DEFAULT_EXEC_TIMEOUT_SECONDS = 60;
+// Must outlive a Code Mode approval window, so a script waiting on a person is still alive to
+// run the call once they answer.
+const DEFAULT_EXEC_TIMEOUT_SECONDS = 120;
 const DEFAULT_FILE_MAX_BYTES = 10 * 1024 * 1024;
 /** Cap for isSupported shell/Python probes (not general exec). */
 const SUPPORT_PROBE_TIMEOUT_MS = 5_000;

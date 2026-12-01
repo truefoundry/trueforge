@@ -3,6 +3,7 @@ import type { McpAuthRequiredEvent } from './server/index.js';
 
 import { ROOT_THREAD_ID } from './constants.js';
 import {
+  resolveToolApprovalExpiry,
   resolveToolApprovalPolicyTarget,
   type PeerThreadFoldState,
   type ToolApprovalPolicyTarget,
@@ -24,6 +25,8 @@ export interface PendingApproval {
   argsText: string;
   /** `(serverName, name)` a session / timed allow policy would apply to; absent when none can. */
   policyTarget?: ToolApprovalPolicyTarget;
+  /** Deadline the answer stops being accepted; absent when the wait is unbounded. */
+  expiresAt?: string;
 }
 
 export interface PendingToolResponse {
@@ -82,6 +85,8 @@ export function collectPendingApprovals(
       }
       const policyTarget =
         fold == null ? undefined : resolveToolApprovalPolicyTarget({ state: fold, threadId, toolCallId: approval.id });
+      const expiresAt =
+        fold == null ? undefined : resolveToolApprovalExpiry({ state: fold, threadId, toolCallId: approval.id });
       pending.push({
         approvalId: approval.id,
         threadId,
@@ -89,6 +94,7 @@ export function collectPendingApprovals(
         args: { ...part.args },
         argsText: part.argsText,
         ...(policyTarget == null ? {} : { policyTarget }),
+        ...(expiresAt == null ? {} : { expiresAt }),
       });
     },
     rootThreadId,

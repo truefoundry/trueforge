@@ -172,6 +172,68 @@ describe('current pause collection', () => {
     ]);
     expect(collectPendingApprovals([paused])[0]?.policyTarget).toBeUndefined();
   });
+
+  it('surfaces the approval deadline a Code Mode call was raised with', () => {
+    const expiresAt = '2026-01-01T00:01:30.000Z';
+    const fold = new PeerThreadFoldState();
+    ingestTurnEvent(fold, {
+      type: 'tool.approval_required',
+      id: 'approval-1',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      threadId: ROOT_THREAD_ID,
+      sourceToolCallId: 'exec-1',
+      expiresAt,
+      toolCalls: [
+        {
+          id: 'call_cm_1',
+          type: 'function',
+          function: { name: 'create_issue', arguments: '{}' },
+          toolInfo: { type: 'mcp', name: 'create_issue', serverId: 'linear-id', serverName: 'linear' },
+        },
+      ],
+    });
+    const paused = assistantMessage('paused-cm', {
+      status: { type: 'requires-action', reason: 'tool-calls' },
+      content: [
+        {
+          type: 'tool-call',
+          toolCallId: 'call_cm_1',
+          toolName: 'create_issue',
+          args: {},
+          argsText: '{}',
+          approval: { id: 'call_cm_1' },
+        },
+      ],
+    });
+
+    expect(collectPendingApprovals([paused], fold)).toMatchObject([{ approvalId: 'call_cm_1', expiresAt }]);
+  });
+
+  it('leaves the deadline unset for an approval raised without one', () => {
+    const fold = new PeerThreadFoldState();
+    ingestTurnEvent(fold, {
+      type: 'tool.approval_required',
+      id: 'approval-1',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      threadId: ROOT_THREAD_ID,
+      toolCalls: [{ id: 'call-1', sourceEventId: 'model-1' }],
+    });
+    const paused = assistantMessage('paused-plain', {
+      status: { type: 'requires-action', reason: 'tool-calls' },
+      content: [
+        {
+          type: 'tool-call',
+          toolCallId: 'call-1',
+          toolName: 'shell',
+          args: {},
+          argsText: '{}',
+          approval: { id: 'call-1' },
+        },
+      ],
+    });
+
+    expect(collectPendingApprovals([paused], fold)[0]?.expiresAt).toBeUndefined();
+  });
 });
 
 describe('findLatestSessionSpecUpdate', () => {

@@ -1,0 +1,263 @@
+import {
+  EventType,
+  newEventId,
+  type ApprovalDecision,
+  type ToolApprovalRequiredEvent,
+  type ToolResponseEvent,
+} from '../../events/schema';
+import type { EnrichedToolCall } from '../../llm/LLMTypes';
+import { signalable, type Signalable } from '../../util/promiseUtils';
+
+/** A gated Code Mode call registered with the broker. */
+export interface CodeModeApprovalRequest {
+  threadId: string;
+  /** Minted by the dispatcher as `call_cm_<uuid>`; the id the decision comes back against. */
+  toolCallId: string;
+  /** The sandbox exec whose script made the call. Groups the batch, and closing it closes this. */
+  sourceToolCallId: string;
+  /** Carried on the wire as `function` plus `tool_info`, so the card needs no lookup. */
+  toolCall: EnrichedToolCall;
+}
+
+/**
+ * Both kinds of event the broker produces, so one orchestrator loop covers them: a batch of
+ * cards for one exec, and the outcome that closes a single card.
+ */
+export type CodeModeApprovalEvent = ToolApprovalRequiredEvent | ToolResponseEvent;
+
+export const EXEC_CLOSED_DENIAL_REASON = 'The sandbox run that requested this call has ended.';
+export const TURN_CLOSED_DENIAL_REASON = 'The turn ended before this call was approved.';
+export const EXPIRED_DENIAL_REASON = 'No decision arrived before the approval deadline.';
+
+/**
+ * One gated call awaiting a decision. `expiresAt` is null until the batch carrying this call is
+ * drained, because the deadline the client sees is stamped at emit and must be the same number.
+ */
+interface PendingEntry {
+  readonly request: CodeModeApprovalRequest;
+  readonly settle: (decision: ApprovalDecision) => void;
+  expiresAt: number | null;
+}
+
+/**
+ * Per-turn registry for Code Mode tool approvals. Owns the pending calls, batches them into
+ * `tool.approval_required` events per exec, and settles the promise the dispatcher is blocked on.
+ *
+ * Exposes `drain` + `waitForChange` rather than an async generator: `mergeAsyncGenerators` only
+ * completes once every source is done, so a long-lived generator here would hold open the batch
+ * it was merged into.
+ */
+export class CodeModeApprovalBroker {
+  private readonly approvalTimeoutMs: number;
+  private readonly pending = new Map<string, PendingEntry>();
+  /** Opened but not yet emitted, in open order, so a batch keeps the script's own ordering. */
+  private readonly undrained: string[] = [];
+  private readonly outcomes: ToolResponseEvent[] = [];
+  private readonly changed: Signalable = signalable();
+  private expiryTimer: ReturnType<typeof setTimeout> | null = null;
+  private closed = false;
+
+  constructor(params: { approvalTimeoutMs: number }) {
+    this.approvalTimeoutMs = params.approvalTimeoutMs;
+  }
+
+  /** Registers one call and returns the promise the dispatcher awaits. */
+  open(request: CodeModeApprovalRequest): Promise<ApprovalDecision> {
+    if (this.closed) {
+      return Promise.resolve({ status: 'deny', reason: TURN_CLOSED_DENIAL_REASON });
+    }
+    return new Promise<ApprovalDecision>(resolve => {
+      this.pending.set(request.toolCallId, { request, settle: resolve, expiresAt: null });
+      this.undrained.push(request.toolCallId);
+      this.changed.notify();
+    });
+  }
+
+  /** True when this turn owns the id, so `send` resolves inline instead of enqueuing. */
+  owns(toolCallId: string): boolean {
+    return this.pending.has(toolCallId);
+  }
+
+  requestFor(toolCallId: string): CodeModeApprovalRequest | undefined {
+    return this.pending.get(toolCallId)?.request;
+  }
+
+  /**
+   * Settles the named calls. Called inline from `orchestrator.send`, because the mailbox drain
+   * cannot run while a thread is blocked inside a tool call. Returns how many were settled.
+   */
+  resolve(input: { toolCallIds: readonly string[]; decision: ApprovalDecision }): number {
+    let settled = 0;
+    for (const toolCallId of input.toolCallIds) {
+      const entry = this.pending.get(toolCallId);
+      if (entry === undefined) {
+        continue;
+      }
+      this.pending.delete(toolCallId);
+      entry.settle(input.decision);
+      settled += 1;
+    }
+    if (settled > 0) {
+      this.rescheduleExpiry();
+      this.changed.notify();
+    }
+    return settled;
+  }
+
+  /**
+   * Other ids waiting on the same MCP tool, so a remembered allow settles everything already
+   * on screen for it. A plain approve-once settles exactly the one card it was given.
+   */
+  pendingIdsForTool(input: { serverName: string; toolName: string }): string[] {
+    const ids: string[] = [];
+    for (const [toolCallId, entry] of this.pending) {
+      const info = entry.request.toolCall.tool_info;
+      if (info.type === 'mcp' && info.server_name === input.serverName && info.name === input.toolName) {
+        ids.push(toolCallId);
+      }
+    }
+    return ids;
+  }
+
+  /**
+   * Queues the settled call's result so the card resolves into a completed tool call. This is a
+   * transcript and UI event only: the model reads whatever the script prints, so this must never
+   * reach the thread's tool messages or the provider sees a tool result with no matching call.
+   */
+  reportOutcome(input: { toolCallId: string; threadId: string; content: string }): void {
+    this.outcomes.push({
+      type: EventType.TOOL_RESPONSE,
+      id: newEventId(),
+      created_at: new Date().toISOString(),
+      thread_id: input.threadId,
+      tool_call_id: input.toolCallId,
+      content: input.content,
+    });
+    this.changed.notify();
+  }
+
+  /**
+   * Everything that happened since the last pull. Cards are grouped per exec, since the event
+   * names a single `source_tool_call_id` and carries one deadline for all of them. Cards come
+   * before outcomes, so an outcome never arrives ahead of the card it closes.
+   */
+  drain(): CodeModeApprovalEvent[] {
+    const events: CodeModeApprovalEvent[] = [...this.batchUndrained()];
+    events.push(...this.outcomes);
+    this.outcomes.length = 0;
+    return events;
+  }
+
+  waitForChange(): Promise<void> {
+    return this.changed.wait();
+  }
+
+  /** Closing the exec closes its approvals: the script is gone, so nothing can observe a result. */
+  closeExec(sourceToolCallId: string): void {
+    const ids = [...this.pending]
+      .filter(([, entry]) => entry.request.sourceToolCallId === sourceToolCallId)
+      .map(([toolCallId]) => toolCallId);
+    this.resolve({ toolCallIds: ids, decision: { status: 'deny', reason: EXEC_CLOSED_DENIAL_REASON } });
+  }
+
+  /** Denies everything still waiting, so a settled turn cannot leave a script blocked. */
+  close(): void {
+    this.closed = true;
+    if (this.expiryTimer !== null) {
+      clearTimeout(this.expiryTimer);
+      this.expiryTimer = null;
+    }
+    this.resolve({
+      toolCallIds: [...this.pending.keys()],
+      decision: { status: 'deny', reason: TURN_CLOSED_DENIAL_REASON },
+    });
+    this.undrained.length = 0;
+    this.outcomes.length = 0;
+  }
+
+  /**
+   * One event per exec. The deadline is stamped here rather than at `open`, so every card in a
+   * batch counts down against the same number the client was told.
+   */
+  private batchUndrained(): ToolApprovalRequiredEvent[] {
+    if (this.undrained.length === 0) {
+      return [];
+    }
+    const expiresAt = Date.now() + this.approvalTimeoutMs;
+    const byExec = new Map<string, { threadId: string; toolCalls: EnrichedToolCall[] }>();
+    for (const toolCallId of this.undrained) {
+      const entry = this.pending.get(toolCallId);
+      if (entry === undefined) {
+        continue;
+      }
+      entry.expiresAt = expiresAt;
+      const { sourceToolCallId, threadId, toolCall } = entry.request;
+      const batch = byExec.get(sourceToolCallId);
+      if (batch === undefined) {
+        byExec.set(sourceToolCallId, { threadId, toolCalls: [toolCall] });
+        continue;
+      }
+      batch.toolCalls.push(toolCall);
+    }
+    this.undrained.length = 0;
+    this.rescheduleExpiry();
+    const createdAt = new Date().toISOString();
+    const expiresAtIso = new Date(expiresAt).toISOString();
+    return [...byExec].map(([sourceToolCallId, batch]) => ({
+      type: EventType.TOOL_APPROVAL_REQUIRED,
+      id: newEventId(),
+      created_at: createdAt,
+      thread_id: batch.threadId,
+      source_tool_call_id: sourceToolCallId,
+      expires_at: expiresAtIso,
+      tool_calls: batch.toolCalls,
+    }));
+  }
+
+  /**
+   * One timer on the earliest deadline, rather than one per entry. The orchestrator parks on
+   * `waitForChange`, so expiry has to wake it rather than wait for the next drain.
+   */
+  private rescheduleExpiry(): void {
+    if (this.expiryTimer !== null) {
+      clearTimeout(this.expiryTimer);
+      this.expiryTimer = null;
+    }
+    if (this.closed) {
+      return;
+    }
+    let earliest: number | null = null;
+    for (const entry of this.pending.values()) {
+      if (entry.expiresAt !== null && (earliest === null || entry.expiresAt < earliest)) {
+        earliest = entry.expiresAt;
+      }
+    }
+    if (earliest === null) {
+      return;
+    }
+    this.expiryTimer = setTimeout(
+      () => {
+        this.expiryTimer = null;
+        this.expireDue();
+      },
+      Math.max(0, earliest - Date.now()),
+    );
+    // A waiting approval must not be the reason the process stays alive.
+    this.expiryTimer.unref();
+  }
+
+  /**
+   * Expiry denies the call rather than killing the sandbox, so the script sees a catchable error
+   * and the turn survives with any already-approved calls in the batch intact.
+   */
+  private expireDue(): void {
+    const now = Date.now();
+    const due = [...this.pending]
+      .filter(([, entry]) => entry.expiresAt !== null && entry.expiresAt <= now)
+      .map(([toolCallId]) => toolCallId);
+    this.resolve({ toolCallIds: due, decision: { status: 'deny', reason: EXPIRED_DENIAL_REASON } });
+    if (due.length === 0) {
+      this.rescheduleExpiry();
+    }
+  }
+}

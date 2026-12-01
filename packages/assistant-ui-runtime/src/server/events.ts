@@ -76,6 +76,16 @@ export interface ToolCallRef {
   sourceEventId: string;
 }
 
+/**
+ * A ref points at a tool call in an earlier `model.message`. A Code Mode script's call has no
+ * such message, so the harness mints the call and sends it whole.
+ */
+export type PendingApprovalToolCall = ToolCallRef | ToolCall;
+
+export function isPendingApprovalToolCallRef(toolCall: PendingApprovalToolCall): toolCall is ToolCallRef {
+  return 'sourceEventId' in toolCall;
+}
+
 export interface ChunkDeltaToolCall {
   index: number;
   id?: string;
@@ -145,7 +155,11 @@ export interface ToolApprovalRequiredEvent {
   id: string;
   createdAt: string;
   threadId: string;
-  toolCalls: ToolCallRef[];
+  /** Set when a Code Mode script made these calls; names the sandbox exec it runs inside. */
+  sourceToolCallId?: string;
+  /** Deadline shared by every call here. Absent when the wait is unbounded. */
+  expiresAt?: string;
+  toolCalls: PendingApprovalToolCall[];
 }
 
 export interface ToolResponseRequiredEvent {

@@ -1,0 +1,255 @@
+import { EventType, type ApprovalDecision } from '../../../../src/core/events/schema';
+import type { EnrichedToolCall } from '../../../../src/core/llm/LLMTypes';
+import {
+  CodeModeApprovalBroker,
+  EXEC_CLOSED_DENIAL_REASON,
+  EXPIRED_DENIAL_REASON,
+  TURN_CLOSED_DENIAL_REASON,
+  type CodeModeApprovalEvent,
+  type CodeModeApprovalRequest,
+} from '../../../../src/core/sandbox/codeMode/CodeModeApprovalBroker';
+
+const APPROVAL_TIMEOUT_MS = 90_000;
+const EXEC = 'call_exec_1';
+
+function toolCall(overrides: { id: string; serverName?: string; toolName?: string }): EnrichedToolCall {
+  const toolName = overrides.toolName ?? 'update_pull_request';
+  return {
+    id: overrides.id,
+    type: 'function',
+    function: { name: toolName, arguments: '{"pull_number":412}' },
+    tool_info: {
+      type: 'mcp',
+      server_id: 'mcp_github',
+      server_name: overrides.serverName ?? 'github',
+      name: toolName,
+    },
+  };
+}
+
+function request(overrides: {
+  toolCallId: string;
+  sourceToolCallId?: string;
+  threadId?: string;
+  serverName?: string;
+  toolName?: string;
+}): CodeModeApprovalRequest {
+  return {
+    threadId: overrides.threadId ?? 'main',
+    toolCallId: overrides.toolCallId,
+    sourceToolCallId: overrides.sourceToolCallId ?? EXEC,
+    toolCall: toolCall({
+      id: overrides.toolCallId,
+      ...(overrides.serverName !== undefined ? { serverName: overrides.serverName } : {}),
+      ...(overrides.toolName !== undefined ? { toolName: overrides.toolName } : {}),
+    }),
+  };
+}
+
+function makeBroker(): CodeModeApprovalBroker {
+  return new CodeModeApprovalBroker({ approvalTimeoutMs: APPROVAL_TIMEOUT_MS });
+}
+
+function approvalEvents(events: CodeModeApprovalEvent[]) {
+  return events.filter(event => event.type === EventType.TOOL_APPROVAL_REQUIRED);
+}
+
+function responseEvents(events: CodeModeApprovalEvent[]) {
+  return events.filter(event => event.type === EventType.TOOL_RESPONSE);
+}
+
+describe('CodeModeApprovalBroker', () => {
+  it('settles two calls on the same tool independently', async () => {
+    const broker = makeBroker();
+    const first = broker.open(request({ toolCallId: 'call_cm_1' }));
+    const second = broker.open(request({ toolCallId: 'call_cm_2' }));
+
+    expect(broker.resolve({ toolCallIds: ['call_cm_1'], decision: { status: 'allow' } })).toBe(1);
+
+    await expect(first).resolves.toEqual({ status: 'allow' });
+    expect(broker.owns('call_cm_1')).toBe(false);
+    expect(broker.owns('call_cm_2')).toBe(true);
+
+    broker.resolve({ toolCallIds: ['call_cm_2'], decision: { status: 'deny', reason: 'no' } });
+    await expect(second).resolves.toEqual({ status: 'deny', reason: 'no' });
+  });
+
+  it('reports every id waiting on the same tool, so a remembered allow settles them together', async () => {
+    const broker = makeBroker();
+    const waiting = [
+      broker.open(request({ toolCallId: 'call_cm_1' })),
+      broker.open(request({ toolCallId: 'call_cm_2' })),
+      broker.open(request({ toolCallId: 'call_cm_3', toolName: 'delete_branch' })),
+    ];
+
+    const ids = broker.pendingIdsForTool({ serverName: 'github', toolName: 'update_pull_request' });
+    expect(ids).toEqual(['call_cm_1', 'call_cm_2']);
+
+    expect(broker.resolve({ toolCallIds: ids, decision: { status: 'allow' } })).toBe(2);
+    await expect(Promise.all([waiting[0], waiting[1]])).resolves.toEqual([{ status: 'allow' }, { status: 'allow' }]);
+    expect(broker.owns('call_cm_3')).toBe(true);
+    void waiting[2];
+  });
+
+  it('does not match a tool of the same name on another server', () => {
+    const broker = makeBroker();
+    void broker.open(request({ toolCallId: 'call_cm_1', serverName: 'gitlab' }));
+
+    expect(broker.pendingIdsForTool({ serverName: 'github', toolName: 'update_pull_request' })).toEqual([]);
+  });
+
+  it('drains calls from one exec as a single batch sharing one deadline', () => {
+    const broker = makeBroker();
+    void broker.open(request({ toolCallId: 'call_cm_1' }));
+    void broker.open(request({ toolCallId: 'call_cm_2' }));
+    void broker.open(request({ toolCallId: 'call_cm_3' }));
+
+    const events = approvalEvents(broker.drain());
+
+    expect(events).toHaveLength(1);
+    const [event] = events;
+    expect(event?.source_tool_call_id).toBe(EXEC);
+    expect(event?.tool_calls.map(call => call.id)).toEqual(['call_cm_1', 'call_cm_2', 'call_cm_3']);
+    expect(event?.expires_at).toBeDefined();
+  });
+
+  it('drains two execs as two events, each naming its own run', () => {
+    const broker = makeBroker();
+    void broker.open(request({ toolCallId: 'call_cm_1', sourceToolCallId: 'call_exec_a', threadId: 'main' }));
+    void broker.open(request({ toolCallId: 'call_cm_2', sourceToolCallId: 'call_exec_b', threadId: 'sub' }));
+
+    const events = approvalEvents(broker.drain());
+
+    expect(events).toHaveLength(2);
+    expect(events.map(event => event.source_tool_call_id)).toEqual(['call_exec_a', 'call_exec_b']);
+    expect(events.map(event => event.thread_id)).toEqual(['main', 'sub']);
+  });
+
+  it('drains each call once', () => {
+    const broker = makeBroker();
+    void broker.open(request({ toolCallId: 'call_cm_1' }));
+
+    expect(approvalEvents(broker.drain())).toHaveLength(1);
+    expect(broker.drain()).toEqual([]);
+  });
+
+  it('emits an outcome after the card it closes', () => {
+    const broker = makeBroker();
+    void broker.open(request({ toolCallId: 'call_cm_1' }));
+    broker.reportOutcome({ toolCallId: 'call_cm_1', threadId: 'main', content: 'done' });
+
+    const events = broker.drain();
+
+    expect(events.map(event => event.type)).toEqual([EventType.TOOL_APPROVAL_REQUIRED, EventType.TOOL_RESPONSE]);
+    const [outcome] = responseEvents(events);
+    expect(outcome?.tool_call_id).toBe('call_cm_1');
+    expect(outcome?.content).toBe('done');
+  });
+
+  it('closes only the approvals belonging to the exec that ended', async () => {
+    const broker = makeBroker();
+    const closing = broker.open(request({ toolCallId: 'call_cm_1', sourceToolCallId: 'call_exec_a' }));
+    const surviving = broker.open(request({ toolCallId: 'call_cm_2', sourceToolCallId: 'call_exec_b' }));
+
+    broker.closeExec('call_exec_a');
+
+    await expect(closing).resolves.toEqual({ status: 'deny', reason: EXEC_CLOSED_DENIAL_REASON });
+    expect(broker.owns('call_cm_1')).toBe(false);
+    expect(broker.owns('call_cm_2')).toBe(true);
+    void surviving;
+  });
+
+  it('denies everything still waiting when the turn closes', async () => {
+    const broker = makeBroker();
+    const first = broker.open(request({ toolCallId: 'call_cm_1' }));
+    const second = broker.open(request({ toolCallId: 'call_cm_2' }));
+
+    broker.close();
+
+    await expect(Promise.all([first, second])).resolves.toEqual([
+      { status: 'deny', reason: TURN_CLOSED_DENIAL_REASON },
+      { status: 'deny', reason: TURN_CLOSED_DENIAL_REASON },
+    ]);
+    expect(broker.drain()).toEqual([]);
+  });
+
+  it('denies a call opened after the turn closed, rather than blocking the script', async () => {
+    const broker = makeBroker();
+    broker.close();
+
+    await expect(broker.open(request({ toolCallId: 'call_cm_1' }))).resolves.toEqual({
+      status: 'deny',
+      reason: TURN_CLOSED_DENIAL_REASON,
+    });
+  });
+
+  it('wakes a parked waiter when a call is opened', async () => {
+    const broker = makeBroker();
+    const parked = broker.waitForChange();
+    void broker.open(request({ toolCallId: 'call_cm_1' }));
+
+    await expect(parked).resolves.toBeUndefined();
+  });
+
+  describe('expiry', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('denies a call whose deadline passes, leaving the script to catch it', async () => {
+      const broker = makeBroker();
+      const pending = broker.open(request({ toolCallId: 'call_cm_1' }));
+      broker.drain();
+
+      jest.advanceTimersByTime(APPROVAL_TIMEOUT_MS);
+
+      await expect(pending).resolves.toEqual({ status: 'deny', reason: EXPIRED_DENIAL_REASON });
+      expect(broker.owns('call_cm_1')).toBe(false);
+    });
+
+    it('does not start the clock until the card has been emitted', async () => {
+      const broker = makeBroker();
+      const settled = jest.fn();
+      void broker.open(request({ toolCallId: 'call_cm_1' })).then(settled);
+
+      jest.advanceTimersByTime(APPROVAL_TIMEOUT_MS * 2);
+      await Promise.resolve();
+
+      expect(settled).not.toHaveBeenCalled();
+      expect(broker.owns('call_cm_1')).toBe(true);
+    });
+
+    it('expires a whole batch together, since they share one deadline', async () => {
+      const broker = makeBroker();
+      const first = broker.open(request({ toolCallId: 'call_cm_1' }));
+      broker.drain();
+      jest.advanceTimersByTime(APPROVAL_TIMEOUT_MS / 2);
+      const second = broker.open(request({ toolCallId: 'call_cm_2' }));
+      broker.drain();
+
+      jest.advanceTimersByTime(APPROVAL_TIMEOUT_MS / 2);
+
+      await expect(first).resolves.toEqual({ status: 'deny', reason: EXPIRED_DENIAL_REASON });
+      expect(broker.owns('call_cm_2')).toBe(true);
+
+      jest.advanceTimersByTime(APPROVAL_TIMEOUT_MS / 2);
+      await expect(second).resolves.toEqual({ status: 'deny', reason: EXPIRED_DENIAL_REASON });
+    });
+
+    it('leaves an answered call alone when a later deadline fires', async () => {
+      const broker = makeBroker();
+      const answered = broker.open(request({ toolCallId: 'call_cm_1' }));
+      broker.drain();
+      const decision: ApprovalDecision = { status: 'allow' };
+      broker.resolve({ toolCallIds: ['call_cm_1'], decision });
+
+      jest.advanceTimersByTime(APPROVAL_TIMEOUT_MS * 2);
+
+      await expect(answered).resolves.toEqual(decision);
+    });
+  });
+});

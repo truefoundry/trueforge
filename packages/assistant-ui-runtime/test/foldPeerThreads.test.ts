@@ -497,6 +497,96 @@ describe('foldPeerThreads', () => {
     return state;
   }
 
+  /** A Code Mode script's call: minted by the harness, so no model message carries it. */
+  function seedCodeModeApproval(): PeerThreadFoldState {
+    const state = new PeerThreadFoldState();
+    ingestTurnEvent(
+      state,
+      modelMessage({
+        id: 'model-1',
+        threadId: ROOT_THREAD_ID,
+        toolCalls: [
+          {
+            id: 'exec-1',
+            type: 'function',
+            function: { name: 'sandbox_exec', arguments: '{"command":"python s.py"}' },
+            toolInfo: { type: 'truefoundry-system', name: 'sandbox_exec' },
+          },
+        ],
+      }),
+    );
+    ingestTurnEvent(state, {
+      type: 'tool.approval_required',
+      id: 'appr-req-cm',
+      createdAt,
+      threadId: ROOT_THREAD_ID,
+      sourceToolCallId: 'exec-1',
+      expiresAt: new Date(Date.parse(createdAt) + 90_000).toISOString(),
+      toolCalls: [
+        {
+          id: 'call_cm_1',
+          type: 'function',
+          function: { name: 'save_comment', arguments: '{"body":"hi"}' },
+          toolInfo: { type: 'mcp', name: 'save_comment', serverId: 'srv-2', serverName: 'linear' },
+        },
+      ],
+    });
+    return state;
+  }
+
+  it('renders an approval card for a call that only the approval event carries', () => {
+    const state = seedCodeModeApproval();
+
+    const parts = buildRootAssistantContent(state);
+    const codeModeCall = parts.find(part => part.type === 'tool-call' && part.toolCallId === 'call_cm_1');
+
+    expect(codeModeCall).toMatchObject({
+      type: 'tool-call',
+      toolName: 'save_comment',
+      args: { body: 'hi' },
+      approval: { id: 'call_cm_1' },
+    });
+  });
+
+  it('groups a Code Mode call with the sandbox exec that ran it', () => {
+    const state = seedCodeModeApproval();
+
+    const { parallelToolGroups } = buildRootAssistantFoldForIds(state, ['model-1']);
+
+    expect(parallelToolGroups['call_cm_1']).toBe(parallelToolGroups['exec-1']);
+  });
+
+  it('a remembered allow finds the server and tool of a Code Mode call', () => {
+    const state = seedCodeModeApproval();
+
+    applyApprovalPoliciesToFold(state, [
+      { serverName: 'linear', name: 'save_comment', policy: { type: TOOL_APPROVAL_POLICY_ACTION_TYPE.ALLOW_SESSION } },
+    ]);
+
+    const bucket = state.threads.get(ROOT_THREAD_ID)!;
+    expect(bucket.pendingApprovals.has('call_cm_1')).toBe(false);
+    expect(bucket.approvalDecisions.get('call_cm_1')?.approved).toBe(true);
+  });
+
+  it('a Code Mode call resolves into a completed tool call once its outcome arrives', () => {
+    const state = seedCodeModeApproval();
+    recordToolApprovalInFold(state, { toolCallId: 'call_cm_1', approved: true });
+
+    ingestTurnEvent(state, {
+      type: 'tool.response',
+      id: 'resp-cm',
+      createdAt,
+      threadId: ROOT_THREAD_ID,
+      toolCallId: 'call_cm_1',
+      content: '{"ok":true}',
+    });
+
+    const codeModeCall = buildRootAssistantContent(state).find(
+      part => part.type === 'tool-call' && part.toolCallId === 'call_cm_1',
+    );
+    expect(codeModeCall).toMatchObject({ result: '{"ok":true}' });
+  });
+
   it('recordToolApprovalInFold resolves a pending approval on allow', () => {
     const state = seedPendingApproval();
     const bucket = state.threads.get(ROOT_THREAD_ID)!;

@@ -1,14 +1,20 @@
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { McpConnectionError } from '../../../../src/core/errors';
+import { EventType, type ApprovalDecision } from '../../../../src/core/events/schema';
 import type { CallToolResponse, IToolSet, ListToolsResponse } from '../../../../src/core/mcp/IMCPServer';
 import { DEFAULT_REQUIRE_APPROVAL_FOR_TOOLS, toolRequiresApproval } from '../../../../src/core/mcp/toolSelectors';
+import { CodeModeApprovalBroker } from '../../../../src/core/sandbox/codeMode/CodeModeApprovalBroker';
 import {
   CodeModeDispatcher,
   MAX_OUTSTANDING_APPROVALS,
 } from '../../../../src/core/sandbox/codeMode/CodeModeDispatcher';
 import { makeMockIMCPServer, makeSilentLogger, OBJECT_INPUT_SCHEMA } from '../../harnessMocks';
 
-const APPROVAL_TIMEOUT_MS = 120_000;
+const APPROVAL_TIMEOUT_MS = 90_000;
+// Long enough for the ticket itself to lapse, not just its approval window.
+const PAST_TICKET_GRACE_MS = APPROVAL_TIMEOUT_MS + 60_000;
+const EXEC_ID = 'call_exec_1';
+const THREAD_ID = 'thread_main';
 
 function makeDispatcher(toolSets: readonly IToolSet[], approvalsEnabled = false): CodeModeDispatcher {
   return new CodeModeDispatcher({
@@ -17,6 +23,55 @@ function makeDispatcher(toolSets: readonly IToolSet[], approvalsEnabled = false)
     approvalTimeoutMs: APPROVAL_TIMEOUT_MS,
     logger: makeSilentLogger(),
   });
+}
+
+/** Dispatcher with approvals on and a live broker, plus one registered exec. */
+function makeApprovingDispatcher(toolSets: readonly IToolSet[]): {
+  dispatcher: CodeModeDispatcher;
+  approvals: CodeModeApprovalBroker;
+} {
+  const approvals = new CodeModeApprovalBroker({ approvalTimeoutMs: APPROVAL_TIMEOUT_MS });
+  const dispatcher = new CodeModeDispatcher({
+    toolSets,
+    approvalsEnabled: true,
+    approvalTimeoutMs: APPROVAL_TIMEOUT_MS,
+    approvals,
+    logger: makeSilentLogger(),
+  });
+  dispatcher.beginExec({ sourceToolCallId: EXEC_ID, threadId: THREAD_ID });
+  return { dispatcher, approvals };
+}
+
+function gatedCall(
+  dispatcher: CodeModeDispatcher,
+  sourceToolCallId = EXEC_ID,
+): Promise<{ ok: boolean; result?: unknown; error?: string; source?: string }> {
+  return dispatcher.dispatch({
+    request: { op: 'call_tool', server: 'github', tool: 'tool_a', source_tool_call_id: sourceToolCallId },
+    traceCarrier: {},
+  });
+}
+
+function poll(
+  dispatcher: CodeModeDispatcher,
+  toolCallId: string,
+): Promise<{ ok: boolean; result?: unknown; error?: string; source?: string }> {
+  return dispatcher.dispatch({ request: { op: 'await_approval', tool_call_id: toolCallId }, traceCarrier: {} });
+}
+
+/**
+ * Answers a card and lets the dispatcher's settle chain run. A real script sees this as its next
+ * poll returning a result instead of the ticket.
+ */
+async function decide(
+  approvals: CodeModeApprovalBroker,
+  toolCallIds: readonly string[],
+  decision: ApprovalDecision,
+): Promise<void> {
+  approvals.resolve({ toolCallIds, decision });
+  for (let i = 0; i < 8; i++) {
+    await Promise.resolve();
+  }
 }
 
 /** A server whose only tool carries the given annotations and would otherwise return a result. */
@@ -33,19 +88,41 @@ function makeAnnotatedServer(annotations: ToolAnnotations): IToolSet {
   return server;
 }
 
+/**
+ * Mirrors ToolSet: gates the call with no decision, runs it on allow, and turns a denial into an
+ * error result rather than a throw.
+ */
 function approvalRequiredServer(): IToolSet {
   const server = makeMockIMCPServer({ name: 'github', preload: true });
-  jest.mocked(server.callTool).mockResolvedValue({
-    approvalRequired: {
-      tool_info: {
-        type: 'mcp',
-        original_tool_name: 'tool_a',
-        mcp_server_id: 'github',
-        mcp_server_name: 'github',
-        is_approval_required: true,
-      },
-    },
-  } satisfies CallToolResponse);
+  jest.mocked(server.callTool).mockImplementation((_params, context) => {
+    const decision = context?.approvalDecision;
+    if (decision === undefined) {
+      return Promise.resolve({
+        approvalRequired: {
+          tool_info: {
+            type: 'mcp',
+            original_tool_name: 'tool_a',
+            mcp_server_id: 'github',
+            mcp_server_name: 'github',
+            is_approval_required: true,
+          },
+        },
+      } satisfies CallToolResponse);
+    }
+    if (decision.status === 'deny') {
+      return Promise.resolve({
+        result: {
+          content: [{ type: 'text', text: JSON.stringify({ error: `User denied tool call: ${decision.reason}` }) }],
+          isError: true,
+        },
+        wasInitialized: undefined,
+      } satisfies CallToolResponse);
+    }
+    return Promise.resolve({
+      result: { content: [{ type: 'text', text: 'ran' }], isError: false },
+      wasInitialized: undefined,
+    } satisfies CallToolResponse);
+  });
   return server;
 }
 
@@ -243,134 +320,185 @@ describe('CodeModeDispatcher', () => {
     expect(reply).toEqual({ ok: true, result: { content: [{ type: 'text', text: 'ran' }], isError: false } });
   });
 
-  it('approvals on return a ticket, and the poll fails because no approval flow exists yet', async () => {
+  it('a gated call is refused when the run cannot collect a decision', async () => {
     const dispatcher = makeDispatcher([approvalRequiredServer()], true);
 
-    const call = await dispatcher.dispatch({
-      request: { op: 'call_tool', server: 'github', tool: 'tool_a' },
-      traceCarrier: {},
-    });
-    const toolCallId = expectApprovalToolCallId(call);
+    const reply = await gatedCall(dispatcher);
 
-    const poll = await dispatcher.dispatch({
-      request: { op: 'await_approval', tool_call_id: toolCallId },
-      traceCarrier: {},
-    });
-
-    expect(poll.ok).toBe(false);
-    if (poll.ok) throw new Error('unreachable');
-    expect(poll.source).toBe('internal');
-    expect(poll.error).toMatch(/needs approval, which is not available yet/);
+    expect(reply.ok).toBe(false);
+    expect(reply.source).toBe('caller');
+    expect(reply.error).toMatch(/cannot be collected for this run/);
   });
 
-  it('polling an approval twice is caller fault', async () => {
-    const dispatcher = makeDispatcher([approvalRequiredServer()], true);
+  it('a gated call from an unregistered exec is refused', async () => {
+    const { dispatcher } = makeApprovingDispatcher([approvalRequiredServer()]);
 
-    const call = await dispatcher.dispatch({
-      request: { op: 'call_tool', server: 'github', tool: 'tool_a' },
-      traceCarrier: {},
+    const reply = await gatedCall(dispatcher, 'call_exec_unknown');
+
+    expect(reply.ok).toBe(false);
+    expect(reply.source).toBe('caller');
+    expect(reply.error).toMatch(/cannot be collected for this run/);
+  });
+
+  it('an approved ticket polls back the tool result', async () => {
+    const { dispatcher, approvals } = makeApprovingDispatcher([approvalRequiredServer()]);
+    const toolCallId = expectApprovalToolCallId(await gatedCall(dispatcher));
+
+    await decide(approvals, [toolCallId], { status: 'allow' });
+
+    await expect(poll(dispatcher, toolCallId)).resolves.toEqual({
+      ok: true,
+      result: { content: [{ type: 'text', text: 'ran' }], isError: false },
     });
-    const toolCallId = expectApprovalToolCallId(call);
-    await dispatcher.dispatch({ request: { op: 'await_approval', tool_call_id: toolCallId }, traceCarrier: {} });
+  });
 
-    const again = await dispatcher.dispatch({
-      request: { op: 'await_approval', tool_call_id: toolCallId },
-      traceCarrier: {},
+  it('a denial polls back an error result rather than a throw, so the script can catch it', async () => {
+    const { dispatcher, approvals } = makeApprovingDispatcher([approvalRequiredServer()]);
+    const toolCallId = expectApprovalToolCallId(await gatedCall(dispatcher));
+
+    await decide(approvals, [toolCallId], { status: 'deny', reason: 'nope' });
+
+    const reply = await poll(dispatcher, toolCallId);
+    expect(reply.ok).toBe(true);
+    expect(reply.result).toEqual({
+      content: [{ type: 'text', text: JSON.stringify({ error: 'User denied tool call: nope' }) }],
+      isError: true,
     });
+  });
 
-    expect(again.ok).toBe(false);
-    if (again.ok) throw new Error('unreachable');
-    expect(again.source).toBe('caller');
-    expect(again.error).toMatch(/Unknown approval/);
+  it('the card reports the same outcome the script saw', async () => {
+    const { dispatcher, approvals } = makeApprovingDispatcher([approvalRequiredServer()]);
+    const toolCallId = expectApprovalToolCallId(await gatedCall(dispatcher));
+    approvals.drain();
+
+    await decide(approvals, [toolCallId], { status: 'allow' });
+    await poll(dispatcher, toolCallId);
+
+    expect(approvals.drain()).toEqual([
+      expect.objectContaining({
+        type: EventType.TOOL_RESPONSE,
+        thread_id: THREAD_ID,
+        tool_call_id: toolCallId,
+        content: JSON.stringify({ content: [{ type: 'text', text: 'ran' }], isError: false }),
+      }),
+    ]);
+  });
+
+  it('a pending call reports the ticket again rather than a result', async () => {
+    const { dispatcher } = makeApprovingDispatcher([approvalRequiredServer()]);
+    const toolCallId = expectApprovalToolCallId(await gatedCall(dispatcher));
+
+    expect(expectApprovalToolCallId(await poll(dispatcher, toolCallId))).toBe(toolCallId);
+  });
+
+  it('two execs raise cards against their own thread', async () => {
+    const { dispatcher, approvals } = makeApprovingDispatcher([approvalRequiredServer()]);
+    dispatcher.beginExec({ sourceToolCallId: 'call_exec_2', threadId: 'thread_sub' });
+
+    await gatedCall(dispatcher);
+    await gatedCall(dispatcher, 'call_exec_2');
+
+    expect(approvals.drain()).toEqual([
+      expect.objectContaining({ source_tool_call_id: EXEC_ID, thread_id: THREAD_ID }),
+      expect.objectContaining({ source_tool_call_id: 'call_exec_2', thread_id: 'thread_sub' }),
+    ]);
+  });
+
+  it('ending one exec leaves the other exec waiting', async () => {
+    const { dispatcher, approvals } = makeApprovingDispatcher([approvalRequiredServer()]);
+    dispatcher.beginExec({ sourceToolCallId: 'call_exec_2', threadId: 'thread_sub' });
+    const first = expectApprovalToolCallId(await gatedCall(dispatcher));
+    const second = expectApprovalToolCallId(await gatedCall(dispatcher, 'call_exec_2'));
+
+    dispatcher.endExec(EXEC_ID);
+
+    expect(approvals.owns(first)).toBe(false);
+    expect(approvals.owns(second)).toBe(true);
   });
 
   it('refuses a gated call once too many tickets are left outstanding', async () => {
-    const dispatcher = makeDispatcher([approvalRequiredServer()], true);
-    const gatedCall = (): Promise<{ ok: boolean; result?: unknown; error?: string; source?: string }> =>
-      dispatcher.dispatch({ request: { op: 'call_tool', server: 'github', tool: 'tool_a' }, traceCarrier: {} });
+    const { dispatcher } = makeApprovingDispatcher([approvalRequiredServer()]);
     for (let i = 0; i < MAX_OUTSTANDING_APPROVALS; i++) {
-      expectApprovalToolCallId(await gatedCall());
+      expectApprovalToolCallId(await gatedCall(dispatcher));
     }
 
-    const overflow = await gatedCall();
+    const overflow = await gatedCall(dispatcher);
 
     expect(overflow.ok).toBe(false);
     expect(overflow.source).toBe('caller');
     expect(overflow.error).toMatch(/awaiting approval/);
   });
 
-  it('polling a ticket frees its slot', async () => {
-    const dispatcher = makeDispatcher([approvalRequiredServer()], true);
-    const gatedCall = (): Promise<{ ok: boolean; result?: unknown }> =>
-      dispatcher.dispatch({ request: { op: 'call_tool', server: 'github', tool: 'tool_a' }, traceCarrier: {} });
-    const firstToolCallId = expectApprovalToolCallId(await gatedCall());
+  it('polling a settled ticket frees its slot', async () => {
+    const { dispatcher, approvals } = makeApprovingDispatcher([approvalRequiredServer()]);
+    const firstToolCallId = expectApprovalToolCallId(await gatedCall(dispatcher));
     for (let i = 1; i < MAX_OUTSTANDING_APPROVALS; i++) {
-      expectApprovalToolCallId(await gatedCall());
+      expectApprovalToolCallId(await gatedCall(dispatcher));
     }
 
-    await dispatcher.dispatch({ request: { op: 'await_approval', tool_call_id: firstToolCallId }, traceCarrier: {} });
+    await decide(approvals, [firstToolCallId], { status: 'allow' });
+    await poll(dispatcher, firstToolCallId);
 
-    expectApprovalToolCallId(await gatedCall());
+    expectApprovalToolCallId(await gatedCall(dispatcher));
   });
 
-  it('a ticket polled after its window expires is caller fault', async () => {
+  it('polling a settled approval twice is caller fault', async () => {
+    const { dispatcher, approvals } = makeApprovingDispatcher([approvalRequiredServer()]);
+    const toolCallId = expectApprovalToolCallId(await gatedCall(dispatcher));
+    await decide(approvals, [toolCallId], { status: 'allow' });
+    await poll(dispatcher, toolCallId);
+
+    const again = await poll(dispatcher, toolCallId);
+
+    expect(again.ok).toBe(false);
+    expect(again.source).toBe('caller');
+    expect(again.error).toMatch(/Unknown approval/);
+  });
+
+  it('a ticket polled after it lapses entirely is caller fault', async () => {
     jest.useFakeTimers();
     try {
-      const dispatcher = makeDispatcher([approvalRequiredServer()], true);
-      const call = await dispatcher.dispatch({
-        request: { op: 'call_tool', server: 'github', tool: 'tool_a' },
-        traceCarrier: {},
-      });
-      const toolCallId = expectApprovalToolCallId(call);
+      const { dispatcher } = makeApprovingDispatcher([approvalRequiredServer()]);
+      const toolCallId = expectApprovalToolCallId(await gatedCall(dispatcher));
 
-      jest.advanceTimersByTime(APPROVAL_TIMEOUT_MS);
-      const poll = await dispatcher.dispatch({
-        request: { op: 'await_approval', tool_call_id: toolCallId },
-        traceCarrier: {},
-      });
+      jest.advanceTimersByTime(PAST_TICKET_GRACE_MS);
+      const reply = await poll(dispatcher, toolCallId);
 
-      expect(poll.ok).toBe(false);
-      if (poll.ok) throw new Error('unreachable');
-      expect(poll.source).toBe('caller');
-      expect(poll.error).toMatch(/Approval for 'github\/tool_a' expired/);
+      expect(reply.ok).toBe(false);
+      expect(reply.source).toBe('caller');
+      expect(reply.error).toMatch(/Approval for 'github\/tool_a' expired/);
     } finally {
       jest.useRealTimers();
     }
   });
 
-  it('expired tickets stop occupying the outstanding limit', async () => {
+  it('lapsed tickets stop occupying the outstanding limit', async () => {
     jest.useFakeTimers();
     try {
-      const dispatcher = makeDispatcher([approvalRequiredServer()], true);
-      const gatedCall = (): Promise<{ ok: boolean; result?: unknown }> =>
-        dispatcher.dispatch({ request: { op: 'call_tool', server: 'github', tool: 'tool_a' }, traceCarrier: {} });
+      const { dispatcher } = makeApprovingDispatcher([approvalRequiredServer()]);
       for (let i = 0; i < MAX_OUTSTANDING_APPROVALS; i++) {
-        expectApprovalToolCallId(await gatedCall());
+        expectApprovalToolCallId(await gatedCall(dispatcher));
       }
 
-      jest.advanceTimersByTime(APPROVAL_TIMEOUT_MS);
+      jest.advanceTimersByTime(PAST_TICKET_GRACE_MS);
 
-      expectApprovalToolCallId(await gatedCall());
+      expectApprovalToolCallId(await gatedCall(dispatcher));
     } finally {
       jest.useRealTimers();
     }
   });
 
   it('closing the dispatcher ends a script still waiting on an approval', async () => {
-    const dispatcher = makeDispatcher([approvalRequiredServer()], true);
-    const call = await dispatcher.dispatch({
-      request: { op: 'call_tool', server: 'github', tool: 'tool_a' },
-      traceCarrier: {},
-    });
-    const toolCallId = expectApprovalToolCallId(call);
+    const { dispatcher } = makeApprovingDispatcher([approvalRequiredServer()]);
+    const toolCallId = expectApprovalToolCallId(await gatedCall(dispatcher));
 
     dispatcher.close();
-    const poll = await dispatcher.dispatch({
-      request: { op: 'await_approval', tool_call_id: toolCallId },
-      traceCarrier: {},
-    });
 
-    expect(poll).toEqual({ ok: false, error: 'Code Mode dispatcher is closed', source: 'transport' });
+    await expect(poll(dispatcher, toolCallId)).resolves.toEqual({
+      ok: false,
+      error: 'Code Mode dispatcher is closed',
+      source: 'transport',
+    });
   });
 
   // The deleted sandbox-side check blocked exactly this predicate. The flag-off shim reuses the

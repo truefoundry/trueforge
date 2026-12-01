@@ -13,6 +13,8 @@ export const CodeModeRequestSchema = z.discriminatedUnion('op', [
     server: z.string().min(1),
     tool: z.string().min(1),
     arguments: z.record(z.string(), z.unknown()).optional(),
+    // Names the sandbox exec whose script made this call. Absent when approvals are off.
+    source_tool_call_id: z.string().min(1).optional(),
   }),
   z.object({
     op: z.literal('await_approval'),

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { Icon } from '../icons/Icon.js';
 import { StepIconBox } from './agent-chat/StepIconBox.js';
@@ -22,6 +22,8 @@ export type ApprovalOption = {
 
 export type ToolApprovalBarProps = {
   toolName: string;
+  /** Deadline the answer stops being accepted; shows a countdown. Absent when the wait is unbounded. */
+  expiresAt?: string;
   approveOptions?: ApprovalOption[];
   denyOptions?: ApprovalOption[];
   onSelect: (optionId: string, reason?: string) => void;
@@ -55,8 +57,61 @@ function optionVariant(option: ApprovalOption): 'primary' | 'secondary' | 'destr
   return 'primary';
 }
 
+function formatRemaining(ms: number): string {
+  const totalSeconds = Math.ceil(ms / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+}
+
+/** Ticks each second until the deadline passes, then stops so no timer outlives the countdown. */
+function useRemainingMs(expiresAt: string): number | null {
+  const deadlineMs = useMemo(() => Date.parse(expiresAt), [expiresAt]);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (Number.isNaN(deadlineMs)) return undefined;
+    setNowMs(Date.now());
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      setNowMs(now);
+      if (now >= deadlineMs) window.clearInterval(timer);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [deadlineMs]);
+
+  return Number.isNaN(deadlineMs) ? null : deadlineMs - nowMs;
+}
+
+function ApprovalExpiry({ expiresAt }: { expiresAt: string }) {
+  const remainingMs = useRemainingMs(expiresAt);
+  if (remainingMs == null) return null;
+
+  return (
+    <span
+      role="timer"
+      aria-label={remainingMs <= 0 ? 'Approval expired' : `Approval expires in ${formatRemaining(remainingMs)}`}
+      className={cn(
+        'inline-flex shrink-0 items-center gap-1 rounded-full border border-failure-bg/40',
+        'px-2 py-0.5 font-sans text-xs leading-4',
+      )}
+    >
+      <Icon name="wrench" size="0.75rem" className="shrink-0 text-failure-bg" />
+      {remainingMs <= 0 ? (
+        <span className="font-medium text-failure-bg">expired</span>
+      ) : (
+        <>
+          <span className="text-text-primary">expires in</span>
+          <span className="font-semibold tabular-nums text-failure-bg">{formatRemaining(remainingMs)}</span>
+        </>
+      )}
+    </span>
+  );
+}
+
 export function ToolApprovalBar({
   toolName,
+  expiresAt,
   approveOptions = DEFAULT_APPROVE_OPTIONS,
   denyOptions = DEFAULT_DENY_OPTIONS,
   onSelect,
@@ -100,7 +155,7 @@ export function ToolApprovalBar({
           {showLineBelow && <div className="min-h-[0.75rem] w-px flex-1 bg-border" />}
         </div>
 
-        <div className="mt-2 flex flex-1 items-center justify-between">
+        <div className="mt-2 flex flex-1 items-center justify-between gap-2">
           <div className="flex w-full items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="inline-flex flex-wrap items-center gap-1 font-sans text-xs font-medium leading-4 text-text-primary">
@@ -121,6 +176,7 @@ export function ToolApprovalBar({
               </Button.Secondary>
             )}
           </div>
+          {!isDecided && expiresAt != null && <ApprovalExpiry expiresAt={expiresAt} />}
           {!isDecided && !readOnly && !selectedDenyOption && (
             <div className="inline-flex items-stretch">
               <Button

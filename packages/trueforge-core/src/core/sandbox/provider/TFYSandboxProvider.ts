@@ -23,7 +23,9 @@ import {
   type SandboxProvider,
 } from './Provider';
 
-const DEFAULT_TIMEOUT_SECONDS = 60;
+// Must outlive a Code Mode approval window, so a script waiting on a person is still alive to
+// run the call once they answer.
+const DEFAULT_TIMEOUT_SECONDS = 120;
 // Buffer for network latency + response processing on top of the server-side timeout.
 const CLIENT_TIMEOUT_BUFFER_SECONDS = 5;
 

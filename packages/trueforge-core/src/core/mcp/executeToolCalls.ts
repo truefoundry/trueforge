@@ -168,7 +168,7 @@ export async function executeToolCalls({
           name: toolInfo.originalToolName,
           arguments: parsedArgs.args,
         },
-        approvalDecisions.get(toolCall.id),
+        { approvalDecision: approvalDecisions.get(toolCall.id), toolCallId: toolCall.id, threadId },
       );
       record(toolCallOutcome(response), serverClass);
       return { toolCall, toolInfo, response, failure: false, completedAt: new Date().toISOString() };

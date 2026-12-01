@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { InstructionBuilder } from '../InstructionBuilder';
 import { estimateTokensForString } from '../llm/usage';
 import type { MappedMCPTool } from '../mcp/convertMCPServers';
-import { toolResultResponse, type CallToolResponse, type IToolSet } from '../mcp/IMCPServer';
+import { toolResultResponse, type CallToolResponse, type IToolSet, type ToolCallContext } from '../mcp/IMCPServer';
 import { defineTool, LocalToolMCP } from '../mcp/LocalToolMCP';
 import {
   DEFERRED_TOOLS_SERVER_ID,
@@ -15,6 +15,7 @@ import {
 } from '../runtime/DeferredTool';
 import type { AgentTracing } from '../tracing/AgentTracing';
 import { extractErrorLogFields } from '../util/errorLogFields';
+import { CodeModeApprovalBroker } from './codeMode/CodeModeApprovalBroker';
 import { CodeModeDispatcher } from './codeMode/CodeModeDispatcher';
 import { type CodeModeClientInstall, type CodeModeTransport } from './codeMode/CodeModeTransport';
 import { ensureExecSuccess, shellEscape, type SandboxProvider } from './provider/Provider';
@@ -149,6 +150,7 @@ function injectMCPClientEnv(params: {
   mcpServers: Record<string, SandboxMcpServerConfig>;
   codeModeEnv?: Record<string, string> | undefined;
   mcpClientInstall?: CodeModeClientInstall | undefined;
+  sourceToolCallId?: string | undefined;
 }): Record<string, string> {
   const codeModeEnv = params.codeModeEnv ?? {};
   const hasCodeModeTransport = Object.keys(codeModeEnv).length > 0;
@@ -167,6 +169,9 @@ function injectMCPClientEnv(params: {
       // W3C trace context captured per-exec so each Code Mode request carries the originating
       // Sandbox: exec span as parent.
       ...injectTraceContextEnv(),
+      // One dispatcher serves every concurrent exec, so the script has to name itself for the
+      // host to attribute its approval requests.
+      ...(params.sourceToolCallId !== undefined && { TFY_CM_SOURCE_TOOL_CALL_ID: params.sourceToolCallId }),
     }),
   };
 }
@@ -226,6 +231,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
   // Pre-resolved credential-store file content (null = clear / no git auth).
   private readonly resolvedGitCredentialsContent: string | null;
   private codeModeDispatcher: CodeModeDispatcher | undefined;
+  private codeModeApprovalBroker: CodeModeApprovalBroker | undefined;
   private codeModeTransport: CodeModeTransport | undefined;
   /** Cached from transport.getClientInstall after sandbox init (when Code Mode is configured). */
   private mcpClientInstall: CodeModeClientInstall | undefined;
@@ -235,7 +241,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
       name: SANDBOX_EXEC_TOOL_NAME,
       description: SANDBOX_EXEC_DESCRIPTION,
       schema: sandboxExecSchema,
-      handler: input => this.handleExec(input),
+      handler: (input, context) => this.runExec(input, context),
     }),
   ];
 
@@ -284,6 +290,11 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     return this.tools;
   }
 
+  /** Present once Code Mode is configured with approvals on; the orchestrator drains it. */
+  get codeModeApprovals(): CodeModeApprovalBroker | undefined {
+    return this.codeModeApprovalBroker;
+  }
+
   configureCodeMode(servers: readonly IToolSet[]): void {
     if (!servers.length) {
       return;
@@ -292,10 +303,16 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
       throw new Error('Code Mode is already configured for this Sandbox');
     }
     this.codeExecToolSets = servers;
+    // The handle is per-turn, so the broker it owns is too: a settled turn denies whatever is
+    // still waiting rather than leaving a script polling.
+    this.codeModeApprovalBroker = this.codeModeApprovalsEnabled
+      ? new CodeModeApprovalBroker({ approvalTimeoutMs: this.codeModeApprovalTimeoutMs })
+      : undefined;
     this.codeModeDispatcher = new CodeModeDispatcher({
       toolSets: servers,
       approvalsEnabled: this.codeModeApprovalsEnabled,
       approvalTimeoutMs: this.codeModeApprovalTimeoutMs,
+      approvals: this.codeModeApprovalBroker,
       logger: this.logger,
     });
     this.codeModeTransport = this.provider.createCodeModeTransport();
@@ -585,7 +602,24 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     }
   }
 
-  private async handleExec(input: SandboxExecInput): Promise<CallToolResponse> {
+  /**
+   * Brackets one exec so Code Mode can attribute the script's bridged calls to it, and so
+   * anything the script left waiting on approval is released when the script is gone.
+   */
+  private async runExec(input: SandboxExecInput, context?: ToolCallContext): Promise<CallToolResponse> {
+    const sourceToolCallId = context?.toolCallId;
+    if (sourceToolCallId === undefined || context?.threadId === undefined) {
+      return this.handleExec(input, undefined);
+    }
+    this.codeModeDispatcher?.beginExec({ sourceToolCallId, threadId: context.threadId });
+    try {
+      return await this.handleExec(input, sourceToolCallId);
+    } finally {
+      this.codeModeDispatcher?.endExec(sourceToolCallId);
+    }
+  }
+
+  private async handleExec(input: SandboxExecInput, sourceToolCallId: string | undefined): Promise<CallToolResponse> {
     let sandboxInfo: SandboxInfo;
     let sandboxCreated: SandboxInfo | undefined;
     try {
@@ -614,6 +648,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
       mcpServers: this.buildMcpServersEnvelope(),
       codeModeEnv,
       mcpClientInstall: this.mcpClientInstall,
+      sourceToolCallId,
     });
     const gitAuthEnv =
       this.resolvedGitCredentialsContent !== null
@@ -652,6 +687,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
           mcpServers: this.buildMcpServersEnvelope(),
           codeModeEnv: retryCodeModeEnv,
           mcpClientInstall: this.mcpClientInstall,
+          sourceToolCallId,
         }),
         ...(this.resolvedGitCredentialsContent !== null
           ? buildGitCredentialHelperEnv(this.provider.getGitCredentialsPath(recreatedRawId))
@@ -863,6 +899,8 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
   // Tears down per-Sandbox Code Mode resources. Dispatcher close first (in-flight requests get
   // source: transport), then transport.stop() — always safe whether start succeeded, failed, or never ran.
   async close(): Promise<void> {
+    this.codeModeApprovalBroker?.close();
+    this.codeModeApprovalBroker = undefined;
     this.codeModeDispatcher?.close();
     this.codeModeDispatcher = undefined;
     const transport = this.codeModeTransport;

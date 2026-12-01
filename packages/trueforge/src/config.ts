@@ -995,8 +995,9 @@ export interface SharedServerConfiguration {
    */
   CODE_MODE_APPROVALS_ENABLED: boolean;
   /**
-   * How long a Code Mode approval ticket stays valid before the gated call fails.
-   * Env: `CODE_MODE_APPROVAL_TIMEOUT_MS`. Default 2 minutes.
+   * How long a Code Mode approval ticket stays valid before the gated call fails. Must stay
+   * below the sandbox provider's `exec_timeout_ms`, with room left to run the approved call.
+   * Env: `CODE_MODE_APPROVAL_TIMEOUT_MS`. Default 90 seconds.
    */
   CODE_MODE_APPROVAL_TIMEOUT_MS: number;
   SENTRY_ENABLED: boolean;
@@ -1440,7 +1441,7 @@ const shared: SharedServerConfiguration = {
   CODE_MODE_APPROVAL_TIMEOUT_MS: parsePositiveInt({
     envKey: 'CODE_MODE_APPROVAL_TIMEOUT_MS',
     raw: getEnv('CODE_MODE_APPROVAL_TIMEOUT_MS'),
-    defaultValue: 2 * 60 * 1000,
+    defaultValue: 90_000,
   }),
   SENTRY_ENABLED: parseBoolean({
     envKey: 'SENTRY_ENABLED',
