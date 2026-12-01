@@ -128,6 +128,8 @@ export type {
 // Decision model contracts
 export type { Decision, DecisionModel, DecisionModelCreateParams, IDecisionModel } from './decision/IDecisionModel';
 export { OpenAIDecisionModel } from './decision/OpenAIDecisionModel';
+export { DecisionModelChoiceProbabilitySchema, DecisionModelChoiceSchema } from './llm/openaiSchemas';
+export type { DecisionModelChoice, DecisionModelChoiceProbability } from './llm/openaiSchemas';
 
 // Model routing
 export {
@@ -144,7 +146,7 @@ export {
   type ModelRouterDeps,
   type RoutableModel,
   type RouteInput,
-  type RoutedModel,
+  type RoutingResult,
 } from './modelRouting/router';
 
 // Event contracts

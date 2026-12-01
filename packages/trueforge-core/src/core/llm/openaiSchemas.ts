@@ -154,3 +154,22 @@ export const ChatCompletionChunkFinishReasonSchema = z
   .enum(['stop', 'length', 'tool_calls', 'content_filter', 'function_call'])
   .describe('Why the model stopped generating.')
   .openapi('ChatCompletionChunkFinishReason');
+
+export const DecisionModelChoiceProbabilitySchema = z
+  .object({
+    value: z.union([z.string(), z.boolean()]).describe('An offered option.'),
+    probability: z.number().describe('Likelihood of this option.'),
+  })
+  .openapi('DecisionModelChoiceProbability');
+
+export const DecisionModelChoiceSchema = z
+  .object({
+    choice: z.union([z.string(), z.boolean()]).describe('The option the model picked.'),
+    confidence: z.number().describe('How sure the model is.'),
+    probabilities: z.array(DecisionModelChoiceProbabilitySchema).describe('Likelihood of each offered option.'),
+  })
+  .describe('The option a decision model picked.')
+  .openapi('DecisionModelChoice');
+
+export type DecisionModelChoiceProbability = z.infer<typeof DecisionModelChoiceProbabilitySchema>;
+export type DecisionModelChoice = z.infer<typeof DecisionModelChoiceSchema>;

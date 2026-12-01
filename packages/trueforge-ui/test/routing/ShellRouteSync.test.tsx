@@ -399,10 +399,16 @@ describe('ShellRouteSync', () => {
   it('applies an agent deep link on boot and resolves its history filter id', async () => {
     renderSync({ initialEntries: ['/agents/helper'], agentConfig: { mode: 'AgentLibrary' }, strict: true });
     expect(shell.mode).toMatchObject({ status: 'active', isMutable: false, agentName: 'helper' });
-    await waitFor(() => expect(shell.listSessionsAgentId).toBe('helper-id'));
+    await waitFor(() =>
+      expect(shell.historyAgentFilter).toEqual({
+        agentId: 'helper-id',
+        agentName: 'helper',
+        intent: 'try-agent',
+      }),
+    );
+    expect(shell.listSessionsAgentId).toBeUndefined();
     expect(pathname).toBe('/agents/helper');
     expect(search).toBe('?try_agent_name=helper');
-    expect(shell.historyAgentFilter?.intent).toBe('try-agent');
   });
 
   it('restores a filtered history session from its agent-name query', async () => {
@@ -443,7 +449,8 @@ describe('ShellRouteSync', () => {
 
   it('preserves Try Agent intent when its new chat acquires a session id', async () => {
     renderSync({ initialEntries: ['/agents/helper'], agentConfig: { mode: 'AgentLibraryWithComposer' } });
-    await waitFor(() => expect(shell.listSessionsAgentId).toBe('helper-id'));
+    await waitFor(() => expect(shell.historyAgentFilter?.intent).toBe('try-agent'));
+    expect(shell.listSessionsAgentId).toBeUndefined();
 
     act(() => setRemoteId('session-from-try'));
 
@@ -453,7 +460,7 @@ describe('ShellRouteSync', () => {
 
   it('clears Try Agent URL and history filter when New Chat opens', async () => {
     renderSync({ initialEntries: ['/agents/helper'], agentConfig: { mode: 'AgentLibraryWithComposer' } });
-    await waitFor(() => expect(shell.listSessionsAgentId).toBe('helper-id'));
+    await waitFor(() => expect(shell.historyAgentFilter?.intent).toBe('try-agent'));
 
     act(() => shell.openDraft());
 
@@ -481,7 +488,7 @@ describe('ShellRouteSync', () => {
     expect(search).toBe('');
   });
 
-  it('clears history filter query state when leaving chat routes', () => {
+  it('keeps funnel history filter in shell when leaving chat routes (query drops from URL)', () => {
     renderSync({ initialEntries: ['/'], agentConfig: { mode: 'AgentLibraryWithComposer' } });
 
     act(() =>
@@ -496,8 +503,13 @@ describe('ShellRouteSync', () => {
     act(() => shell.openAgentBuilder());
     expect(pathname).toBe('/build-agent');
     expect(search).toBe('');
-    expect(shell.historyAgentFilter).toBeNull();
+    expect(shell.historyAgentFilter).toEqual({
+      agentId: 'helper-id',
+      agentName: 'helper',
+      intent: 'history',
+    });
 
+    act(() => shell.openDraft());
     act(() =>
       shell.setHistoryAgentFilter({
         agentId: 'helper-id',
@@ -507,6 +519,49 @@ describe('ShellRouteSync', () => {
     );
     act(() => shell.setLibraryOpen(true));
     expect(pathname).toBe('/library');
+    expect(search).toBe('');
+    expect(shell.historyAgentFilter).toEqual({
+      agentId: 'helper-id',
+      agentName: 'helper',
+      intent: 'history',
+    });
+
+    act(() => shell.setLibraryOpen(false));
+    expect(pathname).toBe('/');
+    expect(search).toBe('?history_agent_name=helper');
+    expect(shell.historyAgentFilter).toEqual({
+      agentId: 'helper-id',
+      agentName: 'helper',
+      intent: 'history',
+    });
+  });
+
+  it('clears Try Agent filter when leaving chat routes', async () => {
+    renderSync({ initialEntries: ['/agents/helper'], agentConfig: { mode: 'AgentLibraryWithComposer' } });
+    await waitFor(() => expect(shell.historyAgentFilter?.intent).toBe('try-agent'));
+
+    act(() => shell.setLibraryOpen(true));
+    expect(pathname).toBe('/library');
+    expect(shell.historyAgentFilter).toBeNull();
+  });
+
+  it('clears the funnel filter when the browser goes Back to an unfiltered chat URL', () => {
+    renderSync({
+      initialEntries: ['/', '/?history_agent_name=helper'],
+      agentConfig: { mode: 'AgentLibraryWithComposer' },
+    });
+
+    act(() =>
+      shell.setHistoryAgentFilter({
+        agentId: 'helper-id',
+        agentName: 'helper',
+        intent: 'history',
+      }),
+    );
+    expect(search).toBe('?history_agent_name=helper');
+
+    act(() => navigateApp(-1));
+    expect(pathname).toBe('/');
     expect(search).toBe('');
     expect(shell.historyAgentFilter).toBeNull();
   });

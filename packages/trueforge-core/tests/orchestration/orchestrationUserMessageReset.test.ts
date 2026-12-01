@@ -75,7 +75,7 @@ function baseThreadInput(
           },
           name: TEST_MODEL_NAME,
         },
-        routed: false,
+        decision: null,
       }),
     parent: undefined,
     agentInfo: undefined,

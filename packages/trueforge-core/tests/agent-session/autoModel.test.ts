@@ -39,6 +39,14 @@ const routable: RoutableModel[] = [
   { name: FRONTIER, canonical_model: 'anthropic/claude-fable-5-2', cost: 1 },
 ];
 
+function recordedDecision(category: string) {
+  return {
+    choice: category,
+    confidence: 0.9,
+    probabilities: [{ value: category, probability: 0.95 }],
+  };
+}
+
 function decisionFor(category: string | undefined) {
   return {
     model: 'jev',
@@ -341,6 +349,7 @@ describe('auto model selection', () => {
     expect(selected[0]).toMatchObject({
       thread_id: MAIN_THREAD_ID,
       model: { name: HAIKU, params: { reasoning_effort: 'low' } },
+      decision: recordedDecision('basic'),
     });
     const types = events.map(event => event.type);
     expect(types.indexOf(EventType.THREAD_SWITCH_MODEL)).toBeLessThan(types.indexOf(EventType.MODEL_MESSAGE));
@@ -401,6 +410,7 @@ describe('auto model selection', () => {
       expect.objectContaining({
         thread_id: MAIN_THREAD_ID,
         model: { name: FRONTIER, params: { reasoning_effort: 'medium' } },
+        decision: recordedDecision('frontier'),
       }),
     ]);
     const finished = await store.getTurn({ session_id: 's1', turn_id: next.id });
@@ -483,6 +493,7 @@ describe('auto model selection', () => {
       expect.objectContaining({
         thread_id: MAIN_THREAD_ID,
         model: { name: HAIKU, params: { reasoning_effort: 'low' } },
+        decision: recordedDecision('basic'),
       }),
     ]);
     const finished = await store.getTurn({ session_id: 's1', turn_id: next.id });
@@ -517,6 +528,7 @@ describe('auto model selection', () => {
       expect.objectContaining({
         thread_id: MAIN_THREAD_ID,
         model: { name: HAIKU, params: { reasoning_effort: 'low' } },
+        decision: recordedDecision('basic'),
       }),
     ]);
     const finished = await store.getTurn({ session_id: 's1', turn_id: next.id });
@@ -555,6 +567,7 @@ describe('auto model selection', () => {
       expect.objectContaining({
         thread_id: MAIN_THREAD_ID,
         model: { name: HAIKU, params: { reasoning_effort: 'low' } },
+        decision: recordedDecision('basic'),
       }),
     ]);
     const finished = await store.getTurn({ session_id: 's1', turn_id: next.id });
@@ -735,7 +748,10 @@ describe('auto model selection', () => {
     const firstCallAt = events.findIndex(
       event => event.type === EventType.MODEL_MESSAGE && event.thread_id === childId,
     );
-    expect(events[selectedAt]).toMatchObject({ model: { params: { reasoning_effort: 'high' } } });
+    expect(events[selectedAt]).toMatchObject({
+      model: { params: { reasoning_effort: 'high' } },
+      decision: recordedDecision('standard'),
+    });
     expect(selectedAt).toBeGreaterThan(createdAt);
     expect(selectedAt).toBeLessThan(firstCallAt);
   });
@@ -823,6 +839,7 @@ describe('auto model selection', () => {
     expect(events.find(event => event.type === EventType.THREAD_SWITCH_MODEL)).toMatchObject({
       thread_id: MAIN_THREAD_ID,
       model: { name: FRONTIER, params: { reasoning_effort: 'medium' } },
+      decision: recordedDecision('frontier'),
     });
     const finished = await store.getTurn({ session_id: 's1', turn_id: turn.id });
     expect(finished?.snapshot.threads[MAIN_THREAD_ID]?.model).toEqual({ name: FRONTIER, effort: 'medium' });
