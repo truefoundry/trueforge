@@ -393,7 +393,7 @@ describe('DraftModelSelector', () => {
       expect(screen.queryByText('No models')).toBeNull();
     });
 
-    it('shows a hover tooltip for Auto', async () => {
+    it('does not show a hover tooltip for Auto', async () => {
       renderSelector({}, withAuto);
 
       const trigger = await screen.findByRole('button', { name: 'Select model' });
@@ -403,10 +403,7 @@ describe('DraftModelSelector', () => {
       const auto = await screen.findByRole('option', { name: /Auto/ });
       fireEvent.mouseEnter(auto);
 
-      const tip = await screen.findByRole('tooltip');
-      expect(tip).toHaveTextContent('Auto');
-      expect(tip).toHaveTextContent('Selects a suitable model for each task, balancing capability and cost.');
-      expect(tip).not.toHaveTextContent('intelligent model router');
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
     });
   });
 

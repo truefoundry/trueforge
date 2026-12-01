@@ -508,26 +508,23 @@ describe('AgentConfigPanel with an Auto model', () => {
     return autoSpec;
   }
 
-  it('shows Auto with an untruncated candidates list', () => {
+  it('shows Auto without a candidates row', () => {
     renderAuto({});
 
     expect(screen.getByRole('button', { name: 'Edit Model' })).toHaveTextContent('Auto');
     expect(screen.getByRole('button', { name: 'Edit Model' })).not.toHaveTextContent('models');
-    const candidates = screen.getByRole('button', { name: 'Edit candidate models' });
-    expect(candidates).toHaveTextContent('candidates: sonnet, haiku, opus, fable');
-    expect(candidates).not.toHaveClass('truncate');
+    expect(screen.queryByRole('button', { name: 'Edit candidate models' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/candidates:/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Model settings' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit model settings' })).not.toBeInTheDocument();
     expect(screen.queryByText(/removed from workspace list/)).not.toBeInTheDocument();
   });
 
-  it('lists workspace Auto models when the agent names no candidates', () => {
+  it('still shows Auto when the agent names no candidates', () => {
     renderAuto({ candidates: [] });
 
     expect(screen.getByRole('button', { name: 'Edit Model' })).toHaveTextContent('Auto');
-    expect(screen.getByRole('button', { name: 'Edit candidate models' })).toHaveTextContent(
-      'candidates: sonnet, haiku, opus, fable',
-    );
+    expect(screen.queryByRole('button', { name: 'Edit candidate models' })).not.toBeInTheDocument();
   });
 
   it('warns about candidates the workspace dropped and syncs them away on hover', async () => {

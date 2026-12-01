@@ -21,7 +21,6 @@ import {
 } from './agentConfigMounts.js';
 import {
   AUTO_MODEL_LABEL,
-  autoCandidateNames,
   autoSelectionProblem,
   modelSelectionKey,
   removedAutoCandidates,
@@ -315,7 +314,6 @@ export function AgentConfigPanel({
   const paramSummary = modelParamSummary(modelParams(spec.model));
   const modelKey = modelSelectionKey(spec.model);
   const autoModel = spec.model.type === 'auto' ? spec.model : null;
-  const autoCandidates = autoModel === null ? [] : autoCandidateNames({ model: autoModel, models });
   const removedCandidates =
     autoModel === null ? [] : removedAutoCandidates({ candidateModels: autoModel.candidateModels, models });
   const syncedCandidates = autoModel === null ? [] : syncedAutoModel({ model: autoModel, models }).candidateModels;
@@ -482,22 +480,6 @@ export function AgentConfigPanel({
             </button>
           ) : (
             <div className="mt-2 flex min-w-0 flex-col items-start gap-1.5">
-              {autoCandidates.length > 0 ? (
-                <button
-                  type="button"
-                  disabled={disabled}
-                  aria-label="Edit candidate models"
-                  // DropdownMenu dismisses on document mousedown; stop it so this click cannot close and reopen it.
-                  onMouseDown={event => event.stopPropagation()}
-                  onClick={() => setModelMenuOpen(true)}
-                  className="text-text-secondary w-full cursor-pointer text-left text-xs whitespace-normal break-words disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  candidates:{' '}
-                  <span className="text-text-primary font-medium">
-                    {autoCandidates.map(displayModelLabel).join(', ')}
-                  </span>
-                </button>
-              ) : null}
               <AutoModelRemovedWarning
                 removedCount={removedCandidates.length}
                 syncBlockedReason={syncBlockedReason}

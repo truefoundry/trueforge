@@ -14,11 +14,6 @@ export const AUTO_MODEL_LABEL = 'Auto';
 
 export const AUTO_MODEL_UNAVAILABLE_HINT = 'Auto mode is not available for now';
 
-export const AUTO_MODEL_TOOLTIP_TITLE = 'Auto';
-
-/** Single-line hover copy for the Auto catalog row (avoid repeating the same idea twice). */
-export const AUTO_MODEL_TOOLTIP_BODY = 'Selects a suitable model for each task, balancing capability and cost.';
-
 /** Selects Auto; the empty list leaves the choice to the tenant's Auto models. */
 export const AUTO_MODEL_PATCH: AutoModel = { type: 'auto', candidateModels: [] };
 
