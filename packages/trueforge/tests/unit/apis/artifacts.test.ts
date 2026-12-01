@@ -1,3 +1,4 @@
+import type { Subject } from '@truefoundry/trueforge-core/agent-session';
 import { MAX_ARTIFACT_NAME_LENGTH, type IObjectStore } from '@truefoundry/trueforge-core/core';
 import { createArtifactsRouter } from '../../../src/apis/artifacts';
 import {
@@ -61,44 +62,45 @@ describe('artifacts router', () => {
     });
   }
 
+  async function createArtifact({
+    name,
+    created_by_subject = createdBySubjectFromRequestContext(STANDALONE_REQUEST_CONTEXT),
+    root_path,
+  }: {
+    name: string;
+    created_by_subject?: Subject;
+    root_path?: string;
+  }) {
+    const id = newId();
+    const tenant_id = STANDALONE_REQUEST_CONTEXT.tenant_id;
+    await artifactStore.createVersion({
+      tenant_id,
+      artifact_id: id,
+      name,
+      files_metadata: { entry_point: 'index.html', total_bytes: 1, root_path: root_path ?? `uploads/${id}` },
+      created_by_subject,
+      created_by_session_id: 'session-1',
+      created_by_agent_id: null,
+    });
+    const artifact = await artifactStore.getArtifact({ tenant_id, id });
+    if (artifact === undefined) {
+      throw new Error('Expected artifact to be created');
+    }
+    return artifact;
+  }
+
   beforeAll(async () => {
     const db = createSqliteDb(':memory:');
     await migrateSqliteToLatest(db);
     artifactStore = new SqliteArtifactStore(db);
-    const mine = {
-      tenant_id: STANDALONE_REQUEST_CONTEXT.tenant_id,
-      created_by_subject: createdBySubjectFromRequestContext(STANDALONE_REQUEST_CONTEXT),
-    };
-    const report = await artifactStore.createArtifact({
-      id: newId(),
-      ...mine,
-      name: 'Q3 Report',
-      created_by_session_id: 'session-1',
-      created_by_agent_id: 'agent-1',
-    });
-    reportId = report.id;
-    await artifactStore.createVersion({
-      ...mine,
-      artifact_id: reportId,
-      files_metadata: { entry_point: 'index.html', total_bytes: 22, root_path: ROOT_PATH },
-      created_by_session_id: 'session-1',
-      created_by_agent_id: 'agent-1',
-    });
-    const roadmap = await artifactStore.createArtifact({
-      id: newId(),
-      ...mine,
-      name: 'Roadmap',
-      created_by_session_id: 'session-2',
-      created_by_agent_id: null,
-    });
-    roadmapId = roadmap.id;
-    const notMine = await artifactStore.createArtifact({
-      id: newId(),
-      ...mine,
+    reportId = (await createArtifact({ name: 'Q3 Report', root_path: ROOT_PATH })).id;
+    roadmapId = (await createArtifact({ name: 'Roadmap' })).id;
+    const notMine = await createArtifact({
       name: 'not mine',
-      created_by_subject: { ...mine.created_by_subject, subject_id: 'someone-else' },
-      created_by_session_id: 'session-1',
-      created_by_agent_id: 'agent-1',
+      created_by_subject: {
+        ...createdBySubjectFromRequestContext(STANDALONE_REQUEST_CONTEXT),
+        subject_id: 'someone-else',
+      },
     });
     notMineId = notMine.id;
     app = mountWithErrorHandler(
@@ -121,8 +123,6 @@ describe('artifacts router', () => {
     expect(response.status).toBe(200);
     const { data } = GetArtifactResponseSchema.parse(await response.json());
     expect(data).toEqual(expect.objectContaining({ id: reportId, name: 'Q3 Report', entry_point: 'index.html' }));
-    const roadmap = GetArtifactResponseSchema.parse(await (await app.request(`/${roadmapId}`)).json());
-    expect(roadmap.data.entry_point).toBeNull();
     expect((await app.request(`/${notMineId}`)).status).toBe(403);
     expect((await app.request('/missing')).status).toBe(404);
   });
@@ -147,7 +147,7 @@ describe('artifacts router', () => {
     }
   });
 
-  it('returns 404 for files of a missing path, an artifact without versions, or without an object store', async () => {
+  it('returns 404 for files of a missing path, a version without stored files, or without an object store', async () => {
     expect((await app.request(`/${reportId}/files?path=missing/`)).status).toBe(404);
     expect((await app.request(`/${reportId}/files?path=index.html`)).status).toBe(404);
     expect((await app.request(`/${roadmapId}/files`)).status).toBe(404);
@@ -181,14 +181,7 @@ describe('artifacts router', () => {
   });
 
   it("renames the caller's artifact", async () => {
-    const artifact = await artifactStore.createArtifact({
-      id: newId(),
-      tenant_id: STANDALONE_REQUEST_CONTEXT.tenant_id,
-      name: 'Draft',
-      created_by_subject: createdBySubjectFromRequestContext(STANDALONE_REQUEST_CONTEXT),
-      created_by_session_id: 'session-3',
-      created_by_agent_id: null,
-    });
+    const artifact = await createArtifact({ name: 'Draft' });
 
     const response = await update({ id: artifact.id, body: { name: '  Final  ' } });
     expect(response.status).toBe(200);

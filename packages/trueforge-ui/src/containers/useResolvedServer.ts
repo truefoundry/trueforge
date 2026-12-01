@@ -109,6 +109,8 @@ export function useResolvedServer(
   const trueforgeFetch = builtIn?.fetch;
   const catalog = builtIn?.catalog;
   const permissions = builtIn?.permissions;
+  const artifacts = builtIn?.artifacts;
+  const artifactsEnabled = builtIn?.artifactsEnabled === true;
   const capabilitiesSeed = builtIn?.capabilities;
 
   const [state, setState] = useState<ResolvedServerState>(() => {
@@ -135,6 +137,8 @@ export function useResolvedServer(
         ...(trueforgeFetch !== undefined ? { fetch: trueforgeFetch } : {}),
         ...(catalog != null ? { catalog } : {}),
         ...(permissions != null ? { permissions } : {}),
+        ...(artifacts != null ? { artifacts } : {}),
+        ...(artifactsEnabled ? { artifactsEnabled: true } : {}),
       });
     };
 
@@ -162,7 +166,18 @@ export function useResolvedServer(
     return () => {
       cancelled = true;
     };
-  }, [directServer, trueforgeBaseUrl, trueforgeToken, trueforgeFetch, catalog, permissions, capabilitiesSeed, onError]);
+  }, [
+    directServer,
+    trueforgeBaseUrl,
+    trueforgeToken,
+    trueforgeFetch,
+    catalog,
+    permissions,
+    artifacts,
+    artifactsEnabled,
+    capabilitiesSeed,
+    onError,
+  ]);
 
   return state;
 }

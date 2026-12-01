@@ -43,11 +43,11 @@ function buildArtifactsInstruction(builder: InstructionBuilder): void {
   builder.addSection(
     ARTIFACTS_INSTRUCTION_TAG,
     dedent`
-      ${PUSH_ARTIFACT_TOOL_NAME} is a system tool that saves files built in the sandbox as an artifact: a named, versioned set of files (e.g. a report, web page or dashboard) the user can open later.
+      The Agent has a system tool, ${PUSH_ARTIFACT_TOOL_NAME}, that saves files built in the sandbox as an artifact: a named, versioned set of files (e.g. a report, web page or dashboard) the user can open later.
 
       When to use it:
       - The user asks to save, publish or share files built in the sandbox.
-      - The user asks to change an artifact pushed earlier: push the updated files to its artifact_id to add a new version instead of creating a new artifact.
+      - The user asks to change an artifact pushed earlier: the Agent should push the updated files to its artifact_id to add a new version instead of creating a new artifact.
     `,
   );
 }
@@ -55,14 +55,14 @@ function buildArtifactsInstruction(builder: InstructionBuilder): void {
 /** What the tool does and its limits — param details live on the Zod schema `.describe`s. */
 function pushArtifactToolDescription(limits: IArtifactsProvider['limits']): string {
   return [
-    'Push a sandbox directory as a new artifact, or as a new version of an existing artifact. Returns the artifact id, name, version and URL.',
+    'Push a sandbox directory as a new artifact, or as a new version of an existing artifact. Returns the artifact id, name and URL.',
     '',
     'Rules:',
-    '- Omit artifact_id and set name to create an artifact; set artifact_id to update an existing artifact.',
-    `- At most ${String(limits.max_files)} files and ${String(limits.max_total_bytes)} bytes in total; empty files are rejected.`,
+    '- To create an artifact, the Agent must omit artifact_id and set name; to update one, the Agent must set its artifact_id.',
+    `- The Agent must push at most ${String(limits.max_files)} files and ${String(limits.max_total_bytes)} bytes in total; empty files are rejected.`,
     '- Symlinks and special files are skipped.',
-    '- entry_point must be a file in dir.',
-    '- artifact_id must be an artifact this user created.',
+    '- The Agent must set entry_point to the main file the user sees first when opening the artifact (e.g. index.html for a web page or report.md for a report), given as a path relative to dir.',
+    '- The Agent must only set artifact_id to an artifact this user created.',
   ].join('\n');
 }
 
@@ -107,15 +107,15 @@ class ArtifactTools extends LocalToolMCP {
     let artifactId: string;
     let name: string;
     if (input.artifact_id !== undefined) {
-      const artifact = await provider.getArtifactAccess({ artifact_id: input.artifact_id });
-      if (artifact === undefined) {
+      const artifactAccess = await provider.getArtifactAccess({ artifact_id: input.artifact_id });
+      if (artifactAccess === undefined) {
         return failure(`Artifact not found: ${input.artifact_id}`, undefined);
       }
-      if (artifact.access !== 'write') {
+      if (artifactAccess.access !== 'write') {
         return failure('User does not have access to push to this artifact.', undefined);
       }
       artifactId = input.artifact_id;
-      name = artifact.name;
+      name = artifactAccess.name;
     } else {
       if (input.name === undefined) {
         return failure('name is required when artifact_id is omitted.', undefined);
@@ -176,11 +176,12 @@ class ArtifactTools extends LocalToolMCP {
         return failure(`Upload verification failed: ${mismatched.join(', ')}`, metadata);
       }
 
-      if (input.artifact_id === undefined) {
-        await provider.createArtifact({ artifact_id: artifactId, name });
-      }
       const files_metadata = { entry_point: input.entry_point, total_bytes: check.total_bytes, root_path: rootPath };
-      const version = await provider.createVersion({ artifact_id: artifactId, files_metadata });
+      const version = await provider.createVersion({
+        artifact_id: artifactId,
+        name: input.artifact_id === undefined ? name : null,
+        files_metadata,
+      });
       if (version === undefined) {
         return failure(`Artifact not found: ${artifactId}`, metadata);
       }
@@ -188,7 +189,6 @@ class ArtifactTools extends LocalToolMCP {
         text: JSON.stringify({
           artifact_id: artifactId,
           name,
-          version: version.version,
           // TODO: placeholder; no UI or server route serves this path yet.
           url: `/artifacts/${artifactId}/v${String(version.version)}`,
         }),

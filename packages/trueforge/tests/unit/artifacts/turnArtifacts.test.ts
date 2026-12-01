@@ -2,7 +2,7 @@ import type { Subject } from '@truefoundry/trueforge-core/agent-session';
 import type { IObjectStore } from '@truefoundry/trueforge-core/core';
 import { resolveTurnArtifactsProvider } from '../../../src/artifacts/turnArtifacts';
 import type { ArtifactsConfig } from '../../../src/config';
-import type { ArtifactRecord, ArtifactVersionRecord, CreateArtifactInput } from '../../../src/db/artifactStore';
+import type { ArtifactRecord, ArtifactVersionRecord } from '../../../src/db/artifactStore';
 
 const SUBJECT: Subject = { subject_id: 'u1', subject_type: 'user', subject_display_name: 'User' };
 const OBJECT_STORE: IObjectStore = {
@@ -45,9 +45,6 @@ function setup(
     created_by_agent_id: 'agent-1',
     created_at: '2026-11-26T00:00:00.000Z',
   };
-  const createArtifact = jest.fn((input: CreateArtifactInput) =>
-    Promise.resolve(artifactRecord({ ...input, latest_version: 0, latest_entry_point: null })),
-  );
   const createVersion = jest.fn((): Promise<ArtifactVersionRecord | undefined> => Promise.resolve(version));
   const provider = resolveTurnArtifactsProvider({
     tenant_id: 't1',
@@ -56,14 +53,13 @@ function setup(
     subject: SUBJECT,
     artifactStore: {
       getArtifact: ({ id }) => Promise.resolve(options.existing?.id === id ? options.existing : undefined),
-      createArtifact,
       createVersion,
     },
     resolveObjectStore: () => ('objectStore' in options ? options.objectStore : OBJECT_STORE),
     artifactsConfig: ARTIFACTS_CONFIG,
     ...options.overrides,
   });
-  return { provider, createArtifact, createVersion };
+  return { provider, createVersion };
 }
 
 const CREATED_BY = { created_by_subject: SUBJECT, created_by_session_id: 's1', created_by_agent_id: 'agent-1' };
@@ -98,26 +94,32 @@ describe('resolveTurnArtifactsProvider', () => {
     await expect(provider?.getArtifactAccess({ artifact_id: 'art-1' })).resolves.toEqual(expected);
   });
 
-  it('creates an artifact bound to the session', async () => {
-    const { provider, createArtifact } = setup();
-
-    await provider?.createArtifact({ artifact_id: 'art-new', name: 'Q3 report' });
-
-    expect(createArtifact).toHaveBeenCalledWith({ id: 'art-new', tenant_id: 't1', name: 'Q3 report', ...CREATED_BY });
-  });
-
-  it('creates a version bound to the session', async () => {
-    const { provider, createVersion } = setup({ existing: artifactRecord() });
+  it.each([
+    ['a new artifact', 'Q3 report'],
+    ['an existing artifact', null],
+  ])('creates a version of %s in one store call bound to the session', async (_name, name) => {
+    const { provider, createVersion } = setup();
 
     await expect(
-      provider?.createVersion({ artifact_id: 'art-1', files_metadata: FILES_METADATA }),
-    ).resolves.toMatchObject({ version: 1 });
+      provider?.createVersion({ artifact_id: 'art-new', name, files_metadata: FILES_METADATA }),
+    ).resolves.toEqual({ version: 1 });
 
+    expect(createVersion).toHaveBeenCalledTimes(1);
     expect(createVersion).toHaveBeenCalledWith({
       tenant_id: 't1',
-      artifact_id: 'art-1',
+      artifact_id: 'art-new',
+      name,
       files_metadata: FILES_METADATA,
       ...CREATED_BY,
     });
+  });
+
+  it('is undefined when the store creates no version', async () => {
+    const { provider, createVersion } = setup();
+    createVersion.mockResolvedValueOnce(undefined);
+
+    await expect(
+      provider?.createVersion({ artifact_id: 'art-1', name: null, files_metadata: FILES_METADATA }),
+    ).resolves.toBeUndefined();
   });
 });

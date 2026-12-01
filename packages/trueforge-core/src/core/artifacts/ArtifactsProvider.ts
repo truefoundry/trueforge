@@ -27,8 +27,8 @@ interface ArtifactFilesMetadata {
   root_path: string;
 }
 
-/** The user's access to an artifact; `write` allows pushing new versions. */
-type ArtifactAccess = 'none' | 'write';
+/** The user's access to an artifact; only `write` allows pushing new versions. */
+type ArtifactAccess = 'none' | 'read' | 'write';
 
 /** What `push_artifact` needs from the host for one turn, bound to the session's tenant, user and agent. */
 export interface IArtifactsProvider {
@@ -37,11 +37,13 @@ export interface IArtifactsProvider {
   limits: ArtifactPushLimits;
   /** Undefined when the artifact is not in the tenant. */
   getArtifactAccess(input: { artifact_id: string }): Promise<{ name: string; access: ArtifactAccess } | undefined>;
-  /** `name` is already validated by `ArtifactNameSchema`. */
-  createArtifact(input: { artifact_id: string; name: string }): Promise<void>;
-  /** Adds the next version. Undefined when the artifact is not in the tenant. */
+  /**
+   * Adds the next version, first creating the artifact when it is missing and `name` (already validated by
+   * `ArtifactNameSchema`) is set. Undefined when the artifact is missing and `name` is null.
+   */
   createVersion(input: {
     artifact_id: string;
+    name: string | null;
     files_metadata: ArtifactFilesMetadata;
   }): Promise<{ version: number } | undefined>;
 }

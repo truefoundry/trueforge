@@ -31,16 +31,6 @@ export interface ArtifactVersionRecord {
   created_at: string;
 }
 
-export interface CreateArtifactInput {
-  id: string;
-  tenant_id: string;
-  name: string;
-  created_by_subject: Subject;
-  created_by_session_id: string;
-  /** The session's registry agent; null for inline-spec sessions. */
-  created_by_agent_id: string | null;
-}
-
 export interface ListArtifactsInput {
   tenant_id: string;
   created_by_subject_id: string;
@@ -76,6 +66,8 @@ export interface GetArtifactVersionInput {
 export interface CreateArtifactVersionInput {
   tenant_id: string;
   artifact_id: string;
+  /** Creates the artifact with this name when it is missing; null only adds to an existing artifact. */
+  name: string | null;
   files_metadata: ArtifactFilesMetadata;
   created_by_subject: Subject;
   created_by_session_id: string;
@@ -84,7 +76,6 @@ export interface CreateArtifactVersionInput {
 }
 
 export interface IArtifactStore {
-  createArtifact(input: CreateArtifactInput): Promise<ArtifactRecord>;
   /** Undefined when the artifact is not in the tenant. */
   getArtifact(input: GetArtifactInput): Promise<ArtifactRecord | undefined>;
   /**
@@ -99,8 +90,9 @@ export interface IArtifactStore {
   /** Undefined when the artifact is not in the tenant or has no such version. */
   getVersion(input: GetArtifactVersionInput): Promise<ArtifactVersionRecord | undefined>;
   /**
-   * Atomically inserts the next version for files already uploaded for it and
-   * advances `latest_version`, `latest_entry_point` and `updated_at`. Undefined when the artifact is not in the tenant.
+   * Atomically creates the artifact when missing and `name` is set, inserts the next version for files already
+   * uploaded for it and advances `latest_version`, `latest_entry_point` and `updated_at`. Undefined when the
+   * artifact is missing, in another tenant, or not created by `created_by_subject`.
    */
   createVersion(input: CreateArtifactVersionInput): Promise<ArtifactVersionRecord | undefined>;
 }
