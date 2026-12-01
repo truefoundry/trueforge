@@ -14,7 +14,7 @@ export function resolveTurnArtifactsProvider(input: {
   /** The session's registry agent; null for inline-spec sessions. */
   agent_id: string | null;
   subject: Subject;
-  artifactStore: Pick<IArtifactStore, 'getArtifact' | 'createVersion'> | undefined;
+  artifactStore: Pick<IArtifactStore, 'getArtifact' | 'createArtifact' | 'createVersion'> | undefined;
   resolveObjectStore: ResolveObjectStore | undefined;
   artifactsConfig: ArtifactsConfig | undefined;
 }): IArtifactsProvider | undefined {
@@ -42,8 +42,18 @@ export function resolveTurnArtifactsProvider(input: {
         }
         return undefined;
       },
-      createVersion: ({ artifact_id, name, files_metadata }) =>
-        artifactStore.createVersion({ tenant_id, artifact_id, name, files_metadata, ...createdBy }),
+      createVersion: async ({ artifact_id, name, files_metadata }) => {
+        const artifact = await artifactStore.getArtifact({ tenant_id, id: artifact_id });
+        if (artifact === undefined) {
+          if (name === null) {
+            return undefined;
+          }
+          await artifactStore.createArtifact({ id: artifact_id, tenant_id, name, ...createdBy });
+        } else if (artifact.created_by_subject.subject_id !== subject.subject_id) {
+          return undefined;
+        }
+        return artifactStore.createVersion({ tenant_id, artifact_id, files_metadata, ...createdBy });
+      },
     },
   };
 }

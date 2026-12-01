@@ -5,7 +5,6 @@ import {
   STANDALONE_REQUEST_CONTEXT,
   type RequestContext,
 } from '../../../src/auth/identity';
-import type { CreateArtifactVersionInput } from '../../../src/db/artifactStore';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import { SqliteArtifactStore } from '../../../src/db/sqlite/artifact-store/SqliteArtifactStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
@@ -18,19 +17,6 @@ describe('artifacts router', () => {
   let artifactStore: SqliteArtifactStore;
   let reportId: string;
   let notMineId: string;
-
-  async function createArtifact(
-    input: Omit<CreateArtifactVersionInput, 'artifact_id' | 'name' | 'files_metadata'> & { name: string },
-  ) {
-    const files_metadata = { entry_point: 'index.html', total_bytes: 1, root_path: 'uploads/index.html' };
-    const artifact_id = newId();
-    await artifactStore.createVersion({ ...input, artifact_id, files_metadata });
-    const artifact = await artifactStore.getArtifact({ tenant_id: input.tenant_id, id: artifact_id });
-    if (artifact === undefined) {
-      throw new Error('Expected artifact to be created');
-    }
-    return artifact;
-  }
 
   async function listTitles(query: string): Promise<string[]> {
     const response = await app.request(`/?${query}`);
@@ -64,20 +50,23 @@ describe('artifacts router', () => {
       tenant_id: STANDALONE_REQUEST_CONTEXT.tenant_id,
       created_by_subject: createdBySubjectFromRequestContext(STANDALONE_REQUEST_CONTEXT),
     };
-    const report = await createArtifact({
+    const report = await artifactStore.createArtifact({
+      id: newId(),
       ...mine,
       name: 'Q3 Report',
       created_by_session_id: 'session-1',
       created_by_agent_id: 'agent-1',
     });
     reportId = report.id;
-    await createArtifact({
+    await artifactStore.createArtifact({
+      id: newId(),
       ...mine,
       name: 'Roadmap',
       created_by_session_id: 'session-2',
       created_by_agent_id: null,
     });
-    const notMine = await createArtifact({
+    const notMine = await artifactStore.createArtifact({
+      id: newId(),
       ...mine,
       name: 'not mine',
       created_by_subject: { ...mine.created_by_subject, subject_id: 'someone-else' },
@@ -109,7 +98,8 @@ describe('artifacts router', () => {
   });
 
   it("renames the caller's artifact", async () => {
-    const artifact = await createArtifact({
+    const artifact = await artifactStore.createArtifact({
+      id: newId(),
       tenant_id: STANDALONE_REQUEST_CONTEXT.tenant_id,
       name: 'Draft',
       created_by_subject: createdBySubjectFromRequestContext(STANDALONE_REQUEST_CONTEXT),
