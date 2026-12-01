@@ -41,8 +41,7 @@ export function runArtifactStoreContractSuite(getStore: () => IArtifactStore): v
     name = 'Q3 report',
     subject = SUBJECT,
     sessionId = 'session-1',
-    agentId = AGENT_ID,
-  }: { tenantId?: string; name?: string; subject?: Subject; sessionId?: string; agentId?: string | null } = {}) {
+  }: { tenantId?: string; name?: string; subject?: Subject; sessionId?: string } = {}) {
     const id = newId();
     await getStore().createVersion(
       versionInput({
@@ -51,7 +50,6 @@ export function runArtifactStoreContractSuite(getStore: () => IArtifactStore): v
         name,
         created_by_subject: subject,
         created_by_session_id: sessionId,
-        created_by_agent_id: agentId,
       }),
     );
     const artifact = await getStore().getArtifact({ tenant_id: tenantId, id });
@@ -109,19 +107,13 @@ export function runArtifactStoreContractSuite(getStore: () => IArtifactStore): v
     expect(created).toEqual(
       expect.objectContaining({
         id,
-        tenant_id: TENANT,
         name: 'Q3 report',
-        latest_version: 1,
-        latest_entry_point: 'index.html',
+        latest_files_metadata: version?.files_metadata,
         created_by_subject: SUBJECT,
-        created_by_session_id: 'session-1',
-        created_by_agent_id: AGENT_ID,
         updated_at: version?.created_at,
       }),
     );
     expect((await store.listArtifacts(LIST_DEFAULTS)).data).toEqual([created]);
-    const inline = await createArtifact({ name: 'inline', agentId: null });
-    expect(inline.created_by_agent_id).toBeNull();
   });
 
   it('allows artifacts with the same name', async () => {
@@ -178,9 +170,15 @@ export function runArtifactStoreContractSuite(getStore: () => IArtifactStore): v
       created_by_subject_id: SUBJECT.subject_id,
       name: 'Renamed',
     });
-    expect(renamed).toEqual({ ...artifact, name: 'Renamed', updated_at: renamed?.updated_at });
+    expect(renamed).toEqual({
+      id: artifact.id,
+      name: 'Renamed',
+      created_by_subject: artifact.created_by_subject,
+      created_at: artifact.created_at,
+      updated_at: renamed?.updated_at,
+    });
     expect(Date.parse(renamed?.updated_at ?? '')).toBeGreaterThan(Date.parse(artifact.updated_at));
-    expect((await store.listArtifacts(LIST_DEFAULTS)).data).toEqual([renamed]);
+    expect((await store.listArtifacts(LIST_DEFAULTS)).data).toEqual([{ ...artifact, ...renamed }]);
   });
 
   it('does not rename an artifact from another tenant', async () => {
@@ -213,7 +211,7 @@ export function runArtifactStoreContractSuite(getStore: () => IArtifactStore): v
     expect((await store.listArtifacts(LIST_DEFAULTS)).data).toEqual([artifact]);
   });
 
-  it('adds monotonic versions and advances latest_version, latest_entry_point and updated_at', async () => {
+  it('adds monotonic versions and advances latest_files_metadata and updated_at', async () => {
     const store = getStore();
     const artifact = await createArtifact();
     const untouched = await createArtifact({ name: 'untouched' });
@@ -233,12 +231,7 @@ export function runArtifactStoreContractSuite(getStore: () => IArtifactStore): v
       }),
     );
     const updated = await store.getArtifact({ tenant_id: TENANT, id: artifact.id });
-    expect(updated).toEqual({
-      ...artifact,
-      latest_version: 2,
-      latest_entry_point: 'report/index.html',
-      updated_at: v2.created_at,
-    });
+    expect(updated).toEqual({ ...artifact, latest_files_metadata: v2.files_metadata, updated_at: v2.created_at });
     expect(Date.parse(v2.created_at)).toBeGreaterThan(Date.parse(artifact.updated_at));
     expect((await store.listArtifacts(LIST_DEFAULTS)).data.map(a => a.id)).toEqual([artifact.id, untouched.id]);
   });
@@ -250,9 +243,8 @@ export function runArtifactStoreContractSuite(getStore: () => IArtifactStore): v
       versionInput({ artifact_id: artifact.id, name: 'Renamed', created_by_session_id: 'session-2' }),
     );
     expect(version?.version).toBe(2);
-    const updated = await store.getArtifact({ tenant_id: TENANT, id: artifact.id });
-    expect(updated).toEqual(
-      expect.objectContaining({ name: 'Q3 report', created_by_session_id: 'session-1', latest_version: 2 }),
+    expect(await store.getArtifact({ tenant_id: TENANT, id: artifact.id })).toEqual(
+      expect.objectContaining({ name: 'Q3 report' }),
     );
   });
 
@@ -282,14 +274,16 @@ export function runArtifactStoreContractSuite(getStore: () => IArtifactStore): v
     expect(await store.getArtifact({ tenant_id: TENANT, id: artifact.id })).toEqual(artifact);
   });
 
-  it('gets a version only within its tenant', async () => {
+  it('lists artifacts with the latest version files_metadata', async () => {
     const store = getStore();
     const artifact = await createArtifact();
     const v2 = await createVersion({ artifactId: artifact.id, entryPoint: 'report/index.html' });
-    const input = { tenant_id: TENANT, artifact_id: artifact.id, version: 2 };
-    expect(await store.getVersion(input)).toEqual(v2);
-    expect(await store.getVersion({ ...input, version: 3 })).toBeUndefined();
-    expect(await store.getVersion({ ...input, tenant_id: OTHER_TENANT })).toBeUndefined();
+    const latest = (records: { id: string; latest_files_metadata: unknown }[]) =>
+      records.find(a => a.id === artifact.id)?.latest_files_metadata;
+    expect(latest((await store.listArtifacts(LIST_DEFAULTS)).data)).toEqual(v2.files_metadata);
+    expect(latest(await store.listSessionArtifacts({ tenant_id: TENANT, session_id: 'session-1' }))).toEqual(
+      v2.files_metadata,
+    );
   });
 
   it('lists artifacts with a version created in the session', async () => {

@@ -10,28 +10,35 @@ import {
   type ArtifactVersionRecord,
   type CreateArtifactVersionInput,
   type GetArtifactInput,
-  type GetArtifactVersionInput,
   type IArtifactStore,
   type ListArtifactsInput,
   type ListSessionArtifactsInput,
   type UpdateArtifactInput,
+  type UpdatedArtifactRecord,
 } from '../../artifactStore';
 import { jsonbBind, jsonText, nowIso } from '../sqlExpressions';
 import type { Database } from '../types';
 
 /** Column list projecting JSONB columns as parsed JSON (see JSON_RESULT_COLUMNS). */
-function recordColumns(eb: ExpressionBuilder<Database, 'artifact'>) {
+function updatedColumns(eb: ExpressionBuilder<Database, 'artifact'>) {
   return [
     'id' as const,
-    'tenant_id' as const,
     'name' as const,
-    'latest_version' as const,
-    'latest_entry_point' as const,
     jsonText<Subject>(eb.ref('created_by_subject')).as('created_by_subject'),
-    'created_by_session_id' as const,
-    'created_by_agent_id' as const,
     'created_at' as const,
     'updated_at' as const,
+  ];
+}
+
+function recordColumns(eb: ExpressionBuilder<Database, 'artifact'>) {
+  return [
+    ...updatedColumns(eb),
+    eb
+      .selectFrom('artifact_version')
+      .select(v => jsonText<ArtifactFilesMetadata>(v.ref('artifact_version.files_metadata')).as('files_metadata'))
+      .whereRef('artifact_version.artifact_id', '=', 'artifact.id')
+      .whereRef('artifact_version.version', '=', 'artifact.latest_version')
+      .as('latest_files_metadata'),
   ];
 }
 
@@ -47,19 +54,15 @@ function versionColumns(eb: ExpressionBuilder<Database, 'artifact_version'>) {
   ];
 }
 
-function toArtifactRecord(row: {
-  id: string;
-  tenant_id: string;
-  name: string;
-  latest_version: number;
-  latest_entry_point: string | null;
-  created_by_subject: Subject;
-  created_by_session_id: string;
-  created_by_agent_id: string | null;
-  created_at: string;
-  updated_at: string;
-}): ArtifactRecord {
+function toUpdatedArtifactRecord(row: UpdatedArtifactRecord): UpdatedArtifactRecord {
   return { ...row, created_by_subject: SubjectSchema.parse(row.created_by_subject) };
+}
+
+function toArtifactRecord(row: UpdatedArtifactRecord & { latest_files_metadata: unknown }): ArtifactRecord {
+  return {
+    ...toUpdatedArtifactRecord(row),
+    latest_files_metadata: ArtifactFilesMetadataSchema.nullable().parse(row.latest_files_metadata),
+  };
 }
 
 function toVersionRecord(row: ArtifactVersionRecord): ArtifactVersionRecord {
@@ -87,16 +90,16 @@ export class SqliteArtifactStore implements IArtifactStore {
     return row === undefined ? undefined : toArtifactRecord(row);
   }
 
-  async updateArtifact(input: UpdateArtifactInput): Promise<ArtifactRecord | undefined> {
+  async updateArtifact(input: UpdateArtifactInput): Promise<UpdatedArtifactRecord | undefined> {
     const row = await this.#db
       .updateTable('artifact')
       .set({ name: input.name, updated_at: nowIso() })
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.id)
       .where(sql`json_extract(created_by_subject, '$.subject_id')`, '=', input.created_by_subject_id)
-      .returning(recordColumns)
+      .returning(updatedColumns)
       .executeTakeFirst();
-    return row === undefined ? undefined : toArtifactRecord(row);
+    return row === undefined ? undefined : toUpdatedArtifactRecord(row);
   }
 
   async listArtifacts(input: ListArtifactsInput): Promise<{ data: ArtifactRecord[]; pagination: TokenPagination }> {
@@ -138,22 +141,6 @@ export class SqliteArtifactStore implements IArtifactStore {
       .orderBy('id')
       .execute();
     return rows.map(toArtifactRecord);
-  }
-
-  async getVersion(input: GetArtifactVersionInput): Promise<ArtifactVersionRecord | undefined> {
-    const row = await this.#db
-      .selectFrom('artifact_version')
-      .select(versionColumns)
-      .where('artifact_id', 'in', eb =>
-        eb
-          .selectFrom('artifact')
-          .select('id')
-          .where('tenant_id', '=', input.tenant_id)
-          .where('id', '=', input.artifact_id),
-      )
-      .where('version', '=', input.version)
-      .executeTakeFirst();
-    return row === undefined ? undefined : toVersionRecord(row);
   }
 
   async createVersion(input: CreateArtifactVersionInput): Promise<ArtifactVersionRecord | undefined> {

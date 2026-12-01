@@ -3,7 +3,7 @@ import { InvalidPageTokenError } from '@truefoundry/trueforge-core/agent-session
 import type { IObjectStore } from '@truefoundry/trueforge-core/core';
 import { HTTPException } from 'hono/http-exception';
 import type { RequestContext, ResolveRequestContext } from '../auth/identity';
-import type { ArtifactRecord, ArtifactVersionRecord, IArtifactStore } from '../db/artifactStore';
+import type { ArtifactRecord, IArtifactStore, UpdatedArtifactRecord } from '../db/artifactStore';
 import type { ResolveObjectStore } from '../resolvers';
 import {
   getArtifactRoute,
@@ -19,7 +19,7 @@ export interface ArtifactsRouterDeps {
   resolveRequestContext: ResolveRequestContext;
 }
 
-export function toWireArtifact(record: ArtifactRecord): Artifact {
+export function toWireArtifact(record: UpdatedArtifactRecord): Artifact {
   return {
     id: record.id,
     name: record.name,
@@ -57,16 +57,6 @@ export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
     return artifact;
   }
 
-  async function getLatestVersion(input: {
-    tenant_id: string;
-    artifact: ArtifactRecord;
-  }): Promise<ArtifactVersionRecord | undefined> {
-    const { tenant_id, artifact } = input;
-    return artifact.latest_version === 0
-      ? undefined
-      : deps.artifactStore.getVersion({ tenant_id, artifact_id: artifact.id, version: artifact.latest_version });
-  }
-
   const listHandler: RouteHandler<typeof listArtifactsRoute> = async c => {
     const query = c.req.valid('query');
     const requestContext = deps.resolveRequestContext(c);
@@ -92,12 +82,15 @@ export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
     const requestContext = deps.resolveRequestContext(c);
     const { tenant_id } = requestContext;
     const artifact = await getCallerArtifact({ requestContext, artifact_id });
-    const version = await getLatestVersion({ tenant_id, artifact });
+    const files_metadata = artifact.latest_files_metadata;
     const is_dir = await isLatestVersionDir({
       objectStore: deps.resolveObjectStore(tenant_id),
-      root_path: version?.files_metadata.root_path ?? null,
+      root_path: files_metadata?.root_path ?? null,
     });
-    return c.json({ data: { ...toWireArtifact(artifact), entry_point: artifact.latest_entry_point, is_dir } }, 200);
+    return c.json(
+      { data: { ...toWireArtifact(artifact), entry_point: files_metadata?.entry_point ?? null, is_dir } },
+      200,
+    );
   };
 
   const listFilesHandler: RouteHandler<typeof listArtifactFilesRoute> = async c => {
@@ -107,12 +100,12 @@ export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
     const { tenant_id } = requestContext;
     const artifact = await getCallerArtifact({ requestContext, artifact_id });
     const objectStore = deps.resolveObjectStore(tenant_id);
-    const version = await getLatestVersion({ tenant_id, artifact });
-    if (objectStore === undefined || version === undefined) {
+    const files_metadata = artifact.latest_files_metadata;
+    if (objectStore === undefined || files_metadata === null) {
       throw new HTTPException(404, { message: `Artifact has no files: ${artifact_id}` });
     }
     const dir = path === '' || path.endsWith('/') ? path : `${path}/`;
-    const prefix = `${version.files_metadata.root_path}/${dir}`;
+    const prefix = `${files_metadata.root_path}/${dir}`;
     const entries = await objectStore.listObjects({ prefix, single_level: true });
     if (entries.length === 0) {
       throw new HTTPException(404, { message: `Path not found in the latest artifact version: ${path}` });

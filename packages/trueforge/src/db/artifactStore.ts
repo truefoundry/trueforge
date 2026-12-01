@@ -1,22 +1,19 @@
 import type { Subject, TokenPagination } from '@truefoundry/trueforge-core/agent-session';
 import type { ArtifactFilesMetadata } from '@truefoundry/trueforge-core/core';
 
-export interface ArtifactRecord {
+export interface UpdatedArtifactRecord {
   id: string;
-  tenant_id: string;
   name: string;
-  /** Highest version; 0 until the first version. */
-  latest_version: number;
-  /** Latest version's `entry_point`; null until the first version. */
-  latest_entry_point: string | null;
   created_by_subject: Subject;
-  created_by_session_id: string;
-  /** Creating session's registry agent; null for inline-spec sessions. */
-  created_by_agent_id: string | null;
   /** ISO-8601 UTC instant. */
   created_at: string;
   /** ISO-8601 UTC instant. */
   updated_at: string;
+}
+
+export interface ArtifactRecord extends UpdatedArtifactRecord {
+  /** Latest version's `files_metadata`; null until the first version. */
+  latest_files_metadata: ArtifactFilesMetadata | null;
 }
 
 export interface ArtifactVersionRecord {
@@ -57,12 +54,6 @@ export interface UpdateArtifactInput {
   name: string;
 }
 
-export interface GetArtifactVersionInput {
-  tenant_id: string;
-  artifact_id: string;
-  version: number;
-}
-
 export interface CreateArtifactVersionInput {
   tenant_id: string;
   artifact_id: string;
@@ -82,13 +73,11 @@ export interface IArtifactStore {
    * Refreshes `updated_at`. Undefined when the artifact is missing, in another
    * tenant, or not created by `created_by_subject_id`.
    */
-  updateArtifact(input: UpdateArtifactInput): Promise<ArtifactRecord | undefined>;
+  updateArtifact(input: UpdateArtifactInput): Promise<UpdatedArtifactRecord | undefined>;
   /** Most recently updated first. */
   listArtifacts(input: ListArtifactsInput): Promise<{ data: ArtifactRecord[]; pagination: TokenPagination }>;
   /** Artifacts with at least one version created in the session, most recently updated first. */
   listSessionArtifacts(input: ListSessionArtifactsInput): Promise<ArtifactRecord[]>;
-  /** Undefined when the artifact is not in the tenant or has no such version. */
-  getVersion(input: GetArtifactVersionInput): Promise<ArtifactVersionRecord | undefined>;
   /**
    * Atomically creates the artifact when missing and `name` is set, inserts the next version for files already
    * uploaded for it and advances `latest_version`, `latest_entry_point` and `updated_at`. Undefined when the
