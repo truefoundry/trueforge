@@ -67,19 +67,19 @@ export function invalidateOutdatedSessionDetails({
 }
 
 /**
- * When the host swaps servers (e.g. an account switch) while a create or update is pending, the response
- * belongs to the old account. We skip caching it, so the new server's getSession cannot return it.
+ * Caches a create or update response only while the wrapper's server is still current. After a swap, the
+ * response belongs to the old account, and caching it would let the new server's getSession return it.
  */
 function cacheMutatedSession({
   queryClient,
-  scope,
+  isCurrentScope,
   session,
 }: {
   queryClient: QueryClient;
-  scope: number;
+  isCurrentScope: () => boolean;
   session: Session;
 }) {
-  if (serverQueryScope(queryClient) !== scope) return;
+  if (!isCurrentScope()) return;
   queryClient.setQueryData(queryKeys.sessions.detail(session.id), session);
   void invalidateSessionLists(queryClient);
 }
@@ -100,7 +100,10 @@ function listKeyParams(request: ListSessionsParams | undefined): ListSessionsPar
   return rest;
 }
 
-/** Routes session reads through the server QueryClient and invalidates them after session mutations. */
+/**
+ * Routes session reads through the server QueryClient and invalidates them after session mutations.
+ * The wrapper is built for one server, so it captures that server's scope and stops caching once the host swaps away.
+ */
 export function withSessionQueries({
   server,
   queryClient,
@@ -109,6 +112,8 @@ export function withSessionQueries({
   queryClient: QueryClient;
 }): AgentUIServer {
   const { deleteSession, renameSession } = server;
+  const scope = serverQueryScope(queryClient);
+  const isCurrentScope = () => serverQueryScope(queryClient) === scope;
   return {
     ...server,
     listSessions(request) {
@@ -122,6 +127,7 @@ export function withSessionQueries({
       });
     },
     getSession({ sessionId }) {
+      if (!isCurrentScope()) return server.getSession({ sessionId });
       return fetchSessionDetail({ queryClient, server, sessionId });
     },
     // A turn started or resumed here changes title, spec, and status, so the next detail read
@@ -143,13 +149,13 @@ export function withSessionQueries({
       // Rewinds read a branch-specific window, and a running turn appends events
       // without bumping `updatedAt`, so neither can be keyed by session version.
       if (lastTurnId != null) return server.listEvents(request);
-      const scope = serverQueryScope(queryClient);
+      // A wrapper from a swapped-out server returns its history uncached, so the new server cannot read it.
+      if (!isCurrentScope()) return server.listEvents(request);
       const session =
         queryClient.getQueryData<Session>(queryKeys.sessions.detail(sessionId)) ??
         (await fetchSessionDetail({ queryClient, server, sessionId }));
-      // When the host swaps servers while the detail fetch is pending, this history page belongs to the old
-      // account. We return it uncached, so the new server cannot read it.
-      if (isLastTurnRunning(session) || serverQueryScope(queryClient) !== scope) return server.listEvents(request);
+      // The swap can land while the detail fetch is pending, so this history page is checked again.
+      if (isLastTurnRunning(session) || !isCurrentScope()) return server.listEvents(request);
       return queryClient.fetchQuery({
         queryKey: queryKeys.sessionHistory.page({
           sessionId,
@@ -161,15 +167,13 @@ export function withSessionQueries({
       });
     },
     async createSession(request) {
-      const scope = serverQueryScope(queryClient);
       const session = await server.createSession(request);
-      cacheMutatedSession({ queryClient, scope, session });
+      cacheMutatedSession({ queryClient, isCurrentScope, session });
       return session;
     },
     async updateSession(request) {
-      const scope = serverQueryScope(queryClient);
       const session = await server.updateSession(request);
-      cacheMutatedSession({ queryClient, scope, session });
+      cacheMutatedSession({ queryClient, isCurrentScope, session });
       return session;
     },
     ...(deleteSession != null

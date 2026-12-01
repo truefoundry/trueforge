@@ -206,6 +206,59 @@ describe('withSessionQueries history', () => {
     expect(newListEvents).toHaveBeenCalledTimes(1);
   });
 
+  it('does not cache detail read through a wrapper of a swapped-out server', async () => {
+    const queryClient = createServerQueryClient();
+    const oldServer = withSessionQueries({
+      server: createMockAgentUIServer({ getSession: vi.fn().mockResolvedValue(session({ title: 'old private' })) }),
+      queryClient,
+    });
+    rescopeServerQueryClient({ queryClient, scope: 1 });
+    await oldServer.getSession({ sessionId: 's1' });
+
+    const newGetSession = vi.fn().mockResolvedValue(session({ title: 'new backend' }));
+    const newServer = withSessionQueries({
+      server: createMockAgentUIServer({ getSession: newGetSession }),
+      queryClient,
+    });
+    await expect(newServer.getSession({ sessionId: 's1' })).resolves.toMatchObject({ title: 'new backend' });
+    expect(newGetSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not serve history from a swapped-out server to the new server after a cached detail read', async () => {
+    const queryClient = createServerQueryClient();
+    const oldListEvents = vi.fn().mockResolvedValue({ data: ['old private'] });
+    const oldServer = withSessionQueries({
+      server: createMockAgentUIServer({ getSession: vi.fn().mockResolvedValue(session()), listEvents: oldListEvents }),
+      queryClient,
+    });
+    await oldServer.getSession({ sessionId: 's1' });
+    rescopeServerQueryClient({ queryClient, scope: 1 });
+    await oldServer.listEvents({ sessionId: 's1' });
+
+    const newListEvents = vi.fn().mockResolvedValue({ data: ['new'] });
+    const newServer = withSessionQueries({
+      server: createMockAgentUIServer({ getSession: vi.fn().mockResolvedValue(session()), listEvents: newListEvents }),
+      queryClient,
+    });
+    await expect(newServer.listEvents({ sessionId: 's1' })).resolves.toEqual({ data: ['new'] });
+    expect(newListEvents).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not cache a create response from a wrapper of a swapped-out server', async () => {
+    const queryClient = createServerQueryClient();
+    const oldServer = withSessionQueries({
+      server: createMockAgentUIServer({ createSession: vi.fn().mockResolvedValue(session({ title: 'old private' })) }),
+      queryClient,
+    });
+    rescopeServerQueryClient({ queryClient, scope: 1 });
+    await oldServer.createSession({});
+
+    const getSession = vi.fn().mockResolvedValue(session({ title: 'new backend' }));
+    const newServer = withSessionQueries({ server: createMockAgentUIServer({ getSession }), queryClient });
+    await expect(newServer.getSession({ sessionId: 's1' })).resolves.toMatchObject({ title: 'new backend' });
+    expect(getSession).toHaveBeenCalledTimes(1);
+  });
+
   it('drops cached history when the session is deleted', async () => {
     const getSession = vi.fn().mockResolvedValue(session());
     const listEvents = vi.fn().mockResolvedValue(emptyPage);
