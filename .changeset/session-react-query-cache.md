@@ -1,5 +1,7 @@
 ---
 "@truefoundry/trueforge-ui": patch
+"@truefoundry/trueforge-assistant-ui-runtime": patch
+"@truefoundry/trueforge": patch
 ---
 
-Cache session lists, session details, and chat history through the shared server query client. History pages are keyed by the session's `updatedAt` and bypass the cache while a turn runs, so reopening a session stays instant without showing stale events.
+Session lists, details, and history are cached through the server query client and never leak across a server swap. Send stays blocked for an unavailable model while skills and connectors load.
