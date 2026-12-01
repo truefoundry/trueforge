@@ -292,7 +292,9 @@ export { useTheme } from './theme/useTheme.js';
 
 // Runtime / server — consumer surface.
 export {
+  fixedModelName,
   mergeAgentSpec,
+  modelParams,
   trueForgeAttachmentAdapter,
   useTrueForgeAgentRuntime,
   useTrueForgeAgentSpec,
@@ -384,6 +386,8 @@ export type {
   Artifact,
   ArtifactServer,
   AuthenticateConnectorRequest,
+  AutoModel,
+  AutoRoutingCategory,
   CatalogServer,
   CodeSnippet,
   CodeSnippetSampleCode,
@@ -411,6 +415,7 @@ export type {
   CreateSkillRequestBase,
   CreateWebSearchProviderRequest,
   DefinedSkill,
+  FixedModel,
   GithubSkill,
   ImportGithubSkillRequest,
   ListArtifactsParams,
@@ -425,6 +430,7 @@ export type {
   MemoryProviderBase,
   MemoryProviderCatalogEntry,
   Model,
+  ModelAutoRouting,
   ModelCatalogServer,
   ModelEntry,
   ModelParams,
@@ -534,6 +540,8 @@ export { AgentsLibrary } from './atoms/AgentsLibrary.js';
 export type { AgentsLibraryProps } from './atoms/AgentsLibrary.js';
 export { AgentsLibraryButton } from './atoms/AgentsLibraryButton.js';
 export type { AgentsLibraryButtonProps } from './atoms/AgentsLibraryButton.js';
+export { AgentUnsavedChangesStatus } from './atoms/AgentUnsavedChangesStatus.js';
+export type { AgentUnsavedChangesStatusProps } from './atoms/AgentUnsavedChangesStatus.js';
 export { ApprovalNavBanner } from './atoms/ApprovalNavBanner.js';
 export type { ApprovalNavBannerProps } from './atoms/ApprovalNavBanner.js';
 export { AgentConfigEditors } from './atoms/draft/AgentConfigEditors.js';
@@ -570,6 +578,10 @@ export {
   DEFAULT_SETTINGS_SKILLS_URL,
 } from './atoms/draft/AgentSkillsHeaderActionSlot.js';
 export type { AgentSkillsHeaderActionSlotProps } from './atoms/draft/AgentSkillsHeaderActionSlot.js';
+export { AutoModelCandidatesPanel } from './atoms/draft/AutoModelCandidatesPanel.js';
+export type { AutoModelCandidatesPanelProps } from './atoms/draft/AutoModelCandidatesPanel.js';
+export { AutoModelRemovedWarning } from './atoms/draft/AutoModelRemovedWarning.js';
+export type { AutoModelRemovedWarningProps } from './atoms/draft/AutoModelRemovedWarning.js';
 export { DraftAgentConfigTrigger } from './atoms/draft/DraftAgentConfigTrigger.js';
 export type { DraftAgentConfigTriggerProps } from './atoms/draft/DraftAgentConfigTrigger.js';
 export { DraftCapabilitiesPanel } from './atoms/draft/DraftCapabilitiesPanel.js';
@@ -588,3 +600,4 @@ export { SaveAgentForm } from './atoms/SaveAgentForm.js';
 export type { SaveAgentFormProps } from './atoms/SaveAgentForm.js';
 export { SessionsBrowserButton } from './atoms/SessionsBrowserButton.js';
 export type { SessionsBrowserButtonProps } from './atoms/SessionsBrowserButton.js';
+export { UnsavedChangesIndicator } from './atoms/UnsavedChangesIndicator.js';

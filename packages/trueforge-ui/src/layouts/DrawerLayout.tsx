@@ -34,6 +34,7 @@ export function DrawerLayout({ className }: { className?: string }) {
   const ArtifactsPage = useSlot('ArtifactsPage');
   const ShareChatButton = useSlot('ShareChatButton');
   const SaveAgentButton = useSlot('SaveAgentButton');
+  const AgentUnsavedChangesStatus = useSlot('AgentUnsavedChangesStatus');
   const SelectAgentEmptyState = useSlot('SelectAgentEmptyState');
   const UserAvatar = useSlot('UserAvatar');
   const mainRef = useRef<HTMLDivElement>(null);
@@ -118,6 +119,7 @@ export function DrawerLayout({ className }: { className?: string }) {
             <>
               {!overlayOpen && !showDesktopOnlyNotice ? (
                 <>
+                  <AgentUnsavedChangesStatus />
                   <ResetAgentBuilderButton />
                   <ShareChatButton />
                   <ClearChatButton />

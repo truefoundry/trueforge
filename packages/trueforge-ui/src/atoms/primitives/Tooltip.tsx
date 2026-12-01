@@ -38,13 +38,17 @@ function interactiveBridgeStyle(side: TooltipSide): React.CSSProperties {
 
 export type TooltipSide = 'top' | 'bottom' | 'left' | 'right';
 
+/** For top/bottom tooltips: centre on the trigger, or line the popup's left edge up with the trigger's. */
+export type TooltipAlign = 'center' | 'start';
+
 function isVerticalSide(side: TooltipSide): side is 'top' | 'bottom' {
   return side === 'top' || side === 'bottom';
 }
 
-function tooltipTransform(side: TooltipSide): string {
-  if (side === 'bottom') return 'translate(-50%, 0)';
-  if (side === 'top') return 'translate(-50%, -100%)';
+function tooltipTransform({ side, align }: { side: TooltipSide; align: TooltipAlign }): string {
+  const x = align === 'start' ? '0' : '-50%';
+  if (side === 'bottom') return `translate(${x}, 0)`;
+  if (side === 'top') return `translate(${x}, -100%)`;
   if (side === 'right') return 'translate(0, -50%)';
   return 'translate(-100%, -50%)';
 }
@@ -141,6 +145,7 @@ export type TooltipProps = {
   className?: string;
   triggerClassName?: string;
   side?: TooltipSide;
+  align?: TooltipAlign;
   dismissOnClick?: boolean;
   followCursor?: boolean;
   /** When set, tooltip is pinned to these viewport coords instead of the trigger. */
@@ -149,6 +154,12 @@ export type TooltipProps = {
   open?: boolean;
   /** When true (default) the tooltip stays open while the cursor is inside the popup. */
   interactive?: boolean;
+  /** Forwarded to the trigger so a wrapping tooltip can still be a menu button. */
+  'aria-controls'?: string;
+  'aria-expanded'?: boolean;
+  'aria-haspopup'?: 'dialog' | 'menu' | boolean;
+  onKeyDown?: React.KeyboardEventHandler<Element>;
+  onClick?: React.MouseEventHandler<Element>;
 };
 
 export function Tooltip({
@@ -157,11 +168,17 @@ export function Tooltip({
   className,
   triggerClassName,
   side = 'top',
+  align = 'center',
   dismissOnClick = true,
   followCursor = false,
   anchor = null,
   open,
   interactive = true,
+  'aria-controls': ariaControls,
+  'aria-expanded': ariaExpanded,
+  'aria-haspopup': ariaHaspopup,
+  onKeyDown,
+  onClick,
 }: TooltipProps) {
   const [uncontrolledVisible, setUncontrolledVisible] = useState(false);
   const visible = open ?? uncontrolledVisible;
@@ -231,7 +248,12 @@ export function Tooltip({
       next = isVerticalSide(side)
         ? {
             top: side === 'bottom' ? rect.bottom + TOOLTIP_GAP : rect.top - TOOLTIP_GAP,
-            left: followCursor && cursorXRef.current != null ? cursorXRef.current : rect.left + rect.width / 2,
+            left:
+              followCursor && cursorXRef.current != null
+                ? cursorXRef.current
+                : align === 'start'
+                  ? rect.left
+                  : rect.left + rect.width / 2,
           }
         : {
             top: rect.top + rect.height / 2,
@@ -251,7 +273,14 @@ export function Tooltip({
       viewportWidth: window.innerWidth,
       viewportHeight: window.innerHeight,
     };
-    setPos(isVerticalSide(side) ? clampCenteredTooltip({ ...size, side }) : clampEdgeTooltip({ ...size, side }));
+    if (!isVerticalSide(side)) {
+      setPos(clampEdgeTooltip({ ...size, side }));
+      return;
+    }
+    // The clamp works on the centre, so an edge-aligned popup is clamped as its centre and shifted back.
+    const shift = align === 'start' ? size.width / 2 : 0;
+    const clamped = clampCenteredTooltip({ ...size, left: size.left + shift, side });
+    setPos({ top: clamped.top, left: clamped.left - shift });
   };
 
   useLayoutEffect(() => {
@@ -268,13 +297,20 @@ export function Tooltip({
       window.removeEventListener('scroll', update, true);
       window.removeEventListener('resize', update);
     };
-  }, [anchor, followCursor, visible, side, content]);
+  }, [anchor, followCursor, visible, side, align, content]);
 
   if (!isValidElement(children)) return children;
 
   type AnyProps = React.HTMLAttributes<Element>;
   const p = children.props as AnyProps;
   const child = cloneElement(children as React.ReactElement<AnyProps>, {
+    ...(ariaControls === undefined ? {} : { 'aria-controls': ariaControls }),
+    ...(ariaExpanded === undefined ? {} : { 'aria-expanded': ariaExpanded }),
+    ...(ariaHaspopup === undefined ? {} : { 'aria-haspopup': ariaHaspopup }),
+    onKeyDown(e: React.KeyboardEvent<Element>) {
+      onKeyDown?.(e);
+      (p.onKeyDown as ((e: React.KeyboardEvent<Element>) => void) | undefined)?.(e);
+    },
     onMouseEnter(e: React.MouseEvent<Element>) {
       if (followCursor) cursorXRef.current = e.clientX;
       if (interactive) {
@@ -311,6 +347,7 @@ export function Tooltip({
     },
     onClick(e: React.MouseEvent<Element>) {
       if (dismissOnClick) hide();
+      onClick?.(e);
       (p.onClick as ((e: React.MouseEvent<Element>) => void) | undefined)?.(e);
     },
   });
@@ -324,12 +361,13 @@ export function Tooltip({
             style={{
               top: pos?.top ?? 0,
               left: pos?.left ?? 0,
-              transform: tooltipTransform(side),
+              transform: tooltipTransform({ side, align }),
               visibility: pos == null ? 'hidden' : undefined,
             }}
             className={cn(
               interactive ? 'pointer-events-auto' : 'pointer-events-none',
-              'fixed z-[200] max-w-[calc(100vw-1rem)]',
+              // Menus sit at z-200 and their submenus at z-210, so a chip tip would paint behind an open panel.
+              'fixed z-[220] max-w-[calc(100vw-1rem)]',
               'whitespace-nowrap rounded bg-card-bg px-2 py-1 text-xs text-text-primary shadow-md',
               className,
             )}

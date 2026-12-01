@@ -15,6 +15,8 @@ export const AnalyticsEvents = {
   Composer: {
     ASSISTANT_SELECTED: 'trueforge.composer.assistant_selected',
     AGENT_SELECTED: 'trueforge.composer.agent_selected',
+    ADD_MENU_OPENED: 'trueforge.composer.add_menu_opened',
+    ADD_MENU_ITEM_SELECTED: 'trueforge.composer.add_menu_item_selected',
   },
 
   Session: {
@@ -60,6 +62,11 @@ export const AnalyticsEvents = {
     MEMORY_PROVIDER_SAVED: 'trueforge.settings.memory_provider_saved',
     TYPEFACE_CHANGED: 'trueforge.settings.typeface_changed',
     TYPEFACE_RESET: 'trueforge.settings.typeface_reset',
+  },
+  Onboarding: {
+    STEP_VIEWED: 'trueforge.onboarding.step_viewed',
+    SKIPPED: 'trueforge.onboarding.skipped',
+    COMPLETED: 'trueforge.onboarding.completed',
   },
   Library: {
     OPENED: 'trueforge.library.opened',

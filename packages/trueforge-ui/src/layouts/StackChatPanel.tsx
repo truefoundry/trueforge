@@ -41,6 +41,7 @@ export function StackChatPanel({ className, threadHeaderEnd }: StackChatPanelPro
   const ArtifactsPage = useSlot('ArtifactsPage');
   const ShareChatButton = useSlot('ShareChatButton');
   const SaveAgentButton = useSlot('SaveAgentButton');
+  const AgentUnsavedChangesStatus = useSlot('AgentUnsavedChangesStatus');
   const SelectAgentEmptyState = useSlot('SelectAgentEmptyState');
   const UserAvatar = useSlot('UserAvatar');
   const isIdle = shell?.mode.status === 'idle';
@@ -178,6 +179,7 @@ export function StackChatPanel({ className, threadHeaderEnd }: StackChatPanelPro
             title={<NamedAgentHeaderLabel />}
             end={
               <>
+                <AgentUnsavedChangesStatus />
                 <ResetAgentBuilderButton />
                 <ShareChatButton />
                 <ClearChatButton />

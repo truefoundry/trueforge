@@ -7,14 +7,15 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
 
 
-class ThreadSwitchModelEventParams(UncheckedBaseModel):
+class UnsupportedAutoRouting(UncheckedBaseModel):
+    supported: typing.Literal[False] = pydantic.Field(default=False)
     """
-    Model parameters chosen with the model.
+    The model does not support Auto routing.
     """
 
-    reasoning_effort: str = pydantic.Field()
+    unsupported_reason: str = pydantic.Field()
     """
-    Reasoning effort chosen for the model.
+    Why the model does not support Auto routing.
     """
 
     if IS_PYDANTIC_V2:

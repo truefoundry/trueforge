@@ -173,7 +173,8 @@ await client.agents.create({
     description: "description",
     manifest: {
         model: {
-            name: "name"
+            name: "name",
+            type: "fixed"
         }
     },
     name: "name"
@@ -306,7 +307,8 @@ Update an existing agent by immutable id.
 await client.agents.update("agent_id", {
     manifest: {
         model: {
-            name: "name"
+            name: "name",
+            type: "fixed"
         }
     }
 });
@@ -1006,7 +1008,7 @@ await client.mcpServers.listTools("name");
 <dl>
 <dd>
 
-Configured models as a slim FQN list for the composer.
+Configured models as a slim FQN list for the composer. Each model reports whether it supports Auto routing and, if so, the categories it serves.
 </dd>
 </dl>
 </dd>

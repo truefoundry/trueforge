@@ -58,7 +58,7 @@ export function AgentSkillsEditorContent({
           className={auiInputClass('h-8 w-full pl-7')}
         />
       </label>
-      <div className="min-h-0 flex-1 overflow-y-auto p-2">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-2">
         {filteredSkills.map(skill => {
           const mount = skillMounts.find(item => skillFamilyId(item.id) === skillFamilyId(skill.id));
           const selectedVersion = selectedVersions[skill.id];

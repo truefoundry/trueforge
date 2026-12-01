@@ -31,6 +31,7 @@ function Harness({ resumeUnavailable }: { resumeUnavailable: boolean }) {
       isLoadingOlderHistory: false,
       loadOlderHistory: async () => {},
       draft: null,
+      lastUsedModel: undefined,
     }),
   });
 
