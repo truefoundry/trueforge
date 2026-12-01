@@ -37,21 +37,9 @@ export class S3ObjectStore implements IObjectStore {
     return getSignedUrl(this.#client, command, { expiresIn: this.#presignTtlSeconds });
   }
 
-  async listObjects({ prefix }: { prefix: string }) {
-    return (await this.#list({ prefix, delimiter: undefined })).files;
-  }
-
-  async listDirectory({ prefix }: { prefix: string }) {
-    const { dirs, files } = await this.#list({ prefix, delimiter: '/' });
-    return [
-      ...dirs.map((relative_path): ObjectStoreEntry => ({ is_dir: true, relative_path })),
-      ...files.map((file): ObjectStoreEntry => ({ is_dir: false, ...file })),
-    ];
-  }
-
-  async #list({ prefix, delimiter }: { prefix: string; delimiter: '/' | undefined }) {
-    const files: Pick<ArtifactFile, 'relative_path' | 'size_bytes'>[] = [];
-    const dirs: string[] = [];
+  async listObjects({ prefix, single_level }: { prefix: string; single_level: boolean }) {
+    const dirs: ObjectStoreEntry[] = [];
+    const files: ObjectStoreEntry[] = [];
     const rootLength = this.#key('').length;
     let continuationToken: string | undefined;
     do {
@@ -59,23 +47,23 @@ export class S3ObjectStore implements IObjectStore {
         new ListObjectsV2Command({
           Bucket: this.#bucket,
           Prefix: this.#key(prefix),
-          ...(delimiter !== undefined ? { Delimiter: delimiter } : {}),
+          ...(single_level ? { Delimiter: '/' } : {}),
           ...(continuationToken !== undefined ? { ContinuationToken: continuationToken } : {}),
         }),
       );
       for (const object of page.Contents ?? []) {
         if (object.Key !== undefined && object.Size !== undefined) {
-          files.push({ relative_path: object.Key.slice(rootLength), size_bytes: object.Size });
+          files.push({ is_dir: false, relative_path: object.Key.slice(rootLength), size_bytes: object.Size });
         }
       }
       for (const { Prefix } of page.CommonPrefixes ?? []) {
         if (Prefix !== undefined) {
-          dirs.push(Prefix.slice(rootLength));
+          dirs.push({ is_dir: true, relative_path: Prefix.slice(rootLength), size_bytes: null });
         }
       }
       continuationToken = page.IsTruncated === true ? page.NextContinuationToken : undefined;
     } while (continuationToken !== undefined);
-    return { files, dirs };
+    return [...dirs, ...files];
   }
 
   #key(relativePath: string): string {

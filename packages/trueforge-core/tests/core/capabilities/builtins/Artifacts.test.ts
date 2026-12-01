@@ -20,8 +20,8 @@ type CreateVersionInput = Parameters<IArtifactsProvider['createVersion']>[0];
 type ArtifactAccess = Awaited<ReturnType<IArtifactsProvider['getArtifactAccess']>>;
 type StoredObjects = Awaited<ReturnType<IArtifactsProvider['objectStore']['listObjects']>>;
 
-const storedFiles = (prefix: string): StoredObjects =>
-  FILES.map(f => ({ relative_path: `${prefix}${f.relative_path}`, size_bytes: f.size_bytes }));
+const storedFiles = (prefix: string): Extract<StoredObjects[number], { is_dir: false }>[] =>
+  FILES.map(f => ({ is_dir: false, relative_path: `${prefix}${f.relative_path}`, size_bytes: f.size_bytes }));
 
 function run<T>(result: T): Promise<ArtifactTransferRun<T>> {
   return Promise.resolve({ result, sandboxInfo: SANDBOX_INFO, sandboxCreated: false });
@@ -60,7 +60,6 @@ function setup(
         listedPrefixes.push(prefix);
         return Promise.resolve((options.stored ?? storedFiles)(prefix));
       },
-      listDirectory: () => Promise.reject(new Error('unused')),
     },
     limits: { max_files: 25, max_total_bytes: 1000 },
   };
@@ -251,7 +250,12 @@ describe('push_artifact', () => {
     ],
     [
       'unexpected object',
-      { stored: prefix => [...storedFiles(prefix), { relative_path: `${prefix}extra.js`, size_bytes: 1 }] },
+      {
+        stored: prefix => [
+          ...storedFiles(prefix),
+          { is_dir: false, relative_path: `${prefix}extra.js`, size_bytes: 1 },
+        ],
+      },
       { name: 'R' },
       'Upload verification failed: unexpected objects',
     ],

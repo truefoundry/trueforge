@@ -9,7 +9,6 @@ const OBJECT_STORE: IObjectStore = {
   presignPut: () => Promise.resolve({ url: 'https://s3.test/a', headers: {} }),
   presignGet: () => Promise.resolve('https://s3.test/a'),
   listObjects: () => Promise.resolve([]),
-  listDirectory: () => Promise.resolve([]),
 };
 const FILES_METADATA = { entry_point: 'index.html', total_bytes: 5, root_path: 'artifacts/t1/art-new/p1' };
 const ARTIFACTS_CONFIG: ArtifactsConfig = { tenants: { t1: { enabled: 'on' } }, max_files: 5, max_total_bytes: 100 };

@@ -21,20 +21,20 @@ import { mountWithErrorHandler } from '../mountWithErrorHandler';
 const ROOT_PATH = 'artifacts/default/report/p1';
 const DIRECTORIES: Record<string, ObjectStoreEntry[]> = {
   [`${ROOT_PATH}/`]: [
-    { is_dir: true, relative_path: `${ROOT_PATH}/data/` },
+    { is_dir: true, relative_path: `${ROOT_PATH}/data/`, size_bytes: null },
     { is_dir: false, relative_path: `${ROOT_PATH}/index.html`, size_bytes: 10 },
     { is_dir: false, relative_path: `${ROOT_PATH}/style.css`, size_bytes: 5 },
   ],
   [`${ROOT_PATH}/data/`]: [
-    { is_dir: true, relative_path: `${ROOT_PATH}/data/sub/` },
+    { is_dir: true, relative_path: `${ROOT_PATH}/data/sub/`, size_bytes: null },
     { is_dir: false, relative_path: `${ROOT_PATH}/data/a.csv`, size_bytes: 3 },
   ],
 };
 const OBJECT_STORE: IObjectStore = {
   presignPut: () => Promise.reject(new Error('unused')),
   presignGet: ({ relative_path }) => Promise.resolve(`https://s3.test/${relative_path}`),
-  listObjects: () => Promise.reject(new Error('unused')),
-  listDirectory: ({ prefix }) => Promise.resolve(DIRECTORIES[prefix] ?? []),
+  listObjects: ({ prefix, single_level }) =>
+    single_level ? Promise.resolve(DIRECTORIES[prefix] ?? []) : Promise.reject(new Error('unused')),
 };
 
 describe('artifacts router', () => {

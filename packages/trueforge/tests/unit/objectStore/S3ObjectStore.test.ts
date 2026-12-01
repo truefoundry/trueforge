@@ -44,8 +44,8 @@ describe('S3ObjectStore', () => {
       );
 
     const url = new URL((await store.presignPut(OBJECT)).url);
-    await expect(store.listObjects({ prefix: 'artifacts/t1/a1/p1/' })).resolves.toEqual([
-      { relative_path: 'artifacts/t1/a1/p1/index.html', size_bytes: 307 },
+    await expect(store.listObjects({ prefix: 'artifacts/t1/a1/p1/', single_level: false })).resolves.toEqual([
+      { is_dir: false, relative_path: 'artifacts/t1/a1/p1/index.html', size_bytes: 307 },
     ]);
 
     expect(url.pathname).toBe('/artifacts/t1/a1/p1/index.html');
@@ -72,9 +72,9 @@ describe('S3ObjectStore', () => {
         }),
       );
 
-    await expect(store.listObjects({ prefix: 'artifacts/t1/a1/p1/' })).resolves.toEqual([
-      { relative_path: 'artifacts/t1/a1/p1/index.html', size_bytes: 307 },
-      { relative_path: 'artifacts/t1/a1/p1/img/chart.png', size_bytes: 3 },
+    await expect(store.listObjects({ prefix: 'artifacts/t1/a1/p1/', single_level: false })).resolves.toEqual([
+      { is_dir: false, relative_path: 'artifacts/t1/a1/p1/index.html', size_bytes: 307 },
+      { is_dir: false, relative_path: 'artifacts/t1/a1/p1/img/chart.png', size_bytes: 3 },
     ]);
     const [first, second] = send.mock.calls.map(([command]) => command);
     expect(first).toBeInstanceOf(ListObjectsV2Command);
@@ -107,9 +107,9 @@ describe('S3ObjectStore', () => {
         }),
       );
 
-    await expect(store.listDirectory({ prefix: 'artifacts/t1/a1/p1/' })).resolves.toEqual([
-      { is_dir: true, relative_path: 'artifacts/t1/a1/p1/data/' },
-      { is_dir: true, relative_path: 'artifacts/t1/a1/p1/img/' },
+    await expect(store.listObjects({ prefix: 'artifacts/t1/a1/p1/', single_level: true })).resolves.toEqual([
+      { is_dir: true, relative_path: 'artifacts/t1/a1/p1/data/', size_bytes: null },
+      { is_dir: true, relative_path: 'artifacts/t1/a1/p1/img/', size_bytes: null },
       { is_dir: false, relative_path: 'artifacts/t1/a1/p1/index.html', size_bytes: 307 },
     ]);
     expect(send.mock.calls.map(([command]) => command.input)).toEqual([
@@ -122,6 +122,6 @@ describe('S3ObjectStore', () => {
     const { client, store } = createStore();
     jest.spyOn(client, 'send').mockImplementation(() => Promise.resolve({ $metadata: {}, KeyCount: 0 }));
 
-    await expect(store.listObjects({ prefix: 'artifacts/t1/a1/p1/' })).resolves.toEqual([]);
+    await expect(store.listObjects({ prefix: 'artifacts/t1/a1/p1/', single_level: false })).resolves.toEqual([]);
   });
 });

@@ -86,7 +86,7 @@ export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
     }
     const dir = path === '' || path.endsWith('/') ? path : `${path}/`;
     const prefix = `${version.files_metadata.root_path}/${dir}`;
-    const entries = await objectStore.listDirectory({ prefix });
+    const entries = await objectStore.listObjects({ prefix, single_level: true });
     if (entries.length === 0) {
       throw new HTTPException(404, { message: `Path not found in the latest artifact version: ${path}` });
     }

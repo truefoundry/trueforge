@@ -161,7 +161,10 @@ class ArtifactTools extends LocalToolMCP {
       // The presigned PUTs are the only writers under this fresh prefix and S3 rejects a body that does not
       // match the signed size and sha256, so the expected keys at the expected sizes mean the approved bytes.
       const stored = new Map(
-        (await provider.objectStore.listObjects({ prefix: `${rootPath}/` })).map(o => [o.relative_path, o.size_bytes]),
+        (await provider.objectStore.listObjects({ prefix: `${rootPath}/`, single_level: false })).map(o => [
+          o.relative_path,
+          o.size_bytes,
+        ]),
       );
       const mismatched = [
         ...check.files.filter(f => stored.get(keyOf(f.relative_path)) !== f.size_bytes).map(f => f.relative_path),

@@ -19,14 +19,16 @@ export interface IObjectStore {
   presignPut(file: ArtifactFile): Promise<{ url: string; headers: Record<string, string> }>;
   /** Short-lived GET URL for the file. */
   presignGet(file: Pick<ArtifactFile, 'relative_path'>): Promise<string>;
-  /** Every object whose path starts with `prefix`. */
-  listObjects(input: { prefix: string }): Promise<Pick<ArtifactFile, 'relative_path' | 'size_bytes'>[]>;
-  /** Immediate children of the `prefix` directory (ending with `/`): sub-directories (ending with `/`), then files. */
-  listDirectory(input: { prefix: string }): Promise<ObjectStoreEntry[]>;
+  /**
+   * Every file whose path starts with `prefix`, or with `single_level` only the immediate children of the
+   * `prefix` directory (ending with `/`): sub-directories (ending with `/`), then files.
+   */
+  listObjects(input: { prefix: string; single_level: boolean }): Promise<ObjectStoreEntry[]>;
 }
 
 export type ObjectStoreEntry =
-  { is_dir: true; relative_path: string } | ({ is_dir: false } & Pick<ArtifactFile, 'relative_path' | 'size_bytes'>);
+  | { is_dir: true; relative_path: string; size_bytes: null }
+  | ({ is_dir: false } & Pick<ArtifactFile, 'relative_path' | 'size_bytes'>);
 
 /** The user's access to an artifact; only `write` allows pushing new versions. */
 type ArtifactAccess = 'none' | 'read' | 'write';
