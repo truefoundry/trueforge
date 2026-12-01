@@ -1,5 +1,5 @@
 import type { Subject, TokenPagination } from '@truefoundry/trueforge-core/agent-session';
-import type { ArtifactFilesMetadata } from '../schemas/artifact';
+import type { ArtifactFilesMetadata } from '@truefoundry/trueforge-core/core';
 
 export interface ArtifactRecord {
   id: string;

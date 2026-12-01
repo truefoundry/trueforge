@@ -10,7 +10,7 @@ import { checkArtifactPush } from '../../artifacts/pushChecks';
 import type { InstructionBuilder } from '../../InstructionBuilder';
 import { type CallToolResponse, toolResultResponse } from '../../mcp/IMCPServer';
 import { defineTool, LocalToolMCP, type ToolDefinition } from '../../mcp/LocalToolMCP';
-import type { HarnessSandbox, SandboxInfo } from '../../sandbox/Sandbox';
+import { ArtifactTransferError, type HarnessSandbox, type SandboxInfo } from '../../sandbox/Sandbox';
 import type { AgentTracing } from '../../tracing/AgentTracing';
 import { extractErrorLogFields } from '../../util/errorLogFields';
 import type { AgentCapability } from '../AgentCapability';
@@ -196,7 +196,12 @@ class ArtifactTools extends LocalToolMCP {
       });
     } catch (error) {
       logger.error('push_artifact failed', { ...extractErrorLogFields(error), reportable_error: { error } });
-      return failure(`Push failed: ${error instanceof Error ? error.message : String(error)}`, metadata);
+      const sandbox =
+        metadata ??
+        (error instanceof ArtifactTransferError
+          ? { sandboxInfo: error.sandboxInfo, sandboxCreated: error.sandboxCreated }
+          : undefined);
+      return failure(`Push failed: ${error instanceof Error ? error.message : String(error)}`, sandbox);
     }
   }
 }

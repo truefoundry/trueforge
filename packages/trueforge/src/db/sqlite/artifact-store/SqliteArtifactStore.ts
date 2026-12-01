@@ -3,8 +3,8 @@ import {
   decodeOffsetPageToken,
   paginateOffsetRows,
 } from '@truefoundry/trueforge-core/agent-session/store/OffsetPageToken';
+import { ArtifactFilesMetadataSchema, type ArtifactFilesMetadata } from '@truefoundry/trueforge-core/core';
 import { sql, type ExpressionBuilder, type Kysely } from 'kysely';
-import { ArtifactFilesMetadataSchema, type ArtifactFilesMetadata } from '../../../schemas/artifact';
 import {
   type ArtifactRecord,
   type ArtifactVersionRecord,
