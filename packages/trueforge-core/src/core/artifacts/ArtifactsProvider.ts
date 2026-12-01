@@ -25,8 +25,8 @@ interface ArtifactFilesMetadata {
   root_path: string;
 }
 
-/** The user's access to an artifact; `write` allows pushing new versions. */
-type ArtifactAccess = 'none' | 'write';
+/** The user's access to an artifact; only `write` allows pushing new versions. */
+type ArtifactAccess = 'none' | 'read' | 'write';
 
 /** What `push_artifact` needs from the host for one turn, bound to the session's tenant, user and agent. */
 export interface IArtifactsProvider {

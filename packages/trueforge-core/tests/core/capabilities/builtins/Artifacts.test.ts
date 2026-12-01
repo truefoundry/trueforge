@@ -215,6 +215,12 @@ describe('push_artifact', () => {
       'User does not have access to push to this artifact.',
     ],
     [
+      'read-only artifact',
+      { existing: { name: 'Report', access: 'read' } },
+      { artifact_id: 'art-1' },
+      'User does not have access to push to this artifact.',
+    ],
+    [
       'sandbox metadata error',
       { metadata: { success: false, exit_code: 1, error: 'cannot read a: Permission denied', files: [] } },
       { name: 'R' },
