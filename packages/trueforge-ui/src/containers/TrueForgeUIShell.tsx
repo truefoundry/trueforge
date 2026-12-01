@@ -27,10 +27,11 @@ import { ServerProvider } from '../server/ServerContext.js';
 import { createSessionListCache, withSessionListCache } from '../server/sessionListCache.js';
 import { DEFAULT_AGENT_CONFIG, ShellModeProvider, useShellMode, type AgentConfig } from '../server/ShellModeContext.js';
 import type { TrueForgeServerConfig } from '../server/TrueForgeServerConfig.js';
-import type { AgentUIServer, CreateSessionRequest } from '../server/types.js';
+import type { AgentSpec, AgentUIServer, CreateSessionRequest } from '../server/types.js';
 import { SlotsProvider, useThemeMode, type SlotOverrides } from '../theme/SlotsProvider.js';
 import type { LayoutProp, ThemeConfig } from '../theme/types.js';
 import { getErrorMessage } from '../utils/getErrorMessage.js';
+import { OnboardingGate } from './Onboarding/OnboardingGate.js';
 import { SessionArtifactsPanelProvider } from './SessionArtifactsPanelContext.js';
 import { ToasterProvider } from './ToasterContainer.js';
 import { TrueForgeChatProvider, type TrueForgeChatProviderProps } from './TrueForgeChatProvider.js';
@@ -63,8 +64,11 @@ export type TrueForgeUIProps = {
    * Defaults to `{ mode: "AgentLibraryWithComposer" }`.
    */
   agentConfig?: AgentConfig;
-  /** Open settings on first paint only (host boot with no models configured). */
-  initialSettingsOpen?: boolean;
+  /**
+   * Show the first-run onboarding flow when no model provider is configured and the caller can manage
+   * providers. Defaults to `true`; pass `false` when the host runs its own setup.
+   */
+  onboarding?: boolean;
   /**
    * Host UI for pending client-side tools, keyed by tool name.
    * When a pending tool matches, that component is shown above the composer instead of Ask User.
@@ -216,18 +220,21 @@ function ChatProviderFromShell({
     [serverWithCreateIntent, sessionListCache],
   );
   const runtimeServer = useMemo<AgentUIServer>(() => {
-    if (historyAgentFilter == null || historyAgentFilter.agentId != null) return cachedRuntimeServer;
-    // Do not expose an unfiltered page under a filter label while its backend id resolves.
+    // Only funnel filters stub the list while the id resolves. Try Agent never filters history,
+    // so a name-only try-agent boot must keep showing the real (unfiltered) session list.
+    if (historyAgentFilter == null || historyAgentFilter.intent !== 'history' || historyAgentFilter.agentId != null) {
+      return cachedRuntimeServer;
+    }
     return { ...cachedRuntimeServer, listSessions: async () => ({ data: [] }) };
   }, [cachedRuntimeServer, historyAgentFilter]);
 
   // Freeze draft seed for the life of this runtimeKey so bindMutableAgent (identity /
   // instructions on shell) does not push a new defaultAgentSpec into the runtime.
-  const draftDefaultAgentSpec = useMemo(() => {
+  const draftDefaultAgentSpec = useMemo<AgentSpec>(() => {
     if (mode.status === 'active' && mode.isMutable) {
-      return mode.agentSpec ?? { model: { name: 'openai-main/gpt-4.1' } };
+      return mode.agentSpec ?? { model: { type: 'fixed', name: 'openai-main/gpt-4.1' } };
     }
-    return { model: { name: 'openai-main/gpt-4.1' } };
+    return { model: { type: 'fixed', name: 'openai-main/gpt-4.1' } };
     // runtimeKey is the remount boundary for mutable chats.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally keyed on runtimeKey only
   }, [runtimeKey]);
@@ -238,7 +245,7 @@ function ChatProviderFromShell({
     if (mode.status === 'idle') {
       return {
         mode: 'draft',
-        defaultAgentSpec: { model: { name: 'openai-main/gpt-4.1' } },
+        defaultAgentSpec: { model: { type: 'fixed', name: 'openai-main/gpt-4.1' } },
       };
     }
     // Access failures keep a pending id for the URL but must not bind named runtime to it.
@@ -255,7 +262,7 @@ function ChatProviderFromShell({
         // Active immutable without identity should not happen; keep chrome mounted.
         return {
           mode: 'draft',
-          defaultAgentSpec: { model: { name: 'openai-main/gpt-4.1' } },
+          defaultAgentSpec: { model: { type: 'fixed', name: 'openai-main/gpt-4.1' } },
         };
       }
       return { mode: 'named', agentName };
@@ -295,7 +302,7 @@ export function TrueForgeUIShell(props: TrueForgeUIShellProps) {
     theme,
     className,
     agentConfig = DEFAULT_AGENT_CONFIG,
-    initialSettingsOpen = false,
+    onboarding = true,
     server: serverConfig,
     onError,
     analytics,
@@ -344,17 +351,14 @@ export function TrueForgeUIShell(props: TrueForgeUIShellProps) {
   const shellTree = (
     <AnalyticsProvider track={analytics?.track}>
       <ToasterProvider>
-        <ShellModeProvider agentConfig={agentConfig} initialSettingsOpen={initialSettingsOpen}>
+        <ShellModeProvider agentConfig={agentConfig}>
           <LibrarySessionShareBoot />
           {resolvedRoutes != null ? (
             <Suspense fallback={null}>
-              <ShellRouteSync
-                routes={resolvedRoutes}
-                activeRemoteId={activeRemoteId}
-                initialSettingsOpen={initialSettingsOpen}
-              />
+              <ShellRouteSync routes={resolvedRoutes} activeRemoteId={activeRemoteId} />
             </Suspense>
           ) : null}
+          {onboarding ? <OnboardingGate /> : null}
           <ChatProviderFromShell
             server={server}
             onError={onError}
@@ -375,7 +379,7 @@ export function TrueForgeUIShell(props: TrueForgeUIShellProps) {
     <SlotsProvider overrides={overrides} theme={theme}>
       <CurrentUserProvider currentUser={currentUser}>
         <CustomActionRenderersProvider renderers={customActionRenderers}>
-          <ServerProvider server={server}>
+          <ServerProvider server={server} capabilities={resolved.capabilities}>
             {resolvedRoutes != null ? (
               <ResolvedRoutesProvider routes={resolvedRoutes}>{visibilityTree}</ResolvedRoutesProvider>
             ) : (

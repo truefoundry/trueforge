@@ -489,6 +489,7 @@ function SidebarLayoutBody({ className }: { className?: string }) {
   const ResetAgentBuilderButton = useSlot('ResetAgentBuilderButton');
   const ClearChatButton = useSlot('ClearChatButton');
   const SaveAgentButton = useSlot('SaveAgentButton');
+  const AgentUnsavedChangesStatus = useSlot('AgentUnsavedChangesStatus');
   const SelectAgentEmptyState = useSlot('SelectAgentEmptyState');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(readSidebarCollapsed);
@@ -603,6 +604,7 @@ function SidebarLayoutBody({ className }: { className?: string }) {
                   end={
                     !overlayOpen && !showDesktopOnlyNotice ? (
                       <>
+                        <AgentUnsavedChangesStatus />
                         <ResetAgentBuilderButton />
                         <SessionArtifactsToggleButton />
                         <ShareChatButton />

@@ -5,7 +5,8 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
-from .thread_switch_model_event_model import ThreadSwitchModelEventModel
+from .decision_model_choice import DecisionModelChoice
+from .model import Model
 
 
 class ThreadSwitchModelEvent(UncheckedBaseModel):
@@ -14,12 +15,13 @@ class ThreadSwitchModelEvent(UncheckedBaseModel):
     ISO 8601 event timestamp.
     """
 
+    decision: DecisionModelChoice
     id: str = pydantic.Field()
     """
     Unique identifier for the event (monotonic ULID).
     """
 
-    model: ThreadSwitchModelEventModel
+    model: Model
     thread_id: str = pydantic.Field()
     """
     Thread the model was selected for.

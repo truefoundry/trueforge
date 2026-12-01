@@ -9,6 +9,7 @@ import {
   buildRootAssistantContent,
   buildRootAssistantContentForIds,
   buildRootAssistantFoldForIds,
+  deriveLastUsedModel,
   earliestOpenModelMessageId,
   ingestStreamEvent,
   ingestTurnEvent,
@@ -27,6 +28,60 @@ function modelMessage(event: Omit<ModelMessageEvent, 'type' | 'createdAt'>): Mod
 function threadCreated(event: Omit<ThreadCreatedEvent, 'type' | 'createdAt'>): ThreadCreatedEvent {
   return { type: 'thread.created', createdAt, ...event };
 }
+
+const SWITCH_DECISION = {
+  choice: 'adaptive',
+  confidence: 0.9,
+  probabilities: [{ value: 'adaptive', probability: 0.9 }],
+};
+
+describe('deriveLastUsedModel', () => {
+  it('returns the model of the root thread latest model message', () => {
+    const state = new PeerThreadFoldState();
+    ingestTurnEvent(
+      state,
+      modelMessage({ id: 'm1', threadId: ROOT_THREAD_ID, content: 'one', model: { name: 'acct/first' } }),
+      'turn-1',
+    );
+    ingestTurnEvent(
+      state,
+      modelMessage({
+        id: 'm2',
+        threadId: ROOT_THREAD_ID,
+        content: 'two',
+        model: { name: 'acct/second', params: { reasoningEffort: 'high' } },
+      }),
+      'turn-2',
+    );
+
+    expect(deriveLastUsedModel(state)).toEqual({ name: 'acct/second', params: { reasoningEffort: 'high' } });
+  });
+
+  it('skips a message that reports no model', () => {
+    const state = new PeerThreadFoldState();
+    ingestTurnEvent(
+      state,
+      modelMessage({ id: 'm1', threadId: ROOT_THREAD_ID, content: 'one', model: { name: 'acct/first' } }),
+      'turn-1',
+    );
+    ingestTurnEvent(state, modelMessage({ id: 'm2', threadId: ROOT_THREAD_ID, content: 'legacy' }), 'turn-2');
+
+    expect(deriveLastUsedModel(state)).toEqual({ name: 'acct/first' });
+  });
+
+  it('ignores sub-agent threads and is undefined before any message', () => {
+    const state = new PeerThreadFoldState();
+    expect(deriveLastUsedModel(state)).toBeUndefined();
+
+    ingestTurnEvent(
+      state,
+      modelMessage({ id: 'child-1', threadId: 'child', content: 'x', model: { name: 'acct/sub' } }),
+      'turn-1',
+    );
+
+    expect(deriveLastUsedModel(state)).toBeUndefined();
+  });
+});
 
 describe('foldPeerThreads', () => {
   it('ignores an unfinished shell from another turn when choosing the resume cursor', () => {
@@ -1292,6 +1347,7 @@ describe('foldPeerThreads', () => {
       createdAt: '2026-10-26T12:52:50.000Z',
       threadId: ROOT_THREAD_ID,
       model: { name: 'openai/gpt-5.4', params: { reasoningEffort: 'medium' } },
+      decision: SWITCH_DECISION,
     } as const;
 
     expect(ingestStreamEvent(state, switchEvent)).toBe(true);
@@ -1323,6 +1379,7 @@ describe('foldPeerThreads', () => {
       createdAt: '2026-10-26T12:52:52.306Z',
       threadId: ROOT_THREAD_ID,
       model: { name: 'openai/gpt-5.4', params: { reasoningEffort: 'low' } },
+      decision: SWITCH_DECISION,
     });
 
     state.settledTurnCompletedAtMs = Date.parse('2026-10-26T12:52:46.773Z');
@@ -1365,6 +1422,7 @@ describe('foldPeerThreads', () => {
       createdAt: '2026-10-26T12:52:50.000Z',
       threadId: 'child-1',
       model: { name: 'anthropic/claude-sonnet-4-6', params: { reasoningEffort: 'high' } },
+      decision: SWITCH_DECISION,
     } as const;
     expect(ingestStreamEvent(state, switchEvent)).toBe(true);
 

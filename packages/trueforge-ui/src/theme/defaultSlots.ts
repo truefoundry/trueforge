@@ -36,6 +36,7 @@ import { AgentLibraryUsageCells } from '../atoms/AgentLibraryUsage.js';
 import { AgentSearchListPanel } from '../atoms/AgentSearchListPanel.js';
 import { AgentLibraryRow, AgentsLibrary } from '../atoms/AgentsLibrary.js';
 import { AgentsLibraryButton } from '../atoms/AgentsLibraryButton.js';
+import { AgentUnsavedChangesStatus } from '../atoms/AgentUnsavedChangesStatus.js';
 import { ApprovalNavBanner } from '../atoms/ApprovalNavBanner.js';
 import type { ArtifactsPageProps } from '../atoms/artifacts/ArtifactsPage.js';
 import { SessionArtifactsCard } from '../atoms/artifacts/SessionArtifactsCard.js';
@@ -67,11 +68,14 @@ import { AgentRuntimeConfigFields } from '../atoms/draft/AgentRuntimeConfigField
 import { AgentRuntimeEditorContent } from '../atoms/draft/AgentRuntimeEditorContent.js';
 import { AgentSkillsEditorContent } from '../atoms/draft/AgentSkillsEditorContent.js';
 import { AgentSkillsHeaderActionSlot } from '../atoms/draft/AgentSkillsHeaderActionSlot.js';
+import { AutoModelCandidatesPanel } from '../atoms/draft/AutoModelCandidatesPanel.js';
+import { AutoModelRemovedWarning } from '../atoms/draft/AutoModelRemovedWarning.js';
 import { DraftAgentConfigTrigger } from '../atoms/draft/DraftAgentConfigTrigger.js';
 import { DraftCapabilitiesPanel } from '../atoms/draft/DraftCapabilitiesPanel.js';
+import { CatalogRow, ConnectorConnectButton } from '../atoms/draft/DraftCatalogRow.js';
 import { DraftComposerActionsMenu } from '../atoms/draft/DraftComposerActionsMenu.js';
 import { DraftComposerLeftSection, DraftComposerRightSection } from '../atoms/draft/DraftComposerSections.js';
-import { CatalogRow, ConnectorConnectButton, DraftCompositeSelector } from '../atoms/draft/DraftCompositeSelector.js';
+import { DraftCompositeSelector } from '../atoms/draft/DraftCompositeSelector.js';
 import { DraftModelSelector } from '../atoms/draft/DraftModelSelector.js';
 import { InstructionsFullScreenEditor } from '../atoms/draft/InstructionsFullScreenEditor.js';
 import { InstructionsMarkdownEditor } from '../atoms/draft/InstructionsMarkdownEditor.js';
@@ -86,6 +90,11 @@ import { MessageErrorBanner } from '../atoms/MessageErrorBanner.js';
 import { MessageIndicator } from '../atoms/MessageIndicator.js';
 import { MessageTimestamp } from '../atoms/MessageTimestamp.js';
 import { MonacoEditorCore } from '../atoms/MonacoEditorCore.js';
+import { OnboardingConnectorRow } from '../atoms/onboarding/OnboardingConnectorRow.js';
+import { OnboardingFrame } from '../atoms/onboarding/OnboardingFrame.js';
+import { OnboardingOptionLabel } from '../atoms/onboarding/OnboardingOptionLabel.js';
+import { OnboardingStepFooter } from '../atoms/onboarding/OnboardingStepFooter.js';
+import { OnboardingStepper } from '../atoms/onboarding/OnboardingStepper.js';
 import { OpenUiFenceBlock } from '../atoms/OpenUiFenceBlock.js';
 import { PermissionGuard } from '../atoms/PermissionGuard.js';
 import { ResetAgentBuilderButton } from '../atoms/ResetAgentBuilderButton.js';
@@ -118,6 +127,7 @@ import { ToolApprovalBar } from '../atoms/ToolApprovalBar.js';
 import { ToolCallCard } from '../atoms/ToolCallCard.js';
 import { ToolCallContentBlock } from '../atoms/ToolCallContentBlock.js';
 import { ToolGroupCard } from '../atoms/ToolGroupCard.js';
+import { UnsavedChangesIndicator } from '../atoms/UnsavedChangesIndicator.js';
 import { UserAvatar } from '../atoms/UserAvatar.js';
 import { UserMessageActionBar } from '../atoms/UserMessageActionBar.js';
 import { UserMessageBubble } from '../atoms/UserMessageBubble.js';
@@ -125,6 +135,7 @@ import { UserMessageEdit } from '../atoms/UserMessageEdit.js';
 import { WelcomeScreen } from '../atoms/WelcomeScreen.js';
 import { AgentMetricsContainer } from '../containers/AgentMetricsContainer.js';
 import { AgentSessionTimelineContainer } from '../containers/AgentSessionTimelineContainer.js';
+import { OnboardingContainer } from '../containers/Onboarding/OnboardingContainer.js';
 import { BrandLogo } from './brand.js';
 import type { AtomSlots } from './SlotsProvider.js';
 
@@ -193,6 +204,8 @@ export const defaultSlots = {
   InstructionsFullScreenEditor,
   InstructionsMarkdownEditor,
   AgentModelEditorContent,
+  AutoModelCandidatesPanel,
+  AutoModelRemovedWarning,
   AgentModelSettingsContent,
   AgentMcpEditorContent,
   AgentModelConfigModal,
@@ -228,6 +241,12 @@ export const defaultSlots = {
   MonacoEditorCore,
   CodeEditor,
   WelcomeScreen,
+  Onboarding: OnboardingContainer,
+  OnboardingFrame,
+  OnboardingStepper,
+  OnboardingStepFooter,
+  OnboardingOptionLabel,
+  OnboardingConnectorRow,
   ToolCallCard,
   ToolCallContentBlock,
   ToolApprovalBar,
@@ -288,7 +307,9 @@ export const defaultSlots = {
   SessionArtifactsCard,
   SessionArtifactsToggleButton,
   SaveAgentButton,
+  AgentUnsavedChangesStatus,
   SaveAgentForm,
+  UnsavedChangesIndicator,
   SelectAgentEmptyState,
   ClearChatButton,
   ResetAgentBuilderButton,

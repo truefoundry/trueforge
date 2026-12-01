@@ -91,6 +91,7 @@ import {
   Share,
   Shield,
   ShieldCheck,
+  Shuffle,
   SlidersHorizontal,
   Sparkle,
   SquareArrowOutUpRight,
@@ -103,7 +104,6 @@ import {
   Type,
   UserCog,
   Users,
-  Wand,
   Wrench,
   X,
 } from 'lucide-react';
@@ -269,7 +269,7 @@ const defaults: Record<string, IconEntry> = {
   'user-cog': UserCog,
   users: Users,
   lightbulb: Lightbulb,
-  wand: Wand,
+  shuffle: Shuffle,
   // Skills (settings, composer attach, agent config / overview).
   'scroll-text': ScrollText,
 

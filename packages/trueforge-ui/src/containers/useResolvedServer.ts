@@ -12,7 +12,13 @@ import type {
 
 export type ResolvedServerState =
   | { status: 'loading'; server: null; error: null }
-  | { status: 'ready'; server: AgentUIServer; error: null }
+  | {
+      status: 'ready';
+      server: AgentUIServer;
+      error: null;
+      /** Present when the built-in config included a host-loaded capabilities snapshot. */
+      capabilities?: AgentBuilderCapabilitiesResponse['data'];
+    }
   | { status: 'error'; server: null; error: unknown };
 
 /** Fallback when an older runtime adapter omits `getCapabilities`. */
@@ -105,6 +111,7 @@ export function useResolvedServer(
   const permissions = builtIn?.permissions;
   const artifacts = builtIn?.artifacts;
   const artifactsEnabled = builtIn?.artifactsEnabled === true;
+  const capabilitiesSeed = builtIn?.capabilities;
 
   const [state, setState] = useState<ResolvedServerState>(() => {
     if (directServer) {
@@ -143,6 +150,7 @@ export function useResolvedServer(
             status: 'ready',
             server: toAgentUIServer(server, undefined, undefined),
             error: null,
+            ...(capabilitiesSeed == null ? {} : { capabilities: capabilitiesSeed }),
           });
         } catch (error: unknown) {
           onError?.(error);
@@ -167,6 +175,7 @@ export function useResolvedServer(
     permissions,
     artifacts,
     artifactsEnabled,
+    capabilitiesSeed,
     onError,
   ]);
 
