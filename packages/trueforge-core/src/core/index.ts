@@ -341,6 +341,7 @@ export type { MemoryFact, ScopedMemory } from './memory/ScopedMemory';
 
 // Artifacts
 export { ArtifactNameSchema, MAX_ARTIFACT_NAME_LENGTH } from './artifacts/artifactName';
+export { isSafeRelativePath } from './artifacts/artifactPath';
 export type { ArtifactFile, ArtifactPushLimits, IArtifactsProvider, IObjectStore } from './artifacts/ArtifactsProvider';
 
 // Skills: the ISkillMounter seam lets hosts plug in their own skill sources

@@ -1,6 +1,6 @@
 import { z } from '@hono/zod-openapi';
 import { SubjectSchema, TokenPaginationSchema } from '@truefoundry/trueforge-core/agent-session';
-import { ArtifactNameSchema } from '@truefoundry/trueforge-core/core';
+import { ArtifactNameSchema, isSafeRelativePath } from '@truefoundry/trueforge-core/core';
 import { PAGE_LIMIT } from './common';
 
 export const ArtifactSchema = z
@@ -71,14 +71,7 @@ export const ListArtifactFilesRequestQuerySchema = z
     path: z
       .string()
       .refine(
-        path =>
-          !path.startsWith('/') &&
-          !path.includes('\\') &&
-          path
-            .split('/')
-            .every(
-              (segment, i, all) => segment !== '.' && segment !== '..' && (segment !== '' || i === all.length - 1),
-            ),
+        path => path === '' || isSafeRelativePath(path.replace(/\/$/, '')),
         'Must be a relative directory path without empty, "." or ".." segments.',
       )
       .optional()
