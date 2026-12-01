@@ -39,7 +39,7 @@ export const TASK_ROUTING_INSTRUCTIONS = 'Which category best describes what thi
 /** Describe the conversation's recent work, so a simple message after harder work is not judged on its own. */
 export const CONVERSATION_ROUTING_CATEGORIES: RoutingCategories = {
   basic:
-    'The recent exchanges have been routine: greetings, small talk, or simple requests and answers that needed no tools and nothing worked out carefully.',
+    'The recent exchanges have been routine: greetings, small talk, or simple requests and answers that needed no tools and nothing worked out carefully. Greetings and small talk are routine even right after harder work.',
   standard:
     'The recent exchanges have needed tools, but each request spelled out its actions: calls carried out as stated, where no step depended on the result of a previous one.',
   advanced:
@@ -63,3 +63,6 @@ export const DEFAULT_ROUTING_QUESTION: RoutingQuestion = {
   conversation: { instructions: CONVERSATION_ROUTING_INSTRUCTIONS, categories: CONVERSATION_ROUTING_CATEGORIES },
   task: { instructions: TASK_ROUTING_INSTRUCTIONS, categories: TASK_ROUTING_CATEGORIES },
 };
+
+/** How sure the decision model must be to move a conversation below the category it last ran on. Moving up is never held. */
+export const DEFAULT_MOVE_DOWN_CONFIDENCE = 0.6;

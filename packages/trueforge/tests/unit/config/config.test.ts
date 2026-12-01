@@ -1,4 +1,4 @@
-import { DEFAULT_ROUTING_QUESTION } from '@truefoundry/trueforge-core/core';
+import { DEFAULT_MOVE_DOWN_CONFIDENCE, DEFAULT_ROUTING_QUESTION } from '@truefoundry/trueforge-core/core';
 import type { ServerConfiguration } from '../../../src/config';
 import { buildRedisStandaloneUrl, getPublicUiBasePath, parseTrueFoundryModelRouting } from '../../../src/config';
 import {
@@ -237,10 +237,11 @@ describe('parseTrueFoundryModelRouting', () => {
         ...overrides,
       });
 
-    it('defaults both prompts when unset', () => {
+    it('defaults both prompts and the move-down confidence when unset', () => {
       const parsed = parseTrueFoundryModelRouting(routing());
       expect(parsed?.conversation).toEqual(DEFAULT_ROUTING_QUESTION.conversation);
       expect(parsed?.task).toEqual(DEFAULT_ROUTING_QUESTION.task);
+      expect(parsed?.move_down_confidence).toBe(DEFAULT_MOVE_DOWN_CONFIDENCE);
     });
 
     it('overrides single fields and keeps the defaults for the rest', () => {
@@ -257,11 +258,12 @@ describe('parseTrueFoundryModelRouting', () => {
       });
     });
 
-    it('rejects unknown fields and categories, and empty text', () => {
+    it('rejects unknown fields and categories, empty text, and a confidence outside 0 to 1', () => {
       for (const overrides of [
         { task: { extra: 'x' } },
         { conversation: { categories: { extra: 'x' } } },
         { task: { instructions: ' ' } },
+        { move_down_confidence: 1.5 },
       ]) {
         expect(() => parseTrueFoundryModelRouting(routing(overrides))).toThrow(
           'Environment variable TRUEFOUNDRY_MODEL_ROUTING must be a JSON object',

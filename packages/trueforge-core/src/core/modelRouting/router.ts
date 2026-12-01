@@ -1,11 +1,12 @@
 import type { Logger } from 'winston';
 import type { DecisionInputMessage, DecisionModel } from '../decision/IDecisionModel';
+import type { ModelSnapshot } from '../events/schema';
 import type { DecisionModelChoice } from '../llm/openaiSchemas';
 import { type ReasoningEffort, SUPPORTED_REASONING_EFFORTS } from '../llm/VercelAILLM';
 import { describeUnknownError } from '../util/errorLogFields';
 import { classificationRequest, readClassification } from './classification';
 import { ROUTING_CLUSTERS } from './clusters';
-import type { RoutingCategory, RoutingKind, RoutingQuestion } from './question';
+import { ROOT_ROUTING_CATEGORIES, type RoutingCategory, type RoutingKind, type RoutingQuestion } from './question';
 
 /** One of the models the user has access to. */
 export interface RoutableModel {
@@ -57,10 +58,24 @@ function isRoutingCategory(category: string): category is RoutingCategory {
   return Object.hasOwn(ROUTING_CLUSTERS, category);
 }
 
+/** The category whose cluster lists this model at this effort; every pair is in at most one. */
+function categoryOf(model: ModelSnapshot, models: readonly RoutableModel[]): RoutingCategory | undefined {
+  const canonicalModel = models.find(candidate => candidate.name === model.name)?.canonical_model;
+  const effort = SUPPORTED_REASONING_EFFORTS.find(candidate => candidate === model.effort);
+  if (canonicalModel == null || effort === undefined) {
+    return undefined;
+  }
+  return Object.keys(ROUTING_CLUSTERS)
+    .filter(isRoutingCategory)
+    .find(category => ROUTING_CLUSTERS[category][effort]?.includes(canonicalModel));
+}
+
 export interface ModelRouterDeps {
   /** The decision model that categorises the task, e.g. Jev; called on every route. */
   classifier: () => Promise<DecisionModel>;
   question: RoutingQuestion;
+  /** How sure the classifier must be to route below the category of the model the thread ran on. */
+  moveDownConfidence: number;
   /** The models the user has access to; called at most once per router. */
   listModels: () => Promise<RoutableModel[]>;
   /** The tenant's allowed models (`provider/model`). A fixed-model agent's subagents route among these. */
@@ -73,6 +88,8 @@ export interface RouteInput {
   input: string | DecisionInputMessage[];
   /** Picks which of the question's prompts the decision model is asked. */
   kind: RoutingKind;
+  /** The model the thread ran on before. A lower category than its own needs `moveDownConfidence`, else it stays. */
+  current?: ModelSnapshot | undefined;
   /** The categories the classifier may choose from; an answer outside them picks nothing. */
   categories: readonly RoutingCategory[];
   /** The models (`provider/model`) it may be routed to. None routes nowhere. */
@@ -86,8 +103,9 @@ interface Outcome {
 }
 
 /**
- * Routes threads to a model: classify the task, then pick the cheapest pair in that cluster. Never throws; resolves to
- * undefined when it can't pick one, and the caller keeps its own model.
+ * Routes threads to a model: classify the task, then pick the cheapest pair in that cluster. A less confident answer
+ * below the category the thread ran on keeps that category, so one simple message doesn't move it down. Never throws;
+ * resolves to undefined when it can't pick one, and the caller keeps its own model.
  */
 export function createModelRouter(
   deps: ModelRouterDeps,
@@ -121,19 +139,26 @@ export function createModelRouter(
       if (classification === undefined) {
         return { reason: 'decision_error', result: undefined, fields: { answers: decision.answers } };
       }
-      const category = classification.choice;
-      if (typeof category !== 'string' || !isRoutingCategory(category) || !route.categories.includes(category)) {
+      const choice = classification.choice;
+      if (typeof choice !== 'string' || !isRoutingCategory(choice) || !route.categories.includes(choice)) {
         return { reason: 'decision_error', result: undefined, fields: classification };
       }
+      const currentCategory = route.current === undefined ? undefined : categoryOf(route.current, allModels);
+      const held =
+        currentCategory !== undefined &&
+        ROOT_ROUTING_CATEGORIES.indexOf(choice) < ROOT_ROUTING_CATEGORIES.indexOf(currentCategory) &&
+        classification.confidence < deps.moveDownConfidence;
+      const category = held ? currentCategory : choice;
+      const routing = { ...classification, current_category: currentCategory, category, held };
       const selection = selectModel({ category, models: userModels });
       if (selection === undefined) {
-        return { reason: 'model_unavailable', result: undefined, fields: classification };
+        return { reason: 'model_unavailable', result: undefined, fields: routing };
       }
       return {
         reason: 'picked',
         result: { model: selection.model, effort: selection.effort, decision: classification },
         fields: {
-          ...classification,
+          ...routing,
           canonical_model: selection.canonicalModel,
           available_in_cluster: selection.available,
           model: selection.model,

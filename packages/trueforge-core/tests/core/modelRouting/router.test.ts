@@ -4,6 +4,7 @@ import { classificationRequest, readClassification } from '../../../src/core/mod
 import { routingConversation } from '../../../src/core/modelRouting/conversation';
 import {
   CONVERSATION_ROUTING_INSTRUCTIONS,
+  DEFAULT_MOVE_DOWN_CONFIDENCE,
   DEFAULT_ROUTING_QUESTION,
   ROOT_ROUTING_CATEGORIES,
   SUBAGENT_ROUTING_CATEGORIES,
@@ -25,7 +26,7 @@ const models: RoutableModel[] = [
 ];
 const haikuOnly = models.filter(model => model.canonical_model === 'anthropic/claude-haiku-5-5');
 
-function decisionFor(category?: string): Decision {
+function decisionFor(category?: string, confidence = 0.9): Decision {
   return {
     model: 'jev',
     answers:
@@ -36,7 +37,7 @@ function decisionFor(category?: string): Decision {
               type: 'choice',
               name: 'category',
               choice: category,
-              confidence: 0.9,
+              confidence,
               probabilities: [{ value: category, probability: 0.95 }],
             },
           ],
@@ -50,8 +51,8 @@ function decisionFor(category?: string): Decision {
   };
 }
 
-function classifiesAs(category?: string): IDecisionModel {
-  return { create: () => Promise.resolve(decisionFor(category)) };
+function classifiesAs(category?: string, confidence?: number): IDecisionModel {
+  return { create: () => Promise.resolve(decisionFor(category, confidence)) };
 }
 
 describe('selectModel', () => {
@@ -117,6 +118,7 @@ describe('createModelRouter', () => {
       {
         classifier: () => Promise.resolve({ client: classifier, properties: { contextLength: 16_000 } }),
         question: DEFAULT_ROUTING_QUESTION,
+        moveDownConfidence: DEFAULT_MOVE_DOWN_CONFIDENCE,
         listModels,
         candidateModels,
       },
@@ -141,6 +143,7 @@ describe('createModelRouter', () => {
       {
         classifier: () => Promise.resolve({ client: classifiesAs('frontier'), properties: { contextLength: 16_000 } }),
         question: DEFAULT_ROUTING_QUESTION,
+        moveDownConfidence: DEFAULT_MOVE_DOWN_CONFIDENCE,
         listModels: () => Promise.resolve(models),
         candidateModels,
       },
@@ -196,6 +199,7 @@ describe('createModelRouter', () => {
               properties: { contextLength: 16_000 },
             })),
           question: DEFAULT_ROUTING_QUESTION,
+          moveDownConfidence: DEFAULT_MOVE_DOWN_CONFIDENCE,
           listModels: () => Promise.reject(new Error('catalog down')),
           candidateModels,
         },
@@ -218,6 +222,7 @@ describe('createModelRouter', () => {
       {
         classifier: () => Promise.resolve({ client: classifiesAs('basic'), properties: { contextLength: 16_000 } }),
         question: DEFAULT_ROUTING_QUESTION,
+        moveDownConfidence: DEFAULT_MOVE_DOWN_CONFIDENCE,
         listModels,
         candidateModels,
       },
@@ -240,6 +245,7 @@ describe('createModelRouter', () => {
       {
         classifier: () => Promise.resolve({ client: { create }, properties: { contextLength: 16_000 } }),
         question,
+        moveDownConfidence: DEFAULT_MOVE_DOWN_CONFIDENCE,
         listModels: () => Promise.resolve(models),
         candidateModels,
       },
@@ -258,12 +264,59 @@ describe('createModelRouter', () => {
     ]);
   });
 
+  describe('below the category the thread ran on', () => {
+    const sonnetAdvanced = { name: 'a/claude-sonnet-5-5', effort: 'high' };
+    const haikuBasic = { name: 'b/claude-haiku-5-5', effort: 'low' };
+
+    function routeFrom(current: { name: string; effort: string | null }, classifier: IDecisionModel) {
+      return createModelRouter(
+        {
+          classifier: () => Promise.resolve({ client: classifier, properties: { contextLength: 16_000 } }),
+          question: DEFAULT_ROUTING_QUESTION,
+          moveDownConfidence: 0.7,
+          listModels: () => Promise.resolve(models),
+          candidateModels,
+        },
+        logger,
+      )({ ...routeInput, kind: 'conversation', categories: ROOT_ROUTING_CATEGORIES, current });
+    }
+
+    it('keeps that category when the lower answer is less confident than the threshold', async () => {
+      await expect(routeFrom(sonnetAdvanced, classifiesAs('basic', 0.69))).resolves.toEqual({
+        model: 'a/claude-sonnet-5-5',
+        effort: 'high',
+        decision: { choice: 'basic', confidence: 0.69, probabilities: [{ value: 'basic', probability: 0.95 }] },
+      });
+    });
+
+    it('moves down when the answer is at least as confident as the threshold', async () => {
+      await expect(routeFrom(sonnetAdvanced, classifiesAs('basic', 0.7))).resolves.toMatchObject({
+        model: 'b/claude-haiku-5-5',
+        effort: 'low',
+      });
+    });
+
+    it('moves up however unsure the answer is', async () => {
+      await expect(routeFrom(haikuBasic, classifiesAs('advanced', 0.3))).resolves.toMatchObject({
+        model: 'a/claude-sonnet-5-5',
+        effort: 'high',
+      });
+    });
+
+    it('routes on the answer when the model it ran on is in no category', async () => {
+      await expect(
+        routeFrom({ name: 'a/claude-sonnet-5-5', effort: 'low' }, classifiesAs('basic', 0.3)),
+      ).resolves.toMatchObject({ model: 'b/claude-haiku-5-5', effort: 'low' });
+    });
+  });
+
   describe('with candidate models', () => {
     function routeAmong(routeCandidates: readonly string[], classifier: IDecisionModel) {
       return createModelRouter(
         {
           classifier: () => Promise.resolve({ client: classifier, properties: { contextLength: 16_000 } }),
           question: DEFAULT_ROUTING_QUESTION,
+          moveDownConfidence: DEFAULT_MOVE_DOWN_CONFIDENCE,
           listModels: () => Promise.resolve(models),
           candidateModels,
         },

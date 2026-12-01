@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 
 import {
   DEFAULT_MAX_PARALLEL_SUB_AGENTS,
+  DEFAULT_MOVE_DOWN_CONFIDENCE,
   DEFAULT_ROUTING_QUESTION,
   type RoutingPrompt,
 } from '@truefoundry/trueforge-core/core';
@@ -186,6 +187,8 @@ const TrueFoundryModelRoutingSchema = z.object({
   conversation: routingPromptSchema(DEFAULT_ROUTING_QUESTION.conversation),
   /** The prompt for a subagent's delegated task. */
   task: routingPromptSchema(DEFAULT_ROUTING_QUESTION.task),
+  /** How sure the decision model must be to move the root thread below the category it last ran on. */
+  move_down_confidence: z.number().min(0).max(1).default(DEFAULT_MOVE_DOWN_CONFIDENCE),
   /** The decision model every tenant classifies with (`account/model`), called with the virtual account's `api_key`. */
   decision_model: z.object({
     name: z.string().min(1),
@@ -1160,8 +1163,9 @@ export type DistributedServerConfiguration = SharedServerConfiguration & {
   /**
    * Optional model routing for subagents and `auto` root agents (TrueFoundry mode only). JSON object with optional
    * `conversation` and `task` prompts (`instructions`, `categories`) overriding what the decision model is asked for
-   * the root thread and for subagents, the shared `decision_model` (with the `api_key` of its virtual account, whose
-   * tenant needs a gateway logging config with `log: false`), and per-tenant entries:
+   * the root thread and for subagents, optional `move_down_confidence` (how sure it must be to move the root thread
+   * to a lower category), the shared `decision_model` (with the `api_key` of its virtual account, whose tenant needs a
+   * gateway logging config with `log: false`), and per-tenant entries:
    * `enabled` (`off` | `on`). Unset, or a tenant not listed → off.
    * Env: `TRUEFOUNDRY_MODEL_ROUTING`.
    */
