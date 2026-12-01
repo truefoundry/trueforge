@@ -59,6 +59,11 @@ function grant(overrides: Partial<SessionAccessGrant>): SessionAccessGrant {
   };
 }
 
+// React Query batches observer notifications on a macrotask, so a cache write lands one timer tick after `act`.
+function flushNotifications() {
+  return act(() => new Promise<void>(resolve => setTimeout(resolve, 0)));
+}
+
 describe('useShareSessionDialog', () => {
   const listAccess = vi.fn<SessionAccessServer['listAccess']>();
   const grantAccess = vi.fn<SessionAccessServer['grantAccess']>();
@@ -165,7 +170,17 @@ describe('useShareSessionDialog', () => {
   });
 
   it('shares with the tenant via grants and revokes the same subject', async () => {
-    listAccess.mockResolvedValue([]);
+    // Like the server: the tenant grant appears in the list once granted and disappears once revoked.
+    const tenantGrant = grant({ subjectType: 'tenant', subjectId: 't1', displayName: null, email: null });
+    let serverGrants: SessionAccessGrant[] = [];
+    listAccess.mockImplementation(async () => serverGrants);
+    grantAccess.mockImplementation(async () => {
+      serverGrants = [tenantGrant];
+      return serverGrants;
+    });
+    revokeAccess.mockImplementation(async () => {
+      serverGrants = [];
+    });
     const { result } = renderHook(() => useShareSessionDialog('s1'));
     await act(() => result.current.load());
 
@@ -174,11 +189,11 @@ describe('useShareSessionDialog', () => {
       sessionId: 's1',
       subjects: [{ subjectType: 'tenant', subjectId: 't1' }],
     });
-    expect(result.current.permission).toBe('tenant');
+    await waitFor(() => expect(result.current.permission).toBe('tenant'));
 
     await act(() => result.current.changePermission('private'));
     expect(revokeAccess).toHaveBeenCalledWith({ sessionId: 's1', subjectType: 'tenant', subjectId: 't1' });
-    expect(result.current.permission).toBe('private');
+    await waitFor(() => expect(result.current.permission).toBe('private'));
   });
 
   it('rolls back the permission and reports the error when granting access fails', async () => {
@@ -205,7 +220,7 @@ describe('useShareSessionDialog', () => {
 
     expect(ok).toBe(true);
     expect(grantAccess).toHaveBeenCalledWith({ sessionId: 's1', subjects: [{ subjectType: 'user', subjectId: 'u2' }] });
-    expect(result.current.collaborators.map(item => item.subjectId)).toEqual(['u1', 'u2']);
+    await waitFor(() => expect(result.current.collaborators.map(item => item.subjectId)).toEqual(['u1', 'u2']));
   });
 
   it('removes a collaborator optimistically and restores it when revoke fails', async () => {
@@ -236,7 +251,7 @@ describe('useShareSessionDialog', () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(result.current.collaborators.map(item => item.subjectId)).toEqual(['u1', 'u2']);
+    await waitFor(() => expect(result.current.collaborators.map(item => item.subjectId)).toEqual(['u1', 'u2']));
 
     let loadDone: Promise<void> = Promise.resolve();
     await act(async () => {
@@ -248,12 +263,13 @@ describe('useShareSessionDialog', () => {
     expect(listAccess).toHaveBeenCalledTimes(2);
 
     await act(() => result.current.removeCollaborator('u2'));
-    expect(result.current.collaborators.map(item => item.subjectId)).toEqual(['u1']);
+    await waitFor(() => expect(result.current.collaborators.map(item => item.subjectId)).toEqual(['u1']));
 
     await act(async () => {
       releaseStale([grant({}), bob]);
       await loadDone;
     });
+    await flushNotifications();
     expect(result.current.collaborators.map(item => item.subjectId)).toEqual(['u1']);
   });
 
@@ -281,12 +297,13 @@ describe('useShareSessionDialog', () => {
     });
 
     await act(() => result.current.invite([{ id: 'u2', displayName: 'Bob', email: null }]));
-    expect(result.current.collaborators.map(item => item.subjectId)).toEqual(['u1', 'u2']);
+    await waitFor(() => expect(result.current.collaborators.map(item => item.subjectId)).toEqual(['u1', 'u2']));
 
     await act(async () => {
       releaseStale([grant({})]);
       await loadDone;
     });
+    await flushNotifications();
     expect(result.current.collaborators.map(item => item.subjectId)).toEqual(['u1', 'u2']);
   });
 
@@ -307,14 +324,14 @@ describe('useShareSessionDialog', () => {
       removeU1 = result.current.removeCollaborator('u1');
       return result.current.removeCollaborator('u2');
     });
-    expect(result.current.collaborators).toEqual([]);
+    await waitFor(() => expect(result.current.collaborators).toEqual([]));
 
     await act(async () => {
       rejectU1(new Error('nope'));
       await removeU1.catch(() => undefined);
     });
 
-    expect(result.current.collaborators.map(item => item.subjectId)).toEqual(['u1']);
+    await waitFor(() => expect(result.current.collaborators.map(item => item.subjectId)).toEqual(['u1']));
     expect(showError).toHaveBeenCalledWith(expect.any(Error));
   });
 

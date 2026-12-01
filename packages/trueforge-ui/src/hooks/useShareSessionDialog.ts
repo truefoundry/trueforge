@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
+import { useCallback, useEffect, useState } from 'react';
 
 import { useToasterOptional } from '../containers/ToasterContainer.js';
 import { buildSharedSessionHref } from '../routing/paths.js';
@@ -16,6 +17,10 @@ export const SESSION_SHARE_PRIVATE = 'private' as const;
 export const SESSION_SHARE_TENANT = 'tenant' as const;
 
 export type SessionSharePermission = typeof SESSION_SHARE_PRIVATE | typeof SESSION_SHARE_TENANT;
+
+function isUserGrantFor(subjectId: string) {
+  return (grant: SessionAccessGrant) => grant.subjectType === 'user' && grant.subjectId === subjectId;
+}
 
 export function useShareSessionDialog(sessionId: string | null | undefined): {
   permission: SessionSharePermission;
@@ -45,66 +50,117 @@ export function useShareSessionDialog(sessionId: string | null | undefined): {
   const { allows } = useResourcePermissions({ resourceType: 'session', resourceIds });
   const canManage = allows(sessionId, 'MANAGE');
   const { copied, copySharedSessionLink: copyLink } = useCopySharedSessionLink(sessionId);
-  const [permission, setPermission] = useState<SessionSharePermission>(SESSION_SHARE_PRIVATE);
   const [tenantId, setTenantId] = useState<string | undefined>();
   const [owner, setOwner] = useState<SessionSubject | undefined>();
-  const [collaborators, setCollaborators] = useState<SessionAccessGrant[]>([]);
-  const collaboratorsRef = useRef(collaborators);
-  collaboratorsRef.current = collaborators;
-  // List fetches and invite/remove each bump this so an older listAccess cannot replace a newer list.
-  const collaboratorListEpochRef = useRef(0);
-  const collaboratorMutationsRef = useRef(0);
   const [loading, setLoading] = useState(false);
 
   const hasSession = sessionId != null && sessionId.length > 0;
+  const grantsKey = queryKeys.sessions.grants(sessionId ?? '');
+  const grantsEnabled = canManage && hasSession && sessionAccess != null;
+  // Access grants include tenant sharing even when user invitations are unavailable.
+  const grantsQuery = useQuery(
+    {
+      queryKey: grantsKey,
+      queryFn: grantsEnabled ? () => sessionAccess.listAccess({ sessionId }) : skipToken,
+    },
+    queryClient,
+  );
+  const { refetch: refetchGrants } = grantsQuery;
+  const grants = grantsQuery.data;
+  const collaborators = (grants ?? []).filter(grant => grant.subjectType === 'user');
+  const serverPermission = grants?.some(grant => grant.subjectType === 'tenant')
+    ? SESSION_SHARE_TENANT
+    : SESSION_SHARE_PRIVATE;
+
+  // A failed refetch keeps the last grants on screen and only surfaces the error.
+  const grantsError = grantsQuery.error;
+  useEffect(() => {
+    if (grantsError != null) toaster?.showError(grantsError);
+  }, [grantsError, toaster]);
+
+  const permissionMutation = useMutation(
+    {
+      mutationFn: async (next: SessionSharePermission) => {
+        if (sessionAccess == null || tenantId == null || !hasSession) {
+          throw new Error('Session sharing is unavailable.');
+        }
+        if (next === SESSION_SHARE_TENANT) {
+          await sessionAccess.grantAccess({ sessionId, subjects: [{ subjectType: 'tenant', subjectId: tenantId }] });
+        } else {
+          await sessionAccess.revokeAccess({ sessionId, subjectType: 'tenant', subjectId: tenantId });
+        }
+      },
+      // Tenant grants change the list shape, so the server list is re-read; the pending
+      // target stays displayed until that read lands.
+      onSettled: () => queryClient.invalidateQueries({ queryKey: grantsKey }),
+      onError: caught => toaster?.showError(caught),
+    },
+    queryClient,
+  );
+  const {
+    mutateAsync: changePermissionAsync,
+    isPending: permissionPending,
+    variables: pendingPermission,
+  } = permissionMutation;
+  // While a change is in flight the toggle shows its target; once it settles, the server's grants decide.
+  const permission = permissionPending && pendingPermission != null ? pendingPermission : serverPermission;
+
+  const inviteMutation = useMutation(
+    {
+      mutationFn: async (users: DirectoryUser[]) => {
+        if (sessionAccess == null || !hasSession) throw new Error('Session sharing is unavailable.');
+        return sessionAccess.grantAccess({
+          sessionId,
+          subjects: users.map(user => ({ subjectType: 'user', subjectId: user.id })),
+        });
+      },
+      // Cancels list reads started before the invite so their older snapshot cannot replace the granted list.
+      onMutate: async () => {
+        await queryClient.cancelQueries({ queryKey: grantsKey });
+      },
+      onSuccess: granted => {
+        queryClient.setQueryData(grantsKey, granted);
+      },
+      onError: caught => toaster?.showError(caught),
+    },
+    queryClient,
+  );
+  const { mutateAsync: inviteAsync } = inviteMutation;
+
+  const removeMutation = useMutation(
+    {
+      mutationFn: async (subjectId: string) => {
+        if (sessionAccess == null || !hasSession) throw new Error('Session sharing is unavailable.');
+        await sessionAccess.revokeAccess({ sessionId, subjectType: 'user', subjectId });
+      },
+      onMutate: async subjectId => {
+        await queryClient.cancelQueries({ queryKey: grantsKey });
+        const matches = isUserGrantFor(subjectId);
+        const removed = queryClient.getQueryData<SessionAccessGrant[]>(grantsKey)?.find(matches);
+        queryClient.setQueryData<SessionAccessGrant[]>(grantsKey, current => current?.filter(grant => !matches(grant)));
+        return { removed };
+      },
+      // Restores only this grant, so a failed revoke does not resurrect peers removed concurrently.
+      onError: (caught, subjectId, context) => {
+        const removed = context?.removed;
+        if (removed != null) {
+          const matches = isUserGrantFor(subjectId);
+          queryClient.setQueryData<SessionAccessGrant[]>(grantsKey, current =>
+            current == null || current.some(matches) ? current : [...current, removed],
+          );
+        }
+        toaster?.showError(caught);
+      },
+    },
+    queryClient,
+  );
+  const { mutateAsync: removeAsync } = removeMutation;
+
   const shareUrl = hasSession ? buildSharedSessionHref({ sessionId, routes }) : '';
   const canChangePermission = canManage && sessionAccess != null && tenantId != null;
   // Absent until capabilities settle; hide invite so the field does not flash in.
   const canShareWithUsers = capabilities?.sessionSharing.granularity === 'subject';
   const canShare = canManage && sessionAccess != null && canShareWithUsers;
-
-  const applyGrants = useCallback((grants: SessionAccessGrant[]) => {
-    setCollaborators(grants.filter(grant => grant.subjectType === 'user'));
-    setPermission(grants.some(grant => grant.subjectType === 'tenant') ? SESSION_SHARE_TENANT : SESSION_SHARE_PRIVATE);
-  }, []);
-
-  // Paints cached grants at once. Mount reads honor the default staleTime; opening the dialog
-  // passes `fresh` so external grant changes show up. Concurrent calls share one request.
-  const refreshCollaborators = useCallback(
-    async ({ fresh = false }: { fresh?: boolean } = {}) => {
-      if (!hasSession || sessionAccess == null || collaboratorMutationsRef.current > 0) return;
-      const epoch = ++collaboratorListEpochRef.current;
-      const queryKey = queryKeys.sessions.grants(sessionId);
-      const cached = queryClient.getQueryData<SessionAccessGrant[]>(queryKey);
-      if (cached != null) applyGrants(cached);
-      const grants = await queryClient.fetchQuery({
-        queryKey,
-        queryFn: () => sessionAccess.listAccess({ sessionId }),
-        ...(fresh ? { staleTime: 0 } : {}),
-      });
-      if (epoch !== collaboratorListEpochRef.current || collaboratorMutationsRef.current > 0) return;
-      applyGrants(grants);
-    },
-    [applyGrants, hasSession, queryClient, sessionAccess, sessionId],
-  );
-
-  // Access grants include tenant sharing even when user invitations are unavailable.
-  useEffect(() => {
-    if (!canManage || !hasSession || sessionAccess == null) {
-      collaboratorListEpochRef.current++;
-      setCollaborators(current => (current.length === 0 ? current : []));
-      return undefined;
-    }
-    let cancelled = false;
-    void refreshCollaborators().catch(caught => {
-      if (!cancelled) toaster?.showError(caught);
-    });
-    return () => {
-      cancelled = true;
-    };
-    // toaster is read for errors only; its identity must not retrigger the list.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- toaster
-  }, [canManage, hasSession, refreshCollaborators, sessionAccess, sessionId]);
 
   const load = useCallback(async () => {
     if (!hasSession || server == null) return;
@@ -121,90 +177,44 @@ export function useShareSessionDialog(sessionId: string | null | undefined): {
         }
       }
       // Re-fetch on every open so external grant/revoke changes are visible.
-      if (canManage && sessionAccess != null) await refreshCollaborators({ fresh: true });
+      if (grantsEnabled) await refetchGrants();
     } catch (caught) {
       toaster?.showError(caught);
     } finally {
       setLoading(false);
     }
-  }, [canManage, hasSession, refreshCollaborators, server, sessionAccess, sessionId, toaster]);
+  }, [grantsEnabled, hasSession, refetchGrants, server, sessionId, toaster]);
 
   const changePermission = useCallback(
     async (next: SessionSharePermission) => {
       if (!canChangePermission || next === permission || !hasSession || sessionAccess == null || tenantId == null) {
         return;
       }
-      const previous = permission;
-      setPermission(next);
-      collaboratorMutationsRef.current++;
-      collaboratorListEpochRef.current++;
-      try {
-        if (next === SESSION_SHARE_TENANT) {
-          await sessionAccess.grantAccess({ sessionId, subjects: [{ subjectType: 'tenant', subjectId: tenantId }] });
-        } else {
-          await sessionAccess.revokeAccess({ sessionId, subjectType: 'tenant', subjectId: tenantId });
-        }
-      } catch (caught) {
-        setPermission(previous);
-        toaster?.showError(caught);
-      } finally {
-        // Tenant grants change the list shape in ways the cache cannot patch; drop it.
-        queryClient.removeQueries({ queryKey: queryKeys.sessions.grants(sessionId) });
-        collaboratorMutationsRef.current--;
-        collaboratorListEpochRef.current++;
-      }
+      // Errors are already toasted by the mutation; the displayed permission reverts on its own.
+      await changePermissionAsync(next).catch(() => undefined);
     },
-    [canChangePermission, hasSession, permission, queryClient, sessionAccess, sessionId, tenantId, toaster],
+    [canChangePermission, changePermissionAsync, hasSession, permission, sessionAccess, tenantId],
   );
 
   const invite = useCallback(
     async (users: DirectoryUser[]) => {
       if (!canShare || !hasSession || sessionAccess == null || users.length === 0) return false;
-      collaboratorMutationsRef.current++;
-      collaboratorListEpochRef.current++;
       try {
-        const granted = await sessionAccess.grantAccess({
-          sessionId,
-          subjects: users.map(user => ({ subjectType: 'user', subjectId: user.id })),
-        });
-        setCollaborators(granted.filter(grant => grant.subjectType === 'user'));
-        queryClient.setQueryData(queryKeys.sessions.grants(sessionId), granted);
+        await inviteAsync(users);
         return true;
-      } catch (caught) {
-        toaster?.showError(caught);
+      } catch {
         return false;
-      } finally {
-        collaboratorMutationsRef.current--;
-        collaboratorListEpochRef.current++;
       }
     },
-    [canShare, hasSession, queryClient, sessionAccess, sessionId, toaster],
+    [canShare, hasSession, inviteAsync, sessionAccess],
   );
 
   const removeCollaborator = useCallback(
     async (subjectId: string) => {
       if (!canShare || !hasSession || sessionAccess == null) return;
-      collaboratorMutationsRef.current++;
-      collaboratorListEpochRef.current++;
-      // Only this grant — a failed revoke must not resurrect peers removed concurrently.
-      const removed = collaboratorsRef.current.find(grant => grant.subjectId === subjectId);
-      setCollaborators(current => current.filter(grant => grant.subjectId !== subjectId));
-      try {
-        await sessionAccess.revokeAccess({ sessionId, subjectType: 'user', subjectId });
-      } catch (caught) {
-        if (removed != null) {
-          setCollaborators(current =>
-            current.some(item => item.subjectId === subjectId) ? current : [...current, removed],
-          );
-        }
-        toaster?.showError(caught);
-      } finally {
-        queryClient.removeQueries({ queryKey: queryKeys.sessions.grants(sessionId) });
-        collaboratorMutationsRef.current--;
-        collaboratorListEpochRef.current++;
-      }
+      await removeAsync(subjectId).catch(() => undefined);
     },
-    [canShare, hasSession, queryClient, sessionAccess, sessionId, toaster],
+    [canShare, hasSession, removeAsync, sessionAccess],
   );
 
   const copySharedSessionLink = useCallback(async () => {
