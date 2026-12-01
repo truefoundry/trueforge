@@ -12,7 +12,7 @@ export type RoutingClusters = Record<RoutingCategory, Partial<Record<ReasoningEf
  *
  * A pair is in one category only. Models of one family are listed alike, so a user who only has an older one is routed
  * the same way. The benchmark does not decide alone: a premium model is only listed where its price fits, which keeps
- * routine work off it: Opus serves `advanced` and `frontier`, Fable and Astra `frontier` only. Sonnet is not offered
+ * routine work off it: Opus serves `standard` to `frontier`, Fable and Astra `frontier` only. Sonnet is not offered
  * `frontier`.
  *
  * Models without a benchmark score yet are listed like the family they belong to. A model is listed at an effort only if
@@ -55,6 +55,8 @@ export const ROUTING_CLUSTERS: RoutingClusters = {
       'openai/gpt-6-sol',
       'openai/gpt-6-2-sol',
       'openai/gpt-6-1-terra',
+      'anthropic/claude-opus-5-5',
+      'anthropic/claude-opus-5',
       'anthropic/claude-opus-4-8',
       'anthropic/claude-opus-4-7',
       'anthropic/claude-opus-4-6',
