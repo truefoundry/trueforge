@@ -32,6 +32,8 @@ export type {
 
 export { ArtifactsPage } from './atoms/artifacts/ArtifactsPage.js';
 export type { ArtifactsPageProps } from './atoms/artifacts/ArtifactsPage.js';
+export { ArtifactsSubmenuPanel } from './atoms/artifacts/ArtifactsSubmenuPanel.js';
+export type { ArtifactsSubmenuPanelProps } from './atoms/artifacts/ArtifactsSubmenuPanel.js';
 export { ArtifactsButton } from './atoms/ArtifactsButton.js';
 export type { ArtifactsButtonProps } from './atoms/ArtifactsButton.js';
 export { EnvironmentsPage } from './atoms/environments/EnvironmentsPage.js';

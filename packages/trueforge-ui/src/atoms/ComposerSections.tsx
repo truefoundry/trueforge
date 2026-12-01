@@ -1,10 +1,12 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { Spinner } from '../atoms/primitives/Spinner.js';
 import { Icon } from '../icons/Icon.js';
 import { useSlot } from '../theme/SlotsProvider.js';
+import { useArtifactAttachAction } from './artifacts/useArtifactAttachAction.js';
+import type { DraftComposerAction } from './draft/DraftComposerActionsMenu.js';
 import { Button } from './primitives/Button.js';
 
 export type ComposerLeftSectionProps = {
@@ -35,17 +37,20 @@ export type ComposerLeftSectionSlot = (props: ComposerLeftSectionProps) => React
 export type ComposerRightSectionSlot = (props: ComposerRightSectionProps) => ReactNode;
 export type ComposerSendButtonSlot = (props: ComposerSendButtonProps) => ReactNode;
 
-/** Direct Add Files control: thread composers without a mutable draft spec have no other sources. */
+/** Thread composers without a mutable draft spec attach files, and artifacts when the host has them. */
 export function ComposerLeftSection({ disabled, onAttach }: ComposerLeftSectionProps) {
   const DraftComposerActionsMenu = useSlot('DraftComposerActionsMenu');
+  // Controlled so the artifacts submenu can close the menu once something is attached.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const artifactsAction = useArtifactAttachAction({ onClose: () => setMenuOpen(false) });
   if (!onAttach) return null;
 
-  return (
-    <DraftComposerActionsMenu
-      disabled={disabled}
-      actions={[{ id: 'attach', label: 'Add Files or photos', icon: 'paperclip', onSelect: onAttach }]}
-    />
-  );
+  const actions: DraftComposerAction[] = [
+    { id: 'attach', label: 'Add Files or photos', icon: 'paperclip', onSelect: onAttach },
+    ...(artifactsAction == null ? [] : [artifactsAction]),
+  ];
+
+  return <DraftComposerActionsMenu disabled={disabled} actions={actions} open={menuOpen} onOpenChange={setMenuOpen} />;
 }
 
 export function ComposerRightSection(_: ComposerRightSectionProps): ReactNode {

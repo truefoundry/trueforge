@@ -14,13 +14,17 @@ import type {
   AgentRuntimeConfig,
   AgentSkill,
   AgentSpec,
+  Artifact,
+  ArtifactServer,
   CatalogServer,
   SandboxCatalogServer,
   SandboxEnvironmentServer,
   SkillCatalogServer,
 } from '@/server/types.js';
+import { RuntimeHarness } from '../../containers/RuntimeHarness.js';
 import {
   createMockAgentUIServer,
+  createMockArtifactServer,
   createMockCatalog,
   createMockSandboxEnvironmentServer,
   tenantSessionSharing,
@@ -75,6 +79,7 @@ beforeAll(() => {
 
 function renderSelector({
   onAttach,
+  artifacts,
   getCapabilities,
   getSkills,
   getMcp,
@@ -84,6 +89,7 @@ function renderSelector({
   track,
 }: {
   onAttach?: () => void;
+  artifacts?: ArtifactServer;
   getCapabilities?: () => Promise<AgentBuilderCapabilitiesResponse>;
   getSkills?: () => Promise<AgentSkill[]>;
   getMcp?: () => Promise<{ id: string; name: string; authenticated: boolean }[]>;
@@ -107,6 +113,7 @@ function renderSelector({
       })),
     getModels: async () => [],
     getSkills: getSkills ?? (async () => [{ id: 'research', name: 'Research' }]),
+    ...(artifacts === undefined ? {} : { artifacts }),
     getMcp:
       getMcp ??
       (async () => [
@@ -115,11 +122,13 @@ function renderSelector({
       ]),
   });
   const selector = (
-    <ServerProvider server={server}>
-      <DraftCatalogProvider>
-        <DraftCompositeSelector onAttach={onAttach} />
-      </DraftCatalogProvider>
-    </ServerProvider>
+    <RuntimeHarness messages={[]}>
+      <ServerProvider server={server}>
+        <DraftCatalogProvider>
+          <DraftCompositeSelector onAttach={onAttach} />
+        </DraftCatalogProvider>
+      </ServerProvider>
+    </RuntimeHarness>
   );
   const laidOut = compact ? <CompactLayoutProvider>{selector}</CompactLayoutProvider> : selector;
   return render(track ? <AnalyticsProvider track={track}>{laidOut}</AnalyticsProvider> : laidOut);
@@ -952,5 +961,35 @@ describe('DraftCompositeSelector', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: /Add Files or photos/ }));
     expect(onAttach).toHaveBeenCalledOnce();
     expect(track).toHaveBeenCalledWith(AnalyticsEvents.Composer.ADD_MENU_ITEM_SELECTED, { item: 'attach' });
+  });
+
+  it('lists artifacts in the Add from artifacts submenu and attaches the picked one', async () => {
+    const track = vi.fn();
+    const readArtifactFile = vi.fn(async () => new Blob(['# Hi'], { type: 'text/markdown' }));
+    const brief: Artifact = {
+      id: 'a1',
+      name: 'brief.md',
+      createdBySubject: { subjectId: 'user-1', subjectType: 'user', subjectDisplayName: 'alice' },
+      createdAt: '2024-01-01T00:00:00.000Z',
+      updatedAt: '2024-01-02T00:00:00.000Z',
+    };
+    renderSelector({
+      onAttach: vi.fn(),
+      artifacts: createMockArtifactServer({ listArtifacts: async () => ({ data: [brief] }), readArtifactFile }),
+      track,
+    });
+    openAddMenu();
+
+    openSubmenu(/Add from artifacts/);
+    fireEvent.click(await screen.findByRole('button', { name: /brief\.md/ }));
+
+    await waitFor(() => expect(readArtifactFile).toHaveBeenCalledWith({ id: 'a1' }));
+    expect(track).toHaveBeenCalledWith(AnalyticsEvents.Composer.ADD_MENU_ITEM_SELECTED, { item: 'artifacts' });
+  });
+
+  it('omits the artifacts item when the host has no artifacts', () => {
+    renderSelector({ onAttach: vi.fn() });
+    openAddMenu();
+    expect(screen.queryByRole('menuitem', { name: 'Add from artifacts' })).not.toBeInTheDocument();
   });
 });

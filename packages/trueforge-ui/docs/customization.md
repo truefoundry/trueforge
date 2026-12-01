@@ -77,7 +77,7 @@ Public override surface (primitives stay theme/CSS — not slots):
   `AgentSessionEventTimelineChart`, `AgentSessionTurnHeader`,
   `AgentCodeSnippets`, `AgentCodeBlock`
 - **Attachments / toasts:** `AttachmentCard`, `AttachmentPreviewDialog`,
-  `AttachmentPickerButton`, `Toast`, `ToastStack`
+  `AttachmentPickerButton`, `ArtifactsSubmenuPanel`, `Toast`, `ToastStack`
 - **Tools / prompts:** `ToolCallCard`, `ToolCallContentBlock`,
   `ToolApprovalBar`, `ToolGroupCard`, `SubAgentCard`, `SandboxToolCallCard`,
   `AgentStepsCard`, `ReasoningCard`, `AskUserPrompt`, `McpAuthPrompt`

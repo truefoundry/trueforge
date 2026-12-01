@@ -108,6 +108,7 @@ export const queryKeys = {
   artifacts: {
     all: () => key('artifacts'),
     list: (params: ListArtifactsParams) => key('artifacts', 'list', params),
+    pages: (params: Omit<ListArtifactsParams, 'pageToken'>) => key('artifacts', 'pages', params),
   },
   metrics: {
     all: () => key('metrics'),
