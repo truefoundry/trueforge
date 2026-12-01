@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useTrackAnalytics } from '@/analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '@/analytics/events.js';
-import { cn } from '@/atoms/lib/cn.js';
 import { Button } from '@/atoms/primitives/Button.js';
 import { CatalogLogo } from '@/atoms/primitives/CatalogLogo.js';
 import ConfirmDeleteDialog from '@/atoms/primitives/ConfirmDeleteDialog.js';
@@ -60,9 +59,6 @@ const ModelSettings = () => {
   // switch is the caller's to change. Unsettled capabilities withhold the provider calls.
   const canManageProviders = capabilitiesSettled && capabilities?.settings?.modelProviders?.manageProviders !== false;
   const showAutoMode = capabilities != null && capabilities.auto.status !== 'not_configured';
-  // Alongside providers, Auto mode joins their column so the whole page is one scroll area, not two half-height panes.
-  const autoWithProviders = showAutoMode && canManageProviders;
-
   const [query, setQuery] = useState('');
   const [configured, setConfigured] = useState<ModelProviderBase[]>([]);
   const [catalog, setCatalog] = useState<ModelProviderCatalogEntry[]>([]);
@@ -344,17 +340,11 @@ const ModelSettings = () => {
         </p>
       ) : null}
 
-      {/* The pane doesn't scroll, so a tall Auto card scrolls on its own. */}
-      {showAutoMode && !autoWithProviders ? (
-        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-          <AutoModeSetting />
-        </div>
-      ) : null}
+      {showAutoMode ? <AutoModeSetting /> : null}
 
       {canManageProviders ? (
-        <div className={cn('mt-4 min-h-0 min-w-0 flex-1', autoWithProviders ? 'overflow-y-auto' : 'overflow-y-hidden')}>
-          <div className={cn('flex min-w-0 flex-col gap-3', !autoWithProviders && 'h-full')}>
-            {autoWithProviders ? <AutoModeSetting /> : null}
+        <div className="mt-4 min-w-0">
+          <div className="flex min-w-0 flex-col gap-3">
             <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
               <div className="min-w-0 flex-1">
                 <SearchInput query={query} setQuery={setQuery} placeholder="Search providers and models" />
@@ -373,7 +363,7 @@ const ModelSettings = () => {
               </Button.Secondary>
             </div>
 
-            <div className={cn('flex flex-col gap-2', !autoWithProviders && 'flex-1 overflow-y-auto')}>
+            <div className="flex flex-col gap-2">
               {loading ? <p className="py-8 text-center text-sm text-text-secondary">Loading…</p> : null}
 
               {!loading && matchingConfigured.length > 0 ? (
@@ -460,7 +450,9 @@ const ModelSettings = () => {
                                 key={model.id}
                                 className="flex min-h-10 items-center gap-3 border-b border-border px-3 py-2 text-sm text-text-primary last:border-b-0"
                               >
-                                <span className="min-w-0 flex-1 truncate">{model.name}</span>
+                                <span className="min-w-0 flex-1 truncate" title={model.name}>
+                                  {model.name}
+                                </span>
                                 {/* The last model can only go by removing the provider with it. */}
                                 {provider.models.length > 1 || modelCatalog.deleteModelProvider ? (
                                   <button
@@ -489,7 +481,9 @@ const ModelSettings = () => {
                                     key={model.id}
                                     className="flex min-h-12 items-center gap-3 border-b border-border px-3 py-2 text-sm text-text-primary last:border-b-0"
                                   >
-                                    <span className="min-w-0 flex-1 truncate">{model.name}</span>
+                                    <span className="min-w-0 flex-1 truncate" title={model.name}>
+                                      {model.name}
+                                    </span>
                                     <Button.Secondary
                                       size="small"
                                       type="button"

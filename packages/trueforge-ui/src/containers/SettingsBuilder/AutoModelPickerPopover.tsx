@@ -96,7 +96,9 @@ const Option = memo(({ model, checked, limitBlock, onToggle }: OptionProps) => {
     >
       <span className="flex min-w-0 items-center gap-3">
         <Checkbox checked={checked} className="size-4.5 rounded-[0.3125rem]" />
-        <span className="truncate">{model.id}</span>
+        <span className="min-w-0 flex-1 truncate" title={model.id}>
+          {model.id}
+        </span>
       </span>
       {unsupported == null ? (
         <TierCells categories={categories} className="h-11" />

@@ -2,8 +2,31 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { DropdownMenu, DropdownMenuItem, DropdownMenuSeparator } from '@/atoms/primitives/DropdownMenu.js';
+import { DropdownSubmenu } from '@/atoms/primitives/DropdownSubmenu.js';
 
 describe('DropdownMenu', () => {
+  it('leaves arrow keys alone while focus is inside a nested submenu panel', () => {
+    render(
+      <DropdownMenu trigger={<button>Actions</button>} open onOpenChange={() => undefined}>
+        <DropdownMenuItem>Add files</DropdownMenuItem>
+        <DropdownSubmenu trigger={<DropdownMenuItem>Skills</DropdownMenuItem>} open onOpenChange={() => undefined}>
+          <div role="menuitemcheckbox" aria-checked={false} tabIndex={0}>
+            Research
+          </div>
+          <div role="menuitemcheckbox" aria-checked={false} tabIndex={0}>
+            Writer
+          </div>
+        </DropdownSubmenu>
+      </DropdownMenu>,
+    );
+
+    const research = screen.getByRole('menuitemcheckbox', { name: 'Research' });
+    research.focus();
+    fireEvent.keyDown(research, { key: 'ArrowDown' });
+
+    expect(research).toHaveFocus();
+  });
+
   it('opens and closes from clicks, menu selection, and outside interaction', () => {
     const onTriggerClick = vi.fn();
     const onSelect = vi.fn();
@@ -192,5 +215,49 @@ describe('DropdownMenu', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
     expect(onOpenChange).toHaveBeenLastCalledWith(false);
     expect(screen.getByRole('menu')).toBeInTheDocument();
+  });
+
+  it('closes on focus leaving the menu only when closeOnFocusOutside is set', () => {
+    const onOpenChange = vi.fn();
+    const { rerender } = render(
+      <div>
+        <DropdownMenu open onOpenChange={onOpenChange} trigger={<button>Actions</button>}>
+          <DropdownMenuItem>Rename</DropdownMenuItem>
+        </DropdownMenu>
+        <button>Save</button>
+      </div>,
+    );
+
+    screen.getByRole('button', { name: 'Save' }).focus();
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    rerender(
+      <div>
+        <DropdownMenu open onOpenChange={onOpenChange} closeOnFocusOutside trigger={<button>Actions</button>}>
+          <DropdownMenuItem>Rename</DropdownMenuItem>
+        </DropdownMenu>
+        <button>Save</button>
+      </div>,
+    );
+    screen.getByRole('menuitem', { name: 'Rename' }).focus();
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    screen.getByRole('button', { name: 'Save' }).focus();
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('treats focus inside a portaled nested submenu as inside the menu', () => {
+    const onOpenChange = vi.fn();
+    render(
+      <DropdownMenu open onOpenChange={onOpenChange} closeOnFocusOutside trigger={<button>Actions</button>}>
+        <DropdownSubmenu trigger={<DropdownMenuItem>Skills</DropdownMenuItem>} open onOpenChange={() => undefined}>
+          <input aria-label="Search skills" />
+        </DropdownSubmenu>
+      </DropdownMenu>,
+    );
+
+    screen.getByRole('textbox', { name: 'Search skills' }).focus();
+
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 });
