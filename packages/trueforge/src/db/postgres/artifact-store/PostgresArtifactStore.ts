@@ -19,9 +19,9 @@ import {
 import { json, now } from '../sqlExpressions';
 import type { ArtifactTable, ArtifactVersionTable, Database } from '../types';
 
-const RECORD_COLUMNS = ['id', 'name', 'created_by_subject', 'created_at', 'updated_at'] as const;
-
-function toArtifactRecord(row: Pick<Selectable<ArtifactTable>, (typeof RECORD_COLUMNS)[number]>): ArtifactRecord {
+function toArtifactRecord(
+  row: Pick<Selectable<ArtifactTable>, 'id' | 'name' | 'created_by_subject' | 'created_at' | 'updated_at'>,
+): ArtifactRecord {
   return {
     id: row.id,
     name: row.name,
@@ -54,7 +54,11 @@ export class PostgresArtifactStore implements IArtifactStore {
     const row = await this.#db
       .selectFrom('artifact')
       .select(eb => [
-        ...RECORD_COLUMNS,
+        'id',
+        'name',
+        'created_by_subject',
+        'created_at',
+        'updated_at',
         eb
           .selectFrom('artifact_version')
           .select('files_metadata')
@@ -80,7 +84,7 @@ export class PostgresArtifactStore implements IArtifactStore {
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.id)
       .where(sql`created_by_subject->>'subject_id'`, '=', input.created_by_subject_id)
-      .returning(RECORD_COLUMNS)
+      .returning(['id', 'name', 'created_by_subject', 'created_at', 'updated_at'])
       .executeTakeFirst();
     return row === undefined ? undefined : toArtifactRecord(row);
   }
@@ -89,7 +93,7 @@ export class PostgresArtifactStore implements IArtifactStore {
     const offset = decodeOffsetPageToken(input.page_token);
     let query = this.#db
       .selectFrom('artifact')
-      .select(RECORD_COLUMNS)
+      .select(['id', 'name', 'created_by_subject', 'created_at', 'updated_at'])
       .where('tenant_id', '=', input.tenant_id)
       .where(sql`created_by_subject->>'subject_id'`, '=', input.created_by_subject_id);
     if (input.name !== undefined) {
@@ -109,7 +113,7 @@ export class PostgresArtifactStore implements IArtifactStore {
   async listSessionArtifacts(input: ListSessionArtifactsInput): Promise<ArtifactRecord[]> {
     const rows = await this.#db
       .selectFrom('artifact')
-      .select(RECORD_COLUMNS)
+      .select(['id', 'name', 'created_by_subject', 'created_at', 'updated_at'])
       .where('tenant_id', '=', input.tenant_id)
       .where(eb =>
         eb.exists(
