@@ -107,15 +107,15 @@ class ArtifactTools extends LocalToolMCP {
     let artifactId: string;
     let name: string;
     if (input.artifact_id !== undefined) {
-      const artifact = await provider.getArtifactAccess({ artifact_id: input.artifact_id });
-      if (artifact === undefined) {
+      const artifactAccess = await provider.getArtifactAccess({ artifact_id: input.artifact_id });
+      if (artifactAccess === undefined) {
         return failure(`Artifact not found: ${input.artifact_id}`, undefined);
       }
-      if (artifact.access !== 'write') {
+      if (artifactAccess.access !== 'write') {
         return failure('User does not have access to push to this artifact.', undefined);
       }
       artifactId = input.artifact_id;
-      name = artifact.name;
+      name = artifactAccess.name;
     } else {
       if (input.name === undefined) {
         return failure('name is required when artifact_id is omitted.', undefined);
