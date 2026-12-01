@@ -43,11 +43,11 @@ function buildArtifactsInstruction(builder: InstructionBuilder): void {
   builder.addSection(
     ARTIFACTS_INSTRUCTION_TAG,
     dedent`
-      ${PUSH_ARTIFACT_TOOL_NAME} is a system tool that saves files built in the sandbox as an artifact: a named, versioned set of files (e.g. a report, web page or dashboard) the user can open later.
+      The Agent has a system tool, ${PUSH_ARTIFACT_TOOL_NAME}, that saves files built in the sandbox as an artifact: a named, versioned set of files (e.g. a report, web page or dashboard) the user can open later.
 
       When to use it:
       - The user asks to save, publish or share files built in the sandbox.
-      - The user asks to change an artifact pushed earlier: push the updated files to its artifact_id to add a new version instead of creating a new artifact.
+      - The user asks to change an artifact pushed earlier: the Agent should push the updated files to its artifact_id to add a new version instead of creating a new artifact.
     `,
   );
 }
