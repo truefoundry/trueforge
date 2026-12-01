@@ -696,7 +696,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     };
   }
 
-  async writeArtifact(input: {
+  async writeToolResultDump(input: {
     fileName: string;
     content: Buffer;
     sourceTool?: MappedMCPTool | undefined;
@@ -820,19 +820,13 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     const fileUploadsDir = this.provider.getFileUploadsDir(sandboxId);
     const skillsDir = this.provider.getSkillsDir(sandboxId);
     const toolResultDumpDir = this.provider.getToolResultDumpDir(sandboxId);
-    const artifactsDir = this.provider.getArtifactsDir(sandboxId);
 
-    this.logger.info('Uploading MCP client script and preparing sandbox directories');
+    this.logger.info('Uploading MCP client script and preparing skills directory in sandbox');
 
     this.mcpClientInstall = this.codeModeTransport?.getClientInstall({ sandboxId });
     const install = this.mcpClientInstall;
 
-    const dirs = [
-      shellEscape(fileUploadsDir),
-      shellEscape(toolResultDumpDir),
-      shellEscape(skillsDir),
-      shellEscape(artifactsDir),
-    ];
+    const dirs = [shellEscape(fileUploadsDir), shellEscape(toolResultDumpDir), shellEscape(skillsDir)];
     if (install !== undefined) {
       const { pythonPath, binDir } = mcpClientLayout(install.remotePath);
       dirs.push(shellEscape(pythonPath));

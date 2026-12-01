@@ -19,15 +19,15 @@ import { mountWithErrorHandler } from '../mountWithErrorHandler';
 
 const ROOT_PATH = 'artifacts/default/report/p1';
 const STORED_OBJECTS = [
-  { key: `${ROOT_PATH}/data/a.csv`, size_bytes: 3 },
-  { key: `${ROOT_PATH}/data/sub/b.csv`, size_bytes: 4 },
-  { key: `${ROOT_PATH}/index.html`, size_bytes: 10 },
-  { key: `${ROOT_PATH}/style.css`, size_bytes: 5 },
+  { relative_path: `${ROOT_PATH}/data/a.csv`, size_bytes: 3 },
+  { relative_path: `${ROOT_PATH}/data/sub/b.csv`, size_bytes: 4 },
+  { relative_path: `${ROOT_PATH}/index.html`, size_bytes: 10 },
+  { relative_path: `${ROOT_PATH}/style.css`, size_bytes: 5 },
 ];
 const OBJECT_STORE: IObjectStore = {
   presignPut: () => Promise.reject(new Error('unused')),
-  presignGet: ({ key }) => Promise.resolve(`https://s3.test/${key}`),
-  listObjects: ({ prefix }) => Promise.resolve(STORED_OBJECTS.filter(o => o.key.startsWith(prefix))),
+  presignGet: ({ relative_path }) => Promise.resolve(`https://s3.test/${relative_path}`),
+  listObjects: ({ prefix }) => Promise.resolve(STORED_OBJECTS.filter(o => o.relative_path.startsWith(prefix))),
 };
 
 describe('artifacts router', () => {

@@ -90,10 +90,10 @@ export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
     if (objects.length === 0) {
       throw new HTTPException(404, { message: `Path not found in the latest artifact version: ${path}` });
     }
-    // Keys are listed recursively; fold nested ones into their top-level directory under `dir`.
+    // Objects are listed recursively; fold nested ones into their top-level directory under `dir`.
     const entries = new Map<string, Promise<ArtifactFile>>();
-    for (const { key, size_bytes } of objects) {
-      const rest = key.slice(prefix.length);
+    for (const { relative_path, size_bytes } of objects) {
+      const rest = relative_path.slice(prefix.length);
       const slash = rest.indexOf('/');
       const entryPath = dir + (slash === -1 ? rest : rest.slice(0, slash + 1));
       if (entries.has(entryPath)) {
@@ -103,7 +103,7 @@ export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
         entryPath,
         slash === -1
           ? objectStore
-              .presignGet({ key })
+              .presignGet({ relative_path })
               .then(s3_url => ({ path: entryPath, is_dir: false, s3_url, file_size: size_bytes }))
           : Promise.resolve({ path: entryPath, is_dir: true, s3_url: null, file_size: null }),
       );

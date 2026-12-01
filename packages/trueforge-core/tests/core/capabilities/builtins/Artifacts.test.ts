@@ -1,5 +1,6 @@
-import type { IArtifactsProvider, ScopedArtifacts } from '../../../../src/core/artifacts/ArtifactsProvider';
+import type { IArtifactsProvider } from '../../../../src/core/artifacts/ArtifactsProvider';
 import { artifacts, PUSH_ARTIFACT_TOOL_NAME } from '../../../../src/core/capabilities/builtins/Artifacts';
+import { InstructionBuilder } from '../../../../src/core/InstructionBuilder';
 import type {
   ArtifactDirMetadata,
   ArtifactUploadRequest,
@@ -15,11 +16,13 @@ const FILES = [
   { relative_path: 'img/chart.png', size_bytes: 3, sha256_b64: 'bbb=' },
 ];
 
-type CreateVersionInput = Parameters<ScopedArtifacts['createVersion']>[0];
+type CreateArtifactInput = Parameters<IArtifactsProvider['createArtifact']>[0];
+type CreateVersionInput = Parameters<IArtifactsProvider['createVersion']>[0];
+type ArtifactAccess = Awaited<ReturnType<IArtifactsProvider['getArtifactAccess']>>;
 type StoredObjects = Awaited<ReturnType<IArtifactsProvider['objectStore']['listObjects']>>;
 
 const storedFiles = (prefix: string): StoredObjects =>
-  FILES.map(f => ({ key: `${prefix}${f.relative_path}`, size_bytes: f.size_bytes }));
+  FILES.map(f => ({ relative_path: `${prefix}${f.relative_path}`, size_bytes: f.size_bytes }));
 
 function run<T>(result: T): Promise<ArtifactTransferRun<T>> {
   return Promise.resolve({ result, sandboxInfo: SANDBOX_INFO, sandboxCreated: false });
@@ -30,10 +33,11 @@ function setup(
     metadata?: ArtifactDirMetadata;
     uploaded?: ArtifactUploadResult;
     stored?: (prefix: string) => StoredObjects;
-    accessDenied?: string;
+    existing?: ArtifactAccess;
   } = {},
 ) {
   const uploadRequests: ArtifactUploadRequest[] = [];
+  const createdArtifacts: CreateArtifactInput[] = [];
   const createdVersions: CreateVersionInput[] = [];
   const listedPrefixes: string[] = [];
   const gatherArtifactDirMetadata = jest.fn((_dir: string) =>
@@ -41,16 +45,20 @@ function setup(
   );
   const provider: IArtifactsProvider = {
     tenantId: 't1',
-    artifacts: {
-      checkPushAccess: () => Promise.resolve(options.accessDenied),
-      createVersion: input => {
-        createdVersions.push(input);
-        return Promise.resolve({ version: input.name === null ? 2 : 1 });
-      },
+    getArtifactAccess: () =>
+      Promise.resolve('existing' in options ? options.existing : { name: 'Report', access: 'write' }),
+    createArtifact: input => {
+      createdArtifacts.push(input);
+      return Promise.resolve();
+    },
+    createVersion: input => {
+      createdVersions.push(input);
+      return Promise.resolve({ version: createdArtifacts.length > 0 ? 1 : 2 });
     },
     objectStore: {
-      presignPut: input => Promise.resolve({ url: `https://s3.test/${input.key}`, headers: { 'content-length': '1' } }),
-      presignGet: ({ key }) => Promise.resolve(`https://s3.test/${key}`),
+      presignPut: input =>
+        Promise.resolve({ url: `https://s3.test/${input.relative_path}`, headers: { 'content-length': '1' } }),
+      presignGet: ({ relative_path }) => Promise.resolve(`https://s3.test/${relative_path}`),
       listObjects: ({ prefix }) => {
         listedPrefixes.push(prefix);
         return Promise.resolve((options.stored ?? storedFiles)(prefix));
@@ -87,8 +95,10 @@ function setup(
   };
   return {
     call,
+    provider,
     toolSet,
     uploadRequests,
+    createdArtifacts,
     createdVersions,
     listedPrefixes,
     gatherArtifactDirMetadata,
@@ -105,8 +115,21 @@ describe('push_artifact', () => {
     expect(listed.result.tools[0]?.description).toContain('At most 25 files and 1000 bytes in total');
   });
 
+  it('adds an artifacts instruction', () => {
+    const [build] =
+      artifacts({
+        provider: setup().provider,
+        sandbox: { gatherArtifactDirMetadata: jest.fn(), uploadArtifactFiles: jest.fn() },
+        tracing: NOOP_AGENT_TRACING,
+        logger: makeSilentLogger(),
+      }).instructionBuilders ?? [];
+    const builder = InstructionBuilder.createSystemPrompt('identity');
+    build?.(builder);
+    expect(builder.build()).toContain(`${PUSH_ARTIFACT_TOOL_NAME} is a system tool`);
+  });
+
   it('uploads every file, then creates the artifact with its first version', async () => {
-    const { call, uploadRequests, listedPrefixes, createdVersions } = setup();
+    const { call, uploadRequests, listedPrefixes, createdArtifacts, createdVersions } = setup();
     const { isError, body } = await call({
       name: 'Q3 report',
       dir: '/home/trueforge/report',
@@ -116,14 +139,19 @@ describe('push_artifact', () => {
     expect(isError).toBe(false);
     const artifactId = String(body['artifact_id']);
     expect(artifactId).toMatch(/^[0-9a-z]{26}$/);
-    expect(body).toEqual({ artifact_id: artifactId, version: 1, url: `/artifacts/${artifactId}/v1` });
+    expect(body).toEqual({
+      artifact_id: artifactId,
+      name: 'Q3 report',
+      version: 1,
+      url: `/artifacts/${artifactId}/v1`,
+    });
     const rootPath = createdVersions[0]?.files_metadata.root_path ?? '';
     expect(rootPath).toMatch(new RegExp(`^artifacts/t1/${artifactId}/[0-9a-f-]+$`));
     expect(listedPrefixes).toEqual([`${rootPath}/`]);
+    expect(createdArtifacts).toEqual([{ artifact_id: artifactId, name: 'Q3 report' }]);
     expect(createdVersions).toEqual([
       {
         artifact_id: artifactId,
-        name: 'Q3 report',
         files_metadata: { entry_point: 'index.html', total_bytes: 8, root_path: rootPath },
       },
     ]);
@@ -139,15 +167,16 @@ describe('push_artifact', () => {
   });
 
   it('adds a version to an existing artifact', async () => {
-    const { call, createdVersions } = setup();
+    const { call, createdArtifacts, createdVersions } = setup();
     const { isError, body } = await call({
       artifact_id: 'art-1',
       dir: '/home/trueforge/report',
       entry_point: 'index.html',
     });
     expect(isError).toBe(false);
-    expect(body).toMatchObject({ artifact_id: 'art-1', version: 2 });
-    expect(createdVersions[0]).toMatchObject({ artifact_id: 'art-1', name: null });
+    expect(body).toMatchObject({ artifact_id: 'art-1', name: 'Report', version: 2 });
+    expect(createdArtifacts).toHaveLength(0);
+    expect(createdVersions[0]).toMatchObject({ artifact_id: 'art-1' });
   });
 
   it('normalizes entry_point', async () => {
@@ -174,13 +203,19 @@ describe('push_artifact', () => {
   });
 
   it('normalizes the name before creating the artifact', async () => {
-    const { call, createdVersions } = setup();
+    const { call, createdArtifacts } = setup();
     await call({ name: '  Q3   report ', dir: '/home/trueforge/report', entry_point: 'index.html' });
-    expect(createdVersions[0]?.name).toBe('Q3 report');
+    expect(createdArtifacts[0]?.name).toBe('Q3 report');
   });
 
   it.each<[string, Parameters<typeof setup>[0], Record<string, unknown>, string]>([
-    ['denied artifact', { accessDenied: 'Artifact not found: nope' }, { artifact_id: 'nope' }, 'Artifact not found'],
+    ['missing artifact', { existing: undefined }, { artifact_id: 'nope' }, 'Artifact not found: nope'],
+    [
+      "another user's artifact",
+      { existing: { name: 'Report', access: 'none' } },
+      { artifact_id: 'art-1' },
+      'User does not have access to push to this artifact.',
+    ],
     [
       'sandbox metadata error',
       { metadata: { success: false, exit_code: 1, error: 'cannot read a: Permission denied', files: [] } },
@@ -213,15 +248,16 @@ describe('push_artifact', () => {
     ],
     [
       'unexpected object',
-      { stored: prefix => [...storedFiles(prefix), { key: `${prefix}extra.js`, size_bytes: 1 }] },
+      { stored: prefix => [...storedFiles(prefix), { relative_path: `${prefix}extra.js`, size_bytes: 1 }] },
       { name: 'R' },
       'Upload verification failed: unexpected objects',
     ],
   ])('fails on %s', async (_name, options, args, expected) => {
-    const { call, createdVersions } = setup(options);
+    const { call, createdArtifacts, createdVersions } = setup(options);
     const { isError, body } = await call({ dir: '/home/trueforge/report', entry_point: 'index.html', ...args });
     expect(isError).toBe(true);
     expect(String(body['error_message'])).toContain(expected);
+    expect(createdArtifacts).toHaveLength(0);
     expect(createdVersions).toHaveLength(0);
   });
 });
