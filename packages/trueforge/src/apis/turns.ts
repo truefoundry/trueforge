@@ -124,6 +124,7 @@ import {
 import { restoreTurnEventLog } from '../runtime/turnEventLogRestore';
 import { MAX_TITLE_LENGTH } from '../schemas/common';
 import type { AutoModelRoutingConfiguration } from '../schemas/configuration';
+import { withDecisionCallMetadata } from '../truefoundry/decisionModel';
 import { assertGatewayMetadataRequestHeaders, X_TFY_METADATA } from '../truefoundry/gatewayMetadata';
 import { X_TFG_MCP, X_TFG_MODELS, X_TFG_SKILLS, X_TFG_TOOLS } from '../truefoundry/inlineResources';
 import { newId } from '../utils/id';
@@ -376,8 +377,9 @@ function turnModelRouting(input: {
   tenant_id: string;
   modelProviderStore: IModelProviderStore;
   decisionModel: DecisionModel | undefined;
+  turnMetadata: TurnMetadata;
 }): ModelRouterDeps | undefined {
-  const { routing, tenant_id, modelProviderStore, decisionModel } = input;
+  const { routing, tenant_id, modelProviderStore, decisionModel, turnMetadata } = input;
   if (routing === undefined || decisionModel === undefined) {
     return undefined;
   }
@@ -390,7 +392,7 @@ function turnModelRouting(input: {
     return undefined;
   }
   return {
-    classifier: () => Promise.resolve(decisionModel),
+    classifier: () => Promise.resolve(withDecisionCallMetadata({ decisionModel, turnMetadata })),
     question: {
       categories: routing.categories,
     },
@@ -818,6 +820,7 @@ async function prepareTurnExecution<TTransaction>(input: {
       tenant_id: input.session.tenant_id,
       modelProviderStore: input.deps.modelProviderStore,
       decisionModel: input.deps.decisionModel,
+      turnMetadata,
     }),
     webSearchProvider,
     memoryCapability,
