@@ -192,6 +192,8 @@ export type {
   AgentParent,
   ChunkDeltaToolCall,
   CompactionTrigger,
+  DecisionModelChoice,
+  DecisionModelChoiceProbability,
   DeltaEvents,
   McpAuthRequiredEvent,
   McpInitializeEvent,

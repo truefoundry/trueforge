@@ -1,4 +1,5 @@
 import type { Decision, DecisionInputMessage, DecisionModelCreateParams } from '../decision/IDecisionModel';
+import type { DecisionModelChoice } from '../llm/openaiSchemas';
 import { estimateCharactersForTokens, estimateTokensForString } from '../llm/usage';
 import type { RoutingCategory, RoutingQuestion } from './question';
 
@@ -41,12 +42,6 @@ function truncateMessages(messages: DecisionInputMessage[], maxChars: number): D
   return truncated ? kept : messages;
 }
 
-export interface Classification {
-  category: string;
-  /** Logged with the routing decision. */
-  details: Record<string, unknown>;
-}
-
 /**
  * The decision request for routing. Input is trimmed to the classifier's context window: a task keeps its start and
  * its end, and a conversation keeps its newest messages. `isTruncated` when anything was cut.
@@ -82,17 +77,15 @@ export function classificationRequest({
   return { body: { input: fitted, questions }, isTruncated: fitted !== input };
 }
 
-/** The category the decision model chose, or undefined when it gave none. */
-export function readClassification(decision: Decision): Classification | undefined {
+/** The routing question's picked option and its probabilities; undefined when the decision model gave no string choice. */
+export function readClassification(decision: Decision): DecisionModelChoice | undefined {
   const answer = decision.answers.find(candidate => candidate.name === 'category');
   if (answer?.type !== 'choice' || typeof answer.choice !== 'string') {
     return undefined;
   }
   return {
-    category: answer.choice,
-    details: {
-      confidence: answer.confidence,
-      probabilities: [...answer.probabilities].sort((a, b) => b.probability - a.probability),
-    },
+    choice: answer.choice,
+    confidence: answer.confidence,
+    probabilities: answer.probabilities,
   };
 }
