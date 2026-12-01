@@ -396,11 +396,7 @@ export function AgentConfigPanel({
                       <span className="bg-primary-button-bg/10 text-primary-button-bg flex size-5 shrink-0 items-center justify-center rounded">
                         <Icon name="shuffle" className="size-3" aria-hidden />
                       </span>
-                      <span className="min-w-0 flex-1 truncate text-sm font-medium">
-                        {autoCandidates.length > 0
-                          ? `${AUTO_MODEL_LABEL} · ${String(autoCandidates.length)} ${autoCandidates.length === 1 ? 'model' : 'models'}`
-                          : AUTO_MODEL_LABEL}
-                      </span>
+                      <span className="min-w-0 flex-1 truncate text-sm font-medium">{AUTO_MODEL_LABEL}</span>
                     </>
                   )}
                   {modelInfo.length ? (
@@ -494,7 +490,7 @@ export function AgentConfigPanel({
                   // DropdownMenu dismisses on document mousedown; stop it so this click cannot close and reopen it.
                   onMouseDown={event => event.stopPropagation()}
                   onClick={() => setModelMenuOpen(true)}
-                  className="text-text-secondary w-full cursor-pointer truncate text-left text-xs disabled:cursor-not-allowed disabled:opacity-50"
+                  className="text-text-secondary w-full cursor-pointer text-left text-xs whitespace-normal break-words disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   candidates:{' '}
                   <span className="text-text-primary font-medium">

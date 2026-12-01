@@ -405,8 +405,8 @@ describe('DraftModelSelector', () => {
 
       const tip = await screen.findByRole('tooltip');
       expect(tip).toHaveTextContent('Auto');
-      expect(tip).toHaveTextContent('Selects the most capable model for each task.');
-      expect(tip).toHaveTextContent('Auto is an intelligent model router that balances intelligence and cost.');
+      expect(tip).toHaveTextContent('Selects a suitable model for each task, balancing capability and cost.');
+      expect(tip).not.toHaveTextContent('intelligent model router');
     });
   });
 
