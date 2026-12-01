@@ -141,7 +141,7 @@ export function createModelRouter(
       if (typeof choice !== 'string' || !isRoutingCategory(choice) || !Object.hasOwn(prompt.categories, choice)) {
         return { reason: 'decision_error', result: undefined, fields: classification };
       }
-      const currentCategory = route.current === undefined ? undefined : categoryOf(route.current, allModels);
+      const currentCategory = route.current === undefined ? undefined : categoryOf(route.current, userModels);
       const held =
         currentCategory !== undefined &&
         ROOT_ROUTING_CATEGORIES.indexOf(choice) < ROOT_ROUTING_CATEGORIES.indexOf(currentCategory) &&

@@ -264,7 +264,11 @@ describe('createModelRouter', () => {
     const sonnetAdvanced = { name: 'a/claude-sonnet-5-5', effort: 'high' };
     const haikuBasic = { name: 'b/claude-haiku-5-5', effort: 'low' };
 
-    function routeFrom(current: { name: string; effort: string | null }, classifier: IDecisionModel) {
+    function routeFrom(
+      current: { name: string; effort: string | null },
+      classifier: IDecisionModel,
+      routeCandidates: readonly string[] = candidateModels,
+    ) {
       return createModelRouter(
         {
           classifier: () => Promise.resolve({ client: classifier, properties: { contextLength: 16_000 } }),
@@ -274,7 +278,7 @@ describe('createModelRouter', () => {
           candidateModels,
         },
         logger,
-      )({ ...routeInput, kind: 'conversation', current });
+      )({ ...routeInput, kind: 'conversation', current, candidateModels: routeCandidates });
     }
 
     it('keeps that category when the lower answer is less confident than the threshold', async () => {
@@ -296,6 +300,14 @@ describe('createModelRouter', () => {
       await expect(routeFrom(haikuBasic, classifiesAs('advanced', 0.3))).resolves.toMatchObject({
         model: 'a/claude-sonnet-5-5',
         effort: 'high',
+      });
+    });
+
+    it('routes on the answer when the model it ran on is no longer a candidate', async () => {
+      const haikus = haikuOnly.map(model => model.name);
+      await expect(routeFrom(sonnetAdvanced, classifiesAs('basic', 0.3), haikus)).resolves.toMatchObject({
+        model: 'b/claude-haiku-5-5',
+        effort: 'low',
       });
     });
 
