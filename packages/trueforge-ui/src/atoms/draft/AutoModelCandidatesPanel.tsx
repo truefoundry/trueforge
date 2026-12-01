@@ -41,6 +41,7 @@ const GRID_STYLE = {
 };
 
 type CandidateRowProps = {
+  name: string;
   label: string;
   /** Set for a saved candidate the workspace no longer offers, which has no tiers to show. */
   caption?: string;
@@ -51,7 +52,7 @@ type CandidateRowProps = {
   onToggle: () => void;
 };
 
-function CandidateRow({ label, caption, categories, checked, block, onToggle }: CandidateRowProps) {
+function CandidateRow({ name, label, caption, categories, checked, block, onToggle }: CandidateRowProps) {
   const blocked = !checked && block !== null;
   const row = (
     <button
@@ -73,7 +74,9 @@ function CandidateRow({ label, caption, categories, checked, block, onToggle }: 
       <span className="flex min-w-0 items-center gap-3 py-1.5">
         <Checkbox checked={checked} className="size-4.5 rounded-[0.3125rem]" />
         <span className="min-w-0 flex-1">
-          <span className="block truncate">{label}</span>
+          <span className="block truncate" title={name}>
+            {label}
+          </span>
           {caption === undefined ? null : <span className="text-warning-bg block truncate text-xs">{caption}</span>}
         </span>
       </span>
@@ -189,6 +192,7 @@ export function AutoModelCandidatesPanel({ models, saved, query, onApply, onCanc
               {section.removed.map(name => (
                 <CandidateRow
                   key={name}
+                  name={name}
                   label={displayModelLabel(name)}
                   caption="No longer in workspace list"
                   categories={[]}
@@ -200,6 +204,7 @@ export function AutoModelCandidatesPanel({ models, saved, query, onApply, onCanc
               {section.models.map(model => (
                 <CandidateRow
                   key={model.id || model.name}
+                  name={model.name}
                   label={displayModelLabel(model.name)}
                   categories={autoRoutingCategories(model)}
                   checked={selected.includes(model.name)}
