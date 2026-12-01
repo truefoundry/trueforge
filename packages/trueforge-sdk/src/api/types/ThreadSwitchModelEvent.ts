@@ -5,6 +5,7 @@ import type * as TrueForge from "../index.js";
 export interface ThreadSwitchModelEvent {
     /** ISO 8601 event timestamp. */
     createdAt: string;
+    decision: TrueForge.DecisionModelChoice;
     /** Unique identifier for the event (monotonic ULID). */
     id: string;
     model: TrueForge.Model;

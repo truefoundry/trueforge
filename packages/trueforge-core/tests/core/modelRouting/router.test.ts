@@ -57,14 +57,14 @@ function classifiesAs(category?: string): IDecisionModel {
 
 describe('selectModel', () => {
   it('picks the cheapest pair in the cluster, across accounts', () => {
-    expect(selectModel({ category: 'standard', models })?.routed).toEqual({
+    expect(selectModel({ category: 'standard', models })).toMatchObject({
       model: 'b/claude-haiku-5-5',
       effort: 'high',
     });
   });
 
   it('gives a cost tie to the lower effort', () => {
-    expect(selectModel({ category: 'basic', models })?.routed).toEqual({
+    expect(selectModel({ category: 'basic', models })).toMatchObject({
       model: 'b/claude-haiku-5-5',
       effort: 'low',
     });
@@ -72,7 +72,7 @@ describe('selectModel', () => {
 
   it('puts models without a cost last', () => {
     const withoutCostFirst = [models[3], models[0]].filter(model => model !== undefined);
-    expect(selectModel({ category: 'standard', models: withoutCostFirst })?.routed.model).toBe('a/claude-sonnet-5-5');
+    expect(selectModel({ category: 'standard', models: withoutCostFirst })?.model).toBe('a/claude-sonnet-5-5');
   });
 
   it('returns nothing when the user has none of the cluster models', () => {
@@ -80,7 +80,7 @@ describe('selectModel', () => {
   });
 
   it('picks the cheapest pair in the frontier cluster', () => {
-    expect(selectModel({ category: 'frontier', models })?.routed).toEqual({
+    expect(selectModel({ category: 'frontier', models })).toMatchObject({
       model: 'a/claude-fable-5-2',
       effort: 'medium',
     });
@@ -88,11 +88,11 @@ describe('selectModel', () => {
 
   it('offers a model at max effort to frontier as well as advanced when it is in both clusters', () => {
     const sonnet = models.filter(model => model.canonical_model === 'anthropic/claude-sonnet-5-5');
-    expect(selectModel({ category: 'frontier', models: sonnet })?.routed).toEqual({
+    expect(selectModel({ category: 'frontier', models: sonnet })).toMatchObject({
       model: 'a/claude-sonnet-5-5',
       effort: 'max',
     });
-    expect(selectModel({ category: 'advanced', models: sonnet })?.routed).toEqual({
+    expect(selectModel({ category: 'advanced', models: sonnet })).toMatchObject({
       model: 'a/claude-sonnet-5-5',
       effort: 'high',
     });
@@ -126,7 +126,15 @@ describe('createModelRouter', () => {
   }
 
   it("routes to the classified cluster's cheapest pair", async () => {
-    await expect(route(classifiesAs('standard'))).resolves.toEqual({ model: 'b/claude-haiku-5-5', effort: 'high' });
+    await expect(route(classifiesAs('standard'))).resolves.toEqual({
+      model: 'b/claude-haiku-5-5',
+      effort: 'high',
+      decision: {
+        choice: 'standard',
+        confidence: 0.9,
+        probabilities: [{ value: 'standard', probability: 0.95 }],
+      },
+    });
   });
 
   it('routes to the frontier cluster when the caller offers it', async () => {
@@ -142,6 +150,11 @@ describe('createModelRouter', () => {
     await expect(rootRoute({ ...routeInput, categories: ROOT_ROUTING_CATEGORIES })).resolves.toEqual({
       model: 'a/claude-fable-5-2',
       effort: 'medium',
+      decision: {
+        choice: 'frontier',
+        confidence: 0.9,
+        probabilities: [{ value: 'frontier', probability: 0.95 }],
+      },
     });
   });
 
@@ -237,6 +250,11 @@ describe('createModelRouter', () => {
       await expect(routeAmong(['a/claude-haiku-5-5'], classifiesAs('standard'))).resolves.toEqual({
         model: 'a/claude-haiku-5-5',
         effort: 'high',
+        decision: {
+          choice: 'standard',
+          confidence: 0.9,
+          probabilities: [{ value: 'standard', probability: 0.95 }],
+        },
       });
     });
 
@@ -307,8 +325,22 @@ describe('classification', () => {
     expect(offered(SUBAGENT_ROUTING_CATEGORIES)).toEqual(['basic', 'standard', 'advanced']);
   });
 
-  it('reads the category, or nothing when the decision has none', () => {
-    expect(readClassification(decisionFor('standard'))?.category).toBe('standard');
+  it('returns the choice answer without its question name, or nothing when the decision has none', () => {
+    const decision = decisionFor('advanced');
+    const answer = decision.answers[0];
+    if (answer === undefined || answer.type !== 'choice') {
+      throw new Error('expected a choice answer');
+    }
+    answer.probabilities = [
+      { value: 'basic', probability: 0.1 },
+      { value: 'advanced', probability: 0.7 },
+      { value: 'frontier', probability: 0.2 },
+    ];
+    expect(readClassification(decision)).toEqual({
+      choice: 'advanced',
+      confidence: 0.9,
+      probabilities: answer.probabilities,
+    });
     expect(readClassification(decisionFor())).toBeUndefined();
   });
 });
