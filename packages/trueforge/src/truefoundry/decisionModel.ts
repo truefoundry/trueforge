@@ -1,8 +1,36 @@
 import type { DecisionModel } from '@truefoundry/trueforge-core/core';
 import { OpenAIDecisionModel, parseModelFqn } from '@truefoundry/trueforge-core/core';
 import configuration, { isTrueFoundryModeEnabled, trueFoundryModelRouting } from '../config';
+import type { TurnMetadata } from '../db/turnMetadata';
+import { buildGatewayMetadata } from './gatewayMetadata';
 import { mapEnabledModels, resolveDefaultGatewayUrl } from './mapEnabledModels';
 import type { TrueFoundryServiceFoundryServerClient } from './TrueFoundryServiceFoundryServerClient';
+
+/** Session, turn, and agent stamps for one classifier call. Inbound request metadata is not copied. */
+export function withDecisionCallMetadata(input: {
+  decisionModel: DecisionModel;
+  turnMetadata: TurnMetadata;
+}): DecisionModel {
+  const { decisionModel, turnMetadata } = input;
+  const harnessMetadata = buildGatewayMetadata({
+    sessionId: turnMetadata.sessionId,
+    turnId: turnMetadata.turnId,
+    ...(turnMetadata.agent === undefined ? {} : { agent: turnMetadata.agent }),
+  });
+  return {
+    properties: decisionModel.properties,
+    client: {
+      create: (body, options) =>
+        decisionModel.client.create(body, {
+          ...options,
+          metadata: {
+            ...options?.metadata,
+            ...harnessMetadata,
+          },
+        }),
+    },
+  };
+}
 
 /**
  * Loads the shared decision model once. Undefined when routing is not configured.
