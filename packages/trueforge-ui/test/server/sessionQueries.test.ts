@@ -75,6 +75,26 @@ describe('withSessionQueries listSessions', () => {
     await expect(server.listSessions({ limit: 20 })).resolves.toEqual(emptyPage);
     expect(listSessions).toHaveBeenCalledTimes(2);
   });
+
+  it('does not cache a list read through a wrapper of a swapped-out server', async () => {
+    const queryClient = createServerQueryClient();
+    const oldServer = withSessionQueries({
+      server: createMockAgentUIServer({
+        listSessions: vi.fn().mockResolvedValue({ data: [session({ title: 'old private' })] }),
+      }),
+      queryClient,
+    });
+    rescopeServerQueryClient({ queryClient, scope: 1 });
+    await oldServer.listSessions({ limit: 20 });
+
+    const newListSessions = vi.fn().mockResolvedValue({ data: [session({ title: 'new backend' })] });
+    const newServer = withSessionQueries({
+      server: createMockAgentUIServer({ listSessions: newListSessions }),
+      queryClient,
+    });
+    await expect(newServer.listSessions({ limit: 20 })).resolves.toMatchObject({ data: [{ title: 'new backend' }] });
+    expect(newListSessions).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('withSessionQueries history', () => {

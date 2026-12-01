@@ -117,6 +117,7 @@ export function withSessionQueries({
   return {
     ...server,
     listSessions(request) {
+      if (!isCurrentScope()) return server.listSessions(request);
       return queryClient.fetchQuery({
         queryKey: queryKeys.sessions.list(listKeyParams(request)),
         queryFn: async () => {
