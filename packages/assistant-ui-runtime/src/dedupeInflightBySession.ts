@@ -5,11 +5,20 @@ import type { AgentChatServer } from './server/types.js';
  * When the host swaps servers (e.g. an account switch) mid-request, the new server starts its own
  * request instead of reusing the old account's response, so requests are keyed by server too.
  */
+
+// WeakMap
+// key: server object (AgentChatServer)
+// value: Map
+//          key: sessionId (string)
+//          value: the in-flight Promise for that session
 export function createInflightBySession<T>(): (options: {
   server: AgentChatServer;
   sessionId: string;
   start: () => Promise<T>;
 }) => Promise<T> {
+  // WeakMap holds its keys weakly. When a server object is no longer used,
+  // for example after an account switch, the server and its bucket can be garbage collected.
+  // Nothing leaks
   const bySession = new WeakMap<AgentChatServer, Map<string, Promise<T>>>();
 
   return ({ server, sessionId, start }) => {

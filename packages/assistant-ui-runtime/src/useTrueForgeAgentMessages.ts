@@ -906,6 +906,8 @@ export function useTrueForgeAgentMessages({
     markResumeUnavailable(false);
     abortControllerRef.current?.abort();
     loadOlderInflightRef.current = null;
+    // If the session or the server differs from what was last loaded,
+    // the on-screen transcript belongs to something else
     if (loadedForRef.current?.sessionId !== sessionId || loadedForRef.current.server !== server) {
       loadedForRef.current = { sessionId, server };
       hasLoadedRef.current = false;
