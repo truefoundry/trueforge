@@ -196,16 +196,16 @@ export function ConnectModelStep({ connectedType, onConnected }: ConnectModelSte
               </div>
             ) : null}
           </div>
-
-          {formError ? (
-            <p role="alert" className="text-failure-bg text-sm">
-              {formError}
-            </p>
-          ) : null}
         </div>
       </div>
 
-      <div className="pr-7">
+      {/* Keep submit errors above the pinned footer so a failed Continue is visible without scrolling. */}
+      <div className="flex shrink-0 flex-col gap-3 pr-7">
+        {formError ? (
+          <p role="alert" className="text-failure-bg text-sm">
+            {formError}
+          </p>
+        ) : null}
         <StepFooter
           end={
             <Button.Primary type="submit" disabled={!canContinue}>

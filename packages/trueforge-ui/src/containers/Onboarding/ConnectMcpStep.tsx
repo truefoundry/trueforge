@@ -210,16 +210,16 @@ export function ConnectMcpStep({ onBack, onSkip, onDone }: ConnectMcpStepProps) 
               ))
             )}
           </div>
-
-          {message && catalogLoaded ? (
-            <p role="alert" className="text-failure-bg text-sm">
-              {message}
-            </p>
-          ) : null}
         </div>
       </div>
 
-      <div className="pr-7">
+      {/* Keep connect errors above the pinned footer so failures stay visible without scrolling. */}
+      <div className="flex shrink-0 flex-col gap-3 pr-7">
+        {message && catalogLoaded ? (
+          <p role="alert" className="text-failure-bg text-sm">
+            {message}
+          </p>
+        ) : null}
         <StepFooter
           start={
             <Button.Secondary type="button" onClick={onBack}>
