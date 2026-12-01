@@ -35,6 +35,7 @@ export const ROUTING_CLUSTERS: RoutingClusters = {
       'google/gemini-3-7-flash',
       'google/gemini-3-flash-preview',
       'google/gemini-2-5-flash',
+      'google/gemini-3-5-flash',
     ],
     medium: [
       'openai/gpt-6-luna',
