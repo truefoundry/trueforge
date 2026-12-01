@@ -61,7 +61,7 @@ function pushArtifactToolDescription(limits: IArtifactsProvider['limits']): stri
     '- To create an artifact, the Agent must omit artifact_id and set name; to update one, the Agent must set its artifact_id.',
     `- The Agent must push at most ${String(limits.max_files)} files and ${String(limits.max_total_bytes)} bytes in total; empty files are rejected.`,
     '- Symlinks and special files are skipped.',
-    '- The Agent must set entry_point to a file in dir.',
+    '- The Agent must set entry_point to the main file the user sees first when opening the artifact (e.g. index.html for a web page or report.md for a report), given as a path relative to dir.',
     '- The Agent must only set artifact_id to an artifact this user created.',
   ].join('\n');
 }
