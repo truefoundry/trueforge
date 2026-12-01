@@ -395,9 +395,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
       return;
     }
 
-    builder.addSection(
-      SANDBOX_MCP_REMINDER_TAG,
-      dedent`
+    const usage = dedent`
         The following MCP servers are accessible for Code Mode from ${SANDBOX_EXEC_TOOL_NAME} via the pre-installed mcp_client module: ${toolSetNames}
         Tool and functions are same.
         Tool and MCP tools are same.
@@ -465,7 +463,9 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
                       async with limit:
                           return await call_tool("{server}", "{tool_a}", body={"id": i})
                   results = await asyncio.gather(*[fetch(i) for i in ids])
+        `;
 
+    const antiPatterns = dedent`
         The Agent MUST NOT use Code Mode just to print the full raw response of a tool. The Agent MUST call the tool directly in this case, there are other mechanisms in place to ensure
         large tool call outputs are not loaded in context.
         
@@ -478,8 +478,28 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
         print(result["a"][:100]) # Never do this. Call tool without Code Mode.
 
         mcp-client call-tool {server} {tool} '{"param":"value"}' > data && cat data # Never do this. Call tool without Code Mode.
-        `,
+        `;
+
+    builder.addSection(
+      SANDBOX_MCP_REMINDER_TAG,
+      [usage, this.renderCodeModeApprovalGuidance(), antiPatterns].filter(part => part !== '').join('\n\n'),
     );
+  }
+
+  /** Empty while approvals are off: a gated tool is refused outright, so there is nothing to wait on. */
+  private renderCodeModeApprovalGuidance(): string {
+    if (!this.codeModeApprovalsEnabled) {
+      return '';
+    }
+    return dedent`
+        A tool that needs approval waits on a person, so it is the one case where the Agent MUST
+        start the calls together instead of sequentially: the user then answers them in one sitting.
+        The Agent MUST NOT await one approval-gated call before starting the next, and MUST keep
+        the group small. An approval left unanswered times out and fails the call.
+
+           Code:  # Approval-gated calls: start them all, then await as a group.
+                  results = await asyncio.gather(*[call_tool("{server}", "{tool_a}", body=b) for b in bodies])
+        `;
   }
 
   private get requiredSandboxInfo(): SandboxInfo {
