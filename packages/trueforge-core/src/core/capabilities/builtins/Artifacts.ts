@@ -176,11 +176,12 @@ class ArtifactTools extends LocalToolMCP {
         return failure(`Upload verification failed: ${mismatched.join(', ')}`, metadata);
       }
 
-      if (input.artifact_id === undefined) {
-        await provider.createArtifact({ artifact_id: artifactId, name });
-      }
       const files_metadata = { entry_point: input.entry_point, total_bytes: check.total_bytes, root_path: rootPath };
-      const version = await provider.createVersion({ artifact_id: artifactId, files_metadata });
+      const version = await provider.createVersion({
+        artifact_id: artifactId,
+        name: input.artifact_id === undefined ? name : null,
+        files_metadata,
+      });
       if (version === undefined) {
         return failure(`Artifact not found: ${artifactId}`, metadata);
       }

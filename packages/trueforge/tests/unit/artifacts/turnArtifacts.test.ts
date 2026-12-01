@@ -97,26 +97,47 @@ describe('resolveTurnArtifactsProvider', () => {
     await expect(provider?.getArtifactAccess({ artifact_id: 'art-1' })).resolves.toEqual(expected);
   });
 
-  it('creates an artifact bound to the session', async () => {
-    const { provider, createArtifact } = setup();
-
-    await provider?.createArtifact({ artifact_id: 'art-new', name: 'Q3 report' });
-
-    expect(createArtifact).toHaveBeenCalledWith({ id: 'art-new', tenant_id: 't1', name: 'Q3 report', ...CREATED_BY });
-  });
-
-  it('creates a version bound to the session', async () => {
-    const { provider, createVersion } = setup({ existing: artifactRecord() });
+  it('creates a missing artifact, then its first version, bound to the session', async () => {
+    const { provider, createArtifact, createVersion } = setup();
 
     await expect(
-      provider?.createVersion({ artifact_id: 'art-1', files_metadata: FILES_METADATA }),
+      provider?.createVersion({ artifact_id: 'art-new', name: 'Q3 report', files_metadata: FILES_METADATA }),
     ).resolves.toMatchObject({ version: 1 });
 
+    expect(createArtifact).toHaveBeenCalledWith({ id: 'art-new', tenant_id: 't1', name: 'Q3 report', ...CREATED_BY });
+    expect(createVersion).toHaveBeenCalledWith({
+      tenant_id: 't1',
+      artifact_id: 'art-new',
+      files_metadata: FILES_METADATA,
+      ...CREATED_BY,
+    });
+    expect(createArtifact.mock.invocationCallOrder[0]).toBeLessThan(createVersion.mock.invocationCallOrder[0] ?? 0);
+  });
+
+  it('adds a version to an existing artifact', async () => {
+    const { provider, createArtifact, createVersion } = setup({ existing: artifactRecord() });
+
+    await expect(
+      provider?.createVersion({ artifact_id: 'art-1', name: null, files_metadata: FILES_METADATA }),
+    ).resolves.toMatchObject({ version: 1 });
+
+    expect(createArtifact).not.toHaveBeenCalled();
     expect(createVersion).toHaveBeenCalledWith({
       tenant_id: 't1',
       artifact_id: 'art-1',
       files_metadata: FILES_METADATA,
       ...CREATED_BY,
     });
+  });
+
+  it('is undefined for a missing artifact without a name', async () => {
+    const { provider, createArtifact, createVersion } = setup();
+
+    await expect(
+      provider?.createVersion({ artifact_id: 'art-1', name: null, files_metadata: FILES_METADATA }),
+    ).resolves.toBeUndefined();
+
+    expect(createArtifact).not.toHaveBeenCalled();
+    expect(createVersion).not.toHaveBeenCalled();
   });
 });

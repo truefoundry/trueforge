@@ -16,7 +16,6 @@ const FILES = [
   { relative_path: 'img/chart.png', size_bytes: 3, sha256_b64: 'bbb=' },
 ];
 
-type CreateArtifactInput = Parameters<IArtifactsProvider['createArtifact']>[0];
 type CreateVersionInput = Parameters<IArtifactsProvider['createVersion']>[0];
 type ArtifactAccess = Awaited<ReturnType<IArtifactsProvider['getArtifactAccess']>>;
 type StoredObjects = Awaited<ReturnType<IArtifactsProvider['objectStore']['listObjects']>>;
@@ -37,7 +36,6 @@ function setup(
   } = {},
 ) {
   const uploadRequests: ArtifactUploadRequest[] = [];
-  const createdArtifacts: CreateArtifactInput[] = [];
   const createdVersions: CreateVersionInput[] = [];
   const listedPrefixes: string[] = [];
   const gatherArtifactDirMetadata = jest.fn((_dir: string) =>
@@ -47,13 +45,9 @@ function setup(
     tenantId: 't1',
     getArtifactAccess: () =>
       Promise.resolve('existing' in options ? options.existing : { name: 'Report', access: 'write' }),
-    createArtifact: input => {
-      createdArtifacts.push(input);
-      return Promise.resolve();
-    },
     createVersion: input => {
       createdVersions.push(input);
-      return Promise.resolve({ version: createdArtifacts.length > 0 ? 1 : 2 });
+      return Promise.resolve({ version: input.name === null ? 2 : 1 });
     },
     objectStore: {
       presignPut: input =>
@@ -97,7 +91,6 @@ function setup(
     provider,
     toolSet,
     uploadRequests,
-    createdArtifacts,
     createdVersions,
     listedPrefixes,
     gatherArtifactDirMetadata,
@@ -128,7 +121,7 @@ describe('push_artifact', () => {
   });
 
   it('uploads every file, then creates the artifact with its first version', async () => {
-    const { call, uploadRequests, listedPrefixes, createdArtifacts, createdVersions } = setup();
+    const { call, uploadRequests, listedPrefixes, createdVersions } = setup();
     const { isError, body } = await call({
       name: 'Q3 report',
       dir: '/home/trueforge/report',
@@ -146,10 +139,10 @@ describe('push_artifact', () => {
     const rootPath = createdVersions[0]?.files_metadata.root_path ?? '';
     expect(rootPath).toMatch(new RegExp(`^artifacts/t1/${artifactId}/[0-9a-f-]+$`));
     expect(listedPrefixes).toEqual([`${rootPath}/`]);
-    expect(createdArtifacts).toEqual([{ artifact_id: artifactId, name: 'Q3 report' }]);
     expect(createdVersions).toEqual([
       {
         artifact_id: artifactId,
+        name: 'Q3 report',
         files_metadata: { entry_point: 'index.html', total_bytes: 8, root_path: rootPath },
       },
     ]);
@@ -165,7 +158,7 @@ describe('push_artifact', () => {
   });
 
   it('adds a version to an existing artifact', async () => {
-    const { call, createdArtifacts, createdVersions } = setup();
+    const { call, createdVersions } = setup();
     const { isError, body } = await call({
       artifact_id: 'art-1',
       dir: '/home/trueforge/report',
@@ -173,8 +166,7 @@ describe('push_artifact', () => {
     });
     expect(isError).toBe(false);
     expect(body).toEqual({ artifact_id: 'art-1', name: 'Report', url: '/artifacts/art-1/v2' });
-    expect(createdArtifacts).toHaveLength(0);
-    expect(createdVersions[0]).toMatchObject({ artifact_id: 'art-1' });
+    expect(createdVersions[0]).toMatchObject({ artifact_id: 'art-1', name: null });
   });
 
   it('normalizes entry_point', async () => {
@@ -201,9 +193,9 @@ describe('push_artifact', () => {
   });
 
   it('normalizes the name before creating the artifact', async () => {
-    const { call, createdArtifacts } = setup();
+    const { call, createdVersions } = setup();
     await call({ name: '  Q3   report ', dir: '/home/trueforge/report', entry_point: 'index.html' });
-    expect(createdArtifacts[0]?.name).toBe('Q3 report');
+    expect(createdVersions[0]?.name).toBe('Q3 report');
   });
 
   it.each<[string, Parameters<typeof setup>[0], Record<string, unknown>, string]>([
@@ -257,11 +249,10 @@ describe('push_artifact', () => {
       'Upload verification failed: unexpected objects',
     ],
   ])('fails on %s', async (_name, options, args, expected) => {
-    const { call, createdArtifacts, createdVersions } = setup(options);
+    const { call, createdVersions } = setup(options);
     const { isError, body } = await call({ dir: '/home/trueforge/report', entry_point: 'index.html', ...args });
     expect(isError).toBe(true);
     expect(String(body['error_message'])).toContain(expected);
-    expect(createdArtifacts).toHaveLength(0);
     expect(createdVersions).toHaveLength(0);
   });
 });

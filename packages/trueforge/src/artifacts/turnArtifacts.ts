@@ -40,10 +40,15 @@ export function resolveTurnArtifactsProvider(input: {
       const access = artifact.created_by_subject.subject_id === subject.subject_id ? 'write' : 'none';
       return { name: artifact.name, access };
     },
-    createArtifact: async ({ artifact_id, name }) => {
-      await artifactStore.createArtifact({ id: artifact_id, tenant_id, name, ...createdBy });
+    createVersion: async ({ artifact_id, name, files_metadata }) => {
+      const artifact = await artifactStore.getArtifact({ tenant_id, id: artifact_id });
+      if (artifact === undefined) {
+        if (name === null) {
+          return undefined;
+        }
+        await artifactStore.createArtifact({ id: artifact_id, tenant_id, name, ...createdBy });
+      }
+      return artifactStore.createVersion({ tenant_id, artifact_id, files_metadata, ...createdBy });
     },
-    createVersion: ({ artifact_id, files_metadata }) =>
-      artifactStore.createVersion({ tenant_id, artifact_id, files_metadata, ...createdBy }),
   };
 }
