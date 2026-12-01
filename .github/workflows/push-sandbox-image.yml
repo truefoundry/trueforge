@@ -27,6 +27,8 @@ jobs:
       artifactory_oidc_provider_name: github-jfrog-trueforge
       artifactory_registry_url: ${{ vars.TRUEFOUNDRY_ARTIFACTORY_REGISTRY_URL }}
       artifactory_repository_url: ${{ vars.TRUEFOUNDRY_ARTIFACTORY_PUBLIC_REPOSITORY }}
+      enable_quay: true
+      quay_org: tfy-images
       image_artifact_name: trueforge-sandbox
       image_tag: ${{ github.sha }}
       image_context: packages/trueforge-core/scripts/sandbox
