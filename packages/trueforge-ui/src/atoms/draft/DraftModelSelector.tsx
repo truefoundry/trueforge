@@ -24,7 +24,6 @@ import { Button } from '../primitives/Button.js';
 import { Tooltip } from '../primitives/Tooltip.js';
 import {
   AUTO_MODEL,
-  AUTO_MODEL_LABEL,
   AUTO_MODEL_PATCH,
   AUTO_MODEL_UNAVAILABLE_HINT,
   keepsAutoModel,
@@ -116,12 +115,11 @@ export function DraftModelSelector({ disabled }: DraftModelSelectorProps) {
       ? reasoningEffortLabel(currentEffort)
       : undefined;
   // Auto has no model of its own; the hint is the model the conversation last ran on, and absent until one has.
-  const lastUsedEffort = lastUsedModel?.params?.reasoningEffort;
   const triggerHint =
     selectedName === AUTO_MODEL
       ? lastUsedModel === undefined
         ? undefined
-        : `${AUTO_MODEL_LABEL} · last used ${lastUsedModel.name}${lastUsedEffort === undefined ? '' : ` · ${lastUsedEffort}`}`
+        : displayModelLabel(lastUsedModel.name)
       : selectedName || 'Select model';
   const label = selected
     ? displayModelLabel(selected.name)

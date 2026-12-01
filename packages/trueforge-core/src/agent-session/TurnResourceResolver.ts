@@ -19,10 +19,10 @@ import {
   createModelRouter,
   type ModelRouterDeps,
   type RouteInput,
-  type RoutedModel,
+  type RoutingResult,
 } from '../core/modelRouting/router';
 import type { AgentModel } from '../core/runtime/AgentModel';
-import type { AgentInfo, ModelSnapshot } from '../core/runtime/AgentThread.types';
+import type { AgentInfo, ModelResolution, ModelSnapshot } from '../core/runtime/AgentThread.types';
 import type { HarnessSandbox, SandboxInfo } from '../core/sandbox/Sandbox';
 import type { AgentTracing } from '../core/tracing/AgentTracing';
 import { NOOP_AGENT_TRACING } from '../core/tracing/NoopAgentTracing';
@@ -106,7 +106,7 @@ export class TurnResourceResolver<
   #sandbox?: HarnessSandbox | undefined;
   readonly maxParallelSubAgents?: number;
   readonly autoModelRouterAvailable: boolean;
-  readonly #routeModel: ((route: RouteInput) => Promise<RoutedModel | undefined>) | undefined;
+  readonly #routeModel: ((route: RouteInput) => Promise<RoutingResult | undefined>) | undefined;
 
   constructor(
     protected readonly deps: {
@@ -313,7 +313,7 @@ export class TurnResourceResolver<
     spec: AgentSpec;
     model: ModelSnapshot | undefined;
     routingInput: RouteInput | undefined;
-  }): Promise<{ model: AgentModel; routed: boolean }> {
+  }): Promise<ModelResolution> {
     const { spec } = input;
     const specModel = spec.model;
     const routed = input.routingInput === undefined ? undefined : await this.#routeModel?.(input.routingInput);
@@ -337,7 +337,7 @@ export class TurnResourceResolver<
         properties: resolvedModel.modelProperties,
         params: applySavedEffort(baseParams, chosen?.effort),
       },
-      routed: routed !== undefined,
+      decision: routed?.decision ?? null,
     };
   }
 

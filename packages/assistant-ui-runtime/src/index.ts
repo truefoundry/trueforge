@@ -154,6 +154,8 @@ export type {
   CreateTurnRequest,
   CreateWebSearchProviderRequest,
   CreateWebSearchRequest,
+  DecisionModelChoice,
+  DecisionModelChoiceProbability,
   DefinedSkill,
   FixedModel,
   GithubSkill,
