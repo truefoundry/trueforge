@@ -36,6 +36,7 @@ import { AgentLibraryUsageCells } from '../atoms/AgentLibraryUsage.js';
 import { AgentSearchListPanel } from '../atoms/AgentSearchListPanel.js';
 import { AgentLibraryRow, AgentsLibrary } from '../atoms/AgentsLibrary.js';
 import { AgentsLibraryButton } from '../atoms/AgentsLibraryButton.js';
+import { AgentUnsavedChangesStatus } from '../atoms/AgentUnsavedChangesStatus.js';
 import { ApprovalNavBanner } from '../atoms/ApprovalNavBanner.js';
 import { AssistantMessageBubble } from '../atoms/AssistantMessageBubble.js';
 import { AttachmentCard } from '../atoms/AttachmentCard.js';
@@ -63,11 +64,14 @@ import { AgentRuntimeConfigFields } from '../atoms/draft/AgentRuntimeConfigField
 import { AgentRuntimeEditorContent } from '../atoms/draft/AgentRuntimeEditorContent.js';
 import { AgentSkillsEditorContent } from '../atoms/draft/AgentSkillsEditorContent.js';
 import { AgentSkillsHeaderActionSlot } from '../atoms/draft/AgentSkillsHeaderActionSlot.js';
+import { AutoModelCandidatesPanel } from '../atoms/draft/AutoModelCandidatesPanel.js';
+import { AutoModelRemovedWarning } from '../atoms/draft/AutoModelRemovedWarning.js';
 import { DraftAgentConfigTrigger } from '../atoms/draft/DraftAgentConfigTrigger.js';
 import { DraftCapabilitiesPanel } from '../atoms/draft/DraftCapabilitiesPanel.js';
+import { CatalogRow, ConnectorConnectButton } from '../atoms/draft/DraftCatalogRow.js';
 import { DraftComposerActionsMenu } from '../atoms/draft/DraftComposerActionsMenu.js';
 import { DraftComposerLeftSection, DraftComposerRightSection } from '../atoms/draft/DraftComposerSections.js';
-import { CatalogRow, ConnectorConnectButton, DraftCompositeSelector } from '../atoms/draft/DraftCompositeSelector.js';
+import { DraftCompositeSelector } from '../atoms/draft/DraftCompositeSelector.js';
 import { DraftModelSelector } from '../atoms/draft/DraftModelSelector.js';
 import { InstructionsFullScreenEditor } from '../atoms/draft/InstructionsFullScreenEditor.js';
 import { InstructionsMarkdownEditor } from '../atoms/draft/InstructionsMarkdownEditor.js';
@@ -119,6 +123,7 @@ import { ToolApprovalBar } from '../atoms/ToolApprovalBar.js';
 import { ToolCallCard } from '../atoms/ToolCallCard.js';
 import { ToolCallContentBlock } from '../atoms/ToolCallContentBlock.js';
 import { ToolGroupCard } from '../atoms/ToolGroupCard.js';
+import { UnsavedChangesIndicator } from '../atoms/UnsavedChangesIndicator.js';
 import { UserAvatar } from '../atoms/UserAvatar.js';
 import { UserMessageActionBar } from '../atoms/UserMessageActionBar.js';
 import { UserMessageBubble } from '../atoms/UserMessageBubble.js';
@@ -191,6 +196,8 @@ export const defaultSlots = {
   InstructionsFullScreenEditor,
   InstructionsMarkdownEditor,
   AgentModelEditorContent,
+  AutoModelCandidatesPanel,
+  AutoModelRemovedWarning,
   AgentModelSettingsContent,
   AgentMcpEditorContent,
   AgentModelConfigModal,
@@ -288,7 +295,9 @@ export const defaultSlots = {
   EnvironmentsPage,
   EnvironmentsButton,
   SaveAgentButton,
+  AgentUnsavedChangesStatus,
   SaveAgentForm,
+  UnsavedChangesIndicator,
   SelectAgentEmptyState,
   ClearChatButton,
   ResetAgentBuilderButton,

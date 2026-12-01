@@ -4,8 +4,17 @@
  */
 
 // Runtime
-export { ModelParamsSchema, ModelSchema } from './llm/model';
-export type { Model, ModelParams } from './llm/model';
+export {
+  AUTO_MODEL,
+  MAX_AUTO_CANDIDATE_MODELS,
+  MIN_AUTO_CANDIDATE_MODELS,
+  ModelDefinitionSchema,
+  ModelParamsSchema,
+  ModelSchema,
+  modelNames,
+  parseModelFqn,
+} from './llm/model';
+export type { AutoModel, FixedModel, Model, ModelDefinition, ModelParams } from './llm/model';
 export type { AgentDefinition } from './runtime/AgentDefinition';
 export { modelSnapshotFromAgent } from './runtime/AgentModel';
 export type { AgentModel } from './runtime/AgentModel';
@@ -119,6 +128,8 @@ export type {
 // Decision model contracts
 export type { Decision, DecisionModel, DecisionModelCreateParams, IDecisionModel } from './decision/IDecisionModel';
 export { OpenAIDecisionModel } from './decision/OpenAIDecisionModel';
+export { DecisionModelChoiceProbabilitySchema, DecisionModelChoiceSchema } from './llm/openaiSchemas';
+export type { DecisionModelChoice, DecisionModelChoiceProbability } from './llm/openaiSchemas';
 
 // Model routing
 export {
@@ -130,13 +141,12 @@ export {
   type RoutingQuestion,
 } from './modelRouting/question';
 export {
-  AUTO_MODEL,
   createModelRouter,
   selectModel,
   type ModelRouterDeps,
   type RoutableModel,
   type RouteInput,
-  type RoutedModel,
+  type RoutingResult,
 } from './modelRouting/router';
 
 // Event contracts

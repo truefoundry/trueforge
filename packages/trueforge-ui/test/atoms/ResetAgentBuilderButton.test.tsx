@@ -36,7 +36,7 @@ afterEach(() => {
 vi.mock('@truefoundry/trueforge-assistant-ui-runtime', () => ({
   useTrueForgeAgentSpec: () => ({
     agentSpec: {
-      model: { name: 'live/model' },
+      model: { type: 'fixed', name: 'live/model' },
       mcpServers: [{ name: 'exa' }],
       config: { sandbox: { enabled: true } },
     },
@@ -72,7 +72,7 @@ function Harness() {
             agentId: 'saved',
             agentName: 'saved',
             agentSpec: {
-              model: { name: 'saved/model' },
+              model: { type: 'fixed', name: 'saved/model' },
               mcpServers: [{ name: 'exa' }],
               config: { sandbox: { enabled: true } },
             },
@@ -99,7 +99,7 @@ describe('ResetAgentBuilderButton', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
 
     const dialog = screen.getByRole('dialog', { name: 'Reset agent config' });
-    expect(dialog).toHaveTextContent('Instructions, connectors, and skills will be cleared');
+    expect(dialog).toHaveTextContent('Instructions, connectors, skills, and custom model parameters will be cleared');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog', { name: 'Reset agent config' })).not.toBeInTheDocument();
 
@@ -116,13 +116,13 @@ describe('ResetAgentBuilderButton', () => {
     const mode = JSON.parse(screen.getByTestId('mode').textContent ?? '{}') as {
       isCreateAgent: boolean;
       agentId: string | null;
-      agentSpec: { model: { name: string }; mcpServers?: unknown[]; config?: unknown };
+      agentSpec: { model: { type: 'fixed'; name: string }; mcpServers?: unknown[]; config?: unknown };
     };
     expect(mode).toMatchObject({
       isCreateAgent: true,
       agentId: null,
       agentSpec: {
-        model: { name: 'live/model' },
+        model: { type: 'fixed', name: 'live/model' },
         config: { sandbox: { enabled: true } },
       },
     });

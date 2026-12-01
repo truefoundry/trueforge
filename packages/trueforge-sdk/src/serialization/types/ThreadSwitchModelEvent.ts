@@ -3,15 +3,17 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
-import { ThreadSwitchModelEventModel } from "./ThreadSwitchModelEventModel.js";
+import { DecisionModelChoice } from "./DecisionModelChoice.js";
+import { Model } from "./Model.js";
 
 export const ThreadSwitchModelEvent: core.serialization.ObjectSchema<
     serializers.ThreadSwitchModelEvent.Raw,
     TrueForge.ThreadSwitchModelEvent
 > = core.serialization.object({
     createdAt: core.serialization.property("created_at", core.serialization.string()),
+    decision: DecisionModelChoice,
     id: core.serialization.string(),
-    model: ThreadSwitchModelEventModel,
+    model: Model,
     threadId: core.serialization.property("thread_id", core.serialization.string()),
     type: core.serialization.stringLiteral("thread.switch_model"),
 });
@@ -19,8 +21,9 @@ export const ThreadSwitchModelEvent: core.serialization.ObjectSchema<
 export declare namespace ThreadSwitchModelEvent {
     export interface Raw {
         created_at: string;
+        decision: DecisionModelChoice.Raw;
         id: string;
-        model: ThreadSwitchModelEventModel.Raw;
+        model: Model.Raw;
         thread_id: string;
         type: "thread.switch_model";
     }

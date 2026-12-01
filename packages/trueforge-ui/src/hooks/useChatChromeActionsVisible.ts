@@ -3,12 +3,12 @@
 import { useTrueForgeAgentSpec } from '@truefoundry/trueforge-assistant-ui-runtime';
 
 import { useAuiState } from '../assistant-ui.js';
+import { modelSelectionKey } from '../atoms/draft/autoModel.js';
 import { shellIsCreateAgent, useOptionalShellMode } from '../server/ShellModeContext.js';
 import { isNewChatView } from '../utils/isNewChatView.js';
 
 export type NamedAgentHeaderState = {
   name: string;
-  isEditing: boolean;
   /** When true, prefer a non-empty thread/session title over `name`. */
   allowThreadTitle: boolean;
 };
@@ -22,7 +22,6 @@ export function useNamedAgentHeaderState(): NamedAgentHeaderState | null {
   if (identity != null && identity.length > 0) {
     return {
       name: identity,
-      isEditing: shell.mode.isMutable && shell.mode.agentId != null,
       allowThreadTitle: false,
     };
   }
@@ -32,7 +31,6 @@ export function useNamedAgentHeaderState(): NamedAgentHeaderState | null {
   const isCreateAgent = shell.mode.isCreateAgent;
   return {
     name: isCreateAgent ? 'New Agent' : 'New Chat',
-    isEditing: false,
     allowThreadTitle: true,
   };
 }
@@ -49,7 +47,7 @@ export function useSaveAgentVisible(): boolean {
   if (shell == null || shell.mode.status !== 'active' || !shell.mode.isMutable || !shell.mode.isCreateAgent) {
     return false;
   }
-  return Boolean(agentSpec?.model?.name?.trim());
+  return Boolean(agentSpec && modelSelectionKey(agentSpec.model).trim());
 }
 
 // Clear chat: any active session (Try Agent, New Chat, New Agent, Edit) that has
