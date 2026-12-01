@@ -54,11 +54,6 @@ class _ServerConfig(TypedDict):
     allowed_tools: list[str]
 
 
-# A gated call returns a ticket; the host is polled for the outcome on this cadence. Polling
-# keeps each bridge request short, since a decision can take far longer than a tool call.
-# The host owns the deadline, so the loop below has no bound of its own.
-_APPROVAL_POLL_INTERVAL_SECONDS = 2.0
-
 # Names the sandbox exec this script runs inside. The host groups approval requests by it, so
 # two scripts running at once stay distinguishable. Unset when Code Mode approvals are off.
 _source_tool_call_id = os.environ.get("TFY_CM_SOURCE_TOOL_CALL_ID")
@@ -158,17 +153,6 @@ async def _nats_request(subject: str, payload: dict[str, Any]) -> Any:
             logger.debug("Error closing NATS connection", exc_info=True)
 
 
-def _pending_tool_call_id(raw: Any) -> str | None:
-    """Ticket handed back when the call needs a user decision, else None."""
-    if not isinstance(raw, dict):
-        return None
-    pending = raw.get("approval_pending")
-    if not isinstance(pending, dict):
-        return None
-    tool_call_id = pending.get("tool_call_id")
-    return tool_call_id if isinstance(tool_call_id, str) and tool_call_id else None
-
-
 @dataclass(frozen=True)
 class ToolCallDenied:
     """Returned by `call_tool` when a gated call was refused, in place of a tool result.
@@ -208,17 +192,6 @@ def _tool_call_denied(server: str, tool: str, raw: Any) -> ToolCallDenied | None
     )
 
 
-async def _await_approval(tool_call_id: str) -> Any:
-    while True:
-        await asyncio.sleep(_APPROVAL_POLL_INTERVAL_SECONDS)
-        raw = await _nats_request(
-            _require_nats_subject(),
-            {"op": "await_approval", "tool_call_id": tool_call_id},
-        )
-        if _pending_tool_call_id(raw) is None:
-            return raw
-
-
 def _project_call_tool_result(server: str, tool: str, result: CallToolResult) -> Any:
     """Project an MCP-wire CallToolResult into the user-facing Python value."""
     if result.isError:
@@ -245,8 +218,8 @@ def _project_call_tool_result(server: str, tool: str, result: CallToolResult) ->
 async def call_tool(server: str, tool: str, body: dict[str, Any]) -> Any:
     """Call an MCP tool and return its result.
 
-    A tool needing approval parks until the user answers. If the answer is no, this returns a
-    `ToolCallDenied` instead of raising, so check for it before using the result:
+    A tool needing approval holds this request open until the user answers. If the answer is no,
+    this returns a `ToolCallDenied` instead of raising, so check for it before using the result:
 
         result = await call_tool(server, tool, body)
         if isinstance(result, ToolCallDenied):
@@ -259,9 +232,6 @@ async def call_tool(server: str, tool: str, body: dict[str, Any]) -> Any:
         payload["source_tool_call_id"] = _source_tool_call_id
 
     raw = await _nats_request(_require_nats_subject(), payload)
-    pending_tool_call_id = _pending_tool_call_id(raw)
-    if pending_tool_call_id is not None:
-        raw = await _await_approval(pending_tool_call_id)
     denied = _tool_call_denied(server, tool, raw)
     if denied is not None:
         return denied

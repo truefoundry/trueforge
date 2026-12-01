@@ -70,7 +70,7 @@ export class TFYSandboxProvider implements SandboxProvider {
   private readonly natsBridgeUrl: string;
   private readonly tenantName: string;
   private readonly fileMaxBytesForDownload: number;
-  private readonly defaultExecTimeoutSeconds: number;
+  readonly defaultExecTimeoutSeconds: number;
   private readonly logger: Logger;
   /** Discovered via `pwd` + `$PATH` — never a hardcoded host layout. */
   private readonly sandboxLayouts = new Map<string, { root: string; inheritedPath: string }>();

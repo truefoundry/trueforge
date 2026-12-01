@@ -86,6 +86,7 @@ export interface DaytonaSandboxProviderOptions {
 export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnvironment> {
   readonly type = 'daytona';
   readonly envSupported = true;
+  readonly defaultExecTimeoutSeconds: number;
   private readonly tenantName: string;
   private readonly timeoutMs: number;
   private readonly autoStopIntervalInMinutes: number;
@@ -108,6 +109,7 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
     this.apiUrl = options.apiUrl ?? DEFAULT_DAYTONA_API_URL;
     this.tenantName = options.tenantName;
     this.timeoutMs = options.timeoutMs;
+    this.defaultExecTimeoutSeconds = Math.ceil(options.timeoutMs / 1000);
     this.autoStopIntervalInMinutes = options.autoStopIntervalInMinutes;
     this.autoArchiveIntervalInMinutes = options.autoArchiveIntervalInMinutes;
     this.autoDeleteIntervalInMinutes = options.autoDeleteIntervalInMinutes;

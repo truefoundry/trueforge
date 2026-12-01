@@ -390,17 +390,28 @@ export class AgentThreadOrchestrator {
     for (const server of mcp_servers_patches) {
       this.mcpServerInitInfoById.set(server.id, server);
     }
+  }
 
-    // A remembered allow also clears Code Mode calls already waiting on the same tool. That is a
-    // property of the grant, not of the card: a plain approve-once settles only its own call.
-    const approvals = this.codeModeApprovals;
-    if (approvals !== undefined) {
-      for (const policy of policies) {
-        approvals.resolve({
-          toolCallIds: approvals.pendingIdsForTool({ serverName: policy.server_name, toolName: policy.name }),
-          decision: { status: 'allow' },
-        });
+  /**
+   * Applies queued policy events once the root has finished, leaving every other queued event alone.
+   *
+   * The mailbox is drained at the top of a batch, so a policy that arrived while the root was
+   * finishing is only ever seen if another batch follows. Code Mode makes that the common case: the
+   * turn never pauses for a gated call, so the grant lands mid-batch and the root is usually done by
+   * the time it would be read. Dropping it leaves the grant on the live tool sets but unrecorded, so
+   * the next turn starts without it and asks again.
+   */
+  private *flushApprovalPolicies(): Generator<InternalApprovalPolicyApplyEvent, void, unknown> {
+    const queued: UserToolApprovalPolicyEvent[] = [];
+    for (let index = this.pendingTurnEvents.length - 1; index >= 0; index -= 1) {
+      const event = this.pendingTurnEvents[index];
+      if (event?.type === EventType.USER_TOOL_APPROVAL_POLICY) {
+        queued.unshift(event);
+        this.pendingTurnEvents.splice(index, 1);
       }
+    }
+    for (const event of queued) {
+      yield* this.applyApprovalPolicies(event);
     }
   }
 
@@ -529,9 +540,44 @@ export class AgentThreadOrchestrator {
     // that tool call.
     yield events;
     for (const event of events) {
-      if (!this.resolveCodeModeApproval(event)) {
-        this.pendingTurnEvents.push(event);
+      if (this.resolveCodeModeApproval(event)) {
+        continue;
       }
+      if (event.type === EventType.USER_TOOL_APPROVAL_POLICY) {
+        this.grantCodeModePolicies(event.policies);
+      }
+      this.pendingTurnEvents.push(event);
+    }
+  }
+
+  /**
+   * Makes a remembered allow count for Code Mode now, for the same reason a decision is settled
+   * inline: a script parked on a gated call keeps its thread inside the exec, so the batch never
+   * settles and the mailbox never drains. Waiting for the drain would leave the call parked until
+   * the exec timed out, which reads as the grant doing nothing.
+   *
+   * Only the Code Mode half runs early. The rest of the grant (context appends and MCP server
+   * patches) still waits for the drain, so what the model sees is unchanged.
+   */
+  private grantCodeModePolicies(policies: UserToolApprovalPolicyEvent['policies']): void {
+    const approvals = this.codeModeApprovals;
+    if (approvals === undefined) {
+      return;
+    }
+    for (const policy of policies) {
+      // The gate a script hits is the tool set's own policy, so a later call in the same run is
+      // only auto-allowed once this is set.
+      for (const thread of this.agentThreads.values()) {
+        for (const toolSet of thread.getToolSets()) {
+          if (toolSet.supportsApprovals && toolSet.name === policy.server_name) {
+            toolSet.setApprovalPolicy(policy.name, policy.policy);
+          }
+        }
+      }
+      approvals.resolve({
+        toolCallIds: approvals.pendingIdsForTool({ serverName: policy.server_name, toolName: policy.name }),
+        decision: { status: 'allow' },
+      });
     }
   }
 
@@ -712,6 +758,9 @@ export class AgentThreadOrchestrator {
     try {
       for (;;) {
         if (isAborted() || rootSettled()) {
+          if (!isAborted()) {
+            yield* this.flushApprovalPolicies();
+          }
           return done();
         }
 

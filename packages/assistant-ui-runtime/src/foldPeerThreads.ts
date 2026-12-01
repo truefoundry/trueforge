@@ -1080,6 +1080,16 @@ function buildThreadAssistantFold(
     // message, and render in the exec's own group so they sit with the sandbox call that ran them.
     const mintedToolCalls = bucket.harnessToolCalls.get(id);
     if (mintedToolCalls != null && event.type === EVENT_TYPE.TOOL_APPROVAL_REQUIRED) {
+      if (
+        !isInModelMessageScope({
+          bucket,
+          eventId: id,
+          scopedModelIds,
+          settledTurnCompletedAtMs: state.settledTurnCompletedAtMs,
+        })
+      ) {
+        continue;
+      }
       const execGroupId = event.sourceToolCallId == null ? undefined : parallelToolGroups[event.sourceToolCallId];
       for (const toolCall of mintedToolCalls) {
         pushPart(
@@ -1168,6 +1178,24 @@ export function buildRootAssistantFoldForIds(
   modelMessageIds: readonly string[],
 ): { parts: AssistantContentPart[]; parallelToolGroups: ParallelToolGroups } {
   return buildThreadAssistantFold(state, ROOT_THREAD_ID, modelMessageIds);
+}
+
+/**
+ * Drops approvals a finished turn can no longer answer.
+ *
+ * Code Mode cards are minted by the harness rather than named by a model message, so they never
+ * appear in a turn's required actions and only their own outcome retires them. One left behind by
+ * a lost outcome marks every later turn as needing input, since a pending approval is not scoped
+ * to a turn.
+ */
+export function retireHarnessApprovals(state: PeerThreadFoldState): void {
+  for (const bucket of state.threads.values()) {
+    for (const toolCalls of bucket.harnessToolCalls.values()) {
+      for (const toolCall of toolCalls) {
+        bucket.pendingApprovals.delete(toolCall.id);
+      }
+    }
+  }
 }
 
 export function findFirstPendingApprovalThreadId(state: PeerThreadFoldState): string | undefined {

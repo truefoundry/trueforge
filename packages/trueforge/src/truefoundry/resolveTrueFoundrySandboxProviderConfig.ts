@@ -3,8 +3,8 @@ import { z } from 'zod';
 import configuration, { type ServerConfiguration } from '../config';
 
 export const SANDBOX_DEFAULT_SETTINGS = {
-  // Must stay above CODE_MODE_APPROVAL_TIMEOUT_MS so a script waiting on an approval is still
-  // alive to run the call once the user answers.
+  // Headroom for a slow exec. A run waiting on a Code Mode approval is given its own longer
+  // timeout on top of this.
   timeoutMs: 120_000,
   autoStopIntervalInMinutes: 5,
   autoArchiveIntervalInMinutes: 60,

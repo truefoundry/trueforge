@@ -73,6 +73,7 @@ export function makeStubPublicSandbox(): Sandbox {
   const provider: SandboxProvider = {
     type: 'test',
     envSupported: false,
+    defaultExecTimeoutSeconds: 60,
     createSandbox: jest.fn(),
     createSecret: unsupportedOrgSecret,
     updateSecret: unsupportedOrgSecret,

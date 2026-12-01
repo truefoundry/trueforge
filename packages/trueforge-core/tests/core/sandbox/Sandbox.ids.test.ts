@@ -16,6 +16,7 @@ function makeProvider(
   return {
     type: 'local',
     envSupported: false,
+    defaultExecTimeoutSeconds: 60,
     createSecret: unsupportedOrgSecret,
     updateSecret: unsupportedOrgSecret,
     deleteSecret: unsupportedOrgSecret,

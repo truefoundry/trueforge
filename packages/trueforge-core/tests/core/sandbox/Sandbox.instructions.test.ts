@@ -9,6 +9,7 @@ function makeProvider(): SandboxProvider {
   return {
     type: 'test',
     envSupported: false,
+    defaultExecTimeoutSeconds: 60,
     createSandbox: jest.fn(),
     createSecret: unsupportedOrgSecret,
     updateSecret: unsupportedOrgSecret,

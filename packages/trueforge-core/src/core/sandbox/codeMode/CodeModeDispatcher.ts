@@ -18,12 +18,12 @@ import { extractErrorLogFields } from '../../util/errorLogFields';
 import type { CodeModeApprovalBroker } from './CodeModeApprovalBroker';
 import type {
   CodeModeApprovalDenied,
-  CodeModeApprovalPending,
   CodeModeDenialCause,
   CodeModeErrorSource,
   CodeModeReply,
   CodeModeRequest,
 } from './types';
+import { NO_DENIAL_REASON } from './types';
 
 /** Minimal logger surface used by Code Mode (avoids a hard winston dep for PoC binders). */
 export interface CodeModeLogger {
@@ -37,38 +37,11 @@ class InvalidMCPUsageError extends Error {
 }
 
 /**
- * What became of a gated call. A denial is its own outcome rather than a failed one: the tool
- * never ran, which the script reacts to differently from a tool that ran and broke.
- */
-type ApprovalOutcome =
-  | { status: 'result'; result: CallToolResult }
-  | { status: 'denied'; cause: CodeModeDenialCause; reason: string }
-  | { status: 'failed'; error: Error };
-
-/**
- * A gated call waiting on a decision. `settled` is null until the outcome is known, and the
- * ticket stops being honored at `expiresAt` whether or not it settled.
- */
-interface PendingApproval {
-  readonly server: string;
-  readonly tool: string;
-  readonly expiresAt: number;
-  settled: ApprovalOutcome | null;
-}
-
-/**
- * Cap on tickets one turn may leave outstanding. Polling retires a ticket, so a script only
- * reaches this by issuing gated calls and ignoring them; past this many unanswered approvals it
- * is spending host memory rather than waiting on a user.
+ * Cap on gated calls one script may have in flight at once. Each one is a request parked on the
+ * host and a card in front of the user, so a script that fans out past this is flooding the user
+ * rather than waiting on an answer.
  */
 export const MAX_OUTSTANDING_APPROVALS = 32;
-
-/**
- * How long a ticket outlives its approval window. The broker owns the decision deadline and
- * settles the call when it lapses; the script still needs a poll or two to observe that outcome,
- * so the ticket must not vanish underneath it. Past this the entry is only holding a slot.
- */
-const TICKET_GRACE_MS = 10_000;
 
 function isHttpClientError(error: unknown): error is { status: number } {
   if (typeof error !== 'object' || error === null || !('status' in error)) {
@@ -102,8 +75,7 @@ const _w3cExtractor = new W3CTraceContextPropagator();
 export class CodeModeDispatcher {
   private readonly toolSets: Map<string, IToolSet>;
   private readonly approvalsEnabled: boolean;
-  private readonly approvalTimeoutMs: number;
-  private readonly awaiting = new Map<string, PendingApproval>();
+  private outstandingApprovals = 0;
   private readonly approvals: CodeModeApprovalBroker | undefined;
   // One dispatcher serves every concurrent exec, so each script's thread is looked up by the
   // exec id it reports rather than held as a single current value.
@@ -114,7 +86,6 @@ export class CodeModeDispatcher {
   constructor(params: {
     toolSets: readonly IToolSet[];
     approvalsEnabled: boolean;
-    approvalTimeoutMs: number;
     approvals?: CodeModeApprovalBroker | undefined;
     logger: CodeModeLogger;
   }) {
@@ -123,7 +94,6 @@ export class CodeModeDispatcher {
       this.toolSets.set(server.name, server);
     }
     this.approvalsEnabled = params.approvalsEnabled;
-    this.approvalTimeoutMs = params.approvalTimeoutMs;
     this.approvals = params.approvals;
     this.logger = params.logger.child({ module: 'CodeModeDispatcher' });
   }
@@ -141,7 +111,6 @@ export class CodeModeDispatcher {
 
   close(): void {
     this.closed = true;
-    this.awaiting.clear();
     this.execThreads.clear();
   }
 
@@ -179,8 +148,6 @@ export class CodeModeDispatcher {
         return this.handleListTools(request);
       case 'call_tool':
         return this.handleCallTool(request);
-      case 'await_approval':
-        return this.handleAwaitApproval(request);
       default:
         throw new InvalidMCPUsageError(`Unknown Code Mode operation`);
     }
@@ -223,7 +190,7 @@ export class CodeModeDispatcher {
       throw new InvalidMCPUsageError(`Tool '${server}/${tool}' creates a sub-agent and is not callable from sandbox`);
     }
     if (this.approvalsEnabled && isApprovalRequiredResponse(response)) {
-      return this.openApproval({
+      return this.awaitApproval({
         server,
         tool,
         args: args ?? {},
@@ -260,26 +227,21 @@ export class CodeModeDispatcher {
   }
 
   /**
-   * Hand the script a ticket to poll instead of a result, and register the call with the broker
-   * so a user decision can settle it. An allow is replayed through `callTool` rather than
-   * short-circuited, keeping Code Mode on the same path as a direct call.
+   * Hold the reply until the gated call is decided, then answer with what happened.
+   *
+   * The script's own request is the wait, so there is nothing to poll and no outcome parked on
+   * the host for a script that may never ask again. The broker owns the deadline and settles
+   * every call it is given, including when the window lapses or the turn ends, so this resolves
+   * on its own. An allow is replayed through `callTool` rather than short-circuited, keeping
+   * Code Mode on the same path as a direct call.
    */
-  private openApproval(params: {
+  private async awaitApproval(params: {
     server: string;
     tool: string;
     args: Record<string, unknown>;
     toolInfo: InternalToolCallInfo;
     sourceToolCallId: string | undefined;
-  }): CodeModeApprovalPending {
-    const now = Date.now();
-    this.dropExpired(now);
-    if (this.awaiting.size >= MAX_OUTSTANDING_APPROVALS) {
-      throw new InvalidMCPUsageError(
-        `Too many Code Mode tool calls are awaiting approval (limit ${String(MAX_OUTSTANDING_APPROVALS)}); ` +
-          `await the outstanding ones before calling '${params.server}/${params.tool}'`,
-      );
-    }
-
+  }): Promise<unknown> {
     const threadId = params.sourceToolCallId === undefined ? undefined : this.execThreads.get(params.sourceToolCallId);
     if (this.approvals === undefined || params.sourceToolCallId === undefined || threadId === undefined) {
       throw new InvalidMCPUsageError(
@@ -287,18 +249,18 @@ export class CodeModeDispatcher {
           `call it directly instead`,
       );
     }
+    if (this.outstandingApprovals >= MAX_OUTSTANDING_APPROVALS) {
+      throw new InvalidMCPUsageError(
+        `Too many Code Mode tool calls are awaiting approval (limit ${String(MAX_OUTSTANDING_APPROVALS)}); ` +
+          `await the outstanding ones before calling '${params.server}/${params.tool}'`,
+      );
+    }
 
     const toolCallId = `call_cm_${randomUUID()}`;
-    this.awaiting.set(toolCallId, {
-      server: params.server,
-      tool: params.tool,
-      expiresAt: now + this.approvalTimeoutMs + TICKET_GRACE_MS,
-      settled: null,
-    });
-
     const toolSet = this.getToolSet(params.server);
-    void this.approvals
-      .open({
+    this.outstandingApprovals += 1;
+    try {
+      const { decision, cause } = await this.approvals.open({
         threadId,
         toolCallId,
         sourceToolCallId: params.sourceToolCallId,
@@ -308,135 +270,55 @@ export class CodeModeDispatcher {
           function: { name: params.tool, arguments: JSON.stringify(params.args) },
           tool_info: toToolCallInfo(params.toolInfo),
         },
-      })
-      .then(async ({ decision, cause }) => {
-        if (decision.status === 'deny') {
-          this.settleDenied({ toolCallId, threadId, cause, reason: decision.reason });
-          return;
-        }
-        const response = await toolSet.callTool(
-          { name: params.tool, arguments: params.args },
-          { approvalDecision: decision, toolCallId, threadId },
-        );
-        this.settleApproval({ toolCallId, threadId, server: params.server, tool: params.tool, response });
-      })
-      .catch((e: unknown) => {
-        const entry = this.awaiting.get(toolCallId);
-        if (entry?.settled === null) {
-          entry.settled = {
-            status: 'failed',
-            error: e instanceof Error ? e : new Error('Approved tool call failed'),
-          };
-        }
-        this.logger.error('Code Mode approved tool call failed', {
-          ...extractErrorLogFields(e),
-          reportable_error: { error: e },
-        });
       });
-
-    return { approval_pending: { tool_call_id: toolCallId } };
+      if (decision.status === 'deny') {
+        // A denial never reaches the MCP server: there is nothing for the tool to do, and the
+        // broker closes the card itself, so this only tells the script why it was refused.
+        return this.deniedReply({ toolCallId, cause, reason: decision.reason ?? NO_DENIAL_REASON });
+      }
+      const response = await toolSet.callTool(
+        { name: params.tool, arguments: params.args },
+        { approvalDecision: decision, toolCallId, threadId },
+      );
+      return this.reportApproved({ toolCallId, threadId, server: params.server, tool: params.tool, response });
+    } catch (e) {
+      this.logger.error('Code Mode approved tool call failed', {
+        ...extractErrorLogFields(e),
+        reportable_error: { error: e },
+      });
+      throw e;
+    } finally {
+      this.outstandingApprovals -= 1;
+    }
   }
 
   /**
-   * Record the outcome for the polling script, and report the same outcome to the broker so the
-   * card closes with exactly what the script saw.
+   * Reports what an approved call produced, so the card closes with exactly what the script saw.
    */
-  private settleApproval(params: {
+  private reportApproved(params: {
     toolCallId: string;
     threadId: string;
     server: string;
     tool: string;
     response: CallToolResponse;
-  }): void {
-    const entry = this.awaiting.get(params.toolCallId);
-    // Gone already means the exec ended or the ticket expired; the script is no longer listening.
-    if (entry?.settled !== null) {
-      return;
-    }
+  }): CallToolResult {
     if (isCallToolResponseResult(params.response)) {
-      entry.settled = { status: 'result', result: params.response.result };
       this.approvals?.reportOutcome({
         toolCallId: params.toolCallId,
         threadId: params.threadId,
         content: JSON.stringify(params.response.result),
       });
-      return;
+      return params.response.result;
     }
     const error = new InvalidMCPUsageError(
       `Tool '${params.server}/${params.tool}' requires interactive handling and is not callable from sandbox`,
     );
-    entry.settled = { status: 'failed', error };
     this.approvals?.reportOutcome({
       toolCallId: params.toolCallId,
       threadId: params.threadId,
       content: error.message,
     });
-  }
-
-  /**
-   * A denial never reaches the MCP server, so it is settled here rather than replayed through
-   * `callTool`: there is nothing for the tool to do, and the script is told why it was refused.
-   */
-  private settleDenied(params: {
-    toolCallId: string;
-    threadId: string;
-    cause: CodeModeDenialCause;
-    reason: string | undefined;
-  }): void {
-    const entry = this.awaiting.get(params.toolCallId);
-    if (entry?.settled !== null) {
-      return;
-    }
-    const reason = params.reason ?? 'no reason provided';
-    entry.settled = { status: 'denied', cause: params.cause, reason };
-    this.approvals?.reportOutcome({
-      toolCallId: params.toolCallId,
-      threadId: params.threadId,
-      content: JSON.stringify({ denied: true, cause: params.cause, reason }),
-    });
-  }
-
-  /** Expiry is lazy: a script that walks away leaves its tickets to the next opener. */
-  private dropExpired(now: number): void {
-    for (const [toolCallId, pending] of this.awaiting) {
-      if (pending.expiresAt <= now) {
-        this.awaiting.delete(toolCallId);
-      }
-    }
-  }
-
-  private handleAwaitApproval(req: { tool_call_id: string }): Promise<unknown> {
-    const pending = this.awaiting.get(req.tool_call_id);
-    if (pending === undefined) {
-      return Promise.reject(new InvalidMCPUsageError(`Unknown approval for tool call '${req.tool_call_id}'`));
-    }
-    if (pending.expiresAt <= Date.now()) {
-      this.awaiting.delete(req.tool_call_id);
-      // The broker normally settles the call at the window; reaching here means the script
-      // stopped polling long enough for the ticket itself to lapse.
-      return Promise.resolve(
-        this.deniedReply({
-          toolCallId: req.tool_call_id,
-          cause: 'expired',
-          reason: `No decision arrived for '${pending.server}/${pending.tool}' within ${String(this.approvalTimeoutMs)}ms.`,
-        }),
-      );
-    }
-    if (pending.settled === null) {
-      return Promise.resolve({ approval_pending: { tool_call_id: req.tool_call_id } });
-    }
-    const settled = pending.settled;
-    this.awaiting.delete(req.tool_call_id);
-    switch (settled.status) {
-      case 'result':
-        return Promise.resolve(settled.result);
-      case 'denied':
-        return Promise.resolve(
-          this.deniedReply({ toolCallId: req.tool_call_id, cause: settled.cause, reason: settled.reason }),
-        );
-      case 'failed':
-        return Promise.reject(settled.error);
-    }
+    throw error;
   }
 
   private deniedReply(params: {

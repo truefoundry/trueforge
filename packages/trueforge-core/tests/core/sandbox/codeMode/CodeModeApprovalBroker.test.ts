@@ -154,6 +154,34 @@ describe('CodeModeApprovalBroker', () => {
     expect(outcome?.content).toBe('done');
   });
 
+  it('queues a denial outcome in the same tick, so no drain can stop before it', () => {
+    const broker = makeBroker();
+    void broker.open(request({ toolCallId: 'call_cm_1' }));
+    approvalEvents(broker.drain());
+
+    broker.closeExec(EXEC);
+
+    // No await: waiting on the dispatcher's promise continuation is what used to lose this
+    // outcome, leaving the card pending for the rest of the session.
+    const [outcome] = responseEvents(broker.drain());
+    expect(outcome?.tool_call_id).toBe('call_cm_1');
+    expect(JSON.parse(outcome?.content ?? '')).toEqual({
+      denied: true,
+      cause: 'run_ended',
+      reason: EXEC_CLOSED_DENIAL_REASON,
+    });
+  });
+
+  it('drops the card of a call denied before it was ever shown', () => {
+    const broker = makeBroker();
+    void broker.open(request({ toolCallId: 'call_cm_1' }));
+
+    broker.closeExec(EXEC);
+
+    // Neither a card nor an outcome: the client was never told about this call.
+    expect(broker.drain()).toEqual([]);
+  });
+
   it('closes only the approvals belonging to the exec that ended', async () => {
     const broker = makeBroker();
     const closing = broker.open(request({ toolCallId: 'call_cm_1', sourceToolCallId: 'call_exec_a' }));

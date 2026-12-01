@@ -16,24 +16,8 @@ export const CodeModeRequestSchema = z.discriminatedUnion('op', [
     // Names the sandbox exec whose script made this call. Absent when approvals are off.
     source_tool_call_id: z.string().min(1).optional(),
   }),
-  z.object({
-    op: z.literal('await_approval'),
-    tool_call_id: z.string().min(1),
-  }),
 ]);
 export type CodeModeRequest = z.infer<typeof CodeModeRequestSchema>;
-
-/**
- * Reply to `call_tool` / `await_approval` when the call needs a user decision that has not
- * arrived yet. The client re-polls with `await_approval` until it gets a result or an error.
- * `tool_call_id` names the gated call; the host mints it, since no model tool call exists.
- */
-export const CodeModeApprovalPendingSchema = z.object({
-  approval_pending: z.object({
-    tool_call_id: z.string().min(1),
-  }),
-});
-export type CodeModeApprovalPending = z.infer<typeof CodeModeApprovalPendingSchema>;
 
 /**
  * Why a gated call was not run. `user` is a person's answer; the rest are denials the host
@@ -41,6 +25,9 @@ export type CodeModeApprovalPending = z.infer<typeof CodeModeApprovalPendingSche
  */
 export const CodeModeDenialCauseSchema = z.enum(['user', 'expired', 'run_ended', 'turn_ended']);
 export type CodeModeDenialCause = z.infer<typeof CodeModeDenialCauseSchema>;
+
+/** Stands in when a denial carries no reason, so the script and the card never read blank. */
+export const NO_DENIAL_REASON = 'no reason provided';
 
 /**
  * Reply once the decision on a gated call was "no". The tool never ran, which is an answer and

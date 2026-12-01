@@ -39,9 +39,13 @@ export interface SandboxInfo {
 // Downloader/setup scripts can run longer than a normal exec.
 export const SKILL_DOWNLOAD_TIMEOUT_SECONDS = 180;
 
-// Keeps the sandbox-side NATS wait longer than the host's own MCP deadline, so the host
+// Keeps the sandbox-side bridge wait longer than the host's own deadlines, so the host
 // surfaces the real MCP error instead of the bridge client giving up first.
 const NATS_REQUEST_TIMEOUT_BUFFER_SECONDS = 30;
+
+// Left over after the approval window closes so the approved call still has time to run inside
+// the exec that waited for it.
+const APPROVED_CALL_HEADROOM_SECONDS = 30;
 
 // Write a script (base64-encoded, never interpolated raw) to a path and run it. Skill mounters reuse it.
 export function buildWriteAndRunScriptCommand(params: { scriptPath: string; scriptContent: string }): string {
@@ -98,11 +102,11 @@ export interface SandboxOptions<TEnvironment = undefined> {
   /** Pre-resolved credential-store file content (null = clear / no git auth). */
   resolvedGitCredentialsContent?: string | null | undefined;
   /**
-   * When false, a Code Mode call that needs approval is refused. When true, the script is
-   * handed a ticket to poll instead.
+   * When false, a Code Mode call that needs approval is refused. When true, the call waits on a
+   * decision instead.
    */
   codeModeApprovalsEnabled: boolean;
-  /** How long a Code Mode approval ticket stays valid before the gated call fails. */
+  /** How long a gated Code Mode call waits for a decision before it fails. */
   codeModeApprovalTimeoutMs: number;
   /** Used to derive the Code Mode NATS wait as request + connect. */
   mcpRequestTimeoutMs: number;
@@ -225,6 +229,8 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
   private readonly codeModeApprovalsEnabled: boolean;
   private readonly codeModeApprovalTimeoutMs: number;
   private readonly requestTimeoutSeconds: number;
+  /** Undefined leaves the provider default alone. */
+  private readonly execTimeoutSeconds: number | undefined;
   private readonly skillMounter?: ISkillMounter | undefined;
   private cachedSkillsSection?: string | undefined;
   private readonly logger: Logger;
@@ -258,7 +264,20 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     this.codeModeApprovalsEnabled = options.codeModeApprovalsEnabled;
     this.codeModeApprovalTimeoutMs = options.codeModeApprovalTimeoutMs;
     const mcpBoundTimeoutMs = options.mcpRequestTimeoutMs + options.mcpConnectTimeoutMs;
-    this.requestTimeoutSeconds = Math.ceil(mcpBoundTimeoutMs / 1000) + NATS_REQUEST_TIMEOUT_BUFFER_SECONDS;
+    // A gated call is answered on the same request it was made on, so the wait covers the whole
+    // decision window and then the call the allow replays.
+    const approvalBoundMs = this.codeModeApprovalsEnabled ? this.codeModeApprovalTimeoutMs : 0;
+    this.requestTimeoutSeconds =
+      Math.ceil((mcpBoundTimeoutMs + approvalBoundMs) / 1000) + NATS_REQUEST_TIMEOUT_BUFFER_SECONDS;
+    // A script parked on a gated call holds its exec open for the whole decision window, so the
+    // exec has to outlive it. Raising it is a floor, never a cut: an operator who configured a
+    // longer provider timeout keeps it.
+    this.execTimeoutSeconds = this.codeModeApprovalsEnabled
+      ? Math.max(
+          options.provider.defaultExecTimeoutSeconds,
+          Math.ceil(this.codeModeApprovalTimeoutMs / 1000) + APPROVED_CALL_HEADROOM_SECONDS,
+        )
+      : undefined;
     this.logger = options.logger.child({ module: 'Sandbox' });
     this.resolvedGitCredentialsContent = options.resolvedGitCredentialsContent ?? null;
 
@@ -304,14 +323,13 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     }
     this.codeExecToolSets = servers;
     // The handle is per-turn, so the broker it owns is too: a settled turn denies whatever is
-    // still waiting rather than leaving a script polling.
+    // still waiting rather than leaving a script's request unanswered.
     this.codeModeApprovalBroker = this.codeModeApprovalsEnabled
       ? new CodeModeApprovalBroker({ approvalTimeoutMs: this.codeModeApprovalTimeoutMs })
       : undefined;
     this.codeModeDispatcher = new CodeModeDispatcher({
       toolSets: servers,
       approvalsEnabled: this.codeModeApprovalsEnabled,
-      approvalTimeoutMs: this.codeModeApprovalTimeoutMs,
       approvals: this.codeModeApprovalBroker,
       logger: this.logger,
     });
@@ -675,6 +693,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
         command: input.command,
         cwd: input.cwd,
         env,
+        timeoutSeconds: this.execTimeoutSeconds,
       });
 
       return {
@@ -711,6 +730,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
         command: input.command,
         cwd: input.cwd,
         env: retryEnv,
+        timeoutSeconds: this.execTimeoutSeconds,
       });
       return {
         result: {

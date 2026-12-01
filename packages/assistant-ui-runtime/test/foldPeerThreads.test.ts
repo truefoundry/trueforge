@@ -17,6 +17,7 @@ import {
   recordToolApprovalInFold,
   recordToolResponseInFold,
   resolveToolApprovalPolicyTarget,
+  retireHarnessApprovals,
 } from '../src/foldPeerThreads.js';
 
 const createdAt = new Date().toISOString();
@@ -556,6 +557,21 @@ describe('foldPeerThreads', () => {
     expect(parallelToolGroups['call_cm_1']).toBe(parallelToolGroups['exec-1']);
   });
 
+  it('keeps a Code Mode call out of a later turn that did not make it', () => {
+    const state = seedCodeModeApproval();
+    // The turn that ran the exec keeps going, then the user sends another message.
+    ingestTurnEvent(state, modelMessage({ id: 'model-1b', threadId: ROOT_THREAD_ID, content: 'posted it' }));
+    ingestTurnEvent(state, modelMessage({ id: 'model-2', threadId: ROOT_THREAD_ID, content: 'anything else?' }));
+
+    const hasCodeModeCall = (ids: string[]): boolean =>
+      buildRootAssistantContentForIds(state, ids).some(
+        part => part.type === 'tool-call' && part.toolCallId === 'call_cm_1',
+      );
+
+    expect(hasCodeModeCall(['model-1', 'model-1b'])).toBe(true);
+    expect(hasCodeModeCall(['model-2'])).toBe(false);
+  });
+
   it('a remembered allow finds the server and tool of a Code Mode call', () => {
     const state = seedCodeModeApproval();
 
@@ -584,6 +600,18 @@ describe('foldPeerThreads', () => {
       content: '{"ok":true}',
     });
 
+    expect(bucket.pendingApprovals.has('call_cm_1')).toBe(false);
+  });
+
+  it('a finished turn retires a Code Mode card whose outcome never arrived', () => {
+    const state = seedCodeModeApproval();
+    const bucket = state.threads.get(ROOT_THREAD_ID)!;
+    expect(bucket.pendingApprovals.has('call_cm_1')).toBe(true);
+
+    retireHarnessApprovals(state);
+
+    // Nobody can answer it once the turn is over, and a leftover entry would mark every later
+    // turn as needing input.
     expect(bucket.pendingApprovals.has('call_cm_1')).toBe(false);
   });
 

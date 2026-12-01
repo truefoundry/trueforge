@@ -7,7 +7,7 @@ import {
 } from '../../events/schema';
 import type { EnrichedToolCall } from '../../llm/LLMTypes';
 import { signalable, type Signalable } from '../../util/promiseUtils';
-import type { CodeModeDenialCause } from './types';
+import { NO_DENIAL_REASON, type CodeModeDenialCause } from './types';
 
 /** A gated Code Mode call registered with the broker. */
 export interface CodeModeApprovalRequest {
@@ -110,6 +110,7 @@ export class CodeModeApprovalBroker {
         continue;
       }
       this.pending.delete(toolCallId);
+      this.closeCard(entry, outcome);
       entry.settle(outcome);
       settled += 1;
     }
@@ -118,6 +119,38 @@ export class CodeModeApprovalBroker {
       this.changed.notify();
     }
     return settled;
+  }
+
+  /**
+   * Retires the card for a call that has just been settled.
+   *
+   * A denial is queued here rather than by the dispatcher: the dispatcher settles on a promise
+   * continuation, which can run after the orchestrator stopped draining, and an outcome queued
+   * then never reaches the client, leaving the card pending for the rest of the session.
+   *
+   * A call settled before its card was drained drops the card instead, so the client is never
+   * shown a call it cannot act on, nor an outcome that closes nothing.
+   */
+  private closeCard(entry: PendingEntry, outcome: CodeModeApprovalOutcome): void {
+    if (entry.expiresAt === null) {
+      const queued = this.undrained.indexOf(entry.request.toolCallId);
+      if (queued !== -1) {
+        this.undrained.splice(queued, 1);
+      }
+      return;
+    }
+    if (outcome.decision.status !== 'deny') {
+      return;
+    }
+    this.reportOutcome({
+      toolCallId: entry.request.toolCallId,
+      threadId: entry.request.threadId,
+      content: JSON.stringify({
+        denied: true,
+        cause: outcome.cause,
+        reason: outcome.decision.reason ?? NO_DENIAL_REASON,
+      }),
+    });
   }
 
   /**

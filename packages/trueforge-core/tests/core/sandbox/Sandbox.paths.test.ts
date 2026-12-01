@@ -15,6 +15,7 @@ function makeProvider(overrides: Partial<SandboxProvider> = {}): SandboxProvider
   return {
     type: 'test',
     envSupported: false,
+    defaultExecTimeoutSeconds: 60,
     createSandbox: () => Promise.resolve({ sandboxId: 'raw-1' }),
     createSecret: unsupportedOrgSecret,
     updateSecret: unsupportedOrgSecret,

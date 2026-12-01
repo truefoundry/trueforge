@@ -39,6 +39,7 @@ import {
   ingestStreamEvent,
   ingestTurnEvent,
   PeerThreadFoldState,
+  retireHarnessApprovals,
   type ThreadBucket,
 } from './foldPeerThreads.js';
 import { drainListPages } from './listPages.js';
@@ -447,6 +448,7 @@ function ingestSessionEventsIntoSnapshot(
       currentContentEvents = [];
       beforeCount = snapshot.fold.threads.get(ROOT_THREAD_ID)?.modelMessageIds.length ?? 0;
     } else if (event.type === EVENT_TYPE.TURN_DONE) {
+      retireHarnessApprovals(snapshot.fold);
       if (currentTurnId == null || currentCreatedEvent == null) {
         continue;
       }
@@ -2330,6 +2332,7 @@ export async function* streamTurnEvents(
     }
 
     if (event.type === EVENT_TYPE.TURN_DONE) {
+      retireHarnessApprovals(foldState);
       // Live cancel: stash wire reason for UI banner and mark open sub-agents cancelled.
       if (event.state.status === TURN_STATUS.CANCELLED) {
         const previousParentTerminal = foldState.parentTerminalStatus;

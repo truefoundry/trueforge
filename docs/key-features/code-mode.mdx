@@ -58,7 +58,7 @@ Code Mode is available whenever the agent's [sandbox](/sandbox) is enabled. The 
   [Approval policies](/create-agent/overview#what’s-in-an-agent) still apply in Code Mode: a script that calls a tool
   matching `require_approval_for_tools` waits for user approval just like a direct tool call, and the script stays
   parked on that call until it is answered. Approving a tool "for this session" also clears any other calls already
-  waiting on the same tool. If nobody answers within 90 seconds the wait ends on its own; the run itself keeps going.
+  waiting on the same tool. If nobody answers within a minute the wait ends on its own; the run itself keeps going.
 
   A refused call is an answer rather than a failure, so `call_tool` returns a `ToolCallDenied` instead of raising -
   the tool never ran, and the rest of the script still works. Its `cause` is `user` when a person said no and

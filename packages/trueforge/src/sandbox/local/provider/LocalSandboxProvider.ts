@@ -49,8 +49,8 @@ import { XferFileInfoSchema, type XferFileInfo } from '../schemas/xferFileInfo.j
 
 const execFileAsync = promisify(execFile);
 
-// Must outlive a Code Mode approval window, so a script waiting on a person is still alive to
-// run the call once they answer.
+// Headroom for a slow exec. A run waiting on a Code Mode approval is given its own longer
+// timeout on top of this.
 const DEFAULT_EXEC_TIMEOUT_SECONDS = 120;
 const DEFAULT_FILE_MAX_BYTES = 10 * 1024 * 1024;
 /** Cap for isSupported shell/Python probes (not general exec). */
@@ -229,7 +229,7 @@ export class LocalSandboxProvider implements SandboxProvider {
   private readonly codeModeSocketParentPath: string;
   private readonly support: LocalSandboxSupported;
   private readonly fileMaxBytesForDownload: number;
-  private readonly defaultExecTimeoutSeconds: number;
+  readonly defaultExecTimeoutSeconds: number;
   private srtInitialized = false;
   private readonly logger: Logger;
 
