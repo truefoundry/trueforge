@@ -1,8 +1,9 @@
 import { OpenAPIHono, type RouteHandler } from '@hono/zod-openapi';
 import { InvalidPageTokenError } from '@truefoundry/trueforge-core/agent-session';
+import type { IObjectStore } from '@truefoundry/trueforge-core/core';
 import { HTTPException } from 'hono/http-exception';
 import type { RequestContext, ResolveRequestContext } from '../auth/identity';
-import type { ArtifactRecord, IArtifactStore } from '../db/artifactStore';
+import type { ArtifactRecord, ArtifactVersionRecord, IArtifactStore } from '../db/artifactStore';
 import type { ResolveObjectStore } from '../resolvers';
 import {
   getArtifactRoute,
@@ -28,6 +29,18 @@ export function toWireArtifact(record: ArtifactRecord): Artifact {
   };
 }
 
+async function isLatestVersionDir(input: {
+  objectStore: IObjectStore | undefined;
+  root_path: string | null;
+}): Promise<boolean> {
+  const { objectStore, root_path } = input;
+  if (objectStore === undefined || root_path === null) {
+    return false;
+  }
+  const entries = await objectStore.listObjects({ prefix: `${root_path}/`, single_level: true });
+  return entries.length > 1 || entries.some(e => e.is_dir);
+}
+
 export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
   async function getCallerArtifact(input: {
     requestContext: RequestContext;
@@ -42,6 +55,16 @@ export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
       throw new HTTPException(403, { message: 'Only the artifact creator can access this artifact.' });
     }
     return artifact;
+  }
+
+  async function getLatestVersion(input: {
+    tenant_id: string;
+    artifact: ArtifactRecord;
+  }): Promise<ArtifactVersionRecord | undefined> {
+    const { tenant_id, artifact } = input;
+    return artifact.latest_version === 0
+      ? undefined
+      : deps.artifactStore.getVersion({ tenant_id, artifact_id: artifact.id, version: artifact.latest_version });
   }
 
   const listHandler: RouteHandler<typeof listArtifactsRoute> = async c => {
@@ -66,8 +89,15 @@ export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
 
   const getHandler: RouteHandler<typeof getArtifactRoute> = async c => {
     const { artifact_id } = c.req.valid('param');
-    const artifact = await getCallerArtifact({ requestContext: deps.resolveRequestContext(c), artifact_id });
-    return c.json({ data: { ...toWireArtifact(artifact), entry_point: artifact.latest_entry_point } }, 200);
+    const requestContext = deps.resolveRequestContext(c);
+    const { tenant_id } = requestContext;
+    const artifact = await getCallerArtifact({ requestContext, artifact_id });
+    const version = await getLatestVersion({ tenant_id, artifact });
+    const is_dir = await isLatestVersionDir({
+      objectStore: deps.resolveObjectStore(tenant_id),
+      root_path: version?.files_metadata.root_path ?? null,
+    });
+    return c.json({ data: { ...toWireArtifact(artifact), entry_point: artifact.latest_entry_point, is_dir } }, 200);
   };
 
   const listFilesHandler: RouteHandler<typeof listArtifactFilesRoute> = async c => {
@@ -77,10 +107,7 @@ export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
     const { tenant_id } = requestContext;
     const artifact = await getCallerArtifact({ requestContext, artifact_id });
     const objectStore = deps.resolveObjectStore(tenant_id);
-    const version =
-      artifact.latest_version === 0
-        ? undefined
-        : await deps.artifactStore.getVersion({ tenant_id, artifact_id, version: artifact.latest_version });
+    const version = await getLatestVersion({ tenant_id, artifact });
     if (objectStore === undefined || version === undefined) {
       throw new HTTPException(404, { message: `Artifact has no files: ${artifact_id}` });
     }

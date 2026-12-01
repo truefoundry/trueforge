@@ -60,6 +60,7 @@ export const ArtifactDetailSchema = z
       .string()
       .nullable()
       .describe('File to render first, relative to the artifact files. Null until the first version is pushed.'),
+    is_dir: z.boolean().describe('True when the latest version has more than one file or nested directories.'),
   })
   .strict()
   .openapi('ArtifactDetail');

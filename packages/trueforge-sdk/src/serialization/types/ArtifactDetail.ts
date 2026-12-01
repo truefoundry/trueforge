@@ -11,6 +11,7 @@ export const ArtifactDetail: core.serialization.ObjectSchema<serializers.Artifac
         createdBySubject: core.serialization.property("created_by_subject", Subject),
         entryPoint: core.serialization.property("entry_point", core.serialization.string().nullable()),
         id: core.serialization.string(),
+        isDir: core.serialization.property("is_dir", core.serialization.boolean()),
         name: core.serialization.string(),
         updatedAt: core.serialization.property("updated_at", core.serialization.date()),
     });
@@ -21,6 +22,7 @@ export declare namespace ArtifactDetail {
         created_by_subject: Subject.Raw;
         entry_point?: string | null;
         id: string;
+        is_dir: boolean;
         name: string;
         updated_at: string;
     }

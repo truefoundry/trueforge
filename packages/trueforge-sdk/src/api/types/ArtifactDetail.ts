@@ -8,6 +8,8 @@ export interface ArtifactDetail {
     /** File to render first, relative to the artifact files. Null until the first version is pushed. */
     entryPoint: string | null;
     id: string;
+    /** True when the latest version has more than one file or nested directories. */
+    isDir: boolean;
     name: string;
     updatedAt: Date;
 }

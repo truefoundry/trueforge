@@ -19,7 +19,11 @@ import { newId } from '../../../src/utils/id';
 import { mountWithErrorHandler } from '../mountWithErrorHandler';
 
 const ROOT_PATH = 'artifacts/default/report/p1';
+const SINGLE_FILE_ROOT_PATH = 'artifacts/default/single/p1';
 const DIRECTORIES: Record<string, ObjectStoreEntry[]> = {
+  [`${SINGLE_FILE_ROOT_PATH}/`]: [
+    { is_dir: false, relative_path: `${SINGLE_FILE_ROOT_PATH}/index.html`, size_bytes: 10 },
+  ],
   [`${ROOT_PATH}/`]: [
     { is_dir: true, relative_path: `${ROOT_PATH}/data/`, size_bytes: null },
     { is_dir: false, relative_path: `${ROOT_PATH}/index.html`, size_bytes: 10 },
@@ -187,6 +191,15 @@ describe('artifacts router', () => {
 
   it('filters by name substring', async () => {
     expect(await listTitles('name=report')).toEqual(['Q3 Report']);
+  });
+
+  it('sets is_dir from the top level of the latest version', async () => {
+    const single = await createArtifact({ name: 'is-dir single', root_path: SINGLE_FILE_ROOT_PATH });
+    const isDir = async (id: string) =>
+      GetArtifactResponseSchema.parse(await (await app.request(`/${id}`)).json()).data.is_dir;
+    expect(await isDir(reportId)).toBe(true);
+    expect(await isDir(single.id)).toBe(false);
+    expect(await isDir(roadmapId)).toBe(false);
   });
 
   it('rejects an invalid page token', async () => {
