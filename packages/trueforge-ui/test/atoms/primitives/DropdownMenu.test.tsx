@@ -216,4 +216,48 @@ describe('DropdownMenu', () => {
     expect(onOpenChange).toHaveBeenLastCalledWith(false);
     expect(screen.getByRole('menu')).toBeInTheDocument();
   });
+
+  it('closes on focus leaving the menu only when closeOnFocusOutside is set', () => {
+    const onOpenChange = vi.fn();
+    const { rerender } = render(
+      <div>
+        <DropdownMenu open onOpenChange={onOpenChange} trigger={<button>Actions</button>}>
+          <DropdownMenuItem>Rename</DropdownMenuItem>
+        </DropdownMenu>
+        <button>Save</button>
+      </div>,
+    );
+
+    screen.getByRole('button', { name: 'Save' }).focus();
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    rerender(
+      <div>
+        <DropdownMenu open onOpenChange={onOpenChange} closeOnFocusOutside trigger={<button>Actions</button>}>
+          <DropdownMenuItem>Rename</DropdownMenuItem>
+        </DropdownMenu>
+        <button>Save</button>
+      </div>,
+    );
+    screen.getByRole('menuitem', { name: 'Rename' }).focus();
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    screen.getByRole('button', { name: 'Save' }).focus();
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('treats focus inside a portaled nested submenu as inside the menu', () => {
+    const onOpenChange = vi.fn();
+    render(
+      <DropdownMenu open onOpenChange={onOpenChange} closeOnFocusOutside trigger={<button>Actions</button>}>
+        <DropdownSubmenu trigger={<DropdownMenuItem>Skills</DropdownMenuItem>} open onOpenChange={() => undefined}>
+          <input aria-label="Search skills" />
+        </DropdownSubmenu>
+      </DropdownMenu>,
+    );
+
+    screen.getByRole('textbox', { name: 'Search skills' }).focus();
+
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
 });

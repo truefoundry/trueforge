@@ -1,7 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { DropdownMenuItem } from '@/atoms/primitives/DropdownMenu.js';
+import { DropdownMenu, DropdownMenuItem } from '@/atoms/primitives/DropdownMenu.js';
 import { DropdownSubmenu } from '@/atoms/primitives/DropdownSubmenu.js';
 
 describe('DropdownSubmenu', () => {
@@ -28,5 +28,76 @@ describe('DropdownSubmenu', () => {
 
     const panel = screen.getByText('Panel body').closest('[role="menu"]');
     expect(panel).toHaveStyle({ left: '304px' });
+  });
+
+  it('moves focus into the panel when the keyboard opens it', () => {
+    render(
+      <DropdownSubmenu trigger={<DropdownMenuItem>Connectors</DropdownMenuItem>}>
+        <input aria-label="Search connectors" />
+        <div role="menuitemcheckbox" aria-checked={false} tabIndex={0}>
+          GitHub
+        </div>
+      </DropdownSubmenu>,
+    );
+
+    fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Connectors' }), { key: 'ArrowRight' });
+
+    expect(screen.getByRole('textbox', { name: 'Search connectors' })).toHaveFocus();
+  });
+
+  it('moves focus into a panel that focusing the row already opened', () => {
+    render(
+      <DropdownSubmenu trigger={<DropdownMenuItem>Connectors</DropdownMenuItem>}>
+        <input aria-label="Search connectors" />
+      </DropdownSubmenu>,
+    );
+
+    const row = screen.getByRole('menuitem', { name: 'Connectors' });
+    act(() => row.focus());
+    expect(screen.getByRole('textbox', { name: 'Search connectors' })).not.toHaveFocus();
+
+    fireEvent.keyDown(row, { key: 'Enter' });
+
+    expect(screen.getByRole('textbox', { name: 'Search connectors' })).toHaveFocus();
+  });
+
+  it('returns focus to the row on Escape without closing the parent menu', () => {
+    const onParentOpenChange = vi.fn();
+    render(
+      <DropdownMenu open onOpenChange={onParentOpenChange} trigger={<button>Add</button>}>
+        <DropdownSubmenu trigger={<DropdownMenuItem>Connectors</DropdownMenuItem>}>
+          <input aria-label="Search connectors" />
+        </DropdownSubmenu>
+      </DropdownMenu>,
+    );
+
+    const row = screen.getByRole('menuitem', { name: 'Connectors' });
+    fireEvent.keyDown(row, { key: 'ArrowRight' });
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Search connectors' }), { key: 'Escape' });
+
+    expect(row).toHaveFocus();
+    expect(screen.queryByRole('textbox', { name: 'Search connectors' })).not.toBeInTheDocument();
+    expect(onParentOpenChange).not.toHaveBeenCalled();
+  });
+
+  it('closes on ArrowLeft from a panel row but keeps ArrowLeft for caret movement in the search field', () => {
+    render(
+      <DropdownSubmenu trigger={<DropdownMenuItem>Connectors</DropdownMenuItem>}>
+        <input aria-label="Search connectors" />
+        <div role="menuitemcheckbox" aria-checked={false} tabIndex={0}>
+          GitHub
+        </div>
+      </DropdownSubmenu>,
+    );
+
+    const row = screen.getByRole('menuitem', { name: 'Connectors' });
+    fireEvent.keyDown(row, { key: 'ArrowRight' });
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Search connectors' }), { key: 'ArrowLeft' });
+    expect(screen.getByRole('textbox', { name: 'Search connectors' })).toBeInTheDocument();
+
+    fireEvent.keyDown(screen.getByRole('menuitemcheckbox', { name: 'GitHub' }), { key: 'ArrowLeft' });
+
+    expect(row).toHaveFocus();
+    expect(screen.queryByRole('menuitemcheckbox', { name: 'GitHub' })).not.toBeInTheDocument();
   });
 });

@@ -103,7 +103,10 @@ export function DraftCompositeSelector({ disabled, onAttach }: DraftCompositeSel
     if (open && !hasValidModel) closeMenu();
   }, [hasValidModel, open, closeMenu]);
 
-  useEffect(() => () => clearFlushTimer(), [clearFlushTimer]);
+  // When the composer unmounts mid-debounce, flush instead of dropping the last toggles.
+  const flushSpecRef = useRef(flushSpec);
+  flushSpecRef.current = flushSpec;
+  useEffect(() => () => flushSpecRef.current(), []);
 
   const toggleConnector = (connector: ConnectorState) => {
     setLocalMcp(prev =>

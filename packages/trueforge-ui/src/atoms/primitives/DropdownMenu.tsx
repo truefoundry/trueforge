@@ -19,11 +19,35 @@ export type DropdownMenuProps = {
   lockScroll?: boolean;
   /** Capture-phase outside click. Needed when a parent menu stops mousedown bubbling. */
   captureOutsideClick?: boolean;
+  /** Close when keyboard focus moves outside the menu and any portaled nested menus it opened. */
+  closeOnFocusOutside?: boolean;
 };
 
 // Returns true if the click was on the menu surface, not its contents or scrollbar.
 export function isSurfaceClick(event: React.MouseEvent<HTMLElement>): boolean {
   return event.target === event.currentTarget;
+}
+
+/**
+ * When a nested menu is portaled outside this menu's DOM, we walk from it back to the row whose
+ * `aria-controls` names it, so focus inside a submenu still counts as inside the parent menu.
+ */
+function isWithinMenuTree({ target, roots }: { target: Node; roots: (HTMLElement | null)[] }): boolean {
+  const seen = new Set<Element>();
+  let node: Node | null = target;
+  while (node != null) {
+    const current: Node = node;
+    if (roots.some(root => root?.contains(current))) return true;
+    const start = current instanceof Element ? current : current.parentElement;
+    const menu = start?.closest('[role="menu"][id]');
+    if (menu == null || seen.has(menu)) return false;
+    seen.add(menu);
+    node =
+      Array.from(document.querySelectorAll('[aria-controls]')).find(
+        el => el.getAttribute('aria-controls') === menu.id,
+      ) ?? null;
+  }
+  return false;
 }
 
 export function DropdownMenu({
@@ -38,6 +62,7 @@ export function DropdownMenu({
   closeOnClick = true,
   lockScroll = false,
   captureOutsideClick = false,
+  closeOnFocusOutside = false,
 }: DropdownMenuProps) {
   const [internalOpen, setInternalOpen] = useState(false);
   const open = controlledOpen ?? internalOpen;
@@ -91,6 +116,18 @@ export function DropdownMenu({
     document.addEventListener('mousedown', handler, captureOutsideClick);
     return () => document.removeEventListener('mousedown', handler, captureOutsideClick);
   }, [captureOutsideClick, open, setOpen]);
+
+  useEffect(() => {
+    if (!open || !closeOnFocusOutside) return;
+    const handler = (e: FocusEvent) => {
+      const target = e.target;
+      if (!(target instanceof Node)) return;
+      if (isWithinMenuTree({ target, roots: [containerRef.current, menuRef.current] })) return;
+      setOpen(false);
+    };
+    document.addEventListener('focusin', handler);
+    return () => document.removeEventListener('focusin', handler);
+  }, [closeOnFocusOutside, open, setOpen]);
 
   useEffect(() => {
     if (!open || !lockScroll) return;

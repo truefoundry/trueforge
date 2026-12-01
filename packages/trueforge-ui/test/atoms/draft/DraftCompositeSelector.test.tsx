@@ -289,6 +289,58 @@ describe('DraftCompositeSelector', () => {
     });
   });
 
+  it('focuses the connector search field when the keyboard opens Connectors', () => {
+    renderSelector();
+    openAddMenu();
+    openSubmenu(/Connectors/);
+
+    expect(screen.getByPlaceholderText('Search connectors...')).toHaveFocus();
+  });
+
+  it('flushes pending connector toggles and closes when focus leaves the menu', async () => {
+    const outside = document.createElement('button');
+    document.body.append(outside);
+    try {
+      renderSelector();
+      openAddMenu();
+      openSubmenu(/Connectors/);
+      fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: /GitHub/ }));
+      expect(updateAgentSpec).not.toHaveBeenCalled();
+
+      act(() => outside.focus());
+
+      expect(updateAgentSpec).toHaveBeenCalledWith({
+        mcpServers: [
+          { id: 'slack', name: 'Slack' },
+          { id: 'github', name: 'GitHub' },
+        ],
+        skills: [{ id: 'research', name: 'Research' }],
+      });
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    } finally {
+      outside.remove();
+    }
+  });
+
+  it('flushes pending connector toggles when the composer unmounts mid-debounce', async () => {
+    const view = renderSelector();
+    openAddMenu();
+    openSubmenu(/Connectors/);
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: /GitHub/ }));
+
+    view.unmount();
+
+    expect(updateAgentSpec).toHaveBeenCalledOnce();
+    expect(updateAgentSpec).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mcpServers: [
+          { id: 'slack', name: 'Slack' },
+          { id: 'github', name: 'GitHub' },
+        ],
+      }),
+    );
+  });
+
   it('opens settings from the empty connectors state', async () => {
     renderSelector({ getMcp: async () => [] });
     openAddMenu();

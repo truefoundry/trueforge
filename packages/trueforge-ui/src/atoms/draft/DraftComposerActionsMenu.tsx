@@ -177,6 +177,7 @@ export function DraftComposerActionsMenu({
       open={open}
       onOpenChange={handleOpenChange}
       closeOnClick={false}
+      closeOnFocusOutside
       trigger={
         <Tooltip content={ADD_MENU_TOOLTIP}>
           <button type="button" aria-label="Add" disabled={disabled} className={PLUS_BUTTON_CLASS}>
