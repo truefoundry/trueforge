@@ -22,9 +22,9 @@ export const ROOT_ROUTING_CATEGORIES = [
   'frontier',
 ] as const satisfies readonly RoutingCategory[];
 
-/** Judged on the conversation as a whole: a simple follow-up on a hard topic should not drop it to a lower category. */
+/** Asks which model should continue the conversation, so simple questions after hard work keep its category. */
 export const CONVERSATION_ROUTING_INSTRUCTIONS =
-  'Focus on the last few exchanges of the conversation together, not only the latest user message, and on the topic they are about. Which category best describes the work they need? Within the same topic, choose a lower category only when the user has been asking for simpler work repeatedly, over several messages; a single simple message on the same topic does not lower it. A message that starts a new topic is judged on its own.';
+  'Choose the category of model that should continue this conversation. Consider the work the conversation has needed over its last few exchanges, not only the latest user message: a user who asks simple questions about the subject of earlier hard work still needs the model that did that work. Move to a lower category only when the user has clearly moved on from that work, in one of two ways: several messages in a row are small talk or requests unrelated to it, or the user starts a new topic, which is then judged on its own.';
 
 export const TASK_ROUTING_INSTRUCTIONS = 'Which category best describes what this task needs to be completed?';
 
