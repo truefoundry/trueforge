@@ -261,6 +261,7 @@ describe('parseTrueFoundryModelRouting', () => {
     it('rejects unknown fields and categories, empty text, and a confidence outside 0 to 1', () => {
       for (const overrides of [
         { task: { extra: 'x' } },
+        { task: { categories: { frontier: 'f' } } },
         { conversation: { categories: { extra: 'x' } } },
         { task: { instructions: ' ' } },
         { move_down_confidence: 1.5 },

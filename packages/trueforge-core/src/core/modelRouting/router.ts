@@ -6,7 +6,7 @@ import { type ReasoningEffort, SUPPORTED_REASONING_EFFORTS } from '../llm/Vercel
 import { describeUnknownError } from '../util/errorLogFields';
 import { classificationRequest, readClassification } from './classification';
 import { ROUTING_CLUSTERS } from './clusters';
-import { ROOT_ROUTING_CATEGORIES, type RoutingCategory, type RoutingKind, type RoutingQuestion } from './question';
+import { ROOT_ROUTING_CATEGORIES, type RoutingCategory, type RoutingQuestion } from './question';
 
 /** One of the models the user has access to. */
 export interface RoutableModel {
@@ -86,12 +86,10 @@ export interface RouteInput {
   threadId: string;
   /** What to classify: text, or an ordered list of messages. */
   input: string | DecisionInputMessage[];
-  /** Picks which of the question's prompts the decision model is asked. */
-  kind: RoutingKind;
+  /** Picks which of the question's prompts the decision model is asked; an answer outside its categories picks nothing. */
+  kind: keyof RoutingQuestion;
   /** The model the thread ran on before. A lower category than its own needs `moveDownConfidence`, else it stays. */
   current?: ModelSnapshot | undefined;
-  /** The categories the classifier may choose from; an answer outside them picks nothing. */
-  categories: readonly RoutingCategory[];
   /** The models (`provider/model`) it may be routed to. None routes nowhere. */
   candidateModels: readonly string[];
 }
@@ -125,10 +123,10 @@ export function createModelRouter(
       // Awaited together so a model-list failure is handled while the classifier is still starting.
       const [allModels, classifier] = await Promise.all([models, deps.classifier()]);
       const userModels = allModels.filter(model => route.candidateModels.includes(model.name));
+      const prompt = deps.question[route.kind];
       const request = classificationRequest({
         input: route.input,
-        prompt: deps.question[route.kind],
-        categories: route.categories,
+        prompt,
         contextLength: classifier.properties.contextLength,
       });
       isTruncated = request.isTruncated;
@@ -140,7 +138,7 @@ export function createModelRouter(
         return { reason: 'decision_error', result: undefined, fields: { answers: decision.answers } };
       }
       const choice = classification.choice;
-      if (typeof choice !== 'string' || !isRoutingCategory(choice) || !route.categories.includes(choice)) {
+      if (typeof choice !== 'string' || !isRoutingCategory(choice) || !Object.hasOwn(prompt.categories, choice)) {
         return { reason: 'decision_error', result: undefined, fields: classification };
       }
       const currentCategory = route.current === undefined ? undefined : categoryOf(route.current, allModels);

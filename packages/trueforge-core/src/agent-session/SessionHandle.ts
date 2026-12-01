@@ -5,7 +5,6 @@ import { AgentHarnessError } from '../core/errors';
 import { newEventId, type TurnUserEvent, type UserMessage } from '../core/events/schema';
 import { AUTO_MODEL } from '../core/llm/model';
 import { routingConversation } from '../core/modelRouting/conversation';
-import { ROOT_ROUTING_CATEGORIES, SUBAGENT_ROUTING_CATEGORIES } from '../core/modelRouting/question';
 import type { RouteInput } from '../core/modelRouting/router';
 import type { AgentDefinition } from '../core/runtime/AgentDefinition';
 import { modelSnapshotFromAgent } from '../core/runtime/AgentModel';
@@ -759,7 +758,6 @@ export class SessionHandle<
             input: routingConversation(previousThread?.context ?? [], input.userMessage ?? []),
             kind: 'conversation',
             current: saved,
-            categories: ROOT_ROUTING_CATEGORIES,
             candidateModels: routingCandidateModels({ spec, resolver }),
           }
         : undefined;
@@ -776,7 +774,6 @@ export class SessionHandle<
         threadId,
         input: `Name: ${request.name}\n\nTask:\n${request.input}`,
         kind: 'task',
-        categories: SUBAGENT_ROUTING_CATEGORIES,
         candidateModels: routingCandidateModels({ spec, resolver }),
       };
       return () => resolver.resolveModel({ spec, model: requested ?? input.rootModel, routingInput });

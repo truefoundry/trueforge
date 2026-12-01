@@ -20,7 +20,6 @@ import {
   DEFAULT_MAX_PARALLEL_SUB_AGENTS,
   DEFAULT_MOVE_DOWN_CONFIDENCE,
   DEFAULT_ROUTING_QUESTION,
-  type RoutingPrompt,
 } from '@truefoundry/trueforge-core/core';
 import envPaths from 'env-paths';
 import { z } from 'zod';
@@ -161,32 +160,41 @@ export function parseOidcAllowedEmails(raw: string | undefined): string[] {
   return parseCommaSeparatedEnvList(raw);
 }
 
-const RoutingDescriptionSchema = z.string().trim().min(1);
-
-/** What the decision model is asked and what each category means to it; every field defaults on its own. */
-function routingPromptSchema(defaults: RoutingPrompt) {
-  return z
-    .object({
-      instructions: RoutingDescriptionSchema.default(defaults.instructions),
-      categories: z
-        .object({
-          basic: RoutingDescriptionSchema.default(defaults.categories.basic),
-          standard: RoutingDescriptionSchema.default(defaults.categories.standard),
-          advanced: RoutingDescriptionSchema.default(defaults.categories.advanced),
-          frontier: RoutingDescriptionSchema.default(defaults.categories.frontier),
-        })
-        .strict()
-        .default(defaults.categories),
-    })
-    .strict()
-    .default(defaults);
-}
+const routingText = (fallback: string) => z.string().trim().min(1).default(fallback);
+const { conversation, task } = DEFAULT_ROUTING_QUESTION;
 
 const TrueFoundryModelRoutingSchema = z.object({
-  /** The prompt for the root thread's conversation. */
-  conversation: routingPromptSchema(DEFAULT_ROUTING_QUESTION.conversation),
-  /** The prompt for a subagent's delegated task. */
-  task: routingPromptSchema(DEFAULT_ROUTING_QUESTION.task),
+  /** The prompt for the root thread's conversation; every field defaults on its own. */
+  conversation: z
+    .object({
+      instructions: routingText(conversation.instructions),
+      categories: z
+        .object({
+          basic: routingText(conversation.categories.basic),
+          standard: routingText(conversation.categories.standard),
+          advanced: routingText(conversation.categories.advanced),
+          frontier: routingText(conversation.categories.frontier),
+        })
+        .strict()
+        .default(conversation.categories),
+    })
+    .strict()
+    .default(conversation),
+  /** The prompt for a subagent's delegated task, which is never routed to `frontier`; every field defaults on its own. */
+  task: z
+    .object({
+      instructions: routingText(task.instructions),
+      categories: z
+        .object({
+          basic: routingText(task.categories.basic),
+          standard: routingText(task.categories.standard),
+          advanced: routingText(task.categories.advanced),
+        })
+        .strict()
+        .default(task.categories),
+    })
+    .strict()
+    .default(task),
   /** How sure the decision model must be to move the root thread below the category it last ran on. */
   move_down_confidence: z.number().min(0).max(1).default(DEFAULT_MOVE_DOWN_CONFIDENCE),
   /** The decision model every tenant classifies with (`account/model`), called with the virtual account's `api_key`. */

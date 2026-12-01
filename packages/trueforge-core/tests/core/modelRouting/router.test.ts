@@ -3,12 +3,9 @@ import type { Decision, IDecisionModel } from '../../../src/core/decision/IDecis
 import { classificationRequest, readClassification } from '../../../src/core/modelRouting/classification';
 import { routingConversation } from '../../../src/core/modelRouting/conversation';
 import {
-  CONVERSATION_ROUTING_INSTRUCTIONS,
   DEFAULT_MOVE_DOWN_CONFIDENCE,
   DEFAULT_ROUTING_QUESTION,
-  ROOT_ROUTING_CATEGORIES,
-  SUBAGENT_ROUTING_CATEGORIES,
-  type RoutingCategory,
+  type RoutingQuestion,
 } from '../../../src/core/modelRouting/question';
 import { createModelRouter, selectModel, type RoutableModel } from '../../../src/core/modelRouting/router';
 import type { ContextMessage } from '../../../src/core/runtime/AgentThread.types';
@@ -109,7 +106,6 @@ describe('createModelRouter', () => {
     threadId: 'child',
     input: 'Name: research\n\nTask:\nCompare pricing of three CI tools.',
     kind: 'task' as const,
-    categories: SUBAGENT_ROUTING_CATEGORIES,
     candidateModels,
   };
 
@@ -138,7 +134,7 @@ describe('createModelRouter', () => {
     });
   });
 
-  it('routes to the frontier cluster when the caller offers it', async () => {
+  it('routes a conversation to the frontier cluster', async () => {
     const rootRoute = createModelRouter(
       {
         classifier: () => Promise.resolve({ client: classifiesAs('frontier'), properties: { contextLength: 16_000 } }),
@@ -149,7 +145,7 @@ describe('createModelRouter', () => {
       },
       logger,
     );
-    await expect(rootRoute({ ...routeInput, categories: ROOT_ROUTING_CATEGORIES })).resolves.toEqual({
+    await expect(rootRoute({ ...routeInput, kind: 'conversation' })).resolves.toEqual({
       model: 'a/claude-fable-5-2',
       effort: 'medium',
       decision: {
@@ -160,7 +156,7 @@ describe('createModelRouter', () => {
     });
   });
 
-  it('picks nothing when the classifier answers a category the caller did not offer', async () => {
+  it("picks nothing when the classifier answers a category the task's prompt does not offer", async () => {
     await expect(route(classifiesAs('frontier'))).resolves.toBeUndefined();
   });
 
@@ -278,7 +274,7 @@ describe('createModelRouter', () => {
           candidateModels,
         },
         logger,
-      )({ ...routeInput, kind: 'conversation', categories: ROOT_ROUTING_CATEGORIES, current });
+      )({ ...routeInput, kind: 'conversation', current });
     }
 
     it('keeps that category when the lower answer is less confident than the threshold', async () => {
@@ -352,7 +348,6 @@ describe('classification', () => {
     const { body, isTruncated } = classificationRequest({
       input: task,
       prompt: DEFAULT_ROUTING_QUESTION.task,
-      categories: SUBAGENT_ROUTING_CATEGORIES,
       contextLength: 4_000,
     });
     expect(isTruncated).toBe(true);
@@ -365,7 +360,6 @@ describe('classification', () => {
     const { body, isTruncated } = classificationRequest({
       input: task,
       prompt: DEFAULT_ROUTING_QUESTION.task,
-      categories: SUBAGENT_ROUTING_CATEGORIES,
       contextLength: 64_000,
     });
     expect(isTruncated).toBe(false);
@@ -380,27 +374,23 @@ describe('classification', () => {
     const { body, isTruncated } = classificationRequest({
       input: conversation,
       prompt: DEFAULT_ROUTING_QUESTION.conversation,
-      categories: SUBAGENT_ROUTING_CATEGORIES,
       contextLength: 4_000,
     });
     expect(isTruncated).toBe(true);
     expect(Array.isArray(body.input) && body.input.length < conversation.length).toBe(true);
     expect(Array.isArray(body.input) && body.input.at(-1)).toEqual(conversation.at(-1));
-    expect(body.questions[0]).toEqual(expect.objectContaining({ instructions: CONVERSATION_ROUTING_INSTRUCTIONS }));
+    expect(body.questions[0]).toEqual(
+      expect.objectContaining({ instructions: DEFAULT_ROUTING_QUESTION.conversation.instructions }),
+    );
   });
 
-  it('offers only the categories the caller allows, in the question order', () => {
-    const offered = (categories: readonly RoutingCategory[]) => {
-      const question = classificationRequest({
-        input: 'task',
-        prompt: DEFAULT_ROUTING_QUESTION.task,
-        categories,
-        contextLength: 16_000,
-      }).body.questions[0];
+  it("offers the prompt's categories, so a task is never offered frontier", () => {
+    const offered = (prompt: RoutingQuestion[keyof RoutingQuestion]) => {
+      const question = classificationRequest({ input: 'task', prompt, contextLength: 16_000 }).body.questions[0];
       return question !== undefined && 'choices' in question ? question.choices.map(choice => choice.value) : [];
     };
-    expect(offered(ROOT_ROUTING_CATEGORIES)).toEqual(['basic', 'standard', 'advanced', 'frontier']);
-    expect(offered(SUBAGENT_ROUTING_CATEGORIES)).toEqual(['basic', 'standard', 'advanced']);
+    expect(offered(DEFAULT_ROUTING_QUESTION.conversation)).toEqual(['basic', 'standard', 'advanced', 'frontier']);
+    expect(offered(DEFAULT_ROUTING_QUESTION.task)).toEqual(['basic', 'standard', 'advanced']);
   });
 
   it('returns the choice answer without its question name, or nothing when the decision has none', () => {
