@@ -1,5 +1,5 @@
 import type { Subject } from '@truefoundry/trueforge-core/agent-session';
-import { MAX_ARTIFACT_NAME_LENGTH, type IObjectStore } from '@truefoundry/trueforge-core/core';
+import { MAX_ARTIFACT_NAME_LENGTH, type IObjectStore, type ObjectStoreEntry } from '@truefoundry/trueforge-core/core';
 import { createArtifactsRouter } from '../../../src/apis/artifacts';
 import {
   createdBySubjectFromRequestContext,
@@ -19,16 +19,22 @@ import { newId } from '../../../src/utils/id';
 import { mountWithErrorHandler } from '../mountWithErrorHandler';
 
 const ROOT_PATH = 'artifacts/default/report/p1';
-const STORED_OBJECTS = [
-  { relative_path: `${ROOT_PATH}/data/a.csv`, size_bytes: 3 },
-  { relative_path: `${ROOT_PATH}/data/sub/b.csv`, size_bytes: 4 },
-  { relative_path: `${ROOT_PATH}/index.html`, size_bytes: 10 },
-  { relative_path: `${ROOT_PATH}/style.css`, size_bytes: 5 },
-];
+const DIRECTORIES: Record<string, ObjectStoreEntry[]> = {
+  [`${ROOT_PATH}/`]: [
+    { is_dir: true, relative_path: `${ROOT_PATH}/data/` },
+    { is_dir: false, relative_path: `${ROOT_PATH}/index.html`, size_bytes: 10 },
+    { is_dir: false, relative_path: `${ROOT_PATH}/style.css`, size_bytes: 5 },
+  ],
+  [`${ROOT_PATH}/data/`]: [
+    { is_dir: true, relative_path: `${ROOT_PATH}/data/sub/` },
+    { is_dir: false, relative_path: `${ROOT_PATH}/data/a.csv`, size_bytes: 3 },
+  ],
+};
 const OBJECT_STORE: IObjectStore = {
   presignPut: () => Promise.reject(new Error('unused')),
   presignGet: ({ relative_path }) => Promise.resolve(`https://s3.test/${relative_path}`),
-  listObjects: ({ prefix }) => Promise.resolve(STORED_OBJECTS.filter(o => o.relative_path.startsWith(prefix))),
+  listObjects: () => Promise.reject(new Error('unused')),
+  listDirectory: ({ prefix }) => Promise.resolve(DIRECTORIES[prefix] ?? []),
 };
 
 describe('artifacts router', () => {
@@ -134,8 +140,8 @@ describe('artifacts router', () => {
       { path: 'style.css', is_dir: false, s3_url: `https://s3.test/${ROOT_PATH}/style.css`, file_size: 5 },
     ]);
     const nested = [
-      { path: 'data/a.csv', is_dir: false, s3_url: `https://s3.test/${ROOT_PATH}/data/a.csv`, file_size: 3 },
       { path: 'data/sub/', is_dir: true, s3_url: null, file_size: null },
+      { path: 'data/a.csv', is_dir: false, s3_url: `https://s3.test/${ROOT_PATH}/data/a.csv`, file_size: 3 },
     ];
     expect(await listFiles('?path=data/')).toEqual(nested);
     expect(await listFiles('?path=data')).toEqual(nested);

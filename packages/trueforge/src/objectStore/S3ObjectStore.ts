@@ -1,6 +1,6 @@
 import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import type { ArtifactFile, IObjectStore } from '@truefoundry/trueforge-core/core';
+import type { ArtifactFile, IObjectStore, ObjectStoreEntry } from '@truefoundry/trueforge-core/core';
 import type { S3Config } from '../config';
 
 export class S3ObjectStore implements IObjectStore {
@@ -38,7 +38,20 @@ export class S3ObjectStore implements IObjectStore {
   }
 
   async listObjects({ prefix }: { prefix: string }) {
-    const objects: Pick<ArtifactFile, 'relative_path' | 'size_bytes'>[] = [];
+    return (await this.#list({ prefix, delimiter: undefined })).files;
+  }
+
+  async listDirectory({ prefix }: { prefix: string }) {
+    const { dirs, files } = await this.#list({ prefix, delimiter: '/' });
+    return [
+      ...dirs.map((relative_path): ObjectStoreEntry => ({ is_dir: true, relative_path })),
+      ...files.map((file): ObjectStoreEntry => ({ is_dir: false, ...file })),
+    ];
+  }
+
+  async #list({ prefix, delimiter }: { prefix: string; delimiter: '/' | undefined }) {
+    const files: Pick<ArtifactFile, 'relative_path' | 'size_bytes'>[] = [];
+    const dirs: string[] = [];
     const rootLength = this.#key('').length;
     let continuationToken: string | undefined;
     do {
@@ -46,17 +59,23 @@ export class S3ObjectStore implements IObjectStore {
         new ListObjectsV2Command({
           Bucket: this.#bucket,
           Prefix: this.#key(prefix),
+          ...(delimiter !== undefined ? { Delimiter: delimiter } : {}),
           ...(continuationToken !== undefined ? { ContinuationToken: continuationToken } : {}),
         }),
       );
       for (const object of page.Contents ?? []) {
         if (object.Key !== undefined && object.Size !== undefined) {
-          objects.push({ relative_path: object.Key.slice(rootLength), size_bytes: object.Size });
+          files.push({ relative_path: object.Key.slice(rootLength), size_bytes: object.Size });
+        }
+      }
+      for (const { Prefix } of page.CommonPrefixes ?? []) {
+        if (Prefix !== undefined) {
+          dirs.push(Prefix.slice(rootLength));
         }
       }
       continuationToken = page.IsTruncated === true ? page.NextContinuationToken : undefined;
     } while (continuationToken !== undefined);
-    return objects;
+    return { files, dirs };
   }
 
   #key(relativePath: string): string {

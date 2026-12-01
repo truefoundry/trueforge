@@ -86,29 +86,24 @@ export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
     }
     const dir = path === '' || path.endsWith('/') ? path : `${path}/`;
     const prefix = `${version.files_metadata.root_path}/${dir}`;
-    const objects = await objectStore.listObjects({ prefix });
-    if (objects.length === 0) {
+    const entries = await objectStore.listDirectory({ prefix });
+    if (entries.length === 0) {
       throw new HTTPException(404, { message: `Path not found in the latest artifact version: ${path}` });
     }
-    // Objects are listed recursively; fold nested ones into their top-level directory under `dir`.
-    const entries = new Map<string, Promise<ArtifactFile>>();
-    for (const { relative_path, size_bytes } of objects) {
-      const rest = relative_path.slice(prefix.length);
-      const slash = rest.indexOf('/');
-      const entryPath = dir + (slash === -1 ? rest : rest.slice(0, slash + 1));
-      if (entries.has(entryPath)) {
-        continue;
-      }
-      entries.set(
-        entryPath,
-        slash === -1
-          ? objectStore
-              .presignGet({ relative_path })
-              .then(s3_url => ({ path: entryPath, is_dir: false, s3_url, file_size: size_bytes }))
-          : Promise.resolve({ path: entryPath, is_dir: true, s3_url: null, file_size: null }),
-      );
-    }
-    return c.json({ data: await Promise.all(entries.values()) }, 200);
+    const data = await Promise.all(
+      entries.map(async (entry): Promise<ArtifactFile> => {
+        const entryPath = dir + entry.relative_path.slice(prefix.length);
+        return entry.is_dir
+          ? { path: entryPath, is_dir: true, s3_url: null, file_size: null }
+          : {
+              path: entryPath,
+              is_dir: false,
+              s3_url: await objectStore.presignGet(entry),
+              file_size: entry.size_bytes,
+            };
+      }),
+    );
+    return c.json({ data }, 200);
   };
 
   const updateHandler: RouteHandler<typeof updateArtifactRoute> = async c => {

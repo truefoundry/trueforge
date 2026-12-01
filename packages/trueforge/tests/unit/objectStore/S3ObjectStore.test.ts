@@ -86,6 +86,38 @@ describe('S3ObjectStore', () => {
     });
   });
 
+  it('lists one directory level across pages, directories first', async () => {
+    const { client, store } = createStore();
+    const send = jest
+      .spyOn(client, 'send')
+      .mockImplementationOnce(() =>
+        Promise.resolve({
+          $metadata: {},
+          IsTruncated: true,
+          NextContinuationToken: 'next',
+          Contents: [{ Key: 'trueforge/artifacts/t1/a1/p1/index.html', Size: 307 }],
+          CommonPrefixes: [{ Prefix: 'trueforge/artifacts/t1/a1/p1/data/' }],
+        }),
+      )
+      .mockImplementationOnce(() =>
+        Promise.resolve({
+          $metadata: {},
+          IsTruncated: false,
+          CommonPrefixes: [{ Prefix: 'trueforge/artifacts/t1/a1/p1/img/' }],
+        }),
+      );
+
+    await expect(store.listDirectory({ prefix: 'artifacts/t1/a1/p1/' })).resolves.toEqual([
+      { is_dir: true, relative_path: 'artifacts/t1/a1/p1/data/' },
+      { is_dir: true, relative_path: 'artifacts/t1/a1/p1/img/' },
+      { is_dir: false, relative_path: 'artifacts/t1/a1/p1/index.html', size_bytes: 307 },
+    ]);
+    expect(send.mock.calls.map(([command]) => command.input)).toEqual([
+      { Bucket: 'bucket', Prefix: 'trueforge/artifacts/t1/a1/p1/', Delimiter: '/' },
+      { Bucket: 'bucket', Prefix: 'trueforge/artifacts/t1/a1/p1/', Delimiter: '/', ContinuationToken: 'next' },
+    ]);
+  });
+
   it('lists nothing when no object was uploaded', async () => {
     const { client, store } = createStore();
     jest.spyOn(client, 'send').mockImplementation(() => Promise.resolve({ $metadata: {}, KeyCount: 0 }));
