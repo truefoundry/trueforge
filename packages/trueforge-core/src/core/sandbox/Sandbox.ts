@@ -512,10 +512,23 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
         A tool that needs approval waits on a person, so it is the one case where the Agent MUST
         start the calls together instead of sequentially: the user then answers them in one sitting.
         The Agent MUST NOT await one approval-gated call before starting the next, and MUST keep
-        the group small. An approval left unanswered times out and fails the call.
+        the group small.
 
            Code:  # Approval-gated calls: start them all, then await as a group.
                   results = await asyncio.gather(*[call_tool("{server}", "{tool_a}", body=b) for b in bodies])
+
+        A refused call is an answer, not a failure: it returns a \`ToolCallDenied\` instead of
+        raising, the tool never ran, and the rest of the script still works. The Agent MUST check
+        for it before using a result from an approval-gated call, and MUST report what the user
+        declined rather than retrying it or treating it as a broken tool. \`cause\` is "user" when a
+        person said no and "expired" when nobody answered in time.
+
+           Code:  from mcp_client import call_tool, ToolCallDenied
+                  result = await call_tool("{server}", "{tool_a}", body={"param1": "value1"})
+                  if isinstance(result, ToolCallDenied):
+                      print(f"not done: {result.reason}")
+                  else:
+                      print(result["b"])
         `;
   }
 

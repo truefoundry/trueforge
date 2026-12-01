@@ -3,7 +3,11 @@ import { McpConnectionError } from '../../../../src/core/errors';
 import { EventType, type ApprovalDecision } from '../../../../src/core/events/schema';
 import type { CallToolResponse, IToolSet, ListToolsResponse } from '../../../../src/core/mcp/IMCPServer';
 import { DEFAULT_REQUIRE_APPROVAL_FOR_TOOLS, toolRequiresApproval } from '../../../../src/core/mcp/toolSelectors';
-import { CodeModeApprovalBroker } from '../../../../src/core/sandbox/codeMode/CodeModeApprovalBroker';
+import {
+  CodeModeApprovalBroker,
+  EXEC_CLOSED_DENIAL_REASON,
+  EXPIRED_DENIAL_REASON,
+} from '../../../../src/core/sandbox/codeMode/CodeModeApprovalBroker';
 import {
   CodeModeDispatcher,
   MAX_OUTSTANDING_APPROVALS,
@@ -59,6 +63,13 @@ function poll(
   return dispatcher.dispatch({ request: { op: 'await_approval', tool_call_id: toolCallId }, traceCarrier: {} });
 }
 
+/** Lets the dispatcher's settle chain run to completion. */
+async function flushMicrotasks(): Promise<void> {
+  for (let i = 0; i < 8; i++) {
+    await Promise.resolve();
+  }
+}
+
 /**
  * Answers a card and lets the dispatcher's settle chain run. A real script sees this as its next
  * poll returning a result instead of the ticket.
@@ -69,9 +80,7 @@ async function decide(
   decision: ApprovalDecision,
 ): Promise<void> {
   approvals.resolve({ toolCallIds, decision });
-  for (let i = 0; i < 8; i++) {
-    await Promise.resolve();
-  }
+  await flushMicrotasks();
 }
 
 /** A server whose only tool carries the given annotations and would otherwise return a result. */
@@ -89,14 +98,13 @@ function makeAnnotatedServer(annotations: ToolAnnotations): IToolSet {
 }
 
 /**
- * Mirrors ToolSet: gates the call with no decision, runs it on allow, and turns a denial into an
- * error result rather than a throw.
+ * Mirrors ToolSet: gates the call with no decision and runs it on allow. A denial never gets
+ * this far, since the dispatcher settles it without touching the tool.
  */
 function approvalRequiredServer(): IToolSet {
   const server = makeMockIMCPServer({ name: 'github', preload: true });
   jest.mocked(server.callTool).mockImplementation((_params, context) => {
-    const decision = context?.approvalDecision;
-    if (decision === undefined) {
+    if (context?.approvalDecision === undefined) {
       return Promise.resolve({
         approvalRequired: {
           tool_info: {
@@ -107,15 +115,6 @@ function approvalRequiredServer(): IToolSet {
             is_approval_required: true,
           },
         },
-      } satisfies CallToolResponse);
-    }
-    if (decision.status === 'deny') {
-      return Promise.resolve({
-        result: {
-          content: [{ type: 'text', text: JSON.stringify({ error: `User denied tool call: ${decision.reason}` }) }],
-          isError: true,
-        },
-        wasInitialized: undefined,
       } satisfies CallToolResponse);
     }
     return Promise.resolve({
@@ -352,7 +351,7 @@ describe('CodeModeDispatcher', () => {
     });
   });
 
-  it('a denial polls back an error result rather than a throw, so the script can catch it', async () => {
+  it('a denial polls back a denial the script can tell from a tool failure', async () => {
     const { dispatcher, approvals } = makeApprovingDispatcher([approvalRequiredServer()]);
     const toolCallId = expectApprovalToolCallId(await gatedCall(dispatcher));
 
@@ -361,8 +360,69 @@ describe('CodeModeDispatcher', () => {
     const reply = await poll(dispatcher, toolCallId);
     expect(reply.ok).toBe(true);
     expect(reply.result).toEqual({
-      content: [{ type: 'text', text: JSON.stringify({ error: 'User denied tool call: nope' }) }],
-      isError: true,
+      approval_denied: { tool_call_id: toolCallId, cause: 'user', reason: 'nope' },
+    });
+  });
+
+  it('a denial never reaches the tool', async () => {
+    const server = approvalRequiredServer();
+    const { dispatcher, approvals } = makeApprovingDispatcher([server]);
+    const toolCallId = expectApprovalToolCallId(await gatedCall(dispatcher));
+    const callsBefore = jest.mocked(server.callTool).mock.calls.length;
+
+    await decide(approvals, [toolCallId], { status: 'deny', reason: 'nope' });
+    await poll(dispatcher, toolCallId);
+
+    expect(server.callTool).toHaveBeenCalledTimes(callsBefore);
+  });
+
+  it('a denial with no reason still names one', async () => {
+    const { dispatcher, approvals } = makeApprovingDispatcher([approvalRequiredServer()]);
+    const toolCallId = expectApprovalToolCallId(await gatedCall(dispatcher));
+
+    await decide(approvals, [toolCallId], { status: 'deny' });
+
+    const reply = await poll(dispatcher, toolCallId);
+    expect(reply.result).toEqual({
+      approval_denied: { tool_call_id: toolCallId, cause: 'user', reason: 'no reason provided' },
+    });
+  });
+
+  it('an unanswered approval reports a timeout rather than a refusal', async () => {
+    jest.useFakeTimers();
+    try {
+      const { dispatcher, approvals } = makeApprovingDispatcher([approvalRequiredServer()]);
+      const toolCallId = expectApprovalToolCallId(await gatedCall(dispatcher));
+      // The deadline is stamped at drain, so the batch has to be emitted for it to lapse.
+      approvals.drain();
+
+      jest.advanceTimersByTime(APPROVAL_TIMEOUT_MS);
+      await flushMicrotasks();
+
+      const reply = await poll(dispatcher, toolCallId);
+      expect(reply.ok).toBe(true);
+      expect(reply.result).toEqual({
+        approval_denied: {
+          tool_call_id: toolCallId,
+          cause: 'expired',
+          reason: EXPIRED_DENIAL_REASON,
+        },
+      });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('a run that ends while a call waits reports the run, not a refusal', async () => {
+    const { dispatcher } = makeApprovingDispatcher([approvalRequiredServer()]);
+    const toolCallId = expectApprovalToolCallId(await gatedCall(dispatcher));
+
+    dispatcher.endExec(EXEC_ID);
+    await flushMicrotasks();
+
+    const reply = await poll(dispatcher, toolCallId);
+    expect(reply.result).toEqual({
+      approval_denied: { tool_call_id: toolCallId, cause: 'run_ended', reason: EXEC_CLOSED_DENIAL_REASON },
     });
   });
 
@@ -464,9 +524,10 @@ describe('CodeModeDispatcher', () => {
       jest.advanceTimersByTime(PAST_TICKET_GRACE_MS);
       const reply = await poll(dispatcher, toolCallId);
 
-      expect(reply.ok).toBe(false);
-      expect(reply.source).toBe('caller');
-      expect(reply.error).toMatch(/Approval for 'github\/tool_a' expired/);
+      expect(reply.ok).toBe(true);
+      expect(reply.result).toMatchObject({
+        approval_denied: { tool_call_id: toolCallId, cause: 'expired' },
+      });
     } finally {
       jest.useRealTimers();
     }

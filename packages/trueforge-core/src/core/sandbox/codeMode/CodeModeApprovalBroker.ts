@@ -7,6 +7,7 @@ import {
 } from '../../events/schema';
 import type { EnrichedToolCall } from '../../llm/LLMTypes';
 import { signalable, type Signalable } from '../../util/promiseUtils';
+import type { CodeModeDenialCause } from './types';
 
 /** A gated Code Mode call registered with the broker. */
 export interface CodeModeApprovalRequest {
@@ -30,12 +31,22 @@ export const TURN_CLOSED_DENIAL_REASON = 'The turn ended before this call was ap
 export const EXPIRED_DENIAL_REASON = 'No decision arrived before the approval deadline.';
 
 /**
+ * How a gated call was settled. The decision alone cannot say whether a denial came from a
+ * person or from the host giving up, which is the difference a script needs to react to.
+ */
+export interface CodeModeApprovalOutcome {
+  readonly decision: ApprovalDecision;
+  /** Meaningful only for a denial; an allow is always a person's. */
+  readonly cause: CodeModeDenialCause;
+}
+
+/**
  * One gated call awaiting a decision. `expiresAt` is null until the batch carrying this call is
  * drained, because the deadline the client sees is stamped at emit and must be the same number.
  */
 interface PendingEntry {
   readonly request: CodeModeApprovalRequest;
-  readonly settle: (decision: ApprovalDecision) => void;
+  readonly settle: (outcome: CodeModeApprovalOutcome) => void;
   expiresAt: number | null;
 }
 
@@ -62,11 +73,14 @@ export class CodeModeApprovalBroker {
   }
 
   /** Registers one call and returns the promise the dispatcher awaits. */
-  open(request: CodeModeApprovalRequest): Promise<ApprovalDecision> {
+  open(request: CodeModeApprovalRequest): Promise<CodeModeApprovalOutcome> {
     if (this.closed) {
-      return Promise.resolve({ status: 'deny', reason: TURN_CLOSED_DENIAL_REASON });
+      return Promise.resolve({
+        decision: { status: 'deny', reason: TURN_CLOSED_DENIAL_REASON },
+        cause: 'turn_ended',
+      });
     }
-    return new Promise<ApprovalDecision>(resolve => {
+    return new Promise<CodeModeApprovalOutcome>(resolve => {
       this.pending.set(request.toolCallId, { request, settle: resolve, expiresAt: null });
       this.undrained.push(request.toolCallId);
       this.changed.notify();
@@ -85,8 +99,10 @@ export class CodeModeApprovalBroker {
   /**
    * Settles the named calls. Called inline from `orchestrator.send`, because the mailbox drain
    * cannot run while a thread is blocked inside a tool call. Returns how many were settled.
+   * `cause` defaults to a person's answer; the host passes its own when it denies on their behalf.
    */
-  resolve(input: { toolCallIds: readonly string[]; decision: ApprovalDecision }): number {
+  resolve(input: { toolCallIds: readonly string[]; decision: ApprovalDecision; cause?: CodeModeDenialCause }): number {
+    const outcome: CodeModeApprovalOutcome = { decision: input.decision, cause: input.cause ?? 'user' };
     let settled = 0;
     for (const toolCallId of input.toolCallIds) {
       const entry = this.pending.get(toolCallId);
@@ -94,7 +110,7 @@ export class CodeModeApprovalBroker {
         continue;
       }
       this.pending.delete(toolCallId);
-      entry.settle(input.decision);
+      entry.settle(outcome);
       settled += 1;
     }
     if (settled > 0) {
@@ -157,7 +173,11 @@ export class CodeModeApprovalBroker {
     const ids = [...this.pending]
       .filter(([, entry]) => entry.request.sourceToolCallId === sourceToolCallId)
       .map(([toolCallId]) => toolCallId);
-    this.resolve({ toolCallIds: ids, decision: { status: 'deny', reason: EXEC_CLOSED_DENIAL_REASON } });
+    this.resolve({
+      toolCallIds: ids,
+      decision: { status: 'deny', reason: EXEC_CLOSED_DENIAL_REASON },
+      cause: 'run_ended',
+    });
   }
 
   /** Denies everything still waiting, so a settled turn cannot leave a script blocked. */
@@ -170,6 +190,7 @@ export class CodeModeApprovalBroker {
     this.resolve({
       toolCallIds: [...this.pending.keys()],
       decision: { status: 'deny', reason: TURN_CLOSED_DENIAL_REASON },
+      cause: 'turn_ended',
     });
     this.undrained.length = 0;
     this.outcomes.length = 0;
@@ -247,15 +268,19 @@ export class CodeModeApprovalBroker {
   }
 
   /**
-   * Expiry denies the call rather than killing the sandbox, so the script sees a catchable error
-   * and the turn survives with any already-approved calls in the batch intact.
+   * Expiry denies the call rather than killing the sandbox, so the script sees a timed-out
+   * answer and the turn survives with any already-approved calls in the batch intact.
    */
   private expireDue(): void {
     const now = Date.now();
     const due = [...this.pending]
       .filter(([, entry]) => entry.expiresAt !== null && entry.expiresAt <= now)
       .map(([toolCallId]) => toolCallId);
-    this.resolve({ toolCallIds: due, decision: { status: 'deny', reason: EXPIRED_DENIAL_REASON } });
+    this.resolve({
+      toolCallIds: due,
+      decision: { status: 'deny', reason: EXPIRED_DENIAL_REASON },
+      cause: 'expired',
+    });
     if (due.length === 0) {
       this.rescheduleExpiry();
     }

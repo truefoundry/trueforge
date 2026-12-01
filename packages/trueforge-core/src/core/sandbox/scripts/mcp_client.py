@@ -11,6 +11,7 @@ import base64
 import asyncio
 import logging
 import argparse
+from dataclasses import dataclass
 from typing import Any, TypedDict
 
 from pydantic import BaseModel, ValidationError
@@ -168,6 +169,45 @@ def _pending_tool_call_id(raw: Any) -> str | None:
     return tool_call_id if isinstance(tool_call_id, str) and tool_call_id else None
 
 
+@dataclass(frozen=True)
+class ToolCallDenied:
+    """Returned by `call_tool` when a gated call was refused, in place of a tool result.
+
+    This is an answer and not a failure: the tool never ran, so nothing was half-done and the
+    script is free to carry on. `cause` is "user" when a person said no, "expired" when nobody
+    answered in time, and "run_ended"/"turn_ended" when the script or turn finished first.
+    """
+
+    server: str
+    tool: str
+    cause: str
+    reason: str
+
+    @property
+    def timed_out(self) -> bool:
+        return self.cause == "expired"
+
+    def __str__(self) -> str:
+        return f"{self.server}/{self.tool} denied ({self.cause}): {self.reason}"
+
+
+def _tool_call_denied(server: str, tool: str, raw: Any) -> ToolCallDenied | None:
+    """The host's verdict when a gated call was refused, else None."""
+    if not isinstance(raw, dict):
+        return None
+    denied = raw.get("approval_denied")
+    if not isinstance(denied, dict):
+        return None
+    cause = denied.get("cause")
+    reason = denied.get("reason")
+    return ToolCallDenied(
+        server=server,
+        tool=tool,
+        cause=cause if isinstance(cause, str) and cause else "user",
+        reason=reason if isinstance(reason, str) and reason else "no reason provided",
+    )
+
+
 async def _await_approval(tool_call_id: str) -> Any:
     while True:
         await asyncio.sleep(_APPROVAL_POLL_INTERVAL_SECONDS)
@@ -203,6 +243,15 @@ def _project_call_tool_result(server: str, tool: str, result: CallToolResult) ->
 
 
 async def call_tool(server: str, tool: str, body: dict[str, Any]) -> Any:
+    """Call an MCP tool and return its result.
+
+    A tool needing approval parks until the user answers. If the answer is no, this returns a
+    `ToolCallDenied` instead of raising, so check for it before using the result:
+
+        result = await call_tool(server, tool, body)
+        if isinstance(result, ToolCallDenied):
+            ...  # the tool never ran
+    """
     _check_tool_allowed(server, tool)
 
     payload: dict[str, Any] = {"op": "call_tool", "server": server, "tool": tool, "arguments": body}
@@ -213,6 +262,9 @@ async def call_tool(server: str, tool: str, body: dict[str, Any]) -> Any:
     pending_tool_call_id = _pending_tool_call_id(raw)
     if pending_tool_call_id is not None:
         raw = await _await_approval(pending_tool_call_id)
+    denied = _tool_call_denied(server, tool, raw)
+    if denied is not None:
+        return denied
     try:
         result = CallToolResult.model_validate(raw)
     except Exception as e:
@@ -243,6 +295,10 @@ async def _main() -> None:
     try:
         if args.cmd == "call-tool":
             result = await call_tool(args.server, args.tool, args.args_json)
+            # Shell callers only have the exit code to branch on, so a refusal is a failed
+            # command here even though the Python API hands it back as a value.
+            if isinstance(result, ToolCallDenied):
+                sys.exit(f"Tool call denied ({result.cause}): {result.reason}")
             print(json.dumps(result, default=str))
     except RuntimeError as e:
         sys.exit(str(e))

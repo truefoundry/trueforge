@@ -35,6 +35,26 @@ export const CodeModeApprovalPendingSchema = z.object({
 });
 export type CodeModeApprovalPending = z.infer<typeof CodeModeApprovalPendingSchema>;
 
+/**
+ * Why a gated call was not run. `user` is a person's answer; the rest are denials the host
+ * synthesized, so a script can tell "no" from "nobody answered in time".
+ */
+export const CodeModeDenialCauseSchema = z.enum(['user', 'expired', 'run_ended', 'turn_ended']);
+export type CodeModeDenialCause = z.infer<typeof CodeModeDenialCauseSchema>;
+
+/**
+ * Reply once the decision on a gated call was "no". The tool never ran, which is an answer and
+ * not a failure, so this is a successful reply the client hands back rather than raising.
+ */
+export const CodeModeApprovalDeniedSchema = z.object({
+  approval_denied: z.object({
+    tool_call_id: z.string().min(1),
+    cause: CodeModeDenialCauseSchema,
+    reason: z.string(),
+  }),
+});
+export type CodeModeApprovalDenied = z.infer<typeof CodeModeApprovalDeniedSchema>;
+
 export const CodeModeErrorSourceSchema = z.enum(['internal', 'caller', 'transport']);
 export type CodeModeErrorSource = z.infer<typeof CodeModeErrorSourceSchema>;
 

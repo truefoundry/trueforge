@@ -16,7 +16,14 @@ import { DEFAULT_REQUIRE_APPROVAL_FOR_TOOLS, toolRequiresApproval } from '../../
 import { toToolCallInfo } from '../../runtime/contextUtils';
 import { extractErrorLogFields } from '../../util/errorLogFields';
 import type { CodeModeApprovalBroker } from './CodeModeApprovalBroker';
-import type { CodeModeApprovalPending, CodeModeErrorSource, CodeModeReply, CodeModeRequest } from './types';
+import type {
+  CodeModeApprovalDenied,
+  CodeModeApprovalPending,
+  CodeModeDenialCause,
+  CodeModeErrorSource,
+  CodeModeReply,
+  CodeModeRequest,
+} from './types';
 
 /** Minimal logger surface used by Code Mode (avoids a hard winston dep for PoC binders). */
 export interface CodeModeLogger {
@@ -29,10 +36,14 @@ class InvalidMCPUsageError extends Error {
   override readonly name = 'InvalidMCPUsageError';
 }
 
-/** The ticket outlived its window: no decision arrived, or the script stopped collecting. */
-class CodeModeApprovalExpiredError extends Error {
-  override readonly name = 'CodeModeApprovalExpiredError';
-}
+/**
+ * What became of a gated call. A denial is its own outcome rather than a failed one: the tool
+ * never ran, which the script reacts to differently from a tool that ran and broke.
+ */
+type ApprovalOutcome =
+  | { status: 'result'; result: CallToolResult }
+  | { status: 'denied'; cause: CodeModeDenialCause; reason: string }
+  | { status: 'failed'; error: Error };
 
 /**
  * A gated call waiting on a decision. `settled` is null until the outcome is known, and the
@@ -42,7 +53,7 @@ interface PendingApproval {
   readonly server: string;
   readonly tool: string;
   readonly expiresAt: number;
-  settled: { ok: true; result: CallToolResult } | { ok: false; error: Error } | null;
+  settled: ApprovalOutcome | null;
 }
 
 /**
@@ -69,10 +80,6 @@ function isHttpClientError(error: unknown): error is { status: number } {
 
 function classifyErrorSource(e: unknown): CodeModeErrorSource {
   if (e instanceof InvalidMCPUsageError) {
-    return 'caller';
-  }
-  // Like an unknown ticket: nothing is wrong on the host, and re-polling cannot help.
-  if (e instanceof CodeModeApprovalExpiredError) {
     return 'caller';
   }
   if (isHttpClientError(e)) {
@@ -254,9 +261,8 @@ export class CodeModeDispatcher {
 
   /**
    * Hand the script a ticket to poll instead of a result, and register the call with the broker
-   * so a user decision can settle it. The decision is replayed through `callTool` rather than
-   * short-circuited, keeping Code Mode on the same path as a direct call: a policy granted
-   * meanwhile still allows the call, and a denial produces the usual error result.
+   * so a user decision can settle it. An allow is replayed through `callTool` rather than
+   * short-circuited, keeping Code Mode on the same path as a direct call.
    */
   private openApproval(params: {
     server: string;
@@ -303,7 +309,11 @@ export class CodeModeDispatcher {
           tool_info: toToolCallInfo(params.toolInfo),
         },
       })
-      .then(async decision => {
+      .then(async ({ decision, cause }) => {
+        if (decision.status === 'deny') {
+          this.settleDenied({ toolCallId, threadId, cause, reason: decision.reason });
+          return;
+        }
         const response = await toolSet.callTool(
           { name: params.tool, arguments: params.args },
           { approvalDecision: decision, toolCallId, threadId },
@@ -313,7 +323,10 @@ export class CodeModeDispatcher {
       .catch((e: unknown) => {
         const entry = this.awaiting.get(toolCallId);
         if (entry?.settled === null) {
-          entry.settled = { ok: false, error: e instanceof Error ? e : new Error('Approved tool call failed') };
+          entry.settled = {
+            status: 'failed',
+            error: e instanceof Error ? e : new Error('Approved tool call failed'),
+          };
         }
         this.logger.error('Code Mode approved tool call failed', {
           ...extractErrorLogFields(e),
@@ -341,7 +354,7 @@ export class CodeModeDispatcher {
       return;
     }
     if (isCallToolResponseResult(params.response)) {
-      entry.settled = { ok: true, result: params.response.result };
+      entry.settled = { status: 'result', result: params.response.result };
       this.approvals?.reportOutcome({
         toolCallId: params.toolCallId,
         threadId: params.threadId,
@@ -352,11 +365,34 @@ export class CodeModeDispatcher {
     const error = new InvalidMCPUsageError(
       `Tool '${params.server}/${params.tool}' requires interactive handling and is not callable from sandbox`,
     );
-    entry.settled = { ok: false, error };
+    entry.settled = { status: 'failed', error };
     this.approvals?.reportOutcome({
       toolCallId: params.toolCallId,
       threadId: params.threadId,
       content: error.message,
+    });
+  }
+
+  /**
+   * A denial never reaches the MCP server, so it is settled here rather than replayed through
+   * `callTool`: there is nothing for the tool to do, and the script is told why it was refused.
+   */
+  private settleDenied(params: {
+    toolCallId: string;
+    threadId: string;
+    cause: CodeModeDenialCause;
+    reason: string | undefined;
+  }): void {
+    const entry = this.awaiting.get(params.toolCallId);
+    if (entry?.settled !== null) {
+      return;
+    }
+    const reason = params.reason ?? 'no reason provided';
+    entry.settled = { status: 'denied', cause: params.cause, reason };
+    this.approvals?.reportOutcome({
+      toolCallId: params.toolCallId,
+      threadId: params.threadId,
+      content: JSON.stringify({ denied: true, cause: params.cause, reason }),
     });
   }
 
@@ -378,17 +414,42 @@ export class CodeModeDispatcher {
       this.awaiting.delete(req.tool_call_id);
       // The broker normally settles the call at the window; reaching here means the script
       // stopped polling long enough for the ticket itself to lapse.
-      return Promise.reject(
-        new CodeModeApprovalExpiredError(
-          `Approval for '${pending.server}/${pending.tool}' expired after ` +
-            `${String(this.approvalTimeoutMs)}ms; the tool did not run`,
-        ),
+      return Promise.resolve(
+        this.deniedReply({
+          toolCallId: req.tool_call_id,
+          cause: 'expired',
+          reason: `No decision arrived for '${pending.server}/${pending.tool}' within ${String(this.approvalTimeoutMs)}ms.`,
+        }),
       );
     }
     if (pending.settled === null) {
       return Promise.resolve({ approval_pending: { tool_call_id: req.tool_call_id } });
     }
+    const settled = pending.settled;
     this.awaiting.delete(req.tool_call_id);
-    return pending.settled.ok ? Promise.resolve(pending.settled.result) : Promise.reject(pending.settled.error);
+    switch (settled.status) {
+      case 'result':
+        return Promise.resolve(settled.result);
+      case 'denied':
+        return Promise.resolve(
+          this.deniedReply({ toolCallId: req.tool_call_id, cause: settled.cause, reason: settled.reason }),
+        );
+      case 'failed':
+        return Promise.reject(settled.error);
+    }
+  }
+
+  private deniedReply(params: {
+    toolCallId: string;
+    cause: CodeModeDenialCause;
+    reason: string;
+  }): CodeModeApprovalDenied {
+    return {
+      approval_denied: {
+        tool_call_id: params.toolCallId,
+        cause: params.cause,
+        reason: params.reason,
+      },
+    };
   }
 }
