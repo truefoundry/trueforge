@@ -22,11 +22,7 @@ const UPLOAD_CONCURRENCY = 4;
 
 const pushArtifactInputSchema = z
   .object({
-    artifact_id: z
-      .string()
-      .min(1)
-      .optional()
-      .describe('Artifact to add a new version to. Omit to create a new artifact.'),
+    artifact_id: z.string().min(1).optional().describe('Existing artifact to update. Omit to create a new artifact.'),
     name: ArtifactNameSchema.optional().describe('Name of the new artifact. Required when artifact_id is omitted.'),
     dir: z.string().min(1).describe('Absolute sandbox directory to push. Every file under it is uploaded.'),
     entry_point: z
@@ -43,11 +39,11 @@ function buildArtifactsInstruction(builder: InstructionBuilder): void {
   builder.addSection(
     ARTIFACTS_INSTRUCTION_TAG,
     dedent`
-      The Agent has a system tool, ${PUSH_ARTIFACT_TOOL_NAME}, that saves files built in the sandbox as an artifact: a named, versioned set of files (e.g. a report, web page or dashboard) the user can open later.
+      The Agent has a system tool, ${PUSH_ARTIFACT_TOOL_NAME}, that saves files built in the sandbox as an artifact: a named set of files (e.g. a report, web page or dashboard) the user can open later.
 
       When to use it:
       - The user asks to save, publish or share files built in the sandbox.
-      - The user asks to change an artifact pushed earlier: the Agent should push the updated files to its artifact_id to add a new version instead of creating a new artifact.
+      - The user asks to change an artifact pushed earlier: the Agent should push the updated files to its artifact_id instead of creating a new artifact.
     `,
   );
 }
@@ -55,14 +51,13 @@ function buildArtifactsInstruction(builder: InstructionBuilder): void {
 /** What the tool does and its limits — param details live on the Zod schema `.describe`s. */
 function pushArtifactToolDescription(limits: IArtifactsProvider['limits']): string {
   return [
-    'Push a sandbox directory as a new artifact, or as a new version of an existing artifact. Returns the artifact id, name and URL.',
+    'Push a sandbox directory as a new artifact, or to update an existing artifact. Returns the artifact id, name and URL.',
     '',
     'Rules:',
     '- To create an artifact, the Agent must omit artifact_id and set name; to update one, the Agent must set its artifact_id.',
     `- The Agent must push at most ${String(limits.max_files)} files and ${String(limits.max_total_bytes)} bytes in total; empty files are rejected.`,
     '- Symlinks and special files are skipped.',
     '- The Agent must set entry_point to the main file the user sees first when opening the artifact (e.g. index.html for a web page or report.md for a report), given as a path relative to dir.',
-    '- The Agent must only set artifact_id to an artifact this user created.',
   ].join('\n');
 }
 
@@ -190,7 +185,7 @@ class ArtifactTools extends LocalToolMCP {
           artifact_id: artifactId,
           name,
           // TODO: placeholder; no UI or server route serves this path yet.
-          url: `/artifacts/${artifactId}/v${String(version.version)}`,
+          url: `/artifacts/${artifactId}`,
         }),
         overrides: metadata,
       });
