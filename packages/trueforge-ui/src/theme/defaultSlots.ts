@@ -38,6 +38,8 @@ import { AgentLibraryRow, AgentsLibrary } from '../atoms/AgentsLibrary.js';
 import { AgentsLibraryButton } from '../atoms/AgentsLibraryButton.js';
 import { AgentUnsavedChangesStatus } from '../atoms/AgentUnsavedChangesStatus.js';
 import { ApprovalNavBanner } from '../atoms/ApprovalNavBanner.js';
+import type { ArtifactsPageProps } from '../atoms/artifacts/ArtifactsPage.js';
+import { ArtifactsButton } from '../atoms/ArtifactsButton.js';
 import { AssistantMessageBubble } from '../atoms/AssistantMessageBubble.js';
 import { AttachmentCard } from '../atoms/AttachmentCard.js';
 import { AttachmentPickerButton } from '../atoms/AttachmentPickerButton.js';
@@ -68,9 +70,10 @@ import { AutoModelCandidatesPanel } from '../atoms/draft/AutoModelCandidatesPane
 import { AutoModelRemovedWarning } from '../atoms/draft/AutoModelRemovedWarning.js';
 import { DraftAgentConfigTrigger } from '../atoms/draft/DraftAgentConfigTrigger.js';
 import { DraftCapabilitiesPanel } from '../atoms/draft/DraftCapabilitiesPanel.js';
+import { CatalogRow, ConnectorConnectButton } from '../atoms/draft/DraftCatalogRow.js';
 import { DraftComposerActionsMenu } from '../atoms/draft/DraftComposerActionsMenu.js';
 import { DraftComposerLeftSection, DraftComposerRightSection } from '../atoms/draft/DraftComposerSections.js';
-import { CatalogRow, ConnectorConnectButton, DraftCompositeSelector } from '../atoms/draft/DraftCompositeSelector.js';
+import { DraftCompositeSelector } from '../atoms/draft/DraftCompositeSelector.js';
 import { DraftModelSelector } from '../atoms/draft/DraftModelSelector.js';
 import { InstructionsFullScreenEditor } from '../atoms/draft/InstructionsFullScreenEditor.js';
 import { InstructionsMarkdownEditor } from '../atoms/draft/InstructionsMarkdownEditor.js';
@@ -149,6 +152,10 @@ const SchedulesPage: ComponentType<SchedulesPageProps> = lazy(async () => {
 const EnvironmentsPage: ComponentType<EnvironmentsPageProps> = lazy(async () => {
   const mod = await import('../atoms/environments/EnvironmentsPage.js');
   return { default: mod.EnvironmentsPage };
+});
+const ArtifactsPage: ComponentType<ArtifactsPageProps> = lazy(async () => {
+  const mod = await import('../atoms/artifacts/ArtifactsPage.js');
+  return { default: mod.ArtifactsPage };
 });
 const AgentSessionEventTimeline: ComponentType<AgentSessionEventTimelineProps> = lazy(async () => {
   const mod = await import('../atoms/agent-details/AgentSessionEventTimeline.js');
@@ -293,6 +300,8 @@ export const defaultSlots = {
   SchedulesButton,
   EnvironmentsPage,
   EnvironmentsButton,
+  ArtifactsPage,
+  ArtifactsButton,
   SaveAgentButton,
   AgentUnsavedChangesStatus,
   SaveAgentForm,
