@@ -3,7 +3,7 @@ import { InvalidPageTokenError } from '@truefoundry/trueforge-core/agent-session
 import type { IObjectStore } from '@truefoundry/trueforge-core/core';
 import { HTTPException } from 'hono/http-exception';
 import type { RequestContext, ResolveRequestContext } from '../auth/identity';
-import type { ArtifactRecord, IArtifactStore, UpdatedArtifactRecord } from '../db/artifactStore';
+import type { ArtifactRecord, GetArtifactRecord, IArtifactStore } from '../db/artifactStore';
 import type { ResolveObjectStore } from '../resolvers';
 import {
   getArtifactRoute,
@@ -19,7 +19,7 @@ export interface ArtifactsRouterDeps {
   resolveRequestContext: ResolveRequestContext;
 }
 
-export function toWireArtifact(record: UpdatedArtifactRecord): Artifact {
+export function toWireArtifact(record: ArtifactRecord): Artifact {
   return {
     id: record.id,
     name: record.name,
@@ -45,7 +45,7 @@ export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
   async function getCallerArtifact(input: {
     requestContext: RequestContext;
     artifact_id: string;
-  }): Promise<ArtifactRecord> {
+  }): Promise<GetArtifactRecord> {
     const { requestContext, artifact_id } = input;
     const artifact = await deps.artifactStore.getArtifact({ tenant_id: requestContext.tenant_id, id: artifact_id });
     if (artifact === undefined) {

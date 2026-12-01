@@ -2,7 +2,7 @@ import type { Subject } from '@truefoundry/trueforge-core/agent-session';
 import type { IObjectStore } from '@truefoundry/trueforge-core/core';
 import { resolveTurnArtifactsProvider } from '../../../src/artifacts/turnArtifacts';
 import type { ArtifactsConfig } from '../../../src/config';
-import type { ArtifactRecord, ArtifactVersionRecord } from '../../../src/db/artifactStore';
+import type { ArtifactVersionRecord, GetArtifactRecord } from '../../../src/db/artifactStore';
 
 const SUBJECT: Subject = { subject_id: 'u1', subject_type: 'user', subject_display_name: 'User' };
 const OBJECT_STORE: IObjectStore = {
@@ -13,7 +13,7 @@ const OBJECT_STORE: IObjectStore = {
 const FILES_METADATA = { entry_point: 'index.html', total_bytes: 5, root_path: 'artifacts/t1/art-new/p1' };
 const ARTIFACTS_CONFIG: ArtifactsConfig = { tenants: { t1: { enabled: 'on' } }, max_files: 5, max_total_bytes: 100 };
 
-function artifactRecord(overrides: Partial<ArtifactRecord> = {}): ArtifactRecord {
+function artifactRecord(overrides: Partial<GetArtifactRecord> = {}): GetArtifactRecord {
   return {
     id: 'art-1',
     name: 'Report',
@@ -27,7 +27,7 @@ function artifactRecord(overrides: Partial<ArtifactRecord> = {}): ArtifactRecord
 
 function setup(
   options: {
-    existing?: ArtifactRecord;
+    existing?: GetArtifactRecord;
     objectStore?: IObjectStore | undefined;
     overrides?: Partial<Parameters<typeof resolveTurnArtifactsProvider>[0]>;
   } = {},
