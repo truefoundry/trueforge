@@ -25,7 +25,6 @@ export interface RoutingQuestion {
 }
 
 export const DEFAULT_ROUTING_QUESTION: RoutingQuestion = {
-  // Categories describe the recent work, so a simple follow-up after harder work is not judged on its own.
   conversation: {
     instructions:
       'Focus on the last few exchanges of the conversation together, not only the latest user message, and on the topic they are about. Which category best describes the work they need? Within the same topic, choose a lower category only when the user has been asking for simpler work repeatedly, over several messages; a single simple message on the same topic does not lower it. A message that starts a new topic is judged on its own.',
@@ -53,5 +52,5 @@ export const DEFAULT_ROUTING_QUESTION: RoutingQuestion = {
   },
 };
 
-/** How sure the decision model must be to move a conversation below the category it last ran on. Moving up is never held. */
+/** How sure the decision model must be to move a conversation below the category it last ran on. */
 export const DEFAULT_MOVE_DOWN_CONFIDENCE = 0.6;

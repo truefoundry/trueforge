@@ -137,7 +137,6 @@ export {
   DEFAULT_ROUTING_QUESTION,
   ROOT_ROUTING_CATEGORIES,
   type RoutingCategory,
-  type RoutingPrompt,
   type RoutingQuestion,
 } from './modelRouting/question';
 export {

@@ -164,7 +164,7 @@ const routingText = (fallback: string) => z.string().trim().min(1).default(fallb
 const { conversation, task } = DEFAULT_ROUTING_QUESTION;
 
 const TrueFoundryModelRoutingSchema = z.object({
-  /** The prompt for the root thread's conversation; every field defaults on its own. */
+  /** The root thread's prompt; every field defaults on its own. */
   conversation: z
     .object({
       instructions: routingText(conversation.instructions),
@@ -180,7 +180,7 @@ const TrueFoundryModelRoutingSchema = z.object({
     })
     .strict()
     .default(conversation),
-  /** The prompt for a subagent's delegated task, which is never routed to `frontier`; every field defaults on its own. */
+  /** A subagent's prompt, without `frontier`. */
   task: z
     .object({
       instructions: routingText(task.instructions),

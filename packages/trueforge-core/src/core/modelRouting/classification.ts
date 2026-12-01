@@ -52,7 +52,6 @@ export function classificationRequest({
   contextLength,
 }: {
   input: string | DecisionInputMessage[];
-  /** Its categories are the choices offered. */
   prompt: RoutingQuestion[keyof RoutingQuestion];
   contextLength: number | undefined;
 }): { body: DecisionModelCreateParams; isTruncated: boolean } {

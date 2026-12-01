@@ -86,9 +86,9 @@ export interface RouteInput {
   threadId: string;
   /** What to classify: text, or an ordered list of messages. */
   input: string | DecisionInputMessage[];
-  /** Picks which of the question's prompts the decision model is asked; an answer outside its categories picks nothing. */
+  /** Which of the question's prompts the decision model is asked. */
   kind: keyof RoutingQuestion;
-  /** The model the thread ran on before. A lower category than its own needs `moveDownConfidence`, else it stays. */
+  /** The model the thread ran on before. */
   current?: ModelSnapshot | undefined;
   /** The models (`provider/model`) it may be routed to. None routes nowhere. */
   candidateModels: readonly string[];
@@ -101,9 +101,9 @@ interface Outcome {
 }
 
 /**
- * Routes threads to a model: classify the task, then pick the cheapest pair in that cluster. A less confident answer
- * below the category the thread ran on keeps that category, so one simple message doesn't move it down. Never throws;
- * resolves to undefined when it can't pick one, and the caller keeps its own model.
+ * Routes threads to a model: classify the task, then pick the cheapest pair in that cluster, keeping the category the
+ * thread ran on when the answer is lower but not confident enough. Never throws; resolves to undefined when it can't
+ * pick one, and the caller keeps its own model.
  */
 export function createModelRouter(
   deps: ModelRouterDeps,
