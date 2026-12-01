@@ -106,14 +106,18 @@ def _gather_metadata(directory: str) -> tuple[dict, bool]:
     if not os.path.isdir(directory):
         return {"error": f"not a directory: {directory}", "files": []}, False
     files = []
+    walk_errors: list[OSError] = []
     # followlinks=False: symlinked dirs are listed in dirnames but never entered.
-    for parent, _dirnames, filenames in os.walk(directory, followlinks=False):
+    for parent, _dirnames, filenames in os.walk(directory, onerror=walk_errors.append, followlinks=False):
         for name in filenames:
             file, error = _measure(directory, os.path.join(parent, name))
             if error is not None:
                 return {"error": error, "files": []}, False
             if file is not None:
                 files.append(file)
+    if walk_errors:
+        e = walk_errors[0]
+        return {"error": f"cannot read {os.path.relpath(e.filename, directory)}: {e.strerror}", "files": []}, False
     files.sort(key=lambda f: f["relative_path"])
     return {"error": None, "files": files}, True
 

@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -76,6 +76,23 @@ describe('artifact_transfer_v1.py', () => {
       'img/chart.png',
       'index.html',
     ]);
+  });
+
+  // Root can read a chmod 000 dir, so the walk would not fail.
+  (process.getuid?.() === 0 ? it.skip : it)('metadata fails on an unreadable subdir', () => {
+    const report = makeReport();
+    const locked = join(report, 'img');
+    chmodSync(locked, 0o000);
+    try {
+      expect(run('metadata', report).output).toEqual({
+        success: false,
+        exit_code: 1,
+        error: 'cannot read img: Permission denied',
+        files: [],
+      });
+    } finally {
+      chmodSync(locked, 0o700);
+    }
   });
 
   it('metadata rejects a missing dir', () => {
