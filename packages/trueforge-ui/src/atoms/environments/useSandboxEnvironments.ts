@@ -34,7 +34,12 @@ export type UseSandboxEnvironmentsResult = {
  * `invalidateEnvironmentsList`. Closing the Manage Environments overlay refetches so a
  * still-mounted picker picks up edits without remounting.
  */
-export function useSandboxEnvironments(): UseSandboxEnvironmentsResult {
+export function useSandboxEnvironments({
+  refetchOnMount = false,
+}: {
+  /** Refetch on mount even while cached data is fresh, for pickers that open on demand. */
+  refetchOnMount?: boolean;
+} = {}): UseSandboxEnvironmentsResult {
   const environmentServer = useOptionalSandboxEnvironmentServer();
   const queryClient = useServerQueryClient();
   const shell = useOptionalShellMode();
@@ -53,6 +58,7 @@ export function useSandboxEnvironments(): UseSandboxEnvironmentsResult {
         });
       },
       enabled: environmentServer != null,
+      refetchOnMount: refetchOnMount ? 'always' : true,
     },
     queryClient,
   );
