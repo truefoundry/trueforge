@@ -8,16 +8,7 @@ export type RoutingClusters = Record<RoutingCategory, Partial<Record<ReasoningEf
  * The router picks the cheapest pair the tenant has, by its gateway cost per token, and the thread runs at that effort.
  * Nearest anchor by AA Intelligence Index v5.0.1 (Haiku 24.6, Sonnet 30.8, GPT-6.1 Sol 46.3 at medium); min 18/26/41.
  * `frontier` is min 54, above every `advanced` pair. Only the root thread routes to it;
- * subagents are never offered the category.
- *
- * A pair is in one category only. Models of one family are listed alike, so a user who only has an older one is routed
- * the same way. The benchmark does not decide alone: a premium model is only listed where its price fits, which keeps
- * routine work off it: Opus serves `standard` to `frontier`, Fable and Astra `frontier` only. Sonnet is not offered
- * `frontier`.
- *
- * Models without a benchmark score yet are listed like the family they belong to. A model is listed at an effort only if
- * it advertises it, so models that take no reasoning effort are not listed. Older premium models (Opus 4.x, GPT-5.5,
- * GPT-5.6 Sol) climb the categories with effort like their successors.
+ * subagents are never offered the category. A pair of model and effort is listed in one category only.
  */
 export const ROUTING_CLUSTERS: RoutingClusters = {
   basic: {
