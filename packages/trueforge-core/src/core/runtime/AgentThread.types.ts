@@ -32,6 +32,7 @@ import {
   type UserToolResponseEvent,
 } from '../events/schema';
 import type { InternalEnrichedAssistantMessage, LLMToolMessage, LLMUserMessage } from '../llm/LLMTypes';
+import type { DecisionModelChoice } from '../llm/openaiSchemas';
 import type { HarnessSandbox } from '../sandbox/Sandbox';
 import type { AgentTracing } from '../tracing/AgentTracing';
 import type { AgentDefinition } from './AgentDefinition';
@@ -227,10 +228,11 @@ export interface AgentThreadSnapshot {
  */
 export type ModelChoice = 'routed' | 'carried' | 'configured';
 
-/** What `resolveModel` yields: the model plus how it was chosen. */
+/** What `resolveModel` yields: the model, how it was chosen, and the routing decision when the router picked it. */
 export interface ModelResolution {
   model: AgentModel;
   choice: ModelChoice;
+  decision: DecisionModelChoice | null;
 }
 
 export interface AgentThreadConstructorInput {

@@ -23,10 +23,20 @@ export interface ProviderEntry {
   logo?: string;
 }
 
+/** A kind of task Auto routing matches a model to, simplest first. */
+export type AutoRoutingCategory = 'basic' | 'standard' | 'advanced' | 'frontier';
+
+/** Whether Auto may route to a model, and for which categories. */
+export type ModelAutoRouting =
+  | { supported: true; enabled: boolean; categories: AutoRoutingCategory[] }
+  | { supported: false; unsupportedReason: string };
+
 export interface ModelProperties {
   reasoningEfforts?: string[];
   contextLength?: number;
   maxOutputTokens?: number;
+  /** Omitted when the host does not report Auto routing support. */
+  autoRouting?: ModelAutoRouting;
 }
 
 /** Model selector row. Host extends for apiModel, modelId, etc. */
@@ -121,10 +131,20 @@ export interface ModelParams {
   parallelToolCalls?: boolean;
 }
 
-export interface Model {
+/** A single model, always used as given. */
+export interface FixedModel {
+  type: 'fixed';
   name: string;
   params?: ModelParams;
 }
+
+/** The server picks among `candidateModels` (account/model names) for each turn. */
+export interface AutoModel {
+  type: 'auto';
+  candidateModels: string[];
+}
+
+export type Model = FixedModel | AutoModel;
 
 export interface AgentCapabilityConfig {
   enabled?: boolean;
@@ -1384,6 +1404,34 @@ export interface SandboxEnvironmentServer<TEnvironment extends SandboxEnvironmen
 }
 
 // ---------------------------------------------------------------------------
+// Artifacts — versioned, shareable outputs that outlive the session sandbox
+// ---------------------------------------------------------------------------
+
+export interface Artifact {
+  /** Stable identifier used in URLs. Must not contain `-`. */
+  id: string;
+  name: string;
+  createdBySubject: Subject;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ListArtifactsParams extends Pick<PageParams, 'limit' | 'pageToken'> {
+  /** Case-insensitive substring match on name. */
+  name?: string;
+}
+
+export interface ArtifactServer<TArtifact extends Artifact = Artifact> {
+  /** Caller's artifacts, most recently updated first. */
+  listArtifacts(req?: ListArtifactsParams): Promise<ListResult<TArtifact>>;
+  getArtifact(req: { id: string }): Promise<TArtifact>;
+  updateArtifact(req: { id: string; name: string }): Promise<TArtifact>;
+  deleteArtifact(req: { id: string }): Promise<void>;
+  /** Defaults to the latest version's entry file. */
+  readArtifactFile(req: { id: string; version?: number; path?: string }): Promise<Blob>;
+}
+
+// ---------------------------------------------------------------------------
 // Permissions — optional resource mutation grants
 // ---------------------------------------------------------------------------
 
@@ -1531,6 +1579,9 @@ export interface AgentMetricsServer<
  * `sandboxEnvironments` is optional — if the host passes it, Environments UI
  * can call `useSandboxEnvironmentServer()`; if omitted, that surface stays hidden.
  *
+ * `artifacts` is optional — if the host passes it, the Artifacts page can call
+ * `useArtifactServer()`; if omitted, that surface stays hidden.
+ *
  * `metrics` is optional — if the host passes it, agent-detail UI can render
  * aggregate meter cards and time-series charts.
  *
@@ -1547,6 +1598,7 @@ export type AgentUIServerPort<
   TPermissions extends PermissionsServer = PermissionsServer,
   TSessionAccess extends SessionAccessServer = SessionAccessServer,
   TConfiguration extends ConfigurationServer = ConfigurationServer,
+  TArtifacts extends ArtifactServer = ArtifactServer,
 > = TChat &
   TBuilder & {
     catalog?: TCatalog;
@@ -1555,6 +1607,7 @@ export type AgentUIServerPort<
     sessions?: TSessions;
     schedules?: TSchedules;
     sandboxEnvironments?: TSandboxEnvironments;
+    artifacts?: TArtifacts;
     metrics?: TMetrics;
     permissions?: TPermissions;
     /** Optional session sharing port; omit to hide the invite and collaborator UI. */

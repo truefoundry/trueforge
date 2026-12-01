@@ -142,6 +142,7 @@ describe('orchestration: dynamic sub-agent', () => {
             name: TEST_MODEL_NAME,
           },
           choice: 'configured',
+          decision: null,
         }),
       threadId: ROOT_ID,
       title: 'orchestration-with-tools',
@@ -188,6 +189,11 @@ describe('orchestration: dynamic sub-agent', () => {
           Promise.resolve({
             model: { client, name: CHILD_MODEL, params: { reasoning_effort: 'low' } },
             choice: 'routed',
+            decision: {
+              choice: 'standard',
+              confidence: 1,
+              probabilities: [{ value: 'standard', probability: 1 }],
+            },
           }),
         threadId,
         title: request.name,

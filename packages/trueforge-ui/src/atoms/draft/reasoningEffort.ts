@@ -1,4 +1,4 @@
-import type { Model, ModelParams, ModelSelection } from '../../server/types.js';
+import type { FixedModel, ModelParams, ModelSelection } from '../../server/types.js';
 
 type ReasoningEfforts = ModelSelection['properties']['reasoningEfforts'];
 
@@ -8,6 +8,9 @@ const FALLBACK_MAX_TOKENS_MIN = 100;
 const FALLBACK_MAX_TOKENS_MAX = 128_000;
 const FALLBACK_MAX_TOKENS_STEP = 100;
 const FALLBACK_REASONING_EFFORTS = ['none', 'minimal', 'low', 'medium', 'high'] as const;
+
+/** Model params with a dedicated control; every other key is a user-added custom parameter. */
+export const CONTROLLED_PARAM_KEYS: ReadonlySet<string> = new Set(['maxTokens', 'reasoningEffort']);
 
 export const UNSUPPORTED_MODEL_PARAM_WARNING = 'May not be supported by this Model';
 
@@ -78,14 +81,15 @@ export function modelPatchWithReasoningEffort(
   name: string,
   existingParams: ModelParams | undefined,
   efforts: ReasoningEfforts,
-): Model {
+): FixedModel {
   const nextEffort = resolveReasoningEffort(efforts, existingParams?.reasoningEffort);
   if (nextEffort === undefined) {
-    if (!existingParams) return { name };
+    if (!existingParams) return { type: 'fixed', name };
     const { reasoningEffort: _cleared, ...rest } = existingParams;
-    return { name, params: { ...rest, reasoningEffort: undefined } };
+    return { type: 'fixed', name, params: { ...rest, reasoningEffort: undefined } };
   }
   return {
+    type: 'fixed',
     name,
     params: { ...existingParams, reasoningEffort: nextEffort },
   };

@@ -1,50 +1,39 @@
 import type { Logger } from 'winston';
 import type { DecisionInputMessage, DecisionModel } from '../decision/IDecisionModel';
+import type { DecisionModelChoice } from '../llm/openaiSchemas';
 import { type ReasoningEffort, SUPPORTED_REASONING_EFFORTS } from '../llm/VercelAILLM';
 import { describeUnknownError } from '../util/errorLogFields';
 import { classificationRequest, readClassification } from './classification';
 import { ROUTING_CLUSTERS } from './clusters';
 import type { RoutingCategory, RoutingQuestion } from './question';
 
-/** Spec model name that asks the harness to route the root thread's model on every turn. */
-export const AUTO_MODEL = 'auto';
-
 /** One of the models the user has access to. */
 export interface RoutableModel {
   /** `provider/model`, as the harness resolves it. */
   name: string;
   /** Provider-neutral model id (e.g. `anthropic/claude-haiku-5-5`); matched against the clusters. */
-  canonicalModel: string | undefined;
+  canonical_model: string | null;
   /** Blended USD per million tokens: 0.75 × input + 0.25 × output. */
   cost: number | undefined;
 }
 
-export interface RoutedModel {
+/** What the router picked, and the decision that led to it. */
+export interface RoutingResult {
   model: string;
   effort: ReasoningEffort;
-}
-
-interface Selection {
-  routed: RoutedModel;
-  canonicalModel: string;
-  cost: number | undefined;
-  /** How many model, effort and account combinations in the cluster the user has. */
-  available: number;
+  decision: DecisionModelChoice;
 }
 
 /**
  * The cheapest pair in the cluster that the user has, across all their accounts. Unpriced models go last; ties go to
  * the lower effort, then to the cluster's order.
  */
-export function selectModel(input: {
-  category: RoutingCategory;
-  models: readonly RoutableModel[];
-}): Selection | undefined {
+export function selectModel(input: { category: RoutingCategory; models: readonly RoutableModel[] }) {
   const cluster = ROUTING_CLUSTERS[input.category];
   const candidates = SUPPORTED_REASONING_EFFORTS.flatMap((effort, effortRank) =>
     (cluster[effort] ?? []).flatMap(canonicalModel =>
       input.models
-        .filter(model => model.canonicalModel === canonicalModel)
+        .filter(model => model.canonical_model === canonicalModel)
         .map(model => ({ model, canonicalModel, effort, effortRank })),
     ),
   );
@@ -55,9 +44,11 @@ export function selectModel(input: {
     return undefined;
   }
   return {
-    routed: { model: cheapest.model.name, effort: cheapest.effort },
+    model: cheapest.model.name,
+    effort: cheapest.effort,
     canonicalModel: cheapest.canonicalModel,
     cost: cheapest.model.cost,
+    /** How many model, effort and account combinations in the cluster the user has. */
     available: candidates.length,
   };
 }
@@ -72,6 +63,8 @@ export interface ModelRouterDeps {
   question: RoutingQuestion;
   /** The models the user has access to; called at most once per router. */
   listModels: () => Promise<RoutableModel[]>;
+  /** The tenant's allowed models (`provider/model`). A fixed-model agent's subagents route among these. */
+  candidateModels: readonly string[];
 }
 
 export interface RouteInput {
@@ -82,11 +75,13 @@ export interface RouteInput {
   instructions: string;
   /** The categories the classifier may choose from; an answer outside them picks nothing. */
   categories: readonly RoutingCategory[];
+  /** The models (`provider/model`) it may be routed to. None routes nowhere. */
+  candidateModels: readonly string[];
 }
 
 interface Outcome {
   reason: 'picked' | 'decision_error' | 'model_unavailable';
-  routed: RoutedModel | undefined;
+  result: RoutingResult | undefined;
   fields: Record<string, unknown>;
 }
 
@@ -97,7 +92,7 @@ interface Outcome {
 export function createModelRouter(
   deps: ModelRouterDeps,
   logger: Logger,
-): (route: RouteInput) => Promise<RoutedModel | undefined> {
+): (route: RouteInput) => Promise<RoutingResult | undefined> {
   let models: Promise<RoutableModel[]> | undefined;
 
   return async route => {
@@ -110,7 +105,8 @@ export function createModelRouter(
         throw error;
       });
       // Awaited together so a model-list failure is handled while the classifier is still starting.
-      const [userModels, classifier] = await Promise.all([models, deps.classifier()]);
+      const [allModels, classifier] = await Promise.all([models, deps.classifier()]);
+      const userModels = allModels.filter(model => route.candidateModels.includes(model.name));
       const request = classificationRequest({
         input: route.input,
         question: deps.question,
@@ -124,25 +120,25 @@ export function createModelRouter(
       });
       const classification = readClassification(decision);
       if (classification === undefined) {
-        return { reason: 'decision_error', routed: undefined, fields: { answers: decision.answers } };
+        return { reason: 'decision_error', result: undefined, fields: { answers: decision.answers } };
       }
-      const classified = { category: classification.category, ...classification.details };
-      if (!isRoutingCategory(classification.category) || !route.categories.includes(classification.category)) {
-        return { reason: 'decision_error', routed: undefined, fields: classified };
+      const category = classification.choice;
+      if (typeof category !== 'string' || !isRoutingCategory(category) || !route.categories.includes(category)) {
+        return { reason: 'decision_error', result: undefined, fields: classification };
       }
-      const selection = selectModel({ category: classification.category, models: userModels });
+      const selection = selectModel({ category, models: userModels });
       if (selection === undefined) {
-        return { reason: 'model_unavailable', routed: undefined, fields: classified };
+        return { reason: 'model_unavailable', result: undefined, fields: classification };
       }
       return {
         reason: 'picked',
-        routed: selection.routed,
+        result: { model: selection.model, effort: selection.effort, decision: classification },
         fields: {
-          ...classified,
+          ...classification,
           canonical_model: selection.canonicalModel,
           available_in_cluster: selection.available,
-          model: selection.routed.model,
-          effort: selection.routed.effort,
+          model: selection.model,
+          effort: selection.effort,
           cost: selection.cost,
         },
       };
@@ -152,7 +148,7 @@ export function createModelRouter(
     try {
       outcome = await decide();
     } catch (error) {
-      outcome = { reason: 'decision_error', routed: undefined, fields: { err: describeUnknownError(error) } };
+      outcome = { reason: 'decision_error', result: undefined, fields: { err: describeUnknownError(error) } };
     }
     logger.info('model routing', {
       thread_id: route.threadId,
@@ -161,6 +157,6 @@ export function createModelRouter(
       reason: outcome.reason,
       ...outcome.fields,
     });
-    return outcome.routed;
+    return outcome.result;
   };
 }

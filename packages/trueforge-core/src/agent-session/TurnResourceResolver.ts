@@ -16,11 +16,10 @@ import {
 } from '../core/mcp/toolSelectors';
 import { ToolSet } from '../core/mcp/ToolSet';
 import {
-  AUTO_MODEL,
   createModelRouter,
   type ModelRouterDeps,
   type RouteInput,
-  type RoutedModel,
+  type RoutingResult,
 } from '../core/modelRouting/router';
 import type { AgentModel } from '../core/runtime/AgentModel';
 import type { AgentInfo, ModelChoice, ModelResolution, ModelSnapshot } from '../core/runtime/AgentThread.types';
@@ -107,7 +106,7 @@ export class TurnResourceResolver<
   #sandbox?: HarnessSandbox | undefined;
   readonly maxParallelSubAgents?: number;
   readonly autoModelRouterAvailable: boolean;
-  readonly #routeModel: ((route: RouteInput) => Promise<RoutedModel | undefined>) | undefined;
+  readonly #routeModel: ((route: RouteInput) => Promise<RoutingResult | undefined>) | undefined;
 
   constructor(
     protected readonly deps: {
@@ -149,6 +148,10 @@ export class TurnResourceResolver<
     }
     this.#routeModel = deps.modelRouting === undefined ? undefined : createModelRouter(deps.modelRouting, deps.logger);
     this.autoModelRouterAvailable = this.#routeModel !== undefined;
+  }
+
+  get routingCandidateModels(): readonly string[] {
+    return this.deps.modelRouting?.candidateModels ?? [];
   }
 
   get webSearchProvider(): IWebSearchProvider | undefined {
@@ -312,27 +315,27 @@ export class TurnResourceResolver<
     routingInput: RouteInput | undefined;
   }): Promise<ModelResolution> {
     const { spec } = input;
+    const specModel = spec.model;
     // What the router picked on this call; undefined when it was not asked or found no match.
-    const routedModel = input.routingInput === undefined ? undefined : await this.#routeModel?.(input.routingInput);
+    const routed = input.routingInput === undefined ? undefined : await this.#routeModel?.(input.routingInput);
     // The model to run: the routed one, else the saved or inherited one passed in.
-    const chosen =
-      routedModel === undefined ? input.carriedModel : { name: routedModel.model, effort: routedModel.effort };
-    if (chosen === undefined && spec.model.name === AUTO_MODEL) {
+    const chosen = routed === undefined ? input.carriedModel : { name: routed.model, effort: routed.effort };
+    const name = chosen?.name ?? (specModel.type === 'fixed' ? specModel.name : undefined);
+    if (name === undefined) {
       throw new AgentHarnessError('auto_model_unavailable', 'Auto model selection could not choose a model');
     }
-    const name = chosen?.name ?? spec.model.name;
     const resolvedModel = await this.getModel(name);
     // The spec's params belong to its own model, and routing drops them; any other model runs on its defaults. A chosen
     // effort replaces either.
     const baseParams =
-      routedModel === undefined && name === spec.model.name
-        ? { ...resolvedModel.defaultModelParams, ...spec.model.params }
+      routed === undefined && specModel.type === 'fixed' && name === specModel.name
+        ? { ...resolvedModel.defaultModelParams, ...specModel.params }
         : { ...resolvedModel.defaultModelParams };
     // A named root is the only thread resolved with neither a model to carry nor a task to route.
     const isNamedRoot = input.routingInput === undefined && input.carriedModel === undefined;
     let choice: ModelChoice = 'configured';
     if (this.autoModelRouterAvailable && !isNamedRoot) {
-      choice = routedModel === undefined ? 'carried' : 'routed';
+      choice = routed === undefined ? 'carried' : 'routed';
     }
     return {
       model: {
@@ -343,6 +346,7 @@ export class TurnResourceResolver<
         params: applySavedEffort(baseParams, chosen?.effort),
       },
       choice,
+      decision: routed?.decision ?? null,
     };
   }
 

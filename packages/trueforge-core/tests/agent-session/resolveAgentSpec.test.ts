@@ -94,6 +94,7 @@ describe('TurnResourceResolver.resolveAgentDefinition', () => {
     });
     const spec = AgentSpecSchema.parse({
       model: {
+        type: 'fixed',
         name: 'provider/model',
         ...(agentModelParams === undefined ? {} : { params: agentModelParams }),
       },
@@ -136,7 +137,11 @@ describe('TurnResourceResolver.resolveAgentDefinition', () => {
       logger: makeSilentLogger(),
     });
     const spec = AgentSpecSchema.parse({
-      model: { name: 'provider/model', params: { max_tokens: 8192, temperature: 0.2, reasoning_effort: 'high' } },
+      model: {
+        type: 'fixed',
+        name: 'provider/model',
+        params: { max_tokens: 8192, temperature: 0.2, reasoning_effort: 'high' },
+      },
     });
 
     const { model } = await resolver.resolveModel({
@@ -163,7 +168,7 @@ describe('TurnResourceResolver.resolveAgentDefinition', () => {
       logger: makeSilentLogger(),
     });
     const spec = AgentSpecSchema.parse({
-      model: { name: 'provider/model', params: { max_tokens: 8192, reasoning_effort: 'high' } },
+      model: { type: 'fixed', name: 'provider/model', params: { max_tokens: 8192, reasoning_effort: 'high' } },
     });
 
     const { model } = await resolver.resolveModel({
@@ -206,6 +211,7 @@ describe('TurnResourceResolver.resolveAgentDefinition', () => {
             classifier: () => Promise.reject(new Error('unused')),
             question: DEFAULT_ROUTING_QUESTION,
             listModels: () => Promise.resolve([]),
+            candidateModels: [],
           }
         : undefined,
       llm: () => Promise.resolve({ modelClient: makeMockILLM(), defaultModelParams: {}, providerType: undefined }),
@@ -243,7 +249,7 @@ describe('TurnResourceResolver.resolveAgentDefinition', () => {
       logger: makeSilentLogger(),
     });
     const spec = AgentSpecSchema.parse({
-      model: { name: 'provider/model' },
+      model: { type: 'fixed', name: 'provider/model' },
       mcp_servers: [{ name: 'docs' }],
     });
 

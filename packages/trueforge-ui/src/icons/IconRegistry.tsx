@@ -44,6 +44,7 @@ import {
   FileCode2,
   FileSpreadsheet,
   FileText,
+  GalleryHorizontalEnd,
   GripVertical,
   History,
   Info,
@@ -85,6 +86,7 @@ import {
   Share,
   Shield,
   ShieldCheck,
+  Shuffle,
   SlidersHorizontal,
   Sparkle,
   SquareArrowOutUpRight,
@@ -97,7 +99,6 @@ import {
   Type,
   UserCog,
   Users,
-  Wand,
   Wrench,
   X,
 } from 'lucide-react';
@@ -199,6 +200,7 @@ const defaults: Record<string, IconEntry> = {
   'chevrons-up-down': ChevronsUpDown,
   loader: Loader2,
   file: File,
+  'gallery-horizontal-end': GalleryHorizontalEnd,
   'file-code': FileCode2,
   'file-spreadsheet': FileSpreadsheet,
   'file-text': FileText,
@@ -257,7 +259,7 @@ const defaults: Record<string, IconEntry> = {
   'user-cog': UserCog,
   users: Users,
   lightbulb: Lightbulb,
-  wand: Wand,
+  shuffle: Shuffle,
   // Skills (settings, composer attach, agent config / overview).
   'scroll-text': ScrollText,
 

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DraftCatalogProvider } from '@/atoms/draft/DraftCatalogProvider.js';
 import { DraftModelSelector, type DraftModelSelectorProps } from '@/atoms/draft/DraftModelSelector.js';
+import { MODEL_UNAVAILABLE_WARNING } from '@/atoms/draft/autoModel.js';
 import { ServerProvider } from '@/server/ServerContext.js';
 import { ShellModeProvider, useShellMode } from '@/server/ShellModeContext.js';
 import type { AgentSpec, AgentUIServer, ModelSelection } from '@/server/types.js';
@@ -11,11 +12,15 @@ import { createMockAgentUIServer, createMockCatalog, tenantSessionSharing } from
 import { allSettingsSections } from '../../server/settingsCapabilityFixture.js';
 
 let agentSpec: AgentSpec | undefined;
+let draftSessionId: string | undefined;
+let lastUsedModel: { name: string; params?: { reasoningEffort?: string } } | undefined;
 const updateAgentSpec = vi.fn();
 
-vi.mock('@truefoundry/trueforge-assistant-ui-runtime', () => ({
-  useTrueForgeAgentSpec: () => ({ agentSpec }),
+vi.mock('@truefoundry/trueforge-assistant-ui-runtime', async importOriginal => ({
+  ...(await importOriginal<typeof import('@truefoundry/trueforge-assistant-ui-runtime')>()),
+  useTrueForgeAgentSpec: () => ({ agentSpec, draftSessionId }),
   useTrueForgeUpdateAgentSpec: () => updateAgentSpec,
+  useTrueForgeLastUsedModel: () => lastUsedModel,
 }));
 
 const models: ModelSelection[] = [
@@ -73,11 +78,14 @@ describe('DraftModelSelector', () => {
   beforeEach(() => {
     agentSpec = {
       model: {
+        type: 'fixed',
         name: 'openai/gpt-4.1',
         params: { maxTokens: 512, reasoningEffort: 'medium' },
       },
     };
     updateAgentSpec.mockReset();
+    lastUsedModel = undefined;
+    draftSessionId = undefined;
   });
 
   it('shows a model warning on the closed control and its list row', async () => {
@@ -123,7 +131,7 @@ describe('DraftModelSelector', () => {
 
   it('shows the full model name in a tooltip on hover', async () => {
     const longName = 'global.anthropic.claude-sonnet-4-20250514';
-    agentSpec = { model: { name: longName } };
+    agentSpec = { model: { type: 'fixed', name: longName } };
     renderSelector(
       {},
       {
@@ -211,6 +219,7 @@ describe('DraftModelSelector', () => {
 
     expect(updateAgentSpec).toHaveBeenCalledWith({
       model: {
+        type: 'fixed',
         name: 'anthropic/claude-3.7-sonnet',
         params: { maxTokens: 512, reasoningEffort: 'high' },
       },
@@ -222,6 +231,7 @@ describe('DraftModelSelector', () => {
   it('clears sticky reasoningEffort when switching to a model without efforts', async () => {
     agentSpec = {
       model: {
+        type: 'fixed',
         name: 'anthropic/claude-3.7-sonnet',
         params: { maxTokens: 512, reasoningEffort: 'high' },
       },
@@ -235,6 +245,7 @@ describe('DraftModelSelector', () => {
 
     expect(updateAgentSpec).toHaveBeenCalledWith({
       model: {
+        type: 'fixed',
         name: 'openai/gpt-4.1',
         params: { maxTokens: 512, reasoningEffort: undefined },
       },
@@ -266,13 +277,19 @@ describe('DraftModelSelector', () => {
 
     fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'Low' }));
     expect(updateAgentSpec).toHaveBeenCalledWith({
-      model: { name: 'anthropic/claude-3.7-sonnet', params: { maxTokens: 512, reasoningEffort: 'low' } },
+      model: {
+        type: 'fixed',
+        name: 'anthropic/claude-3.7-sonnet',
+        params: { maxTokens: 512, reasoningEffort: 'low' },
+      },
     });
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
   });
 
   it("shows the selected model's reasoning effort next to its name", async () => {
-    agentSpec = { model: { name: 'anthropic/claude-3.7-sonnet', params: { reasoningEffort: 'high' } } };
+    agentSpec = {
+      model: { type: 'fixed', name: 'anthropic/claude-3.7-sonnet', params: { reasoningEffort: 'high' } },
+    };
     renderSelector();
 
     const trigger = await screen.findByRole('button', { name: 'Select model' });
@@ -288,7 +305,13 @@ describe('DraftModelSelector', () => {
   });
 
   it('clears reasoningEffort when Default is chosen', async () => {
-    agentSpec = { model: { name: 'anthropic/claude-3.7-sonnet', params: { maxTokens: 512, reasoningEffort: 'high' } } };
+    agentSpec = {
+      model: {
+        type: 'fixed',
+        name: 'anthropic/claude-3.7-sonnet',
+        params: { maxTokens: 512, reasoningEffort: 'high' },
+      },
+    };
     renderSelector();
 
     const trigger = await screen.findByRole('button', { name: 'Select model' });
@@ -298,7 +321,11 @@ describe('DraftModelSelector', () => {
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Default' }));
 
     expect(updateAgentSpec).toHaveBeenCalledWith({
-      model: { name: 'anthropic/claude-3.7-sonnet', params: { maxTokens: 512, reasoningEffort: undefined } },
+      model: {
+        type: 'fixed',
+        name: 'anthropic/claude-3.7-sonnet',
+        params: { maxTokens: 512, reasoningEffort: undefined },
+      },
     });
   });
 
@@ -316,28 +343,41 @@ describe('DraftModelSelector', () => {
       }),
     };
 
-    it('unsets every model param when Auto is selected', async () => {
+    it('selects Auto with no candidates, which leaves the choice to the tenant', async () => {
       renderSelector({}, withAuto);
 
       const trigger = await screen.findByRole('button', { name: 'Select model' });
       await waitFor(() => expect(trigger).toHaveTextContent('gpt-4.1'));
       fireEvent.click(trigger);
-      const auto = await screen.findByRole('option', { name: /Auto/ });
-      await waitFor(() => expect(auto).toBeEnabled());
-      fireEvent.click(auto);
+      fireEvent.click(await screen.findByRole('option', { name: /Auto/ }));
 
-      expect(updateAgentSpec).toHaveBeenCalledWith({
-        model: {
-          name: 'auto',
-          params: {
-            maxTokens: undefined,
-            reasoningEffort: undefined,
-            temperature: undefined,
-            topP: undefined,
-            topK: undefined,
-            parallelToolCalls: undefined,
-          },
-        },
+      expect(updateAgentSpec).toHaveBeenCalledWith({ model: { type: 'auto', candidateModels: [] } });
+    });
+
+    describe('when Auto is selected', () => {
+      beforeEach(() => {
+        agentSpec = { model: { type: 'auto', candidateModels: [] } };
+      });
+
+      it('names the model Auto last chose in the hover hint', async () => {
+        lastUsedModel = { name: 'acct/gpt-6-sol', params: { reasoningEffort: 'high' } };
+        renderSelector({}, withAuto);
+
+        const trigger = await screen.findByRole('button', { name: 'Select model' });
+        await waitFor(() => expect(trigger).toHaveTextContent('Auto'));
+        fireEvent.mouseEnter(trigger);
+
+        expect(await screen.findByRole('tooltip')).toHaveTextContent('gpt-6-sol');
+      });
+
+      it('shows no hover hint until Auto has routed this conversation', async () => {
+        renderSelector({}, withAuto);
+
+        const trigger = await screen.findByRole('button', { name: 'Select model' });
+        await waitFor(() => expect(trigger).toHaveTextContent('Auto'));
+        fireEvent.mouseEnter(trigger);
+
+        expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
       });
     });
 
@@ -353,7 +393,7 @@ describe('DraftModelSelector', () => {
       expect(screen.queryByText('No models')).toBeNull();
     });
 
-    it('shows a hover tooltip for Auto', async () => {
+    it('does not show a hover tooltip for Auto', async () => {
       renderSelector({}, withAuto);
 
       const trigger = await screen.findByRole('button', { name: 'Select model' });
@@ -363,10 +403,7 @@ describe('DraftModelSelector', () => {
       const auto = await screen.findByRole('option', { name: /Auto/ });
       fireEvent.mouseEnter(auto);
 
-      const tip = await screen.findByRole('tooltip');
-      expect(tip).toHaveTextContent('Auto');
-      expect(tip).toHaveTextContent('Selects the most capable model for each task.');
-      expect(tip).toHaveTextContent('Auto is an intelligent model router that balances intelligence and cost.');
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
     });
   });
 
@@ -377,19 +414,37 @@ describe('DraftModelSelector', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Select model' })).toHaveTextContent('gpt-4.1'));
     await waitFor(() => {
       expect(updateAgentSpec).toHaveBeenCalledWith({
-        model: { name: 'openai/gpt-4.1' },
+        model: { type: 'fixed', name: 'openai/gpt-4.1' },
       });
     });
   });
 
   it('replaces a stale agentSpec model that is missing from the catalog', async () => {
-    agentSpec = { model: { name: 'openai-main/gpt-4.1' } };
+    agentSpec = { model: { type: 'fixed', name: 'openai-main/gpt-4.1' } };
     renderSelector();
 
     await waitFor(() => {
       expect(updateAgentSpec).toHaveBeenCalledWith({
-        model: { name: 'openai/gpt-4.1' },
+        model: { type: 'fixed', name: 'openai/gpt-4.1' },
       });
+    });
+  });
+
+  it('keeps a stored model that left the catalog and warns instead of rewriting it', async () => {
+    const storedName = 'adfadfv/global.anthropic.claude-opus-4-5-20251101-v1-0';
+    draftSessionId = 'session-old';
+    agentSpec = { model: { type: 'fixed', name: storedName, params: { reasoningEffort: 'low' } } };
+    renderSelector();
+
+    const trigger = await screen.findByRole('button', { name: 'Select model' });
+    await waitFor(() => expect(trigger).toHaveTextContent('global.anthropic.claude-opus-4-5-20251101-v1-0'));
+    expect(updateAgentSpec).not.toHaveBeenCalled();
+    expect(screen.getByRole('img', { name: MODEL_UNAVAILABLE_WARNING })).toBeInTheDocument();
+
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole('option', { name: /gpt-4.1/i }));
+    expect(updateAgentSpec).toHaveBeenCalledWith({
+      model: { type: 'fixed', name: 'openai/gpt-4.1', params: { reasoningEffort: undefined } },
     });
   });
 

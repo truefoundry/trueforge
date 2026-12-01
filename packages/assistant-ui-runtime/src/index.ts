@@ -16,8 +16,8 @@ export {
   repositoryItemsFromMessages,
 } from './convertTurnMessages.js';
 export type { ConvertTurnsResult } from './convertTurnMessages.js';
-export { draftSessionTitle, mergeAgentSpec } from './draft/agentSpec.js';
-export type { AgentSpecUpdate, DraftSession } from './draft/agentSpec.js';
+export { draftSessionTitle, fixedModelName, mergeAgentSpec, modelParams } from './draft/agentSpec.js';
+export type { AgentSpecUpdate, DraftSession, ModelUpdate } from './draft/agentSpec.js';
 export { createDraftSessionBridge } from './draft/draftSessionBridge.js';
 export type { DraftSessionBridge } from './draft/draftSessionBridge.js';
 export { createTrueForgeDraftThreadListAdapter } from './draft/trueforgeDraftThreadListAdapter.js';
@@ -31,6 +31,7 @@ export {
   useTrueForgeDownloadSandboxFile,
   useTrueForgeFlushAgentSpec,
   useTrueForgeHistoryPagination,
+  useTrueForgeLastUsedModel,
   useTrueForgeMcpAuth,
   useTrueForgeReload,
   useTrueForgeResetFromTurn,
@@ -117,7 +118,11 @@ export type {
   AgentUIServer,
   AgentUIServerPort,
   ApprovalDecision,
+  Artifact,
+  ArtifactServer,
   AuthenticateConnectorRequest,
+  AutoModel,
+  AutoRoutingCategory,
   CatalogServer,
   CodeSnippet,
   CodeSnippetSampleCode,
@@ -151,9 +156,13 @@ export type {
   CreateTurnRequest,
   CreateWebSearchProviderRequest,
   CreateWebSearchRequest,
+  DecisionModelChoice,
+  DecisionModelChoiceProbability,
   DefinedSkill,
+  FixedModel,
   GithubSkill,
   ImportGithubSkillRequest,
+  ListArtifactsParams,
   ListPermissionsRequest,
   ListPermissionsResponse,
   ListResult,
@@ -168,6 +177,7 @@ export type {
   MemoryProviderBase,
   MemoryProviderCatalogEntry,
   Model,
+  ModelAutoRouting,
   ModelCatalogServer,
   ModelEntry,
   ModelMessageEvent,

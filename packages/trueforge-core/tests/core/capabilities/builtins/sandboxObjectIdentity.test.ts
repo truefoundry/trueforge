@@ -54,6 +54,7 @@ describe('LargeToolResponse sandbox object identity (ISSUE-035)', () => {
       context: [],
       model: { client: makeMockILLM(), name: TEST_MODEL_NAME },
       choice: 'configured',
+      decision: null,
     });
 
     expect(sandboxResult.message.content).toContain('It MUST write the full output to a file');

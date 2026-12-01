@@ -36,6 +36,7 @@ import {
 import { useIsMobile } from '../atoms/lib/useIsMobile.js';
 import { BottomSheet } from '../atoms/primitives/BottomSheet.js';
 import ConfirmDeleteDialog from '../atoms/primitives/ConfirmDeleteDialog.js';
+import { Tooltip } from '../atoms/primitives/Tooltip.js';
 import { RenameSessionModal } from '../atoms/RenameSessionModal.js';
 import { useResourcePermissions } from '../hooks/useResourcePermissions.js';
 import { useSessionListStatusPoll } from '../hooks/useSessionListStatusPoll.js';
@@ -230,7 +231,8 @@ function ThreadListItemRow({
     shell?.libraryOpen === true ||
     shell?.sessionsOpen === true ||
     shell?.schedulesOpen === true ||
-    shell?.environmentsOpen === true;
+    shell?.environmentsOpen === true ||
+    shell?.artifactsOpen === true;
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameSaving, setRenameSaving] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -320,6 +322,7 @@ function ThreadListItemRow({
           shell?.setSessionsOpen(false);
           shell?.setSchedulesOpen(false);
           shell?.setEnvironmentsOpen(false);
+          shell?.setArtifactsOpen(false);
 
           // A row created in this client has no custom yet; defaulting to mutable would
           // reopen a saved-agent chat as a draft, so ask the server first.
@@ -478,24 +481,28 @@ function RecentChatsHeading({
 }) {
   const shell = useOptionalShellMode();
   const ChatHistorySearchButton = useSlot('ChatHistorySearchButton');
-  const activeRemoteId = useAuiState(s => s.threadListItem.remoteId);
-  const historyFilterIntent = shell?.historyAgentFilter?.intent;
-  const showFilter =
-    shell?.isLibraryEnabled === true &&
-    historyFilterIntent !== 'try-agent' &&
-    (historyFilterIntent === 'history' ||
-      shell.mode.status !== 'active' ||
-      shell.mode.isMutable ||
-      shell.pendingSessionId != null ||
-      activeRemoteId != null);
-  const heading =
-    shell?.historyAgentFilter == null ? 'Chat History' : `Chats for ${shell.historyAgentFilter.agentName}`;
+  const historyFilter = shell?.historyAgentFilter;
+  const historyFilterIntent = historyFilter?.intent;
+  const isHistoryFilter = historyFilterIntent === 'history';
+  // Funnel is for browsing history — hide it during Try Agent; show everywhere else when library is on.
+  const showFilter = shell?.isLibraryEnabled === true && historyFilterIntent !== 'try-agent';
+  const heading = isHistoryFilter && historyFilter != null ? `Chats for ${historyFilter.agentName}` : 'Chat History';
+
+  const headingNode = (
+    <h2 className="aui-chat-history-heading min-w-0 max-w-full truncate px-2.5 text-xs font-medium uppercase tracking-wider">
+      {heading}
+    </h2>
+  );
 
   return (
     <div className="flex w-full min-w-0 items-center gap-1">
-      <h2 className="aui-chat-history-heading min-w-0 flex-1 truncate px-2.5 text-xs font-medium uppercase tracking-wider">
-        {heading}
-      </h2>
+      {isHistoryFilter ? (
+        <Tooltip content={heading} side="bottom" interactive={false} triggerClassName="min-w-0 flex-1 overflow-hidden">
+          {headingNode}
+        </Tooltip>
+      ) : (
+        <div className="min-w-0 flex-1 overflow-hidden">{headingNode}</div>
+      )}
       <div className="flex shrink-0 items-center">
         <ChatHistorySearchButton onThreadOpen={onThreadOpen} variant={variant} />
         {showFilter ? <AgentHistoryFilterButton /> : null}
@@ -558,6 +565,7 @@ export function ThreadListContainer({ onThreadOpen, variant = 'default' }: Threa
   const AgentsLibraryButton = useSlot('AgentsLibraryButton');
   const SessionsBrowserButton = useSlot('SessionsBrowserButton');
   const SchedulesButton = useSlot('SchedulesButton');
+  const ArtifactsButton = useSlot('ArtifactsButton');
   const ThreadListRowSkeleton = useSlot('ThreadListRowSkeleton');
   const ThreadListEmptyState = useSlot('ThreadListEmptyState');
 
@@ -702,6 +710,7 @@ export function ThreadListContainer({ onThreadOpen, variant = 'default' }: Threa
     shell?.setSettingsOpen(false);
     shell?.setSchedulesOpen(false);
     shell?.setEnvironmentsOpen(false);
+    shell?.setArtifactsOpen(false);
     void Promise.resolve(aui.threads().switchToNewThread()).catch(() => undefined);
   };
 
@@ -746,6 +755,7 @@ export function ThreadListContainer({ onThreadOpen, variant = 'default' }: Threa
         <>
           <SessionsBrowserButton />
           <SchedulesButton />
+          <ArtifactsButton />
         </>
       )}
     </div>

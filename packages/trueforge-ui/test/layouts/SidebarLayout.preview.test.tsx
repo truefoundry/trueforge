@@ -41,6 +41,7 @@ function SidebarPreviewHarness({ children }: { children: ReactNode }) {
       isLoadingOlderHistory: false,
       loadOlderHistory: async () => {},
       draft: null,
+      lastUsedModel: undefined,
     }),
   });
 

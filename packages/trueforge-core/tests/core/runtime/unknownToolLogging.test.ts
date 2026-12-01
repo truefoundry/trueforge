@@ -105,6 +105,7 @@ describe('AgentThread unknown tool logging', () => {
             name: TEST_MODEL_NAME,
           },
           choice: 'configured',
+          decision: null,
         }),
       context: [{ role: 'user', content: 'hi' }],
     });

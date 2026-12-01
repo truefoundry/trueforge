@@ -62,6 +62,7 @@ async function runUntilDone({
           ...(modelParams !== undefined ? { params: modelParams } : {}),
         },
         choice: 'configured',
+        decision: null,
       }),
     context: [{ role: 'user', content: 'hi' }],
   });

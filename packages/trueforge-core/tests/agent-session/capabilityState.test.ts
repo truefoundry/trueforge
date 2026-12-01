@@ -294,6 +294,7 @@ describe('capability_state (tfy.plan fixture)', () => {
             name: TEST_MODEL_NAME,
           },
           choice: 'configured',
+          decision: null,
         }),
       threadId: MAIN_THREAD_ID,
       title: 'main',

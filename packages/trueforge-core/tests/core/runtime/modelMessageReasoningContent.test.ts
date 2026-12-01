@@ -80,6 +80,7 @@ describe('AgentThread model.message reasoning_content', () => {
             name: TEST_MODEL_NAME,
           },
           choice: 'configured',
+          decision: null,
         }),
       context: [{ role: 'user', content: 'hi' }],
     });

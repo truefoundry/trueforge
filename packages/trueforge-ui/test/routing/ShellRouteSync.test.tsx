@@ -12,6 +12,7 @@ import type { ListPermissionsResponse, PermissionsServer } from '@/server/types.
 import {
   createMockAgentSessionsServer,
   createMockAgentUIServer,
+  createMockArtifactServer,
   createMockCatalog,
   createMockSandboxEnvironmentServer,
   createMockScheduleServer,
@@ -55,6 +56,7 @@ function SettingsCatalogProvider({
   includeSessions = true,
   includeSchedules = false,
   includeEnvironments = false,
+  includeArtifacts = false,
   getSession,
   permissions,
 }: {
@@ -65,6 +67,7 @@ function SettingsCatalogProvider({
   includeSessions?: boolean;
   includeSchedules?: boolean;
   includeEnvironments?: boolean;
+  includeArtifacts?: boolean;
   getSession?: (req: { sessionId: string }) => Promise<{
     id: string;
     title: string;
@@ -80,6 +83,7 @@ function SettingsCatalogProvider({
     ...(includeSessions ? { sessions: createMockAgentSessionsServer() } : {}),
     ...(includeSchedules ? { schedules: createMockScheduleServer() } : {}),
     ...(includeEnvironments ? { sandboxEnvironments: createMockSandboxEnvironmentServer() } : {}),
+    ...(includeArtifacts ? { artifacts: createMockArtifactServer() } : {}),
     ...(permissions == null ? {} : { permissions }),
     getCapabilities: async () => {
       if (capabilitiesFail) throw new Error('Unavailable');
@@ -111,25 +115,25 @@ function SettingsCatalogProvider({
 function Harness({
   agentConfig,
   initialRemoteId,
-  initialSettingsOpen = false,
   settingsEnabled = true,
   capabilitiesFail = false,
   includeCatalog = true,
   includeSessions = true,
   includeSchedules = false,
   includeEnvironments = false,
+  includeArtifacts = false,
   getSession,
   permissions,
 }: {
   agentConfig?: AgentConfig;
   initialRemoteId?: string;
-  initialSettingsOpen?: boolean;
   settingsEnabled?: boolean;
   capabilitiesFail?: boolean;
   includeCatalog?: boolean;
   includeSessions?: boolean;
   includeSchedules?: boolean;
   includeEnvironments?: boolean;
+  includeArtifacts?: boolean;
   getSession?: (req: { sessionId: string }) => Promise<{
     id: string;
     title: string;
@@ -150,13 +154,14 @@ function Harness({
       includeSessions={includeSessions}
       includeSchedules={includeSchedules}
       includeEnvironments={includeEnvironments}
+      includeArtifacts={includeArtifacts}
       getSession={getSession}
       permissions={permissions}
     >
-      <ShellModeProvider agentConfig={agentConfig} initialSettingsOpen={initialSettingsOpen}>
+      <ShellModeProvider agentConfig={agentConfig}>
         <CaptureShell />
         <CaptureLocation />
-        <ShellRouteSync routes={routes} activeRemoteId={remoteId} initialSettingsOpen={initialSettingsOpen} />
+        <ShellRouteSync routes={routes} activeRemoteId={remoteId} />
       </ShellModeProvider>
     </SettingsCatalogProvider>
   );
@@ -166,13 +171,13 @@ function renderSync(opts: {
   initialEntries?: string[];
   agentConfig?: AgentConfig;
   initialRemoteId?: string;
-  initialSettingsOpen?: boolean;
   settingsEnabled?: boolean;
   capabilitiesFail?: boolean;
   includeCatalog?: boolean;
   includeSessions?: boolean;
   includeSchedules?: boolean;
   includeEnvironments?: boolean;
+  includeArtifacts?: boolean;
   getSession?: (req: { sessionId: string }) => Promise<{
     id: string;
     title: string;
@@ -189,13 +194,13 @@ function renderSync(opts: {
       <Harness
         agentConfig={opts.agentConfig}
         initialRemoteId={opts.initialRemoteId}
-        initialSettingsOpen={opts.initialSettingsOpen}
         settingsEnabled={opts.settingsEnabled}
         capabilitiesFail={opts.capabilitiesFail}
         includeCatalog={opts.includeCatalog}
         includeSessions={opts.includeSessions}
         includeSchedules={opts.includeSchedules}
         includeEnvironments={opts.includeEnvironments}
+        includeArtifacts={opts.includeArtifacts}
         getSession={opts.getSession}
         permissions={opts.permissions}
       />
@@ -403,10 +408,16 @@ describe('ShellRouteSync', () => {
   it('applies an agent deep link on boot and resolves its history filter id', async () => {
     renderSync({ initialEntries: ['/agents/helper'], agentConfig: { mode: 'AgentLibrary' }, strict: true });
     expect(shell.mode).toMatchObject({ status: 'active', isMutable: false, agentName: 'helper' });
-    await waitFor(() => expect(shell.listSessionsAgentId).toBe('helper-id'));
+    await waitFor(() =>
+      expect(shell.historyAgentFilter).toEqual({
+        agentId: 'helper-id',
+        agentName: 'helper',
+        intent: 'try-agent',
+      }),
+    );
+    expect(shell.listSessionsAgentId).toBeUndefined();
     expect(pathname).toBe('/agents/helper');
     expect(search).toBe('?try_agent_name=helper');
-    expect(shell.historyAgentFilter?.intent).toBe('try-agent');
   });
 
   it('restores a filtered history session from its agent-name query', async () => {
@@ -447,7 +458,8 @@ describe('ShellRouteSync', () => {
 
   it('preserves Try Agent intent when its new chat acquires a session id', async () => {
     renderSync({ initialEntries: ['/agents/helper'], agentConfig: { mode: 'AgentLibraryWithComposer' } });
-    await waitFor(() => expect(shell.listSessionsAgentId).toBe('helper-id'));
+    await waitFor(() => expect(shell.historyAgentFilter?.intent).toBe('try-agent'));
+    expect(shell.listSessionsAgentId).toBeUndefined();
 
     act(() => setRemoteId('session-from-try'));
 
@@ -457,7 +469,7 @@ describe('ShellRouteSync', () => {
 
   it('clears Try Agent URL and history filter when New Chat opens', async () => {
     renderSync({ initialEntries: ['/agents/helper'], agentConfig: { mode: 'AgentLibraryWithComposer' } });
-    await waitFor(() => expect(shell.listSessionsAgentId).toBe('helper-id'));
+    await waitFor(() => expect(shell.historyAgentFilter?.intent).toBe('try-agent'));
 
     act(() => shell.openDraft());
 
@@ -485,7 +497,7 @@ describe('ShellRouteSync', () => {
     expect(search).toBe('');
   });
 
-  it('clears history filter query state when leaving chat routes', () => {
+  it('keeps funnel history filter in shell when leaving chat routes (query drops from URL)', () => {
     renderSync({ initialEntries: ['/'], agentConfig: { mode: 'AgentLibraryWithComposer' } });
 
     act(() =>
@@ -500,8 +512,13 @@ describe('ShellRouteSync', () => {
     act(() => shell.openAgentBuilder());
     expect(pathname).toBe('/build-agent');
     expect(search).toBe('');
-    expect(shell.historyAgentFilter).toBeNull();
+    expect(shell.historyAgentFilter).toEqual({
+      agentId: 'helper-id',
+      agentName: 'helper',
+      intent: 'history',
+    });
 
+    act(() => shell.openDraft());
     act(() =>
       shell.setHistoryAgentFilter({
         agentId: 'helper-id',
@@ -511,6 +528,49 @@ describe('ShellRouteSync', () => {
     );
     act(() => shell.setLibraryOpen(true));
     expect(pathname).toBe('/library');
+    expect(search).toBe('');
+    expect(shell.historyAgentFilter).toEqual({
+      agentId: 'helper-id',
+      agentName: 'helper',
+      intent: 'history',
+    });
+
+    act(() => shell.setLibraryOpen(false));
+    expect(pathname).toBe('/');
+    expect(search).toBe('?history_agent_name=helper');
+    expect(shell.historyAgentFilter).toEqual({
+      agentId: 'helper-id',
+      agentName: 'helper',
+      intent: 'history',
+    });
+  });
+
+  it('clears Try Agent filter when leaving chat routes', async () => {
+    renderSync({ initialEntries: ['/agents/helper'], agentConfig: { mode: 'AgentLibraryWithComposer' } });
+    await waitFor(() => expect(shell.historyAgentFilter?.intent).toBe('try-agent'));
+
+    act(() => shell.setLibraryOpen(true));
+    expect(pathname).toBe('/library');
+    expect(shell.historyAgentFilter).toBeNull();
+  });
+
+  it('clears the funnel filter when the browser goes Back to an unfiltered chat URL', () => {
+    renderSync({
+      initialEntries: ['/', '/?history_agent_name=helper'],
+      agentConfig: { mode: 'AgentLibraryWithComposer' },
+    });
+
+    act(() =>
+      shell.setHistoryAgentFilter({
+        agentId: 'helper-id',
+        agentName: 'helper',
+        intent: 'history',
+      }),
+    );
+    expect(search).toBe('?history_agent_name=helper');
+
+    act(() => navigateApp(-1));
+    expect(pathname).toBe('/');
     expect(search).toBe('');
     expect(shell.historyAgentFilter).toBeNull();
   });
@@ -573,22 +633,6 @@ describe('ShellRouteSync', () => {
     expect(pathname).toBe('/sessions/new-session');
   });
 
-  it('opens settings on boot when initialSettingsOpen is set and pushes the URL', async () => {
-    renderSync({ initialEntries: ['/'], initialSettingsOpen: true });
-    await waitFor(() => {
-      expect(shell.settingsOpen).toBe(true);
-      expect(pathname).toBe('/settings');
-    });
-  });
-
-  // Boot replaces into /settings, so Back would leave the app instead of closing it.
-  it('returns to the chat place when settings opened on boot is closed', async () => {
-    renderSync({ initialEntries: ['/'], initialSettingsOpen: true });
-    await waitFor(() => expect(pathname).toBe('/settings'));
-    act(() => shell.setSettingsOpen(false));
-    expect(pathname).toBe('/');
-  });
-
   it('returns to the chat place when a /settings deep link is closed', async () => {
     renderSync({ initialEntries: ['/settings'] });
     await waitFor(() => expect(shell.settingsOpen).toBe(true));
@@ -615,8 +659,8 @@ describe('ShellRouteSync', () => {
     });
   });
 
-  it('ignores initialSettingsOpen when Settings chrome has no catalog', async () => {
-    renderSync({ initialEntries: ['/'], initialSettingsOpen: true, includeCatalog: false });
+  it('unregisters /settings when Settings chrome has no catalog', async () => {
+    renderSync({ initialEntries: ['/settings'], includeCatalog: false });
     await waitFor(() => {
       expect(shell.settingsOpen).toBe(false);
       expect(pathname).toBe('/');
@@ -757,6 +801,66 @@ describe('ShellRouteSync', () => {
       expect(shell.environmentsOpen).toBe(true);
     });
     expect(pathname).toBe('/environments');
+  });
+
+  it('unregisters /artifacts when the artifacts port is missing', async () => {
+    renderSync({
+      initialEntries: ['/artifacts'],
+      agentConfig: { mode: 'AgentLibraryWithComposer' },
+      includeArtifacts: false,
+    });
+    await waitFor(() => {
+      expect(shell.artifactsOpen).toBe(false);
+      expect(pathname).toBe('/');
+    });
+    act(() => shell.setArtifactsOpen(true));
+    expect(shell.artifactsOpen).toBe(false);
+  });
+
+  it('opens artifacts from a deep link, mirrors open state, and closes back to chat', async () => {
+    renderSync({
+      initialEntries: ['/artifacts'],
+      agentConfig: { mode: 'AgentLibraryWithComposer' },
+      includeArtifacts: true,
+    });
+    await waitFor(() => {
+      expect(shell.artifactsOpen).toBe(true);
+      expect(pathname).toBe('/artifacts');
+    });
+    act(() => shell.setArtifactsOpen(false));
+    expect(pathname).toBe('/');
+    act(() => shell.setArtifactsOpen(true));
+    expect(pathname).toBe('/artifacts');
+  });
+
+  it('opens an artifact preview from a deep link and returns to the list', async () => {
+    renderSync({
+      initialEntries: ['/artifacts/q4-brief--a1'],
+      agentConfig: { mode: 'AgentLibraryWithComposer' },
+      includeArtifacts: true,
+    });
+    await waitFor(() => {
+      expect(shell.artifactsOpen).toBe(true);
+      expect(shell.artifactRef).toBe('q4-brief--a1');
+      expect(pathname).toBe('/artifacts/q4-brief--a1');
+    });
+    act(() => shell.setArtifactRef(null));
+    expect(pathname).toBe('/artifacts');
+    act(() => shell.setArtifactRef('eval-results-a2'));
+    expect(pathname).toBe('/artifacts/eval-results-a2');
+  });
+
+  it('opening artifacts closes environments', async () => {
+    renderSync({
+      initialEntries: ['/environments'],
+      agentConfig: { mode: 'AgentLibraryWithComposer' },
+      includeEnvironments: true,
+      includeArtifacts: true,
+    });
+    await waitFor(() => expect(shell.environmentsOpen).toBe(true));
+    act(() => shell.setArtifactsOpen(true));
+    expect(shell.environmentsOpen).toBe(false);
+    expect(shell.artifactsOpen).toBe(true);
   });
 
   it('restoring /settings leaves the Environments tab so history does not bounce back', async () => {

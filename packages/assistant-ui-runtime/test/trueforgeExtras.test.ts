@@ -35,6 +35,7 @@ describe('tryGetTrueForgeExtras', () => {
       isLoadingOlderHistory: false,
       loadOlderHistory: vi.fn(),
       draft: null,
+      lastUsedModel: undefined,
     } satisfies TrueForgeRuntimeExtras);
 
     expect(tryGetTrueForgeExtras(clientWithExtras(extras))).toBe(extras);
@@ -59,6 +60,7 @@ describe('tryGetTrueForgeExtras', () => {
       isLoadingOlderHistory: false,
       loadOlderHistory: vi.fn(),
       draft: null,
+      lastUsedModel: undefined,
     } satisfies TrueForgeRuntimeExtras);
 
     const root = clientWithExtras(extras);
@@ -105,6 +107,7 @@ describe('tryGetTrueForgeExtras', () => {
       isLoadingOlderHistory: false,
       loadOlderHistory: vi.fn(),
       draft: null,
+      lastUsedModel: undefined,
     } satisfies TrueForgeRuntimeExtras);
 
     // Mirrors @assistant-ui/store createRootAssistantClient: empty proxy that

@@ -129,6 +129,7 @@ async function toolNamesSentToModel(input: {
           name: TEST_MODEL_NAME,
         },
         choice: 'configured',
+        decision: null,
       }),
     context: [{ role: 'user', content: 'hi' }],
     ...(input.sandbox ? { sandbox: input.sandbox } : {}),

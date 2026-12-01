@@ -1,6 +1,11 @@
 'use client';
 
-import { useTrueForgeAgentSpec, useTrueForgeUpdateAgentSpec } from '@truefoundry/trueforge-assistant-ui-runtime';
+import {
+  modelParams,
+  useTrueForgeAgentSpec,
+  useTrueForgeLastUsedModel,
+  useTrueForgeUpdateAgentSpec,
+} from '@truefoundry/trueforge-assistant-ui-runtime';
 import { useEffect, useId, useRef, useState } from 'react';
 
 import { useTrackAnalytics } from '../../analytics/AnalyticsProvider.js';
@@ -17,7 +22,15 @@ import { useIsMobile } from '../lib/useIsMobile.js';
 import { BottomSheet } from '../primitives/BottomSheet.js';
 import { Button } from '../primitives/Button.js';
 import { Tooltip } from '../primitives/Tooltip.js';
-import { AUTO_MODEL, AUTO_MODEL_PATCH, AUTO_MODEL_UNAVAILABLE_HINT, keepsAutoModel } from './autoModel.js';
+import {
+  AUTO_MODEL,
+  AUTO_MODEL_PATCH,
+  AUTO_MODEL_UNAVAILABLE_HINT,
+  keepsAutoModel,
+  modelSelectionKey,
+  newChatCatalogModel,
+  unavailableSavedModelWarning,
+} from './autoModel.js';
 import { useDraftCatalog } from './DraftCatalogProvider.js';
 import { displayModelLabel, DraftModelCatalogPanel, ModelWarningMark, ProviderMark } from './DraftModelCatalogPanel.js';
 import { DraftReasoningEffortMenu } from './DraftReasoningEffortMenu.js';
@@ -35,8 +48,9 @@ export type DraftModelSelectorProps = {
 };
 
 export function DraftModelSelector({ disabled }: DraftModelSelectorProps) {
-  const { models, loading, loaded, ensureLoaded } = useDraftCatalog();
-  const { agentSpec } = useTrueForgeAgentSpec();
+  const { models, loading, loaded, error: catalogError, ensureLoaded } = useDraftCatalog();
+  const { agentSpec, draftSessionId } = useTrueForgeAgentSpec();
+  const lastUsedModel = useTrueForgeLastUsedModel();
   const updateAgentSpec = useTrueForgeUpdateAgentSpec();
   const catalog = useOptionalCatalogServer();
   const capabilities = useServerCapabilities();
@@ -56,37 +70,40 @@ export function DraftModelSelector({ disabled }: DraftModelSelectorProps) {
     loaded && models.length === 0 && settingsChromeEnabled && canManageModelProviders && shell != null;
   const seededDefaultModelRef = useRef<string | null>(null);
   const isAutoModelKept = keepsAutoModel(capabilities);
+  const currentModel = agentSpec?.model;
+  const currentParams = currentModel === undefined ? undefined : modelParams(currentModel);
+  const currentKey = currentModel === undefined ? undefined : modelSelectionKey(currentModel);
 
   useEffect(() => {
     ensureLoaded();
   }, [ensureLoaded]);
 
-  // Keep agentSpec in sync with the visual default: when no model is set (or the
-  // current name is not in the catalog), commit the first available catalog model.
+  // New Chat fills a missing name from the catalog. A saved chat keeps its model so opening it does not PATCH.
   useEffect(() => {
-    if (!updateAgentSpec || loading || models.length === 0) return;
-    const first = models[0];
-    if (first === undefined) return;
-    const firstValue = first.name;
-    const currentName = agentSpec?.model?.name?.trim() ?? '';
-    if (currentName) {
-      const available = currentName === AUTO_MODEL ? isAutoModelKept : models.some(m => m.name === currentName);
-      if (available) {
-        seededDefaultModelRef.current = null;
-        return;
-      }
+    if (!updateAgentSpec || loading) return;
+    const seedModel = newChatCatalogModel({ draftSessionId, currentKey, models, isAutoModelKept });
+    if (seedModel === undefined) {
+      if (draftSessionId == null && models.length > 0) seededDefaultModelRef.current = null;
+      return;
     }
-    if (seededDefaultModelRef.current === firstValue) return;
-    seededDefaultModelRef.current = firstValue;
+    if (seededDefaultModelRef.current === seedModel.name) return;
+    seededDefaultModelRef.current = seedModel.name;
     updateAgentSpec({
-      model: modelPatchWithReasoningEffort(firstValue, agentSpec?.model?.params, first.properties.reasoningEfforts),
+      model: modelPatchWithReasoningEffort(seedModel.name, currentParams, seedModel.properties.reasoningEfforts),
     });
-  }, [updateAgentSpec, loading, models, isAutoModelKept, agentSpec?.model?.name, agentSpec?.model?.params]);
+  }, [draftSessionId, updateAgentSpec, loading, models, isAutoModelKept, currentKey, currentParams]);
 
-  const selectedName = agentSpec?.model?.name ?? models[0]?.name ?? '';
+  const selectedName = currentKey ?? models[0]?.name ?? '';
   const selected = models.find(m => m.name === selectedName);
-  const selectedWarning = selected?.warning?.trim();
-  const currentParams = agentSpec?.model?.params;
+  const selectedWarning =
+    selected?.warning?.trim() ||
+    unavailableSavedModelWarning({
+      draftSessionId,
+      catalogSettled: loaded && !loading && catalogError == null,
+      currentKey,
+      models,
+      isAutoModelKept,
+    });
   const currentEffort = currentParams?.reasoningEffort;
   // Other rows show what selecting them would apply (see `modelPatchWithReasoningEffort`).
   const effortFor = (model: ModelSelection): string | undefined =>
@@ -97,6 +114,13 @@ export function DraftModelSelector({ disabled }: DraftModelSelectorProps) {
     selected !== undefined && hasReasoningEfforts(selected.properties.reasoningEfforts)
       ? reasoningEffortLabel(currentEffort)
       : undefined;
+  // Auto has no model of its own; the hint is the model the conversation last ran on, and absent until one has.
+  const triggerHint =
+    selectedName === AUTO_MODEL
+      ? lastUsedModel === undefined
+        ? undefined
+        : displayModelLabel(lastUsedModel.name)
+      : selectedName || 'Select model';
   const label = selected
     ? displayModelLabel(selected.name)
     : selectedName
@@ -210,7 +234,7 @@ export function DraftModelSelector({ disabled }: DraftModelSelectorProps) {
 
   return (
     <div ref={containerRef} className="relative flex min-w-0 items-center gap-1">
-      <Tooltip content={selectedName || 'Select model'} className="max-w-xs whitespace-normal break-all">
+      <Tooltip content={triggerHint} className="max-w-xs whitespace-normal break-all">
         <button
           type="button"
           disabled={disabled}
@@ -226,7 +250,7 @@ export function DraftModelSelector({ disabled }: DraftModelSelectorProps) {
           onClick={() => (open ? close() : setOpen(true))}
         >
           {selectedName === AUTO_MODEL ? (
-            <Icon name="wand" className="size-3.5 shrink-0" aria-hidden />
+            <Icon name="shuffle" className="size-3.5 shrink-0" aria-hidden />
           ) : (
             <ProviderMark logo={selected?.provider.logo} label={account} className="size-4 text-xs" />
           )}

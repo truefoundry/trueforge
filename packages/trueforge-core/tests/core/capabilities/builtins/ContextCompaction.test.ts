@@ -35,6 +35,7 @@ async function compactionEventTypes(
     context: [{ role: 'user', content: 'hello' }],
     model,
     choice,
+    decision: null,
   };
   const types: string[] = [];
   for await (const output of processor.processPreLLM(execution)) {
