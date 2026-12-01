@@ -15,10 +15,13 @@ import { sandboxScripts } from '../../../../src/core/sandbox/sandboxScripts.gen'
 import { NOOP_AGENT_TRACING } from '../../../../src/core/tracing/NoopAgentTracing';
 import { makeSilentLogger } from '../../harnessMocks';
 
-// The script only runs in POSIX sandboxes (O_NOFOLLOW, symlinks, chmod).
-const describeUnix = process.platform === 'win32' ? describe.skip : describe;
+const isWindows = process.platform === 'win32';
+// Windows CI can't create file symlinks (needs admin/Developer Mode) and chmod 000 doesn't deny reads there;
+// the script's checks still apply.
+const itUnix = isWindows ? it.skip : it;
+const PYTHON = isWindows ? 'python' : 'python3';
 
-describeUnix('artifact_transfer_v1.py', () => {
+describe('artifact_transfer_v1.py', () => {
   let root: string;
   let scriptPath: string;
   let artifactsDir: string;
@@ -36,7 +39,7 @@ describeUnix('artifact_transfer_v1.py', () => {
   });
 
   function run(mode: string, arg: string): { status: number | null; output: Record<string, unknown> | undefined } {
-    const result = spawnSync('python3', [scriptPath, mode, arg], { encoding: 'utf-8' });
+    const result = spawnSync(PYTHON, [scriptPath, mode, arg], { encoding: 'utf-8' });
     return {
       status: result.status,
       output: result.stdout === '' ? undefined : (JSON.parse(result.stdout) as Record<string, unknown>),
@@ -69,21 +72,35 @@ describeUnix('artifact_transfer_v1.py', () => {
     });
   });
 
-  it('metadata skips file and dir symlinks', () => {
-    const report = makeReport();
-    symlinkSync('/etc/passwd', join(report, 'passwd.txt'));
-    symlinkSync('/etc', join(report, 'etc'));
+  function metadataPaths(report: string): string[] {
     const { status, output } = run('metadata', report);
     expect(status).toBe(0);
     expect(output).toMatchObject({ success: true, error: null });
-    expect((output?.['files'] as { relative_path: string }[]).map(f => f.relative_path)).toEqual([
-      'img/chart.png',
-      'index.html',
-    ]);
+    return (output?.['files'] as { relative_path: string }[]).map(f => f.relative_path);
+  }
+
+  function makeOutsideDir(): string {
+    const outside = join(root, 'outside');
+    mkdirSync(outside);
+    writeFileSync(join(outside, 'secret.txt'), 'secret');
+    return outside;
+  }
+
+  itUnix('metadata skips file symlinks', () => {
+    const report = makeReport();
+    symlinkSync(join(makeOutsideDir(), 'secret.txt'), join(report, 'secret.txt'));
+    expect(metadataPaths(report)).toEqual(['img/chart.png', 'index.html']);
+  });
+
+  // 'junction' needs no privileges on Windows and is ignored elsewhere.
+  it('metadata skips dir symlinks and junctions', () => {
+    const report = makeReport();
+    symlinkSync(makeOutsideDir(), join(report, 'outside'), 'junction');
+    expect(metadataPaths(report)).toEqual(['img/chart.png', 'index.html']);
   });
 
   // Root can read a chmod 000 dir, so the walk would not fail.
-  (process.getuid?.() === 0 ? it.skip : it)('metadata fails on an unreadable subdir', () => {
+  (process.getuid?.() === 0 ? it.skip : itUnix)('metadata fails on an unreadable subdir', () => {
     const report = makeReport();
     const locked = join(report, 'img');
     chmodSync(locked, 0o000);
@@ -148,7 +165,7 @@ describeUnix('artifact_transfer_v1.py', () => {
       }),
     );
     try {
-      const child = spawn('python3', [scriptPath, 'upload', requestPath]);
+      const child = spawn(PYTHON, [scriptPath, 'upload', requestPath]);
       let stdout = '';
       child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString()));
       const status = await new Promise<number | null>(resolve => child.on('close', resolve));
@@ -187,7 +204,7 @@ describeUnix('artifact_transfer_v1.py', () => {
       }),
     );
     try {
-      const child = spawn('python3', [scriptPath, 'upload', requestPath]);
+      const child = spawn(PYTHON, [scriptPath, 'upload', requestPath]);
       const status = await new Promise<number | null>(resolve => child.on('close', resolve));
       expect(status).toBe(0);
       expect(contentTypes).toEqual(['text/html', 'application/octet-stream']);
