@@ -1,5 +1,17 @@
 # @truefoundry/trueforge
 
+## 0.187.0-rc.3
+
+### Patch Changes
+
+- 1cd3fdd: Address Auto routing UI feedback: drop the Auto catalog tooltip and agent-config candidates row, show full model names via native title on truncate, keep plain Auto in agent config, and scroll Models from the settings content pane.
+- 604d9d1: Decision-model calls now carry the server-generated `tfg.session_id`, `tfg.turn_id`, and `tfg.agent_id`. Names and caller request metadata stay off those calls, because the classifier is shared across tenants.
+- 1cd3fdd: Restore the simplified Auto hover tooltip in the model catalog picker.
+- 1cd3fdd: Record the decision model's chosen tier, confidence, and tier probabilities on `thread.switch_model` when routing chooses a model, so a switch can be debugged from the event itself. The New Chat Auto control's hover hint now shows only the last-used model name.
+- Updated dependencies [1cd3fdd]
+  - @truefoundry/trueforge-core@0.187.0-rc.2
+  - @truefoundry/trueforge-sdk@0.187.0-rc.2
+
 ## 0.187.0-rc.2
 
 ### Patch Changes

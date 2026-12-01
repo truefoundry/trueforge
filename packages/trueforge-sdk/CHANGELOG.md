@@ -1,3 +1,5 @@
+## [0.187.0-rc.2] - 2026-12-01
+
 ## [0.187.0-rc.1] - 2026-11-30
 
 ## [0.185.0] - 2026-11-13
@@ -45,6 +47,12 @@
 ## [0.2.1] - 2026-09-29
 
 ## [0.2.1-rc.0] - 2026-09-22
+
+## 0.187.0-rc.2
+
+### Patch Changes
+
+- 1cd3fdd: Record the decision model's chosen tier, confidence, and tier probabilities on `thread.switch_model` when routing chooses a model, so a switch can be debugged from the event itself. The New Chat Auto control's hover hint now shows only the last-used model name.
 
 ## 0.187.0-rc.1
 

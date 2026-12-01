@@ -1,5 +1,11 @@
 # @truefoundry/trueforge-core
 
+## 0.187.0-rc.2
+
+### Patch Changes
+
+- 1cd3fdd: Record the decision model's chosen tier, confidence, and tier probabilities on `thread.switch_model` when routing chooses a model, so a switch can be debugged from the event itself. The New Chat Auto control's hover hint now shows only the last-used model name.
+
 ## 0.187.0-rc.1
 
 ### Patch Changes
