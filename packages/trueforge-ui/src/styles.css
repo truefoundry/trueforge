@@ -21,14 +21,87 @@
 @import './github-markdown-bridge.css';
 
 /* Mermaid diagrams from fenced ```mermaid blocks in Markdown. */
-.aui-mermaid-diagram .react-markdown-mermaid.aui-mermaid {
+.aui-mermaid-preview {
+  display: flex;
+  justify-content: center;
+}
+
+.aui-mermaid-diagram .react-markdown-mermaid.aui-mermaid,
+.aui-mermaid-preview .react-markdown-mermaid.aui-mermaid {
   margin: 0;
   max-width: none;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.aui-mermaid-preview .react-markdown-mermaid.aui-mermaid > div,
+.aui-mermaid-preview .react-markdown-mermaid.aui-mermaid svg {
+  margin-inline: auto;
 }
 
 .aui-mermaid-diagram .react-markdown-mermaid.aui-mermaid.loading,
 .aui-mermaid-diagram .react-markdown-mermaid.aui-mermaid.error {
   padding: 0.75rem;
+}
+
+/*
+ * Dark mode: retint node/entity fill, border, and label text so charts match the
+ * assistant surface. Connectors use gray-400 (dark theme only).
+ */
+.aui-theme-root.dark .aui-mermaid-preview :is(.node, .basic, .note, .labelBox) :is(rect, polygon, circle),
+.aui-theme-root.dark .aui-mermaid-preview :is(rect.actor, .actor-man line, .actor-man circle),
+.aui-theme-root.dark .aui-mermaid-preview rect.actor {
+  /* Entity fill one shade lighter (250 → 275); border one shade lighter than fill (300). */
+  fill: var(--color-gray-275) !important;
+  stroke: var(--color-gray-300) !important;
+}
+
+.aui-theme-root.dark .aui-mermaid-preview :is(.cluster rect, .cluster-rect, rect.cluster, .label-container rect) {
+  fill: var(--color-gray-250) !important;
+  stroke: var(--color-gray-275) !important;
+}
+
+.aui-theme-root.dark .aui-mermaid-preview :is(.edgePath .path, .flowchart-link, .messageLine0, .messageLine1, .actor-line, .loopLine) {
+  stroke: var(--color-gray-400) !important;
+}
+
+.aui-theme-root.dark .aui-mermaid-preview :is(.marker, .arrowheadPath, marker path) {
+  fill: var(--color-gray-400) !important;
+  stroke: var(--color-gray-400) !important;
+}
+
+.aui-theme-root.dark .aui-mermaid-preview :is(.nodeLabel, .cluster-label, .label, .noteText, .messageText, .loopText, .titleText, .sequenceNumber) {
+  color: var(--color-gray-1000) !important;
+}
+
+.aui-theme-root.dark .aui-mermaid-preview :is(.nodeLabel, .cluster-label, .label, .noteText, .messageText, .loopText, .titleText) span,
+.aui-theme-root.dark .aui-mermaid-preview .nodeLabel foreignObject :is(div, span, p),
+.aui-theme-root.dark .aui-mermaid-preview .cluster-label foreignObject :is(div, span, p) {
+  color: var(--color-gray-1000) !important;
+}
+
+.aui-theme-root.dark .aui-mermaid-preview .node text,
+.aui-theme-root.dark .aui-mermaid-preview .cluster text,
+.aui-theme-root.dark .aui-mermaid-preview .label text {
+  fill: var(--color-gray-1000) !important;
+}
+
+/* Yes/No (and other) edge labels: dark chip + light text so they stay readable. */
+.aui-theme-root.dark .aui-mermaid-preview .edgeLabel rect {
+  fill: var(--color-gray-250) !important;
+  stroke: var(--color-gray-300) !important;
+}
+
+.aui-theme-root.dark .aui-mermaid-preview .edgeLabel foreignObject > div,
+.aui-theme-root.dark .aui-mermaid-preview .edgeLabel span,
+.aui-theme-root.dark .aui-mermaid-preview .edgeLabel p {
+  background-color: var(--color-gray-250) !important;
+  color: var(--color-gray-1000) !important;
+}
+
+.aui-theme-root.dark .aui-mermaid-preview .edgeLabel text {
+  fill: var(--color-gray-1000) !important;
 }
 
 /* ──────────────────────────────────────────────────────────────────────

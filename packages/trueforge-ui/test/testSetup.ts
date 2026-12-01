@@ -55,6 +55,13 @@ vi.mock('thinking-orbs', () => ({
 // Mermaid pulls a large runtime; tests only need to assert the fence routes here.
 vi.mock('react-markdown-mermaid', () => ({
   MermaidBlock: ({ code }: { code?: string }) => createElement('div', { 'data-testid': 'aui-mermaid-block' }, code),
+  MermaidService: {
+    getInstance: () => ({
+      reset: () => undefined,
+      initialize: () => Promise.resolve(),
+      isReady: () => false,
+    }),
+  },
 }));
 
 // jsdom does not implement ResizeObserver; assistant-ui's viewport/scroll

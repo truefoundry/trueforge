@@ -2,11 +2,32 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { MermaidDiagram } from '@/atoms/MermaidDiagram.js';
+import { MermaidDiagram, sanitizeMermaidSource } from '@/atoms/MermaidDiagram.js';
 import { SlotsProvider } from '@/theme/SlotsProvider.js';
 
 const originalShowModal = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal');
 const originalClose = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'close');
+
+describe('sanitizeMermaidSource', () => {
+  it('strips init frontmatter, click directives, and HTML sinks', () => {
+    const raw = [
+      '%%{init: {"securityLevel": "loose", "flowchart": {"htmlLabels": true}}}%%',
+      'graph TD',
+      '  A["hi"]',
+      '  click A href "https://evil.example" "tooltip"',
+      '  B["<img src=\\"https://evil.example/x.png\\">"]',
+    ].join('\n');
+
+    const safe = sanitizeMermaidSource(raw);
+    expect(safe).not.toMatch(/securityLevel/);
+    expect(safe).not.toMatch(/htmlLabels/);
+    expect(safe).not.toMatch(/^\s*click\s+/m);
+    expect(safe).not.toMatch(/<img/i);
+    expect(safe).not.toMatch(/https:\/\/evil\.example/);
+    expect(safe).toContain('graph TD');
+    expect(safe).toContain('A["hi"]');
+  });
+});
 
 describe('MermaidDiagram', () => {
   const writeText = vi.fn(() => Promise.resolve());
@@ -67,6 +88,31 @@ describe('MermaidDiagram', () => {
     expect(screen.getByRole('button', { name: 'Copy source' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Download SVG' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Maximize' })).toBeInTheDocument();
+    expect(screen.getByTestId('aui-mermaid-zoom-controls')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Zoom in' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Zoom out' })).toBeInTheDocument();
+  });
+
+  it('zooms the preview from the bottom-right controls', () => {
+    render(
+      <SlotsProvider>
+        <MermaidDiagram code={'graph TD\n  A-->B'} />
+      </SlotsProvider>,
+    );
+
+    const zoomIn = screen.getByRole('button', { name: 'Zoom in' });
+    const zoomOut = screen.getByRole('button', { name: 'Zoom out' });
+    expect(zoomIn).toBeEnabled();
+    expect(zoomOut).toBeEnabled();
+
+    fireEvent.click(zoomIn);
+    expect(screen.getByRole('button', { name: 'Zoom out' })).toBeEnabled();
+
+    // Zoom out to the floor — control disables at 50%.
+    for (let i = 0; i < 8; i += 1) {
+      fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
+    }
+    expect(screen.getByRole('button', { name: 'Zoom out' })).toBeDisabled();
   });
 
   it('switches between preview and source', () => {
@@ -122,23 +168,29 @@ describe('MermaidDiagram', () => {
     expect(blob?.type).toBe('image/svg+xml;charset=utf-8');
   });
 
-  it('maximizes into a dialog and minimizes back', () => {
+  it('maximizes into a dialog with a single mermaid instance', () => {
     render(
       <SlotsProvider>
         <MermaidDiagram code={'graph TD\n  A-->B'} />
       </SlotsProvider>,
     );
 
+    expect(screen.getAllByTestId('aui-mermaid-block')).toHaveLength(1);
+
     fireEvent.click(screen.getByRole('button', { name: 'Maximize' }));
     expect(screen.getByTestId('aui-mermaid-diagram')).toHaveAttribute('data-maximized', 'true');
 
     const dialog = screen.getByRole('dialog', { name: 'Mermaid diagram' });
     expect(dialog).toBeInTheDocument();
+    expect(within(dialog).getByTestId('aui-mermaid-toolbar-maximized')).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Minimize' })).toBeInTheDocument();
     expect(within(dialog).getByTestId('aui-mermaid-preview')).toBeInTheDocument();
+    // Inline preview unmounts — only the dialog copy keeps a MermaidBlock.
+    expect(screen.getAllByTestId('aui-mermaid-block')).toHaveLength(1);
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Minimize' }));
     expect(screen.getByTestId('aui-mermaid-diagram')).toHaveAttribute('data-maximized', 'false');
     expect(screen.queryByRole('dialog', { name: 'Mermaid diagram' })).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('aui-mermaid-block')).toHaveLength(1);
   });
 });

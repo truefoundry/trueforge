@@ -101,6 +101,8 @@ import {
   Users,
   Wrench,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import type { SVGProps } from 'react';
 
@@ -275,6 +277,8 @@ const defaults: Record<string, IconEntry> = {
   terminal: Terminal,
   code: Code2,
   chart: LineChart,
+  'zoom-in': ZoomIn,
+  'zoom-out': ZoomOut,
   expand: Maximize2,
   'expand-alt': Maximize2,
   compress: Minimize2,
