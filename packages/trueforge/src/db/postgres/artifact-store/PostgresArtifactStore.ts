@@ -11,6 +11,7 @@ import {
   type CreateArtifactInput,
   type CreateArtifactVersionInput,
   type GetArtifactInput,
+  type GetArtifactVersionInput,
   type IArtifactStore,
   type ListArtifactsInput,
   type ListSessionArtifactsInput,
@@ -133,6 +134,18 @@ export class PostgresArtifactStore implements IArtifactStore {
       .orderBy('id')
       .execute();
     return rows.map(toArtifactRecord);
+  }
+
+  async getVersion(input: GetArtifactVersionInput): Promise<ArtifactVersionRecord | undefined> {
+    const row = await this.#db
+      .selectFrom('artifact_version')
+      .innerJoin('artifact', 'artifact.id', 'artifact_version.artifact_id')
+      .selectAll('artifact_version')
+      .where('artifact.tenant_id', '=', input.tenant_id)
+      .where('artifact_version.artifact_id', '=', input.artifact_id)
+      .where('artifact_version.version', '=', input.version)
+      .executeTakeFirst();
+    return row === undefined ? undefined : toVersionRecord(row);
   }
 
   async createVersion(input: CreateArtifactVersionInput): Promise<ArtifactVersionRecord | undefined> {

@@ -26,6 +26,15 @@ describe('S3ObjectStore', () => {
     expect(request.headers).toEqual({ 'content-length': '307', 'x-amz-checksum-sha256': SHA256_B64 });
   });
 
+  it('presigns a GET under the store prefix', async () => {
+    const { store } = createStore();
+
+    const url = new URL(await store.presignGet({ key: OBJECT.key }));
+    expect(url.pathname).toBe('/trueforge/artifacts/t1/a1/p1/index.html');
+    expect(url.searchParams.get('X-Amz-SignedHeaders')).toBe('host');
+    expect(url.searchParams.get('X-Amz-Expires')).toBe('300');
+  });
+
   it('uses the key as-is when the prefix is empty', async () => {
     const { client, store } = createStore('');
     const send = jest

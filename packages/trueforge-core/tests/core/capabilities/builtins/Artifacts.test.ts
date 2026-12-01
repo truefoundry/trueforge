@@ -50,6 +50,7 @@ function setup(
     },
     objectStore: {
       presignPut: input => Promise.resolve({ url: `https://s3.test/${input.key}`, headers: { 'content-length': '1' } }),
+      presignGet: ({ key }) => Promise.resolve(`https://s3.test/${key}`),
       listObjects: ({ prefix }) => {
         listedPrefixes.push(prefix);
         return Promise.resolve((options.stored ?? storedFiles)(prefix));

@@ -238,6 +238,17 @@ export function runArtifactStoreContractSuite(getStore: () => IArtifactStore): v
     );
   });
 
+  it('gets a version only within its tenant', async () => {
+    const store = getStore();
+    const artifact = await createArtifact();
+    await createVersion({ artifactId: artifact.id, entryPoint: 'index.html' });
+    const v2 = await createVersion({ artifactId: artifact.id, entryPoint: 'report/index.html' });
+    const input = { tenant_id: TENANT, artifact_id: artifact.id, version: 2 };
+    expect(await store.getVersion(input)).toEqual(v2);
+    expect(await store.getVersion({ ...input, version: 3 })).toBeUndefined();
+    expect(await store.getVersion({ ...input, tenant_id: OTHER_TENANT })).toBeUndefined();
+  });
+
   it('lists artifacts with a version created in the session', async () => {
     const store = getStore();
     const own = await createArtifact({ name: 'own' });

@@ -67,6 +67,12 @@ export interface UpdateArtifactInput {
   name: string;
 }
 
+export interface GetArtifactVersionInput {
+  tenant_id: string;
+  artifact_id: string;
+  version: number;
+}
+
 export interface CreateArtifactVersionInput {
   tenant_id: string;
   artifact_id: string;
@@ -90,6 +96,8 @@ export interface IArtifactStore {
   listArtifacts(input: ListArtifactsInput): Promise<{ data: ArtifactRecord[]; pagination: TokenPagination }>;
   /** Artifacts with at least one version created in the session, most recently updated first. */
   listSessionArtifacts(input: ListSessionArtifactsInput): Promise<ArtifactRecord[]>;
+  /** Undefined when the artifact is not in the tenant or has no such version. */
+  getVersion(input: GetArtifactVersionInput): Promise<ArtifactVersionRecord | undefined>;
   /**
    * Atomically inserts the next version for files already uploaded for it and
    * advances `latest_version`, `latest_entry_point` and `updated_at`. Undefined when the artifact is not in the tenant.

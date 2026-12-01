@@ -11,6 +11,7 @@ import {
   type CreateArtifactInput,
   type CreateArtifactVersionInput,
   type GetArtifactInput,
+  type GetArtifactVersionInput,
   type IArtifactStore,
   type ListArtifactsInput,
   type ListSessionArtifactsInput,
@@ -32,6 +33,18 @@ function recordColumns(eb: ExpressionBuilder<Database, 'artifact'>) {
     'created_by_agent_id' as const,
     'created_at' as const,
     'updated_at' as const,
+  ];
+}
+
+function versionColumns(eb: ExpressionBuilder<Database, 'artifact_version'>) {
+  return [
+    'artifact_id' as const,
+    'version' as const,
+    jsonText<ArtifactFilesMetadata>(eb.ref('files_metadata')).as('files_metadata'),
+    jsonText<Subject>(eb.ref('created_by_subject')).as('created_by_subject'),
+    'created_by_session_id' as const,
+    'created_by_agent_id' as const,
+    'created_at' as const,
   ];
 }
 
@@ -148,6 +161,22 @@ export class SqliteArtifactStore implements IArtifactStore {
     return rows.map(toArtifactRecord);
   }
 
+  async getVersion(input: GetArtifactVersionInput): Promise<ArtifactVersionRecord | undefined> {
+    const row = await this.#db
+      .selectFrom('artifact_version')
+      .select(versionColumns)
+      .where('artifact_id', 'in', eb =>
+        eb
+          .selectFrom('artifact')
+          .select('id')
+          .where('tenant_id', '=', input.tenant_id)
+          .where('id', '=', input.artifact_id),
+      )
+      .where('version', '=', input.version)
+      .executeTakeFirst();
+    return row === undefined ? undefined : toVersionRecord(row);
+  }
+
   async createVersion(input: CreateArtifactVersionInput): Promise<ArtifactVersionRecord | undefined> {
     return this.#db.transaction().execute(async db => {
       const artifact = await db
@@ -172,15 +201,7 @@ export class SqliteArtifactStore implements IArtifactStore {
           created_by_agent_id: input.created_by_agent_id,
           created_at: timestamp,
         })
-        .returning(eb => [
-          'artifact_id',
-          'version',
-          jsonText<ArtifactFilesMetadata>(eb.ref('files_metadata')).as('files_metadata'),
-          jsonText<Subject>(eb.ref('created_by_subject')).as('created_by_subject'),
-          'created_by_session_id',
-          'created_by_agent_id',
-          'created_at',
-        ])
+        .returning(versionColumns)
         .executeTakeFirstOrThrow();
       await db
         .updateTable('artifact')

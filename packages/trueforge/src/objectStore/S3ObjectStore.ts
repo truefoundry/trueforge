@@ -1,4 +1,4 @@
-import { ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import type { ArtifactObject, IObjectStore } from '@truefoundry/trueforge-core/core';
 import type { S3Config } from '../config';
@@ -30,6 +30,12 @@ export class S3ObjectStore implements IObjectStore {
       unhoistableHeaders: new Set(['x-amz-checksum-sha256']),
     });
     return { url, headers: { 'content-length': String(size_bytes), 'x-amz-checksum-sha256': sha256_b64 } };
+  }
+
+  async presignGet({ key }: Pick<ArtifactObject, 'key'>) {
+    return getSignedUrl(this.#client, new GetObjectCommand({ Bucket: this.#bucket, Key: this.#key(key) }), {
+      expiresIn: this.#presignTtlSeconds,
+    });
   }
 
   async listObjects({ prefix }: { prefix: string }) {

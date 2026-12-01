@@ -9,10 +9,12 @@ export interface ArtifactObject {
   sha256_b64: string;
 }
 
-/** Object storage the sandbox uploads to directly. */
+/** Object storage that clients read from and write to directly with presigned URLs. */
 export interface IObjectStore {
   /** PUT URL signed to the object's size and sha256; `headers` must be sent unchanged. */
   presignPut(object: ArtifactObject): Promise<{ url: string; headers: Record<string, string> }>;
+  /** Short-lived GET URL for the object. */
+  presignGet(input: Pick<ArtifactObject, 'key'>): Promise<string>;
   /** Every object whose key starts with `prefix`. */
   listObjects(input: { prefix: string }): Promise<Pick<ArtifactObject, 'key' | 'size_bytes'>[]>;
 }

@@ -165,6 +165,7 @@ describe('builtinsFromSpec artifacts', () => {
     },
     objectStore: {
       presignPut: () => Promise.resolve({ url: 'https://s3.test/a', headers: {} }),
+      presignGet: () => Promise.resolve('https://s3.test/a'),
       listObjects: () => Promise.resolve([]),
     },
     limits: { max_files: 1, max_total_bytes: 1 },

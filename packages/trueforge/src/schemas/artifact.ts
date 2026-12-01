@@ -53,6 +53,55 @@ export const UpdateArtifactRequestSchema = z
 
 export const UpdateArtifactResponseSchema = z.object({ data: ArtifactSchema }).openapi('UpdateArtifactResponse');
 
+export const ArtifactDetailSchema = z
+  .object({
+    ...ArtifactSchema.shape,
+    entry_point: z
+      .string()
+      .nullable()
+      .describe('File to render first, relative to the artifact files. Null until the first version is pushed.'),
+  })
+  .strict()
+  .openapi('ArtifactDetail');
+
+export const GetArtifactResponseSchema = z.object({ data: ArtifactDetailSchema }).openapi('GetArtifactResponse');
+
+export const ListArtifactFilesRequestQuerySchema = z
+  .object({
+    path: z
+      .string()
+      .refine(
+        path =>
+          !path.startsWith('/') &&
+          !path.includes('\\') &&
+          path
+            .split('/')
+            .every(
+              (segment, i, all) => segment !== '.' && segment !== '..' && (segment !== '' || i === all.length - 1),
+            ),
+        'Must be a relative directory path without empty, "." or ".." segments.',
+      )
+      .optional()
+      .describe('Directory to list, relative to the artifact files (e.g. `data/`). Defaults to the top level.'),
+  })
+  .openapi('ListArtifactFilesRequestQuery');
+
+export const ArtifactFileSchema = z
+  .object({
+    path: z.string().describe('Path relative to the artifact files; directories end with `/`.'),
+    is_dir: z.boolean(),
+    s3_url: z.string().nullable().describe('Short-lived download URL; null for directories.'),
+    file_size: z.number().int().nonnegative().nullable().describe('Size in bytes; null for directories.'),
+  })
+  .strict()
+  .openapi('ArtifactFile');
+
+export type ArtifactFile = z.infer<typeof ArtifactFileSchema>;
+
+export const ListArtifactFilesResponseSchema = z
+  .object({ data: z.array(ArtifactFileSchema) })
+  .openapi('ListArtifactFilesResponse');
+
 /** `artifact_version.files_metadata` jsonb only — not on wire responses. */
 export const ArtifactFilesMetadataSchema = z
   .object({

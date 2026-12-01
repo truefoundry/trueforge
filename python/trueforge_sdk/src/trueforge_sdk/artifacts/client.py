@@ -6,6 +6,8 @@ from ..core.client_wrapper import AsyncClientWrapper, SyncClientWrapper
 from ..core.pagination import AsyncPager, SyncPager
 from ..core.request_options import RequestOptions
 from ..types.artifact import Artifact
+from ..types.get_artifact_response import GetArtifactResponse
+from ..types.list_artifact_files_response import ListArtifactFilesResponse
 from ..types.list_artifacts_response import ListArtifactsResponse
 from ..types.update_artifact_response import UpdateArtifactResponse
 from .raw_client import AsyncRawArtifactsClient, RawArtifactsClient
@@ -75,6 +77,79 @@ class ArtifactsClient:
             yield page
         """
         return self._raw_client.list(limit=limit, page_token=page_token, name=name, request_options=request_options)
+
+    def get(self, *, artifact_id: str, request_options: typing.Optional[RequestOptions] = None) -> GetArtifactResponse:
+        """
+        Get an artifact with the entry point of its latest version.
+
+        Parameters
+        ----------
+        artifact_id : str
+            Artifact identifier.
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
+
+        Returns
+        -------
+        GetArtifactResponse
+            Artifact.
+
+        Examples
+        --------
+        from trueforge_sdk import TrueForge
+
+        client = TrueForge(
+            token="YOUR_TOKEN",
+            base_url="https://yourhost.com/path/to/api",
+        )
+        client.artifacts.get(
+            artifact_id="artifact_id",
+        )
+        """
+        _response = self._raw_client.get(artifact_id=artifact_id, request_options=request_options)
+        return _response.data
+
+    def list_files(
+        self,
+        *,
+        artifact_id: str,
+        path: typing.Optional[str] = None,
+        request_options: typing.Optional[RequestOptions] = None,
+    ) -> ListArtifactFilesResponse:
+        """
+        List one directory of the artifact's latest version, with download URLs for files. A 404 can mean a newer version replaced the path.
+
+        Parameters
+        ----------
+        artifact_id : str
+            Artifact identifier.
+
+        path : typing.Optional[str]
+            Directory to list, relative to the artifact files (e.g. `data/`). Defaults to the top level.
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
+
+        Returns
+        -------
+        ListArtifactFilesResponse
+            Files and directories directly under the path.
+
+        Examples
+        --------
+        from trueforge_sdk import TrueForge
+
+        client = TrueForge(
+            token="YOUR_TOKEN",
+            base_url="https://yourhost.com/path/to/api",
+        )
+        client.artifacts.list_files(
+            artifact_id="artifact_id",
+        )
+        """
+        _response = self._raw_client.list_files(artifact_id=artifact_id, path=path, request_options=request_options)
+        return _response.data
 
     def update(
         self, *, artifact_id: str, name: str, request_options: typing.Optional[RequestOptions] = None
@@ -187,6 +262,99 @@ class AsyncArtifactsClient:
         return await self._raw_client.list(
             limit=limit, page_token=page_token, name=name, request_options=request_options
         )
+
+    async def get(
+        self, *, artifact_id: str, request_options: typing.Optional[RequestOptions] = None
+    ) -> GetArtifactResponse:
+        """
+        Get an artifact with the entry point of its latest version.
+
+        Parameters
+        ----------
+        artifact_id : str
+            Artifact identifier.
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
+
+        Returns
+        -------
+        GetArtifactResponse
+            Artifact.
+
+        Examples
+        --------
+        import asyncio
+
+        from trueforge_sdk import AsyncTrueForge
+
+        client = AsyncTrueForge(
+            token="YOUR_TOKEN",
+            base_url="https://yourhost.com/path/to/api",
+        )
+
+
+        async def main() -> None:
+            await client.artifacts.get(
+                artifact_id="artifact_id",
+            )
+
+
+        asyncio.run(main())
+        """
+        _response = await self._raw_client.get(artifact_id=artifact_id, request_options=request_options)
+        return _response.data
+
+    async def list_files(
+        self,
+        *,
+        artifact_id: str,
+        path: typing.Optional[str] = None,
+        request_options: typing.Optional[RequestOptions] = None,
+    ) -> ListArtifactFilesResponse:
+        """
+        List one directory of the artifact's latest version, with download URLs for files. A 404 can mean a newer version replaced the path.
+
+        Parameters
+        ----------
+        artifact_id : str
+            Artifact identifier.
+
+        path : typing.Optional[str]
+            Directory to list, relative to the artifact files (e.g. `data/`). Defaults to the top level.
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
+
+        Returns
+        -------
+        ListArtifactFilesResponse
+            Files and directories directly under the path.
+
+        Examples
+        --------
+        import asyncio
+
+        from trueforge_sdk import AsyncTrueForge
+
+        client = AsyncTrueForge(
+            token="YOUR_TOKEN",
+            base_url="https://yourhost.com/path/to/api",
+        )
+
+
+        async def main() -> None:
+            await client.artifacts.list_files(
+                artifact_id="artifact_id",
+            )
+
+
+        asyncio.run(main())
+        """
+        _response = await self._raw_client.list_files(
+            artifact_id=artifact_id, path=path, request_options=request_options
+        )
+        return _response.data
 
     async def update(
         self, *, artifact_id: str, name: str, request_options: typing.Optional[RequestOptions] = None
