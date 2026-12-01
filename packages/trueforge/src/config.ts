@@ -255,13 +255,6 @@ export function parseArtifactsConfig(raw: string | undefined): ArtifactsConfig |
   }
 }
 
-/** Fails config load when a distributed-only env var is set in standalone mode, instead of ignoring it. */
-export function rejectInStandalone(input: { envKey: string; raw: string | undefined }): void {
-  if (input.raw !== undefined && input.raw.trim() !== '') {
-    throw new Error(`Environment variable ${input.envKey} is not supported when STANDALONE=true.`);
-  }
-}
-
 /**
  * Parses `TRUEFOUNDRY_TENANT_ID_TO_ALLOWED_MODEL_PROVIDER_ACCOUNTS` JSON.
  * Empty / unset → `{}` (no filtering).
@@ -1112,7 +1105,7 @@ export type DistributedServerConfiguration = SharedServerConfiguration & {
   /**
    * Artifacts: JSON with per-tenant `tenants` (`enabled`: `off` | `on`) and per-version limits
    * `max_files` (default 25) and `max_total_bytes` (default 25 MB). A tenant that is on gets
-   * `push_artifact`. Unset, or a tenant not listed → off. Rejected when `STANDALONE=true`. Env: `ARTIFACTS`.
+   * `push_artifact`. Unset, or a tenant not listed → off. Env: `ARTIFACTS`.
    */
   ARTIFACTS: ArtifactsConfig | undefined;
   /**
@@ -1509,10 +1502,6 @@ const shared: SharedServerConfiguration = {
   SENTRY_DSN: getEnv('SENTRY_DSN', { required: false }),
   SENTRY_ADDITIONAL_TAGS: parseSentryAdditionalTags(getEnv('SENTRY_ADDITIONAL_TAGS', { required: false })),
 };
-
-if (standalone) {
-  rejectInStandalone({ envKey: 'ARTIFACTS', raw: getEnv('ARTIFACTS', { required: false }) });
-}
 
 const configuration: ServerConfiguration = standalone
   ? {
