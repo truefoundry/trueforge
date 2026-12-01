@@ -19,6 +19,5 @@ export function artifactRef({ name, id }: Pick<Artifact, 'name' | 'id'>): string
 
 /** Reads only the id after the last `--`. The name part is display-only and is never parsed. */
 export function artifactIdFromRef(ref: string): string {
-  const at = ref.lastIndexOf(REF_SEPARATOR);
-  return at < 0 ? ref : ref.slice(at + REF_SEPARATOR.length);
+  return ref.split(REF_SEPARATOR).pop() ?? ref;
 }
