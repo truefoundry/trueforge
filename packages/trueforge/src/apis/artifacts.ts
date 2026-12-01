@@ -3,7 +3,7 @@ import { InvalidPageTokenError } from '@truefoundry/trueforge-core/agent-session
 import type { IObjectStore } from '@truefoundry/trueforge-core/core';
 import { HTTPException } from 'hono/http-exception';
 import type { RequestContext, ResolveRequestContext } from '../auth/identity';
-import type { ArtifactRecord, GetArtifactRecord, IArtifactStore } from '../db/artifactStore';
+import type { ArtifactRecord, IArtifactStore, UpdatedArtifactRecord } from '../db/artifactStore';
 import type { ResolveObjectStore } from '../resolvers';
 import {
   getArtifactRoute,
@@ -12,21 +12,12 @@ import {
   updateArtifactRoute,
 } from '../routes/artifactRoutes';
 import type { Artifact, ArtifactFile } from '../schemas/artifact';
+import { PAGE_LIMIT } from '../schemas/common';
 
 export interface ArtifactsRouterDeps {
   artifactStore: IArtifactStore;
   resolveObjectStore: ResolveObjectStore;
   resolveRequestContext: ResolveRequestContext;
-}
-
-export function toWireArtifact(record: ArtifactRecord): Artifact {
-  return {
-    id: record.id,
-    name: record.name,
-    created_by_subject: record.created_by_subject,
-    created_at: record.created_at,
-    updated_at: record.updated_at,
-  };
 }
 
 async function isLatestVersionDir(input: {
@@ -41,11 +32,47 @@ async function isLatestVersionDir(input: {
   return entries.length > 1 || entries.some(e => e.is_dir);
 }
 
+async function toWireArtifact(input: {
+  record: UpdatedArtifactRecord;
+  objectStore: IObjectStore | undefined;
+  root_path: string | null;
+}): Promise<Artifact> {
+  const { record, objectStore, root_path } = input;
+  return {
+    id: record.id,
+    name: record.name,
+    created_by_subject: record.created_by_subject,
+    created_at: record.created_at,
+    updated_at: record.updated_at,
+    is_dir: await isLatestVersionDir({ objectStore, root_path }),
+  };
+}
+
+export async function toWireArtifacts(input: {
+  records: ArtifactRecord[];
+  objectStore: IObjectStore | undefined;
+}): Promise<Artifact[]> {
+  const { records, objectStore } = input;
+  const artifacts: Artifact[] = [];
+  // Caps concurrent object-store listings at one list page; session artifact lists are unpaginated.
+  for (let start = 0; start < records.length; start += PAGE_LIMIT) {
+    const batch = records.slice(start, start + PAGE_LIMIT);
+    artifacts.push(
+      ...(await Promise.all(
+        batch.map(record =>
+          toWireArtifact({ record, objectStore, root_path: record.latest_files_metadata?.root_path ?? null }),
+        ),
+      )),
+    );
+  }
+  return artifacts;
+}
+
 export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
   async function getCallerArtifact(input: {
     requestContext: RequestContext;
     artifact_id: string;
-  }): Promise<GetArtifactRecord> {
+  }): Promise<ArtifactRecord> {
     const { requestContext, artifact_id } = input;
     const artifact = await deps.artifactStore.getArtifact({ tenant_id: requestContext.tenant_id, id: artifact_id });
     if (artifact === undefined) {
@@ -68,7 +95,8 @@ export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
         limit: query.limit,
         page_token: query.page_token,
       });
-      return c.json({ data: data.map(toWireArtifact), pagination }, 200);
+      const objectStore = deps.resolveObjectStore(requestContext.tenant_id);
+      return c.json({ data: await toWireArtifacts({ records: data, objectStore }), pagination }, 200);
     } catch (error) {
       if (error instanceof InvalidPageTokenError) {
         throw new HTTPException(400, { message: error.message, cause: error });
@@ -83,14 +111,12 @@ export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
     const { tenant_id } = requestContext;
     const artifact = await getCallerArtifact({ requestContext, artifact_id });
     const files_metadata = artifact.latest_files_metadata;
-    const is_dir = await isLatestVersionDir({
+    const wire = await toWireArtifact({
+      record: artifact,
       objectStore: deps.resolveObjectStore(tenant_id),
       root_path: files_metadata?.root_path ?? null,
     });
-    return c.json(
-      { data: { ...toWireArtifact(artifact), entry_point: files_metadata?.entry_point ?? null, is_dir } },
-      200,
-    );
+    return c.json({ data: { ...wire, entry_point: files_metadata?.entry_point ?? null } }, 200);
   };
 
   const listFilesHandler: RouteHandler<typeof listArtifactFilesRoute> = async c => {
@@ -130,9 +156,11 @@ export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
     const { artifact_id } = c.req.valid('param');
     const { name } = c.req.valid('json');
     const requestContext = deps.resolveRequestContext(c);
-    await getCallerArtifact({ requestContext, artifact_id });
+    const { tenant_id } = requestContext;
+    // Renaming does not change versions, so the pre-rename record's root path still applies.
+    const artifact = await getCallerArtifact({ requestContext, artifact_id });
     const updated = await deps.artifactStore.updateArtifact({
-      tenant_id: requestContext.tenant_id,
+      tenant_id,
       id: artifact_id,
       created_by_subject_id: requestContext.subject.id,
       name,
@@ -140,7 +168,12 @@ export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
     if (updated === undefined) {
       throw new HTTPException(404, { message: `Artifact not found: ${artifact_id}` });
     }
-    return c.json({ data: toWireArtifact(updated) }, 200);
+    const data = await toWireArtifact({
+      record: updated,
+      objectStore: deps.resolveObjectStore(tenant_id),
+      root_path: artifact.latest_files_metadata?.root_path ?? null,
+    });
+    return c.json({ data }, 200);
   };
 
   const router = new OpenAPIHono();

@@ -344,6 +344,10 @@
           "id": {
             "type": "string"
           },
+          "is_dir": {
+            "description": "True when the latest version has more than one file or nested directories.",
+            "type": "boolean"
+          },
           "name": {
             "type": "string"
           },
@@ -357,7 +361,8 @@
           "name",
           "created_by_subject",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "is_dir"
         ],
         "type": "object"
       },
@@ -399,8 +404,8 @@
           "created_by_subject",
           "created_at",
           "updated_at",
-          "entry_point",
-          "is_dir"
+          "is_dir",
+          "entry_point"
         ],
         "type": "object"
       },

@@ -4,30 +4,50 @@ import {
   paginateOffsetRows,
 } from '@truefoundry/trueforge-core/agent-session/store/OffsetPageToken';
 import { ArtifactFilesMetadataSchema } from '@truefoundry/trueforge-core/core';
-import { sql, type Kysely, type Selectable } from 'kysely';
+import { sql, type ExpressionBuilder, type Kysely, type Selectable } from 'kysely';
 import {
   type ArtifactRecord,
   type ArtifactVersionRecord,
   type CreateArtifactVersionInput,
   type GetArtifactInput,
-  type GetArtifactRecord,
   type IArtifactStore,
   type ListArtifactsInput,
   type ListSessionArtifactsInput,
   type UpdateArtifactInput,
+  type UpdatedArtifactRecord,
 } from '../../artifactStore';
 import { json, now } from '../sqlExpressions';
 import type { ArtifactTable, ArtifactVersionTable, Database } from '../types';
 
-function toArtifactRecord(
+function latestFilesMetadata(eb: ExpressionBuilder<Database, 'artifact'>) {
+  return eb
+    .selectFrom('artifact_version')
+    .select('files_metadata')
+    .whereRef('artifact_version.artifact_id', '=', 'artifact.id')
+    .whereRef('artifact_version.version', '=', 'artifact.latest_version')
+    .as('latest_files_metadata');
+}
+
+function toUpdatedArtifactRecord(
   row: Pick<Selectable<ArtifactTable>, 'id' | 'name' | 'created_by_subject' | 'created_at' | 'updated_at'>,
-): ArtifactRecord {
+): UpdatedArtifactRecord {
   return {
     id: row.id,
     name: row.name,
     created_by_subject: SubjectSchema.parse(row.created_by_subject),
     created_at: row.created_at.toISOString(),
     updated_at: row.updated_at.toISOString(),
+  };
+}
+
+function toArtifactRecord(
+  row: Pick<Selectable<ArtifactTable>, 'id' | 'name' | 'created_by_subject' | 'created_at' | 'updated_at'> & {
+    latest_files_metadata: unknown;
+  },
+): ArtifactRecord {
+  return {
+    ...toUpdatedArtifactRecord(row),
+    latest_files_metadata: ArtifactFilesMetadataSchema.nullable().parse(row.latest_files_metadata),
   };
 }
 
@@ -50,34 +70,17 @@ export class PostgresArtifactStore implements IArtifactStore {
     this.#db = db;
   }
 
-  async getArtifact(input: GetArtifactInput): Promise<GetArtifactRecord | undefined> {
+  async getArtifact(input: GetArtifactInput): Promise<ArtifactRecord | undefined> {
     const row = await this.#db
       .selectFrom('artifact')
-      .select(eb => [
-        'id',
-        'name',
-        'created_by_subject',
-        'created_at',
-        'updated_at',
-        eb
-          .selectFrom('artifact_version')
-          .select('files_metadata')
-          .whereRef('artifact_version.artifact_id', '=', 'artifact.id')
-          .whereRef('artifact_version.version', '=', 'artifact.latest_version')
-          .as('latest_files_metadata'),
-      ])
+      .select(eb => ['id', 'name', 'created_by_subject', 'created_at', 'updated_at', latestFilesMetadata(eb)])
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.id)
       .executeTakeFirst();
-    return row === undefined
-      ? undefined
-      : {
-          ...toArtifactRecord(row),
-          latest_files_metadata: ArtifactFilesMetadataSchema.nullable().parse(row.latest_files_metadata),
-        };
+    return row === undefined ? undefined : toArtifactRecord(row);
   }
 
-  async updateArtifact(input: UpdateArtifactInput): Promise<ArtifactRecord | undefined> {
+  async updateArtifact(input: UpdateArtifactInput): Promise<UpdatedArtifactRecord | undefined> {
     const row = await this.#db
       .updateTable('artifact')
       .set({ name: input.name, updated_at: now() })
@@ -86,14 +89,14 @@ export class PostgresArtifactStore implements IArtifactStore {
       .where(sql`created_by_subject->>'subject_id'`, '=', input.created_by_subject_id)
       .returning(['id', 'name', 'created_by_subject', 'created_at', 'updated_at'])
       .executeTakeFirst();
-    return row === undefined ? undefined : toArtifactRecord(row);
+    return row === undefined ? undefined : toUpdatedArtifactRecord(row);
   }
 
   async listArtifacts(input: ListArtifactsInput): Promise<{ data: ArtifactRecord[]; pagination: TokenPagination }> {
     const offset = decodeOffsetPageToken(input.page_token);
     let query = this.#db
       .selectFrom('artifact')
-      .select(['id', 'name', 'created_by_subject', 'created_at', 'updated_at'])
+      .select(eb => ['id', 'name', 'created_by_subject', 'created_at', 'updated_at', latestFilesMetadata(eb)])
       .where('tenant_id', '=', input.tenant_id)
       .where(sql`created_by_subject->>'subject_id'`, '=', input.created_by_subject_id);
     if (input.name !== undefined) {
@@ -113,7 +116,7 @@ export class PostgresArtifactStore implements IArtifactStore {
   async listSessionArtifacts(input: ListSessionArtifactsInput): Promise<ArtifactRecord[]> {
     const rows = await this.#db
       .selectFrom('artifact')
-      .select(['id', 'name', 'created_by_subject', 'created_at', 'updated_at'])
+      .select(eb => ['id', 'name', 'created_by_subject', 'created_at', 'updated_at', latestFilesMetadata(eb)])
       .where('tenant_id', '=', input.tenant_id)
       .where(eb =>
         eb.exists(

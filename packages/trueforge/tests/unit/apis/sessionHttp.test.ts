@@ -144,6 +144,15 @@ describe('sessions HTTP agent binding', () => {
       resolveAgentStore: () => agentStore,
       resolveMcpServerStore,
       resolveModelProviderStore,
+      resolveObjectStore: () => ({
+        presignPut: () => Promise.reject(new Error('unused')),
+        presignGet: () => Promise.reject(new Error('unused')),
+        listObjects: ({ prefix }) =>
+          Promise.resolve([
+            { is_dir: false, relative_path: `${prefix}index.html`, size_bytes: 1 },
+            { is_dir: false, relative_path: `${prefix}app.js`, size_bytes: 1 },
+          ]),
+      }),
       resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
       resolveSkillStore,
       sandboxEnvironmentStore,
@@ -649,7 +658,7 @@ describe('sessions HTTP agent binding', () => {
     const listed = await app.request(`/${session.id}/artifacts`);
     expect(listed.status).toBe(200);
     const { data } = ListSessionArtifactsResponseSchema.parse(await listed.json());
-    expect(data.map(a => a.id)).toEqual([artifactId]);
+    expect(data.map(a => [a.id, a.is_dir])).toEqual([[artifactId, true]]);
     expect((await app.request('/missing-session/artifacts')).status).toBe(404);
   });
 

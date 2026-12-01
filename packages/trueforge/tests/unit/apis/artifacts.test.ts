@@ -200,6 +200,9 @@ describe('artifacts router', () => {
     expect(await isDir(reportId)).toBe(true);
     expect(await isDir(single.id)).toBe(false);
     expect(await isDir(roadmapId)).toBe(false);
+    const nested = await createArtifact({ name: 'is-dir nested', root_path: `${ROOT_PATH}/data` });
+    const { data } = ListArtifactsResponseSchema.parse(await (await app.request('/?name=is-dir')).json());
+    expect(Object.fromEntries(data.map(a => [a.id, a.is_dir]))).toEqual({ [single.id]: false, [nested.id]: true });
   });
 
   it('rejects an invalid page token', async () => {
@@ -219,6 +222,7 @@ describe('artifacts router', () => {
         created_by_subject: artifact.created_by_subject,
         created_at: artifact.created_at,
         updated_at: expect.any(String),
+        is_dir: false,
       },
     });
     expect(UpdateArtifactResponseSchema.safeParse(body).success).toBe(true);

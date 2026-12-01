@@ -13,6 +13,11 @@ class Artifact(UncheckedBaseModel):
     created_at: dt.datetime
     created_by_subject: Subject
     id: str
+    is_dir: bool = pydantic.Field()
+    """
+    True when the latest version has more than one file or nested directories.
+    """
+
     name: str
     updated_at: dt.datetime
 

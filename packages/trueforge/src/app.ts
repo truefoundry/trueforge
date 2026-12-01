@@ -702,6 +702,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
         resolveAgentStore: resolveHttpAgentStore,
         resolveMcpServerStore: deps.resolveMcpServerStore,
         resolveModelProviderStore: deps.resolveModelProviderStore,
+        resolveObjectStore: deps.resolveObjectStore,
         resolveRequestContext,
         resolveSkillStore: deps.resolveSkillStore,
         sandboxEnvironmentStore: deps.sandboxEnvironmentStore,

@@ -65,6 +65,7 @@ describe('public CRUD after session deletion', () => {
         resolveAgentStore: () => agentStore,
         resolveMcpServerStore: () => mcpServerStore,
         resolveModelProviderStore: () => modelProviderStore,
+        resolveObjectStore: () => undefined,
         resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
         resolveSkillStore: () => skillStore,
         sandboxEnvironmentStore,

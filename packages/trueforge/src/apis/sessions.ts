@@ -46,6 +46,7 @@ import type { WithTransaction } from '../db/transaction';
 import type { IUserStore } from '../db/userStore';
 import type { IWebSearchProviderStore } from '../db/webSearchProviderStore';
 import { updateLogContext } from '../logger';
+import type { ResolveObjectStore } from '../resolvers';
 import {
   cancelSessionRoute,
   createSessionRoute,
@@ -71,7 +72,7 @@ import {
 import type { SessionGrant, SessionGrantSubject } from '../schemas/sessionGrant';
 import { newId } from '../utils/id';
 import { agentIfAccessible, canReadAgentBoundResource, canReadSession, resolveManagedAgentIds } from './agentAccess';
-import { toWireArtifact } from './artifacts';
+import { toWireArtifacts } from './artifacts';
 
 /** Request-reply path a replica serves to cancel a turn it owns. */
 export const SESSIONS_CANCEL_PATH = 'sessions/cancel';
@@ -128,6 +129,7 @@ export interface SessionsRouterDeps<TTransaction = never> {
     allowInlineResources?: boolean;
     runAsAgent?: AgentRecord;
   }) => IModelProviderStore;
+  resolveObjectStore: ResolveObjectStore;
   resolveRequestContext: ResolveRequestContext;
   resolveSkillStore: (input: { c: Context; allowInlineResources?: boolean }) => ISkillStore;
   sandboxEnvironmentStore: ISandboxEnvironmentStore;
@@ -790,7 +792,8 @@ export function createSessionsRouter<TTransaction>(deps: SessionsRouterDeps<TTra
       tenant_id: requestContext.tenant_id,
       session_id: sessionId,
     });
-    return c.json({ data: artifacts.map(toWireArtifact) }, 200);
+    const objectStore = deps.resolveObjectStore(requestContext.tenant_id);
+    return c.json({ data: await toWireArtifacts({ records: artifacts, objectStore }) }, 200);
   };
 
   const listSessionGrantsHandler: RouteHandler<typeof listSessionGrantsRoute> = async c => {

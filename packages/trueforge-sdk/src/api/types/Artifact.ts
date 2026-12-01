@@ -6,6 +6,8 @@ export interface Artifact {
     createdAt: Date;
     createdBySubject: TrueForge.Subject;
     id: string;
+    /** True when the latest version has more than one file or nested directories. */
+    isDir: boolean;
     name: string;
     updatedAt: Date;
 }

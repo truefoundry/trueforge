@@ -147,6 +147,7 @@ function buildApp(input: { db: Kysely<Database>; sessionStore: SqliteSessionStor
       resolveAgentStore: () => agentStore,
       resolveMcpServerStore: () => new SqliteMcpServerStore(db),
       resolveModelProviderStore: () => new SqliteModelProviderStore(db),
+      resolveObjectStore: () => undefined,
       resolveRequestContext,
       resolveSkillStore: () => new SqliteSkillStore(db),
       sandboxEnvironmentStore: new SqliteSandboxEnvironmentStore(db),
