@@ -1,7 +1,7 @@
 name: Publish Helm chart
 
 # Publishes the Helm chart for an image that already exists in the registry.
-# Does not build images: release.yml builds {appVersion}-{shortSha} and then
+# Does not build images: release.yml builds v{appVersion}-{shortSha} and then
 # calls this workflow with (branch, chart_version, app_version, image_tag).
 # branch is the release-vX.Y.Z branch release.yml is running on.
 #
