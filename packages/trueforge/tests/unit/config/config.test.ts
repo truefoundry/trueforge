@@ -229,60 +229,44 @@ describe('parseTrueFoundryModelRouting', () => {
     expect(parsed?.tenants['internal']).toEqual({ enabled: 'on' });
   });
 
-  describe('categories', () => {
-    const routing = (categories?: Record<string, string>) =>
+  describe('prompts', () => {
+    const routing = (overrides: Record<string, unknown> = {}) =>
       JSON.stringify({
         decision_model: { name: 'typesafe/jev-1.13.0', api_key: 'test-routing-key' },
         tenants: { internal: { enabled: 'on' } },
-        ...(categories === undefined ? {} : { categories }),
+        ...overrides,
       });
-    const three = { basic: 'b', standard: 's', advanced: 'a' };
 
-    it('defaults to the tested four when unset', () => {
-      expect(parseTrueFoundryModelRouting(routing())?.categories).toEqual(DEFAULT_ROUTING_QUESTION.categories);
+    it('defaults both prompts when unset', () => {
+      const parsed = parseTrueFoundryModelRouting(routing());
+      expect(parsed?.conversation).toEqual(DEFAULT_ROUTING_QUESTION.conversation);
+      expect(parsed?.task).toEqual(DEFAULT_ROUTING_QUESTION.task);
     });
 
-    it('keeps the default frontier meaning when only the original three are overridden', () => {
-      expect(parseTrueFoundryModelRouting(routing(three))?.categories).toEqual({
-        ...three,
-        frontier: DEFAULT_ROUTING_QUESTION.categories.frontier,
-      });
-    });
-
-    it('overrides the frontier meaning, and rejects unknown categories', () => {
-      expect(parseTrueFoundryModelRouting(routing({ ...three, frontier: 'f!' }))?.categories.frontier).toBe('f!');
-      expect(() => parseTrueFoundryModelRouting(routing({ ...three, extra: 'x' }))).toThrow(
-        'Environment variable TRUEFOUNDRY_MODEL_ROUTING must be a JSON object',
+    it('overrides single fields and keeps the defaults for the rest', () => {
+      const parsed = parseTrueFoundryModelRouting(
+        routing({ conversation: { instructions: 'c?' }, task: { categories: { basic: 'b' } } }),
       );
-    });
-  });
-
-  describe('instructions', () => {
-    const routing = (instructions?: Record<string, string>) =>
-      JSON.stringify({
-        decision_model: { name: 'typesafe/jev-1.13.0', api_key: 'test-routing-key' },
-        tenants: { internal: { enabled: 'on' } },
-        ...(instructions === undefined ? {} : { instructions }),
+      expect(parsed?.conversation).toEqual({
+        instructions: 'c?',
+        categories: DEFAULT_ROUTING_QUESTION.conversation.categories,
       });
-
-    it('defaults both when unset', () => {
-      expect(parseTrueFoundryModelRouting(routing())?.instructions).toEqual(DEFAULT_ROUTING_QUESTION.instructions);
-    });
-
-    it('overrides one and keeps the default for the other', () => {
-      expect(parseTrueFoundryModelRouting(routing({ conversation: 'c?' }))?.instructions).toEqual({
-        conversation: 'c?',
-        task: DEFAULT_ROUTING_QUESTION.instructions.task,
+      expect(parsed?.task).toEqual({
+        instructions: DEFAULT_ROUTING_QUESTION.task.instructions,
+        categories: { ...DEFAULT_ROUTING_QUESTION.task.categories, basic: 'b' },
       });
     });
 
-    it('rejects unknown and empty instructions', () => {
-      expect(() => parseTrueFoundryModelRouting(routing({ extra: 'x' }))).toThrow(
-        'Environment variable TRUEFOUNDRY_MODEL_ROUTING must be a JSON object',
-      );
-      expect(() => parseTrueFoundryModelRouting(routing({ task: ' ' }))).toThrow(
-        'Environment variable TRUEFOUNDRY_MODEL_ROUTING must be a JSON object',
-      );
+    it('rejects unknown fields and categories, and empty text', () => {
+      for (const overrides of [
+        { task: { extra: 'x' } },
+        { conversation: { categories: { extra: 'x' } } },
+        { task: { instructions: ' ' } },
+      ]) {
+        expect(() => parseTrueFoundryModelRouting(routing(overrides))).toThrow(
+          'Environment variable TRUEFOUNDRY_MODEL_ROUTING must be a JSON object',
+        );
+      }
     });
   });
 

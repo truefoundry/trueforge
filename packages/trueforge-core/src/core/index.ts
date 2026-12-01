@@ -137,8 +137,10 @@ export {
   DEFAULT_ROUTING_QUESTION,
   ROOT_ROUTING_CATEGORIES,
   TASK_ROUTING_INSTRUCTIONS,
+  type RoutingCategories,
   type RoutingCategory,
   type RoutingKind,
+  type RoutingPrompt,
   type RoutingQuestion,
 } from './modelRouting/question';
 export {

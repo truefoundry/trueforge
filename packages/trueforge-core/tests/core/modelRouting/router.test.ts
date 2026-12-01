@@ -7,7 +7,6 @@ import {
   DEFAULT_ROUTING_QUESTION,
   ROOT_ROUTING_CATEGORIES,
   SUBAGENT_ROUTING_CATEGORIES,
-  TASK_ROUTING_INSTRUCTIONS,
   type RoutingCategory,
 } from '../../../src/core/modelRouting/question';
 import { createModelRouter, selectModel, type RoutableModel } from '../../../src/core/modelRouting/router';
@@ -229,15 +228,18 @@ describe('createModelRouter', () => {
     expect(listModels).toHaveBeenCalledTimes(1);
   });
 
-  it("asks the question's instructions for the route's kind", async () => {
+  it("asks the prompt for the route's kind", async () => {
     const create = jest.fn<ReturnType<IDecisionModel['create']>, Parameters<IDecisionModel['create']>>(() =>
       Promise.resolve(decisionFor('basic')),
     );
-    const instructions = { conversation: 'What does the conversation need?', task: 'What does the task need?' };
+    const question = {
+      conversation: { ...DEFAULT_ROUTING_QUESTION.conversation, instructions: 'What does the conversation need?' },
+      task: { ...DEFAULT_ROUTING_QUESTION.task, instructions: 'What does the task need?' },
+    };
     const routeModel = createModelRouter(
       {
         classifier: () => Promise.resolve({ client: { create }, properties: { contextLength: 16_000 } }),
-        question: { ...DEFAULT_ROUTING_QUESTION, instructions },
+        question,
         listModels: () => Promise.resolve(models),
         candidateModels,
       },
@@ -245,9 +247,14 @@ describe('createModelRouter', () => {
     );
     await routeModel(routeInput);
     await routeModel({ ...routeInput, kind: 'conversation' });
-    expect(create.mock.calls.map(([body]) => body.questions[0]?.instructions)).toEqual([
-      instructions.task,
-      instructions.conversation,
+    const asked = create.mock.calls.map(([body]) => body.questions[0]);
+    expect(asked.map(prompt => prompt?.instructions)).toEqual([
+      question.task.instructions,
+      question.conversation.instructions,
+    ]);
+    expect(asked.map(prompt => (prompt !== undefined && 'choices' in prompt ? prompt.choices[0] : undefined))).toEqual([
+      { value: 'basic', description: question.task.categories.basic },
+      { value: 'basic', description: question.conversation.categories.basic },
     ]);
   });
 
@@ -291,8 +298,7 @@ describe('classification', () => {
     const task = `START${'x'.repeat(20_000)}END`;
     const { body, isTruncated } = classificationRequest({
       input: task,
-      question: DEFAULT_ROUTING_QUESTION,
-      instructions: TASK_ROUTING_INSTRUCTIONS,
+      prompt: DEFAULT_ROUTING_QUESTION.task,
       categories: SUBAGENT_ROUTING_CATEGORIES,
       contextLength: 4_000,
     });
@@ -305,8 +311,7 @@ describe('classification', () => {
     const task = `START${'x'.repeat(20_000)}END`;
     const { body, isTruncated } = classificationRequest({
       input: task,
-      question: DEFAULT_ROUTING_QUESTION,
-      instructions: TASK_ROUTING_INSTRUCTIONS,
+      prompt: DEFAULT_ROUTING_QUESTION.task,
       categories: SUBAGENT_ROUTING_CATEGORIES,
       contextLength: 64_000,
     });
@@ -321,8 +326,7 @@ describe('classification', () => {
     }));
     const { body, isTruncated } = classificationRequest({
       input: conversation,
-      question: DEFAULT_ROUTING_QUESTION,
-      instructions: CONVERSATION_ROUTING_INSTRUCTIONS,
+      prompt: DEFAULT_ROUTING_QUESTION.conversation,
       categories: SUBAGENT_ROUTING_CATEGORIES,
       contextLength: 4_000,
     });
@@ -336,8 +340,7 @@ describe('classification', () => {
     const offered = (categories: readonly RoutingCategory[]) => {
       const question = classificationRequest({
         input: 'task',
-        question: DEFAULT_ROUTING_QUESTION,
-        instructions: TASK_ROUTING_INSTRUCTIONS,
+        prompt: DEFAULT_ROUTING_QUESTION.task,
         categories,
         contextLength: 16_000,
       }).body.questions[0];

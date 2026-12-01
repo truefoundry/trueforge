@@ -71,7 +71,7 @@ export interface RouteInput {
   threadId: string;
   /** What to classify: text, or an ordered list of messages. */
   input: string | DecisionInputMessage[];
-  /** Picks which of the question's instructions the decision model is asked. */
+  /** Picks which of the question's prompts the decision model is asked. */
   kind: RoutingKind;
   /** The categories the classifier may choose from; an answer outside them picks nothing. */
   categories: readonly RoutingCategory[];
@@ -109,8 +109,7 @@ export function createModelRouter(
       const userModels = allModels.filter(model => route.candidateModels.includes(model.name));
       const request = classificationRequest({
         input: route.input,
-        question: deps.question,
-        instructions: deps.question.instructions[route.kind],
+        prompt: deps.question[route.kind],
         categories: route.categories,
         contextLength: classifier.properties.contextLength,
       });

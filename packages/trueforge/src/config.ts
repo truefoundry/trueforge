@@ -16,7 +16,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { DEFAULT_MAX_PARALLEL_SUB_AGENTS, DEFAULT_ROUTING_QUESTION } from '@truefoundry/trueforge-core/core';
+import {
+  DEFAULT_MAX_PARALLEL_SUB_AGENTS,
+  DEFAULT_ROUTING_QUESTION,
+  type RoutingPrompt,
+} from '@truefoundry/trueforge-core/core';
 import envPaths from 'env-paths';
 import { z } from 'zod';
 
@@ -158,25 +162,30 @@ export function parseOidcAllowedEmails(raw: string | undefined): string[] {
 
 const RoutingDescriptionSchema = z.string().trim().min(1);
 
+/** What the decision model is asked and what each category means to it; every field defaults on its own. */
+function routingPromptSchema(defaults: RoutingPrompt) {
+  return z
+    .object({
+      instructions: RoutingDescriptionSchema.default(defaults.instructions),
+      categories: z
+        .object({
+          basic: RoutingDescriptionSchema.default(defaults.categories.basic),
+          standard: RoutingDescriptionSchema.default(defaults.categories.standard),
+          advanced: RoutingDescriptionSchema.default(defaults.categories.advanced),
+          frontier: RoutingDescriptionSchema.default(defaults.categories.frontier),
+        })
+        .strict()
+        .default(defaults.categories),
+    })
+    .strict()
+    .default(defaults);
+}
+
 const TrueFoundryModelRoutingSchema = z.object({
-  /** What each category means to the decision model; `frontier` defaults when the other three are given. */
-  categories: z
-    .object({
-      basic: RoutingDescriptionSchema,
-      standard: RoutingDescriptionSchema,
-      advanced: RoutingDescriptionSchema,
-      frontier: RoutingDescriptionSchema.default(DEFAULT_ROUTING_QUESTION.categories.frontier),
-    })
-    .strict()
-    .default(DEFAULT_ROUTING_QUESTION.categories),
-  /** What the decision model is asked about the root thread's conversation and about a subagent's task; each defaults. */
-  instructions: z
-    .object({
-      conversation: RoutingDescriptionSchema.default(DEFAULT_ROUTING_QUESTION.instructions.conversation),
-      task: RoutingDescriptionSchema.default(DEFAULT_ROUTING_QUESTION.instructions.task),
-    })
-    .strict()
-    .default(DEFAULT_ROUTING_QUESTION.instructions),
+  /** The prompt for the root thread's conversation. */
+  conversation: routingPromptSchema(DEFAULT_ROUTING_QUESTION.conversation),
+  /** The prompt for a subagent's delegated task. */
+  task: routingPromptSchema(DEFAULT_ROUTING_QUESTION.task),
   /** The decision model every tenant classifies with (`account/model`), called with the virtual account's `api_key`. */
   decision_model: z.object({
     name: z.string().min(1),
@@ -1150,10 +1159,9 @@ export type DistributedServerConfiguration = SharedServerConfiguration & {
   TRUEFOUNDRY_TENANT_ID_TO_ALLOWED_MODEL_PROVIDER_ACCOUNTS: Record<string, string[]>;
   /**
    * Optional model routing for subagents and `auto` root agents (TrueFoundry mode only). JSON object with optional
-   * `categories` overriding what each routing category means, optional `instructions` (`conversation`, `task`)
-   * overriding what the decision model is asked for the root thread and for subagents, the shared `decision_model`
-   * (with the `api_key` of its virtual account, whose tenant needs a gateway logging config with `log: false`), and
-   * per-tenant entries:
+   * `conversation` and `task` prompts (`instructions`, `categories`) overriding what the decision model is asked for
+   * the root thread and for subagents, the shared `decision_model` (with the `api_key` of its virtual account, whose
+   * tenant needs a gateway logging config with `log: false`), and per-tenant entries:
    * `enabled` (`off` | `on`). Unset, or a tenant not listed → off.
    * Env: `TRUEFOUNDRY_MODEL_ROUTING`.
    */

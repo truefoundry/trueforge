@@ -1,7 +1,7 @@
 import type { Decision, DecisionInputMessage, DecisionModelCreateParams } from '../decision/IDecisionModel';
 import type { DecisionModelChoice } from '../llm/openaiSchemas';
 import { estimateCharactersForTokens, estimateTokensForString } from '../llm/usage';
-import type { RoutingCategory, RoutingQuestion } from './question';
+import type { RoutingCategory, RoutingPrompt } from './question';
 
 const TRUNCATION_MARKER = '\n\n[…]\n\n';
 /** Context window assumed when the catalog does not list the decision model's. */
@@ -48,15 +48,13 @@ function truncateMessages(messages: DecisionInputMessage[], maxChars: number): D
  */
 export function classificationRequest({
   input,
-  question,
-  instructions,
+  prompt,
   categories,
   contextLength,
 }: {
   input: string | DecisionInputMessage[];
-  question: RoutingQuestion;
-  instructions: string;
-  /** The categories offered as choices, in the question's order. */
+  prompt: RoutingPrompt;
+  /** The categories offered as choices, in the prompt's order. */
   categories: readonly RoutingCategory[];
   contextLength: number | undefined;
 }): { body: DecisionModelCreateParams; isTruncated: boolean } {
@@ -64,8 +62,8 @@ export function classificationRequest({
     {
       type: 'choice',
       name: 'category',
-      instructions,
-      choices: Object.entries(question.categories)
+      instructions: prompt.instructions,
+      choices: Object.entries(prompt.categories)
         .filter(([value]) => categories.some(category => category === value))
         .map(([value, description]) => ({ value, description })),
     },
