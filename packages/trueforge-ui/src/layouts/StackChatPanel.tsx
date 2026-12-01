@@ -46,6 +46,11 @@ export function StackChatPanel({ className, threadHeaderEnd }: StackChatPanelPro
   const SelectAgentEmptyState = useSlot('SelectAgentEmptyState');
   const UserAvatar = useSlot('UserAvatar');
   const isIdle = shell?.mode.status === 'idle';
+  const closeSubViews = () => {
+    shell?.setLibraryOpen(false);
+    shell?.setSchedulesOpen(false);
+    shell?.setArtifactsOpen(false);
+  };
   const settingsOpen = shell?.settingsOpen === true;
   const libraryOpen = shell?.libraryOpen === true;
   const sessionsOpen = shell?.sessionsOpen === true;
@@ -200,11 +205,7 @@ export function StackChatPanel({ className, threadHeaderEnd }: StackChatPanelPro
             <button
               type="button"
               className={auiButtonClass({ variant: 'ghost', size: 'small' })}
-              onClick={() => {
-                shell?.setLibraryOpen(false);
-                shell?.setSchedulesOpen(false);
-                shell?.setArtifactsOpen(false);
-              }}
+              onClick={closeSubViews}
             >
               <Icon name="arrow-left" />
               Back to chat

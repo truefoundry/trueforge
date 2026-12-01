@@ -136,6 +136,14 @@ function CollapsedChatHistoryButton(): ReactNode {
     };
   }, [open]);
 
+  const toggleOpen = () => {
+    shell?.setSettingsOpen(false);
+    shell?.setLibraryOpen(false);
+    shell?.setSessionsOpen(false);
+    shell?.setSchedulesOpen(false);
+    setOpen(value => !value);
+  };
+
   const trigger = (
     <button
       ref={buttonRef}
@@ -148,13 +156,7 @@ function CollapsedChatHistoryButton(): ReactNode {
         variant: 'ghost',
         className: cn(sidebarCompactNavButtonClassName, open && shellRailSelectedClassName),
       })}
-      onClick={() => {
-        shell?.setSettingsOpen(false);
-        shell?.setLibraryOpen(false);
-        shell?.setSessionsOpen(false);
-        shell?.setSchedulesOpen(false);
-        setOpen(value => !value);
-      }}
+      onClick={toggleOpen}
     >
       <Icon name="message-square-text" />
     </button>

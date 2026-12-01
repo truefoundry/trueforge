@@ -33,6 +33,30 @@ export function SessionArtifactsCard({
   const hiddenCount = Math.max(artifacts.length - SESSION_ARTIFACTS_VISIBLE_COUNT, 0);
   const visible = expanded ? artifacts : artifacts.slice(0, SESSION_ARTIFACTS_VISIBLE_COUNT);
 
+  const handleToggleExpanded = () => {
+    if (!expanded) onShowMore?.();
+    setExpanded(current => !current);
+  };
+
+  const renderArtifactRow = ({ item, name }: { item: Artifact; name: string }) => {
+    const type = artifactType(item);
+    return (
+      <button
+        type="button"
+        title={item.name}
+        onClick={() => onOpen(item)}
+        className={cn(
+          'flex w-full cursor-pointer items-center gap-2 rounded-md px-1 py-1.5 text-left text-xs text-text-primary hover:bg-secondary-button-hover',
+          artifactPreviewKey(item) === selectedKey && 'bg-secondary-button-hover',
+        )}
+      >
+        <Icon name={type.icon} size={14} className="text-primary-button-bg" />
+        <span className="min-w-0 flex-1 truncate">{name}</span>
+        <span className="shrink-0 text-[0.625rem] text-text-secondary">{type.label}</span>
+      </button>
+    );
+  };
+
   return (
     <section
       aria-label="Session artifacts"
@@ -43,37 +67,12 @@ export function SessionArtifactsCard({
     >
       <h2 className="px-1 text-xs font-medium text-text-secondary">Artifacts</h2>
       {artifacts.length === 0 ? <p className="px-1 py-1.5 text-xs text-text-secondary">No artifacts yet</p> : null}
-      <FileTree
-        items={visible}
-        getPath={getArtifactPath}
-        getKey={getArtifactKey}
-        renderItem={({ item, name }) => {
-          const type = artifactType(item);
-          return (
-            <button
-              type="button"
-              title={item.name}
-              onClick={() => onOpen(item)}
-              className={cn(
-                'flex w-full cursor-pointer items-center gap-2 rounded-md px-1 py-1.5 text-left text-xs text-text-primary hover:bg-secondary-button-hover',
-                artifactPreviewKey(item) === selectedKey && 'bg-secondary-button-hover',
-              )}
-            >
-              <Icon name={type.icon} size={14} className="text-primary-button-bg" />
-              <span className="min-w-0 flex-1 truncate">{name}</span>
-              <span className="shrink-0 text-[0.625rem] text-text-secondary">{type.label}</span>
-            </button>
-          );
-        }}
-      />
+      <FileTree items={visible} getPath={getArtifactPath} getKey={getArtifactKey} renderItem={renderArtifactRow} />
       {hiddenCount > 0 ? (
         <button
           type="button"
           aria-expanded={expanded}
-          onClick={() => {
-            if (!expanded) onShowMore?.();
-            setExpanded(current => !current);
-          }}
+          onClick={handleToggleExpanded}
           className="w-fit cursor-pointer px-1 pt-1 text-xs text-text-secondary hover:text-text-primary"
         >
           {expanded ? 'Show less' : `Show ${hiddenCount} more`}

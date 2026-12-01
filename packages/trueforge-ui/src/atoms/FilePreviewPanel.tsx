@@ -1,6 +1,13 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 
 import { clampPreviewWidth } from '../filePreview/previewPaneWidth.js';
 import { FILE_PREVIEW_HIGHLIGHT_CHAR_LIMIT, type ReadFilePreviewResult } from '../filePreview/readFilePreview.js';
@@ -172,6 +179,31 @@ export function FilePreviewPanel({
     handle.addEventListener('pointercancel', end);
   };
 
+  const onPanelKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (event.key !== 'Escape') return;
+    // Keep Escape from also dismissing the widget or mobile nav behind the preview.
+    event.stopPropagation();
+    if (placement === 'full' && onExitFullPage != null) onExitFullPage();
+    else onClose();
+  };
+
+  const onResizeHandleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (onWidthChange == null || panelRef.current == null) return;
+    const step = event.shiftKey ? 48 : 16;
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    event.stopPropagation();
+    const origin = panelRef.current.getBoundingClientRect().width;
+    const delta = event.key === 'ArrowLeft' ? step : -step;
+    resizePreview(panelRef.current, origin + delta, onWidthChange);
+  };
+
+  const handleEnterFullPage = () => {
+    if (onEnterFullPage == null) return;
+    expandFromRef.current = panelRef.current?.getBoundingClientRect() ?? null;
+    onEnterFullPage();
+  };
+
   const panel = (
     <aside
       ref={panelRef}
@@ -180,13 +212,7 @@ export function FilePreviewPanel({
       data-placement={placement}
       data-mount-placement={mountPlacement}
       aria-label={`Preview of ${name}`}
-      onKeyDown={event => {
-        if (event.key !== 'Escape') return;
-        // Keep Escape from also dismissing the widget or mobile nav behind the preview.
-        event.stopPropagation();
-        if (placement === 'full' && onExitFullPage != null) onExitFullPage();
-        else onClose();
-      }}
+      onKeyDown={onPanelKeyDown}
       style={placement === 'side' && widthPx != null ? { width: `${widthPx}px` } : undefined}
       className={cn(
         'aui-file-preview relative flex min-h-0 min-w-0 flex-col bg-primary-bg outline-none',
@@ -206,16 +232,7 @@ export function FilePreviewPanel({
           tabIndex={0}
           title="Drag to resize"
           onPointerDown={onResizePointerDown}
-          onKeyDown={event => {
-            if (onWidthChange == null || panelRef.current == null) return;
-            const step = event.shiftKey ? 48 : 16;
-            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-            event.preventDefault();
-            event.stopPropagation();
-            const origin = panelRef.current.getBoundingClientRect().width;
-            const delta = event.key === 'ArrowLeft' ? step : -step;
-            resizePreview(panelRef.current, origin + delta, onWidthChange);
-          }}
+          onKeyDown={onResizeHandleKeyDown}
           className="group/resizer absolute inset-y-0 -left-2 z-20 flex w-4 cursor-col-resize touch-none items-center justify-center focus-visible:outline-none"
         >
           <div
@@ -265,10 +282,7 @@ export function FilePreviewPanel({
         {placement !== 'full' && onEnterFullPage != null ? (
           <button
             type="button"
-            onClick={() => {
-              expandFromRef.current = panelRef.current?.getBoundingClientRect() ?? null;
-              onEnterFullPage();
-            }}
+            onClick={handleEnterFullPage}
             aria-label="Full page"
             title="Full page"
             className={auiButtonClass({ variant: 'ghost', size: 'icon', className: 'h-7 w-7' })}

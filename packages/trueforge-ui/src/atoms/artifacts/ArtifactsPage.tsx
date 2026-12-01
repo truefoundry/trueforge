@@ -167,6 +167,15 @@ function ArtifactsPageBody() {
 
   const hasPageNav = nextPageToken != null || previousPageToken != null || artifacts.length > 0;
 
+  const handleNextPage = () => {
+    if (nextPageToken != null) setPageCursor({ scope: pageScope, token: nextPageToken });
+  };
+
+  const handleSaveRename = (nextName: string) => {
+    if (editing == null) return;
+    renameArtifact.mutate({ artifact: editing, name: nextName }, { onSuccess: () => setEditing(null) });
+  };
+
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-primary-bg">
       <PageHeader
@@ -211,9 +220,7 @@ function ArtifactsPageBody() {
                   canPrev={previousPageToken != null}
                   canNext={nextPageToken != null}
                   onPrev={() => setPageCursor({ scope: pageScope, token: previousPageToken })}
-                  onNext={() => {
-                    if (nextPageToken != null) setPageCursor({ scope: pageScope, token: nextPageToken });
-                  }}
+                  onNext={handleNextPage}
                   pageSizeOptions={PAGE_SIZE_OPTIONS}
                   onPageSizeChange={setPageSize}
                 />
@@ -228,7 +235,7 @@ function ArtifactsPageBody() {
           artifact={editing}
           saving={renameArtifact.isPending}
           onCancel={() => setEditing(null)}
-          onSave={name => renameArtifact.mutate({ artifact: editing, name }, { onSuccess: () => setEditing(null) })}
+          onSave={handleSaveRename}
         />
       ) : null}
     </div>
