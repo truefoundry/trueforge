@@ -6,27 +6,37 @@ import { TFG_METADATA_PREFIX } from './gatewayMetadata';
 import { mapEnabledModels, resolveDefaultGatewayUrl } from './mapEnabledModels';
 import type { TrueFoundryServiceFoundryServerClient } from './TrueFoundryServiceFoundryServerClient';
 
-/** Session and turn stamps for one classifier call. Inbound request metadata is not copied. */
+/**
+ * Server-generated ids for one classifier call. The model is shared across tenants, so names and
+ * caller metadata stay off the call.
+ */
 export function withDecisionCallMetadata(input: {
   decisionModel: DecisionModel;
   turnMetadata: TurnMetadata;
 }): DecisionModel {
   const { decisionModel, turnMetadata } = input;
-  const harnessMetadata = {
-    [`${TFG_METADATA_PREFIX}.session_id`]: turnMetadata.sessionId,
-    [`${TFG_METADATA_PREFIX}.turn_id`]: turnMetadata.turnId,
-  };
+  const sessionKey = `${TFG_METADATA_PREFIX}.session_id`;
+  const turnKey = `${TFG_METADATA_PREFIX}.turn_id`;
+  const agentKey = `${TFG_METADATA_PREFIX}.agent_id`;
+  const threadKey = `${TFG_METADATA_PREFIX}.thread_id`;
   return {
     properties: decisionModel.properties,
     client: {
-      create: (body, options) =>
-        decisionModel.client.create(body, {
-          ...options,
-          metadata: {
-            ...options?.metadata,
-            ...harnessMetadata,
-          },
-        }),
+      create: (body, options) => {
+        const metadata: Record<string, string> = {
+          [sessionKey]: turnMetadata.sessionId,
+          [turnKey]: turnMetadata.turnId,
+        };
+        const threadId = options?.metadata?.[threadKey];
+        if (threadId !== undefined) {
+          metadata[threadKey] = threadId;
+        }
+        const agentId = turnMetadata.agent?.id;
+        if (agentId !== undefined) {
+          metadata[agentKey] = agentId;
+        }
+        return decisionModel.client.create(body, { ...options, metadata });
+      },
     },
   };
 }
