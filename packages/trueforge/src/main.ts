@@ -363,6 +363,7 @@ async function createStandalonePersistence(options: {
       logger,
     }),
     resolveModelProviderStore: () => modelProviderStore,
+    // TODO: use a local object store.
     resolveObjectStore: () => undefined,
     resolveSkillStore: () => skillStore,
     resolveTurnSkillsStore: buildResolveTurnSkillsStore({

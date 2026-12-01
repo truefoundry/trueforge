@@ -198,8 +198,11 @@ const S3ConfigSchema = z
   .object({
     bucket: z.string().min(1),
     region: z.string().min(1).optional(),
-    /** Prepended to every object key. */
-    prefix: z.string().default(''),
+    /** Prepended to every object key; leading and trailing slashes are dropped. */
+    prefix: z
+      .string()
+      .default('')
+      .transform(prefix => prefix.replace(/^\/+|\/+$/g, '')),
     /** S3-compatible endpoint (e.g. MinIO); uses path-style addressing when set. */
     endpoint: z.url().optional(),
     presign_ttl_seconds: z.number().int().positive().default(300),
@@ -249,6 +252,13 @@ export function parseArtifactsConfig(raw: string | undefined): ArtifactsConfig |
       'Environment variable ARTIFACTS must be a JSON object with per-tenant "tenants" entries and optional "max_files", "max_total_bytes" (e.g. {"tenants":{"<tenant_id>":{"enabled":"on"}}})',
       { cause: error },
     );
+  }
+}
+
+/** Fails config load when a distributed-only env var is set in standalone mode, instead of ignoring it. */
+export function rejectInStandalone(input: { envKey: string; raw: string | undefined }): void {
+  if (input.raw !== undefined && input.raw.trim() !== '') {
+    throw new Error(`Environment variable ${input.envKey} is not supported when STANDALONE=true.`);
   }
 }
 
@@ -874,12 +884,6 @@ export interface SharedServerConfiguration {
    */
   MAX_REQUEST_BODY_BYTES: number;
   /**
-   * Artifacts: JSON with per-tenant `tenants` (`enabled`: `off` | `on`) and per-version limits
-   * `max_files` (default 25) and `max_total_bytes` (default 25 MB). A tenant that is on gets
-   * `push_artifact`. Unset, or a tenant not listed → off. Env: `ARTIFACTS`.
-   */
-  ARTIFACTS: ArtifactsConfig | undefined;
-  /**
    * Max seconds to wait for turn cancellation + connection drain on SIGTERM/SIGINT.
    * Env: `GRACEFUL_TIMEOUT_SECONDS`. Default 30.
    */
@@ -1105,6 +1109,12 @@ export type DistributedServerConfiguration = SharedServerConfiguration & {
    * from the standard AWS chain. Env: `S3_CONFIG`.
    */
   S3_CONFIG: S3Config | undefined;
+  /**
+   * Artifacts: JSON with per-tenant `tenants` (`enabled`: `off` | `on`) and per-version limits
+   * `max_files` (default 25) and `max_total_bytes` (default 25 MB). A tenant that is on gets
+   * `push_artifact`. Unset, or a tenant not listed → off. Rejected when `STANDALONE=true`. Env: `ARTIFACTS`.
+   */
+  ARTIFACTS: ArtifactsConfig | undefined;
   /**
    * Postgres `statement_timeout` for app and migrations (same pool).
    * Env: `POSTGRES_STATEMENT_TIMEOUT_MS`. Default 60000.
@@ -1339,7 +1349,6 @@ const shared: SharedServerConfiguration = {
     raw: getEnv('MAX_REQUEST_BODY_BYTES'),
     defaultValue: DEFAULT_MAX_REQUEST_BODY_BYTES,
   }),
-  ARTIFACTS: parseArtifactsConfig(getEnv('ARTIFACTS', { required: false })),
   GRACEFUL_TIMEOUT_SECONDS: parsePositiveInt({
     envKey: 'GRACEFUL_TIMEOUT_SECONDS',
     raw: getEnv('GRACEFUL_TIMEOUT_SECONDS'),
@@ -1501,6 +1510,10 @@ const shared: SharedServerConfiguration = {
   SENTRY_ADDITIONAL_TAGS: parseSentryAdditionalTags(getEnv('SENTRY_ADDITIONAL_TAGS', { required: false })),
 };
 
+if (standalone) {
+  rejectInStandalone({ envKey: 'ARTIFACTS', raw: getEnv('ARTIFACTS', { required: false }) });
+}
+
 const configuration: ServerConfiguration = standalone
   ? {
       ...shared,
@@ -1520,6 +1533,7 @@ const configuration: ServerConfiguration = standalone
         defaultValue: 10,
       }),
       S3_CONFIG: parseS3Config(getEnv('S3_CONFIG', { required: false })),
+      ARTIFACTS: parseArtifactsConfig(getEnv('ARTIFACTS', { required: false })),
       POSTGRES_STATEMENT_TIMEOUT_MS: parsePositiveInt({
         envKey: 'POSTGRES_STATEMENT_TIMEOUT_MS',
         raw: getEnv('POSTGRES_STATEMENT_TIMEOUT_MS'),
@@ -1637,9 +1651,9 @@ export function trueFoundryModelRouting(
   return isTrueFoundryModeEnabled(config) ? config.TRUEFOUNDRY_MODEL_ROUTING : undefined;
 }
 
-/** True when the artifacts feature flag is on for the tenant. */
+/** True when the artifacts feature flag is on for the tenant. Always false in standalone mode. */
 export function artifactsEnabledForTenant(tenantId: string, config: ServerConfiguration = configuration): boolean {
-  return config.ARTIFACTS?.tenants[tenantId]?.enabled === 'on';
+  return !config.STANDALONE && config.ARTIFACTS?.tenants[tenantId]?.enabled === 'on';
 }
 
 /** The tenant's routing entry when that tenant has model routing on. */

@@ -6,6 +6,7 @@ import {
   parseArtifactsConfig,
   parseS3Config,
   parseTrueFoundryModelRouting,
+  rejectInStandalone,
 } from '../../../src/config';
 import {
   hasTrueFoundrySandboxProviderConfig,
@@ -229,6 +230,10 @@ describe('parseS3Config', () => {
     });
   });
 
+  it('drops leading and trailing slashes from the prefix', () => {
+    expect(parseS3Config(JSON.stringify({ bucket: 'b', prefix: '/trueforge/' }))?.prefix).toBe('trueforge');
+  });
+
   it.each([
     ['missing bucket', {}],
     ['unknown key', { bucket: 'b', extra: 1 }],
@@ -263,6 +268,19 @@ describe('parseArtifactsConfig', () => {
     ['a non-positive limit', { tenants: {}, max_files: 0 }],
   ])('rejects %s', (_name, value) => {
     expect(() => parseArtifactsConfig(JSON.stringify(value))).toThrow('ARTIFACTS');
+  });
+});
+
+describe('rejectInStandalone', () => {
+  it('allows an unset or blank value', () => {
+    expect(() => rejectInStandalone({ envKey: 'ARTIFACTS', raw: undefined })).not.toThrow();
+    expect(() => rejectInStandalone({ envKey: 'ARTIFACTS', raw: '  ' })).not.toThrow();
+  });
+
+  it('rejects a set value', () => {
+    expect(() => rejectInStandalone({ envKey: 'ARTIFACTS', raw: '{"tenants":{}}' })).toThrow(
+      'Environment variable ARTIFACTS is not supported when STANDALONE=true.',
+    );
   });
 });
 

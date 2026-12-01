@@ -863,7 +863,7 @@ async function prepareTurnExecution<TTransaction>(input: {
             subject: createdBySubjectFromRequestContext(input.deps.requestContext),
             artifactStore: input.deps.artifactStore,
             resolveObjectStore: input.deps.resolveObjectStore,
-            artifactsConfig: configuration.ARTIFACTS,
+            artifactsConfig: configuration.STANDALONE ? undefined : configuration.ARTIFACTS,
           }),
   });
   let executionTimer: NodeJS.Timeout | undefined;
