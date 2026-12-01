@@ -363,8 +363,8 @@ describe('capabilities routers', () => {
     });
 
     describe('with an admin candidate list', () => {
-      // Sonnet alone covers every routing category; Haiku misses the advanced one.
-      const sonnet = 'acct/sonnet';
+      // No model serves every routing category alone: Haiku serves basic and standard, Sol serves standard to frontier.
+      const sol = 'acct/sol';
       const haiku = 'acct/haiku';
       const outsideClusters = 'acct/unclustered';
 
@@ -377,7 +377,7 @@ describe('capabilities routers', () => {
           modelProviderStore: new ListedModelsStore({
             db,
             models: [
-              routableModel({ name: sonnet, canonical_model: 'anthropic/claude-sonnet-5-5' }),
+              routableModel({ name: sol, canonical_model: 'openai/gpt-6-1-sol' }),
               routableModel({ name: haiku, canonical_model: 'anthropic/claude-haiku-5-5' }),
               routableModel({ name: outsideClusters, canonical_model: null }),
             ],
@@ -388,11 +388,11 @@ describe('capabilities routers', () => {
       }
 
       it('enables auto when the allowed models can route every category', async () => {
-        expect(await autoStatus([sonnet])).toMatchObject({ data: { auto: { status: 'enabled' } } });
+        expect(await autoStatus([haiku, sol])).toMatchObject({ data: { auto: { status: 'enabled' } } });
       });
 
       it('ignores allowed models the user does not have access to', async () => {
-        expect(await autoStatus([sonnet, 'acct/not-visible'])).toMatchObject({
+        expect(await autoStatus([haiku, sol, 'acct/not-visible'])).toMatchObject({
           data: { auto: { status: 'enabled' } },
         });
       });

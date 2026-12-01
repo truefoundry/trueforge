@@ -87,14 +87,14 @@ describe('selectModel', () => {
   });
 
   it('offers a model at max effort to frontier as well as advanced when it is in both clusters', () => {
-    const sonnet = models.filter(model => model.canonical_model === 'anthropic/claude-sonnet-5-5');
-    expect(selectModel({ category: 'frontier', models: sonnet })).toMatchObject({
-      model: 'a/claude-sonnet-5-5',
+    const sol: RoutableModel[] = [{ name: 'a/gpt-6-1-sol', canonical_model: 'openai/gpt-6-1-sol', cost: 4 }];
+    expect(selectModel({ category: 'frontier', models: sol })).toMatchObject({
+      model: 'a/gpt-6-1-sol',
       effort: 'max',
     });
-    expect(selectModel({ category: 'advanced', models: sonnet })).toMatchObject({
-      model: 'a/claude-sonnet-5-5',
-      effort: 'high',
+    expect(selectModel({ category: 'advanced', models: sol })).toMatchObject({
+      model: 'a/gpt-6-1-sol',
+      effort: 'medium',
     });
   });
 
