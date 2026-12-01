@@ -1,0 +1,43 @@
+import type { ArtifactFilesMetadata } from './artifactFilesMetadata';
+
+export interface ArtifactPushLimits {
+  max_files: number;
+  max_total_bytes: number;
+}
+
+export interface ArtifactFile {
+  /** Relative to the pushed directory, or to the object store's root for `IObjectStore`. */
+  relative_path: string;
+  size_bytes: number;
+  sha256_b64: string;
+}
+
+// TODO: make this generic enough for a local file system store.
+/** Object storage the sandbox uploads to directly. */
+export interface IObjectStore {
+  /** PUT URL signed to the file's size and sha256; `headers` must be sent unchanged. */
+  presignPut(file: ArtifactFile): Promise<{ url: string; headers: Record<string, string> }>;
+  /** Every object whose path starts with `prefix`. */
+  listObjects(input: { prefix: string }): Promise<Pick<ArtifactFile, 'relative_path' | 'size_bytes'>[]>;
+}
+
+/** The user's access to an artifact; only `write` allows pushing new versions. */
+type ArtifactAccess = 'none' | 'read' | 'write';
+
+/** What `push_artifact` needs from the host for one turn, bound to the session's tenant, user and agent. */
+export interface IArtifactsProvider {
+  tenantId: string;
+  objectStore: IObjectStore;
+  limits: ArtifactPushLimits;
+  /** Undefined when the artifact is not in the tenant. */
+  getArtifactAccess(input: { artifact_id: string }): Promise<{ name: string; access: ArtifactAccess } | undefined>;
+  /**
+   * Adds the next version, first creating the artifact when it is missing and `name` (already validated by
+   * `ArtifactNameSchema`) is set. Undefined when the artifact is missing and `name` is null.
+   */
+  createVersion(input: {
+    artifact_id: string;
+    name: string | null;
+    files_metadata: ArtifactFilesMetadata;
+  }): Promise<{ version: number } | undefined>;
+}

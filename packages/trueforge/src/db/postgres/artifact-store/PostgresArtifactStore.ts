@@ -3,13 +3,11 @@ import {
   decodeOffsetPageToken,
   paginateOffsetRows,
 } from '@truefoundry/trueforge-core/agent-session/store/OffsetPageToken';
-import { sql, type Kysely, type Selectable, type Transaction } from 'kysely';
-import { ArtifactFilesMetadataSchema } from '../../../schemas/artifact';
-import { newId } from '../../../utils/id';
+import { ArtifactFilesMetadataSchema } from '@truefoundry/trueforge-core/core';
+import { sql, type Kysely, type Selectable } from 'kysely';
 import {
   type ArtifactRecord,
   type ArtifactVersionRecord,
-  type CreateArtifactInput,
   type CreateArtifactVersionInput,
   type GetArtifactInput,
   type IArtifactStore,
@@ -52,25 +50,6 @@ export class PostgresArtifactStore implements IArtifactStore {
 
   constructor(db: Kysely<Database>) {
     this.#db = db;
-  }
-
-  async createArtifact(input: CreateArtifactInput): Promise<ArtifactRecord> {
-    const row = await this.#db
-      .insertInto('artifact')
-      .values({
-        id: newId(),
-        name: input.name,
-        tenant_id: input.tenant_id,
-        latest_version: 0,
-        created_by_subject: json(input.created_by_subject),
-        created_by_session_id: input.created_by_session_id,
-        created_by_agent_id: input.created_by_agent_id,
-        created_at: now(),
-        updated_at: now(),
-      })
-      .returningAll()
-      .executeTakeFirstOrThrow();
-    return toArtifactRecord(row);
   }
 
   async getArtifact(input: GetArtifactInput): Promise<ArtifactRecord | undefined> {
@@ -138,7 +117,33 @@ export class PostgresArtifactStore implements IArtifactStore {
 
   async createVersion(input: CreateArtifactVersionInput): Promise<ArtifactVersionRecord | undefined> {
     return this.#db.transaction().execute(async db => {
-      const artifact = await this.#lockArtifact(input, db);
+      if (input.name !== null) {
+        await db
+          .insertInto('artifact')
+          .values({
+            id: input.artifact_id,
+            name: input.name,
+            tenant_id: input.tenant_id,
+            latest_version: 0,
+            latest_entry_point: null,
+            created_by_subject: json(input.created_by_subject),
+            created_by_session_id: input.created_by_session_id,
+            created_by_agent_id: input.created_by_agent_id,
+            created_at: now(),
+            updated_at: now(),
+          })
+          .onConflict(oc => oc.column('id').doNothing())
+          .execute();
+      }
+      // Row lock serializes concurrent pushes; no row when the artifact is missing, in another tenant, or not the caller's.
+      const artifact = await db
+        .selectFrom('artifact')
+        .select('latest_version')
+        .where('tenant_id', '=', input.tenant_id)
+        .where('id', '=', input.artifact_id)
+        .where(sql`created_by_subject->>'subject_id'`, '=', input.created_by_subject.subject_id)
+        .forUpdate()
+        .executeTakeFirst();
       if (artifact === undefined) {
         return undefined;
       }
@@ -146,7 +151,7 @@ export class PostgresArtifactStore implements IArtifactStore {
       const row = await db
         .insertInto('artifact_version')
         .values({
-          artifact_id: artifact.id,
+          artifact_id: input.artifact_id,
           version,
           files_metadata: json(input.files_metadata),
           created_by_subject: json(input.created_by_subject),
@@ -158,28 +163,11 @@ export class PostgresArtifactStore implements IArtifactStore {
         .executeTakeFirstOrThrow();
       await db
         .updateTable('artifact')
-        .set({
-          latest_version: version,
-          latest_entry_point: input.files_metadata.entry_point,
-          updated_at: now(),
-        })
-        .where('id', '=', artifact.id)
+        .set({ latest_version: version, latest_entry_point: input.files_metadata.entry_point, updated_at: now() })
+        .where('tenant_id', '=', input.tenant_id)
+        .where('id', '=', input.artifact_id)
         .execute();
       return toVersionRecord(row);
     });
-  }
-
-  /** Row lock so concurrent version writes for one artifact queue instead of racing. */
-  async #lockArtifact(
-    input: { tenant_id: string; artifact_id: string },
-    db: Transaction<Database>,
-  ): Promise<{ id: string; latest_version: number } | undefined> {
-    return db
-      .selectFrom('artifact')
-      .select(['id', 'latest_version'])
-      .where('tenant_id', '=', input.tenant_id)
-      .where('id', '=', input.artifact_id)
-      .forUpdate()
-      .executeTakeFirst();
   }
 }

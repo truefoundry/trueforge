@@ -1,3 +1,5 @@
+import type { Subject } from '@truefoundry/trueforge-core/agent-session';
+import { MAX_ARTIFACT_NAME_LENGTH } from '@truefoundry/trueforge-core/core';
 import { createArtifactsRouter } from '../../../src/apis/artifacts';
 import {
   createdBySubjectFromRequestContext,
@@ -8,7 +10,7 @@ import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import { SqliteArtifactStore } from '../../../src/db/sqlite/artifact-store/SqliteArtifactStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
 import { ListArtifactsResponseSchema, UpdateArtifactResponseSchema } from '../../../src/schemas/artifact';
-import { MAX_TITLE_LENGTH } from '../../../src/schemas/common';
+import { newId } from '../../../src/utils/id';
 import { mountWithErrorHandler } from '../mountWithErrorHandler';
 
 describe('artifacts router', () => {
@@ -41,33 +43,43 @@ describe('artifacts router', () => {
     });
   }
 
+  async function createArtifact({
+    name,
+    created_by_subject = createdBySubjectFromRequestContext(STANDALONE_REQUEST_CONTEXT),
+  }: {
+    name: string;
+    created_by_subject?: Subject;
+  }) {
+    const id = newId();
+    const tenant_id = STANDALONE_REQUEST_CONTEXT.tenant_id;
+    await artifactStore.createVersion({
+      tenant_id,
+      artifact_id: id,
+      name,
+      files_metadata: { entry_point: 'index.html', total_bytes: 1, root_path: `uploads/${id}` },
+      created_by_subject,
+      created_by_session_id: 'session-1',
+      created_by_agent_id: null,
+    });
+    const artifact = await artifactStore.getArtifact({ tenant_id, id });
+    if (artifact === undefined) {
+      throw new Error('Expected artifact to be created');
+    }
+    return artifact;
+  }
+
   beforeAll(async () => {
     const db = createSqliteDb(':memory:');
     await migrateSqliteToLatest(db);
     artifactStore = new SqliteArtifactStore(db);
-    const mine = {
-      tenant_id: STANDALONE_REQUEST_CONTEXT.tenant_id,
-      created_by_subject: createdBySubjectFromRequestContext(STANDALONE_REQUEST_CONTEXT),
-    };
-    const report = await artifactStore.createArtifact({
-      ...mine,
-      name: 'Q3 Report',
-      created_by_session_id: 'session-1',
-      created_by_agent_id: 'agent-1',
-    });
-    reportId = report.id;
-    await artifactStore.createArtifact({
-      ...mine,
-      name: 'Roadmap',
-      created_by_session_id: 'session-2',
-      created_by_agent_id: null,
-    });
-    const notMine = await artifactStore.createArtifact({
-      ...mine,
+    reportId = (await createArtifact({ name: 'Q3 Report' })).id;
+    await createArtifact({ name: 'Roadmap' });
+    const notMine = await createArtifact({
       name: 'not mine',
-      created_by_subject: { ...mine.created_by_subject, subject_id: 'someone-else' },
-      created_by_session_id: 'session-1',
-      created_by_agent_id: 'agent-1',
+      created_by_subject: {
+        ...createdBySubjectFromRequestContext(STANDALONE_REQUEST_CONTEXT),
+        subject_id: 'someone-else',
+      },
     });
     notMineId = notMine.id;
     app = mountWithErrorHandler(
@@ -94,13 +106,7 @@ describe('artifacts router', () => {
   });
 
   it("renames the caller's artifact", async () => {
-    const artifact = await artifactStore.createArtifact({
-      tenant_id: STANDALONE_REQUEST_CONTEXT.tenant_id,
-      name: 'Draft',
-      created_by_subject: createdBySubjectFromRequestContext(STANDALONE_REQUEST_CONTEXT),
-      created_by_session_id: 'session-3',
-      created_by_agent_id: null,
-    });
+    const artifact = await createArtifact({ name: 'Draft' });
 
     const response = await update({ id: artifact.id, body: { name: '  Final  ' } });
     expect(response.status).toBe(200);
@@ -117,7 +123,9 @@ describe('artifacts router', () => {
     expect(UpdateArtifactResponseSchema.safeParse(body).success).toBe(true);
     expect((await update({ id: artifact.id, body: { name: '   ' } })).status).toBe(400);
     expect((await update({ id: artifact.id, body: { name: 'a|b' } })).status).toBe(400);
-    expect((await update({ id: artifact.id, body: { name: ` ${'a'.repeat(MAX_TITLE_LENGTH)}` } })).status).toBe(400);
+    expect((await update({ id: artifact.id, body: { name: ` ${'a'.repeat(MAX_ARTIFACT_NAME_LENGTH)}` } })).status).toBe(
+      400,
+    );
     const normalized = await update({ id: artifact.id, body: { name: '  a\u2029\u2029b  ' } });
     expect(normalized.status).toBe(200);
     expect(UpdateArtifactResponseSchema.parse(await normalized.json()).data.name).toBe('a b');
