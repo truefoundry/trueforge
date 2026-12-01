@@ -23,7 +23,7 @@ describe('Tooltip', () => {
 
     expect(onMouseEnter).toHaveBeenCalledOnce();
     expect(screen.getByRole('tooltip')).toHaveTextContent('Copy message');
-    expect(screen.getByRole('tooltip')).toHaveClass('host-tooltip');
+    expect(screen.getByRole('tooltip')).toHaveClass('host-tooltip', 'z-[220]');
 
     fireEvent.mouseLeave(trigger);
 

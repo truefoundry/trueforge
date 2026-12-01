@@ -178,11 +178,23 @@ export interface ThreadCreatedEvent {
   createdAt: string;
 }
 
+export interface DecisionModelChoiceProbability {
+  value: string | boolean;
+  probability: number;
+}
+
+export interface DecisionModelChoice {
+  choice: string | boolean;
+  confidence: number;
+  probabilities: DecisionModelChoiceProbability[];
+}
+
 export interface ThreadSwitchModelEvent {
   type: typeof EVENT_TYPE.THREAD_SWITCH_MODEL;
   id: string;
   threadId: string;
   model: { name: string; params?: { reasoningEffort?: string } };
+  decision: DecisionModelChoice;
   createdAt: string;
 }
 

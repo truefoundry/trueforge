@@ -11,6 +11,8 @@ const PANEL_GAP_PX = 4;
 /** Fallback before the panel mounts and can be measured (204×260 Figma agent list). */
 const ESTIMATED_PANEL_WIDTH_PX = 204;
 const ESTIMATED_PANEL_HEIGHT_PX = 260;
+const FOCUSABLE_SELECTOR =
+  'input:not([disabled]), textarea:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export type DropdownSubmenuProps = {
   /** Trigger row inside the parent menu (usually a menuitem). */
@@ -28,29 +30,29 @@ function clamp({ value, min, max }: { value: number; min: number; max: number })
 }
 
 function resolvePanelPosition({
-  triggerRect,
+  anchor,
   panelWidth,
   panelHeight,
   preferredSide,
 }: {
-  triggerRect: DOMRect;
+  anchor: { top: number; left: number; right: number };
   panelWidth: number;
   panelHeight: number;
   preferredSide: 'right' | 'left';
 }): { top: number; left: number } {
-  const spaceRight = window.innerWidth - triggerRect.right - VIEWPORT_MARGIN_PX;
-  const spaceLeft = triggerRect.left - VIEWPORT_MARGIN_PX;
+  const spaceRight = window.innerWidth - anchor.right - VIEWPORT_MARGIN_PX;
+  const spaceLeft = anchor.left - VIEWPORT_MARGIN_PX;
   const openLeft =
     preferredSide === 'left'
       ? spaceLeft >= panelWidth || spaceLeft >= spaceRight
       : spaceRight < panelWidth && spaceLeft > spaceRight;
 
-  const left = openLeft ? triggerRect.left - PANEL_GAP_PX - panelWidth : triggerRect.right + PANEL_GAP_PX;
+  const left = openLeft ? anchor.left - PANEL_GAP_PX - panelWidth : anchor.right + PANEL_GAP_PX;
 
   // Prefer aligning to the trigger top; if that clips the bottom, shift up so the panel stays on screen.
   const maxTop = window.innerHeight - VIEWPORT_MARGIN_PX - panelHeight;
   const top = clamp({
-    value: triggerRect.top,
+    value: anchor.top,
     min: VIEWPORT_MARGIN_PX,
     max: Math.max(VIEWPORT_MARGIN_PX, maxTop),
   });
@@ -68,6 +70,7 @@ function resolvePanelPosition({
 /**
  * Nested panel beside a menu row. Opens on hover/focus/click; stays open until
  * outside click, Escape, or the parent closes it — not on pointer leave.
+ * ArrowRight/Enter/Space move focus into the panel; ArrowLeft/Escape return it to the row.
  */
 export function DropdownSubmenu({
   trigger,
@@ -90,21 +93,39 @@ export function DropdownSubmenu({
   const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const panelId = useId();
+  const focusPanelOnMountRef = useRef(false);
+  const suppressFocusOpenRef = useRef(false);
 
   const openNow = useCallback(() => {
     setOpen(true);
+  }, [setOpen]);
+
+  const focusPanel = useCallback(() => {
+    panelRef.current?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR)?.focus();
+  }, []);
+
+  // When the user leaves the panel by keyboard, focus goes back to the row; the flag stops
+  // that refocus from reopening the panel through the root focus handler.
+  const closeToTrigger = useCallback(() => {
+    setOpen(false);
+    const row = rootRef.current?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
+    if (row == null) return;
+    suppressFocusOpenRef.current = true;
+    row.focus();
+    suppressFocusOpenRef.current = false;
   }, [setOpen]);
 
   const updatePosition = useCallback(() => {
     const el = rootRef.current;
     if (!el) return;
     const triggerRect = el.getBoundingClientRect();
+    const menuRect = el.closest('[role="menu"]')?.getBoundingClientRect() ?? triggerRect;
     const panel = panelRef.current;
     const panelWidth = panel?.offsetWidth || ESTIMATED_PANEL_WIDTH_PX;
     const panelHeight = panel?.offsetHeight || ESTIMATED_PANEL_HEIGHT_PX;
     setPos(
       resolvePanelPosition({
-        triggerRect,
+        anchor: { top: triggerRect.top, left: menuRect.left, right: menuRect.right },
         panelWidth,
         panelHeight,
         preferredSide: side,
@@ -140,6 +161,13 @@ export function DropdownSubmenu({
     return () => observer.disconnect();
   }, [panelMounted, updatePosition]);
 
+  // When the keyboard opened a panel that was not mounted yet, focus enters it once it renders.
+  useEffect(() => {
+    if (!panelMounted || !focusPanelOnMountRef.current) return;
+    focusPanelOnMountRef.current = false;
+    focusPanel();
+  }, [panelMounted, focusPanel]);
+
   useEffect(() => {
     if (!open) return;
     const handler = (event: MouseEvent) => {
@@ -167,6 +195,16 @@ export function DropdownSubmenu({
               className,
             )}
             onMouseDown={event => event.stopPropagation()}
+            onKeyDown={event => {
+              const inTextField =
+                event.target instanceof HTMLElement && event.target.closest('input, textarea') != null;
+              // Escape here closes only this panel, so stop it before the parent menu closes everything.
+              if (event.key === 'Escape' || (event.key === 'ArrowLeft' && !inTextField)) {
+                event.preventDefault();
+                event.stopPropagation();
+                closeToTrigger();
+              }
+            }}
           >
             {children}
           </div>,
@@ -175,7 +213,14 @@ export function DropdownSubmenu({
       : null;
 
   return (
-    <div ref={rootRef} className="relative" onMouseEnter={openNow} onFocus={openNow}>
+    <div
+      ref={rootRef}
+      className="relative"
+      onMouseEnter={openNow}
+      onFocus={() => {
+        if (!suppressFocusOpenRef.current) openNow();
+      }}
+    >
       <div
         aria-haspopup="menu"
         aria-expanded={open}
@@ -183,6 +228,11 @@ export function DropdownSubmenu({
         onKeyDown={event => {
           if (event.key === 'ArrowRight' || event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
+            if (panelMounted) {
+              focusPanel();
+              return;
+            }
+            focusPanelOnMountRef.current = true;
             openNow();
           }
           if (event.key === 'ArrowLeft' || event.key === 'Escape') {

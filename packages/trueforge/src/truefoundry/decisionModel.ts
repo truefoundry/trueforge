@@ -1,8 +1,45 @@
 import type { DecisionModel } from '@truefoundry/trueforge-core/core';
 import { OpenAIDecisionModel, parseModelFqn } from '@truefoundry/trueforge-core/core';
 import configuration, { isTrueFoundryModeEnabled, trueFoundryModelRouting } from '../config';
+import type { TurnMetadata } from '../db/turnMetadata';
+import { TFG_METADATA_PREFIX } from './gatewayMetadata';
 import { mapEnabledModels, resolveDefaultGatewayUrl } from './mapEnabledModels';
 import type { TrueFoundryServiceFoundryServerClient } from './TrueFoundryServiceFoundryServerClient';
+
+/**
+ * Server-generated ids for one classifier call. The model is shared across tenants, so names and
+ * caller metadata stay off the call.
+ */
+export function withDecisionCallMetadata(input: {
+  decisionModel: DecisionModel;
+  turnMetadata: TurnMetadata;
+}): DecisionModel {
+  const { decisionModel, turnMetadata } = input;
+  const sessionKey = `${TFG_METADATA_PREFIX}.session_id`;
+  const turnKey = `${TFG_METADATA_PREFIX}.turn_id`;
+  const agentKey = `${TFG_METADATA_PREFIX}.agent_id`;
+  const threadKey = `${TFG_METADATA_PREFIX}.thread_id`;
+  return {
+    properties: decisionModel.properties,
+    client: {
+      create: (body, options) => {
+        const metadata: Record<string, string> = {
+          [sessionKey]: turnMetadata.sessionId,
+          [turnKey]: turnMetadata.turnId,
+        };
+        const threadId = options?.metadata?.[threadKey];
+        if (threadId !== undefined) {
+          metadata[threadKey] = threadId;
+        }
+        const agentId = turnMetadata.agent?.id;
+        if (agentId !== undefined) {
+          metadata[agentKey] = agentId;
+        }
+        return decisionModel.client.create(body, { ...options, metadata });
+      },
+    },
+  };
+}
 
 /**
  * Loads the shared decision model once. Undefined when routing is not configured.

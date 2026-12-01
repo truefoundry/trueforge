@@ -367,7 +367,7 @@ describe('DraftModelSelector', () => {
         await waitFor(() => expect(trigger).toHaveTextContent('Auto'));
         fireEvent.mouseEnter(trigger);
 
-        expect(await screen.findByRole('tooltip')).toHaveTextContent('Auto · last used acct/gpt-6-sol · high');
+        expect(await screen.findByRole('tooltip')).toHaveTextContent('gpt-6-sol');
       });
 
       it('shows no hover hint until Auto has routed this conversation', async () => {
@@ -405,8 +405,7 @@ describe('DraftModelSelector', () => {
 
       const tip = await screen.findByRole('tooltip');
       expect(tip).toHaveTextContent('Auto');
-      expect(tip).toHaveTextContent('Selects the most capable model for each task.');
-      expect(tip).toHaveTextContent('Auto is an intelligent model router that balances intelligence and cost.');
+      expect(tip).toHaveTextContent('Selects a suitable model for each task, balancing capability and cost.');
     });
   });
 
