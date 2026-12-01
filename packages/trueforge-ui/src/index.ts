@@ -114,6 +114,8 @@ export { Markdown, preloadMarkdownOpenUI } from './atoms/Markdown.js';
 export type { MarkdownProps } from './atoms/Markdown.js';
 export { MarkdownTable } from './atoms/MarkdownTable.js';
 export type { MarkdownTableProps } from './atoms/MarkdownTable.js';
+export { MermaidDiagram } from './atoms/MermaidDiagram.js';
+export type { MermaidDiagramProps } from './atoms/MermaidDiagram.js';
 export { MessageActionBar } from './atoms/MessageActionBar.js';
 export type { MessageActionBarProps } from './atoms/MessageActionBar.js';
 export { MessageCancelledBanner } from './atoms/MessageCancelledBanner.js';

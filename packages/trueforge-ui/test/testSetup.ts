@@ -52,6 +52,11 @@ vi.mock('thinking-orbs', () => ({
   ThinkingOrb: () => createElement('div', { 'data-testid': 'thinking-orb' }),
 }));
 
+// Mermaid pulls a large runtime; tests only need to assert the fence routes here.
+vi.mock('react-markdown-mermaid', () => ({
+  MermaidBlock: ({ code }: { code?: string }) => createElement('div', { 'data-testid': 'aui-mermaid-block' }, code),
+}));
+
 // jsdom does not implement ResizeObserver; assistant-ui's viewport/scroll
 // tracking primitives use it, so tests need a no-op stand-in.
 class ResizeObserverStub {

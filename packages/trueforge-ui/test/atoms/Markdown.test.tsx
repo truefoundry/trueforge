@@ -190,6 +190,38 @@ describe('Markdown', () => {
     expect(document.querySelector('.code-block-header')).not.toBeInTheDocument();
   });
 
+  it('renders closed mermaid fences via MermaidDiagram', () => {
+    render(<Markdown content={'```mermaid\ngraph TD\n  A-->B\n```'} />);
+    expect(screen.getByTestId('aui-mermaid-diagram')).toBeInTheDocument();
+    expect(screen.getByTestId('aui-mermaid-block')).toHaveTextContent('graph TD');
+    expect(screen.queryByTestId('aui-syntax-highlighter')).not.toBeInTheDocument();
+  });
+
+  it('routes architecture flowchart and sequence fences to MermaidDiagram', () => {
+    const content = [
+      '```mermaid',
+      'flowchart LR',
+      '  UI --> API',
+      '  API --> AS',
+      '```',
+      '',
+      '```mermaid',
+      'sequenceDiagram',
+      '  participant H as Harness',
+      '  H->>H: dispatch',
+      '```',
+    ].join('\n');
+    render(<Markdown content={content} />);
+    expect(screen.getAllByTestId('aui-mermaid-diagram')).toHaveLength(2);
+    expect(screen.queryByTestId('aui-syntax-highlighter')).not.toBeInTheDocument();
+  });
+
+  it('keeps Prism for an unmatched mermaid fence while streaming', () => {
+    render(<Markdown content={'```mermaid\ngraph TD\n  A-->B'} isStreaming />);
+    expect(screen.queryByTestId('aui-mermaid-diagram')).not.toBeInTheDocument();
+    expect(screen.getByTestId('aui-syntax-highlighter')).toBeInTheDocument();
+  });
+
   it('renders a code fence with syntax highlighting for non-openui languages', () => {
     render(<Markdown content={'```js\nconst x = 1;\n```'} />);
     // react-syntax-highlighter renders the code as text nodes inside the fence block.

@@ -11,6 +11,7 @@ import { ExternalUrlConfirmProvider, MarkdownExternalImage, MarkdownExternalLink
 import { cn } from './lib/cn.js';
 import { sliceNodeSource } from './lib/tableExport.js';
 import type { MarkdownTableProps } from './MarkdownTable.js';
+import type { MermaidDiagramProps } from './MermaidDiagram.js';
 import type { OpenUiFenceBlockProps } from './OpenUiFenceBlock.js';
 import type { SandboxArtifactDownloadProps } from './SandboxArtifactDownload.js';
 import type { SyntaxHighlighterProps } from './SyntaxHighlighter.js';
@@ -69,6 +70,7 @@ function makeComponents(opts: {
   onDownloadArtifact?: (path: string, filename: string) => Promise<void>;
   readOnly?: boolean;
   sandboxDownloadReadOnlyTooltip?: string;
+  MermaidDiagram: ComponentType<MermaidDiagramProps>;
   OpenUiFenceBlock: ComponentType<OpenUiFenceBlockProps>;
   SandboxArtifactDownload: ComponentType<SandboxArtifactDownloadProps>;
   SyntaxHighlighter: ComponentType<SyntaxHighlighterProps>;
@@ -84,6 +86,7 @@ function makeComponents(opts: {
     onDownloadArtifact,
     readOnly,
     sandboxDownloadReadOnlyTooltip,
+    MermaidDiagram,
     OpenUiFenceBlock,
     SandboxArtifactDownload,
     SyntaxHighlighter,
@@ -142,11 +145,17 @@ function makeComponents(opts: {
 
       // Only the unmatched growing fence skips Prism; closed fences stay highlighted.
       const activeFenceCode = getActiveFenceCode();
-      const isActiveOversizedFence =
-        isStreaming === true &&
-        activeFenceCode != null &&
-        code === activeFenceCode &&
-        code.length > LARGE_STREAMING_FENCE_CHARS;
+      const isActiveStreamingFence = isStreaming === true && activeFenceCode != null && code === activeFenceCode;
+
+      // Incomplete mermaid while the fence is still open fails parse; show code until it closes.
+      if (language === 'mermaid') {
+        if (isActiveStreamingFence) {
+          return <SyntaxHighlighter code={code} language={language} darkTheme={darkTheme} />;
+        }
+        return <MermaidDiagram code={code} darkTheme={darkTheme} />;
+      }
+
+      const isActiveOversizedFence = isActiveStreamingFence && code.length > LARGE_STREAMING_FENCE_CHARS;
 
       if (isActiveOversizedFence) {
         return (
@@ -180,6 +189,7 @@ export function Markdown({
   const mode = useThemeMode();
   const classNames = useOptionalContentClassNames();
   const darkTheme = mode === 'dark';
+  const MermaidDiagram = useSlot('MermaidDiagram');
   const OpenUiFenceBlock = useSlot('OpenUiFenceBlock');
   const SandboxArtifactDownload = useSlot('SandboxArtifactDownload');
   const SyntaxHighlighter = useSlot('SyntaxHighlighter');
@@ -202,6 +212,7 @@ export function Markdown({
         onDownloadArtifact,
         readOnly,
         sandboxDownloadReadOnlyTooltip,
+        MermaidDiagram,
         OpenUiFenceBlock,
         SandboxArtifactDownload,
         SyntaxHighlighter,
@@ -215,6 +226,7 @@ export function Markdown({
       onDownloadArtifact,
       readOnly,
       sandboxDownloadReadOnlyTooltip,
+      MermaidDiagram,
       OpenUiFenceBlock,
       SandboxArtifactDownload,
       SyntaxHighlighter,

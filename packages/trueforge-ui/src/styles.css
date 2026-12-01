@@ -20,6 +20,17 @@
 @import 'github-markdown-css/github-markdown.css';
 @import './github-markdown-bridge.css';
 
+/* Mermaid diagrams from fenced ```mermaid blocks in Markdown. */
+.aui-mermaid-diagram .react-markdown-mermaid.aui-mermaid {
+  margin: 0;
+  max-width: none;
+}
+
+.aui-mermaid-diagram .react-markdown-mermaid.aui-mermaid.loading,
+.aui-mermaid-diagram .react-markdown-mermaid.aui-mermaid.error {
+  padding: 0.75rem;
+}
+
 /* ──────────────────────────────────────────────────────────────────────
  * Owned palette scoped to `.aui-theme-root` so host `:root` / `html.dark`
  * are untouched. ThemeProvider toggles `.dark` on this root.
