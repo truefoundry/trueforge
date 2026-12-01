@@ -692,6 +692,29 @@ describe('useTrueForgeAgentMessages', () => {
     expect(result.current.messages.some(message => message.role === 'user')).toBe(true);
   });
 
+  it('clears the previous server transcript when a replacement server rejects the reload', async () => {
+    const replacementServer = { ...mockServer } as AgentChatServer;
+    vi.mocked(loadSessionSnapshot).mockImplementation(server =>
+      server === mockServer
+        ? Promise.resolve(snapshotWithUserTurn('account A secret'))
+        : Promise.reject(new Error('access denied')),
+    );
+
+    const { result, rerender } = renderHook(
+      ({ server }: { server: AgentChatServer }) => useTrueForgeAgentMessages({ server, sessionId: 'session-1' }),
+      { initialProps: { server: mockServer } },
+    );
+    await waitFor(() => expect(result.current.messages).toHaveLength(1));
+
+    rerender({ server: replacementServer });
+
+    await waitFor(() =>
+      expect(loadSessionSnapshot).toHaveBeenCalledWith(replacementServer, 'session-1', expect.any(Function)),
+    );
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.messages).toEqual([]);
+  });
+
   it('resumes a running turn after load', async () => {
     vi.mocked(resumeTurnStream).mockReturnValue(singleUpdateStream());
     const fold = new PeerThreadFoldState();

@@ -1,5 +1,6 @@
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 
+import { serverQueryScope } from './queryClient.js';
 import { queryKeys } from './queryKeys.js';
 import { TURN_STATUS, type AgentUIServer, type ListSessionsParams, type Session } from './types.js';
 
@@ -65,6 +66,24 @@ export function invalidateOutdatedSessionDetails({
   }
 }
 
+/**
+ * When the host swaps servers (e.g. an account switch) while a create or update is pending, the response
+ * belongs to the old account. We skip caching it, so the new server's getSession cannot return it.
+ */
+function cacheMutatedSession({
+  queryClient,
+  scope,
+  session,
+}: {
+  queryClient: QueryClient;
+  scope: number;
+  session: Session;
+}) {
+  if (serverQueryScope(queryClient) !== scope) return;
+  queryClient.setQueryData(queryKeys.sessions.detail(session.id), session);
+  void invalidateSessionLists(queryClient);
+}
+
 /** Drops every cached read for a deleted session and refreshes the lists that showed it. */
 export function removeSessionQueries({ queryClient, sessionId }: { queryClient: QueryClient; sessionId: string }) {
   queryClient.removeQueries({ queryKey: queryKeys.sessions.detail(sessionId) });
@@ -124,10 +143,13 @@ export function withSessionQueries({
       // Rewinds read a branch-specific window, and a running turn appends events
       // without bumping `updatedAt`, so neither can be keyed by session version.
       if (lastTurnId != null) return server.listEvents(request);
+      const scope = serverQueryScope(queryClient);
       const session =
         queryClient.getQueryData<Session>(queryKeys.sessions.detail(sessionId)) ??
         (await fetchSessionDetail({ queryClient, server, sessionId }));
-      if (isLastTurnRunning(session)) return server.listEvents(request);
+      // When the host swaps servers while the detail fetch is pending, this history page belongs to the old
+      // account. We return it uncached, so the new server cannot read it.
+      if (isLastTurnRunning(session) || serverQueryScope(queryClient) !== scope) return server.listEvents(request);
       return queryClient.fetchQuery({
         queryKey: queryKeys.sessionHistory.page({
           sessionId,
@@ -139,15 +161,15 @@ export function withSessionQueries({
       });
     },
     async createSession(request) {
+      const scope = serverQueryScope(queryClient);
       const session = await server.createSession(request);
-      queryClient.setQueryData(queryKeys.sessions.detail(session.id), session);
-      void invalidateSessionLists(queryClient);
+      cacheMutatedSession({ queryClient, scope, session });
       return session;
     },
     async updateSession(request) {
+      const scope = serverQueryScope(queryClient);
       const session = await server.updateSession(request);
-      queryClient.setQueryData(queryKeys.sessions.detail(session.id), session);
-      void invalidateSessionLists(queryClient);
+      cacheMutatedSession({ queryClient, scope, session });
       return session;
     },
     ...(deleteSession != null

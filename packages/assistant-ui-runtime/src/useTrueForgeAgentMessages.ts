@@ -556,8 +556,10 @@ export function useTrueForgeAgentMessages({
   const runningTurnRef = useRef<Turn | undefined>(undefined);
   const actionSubmissionsRef = useRef(new Set<string>());
   const loadGenerationRef = useRef(0);
-  // A thread runtime stays mounted across switches. Reloading it must not blank a transcript we already showed.
-  const loadedSessionIdRef = useRef<string | null>(null);
+  // When the user returns to a session, we keep its transcript visible while it reloads, so the screen does not flash.
+  // When the host swaps servers (e.g. an account switch), we clear it instead, because those messages belong to the
+  // previous account and would stay visible even if the new server denies access.
+  const loadedForRef = useRef<{ sessionId: string; server: AgentChatServer } | null>(null);
   const hasLoadedRef = useRef(false);
   const streamGenerationRef = useRef(0);
   // Bumped once a send has applied its message. An earlier failure must not
@@ -904,8 +906,8 @@ export function useTrueForgeAgentMessages({
     markResumeUnavailable(false);
     abortControllerRef.current?.abort();
     loadOlderInflightRef.current = null;
-    if (loadedSessionIdRef.current !== sessionId) {
-      loadedSessionIdRef.current = sessionId;
+    if (loadedForRef.current?.sessionId !== sessionId || loadedForRef.current.server !== server) {
+      loadedForRef.current = { sessionId, server };
       hasLoadedRef.current = false;
     }
     // First open has nothing to show. A later visit keeps the transcript up while events refresh.
