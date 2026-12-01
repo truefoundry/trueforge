@@ -414,9 +414,8 @@ function turnModelRouting(input: {
   }
   return {
     classifier: () => Promise.resolve(withDecisionCallMetadata({ decisionModel, turnMetadata })),
-    question: {
-      categories: routing.categories,
-    },
+    question: { conversation: routing.conversation, task: routing.task },
+    moveDownConfidence: routing.move_down_confidence,
     listModels: () =>
       listAutoCandidateModels({ tenant_id, modelProviderStore, autoModelRouting: input.autoModelRouting }),
     candidateModels: candidate_models,

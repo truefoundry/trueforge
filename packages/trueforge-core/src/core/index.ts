@@ -133,10 +133,9 @@ export type { DecisionModelChoice, DecisionModelChoiceProbability } from './llm/
 
 // Model routing
 export {
-  CONVERSATION_ROUTING_INSTRUCTIONS,
+  DEFAULT_MOVE_DOWN_CONFIDENCE,
   DEFAULT_ROUTING_QUESTION,
   ROOT_ROUTING_CATEGORIES,
-  TASK_ROUTING_INSTRUCTIONS,
   type RoutingCategory,
   type RoutingQuestion,
 } from './modelRouting/question';

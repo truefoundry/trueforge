@@ -654,7 +654,8 @@ export class LocalSandboxProvider implements SandboxProvider {
       `- Platform: ${this.support.platform}.`,
       `- Commands run under the sandbox shell: ${this.support.shell}.`,
       '- A Python virtualenv lives at .venv. `python` and `pip` on PATH are that environment; packages you `pip install` persist in this sandbox.',
-      '- uploads, skills, and tool-results live in the sandbox working directory.',
+      '- uploads, skills, tool-results, and artifacts live in the sandbox working directory.',
+      '- artifacts is reserved for the platform; the Agent must NOT put its own files there.',
       '- ALL file creation and writes MUST stay within the sandbox working directory.',
       '- The Agent must NOT write outside the working directory (including host home and /tmp).',
     ].join('\n');

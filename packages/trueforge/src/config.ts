@@ -16,7 +16,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { DEFAULT_MAX_PARALLEL_SUB_AGENTS, DEFAULT_ROUTING_QUESTION } from '@truefoundry/trueforge-core/core';
+import {
+  DEFAULT_MAX_PARALLEL_SUB_AGENTS,
+  DEFAULT_MOVE_DOWN_CONFIDENCE,
+  DEFAULT_ROUTING_QUESTION,
+} from '@truefoundry/trueforge-core/core';
 import envPaths from 'env-paths';
 import { z } from 'zod';
 
@@ -156,19 +160,43 @@ export function parseOidcAllowedEmails(raw: string | undefined): string[] {
   return parseCommaSeparatedEnvList(raw);
 }
 
-const RoutingDescriptionSchema = z.string().trim().min(1);
+const routingText = (fallback: string) => z.string().trim().min(1).default(fallback);
+const { conversation, task } = DEFAULT_ROUTING_QUESTION;
 
 const TrueFoundryModelRoutingSchema = z.object({
-  /** What each category means to the decision model; `frontier` defaults when the other three are given. */
-  categories: z
+  /** The root thread's prompt; every field defaults on its own. */
+  conversation: z
     .object({
-      basic: RoutingDescriptionSchema,
-      standard: RoutingDescriptionSchema,
-      advanced: RoutingDescriptionSchema,
-      frontier: RoutingDescriptionSchema.default(DEFAULT_ROUTING_QUESTION.categories.frontier),
+      instructions: routingText(conversation.instructions),
+      categories: z
+        .object({
+          basic: routingText(conversation.categories.basic),
+          standard: routingText(conversation.categories.standard),
+          advanced: routingText(conversation.categories.advanced),
+          frontier: routingText(conversation.categories.frontier),
+        })
+        .strict()
+        .default(conversation.categories),
     })
     .strict()
-    .default(DEFAULT_ROUTING_QUESTION.categories),
+    .default(conversation),
+  /** A subagent's prompt, without `frontier`. */
+  task: z
+    .object({
+      instructions: routingText(task.instructions),
+      categories: z
+        .object({
+          basic: routingText(task.categories.basic),
+          standard: routingText(task.categories.standard),
+          advanced: routingText(task.categories.advanced),
+        })
+        .strict()
+        .default(task.categories),
+    })
+    .strict()
+    .default(task),
+  /** How sure the decision model must be to move the root thread below the category it last ran on. */
+  move_down_confidence: z.number().min(0).max(1).default(DEFAULT_MOVE_DOWN_CONFIDENCE),
   /** The decision model every tenant classifies with (`account/model`), called with the virtual account's `api_key`. */
   decision_model: z.object({
     name: z.string().min(1),
@@ -1214,8 +1242,10 @@ export type DistributedServerConfiguration = SharedServerConfiguration & {
   TRUEFOUNDRY_TENANT_ID_TO_ALLOWED_MODEL_PROVIDER_ACCOUNTS: Record<string, string[]>;
   /**
    * Optional model routing for subagents and `auto` root agents (TrueFoundry mode only). JSON object with optional
-   * `categories` overriding what each routing category means, the shared `decision_model` (with the `api_key` of
-   * its virtual account, whose tenant needs a gateway logging config with `log: false`), and per-tenant entries:
+   * `conversation` and `task` prompts (`instructions`, `categories`) overriding what the decision model is asked for
+   * the root thread and for subagents, optional `move_down_confidence` (how sure it must be to move the root thread
+   * to a lower category), the shared `decision_model` (with the `api_key` of its virtual account, whose tenant needs a
+   * gateway logging config with `log: false`), and per-tenant entries:
    * `enabled` (`off` | `on`). Unset, or a tenant not listed → off.
    * Env: `TRUEFOUNDRY_MODEL_ROUTING`.
    */

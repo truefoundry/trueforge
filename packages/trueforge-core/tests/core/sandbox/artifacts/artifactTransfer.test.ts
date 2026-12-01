@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,7 +15,10 @@ import { sandboxScripts } from '../../../../src/core/sandbox/sandboxScripts.gen'
 import { NOOP_AGENT_TRACING } from '../../../../src/core/tracing/NoopAgentTracing';
 import { makeSilentLogger } from '../../harnessMocks';
 
-describe('artifact_transfer_v1.py', () => {
+// The script only runs in POSIX sandboxes (O_NOFOLLOW, symlinks, chmod).
+const describeUnix = process.platform === 'win32' ? describe.skip : describe;
+
+describeUnix('artifact_transfer_v1.py', () => {
   let root: string;
   let scriptPath: string;
   let artifactsDir: string;
@@ -152,6 +156,41 @@ describe('artifact_transfer_v1.py', () => {
       expect(JSON.parse(stdout)).toMatchObject({
         files: [{ path: 'index.html', status: null, error: expect.stringContaining('network:') }],
       });
+    } finally {
+      server.close();
+    }
+  });
+
+  it('upload sends a Content-Type guessed from the file name', async () => {
+    const contentTypes: (string | undefined)[] = [];
+    const server = createHttpServer((req, res) => {
+      contentTypes.push(req.headers['content-type']);
+      req.resume();
+      req.on('end', () => res.end());
+    });
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    const port = typeof address === 'object' && address !== null ? address.port : 0;
+    const report = makeReport();
+    writeFileSync(join(report, 'data.unknownext'), 'x');
+    const requestPath = artifactUploadRequestPath({ artifactsDir, requestId: 'r1' });
+    writeFileSync(
+      requestPath,
+      buildArtifactUploadRequestFile({
+        concurrency: 1,
+        base_path: report,
+        files: ['index.html', 'data.unknownext'].map(relative_path => ({
+          relative_path,
+          url: `http://127.0.0.1:${port}/${relative_path}`,
+          headers: {},
+        })),
+      }),
+    );
+    try {
+      const child = spawn('python3', [scriptPath, 'upload', requestPath]);
+      const status = await new Promise<number | null>(resolve => child.on('close', resolve));
+      expect(status).toBe(0);
+      expect(contentTypes).toEqual(['text/html', 'application/octet-stream']);
     } finally {
       server.close();
     }
