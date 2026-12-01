@@ -141,7 +141,6 @@ describe('push_artifact', () => {
     expect(body).toEqual({
       artifact_id: artifactId,
       name: 'Q3 report',
-      version: 1,
       url: `/artifacts/${artifactId}/v1`,
     });
     const rootPath = createdVersions[0]?.files_metadata.root_path ?? '';
@@ -173,7 +172,7 @@ describe('push_artifact', () => {
       entry_point: 'index.html',
     });
     expect(isError).toBe(false);
-    expect(body).toMatchObject({ artifact_id: 'art-1', name: 'Report', version: 2 });
+    expect(body).toEqual({ artifact_id: 'art-1', name: 'Report', url: '/artifacts/art-1/v2' });
     expect(createdArtifacts).toHaveLength(0);
     expect(createdVersions[0]).toMatchObject({ artifact_id: 'art-1' });
   });

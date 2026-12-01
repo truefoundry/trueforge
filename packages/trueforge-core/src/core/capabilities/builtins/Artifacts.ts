@@ -55,7 +55,7 @@ function buildArtifactsInstruction(builder: InstructionBuilder): void {
 /** What the tool does and its limits — param details live on the Zod schema `.describe`s. */
 function pushArtifactToolDescription(limits: IArtifactsProvider['limits']): string {
   return [
-    'Push a sandbox directory as a new artifact, or as a new version of an existing artifact. Returns the artifact id, name, version and URL.',
+    'Push a sandbox directory as a new artifact, or as a new version of an existing artifact. Returns the artifact id, name and URL.',
     '',
     'Rules:',
     '- Omit artifact_id and set name to create an artifact; set artifact_id to update an existing artifact.',
@@ -188,7 +188,6 @@ class ArtifactTools extends LocalToolMCP {
         text: JSON.stringify({
           artifact_id: artifactId,
           name,
-          version: version.version,
           // TODO: placeholder; no UI or server route serves this path yet.
           url: `/artifacts/${artifactId}/v${String(version.version)}`,
         }),
