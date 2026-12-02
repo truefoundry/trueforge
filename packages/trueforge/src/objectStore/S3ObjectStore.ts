@@ -52,13 +52,18 @@ export class S3ObjectStore implements IObjectStore {
         }),
       );
       for (const object of page.Contents ?? []) {
-        if (object.Key !== undefined && object.Size !== undefined) {
-          files.push({ is_dir: false, relative_path: object.Key.slice(rootLength), size_bytes: object.Size });
+        if (object.Key !== undefined && object.Size !== undefined && object.LastModified !== undefined) {
+          files.push({
+            is_dir: false,
+            relative_path: object.Key.slice(rootLength),
+            size_bytes: object.Size,
+            last_modified: object.LastModified.toISOString(),
+          });
         }
       }
       for (const { Prefix } of page.CommonPrefixes ?? []) {
         if (Prefix !== undefined) {
-          dirs.push({ is_dir: true, relative_path: Prefix.slice(rootLength), size_bytes: null });
+          dirs.push({ is_dir: true, relative_path: Prefix.slice(rootLength), size_bytes: null, last_modified: null });
         }
       }
       continuationToken = page.IsTruncated === true ? page.NextContinuationToken : undefined;

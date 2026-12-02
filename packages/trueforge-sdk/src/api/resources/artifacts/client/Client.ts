@@ -138,7 +138,7 @@ export class ArtifactsClient {
     }
 
     /**
-     * Get an artifact with the entry point of its latest version.
+     * Get an artifact with its latest version's files metadata.
      *
      * @param {string} artifact_id - Artifact identifier.
      * @param {ArtifactsClient.RequestOptions} requestOptions - Request-specific configuration.

@@ -54,7 +54,7 @@ export const getArtifactRoute = createRoute({
   path: '/{artifact_id}',
   tags: [OpenApiTag.ARTIFACTS],
   summary: 'Get an artifact',
-  description: 'Get an artifact with the entry point of its latest version.',
+  description: "Get an artifact with its latest version's files metadata.",
   'x-fern-sdk-group-name': ['artifacts'],
   'x-fern-sdk-method-name': 'get',
   request: {

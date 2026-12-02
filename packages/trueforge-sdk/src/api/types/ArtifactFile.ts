@@ -4,6 +4,8 @@ export interface ArtifactFile {
     /** Size in bytes; null for directories. */
     fileSize: number | null;
     isDir: boolean;
+    /** Last modification time; null for directories. */
+    lastModified: Date | null;
     /** Path relative to the artifact files; directories end with `/`. */
     path: string;
     /** Short-lived download URL; null for directories. */

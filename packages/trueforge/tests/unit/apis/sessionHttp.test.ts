@@ -659,7 +659,7 @@ describe('sessions HTTP agent binding', () => {
     const listed = await app.request(`/${session.id}/artifacts`);
     expect(listed.status).toBe(200);
     const { data } = ListSessionArtifactsResponseSchema.parse(await listed.json());
-    expect(data.map(a => [a.id, a.is_dir, a.total_bytes])).toEqual(
+    expect(data.map(a => [a.id, a.files_metadata.is_dir, a.files_metadata.size_bytes])).toEqual(
       expect.arrayContaining([
         [fileId, false, 7],
         [dirId, true, 2048],

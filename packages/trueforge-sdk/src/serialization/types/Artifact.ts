@@ -3,16 +3,16 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
+import { ArtifactFilesMetadata } from "./ArtifactFilesMetadata.js";
 import { Subject } from "./Subject.js";
 
 export const Artifact: core.serialization.ObjectSchema<serializers.Artifact.Raw, TrueForge.Artifact> =
     core.serialization.object({
         createdAt: core.serialization.property("created_at", core.serialization.date()),
         createdBySubject: core.serialization.property("created_by_subject", Subject),
+        filesMetadata: core.serialization.property("files_metadata", ArtifactFilesMetadata),
         id: core.serialization.string(),
-        isDir: core.serialization.property("is_dir", core.serialization.boolean()),
         name: core.serialization.string(),
-        totalBytes: core.serialization.property("total_bytes", core.serialization.number().nullable()),
         updatedAt: core.serialization.property("updated_at", core.serialization.date()),
     });
 
@@ -20,10 +20,9 @@ export declare namespace Artifact {
     export interface Raw {
         created_at: string;
         created_by_subject: Subject.Raw;
+        files_metadata: ArtifactFilesMetadata.Raw;
         id: string;
-        is_dir: boolean;
         name: string;
-        total_bytes?: number | null;
         updated_at: string;
     }
 }

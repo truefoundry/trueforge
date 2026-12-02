@@ -20,8 +20,8 @@ if typing.TYPE_CHECKING:
     from .approval_decision import ApprovalDecision
     from .approval_deny import ApprovalDeny
     from .artifact import Artifact
-    from .artifact_detail import ArtifactDetail
     from .artifact_file import ArtifactFile
+    from .artifact_files_metadata import ArtifactFilesMetadata
     from .ask_user_questions_config import AskUserQuestionsConfig
     from .auto_capability import AutoCapability
     from .auto_capability_status import AutoCapabilityStatus
@@ -311,7 +311,6 @@ if typing.TYPE_CHECKING:
     from .turn_user_event_message import TurnUserEventMessage
     from .unsupported_auto_routing import UnsupportedAutoRouting
     from .update_artifact_response import UpdateArtifactResponse
-    from .updated_artifact import UpdatedArtifact
     from .user import User
     from .user_mcp_auth_continue_event import UserMcpAuthContinueEvent
     from .user_mcp_auth_continue_input_event import UserMcpAuthContinueInputEvent
@@ -345,8 +344,8 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ApprovalDecision": ".approval_decision",
     "ApprovalDeny": ".approval_deny",
     "Artifact": ".artifact",
-    "ArtifactDetail": ".artifact_detail",
     "ArtifactFile": ".artifact_file",
+    "ArtifactFilesMetadata": ".artifact_files_metadata",
     "AskUserQuestionsConfig": ".ask_user_questions_config",
     "AutoCapability": ".auto_capability",
     "AutoCapabilityStatus": ".auto_capability_status",
@@ -636,7 +635,6 @@ _dynamic_imports: typing.Dict[str, str] = {
     "TurnUserEventMessage": ".turn_user_event_message",
     "UnsupportedAutoRouting": ".unsupported_auto_routing",
     "UpdateArtifactResponse": ".update_artifact_response",
-    "UpdatedArtifact": ".updated_artifact",
     "User": ".user",
     "UserMcpAuthContinueEvent": ".user_mcp_auth_continue_event",
     "UserMcpAuthContinueInputEvent": ".user_mcp_auth_continue_input_event",
@@ -694,8 +692,8 @@ __all__ = [
     "ApprovalDecision",
     "ApprovalDeny",
     "Artifact",
-    "ArtifactDetail",
     "ArtifactFile",
+    "ArtifactFilesMetadata",
     "AskUserQuestionsConfig",
     "AutoCapability",
     "AutoCapabilityStatus",
@@ -985,7 +983,6 @@ __all__ = [
     "TurnUserEventMessage",
     "UnsupportedAutoRouting",
     "UpdateArtifactResponse",
-    "UpdatedArtifact",
     "User",
     "UserMcpAuthContinueEvent",
     "UserMcpAuthContinueInputEvent",

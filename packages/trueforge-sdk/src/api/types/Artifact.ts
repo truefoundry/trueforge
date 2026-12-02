@@ -5,11 +5,8 @@ import type * as TrueForge from "../index.js";
 export interface Artifact {
     createdAt: Date;
     createdBySubject: TrueForge.Subject;
+    filesMetadata: TrueForge.ArtifactFilesMetadata;
     id: string;
-    /** True when the latest version is a directory rather than a single file. */
-    isDir: boolean;
     name: string;
-    /** Total size in bytes of the latest version's files. Null until the first version is pushed. */
-    totalBytes: number | null;
     updatedAt: Date;
 }

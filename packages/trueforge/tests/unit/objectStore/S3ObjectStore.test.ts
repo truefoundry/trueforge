@@ -2,6 +2,7 @@ import { ListObjectsV2Command, S3Client } from '@aws-sdk/client-s3';
 import { S3ObjectStore } from '../../../src/objectStore/S3ObjectStore';
 
 const SHA256_B64 = 'jNu2+qtXI4r4KfDiYJuqkhR0bqxH82xwinR2S54qVEM=';
+const LAST_MODIFIED = new Date('2026-01-01T00:00:00.000Z');
 const OBJECT = { relative_path: 'artifacts/t1/a1/p1/index.html', size_bytes: 307, sha256_b64: SHA256_B64 };
 
 function createStore(prefix = 'trueforge') {
@@ -37,15 +38,21 @@ describe('S3ObjectStore', () => {
 
   it('uses the path as-is when the prefix is empty', async () => {
     const { client, store } = createStore('');
-    const send = jest
-      .spyOn(client, 'send')
-      .mockImplementation(() =>
-        Promise.resolve({ $metadata: {}, Contents: [{ Key: 'artifacts/t1/a1/p1/index.html', Size: 307 }] }),
-      );
+    const send = jest.spyOn(client, 'send').mockImplementation(() =>
+      Promise.resolve({
+        $metadata: {},
+        Contents: [{ Key: 'artifacts/t1/a1/p1/index.html', Size: 307, LastModified: LAST_MODIFIED }],
+      }),
+    );
 
     const url = new URL((await store.presignPut(OBJECT)).url);
     await expect(store.listObjects({ prefix: 'artifacts/t1/a1/p1/', single_level: false })).resolves.toEqual([
-      { is_dir: false, relative_path: 'artifacts/t1/a1/p1/index.html', size_bytes: 307 },
+      {
+        is_dir: false,
+        relative_path: 'artifacts/t1/a1/p1/index.html',
+        size_bytes: 307,
+        last_modified: LAST_MODIFIED.toISOString(),
+      },
     ]);
 
     expect(url.pathname).toBe('/artifacts/t1/a1/p1/index.html');
@@ -61,14 +68,14 @@ describe('S3ObjectStore', () => {
           $metadata: {},
           IsTruncated: true,
           NextContinuationToken: 'next',
-          Contents: [{ Key: 'trueforge/artifacts/t1/a1/p1/index.html', Size: 307 }],
+          Contents: [{ Key: 'trueforge/artifacts/t1/a1/p1/index.html', Size: 307, LastModified: LAST_MODIFIED }],
         }),
       )
       .mockImplementationOnce(() =>
         Promise.resolve({
           $metadata: {},
           IsTruncated: false,
-          Contents: [{ Key: 'trueforge/artifacts/t1/a1/p1/img/chart.png', Size: 3 }],
+          Contents: [{ Key: 'trueforge/artifacts/t1/a1/p1/img/chart.png', Size: 3, LastModified: LAST_MODIFIED }],
         }),
       );
 
@@ -76,8 +83,18 @@ describe('S3ObjectStore', () => {
     expect(listed).toHaveLength(2);
     expect(listed).toEqual(
       expect.arrayContaining([
-        { is_dir: false, relative_path: 'artifacts/t1/a1/p1/index.html', size_bytes: 307 },
-        { is_dir: false, relative_path: 'artifacts/t1/a1/p1/img/chart.png', size_bytes: 3 },
+        {
+          is_dir: false,
+          relative_path: 'artifacts/t1/a1/p1/index.html',
+          size_bytes: 307,
+          last_modified: LAST_MODIFIED.toISOString(),
+        },
+        {
+          is_dir: false,
+          relative_path: 'artifacts/t1/a1/p1/img/chart.png',
+          size_bytes: 3,
+          last_modified: LAST_MODIFIED.toISOString(),
+        },
       ]),
     );
     const [first, second] = send.mock.calls.map(([command]) => command);
@@ -99,7 +116,7 @@ describe('S3ObjectStore', () => {
           $metadata: {},
           IsTruncated: true,
           NextContinuationToken: 'next',
-          Contents: [{ Key: 'trueforge/artifacts/t1/a1/p1/index.html', Size: 307 }],
+          Contents: [{ Key: 'trueforge/artifacts/t1/a1/p1/index.html', Size: 307, LastModified: LAST_MODIFIED }],
           CommonPrefixes: [{ Prefix: 'trueforge/artifacts/t1/a1/p1/data/' }],
         }),
       )
@@ -115,9 +132,14 @@ describe('S3ObjectStore', () => {
     expect(listed).toHaveLength(3);
     expect(listed).toEqual(
       expect.arrayContaining([
-        { is_dir: true, relative_path: 'artifacts/t1/a1/p1/data/', size_bytes: null },
-        { is_dir: true, relative_path: 'artifacts/t1/a1/p1/img/', size_bytes: null },
-        { is_dir: false, relative_path: 'artifacts/t1/a1/p1/index.html', size_bytes: 307 },
+        { is_dir: true, relative_path: 'artifacts/t1/a1/p1/data/', size_bytes: null, last_modified: null },
+        { is_dir: true, relative_path: 'artifacts/t1/a1/p1/img/', size_bytes: null, last_modified: null },
+        {
+          is_dir: false,
+          relative_path: 'artifacts/t1/a1/p1/index.html',
+          size_bytes: 307,
+          last_modified: LAST_MODIFIED.toISOString(),
+        },
       ]),
     );
     expect(send.mock.calls.map(([command]) => command.input)).toEqual([

@@ -341,23 +341,14 @@
           "created_by_subject": {
             "$ref": "#/components/schemas/Subject"
           },
+          "files_metadata": {
+            "$ref": "#/components/schemas/ArtifactFilesMetadata"
+          },
           "id": {
             "type": "string"
           },
-          "is_dir": {
-            "description": "True when the latest version is a directory rather than a single file.",
-            "type": "boolean"
-          },
           "name": {
             "type": "string"
-          },
-          "total_bytes": {
-            "description": "Total size in bytes of the latest version's files. Null until the first version is pushed.",
-            "minimum": 0,
-            "type": [
-              "integer",
-              "null"
-            ]
           },
           "updated_at": {
             "format": "date-time",
@@ -368,62 +359,9 @@
           "id",
           "name",
           "created_by_subject",
+          "files_metadata",
           "created_at",
-          "updated_at",
-          "is_dir",
-          "total_bytes"
-        ],
-        "type": "object"
-      },
-      "ArtifactDetail": {
-        "additionalProperties": false,
-        "properties": {
-          "created_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "created_by_subject": {
-            "$ref": "#/components/schemas/Subject"
-          },
-          "entry_point": {
-            "description": "File to render first, relative to the artifact files. Null until the first version is pushed.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "id": {
-            "type": "string"
-          },
-          "is_dir": {
-            "description": "True when the latest version is a directory rather than a single file.",
-            "type": "boolean"
-          },
-          "name": {
-            "type": "string"
-          },
-          "total_bytes": {
-            "description": "Total size in bytes of the latest version's files. Null until the first version is pushed.",
-            "minimum": 0,
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "updated_at": {
-            "format": "date-time",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "created_by_subject",
-          "created_at",
-          "updated_at",
-          "is_dir",
-          "total_bytes",
-          "entry_point"
+          "updated_at"
         ],
         "type": "object"
       },
@@ -441,6 +379,14 @@
           "is_dir": {
             "type": "boolean"
           },
+          "last_modified": {
+            "description": "Last modification time; null for directories.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "path": {
             "description": "Path relative to the artifact files; directories end with `/`.",
             "type": "string"
@@ -457,7 +403,32 @@
           "path",
           "is_dir",
           "s3_url",
-          "file_size"
+          "file_size",
+          "last_modified"
+        ],
+        "type": "object"
+      },
+      "ArtifactFilesMetadata": {
+        "additionalProperties": false,
+        "properties": {
+          "entry_point": {
+            "description": "File to render first, relative to the artifact files.",
+            "type": "string"
+          },
+          "is_dir": {
+            "description": "True when the latest version is a directory rather than a single file.",
+            "type": "boolean"
+          },
+          "size_bytes": {
+            "description": "Total size in bytes of the latest version's files.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "is_dir",
+          "size_bytes",
+          "entry_point"
         ],
         "type": "object"
       },
@@ -1952,7 +1923,7 @@
       "GetArtifactResponse": {
         "properties": {
           "data": {
-            "$ref": "#/components/schemas/ArtifactDetail"
+            "$ref": "#/components/schemas/Artifact"
           }
         },
         "required": [
@@ -6909,7 +6880,7 @@
       "UpdateArtifactResponse": {
         "properties": {
           "data": {
-            "$ref": "#/components/schemas/UpdatedArtifact"
+            "$ref": "#/components/schemas/Artifact"
           }
         },
         "required": [
@@ -7068,36 +7039,6 @@
         },
         "required": [
           "manifest"
-        ],
-        "type": "object"
-      },
-      "UpdatedArtifact": {
-        "additionalProperties": false,
-        "properties": {
-          "created_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "created_by_subject": {
-            "$ref": "#/components/schemas/Subject"
-          },
-          "id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "updated_at": {
-            "format": "date-time",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "created_by_subject",
-          "created_at",
-          "updated_at"
         ],
         "type": "object"
       },
@@ -8534,7 +8475,7 @@
     },
     "/api/v1/artifacts/{artifact_id}": {
       "get": {
-        "description": "Get an artifact with the entry point of its latest version.",
+        "description": "Get an artifact with its latest version's files metadata.",
         "parameters": [
           {
             "description": "Artifact identifier.",

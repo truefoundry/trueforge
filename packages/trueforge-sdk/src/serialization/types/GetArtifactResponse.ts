@@ -3,17 +3,17 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
-import { ArtifactDetail } from "./ArtifactDetail.js";
+import { Artifact } from "./Artifact.js";
 
 export const GetArtifactResponse: core.serialization.ObjectSchema<
     serializers.GetArtifactResponse.Raw,
     TrueForge.GetArtifactResponse
 > = core.serialization.object({
-    data: ArtifactDetail,
+    data: Artifact,
 });
 
 export declare namespace GetArtifactResponse {
     export interface Raw {
-        data: ArtifactDetail.Raw;
+        data: Artifact.Raw;
     }
 }

@@ -18,10 +18,9 @@ describe("ArtifactsClient", () => {
                         subject_id: "subject_id",
                         subject_type: "subject_type",
                     },
+                    files_metadata: { entry_point: "entry_point", is_dir: true, size_bytes: 1 },
                     id: "id",
-                    is_dir: true,
                     name: "name",
-                    total_bytes: 1,
                     updated_at: "2024-01-15T09:30:00Z",
                 },
             ],
@@ -45,10 +44,13 @@ describe("ArtifactsClient", () => {
                         subjectId: "subject_id",
                         subjectType: "subject_type",
                     },
+                    filesMetadata: {
+                        entryPoint: "entry_point",
+                        isDir: true,
+                        sizeBytes: 1,
+                    },
                     id: "id",
-                    isDir: true,
                     name: "name",
-                    totalBytes: 1,
                     updatedAt: new Date("2024-01-15T09:30:00.000Z"),
                 },
             ],
@@ -104,11 +106,9 @@ describe("ArtifactsClient", () => {
                     subject_id: "subject_id",
                     subject_type: "subject_type",
                 },
-                entry_point: "entry_point",
+                files_metadata: { entry_point: "entry_point", is_dir: true, size_bytes: 1 },
                 id: "id",
-                is_dir: true,
                 name: "name",
-                total_bytes: 1,
                 updated_at: "2024-01-15T09:30:00Z",
             },
         };
@@ -130,11 +130,13 @@ describe("ArtifactsClient", () => {
                     subjectId: "subject_id",
                     subjectType: "subject_type",
                 },
-                entryPoint: "entry_point",
+                filesMetadata: {
+                    entryPoint: "entry_point",
+                    isDir: true,
+                    sizeBytes: 1,
+                },
                 id: "id",
-                isDir: true,
                 name: "name",
-                totalBytes: 1,
                 updatedAt: new Date("2024-01-15T09:30:00.000Z"),
             },
         });
@@ -201,7 +203,11 @@ describe("ArtifactsClient", () => {
         const server = mockServerPool.createServer();
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
 
-        const rawResponseBody = { data: [{ file_size: 1, is_dir: true, path: "path", s3_url: "s3_url" }] };
+        const rawResponseBody = {
+            data: [
+                { file_size: 1, is_dir: true, last_modified: "2024-01-15T09:30:00Z", path: "path", s3_url: "s3_url" },
+            ],
+        };
 
         server
             .mockEndpoint()
@@ -217,6 +223,7 @@ describe("ArtifactsClient", () => {
                 {
                     fileSize: 1,
                     isDir: true,
+                    lastModified: new Date("2024-01-15T09:30:00.000Z"),
                     path: "path",
                     s3Url: "s3_url",
                 },
@@ -312,6 +319,7 @@ describe("ArtifactsClient", () => {
                     subject_id: "subject_id",
                     subject_type: "subject_type",
                 },
+                files_metadata: { entry_point: "entry_point", is_dir: true, size_bytes: 1 },
                 id: "id",
                 name: "name",
                 updated_at: "2024-01-15T09:30:00Z",
@@ -337,6 +345,11 @@ describe("ArtifactsClient", () => {
                     subjectDisplayName: "subject_display_name",
                     subjectId: "subject_id",
                     subjectType: "subject_type",
+                },
+                filesMetadata: {
+                    entryPoint: "entry_point",
+                    isDir: true,
+                    sizeBytes: 1,
                 },
                 id: "id",
                 name: "name",

@@ -602,7 +602,7 @@ client.artifacts.list()
 <dl>
 <dd>
 
-Get an artifact with the entry point of its latest version.
+Get an artifact with its latest version's files metadata.
 </dd>
 </dl>
 </dd>

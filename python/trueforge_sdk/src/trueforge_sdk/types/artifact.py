@@ -6,24 +6,16 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
+from .artifact_files_metadata import ArtifactFilesMetadata
 from .subject import Subject
 
 
 class Artifact(UncheckedBaseModel):
     created_at: dt.datetime
     created_by_subject: Subject
+    files_metadata: ArtifactFilesMetadata
     id: str
-    is_dir: bool = pydantic.Field()
-    """
-    True when the latest version is a directory rather than a single file.
-    """
-
     name: str
-    total_bytes: typing.Optional[int] = pydantic.Field(default=None)
-    """
-    Total size in bytes of the latest version's files. Null until the first version is pushed.
-    """
-
     updated_at: dt.datetime
 
     if IS_PYDANTIC_V2:

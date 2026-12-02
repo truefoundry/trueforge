@@ -180,17 +180,9 @@ export function runArtifactStoreContractSuite(getStore: () => IArtifactStore): v
       created_by_subject_id: SUBJECT.subject_id,
       name: 'Renamed',
     });
-    expect(renamed).toEqual({
-      id: artifact.id,
-      name: 'Renamed',
-      created_by_subject: artifact.created_by_subject,
-      created_at: artifact.created_at,
-      updated_at: renamed?.updated_at,
-    });
+    expect(renamed).toEqual({ ...artifact, name: 'Renamed', updated_at: renamed?.updated_at });
     expect(Date.parse(renamed?.updated_at ?? '')).toBeGreaterThan(Date.parse(artifact.updated_at));
-    expect((await store.listArtifacts(LIST_DEFAULTS)).data).toEqual([
-      { ...renamed, latest_file_metadata: artifact.latest_file_metadata },
-    ]);
+    expect((await store.listArtifacts(LIST_DEFAULTS)).data).toEqual([renamed]);
   });
 
   it('does not rename an artifact from another tenant', async () => {
@@ -255,11 +247,11 @@ export function runArtifactStoreContractSuite(getStore: () => IArtifactStore): v
   it('returns the latest version is_dir from get and both lists', async () => {
     const store = getStore();
     const artifact = await createArtifact();
-    expect(artifact.latest_file_metadata?.is_dir).toBeUndefined();
+    expect(artifact.latest_file_metadata.is_dir).toBeUndefined();
     const v2 = await createVersion({ artifactId: artifact.id, entryPoint: 'report/index.html', isDir: true });
     const updated = await store.getArtifact({ tenant_id: TENANT, id: artifact.id });
     expect(updated?.latest_file_metadata).toEqual(v2.files_metadata);
-    expect(updated?.latest_file_metadata?.is_dir).toBe(true);
+    expect(updated?.latest_file_metadata.is_dir).toBe(true);
     expect((await store.listArtifacts(LIST_DEFAULTS)).data).toEqual([updated]);
     expect(await store.listSessionArtifacts({ tenant_id: TENANT, session_id: 'session-1' })).toEqual([updated]);
   });

@@ -128,7 +128,7 @@ class RawArtifactsClient:
         self, *, artifact_id: str, request_options: typing.Optional[RequestOptions] = None
     ) -> HttpResponse[GetArtifactResponse]:
         """
-        Get an artifact with the entry point of its latest version.
+        Get an artifact with its latest version's files metadata.
 
         Parameters
         ----------
@@ -499,7 +499,7 @@ class AsyncRawArtifactsClient:
         self, *, artifact_id: str, request_options: typing.Optional[RequestOptions] = None
     ) -> AsyncHttpResponse[GetArtifactResponse]:
         """
-        Get an artifact with the entry point of its latest version.
+        Get an artifact with its latest version's files metadata.
 
         Parameters
         ----------

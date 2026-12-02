@@ -80,7 +80,7 @@ class ArtifactsClient:
 
     def get(self, *, artifact_id: str, request_options: typing.Optional[RequestOptions] = None) -> GetArtifactResponse:
         """
-        Get an artifact with the entry point of its latest version.
+        Get an artifact with its latest version's files metadata.
 
         Parameters
         ----------
@@ -267,7 +267,7 @@ class AsyncArtifactsClient:
         self, *, artifact_id: str, request_options: typing.Optional[RequestOptions] = None
     ) -> GetArtifactResponse:
         """
-        Get an artifact with the entry point of its latest version.
+        Get an artifact with its latest version's files metadata.
 
         Parameters
         ----------

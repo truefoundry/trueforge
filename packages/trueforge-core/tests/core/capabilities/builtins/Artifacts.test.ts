@@ -20,8 +20,15 @@ type CreateVersionInput = Parameters<IArtifactsProvider['createVersion']>[0];
 type ArtifactAccess = Awaited<ReturnType<IArtifactsProvider['getArtifactAccess']>>;
 type StoredObjects = Awaited<ReturnType<IArtifactsProvider['objectStore']['listObjects']>>;
 
+const LAST_MODIFIED = '2026-01-01T00:00:00.000Z';
+
 const storedFiles = (prefix: string): Extract<StoredObjects[number], { is_dir: false }>[] =>
-  FILES.map(f => ({ is_dir: false, relative_path: `${prefix}${f.relative_path}`, size_bytes: f.size_bytes }));
+  FILES.map(f => ({
+    is_dir: false,
+    relative_path: `${prefix}${f.relative_path}`,
+    size_bytes: f.size_bytes,
+    last_modified: LAST_MODIFIED,
+  }));
 
 function run<T>(result: T): Promise<ArtifactTransferRun<T>> {
   return Promise.resolve({ result, sandboxInfo: SANDBOX_INFO, sandboxCreated: false });
@@ -253,7 +260,7 @@ describe('push_artifact', () => {
       {
         stored: prefix => [
           ...storedFiles(prefix),
-          { is_dir: false, relative_path: `${prefix}extra.js`, size_bytes: 1 },
+          { is_dir: false, relative_path: `${prefix}extra.js`, size_bytes: 1, last_modified: LAST_MODIFIED },
         ],
       },
       { name: 'R' },

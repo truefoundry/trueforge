@@ -1,19 +1,16 @@
 import type { Subject, TokenPagination } from '@truefoundry/trueforge-core/agent-session';
 import type { ArtifactFilesMetadata } from '@truefoundry/trueforge-core/core';
 
-export interface UpdatedArtifactRecord {
+export interface ArtifactRecord {
   id: string;
   name: string;
   created_by_subject: Subject;
+  /** Latest version's `files_metadata`. */
+  latest_file_metadata: ArtifactFilesMetadata;
   /** ISO-8601 UTC instant. */
   created_at: string;
   /** ISO-8601 UTC instant. */
   updated_at: string;
-}
-
-export interface ArtifactRecord extends UpdatedArtifactRecord {
-  /** Latest version's `files_metadata`; null until the first version. */
-  latest_file_metadata: ArtifactFilesMetadata | null;
 }
 
 export interface ArtifactVersionRecord {
@@ -73,7 +70,7 @@ export interface IArtifactStore {
    * Refreshes `updated_at`. Undefined when the artifact is missing, in another
    * tenant, or not created by `created_by_subject_id`.
    */
-  updateArtifact(input: UpdateArtifactInput): Promise<UpdatedArtifactRecord | undefined>;
+  updateArtifact(input: UpdateArtifactInput): Promise<ArtifactRecord | undefined>;
   /** Most recently updated first. */
   listArtifacts(input: ListArtifactsInput): Promise<{ data: ArtifactRecord[]; pagination: TokenPagination }>;
   /** Artifacts with at least one version created in the session, most recently updated first. */

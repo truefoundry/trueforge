@@ -3,5 +3,5 @@
 import type * as TrueForge from "../index.js";
 
 export interface GetArtifactResponse {
-    data: TrueForge.ArtifactDetail;
+    data: TrueForge.Artifact;
 }

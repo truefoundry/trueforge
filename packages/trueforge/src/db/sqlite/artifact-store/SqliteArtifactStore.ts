@@ -14,26 +14,19 @@ import {
   type ListArtifactsInput,
   type ListSessionArtifactsInput,
   type UpdateArtifactInput,
-  type UpdatedArtifactRecord,
 } from '../../artifactStore';
 import { jsonbBind, jsonText, nowIso } from '../sqlExpressions';
 import type { Database } from '../types';
 
 /** Column list projecting JSONB columns as parsed JSON (see JSON_RESULT_COLUMNS). */
-function updatedRecordColumns(eb: ExpressionBuilder<Database, 'artifact'>) {
+function recordColumns(eb: ExpressionBuilder<Database, 'artifact'>) {
   return [
     'id' as const,
     'name' as const,
     jsonText<Subject>(eb.ref('created_by_subject')).as('created_by_subject'),
+    jsonText<ArtifactFilesMetadata>(eb.ref('latest_file_metadata')).as('latest_file_metadata'),
     'created_at' as const,
     'updated_at' as const,
-  ];
-}
-
-function recordColumns(eb: ExpressionBuilder<Database, 'artifact'>) {
-  return [
-    ...updatedRecordColumns(eb),
-    jsonText<ArtifactFilesMetadata | null>(eb.ref('latest_file_metadata')).as('latest_file_metadata'),
   ];
 }
 
@@ -49,14 +42,11 @@ function versionColumns(eb: ExpressionBuilder<Database, 'artifact_version'>) {
   ];
 }
 
-function toUpdatedArtifactRecord(row: UpdatedArtifactRecord): UpdatedArtifactRecord {
-  return { ...row, created_by_subject: SubjectSchema.parse(row.created_by_subject) };
-}
-
 function toArtifactRecord(row: ArtifactRecord): ArtifactRecord {
   return {
-    ...toUpdatedArtifactRecord(row),
-    latest_file_metadata: ArtifactFilesMetadataSchema.nullable().parse(row.latest_file_metadata),
+    ...row,
+    created_by_subject: SubjectSchema.parse(row.created_by_subject),
+    latest_file_metadata: ArtifactFilesMetadataSchema.parse(row.latest_file_metadata),
   };
 }
 
@@ -85,16 +75,16 @@ export class SqliteArtifactStore implements IArtifactStore {
     return row === undefined ? undefined : toArtifactRecord(row);
   }
 
-  async updateArtifact(input: UpdateArtifactInput): Promise<UpdatedArtifactRecord | undefined> {
+  async updateArtifact(input: UpdateArtifactInput): Promise<ArtifactRecord | undefined> {
     const row = await this.#db
       .updateTable('artifact')
       .set({ name: input.name, updated_at: nowIso() })
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.id)
       .where(sql`json_extract(created_by_subject, '$.subject_id')`, '=', input.created_by_subject_id)
-      .returning(updatedRecordColumns)
+      .returning(recordColumns)
       .executeTakeFirst();
-    return row === undefined ? undefined : toUpdatedArtifactRecord(row);
+    return row === undefined ? undefined : toArtifactRecord(row);
   }
 
   async listArtifacts(input: ListArtifactsInput): Promise<{ data: ArtifactRecord[]; pagination: TokenPagination }> {
@@ -153,7 +143,7 @@ export class SqliteArtifactStore implements IArtifactStore {
               name: input.name,
               tenant_id: input.tenant_id,
               latest_version: 0,
-              latest_file_metadata: null,
+              latest_file_metadata: jsonbBind(input.files_metadata),
               created_by_subject: jsonbBind(input.created_by_subject),
               created_by_session_id: input.created_by_session_id,
               created_by_agent_id: input.created_by_agent_id,

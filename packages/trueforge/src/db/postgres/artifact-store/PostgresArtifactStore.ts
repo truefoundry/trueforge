@@ -14,22 +14,9 @@ import {
   type ListArtifactsInput,
   type ListSessionArtifactsInput,
   type UpdateArtifactInput,
-  type UpdatedArtifactRecord,
 } from '../../artifactStore';
 import { json, now } from '../sqlExpressions';
 import type { ArtifactTable, ArtifactVersionTable, Database } from '../types';
-
-function toUpdatedArtifactRecord(
-  row: Pick<Selectable<ArtifactTable>, 'id' | 'name' | 'created_by_subject' | 'created_at' | 'updated_at'>,
-): UpdatedArtifactRecord {
-  return {
-    id: row.id,
-    name: row.name,
-    created_by_subject: SubjectSchema.parse(row.created_by_subject),
-    created_at: row.created_at.toISOString(),
-    updated_at: row.updated_at.toISOString(),
-  };
-}
 
 function toArtifactRecord(
   row: Pick<
@@ -38,8 +25,12 @@ function toArtifactRecord(
   >,
 ): ArtifactRecord {
   return {
-    ...toUpdatedArtifactRecord(row),
-    latest_file_metadata: ArtifactFilesMetadataSchema.nullable().parse(row.latest_file_metadata),
+    id: row.id,
+    name: row.name,
+    created_by_subject: SubjectSchema.parse(row.created_by_subject),
+    latest_file_metadata: ArtifactFilesMetadataSchema.parse(row.latest_file_metadata),
+    created_at: row.created_at.toISOString(),
+    updated_at: row.updated_at.toISOString(),
   };
 }
 
@@ -72,16 +63,16 @@ export class PostgresArtifactStore implements IArtifactStore {
     return row === undefined ? undefined : toArtifactRecord(row);
   }
 
-  async updateArtifact(input: UpdateArtifactInput): Promise<UpdatedArtifactRecord | undefined> {
+  async updateArtifact(input: UpdateArtifactInput): Promise<ArtifactRecord | undefined> {
     const row = await this.#db
       .updateTable('artifact')
       .set({ name: input.name, updated_at: now() })
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.id)
       .where(sql`created_by_subject->>'subject_id'`, '=', input.created_by_subject_id)
-      .returning(['id', 'name', 'created_by_subject', 'created_at', 'updated_at'])
+      .returning(['id', 'name', 'created_by_subject', 'created_at', 'updated_at', 'latest_file_metadata'])
       .executeTakeFirst();
-    return row === undefined ? undefined : toUpdatedArtifactRecord(row);
+    return row === undefined ? undefined : toArtifactRecord(row);
   }
 
   async listArtifacts(input: ListArtifactsInput): Promise<{ data: ArtifactRecord[]; pagination: TokenPagination }> {
@@ -135,7 +126,7 @@ export class PostgresArtifactStore implements IArtifactStore {
             name: input.name,
             tenant_id: input.tenant_id,
             latest_version: 0,
-            latest_file_metadata: null,
+            latest_file_metadata: json(input.files_metadata),
             created_by_subject: json(input.created_by_subject),
             created_by_session_id: input.created_by_session_id,
             created_by_agent_id: input.created_by_agent_id,

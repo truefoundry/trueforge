@@ -26,9 +26,10 @@ export interface IObjectStore {
   listObjects(input: { prefix: string; single_level: boolean }): Promise<ObjectStoreEntry[]>;
 }
 
+/** `last_modified` is an ISO-8601 UTC instant. */
 export type ObjectStoreEntry =
-  | { is_dir: true; relative_path: string; size_bytes: null }
-  | ({ is_dir: false } & Pick<ArtifactFile, 'relative_path' | 'size_bytes'>);
+  | { is_dir: true; relative_path: string; size_bytes: null; last_modified: null }
+  | ({ is_dir: false; last_modified: string } & Pick<ArtifactFile, 'relative_path' | 'size_bytes'>);
 
 /** The user's access to an artifact; only `write` allows pushing new versions. */
 type ArtifactAccess = 'none' | 'read' | 'write';

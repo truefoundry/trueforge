@@ -2,7 +2,7 @@ import { OpenAPIHono, type RouteHandler } from '@hono/zod-openapi';
 import { InvalidPageTokenError } from '@truefoundry/trueforge-core/agent-session';
 import { HTTPException } from 'hono/http-exception';
 import type { RequestContext, ResolveRequestContext } from '../auth/identity';
-import type { ArtifactRecord, IArtifactStore, UpdatedArtifactRecord } from '../db/artifactStore';
+import type { ArtifactRecord, IArtifactStore } from '../db/artifactStore';
 import type { ResolveObjectStore } from '../resolvers';
 import {
   getArtifactRoute,
@@ -10,7 +10,7 @@ import {
   listArtifactsRoute,
   updateArtifactRoute,
 } from '../routes/artifactRoutes';
-import type { Artifact, ArtifactFile, UpdatedArtifact } from '../schemas/artifact';
+import type { Artifact, ArtifactFile } from '../schemas/artifact';
 
 export interface ArtifactsRouterDeps {
   artifactStore: IArtifactStore;
@@ -18,21 +18,15 @@ export interface ArtifactsRouterDeps {
   resolveRequestContext: ResolveRequestContext;
 }
 
-function toWireUpdatedArtifact(record: UpdatedArtifactRecord): UpdatedArtifact {
+export function toWireArtifact(record: ArtifactRecord): Artifact {
+  const { is_dir = false, total_bytes, entry_point } = record.latest_file_metadata;
   return {
     id: record.id,
     name: record.name,
     created_by_subject: record.created_by_subject,
+    files_metadata: { is_dir, size_bytes: total_bytes, entry_point },
     created_at: record.created_at,
     updated_at: record.updated_at,
-  };
-}
-
-export function toWireArtifact(record: ArtifactRecord): Artifact {
-  return {
-    ...toWireUpdatedArtifact(record),
-    is_dir: record.latest_file_metadata?.is_dir ?? false,
-    total_bytes: record.latest_file_metadata?.total_bytes ?? null,
   };
 }
 
@@ -75,15 +69,7 @@ export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
   const getHandler: RouteHandler<typeof getArtifactRoute> = async c => {
     const { artifact_id } = c.req.valid('param');
     const artifact = await getCallerArtifact({ requestContext: deps.resolveRequestContext(c), artifact_id });
-    return c.json(
-      {
-        data: {
-          ...toWireArtifact(artifact),
-          entry_point: artifact.latest_file_metadata?.entry_point ?? null,
-        },
-      },
-      200,
-    );
+    return c.json({ data: toWireArtifact(artifact) }, 200);
   };
 
   const listFilesHandler: RouteHandler<typeof listArtifactFilesRoute> = async c => {
@@ -93,12 +79,11 @@ export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
     const { tenant_id } = requestContext;
     const artifact = await getCallerArtifact({ requestContext, artifact_id });
     const objectStore = deps.resolveObjectStore(tenant_id);
-    const files_metadata = artifact.latest_file_metadata;
-    if (objectStore === undefined || files_metadata === null) {
+    if (objectStore === undefined) {
       throw new HTTPException(404, { message: `Artifact has no files: ${artifact_id}` });
     }
     const dir = path === '' || path.endsWith('/') ? path : `${path}/`;
-    const prefix = `${files_metadata.root_path}/${dir}`;
+    const prefix = `${artifact.latest_file_metadata.root_path}/${dir}`;
     const entries = await objectStore.listObjects({ prefix, single_level: true });
     if (entries.length === 0) {
       throw new HTTPException(404, { message: `Path not found in the latest artifact version: ${path}` });
@@ -107,12 +92,13 @@ export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
       entries.map(async (entry): Promise<ArtifactFile> => {
         const entryPath = dir + entry.relative_path.slice(prefix.length);
         return entry.is_dir
-          ? { path: entryPath, is_dir: true, s3_url: null, file_size: null }
+          ? { path: entryPath, is_dir: true, s3_url: null, file_size: null, last_modified: null }
           : {
               path: entryPath,
               is_dir: false,
               s3_url: await objectStore.presignGet(entry),
               file_size: entry.size_bytes,
+              last_modified: entry.last_modified,
             };
       }),
     );
@@ -133,7 +119,7 @@ export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
     if (updated === undefined) {
       throw new HTTPException(404, { message: `Artifact not found: ${artifact_id}` });
     }
-    return c.json({ data: toWireUpdatedArtifact(updated) }, 200);
+    return c.json({ data: toWireArtifact(updated) }, 200);
   };
 
   const router = new OpenAPIHono();
