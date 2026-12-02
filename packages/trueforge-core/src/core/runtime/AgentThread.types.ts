@@ -98,7 +98,7 @@ export interface InternalApprovalPolicyApplyEvent {
    * One allow event per tool call already waiting when this policy arrived.
    * Later calls covered by the same policy do not add another event.
    */
-  approvals: UserToolApprovalEvent[];
+  tool_approval_events: UserToolApprovalEvent[];
   mcp_servers_patches: MCPServerInitInfo[];
 }
 

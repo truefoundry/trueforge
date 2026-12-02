@@ -419,7 +419,7 @@ describe('orchestration: a policy that lands mid-pause resolves an existing pend
     expect(resumed.events[0]).toMatchObject({
       type: InternalEventType.APPROVAL_POLICY_APPLY,
       event: { type: EventType.USER_TOOL_APPROVAL_POLICY },
-      approvals: [
+      tool_approval_events: [
         {
           type: EventType.USER_TOOL_APPROVAL,
           thread_id: ROOT_ID,

@@ -315,7 +315,7 @@ export class AgentThreadOrchestrator {
     const affectedMcpServers = new Set(policies.map(p => p.server_name));
     const policiesByServer = new Map<string, Record<string, ToolApprovalPolicy>>();
     const context_appends: ThreadContextAppend[] = [];
-    const approvals: UserToolApprovalEvent[] = [];
+    const toolApprovalEvents: UserToolApprovalEvent[] = [];
 
     for (const thread of this.agentThreads.values()) {
       let appliedAny = false;
@@ -343,7 +343,7 @@ export class AgentThreadOrchestrator {
       );
       if (resolved !== undefined) {
         context_appends.push(resolved.append);
-        approvals.push(...resolved.approvals);
+        toolApprovalEvents.push(...resolved.tool_approval_events);
       }
     }
 
@@ -362,7 +362,7 @@ export class AgentThreadOrchestrator {
       type: InternalEventType.APPROVAL_POLICY_APPLY,
       event,
       context_appends,
-      approvals,
+      tool_approval_events: toolApprovalEvents,
       mcp_servers_patches,
     };
 

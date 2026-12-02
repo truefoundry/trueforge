@@ -696,7 +696,7 @@ export class AgentThread {
   toPolicyDecisionAppend(
     policiesByServer: ReadonlyMap<string, Record<string, ToolApprovalPolicy>>,
     asOf: Date,
-  ): { append: ThreadContextAppend; approvals: UserToolApprovalEvent[] } | undefined {
+  ): { append: ThreadContextAppend; tool_approval_events: UserToolApprovalEvent[] } | undefined {
     const covered = getPendingApprovalToolCalls(this.context).filter(toolCall => {
       const policies = policiesByServer.get(toolCall.tool_info.mcp_server_name);
       const toolName = toolCall.tool_info.original_tool_name;
@@ -708,7 +708,7 @@ export class AgentThread {
       return policy !== undefined && ToolSet.isPolicyApplicable(policy, asOf);
     });
     const createdAt = asOf.toISOString();
-    const approvals: UserToolApprovalEvent[] = covered.map(toolCall => ({
+    const toolApprovalEvents: UserToolApprovalEvent[] = covered.map(toolCall => ({
       type: EventType.USER_TOOL_APPROVAL,
       thread_id: this.threadId,
       tool_call_id: toolCall.id,
@@ -717,7 +717,7 @@ export class AgentThread {
       created_at: createdAt,
     }));
     const append = this.toThreadContextAppend(
-      approvals.map(approval => ({
+      toolApprovalEvents.map(approval => ({
         type: EventType.USER_TOOL_APPROVAL,
         tool_call_id: approval.tool_call_id,
         approval: approval.approval,
@@ -726,7 +726,7 @@ export class AgentThread {
     if (append === undefined) {
       return undefined;
     }
-    return { append, approvals };
+    return { append, tool_approval_events: toolApprovalEvents };
   }
 
   applyContextAppend(append: Pick<ThreadContextAppend, 'context' | 'current_context_usage'>): void {
