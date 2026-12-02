@@ -288,6 +288,18 @@ describe('parseTrueFoundryModelRouting', () => {
       api_key: 'test-routing-key',
     });
     expect(parsed?.tenants['internal']).toEqual({ enabled: 'on' });
+    expect(parsed?.tenant_ids_with_logging_enabled).toEqual([]);
+  });
+
+  it('reads the tenants whose decision calls store bodies', () => {
+    const parsed = parseTrueFoundryModelRouting(
+      JSON.stringify({
+        decision_model: { name: 'typesafe/jev-1.13.0', api_key: 'test-routing-key' },
+        tenant_ids_with_logging_enabled: ['internal', 'internal-dev'],
+        tenants: { internal: { enabled: 'on' } },
+      }),
+    );
+    expect(parsed?.tenant_ids_with_logging_enabled).toEqual(['internal', 'internal-dev']);
   });
 
   describe('prompts', () => {

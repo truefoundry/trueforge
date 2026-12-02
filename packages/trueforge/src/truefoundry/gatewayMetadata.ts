@@ -5,6 +5,9 @@ import type { TurnMetadata } from '../db/turnMetadata';
 /** Gateway header carrying stringified JSON metadata. */
 export const X_TFY_METADATA = 'x-tfy-metadata';
 
+/** Per-call logging switch. `{"enabled":false}` leaves the request and response bodies out of the trace. */
+export const X_TFY_LOGGING_CONFIG = 'x-tfy-logging-config';
+
 /** Gateway header for conversation correlation; value is the TrueForge session id. */
 export const X_TFY_CONVERSATION_ID = 'x-tfy-conversation-id';
 

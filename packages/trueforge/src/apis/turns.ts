@@ -413,7 +413,14 @@ function turnModelRouting(input: {
     return undefined;
   }
   return {
-    classifier: () => Promise.resolve(withDecisionCallMetadata({ decisionModel, turnMetadata })),
+    classifier: () =>
+      Promise.resolve(
+        withDecisionCallMetadata({
+          decisionModel,
+          turnMetadata,
+          logBodies: routing.tenant_ids_with_logging_enabled.includes(tenant_id),
+        }),
+      ),
     question: { conversation: routing.conversation, task: routing.task },
     moveDownConfidence: routing.move_down_confidence,
     listModels: () =>

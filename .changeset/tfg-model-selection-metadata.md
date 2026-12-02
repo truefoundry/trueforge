@@ -1,5 +1,8 @@
 ---
 '@truefoundry/trueforge-core': patch
+'@truefoundry/trueforge': patch
 ---
 
-Tag TrueForge model gateway calls with `tfg.model_selection` so KV and usage can tell auto mode from user-picked models: `auto` when model routing owns the thread's model, and `fixed` on the router's classifier call.
+Tag gateway model calls with `tfg.model_selection` (`auto` or `fixed`).
+
+Store decision-model request and response bodies only for tenants in `TRUEFOUNDRY_MODEL_ROUTING.tenant_ids_with_logging_enabled`.

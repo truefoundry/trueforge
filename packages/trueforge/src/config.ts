@@ -202,6 +202,11 @@ const TrueFoundryModelRoutingSchema = z.object({
     name: z.string().min(1),
     api_key: z.string().min(1),
   }),
+  /**
+   * Tenants whose decision-model calls store request and response bodies. Every other tenant sets
+   * `x-tfy-logging-config` so the gateway leaves the bodies out. Empty stores none.
+   */
+  tenant_ids_with_logging_enabled: z.array(z.string().min(1)).default([]),
   tenants: z.record(z.string(), z.object({ enabled: z.enum(['off', 'on']).default('off') })),
 });
 
@@ -1244,9 +1249,9 @@ export type DistributedServerConfiguration = SharedServerConfiguration & {
    * Optional model routing for subagents and `auto` root agents (TrueFoundry mode only). JSON object with optional
    * `conversation` and `task` prompts (`instructions`, `categories`) overriding what the decision model is asked for
    * the root thread and for subagents, optional `move_down_confidence` (how sure it must be to move the root thread
-   * to a lower category), the shared `decision_model` (with the `api_key` of its virtual account, whose tenant needs a
-   * gateway logging config with `log: false`), and per-tenant entries:
-   * `enabled` (`off` | `on`). Unset, or a tenant not listed → off.
+   * to a lower category), the shared `decision_model` (with the `api_key` of its virtual account), optional
+   * `tenant_ids_with_logging_enabled` (those tenants store decision-call bodies; every other tenant does not), and
+   * per-tenant entries: `enabled` (`off` | `on`). Unset, or a tenant not listed → off.
    * Env: `TRUEFOUNDRY_MODEL_ROUTING`.
    */
   TRUEFOUNDRY_MODEL_ROUTING: TrueFoundryModelRouting | undefined;
