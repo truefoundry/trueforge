@@ -36,7 +36,7 @@ const storedFiles = (prefix: string): Extract<StoredObjects[number], { is_dir: f
     last_modified: LAST_MODIFIED,
   }));
 
-const LATEST_FILES_METADATA = { entry_point: 'index.html', total_bytes: 8, root_path: 'artifacts/t1/art-1/p1' };
+const LATEST_FILE_METADATA = { entry_point: 'index.html', total_bytes: 8, root_path: 'artifacts/t1/art-1/p1' };
 
 function run<T>(result: T): Promise<ArtifactTransferRun<T>> {
   return Promise.resolve({ result, sandboxInfo: SANDBOX_INFO, sandboxCreated: false });
@@ -67,7 +67,7 @@ function setup(
       Promise.resolve(
         'existing' in options
           ? options.existing
-          : { name: 'Report', access: 'write', latest_files_metadata: LATEST_FILES_METADATA },
+          : { name: 'Report', access: 'write', latest_file_metadata: LATEST_FILE_METADATA },
       ),
     createVersion: input => {
       createdVersions.push(input);
@@ -248,13 +248,13 @@ describe('push_artifact', () => {
     ['missing artifact', { existing: undefined }, { artifact_id: 'nope' }, 'Artifact not found: nope'],
     [
       "another user's artifact",
-      { existing: { name: 'Report', access: 'none', latest_files_metadata: LATEST_FILES_METADATA } },
+      { existing: { name: 'Report', access: 'none', latest_file_metadata: LATEST_FILE_METADATA } },
       { artifact_id: 'art-1' },
       'User does not have access to push to this artifact.',
     ],
     [
       'read-only artifact',
-      { existing: { name: 'Report', access: 'read', latest_files_metadata: LATEST_FILES_METADATA } },
+      { existing: { name: 'Report', access: 'read', latest_file_metadata: LATEST_FILE_METADATA } },
       { artifact_id: 'art-1' },
       'User does not have access to push to this artifact.',
     ],
@@ -326,7 +326,7 @@ describe('push_artifact', () => {
 });
 
 describe('pull_artifact', () => {
-  const rootPrefix = `${LATEST_FILES_METADATA.root_path}/`;
+  const rootPrefix = `${LATEST_FILE_METADATA.root_path}/`;
 
   it('describes its output and rules', async () => {
     const { toolSet } = setup();
@@ -375,7 +375,7 @@ describe('pull_artifact', () => {
 
   it('allows a read-only artifact', async () => {
     const { pull } = setup({
-      existing: { name: 'Report', access: 'read', latest_files_metadata: LATEST_FILES_METADATA },
+      existing: { name: 'Report', access: 'read', latest_file_metadata: LATEST_FILE_METADATA },
     });
     expect((await pull({ artifact_id: 'art-1' })).isError).toBe(false);
   });
@@ -397,13 +397,8 @@ describe('pull_artifact', () => {
     ['missing artifact', { existing: undefined }, 'Artifact not found: art-1'],
     [
       "another user's artifact",
-      { existing: { name: 'Report', access: 'none', latest_files_metadata: LATEST_FILES_METADATA } },
+      { existing: { name: 'Report', access: 'none', latest_file_metadata: LATEST_FILE_METADATA } },
       'User does not have access to pull this artifact.',
-    ],
-    [
-      'artifact without files',
-      { existing: { name: 'Report', access: 'write', latest_files_metadata: null } },
-      'Artifact has no files yet: art-1',
     ],
     ['version without files', { stored: () => [] }, 'No files found for artifact: art-1'],
     [

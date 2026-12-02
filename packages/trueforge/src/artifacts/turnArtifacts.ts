@@ -37,7 +37,7 @@ export function resolveTurnArtifactsProvider(input: {
       }
       // Only the creator can push new versions.
       const access = artifact.created_by_subject.subject_id === subject.subject_id ? 'write' : 'none';
-      return { name: artifact.name, access, latest_files_metadata: artifact.latest_files_metadata };
+      return { name: artifact.name, access, latest_file_metadata: artifact.latest_file_metadata };
     },
     createVersion: async ({ artifact_id, name, files_metadata }) => {
       const created = await artifactStore.createVersion({

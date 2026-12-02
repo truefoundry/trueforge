@@ -39,12 +39,10 @@ export interface IArtifactsProvider {
   tenantId: string;
   objectStore: IObjectStore;
   limits: ArtifactPushLimits;
-  /** Undefined when the artifact is not in the tenant; `latest_files_metadata` is null until the first version. */
+  /** Undefined when the artifact is not in the tenant. */
   getArtifactWithAccess(input: {
     artifact_id: string;
-  }): Promise<
-    { name: string; access: ArtifactAccess; latest_files_metadata: ArtifactFilesMetadata | null } | undefined
-  >;
+  }): Promise<{ name: string; access: ArtifactAccess; latest_file_metadata: ArtifactFilesMetadata } | undefined>;
   /**
    * Adds the next version, first creating the artifact when it is missing and `name` (already validated by
    * `ArtifactNameSchema`) is set. Undefined when the artifact is missing and `name` is null.

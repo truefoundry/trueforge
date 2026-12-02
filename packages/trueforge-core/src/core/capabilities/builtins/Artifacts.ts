@@ -266,10 +266,7 @@ class ArtifactTools extends LocalToolMCP {
     if (artifact.access === 'none') {
       return failure('User does not have access to pull this artifact.', undefined);
     }
-    const filesMetadata = artifact.latest_files_metadata;
-    if (filesMetadata === null) {
-      return failure(`Artifact has no files yet: ${input.artifact_id}`, undefined);
-    }
+    const filesMetadata = artifact.latest_file_metadata;
 
     let metadata: SandboxMetadata;
     try {
