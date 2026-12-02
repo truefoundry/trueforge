@@ -6,17 +6,19 @@ import type * as serializers from "../index.js";
 
 export const ArtifactFile: core.serialization.ObjectSchema<serializers.ArtifactFile.Raw, TrueForge.ArtifactFile> =
     core.serialization.object({
-        fileSize: core.serialization.property("file_size", core.serialization.number().nullable()),
         isDir: core.serialization.property("is_dir", core.serialization.boolean()),
+        lastModified: core.serialization.property("last_modified", core.serialization.date().nullable()),
         path: core.serialization.string(),
         s3Url: core.serialization.property("s3_url", core.serialization.string().nullable()),
+        sizeBytes: core.serialization.property("size_bytes", core.serialization.number().nullable()),
     });
 
 export declare namespace ArtifactFile {
     export interface Raw {
-        file_size?: number | null;
         is_dir: boolean;
+        last_modified?: string | null;
         path: string;
         s3_url?: string | null;
+        size_bytes?: number | null;
     }
 }

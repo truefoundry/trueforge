@@ -4,6 +4,7 @@ import { normalize } from 'node:path/posix';
 import { ulid } from 'ulid';
 import type { Logger } from 'winston';
 import { z } from 'zod';
+import type { ArtifactFilesMetadata } from '../../artifacts/artifactFilesMetadata';
 import { ArtifactNameSchema } from '../../artifacts/artifactName';
 import { isSafeRelativePath } from '../../artifacts/artifactPath';
 import type { IArtifactsProvider } from '../../artifacts/ArtifactsProvider';
@@ -225,7 +226,11 @@ class ArtifactTools extends LocalToolMCP {
         return failure(`Upload verification failed: ${mismatched.join(', ')}`, metadata);
       }
 
-      const files_metadata = { entry_point: input.entry_point, total_bytes: check.total_bytes, root_path: rootPath };
+      const files_metadata: ArtifactFilesMetadata = {
+        entry_point: input.entry_point,
+        total_bytes: check.total_bytes,
+        root_path: rootPath,
+      };
       const version = await provider.createVersion({
         artifact_id: artifactId,
         name: input.artifact_id === undefined ? name : null,

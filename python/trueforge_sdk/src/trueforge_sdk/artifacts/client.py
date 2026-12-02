@@ -80,7 +80,7 @@ class ArtifactsClient:
 
     def get(self, *, artifact_id: str, request_options: typing.Optional[RequestOptions] = None) -> GetArtifactResponse:
         """
-        Get an artifact with the entry point of its latest version.
+        Get an artifact with its files metadata.
 
         Parameters
         ----------
@@ -118,7 +118,7 @@ class ArtifactsClient:
         request_options: typing.Optional[RequestOptions] = None,
     ) -> ListArtifactFilesResponse:
         """
-        List one directory of the artifact's latest version, with download URLs for files. A 404 can mean a newer version replaced the path.
+        List one directory of the artifact's files, with download URLs for files.
 
         Parameters
         ----------
@@ -267,7 +267,7 @@ class AsyncArtifactsClient:
         self, *, artifact_id: str, request_options: typing.Optional[RequestOptions] = None
     ) -> GetArtifactResponse:
         """
-        Get an artifact with the entry point of its latest version.
+        Get an artifact with its files metadata.
 
         Parameters
         ----------
@@ -313,7 +313,7 @@ class AsyncArtifactsClient:
         request_options: typing.Optional[RequestOptions] = None,
     ) -> ListArtifactFilesResponse:
         """
-        List one directory of the artifact's latest version, with download URLs for files. A 404 can mean a newer version replaced the path.
+        List one directory of the artifact's files, with download URLs for files.
 
         Parameters
         ----------

@@ -5,15 +5,12 @@ export interface ArtifactRecord {
   id: string;
   name: string;
   created_by_subject: Subject;
+  /** Latest version's `files_metadata`. */
+  latest_file_metadata: ArtifactFilesMetadata;
   /** ISO-8601 UTC instant. */
   created_at: string;
   /** ISO-8601 UTC instant. */
   updated_at: string;
-}
-
-export interface GetArtifactRecord extends ArtifactRecord {
-  /** Latest version's `files_metadata`; null until the first version. */
-  latest_files_metadata: ArtifactFilesMetadata | null;
 }
 
 export interface ArtifactVersionRecord {
@@ -66,9 +63,10 @@ export interface CreateArtifactVersionInput {
   created_by_agent_id: string | null;
 }
 
+/** Reads skip artifacts without `latest_file_metadata`, treating them as missing. */
 export interface IArtifactStore {
   /** Undefined when the artifact is not in the tenant. */
-  getArtifact(input: GetArtifactInput): Promise<GetArtifactRecord | undefined>;
+  getArtifact(input: GetArtifactInput): Promise<ArtifactRecord | undefined>;
   /**
    * Refreshes `updated_at`. Undefined when the artifact is missing, in another
    * tenant, or not created by `created_by_subject_id`.
@@ -80,8 +78,8 @@ export interface IArtifactStore {
   listSessionArtifacts(input: ListSessionArtifactsInput): Promise<ArtifactRecord[]>;
   /**
    * Atomically creates the artifact when missing and `name` is set, inserts the next version for files already
-   * uploaded for it and advances `latest_version`, `latest_entry_point` and `updated_at`. Undefined when the
-   * artifact is missing, in another tenant, or not created by `created_by_subject`.
+   * uploaded for it and advances `latest_version`, `latest_file_metadata` and `updated_at`. Undefined when
+   * the artifact is missing, in another tenant, or not created by `created_by_subject`.
    */
   createVersion(input: CreateArtifactVersionInput): Promise<ArtifactVersionRecord | undefined>;
 }

@@ -341,6 +341,9 @@
           "created_by_subject": {
             "$ref": "#/components/schemas/Subject"
           },
+          "files_metadata": {
+            "$ref": "#/components/schemas/ArtifactFilesMetadata"
+          },
           "id": {
             "type": "string"
           },
@@ -356,67 +359,25 @@
           "id",
           "name",
           "created_by_subject",
+          "files_metadata",
           "created_at",
           "updated_at"
-        ],
-        "type": "object"
-      },
-      "ArtifactDetail": {
-        "additionalProperties": false,
-        "properties": {
-          "created_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "created_by_subject": {
-            "$ref": "#/components/schemas/Subject"
-          },
-          "entry_point": {
-            "description": "File to render first, relative to the artifact files. Null until the first version is pushed.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "id": {
-            "type": "string"
-          },
-          "is_dir": {
-            "description": "True when the latest version has more than one file or nested directories.",
-            "type": "boolean"
-          },
-          "name": {
-            "type": "string"
-          },
-          "updated_at": {
-            "format": "date-time",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "created_by_subject",
-          "created_at",
-          "updated_at",
-          "entry_point",
-          "is_dir"
         ],
         "type": "object"
       },
       "ArtifactFile": {
         "additionalProperties": false,
         "properties": {
-          "file_size": {
-            "description": "Size in bytes; null for directories.",
-            "minimum": 0,
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
           "is_dir": {
             "type": "boolean"
+          },
+          "last_modified": {
+            "description": "Last modification time; null for directories.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "path": {
             "description": "Path relative to the artifact files; directories end with `/`.",
@@ -428,13 +389,46 @@
               "string",
               "null"
             ]
+          },
+          "size_bytes": {
+            "description": "Size in bytes; null for directories.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
           "path",
           "is_dir",
           "s3_url",
-          "file_size"
+          "size_bytes",
+          "last_modified"
+        ],
+        "type": "object"
+      },
+      "ArtifactFilesMetadata": {
+        "additionalProperties": false,
+        "properties": {
+          "entry_point": {
+            "description": "File to render first, relative to the artifact files.",
+            "type": "string"
+          },
+          "is_dir": {
+            "description": "True when the artifact is a directory rather than a single file.",
+            "type": "boolean"
+          },
+          "size_bytes": {
+            "description": "Total size in bytes of the artifact's files.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "is_dir",
+          "size_bytes",
+          "entry_point"
         ],
         "type": "object"
       },
@@ -476,7 +470,7 @@
         "additionalProperties": false,
         "properties": {
           "candidate_models": {
-            "description": "Full names (account/model) of 4 to 10 models the router may choose from.",
+            "description": "Full names (account/model) of 3 to 10 models the router may choose from.",
             "items": {
               "type": "string"
             },
@@ -501,7 +495,7 @@
         "additionalProperties": false,
         "properties": {
           "candidate_models": {
-            "description": "Full names (account/model) of 4 to 10 models auto routing may pick from. Empty until models are chosen.",
+            "description": "Full names (account/model) of 3 to 10 models auto routing may pick from. Empty until models are chosen.",
             "items": {
               "type": "string"
             },
@@ -523,7 +517,7 @@
         "additionalProperties": false,
         "properties": {
           "candidate_models": {
-            "description": "Full names (account/model) of 4 to 10 models auto routing may pick from.",
+            "description": "Full names (account/model) of 3 to 10 models auto routing may pick from.",
             "items": {
               "type": "string"
             },
@@ -1929,7 +1923,7 @@
       "GetArtifactResponse": {
         "properties": {
           "data": {
-            "$ref": "#/components/schemas/ArtifactDetail"
+            "$ref": "#/components/schemas/Artifact"
           }
         },
         "required": [
@@ -8481,7 +8475,7 @@
     },
     "/api/v1/artifacts/{artifact_id}": {
       "get": {
-        "description": "Get an artifact with the entry point of its latest version.",
+        "description": "Get an artifact with its files metadata.",
         "parameters": [
           {
             "description": "Artifact identifier.",
@@ -8549,7 +8543,7 @@
     },
     "/api/v1/artifacts/{artifact_id}/files": {
       "get": {
-        "description": "List one directory of the artifact's latest version, with download URLs for files. A 404 can mean a newer version replaced the path.",
+        "description": "List one directory of the artifact's files, with download URLs for files.",
         "parameters": [
           {
             "description": "Artifact identifier.",
@@ -11129,7 +11123,7 @@
     },
     "/api/v1/sessions/{session_id}/artifacts": {
       "get": {
-        "description": "List artifacts with a version created in this session, most recently updated first.",
+        "description": "List artifacts created or updated in this session, most recently updated first.",
         "parameters": [
           {
             "description": "Session identifier.",

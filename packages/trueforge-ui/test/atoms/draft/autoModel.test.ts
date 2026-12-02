@@ -92,7 +92,7 @@ describe('syncedAutoModel', () => {
   it('tops a too-short list up from the workspace models', () => {
     expect(
       syncedAutoModel({ model: { type: 'auto', candidateModels: ['a/one', 'a/two', 'gone/model'] }, models }),
-    ).toEqual({ type: 'auto', candidateModels: ['a/one', 'a/two', 'a/three', 'a/four'] });
+    ).toEqual({ type: 'auto', candidateModels: ['a/one', 'a/two', 'a/three'] });
   });
 
   it('adds the workspace model that covers a tier the remaining candidates miss', () => {
@@ -135,9 +135,7 @@ describe('autoSelectionProblem', () => {
   });
 
   it('asks for more models when below the minimum', () => {
-    expect(autoSelectionProblem({ candidateModels: ['b/one', 'b/two', 'b/three'], models: tiered })).toBe(
-      'pick at least 4',
-    );
+    expect(autoSelectionProblem({ candidateModels: ['b/one', 'b/two'], models: tiered })).toBe('pick at least 3');
   });
 
   it('names the tiers no chosen model handles', () => {

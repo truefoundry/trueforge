@@ -19,19 +19,16 @@ import { newId } from '../../../src/utils/id';
 import { mountWithErrorHandler } from '../mountWithErrorHandler';
 
 const ROOT_PATH = 'artifacts/default/report/p1';
-const SINGLE_FILE_ROOT_PATH = 'artifacts/default/single/p1';
+const LAST_MODIFIED = '2026-01-01T00:00:00.000Z';
 const DIRECTORIES: Record<string, ObjectStoreEntry[]> = {
-  [`${SINGLE_FILE_ROOT_PATH}/`]: [
-    { is_dir: false, relative_path: `${SINGLE_FILE_ROOT_PATH}/index.html`, size_bytes: 10 },
-  ],
   [`${ROOT_PATH}/`]: [
-    { is_dir: true, relative_path: `${ROOT_PATH}/data/`, size_bytes: null },
-    { is_dir: false, relative_path: `${ROOT_PATH}/index.html`, size_bytes: 10 },
-    { is_dir: false, relative_path: `${ROOT_PATH}/style.css`, size_bytes: 5 },
+    { is_dir: true, relative_path: `${ROOT_PATH}/data/`, size_bytes: null, last_modified: null },
+    { is_dir: false, relative_path: `${ROOT_PATH}/index.html`, size_bytes: 10, last_modified: LAST_MODIFIED },
+    { is_dir: false, relative_path: `${ROOT_PATH}/style.css`, size_bytes: 5, last_modified: LAST_MODIFIED },
   ],
   [`${ROOT_PATH}/data/`]: [
-    { is_dir: true, relative_path: `${ROOT_PATH}/data/sub/`, size_bytes: null },
-    { is_dir: false, relative_path: `${ROOT_PATH}/data/a.csv`, size_bytes: 3 },
+    { is_dir: true, relative_path: `${ROOT_PATH}/data/sub/`, size_bytes: null, last_modified: null },
+    { is_dir: false, relative_path: `${ROOT_PATH}/data/a.csv`, size_bytes: 3, last_modified: LAST_MODIFIED },
   ],
 };
 const OBJECT_STORE: IObjectStore = {
@@ -76,10 +73,14 @@ describe('artifacts router', () => {
     name,
     created_by_subject = createdBySubjectFromRequestContext(STANDALONE_REQUEST_CONTEXT),
     root_path,
+    is_dir,
+    total_bytes = 1,
   }: {
     name: string;
     created_by_subject?: Subject;
     root_path?: string;
+    is_dir?: boolean;
+    total_bytes?: number;
   }) {
     const id = newId();
     const tenant_id = STANDALONE_REQUEST_CONTEXT.tenant_id;
@@ -87,7 +88,12 @@ describe('artifacts router', () => {
       tenant_id,
       artifact_id: id,
       name,
-      files_metadata: { entry_point: 'index.html', total_bytes: 1, root_path: root_path ?? `uploads/${id}` },
+      files_metadata: {
+        entry_point: 'index.html',
+        total_bytes,
+        root_path: root_path ?? `uploads/${id}`,
+        ...(is_dir === undefined ? {} : { is_dir }),
+      },
       created_by_subject,
       created_by_session_id: 'session-1',
       created_by_agent_id: null,
@@ -103,7 +109,7 @@ describe('artifacts router', () => {
     const db = createSqliteDb(':memory:');
     await migrateSqliteToLatest(db);
     artifactStore = new SqliteArtifactStore(db);
-    reportId = (await createArtifact({ name: 'Q3 Report', root_path: ROOT_PATH })).id;
+    reportId = (await createArtifact({ name: 'Q3 Report', root_path: ROOT_PATH, is_dir: true, total_bytes: 18 })).id;
     roadmapId = (await createArtifact({ name: 'Roadmap' })).id;
     const notMine = await createArtifact({
       name: 'not mine',
@@ -128,11 +134,17 @@ describe('artifacts router', () => {
     return ListArtifactFilesResponseSchema.parse(await response.json()).data;
   }
 
-  it('gets an artifact with its latest entry point', async () => {
+  it("gets an artifact with its latest version's files metadata", async () => {
     const response = await app.request(`/${reportId}`);
     expect(response.status).toBe(200);
     const { data } = GetArtifactResponseSchema.parse(await response.json());
-    expect(data).toEqual(expect.objectContaining({ id: reportId, name: 'Q3 Report', entry_point: 'index.html' }));
+    expect(data).toEqual(
+      expect.objectContaining({
+        id: reportId,
+        name: 'Q3 Report',
+        files_metadata: { is_dir: true, size_bytes: 18, entry_point: 'index.html' },
+      }),
+    );
     expect((await app.request(`/${notMineId}`)).status).toBe(403);
     expect((await app.request('/missing')).status).toBe(404);
   });
@@ -142,14 +154,32 @@ describe('artifacts router', () => {
     expect(top).toHaveLength(3);
     expect(top).toEqual(
       expect.arrayContaining([
-        { path: 'data/', is_dir: true, s3_url: null, file_size: null },
-        { path: 'index.html', is_dir: false, s3_url: `https://s3.test/${ROOT_PATH}/index.html`, file_size: 10 },
-        { path: 'style.css', is_dir: false, s3_url: `https://s3.test/${ROOT_PATH}/style.css`, file_size: 5 },
+        { path: 'data/', is_dir: true, s3_url: null, size_bytes: null, last_modified: null },
+        {
+          path: 'index.html',
+          is_dir: false,
+          s3_url: `https://s3.test/${ROOT_PATH}/index.html`,
+          size_bytes: 10,
+          last_modified: LAST_MODIFIED,
+        },
+        {
+          path: 'style.css',
+          is_dir: false,
+          s3_url: `https://s3.test/${ROOT_PATH}/style.css`,
+          size_bytes: 5,
+          last_modified: LAST_MODIFIED,
+        },
       ]),
     );
     const nested = [
-      { path: 'data/sub/', is_dir: true, s3_url: null, file_size: null },
-      { path: 'data/a.csv', is_dir: false, s3_url: `https://s3.test/${ROOT_PATH}/data/a.csv`, file_size: 3 },
+      { path: 'data/sub/', is_dir: true, s3_url: null, size_bytes: null, last_modified: null },
+      {
+        path: 'data/a.csv',
+        is_dir: false,
+        s3_url: `https://s3.test/${ROOT_PATH}/data/a.csv`,
+        size_bytes: 3,
+        last_modified: LAST_MODIFIED,
+      },
     ];
     for (const path of ['data/', 'data']) {
       const listed = await listFiles(`?path=${path}`);
@@ -198,13 +228,17 @@ describe('artifacts router', () => {
     expect(await listTitles('name=report')).toEqual(['Q3 Report']);
   });
 
-  it('sets is_dir from the top level of the latest version', async () => {
-    const single = await createArtifact({ name: 'is-dir single', root_path: SINGLE_FILE_ROOT_PATH });
-    const isDir = async (id: string) =>
-      GetArtifactResponseSchema.parse(await (await app.request(`/${id}`)).json()).data.is_dir;
-    expect(await isDir(reportId)).toBe(true);
-    expect(await isDir(single.id)).toBe(false);
-    expect(await isDir(roadmapId)).toBe(false);
+  it("sets files_metadata from the latest version's stored metadata, defaulting is_dir to false", async () => {
+    const single = await createArtifact({ name: 'is-dir single', is_dir: false, total_bytes: 42 });
+    const get = async (id: string) =>
+      GetArtifactResponseSchema.parse(await (await app.request(`/${id}`)).json()).data.files_metadata;
+    expect(await get(reportId)).toEqual({ is_dir: true, size_bytes: 18, entry_point: 'index.html' });
+    expect(await get(single.id)).toEqual({ is_dir: false, size_bytes: 42, entry_point: 'index.html' });
+    expect(await get(roadmapId)).toEqual({ is_dir: false, size_bytes: 1, entry_point: 'index.html' });
+    const listed = ListArtifactsResponseSchema.parse(await (await app.request('/')).json()).data;
+    expect(Object.fromEntries(listed.map(a => [a.id, [a.files_metadata.is_dir, a.files_metadata.size_bytes]]))).toEqual(
+      expect.objectContaining({ [reportId]: [true, 18], [single.id]: [false, 42], [roadmapId]: [false, 1] }),
+    );
   });
 
   it('rejects an invalid page token', async () => {
@@ -222,6 +256,7 @@ describe('artifacts router', () => {
         id: artifact.id,
         name: 'Final',
         created_by_subject: artifact.created_by_subject,
+        files_metadata: { is_dir: false, size_bytes: 1, entry_point: 'index.html' },
         created_at: artifact.created_at,
         updated_at: expect.any(String),
       },

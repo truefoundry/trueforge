@@ -128,7 +128,7 @@ class RawArtifactsClient:
         self, *, artifact_id: str, request_options: typing.Optional[RequestOptions] = None
     ) -> HttpResponse[GetArtifactResponse]:
         """
-        Get an artifact with the entry point of its latest version.
+        Get an artifact with its files metadata.
 
         Parameters
         ----------
@@ -208,7 +208,7 @@ class RawArtifactsClient:
         request_options: typing.Optional[RequestOptions] = None,
     ) -> HttpResponse[ListArtifactFilesResponse]:
         """
-        List one directory of the artifact's latest version, with download URLs for files. A 404 can mean a newer version replaced the path.
+        List one directory of the artifact's files, with download URLs for files.
 
         Parameters
         ----------
@@ -499,7 +499,7 @@ class AsyncRawArtifactsClient:
         self, *, artifact_id: str, request_options: typing.Optional[RequestOptions] = None
     ) -> AsyncHttpResponse[GetArtifactResponse]:
         """
-        Get an artifact with the entry point of its latest version.
+        Get an artifact with its files metadata.
 
         Parameters
         ----------
@@ -579,7 +579,7 @@ class AsyncRawArtifactsClient:
         request_options: typing.Optional[RequestOptions] = None,
     ) -> AsyncHttpResponse[ListArtifactFilesResponse]:
         """
-        List one directory of the artifact's latest version, with download URLs for files. A 404 can mean a newer version replaced the path.
+        List one directory of the artifact's files, with download URLs for files.
 
         Parameters
         ----------

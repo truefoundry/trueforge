@@ -138,7 +138,7 @@ export class ArtifactsClient {
     }
 
     /**
-     * Get an artifact with the entry point of its latest version.
+     * Get an artifact with its files metadata.
      *
      * @param {string} artifact_id - Artifact identifier.
      * @param {ArtifactsClient.RequestOptions} requestOptions - Request-specific configuration.
@@ -250,7 +250,7 @@ export class ArtifactsClient {
     }
 
     /**
-     * List one directory of the artifact's latest version, with download URLs for files. A 404 can mean a newer version replaced the path.
+     * List one directory of the artifact's files, with download URLs for files.
      *
      * @param {string} artifact_id - Artifact identifier.
      * @param {TrueForge.ListArtifactFilesRequest} request

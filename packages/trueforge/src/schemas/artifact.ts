@@ -3,11 +3,21 @@ import { SubjectSchema, TokenPaginationSchema } from '@truefoundry/trueforge-cor
 import { ArtifactNameSchema, isSafeRelativePath } from '@truefoundry/trueforge-core/core';
 import { PAGE_LIMIT } from './common';
 
+const ArtifactFilesMetadataSchema = z
+  .object({
+    is_dir: z.boolean().describe('True when the artifact is a directory rather than a single file.'),
+    size_bytes: z.number().int().nonnegative().describe("Total size in bytes of the artifact's files."),
+    entry_point: z.string().describe('File to render first, relative to the artifact files.'),
+  })
+  .strict()
+  .openapi('ArtifactFilesMetadata');
+
 export const ArtifactSchema = z
   .object({
     id: z.string(),
     name: z.string(),
     created_by_subject: SubjectSchema,
+    files_metadata: ArtifactFilesMetadataSchema,
     created_at: z.iso.datetime(),
     updated_at: z.iso.datetime(),
   })
@@ -53,19 +63,7 @@ export const UpdateArtifactRequestSchema = z
 
 export const UpdateArtifactResponseSchema = z.object({ data: ArtifactSchema }).openapi('UpdateArtifactResponse');
 
-export const ArtifactDetailSchema = z
-  .object({
-    ...ArtifactSchema.shape,
-    entry_point: z
-      .string()
-      .nullable()
-      .describe('File to render first, relative to the artifact files. Null until the first version is pushed.'),
-    is_dir: z.boolean().describe('True when the latest version has more than one file or nested directories.'),
-  })
-  .strict()
-  .openapi('ArtifactDetail');
-
-export const GetArtifactResponseSchema = z.object({ data: ArtifactDetailSchema }).openapi('GetArtifactResponse');
+export const GetArtifactResponseSchema = z.object({ data: ArtifactSchema }).openapi('GetArtifactResponse');
 
 export const ListArtifactFilesRequestQuerySchema = z
   .object({
@@ -87,7 +85,8 @@ export const ArtifactFileSchema = z
     path: z.string().describe('Path relative to the artifact files; directories end with `/`.'),
     is_dir: z.boolean(),
     s3_url: z.string().nullable().describe('Short-lived download URL; null for directories.'),
-    file_size: z.number().int().nonnegative().nullable().describe('Size in bytes; null for directories.'),
+    size_bytes: z.number().int().nonnegative().nullable().describe('Size in bytes; null for directories.'),
+    last_modified: z.iso.datetime().nullable().describe('Last modification time; null for directories.'),
   })
   .strict()
   .openapi('ArtifactFile');

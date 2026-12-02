@@ -54,7 +54,7 @@ export const getArtifactRoute = createRoute({
   path: '/{artifact_id}',
   tags: [OpenApiTag.ARTIFACTS],
   summary: 'Get an artifact',
-  description: 'Get an artifact with the entry point of its latest version.',
+  description: 'Get an artifact with its files metadata.',
   'x-fern-sdk-group-name': ['artifacts'],
   'x-fern-sdk-method-name': 'get',
   request: {
@@ -85,8 +85,7 @@ export const listArtifactFilesRoute = createRoute({
   path: '/{artifact_id}/files',
   tags: [OpenApiTag.ARTIFACTS],
   summary: 'List artifact files',
-  description:
-    "List one directory of the artifact's latest version, with download URLs for files. A 404 can mean a newer version replaced the path.",
+  description: "List one directory of the artifact's files, with download URLs for files.",
   'x-fern-sdk-group-name': ['artifacts'],
   'x-fern-sdk-method-name': 'list_files',
   'x-fern-request-name': 'ListArtifactFilesRequest',

@@ -5,6 +5,7 @@ import type * as TrueForge from "../index.js";
 export interface Artifact {
     createdAt: Date;
     createdBySubject: TrueForge.Subject;
+    filesMetadata: TrueForge.ArtifactFilesMetadata;
     id: string;
     name: string;
     updatedAt: Date;

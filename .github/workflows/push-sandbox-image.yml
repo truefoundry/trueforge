@@ -27,6 +27,8 @@ jobs:
       artifactory_oidc_provider_name: github-jfrog-trueforge
       artifactory_registry_url: ${{ vars.TRUEFOUNDRY_ARTIFACTORY_REGISTRY_URL }}
       artifactory_repository_url: ${{ vars.TRUEFOUNDRY_ARTIFACTORY_PUBLIC_REPOSITORY }}
+      # TODO: set enable_quay: true and quay_org once quay-push GitHub Environment + Quay robot federation are configured for this public repo.
+      enable_quay: false
       image_artifact_name: trueforge-sandbox
       image_tag: ${{ github.sha }}
       image_context: packages/trueforge-core/scripts/sandbox
@@ -98,8 +100,8 @@ jobs:
         if: steps.pin-uri.outputs.changed == 'true'
         uses: actions/create-github-app-token@v3
         with:
-          client-id: ${{ secrets.TRUEFORGE_GENERATE_SDK_APP_ID }}
-          private-key: ${{ secrets.TRUEFORGE_GENERATE_SDK_APP_PRIVATE_KEY }}
+          client-id: ${{ secrets.TRUEFORGE_DEV_APP_CLIENT_ID }}
+          private-key: ${{ secrets.TRUEFORGE_DEV_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
 
