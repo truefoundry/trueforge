@@ -18,16 +18,17 @@ import {
 import { json, now } from '../sqlExpressions';
 import type { ArtifactTable, ArtifactVersionTable, Database } from '../types';
 
-function toArtifactRecord(row: Selectable<ArtifactTable>): ArtifactRecord {
+function toArtifactRecord(
+  row: Pick<
+    Selectable<ArtifactTable>,
+    'id' | 'name' | 'created_by_subject' | 'created_at' | 'updated_at' | 'latest_file_metadata'
+  >,
+): ArtifactRecord {
   return {
     id: row.id,
-    tenant_id: row.tenant_id,
     name: row.name,
-    latest_version: row.latest_version,
-    latest_entry_point: row.latest_entry_point,
     created_by_subject: SubjectSchema.parse(row.created_by_subject),
-    created_by_session_id: row.created_by_session_id,
-    created_by_agent_id: row.created_by_agent_id,
+    latest_file_metadata: ArtifactFilesMetadataSchema.parse(row.latest_file_metadata),
     created_at: row.created_at.toISOString(),
     updated_at: row.updated_at.toISOString(),
   };
@@ -55,8 +56,9 @@ export class PostgresArtifactStore implements IArtifactStore {
   async getArtifact(input: GetArtifactInput): Promise<ArtifactRecord | undefined> {
     const row = await this.#db
       .selectFrom('artifact')
-      .selectAll()
+      .select(['id', 'name', 'created_by_subject', 'created_at', 'updated_at', 'latest_file_metadata'])
       .where('tenant_id', '=', input.tenant_id)
+      .where('latest_file_metadata', 'is not', null)
       .where('id', '=', input.id)
       .executeTakeFirst();
     return row === undefined ? undefined : toArtifactRecord(row);
@@ -67,9 +69,10 @@ export class PostgresArtifactStore implements IArtifactStore {
       .updateTable('artifact')
       .set({ name: input.name, updated_at: now() })
       .where('tenant_id', '=', input.tenant_id)
+      .where('latest_file_metadata', 'is not', null)
       .where('id', '=', input.id)
       .where(sql`created_by_subject->>'subject_id'`, '=', input.created_by_subject_id)
-      .returningAll()
+      .returning(['id', 'name', 'created_by_subject', 'created_at', 'updated_at', 'latest_file_metadata'])
       .executeTakeFirst();
     return row === undefined ? undefined : toArtifactRecord(row);
   }
@@ -78,8 +81,9 @@ export class PostgresArtifactStore implements IArtifactStore {
     const offset = decodeOffsetPageToken(input.page_token);
     let query = this.#db
       .selectFrom('artifact')
-      .selectAll()
+      .select(['id', 'name', 'created_by_subject', 'created_at', 'updated_at', 'latest_file_metadata'])
       .where('tenant_id', '=', input.tenant_id)
+      .where('latest_file_metadata', 'is not', null)
       .where(sql`created_by_subject->>'subject_id'`, '=', input.created_by_subject_id);
     if (input.name !== undefined) {
       // Case-insensitive name substring search.
@@ -98,8 +102,9 @@ export class PostgresArtifactStore implements IArtifactStore {
   async listSessionArtifacts(input: ListSessionArtifactsInput): Promise<ArtifactRecord[]> {
     const rows = await this.#db
       .selectFrom('artifact')
-      .selectAll()
+      .select(['id', 'name', 'created_by_subject', 'created_at', 'updated_at', 'latest_file_metadata'])
       .where('tenant_id', '=', input.tenant_id)
+      .where('latest_file_metadata', 'is not', null)
       .where(eb =>
         eb.exists(
           eb
@@ -125,7 +130,7 @@ export class PostgresArtifactStore implements IArtifactStore {
             name: input.name,
             tenant_id: input.tenant_id,
             latest_version: 0,
-            latest_entry_point: null,
+            latest_file_metadata: json(input.files_metadata),
             created_by_subject: json(input.created_by_subject),
             created_by_session_id: input.created_by_session_id,
             created_by_agent_id: input.created_by_agent_id,
@@ -163,7 +168,7 @@ export class PostgresArtifactStore implements IArtifactStore {
         .executeTakeFirstOrThrow();
       await db
         .updateTable('artifact')
-        .set({ latest_version: version, latest_entry_point: input.files_metadata.entry_point, updated_at: now() })
+        .set({ latest_version: version, latest_file_metadata: json(input.files_metadata), updated_at: now() })
         .where('tenant_id', '=', input.tenant_id)
         .where('id', '=', input.artifact_id)
         .execute();

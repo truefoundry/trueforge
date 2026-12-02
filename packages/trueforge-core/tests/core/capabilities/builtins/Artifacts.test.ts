@@ -20,8 +20,15 @@ type CreateVersionInput = Parameters<IArtifactsProvider['createVersion']>[0];
 type ArtifactAccess = Awaited<ReturnType<IArtifactsProvider['getArtifactAccess']>>;
 type StoredObjects = Awaited<ReturnType<IArtifactsProvider['objectStore']['listObjects']>>;
 
-const storedFiles = (prefix: string): StoredObjects =>
-  FILES.map(f => ({ relative_path: `${prefix}${f.relative_path}`, size_bytes: f.size_bytes }));
+const LAST_MODIFIED = '2026-01-01T00:00:00.000Z';
+
+const storedFiles = (prefix: string): Extract<StoredObjects[number], { is_dir: false }>[] =>
+  FILES.map(f => ({
+    is_dir: false,
+    relative_path: `${prefix}${f.relative_path}`,
+    size_bytes: f.size_bytes,
+    last_modified: LAST_MODIFIED,
+  }));
 
 function run<T>(result: T): Promise<ArtifactTransferRun<T>> {
   return Promise.resolve({ result, sandboxInfo: SANDBOX_INFO, sandboxCreated: false });
@@ -55,6 +62,7 @@ function setup(
     objectStore: {
       presignPut: input =>
         Promise.resolve({ url: `https://s3.test/${input.relative_path}`, headers: { 'content-length': '1' } }),
+      presignGet: ({ relative_path }) => Promise.resolve(`https://s3.test/${relative_path}`),
       listObjects: ({ prefix }) => {
         listedPrefixes.push(prefix);
         return Promise.resolve((options.stored ?? storedFiles)(prefix));
@@ -249,7 +257,12 @@ describe('push_artifact', () => {
     ],
     [
       'unexpected object',
-      { stored: prefix => [...storedFiles(prefix), { relative_path: `${prefix}extra.js`, size_bytes: 1 }] },
+      {
+        stored: prefix => [
+          ...storedFiles(prefix),
+          { is_dir: false, relative_path: `${prefix}extra.js`, size_bytes: 1, last_modified: LAST_MODIFIED },
+        ],
+      },
       { name: 'R' },
       'Upload verification failed: unexpected objects',
     ],

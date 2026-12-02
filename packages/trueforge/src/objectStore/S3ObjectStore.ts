@@ -1,6 +1,6 @@
-import { ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import type { ArtifactFile, IObjectStore } from '@truefoundry/trueforge-core/core';
+import type { ArtifactFile, IObjectStore, ObjectStoreEntry } from '@truefoundry/trueforge-core/core';
 import type { S3Config } from '../config';
 
 export class S3ObjectStore implements IObjectStore {
@@ -32,8 +32,14 @@ export class S3ObjectStore implements IObjectStore {
     return { url, headers: { 'content-length': String(size_bytes), 'x-amz-checksum-sha256': sha256_b64 } };
   }
 
-  async listObjects({ prefix }: { prefix: string }) {
-    const objects: Pick<ArtifactFile, 'relative_path' | 'size_bytes'>[] = [];
+  async presignGet({ relative_path }: Pick<ArtifactFile, 'relative_path'>) {
+    const command = new GetObjectCommand({ Bucket: this.#bucket, Key: this.#key(relative_path) });
+    return getSignedUrl(this.#client, command, { expiresIn: this.#presignTtlSeconds });
+  }
+
+  async listObjects({ prefix, single_level }: { prefix: string; single_level: boolean }) {
+    const dirs: ObjectStoreEntry[] = [];
+    const files: ObjectStoreEntry[] = [];
     const rootLength = this.#key('').length;
     let continuationToken: string | undefined;
     do {
@@ -41,17 +47,28 @@ export class S3ObjectStore implements IObjectStore {
         new ListObjectsV2Command({
           Bucket: this.#bucket,
           Prefix: this.#key(prefix),
+          ...(single_level ? { Delimiter: '/' } : {}),
           ...(continuationToken !== undefined ? { ContinuationToken: continuationToken } : {}),
         }),
       );
       for (const object of page.Contents ?? []) {
-        if (object.Key !== undefined && object.Size !== undefined) {
-          objects.push({ relative_path: object.Key.slice(rootLength), size_bytes: object.Size });
+        if (object.Key !== undefined && object.Size !== undefined && object.LastModified !== undefined) {
+          files.push({
+            is_dir: false,
+            relative_path: object.Key.slice(rootLength),
+            size_bytes: object.Size,
+            last_modified: object.LastModified.toISOString(),
+          });
+        }
+      }
+      for (const { Prefix } of page.CommonPrefixes ?? []) {
+        if (Prefix !== undefined) {
+          dirs.push({ is_dir: true, relative_path: Prefix.slice(rootLength), size_bytes: null, last_modified: null });
         }
       }
       continuationToken = page.IsTruncated === true ? page.NextContinuationToken : undefined;
     } while (continuationToken !== undefined);
-    return objects;
+    return [...files, ...dirs];
   }
 
   #key(relativePath: string): string {

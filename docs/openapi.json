@@ -341,6 +341,9 @@
           "created_by_subject": {
             "$ref": "#/components/schemas/Subject"
           },
+          "files_metadata": {
+            "$ref": "#/components/schemas/ArtifactFilesMetadata"
+          },
           "id": {
             "type": "string"
           },
@@ -356,8 +359,76 @@
           "id",
           "name",
           "created_by_subject",
+          "files_metadata",
           "created_at",
           "updated_at"
+        ],
+        "type": "object"
+      },
+      "ArtifactFile": {
+        "additionalProperties": false,
+        "properties": {
+          "is_dir": {
+            "type": "boolean"
+          },
+          "last_modified": {
+            "description": "Last modification time; null for directories.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "description": "Path relative to the artifact files; directories end with `/`.",
+            "type": "string"
+          },
+          "s3_url": {
+            "description": "Short-lived download URL; null for directories.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "size_bytes": {
+            "description": "Size in bytes; null for directories.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "path",
+          "is_dir",
+          "s3_url",
+          "size_bytes",
+          "last_modified"
+        ],
+        "type": "object"
+      },
+      "ArtifactFilesMetadata": {
+        "additionalProperties": false,
+        "properties": {
+          "entry_point": {
+            "description": "File to render first, relative to the artifact files.",
+            "type": "string"
+          },
+          "is_dir": {
+            "description": "True when the artifact is a directory rather than a single file.",
+            "type": "boolean"
+          },
+          "size_bytes": {
+            "description": "Total size in bytes of the artifact's files.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "is_dir",
+          "size_bytes",
+          "entry_point"
         ],
         "type": "object"
       },
@@ -1849,6 +1920,17 @@
         ],
         "type": "object"
       },
+      "GetArtifactResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Artifact"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
       "GetAvailableMCPServerResponse": {
         "properties": {
           "data": {
@@ -2354,6 +2436,20 @@
         "required": [
           "data",
           "pagination"
+        ],
+        "type": "object"
+      },
+      "ListArtifactFilesResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ArtifactFile"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
         ],
         "type": "object"
       },
@@ -8377,6 +8473,164 @@
         "x-fern-sdk-method-name": "list"
       }
     },
+    "/api/v1/artifacts/{artifact_id}": {
+      "get": {
+        "description": "Get an artifact with its files metadata.",
+        "parameters": [
+          {
+            "description": "Artifact identifier.",
+            "in": "path",
+            "name": "artifact_id",
+            "required": true,
+            "schema": {
+              "description": "Artifact identifier.",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetArtifactResponse"
+                }
+              }
+            },
+            "description": "Artifact."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthenticated."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Caller is not the artifact creator."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Artifact not found."
+          }
+        },
+        "summary": "Get an artifact",
+        "tags": [
+          "Artifacts"
+        ],
+        "x-fern-sdk-group-name": [
+          "artifacts"
+        ],
+        "x-fern-sdk-method-name": "get"
+      }
+    },
+    "/api/v1/artifacts/{artifact_id}/files": {
+      "get": {
+        "description": "List one directory of the artifact's files, with download URLs for files.",
+        "parameters": [
+          {
+            "description": "Artifact identifier.",
+            "in": "path",
+            "name": "artifact_id",
+            "required": true,
+            "schema": {
+              "description": "Artifact identifier.",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Directory to list, relative to the artifact files (e.g. `data/`). Defaults to the top level.",
+            "in": "query",
+            "name": "path",
+            "required": false,
+            "schema": {
+              "description": "Directory to list, relative to the artifact files (e.g. `data/`). Defaults to the top level.",
+              "maxLength": 512,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListArtifactFilesResponse"
+                }
+              }
+            },
+            "description": "Files and directories directly under the path."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid path."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthenticated."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Caller is not the artifact creator."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Artifact, its files, or the path not found."
+          }
+        },
+        "summary": "List artifact files",
+        "tags": [
+          "Artifacts"
+        ],
+        "x-fern-request-name": "ListArtifactFilesRequest",
+        "x-fern-sdk-group-name": [
+          "artifacts"
+        ],
+        "x-fern-sdk-method-name": "list_files"
+      }
+    },
     "/api/v1/artifacts/{artifact_id}/update": {
       "post": {
         "description": "Update an artifact.",
@@ -10869,7 +11123,7 @@
     },
     "/api/v1/sessions/{session_id}/artifacts": {
       "get": {
-        "description": "List artifacts with a version created in this session, most recently updated first.",
+        "description": "List artifacts created or updated in this session, most recently updated first.",
         "parameters": [
           {
             "description": "Session identifier.",

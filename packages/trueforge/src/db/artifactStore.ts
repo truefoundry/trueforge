@@ -3,16 +3,10 @@ import type { ArtifactFilesMetadata } from '@truefoundry/trueforge-core/core';
 
 export interface ArtifactRecord {
   id: string;
-  tenant_id: string;
   name: string;
-  /** Highest version; 0 until the first version. */
-  latest_version: number;
-  /** Latest version's `entry_point`; null until the first version. */
-  latest_entry_point: string | null;
   created_by_subject: Subject;
-  created_by_session_id: string;
-  /** Creating session's registry agent; null for inline-spec sessions. */
-  created_by_agent_id: string | null;
+  /** Latest version's `files_metadata`. */
+  latest_file_metadata: ArtifactFilesMetadata;
   /** ISO-8601 UTC instant. */
   created_at: string;
   /** ISO-8601 UTC instant. */
@@ -69,6 +63,7 @@ export interface CreateArtifactVersionInput {
   created_by_agent_id: string | null;
 }
 
+/** Reads skip artifacts without `latest_file_metadata`, treating them as missing. */
 export interface IArtifactStore {
   /** Undefined when the artifact is not in the tenant. */
   getArtifact(input: GetArtifactInput): Promise<ArtifactRecord | undefined>;
@@ -83,8 +78,8 @@ export interface IArtifactStore {
   listSessionArtifacts(input: ListSessionArtifactsInput): Promise<ArtifactRecord[]>;
   /**
    * Atomically creates the artifact when missing and `name` is set, inserts the next version for files already
-   * uploaded for it and advances `latest_version`, `latest_entry_point` and `updated_at`. Undefined when the
-   * artifact is missing, in another tenant, or not created by `created_by_subject`.
+   * uploaded for it and advances `latest_version`, `latest_file_metadata` and `updated_at`. Undefined when
+   * the artifact is missing, in another tenant, or not created by `created_by_subject`.
    */
   createVersion(input: CreateArtifactVersionInput): Promise<ArtifactVersionRecord | undefined>;
 }

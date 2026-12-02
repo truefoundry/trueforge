@@ -298,7 +298,7 @@ class SessionsClient:
         self, *, session_id: str, request_options: typing.Optional[RequestOptions] = None
     ) -> ListSessionArtifactsResponse:
         """
-        List artifacts with a version created in this session, most recently updated first.
+        List artifacts created or updated in this session, most recently updated first.
 
         Parameters
         ----------
@@ -1261,7 +1261,7 @@ class AsyncSessionsClient:
         self, *, session_id: str, request_options: typing.Optional[RequestOptions] = None
     ) -> ListSessionArtifactsResponse:
         """
-        List artifacts with a version created in this session, most recently updated first.
+        List artifacts created or updated in this session, most recently updated first.
 
         Parameters
         ----------
