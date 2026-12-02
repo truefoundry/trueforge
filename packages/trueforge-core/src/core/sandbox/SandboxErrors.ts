@@ -76,12 +76,8 @@ class SandboxPathTraversalError extends SandboxError {
 
 const PATH_TRAVERSAL_RE = /(?:^|[\\/])\.\.(?:[\\/]|$)/;
 
-export function hasPathTraversal(path: string): boolean {
-  return PATH_TRAVERSAL_RE.test(path);
-}
-
 export function validateNoPathTraversal(path: string): void {
-  if (hasPathTraversal(path)) {
+  if (PATH_TRAVERSAL_RE.test(path)) {
     throw new SandboxPathTraversalError(path);
   }
 }

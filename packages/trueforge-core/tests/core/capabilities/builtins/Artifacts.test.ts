@@ -373,9 +373,14 @@ describe('pull_artifact', () => {
     expect((await pull({ artifact_id: 'art-1' })).isError).toBe(false);
   });
 
-  it('rejects a destination_dir with ".." segments at input validation', async () => {
+  it.each([
+    ['".." segments', '/home/trueforge/../etc'],
+    ['"." segments', '/home/./trueforge'],
+    ['empty segments', '/home//trueforge'],
+    ['only "/"', '/'],
+  ])('rejects a destination_dir with %s at input validation', async (_name, destination_dir) => {
     const { pull, downloadRequests } = setup();
-    const { isError, body } = await pull({ artifact_id: 'art-1', destination_dir: '/home/trueforge/../etc' });
+    const { isError, body } = await pull({ artifact_id: 'art-1', destination_dir });
     expect(isError).toBe(true);
     expect(body['error']).toBe('Validation failed');
     expect(downloadRequests).toHaveLength(0);
