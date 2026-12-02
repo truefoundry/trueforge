@@ -57,7 +57,7 @@ describe('ComposerSendButton', () => {
     rerender(<ComposerSendButton disabled={false} canSubmit isRunning={false} hasContent onSubmit={onSubmit} />);
     const availableButton = screen.getByRole('button', { name: 'Send message' });
     expect(availableButton).toBeEnabled();
-    expect(availableButton).toHaveAttribute('title', 'Send message');
+    expect(availableButton).not.toHaveAttribute('title');
     fireEvent.click(availableButton);
     expect(onSubmit).toHaveBeenCalledOnce();
   });
@@ -69,14 +69,16 @@ describe('ComposerSendButton', () => {
         canSubmit={false}
         isRunning={false}
         hasContent
-        blockedReason="Preparing sandbox…"
+        blockedReason="Loading environment…"
         onSubmit={() => {}}
       />,
     );
 
-    const blocked = screen.getByRole('button', { name: 'Preparing sandbox…' });
+    const blocked = screen.getByRole('button', { name: 'Loading environment…' });
     expect(blocked).toBeDisabled();
-    expect(blocked).toHaveAttribute('title', 'Preparing sandbox…');
+    expect(blocked).not.toHaveAttribute('title');
+    fireEvent.mouseEnter(blocked.parentElement!);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Loading environment…');
   });
 
   it('shows cancel only while running with an empty composer', () => {
