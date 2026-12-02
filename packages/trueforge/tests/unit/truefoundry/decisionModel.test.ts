@@ -3,6 +3,16 @@ import configuration, { parseTrueFoundryModelRouting } from '../../../src/config
 import { loadDecisionModel, withDecisionCallMetadata } from '../../../src/truefoundry/decisionModel';
 import type { TrueFoundryServiceFoundryServerClient } from '../../../src/truefoundry/TrueFoundryServiceFoundryServerClient';
 
+const mockOpenAiConfigs: Array<{ baseURL?: string }> = [];
+
+jest.mock('openai', () => ({
+  __esModule: true,
+  default: jest.fn().mockImplementation((config: { baseURL?: string }) => {
+    mockOpenAiConfigs.push(config);
+    return { decisions: { create: jest.fn() } };
+  }),
+}));
+
 const API_KEY = 'decision-key';
 const routing = parseTrueFoundryModelRouting(
   JSON.stringify({
@@ -33,6 +43,7 @@ describe('loadDecisionModel', () => {
   const previous = new Map(keys.map(key => [key, Reflect.get(configuration, key)]));
 
   beforeEach(() => {
+    mockOpenAiConfigs.length = 0;
     Reflect.set(configuration, 'STANDALONE', false);
     Reflect.set(configuration, 'TRUEFOUNDRY_SERVICEFOUNDRY_SERVER_URL', 'http://sfy.example');
     Reflect.set(configuration, 'TRUEFOUNDRY_MODEL_ROUTING', routing);
@@ -80,6 +91,29 @@ describe('loadDecisionModel', () => {
     });
     expect(client.listGatewayInstallations).toHaveBeenCalledWith(API_KEY);
     expect(decisionModel?.properties).toEqual({ contextLength: 32000 });
+    expect(mockOpenAiConfigs.at(-1)?.baseURL).toBe('https://gateway.example');
+  });
+
+  it('uses decision_model.base_url and does not look up the gateway', async () => {
+    const endpoint = 'https://llm.internal.example/v1';
+    Reflect.set(
+      configuration,
+      'TRUEFOUNDRY_MODEL_ROUTING',
+      parseTrueFoundryModelRouting(
+        JSON.stringify({
+          decision_model: { name: 'typesafe/jev-1.13.0', api_key: API_KEY, base_url: endpoint },
+          tenants: { acme: { enabled: 'on' } },
+        }),
+      ),
+    );
+    const client = clientWith({});
+
+    const decisionModel = await loadDecisionModel({ client });
+
+    expect(client.listProviderIntegrations).not.toHaveBeenCalled();
+    expect(client.listGatewayInstallations).not.toHaveBeenCalled();
+    expect(decisionModel?.properties).toEqual({ contextLength: undefined });
+    expect(mockOpenAiConfigs.at(-1)?.baseURL).toBe(endpoint);
   });
 });
 

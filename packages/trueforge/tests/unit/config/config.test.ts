@@ -4,6 +4,7 @@ import {
   artifactsCapabilityForTenant,
   artifactsEnabledForTenant,
   buildRedisStandaloneUrl,
+  enabledTenantModelRouting,
   getPublicUiBasePath,
   globalModelLoggingEnabled,
   parseArtifactsConfig,
@@ -356,6 +357,52 @@ describe('parseTrueFoundryModelRouting', () => {
       api_key: 'test-routing-key',
     });
     expect(parsed?.tenants['internal']).toEqual({ enabled: 'on' });
+    expect(parsed?.all_tenants).toBe('off');
+  });
+
+  it('keeps an optional decision model endpoint', () => {
+    const parsed = parseTrueFoundryModelRouting(
+      JSON.stringify({
+        decision_model: {
+          name: 'typesafe/jev-1.13.0',
+          api_key: 'test-routing-key',
+          base_url: 'https://llm.internal.example/v1',
+        },
+      }),
+    );
+    expect(parsed?.decision_model.base_url).toBe('https://llm.internal.example/v1');
+    expect(() =>
+      parseTrueFoundryModelRouting(
+        JSON.stringify({
+          decision_model: { name: 'typesafe/jev-1.13.0', api_key: 'test-routing-key', base_url: 'not-a-url' },
+        }),
+      ),
+    ).toThrow('Environment variable TRUEFOUNDRY_MODEL_ROUTING must be a JSON object');
+  });
+
+  it('enables every tenant when all_tenants is on, and still honors an explicit off', () => {
+    const parsed = parseTrueFoundryModelRouting(
+      JSON.stringify({
+        decision_model: { name: 'typesafe/jev-1.13.0', api_key: 'test-routing-key' },
+        all_tenants: 'on',
+        tenants: { held: { enabled: 'off' } },
+      }),
+    );
+    expect(parsed?.all_tenants).toBe('on');
+    expect(enabledTenantModelRouting(parsed, 'anyone')).toEqual({ enabled: 'on' });
+    expect(enabledTenantModelRouting(parsed, 'held')).toBeUndefined();
+  });
+
+  it('leaves unlisted tenants off unless all_tenants is on', () => {
+    const allowlist = parseTrueFoundryModelRouting(
+      JSON.stringify({
+        decision_model: { name: 'typesafe/jev-1.13.0', api_key: 'test-routing-key' },
+        tenants: { internal: { enabled: 'on' } },
+      }),
+    );
+    expect(enabledTenantModelRouting(allowlist, 'internal')).toEqual({ enabled: 'on' });
+    expect(enabledTenantModelRouting(allowlist, 'other')).toBeUndefined();
+    expect(enabledTenantModelRouting(undefined, 'internal')).toBeUndefined();
   });
 
   describe('prompts', () => {
