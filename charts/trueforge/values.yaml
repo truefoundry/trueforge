@@ -43,7 +43,7 @@ image:
   registry: ""
   repository: tfy-images/trueforge
   # Tag defaults to chart appVersion when empty. release-chart.yml sets this
-  # to {appVersion}-{shortSha} for the from-source image already in the
+  # to v{appVersion}-{shortSha} for the from-source image already in the
   # registry.
   tag: "0.3.0-ebbf6c0"
   pullPolicy: IfNotPresent

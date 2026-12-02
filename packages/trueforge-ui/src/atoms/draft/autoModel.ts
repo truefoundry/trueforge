@@ -23,7 +23,7 @@ export const AUTO_MODEL_TOOLTIP_BODY = 'Selects a suitable model for each task, 
 export const AUTO_MODEL_PATCH: AutoModel = { type: 'auto', candidateModels: [] };
 
 /** The server's limits on the models Auto may route among, for agents and the tenant's Auto settings alike. */
-export const MIN_AUTO_CANDIDATE_MODELS = 4;
+export const MIN_AUTO_CANDIDATE_MODELS = 3;
 export const MAX_AUTO_CANDIDATE_MODELS = 10;
 
 /** True when Auto can route to the model and an admin enabled it in settings; only these can be candidates. */
