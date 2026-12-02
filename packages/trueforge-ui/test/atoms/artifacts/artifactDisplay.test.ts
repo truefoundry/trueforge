@@ -7,14 +7,14 @@ import { createMockArtifactServer } from '../../server/mockServer.js';
 
 const subject = { subjectId: 'user-1', subjectType: 'user', subjectDisplayName: 'alice' } as const;
 
-function artifact(overrides: Partial<Artifact> = {}): Artifact {
+function artifact({ isDir = false, ...overrides }: Partial<Artifact> & { isDir?: boolean } = {}): Artifact {
   return {
     id: 'a1',
     name: 'Dummy HTML CSS JS',
     createdBySubject: subject,
     createdAt: '2024-01-01T00:00:00.000Z',
     updatedAt: '2024-01-02T00:00:00.000Z',
-    isDir: false,
+    filesMetadata: { isDir, sizeBytes: isDir ? null : 10, entryPoint: 'index.html' },
     ...overrides,
   };
 }
@@ -29,6 +29,11 @@ describe('artifactType', () => {
     expect(artifactType({ name: 'chart.png', isDir: false })).toEqual({ label: 'Image', icon: 'image' });
     expect(artifactType({ name: 'notes', isDir: false })).toEqual({ label: 'File', icon: 'file' });
   });
+
+  it('labels media files as plain files, since they cannot be previewed', () => {
+    expect(artifactType({ name: 'clip.mp4', isDir: false })).toEqual({ label: 'File', icon: 'file' });
+    expect(artifactType({ name: 'voice.mp3', isDir: false })).toEqual({ label: 'File', icon: 'file' });
+  });
 });
 
 describe('artifactPreviewTarget', () => {
@@ -39,6 +44,8 @@ describe('artifactPreviewTarget', () => {
       artifactServer: createMockArtifactServer({ readArtifactFile }),
     });
 
+    // The entry file's extension, not the artifact name, decides how the preview renders.
+    expect(target).toMatchObject({ name: 'Dummy HTML CSS JS', path: 'index.html' });
     expect(target.folder).toBeUndefined();
     await target.load();
     expect(readArtifactFile).toHaveBeenCalledWith({ id: 'a1' });

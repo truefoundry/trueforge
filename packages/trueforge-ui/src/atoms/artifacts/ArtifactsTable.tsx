@@ -43,7 +43,11 @@ export function ArtifactsTable({ artifacts, selectedKey, onOpen, onDownload, onE
             >
               <TableCell>
                 <span className="flex min-w-0 items-center gap-2">
-                  <Icon name={artifactType(artifact).icon} size={16} className="shrink-0 text-text-secondary" />
+                  <Icon
+                    name={artifactType({ name: artifact.name, isDir: artifact.filesMetadata.isDir }).icon}
+                    size={16}
+                    className="shrink-0 text-text-secondary"
+                  />
                   <span className="truncate font-medium text-text-primary">{artifact.name}</span>
                 </span>
               </TableCell>
@@ -69,7 +73,7 @@ export function ArtifactsTable({ artifacts, selectedKey, onOpen, onDownload, onE
                   <RowActionItem label="Edit" icon="pencil" reason={undefined} onClick={() => onEdit(artifact)} />
                   <RowActionItem label="Open" icon="file" reason={undefined} onClick={() => onOpen(artifact)} />
                   {/* The API serves files one by one and has no archive route, so a folder has nothing to download. */}
-                  {artifact.isDir ? null : (
+                  {artifact.filesMetadata.isDir ? null : (
                     <RowActionItem
                       label="Download"
                       icon="download"

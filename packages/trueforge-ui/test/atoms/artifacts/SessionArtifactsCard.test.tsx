@@ -15,11 +15,13 @@ function artifact(id: string, name: string): Artifact {
     createdBySubject: subject,
     createdAt: '2024-01-01T00:00:00.000Z',
     updatedAt: '2024-01-02T00:00:00.000Z',
-    isDir: false,
+    filesMetadata: { isDir: false, sizeBytes: 10, entryPoint: null },
   };
 }
 
-const names = ['a.png', 'b.html', 'c.mp4', 'd.mp3', 'e.pdf', 'f.txt', 'g.png', 'h.png'];
+const folderMetadata: Artifact['filesMetadata'] = { isDir: true, sizeBytes: null, entryPoint: 'index.html' };
+
+const names = ['a.png', 'b.html', 'c.csv', 'd.md', 'e.pdf', 'f.txt', 'g.png', 'h.png'];
 const artifacts = names.map((name, index) => artifact(`id-${String(index)}`, name));
 
 describe('SessionArtifactsCard', () => {
@@ -33,7 +35,7 @@ describe('SessionArtifactsCard', () => {
     expect(screen.getByText('a.png')).toBeInTheDocument();
     expect(screen.getByText('f.txt')).toBeInTheDocument();
     expect(screen.queryByText('g.png')).not.toBeInTheDocument();
-    for (const label of ['Image', 'Html', 'Video', 'Audio', 'Pdf', 'File']) {
+    for (const label of ['Image', 'Html', 'Pdf', 'File']) {
       expect(screen.queryByText(label)).not.toBeInTheDocument();
     }
 
@@ -48,7 +50,7 @@ describe('SessionArtifactsCard', () => {
   });
 
   it('shows a folder icon, not a type label, for a folder artifact', () => {
-    const folder: Artifact = { ...artifact('folder-1', 'Dummy HTML CSS JS'), isDir: true };
+    const folder: Artifact = { ...artifact('folder-1', 'Dummy HTML CSS JS'), filesMetadata: folderMetadata };
     render(<SessionArtifactsCard artifacts={[folder]} selectedKey={undefined} onOpen={vi.fn()} />);
 
     const row = screen.getByRole('button', { name: 'Dummy HTML CSS JS' });
@@ -65,7 +67,7 @@ describe('SessionArtifactsCard', () => {
   });
 
   it('expands a folder row in place to list its files, and collapses it again', () => {
-    const folder: Artifact = { ...artifact('folder-1', 'Site'), isDir: true };
+    const folder: Artifact = { ...artifact('folder-1', 'Site'), filesMetadata: folderMetadata };
     const renderFolderFiles = vi.fn(() => <div>folder files</div>);
     const onToggleFolder = vi.fn();
     const onOpen = vi.fn();
@@ -96,7 +98,7 @@ describe('SessionArtifactsCard', () => {
   });
 
   it('opens a folder row like a file when the host gives no way to list its files', () => {
-    const folder: Artifact = { ...artifact('folder-1', 'Site'), isDir: true };
+    const folder: Artifact = { ...artifact('folder-1', 'Site'), filesMetadata: folderMetadata };
     const onOpen = vi.fn();
     render(<SessionArtifactsCard artifacts={[folder]} selectedKey={undefined} onOpen={onOpen} />);
 

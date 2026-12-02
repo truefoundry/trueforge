@@ -119,7 +119,6 @@ export type {
   AgentUIServerPort,
   ApprovalDecision,
   Artifact,
-  ArtifactDetail,
   ArtifactFile,
   ArtifactServer,
   AuthenticateConnectorRequest,

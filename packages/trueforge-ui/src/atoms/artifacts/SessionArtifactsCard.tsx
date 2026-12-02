@@ -67,8 +67,9 @@ export function SessionArtifactsCard({
   };
 
   const renderArtifactRow = (artifact: Artifact) => {
-    const type = artifactType(artifact);
-    const asTree = artifact.isDir && renderFolderFiles != null;
+    const isDir = artifact.filesMetadata.isDir;
+    const type = artifactType({ name: artifact.name, isDir });
+    const asTree = isDir && renderFolderFiles != null;
     const folderOpen = asTree && openFolders.has(artifact.id);
     return (
       <>

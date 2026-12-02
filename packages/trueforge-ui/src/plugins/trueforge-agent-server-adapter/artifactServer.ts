@@ -3,13 +3,7 @@
  * reject until their routes land.
  */
 import type { TrueForge, TrueForgeApi } from '@truefoundry/trueforge-sdk';
-import type {
-  Artifact,
-  ArtifactDetail,
-  ArtifactFile,
-  ArtifactServer,
-  ListArtifactsParams,
-} from '../../server/types.js';
+import type { Artifact, ArtifactFile, ArtifactServer, ListArtifactsParams } from '../../server/types.js';
 import { toListResult } from './chatServer.js';
 
 function unavailable(action: string): Promise<never> {
@@ -23,12 +17,12 @@ function toUiArtifact(artifact: TrueForgeApi.Artifact): Artifact {
     createdBySubject: artifact.createdBySubject,
     createdAt: artifact.createdAt.toISOString(),
     updatedAt: artifact.updatedAt.toISOString(),
-    isDir: artifact.isDir,
+    filesMetadata: {
+      isDir: artifact.filesMetadata.isDir,
+      sizeBytes: artifact.filesMetadata.sizeBytes,
+      entryPoint: artifact.filesMetadata.entryPoint,
+    },
   };
-}
-
-function toUiArtifactDetail(artifact: TrueForgeApi.ArtifactDetail): ArtifactDetail {
-  return { ...toUiArtifact(artifact), entryPoint: artifact.entryPoint };
 }
 
 function toUiArtifactFile(file: TrueForgeApi.ArtifactFile): ArtifactFile {
@@ -75,7 +69,7 @@ export function createArtifactServer(client: TrueForge): ArtifactServer {
     },
     async getArtifact({ id }) {
       const response = await client.artifacts.get(id);
-      return toUiArtifactDetail(response.data);
+      return toUiArtifact(response.data);
     },
     async listArtifactFiles({ id, path }) {
       const response = await listFiles(id, path);

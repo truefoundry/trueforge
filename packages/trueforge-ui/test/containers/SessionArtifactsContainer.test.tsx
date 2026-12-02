@@ -34,9 +34,11 @@ function artifact(id: string, name: string): Artifact {
     createdBySubject: subject,
     createdAt: '2024-01-01T00:00:00.000Z',
     updatedAt: '2024-01-02T00:00:00.000Z',
-    isDir: false,
+    filesMetadata: { isDir: false, sizeBytes: 10, entryPoint: null },
   };
 }
+
+const folderMetadata: Artifact['filesMetadata'] = { isDir: true, sizeBytes: null, entryPoint: 'index.html' };
 
 function PreviewProbe() {
   const { target } = useFilePreview();
@@ -136,7 +138,7 @@ describe('SessionArtifactsContainer', () => {
   });
 
   it('lists a folder artifact as a tree and opens a picked file on its own', async () => {
-    const folder: Artifact = { ...artifact('f1', 'Dummy site'), isDir: true };
+    const folder: Artifact = { ...artifact('f1', 'Dummy site'), filesMetadata: folderMetadata };
     const listSessionArtifacts = vi.fn(async () => [folder]);
     const listArtifactFiles = vi.fn(async ({ path = '' }: { id: string; path?: string }) =>
       path === ''

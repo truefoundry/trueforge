@@ -13,12 +13,15 @@ import { createMockAgentUIServer, createMockArtifactServer, createMockCatalog } 
 
 const subject = { subjectId: 'user-1', subjectType: 'user', subjectDisplayName: 'alice' };
 
-function artifact(overrides: Partial<Artifact> & Pick<Artifact, 'id' | 'name'>): Artifact {
+function artifact({
+  isDir = false,
+  ...overrides
+}: Partial<Artifact> & Pick<Artifact, 'id' | 'name'> & { isDir?: boolean }): Artifact {
   return {
     createdBySubject: subject,
     createdAt: '2024-01-01T00:00:00.000Z',
     updatedAt: '2024-01-02T00:00:00.000Z',
-    isDir: false,
+    filesMetadata: { isDir, sizeBytes: isDir ? null : 10, entryPoint: 'index.md' },
     ...overrides,
   };
 }
@@ -112,7 +115,7 @@ describe('ArtifactsPage', () => {
 
   it('puts the artifact in the URL on open, and deep-links by id', async () => {
     const readArtifactFile = vi.fn(async () => new Blob(['# Hello'], { type: 'text/markdown' }));
-    const getArtifact = vi.fn(async () => ({ ...q4Brief, entryPoint: 'index.md' }));
+    const getArtifact = vi.fn(async () => q4Brief);
     const artifacts = createMockArtifactServer({
       listArtifacts: async () => ({ data: sample }),
       getArtifact,
@@ -224,7 +227,7 @@ describe('ArtifactsPage folder artifacts', () => {
     expect(await screen.findByRole('complementary', { name: 'Preview of index.html' })).toBeInTheDocument();
   });
 
-  it('marks each row with a folder or file icon from isDir', async () => {
+  it('marks each row with a folder or file icon from its folder flag', async () => {
     const { server } = folderServer();
     renderWith(server);
 

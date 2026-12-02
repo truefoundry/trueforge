@@ -15,8 +15,10 @@ const sdkArtifact = {
   createdBySubject,
   createdAt: new Date('2024-01-01T00:00:00.000Z'),
   updatedAt: new Date('2024-01-02T00:00:00.000Z'),
-  isDir: false,
+  filesMetadata: { isDir: false, sizeBytes: 10, entryPoint: 'index.html' },
 };
+
+const uiFilesMetadata = { isDir: false, sizeBytes: 10, entryPoint: 'index.html' };
 
 function mockClient({
   list = vi.fn(),
@@ -64,34 +66,35 @@ describe('createArtifactServer', () => {
         createdBySubject,
         createdAt: '2024-01-01T00:00:00.000Z',
         updatedAt: '2024-01-02T00:00:00.000Z',
-        isDir: false,
+        filesMetadata: uiFilesMetadata,
       },
     ]);
   });
 
   it('maps the folder flag from the list response', async () => {
     const list = vi.fn(async () => ({
-      data: [{ ...sdkArtifact, isDir: true }],
+      data: [{ ...sdkArtifact, filesMetadata: { isDir: true, sizeBytes: null, entryPoint: 'index.html' } }],
       response: { pagination: { limit: 25 } },
     }));
     const page = await createArtifactServer(mockClient({ list })).listArtifacts();
 
-    expect(page.data[0]?.isDir).toBe(true);
+    expect(page.data[0]?.filesMetadata.isDir).toBe(true);
   });
 
-  it('gets one artifact with its entry point and folder flag', async () => {
-    const get = vi.fn(async () => ({ data: { ...sdkArtifact, isDir: true, entryPoint: 'index.html' } }));
-    const detail = await createArtifactServer(mockClient({ get })).getArtifact({ id: 'a1' });
+  it('gets one artifact with its files metadata', async () => {
+    const get = vi.fn(async () => ({
+      data: { ...sdkArtifact, filesMetadata: { isDir: true, sizeBytes: null, entryPoint: 'index.html' } },
+    }));
+    const artifact = await createArtifactServer(mockClient({ get })).getArtifact({ id: 'a1' });
 
     expect(get).toHaveBeenCalledWith('a1');
-    expect(detail).toEqual({
+    expect(artifact).toEqual({
       id: 'a1',
       name: 'Q4 brief',
       createdBySubject,
       createdAt: '2024-01-01T00:00:00.000Z',
       updatedAt: '2024-01-02T00:00:00.000Z',
-      isDir: true,
-      entryPoint: 'index.html',
+      filesMetadata: { isDir: true, sizeBytes: null, entryPoint: 'index.html' },
     });
   });
 
@@ -115,7 +118,7 @@ describe('createArtifactServer', () => {
         createdBySubject,
         createdAt: '2024-01-01T00:00:00.000Z',
         updatedAt: '2024-01-02T00:00:00.000Z',
-        isDir: false,
+        filesMetadata: uiFilesMetadata,
       },
     ]);
   });
@@ -175,7 +178,7 @@ describe('createArtifactServer', () => {
   });
 
   it('reads the only top-level file of a single-file artifact without fetching its details', async () => {
-    const get = vi.fn(async () => ({ data: { ...sdkArtifact, entryPoint: 'index.html' } }));
+    const get = vi.fn(async () => ({ data: sdkArtifact }));
     const listFiles = vi.fn(async () => ({ data: [htmlFile] }));
     vi.stubGlobal(
       'fetch',
