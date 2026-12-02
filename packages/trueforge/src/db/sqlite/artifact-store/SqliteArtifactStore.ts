@@ -70,6 +70,7 @@ export class SqliteArtifactStore implements IArtifactStore {
       .selectFrom('artifact')
       .select(recordColumns)
       .where('tenant_id', '=', input.tenant_id)
+      .where('latest_file_metadata', 'is not', null)
       .where('id', '=', input.id)
       .executeTakeFirst();
     return row === undefined ? undefined : toArtifactRecord(row);
@@ -80,6 +81,7 @@ export class SqliteArtifactStore implements IArtifactStore {
       .updateTable('artifact')
       .set({ name: input.name, updated_at: nowIso() })
       .where('tenant_id', '=', input.tenant_id)
+      .where('latest_file_metadata', 'is not', null)
       .where('id', '=', input.id)
       .where(sql`json_extract(created_by_subject, '$.subject_id')`, '=', input.created_by_subject_id)
       .returning(recordColumns)
@@ -93,6 +95,7 @@ export class SqliteArtifactStore implements IArtifactStore {
       .selectFrom('artifact')
       .select(recordColumns)
       .where('tenant_id', '=', input.tenant_id)
+      .where('latest_file_metadata', 'is not', null)
       .where(sql`json_extract(created_by_subject, '$.subject_id')`, '=', input.created_by_subject_id);
     if (input.name !== undefined) {
       // Case-insensitive name substring search.
@@ -113,6 +116,7 @@ export class SqliteArtifactStore implements IArtifactStore {
       .selectFrom('artifact')
       .select(recordColumns)
       .where('tenant_id', '=', input.tenant_id)
+      .where('latest_file_metadata', 'is not', null)
       .where(eb =>
         eb.exists(
           eb

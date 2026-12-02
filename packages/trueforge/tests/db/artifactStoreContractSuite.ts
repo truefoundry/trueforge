@@ -35,7 +35,10 @@ function versionInput(
   };
 }
 
-export function runArtifactStoreContractSuite(getStore: () => IArtifactStore): void {
+export function runArtifactStoreContractSuite(
+  getStore: () => IArtifactStore,
+  clearLatestFileMetadata: (artifactId: string) => Promise<void>,
+): void {
   async function createArtifact({
     tenantId = TENANT,
     name = 'Q3 report',
@@ -311,5 +314,26 @@ export function runArtifactStoreContractSuite(getStore: () => IArtifactStore): v
       elsewhere.id,
     ]);
     expect(await store.listSessionArtifacts({ ...input, session_id: 'session-3' })).toEqual([]);
+  });
+
+  it('skips artifacts without latest_file_metadata', async () => {
+    const store = getStore();
+    const kept = await createArtifact({ name: 'kept' });
+    const broken = await createArtifact({ name: 'broken' });
+    await clearLatestFileMetadata(broken.id);
+
+    expect(await store.getArtifact({ tenant_id: TENANT, id: broken.id })).toBeUndefined();
+    expect(
+      await store.updateArtifact({
+        tenant_id: TENANT,
+        id: broken.id,
+        created_by_subject_id: SUBJECT.subject_id,
+        name: 'x',
+      }),
+    ).toBeUndefined();
+    const first = await store.listArtifacts({ ...LIST_DEFAULTS, limit: 1 });
+    expect(first.data).toEqual([kept]);
+    expect(first.pagination.next_page_token).toBeUndefined();
+    expect(await store.listSessionArtifacts({ tenant_id: TENANT, session_id: 'session-1' })).toEqual([kept]);
   });
 }

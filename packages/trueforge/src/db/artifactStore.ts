@@ -63,6 +63,7 @@ export interface CreateArtifactVersionInput {
   created_by_agent_id: string | null;
 }
 
+/** Reads skip artifacts without `latest_file_metadata`, treating them as missing. */
 export interface IArtifactStore {
   /** Undefined when the artifact is not in the tenant. */
   getArtifact(input: GetArtifactInput): Promise<ArtifactRecord | undefined>;
