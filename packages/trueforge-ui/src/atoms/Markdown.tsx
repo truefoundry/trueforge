@@ -9,6 +9,8 @@ import { useSlot, useThemeMode } from '../theme/SlotsProvider.js';
 import { useOptionalContentClassNames } from '../theme/ThemeProvider.js';
 import { ExternalUrlConfirmProvider, MarkdownExternalImage, MarkdownExternalLink } from './externalUrlConfirm.js';
 import { cn } from './lib/cn.js';
+import { sliceNodeSource } from './lib/tableExport.js';
+import type { MarkdownTableProps } from './MarkdownTable.js';
 import type { OpenUiFenceBlockProps } from './OpenUiFenceBlock.js';
 import type { SandboxArtifactDownloadProps } from './SandboxArtifactDownload.js';
 import type { SyntaxHighlighterProps } from './SyntaxHighlighter.js';
@@ -60,6 +62,8 @@ function makeComponents(opts: {
   isStreaming?: boolean;
   /** Latest unmatched fence body; read via ref so `components` identity stays stable across growth. */
   getActiveFenceCode: () => string | null;
+  /** Latest markdown, read via ref so `components` identity stays stable while content streams in. */
+  getContent: () => string;
   darkTheme: boolean;
   fileDownloadBaseUrl?: string;
   onDownloadArtifact?: (path: string, filename: string) => Promise<void>;
@@ -68,11 +72,13 @@ function makeComponents(opts: {
   OpenUiFenceBlock: ComponentType<OpenUiFenceBlockProps>;
   SandboxArtifactDownload: ComponentType<SandboxArtifactDownloadProps>;
   SyntaxHighlighter: ComponentType<SyntaxHighlighterProps>;
+  MarkdownTable: ComponentType<MarkdownTableProps>;
   inlineCodeClassName?: string;
 }): Components {
   const {
     isStreaming,
     getActiveFenceCode,
+    getContent,
     darkTheme,
     fileDownloadBaseUrl,
     onDownloadArtifact,
@@ -81,6 +87,7 @@ function makeComponents(opts: {
     OpenUiFenceBlock,
     SandboxArtifactDownload,
     SyntaxHighlighter,
+    MarkdownTable,
     inlineCodeClassName,
   } = opts;
 
@@ -88,6 +95,16 @@ function makeComponents(opts: {
     // External http(s) links/images confirm first; trusted hosts skip via localStorage.
     a: MarkdownExternalLink,
     img: MarkdownExternalImage,
+    table({ node, children }) {
+      return (
+        <MarkdownTable
+          showActions={isStreaming !== true}
+          getMarkdownSource={() => sliceNodeSource({ content: getContent(), position: node?.position })}
+        >
+          <table>{children}</table>
+        </MarkdownTable>
+      );
+    },
     // Strip default <pre> wrapper — each block renderer provides its own container.
     pre({ children }: { children?: ReactNode }) {
       return <>{children}</>;
@@ -166,16 +183,20 @@ export function Markdown({
   const OpenUiFenceBlock = useSlot('OpenUiFenceBlock');
   const SandboxArtifactDownload = useSlot('SandboxArtifactDownload');
   const SyntaxHighlighter = useSlot('SyntaxHighlighter');
+  const MarkdownTable = useSlot('MarkdownTable');
 
   // Ref keeps `components` stable while the active fence grows so completed Prism trees do not remount.
   const activeFenceCodeRef = useRef<string | null>(null);
   activeFenceCodeRef.current = isStreaming === true ? getActiveStreamingFenceCode(content) : null;
+  const contentRef = useRef(content);
+  contentRef.current = content;
 
   const components = useMemo(
     () =>
       makeComponents({
         isStreaming,
         getActiveFenceCode: () => activeFenceCodeRef.current,
+        getContent: () => contentRef.current,
         darkTheme,
         fileDownloadBaseUrl,
         onDownloadArtifact,
@@ -184,6 +205,7 @@ export function Markdown({
         OpenUiFenceBlock,
         SandboxArtifactDownload,
         SyntaxHighlighter,
+        MarkdownTable,
         inlineCodeClassName: classNames.inlineCode,
       }),
     [
@@ -196,6 +218,7 @@ export function Markdown({
       OpenUiFenceBlock,
       SandboxArtifactDownload,
       SyntaxHighlighter,
+      MarkdownTable,
       classNames.inlineCode,
     ],
   );

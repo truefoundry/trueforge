@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 
 import { Icon } from '../icons/Icon.js';
 import { StepIconBox } from './agent-chat/StepIconBox.js';
@@ -32,7 +32,6 @@ export type ToolApprovalBarProps = {
   };
   selectedDenyOption?: ApprovalOption;
   denialReason?: string;
-  showReasonError?: boolean;
   onDenyOptionChange?: (optionId: string | null) => void;
   onDenialReasonChange?: (reason: string) => void;
   onReasonSubmit?: () => void;
@@ -63,7 +62,6 @@ export function ToolApprovalBar({
   status,
   selectedDenyOption,
   denialReason = '',
-  showReasonError = false,
   onDenyOptionChange,
   onDenialReasonChange,
   onReasonSubmit,
@@ -78,7 +76,6 @@ export function ToolApprovalBar({
   const isDenied = status?.type === 'denied';
   const interactionsLocked = disabled && !isDecided;
   const defaultApproval = approveOptions[0];
-  const reasonErrorId = useId();
   const reasonInputRef = useRef<HTMLInputElement>(null);
   const selectedDenyOptionId = selectedDenyOption?.id;
 
@@ -210,10 +207,8 @@ export function ToolApprovalBar({
           <div className="flex items-center gap-2">
             <input
               ref={reasonInputRef}
-              placeholder="Enter reason for denial"
+              placeholder="Enter reason for denial (optional)"
               aria-label="Reason for denial"
-              aria-invalid={showReasonError || undefined}
-              aria-describedby={showReasonError ? reasonErrorId : undefined}
               value={denialReason}
               disabled={interactionsLocked}
               onChange={e => onDenialReasonChange?.(e.target.value)}
@@ -232,11 +227,6 @@ export function ToolApprovalBar({
               Submit
             </Button.Primary>
           </div>
-          {showReasonError && (
-            <span id={reasonErrorId} className="text-xs text-failure-bg" role="alert">
-              Reason is required
-            </span>
-          )}
         </div>
       )}
 
