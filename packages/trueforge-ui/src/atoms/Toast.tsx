@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 import { Icon } from '../icons/Icon.js';
@@ -107,6 +107,16 @@ const openToastStack = (element: HTMLDivElement | null): void => {
 };
 
 export function ToastStack({ children, duration: _duration = Number.POSITIVE_INFINITY }: ToastStackProps) {
+  const [, setDialogCloseCount] = useState(0);
+
+  // A toast shown while a drawer is open is portaled into that dialog; when it closes,
+  // we re-render so the stack moves out instead of staying hidden inside the closed dialog.
+  useEffect(() => {
+    const onDialogClose = () => setDialogCloseCount(count => count + 1);
+    document.addEventListener('close', onDialogClose, true);
+    return () => document.removeEventListener('close', onDialogClose, true);
+  }, []);
+
   const stack = (
     <div
       ref={openToastStack}

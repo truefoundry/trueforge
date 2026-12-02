@@ -138,6 +138,7 @@ function useTrueForgeAgentRuntimeImpl(
     editFromTurn,
     resetFromTurn,
     resolveSandboxIdForTurn,
+    lastUsedModel,
     retryLoad,
   } = useTrueForgeAgentMessages({
     server,
@@ -241,6 +242,7 @@ function useTrueForgeAgentRuntimeImpl(
       pendingMcpAuth,
       resumeUnavailable,
       sandboxId,
+      lastUsedModel,
       respondToToolApproval,
       respondToToolResponse,
       continueMcpAuth,

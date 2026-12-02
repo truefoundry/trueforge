@@ -9,6 +9,7 @@ import { auiButtonClass } from '../lib/buttonClasses.js';
 import { cn } from '../lib/cn.js';
 import { auiInputClass } from '../lib/inputClasses.js';
 import {
+  CONTROLLED_PARAM_KEYS,
   hasReasoningEfforts,
   maxTokenControl,
   reasoningEffortOptions,
@@ -26,8 +27,6 @@ enum ParamsView {
   UI = 'ui',
   JSON = 'json',
 }
-
-const CONTROLLED_PARAM_KEYS = new Set(['maxTokens', 'reasoningEffort']);
 
 function finiteNumber(raw: string): number | null {
   if (raw.trim() === '') return null;

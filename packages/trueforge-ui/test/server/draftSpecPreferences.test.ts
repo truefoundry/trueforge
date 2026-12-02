@@ -63,6 +63,23 @@ describe('selectDraftSpecPreferences', () => {
     });
   });
 
+  it('freshAgentBuilderSeed drops custom model params but keeps the dedicated ones', () => {
+    expect(
+      freshAgentBuilderSeed({
+        model: {
+          type: 'fixed' as const,
+          name: 'm',
+          params: { maxTokens: 64000, reasoningEffort: 'high', temperature: 0.2 },
+        },
+      }),
+    ).toEqual({
+      model: { type: 'fixed' as const, name: 'm', params: { maxTokens: 64000, reasoningEffort: 'high' } },
+    });
+    expect(
+      freshAgentBuilderSeed({ model: { type: 'fixed' as const, name: 'm', params: { temperature: 0.2 } } }),
+    ).toEqual({ model: { type: 'fixed' as const, name: 'm' } });
+  });
+
   it('freshAgentBuilderSeed keeps the memory choice for the next agent', () => {
     expect(
       freshAgentBuilderSeed({

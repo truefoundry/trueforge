@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useTrackAnalytics } from '@/analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '@/analytics/events.js';
+import { cn } from '@/atoms/lib/cn.js';
 import { Button } from '@/atoms/primitives/Button.js';
 import { CatalogLogo } from '@/atoms/primitives/CatalogLogo.js';
 import ConfirmDeleteDialog from '@/atoms/primitives/ConfirmDeleteDialog.js';
@@ -59,6 +60,8 @@ const ModelSettings = () => {
   // switch is the caller's to change. Unsettled capabilities withhold the provider calls.
   const canManageProviders = capabilitiesSettled && capabilities?.settings?.modelProviders?.manageProviders !== false;
   const showAutoMode = capabilities != null && capabilities.auto.status !== 'not_configured';
+  // Alongside providers, Auto mode joins their column so the whole page is one scroll area, not two half-height panes.
+  const autoWithProviders = showAutoMode && canManageProviders;
 
   const [query, setQuery] = useState('');
   const [configured, setConfigured] = useState<ModelProviderBase[]>([]);
@@ -342,15 +345,16 @@ const ModelSettings = () => {
       ) : null}
 
       {/* The pane doesn't scroll, so a tall Auto card scrolls on its own. */}
-      {showAutoMode ? (
+      {showAutoMode && !autoWithProviders ? (
         <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
           <AutoModeSetting />
         </div>
       ) : null}
 
       {canManageProviders ? (
-        <div className="mt-4 min-h-0 min-w-0 flex-1 overflow-y-hidden">
-          <div className="flex h-full min-w-0 flex-col gap-3">
+        <div className={cn('mt-4 min-h-0 min-w-0 flex-1', autoWithProviders ? 'overflow-y-auto' : 'overflow-y-hidden')}>
+          <div className={cn('flex min-w-0 flex-col gap-3', !autoWithProviders && 'h-full')}>
+            {autoWithProviders ? <AutoModeSetting /> : null}
             <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
               <div className="min-w-0 flex-1">
                 <SearchInput query={query} setQuery={setQuery} placeholder="Search providers and models" />
@@ -369,7 +373,7 @@ const ModelSettings = () => {
               </Button.Secondary>
             </div>
 
-            <div className="flex flex-1 flex-col gap-2 overflow-y-auto">
+            <div className={cn('flex flex-col gap-2', !autoWithProviders && 'flex-1 overflow-y-auto')}>
               {loading ? <p className="py-8 text-center text-sm text-text-secondary">Loading…</p> : null}
 
               {!loading && matchingConfigured.length > 0 ? (

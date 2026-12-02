@@ -33,6 +33,7 @@ import {
 } from './convertTurnMessages.js';
 import {
   collectPendingApprovalIdsMatchingPolicy,
+  deriveLastUsedModel,
   ingestTurnEvent,
   resolveToolApprovalPolicyTarget,
 } from './foldPeerThreads.js';
@@ -601,6 +602,8 @@ export function useTrueForgeAgentMessages({
 
   const messages = useMemo(() => projectSessionMessages(snapshot, projectOptions), [snapshot, projectOptions]);
   const pendingApprovals = useMemo(() => collectPendingApprovals(messages, snapshot.fold), [messages, snapshot.fold]);
+  // The fold mutates in place; `snapshot` changes identity on every ingest, which is what re-derives this.
+  const lastUsedModel = useMemo(() => deriveLastUsedModel(snapshot.fold), [snapshot]);
 
   const runStream = useCallback(
     (
@@ -1761,6 +1764,7 @@ export function useTrueForgeAgentMessages({
     hasOlderHistory,
     loadOlderHistory,
     resolveSandboxIdForTurn,
+    lastUsedModel,
     retryLoad,
     sendTurn,
     cancel,
