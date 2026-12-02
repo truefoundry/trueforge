@@ -44,6 +44,12 @@ describe('toCsv', () => {
   it('returns an empty string for no rows', () => {
     expect(toCsv([])).toBe('');
   });
+
+  it('prefixes formula-leading cells so spreadsheets treat them as text', () => {
+    expect(toCsv([['=HYPERLINK("x")', '+1+1', '-cmd', '@SUM(A1)', '-5', '3.5', 'a=b']])).toBe(
+      '"\'=HYPERLINK(""x"")",\'+1+1,\'-cmd,\'@SUM(A1),-5,3.5,a=b',
+    );
+  });
 });
 
 describe('toTsv', () => {
@@ -58,6 +64,10 @@ describe('toTsv', () => {
 
   it('returns an empty string for no rows', () => {
     expect(toTsv([])).toBe('');
+  });
+
+  it('prefixes formula-leading cells but keeps plain numbers', () => {
+    expect(toTsv([['=1+1', '@x', '-5', 'ok']])).toBe("'=1+1\t'@x\t-5\tok");
   });
 });
 
@@ -90,6 +100,12 @@ describe('sliceNodeSource', () => {
 
   it('returns the source between the node offsets', () => {
     expect(sliceNodeSource({ content, position: { start: at(7), end: at(24) } })).toBe('| A |\n| - |\n| 1 |');
+  });
+
+  it('returns null for a node nested past column 1 (blockquote or list)', () => {
+    const nested = '> | A |\n> | - |\n> | 1 |';
+    const pos = { line: 1, column: 3, offset: 2 };
+    expect(sliceNodeSource({ content: nested, position: { start: pos, end: at(nested.length) } })).toBeNull();
   });
 
   it('returns null when offsets are missing', () => {

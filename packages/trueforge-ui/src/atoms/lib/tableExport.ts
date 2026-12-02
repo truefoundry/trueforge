@@ -9,8 +9,14 @@ export function readTableRows(table: HTMLTableElement): TableRows {
   return Array.from(table.rows, row => Array.from(row.cells, cell => (cell.textContent ?? '').trim()));
 }
 
+/** Cell text is model/tool-controlled; a leading formula character would run when opened in a spreadsheet, so we make it literal text. Plain numbers like -5 stay numeric. */
+function neutralizeFormula(value: string): string {
+  return /^[=+\-@\t\r]/.test(value) && !/^[+-]?\d+(\.\d+)?$/.test(value) ? `'${value}` : value;
+}
+
 function csvField(value: string): string {
-  return /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
+  const safe = neutralizeFormula(value);
+  return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 }
 
 export function toCsv(rows: TableRows): string {
@@ -19,7 +25,7 @@ export function toCsv(rows: TableRows): string {
 
 /** Tabs and newlines would break the row/column layout when pasted into a spreadsheet. */
 export function toTsv(rows: TableRows): string {
-  return rows.map(row => row.map(cell => cell.replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n');
+  return rows.map(row => row.map(cell => neutralizeFormula(cell).replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n');
 }
 
 function markdownCell(value: string): string {
@@ -33,10 +39,15 @@ export function toMarkdownTable(rows: TableRows): string {
   return [line(header), line(header.map(() => '---')), ...body.map(line)].join('\n');
 }
 
-/** Original markdown for a parsed node, so inline formatting such as links survives a copy. */
+/**
+ * Original markdown for a parsed node, so inline formatting such as links survives a copy.
+ * A node starting past column 1 sits inside a blockquote or list; its slice keeps parent markers on
+ * continuation lines and is not valid GFM, so we return null and let the caller rebuild the table.
+ */
 export function sliceNodeSource({ content, position }: { content: string; position: NodePosition }): string | null {
   const start = position?.start.offset;
   const end = position?.end.offset;
+  if (position != null && position.start.column > 1) return null;
   if (start == null || end == null || start < 0 || end > content.length || start >= end) return null;
   return content.slice(start, end);
 }
