@@ -92,10 +92,6 @@ export class CodeModeApprovalBroker {
     return this.pending.has(toolCallId);
   }
 
-  requestFor(toolCallId: string): CodeModeApprovalRequest | undefined {
-    return this.pending.get(toolCallId)?.request;
-  }
-
   /**
    * Settles the named calls. Called inline from `orchestrator.send`, because the mailbox drain
    * cannot run while a thread is blocked inside a tool call. Returns how many were settled.
