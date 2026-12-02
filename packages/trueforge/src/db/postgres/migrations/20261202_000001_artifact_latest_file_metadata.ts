@@ -12,7 +12,6 @@ export async function up<TDatabase>(db: Kysely<TDatabase>): Promise<void> {
   `.execute(db);
 }
 
-// Drops latest_file_metadata only after backfilling latest_entry_point from it.
 export async function down<TDatabase>(db: Kysely<TDatabase>): Promise<void> {
   await sql`SET LOCAL lock_timeout = '5s'`.execute(db);
   await sql`ALTER TABLE artifact ADD COLUMN latest_entry_point text`.execute(db);
