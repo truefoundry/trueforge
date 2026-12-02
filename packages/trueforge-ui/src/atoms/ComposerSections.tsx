@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 
 import { Spinner } from '../atoms/primitives/Spinner.js';
+import { Tooltip } from '../atoms/primitives/Tooltip.js';
 import { Icon } from '../icons/Icon.js';
 import { useSlot } from '../theme/SlotsProvider.js';
 import { Button } from './primitives/Button.js';
@@ -80,8 +81,7 @@ export function ComposerSendButton({
   }
 
   const sendLabel = !canSubmit && blockedReason != null ? blockedReason : 'Send message';
-
-  return (
+  const sendButton = (
     <Button.Primary
       type="button"
       size="icon"
@@ -89,12 +89,21 @@ export function ComposerSendButton({
       className="shadow-none"
       disabled={!canSubmit}
       onClick={onSubmit}
-      title={sendLabel}
       aria-label={sendLabel}
     >
       <Icon name="arrow-up" />
     </Button.Primary>
   );
+
+  if (!canSubmit && blockedReason != null) {
+    return (
+      <Tooltip content={blockedReason} interactive={false} className="max-w-xs whitespace-normal">
+        <span className="inline-flex">{sendButton}</span>
+      </Tooltip>
+    );
+  }
+
+  return sendButton;
 }
 
 declare module '../theme/SlotsProvider.js' {

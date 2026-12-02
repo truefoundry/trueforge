@@ -57,7 +57,7 @@ describe('ComposerSendButton', () => {
     rerender(<ComposerSendButton disabled={false} canSubmit isRunning={false} hasContent onSubmit={onSubmit} />);
     const availableButton = screen.getByRole('button', { name: 'Send message' });
     expect(availableButton).toBeEnabled();
-    expect(availableButton).toHaveAttribute('title', 'Send message');
+    expect(availableButton).not.toHaveAttribute('title');
     fireEvent.click(availableButton);
     expect(onSubmit).toHaveBeenCalledOnce();
   });
@@ -76,7 +76,9 @@ describe('ComposerSendButton', () => {
 
     const blocked = screen.getByRole('button', { name: 'Preparing sandbox…' });
     expect(blocked).toBeDisabled();
-    expect(blocked).toHaveAttribute('title', 'Preparing sandbox…');
+    expect(blocked).not.toHaveAttribute('title');
+    fireEvent.mouseEnter(blocked.parentElement!);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Preparing sandbox…');
   });
 
   it('shows cancel only while running with an empty composer', () => {

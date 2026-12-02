@@ -49,7 +49,6 @@ export function ToolApprovalContainer({
   const displayToolName = innerToolName && mcpServer ? `${innerToolName} (${mcpServer})` : toolName;
   const [selectedDenyOptionId, setSelectedDenyOptionId] = useState<string | null>(null);
   const [denialReason, setDenialReason] = useState('');
-  const [showReasonError, setShowReasonError] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const options = useMemo<ToolApprovalOption[]>(
     () =>
@@ -86,11 +85,9 @@ export function ToolApprovalContainer({
   const onDenyOptionChange = useCallback((optionId: string | null) => {
     setSelectedDenyOptionId(optionId);
     setDenialReason('');
-    setShowReasonError(false);
   }, []);
   const onDenialReasonChange = useCallback((reason: string) => {
     setDenialReason(reason);
-    setShowReasonError(false);
   }, []);
   const submitResponse = useCallback(
     async (option: ToolApprovalChoice, reason?: string): Promise<boolean> => {
@@ -116,13 +113,9 @@ export function ToolApprovalContainer({
   const onReasonSubmit = useCallback(() => {
     if (!canManageSession || isSubmitting) return;
     const reason = denialReason.trim();
-    if (!reason) {
-      setShowReasonError(true);
-      return;
-    }
     const option = TOOL_APPROVAL_CHOICES.find(item => item.id === selectedDenyOptionId);
     if (option != null) {
-      void submitResponse(option, reason).then(submitted => {
+      void submitResponse(option, reason === '' ? undefined : reason).then(submitted => {
         if (submitted) onDenyOptionChange(null);
       });
     }
@@ -135,7 +128,6 @@ export function ToolApprovalContainer({
       denyOptions={denyOptions.length > 0 ? denyOptions : undefined}
       selectedDenyOption={selectedDenyOption}
       denialReason={denialReason}
-      showReasonError={showReasonError}
       disabled={!canManageSession || isSubmitting}
       onSelect={optionId => {
         const option = TOOL_APPROVAL_CHOICES.find(item => item.id === optionId);
