@@ -257,6 +257,7 @@ describe('artifact_transfer_v1.py', () => {
     files: { relative_path: string; url: string }[];
     basePath: string;
     env?: (env: Record<string, string>) => Record<string, string>;
+    cwd?: string;
   }): Promise<{ status: number | null; output: Record<string, unknown> | undefined; requestPath: string }> {
     const requestPath = artifactDownloadRequestPath({ artifactsDir, requestId: 'r1' });
     mkdirSync(join(artifactsDir, 'downloads'), { recursive: true });
@@ -267,6 +268,7 @@ describe('artifact_transfer_v1.py', () => {
     writeFileSync(requestPath, content);
     const child = spawn(PYTHON, [scriptPath, 'download', requestPath, artifactDownloadUrlsEnvVar('r1')], {
       env: { ...process.env, ...(params.env ?? (e => e))(env) },
+      cwd: params.cwd,
     });
     let stdout = '';
     child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString()));
@@ -321,6 +323,17 @@ describe('artifact_transfer_v1.py', () => {
     });
     expect(readFileSync(join(dest, 'index.html'), 'utf-8')).toBe('body of /a');
     expect(readFileSync(join(dest, 'img', 'chart.png'), 'utf-8')).toBe('body of /b');
+  });
+
+  it('download writes top-level files when base_path is relative', async () => {
+    const dest = join(root, 'pulled');
+    mkdirSync(dest);
+    const { status, output } = await withFileServer(url =>
+      download({ basePath: '.', cwd: dest, files: [{ relative_path: 'index.html', url: `${url}/a` }] }),
+    );
+    expect(status).toBe(0);
+    expect(output).toMatchObject({ success: true, files: [{ path: 'index.html', status: 200, error: null }] });
+    expect(readFileSync(join(dest, 'index.html'), 'utf-8')).toBe('body of /a');
   });
 
   it('download reports HTTP errors and paths escaping base_path per file', async () => {

@@ -189,7 +189,9 @@ def _download_one(base_path: str, url: str, f: dict) -> dict:
         return result
     tmp = f"{target}.part"
     try:
-        os.makedirs(os.path.dirname(target), exist_ok=True)
+        # A relative base_path leaves top-level targets without a parent dir.
+        if parent := os.path.dirname(target):
+            os.makedirs(parent, exist_ok=True)
         with urllib.request.urlopen(url, timeout=REQUEST_TIMEOUT_SECONDS) as resp, open(tmp, "wb") as fh:
             result["status"] = resp.status
             while chunk := resp.read(READ_CHUNK):
