@@ -16,6 +16,7 @@ export const ROUTING_CLUSTERS: RoutingClusters = {
       'anthropic/claude-haiku-5-5',
       'anthropic/claude-sonnet-5-5',
       'anthropic/claude-sonnet-5',
+      'anthropic/claude-sonnet-4-6',
       'zai/glm-5-3',
       'google/gemini-3-8-flash',
       'openai/gpt-5-mini',
