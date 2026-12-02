@@ -89,6 +89,7 @@ describeUnix('LocalSandboxProvider missing root', () => {
       });
       expect(install.remotePath).toBe(join('mcp-client', 'mcp_client.py'));
       expect(install.remotePath.startsWith('/')).toBe(false);
+      expect(provider.getAdditionalInstructions()).toContain('artifacts is reserved for the platform');
     } finally {
       await rm(sandboxRootPathParent, { recursive: true, force: true });
     }

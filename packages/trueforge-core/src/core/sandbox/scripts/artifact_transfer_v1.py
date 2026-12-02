@@ -23,6 +23,7 @@ import base64
 import hashlib
 import http.client
 import json
+import mimetypes
 import os
 import stat
 import sys
@@ -70,12 +71,27 @@ def _remove_stale_request_files(requests_dir: str) -> None:
 
 def _open_nofollow(path: str) -> int:
     # O_NOFOLLOW fails on a final-component symlink, so the fd we read is the file we checked.
-    return os.open(path, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0))
+    # Windows has no O_NOFOLLOW (the lstat check is the guard) and needs O_BINARY to skip CRLF translation.
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+    return os.open(path, flags)
+
+
+def _relative(path: str, root: str) -> str:
+    # Object keys and server checks use '/' separators on every platform.
+    return os.path.relpath(path, root).replace(os.sep, "/")
+
+
+def _is_junction(path: str) -> bool:
+    # os.walk enters Windows directory junctions even with followlinks=False.
+    try:
+        return getattr(os.lstat(path), "st_reparse_tag", 0) == getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", -1)
+    except OSError:
+        return False
 
 
 def _measure(root: str, path: str) -> tuple[dict | None, str | None]:
     """Returns (file, None), (None, error), or (None, None) for entries that are skipped."""
-    relative_path = os.path.relpath(path, root)
+    relative_path = _relative(path, root)
     try:
         if not stat.S_ISREG(os.lstat(path).st_mode):
             # Symlinks and special files are not pushed.
@@ -108,7 +124,8 @@ def _gather_metadata(directory: str) -> tuple[dict, bool]:
     files = []
     walk_errors: list[OSError] = []
     # followlinks=False: symlinked dirs are listed in dirnames but never entered.
-    for parent, _dirnames, filenames in os.walk(directory, onerror=walk_errors.append, followlinks=False):
+    for parent, dirnames, filenames in os.walk(directory, onerror=walk_errors.append, followlinks=False):
+        dirnames[:] = [d for d in dirnames if not _is_junction(os.path.join(parent, d))]
         for name in filenames:
             file, error = _measure(directory, os.path.join(parent, name))
             if error is not None:
@@ -117,7 +134,7 @@ def _gather_metadata(directory: str) -> tuple[dict, bool]:
                 files.append(file)
     if walk_errors:
         e = walk_errors[0]
-        return {"error": f"cannot read {os.path.relpath(e.filename, directory)}: {e.strerror}", "files": []}, False
+        return {"error": f"cannot read {_relative(e.filename, directory)}: {e.strerror}", "files": []}, False
     files.sort(key=lambda f: f["relative_path"])
     return {"error": None, "files": files}, True
 
@@ -140,7 +157,10 @@ def _upload_one(base_path: str, f: dict) -> dict:
     except OSError as e:
         result["error"] = f"read_failed: {e.strerror}"
         return result
-    request = urllib.request.Request(f["url"], data=body, method="PUT", headers=f["headers"])
+    # urllib would otherwise send application/x-www-form-urlencoded, which S3 stores on the object.
+    content_type = mimetypes.guess_type(rel)[0] or "application/octet-stream"
+    headers = {"Content-Type": content_type, **f["headers"]}
+    request = urllib.request.Request(f["url"], data=body, method="PUT", headers=headers)
     try:
         with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as resp:
             result["status"] = resp.status
