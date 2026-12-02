@@ -734,11 +734,7 @@ export class SessionHandle<
     };
   }
 
-  /**
-   * A root runs on the model its spec names; an auto root routes on a new turn and resumes on its saved model. A
-   * subagent routes when it is created and resumes on its saved model, running on the model it was asked for, else
-   * the root's, when neither applies.
-   */
+  /** Returns the callback that resolves the model this thread runs on. */
   private threadModelResolver(input: {
     resolver: ITurnResourceResolver<TTurnCustom>;
     spec: AgentSpec;
@@ -754,7 +750,8 @@ export class SessionHandle<
   }): AgentThreadConstructorInput['resolveModel'] {
     const { resolver, spec, threadId, request } = input;
     const previousThread = input.previous?.snapshot.threads[threadId];
-    const saved = previousThread?.model ?? undefined;
+    const savedModel = previousThread?.model ?? undefined;
+    // A new auto root routes on the conversation; a resumed one keeps its saved model. A named root uses its spec.
     if (input.isRoot) {
       const { model: specModel } = spec;
       const routes = specModel.type === AUTO_MODEL && !input.resuming;
@@ -767,10 +764,11 @@ export class SessionHandle<
             candidateModels: routingCandidateModels({ spec, resolver }),
           }
         : undefined;
-      const carriedModel = specModel.type === AUTO_MODEL && input.resuming ? saved : undefined;
+      const carriedModel = specModel.type === AUTO_MODEL && input.resuming ? savedModel : undefined;
       return () => resolver.resolveModel({ spec, carriedModel, routingInput });
     }
-    const requested = request?.model === undefined ? undefined : { name: request.model, effort: null };
+    const subagentModelOverride = request?.model === undefined ? undefined : { name: request.model, effort: null };
+    // A new subagent routes on its task, falling back to the parent's model override, then the root's model.
     if (previousThread === undefined) {
       if (request === undefined) {
         throw new Error(`Unreachable: subagent ${threadId} was created without a request`);
@@ -783,9 +781,15 @@ export class SessionHandle<
         categories: SUBAGENT_ROUTING_CATEGORIES,
         candidateModels: routingCandidateModels({ spec, resolver }),
       };
-      return () => resolver.resolveModel({ spec, carriedModel: requested ?? input.rootModel, routingInput });
+      return () =>
+        resolver.resolveModel({ spec, carriedModel: subagentModelOverride ?? input.rootModel, routingInput });
     }
+    // A subagent that already ran does not route again: saved model, then the parent's override, then the root's model.
     return () =>
-      resolver.resolveModel({ spec, carriedModel: saved ?? requested ?? input.rootModel, routingInput: undefined });
+      resolver.resolveModel({
+        spec,
+        carriedModel: savedModel ?? subagentModelOverride ?? input.rootModel,
+        routingInput: undefined,
+      });
   }
 }

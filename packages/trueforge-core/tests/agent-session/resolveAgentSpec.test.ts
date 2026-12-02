@@ -183,28 +183,28 @@ describe('TurnResourceResolver.resolveAgentDefinition', () => {
 
   it.each([
     {
-      name: 'configured for a named root',
+      name: 'a named root',
       routing: true,
       specModel: 'provider/model',
       saved: undefined,
-      choice: 'configured',
+      autoRouted: false,
     },
-    { name: 'carried for an auto root resuming', routing: true, specModel: 'auto', saved: 'saved', choice: 'carried' },
+    { name: 'an auto root resuming', routing: true, specModel: 'auto', saved: 'saved', autoRouted: true },
     {
-      name: 'carried for a subagent on a carried model',
+      name: 'a subagent on a carried model',
       routing: true,
       specModel: 'provider/model',
       saved: 'saved',
-      choice: 'carried',
+      autoRouted: true,
     },
     {
-      name: 'configured when there is no router',
+      name: 'when there is no router',
       routing: false,
       specModel: 'provider/model',
       saved: 'saved',
-      choice: 'configured',
+      autoRouted: false,
     },
-  ] as const)('returns choice $choice: $name', async ({ routing, specModel, saved, choice }) => {
+  ] as const)('sets autoRouted $autoRouted for $name', async ({ routing, specModel, saved, autoRouted }) => {
     const resolver = new TurnResourceResolver({
       modelRouting: routing
         ? {
@@ -227,7 +227,7 @@ describe('TurnResourceResolver.resolveAgentDefinition', () => {
       routingInput: undefined,
     });
 
-    expect(resolved.choice).toBe(choice);
+    expect(resolved.autoRouted).toBe(autoRouted);
   });
 
   it('closes each RemoteMCP when the turn ends', async () => {

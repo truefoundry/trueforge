@@ -1292,11 +1292,11 @@ export class AgentThread {
     const requestBody = this.transformToLLMRequest(tools);
     // Duration includes the provider stream and each delta's drain. appendToContext stays outside.
     const requestStartedMs = performance.now();
-    const { model, choice } = this.requireResolved();
+    const { model, autoRouted } = this.requireResolved();
     const llmStream = model.client.create(requestBody, {
       metadata: {
         'tfg.thread_id': this.threadId,
-        ...(choice !== 'configured' ? { 'tfg.model_selection': 'auto' } : {}),
+        ...(autoRouted ? { 'tfg.model_selection': 'auto' } : {}),
       },
     });
 

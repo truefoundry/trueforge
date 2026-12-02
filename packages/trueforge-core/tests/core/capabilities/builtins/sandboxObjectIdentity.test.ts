@@ -53,7 +53,7 @@ describe('LargeToolResponse sandbox object identity (ISSUE-035)', () => {
       currentContextUsage: getEmptyCurrentContextUsage(),
       context: [],
       model: { client: makeMockILLM(), name: TEST_MODEL_NAME },
-      choice: 'configured',
+      autoRouted: false,
       decision: null,
     });
 

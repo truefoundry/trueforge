@@ -293,7 +293,7 @@ describe('capability_state (tfy.plan fixture)', () => {
             client: makeMockILLM({ create: jest.fn().mockImplementation(() => emptyLlmStream()) }),
             name: TEST_MODEL_NAME,
           },
-          choice: 'configured',
+          autoRouted: false,
           decision: null,
         }),
       threadId: MAIN_THREAD_ID,

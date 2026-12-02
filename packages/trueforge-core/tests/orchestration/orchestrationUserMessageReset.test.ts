@@ -75,7 +75,7 @@ function baseThreadInput(
           },
           name: TEST_MODEL_NAME,
         },
-        choice: 'configured',
+        autoRouted: false,
         decision: null,
       }),
     parent: undefined,

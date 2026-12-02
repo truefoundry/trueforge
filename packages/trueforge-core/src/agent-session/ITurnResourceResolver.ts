@@ -69,7 +69,7 @@ export interface ITurnResourceResolver<TTurnCustom extends object = Record<strin
   }): Promise<ResolvedAgentDefinition>;
   /**
    * The model a thread runs on: the routed model, else `carriedModel`, else the spec's. Throws when an auto spec ends up with
-   * neither. `choice` says how it was chosen.
+   * neither.
    */
   resolveModel(input: {
     spec: AgentSpec;

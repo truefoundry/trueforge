@@ -104,7 +104,7 @@ describe('AgentThread unknown tool logging', () => {
             client: modelClient,
             name: TEST_MODEL_NAME,
           },
-          choice: 'configured',
+          autoRouted: false,
           decision: null,
         }),
       context: [{ role: 'user', content: 'hi' }],

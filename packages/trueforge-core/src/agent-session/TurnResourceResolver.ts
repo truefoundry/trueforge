@@ -22,7 +22,7 @@ import {
   type RoutingResult,
 } from '../core/modelRouting/router';
 import type { AgentModel } from '../core/runtime/AgentModel';
-import type { AgentInfo, ModelChoice, ModelResolution, ModelSnapshot } from '../core/runtime/AgentThread.types';
+import type { AgentInfo, ModelResolution, ModelSnapshot } from '../core/runtime/AgentThread.types';
 import type { HarnessSandbox, SandboxInfo } from '../core/sandbox/Sandbox';
 import type { AgentTracing } from '../core/tracing/AgentTracing';
 import { NOOP_AGENT_TRACING } from '../core/tracing/NoopAgentTracing';
@@ -314,39 +314,35 @@ export class TurnResourceResolver<
     carriedModel: ModelSnapshot | undefined;
     routingInput: RouteInput | undefined;
   }): Promise<ModelResolution> {
-    const { spec } = input;
-    const specModel = spec.model;
-    // What the router picked on this call; undefined when it was not asked or found no match.
-    const routed = input.routingInput === undefined ? undefined : await this.#routeModel?.(input.routingInput);
-    // The model to run: the routed one, else the saved or inherited one passed in.
-    const chosen = routed === undefined ? input.carriedModel : { name: routed.model, effort: routed.effort };
-    const name = chosen?.name ?? (specModel.type === 'fixed' ? specModel.name : undefined);
-    if (name === undefined) {
+    const specModel = input.spec.model;
+    // Absent when this call was not routed, or the router found no match.
+    const routedModel = input.routingInput && (await this.#routeModel?.(input.routingInput));
+    // The router wins. Otherwise keep the saved or inherited model passed in.
+    const chosenModel = routedModel ? { name: routedModel.model, effort: routedModel.effort } : input.carriedModel;
+    // A fixed spec names its own model when nothing was routed or passed in.
+    const modelName = chosenModel?.name ?? (specModel.type === 'fixed' ? specModel.name : undefined);
+    if (!modelName) {
       throw new AgentHarnessError('auto_model_unavailable', 'Auto model selection could not choose a model');
     }
-    const resolvedModel = await this.getModel(name);
-    // The spec's params belong to its own model, and routing drops them; any other model runs on its defaults. A chosen
-    // effort replaces either.
-    const baseParams =
-      routed === undefined && specModel.type === 'fixed' && name === specModel.name
-        ? { ...resolvedModel.defaultModelParams, ...specModel.params }
-        : { ...resolvedModel.defaultModelParams };
-    // A named root is the only thread resolved with neither a model to carry nor a task to route.
-    const isNamedRoot = input.routingInput === undefined && input.carriedModel === undefined;
-    let choice: ModelChoice = 'configured';
-    if (this.autoModelRouterAvailable && !isNamedRoot) {
-      choice = routed === undefined ? 'carried' : 'routed';
-    }
+    const resolvedModel = await this.getModel(modelName);
+    // Spec params belong to the spec's own model. Any other model runs on its defaults.
+    const keepSpecParams = !routedModel && specModel.type === 'fixed' && modelName === specModel.name;
+    const baseParams = {
+      ...resolvedModel.defaultModelParams,
+      ...(keepSpecParams ? specModel.params : undefined),
+    };
+    // A named root is the only thread with neither a task to route nor a model passed in.
+    const isNamedRoot = !input.routingInput && !input.carriedModel;
     return {
       model: {
         client: resolvedModel.modelClient,
-        name,
-        ...(resolvedModel.providerType !== undefined ? { providerType: resolvedModel.providerType } : {}),
+        name: modelName,
+        providerType: resolvedModel.providerType,
         properties: resolvedModel.modelProperties,
-        params: applySavedEffort(baseParams, chosen?.effort),
+        params: applySavedEffort(baseParams, chosenModel?.effort),
       },
-      choice,
-      decision: routed?.decision ?? null,
+      autoRouted: this.autoModelRouterAvailable && !isNamedRoot,
+      decision: routedModel?.decision ?? null,
     };
   }
 

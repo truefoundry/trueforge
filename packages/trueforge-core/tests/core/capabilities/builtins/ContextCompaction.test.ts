@@ -7,7 +7,6 @@ import {
 import { EventType } from '../../../../src/core/events/schema';
 import { getEmptyUsage } from '../../../../src/core/llm/LLMTypes';
 import type { AgentModel } from '../../../../src/core/runtime/AgentModel';
-import type { ModelChoice } from '../../../../src/core/runtime/AgentThread.types';
 import { makeMockILLM, TEST_MODEL_NAME } from '../../harnessMocks';
 
 function modelWithContextLength(contextLength: number): AgentModel {
@@ -20,11 +19,7 @@ function modelWithContextLength(contextLength: number): AgentModel {
   return { client, name: TEST_MODEL_NAME, properties: { contextLength } };
 }
 
-async function compactionEventTypes(
-  model: AgentModel,
-  contextTokens: number,
-  choice: ModelChoice = 'configured',
-): Promise<string[]> {
+async function compactionEventTypes(model: AgentModel, contextTokens: number, autoRouted = false): Promise<string[]> {
   const processor = contextCompaction({}).preLLMProcessors?.[0];
   if (processor === undefined) {
     throw new Error('expected a compaction processor');
@@ -34,7 +29,7 @@ async function compactionEventTypes(
     currentContextUsage: { prompt_tokens: contextTokens, completion_tokens: 0 },
     context: [{ role: 'user', content: 'hello' }],
     model,
-    choice,
+    autoRouted,
     decision: null,
   };
   const types: string[] = [];
@@ -69,10 +64,10 @@ describe('contextCompaction', () => {
     );
   });
 
-  it.each(['routed', 'carried'] as const)('tags the compaction call auto when the model was %s', async choice => {
+  it('tags the compaction call auto when routing owns the model', async () => {
     const model = modelWithContextLength(10_000);
 
-    await compactionEventTypes(model, 50_000, choice);
+    await compactionEventTypes(model, 50_000, true);
 
     expect(model.client.createNonStream).toHaveBeenCalledWith(
       expect.anything(),

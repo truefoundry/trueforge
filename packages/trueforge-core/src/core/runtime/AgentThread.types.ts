@@ -222,22 +222,16 @@ export interface AgentThreadSnapshot {
   capability_state: CapabilityState | null;
 }
 
-/**
- * How a thread's model was chosen. `routed`: the router picked it. `carried`: routing owns the thread but it kept a
- * saved, inherited or fallback model. `configured`: routing is not involved.
- */
-export type ModelChoice = 'routed' | 'carried' | 'configured';
-
-/** What `resolveModel` yields: the model, how it was chosen, and the routing decision when the router picked it. */
+/** Model for this thread. `autoRouted` is true when its model calls go through auto routing, even if the thread keeps the model it already had. */
 export interface ModelResolution {
   model: AgentModel;
-  choice: ModelChoice;
+  autoRouted: boolean;
   decision: DecisionModelChoice | null;
 }
 
 export interface AgentThreadConstructorInput {
   definition: AgentDefinition;
-  /** Resolves the thread's model when it first runs. `choice` says how it was chosen. */
+  /** Resolves the thread's model when it first runs. */
   resolveModel: () => Promise<ModelResolution>;
   threadId: string;
   title: string;
