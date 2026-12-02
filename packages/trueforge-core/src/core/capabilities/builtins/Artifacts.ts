@@ -81,8 +81,15 @@ function pushArtifactToolDescription(limits: IArtifactsProvider['limits']): stri
   ].join('\n');
 }
 
-const PULL_ARTIFACT_TOOL_DESCRIPTION =
-  'Pull the latest files of an artifact into the sandbox. Returns the directory the files were written to and the entry_point file, relative to it. Existing files at the same paths are overwritten.';
+/** What the tool does and its rules — param details live on the Zod schema `.describe`s. */
+const PULL_ARTIFACT_TOOL_DESCRIPTION = [
+  'Pull the latest version of an artifact into a sandbox directory. Returns the downloaded_dir the files were written to and the entry_point, the main file of the artifact given as a path relative to downloaded_dir.',
+  '',
+  'Rules:',
+  '- The Agent can only pull artifacts the user has access to.',
+  '- To pull into a specific directory, the Agent must set destination_dir; it must not contain ".." segments. Otherwise the files go to a fresh directory.',
+  '- Files already in destination_dir at the same paths are overwritten; other files are left as they are.',
+].join('\n');
 
 type SandboxMetadata = { sandboxInfo: SandboxInfo; sandboxCreated: boolean } | undefined;
 

@@ -321,6 +321,17 @@ describe('push_artifact', () => {
 describe('pull_artifact', () => {
   const rootPrefix = `${LATEST_FILES_METADATA.root_path}/`;
 
+  it('describes its output and rules', async () => {
+    const { toolSet } = setup();
+    const listed = await toolSet?.listTools();
+    if (!listed || 'authRequired' in listed) {
+      throw new Error('expected listTools result');
+    }
+    const description = listed.result.tools.find(t => t.name === PULL_ARTIFACT_TOOL_NAME)?.description;
+    expect(description).toContain('Returns the downloaded_dir');
+    expect(description).toContain('Rules:');
+  });
+
   it('downloads every file of the latest version into the default directory', async () => {
     const { pull, listedPrefixes, downloadRequests } = setup();
     const response = await pull({ artifact_id: 'art-1' });
