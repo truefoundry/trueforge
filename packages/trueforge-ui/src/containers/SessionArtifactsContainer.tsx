@@ -6,10 +6,11 @@ import { useEffect, useRef } from 'react';
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../analytics/events.js';
 import { useAuiState } from '../assistant-ui.js';
-import { artifactPreviewTarget } from '../atoms/artifacts/artifactDisplay.js';
+import { artifactPreviewKey, artifactPreviewTarget } from '../atoms/artifacts/artifactDisplay.js';
 import { cn } from '../atoms/lib/cn.js';
 import { useCompactLayout } from '../atoms/lib/CompactLayoutContext.js';
-import { useFilePreview } from '../filePreview/FilePreviewContext.js';
+import { useFilePreview, type SandboxFilePreviewTarget } from '../filePreview/FilePreviewContext.js';
+import { openFolderFilePath } from '../filePreview/folderFileTarget.js';
 import { useServerQueryClient } from '../server/queryClient.js';
 import { queryKeys } from '../server/queryKeys.js';
 import { useOptionalArtifactServer } from '../server/ServerContext.js';
@@ -64,6 +65,20 @@ function useSessionArtifactsQuery() {
   return { artifactServer, sessionId, artifacts: query.data, loading: query.isPending };
 }
 
+/** When a file opened from a folder's tree is previewed, its folder row is the selected one, as the target key names the file. */
+function selectedArtifactKey({
+  target,
+  artifacts,
+}: {
+  target: SandboxFilePreviewTarget | null;
+  artifacts: Artifact[];
+}): string | undefined {
+  const folder = artifacts.find(
+    artifact => openFolderFilePath({ target, folderTurnId: artifactPreviewKey(artifact) }) !== null,
+  );
+  return folder === undefined ? target?.turnId : artifactPreviewKey(folder);
+}
+
 /** True when the card column is on screen, so the composer leaves room for it. */
 export function useSessionArtifactsVisible(): boolean {
   const supported = useSessionArtifactsSupported();
@@ -106,9 +121,12 @@ export function SessionArtifactsContainer() {
     const { folder } = artifactPreviewTarget({ artifact, artifactServer });
     if (folder == null) return null;
     return (
+      // The poll brings a new version while the card stays mounted, so the tree restarts with it instead of
+      // keeping expanded subfolders listed from the version before.
       <FilePreviewFolderBrowserContainer
+        key={folder.cacheKey}
         folder={folder}
-        selectedPath={null}
+        selectedPath={openFolderFilePath({ target: preview.target, folderTurnId: artifactPreviewKey(artifact) })}
         onSelect={path => openArtifact(artifact, path)}
       />
     );
@@ -131,7 +149,7 @@ export function SessionArtifactsContainer() {
         <SessionArtifactsCard
           artifacts={artifacts ?? []}
           loading={loading}
-          selectedKey={preview.target?.turnId}
+          selectedKey={selectedArtifactKey({ target: preview.target, artifacts: artifacts ?? [] })}
           onOpen={artifact => openArtifact(artifact)}
           onShowMore={() => track(AnalyticsEvents.Artifact.SESSION_CARD_SHOW_MORE)}
           renderFolderFiles={renderFolderFiles}

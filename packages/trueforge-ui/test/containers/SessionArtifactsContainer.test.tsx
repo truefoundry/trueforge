@@ -40,6 +40,21 @@ function artifact(id: string, name: string): Artifact {
 
 const folderMetadata: Artifact['filesMetadata'] = { isDir: true, sizeBytes: null, entryPoint: 'index.html' };
 
+function siteFolder(updatedAt = '2024-01-02T00:00:00.000Z'): Artifact {
+  return { ...artifact('f1', 'Dummy site'), updatedAt, filesMetadata: folderMetadata };
+}
+
+async function listSiteFiles({ path = '' }: { id: string; path?: string }) {
+  return Promise.resolve(
+    path === ''
+      ? [
+          { path: 'assets/', isDir: true, size: null },
+          { path: 'index.html', isDir: false, size: 10 },
+        ]
+      : [{ path: 'assets/app.js', isDir: false, size: 5 }],
+  );
+}
+
 function PreviewProbe() {
   const { target } = useFilePreview();
   return (
@@ -138,16 +153,8 @@ describe('SessionArtifactsContainer', () => {
   });
 
   it('lists a folder artifact as a tree and opens a picked file on its own', async () => {
-    const folder: Artifact = { ...artifact('f1', 'Dummy site'), filesMetadata: folderMetadata };
-    const listSessionArtifacts = vi.fn(async () => [folder]);
-    const listArtifactFiles = vi.fn(async ({ path = '' }: { id: string; path?: string }) =>
-      path === ''
-        ? [
-            { path: 'assets/', isDir: true, size: null },
-            { path: 'index.html', isDir: false, size: 10 },
-          ]
-        : [{ path: 'assets/app.js', isDir: false, size: 5 }],
-    );
+    const listSessionArtifacts = vi.fn(async () => [siteFolder()]);
+    const listArtifactFiles = vi.fn(listSiteFiles);
     const track = vi.fn();
     renderContainer({
       artifacts: createMockArtifactServer({ listSessionArtifacts, listArtifactFiles }),
@@ -167,6 +174,44 @@ describe('SessionArtifactsContainer', () => {
     expect(screen.getByLabelText('Preview target')).toHaveTextContent('app.js');
     expect(screen.getByLabelText('Preview target')).not.toHaveTextContent('Dummy site');
     expect(track).toHaveBeenCalledWith(AnalyticsEvents.Artifact.SESSION_CARD_PREVIEW_OPENED, { artifact_id: 'f1' });
+  });
+
+  it('marks the picked file and its folder row as selected while that file is previewed', async () => {
+    const listSessionArtifacts = vi.fn(async () => [siteFolder()]);
+    renderContainer({
+      artifacts: createMockArtifactServer({ listSessionArtifacts, listArtifactFiles: listSiteFiles }),
+    });
+
+    const folderRow = await screen.findByRole('button', { name: /Dummy site/ });
+    fireEvent.click(folderRow);
+    const file = await screen.findByRole('button', { name: /index\.html/ });
+    expect(file).not.toHaveAttribute('aria-current');
+    expect(folderRow).not.toHaveClass('bg-secondary-button-hover');
+
+    fireEvent.click(file);
+    expect(screen.getByLabelText('Preview target')).toHaveTextContent('index.html');
+    expect(screen.getByRole('button', { name: /index\.html/ })).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByRole('button', { name: /Dummy site/ })).toHaveClass('bg-secondary-button-hover');
+  });
+
+  it('drops expanded subfolders when a new version of the folder arrives while a run polls', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    runtimeState.isRunning = true;
+    let updatedAt = '2024-01-02T00:00:00.000Z';
+    const listSessionArtifacts = vi.fn(async () => [siteFolder(updatedAt)]);
+    renderContainer({
+      artifacts: createMockArtifactServer({ listSessionArtifacts, listArtifactFiles: listSiteFiles }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dummy site/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^assets$/ }));
+    expect(await screen.findByText('app.js')).toBeInTheDocument();
+
+    // The old version's subfolder listing must not outlive the version it was read from.
+    updatedAt = '2024-01-03T00:00:00.000Z';
+    await act(() => vi.advanceTimersByTimeAsync(SESSION_ARTIFACTS_RUN_POLL_MS));
+    expect(await screen.findByRole('button', { name: /index\.html/ })).toBeInTheDocument();
+    expect(screen.queryByText('app.js')).not.toBeInTheDocument();
   });
 
   it('lists the session artifacts and opens a preview from a row', async () => {
