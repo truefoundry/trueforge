@@ -477,7 +477,7 @@ export interface ArtifactTable {
   tenant_id: string;
   name: string;
   latest_version: number;
-  latest_entry_point: string | null;
+  latest_file_metadata: JsonbColumn<ArtifactFilesMetadata> | null;
   created_by_subject: JsonbColumn<Subject>;
   created_by_session_id: string;
   created_by_agent_id: string | null;

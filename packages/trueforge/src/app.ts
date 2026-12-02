@@ -565,7 +565,14 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
   );
   app.route(
     '/api/v1/artifacts',
-    withAuth(createArtifactsRouter({ artifactStore: deps.artifactStore, resolveRequestContext }), authMiddleware),
+    withAuth(
+      createArtifactsRouter({
+        artifactStore: deps.artifactStore,
+        resolveObjectStore: deps.resolveObjectStore,
+        resolveRequestContext,
+      }),
+      authMiddleware,
+    ),
   );
   // Registered before /api/v1/settings: tenant-wide switches are admin-gated in every mode,
   // while the catalog settings below stay closed in TrueFoundry mode.

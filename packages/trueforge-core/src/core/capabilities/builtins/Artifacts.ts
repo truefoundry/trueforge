@@ -4,6 +4,7 @@ import { normalize } from 'node:path/posix';
 import { ulid } from 'ulid';
 import type { Logger } from 'winston';
 import { z } from 'zod';
+import type { ArtifactFilesMetadata } from '../../artifacts/artifactFilesMetadata';
 import { ArtifactNameSchema } from '../../artifacts/artifactName';
 import type { IArtifactsProvider } from '../../artifacts/ArtifactsProvider';
 import { checkArtifactPush } from '../../artifacts/pushChecks';
@@ -161,7 +162,10 @@ class ArtifactTools extends LocalToolMCP {
       // The presigned PUTs are the only writers under this fresh prefix and S3 rejects a body that does not
       // match the signed size and sha256, so the expected keys at the expected sizes mean the approved bytes.
       const stored = new Map(
-        (await provider.objectStore.listObjects({ prefix: `${rootPath}/` })).map(o => [o.relative_path, o.size_bytes]),
+        (await provider.objectStore.listObjects({ prefix: `${rootPath}/`, single_level: false })).map(o => [
+          o.relative_path,
+          o.size_bytes,
+        ]),
       );
       const mismatched = [
         ...check.files.filter(f => stored.get(keyOf(f.relative_path)) !== f.size_bytes).map(f => f.relative_path),
@@ -171,7 +175,14 @@ class ArtifactTools extends LocalToolMCP {
         return failure(`Upload verification failed: ${mismatched.join(', ')}`, metadata);
       }
 
-      const files_metadata = { entry_point: input.entry_point, total_bytes: check.total_bytes, root_path: rootPath };
+      // Directory when the push stored several files or a single file nested under a subfolder.
+      const is_dir = stored.size > 1 || [...stored.keys()].some(key => key.slice(rootPath.length + 1).includes('/'));
+      const files_metadata: ArtifactFilesMetadata = {
+        entry_point: input.entry_point,
+        total_bytes: check.total_bytes,
+        root_path: rootPath,
+        is_dir: is_dir,
+      };
       const version = await provider.createVersion({
         artifact_id: artifactId,
         name: input.artifact_id === undefined ? name : null,
