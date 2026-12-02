@@ -24,7 +24,7 @@ export const PULL_ARTIFACT_TOOL_NAME = 'pull_artifact';
 export const LIST_ARTIFACTS_TOOL_NAME = 'list_artifacts';
 const ARTIFACTS_INSTRUCTION_TAG = 'artifacts';
 const TRANSFER_CONCURRENCY = 4;
-const LIST_ARTIFACTS_MAX_LIMIT = 25;
+const LIST_ARTIFACTS_DEFAULT_LIMIT = 25;
 
 const pushArtifactInputSchema = z
   .object({
@@ -64,10 +64,9 @@ const listArtifactsInputSchema = z
       .number()
       .int()
       .min(1)
-      .max(LIST_ARTIFACTS_MAX_LIMIT)
       .optional()
       .describe(
-        `Number of most recently updated artifacts to return, at most ${String(LIST_ARTIFACTS_MAX_LIMIT)}. Defaults to ${String(LIST_ARTIFACTS_MAX_LIMIT)}.`,
+        `Number of most recently updated artifacts to return. Defaults to ${String(LIST_ARTIFACTS_DEFAULT_LIMIT)}.`,
       ),
   })
   .strict();
@@ -115,13 +114,9 @@ const PULL_ARTIFACT_TOOL_DESCRIPTION = [
   '- Files already in destination_dir at the same paths are overwritten; other files are left as they are.',
 ].join('\n');
 
-/** What the tool does and its rules — param details live on the Zod schema `.describe`s. */
-const LIST_ARTIFACTS_TOOL_DESCRIPTION = [
-  "List the artifacts the user can pull, most recently updated first. Returns each artifact's artifact_id, name, creator, files_metadata (entry_point, is_dir and size_bytes of the latest version), created_at and updated_at.",
-  '',
-  'Rules:',
-  `- The Agent must pass the returned artifact_id to ${PULL_ARTIFACT_TOOL_NAME} to read an artifact's files, or to ${PUSH_ARTIFACT_TOOL_NAME} to update it.`,
-].join('\n');
+/** What the tool does — param details live on the Zod schema `.describe`s. */
+const LIST_ARTIFACTS_TOOL_DESCRIPTION =
+  "List the artifacts the user can pull, most recently updated first. Returns each artifact's artifact_id, name, creator, files_metadata (entry_point, is_dir and size_bytes), created_at and updated_at.";
 
 type SandboxMetadata = { sandboxInfo: SandboxInfo; sandboxCreated: boolean } | undefined;
 
@@ -346,11 +341,11 @@ class ArtifactTools extends LocalToolMCP {
   private async list(input: ListArtifactsInput): Promise<CallToolResponse> {
     const { provider, logger } = this.#options;
     try {
-      const listed = await provider.listArtifacts({ limit: input.limit ?? LIST_ARTIFACTS_MAX_LIMIT });
+      const listed = await provider.listArtifacts({ limit: input.limit ?? LIST_ARTIFACTS_DEFAULT_LIMIT });
       const artifacts = listed.map(a => ({
         artifact_id: a.artifact_id,
         name: a.name,
-        created_by_subject: { subject_display_name: a.created_by_display_name },
+        created_by_subject: { subject_display_name: a.created_by_subject.subject_display_name },
         files_metadata: {
           is_dir: a.latest_file_metadata.is_dir ?? false,
           size_bytes: a.latest_file_metadata.total_bytes,

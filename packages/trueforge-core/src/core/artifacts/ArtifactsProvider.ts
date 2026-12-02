@@ -48,7 +48,7 @@ export interface IArtifactsProvider {
     {
       artifact_id: string;
       name: string;
-      created_by_display_name: string;
+      created_by_subject: { subject_display_name: string };
       latest_file_metadata: ArtifactFilesMetadata;
       created_at: string;
       updated_at: string;

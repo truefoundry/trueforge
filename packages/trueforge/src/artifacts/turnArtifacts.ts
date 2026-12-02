@@ -44,14 +44,12 @@ export function resolveTurnArtifactsProvider(input: {
       const { data } = await artifactStore.listArtifacts({
         tenant_id,
         created_by_subject_id: subject.subject_id,
-        name: undefined,
         limit,
-        page_token: undefined,
       });
       return data.map(artifact => ({
         artifact_id: artifact.id,
         name: artifact.name,
-        created_by_display_name: artifact.created_by_subject.subject_display_name,
+        created_by_subject: { subject_display_name: artifact.created_by_subject.subject_display_name },
         latest_file_metadata: artifact.latest_file_metadata,
         created_at: artifact.created_at,
         updated_at: artifact.updated_at,

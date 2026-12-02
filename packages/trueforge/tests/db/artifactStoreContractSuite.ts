@@ -11,9 +11,7 @@ const AGENT_ID = 'agent-1';
 const LIST_DEFAULTS: ListArtifactsInput = {
   tenant_id: TENANT,
   created_by_subject_id: SUBJECT.subject_id,
-  name: undefined,
   limit: 10,
-  page_token: undefined,
 };
 
 /** Keeps `updated_at` distinct between consecutive writes. */

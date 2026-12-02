@@ -29,9 +29,9 @@ export interface ListArtifactsInput {
   tenant_id: string;
   created_by_subject_id: string;
   /** Case-insensitive substring match. */
-  name: string | undefined;
+  name?: string | undefined;
   limit: number;
-  page_token: string | undefined;
+  page_token?: string | undefined;
 }
 
 export interface ListSessionArtifactsInput {

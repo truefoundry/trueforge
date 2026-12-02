@@ -356,7 +356,7 @@ describe('push_artifact', () => {
 describe('pull_artifact', () => {
   const rootPrefix = `${LATEST_FILE_METADATA.root_path}/`;
 
-  it('describes its output and rules', async () => {
+  it('describes its output', async () => {
     const { toolSet } = setup();
     const listed = await toolSet?.listTools();
     if (!listed || 'authRequired' in listed) {
@@ -454,7 +454,7 @@ describe('list_artifacts', () => {
     {
       artifact_id: 'art-1',
       name: 'Report',
-      created_by_display_name: 'User',
+      created_by_subject: { subject_display_name: 'User' },
       latest_file_metadata: { ...LATEST_FILE_METADATA, is_dir: true },
       created_at: '2026-11-26T00:00:00.000Z',
       updated_at: '2026-11-27T00:00:00.000Z',
@@ -462,14 +462,14 @@ describe('list_artifacts', () => {
     {
       artifact_id: 'art-2',
       name: 'Notes',
-      created_by_display_name: 'User',
+      created_by_subject: { subject_display_name: 'User' },
       latest_file_metadata: { entry_point: 'notes.md', total_bytes: 3, root_path: 'artifacts/t1/art-2/p1' },
       created_at: '2026-11-25T00:00:00.000Z',
       updated_at: '2026-11-25T00:00:00.000Z',
     },
   ];
 
-  it('describes its output and rules', async () => {
+  it('describes its output', async () => {
     const { toolSet } = setup();
     const tools = await toolSet?.listTools();
     if (!tools || 'authRequired' in tools) {
@@ -477,7 +477,6 @@ describe('list_artifacts', () => {
     }
     const description = tools.result.tools.find(t => t.name === LIST_ARTIFACTS_TOOL_NAME)?.description;
     expect(description).toContain('most recently updated first');
-    expect(description).toContain('Rules:');
   });
 
   it('lists artifacts with their latest files metadata, 25 by default', async () => {
@@ -517,7 +516,7 @@ describe('list_artifacts', () => {
     expect(listLimits).toEqual([3]);
   });
 
-  it.each([0, 26, 1.5])('rejects limit %s at input validation', async limit => {
+  it.each([0, 1.5])('rejects limit %s at input validation', async limit => {
     const { list, listLimits } = setup();
     const { isError, body } = await list({ limit });
     expect(isError).toBe(true);

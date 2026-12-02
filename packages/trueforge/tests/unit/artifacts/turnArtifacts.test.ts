@@ -108,19 +108,13 @@ describe('resolveTurnArtifactsProvider', () => {
       {
         artifact_id: 'art-1',
         name: 'Report',
-        created_by_display_name: 'User',
+        created_by_subject: { subject_display_name: 'User' },
         latest_file_metadata: FILES_METADATA,
         created_at: '2026-11-26T00:00:00.000Z',
         updated_at: '2026-11-26T00:00:00.000Z',
       },
     ]);
-    expect(listArtifacts).toHaveBeenCalledWith({
-      tenant_id: 't1',
-      created_by_subject_id: 'u1',
-      name: undefined,
-      limit: 3,
-      page_token: undefined,
-    });
+    expect(listArtifacts).toHaveBeenCalledWith({ tenant_id: 't1', created_by_subject_id: 'u1', limit: 3 });
   });
 
   it.each([
