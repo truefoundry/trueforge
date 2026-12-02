@@ -756,7 +756,7 @@ export class SessionHandle<
             threadId: MAIN_THREAD_ID,
             input: routingConversation(previousThread?.context ?? [], input.userMessage ?? []),
             kind: 'conversation',
-            current: saved,
+            current: savedModel,
             candidateModels: routingCandidateModels({ spec, resolver }),
           }
         : undefined;

@@ -5,7 +5,7 @@ import { Sessions } from '../../src/agent-session/Sessions';
 import { InMemorySessionStore } from '../../src/agent-session/store/InMemorySessionStore';
 import { TurnResourceResolver } from '../../src/agent-session/TurnResourceResolver';
 import { RemoteMCP } from '../../src/core/mcp/RemoteMCP';
-import { DEFAULT_ROUTING_QUESTION } from '../../src/core/modelRouting/question';
+import { DEFAULT_MOVE_DOWN_CONFIDENCE, DEFAULT_ROUTING_QUESTION } from '../../src/core/modelRouting/question';
 import { getEmptyCurrentContextUsage } from '../../src/core/runtime/contextUsage';
 import { createEmptyAgentThreadMetrics } from '../../src/core/runtime/metrics';
 import {
@@ -210,6 +210,7 @@ describe('TurnResourceResolver.resolveAgentDefinition', () => {
         ? {
             classifier: () => Promise.reject(new Error('unused')),
             question: DEFAULT_ROUTING_QUESTION,
+            moveDownConfidence: DEFAULT_MOVE_DOWN_CONFIDENCE,
             listModels: () => Promise.resolve([]),
             candidateModels: [],
           }
