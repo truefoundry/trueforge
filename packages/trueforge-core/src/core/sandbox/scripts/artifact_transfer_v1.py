@@ -12,9 +12,9 @@ Usage:
   artifact_transfer_v1.py upload <file_name>
       request: {"concurrency", "base_path", "files": [{relative_path, url, headers}], "created_at"}
       -> {"success", "exit_code", "files": [{path, status, error}]}   (never URLs)
-  artifact_transfer_v1.py download <file_name>
-      request: {"concurrency", "base_path", "urls_env_var", "files": [{relative_path, env_var_index}]}
-      env: <urls_env_var> = {"<env_var_index>": url}
+  artifact_transfer_v1.py download <file_name> <env_var>
+      request: {"concurrency", "base_path", "files": [{relative_path, env_var_index}]}
+      env: <env_var> = {"<env_var_index>": url}
       -> {"success", "exit_code", "base_path", "files": [{path, status, error}]}   (never URLs)
 
 The upload request holds presigned URLs, so it is deleted as soon as it is read. Request files
@@ -247,26 +247,30 @@ def _upload(request_path: str) -> tuple[dict, bool]:
     return {"files": results}, ok
 
 
-def _download(request_path: str) -> tuple[dict, bool]:
+def _download(request_path: str, env_var: str) -> tuple[dict, bool]:
     req = _read_request(request_path)
     base_path = req["base_path"]
-    urls = json.loads(os.environ[req["urls_env_var"]])
+    urls = json.loads(os.environ[env_var])
     results, ok = _transfer_all(
         req, lambda f: _download_one(base_path, urls[str(f["env_var_index"])], f), DOWNLOAD_TIMEOUT_SECONDS
     )
     return {"base_path": base_path, "files": results}, ok
 
 
-MODES = {"metadata": _gather_metadata, "upload": _upload, "download": _download}
+# mode -> (handler, number of args)
+MODES = {"metadata": (_gather_metadata, 1), "upload": (_upload, 1), "download": (_download, 2)}
 
 
 def main() -> int:
-    if len(sys.argv) != 3 or sys.argv[1] not in MODES:
-        print("usage: artifact_transfer_v1.py metadata <dir> | upload <file_name> | download <file_name>", file=sys.stderr)
+    mode = sys.argv[1] if len(sys.argv) > 1 else None
+    if mode not in MODES or len(sys.argv) != 2 + MODES[mode][1]:
+        print(
+            "usage: artifact_transfer_v1.py metadata <dir> | upload <file_name> | download <file_name> <env_var>",
+            file=sys.stderr,
+        )
         return 2
-    mode, arg = sys.argv[1], sys.argv[2]
     try:
-        result, ok = MODES[mode](arg)
+        result, ok = MODES[mode][0](*sys.argv[2:])
     except (OSError, ValueError, KeyError, TypeError) as e:
         print(f"malformed request: {e}", file=sys.stderr)
         return 2

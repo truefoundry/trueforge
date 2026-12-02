@@ -92,14 +92,18 @@ export function buildArtifactMetadataCommand(params: {
   ].join(' && ');
 }
 
+/** Env var holding a download's presigned URLs. `requestId` must be alphanumeric. */
+export function artifactDownloadUrlsEnvVar(requestId: string): string {
+  return `TFG_ARTIFACTS_URLS_${requestId}`;
+}
+
 /** Runs the script on a request file, deleting the file whatever the outcome. */
-export function buildArtifactRequestCommand(params: {
-  scriptPath: string;
-  mode: 'upload' | 'download';
-  requestPath: string;
-}): string {
+export function buildArtifactRequestCommand(
+  params: { scriptPath: string; requestPath: string } & ({ mode: 'upload' } | { mode: 'download'; urlsEnvVar: string }),
+): string {
   const request = shellEscape(params.requestPath);
-  return `python3 ${shellEscape(params.scriptPath)} ${params.mode} ${request}; rc=$?; rm -f ${request}; exit $rc`;
+  const urlsEnvVar = params.mode === 'download' ? ` ${shellEscape(params.urlsEnvVar)}` : '';
+  return `python3 ${shellEscape(params.scriptPath)} ${params.mode} ${request}${urlsEnvVar}; rc=$?; rm -f ${request}; exit $rc`;
 }
 
 export function buildArtifactUploadRequestFile(request: ArtifactUploadRequest): Buffer {
@@ -108,21 +112,18 @@ export function buildArtifactUploadRequestFile(request: ArtifactUploadRequest): 
 
 /** Presigned URLs go only into the exec's env, keyed by index, so the request file on disk holds none. */
 export function buildArtifactDownloadRequest(params: {
-  /** Alphanumeric, since it is part of an env var name. */
   requestId: string;
   request: Omit<ArtifactDownloadRequest, 'base_path'> & { base_path: string };
 }): { content: Buffer; env: Record<string, string> } {
   const { requestId, request } = params;
-  const urlsEnvVar = `TFG_ARTIFACTS_URLS_${requestId}`;
   const file = {
     concurrency: request.concurrency,
     base_path: request.base_path,
-    urls_env_var: urlsEnvVar,
     files: request.files.map((f, index) => ({ relative_path: f.relative_path, env_var_index: index })),
   };
   const urls = Object.fromEntries(request.files.map((f, index) => [String(index), f.url]));
   return {
     content: Buffer.from(JSON.stringify(file), 'utf-8'),
-    env: { [urlsEnvVar]: JSON.stringify(urls) },
+    env: { [artifactDownloadUrlsEnvVar(requestId)]: JSON.stringify(urls) },
   };
 }

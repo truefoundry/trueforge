@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import {
   ARTIFACT_TRANSFER_MAX_OUTPUT_BYTES,
   artifactDownloadRequestPath,
+  artifactDownloadUrlsEnvVar,
   artifactUploadRequestPath,
   buildArtifactDownloadRequest,
   buildArtifactUploadRequestFile,
@@ -264,7 +265,7 @@ describe('artifact_transfer_v1.py', () => {
       request: { concurrency: 2, base_path: params.basePath, files: params.files },
     });
     writeFileSync(requestPath, content);
-    const child = spawn(PYTHON, [scriptPath, 'download', requestPath], {
+    const child = spawn(PYTHON, [scriptPath, 'download', requestPath, artifactDownloadUrlsEnvVar('r1')], {
       env: { ...process.env, ...(params.env ?? (e => e))(env) },
     });
     let stdout = '';
@@ -494,14 +495,13 @@ describe('Sandbox artifact transfer', () => {
       expect(uploads).toEqual([SCRIPT, requestPath]);
       const last = execs.at(-1);
       expect(last?.command).toBe(
-        `python3 '${SCRIPT}' download '${requestPath}'; rc=$?; rm -f '${requestPath}'; exit $rc`,
+        `python3 '${SCRIPT}' download '${requestPath}' 'TFG_ARTIFACTS_URLS_p1'; rc=$?; rm -f '${requestPath}'; exit $rc`,
       );
       expect(last?.timeoutSeconds).toBe(300);
       expect(last?.env).toEqual({ TFG_ARTIFACTS_URLS_p1: JSON.stringify({ '0': 'https://s3.test/secret' }) });
       expect(JSON.parse(uploadedContent.get(requestPath)?.toString('utf-8') ?? '')).toEqual({
         concurrency: 4,
         base_path: expectedBasePath,
-        urls_env_var: 'TFG_ARTIFACTS_URLS_p1',
         files: [{ relative_path: 'index.html', env_var_index: 0 }],
       });
     },
