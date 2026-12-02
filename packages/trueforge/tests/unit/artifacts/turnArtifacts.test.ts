@@ -2,7 +2,7 @@ import type { Subject } from '@truefoundry/trueforge-core/agent-session';
 import type { IObjectStore } from '@truefoundry/trueforge-core/core';
 import { resolveTurnArtifactsProvider } from '../../../src/artifacts/turnArtifacts';
 import type { ArtifactsConfig } from '../../../src/config';
-import type { ArtifactVersionRecord, GetArtifactRecord } from '../../../src/db/artifactStore';
+import type { ArtifactRecord, ArtifactVersionRecord } from '../../../src/db/artifactStore';
 
 const SUBJECT: Subject = { subject_id: 'u1', subject_type: 'user', subject_display_name: 'User' };
 const OBJECT_STORE: IObjectStore = {
@@ -13,11 +13,11 @@ const OBJECT_STORE: IObjectStore = {
 const FILES_METADATA = { entry_point: 'index.html', total_bytes: 5, root_path: 'artifacts/t1/art-new/p1' };
 const ARTIFACTS_CONFIG: ArtifactsConfig = { tenants: { t1: { enabled: 'on' } }, max_files: 5, max_total_bytes: 100 };
 
-function artifactRecord(overrides: Partial<GetArtifactRecord> = {}): GetArtifactRecord {
+function artifactRecord(overrides: Partial<ArtifactRecord> = {}): ArtifactRecord {
   return {
     id: 'art-1',
     name: 'Report',
-    latest_files_metadata: FILES_METADATA,
+    latest_version_file_metadata: FILES_METADATA,
     created_by_subject: SUBJECT,
     created_at: '2026-11-26T00:00:00.000Z',
     updated_at: '2026-11-26T00:00:00.000Z',
@@ -27,7 +27,7 @@ function artifactRecord(overrides: Partial<GetArtifactRecord> = {}): GetArtifact
 
 function setup(
   options: {
-    existing?: GetArtifactRecord;
+    existing?: ArtifactRecord;
     objectStore?: IObjectStore | undefined;
     overrides?: Partial<Parameters<typeof resolveTurnArtifactsProvider>[0]>;
   } = {},

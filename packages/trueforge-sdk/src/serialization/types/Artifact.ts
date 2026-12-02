@@ -10,6 +10,7 @@ export const Artifact: core.serialization.ObjectSchema<serializers.Artifact.Raw,
         createdAt: core.serialization.property("created_at", core.serialization.date()),
         createdBySubject: core.serialization.property("created_by_subject", Subject),
         id: core.serialization.string(),
+        isDir: core.serialization.property("is_dir", core.serialization.boolean()),
         name: core.serialization.string(),
         updatedAt: core.serialization.property("updated_at", core.serialization.date()),
     });
@@ -19,6 +20,7 @@ export declare namespace Artifact {
         created_at: string;
         created_by_subject: Subject.Raw;
         id: string;
+        is_dir: boolean;
         name: string;
         updated_at: string;
     }

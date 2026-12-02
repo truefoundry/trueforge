@@ -303,6 +303,7 @@ export * from "./TurnUserEvent.js";
 export * from "./TurnUserEventMessage.js";
 export * from "./UnsupportedAutoRouting.js";
 export * from "./UpdateArtifactResponse.js";
+export * from "./UpdatedArtifact.js";
 export * from "./User.js";
 export * from "./UserMcpAuthContinueEvent.js";
 export * from "./UserMcpAuthContinueInputEvent.js";

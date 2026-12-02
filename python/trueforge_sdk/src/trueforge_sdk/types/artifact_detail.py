@@ -20,7 +20,7 @@ class ArtifactDetail(UncheckedBaseModel):
     id: str
     is_dir: bool = pydantic.Field()
     """
-    True when the latest version has more than one file or nested directories.
+    True when the latest version is a directory rather than a single file.
     """
 
     name: str

@@ -10,24 +10,36 @@ import {
   type ArtifactVersionRecord,
   type CreateArtifactVersionInput,
   type GetArtifactInput,
-  type GetArtifactRecord,
   type IArtifactStore,
   type ListArtifactsInput,
   type ListSessionArtifactsInput,
   type UpdateArtifactInput,
+  type UpdatedArtifactRecord,
 } from '../../artifactStore';
 import { json, now } from '../sqlExpressions';
 import type { ArtifactTable, ArtifactVersionTable, Database } from '../types';
 
-function toArtifactRecord(
+function toUpdatedArtifactRecord(
   row: Pick<Selectable<ArtifactTable>, 'id' | 'name' | 'created_by_subject' | 'created_at' | 'updated_at'>,
-): ArtifactRecord {
+): UpdatedArtifactRecord {
   return {
     id: row.id,
     name: row.name,
     created_by_subject: SubjectSchema.parse(row.created_by_subject),
     created_at: row.created_at.toISOString(),
     updated_at: row.updated_at.toISOString(),
+  };
+}
+
+function toArtifactRecord(
+  row: Pick<
+    Selectable<ArtifactTable>,
+    'id' | 'name' | 'created_by_subject' | 'created_at' | 'updated_at' | 'latest_version_file_metadata'
+  >,
+): ArtifactRecord {
+  return {
+    ...toUpdatedArtifactRecord(row),
+    latest_version_file_metadata: ArtifactFilesMetadataSchema.nullable().parse(row.latest_version_file_metadata),
   };
 }
 
@@ -50,34 +62,17 @@ export class PostgresArtifactStore implements IArtifactStore {
     this.#db = db;
   }
 
-  async getArtifact(input: GetArtifactInput): Promise<GetArtifactRecord | undefined> {
+  async getArtifact(input: GetArtifactInput): Promise<ArtifactRecord | undefined> {
     const row = await this.#db
       .selectFrom('artifact')
-      .select(eb => [
-        'id',
-        'name',
-        'created_by_subject',
-        'created_at',
-        'updated_at',
-        eb
-          .selectFrom('artifact_version')
-          .select('files_metadata')
-          .whereRef('artifact_version.artifact_id', '=', 'artifact.id')
-          .whereRef('artifact_version.version', '=', 'artifact.latest_version')
-          .as('latest_files_metadata'),
-      ])
+      .select(['id', 'name', 'created_by_subject', 'created_at', 'updated_at', 'latest_version_file_metadata'])
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.id)
       .executeTakeFirst();
-    return row === undefined
-      ? undefined
-      : {
-          ...toArtifactRecord(row),
-          latest_files_metadata: ArtifactFilesMetadataSchema.nullable().parse(row.latest_files_metadata),
-        };
+    return row === undefined ? undefined : toArtifactRecord(row);
   }
 
-  async updateArtifact(input: UpdateArtifactInput): Promise<ArtifactRecord | undefined> {
+  async updateArtifact(input: UpdateArtifactInput): Promise<UpdatedArtifactRecord | undefined> {
     const row = await this.#db
       .updateTable('artifact')
       .set({ name: input.name, updated_at: now() })
@@ -86,14 +81,14 @@ export class PostgresArtifactStore implements IArtifactStore {
       .where(sql`created_by_subject->>'subject_id'`, '=', input.created_by_subject_id)
       .returning(['id', 'name', 'created_by_subject', 'created_at', 'updated_at'])
       .executeTakeFirst();
-    return row === undefined ? undefined : toArtifactRecord(row);
+    return row === undefined ? undefined : toUpdatedArtifactRecord(row);
   }
 
   async listArtifacts(input: ListArtifactsInput): Promise<{ data: ArtifactRecord[]; pagination: TokenPagination }> {
     const offset = decodeOffsetPageToken(input.page_token);
     let query = this.#db
       .selectFrom('artifact')
-      .select(['id', 'name', 'created_by_subject', 'created_at', 'updated_at'])
+      .select(['id', 'name', 'created_by_subject', 'created_at', 'updated_at', 'latest_version_file_metadata'])
       .where('tenant_id', '=', input.tenant_id)
       .where(sql`created_by_subject->>'subject_id'`, '=', input.created_by_subject_id);
     if (input.name !== undefined) {
@@ -113,7 +108,7 @@ export class PostgresArtifactStore implements IArtifactStore {
   async listSessionArtifacts(input: ListSessionArtifactsInput): Promise<ArtifactRecord[]> {
     const rows = await this.#db
       .selectFrom('artifact')
-      .select(['id', 'name', 'created_by_subject', 'created_at', 'updated_at'])
+      .select(['id', 'name', 'created_by_subject', 'created_at', 'updated_at', 'latest_version_file_metadata'])
       .where('tenant_id', '=', input.tenant_id)
       .where(eb =>
         eb.exists(
@@ -140,7 +135,7 @@ export class PostgresArtifactStore implements IArtifactStore {
             name: input.name,
             tenant_id: input.tenant_id,
             latest_version: 0,
-            latest_entry_point: null,
+            latest_version_file_metadata: null,
             created_by_subject: json(input.created_by_subject),
             created_by_session_id: input.created_by_session_id,
             created_by_agent_id: input.created_by_agent_id,
@@ -178,7 +173,7 @@ export class PostgresArtifactStore implements IArtifactStore {
         .executeTakeFirstOrThrow();
       await db
         .updateTable('artifact')
-        .set({ latest_version: version, latest_entry_point: input.files_metadata.entry_point, updated_at: now() })
+        .set({ latest_version: version, latest_version_file_metadata: json(input.files_metadata), updated_at: now() })
         .where('tenant_id', '=', input.tenant_id)
         .where('id', '=', input.artifact_id)
         .execute();

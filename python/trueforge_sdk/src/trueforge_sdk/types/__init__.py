@@ -311,6 +311,7 @@ if typing.TYPE_CHECKING:
     from .turn_user_event_message import TurnUserEventMessage
     from .unsupported_auto_routing import UnsupportedAutoRouting
     from .update_artifact_response import UpdateArtifactResponse
+    from .updated_artifact import UpdatedArtifact
     from .user import User
     from .user_mcp_auth_continue_event import UserMcpAuthContinueEvent
     from .user_mcp_auth_continue_input_event import UserMcpAuthContinueInputEvent
@@ -635,6 +636,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "TurnUserEventMessage": ".turn_user_event_message",
     "UnsupportedAutoRouting": ".unsupported_auto_routing",
     "UpdateArtifactResponse": ".update_artifact_response",
+    "UpdatedArtifact": ".updated_artifact",
     "User": ".user",
     "UserMcpAuthContinueEvent": ".user_mcp_auth_continue_event",
     "UserMcpAuthContinueInputEvent": ".user_mcp_auth_continue_input_event",
@@ -983,6 +985,7 @@ __all__ = [
     "TurnUserEventMessage",
     "UnsupportedAutoRouting",
     "UpdateArtifactResponse",
+    "UpdatedArtifact",
     "User",
     "UserMcpAuthContinueEvent",
     "UserMcpAuthContinueInputEvent",

@@ -635,21 +635,37 @@ describe('sessions HTTP agent binding', () => {
   it('lists the artifacts of a session', async () => {
     const created = await app.request('/', jsonInit('POST', { agent: { spec: inlineSpec } }));
     const { data: session } = (await created.json()) as { data: { id: string } };
-    const artifactId = newId();
-    await artifactStore.createVersion({
-      tenant_id: 'default',
-      artifact_id: artifactId,
-      name: 'Report',
-      files_metadata: { entry_point: 'index.html', total_bytes: 1, root_path: 'uploads/report' },
-      created_by_subject: { subject_id: 'someone-else', subject_type: 'user', subject_display_name: 'someone-else' },
-      created_by_session_id: session.id,
-      created_by_agent_id: null,
-    });
+    const createArtifact = async (is_dir?: boolean) => {
+      const artifactId = newId();
+      await artifactStore.createVersion({
+        tenant_id: 'default',
+        artifact_id: artifactId,
+        name: 'Report',
+        files_metadata: {
+          entry_point: 'index.html',
+          total_bytes: 1,
+          root_path: 'uploads/report',
+          ...(is_dir === undefined ? {} : { is_dir }),
+        },
+        created_by_subject: { subject_id: 'someone-else', subject_type: 'user', subject_display_name: 'someone-else' },
+        created_by_session_id: session.id,
+        created_by_agent_id: null,
+      });
+      return artifactId;
+    };
+    const fileId = await createArtifact();
+    const dirId = await createArtifact(true);
 
     const listed = await app.request(`/${session.id}/artifacts`);
     expect(listed.status).toBe(200);
     const { data } = ListSessionArtifactsResponseSchema.parse(await listed.json());
-    expect(data.map(a => a.id)).toEqual([artifactId]);
+    expect(data.map(a => [a.id, a.is_dir])).toEqual(
+      expect.arrayContaining([
+        [fileId, false],
+        [dirId, true],
+      ]),
+    );
+    expect(data).toHaveLength(2);
     expect((await app.request('/missing-session/artifacts')).status).toBe(404);
   });
 

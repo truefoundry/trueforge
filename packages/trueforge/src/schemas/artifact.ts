@@ -3,13 +3,23 @@ import { SubjectSchema, TokenPaginationSchema } from '@truefoundry/trueforge-cor
 import { ArtifactNameSchema, isSafeRelativePath } from '@truefoundry/trueforge-core/core';
 import { PAGE_LIMIT } from './common';
 
-export const ArtifactSchema = z
+export const UpdatedArtifactSchema = z
   .object({
     id: z.string(),
     name: z.string(),
     created_by_subject: SubjectSchema,
     created_at: z.iso.datetime(),
     updated_at: z.iso.datetime(),
+  })
+  .strict()
+  .openapi('UpdatedArtifact');
+
+export type UpdatedArtifact = z.infer<typeof UpdatedArtifactSchema>;
+
+export const ArtifactSchema = z
+  .object({
+    ...UpdatedArtifactSchema.shape,
+    is_dir: z.boolean().describe('True when the latest version is a directory rather than a single file.'),
   })
   .strict()
   .openapi('Artifact');
@@ -51,7 +61,7 @@ export const UpdateArtifactRequestSchema = z
   .strict()
   .openapi('UpdateArtifactRequest');
 
-export const UpdateArtifactResponseSchema = z.object({ data: ArtifactSchema }).openapi('UpdateArtifactResponse');
+export const UpdateArtifactResponseSchema = z.object({ data: UpdatedArtifactSchema }).openapi('UpdateArtifactResponse');
 
 export const ArtifactDetailSchema = z
   .object({
@@ -60,7 +70,6 @@ export const ArtifactDetailSchema = z
       .string()
       .nullable()
       .describe('File to render first, relative to the artifact files. Null until the first version is pushed.'),
-    is_dir: z.boolean().describe('True when the latest version has more than one file or nested directories.'),
   })
   .strict()
   .openapi('ArtifactDetail');

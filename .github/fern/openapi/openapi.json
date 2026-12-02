@@ -344,6 +344,10 @@
           "id": {
             "type": "string"
           },
+          "is_dir": {
+            "description": "True when the latest version is a directory rather than a single file.",
+            "type": "boolean"
+          },
           "name": {
             "type": "string"
           },
@@ -357,7 +361,8 @@
           "name",
           "created_by_subject",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "is_dir"
         ],
         "type": "object"
       },
@@ -382,7 +387,7 @@
             "type": "string"
           },
           "is_dir": {
-            "description": "True when the latest version has more than one file or nested directories.",
+            "description": "True when the latest version is a directory rather than a single file.",
             "type": "boolean"
           },
           "name": {
@@ -399,8 +404,8 @@
           "created_by_subject",
           "created_at",
           "updated_at",
-          "entry_point",
-          "is_dir"
+          "is_dir",
+          "entry_point"
         ],
         "type": "object"
       },
@@ -6886,7 +6891,7 @@
       "UpdateArtifactResponse": {
         "properties": {
           "data": {
-            "$ref": "#/components/schemas/Artifact"
+            "$ref": "#/components/schemas/UpdatedArtifact"
           }
         },
         "required": [
@@ -7045,6 +7050,36 @@
         },
         "required": [
           "manifest"
+        ],
+        "type": "object"
+      },
+      "UpdatedArtifact": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by_subject": {
+            "$ref": "#/components/schemas/Subject"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "created_by_subject",
+          "created_at",
+          "updated_at"
         ],
         "type": "object"
       },

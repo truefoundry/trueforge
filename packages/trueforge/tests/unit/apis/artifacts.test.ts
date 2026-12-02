@@ -19,11 +19,7 @@ import { newId } from '../../../src/utils/id';
 import { mountWithErrorHandler } from '../mountWithErrorHandler';
 
 const ROOT_PATH = 'artifacts/default/report/p1';
-const SINGLE_FILE_ROOT_PATH = 'artifacts/default/single/p1';
 const DIRECTORIES: Record<string, ObjectStoreEntry[]> = {
-  [`${SINGLE_FILE_ROOT_PATH}/`]: [
-    { is_dir: false, relative_path: `${SINGLE_FILE_ROOT_PATH}/index.html`, size_bytes: 10 },
-  ],
   [`${ROOT_PATH}/`]: [
     { is_dir: true, relative_path: `${ROOT_PATH}/data/`, size_bytes: null },
     { is_dir: false, relative_path: `${ROOT_PATH}/index.html`, size_bytes: 10 },
@@ -76,10 +72,12 @@ describe('artifacts router', () => {
     name,
     created_by_subject = createdBySubjectFromRequestContext(STANDALONE_REQUEST_CONTEXT),
     root_path,
+    is_dir,
   }: {
     name: string;
     created_by_subject?: Subject;
     root_path?: string;
+    is_dir?: boolean;
   }) {
     const id = newId();
     const tenant_id = STANDALONE_REQUEST_CONTEXT.tenant_id;
@@ -87,7 +85,12 @@ describe('artifacts router', () => {
       tenant_id,
       artifact_id: id,
       name,
-      files_metadata: { entry_point: 'index.html', total_bytes: 1, root_path: root_path ?? `uploads/${id}` },
+      files_metadata: {
+        entry_point: 'index.html',
+        total_bytes: 1,
+        root_path: root_path ?? `uploads/${id}`,
+        ...(is_dir === undefined ? {} : { is_dir }),
+      },
       created_by_subject,
       created_by_session_id: 'session-1',
       created_by_agent_id: null,
@@ -103,7 +106,7 @@ describe('artifacts router', () => {
     const db = createSqliteDb(':memory:');
     await migrateSqliteToLatest(db);
     artifactStore = new SqliteArtifactStore(db);
-    reportId = (await createArtifact({ name: 'Q3 Report', root_path: ROOT_PATH })).id;
+    reportId = (await createArtifact({ name: 'Q3 Report', root_path: ROOT_PATH, is_dir: true })).id;
     roadmapId = (await createArtifact({ name: 'Roadmap' })).id;
     const notMine = await createArtifact({
       name: 'not mine',
@@ -198,13 +201,17 @@ describe('artifacts router', () => {
     expect(await listTitles('name=report')).toEqual(['Q3 Report']);
   });
 
-  it('sets is_dir from the top level of the latest version', async () => {
-    const single = await createArtifact({ name: 'is-dir single', root_path: SINGLE_FILE_ROOT_PATH });
+  it("sets is_dir from the latest version's stored metadata, defaulting to false", async () => {
+    const single = await createArtifact({ name: 'is-dir single', is_dir: false });
     const isDir = async (id: string) =>
       GetArtifactResponseSchema.parse(await (await app.request(`/${id}`)).json()).data.is_dir;
     expect(await isDir(reportId)).toBe(true);
     expect(await isDir(single.id)).toBe(false);
     expect(await isDir(roadmapId)).toBe(false);
+    const listed = ListArtifactsResponseSchema.parse(await (await app.request('/')).json()).data;
+    expect(Object.fromEntries(listed.map(a => [a.id, a.is_dir]))).toEqual(
+      expect.objectContaining({ [reportId]: true, [single.id]: false, [roadmapId]: false }),
+    );
   });
 
   it('rejects an invalid page token', async () => {
