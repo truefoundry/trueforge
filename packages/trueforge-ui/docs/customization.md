@@ -61,7 +61,7 @@ Public override surface (primitives stay theme/CSS — not slots):
 - **Messages / content:** `AssistantMessageBubble`, `UserMessageBubble`,
   `UserMessageEdit`, `UserMessageActionBar`, `MessageActionBar`,
   `MessageErrorBanner`, `MessageIndicator`, `MessageTimestamp`, `Markdown`,
-  `SyntaxHighlighter`, `OpenUiFenceBlock`, `SandboxArtifactDownload`,
+  `MarkdownTable`, `SyntaxHighlighter`, `OpenUiFenceBlock`, `SandboxArtifactDownload`,
   `ChatFileDownload`, `MonacoEditorCore`, `CodeEditor`
 - **Thread list:** `ThreadListShell`, `ThreadListNewButton`, `ThreadListRow`,
   `ThreadListRowSkeleton`, `ThreadListEmptyState`, `HistoryLoader`,

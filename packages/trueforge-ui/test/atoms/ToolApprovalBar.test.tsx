@@ -39,7 +39,7 @@ describe('ToolApprovalBar', () => {
     expect(onSelect).toHaveBeenNthCalledWith(3, 'reject');
   });
 
-  it('drives the controlled denial-reason workflow and error state', () => {
+  it('drives the controlled denial-reason workflow', () => {
     const onDenyOptionChange = vi.fn();
     const onDenialReasonChange = vi.fn();
     const onReasonSubmit = vi.fn();
@@ -62,7 +62,6 @@ describe('ToolApprovalBar', () => {
         denyOptions={[reasonOption]}
         selectedDenyOption={reasonOption}
         denialReason="unsafe"
-        showReasonError
         onSelect={() => {}}
         onDenyOptionChange={onDenyOptionChange}
         onDenialReasonChange={onDenialReasonChange}
@@ -72,11 +71,9 @@ describe('ToolApprovalBar', () => {
 
     expect(screen.getByText('Explain the denial')).toBeInTheDocument();
     expect(screen.getByText('filesystem:read')).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent('Reason is required');
     const reasonInput = screen.getByRole('textbox', { name: 'Reason for denial' });
     expect(reasonInput).toHaveFocus();
-    expect(reasonInput).toHaveAttribute('aria-invalid', 'true');
-    expect(reasonInput).toHaveAttribute('aria-describedby', screen.getByRole('alert').id);
+    expect(reasonInput).toHaveAttribute('placeholder', 'Enter reason for denial (optional)');
     expect(reasonInput).toHaveClass('h-8');
     expect(screen.getByRole('button', { name: 'Submit' })).toHaveClass('h-6');
 
