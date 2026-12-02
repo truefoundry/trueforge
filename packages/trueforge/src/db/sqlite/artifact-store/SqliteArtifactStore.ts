@@ -1,4 +1,4 @@
-import { SubjectSchema, type Subject, type TokenPagination } from '@truefoundry/trueforge-core/agent-session';
+import { SubjectSchema, type Subject } from '@truefoundry/trueforge-core/agent-session';
 import {
   decodeOffsetPageToken,
   paginateOffsetRows,
@@ -12,7 +12,9 @@ import {
   type GetArtifactInput,
   type IArtifactStore,
   type ListArtifactsInput,
+  type ListArtifactsResult,
   type ListSessionArtifactsInput,
+  type PaginatedArtifacts,
   type UpdateArtifactInput,
 } from '../../artifactStore';
 import { jsonbBind, jsonText, nowIso } from '../sqlExpressions';
@@ -89,8 +91,9 @@ export class SqliteArtifactStore implements IArtifactStore {
     return row === undefined ? undefined : toArtifactRecord(row);
   }
 
-  async listArtifacts(input: ListArtifactsInput): Promise<{ data: ArtifactRecord[]; pagination: TokenPagination }> {
-    const offset = decodeOffsetPageToken(input.page_token);
+  listArtifacts(input: ListArtifactsInput & { limit: number }): Promise<PaginatedArtifacts>;
+  listArtifacts(input: ListArtifactsInput): Promise<ListArtifactsResult>;
+  async listArtifacts(input: ListArtifactsInput): Promise<ListArtifactsResult> {
     let query = this.#db
       .selectFrom('artifact')
       .select(recordColumns)
@@ -101,9 +104,12 @@ export class SqliteArtifactStore implements IArtifactStore {
       // Case-insensitive name substring search.
       query = query.where(sql<boolean>`instr(lower(name), lower(${input.name})) > 0`);
     }
+    query = query.orderBy('updated_at', 'desc').orderBy('id');
+    if (input.limit === undefined) {
+      return { data: (await query.execute()).map(toArtifactRecord), pagination: undefined };
+    }
+    const offset = decodeOffsetPageToken(input.page_token);
     const rows = await query
-      .orderBy('updated_at', 'desc')
-      .orderBy('id')
       .limit(input.limit + 1)
       .offset(offset)
       .execute();

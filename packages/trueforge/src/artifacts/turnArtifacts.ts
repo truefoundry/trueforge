@@ -1,9 +1,8 @@
 import type { Subject } from '@truefoundry/trueforge-core/agent-session';
 import type { IArtifactsProvider } from '@truefoundry/trueforge-core/core';
 import type { ArtifactsConfig } from '../config';
-import type { ArtifactRecord, IArtifactStore } from '../db/artifactStore';
+import type { IArtifactStore } from '../db/artifactStore';
 import type { ResolveObjectStore } from '../resolvers';
-import { PAGE_LIMIT } from '../schemas/common';
 
 /**
  * Artifact tools provider for one turn, or undefined when artifacts are off for the tenant. Records
@@ -41,20 +40,13 @@ export function resolveTurnArtifactsProvider(input: {
       return { name: artifact.name, access, latest_file_metadata: artifact.latest_file_metadata };
     },
     listArtifacts: async ({ limit }) => {
-      const records: ArtifactRecord[] = [];
-      let page_token: string | undefined;
-      do {
-        // Only the creator can access an artifact for now.
-        const { data, pagination } = await artifactStore.listArtifacts({
-          tenant_id,
-          created_by_subject_id: subject.subject_id,
-          limit: limit ?? PAGE_LIMIT,
-          page_token,
-        });
-        records.push(...data);
-        page_token = limit === null ? pagination.next_page_token : undefined;
-      } while (page_token !== undefined);
-      return records.map(artifact => ({
+      // Only the creator can access an artifact for now.
+      const { data } = await artifactStore.listArtifacts({
+        tenant_id,
+        created_by_subject_id: subject.subject_id,
+        limit: limit ?? undefined,
+      });
+      return data.map(artifact => ({
         artifact_id: artifact.id,
         name: artifact.name,
         created_by_subject: { subject_display_name: artifact.created_by_subject.subject_display_name },

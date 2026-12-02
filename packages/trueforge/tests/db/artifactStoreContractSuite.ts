@@ -155,6 +155,20 @@ export function runArtifactStoreContractSuite(
     expect([...first.data, ...second.data].map(a => a.name).sort()).toEqual(names);
   });
 
+  it("lists all the subject's artifacts in the tenant, most recently updated first, without a limit", async () => {
+    const store = getStore();
+    const created = [];
+    for (const name of ['a', 'b', 'c']) {
+      created.push(await createArtifact({ name }));
+      await tick();
+    }
+    await createArtifact({ tenantId: OTHER_TENANT });
+    await createArtifact({ name: 'other', subject: OTHER_SUBJECT, sessionId: 'session-2' });
+
+    const listed = await store.listArtifacts({ tenant_id: TENANT, created_by_subject_id: SUBJECT.subject_id });
+    expect(listed).toEqual({ data: created.reverse(), pagination: undefined });
+  });
+
   it('filters the list by case-insensitive name substring', async () => {
     await createArtifact({ name: 'Quarterly Report' });
     await createArtifact({ name: 'Roadmap' });
