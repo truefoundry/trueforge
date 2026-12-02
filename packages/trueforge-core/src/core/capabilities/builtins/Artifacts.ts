@@ -73,7 +73,7 @@ function buildArtifactsInstruction(builder: InstructionBuilder): void {
   builder.addSection(
     ARTIFACTS_INSTRUCTION_TAG,
     dedent`
-      The Agent has system tools, ${PUSH_ARTIFACT_TOOL_NAME}, ${PULL_ARTIFACT_TOOL_NAME} and ${LIST_ARTIFACTS_TOOL_NAME}, for artifacts: named sets of files (e.g. a report, web page or dashboard) the user can open later. ${PUSH_ARTIFACT_TOOL_NAME} saves files built in the sandbox as an artifact; ${PULL_ARTIFACT_TOOL_NAME} downloads the latest files of an artifact into the sandbox; ${LIST_ARTIFACTS_TOOL_NAME} lists the artifacts the user can pull.
+      The Agent has system tools, ${PUSH_ARTIFACT_TOOL_NAME}, ${PULL_ARTIFACT_TOOL_NAME} and ${LIST_ARTIFACTS_TOOL_NAME}, for artifacts: named sets of files (e.g. a report, web page or dashboard) the user can open later. ${PUSH_ARTIFACT_TOOL_NAME} saves files built in the sandbox as an artifact; ${PULL_ARTIFACT_TOOL_NAME} downloads the latest files of an artifact into the sandbox; ${LIST_ARTIFACTS_TOOL_NAME} lists existing artifacts the Agent can pull.
 
       When to use ${PUSH_ARTIFACT_TOOL_NAME}:
       - The user asks to save, publish or share files built in the sandbox.
@@ -112,7 +112,7 @@ const PULL_ARTIFACT_TOOL_DESCRIPTION = [
 
 /** What the tool does — param details live on the Zod schema `.describe`s. */
 const LIST_ARTIFACTS_TOOL_DESCRIPTION =
-  "List the artifacts the user can pull, most recently updated first. Returns each artifact's artifact_id, name, creator, files_metadata (entry_point, is_dir and size_bytes), created_at and updated_at.";
+  "List existing artifacts the Agent can pull, most recently updated first. Returns each artifact's artifact_id, name, creator, files_metadata (entry_point, is_dir and size_bytes), created_at and updated_at.";
 
 type SandboxMetadata = { sandboxInfo: SandboxInfo; sandboxCreated: boolean } | undefined;
 

@@ -44,7 +44,7 @@ export interface IArtifactsProvider {
     artifact_id: string;
   }): Promise<{ name: string; access: ArtifactAccess; latest_file_metadata: ArtifactFilesMetadata } | undefined>;
   /**
-   * Artifacts the user can pull, most recently updated first, all of them when `limit` is null; timestamps
+   * Existing artifacts the Agent can pull, most recently updated first, all of them when `limit` is null; timestamps
    * are ISO-8601 UTC instants.
    */
   listArtifacts(input: { limit: number | null }): Promise<
