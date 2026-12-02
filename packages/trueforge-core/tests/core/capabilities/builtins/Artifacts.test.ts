@@ -389,9 +389,9 @@ describe('pull_artifact', () => {
       'User does not have access to pull this artifact.',
     ],
     [
-      'artifact without versions',
+      'artifact without files',
       { existing: { name: 'Report', access: 'write', latest_files_metadata: null } },
-      'Artifact has no versions yet: art-1',
+      'Artifact has no files yet: art-1',
     ],
     ['version without files', { stored: () => [] }, 'No files found for artifact: art-1'],
     [

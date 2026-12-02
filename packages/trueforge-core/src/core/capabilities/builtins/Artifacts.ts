@@ -261,7 +261,7 @@ class ArtifactTools extends LocalToolMCP {
     }
     const filesMetadata = artifact.latest_files_metadata;
     if (filesMetadata === null) {
-      return failure(`Artifact has no versions yet: ${input.artifact_id}`, undefined);
+      return failure(`Artifact has no files yet: ${input.artifact_id}`, undefined);
     }
 
     let metadata: SandboxMetadata;
