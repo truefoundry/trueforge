@@ -15,12 +15,12 @@ class ArtifactFilesMetadata(UncheckedBaseModel):
 
     is_dir: bool = pydantic.Field()
     """
-    True when the latest version is a directory rather than a single file.
+    True when the artifact is a directory rather than a single file.
     """
 
     size_bytes: int = pydantic.Field()
     """
-    Total size in bytes of the latest version's files.
+    Total size in bytes of the artifact's files.
     """
 
     if IS_PYDANTIC_V2:

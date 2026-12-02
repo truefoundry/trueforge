@@ -506,7 +506,7 @@ const response = page.response;
 <dl>
 <dd>
 
-Get an artifact with its latest version's files metadata.
+Get an artifact with its files metadata.
 </dd>
 </dl>
 </dd>
@@ -569,7 +569,7 @@ await client.artifacts.get("artifact_id");
 <dl>
 <dd>
 
-List one directory of the artifact's latest version, with download URLs for files. A 404 can mean a newer version replaced the path.
+List one directory of the artifact's files, with download URLs for files.
 </dd>
 </dl>
 </dd>
@@ -2427,7 +2427,7 @@ await client.sessions.update("session_id");
 <dl>
 <dd>
 
-List artifacts with a version created in this session, most recently updated first.
+List artifacts created or updated in this session, most recently updated first.
 </dd>
 </dl>
 </dd>

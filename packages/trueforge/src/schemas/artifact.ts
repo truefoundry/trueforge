@@ -5,8 +5,8 @@ import { PAGE_LIMIT } from './common';
 
 const ArtifactFilesMetadataSchema = z
   .object({
-    is_dir: z.boolean().describe('True when the latest version is a directory rather than a single file.'),
-    size_bytes: z.number().int().nonnegative().describe("Total size in bytes of the latest version's files."),
+    is_dir: z.boolean().describe('True when the artifact is a directory rather than a single file.'),
+    size_bytes: z.number().int().nonnegative().describe("Total size in bytes of the artifact's files."),
     entry_point: z.string().describe('File to render first, relative to the artifact files.'),
   })
   .strict()

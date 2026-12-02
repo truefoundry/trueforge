@@ -86,7 +86,7 @@ export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
     const prefix = `${artifact.latest_file_metadata.root_path}/${dir}`;
     const entries = await objectStore.listObjects({ prefix, single_level: true });
     if (entries.length === 0) {
-      throw new HTTPException(404, { message: `Path not found in the latest artifact version: ${path}` });
+      throw new HTTPException(404, { message: `Path not found in the artifact: ${path}` });
     }
     const data = await Promise.all(
       entries.map(async (entry): Promise<ArtifactFile> => {

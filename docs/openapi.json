@@ -416,11 +416,11 @@
             "type": "string"
           },
           "is_dir": {
-            "description": "True when the latest version is a directory rather than a single file.",
+            "description": "True when the artifact is a directory rather than a single file.",
             "type": "boolean"
           },
           "size_bytes": {
-            "description": "Total size in bytes of the latest version's files.",
+            "description": "Total size in bytes of the artifact's files.",
             "minimum": 0,
             "type": "integer"
           }
@@ -8475,7 +8475,7 @@
     },
     "/api/v1/artifacts/{artifact_id}": {
       "get": {
-        "description": "Get an artifact with its latest version's files metadata.",
+        "description": "Get an artifact with its files metadata.",
         "parameters": [
           {
             "description": "Artifact identifier.",
@@ -8543,7 +8543,7 @@
     },
     "/api/v1/artifacts/{artifact_id}/files": {
       "get": {
-        "description": "List one directory of the artifact's latest version, with download URLs for files. A 404 can mean a newer version replaced the path.",
+        "description": "List one directory of the artifact's files, with download URLs for files.",
         "parameters": [
           {
             "description": "Artifact identifier.",
@@ -11123,7 +11123,7 @@
     },
     "/api/v1/sessions/{session_id}/artifacts": {
       "get": {
-        "description": "List artifacts with a version created in this session, most recently updated first.",
+        "description": "List artifacts created or updated in this session, most recently updated first.",
         "parameters": [
           {
             "description": "Session identifier.",

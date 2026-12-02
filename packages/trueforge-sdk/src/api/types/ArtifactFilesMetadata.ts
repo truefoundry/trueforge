@@ -3,8 +3,8 @@
 export interface ArtifactFilesMetadata {
     /** File to render first, relative to the artifact files. */
     entryPoint: string;
-    /** True when the latest version is a directory rather than a single file. */
+    /** True when the artifact is a directory rather than a single file. */
     isDir: boolean;
-    /** Total size in bytes of the latest version's files. */
+    /** Total size in bytes of the artifact's files. */
     sizeBytes: number;
 }
