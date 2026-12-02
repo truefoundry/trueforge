@@ -271,7 +271,7 @@ class ArtifactTools extends LocalToolMCP {
         })),
       );
       const downloaded = await sandbox.downloadArtifactFiles({
-        requestId: randomUUID(),
+        requestId: ulid().toLowerCase(),
         artifactId: input.artifact_id,
         request: { concurrency: TRANSFER_CONCURRENCY, base_path: input.destination_dir ?? null, files },
       });

@@ -108,11 +108,12 @@ export function buildArtifactUploadRequestFile(request: ArtifactUploadRequest): 
 
 /** Presigned URLs go only into the exec's env, keyed by index, so the request file on disk holds none. */
 export function buildArtifactDownloadRequest(params: {
+  /** Alphanumeric, since it is part of an env var name. */
   requestId: string;
   request: Omit<ArtifactDownloadRequest, 'base_path'> & { base_path: string };
 }): { content: Buffer; env: Record<string, string> } {
   const { requestId, request } = params;
-  const urlsEnvVar = `TFG_ARTIFACTS_URLS_${requestId.replace(/[^0-9A-Za-z]/g, '_')}`;
+  const urlsEnvVar = `TFG_ARTIFACTS_URLS_${requestId}`;
   const file = {
     concurrency: request.concurrency,
     base_path: request.base_path,
