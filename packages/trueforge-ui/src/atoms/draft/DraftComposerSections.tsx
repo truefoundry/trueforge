@@ -1,10 +1,13 @@
 'use client';
 
+import { useState } from 'react';
+
 import { useTrackAnalytics } from '../../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../../analytics/events.js';
 import { withSessionProps } from '../../analytics/sessionProps.js';
 import { shellIsCreateAgent, useOptionalShellMode } from '../../server/ShellModeContext.js';
 import { useSlot } from '../../theme/SlotsProvider.js';
+import { useArtifactAttachAction } from '../artifacts/useArtifactAttachAction.js';
 import type { ComposerLeftSectionProps, ComposerRightSectionProps } from '../ComposerSections.js';
 import { useCompactLayout } from '../lib/CompactLayoutContext.js';
 import { useIsMobile } from '../lib/useIsMobile.js';
@@ -17,6 +20,9 @@ export function DraftComposerLeftSection({ disabled, onAttach }: ComposerLeftSec
   const DraftComposerActionsMenu = useSlot('DraftComposerActionsMenu');
   const compact = useCompactLayout();
   const isMobile = useIsMobile();
+  // Controlled so the artifacts submenu can close the builder's menu once something is attached.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const artifactsAction = useArtifactAttachAction({ onClose: () => setMenuOpen(false) });
   const isBuilder = shell != null && shellIsCreateAgent(shell.mode);
   // Agent config lives in the plus menu only when the side panel can't be shown.
   // With attach alone the control is that action's icon and opens the file picker.
@@ -51,12 +57,20 @@ export function DraftComposerLeftSection({ disabled, onAttach }: ComposerLeftSec
             onSelect: onAttach,
           },
         ]),
+    ...(onAttach === undefined || artifactsAction == null ? [] : [artifactsAction]),
   ];
 
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
       {!isBuilder ? <DraftCompositeSelector disabled={disabled} onAttach={onAttach} /> : null}
-      {isBuilder ? <DraftComposerActionsMenu actions={builderActions} disabled={disabled} /> : null}
+      {isBuilder ? (
+        <DraftComposerActionsMenu
+          actions={builderActions}
+          disabled={disabled}
+          open={menuOpen}
+          onOpenChange={setMenuOpen}
+        />
+      ) : null}
       {isBuilder && !compact && isMobile ? <DraftAgentConfigTrigger disabled={disabled} /> : null}
     </div>
   );

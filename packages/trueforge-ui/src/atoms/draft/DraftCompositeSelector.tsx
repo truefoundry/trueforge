@@ -8,6 +8,7 @@ import { AnalyticsEvents } from '../../analytics/events.js';
 import { useServerCapabilities } from '../../server/ServerContext.js';
 import type { AgentSkill, ConnectorState } from '../../server/types.js';
 import { useSlot } from '../../theme/SlotsProvider.js';
+import { useArtifactAttachAction } from '../artifacts/useArtifactAttachAction.js';
 import { modelSelectionKey } from './autoModel.js';
 import { enabledBuiltInTools } from './draftBuiltInTools.js';
 import type { DraftComposerAction } from './DraftComposerActionsMenu.js';
@@ -142,6 +143,11 @@ export function DraftCompositeSelector({ disabled, onAttach }: DraftCompositeSel
     track(AnalyticsEvents.Composer.ADD_MENU_ITEM_SELECTED, { item });
   };
 
+  const artifactsAction = useArtifactAttachAction({
+    onClose: closeMenu,
+    onSelect: () => trackMenuItem('artifacts'),
+  });
+
   const menuActions: DraftComposerAction[] = [
     ...(onAttach === undefined
       ? []
@@ -156,6 +162,7 @@ export function DraftCompositeSelector({ disabled, onAttach }: DraftCompositeSel
             },
           },
         ]),
+    ...(onAttach === undefined || artifactsAction == null ? [] : [artifactsAction]),
     ...(hasValidModel
       ? [
           {

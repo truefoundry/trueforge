@@ -104,6 +104,7 @@ export const AnalyticsEvents = {
     PREVIEW_OPENED: 'trueforge.artifact.preview_opened',
     DOWNLOADED: 'trueforge.artifact.downloaded',
     EDITED: 'trueforge.artifact.edited',
+    ATTACHED: 'trueforge.artifact.attached',
   },
   FilePreview: {
     RELOADED: 'trueforge.file_preview.reloaded',

@@ -2,6 +2,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ComposerLeftSection, ComposerRightSection, ComposerSendButton } from '@/atoms/ComposerSections.js';
+import { ServerProvider } from '@/server/ServerContext.js';
+import { createMockAgentUIServer, createMockArtifactServer } from '../server/mockServer.js';
 
 describe('ComposerLeftSection', () => {
   it('renders an attachment button that adds files or photos directly', () => {
@@ -18,6 +20,28 @@ describe('ComposerLeftSection', () => {
     fireEvent.click(trigger);
     expect(onAttach).toHaveBeenCalledOnce();
     expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
+  });
+
+  it('adds an artifacts row to the menu when the host has artifacts', () => {
+    const onAttach = vi.fn();
+    render(
+      <ServerProvider server={createMockAgentUIServer({ artifacts: createMockArtifactServer() })}>
+        <ComposerLeftSection disabled={false} isRunning={false} onAttach={onAttach} />
+      </ServerProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(screen.getByRole('menuitem', { name: 'Add Files or photos' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Add from artifacts/ })).toBeInTheDocument();
+    expect(onAttach).not.toHaveBeenCalled();
+  });
+
+  it('omits the artifacts row when the host has no artifacts', () => {
+    render(<ComposerLeftSection disabled={false} isRunning={false} onAttach={vi.fn()} />);
+
+    // Add Files is the only action, so it renders as a direct button with no plus menu.
+    expect(screen.getByRole('button', { name: 'Add Files or photos' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add' })).not.toBeInTheDocument();
   });
 
   it('renders nothing when attachment handling is unavailable', () => {

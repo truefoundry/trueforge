@@ -27,8 +27,10 @@ export function RowNote({ children, icon = 'lock' }: { children: string; icon?: 
       role="status"
       className="border-primary-button-bg/30 bg-primary-button-bg/5 text-text-primary mb-2 flex items-start gap-2 rounded-lg border p-3"
     >
-      <Icon name={icon} className="text-primary-button-bg mt-px size-3 shrink-0" />
-      <span className="text-xs leading-snug">{children}</span>
+      <span className="flex h-4 shrink-0 items-center">
+        <Icon name={icon} className="text-primary-button-bg size-3" />
+      </span>
+      <span className="text-xs leading-4">{children}</span>
     </div>
   );
 }
