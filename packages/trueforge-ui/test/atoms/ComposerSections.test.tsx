@@ -69,14 +69,14 @@ describe('ComposerSendButton', () => {
         canSubmit={false}
         isRunning={false}
         hasContent
-        blockedReason="Loading environment…"
+        blockedReason="Preparing sandbox…"
         onSubmit={() => {}}
       />,
     );
 
-    const blocked = screen.getByRole('button', { name: 'Loading environment…' });
+    const blocked = screen.getByRole('button', { name: 'Preparing sandbox…' });
     expect(blocked).toBeDisabled();
-    expect(blocked).toHaveAttribute('title', 'Loading environment…');
+    expect(blocked).toHaveAttribute('title', 'Preparing sandbox…');
   });
 
   it('shows cancel only while running with an empty composer', () => {

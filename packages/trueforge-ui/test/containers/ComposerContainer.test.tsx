@@ -535,7 +535,7 @@ describe('ComposerContainer', () => {
     expect(cancelMock).not.toHaveBeenCalled();
   });
 
-  it('blocks send with Loading environment while environments load', async () => {
+  it('blocks send with Preparing sandbox while environments load', async () => {
     renderMutableComposer({
       listEnvironments: () => new Promise(() => {}),
     });
@@ -543,7 +543,7 @@ describe('ComposerContainer', () => {
     fireEvent.change(input, { target: { value: 'hi' } });
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Loading environment…' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Preparing sandbox…' })).toBeDisabled();
     });
   });
 
