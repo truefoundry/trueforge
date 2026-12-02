@@ -202,11 +202,6 @@ const TrueFoundryModelRoutingSchema = z.object({
     name: z.string().min(1),
     api_key: z.string().min(1),
   }),
-  /**
-   * Tenants whose decision-model calls store request and response bodies. Every other tenant sets
-   * `x-tfy-logging-config` so the gateway leaves the bodies out. Empty stores none.
-   */
-  tenant_ids_with_logging_enabled: z.array(z.string().min(1)).default([]),
   tenants: z.record(z.string(), z.object({ enabled: z.enum(['off', 'on']).default('off') })),
 });
 
@@ -1249,12 +1244,17 @@ export type DistributedServerConfiguration = SharedServerConfiguration & {
    * Optional model routing for subagents and `auto` root agents (TrueFoundry mode only). JSON object with optional
    * `conversation` and `task` prompts (`instructions`, `categories`) overriding what the decision model is asked for
    * the root thread and for subagents, optional `move_down_confidence` (how sure it must be to move the root thread
-   * to a lower category), the shared `decision_model` (with the `api_key` of its virtual account), optional
-   * `tenant_ids_with_logging_enabled` (those tenants store decision-call bodies; every other tenant does not), and
+   * to a lower category), the shared `decision_model` (with the `api_key` of its virtual account), and
    * per-tenant entries: `enabled` (`off` | `on`). Unset, or a tenant not listed → off.
    * Env: `TRUEFOUNDRY_MODEL_ROUTING`.
    */
   TRUEFOUNDRY_MODEL_ROUTING: TrueFoundryModelRouting | undefined;
+  /**
+   * Store request and response bodies for global model calls, such as the decision model. When false, those calls
+   * set `x-tfy-logging-config` so the gateway leaves the bodies out.
+   * Env: `TRUEFOUNDRY_GLOBAL_MODEL_LOGGING_ENABLED`. Default false.
+   */
+  TRUEFOUNDRY_GLOBAL_MODEL_LOGGING_ENABLED: boolean;
   /**
    * Optional built-in web search provider (TrueFoundry mode only). JSON object
    * `Record<string, string>` with `name` (`parallel`) and `api_key`.
@@ -1630,6 +1630,11 @@ const configuration: ServerConfiguration = standalone
         getEnv('TRUEFOUNDRY_TENANT_ID_TO_ALLOWED_MODEL_PROVIDER_ACCOUNTS', { required: false }),
       ),
       TRUEFOUNDRY_MODEL_ROUTING: parseTrueFoundryModelRouting(getEnv('TRUEFOUNDRY_MODEL_ROUTING', { required: false })),
+      TRUEFOUNDRY_GLOBAL_MODEL_LOGGING_ENABLED: parseBoolean({
+        envKey: 'TRUEFOUNDRY_GLOBAL_MODEL_LOGGING_ENABLED',
+        raw: getEnv('TRUEFOUNDRY_GLOBAL_MODEL_LOGGING_ENABLED'),
+        defaultValue: false,
+      }),
       TRUEFOUNDRY_WEB_SEARCH_PROVIDER: parseTrueFoundryWebSearchProvider(
         getEnv('TRUEFOUNDRY_WEB_SEARCH_PROVIDER', { required: false }),
       ),
@@ -1673,6 +1678,11 @@ export function trueFoundryModelRouting(
   config: ServerConfiguration = configuration,
 ): TrueFoundryModelRouting | undefined {
   return isTrueFoundryModeEnabled(config) ? config.TRUEFOUNDRY_MODEL_ROUTING : undefined;
+}
+
+/** True when global model calls store request and response bodies. Always false in standalone mode. */
+export function globalModelLoggingEnabled(config: ServerConfiguration = configuration): boolean {
+  return !config.STANDALONE && config.TRUEFOUNDRY_GLOBAL_MODEL_LOGGING_ENABLED;
 }
 
 /** True when the artifacts feature flag is on for the tenant. Always false in standalone mode. */

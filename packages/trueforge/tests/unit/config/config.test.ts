@@ -3,6 +3,7 @@ import type { ServerConfiguration } from '../../../src/config';
 import {
   buildRedisStandaloneUrl,
   getPublicUiBasePath,
+  globalModelLoggingEnabled,
   parseArtifactsConfig,
   parseS3Config,
   parseTrueFoundryModelRouting,
@@ -162,6 +163,27 @@ describe('hasTrueFoundrySandboxProviderConfig', () => {
   });
 });
 
+describe('globalModelLoggingEnabled', () => {
+  it('follows the flag', () => {
+    expect(
+      globalModelLoggingEnabled({
+        STANDALONE: false,
+        TRUEFOUNDRY_GLOBAL_MODEL_LOGGING_ENABLED: true,
+      } as ServerConfiguration),
+    ).toBe(true);
+    expect(
+      globalModelLoggingEnabled({
+        STANDALONE: false,
+        TRUEFOUNDRY_GLOBAL_MODEL_LOGGING_ENABLED: false,
+      } as ServerConfiguration),
+    ).toBe(false);
+  });
+
+  it('is off in standalone mode', () => {
+    expect(globalModelLoggingEnabled({ STANDALONE: true } as ServerConfiguration)).toBe(false);
+  });
+});
+
 describe('getPublicUiBasePath', () => {
   it('ignores a path-bearing PUBLIC_BASE_URL in standalone non-development', () => {
     expect(
@@ -288,18 +310,6 @@ describe('parseTrueFoundryModelRouting', () => {
       api_key: 'test-routing-key',
     });
     expect(parsed?.tenants['internal']).toEqual({ enabled: 'on' });
-    expect(parsed?.tenant_ids_with_logging_enabled).toEqual([]);
-  });
-
-  it('reads the tenants whose decision calls store bodies', () => {
-    const parsed = parseTrueFoundryModelRouting(
-      JSON.stringify({
-        decision_model: { name: 'typesafe/jev-1.13.0', api_key: 'test-routing-key' },
-        tenant_ids_with_logging_enabled: ['internal', 'internal-dev'],
-        tenants: { internal: { enabled: 'on' } },
-      }),
-    );
-    expect(parsed?.tenant_ids_with_logging_enabled).toEqual(['internal', 'internal-dev']);
   });
 
   describe('prompts', () => {

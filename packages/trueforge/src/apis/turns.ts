@@ -80,6 +80,7 @@ import {
 } from '../auth/identity';
 import configuration, {
   enabledTenantModelRouting,
+  globalModelLoggingEnabled,
   trueFoundryModelRouting,
   type TrueFoundryModelRouting,
 } from '../config';
@@ -418,7 +419,7 @@ function turnModelRouting(input: {
         withDecisionCallMetadata({
           decisionModel,
           turnMetadata,
-          logBodies: routing.tenant_ids_with_logging_enabled.includes(tenant_id),
+          logBodies: globalModelLoggingEnabled(),
         }),
       ),
     question: { conversation: routing.conversation, task: routing.task },

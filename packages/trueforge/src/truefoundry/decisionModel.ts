@@ -2,12 +2,9 @@ import type { DecisionModel } from '@truefoundry/trueforge-core/core';
 import { OpenAIDecisionModel, parseModelFqn } from '@truefoundry/trueforge-core/core';
 import configuration, { isTrueFoundryModeEnabled, trueFoundryModelRouting } from '../config';
 import type { TurnMetadata } from '../db/turnMetadata';
-import { TFG_METADATA_PREFIX, X_TFY_LOGGING_CONFIG } from './gatewayMetadata';
+import { TFG_METADATA_PREFIX, withGlobalModelLogging } from './gatewayMetadata';
 import { mapEnabledModels, resolveDefaultGatewayUrl } from './mapEnabledModels';
 import type { TrueFoundryServiceFoundryServerClient } from './TrueFoundryServiceFoundryServerClient';
-
-/** Body logging off for one call. Applies when no gateway logging rule matches the request. */
-const LOGGING_DISABLED = '{"enabled":false}';
 
 /**
  * Server-generated ids for one classifier call. The model is shared across tenants, so names and
@@ -39,9 +36,7 @@ export function withDecisionCallMetadata(input: {
         if (agentId !== undefined) {
           metadata[agentKey] = agentId;
         }
-        const headers = logBodies
-          ? options?.headers
-          : { ...options?.headers, [X_TFY_LOGGING_CONFIG]: LOGGING_DISABLED };
+        const headers = withGlobalModelLogging({ headers: options?.headers, logBodies });
         return decisionModel.client.create(body, { ...options, metadata, headers });
       },
     },
