@@ -1732,6 +1732,38 @@ A [subagent](/key-features/subagents) started. Subsequent events with this `thre
 
 The subagent finished. `state` is `{ status: "done", output: <model.message> }` or `{ status: "error", error, output? }`. Does not close the turn stream — the root agent continues.
 
+### Model routing events
+
+#### `thread.switch_model`
+
+[Auto](/auto-routing) chose the model a thread runs on, before its first model call. It is emitted for the main thread and for each subagent, and only when the choice differs from the model and effort the thread last ran on.
+
+| Field       | Description                                                                                                                          |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `thread_id` | The thread the model was chosen for.                                                                                                 |
+| `model`     | `{ name, params: { reasoning_effort } }`: the chosen model (`provider/model`) and the reasoning effort it runs at.                   |
+| `decision`  | The classifier's call: `choice` (the tier), `confidence`, and `probabilities` (`{ value, probability }` for each tier it considered). |
+
+```json thread.switch_model wrap
+{
+  "type": "thread.switch_model",
+  "id": "01jc...",
+  "thread_id": "main",
+  "created_at": "2026-06-24T10:00:01Z",
+  "model": { "name": "anthropic/claude-sonnet-5-5", "params": { "reasoning_effort": "high" } },
+  "decision": {
+    "choice": "advanced",
+    "confidence": 0.82,
+    "probabilities": [
+      { "value": "basic", "probability": 0.02 },
+      { "value": "standard", "probability": 0.12 },
+      { "value": "advanced", "probability": 0.82 },
+      { "value": "frontier", "probability": 0.04 }
+    ]
+  }
+}
+```
+
 ### Environment events
 
 #### `mcp.initialize`

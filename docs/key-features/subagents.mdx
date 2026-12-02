@@ -69,6 +69,17 @@ flowchart LR
   - **Parallel execution** — multiple subagents run concurrently. The root agent waits for all of them before continuing.
 </Note>
 
+## Models
+
+When [Auto model routing](/auto-routing) is available, subagents run in **Auto mode by default**. Each subagent is routed to the model that fits its task: a simple lookup can run on a small, cheap model while a multi-step investigation runs on a stronger one. This works even when the root agent runs on a single fixed model.
+
+- A subagent's task is Basic, Standard, or Advanced. Subagents are never routed to the Frontier tier.
+- A subagent is routed once, when it is created, and keeps that model.
+- Subagents of an Auto agent route among that agent's own models. Subagents of a fixed-model agent route among the models enabled in **Settings → Models**.
+- Without Auto, or when no enabled model fits the task, a subagent runs on the root agent's model.
+
+See [Subagents under Auto Model Routing](/auto-routing#subagents).
+
 ## Example
 
 In this example, the user asks for a summary of work merged by a team. The root agent looks up team members, then delegates PR research for each member to parallel subagents.

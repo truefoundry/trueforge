@@ -234,6 +234,21 @@ describe('ModelSettings Auto mode switch', () => {
     return { getCapabilities, listModelProviders };
   }
 
+  it.each([
+    ['on', autoOn],
+    ['off', { ...autoOn, autoModelRouting: { enabled: false, candidateModels: [] } }],
+  ])('links to the Auto routing docs when the switch is %s', async (_state, configurationState) => {
+    renderAutoSettings({
+      auto: { status: 'enabled' },
+      configuration: { getConfiguration: async () => configurationState, updateConfiguration: vi.fn() },
+    });
+
+    const link = await screen.findByRole('link', { name: 'Learn more' });
+    expect(link).toHaveAttribute('href', 'https://trueforge.dev/auto-routing');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'));
+  });
+
   it('saves only the Auto mode switch and refreshes capabilities so the picker updates', async () => {
     const updateConfiguration = vi.fn(async () => ({
       ...autoOn,

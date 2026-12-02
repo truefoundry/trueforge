@@ -6,6 +6,7 @@ import { useTrackAnalytics } from '@/analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '@/analytics/events.js';
 import { Skeleton } from '../../atoms/primitives/Skeleton.js';
 import { Switch } from '../../atoms/primitives/Switch.js';
+import { Icon } from '../../icons/Icon.js';
 import { useServerQueryClient } from '../../server/queryClient.js';
 import { queryKeys } from '../../server/queryKeys.js';
 import { useOptionalConfigurationServer, useOptionalRefreshServerCapabilities } from '../../server/ServerContext.js';
@@ -14,6 +15,8 @@ import { getErrorMessage } from '../../utils/getErrorMessage.js';
 import { useToasterOptional } from '../ToasterContainer.js';
 import AutoModelCandidateList from './AutoModelCandidateList.js';
 import { AUTO_ROUTING_TIERS, tierLabel } from './autoRoutingTiers.js';
+
+const AUTO_ROUTING_DOCS_URL = 'https://trueforge.dev/auto-routing';
 
 const TIER_LIST = new Intl.ListFormat('en', { type: 'disjunction' }).format(AUTO_ROUTING_TIERS.map(tierLabel));
 
@@ -93,7 +96,16 @@ const AutoModeSetting = () => {
                 <p className="text-pretty text-sm leading-[1.375rem] text-text-secondary">
                   {enabled
                     ? `Each task is matched to a tier: ${TIER_LIST}. Auto picks a suitable model from the ones you select, so include at least one for every tier.`
-                    : 'Intelligently picks a suitable model for each task.'}
+                    : 'Intelligently picks a suitable model for each task.'}{' '}
+                  <a
+                    href={AUTO_ROUTING_DOCS_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 whitespace-nowrap text-primary-button-bg hover:underline"
+                  >
+                    Learn more
+                    <Icon name="external-link" className="size-3" />
+                  </a>
                 </p>
               </div>
               <Switch

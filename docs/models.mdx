@@ -45,8 +45,6 @@ Use the `custom` provider type for vLLM, Ollama, a corporate gateway, or any oth
   <img src="/images/add-custom-model-provider.png" alt="The Add custom provider dialog filled for a Groq endpoint: name, base URL, an optional API key, a model with its ID and name, and Advanced context length and max output tokens" />
 </Frame>
 
-<Note>
-  **Planned:** automatic model selection for different turns or subagents. Today each agent uses the model you
-  configure. In the future, TrueForge will be able to pick among a set of models per turn or subagent based on task
-  complexity, latency, and cost.
-</Note>
+## Automatic model selection
+
+In TrueFoundry mode, an agent can use **Auto** instead of one fixed model. Auto picks a suitable model for each turn and each subagent from the models you enable. It is not available in self-hosted (standalone) deployments. See [Auto Model Routing](/auto-routing).
