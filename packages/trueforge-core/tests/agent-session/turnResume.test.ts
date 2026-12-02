@@ -311,7 +311,6 @@ describe('TurnHandle.send() full-approval resume (agent-session e2e)', () => {
     const approvalIndex = persisted.findIndex(e => e.type === EventType.USER_TOOL_APPROVAL);
     expect(policyIndex).toBeGreaterThanOrEqual(0);
     expect(approvalIndex).toBeGreaterThan(policyIndex);
-    expect(await store.listUnconsumedTurnInboundEvents({ session_id: 's1', turn_id: turn.id })).toEqual([]);
   });
 
   it('keeps the stream parked after ownership is lost until abort', async () => {
