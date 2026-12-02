@@ -486,7 +486,7 @@ describe('ToolCallContainer', () => {
     ]);
     openApprovalMenu();
     fireEvent.click(screen.getByRole('menuitem', { name: 'Deny' }));
-    fireEvent.change(screen.getByPlaceholderText('Enter reason for denial'), {
+    fireEvent.change(screen.getByPlaceholderText('Enter reason for denial (optional)'), {
       target: { value: 'Denied by user' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
@@ -499,6 +499,33 @@ describe('ToolCallContainer', () => {
         }),
       ),
     );
+  });
+
+  it('denies without a reason when Submit is clicked empty', async () => {
+    respondToNestedApproval.mockClear();
+    renderPendingApprovalMessage([
+      {
+        type: 'tool-call',
+        toolCallId: '1',
+        toolName: 'delete_file',
+        args: {},
+        interrupt: { type: 'human', payload: {} },
+        approval: { id: 'approval-1', approved: undefined },
+      },
+    ]);
+    openApprovalMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Deny' }));
+    expect(screen.getByPlaceholderText('Enter reason for denial (optional)')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    await waitFor(() =>
+      expect(respondToNestedApproval).toHaveBeenCalledWith(
+        expect.objectContaining({
+          approvalId: 'approval-1',
+          approved: false,
+        }),
+      ),
+    );
+    expect(respondToNestedApproval.mock.calls[0]?.[0]).not.toHaveProperty('reason');
   });
 
   it('renders declared approval options with their labels', () => {
@@ -537,7 +564,7 @@ describe('ToolCallContainer', () => {
     ]);
     openApprovalMenu();
     fireEvent.click(screen.getByRole('menuitem', { name: 'Deny' }));
-    expect(screen.getByPlaceholderText('Enter reason for denial')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Enter reason for denial (optional)')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Submit' })).toBeInTheDocument();
   });
 

@@ -30,6 +30,10 @@ export type {
   ThemePreset,
 } from './theme/types.js';
 
+export { ArtifactsPage } from './atoms/artifacts/ArtifactsPage.js';
+export type { ArtifactsPageProps } from './atoms/artifacts/ArtifactsPage.js';
+export { ArtifactsButton } from './atoms/ArtifactsButton.js';
+export type { ArtifactsButtonProps } from './atoms/ArtifactsButton.js';
 export { EnvironmentsPage } from './atoms/environments/EnvironmentsPage.js';
 export type { EnvironmentsPageProps } from './atoms/environments/EnvironmentsPage.js';
 export { EnvironmentsButton } from './atoms/EnvironmentsButton.js';
@@ -108,6 +112,8 @@ export { HistoryLoader } from './atoms/HistoryLoader.js';
 export type { HistoryLoaderProps } from './atoms/HistoryLoader.js';
 export { Markdown, preloadMarkdownOpenUI } from './atoms/Markdown.js';
 export type { MarkdownProps } from './atoms/Markdown.js';
+export { MarkdownTable } from './atoms/MarkdownTable.js';
+export type { MarkdownTableProps } from './atoms/MarkdownTable.js';
 export { MessageActionBar } from './atoms/MessageActionBar.js';
 export type { MessageActionBarProps } from './atoms/MessageActionBar.js';
 export { MessageCancelledBanner } from './atoms/MessageCancelledBanner.js';
@@ -379,6 +385,8 @@ export type {
   AgentSpec,
   AgentUIServer,
   ApprovalDecision,
+  Artifact,
+  ArtifactServer,
   AuthenticateConnectorRequest,
   AutoModel,
   AutoRoutingCategory,
@@ -412,6 +420,7 @@ export type {
   FixedModel,
   GithubSkill,
   ImportGithubSkillRequest,
+  ListArtifactsParams,
   ListPermissionsRequest,
   ListPermissionsResponse,
   ListResult,

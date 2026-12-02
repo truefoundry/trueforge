@@ -7,6 +7,7 @@ import { sessionIsCreateAgent } from '../atoms/lib/sessionCreateAgent.js';
 import { findAgentByName } from '../atoms/lib/useSearchAgentsList.js';
 import {
   useOptionalAgentSessionsServer,
+  useOptionalArtifactServer,
   useOptionalCatalogServer,
   useOptionalPermissionsServer,
   useOptionalSandboxEnvironmentServer,
@@ -27,9 +28,14 @@ import { deriveChatPlace, derivePlace } from './derivePlace.js';
 import { buildPath, matchLocation, placesEqual, sanitizeSearchForPlace } from './paths.js';
 import type { ResolvedRoutes, RoutePlace, ShellSnapshot } from './types.js';
 
-// Filter intent follows chat history across chat/session URLs, but must not leak into unrelated surfaces.
+// URL query for history/try-agent only belongs on chat/session places — never /library, /settings, etc.
 function placeOwnsHistoryAgentSearch(place: RoutePlace): boolean {
   return place.type === 'root' || place.type === 'agent' || place.type === 'session';
+}
+
+/** Funnel filters stay while browsing Agents/Settings; Try Agent chrome clears when leaving chat. */
+function shouldClearHistoryAgentFilterOnLeave(intent: HistoryAgentSearch['intent'] | undefined): boolean {
+  return intent === 'try-agent';
 }
 
 function isSessionsPlace(place: RoutePlace): boolean {
@@ -54,14 +60,15 @@ export function ShellRouteSync({
   const permissions = useOptionalPermissionsServer();
   const schedules = useOptionalScheduleServer();
   const sandboxEnvironments = useOptionalSandboxEnvironmentServer();
+  const artifacts = useOptionalArtifactServer();
   const capabilities = useServerCapabilities();
   const capabilitiesSettled = useServerCapabilitiesSettled();
   const navigate = useNavigate();
   const location = useLocation();
   // Same gates as sidebar chrome: missing optional ports unregister their paths.
   const effectiveRoutes = useMemo(
-    () => toEffectiveRoutes({ routes, catalog, capabilities, sessions, schedules, sandboxEnvironments }),
-    [routes, catalog, capabilities, sessions, schedules, sandboxEnvironments],
+    () => toEffectiveRoutes({ routes, catalog, capabilities, sessions, schedules, sandboxEnvironments, artifacts }),
+    [routes, catalog, capabilities, sessions, schedules, sandboxEnvironments, artifacts],
   );
   const settingsChromeEnabled = effectiveRoutes.settings != null;
   // Gate identity only — avoid re-syncing when capabilities object identity churns
@@ -73,6 +80,8 @@ export function ShellRouteSync({
     effectiveRoutes.libraryAgent,
     effectiveRoutes.schedules,
     effectiveRoutes.environments,
+    effectiveRoutes.artifacts,
+    effectiveRoutes.artifact,
   ].join('\0');
 
   const snapshot: ShellSnapshot = {
@@ -84,6 +93,8 @@ export function ShellRouteSync({
     libraryAgentId: shell.libraryAgentId,
     schedulesOpen: shell.schedulesOpen,
     environmentsOpen: shell.environmentsOpen,
+    artifactsOpen: shell.artifactsOpen,
+    artifactRef: shell.artifactRef,
     pendingSessionId: shell.pendingSessionId,
     activeRemoteId,
     sessionAccessError: shell.sessionAccessError,
@@ -127,6 +138,7 @@ export function ShellRouteSync({
     shell.setLibraryOpen(false);
     shell.setSchedulesOpen(false);
     shell.setEnvironmentsOpen(false);
+    shell.setArtifactsOpen(false);
     switch (shell.agentConfigMode) {
       case 'AgentLibrary':
         shell.openLibraryHome();
@@ -289,6 +301,13 @@ export function ShellRouteSync({
         case 'environments':
           shell.setEnvironmentsOpen(true);
           return;
+        case 'artifacts':
+          shell.setArtifactsOpen(true);
+          return;
+        case 'artifact':
+          shell.setArtifactsOpen(true);
+          shell.setArtifactRef(target.artifactRef);
+          return;
         case 'buildAgent':
           shell.openAgentBuilder();
           return;
@@ -354,13 +373,18 @@ export function ShellRouteSync({
       shell.setSchedulesOpen(true);
     } else if (urlPlace.type === 'environments') {
       shell.setEnvironmentsOpen(true);
+    } else if (urlPlace.type === 'artifacts' || urlPlace.type === 'artifact') {
+      applyPlace(urlPlace);
     } else {
       const chatPlace = deriveChatPlace(snapshot);
       if (!placesEqual(chatPlace, urlPlace)) applyPlace(urlPlace);
     }
     if (urlPlace.type !== 'agent' && historyAgentSearch != null) {
       applyHistoryAgentSearch(historyAgentSearch);
-    } else if (!placeOwnsHistoryAgentSearch(urlPlace)) {
+    } else if (
+      !placeOwnsHistoryAgentSearch(urlPlace) &&
+      shouldClearHistoryAgentFilterOnLeave(shell.historyAgentFilter?.intent)
+    ) {
       applyHistoryAgentSearch(null);
     }
 
@@ -407,11 +431,16 @@ export function ShellRouteSync({
             agentName: shell.historyAgentFilter.agentName,
           }
       : null;
-    if (!ownsHistoryAgentSearch && shell.historyAgentFilter != null) {
+    if (
+      !ownsHistoryAgentSearch &&
+      shell.historyAgentFilter != null &&
+      shouldClearHistoryAgentFilterOnLeave(shell.historyAgentFilter.intent)
+    ) {
       requestedHistoryAgentRef.current = null;
       shell.setHistoryAgentFilter(null);
     }
     if (shell.historyAgentFilter != null) bootHistoryAgentRef.current = null;
+    // Non-chat places drop the query from the URL; funnel `history` intent stays in shell state.
     const targetSearch = updateHistoryAgentSearch(sanitizeSearchForPlace(place, latestSearch), historyAgentSearch);
 
     const prev = prevPlaceRef.current;
@@ -477,11 +506,19 @@ export function ShellRouteSync({
       if (urlPlace.type !== 'environments' && shell.environmentsOpen) {
         shell.setEnvironmentsOpen(false);
       }
+      if (urlPlace.type !== 'artifacts' && urlPlace.type !== 'artifact' && shell.artifactsOpen) {
+        shell.setArtifactsOpen(false);
+      }
       applyPlace(urlPlace);
     }
     if (urlPlace.type !== 'agent' && placeOwnsHistoryAgentSearch(urlPlace)) {
+      // Missing history_agent_name means All chats (e.g. browser Back to an unfiltered URL).
+      // Funnel persistence across Agents/Settings is shell→URL rewriting the query on return.
       applyHistoryAgentSearch(readHistoryAgentSearch(location.search));
-    } else if (!placeOwnsHistoryAgentSearch(urlPlace)) {
+    } else if (
+      !placeOwnsHistoryAgentSearch(urlPlace) &&
+      shouldClearHistoryAgentFilterOnLeave(shell.historyAgentFilter?.intent)
+    ) {
       applyHistoryAgentSearch(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

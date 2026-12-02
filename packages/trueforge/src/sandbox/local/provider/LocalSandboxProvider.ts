@@ -654,7 +654,8 @@ export class LocalSandboxProvider implements SandboxProvider {
       `- Platform: ${this.support.platform}.`,
       `- Commands run under the sandbox shell: ${this.support.shell}.`,
       '- A Python virtualenv lives at .venv. `python` and `pip` on PATH are that environment; packages you `pip install` persist in this sandbox.',
-      '- uploads, skills, and tool-results live in the sandbox working directory.',
+      '- uploads, skills, tool-results, and artifacts live in the sandbox working directory.',
+      '- artifacts is reserved for the platform; the Agent must NOT put its own files there.',
       '- ALL file creation and writes MUST stay within the sandbox working directory.',
       '- The Agent must NOT write outside the working directory (including host home and /tmp).',
     ].join('\n');
@@ -662,7 +663,7 @@ export class LocalSandboxProvider implements SandboxProvider {
 
   // Cwd-relative: SRT cwd is the sandbox root. Init mkdir/ln and the agent prompt must not use
   // host-absolute paths — those contain spaces under macOS Application Support and lose quoting.
-  //   uploads, skills, tool-results, skill_downloader.py, .git-credentials, .venv
+  //   uploads, skills, tool-results, artifacts, skill_downloader.py, artifact_transfer_v1.py, .git-credentials, .venv
   //   mcp-client/mcp_client.py
   getToolResultDumpDir(): string {
     return 'tool-results';
@@ -682,6 +683,14 @@ export class LocalSandboxProvider implements SandboxProvider {
 
   getSkillDownloaderPath(): string {
     return 'skill_downloader.py';
+  }
+
+  getArtifactTransferPath(): string {
+    return 'artifact_transfer_v1.py';
+  }
+
+  getArtifactsDir(): string {
+    return 'artifacts';
   }
 
   async downloadFile(params: { sandboxId: string; path: string }): Promise<Buffer> {

@@ -7,12 +7,13 @@ import { useRef, useState, type KeyboardEvent } from 'react';
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../analytics/events.js';
 import { withSessionProps } from '../analytics/sessionProps.js';
-import { modelSelectionKey } from '../atoms/draft/autoModel.js';
+import { isCatalogModelAvailable, keepsAutoModel, modelSelectionKey } from '../atoms/draft/autoModel.js';
 import { DraftCatalogProvider, useDraftCatalog } from '../atoms/draft/DraftCatalogProvider.js';
 import { useResolveDraftSandboxEnvironment } from '../atoms/environments/useResolveDraftSandboxEnvironment.js';
 import { useComposerBusyState } from '../hooks/useComposerBusyState.js';
 import { useComposerPauseView } from '../hooks/useComposerPauseView.js';
 import { useActiveSessionCanManage } from '../hooks/useResourcePermissions.js';
+import { useServerCapabilities } from '../server/ServerContext.js';
 import { useOptionalShellMode } from '../server/ShellModeContext.js';
 import { SlotsProvider, useSlot, useSlotIsDefault } from '../theme/SlotsProvider.js';
 import { partitionDroppedFiles } from '../utils/partitionDroppedFiles.js';
@@ -232,14 +233,30 @@ function MutableDraftComposer({
 }) {
   const { pending: sandboxPending } = useResolveDraftSandboxEnvironment();
   const { agentSpec } = useTrueForgeAgentSpec();
-  const { loaded: modelsLoaded, loading: modelsLoading } = useDraftCatalog();
-  const hasModel = Boolean(agentSpec && modelSelectionKey(agentSpec.model).trim());
+  const { models, loaded: modelsLoaded, loading: modelsLoading } = useDraftCatalog();
+  const capabilities = useServerCapabilities();
+  const modelKey = agentSpec ? modelSelectionKey(agentSpec.model).trim() : '';
+  const hasModel = modelKey.length > 0;
+  // A saved chat can still name a model the catalog dropped. Send stays off until the user picks one,
+  // instead of rewriting the spec (and PATCHing the session) on open.
+  const modelUnavailable =
+    modelsLoaded &&
+    !modelsLoading &&
+    models.length > 0 &&
+    hasModel &&
+    !isCatalogModelAvailable({
+      modelKey,
+      models,
+      isAutoModelKept: keepsAutoModel(capabilities),
+    });
   const sendBlockedReason =
     !hasModel && (!modelsLoaded || modelsLoading)
       ? 'Loading models…'
-      : sandboxPending
-        ? 'Preparing sandbox…'
-        : undefined;
+      : modelUnavailable
+        ? 'Select an available model'
+        : sandboxPending
+          ? 'Loading environment…'
+          : undefined;
 
   return (
     <ComposerBody

@@ -1,4 +1,5 @@
 import type { Logger } from 'winston';
+import type { IArtifactsProvider } from '../core/artifacts/ArtifactsProvider';
 import type { AgentCapability } from '../core/capabilities/AgentCapability';
 import { AgentHarnessError } from '../core/errors';
 import type { ToolApprovalPolicy } from '../core/events/schema';
@@ -19,10 +20,10 @@ import {
   createModelRouter,
   type ModelRouterDeps,
   type RouteInput,
-  type RoutedModel,
+  type RoutingResult,
 } from '../core/modelRouting/router';
 import type { AgentModel } from '../core/runtime/AgentModel';
-import type { AgentInfo, ModelSnapshot } from '../core/runtime/AgentThread.types';
+import type { AgentInfo, ModelResolution, ModelSnapshot } from '../core/runtime/AgentThread.types';
 import type { HarnessSandbox, SandboxInfo } from '../core/sandbox/Sandbox';
 import type { AgentTracing } from '../core/tracing/AgentTracing';
 import { NOOP_AGENT_TRACING } from '../core/tracing/NoopAgentTracing';
@@ -106,7 +107,7 @@ export class TurnResourceResolver<
   #sandbox?: HarnessSandbox | undefined;
   readonly maxParallelSubAgents?: number;
   readonly autoModelRouterAvailable: boolean;
-  readonly #routeModel: ((route: RouteInput) => Promise<RoutedModel | undefined>) | undefined;
+  readonly #routeModel: ((route: RouteInput) => Promise<RoutingResult | undefined>) | undefined;
 
   constructor(
     protected readonly deps: {
@@ -131,6 +132,8 @@ export class TurnResourceResolver<
       agent?: ((agentId: string) => Promise<AgentSpec>) | undefined;
       /** Host web-search backend; omit when not configured. */
       webSearchProvider?: IWebSearchProvider | undefined;
+      /** Host artifacts provider for this turn; omit when artifacts are off. */
+      artifactsProvider?: IArtifactsProvider | undefined;
       /**
        * Main-thread capabilities. Called once per root resolve, so each call gets fresh instances.
        * A child thread passes `agent_info` and does not receive these. A subclass that replaces
@@ -156,6 +159,10 @@ export class TurnResourceResolver<
 
   get webSearchProvider(): IWebSearchProvider | undefined {
     return this.deps.webSearchProvider;
+  }
+
+  get artifactsProvider(): IArtifactsProvider | undefined {
+    return this.deps.artifactsProvider;
   }
 
   get logger(): Logger {
@@ -313,7 +320,7 @@ export class TurnResourceResolver<
     spec: AgentSpec;
     model: ModelSnapshot | undefined;
     routingInput: RouteInput | undefined;
-  }): Promise<{ model: AgentModel; routed: boolean }> {
+  }): Promise<ModelResolution> {
     const { spec } = input;
     const specModel = spec.model;
     const routed = input.routingInput === undefined ? undefined : await this.#routeModel?.(input.routingInput);
@@ -337,7 +344,7 @@ export class TurnResourceResolver<
         properties: resolvedModel.modelProperties,
         params: applySavedEffort(baseParams, chosen?.effort),
       },
-      routed: routed !== undefined,
+      decision: routed?.decision ?? null,
     };
   }
 

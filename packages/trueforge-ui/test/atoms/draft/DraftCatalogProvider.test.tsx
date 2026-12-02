@@ -145,6 +145,31 @@ describe('DraftCatalogProvider', () => {
     });
   });
 
+  it('keeps a stored chat model that left the catalog', () => {
+    const update = reconcileDraftSpecPreferences({
+      agentSpec: {
+        model: { type: 'fixed' as const, name: 'removed/model', params: { reasoningEffort: 'low' } },
+        skills: [{ name: 'Removed skill' }],
+      },
+      models: [
+        {
+          id: 'live/model',
+          name: 'live/model',
+          provider: { name: 'Live' },
+          properties: { reasoningEfforts: ['low'] },
+        },
+      ],
+      skills: [],
+      connectors: [],
+      skillsEnabled: true,
+      isAutoModelKept: false,
+      replaceMissingModel: false,
+    });
+
+    expect(update.model).toBeUndefined();
+    expect(update.skills).toEqual([]);
+  });
+
   describe('Auto model', () => {
     const live: ModelSelection = {
       id: 'live/model',

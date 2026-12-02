@@ -1,6 +1,7 @@
 import type { Decision, DecisionInputMessage, DecisionModelCreateParams } from '../decision/IDecisionModel';
+import type { DecisionModelChoice } from '../llm/openaiSchemas';
 import { estimateCharactersForTokens, estimateTokensForString } from '../llm/usage';
-import type { RoutingCategory, RoutingQuestion } from './question';
+import type { RoutingQuestion } from './question';
 
 const TRUNCATION_MARKER = '\n\n[…]\n\n';
 /** Context window assumed when the catalog does not list the decision model's. */
@@ -41,38 +42,25 @@ function truncateMessages(messages: DecisionInputMessage[], maxChars: number): D
   return truncated ? kept : messages;
 }
 
-export interface Classification {
-  category: string;
-  /** Logged with the routing decision. */
-  details: Record<string, unknown>;
-}
-
 /**
  * The decision request for routing. Input is trimmed to the classifier's context window: a task keeps its start and
  * its end, and a conversation keeps its newest messages. `isTruncated` when anything was cut.
  */
 export function classificationRequest({
   input,
-  question,
-  instructions,
-  categories,
+  prompt,
   contextLength,
 }: {
   input: string | DecisionInputMessage[];
-  question: RoutingQuestion;
-  instructions: string;
-  /** The categories offered as choices, in the question's order. */
-  categories: readonly RoutingCategory[];
+  prompt: RoutingQuestion[keyof RoutingQuestion];
   contextLength: number | undefined;
 }): { body: DecisionModelCreateParams; isTruncated: boolean } {
   const questions: DecisionModelCreateParams['questions'] = [
     {
       type: 'choice',
       name: 'category',
-      instructions,
-      choices: Object.entries(question.categories)
-        .filter(([value]) => categories.some(category => category === value))
-        .map(([value, description]) => ({ value, description })),
+      instructions: prompt.instructions,
+      choices: Object.entries(prompt.categories).map(([value, description]) => ({ value, description })),
     },
   ];
   const maxChars = estimateCharactersForTokens(
@@ -82,17 +70,15 @@ export function classificationRequest({
   return { body: { input: fitted, questions }, isTruncated: fitted !== input };
 }
 
-/** The category the decision model chose, or undefined when it gave none. */
-export function readClassification(decision: Decision): Classification | undefined {
+/** The routing question's picked option and its probabilities; undefined when the decision model gave no string choice. */
+export function readClassification(decision: Decision): DecisionModelChoice | undefined {
   const answer = decision.answers.find(candidate => candidate.name === 'category');
   if (answer?.type !== 'choice' || typeof answer.choice !== 'string') {
     return undefined;
   }
   return {
-    category: answer.choice,
-    details: {
-      confidence: answer.confidence,
-      probabilities: [...answer.probabilities].sort((a, b) => b.probability - a.probability),
-    },
+    choice: answer.choice,
+    confidence: answer.confidence,
+    probabilities: answer.probabilities,
   };
 }

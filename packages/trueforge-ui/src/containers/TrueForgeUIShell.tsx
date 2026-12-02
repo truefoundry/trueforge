@@ -219,8 +219,11 @@ function ChatProviderFromShell({
     [serverWithCreateIntent, sessionListCache],
   );
   const runtimeServer = useMemo<AgentUIServer>(() => {
-    if (historyAgentFilter == null || historyAgentFilter.agentId != null) return cachedRuntimeServer;
-    // Do not expose an unfiltered page under a filter label while its backend id resolves.
+    // Only funnel filters stub the list while the id resolves. Try Agent never filters history,
+    // so a name-only try-agent boot must keep showing the real (unfiltered) session list.
+    if (historyAgentFilter == null || historyAgentFilter.intent !== 'history' || historyAgentFilter.agentId != null) {
+      return cachedRuntimeServer;
+    }
     return { ...cachedRuntimeServer, listSessions: async () => ({ data: [] }) };
   }, [cachedRuntimeServer, historyAgentFilter]);
 

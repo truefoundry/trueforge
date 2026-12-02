@@ -8,7 +8,7 @@ export type OnboardingStepFooterProps = {
 
 export function OnboardingStepFooter({ start, end }: OnboardingStepFooterProps) {
   return (
-    <div className="border-border flex items-center justify-between gap-2 border-t pt-3">
+    <div className="border-border bg-card-bg flex shrink-0 items-center justify-between gap-2 border-t pt-3">
       <div className="flex items-center gap-2">{start}</div>
       <div className="flex items-center gap-2">{end}</div>
     </div>

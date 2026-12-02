@@ -3,12 +3,9 @@ import type { Decision, IDecisionModel } from '../../../src/core/decision/IDecis
 import { classificationRequest, readClassification } from '../../../src/core/modelRouting/classification';
 import { routingConversation } from '../../../src/core/modelRouting/conversation';
 import {
-  CONVERSATION_ROUTING_INSTRUCTIONS,
+  DEFAULT_MOVE_DOWN_CONFIDENCE,
   DEFAULT_ROUTING_QUESTION,
-  ROOT_ROUTING_CATEGORIES,
-  SUBAGENT_ROUTING_CATEGORIES,
-  TASK_ROUTING_INSTRUCTIONS,
-  type RoutingCategory,
+  type RoutingQuestion,
 } from '../../../src/core/modelRouting/question';
 import { createModelRouter, selectModel, type RoutableModel } from '../../../src/core/modelRouting/router';
 import type { ContextMessage } from '../../../src/core/runtime/AgentThread.types';
@@ -26,7 +23,7 @@ const models: RoutableModel[] = [
 ];
 const haikuOnly = models.filter(model => model.canonical_model === 'anthropic/claude-haiku-5-5');
 
-function decisionFor(category?: string): Decision {
+function decisionFor(category?: string, confidence = 0.9): Decision {
   return {
     model: 'jev',
     answers:
@@ -37,7 +34,7 @@ function decisionFor(category?: string): Decision {
               type: 'choice',
               name: 'category',
               choice: category,
-              confidence: 0.9,
+              confidence,
               probabilities: [{ value: category, probability: 0.95 }],
             },
           ],
@@ -51,20 +48,20 @@ function decisionFor(category?: string): Decision {
   };
 }
 
-function classifiesAs(category?: string): IDecisionModel {
-  return { create: () => Promise.resolve(decisionFor(category)) };
+function classifiesAs(category?: string, confidence?: number): IDecisionModel {
+  return { create: () => Promise.resolve(decisionFor(category, confidence)) };
 }
 
 describe('selectModel', () => {
   it('picks the cheapest pair in the cluster, across accounts', () => {
-    expect(selectModel({ category: 'standard', models })?.routed).toEqual({
+    expect(selectModel({ category: 'standard', models })).toMatchObject({
       model: 'b/claude-haiku-5-5',
       effort: 'high',
     });
   });
 
   it('gives a cost tie to the lower effort', () => {
-    expect(selectModel({ category: 'basic', models })?.routed).toEqual({
+    expect(selectModel({ category: 'basic', models })).toMatchObject({
       model: 'b/claude-haiku-5-5',
       effort: 'low',
     });
@@ -72,7 +69,7 @@ describe('selectModel', () => {
 
   it('puts models without a cost last', () => {
     const withoutCostFirst = [models[3], models[0]].filter(model => model !== undefined);
-    expect(selectModel({ category: 'standard', models: withoutCostFirst })?.routed.model).toBe('a/claude-sonnet-5-5');
+    expect(selectModel({ category: 'standard', models: withoutCostFirst })?.model).toBe('a/claude-sonnet-5-5');
   });
 
   it('returns nothing when the user has none of the cluster models', () => {
@@ -80,21 +77,21 @@ describe('selectModel', () => {
   });
 
   it('picks the cheapest pair in the frontier cluster', () => {
-    expect(selectModel({ category: 'frontier', models })?.routed).toEqual({
+    expect(selectModel({ category: 'frontier', models })).toMatchObject({
       model: 'a/claude-fable-5-2',
       effort: 'medium',
     });
   });
 
   it('offers a model at max effort to frontier as well as advanced when it is in both clusters', () => {
-    const sonnet = models.filter(model => model.canonical_model === 'anthropic/claude-sonnet-5-5');
-    expect(selectModel({ category: 'frontier', models: sonnet })?.routed).toEqual({
-      model: 'a/claude-sonnet-5-5',
+    const sol: RoutableModel[] = [{ name: 'a/gpt-6-1-sol', canonical_model: 'openai/gpt-6-1-sol', cost: 4 }];
+    expect(selectModel({ category: 'frontier', models: sol })).toMatchObject({
+      model: 'a/gpt-6-1-sol',
       effort: 'max',
     });
-    expect(selectModel({ category: 'advanced', models: sonnet })?.routed).toEqual({
-      model: 'a/claude-sonnet-5-5',
-      effort: 'high',
+    expect(selectModel({ category: 'advanced', models: sol })).toMatchObject({
+      model: 'a/gpt-6-1-sol',
+      effort: 'medium',
     });
   });
 
@@ -108,8 +105,7 @@ describe('createModelRouter', () => {
   const routeInput = {
     threadId: 'child',
     input: 'Name: research\n\nTask:\nCompare pricing of three CI tools.',
-    instructions: TASK_ROUTING_INSTRUCTIONS,
-    categories: SUBAGENT_ROUTING_CATEGORIES,
+    kind: 'task' as const,
     candidateModels,
   };
 
@@ -118,6 +114,7 @@ describe('createModelRouter', () => {
       {
         classifier: () => Promise.resolve({ client: classifier, properties: { contextLength: 16_000 } }),
         question: DEFAULT_ROUTING_QUESTION,
+        moveDownConfidence: DEFAULT_MOVE_DOWN_CONFIDENCE,
         listModels,
         candidateModels,
       },
@@ -126,26 +123,40 @@ describe('createModelRouter', () => {
   }
 
   it("routes to the classified cluster's cheapest pair", async () => {
-    await expect(route(classifiesAs('standard'))).resolves.toEqual({ model: 'b/claude-haiku-5-5', effort: 'high' });
+    await expect(route(classifiesAs('standard'))).resolves.toEqual({
+      model: 'b/claude-haiku-5-5',
+      effort: 'high',
+      decision: {
+        choice: 'standard',
+        confidence: 0.9,
+        probabilities: [{ value: 'standard', probability: 0.95 }],
+      },
+    });
   });
 
-  it('routes to the frontier cluster when the caller offers it', async () => {
+  it('routes a conversation to the frontier cluster', async () => {
     const rootRoute = createModelRouter(
       {
         classifier: () => Promise.resolve({ client: classifiesAs('frontier'), properties: { contextLength: 16_000 } }),
         question: DEFAULT_ROUTING_QUESTION,
+        moveDownConfidence: DEFAULT_MOVE_DOWN_CONFIDENCE,
         listModels: () => Promise.resolve(models),
         candidateModels,
       },
       logger,
     );
-    await expect(rootRoute({ ...routeInput, categories: ROOT_ROUTING_CATEGORIES })).resolves.toEqual({
+    await expect(rootRoute({ ...routeInput, kind: 'conversation' })).resolves.toEqual({
       model: 'a/claude-fable-5-2',
       effort: 'medium',
+      decision: {
+        choice: 'frontier',
+        confidence: 0.9,
+        probabilities: [{ value: 'frontier', probability: 0.95 }],
+      },
     });
   });
 
-  it('picks nothing when the classifier answers a category the caller did not offer', async () => {
+  it("picks nothing when the classifier answers a category the task's prompt does not offer", async () => {
     await expect(route(classifiesAs('frontier'))).resolves.toBeUndefined();
   });
 
@@ -184,6 +195,7 @@ describe('createModelRouter', () => {
               properties: { contextLength: 16_000 },
             })),
           question: DEFAULT_ROUTING_QUESTION,
+          moveDownConfidence: DEFAULT_MOVE_DOWN_CONFIDENCE,
           listModels: () => Promise.reject(new Error('catalog down')),
           candidateModels,
         },
@@ -206,6 +218,7 @@ describe('createModelRouter', () => {
       {
         classifier: () => Promise.resolve({ client: classifiesAs('basic'), properties: { contextLength: 16_000 } }),
         question: DEFAULT_ROUTING_QUESTION,
+        moveDownConfidence: DEFAULT_MOVE_DOWN_CONFIDENCE,
         listModels,
         candidateModels,
       },
@@ -216,12 +229,102 @@ describe('createModelRouter', () => {
     expect(listModels).toHaveBeenCalledTimes(1);
   });
 
+  it("asks the prompt for the route's kind", async () => {
+    const create = jest.fn<ReturnType<IDecisionModel['create']>, Parameters<IDecisionModel['create']>>(() =>
+      Promise.resolve(decisionFor('basic')),
+    );
+    const question = {
+      conversation: { ...DEFAULT_ROUTING_QUESTION.conversation, instructions: 'What does the conversation need?' },
+      task: { ...DEFAULT_ROUTING_QUESTION.task, instructions: 'What does the task need?' },
+    };
+    const routeModel = createModelRouter(
+      {
+        classifier: () => Promise.resolve({ client: { create }, properties: { contextLength: 16_000 } }),
+        question,
+        moveDownConfidence: DEFAULT_MOVE_DOWN_CONFIDENCE,
+        listModels: () => Promise.resolve(models),
+        candidateModels,
+      },
+      logger,
+    );
+    await routeModel(routeInput);
+    await routeModel({ ...routeInput, kind: 'conversation' });
+    const asked = create.mock.calls.map(([body]) => body.questions[0]);
+    expect(asked.map(prompt => prompt?.instructions)).toEqual([
+      question.task.instructions,
+      question.conversation.instructions,
+    ]);
+    expect(asked.map(prompt => (prompt !== undefined && 'choices' in prompt ? prompt.choices[0] : undefined))).toEqual([
+      { value: 'basic', description: question.task.categories.basic },
+      { value: 'basic', description: question.conversation.categories.basic },
+    ]);
+  });
+
+  describe('below the category the thread ran on', () => {
+    const sonnetAdvanced = { name: 'a/claude-sonnet-5-5', effort: 'high' };
+    const haikuBasic = { name: 'b/claude-haiku-5-5', effort: 'low' };
+
+    function routeFrom(
+      current: { name: string; effort: string | null },
+      classifier: IDecisionModel,
+      routeCandidates: readonly string[] = candidateModels,
+    ) {
+      return createModelRouter(
+        {
+          classifier: () => Promise.resolve({ client: classifier, properties: { contextLength: 16_000 } }),
+          question: DEFAULT_ROUTING_QUESTION,
+          moveDownConfidence: 0.7,
+          listModels: () => Promise.resolve(models),
+          candidateModels,
+        },
+        logger,
+      )({ ...routeInput, kind: 'conversation', current, candidateModels: routeCandidates });
+    }
+
+    it('keeps that category when the lower answer is less confident than the threshold', async () => {
+      await expect(routeFrom(sonnetAdvanced, classifiesAs('basic', 0.69))).resolves.toEqual({
+        model: 'a/claude-sonnet-5-5',
+        effort: 'high',
+        decision: { choice: 'basic', confidence: 0.69, probabilities: [{ value: 'basic', probability: 0.95 }] },
+      });
+    });
+
+    it('moves down when the answer is at least as confident as the threshold', async () => {
+      await expect(routeFrom(sonnetAdvanced, classifiesAs('basic', 0.7))).resolves.toMatchObject({
+        model: 'b/claude-haiku-5-5',
+        effort: 'low',
+      });
+    });
+
+    it('moves up however unsure the answer is', async () => {
+      await expect(routeFrom(haikuBasic, classifiesAs('advanced', 0.3))).resolves.toMatchObject({
+        model: 'a/claude-sonnet-5-5',
+        effort: 'high',
+      });
+    });
+
+    it('routes on the answer when the model it ran on is no longer a candidate', async () => {
+      const haikus = haikuOnly.map(model => model.name);
+      await expect(routeFrom(sonnetAdvanced, classifiesAs('basic', 0.3), haikus)).resolves.toMatchObject({
+        model: 'b/claude-haiku-5-5',
+        effort: 'low',
+      });
+    });
+
+    it('routes on the answer when the model it ran on is in no category', async () => {
+      await expect(
+        routeFrom({ name: 'a/claude-sonnet-5-5', effort: 'low' }, classifiesAs('basic', 0.3)),
+      ).resolves.toMatchObject({ model: 'b/claude-haiku-5-5', effort: 'low' });
+    });
+  });
+
   describe('with candidate models', () => {
     function routeAmong(routeCandidates: readonly string[], classifier: IDecisionModel) {
       return createModelRouter(
         {
           classifier: () => Promise.resolve({ client: classifier, properties: { contextLength: 16_000 } }),
           question: DEFAULT_ROUTING_QUESTION,
+          moveDownConfidence: DEFAULT_MOVE_DOWN_CONFIDENCE,
           listModels: () => Promise.resolve(models),
           candidateModels,
         },
@@ -237,6 +340,11 @@ describe('createModelRouter', () => {
       await expect(routeAmong(['a/claude-haiku-5-5'], classifiesAs('standard'))).resolves.toEqual({
         model: 'a/claude-haiku-5-5',
         effort: 'high',
+        decision: {
+          choice: 'standard',
+          confidence: 0.9,
+          probabilities: [{ value: 'standard', probability: 0.95 }],
+        },
       });
     });
 
@@ -251,9 +359,7 @@ describe('classification', () => {
     const task = `START${'x'.repeat(20_000)}END`;
     const { body, isTruncated } = classificationRequest({
       input: task,
-      question: DEFAULT_ROUTING_QUESTION,
-      instructions: TASK_ROUTING_INSTRUCTIONS,
-      categories: SUBAGENT_ROUTING_CATEGORIES,
+      prompt: DEFAULT_ROUTING_QUESTION.task,
       contextLength: 4_000,
     });
     expect(isTruncated).toBe(true);
@@ -265,9 +371,7 @@ describe('classification', () => {
     const task = `START${'x'.repeat(20_000)}END`;
     const { body, isTruncated } = classificationRequest({
       input: task,
-      question: DEFAULT_ROUTING_QUESTION,
-      instructions: TASK_ROUTING_INSTRUCTIONS,
-      categories: SUBAGENT_ROUTING_CATEGORIES,
+      prompt: DEFAULT_ROUTING_QUESTION.task,
       contextLength: 64_000,
     });
     expect(isTruncated).toBe(false);
@@ -281,34 +385,42 @@ describe('classification', () => {
     }));
     const { body, isTruncated } = classificationRequest({
       input: conversation,
-      question: DEFAULT_ROUTING_QUESTION,
-      instructions: CONVERSATION_ROUTING_INSTRUCTIONS,
-      categories: SUBAGENT_ROUTING_CATEGORIES,
+      prompt: DEFAULT_ROUTING_QUESTION.conversation,
       contextLength: 4_000,
     });
     expect(isTruncated).toBe(true);
     expect(Array.isArray(body.input) && body.input.length < conversation.length).toBe(true);
     expect(Array.isArray(body.input) && body.input.at(-1)).toEqual(conversation.at(-1));
-    expect(body.questions[0]).toEqual(expect.objectContaining({ instructions: CONVERSATION_ROUTING_INSTRUCTIONS }));
+    expect(body.questions[0]).toEqual(
+      expect.objectContaining({ instructions: DEFAULT_ROUTING_QUESTION.conversation.instructions }),
+    );
   });
 
-  it('offers only the categories the caller allows, in the question order', () => {
-    const offered = (categories: readonly RoutingCategory[]) => {
-      const question = classificationRequest({
-        input: 'task',
-        question: DEFAULT_ROUTING_QUESTION,
-        instructions: TASK_ROUTING_INSTRUCTIONS,
-        categories,
-        contextLength: 16_000,
-      }).body.questions[0];
+  it("offers the prompt's categories, so a task is never offered frontier", () => {
+    const offered = (prompt: RoutingQuestion[keyof RoutingQuestion]) => {
+      const question = classificationRequest({ input: 'task', prompt, contextLength: 16_000 }).body.questions[0];
       return question !== undefined && 'choices' in question ? question.choices.map(choice => choice.value) : [];
     };
-    expect(offered(ROOT_ROUTING_CATEGORIES)).toEqual(['basic', 'standard', 'advanced', 'frontier']);
-    expect(offered(SUBAGENT_ROUTING_CATEGORIES)).toEqual(['basic', 'standard', 'advanced']);
+    expect(offered(DEFAULT_ROUTING_QUESTION.conversation)).toEqual(['basic', 'standard', 'advanced', 'frontier']);
+    expect(offered(DEFAULT_ROUTING_QUESTION.task)).toEqual(['basic', 'standard', 'advanced']);
   });
 
-  it('reads the category, or nothing when the decision has none', () => {
-    expect(readClassification(decisionFor('standard'))?.category).toBe('standard');
+  it('returns the choice answer without its question name, or nothing when the decision has none', () => {
+    const decision = decisionFor('advanced');
+    const answer = decision.answers[0];
+    if (answer === undefined || answer.type !== 'choice') {
+      throw new Error('expected a choice answer');
+    }
+    answer.probabilities = [
+      { value: 'basic', probability: 0.1 },
+      { value: 'advanced', probability: 0.7 },
+      { value: 'frontier', probability: 0.2 },
+    ];
+    expect(readClassification(decision)).toEqual({
+      choice: 'advanced',
+      confidence: 0.9,
+      probabilities: answer.probabilities,
+    });
     expect(readClassification(decisionFor())).toBeUndefined();
   });
 });

@@ -128,13 +128,14 @@ export type {
 // Decision model contracts
 export type { Decision, DecisionModel, DecisionModelCreateParams, IDecisionModel } from './decision/IDecisionModel';
 export { OpenAIDecisionModel } from './decision/OpenAIDecisionModel';
+export { DecisionModelChoiceProbabilitySchema, DecisionModelChoiceSchema } from './llm/openaiSchemas';
+export type { DecisionModelChoice, DecisionModelChoiceProbability } from './llm/openaiSchemas';
 
 // Model routing
 export {
-  CONVERSATION_ROUTING_INSTRUCTIONS,
+  DEFAULT_MOVE_DOWN_CONFIDENCE,
   DEFAULT_ROUTING_QUESTION,
   ROOT_ROUTING_CATEGORIES,
-  TASK_ROUTING_INSTRUCTIONS,
   type RoutingCategory,
   type RoutingQuestion,
 } from './modelRouting/question';
@@ -144,7 +145,7 @@ export {
   type ModelRouterDeps,
   type RoutableModel,
   type RouteInput,
-  type RoutedModel,
+  type RoutingResult,
 } from './modelRouting/router';
 
 // Event contracts
@@ -336,6 +337,11 @@ export type {
 
 // Memory
 export type { MemoryFact, ScopedMemory } from './memory/ScopedMemory';
+
+// Artifacts
+export { ArtifactFilesMetadataSchema, type ArtifactFilesMetadata } from './artifacts/artifactFilesMetadata';
+export { ArtifactNameSchema, MAX_ARTIFACT_NAME_LENGTH } from './artifacts/artifactName';
+export type { ArtifactFile, ArtifactPushLimits, IArtifactsProvider, IObjectStore } from './artifacts/ArtifactsProvider';
 
 // Skills: the ISkillMounter seam lets hosts plug in their own skill sources
 export { InstructionBuilder } from './InstructionBuilder';

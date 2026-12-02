@@ -20,7 +20,7 @@ sandbox image.
 | PyPI `trueforge-sdk`         | Same SemVer as `@truefoundry/trueforge-sdk` (mirrored into `pyproject.toml` on Version Packages)          |
 | Chart `appVersion`           | `packages/trueforge/package.json` version at the build commit                                             |
 | Prod image                   | Root [`Dockerfile`](Dockerfile): from-source workspace build                                              |
-| Prod image tag               | `{packageVersion}-{shortSha}`                                                                             |
+| Prod image tag               | `v{packageVersion}-{shortSha}`                                                                            |
 | Chart `version`              | The `tfy_chart_version` input, verbatim. Nothing in this repo computes it                                 |
 | Sandbox image                | [`sandbox.Dockerfile`](packages/trueforge-core/scripts/sandbox/sandbox.Dockerfile); tag = full commit SHA |
 
@@ -83,7 +83,7 @@ does not publish.
      with no changesets since the last release reports `none`, which is normal.
    - **Resolve image identity** reads `packages/trueforge/package.json` for
      `appVersion` and checks whether `charts/trueforge@V` already exists. If not,
-     both server images build as `{appVersion}-{shortSha}` and
+     both server images build as `v{appVersion}-{shortSha}` and
      [`release-chart.yml`](.github/workflows/release-chart.yml) publishes the
      chart at exactly `V`. If the tag does exist, this is a re-run: the images
      are reused and the chart job finishes whatever the previous attempt left
@@ -154,7 +154,7 @@ pnpm clean && pnpm build && pnpm standalone:start
 - **Prod image / chart missing after package publish** - re-run **Version or publish packages**
   on the release branch with the same `tfy_chart_version` (every step is idempotent), or
   publish a chart for an image already in the registry:
-  `gh workflow run release-chart.yml --ref release-vX.Y.Z -f branch=release-vX.Y.Z -f chart_version=X.Y.Z -f app_version=X.Y.Z -f image_tag=X.Y.Z-<sha>`.
+  `gh workflow run release-chart.yml --ref release-vX.Y.Z -f branch=release-vX.Y.Z -f chart_version=X.Y.Z -f app_version=X.Y.Z -f image_tag=vX.Y.Z-<sha>`.
 
 ---
 
@@ -171,7 +171,7 @@ parent chart release V
        → select-mode: publish | none
        → (publish) pack + smoke → npm | PyPI
        → resolve image identity; charts/trueforge@V missing?
-            yes → build both images X.Y.Z-<shortSha>
+            yes → build both images vX.Y.Z-<shortSha>
             no  → re-run: reuse the tagged commit's image
        → release-chart.yml (branch, chart_version=V, app_version, image_tag)
             → helm lint / package
@@ -201,7 +201,7 @@ peeled commit SHA (`git rev-parse HEAD`), not an annotated-tag object.
 
 ## Publish Helm chart
 
-[`release.yml`](.github/workflows/release.yml) builds/pushes `{appVersion}-{shortSha}`
+[`release.yml`](.github/workflows/release.yml) builds/pushes `v{appVersion}-{shortSha}`
 from the root [`Dockerfile`](Dockerfile), then calls
 [`release-chart.yml`](.github/workflows/release-chart.yml) (`workflow_call`) with
 `branch` set to the `release-vX.Y.Z` branch the workflow is running on,
@@ -233,7 +233,7 @@ gh workflow run release-chart.yml --ref main \
   -f branch=main \
   -f chart_version=0.3.0-rc.0 \
   -f app_version=0.3.0-rc.0 \
-  -f image_tag=0.3.0-rc.0-abcdef1
+  -f image_tag=v0.3.0-rc.0-abcdef1
 ```
 
 The chart version is the `chart_version` input, verbatim. Nothing in this repo

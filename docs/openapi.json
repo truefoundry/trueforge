@@ -399,7 +399,7 @@
         "additionalProperties": false,
         "properties": {
           "candidate_models": {
-            "description": "Full names (account/model) of 4 to 10 models the router may choose from.",
+            "description": "Full names (account/model) of 3 to 10 models the router may choose from.",
             "items": {
               "type": "string"
             },
@@ -424,7 +424,7 @@
         "additionalProperties": false,
         "properties": {
           "candidate_models": {
-            "description": "Full names (account/model) of 4 to 10 models auto routing may pick from. Empty until models are chosen.",
+            "description": "Full names (account/model) of 3 to 10 models auto routing may pick from. Empty until models are chosen.",
             "items": {
               "type": "string"
             },
@@ -446,7 +446,7 @@
         "additionalProperties": false,
         "properties": {
           "candidate_models": {
-            "description": "Full names (account/model) of 4 to 10 models auto routing may pick from.",
+            "description": "Full names (account/model) of 3 to 10 models auto routing may pick from.",
             "items": {
               "type": "string"
             },
@@ -1588,6 +1588,63 @@
         },
         "required": [
           "api_key"
+        ],
+        "type": "object"
+      },
+      "DecisionModelChoice": {
+        "description": "The option a decision model picked.",
+        "properties": {
+          "choice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              }
+            ],
+            "description": "The option the model picked."
+          },
+          "confidence": {
+            "description": "How sure the model is.",
+            "type": "number"
+          },
+          "probabilities": {
+            "description": "Likelihood of each offered option.",
+            "items": {
+              "$ref": "#/components/schemas/DecisionModelChoiceProbability"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "choice",
+          "confidence",
+          "probabilities"
+        ],
+        "type": "object"
+      },
+      "DecisionModelChoiceProbability": {
+        "properties": {
+          "probability": {
+            "description": "Likelihood of this option.",
+            "type": "number"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              }
+            ],
+            "description": "An offered option."
+          }
+        },
+        "required": [
+          "value",
+          "probability"
         ],
         "type": "object"
       },
@@ -5659,6 +5716,9 @@
             "description": "ISO 8601 event timestamp.",
             "type": "string"
           },
+          "decision": {
+            "$ref": "#/components/schemas/DecisionModelChoice"
+          },
           "id": {
             "description": "Unique identifier for the event (monotonic ULID).",
             "type": "string"
@@ -5683,7 +5743,8 @@
           "id",
           "created_at",
           "thread_id",
-          "model"
+          "model",
+          "decision"
         ],
         "type": "object"
       },

@@ -954,8 +954,8 @@ export class AgentThread {
 
   /** Resolves the thread's model, recording a routed choice only when it differs from the last one this thread ran. */
   private async *resolveModel(): AsyncGenerator<ThreadSwitchModelEvent, AgentModel, unknown> {
-    const { model, routed } = await this.modelResolver();
-    if (routed) {
+    const { model, decision } = await this.modelResolver();
+    if (decision !== null) {
       const effort = model.params?.reasoning_effort;
       if (effort === undefined) {
         throw new Error(`Unreachable: routed model ${model.name} has no reasoning effort`);
@@ -969,6 +969,7 @@ export class AgentThread {
           created_at: new Date().toISOString(),
           thread_id: this.threadId,
           model: { name: model.name, params: { reasoning_effort: effort } },
+          decision,
         };
       }
     }
