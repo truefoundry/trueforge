@@ -133,10 +133,9 @@ export type { DecisionModelChoice, DecisionModelChoiceProbability } from './llm/
 
 // Model routing
 export {
-  CONVERSATION_ROUTING_INSTRUCTIONS,
+  DEFAULT_MOVE_DOWN_CONFIDENCE,
   DEFAULT_ROUTING_QUESTION,
   ROOT_ROUTING_CATEGORIES,
-  TASK_ROUTING_INSTRUCTIONS,
   type RoutingCategory,
   type RoutingQuestion,
 } from './modelRouting/question';
@@ -338,6 +337,11 @@ export type {
 
 // Memory
 export type { MemoryFact, ScopedMemory } from './memory/ScopedMemory';
+
+// Artifacts
+export { ArtifactFilesMetadataSchema, type ArtifactFilesMetadata } from './artifacts/artifactFilesMetadata';
+export { ArtifactNameSchema, MAX_ARTIFACT_NAME_LENGTH } from './artifacts/artifactName';
+export type { ArtifactFile, ArtifactPushLimits, IArtifactsProvider, IObjectStore } from './artifacts/ArtifactsProvider';
 
 // Skills: the ISkillMounter seam lets hosts plug in their own skill sources
 export { InstructionBuilder } from './InstructionBuilder';

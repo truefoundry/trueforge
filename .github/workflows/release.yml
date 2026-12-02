@@ -141,8 +141,8 @@ jobs:
         if: steps.version-dirty.outputs.changed == 'true'
         uses: actions/create-github-app-token@v3
         with:
-          client-id: ${{ secrets.TRUEFORGE_GENERATE_SDK_APP_ID }}
-          private-key: ${{ secrets.TRUEFORGE_GENERATE_SDK_APP_PRIVATE_KEY }}
+          client-id: ${{ secrets.TRUEFORGE_DEV_APP_CLIENT_ID }}
+          private-key: ${{ secrets.TRUEFORGE_DEV_APP_PRIVATE_KEY }}
           permission-contents: write
 
       - name: Commit versions to the release branch
@@ -387,6 +387,7 @@ jobs:
     outputs:
       app_version: ${{ steps.resolve.outputs.app_version }}
       image_tag: ${{ steps.resolve.outputs.image_tag }}
+      deprecated_image_tag: ${{ steps.resolve.outputs.deprecated_image_tag }}
       # "build" or "skip", not true/false. GitHub drops a job output whose
       # value is the string false, which would skip the image builds.
       image: ${{ steps.resolve.outputs.image }}
@@ -426,7 +427,9 @@ jobs:
             echo "app_version '$APP_VERSION' is not a semver-like version" >&2
             exit 1
           fi
-          IMAGE_TAG="${APP_VERSION}-$(git rev-parse --short=7 HEAD)"
+          SHORT_SHA="$(git rev-parse --short=7 HEAD)"
+          IMAGE_TAG="v${APP_VERSION}-${SHORT_SHA}"
+          DEPRECATED_IMAGE_TAG="${APP_VERSION}-${SHORT_SHA}"
 
           # matching-refs, not git/ref: a miss returns 200 + [], so "absent" is
           # distinguishable from an API error. It is a prefix match, hence the
@@ -439,6 +442,7 @@ jobs:
             echo "image=build" >> "$GITHUB_OUTPUT"
             echo "app_version=$APP_VERSION" >> "$GITHUB_OUTPUT"
             echo "image_tag=$IMAGE_TAG" >> "$GITHUB_OUTPUT"
+            echo "deprecated_image_tag=$DEPRECATED_IMAGE_TAG" >> "$GITHUB_OUTPUT"
             echo "$TAG does not exist; building image $IMAGE_TAG"
             exit 0
           fi
@@ -450,6 +454,7 @@ jobs:
           echo "image=skip" >> "$GITHUB_OUTPUT"
           echo "app_version=" >> "$GITHUB_OUTPUT"
           echo "image_tag=" >> "$GITHUB_OUTPUT"
+          echo "deprecated_image_tag=" >> "$GITHUB_OUTPUT"
           echo "$TAG already exists; reusing the image the tagged commit references"
 
   # Two images, same tag, different Artifactory repos. The public one keeps the
@@ -478,8 +483,11 @@ jobs:
       checkout_ref: ${{ needs.version-release.outputs.sha }}
       artifactory_registry_url: ${{ vars.TRUEFOUNDRY_ARTIFACTORY_REGISTRY_URL }}
       artifactory_repository_url: ${{ vars.TRUEFOUNDRY_ARTIFACTORY_PUBLIC_REPOSITORY }}
+      # TODO: set enable_quay: true and quay_org once quay-push GitHub Environment + Quay robot federation are configured for this public repo.
+      enable_quay: false
       image_artifact_name: trueforge
       image_tag: ${{ needs.resolve-image.outputs.image_tag }}
+      extra_image_tag: ${{ needs.resolve-image.outputs.deprecated_image_tag }}
       image_context: .
       dockerfile_path: Dockerfile
       platforms: linux/amd64
@@ -507,8 +515,11 @@ jobs:
       checkout_ref: ${{ needs.version-release.outputs.sha }}
       artifactory_registry_url: ${{ vars.TRUEFOUNDRY_ARTIFACTORY_REGISTRY_URL }}
       artifactory_repository_url: ${{ vars.TRUEFOUNDRY_ARTIFACTORY_PRIVATE_REPOSITORY }}
+      # TODO: set enable_quay: true and quay_org once quay-push GitHub Environment + Quay robot federation are configured for this public repo.
+      enable_quay: false
       image_artifact_name: trueforge
       image_tag: ${{ needs.resolve-image.outputs.image_tag }}
+      extra_image_tag: ${{ needs.resolve-image.outputs.deprecated_image_tag }}
       image_context: .
       dockerfile_path: Dockerfile
       platforms: linux/amd64
@@ -653,8 +664,8 @@ jobs:
         if: steps.build.outputs.changed == 'true'
         uses: actions/create-github-app-token@v3
         with:
-          client-id: ${{ secrets.TRUEFORGE_GENERATE_SDK_APP_ID }}
-          private-key: ${{ secrets.TRUEFORGE_GENERATE_SDK_APP_PRIVATE_KEY }}
+          client-id: ${{ secrets.TRUEFORGE_DEV_APP_CLIENT_ID }}
+          private-key: ${{ secrets.TRUEFORGE_DEV_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
 

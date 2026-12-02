@@ -230,7 +230,7 @@ export class LargeToolResponseProcessor implements ToolResponseProcessor {
     const epoch = Date.now();
     const fileName = `${sanitizedName}_${String(index)}_${String(epoch)}.txt`;
     try {
-      const stored = await sandbox.writeArtifact({
+      const stored = await sandbox.writeToolResultDump({
         fileName,
         content: Buffer.from(entry.originalContent),
         sourceTool: entry.toolCallResult.info,
