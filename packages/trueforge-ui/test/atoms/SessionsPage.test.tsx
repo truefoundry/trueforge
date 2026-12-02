@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SessionsPage } from '@/atoms/agent-details/SessionsPage.js';
@@ -297,6 +297,31 @@ describe('SessionsPage', () => {
     expect(await screen.findByRole('heading', { name: 'Unable to load session' })).toBeInTheDocument();
     expect(screen.getByText('Only the session creator can access this session')).toBeInTheDocument();
     expect(window.location.search).toContain('sessionId=sess-1');
+  });
+
+  it('keeps the loaded session visible when a background reload of its detail fails', async () => {
+    window.history.replaceState(null, '', '/?view=sessions&sessionId=sess-1');
+    let detailCalls = 0;
+    const getSession = vi.fn(async (): Promise<Session> => {
+      detailCalls += 1;
+      if (detailCalls > 1) throw new Error('network down');
+      return {
+        id: 'sess-1',
+        title: 'Named session',
+        isMutable: false,
+        createdAt: namedRow.createdAt,
+        updatedAt: namedRow.updatedAt,
+      };
+    });
+    renderPage({ listSessions: vi.fn(async () => ({ data: [namedRow] })), getSession });
+
+    await screen.findByRole('heading', { name: 'Named session' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Reload sessions' }));
+    await waitFor(() => expect(getSession).toHaveBeenCalledTimes(2));
+    await act(() => new Promise<void>(resolve => setTimeout(resolve, 0)));
+
+    expect(screen.queryByRole('heading', { name: 'Unable to load session' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Named session' })).toBeInTheDocument();
   });
 
   it('copies the no-router shared-session query URL for the selected session', async () => {

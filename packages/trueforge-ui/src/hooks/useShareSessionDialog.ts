@@ -22,6 +22,20 @@ function isUserGrantFor(subjectId: string) {
   return (grant: SessionAccessGrant) => grant.subjectType === 'user' && grant.subjectId === subjectId;
 }
 
+/** Takes only the invited users from an invite response, so the response cannot undo newer tenant or removal changes. */
+function mergeInvitedGrants({
+  current,
+  granted,
+  invitedIds,
+}: {
+  current: SessionAccessGrant[];
+  granted: SessionAccessGrant[];
+  invitedIds: ReadonlySet<string>;
+}): SessionAccessGrant[] {
+  const isInvited = (grant: SessionAccessGrant) => grant.subjectType === 'user' && invitedIds.has(grant.subjectId);
+  return [...current.filter(grant => !isInvited(grant)), ...granted.filter(isInvited)];
+}
+
 export function useShareSessionDialog(sessionId: string | null | undefined): {
   permission: SessionSharePermission;
   canManage: boolean;
@@ -78,8 +92,16 @@ export function useShareSessionDialog(sessionId: string | null | undefined): {
     if (grantsError != null) toaster?.showError(grantsError);
   }, [grantsError, toaster]);
 
+  // Inside onSettled the settling mutation still counts as pending, so one means it is the last grant write.
+  // Re-reading while another write is in flight would show that write's pre-change state.
+  const revalidateGrantsWhenIdle = () =>
+    queryClient.isMutating({ mutationKey: grantsKey }) > 1
+      ? undefined
+      : queryClient.invalidateQueries({ queryKey: grantsKey });
+
   const permissionMutation = useMutation(
     {
+      mutationKey: grantsKey,
       mutationFn: async (next: SessionSharePermission) => {
         if (sessionAccess == null || tenantId == null || !hasSession) {
           throw new Error('Session sharing is unavailable.');
@@ -107,6 +129,7 @@ export function useShareSessionDialog(sessionId: string | null | undefined): {
 
   const inviteMutation = useMutation(
     {
+      mutationKey: grantsKey,
       mutationFn: async (users: DirectoryUser[]) => {
         if (sessionAccess == null || !hasSession) throw new Error('Session sharing is unavailable.');
         return sessionAccess.grantAccess({
@@ -118,9 +141,13 @@ export function useShareSessionDialog(sessionId: string | null | undefined): {
       onMutate: async () => {
         await queryClient.cancelQueries({ queryKey: grantsKey });
       },
-      onSuccess: granted => {
-        queryClient.setQueryData(grantsKey, granted);
+      onSuccess: (granted, users) => {
+        const invitedIds = new Set(users.map(user => user.id));
+        queryClient.setQueryData<SessionAccessGrant[]>(grantsKey, current =>
+          current == null ? undefined : mergeInvitedGrants({ current, granted, invitedIds }),
+        );
       },
+      onSettled: () => revalidateGrantsWhenIdle(),
       onError: caught => toaster?.showError(caught),
     },
     queryClient,
@@ -129,6 +156,7 @@ export function useShareSessionDialog(sessionId: string | null | undefined): {
 
   const removeMutation = useMutation(
     {
+      mutationKey: grantsKey,
       mutationFn: async (subjectId: string) => {
         if (sessionAccess == null || !hasSession) throw new Error('Session sharing is unavailable.');
         await sessionAccess.revokeAccess({ sessionId, subjectType: 'user', subjectId });
@@ -151,6 +179,7 @@ export function useShareSessionDialog(sessionId: string | null | undefined): {
         }
         toaster?.showError(caught);
       },
+      onSettled: () => revalidateGrantsWhenIdle(),
     },
     queryClient,
   );

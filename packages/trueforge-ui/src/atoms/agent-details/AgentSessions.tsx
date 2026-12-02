@@ -167,9 +167,16 @@ export function AgentSessions({
     queryClient,
   );
   const detailEvents = detailSession == null ? undefined : eventsQuery.data;
-  const detailError = hasSelection ? (detailQuery.error ?? eventsQuery.error) : null;
-  const detailFailed = detailError != null;
-  const detailErrorMessage = getErrorMessage(detailError, 'This session could not be loaded.');
+  // An error only blocks the panel when nothing is cached; a failed background refetch keeps the last view.
+  const detailLoadError = !hasSelection
+    ? null
+    : detailSession == null
+      ? detailQuery.error
+      : detailEvents == null
+        ? eventsQuery.error
+        : null;
+  const detailFailed = detailLoadError != null;
+  const detailErrorMessage = getErrorMessage(detailLoadError, 'This session could not be loaded.');
 
   const canDeleteSession = typeof chatServer.deleteSession === 'function';
   const permissionResourceIds = useMemo(() => {

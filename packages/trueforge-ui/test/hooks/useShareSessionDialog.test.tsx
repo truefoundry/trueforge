@@ -209,7 +209,15 @@ describe('useShareSessionDialog', () => {
     expect(showError).toHaveBeenCalledWith(failure);
   });
 
-  it('invites users and replaces the collaborator list with the returned grants', async () => {
+  it('adds invited users from the returned grants', async () => {
+    // Like the server: the invited user appears in the list once granted.
+    const bob = grant({ subjectId: 'u2', displayName: 'Bob', email: 'bob@example.com' });
+    let serverUsers = [grant({})];
+    listAccess.mockImplementation(async () => serverUsers);
+    grantAccess.mockImplementation(async () => {
+      serverUsers = [grant({}), bob];
+      return serverUsers;
+    });
     const { result } = renderHook(() => useShareSessionDialog('s1'));
     await act(() => result.current.load());
 
@@ -242,10 +250,16 @@ describe('useShareSessionDialog', () => {
     const stale = new Promise<SessionAccessGrant[]>(resolve => {
       releaseStale = resolve;
     });
+    // Like the server: a revoked user is gone from the list from then on.
+    let serverUsers = [grant({}), bob];
     let calls = 0;
     listAccess.mockImplementation(() => {
       calls += 1;
-      return calls === 1 ? Promise.resolve([grant({}), bob]) : stale;
+      if (calls === 2) return stale;
+      return Promise.resolve([...serverUsers]);
+    });
+    revokeAccess.mockImplementation(async req => {
+      serverUsers = serverUsers.filter(item => item.subjectId !== req.subjectId);
     });
     const { result } = renderHook(() => useShareSessionDialog('s1'));
     await act(async () => {
@@ -278,10 +292,17 @@ describe('useShareSessionDialog', () => {
     const stale = new Promise<SessionAccessGrant[]>(resolve => {
       releaseStale = resolve;
     });
+    // Like the server: the invited user is listed once granted.
+    let serverUsers = [grant({})];
     let calls = 0;
     listAccess.mockImplementation(() => {
       calls += 1;
-      return calls === 1 ? Promise.resolve([grant({})]) : stale;
+      if (calls === 2) return stale;
+      return Promise.resolve([...serverUsers]);
+    });
+    grantAccess.mockImplementation(async () => {
+      serverUsers = [grant({}), grant({ subjectId: 'u2', displayName: 'Bob', email: null })];
+      return serverUsers;
     });
     const { result } = renderHook(() => useShareSessionDialog('s1'));
     await act(async () => {
@@ -307,14 +328,56 @@ describe('useShareSessionDialog', () => {
     expect(result.current.collaborators.map(item => item.subjectId)).toEqual(['u1', 'u2']);
   });
 
+  it('keeps a tenant grant that lands while an invite is in flight when the slower invite response arrives', async () => {
+    // The server applies the invite first, then the tenant grant. The invite response is a snapshot from before the tenant grant.
+    const bob = grant({ subjectId: 'u2', displayName: 'Bob', email: 'bob@example.com' });
+    const tenant = grant({ subjectType: 'tenant', subjectId: 't1', displayName: null, email: null });
+    let serverGrants: SessionAccessGrant[] = [grant({})];
+    listAccess.mockImplementation(async () => serverGrants);
+    let releaseInvite: () => void = () => undefined;
+    grantAccess.mockImplementation(req => {
+      if (req.subjects[0]?.subjectType === 'tenant') {
+        serverGrants = [...serverGrants, tenant];
+        return Promise.resolve(serverGrants);
+      }
+      serverGrants = [...serverGrants, bob];
+      const snapshot = serverGrants;
+      return new Promise<SessionAccessGrant[]>(resolve => {
+        releaseInvite = () => resolve(snapshot);
+      });
+    });
+    const { result } = renderHook(() => useShareSessionDialog('s1'));
+    await act(() => result.current.load());
+
+    let inviteDone: Promise<boolean> = Promise.resolve(false);
+    await act(async () => {
+      inviteDone = result.current.invite([{ id: 'u2', displayName: 'Bob', email: 'bob@example.com' }]);
+    });
+    await waitFor(() => expect(grantAccess).toHaveBeenCalledTimes(1));
+
+    await act(() => result.current.changePermission('tenant'));
+    await waitFor(() => expect(result.current.permission).toBe('tenant'));
+
+    await act(async () => {
+      releaseInvite();
+      await inviteDone;
+    });
+    await flushNotifications();
+    expect(result.current.permission).toBe('tenant');
+    expect(result.current.collaborators.map(item => item.subjectId)).toEqual(['u1', 'u2']);
+  });
+
   it('on concurrent removals, a failed revoke restores only that collaborator', async () => {
-    listAccess.mockResolvedValue([grant({}), grant({ subjectId: 'u2', displayName: 'Bob', email: 'bob@example.com' })]);
+    // Like the server: a revoke that succeeds removes the user from the list; u1's revoke stays in flight.
+    let serverUsers = [grant({}), grant({ subjectId: 'u2', displayName: 'Bob', email: 'bob@example.com' })];
+    listAccess.mockImplementation(async () => serverUsers);
     let rejectU1: (reason: Error) => void = () => undefined;
     const u1Failed = new Promise<never>((_, reject) => {
       rejectU1 = reject;
     });
     revokeAccess.mockImplementation(async req => {
       if (req.subjectId === 'u1') return u1Failed;
+      serverUsers = serverUsers.filter(item => item.subjectId !== req.subjectId);
     });
     const { result } = renderHook(() => useShareSessionDialog('s1'));
     await act(() => result.current.load());
