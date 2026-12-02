@@ -10,6 +10,7 @@ import { checkArtifactPush } from '../../artifacts/pushChecks';
 import type { InstructionBuilder } from '../../InstructionBuilder';
 import { type CallToolResponse, toolResultResponse } from '../../mcp/IMCPServer';
 import { defineTool, LocalToolMCP, type ToolDefinition } from '../../mcp/LocalToolMCP';
+import type { ArtifactTransferFileResult } from '../../sandbox/artifacts/artifactTransfer';
 import { ArtifactTransferError, type HarnessSandbox, type SandboxInfo } from '../../sandbox/Sandbox';
 import type { AgentTracing } from '../../tracing/AgentTracing';
 import { extractErrorLogFields } from '../../util/errorLogFields';
@@ -17,8 +18,9 @@ import type { AgentCapability } from '../AgentCapability';
 
 export const ARTIFACTS_SERVER_ID = 'artifacts';
 export const PUSH_ARTIFACT_TOOL_NAME = 'push_artifact';
+export const PULL_ARTIFACT_TOOL_NAME = 'pull_artifact';
 const ARTIFACTS_INSTRUCTION_TAG = 'artifacts';
-const UPLOAD_CONCURRENCY = 4;
+const TRANSFER_CONCURRENCY = 4;
 
 const pushArtifactInputSchema = z
   .object({
@@ -35,6 +37,20 @@ const pushArtifactInputSchema = z
 
 type PushArtifactInput = z.infer<typeof pushArtifactInputSchema>;
 
+const pullArtifactInputSchema = z
+  .object({
+    artifact_id: z.string().min(1).describe('Artifact to pull.'),
+    destination_dir: z
+      .string()
+      .min(1)
+      .refine(p => !p.split(/[\\/]/).includes('..'), 'destination_dir must not contain ".." segments')
+      .optional()
+      .describe('Sandbox directory to pull into. Omit to pull into a fresh directory.'),
+  })
+  .strict();
+
+type PullArtifactInput = z.infer<typeof pullArtifactInputSchema>;
+
 function buildArtifactsInstruction(builder: InstructionBuilder): void {
   builder.addSection(
     ARTIFACTS_INSTRUCTION_TAG,
@@ -44,6 +60,8 @@ function buildArtifactsInstruction(builder: InstructionBuilder): void {
       When to use it:
       - The user asks to save, publish or share files built in the sandbox.
       - The user asks to change an artifact pushed earlier: the Agent should push the updated files to its artifact_id instead of creating a new artifact.
+
+      The Agent also has ${PULL_ARTIFACT_TOOL_NAME}, which downloads the latest files of an artifact into the sandbox. The Agent should use it to read or edit an existing artifact's files.
     `,
   );
 }
@@ -61,15 +79,34 @@ function pushArtifactToolDescription(limits: IArtifactsProvider['limits']): stri
   ].join('\n');
 }
 
+const PULL_ARTIFACT_TOOL_DESCRIPTION =
+  'Pull the latest files of an artifact into the sandbox. Returns the directory the files were written to and the entry_point file, relative to it. Existing files at the same paths are overwritten.';
+
 type SandboxMetadata = { sandboxInfo: SandboxInfo; sandboxCreated: boolean } | undefined;
 
 function failure(error_message: string, sandbox: SandboxMetadata): CallToolResponse {
   return toolResultResponse({ text: JSON.stringify({ error_message }), isError: true, overrides: sandbox });
 }
 
+function failedTransfers(files: ArtifactTransferFileResult[]): string {
+  return files
+    .filter(f => f.error !== null || f.status === null || f.status >= 300)
+    .map(f => `${f.path}: ${f.error ?? `HTTP ${String(f.status)}`}`)
+    .join('; ');
+}
+
+function sandboxOnError(error: unknown, metadata: SandboxMetadata): SandboxMetadata {
+  return (
+    metadata ??
+    (error instanceof ArtifactTransferError
+      ? { sandboxInfo: error.sandboxInfo, sandboxCreated: error.sandboxCreated }
+      : undefined)
+  );
+}
+
 interface ArtifactsOptions {
   provider: IArtifactsProvider;
-  sandbox: Pick<HarnessSandbox, 'gatherArtifactDirMetadata' | 'uploadArtifactFiles'>;
+  sandbox: Pick<HarnessSandbox, 'gatherArtifactDirMetadata' | 'uploadArtifactFiles' | 'downloadArtifactFiles'>;
   tracing: AgentTracing;
   logger: Logger;
 }
@@ -89,6 +126,12 @@ class ArtifactTools extends LocalToolMCP {
         description: pushArtifactToolDescription(options.provider.limits),
         schema: pushArtifactInputSchema,
         handler: input => this.push(input),
+      }),
+      defineTool({
+        name: PULL_ARTIFACT_TOOL_NAME,
+        description: PULL_ARTIFACT_TOOL_DESCRIPTION,
+        schema: pullArtifactInputSchema,
+        handler: input => this.pull(input),
       }),
     ];
   }
@@ -149,13 +192,10 @@ class ArtifactTools extends LocalToolMCP {
       );
       const uploaded = await sandbox.uploadArtifactFiles({
         requestId: pushId,
-        request: { concurrency: UPLOAD_CONCURRENCY, base_path: input.dir, files },
+        request: { concurrency: TRANSFER_CONCURRENCY, base_path: input.dir, files },
       });
       if (!uploaded.result.success) {
-        const failed = uploaded.result.files
-          .filter(f => f.error !== null || f.status === null || f.status >= 300)
-          .map(f => `${f.path}: ${f.error ?? `HTTP ${String(f.status)}`}`);
-        return failure(`Upload failed: ${failed.join('; ')}`, metadata);
+        return failure(`Upload failed: ${failedTransfers(uploaded.result.files)}`, metadata);
       }
 
       // The presigned PUTs are the only writers under this fresh prefix and S3 rejects a body that does not
@@ -194,17 +234,66 @@ class ArtifactTools extends LocalToolMCP {
       });
     } catch (error) {
       logger.error('push_artifact failed', { ...extractErrorLogFields(error), reportable_error: { error } });
-      const sandbox =
-        metadata ??
-        (error instanceof ArtifactTransferError
-          ? { sandboxInfo: error.sandboxInfo, sandboxCreated: error.sandboxCreated }
-          : undefined);
-      return failure(`Push failed: ${error instanceof Error ? error.message : String(error)}`, sandbox);
+      return failure(
+        `Push failed: ${error instanceof Error ? error.message : String(error)}`,
+        sandboxOnError(error, metadata),
+      );
+    }
+  }
+
+  private async pull(input: PullArtifactInput): Promise<CallToolResponse> {
+    const { provider, sandbox, logger } = this.#options;
+    const artifactAccess = await provider.getArtifactAccess({ artifact_id: input.artifact_id });
+    if (artifactAccess === undefined) {
+      return failure(`Artifact not found: ${input.artifact_id}`, undefined);
+    }
+    if (artifactAccess.access === 'none') {
+      return failure('User does not have access to pull this artifact.', undefined);
+    }
+    const filesMetadata = artifactAccess.latest_files_metadata;
+    if (filesMetadata === null) {
+      return failure(`Artifact has no versions yet: ${input.artifact_id}`, undefined);
+    }
+
+    let metadata: SandboxMetadata;
+    try {
+      const prefix = `${filesMetadata.root_path}/`;
+      const keys = (await provider.objectStore.listObjects({ prefix, single_level: false })).flatMap(o =>
+        o.is_dir ? [] : [o.relative_path],
+      );
+      if (keys.length === 0) {
+        return failure(`No files found for artifact: ${input.artifact_id}`, undefined);
+      }
+      const files = await Promise.all(
+        keys.map(async key => ({
+          relative_path: key.slice(prefix.length),
+          url: await provider.objectStore.presignGet({ relative_path: key }),
+        })),
+      );
+      const downloaded = await sandbox.downloadArtifactFiles({
+        requestId: randomUUID(),
+        artifactId: input.artifact_id,
+        request: { concurrency: TRANSFER_CONCURRENCY, base_path: input.destination_dir ?? null, files },
+      });
+      metadata = { sandboxInfo: downloaded.sandboxInfo, sandboxCreated: downloaded.sandboxCreated };
+      if (!downloaded.result.success) {
+        return failure(`Download failed: ${failedTransfers(downloaded.result.files)}`, metadata);
+      }
+      return toolResultResponse({
+        text: JSON.stringify({ entry_point: filesMetadata.entry_point, downloaded_dir: downloaded.result.base_path }),
+        overrides: metadata,
+      });
+    } catch (error) {
+      logger.error('pull_artifact failed', { ...extractErrorLogFields(error), reportable_error: { error } });
+      return failure(
+        `Pull failed: ${error instanceof Error ? error.message : String(error)}`,
+        sandboxOnError(error, metadata),
+      );
     }
   }
 }
 
-/** Root-thread `push_artifact`; mounted only when the turn has a sandbox and the host an artifacts provider. */
+/** Root-thread artifact tools; mounted only when the turn has a sandbox and the host an artifacts provider. */
 export function artifacts(options: ArtifactsOptions): AgentCapability {
   return { systemToolSets: [new ArtifactTools(options)], instructionBuilders: [buildArtifactsInstruction] };
 }

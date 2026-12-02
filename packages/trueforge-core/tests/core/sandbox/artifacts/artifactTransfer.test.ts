@@ -1,12 +1,23 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   ARTIFACT_TRANSFER_MAX_OUTPUT_BYTES,
+  artifactDownloadRequestPath,
   artifactUploadRequestPath,
+  buildArtifactDownloadRequest,
   buildArtifactUploadRequestFile,
 } from '../../../../src/core/sandbox/artifacts/artifactTransfer';
 import type { ExecResult, SandboxExecParams, SandboxProvider } from '../../../../src/core/sandbox/provider/Provider';
@@ -240,6 +251,109 @@ describe('artifact_transfer_v1.py', () => {
     writeFileSync(requestPath, buildArtifactUploadRequestFile({ concurrency: 2, base_path: makeReport(), files: [] }));
     expect(run('upload', requestPath)).toEqual({ status: 2, output: undefined });
   });
+
+  async function download(params: {
+    files: { relative_path: string; url: string }[];
+    basePath: string;
+    env?: (env: Record<string, string>) => Record<string, string>;
+  }): Promise<{ status: number | null; output: Record<string, unknown> | undefined; requestPath: string }> {
+    const requestPath = artifactDownloadRequestPath({ artifactsDir, requestId: 'r1' });
+    mkdirSync(join(artifactsDir, 'downloads'), { recursive: true });
+    const { content, env } = buildArtifactDownloadRequest({
+      requestId: 'r1',
+      request: { concurrency: 2, base_path: params.basePath, files: params.files },
+    });
+    writeFileSync(requestPath, content);
+    const child = spawn(PYTHON, [scriptPath, 'download', requestPath], {
+      env: { ...process.env, ...(params.env ?? (e => e))(env) },
+    });
+    let stdout = '';
+    child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString()));
+    const status = await new Promise<number | null>(resolve => child.on('close', resolve));
+    return {
+      status,
+      output: stdout === '' ? undefined : (JSON.parse(stdout) as Record<string, unknown>),
+      requestPath,
+    };
+  }
+
+  async function withFileServer<T>(fn: (baseUrl: string) => Promise<T>): Promise<T> {
+    const server = createHttpServer((req, res) => {
+      if (req.url === '/missing') {
+        res.statusCode = 404;
+        res.end('<Error><Code>NoSuchKey</Code></Error>');
+        return;
+      }
+      res.end(`body of ${req.url ?? ''}`);
+    });
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    const port = typeof address === 'object' && address !== null ? address.port : 0;
+    try {
+      return await fn(`http://127.0.0.1:${port}`);
+    } finally {
+      server.close();
+    }
+  }
+
+  it('download writes every file under base_path and deletes its request file', async () => {
+    const dest = join(root, 'pulled');
+    const { status, output, requestPath } = await withFileServer(url =>
+      download({
+        basePath: dest,
+        files: [
+          { relative_path: 'index.html', url: `${url}/a` },
+          { relative_path: 'img/chart.png', url: `${url}/b` },
+        ],
+      }),
+    );
+    expect(status).toBe(0);
+    expect(existsSync(requestPath)).toBe(false);
+    expect(output).toEqual({
+      success: true,
+      exit_code: 0,
+      base_path: dest,
+      files: [
+        { path: 'index.html', status: 200, error: null },
+        { path: 'img/chart.png', status: 200, error: null },
+      ],
+    });
+    expect(readFileSync(join(dest, 'index.html'), 'utf-8')).toBe('body of /a');
+    expect(readFileSync(join(dest, 'img', 'chart.png'), 'utf-8')).toBe('body of /b');
+  });
+
+  it('download reports HTTP errors and paths escaping base_path per file', async () => {
+    const dest = join(root, 'pulled');
+    const { status, output } = await withFileServer(url =>
+      download({
+        basePath: dest,
+        files: [
+          { relative_path: 'gone.txt', url: `${url}/missing` },
+          { relative_path: '../escape.txt', url: `${url}/a` },
+        ],
+      }),
+    );
+    expect(status).toBe(1);
+    expect(output).toMatchObject({
+      success: false,
+      files: [
+        { path: 'gone.txt', status: 404, error: 'NoSuchKey' },
+        { path: '../escape.txt', status: null, error: 'invalid_path' },
+      ],
+    });
+    expect(existsSync(join(dest, 'gone.txt'))).toBe(false);
+    expect(existsSync(join(root, 'escape.txt'))).toBe(false);
+  });
+
+  it('download exits 2 when the URLs env var is missing', async () => {
+    const { status, output } = await download({
+      basePath: join(root, 'pulled'),
+      files: [{ relative_path: 'index.html', url: 'http://127.0.0.1:1/a' }],
+      env: () => ({}),
+    });
+    expect(status).toBe(2);
+    expect(output).toBeUndefined();
+  });
 });
 
 describe('Sandbox artifact transfer', () => {
@@ -247,14 +361,17 @@ describe('Sandbox artifact transfer', () => {
   const SCRIPT = '/prov/artifact_transfer_v1.py';
   const METADATA_OUTPUT = { success: true, exit_code: 0, error: null, files: [] };
   const UPLOAD_OUTPUT = { success: true, exit_code: 0, files: [] };
+  const DOWNLOAD_OUTPUT = { success: true, exit_code: 0, base_path: 'ignored', files: [] };
 
   function makeSandbox(metadataResult: string | ExecResult = JSON.stringify(METADATA_OUTPUT)): {
     sandbox: Sandbox;
     execs: SandboxExecParams[];
     uploads: string[];
+    uploadedContent: Map<string, Buffer>;
   } {
     const execs: SandboxExecParams[] = [];
     const uploads: string[] = [];
+    const uploadedContent = new Map<string, Buffer>();
     const unsupported = () => Promise.reject(new Error('unsupported'));
     const provider: SandboxProvider = {
       type: 'test',
@@ -269,7 +386,9 @@ describe('Sandbox artifact transfer', () => {
           ? metadataResult
           : params.command.includes(' upload ')
             ? JSON.stringify(UPLOAD_OUTPUT)
-            : '';
+            : params.command.includes(' download ')
+              ? JSON.stringify(DOWNLOAD_OUTPUT)
+              : '';
         return Promise.resolve(
           typeof result === 'string' ? { success: true, response: { exitCode: 0, result } } : result,
         );
@@ -285,6 +404,7 @@ describe('Sandbox artifact transfer', () => {
       downloadFile: jest.fn(),
       uploadFile: params => {
         uploads.push(params.remotePath);
+        uploadedContent.set(params.remotePath, params.content);
         return Promise.resolve();
       },
       createCodeModeTransport: jest.fn(),
@@ -297,7 +417,7 @@ describe('Sandbox artifact transfer', () => {
       logger: makeSilentLogger(),
       tracing: NOOP_AGENT_TRACING,
     });
-    return { sandbox, execs, uploads };
+    return { sandbox, execs, uploads, uploadedContent };
   }
 
   it('metadata copies the script and runs it on the dir in one exec', async () => {
@@ -351,4 +471,39 @@ describe('Sandbox artifact transfer', () => {
     expect(last?.command).toBe(`python3 '${SCRIPT}' upload '${requestPath}'; rc=$?; rm -f '${requestPath}'; exit $rc`);
     expect(last?.timeoutSeconds).toBe(300);
   });
+
+  it.each([
+    ['the default downloads dir', null, `${ARTIFACTS_DIR}/downloads/art-1/p1`],
+    ['the given dir', '/home/trueforge/report', '/home/trueforge/report'],
+  ])(
+    'download copies the script and a URL-free request, passing the URLs only in the exec env, into %s',
+    async (_name, basePath, expectedBasePath) => {
+      const { sandbox, execs, uploads, uploadedContent } = makeSandbox();
+      const run = await sandbox.downloadArtifactFiles({
+        requestId: 'p1',
+        artifactId: 'art-1',
+        request: {
+          concurrency: 4,
+          base_path: basePath,
+          files: [{ relative_path: 'index.html', url: 'https://s3.test/secret' }],
+        },
+      });
+
+      const requestPath = `${ARTIFACTS_DIR}/downloads/downloadFile_p1.json`;
+      expect(run.result).toEqual(DOWNLOAD_OUTPUT);
+      expect(uploads).toEqual([SCRIPT, requestPath]);
+      const last = execs.at(-1);
+      expect(last?.command).toBe(
+        `python3 '${SCRIPT}' download '${requestPath}'; rc=$?; rm -f '${requestPath}'; exit $rc`,
+      );
+      expect(last?.timeoutSeconds).toBe(300);
+      expect(last?.env).toEqual({ TFG_ARTIFACTS_URLS_p1: JSON.stringify({ '0': 'https://s3.test/secret' }) });
+      expect(JSON.parse(uploadedContent.get(requestPath)?.toString('utf-8') ?? '')).toEqual({
+        concurrency: 4,
+        base_path: expectedBasePath,
+        urls_env_var: 'TFG_ARTIFACTS_URLS_p1',
+        files: [{ relative_path: 'index.html', env_var_index: 0 }],
+      });
+    },
+  );
 });

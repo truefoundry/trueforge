@@ -1,8 +1,14 @@
 import type { IArtifactsProvider } from '../../../../src/core/artifacts/ArtifactsProvider';
-import { artifacts, PUSH_ARTIFACT_TOOL_NAME } from '../../../../src/core/capabilities/builtins/Artifacts';
+import {
+  artifacts,
+  PULL_ARTIFACT_TOOL_NAME,
+  PUSH_ARTIFACT_TOOL_NAME,
+} from '../../../../src/core/capabilities/builtins/Artifacts';
 import { InstructionBuilder } from '../../../../src/core/InstructionBuilder';
 import type {
   ArtifactDirMetadata,
+  ArtifactDownloadRequest,
+  ArtifactDownloadResult,
   ArtifactUploadRequest,
   ArtifactUploadResult,
 } from '../../../../src/core/sandbox/artifacts/artifactTransfer';
@@ -23,6 +29,8 @@ type StoredObjects = Awaited<ReturnType<IArtifactsProvider['objectStore']['listO
 const storedFiles = (prefix: string): Extract<StoredObjects[number], { is_dir: false }>[] =>
   FILES.map(f => ({ is_dir: false, relative_path: `${prefix}${f.relative_path}`, size_bytes: f.size_bytes }));
 
+const LATEST_FILES_METADATA = { entry_point: 'index.html', total_bytes: 8, root_path: 'artifacts/t1/art-1/p1' };
+
 function run<T>(result: T): Promise<ArtifactTransferRun<T>> {
   return Promise.resolve({ result, sandboxInfo: SANDBOX_INFO, sandboxCreated: false });
 }
@@ -32,11 +40,13 @@ function setup(
     metadata?: ArtifactDirMetadata;
     gatherError?: Error;
     uploaded?: ArtifactUploadResult;
+    downloaded?: ArtifactDownloadResult;
     stored?: (prefix: string) => StoredObjects;
     existing?: ArtifactAccess;
   } = {},
 ) {
   const uploadRequests: ArtifactUploadRequest[] = [];
+  const downloadRequests: { artifactId: string; request: ArtifactDownloadRequest }[] = [];
   const createdVersions: CreateVersionInput[] = [];
   const listedPrefixes: string[] = [];
   const gatherArtifactDirMetadata = jest.fn((_dir: string) =>
@@ -47,7 +57,11 @@ function setup(
   const provider: IArtifactsProvider = {
     tenantId: 't1',
     getArtifactAccess: () =>
-      Promise.resolve('existing' in options ? options.existing : { name: 'Report', access: 'write' }),
+      Promise.resolve(
+        'existing' in options
+          ? options.existing
+          : { name: 'Report', access: 'write', latest_files_metadata: LATEST_FILES_METADATA },
+      ),
     createVersion: input => {
       createdVersions.push(input);
       return Promise.resolve({ version: input.name === null ? 2 : 1 });
@@ -72,15 +86,26 @@ function setup(
           uploadRequests.push(request);
           return run(options.uploaded ?? { success: true, exit_code: 0, files: [] });
         },
+        downloadArtifactFiles: ({ artifactId, request }) => {
+          downloadRequests.push({ artifactId, request });
+          return run(
+            options.downloaded ?? {
+              success: true,
+              exit_code: 0,
+              base_path: request.base_path ?? `artifacts/downloads/${artifactId}/pull-1`,
+              files: [],
+            },
+          );
+        },
       },
       tracing: NOOP_AGENT_TRACING,
       logger: makeSilentLogger(),
     }).systemToolSets ?? [];
-  const call = async (args: Record<string, unknown>) => {
+  const callTool = async (name: string, args: Record<string, unknown>) => {
     if (toolSet === undefined) {
-      throw new Error('push_artifact tool set missing');
+      throw new Error('artifacts tool set missing');
     }
-    const response = await toolSet.callTool({ name: PUSH_ARTIFACT_TOOL_NAME, arguments: args });
+    const response = await toolSet.callTool({ name, arguments: args });
     if (!('result' in response)) {
       throw new Error('expected a tool result');
     }
@@ -93,10 +118,12 @@ function setup(
     };
   };
   return {
-    call,
+    call: (args: Record<string, unknown>) => callTool(PUSH_ARTIFACT_TOOL_NAME, args),
+    pull: (args: Record<string, unknown>) => callTool(PULL_ARTIFACT_TOOL_NAME, args),
     provider,
     toolSet,
     uploadRequests,
+    downloadRequests,
     createdVersions,
     listedPrefixes,
     gatherArtifactDirMetadata,
@@ -117,13 +144,18 @@ describe('push_artifact', () => {
     const [build] =
       artifacts({
         provider: setup().provider,
-        sandbox: { gatherArtifactDirMetadata: jest.fn(), uploadArtifactFiles: jest.fn() },
+        sandbox: {
+          gatherArtifactDirMetadata: jest.fn(),
+          uploadArtifactFiles: jest.fn(),
+          downloadArtifactFiles: jest.fn(),
+        },
         tracing: NOOP_AGENT_TRACING,
         logger: makeSilentLogger(),
       }).instructionBuilders ?? [];
     const builder = InstructionBuilder.createSystemPrompt('identity');
     build?.(builder);
     expect(builder.build()).toContain(`The Agent has a system tool, ${PUSH_ARTIFACT_TOOL_NAME},`);
+    expect(builder.build()).toContain(`The Agent also has ${PULL_ARTIFACT_TOOL_NAME},`);
   });
 
   it('uploads every file, then creates the artifact with its first version', async () => {
@@ -208,13 +240,13 @@ describe('push_artifact', () => {
     ['missing artifact', { existing: undefined }, { artifact_id: 'nope' }, 'Artifact not found: nope'],
     [
       "another user's artifact",
-      { existing: { name: 'Report', access: 'none' } },
+      { existing: { name: 'Report', access: 'none', latest_files_metadata: LATEST_FILES_METADATA } },
       { artifact_id: 'art-1' },
       'User does not have access to push to this artifact.',
     ],
     [
       'read-only artifact',
-      { existing: { name: 'Report', access: 'read' } },
+      { existing: { name: 'Report', access: 'read', latest_files_metadata: LATEST_FILES_METADATA } },
       { artifact_id: 'art-1' },
       'User does not have access to push to this artifact.',
     ],
@@ -282,5 +314,90 @@ describe('push_artifact', () => {
       isError: true,
       body: { error_message: 'Push failed: connection reset' },
     });
+  });
+});
+
+describe('pull_artifact', () => {
+  const rootPrefix = `${LATEST_FILES_METADATA.root_path}/`;
+
+  it('downloads every file of the latest version into the default directory', async () => {
+    const { pull, listedPrefixes, downloadRequests } = setup();
+    const response = await pull({ artifact_id: 'art-1' });
+
+    expect(response).toEqual({
+      sandboxInfo: SANDBOX_INFO,
+      sandboxCreated: false,
+      isError: false,
+      body: { entry_point: 'index.html', downloaded_dir: 'artifacts/downloads/art-1/pull-1' },
+    });
+    expect(listedPrefixes).toEqual([rootPrefix]);
+    expect(downloadRequests).toEqual([
+      {
+        artifactId: 'art-1',
+        request: {
+          concurrency: 4,
+          base_path: null,
+          files: FILES.map(f => ({
+            relative_path: f.relative_path,
+            url: `https://s3.test/${rootPrefix}${f.relative_path}`,
+          })),
+        },
+      },
+    ]);
+  });
+
+  it('downloads into the given destination_dir', async () => {
+    const { pull, downloadRequests } = setup();
+    const { isError, body } = await pull({ artifact_id: 'art-1', destination_dir: '/home/trueforge/report' });
+    expect(isError).toBe(false);
+    expect(body['downloaded_dir']).toBe('/home/trueforge/report');
+    expect(downloadRequests[0]?.request.base_path).toBe('/home/trueforge/report');
+  });
+
+  it('allows a read-only artifact', async () => {
+    const { pull } = setup({
+      existing: { name: 'Report', access: 'read', latest_files_metadata: LATEST_FILES_METADATA },
+    });
+    expect((await pull({ artifact_id: 'art-1' })).isError).toBe(false);
+  });
+
+  it('rejects a destination_dir with ".." segments at input validation', async () => {
+    const { pull, downloadRequests } = setup();
+    const { isError, body } = await pull({ artifact_id: 'art-1', destination_dir: '/home/trueforge/../etc' });
+    expect(isError).toBe(true);
+    expect(body['error']).toBe('Validation failed');
+    expect(downloadRequests).toHaveLength(0);
+  });
+
+  it.each<[string, Parameters<typeof setup>[0], string]>([
+    ['missing artifact', { existing: undefined }, 'Artifact not found: art-1'],
+    [
+      "another user's artifact",
+      { existing: { name: 'Report', access: 'none', latest_files_metadata: LATEST_FILES_METADATA } },
+      'User does not have access to pull this artifact.',
+    ],
+    [
+      'artifact without versions',
+      { existing: { name: 'Report', access: 'write', latest_files_metadata: null } },
+      'Artifact has no versions yet: art-1',
+    ],
+    ['version without files', { stored: () => [] }, 'No files found for artifact: art-1'],
+    [
+      'failed download',
+      {
+        downloaded: {
+          success: false,
+          exit_code: 1,
+          base_path: 'artifacts/downloads/art-1/pull-1',
+          files: [{ path: 'index.html', status: 403, error: 'AccessDenied' }],
+        },
+      },
+      'Download failed: index.html: AccessDenied',
+    ],
+  ])('fails on %s', async (_name, options, expected) => {
+    const { pull } = setup(options);
+    const { isError, body } = await pull({ artifact_id: 'art-1' });
+    expect(isError).toBe(true);
+    expect(String(body['error_message'])).toContain(expected);
   });
 });

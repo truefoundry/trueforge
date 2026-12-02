@@ -82,9 +82,18 @@ describe('resolveTurnArtifactsProvider', () => {
     [
       "another user's artifact",
       artifactRecord({ created_by_subject: { ...SUBJECT, subject_id: 'u2' } }),
-      { name: 'Report', access: 'none' },
+      { name: 'Report', access: 'none', latest_files_metadata: FILES_METADATA },
     ],
-    ["the user's own artifact", artifactRecord(), { name: 'Report', access: 'write' }],
+    [
+      "the user's own artifact",
+      artifactRecord(),
+      { name: 'Report', access: 'write', latest_files_metadata: FILES_METADATA },
+    ],
+    [
+      'an artifact without versions',
+      artifactRecord({ latest_files_metadata: null }),
+      { name: 'Report', access: 'write', latest_files_metadata: null },
+    ],
   ])('returns the access to %s', async (_name, existing, expected) => {
     const { provider } = setup(existing === undefined ? {} : { existing });
     await expect(provider?.getArtifactAccess({ artifact_id: 'art-1' })).resolves.toEqual(expected);

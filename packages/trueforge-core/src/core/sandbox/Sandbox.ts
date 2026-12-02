@@ -16,16 +16,23 @@ import {
 import type { AgentTracing } from '../tracing/AgentTracing';
 import { extractErrorLogFields } from '../util/errorLogFields';
 import {
+  ARTIFACT_DOWNLOAD_EXEC_TIMEOUT_SECONDS,
   ARTIFACT_METADATA_EXEC_TIMEOUT_SECONDS,
   ARTIFACT_TRANSFER_MAX_OUTPUT_BYTES,
   ARTIFACT_UPLOAD_EXEC_TIMEOUT_SECONDS,
+  artifactDefaultDownloadDir,
   ArtifactDirMetadataSchema,
+  artifactDownloadRequestPath,
+  ArtifactDownloadResultSchema,
   artifactUploadRequestPath,
   ArtifactUploadResultSchema,
+  buildArtifactDownloadRequest,
   buildArtifactMetadataCommand,
-  buildArtifactUploadCommand,
+  buildArtifactRequestCommand,
   buildArtifactUploadRequestFile,
   type ArtifactDirMetadata,
+  type ArtifactDownloadRequest,
+  type ArtifactDownloadResult,
   type ArtifactUploadRequest,
   type ArtifactUploadResult,
 } from './artifacts/artifactTransfer';
@@ -734,6 +741,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
       schema: ArtifactDirMetadataSchema,
       command: paths => buildArtifactMetadataCommand({ ...paths, dir }),
       requestFile: undefined,
+      env: undefined,
       timeoutSeconds: ARTIFACT_METADATA_EXEC_TIMEOUT_SECONDS,
     });
   }
@@ -753,11 +761,49 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
         content: buildArtifactUploadRequestFile(input.request),
       }),
       command: ({ scriptPath, artifactsDir }) =>
-        buildArtifactUploadCommand({
+        buildArtifactRequestCommand({
           scriptPath,
+          mode: 'upload',
           requestPath: artifactUploadRequestPath({ artifactsDir, requestId: input.requestId }),
         }),
+      env: undefined,
       timeoutSeconds: ARTIFACT_UPLOAD_EXEC_TIMEOUT_SECONDS,
+    });
+  }
+
+  /**
+   * Downloads files from presigned URLs into the sandbox, by default into a fresh
+   * `downloads/{artifactId}/{requestId}` folder under the artifacts dir. The URLs are passed only
+   * through the exec's env; the request file is deleted when the script reads it and again after the run.
+   */
+  async downloadArtifactFiles(input: {
+    requestId: string;
+    artifactId: string;
+    request: ArtifactDownloadRequest;
+  }): Promise<ArtifactTransferRun<ArtifactDownloadResult>> {
+    const { requestId, artifactId, request } = input;
+    const prepare = ({ artifactsDir }: ArtifactTransferPaths) =>
+      buildArtifactDownloadRequest({
+        requestId,
+        request: {
+          ...request,
+          base_path: request.base_path ?? artifactDefaultDownloadDir({ artifactsDir, artifactId, requestId }),
+        },
+      });
+    return this.runArtifactTransferScript({
+      schema: ArtifactDownloadResultSchema,
+      requestFile: paths => ({
+        remotePath: artifactDownloadRequestPath({ artifactsDir: paths.artifactsDir, requestId }),
+        content: prepare(paths).content,
+      }),
+      command: ({ scriptPath, artifactsDir }) =>
+        buildArtifactRequestCommand({
+          scriptPath,
+          mode: 'download',
+          requestPath: artifactDownloadRequestPath({ artifactsDir, requestId }),
+        }),
+      env: paths => prepare(paths).env,
+      timeoutSeconds: ARTIFACT_DOWNLOAD_EXEC_TIMEOUT_SECONDS,
     });
   }
 
@@ -765,6 +811,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     schema: z.ZodType<T>;
     requestFile: ((paths: ArtifactTransferPaths) => { remotePath: string; content: Buffer }) | undefined;
     command: (paths: ArtifactTransferPaths) => string;
+    env: ((paths: ArtifactTransferPaths) => Record<string, string>) | undefined;
     timeoutSeconds: number;
   }): Promise<ArtifactTransferRun<T>> {
     const { sandboxInfo, sandboxCreated } = await this.ensureReadySandbox();
@@ -785,6 +832,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     schema: z.ZodType<T>;
     requestFile: ((paths: ArtifactTransferPaths) => { remotePath: string; content: Buffer }) | undefined;
     command: (paths: ArtifactTransferPaths) => string;
+    env: ((paths: ArtifactTransferPaths) => Record<string, string>) | undefined;
     timeoutSeconds: number;
   }): Promise<T> {
     const { sandboxId } = input;
@@ -804,6 +852,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     const run = await this.provider.exec({
       sandboxId,
       command: input.command(paths),
+      env: input.env?.(paths),
       timeoutSeconds: input.timeoutSeconds,
     });
     if (!run.success) {
