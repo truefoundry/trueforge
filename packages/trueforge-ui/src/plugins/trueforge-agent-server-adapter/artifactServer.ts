@@ -10,7 +10,7 @@ function unavailable(action: string): Promise<never> {
   return Promise.reject(new Error(`${action} is not available yet`));
 }
 
-function toUiArtifact(artifact: TrueForgeApi.Artifact): Artifact {
+function toUiArtifact(artifact: TrueForgeApi.UpdatedArtifact): Artifact {
   return {
     id: artifact.id,
     name: artifact.name,
