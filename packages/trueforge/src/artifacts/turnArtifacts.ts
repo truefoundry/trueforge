@@ -14,7 +14,7 @@ export function resolveTurnArtifactsProvider(input: {
   /** The session's registry agent; null for inline-spec sessions. */
   agent_id: string | null;
   subject: Subject;
-  artifactStore: Pick<IArtifactStore, 'getArtifact' | 'createVersion'> | undefined;
+  artifactStore: Pick<IArtifactStore, 'getArtifact' | 'listArtifacts' | 'createVersion'> | undefined;
   resolveObjectStore: ResolveObjectStore | undefined;
   artifactsConfig: ArtifactsConfig | undefined;
 }): IArtifactsProvider | undefined {
@@ -38,6 +38,24 @@ export function resolveTurnArtifactsProvider(input: {
       // Only the creator can push new versions.
       const access = artifact.created_by_subject.subject_id === subject.subject_id ? 'write' : 'none';
       return { name: artifact.name, access, latest_file_metadata: artifact.latest_file_metadata };
+    },
+    listArtifacts: async ({ limit }) => {
+      // Only the creator can access an artifact for now.
+      const { data } = await artifactStore.listArtifacts({
+        tenant_id,
+        created_by_subject_id: subject.subject_id,
+        name: undefined,
+        limit,
+        page_token: undefined,
+      });
+      return data.map(artifact => ({
+        artifact_id: artifact.id,
+        name: artifact.name,
+        created_by_display_name: artifact.created_by_subject.subject_display_name,
+        latest_file_metadata: artifact.latest_file_metadata,
+        created_at: artifact.created_at,
+        updated_at: artifact.updated_at,
+      }));
     },
     createVersion: async ({ artifact_id, name, files_metadata }) => {
       const created = await artifactStore.createVersion({

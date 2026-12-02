@@ -2,7 +2,7 @@ import type { Subject } from '@truefoundry/trueforge-core/agent-session';
 import type { IObjectStore } from '@truefoundry/trueforge-core/core';
 import { resolveTurnArtifactsProvider } from '../../../src/artifacts/turnArtifacts';
 import type { ArtifactsConfig } from '../../../src/config';
-import type { ArtifactRecord, ArtifactVersionRecord } from '../../../src/db/artifactStore';
+import type { ArtifactRecord, ArtifactVersionRecord, ListArtifactsInput } from '../../../src/db/artifactStore';
 
 const SUBJECT: Subject = { subject_id: 'u1', subject_type: 'user', subject_display_name: 'User' };
 const OBJECT_STORE: IObjectStore = {
@@ -42,6 +42,12 @@ function setup(
     created_at: '2026-11-26T00:00:00.000Z',
   };
   const createVersion = jest.fn((): Promise<ArtifactVersionRecord | undefined> => Promise.resolve(version));
+  const listArtifacts = jest.fn((_input: ListArtifactsInput) =>
+    Promise.resolve({
+      data: options.existing === undefined ? [] : [options.existing],
+      pagination: { limit: 25 },
+    }),
+  );
   const provider = resolveTurnArtifactsProvider({
     tenant_id: 't1',
     session_id: 's1',
@@ -49,13 +55,14 @@ function setup(
     subject: SUBJECT,
     artifactStore: {
       getArtifact: ({ id }) => Promise.resolve(options.existing?.id === id ? options.existing : undefined),
+      listArtifacts,
       createVersion,
     },
     resolveObjectStore: () => ('objectStore' in options ? options.objectStore : OBJECT_STORE),
     artifactsConfig: ARTIFACTS_CONFIG,
     ...options.overrides,
   });
-  return { provider, createVersion };
+  return { provider, createVersion, listArtifacts };
 }
 
 const CREATED_BY = { created_by_subject: SUBJECT, created_by_session_id: 's1', created_by_agent_id: 'agent-1' };
@@ -92,6 +99,28 @@ describe('resolveTurnArtifactsProvider', () => {
   ])('returns the access to %s', async (_name, existing, expected) => {
     const { provider } = setup(existing === undefined ? {} : { existing });
     await expect(provider?.getArtifactWithAccess({ artifact_id: 'art-1' })).resolves.toEqual(expected);
+  });
+
+  it("lists the user's artifacts up to the limit", async () => {
+    const { provider, listArtifacts } = setup({ existing: artifactRecord() });
+
+    await expect(provider?.listArtifacts({ limit: 3 })).resolves.toEqual([
+      {
+        artifact_id: 'art-1',
+        name: 'Report',
+        created_by_display_name: 'User',
+        latest_file_metadata: FILES_METADATA,
+        created_at: '2026-11-26T00:00:00.000Z',
+        updated_at: '2026-11-26T00:00:00.000Z',
+      },
+    ]);
+    expect(listArtifacts).toHaveBeenCalledWith({
+      tenant_id: 't1',
+      created_by_subject_id: 'u1',
+      name: undefined,
+      limit: 3,
+      page_token: undefined,
+    });
   });
 
   it.each([

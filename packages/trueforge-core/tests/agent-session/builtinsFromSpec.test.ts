@@ -160,6 +160,7 @@ describe('builtinsFromSpec artifacts', () => {
   const provider: IArtifactsProvider = {
     tenantId: 't1',
     getArtifactWithAccess: () => Promise.resolve(undefined),
+    listArtifacts: () => Promise.resolve([]),
     createVersion: () => Promise.resolve({ version: 1 }),
     objectStore: {
       presignPut: () => Promise.resolve({ url: 'https://s3.test/a', headers: {} }),

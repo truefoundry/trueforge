@@ -1,6 +1,7 @@
 import type { IArtifactsProvider } from '../../../../src/core/artifacts/ArtifactsProvider';
 import {
   artifacts,
+  LIST_ARTIFACTS_TOOL_NAME,
   PULL_ARTIFACT_TOOL_NAME,
   PUSH_ARTIFACT_TOOL_NAME,
 } from '../../../../src/core/capabilities/builtins/Artifacts';
@@ -25,6 +26,7 @@ const FILES = [
 type CreateVersionInput = Parameters<IArtifactsProvider['createVersion']>[0];
 type ArtifactWithAccess = Awaited<ReturnType<IArtifactsProvider['getArtifactWithAccess']>>;
 type StoredObjects = Awaited<ReturnType<IArtifactsProvider['objectStore']['listObjects']>>;
+type ListedArtifacts = Awaited<ReturnType<IArtifactsProvider['listArtifacts']>>;
 
 const LAST_MODIFIED = '2026-01-01T00:00:00.000Z';
 
@@ -50,8 +52,11 @@ function setup(
     downloaded?: ArtifactDownloadResult;
     stored?: (prefix: string) => StoredObjects;
     existing?: ArtifactWithAccess;
+    listed?: ListedArtifacts;
+    listError?: Error;
   } = {},
 ) {
+  const listLimits: number[] = [];
   const uploadRequests: ArtifactUploadRequest[] = [];
   const downloadRequests: { artifactId: string; request: ArtifactDownloadRequest }[] = [];
   const createdVersions: CreateVersionInput[] = [];
@@ -69,6 +74,12 @@ function setup(
           ? options.existing
           : { name: 'Report', access: 'write', latest_file_metadata: LATEST_FILE_METADATA },
       ),
+    listArtifacts: ({ limit }) => {
+      listLimits.push(limit);
+      return options.listError === undefined
+        ? Promise.resolve(options.listed ?? [])
+        : Promise.reject(options.listError);
+    },
     createVersion: input => {
       createdVersions.push(input);
       return Promise.resolve({ version: input.name === null ? 2 : 1 });
@@ -127,6 +138,8 @@ function setup(
   return {
     call: (args: Record<string, unknown>) => callTool(PUSH_ARTIFACT_TOOL_NAME, args),
     pull: (args: Record<string, unknown>) => callTool(PULL_ARTIFACT_TOOL_NAME, args),
+    list: (args: Record<string, unknown>) => callTool(LIST_ARTIFACTS_TOOL_NAME, args),
+    listLimits,
     provider,
     toolSet,
     uploadRequests,
@@ -162,7 +175,7 @@ describe('push_artifact', () => {
     const builder = InstructionBuilder.createSystemPrompt('identity');
     build?.(builder);
     expect(builder.build()).toContain(
-      `The Agent has system tools, ${PUSH_ARTIFACT_TOOL_NAME} and ${PULL_ARTIFACT_TOOL_NAME}, for artifacts`,
+      `The Agent has system tools, ${PUSH_ARTIFACT_TOOL_NAME}, ${PULL_ARTIFACT_TOOL_NAME} and ${LIST_ARTIFACTS_TOOL_NAME}, for artifacts`,
     );
   });
 
@@ -433,5 +446,89 @@ describe('pull_artifact', () => {
     const { isError, body } = await pull({ artifact_id: 'art-1' });
     expect(isError).toBe(true);
     expect(String(body['error_message'])).toContain(expected);
+  });
+});
+
+describe('list_artifacts', () => {
+  const listed: ListedArtifacts = [
+    {
+      artifact_id: 'art-1',
+      name: 'Report',
+      created_by_display_name: 'User',
+      latest_file_metadata: { ...LATEST_FILE_METADATA, is_dir: true },
+      created_at: '2026-11-26T00:00:00.000Z',
+      updated_at: '2026-11-27T00:00:00.000Z',
+    },
+    {
+      artifact_id: 'art-2',
+      name: 'Notes',
+      created_by_display_name: 'User',
+      latest_file_metadata: { entry_point: 'notes.md', total_bytes: 3, root_path: 'artifacts/t1/art-2/p1' },
+      created_at: '2026-11-25T00:00:00.000Z',
+      updated_at: '2026-11-25T00:00:00.000Z',
+    },
+  ];
+
+  it('describes its output and rules', async () => {
+    const { toolSet } = setup();
+    const tools = await toolSet?.listTools();
+    if (!tools || 'authRequired' in tools) {
+      throw new Error('expected listTools result');
+    }
+    const description = tools.result.tools.find(t => t.name === LIST_ARTIFACTS_TOOL_NAME)?.description;
+    expect(description).toContain('most recently updated first');
+    expect(description).toContain('Rules:');
+  });
+
+  it('lists artifacts with their latest files metadata, 25 by default', async () => {
+    const { list, listLimits } = setup({ listed });
+    const response = await list({});
+    expect(response).toEqual({
+      sandboxInfo: undefined,
+      sandboxCreated: undefined,
+      isError: false,
+      body: {
+        artifacts: [
+          {
+            artifact_id: 'art-1',
+            name: 'Report',
+            created_by_subject: { subject_display_name: 'User' },
+            files_metadata: { is_dir: true, size_bytes: 8, entry_point: 'index.html' },
+            created_at: '2026-11-26T00:00:00.000Z',
+            updated_at: '2026-11-27T00:00:00.000Z',
+          },
+          {
+            artifact_id: 'art-2',
+            name: 'Notes',
+            created_by_subject: { subject_display_name: 'User' },
+            files_metadata: { is_dir: false, size_bytes: 3, entry_point: 'notes.md' },
+            created_at: '2026-11-25T00:00:00.000Z',
+            updated_at: '2026-11-25T00:00:00.000Z',
+          },
+        ],
+      },
+    });
+    expect(listLimits).toEqual([25]);
+  });
+
+  it('passes the given limit', async () => {
+    const { list, listLimits } = setup();
+    expect(await list({ limit: 3 })).toMatchObject({ isError: false, body: { artifacts: [] } });
+    expect(listLimits).toEqual([3]);
+  });
+
+  it.each([0, 26, 1.5])('rejects limit %s at input validation', async limit => {
+    const { list, listLimits } = setup();
+    const { isError, body } = await list({ limit });
+    expect(isError).toBe(true);
+    expect(body['error']).toBe('Validation failed');
+    expect(listLimits).toHaveLength(0);
+  });
+
+  it('fails when the provider fails', async () => {
+    const { list } = setup({ listError: new Error('db down') });
+    const { isError, body } = await list({});
+    expect(isError).toBe(true);
+    expect(body).toEqual({ error_message: 'List failed: db down' });
   });
 });

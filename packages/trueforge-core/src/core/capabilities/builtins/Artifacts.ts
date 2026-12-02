@@ -21,8 +21,10 @@ import type { AgentCapability } from '../AgentCapability';
 export const ARTIFACTS_SERVER_ID = 'artifacts';
 export const PUSH_ARTIFACT_TOOL_NAME = 'push_artifact';
 export const PULL_ARTIFACT_TOOL_NAME = 'pull_artifact';
+export const LIST_ARTIFACTS_TOOL_NAME = 'list_artifacts';
 const ARTIFACTS_INSTRUCTION_TAG = 'artifacts';
 const TRANSFER_CONCURRENCY = 4;
+const LIST_ARTIFACTS_MAX_LIMIT = 25;
 
 const pushArtifactInputSchema = z
   .object({
@@ -56,11 +58,27 @@ const pullArtifactInputSchema = z
 
 type PullArtifactInput = z.infer<typeof pullArtifactInputSchema>;
 
+const listArtifactsInputSchema = z
+  .object({
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(LIST_ARTIFACTS_MAX_LIMIT)
+      .optional()
+      .describe(
+        `Number of most recently updated artifacts to return, at most ${String(LIST_ARTIFACTS_MAX_LIMIT)}. Defaults to ${String(LIST_ARTIFACTS_MAX_LIMIT)}.`,
+      ),
+  })
+  .strict();
+
+type ListArtifactsInput = z.infer<typeof listArtifactsInputSchema>;
+
 function buildArtifactsInstruction(builder: InstructionBuilder): void {
   builder.addSection(
     ARTIFACTS_INSTRUCTION_TAG,
     dedent`
-      The Agent has system tools, ${PUSH_ARTIFACT_TOOL_NAME} and ${PULL_ARTIFACT_TOOL_NAME}, for artifacts: named sets of files (e.g. a report, web page or dashboard) the user can open later. ${PUSH_ARTIFACT_TOOL_NAME} saves files built in the sandbox as an artifact; ${PULL_ARTIFACT_TOOL_NAME} downloads the latest files of an artifact into the sandbox.
+      The Agent has system tools, ${PUSH_ARTIFACT_TOOL_NAME}, ${PULL_ARTIFACT_TOOL_NAME} and ${LIST_ARTIFACTS_TOOL_NAME}, for artifacts: named sets of files (e.g. a report, web page or dashboard) the user can open later. ${PUSH_ARTIFACT_TOOL_NAME} saves files built in the sandbox as an artifact; ${PULL_ARTIFACT_TOOL_NAME} downloads the latest files of an artifact into the sandbox; ${LIST_ARTIFACTS_TOOL_NAME} lists the artifacts the user can pull.
 
       When to use ${PUSH_ARTIFACT_TOOL_NAME}:
       - The user asks to save, publish or share files built in the sandbox.
@@ -68,6 +86,9 @@ function buildArtifactsInstruction(builder: InstructionBuilder): void {
 
       When to use ${PULL_ARTIFACT_TOOL_NAME}:
       - The Agent needs to read or edit an existing artifact's files.
+
+      When to use ${LIST_ARTIFACTS_TOOL_NAME}:
+      - The Agent needs the artifact_id of an existing artifact it does not have, e.g. the user refers to an earlier artifact by name.
     `,
   );
 }
@@ -92,6 +113,14 @@ const PULL_ARTIFACT_TOOL_DESCRIPTION = [
   'Rules:',
   '- To pull into a specific directory, the Agent must set destination_dir; it must not contain backslashes or empty, "." or ".." segments. Otherwise the files go to a fresh directory.',
   '- Files already in destination_dir at the same paths are overwritten; other files are left as they are.',
+].join('\n');
+
+/** What the tool does and its rules — param details live on the Zod schema `.describe`s. */
+const LIST_ARTIFACTS_TOOL_DESCRIPTION = [
+  "List the artifacts the user can pull, most recently updated first. Returns each artifact's artifact_id, name, creator, files_metadata (entry_point, is_dir and size_bytes of the latest version), created_at and updated_at.",
+  '',
+  'Rules:',
+  `- The Agent must pass the returned artifact_id to ${PULL_ARTIFACT_TOOL_NAME} to read an artifact's files, or to ${PUSH_ARTIFACT_TOOL_NAME} to update it.`,
 ].join('\n');
 
 type SandboxMetadata = { sandboxInfo: SandboxInfo; sandboxCreated: boolean } | undefined;
@@ -144,6 +173,12 @@ class ArtifactTools extends LocalToolMCP {
         description: PULL_ARTIFACT_TOOL_DESCRIPTION,
         schema: pullArtifactInputSchema,
         handler: input => this.pull(input),
+      }),
+      defineTool({
+        name: LIST_ARTIFACTS_TOOL_NAME,
+        description: LIST_ARTIFACTS_TOOL_DESCRIPTION,
+        schema: listArtifactsInputSchema,
+        handler: input => this.list(input),
       }),
     ];
   }
@@ -305,6 +340,29 @@ class ArtifactTools extends LocalToolMCP {
         `Pull failed: ${error instanceof Error ? error.message : String(error)}`,
         sandboxOnError(error, metadata),
       );
+    }
+  }
+
+  private async list(input: ListArtifactsInput): Promise<CallToolResponse> {
+    const { provider, logger } = this.#options;
+    try {
+      const listed = await provider.listArtifacts({ limit: input.limit ?? LIST_ARTIFACTS_MAX_LIMIT });
+      const artifacts = listed.map(a => ({
+        artifact_id: a.artifact_id,
+        name: a.name,
+        created_by_subject: { subject_display_name: a.created_by_display_name },
+        files_metadata: {
+          is_dir: a.latest_file_metadata.is_dir ?? false,
+          size_bytes: a.latest_file_metadata.total_bytes,
+          entry_point: a.latest_file_metadata.entry_point,
+        },
+        created_at: a.created_at,
+        updated_at: a.updated_at,
+      }));
+      return toolResultResponse({ text: JSON.stringify({ artifacts }) });
+    } catch (error) {
+      logger.error('list_artifacts failed', { ...extractErrorLogFields(error), reportable_error: { error } });
+      return failure(`List failed: ${error instanceof Error ? error.message : String(error)}`, undefined);
     }
   }
 }

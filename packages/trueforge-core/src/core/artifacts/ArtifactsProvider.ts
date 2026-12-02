@@ -43,6 +43,17 @@ export interface IArtifactsProvider {
   getArtifactWithAccess(input: {
     artifact_id: string;
   }): Promise<{ name: string; access: ArtifactAccess; latest_file_metadata: ArtifactFilesMetadata } | undefined>;
+  /** Artifacts the user can pull, most recently updated first; timestamps are ISO-8601 UTC instants. */
+  listArtifacts(input: { limit: number }): Promise<
+    {
+      artifact_id: string;
+      name: string;
+      created_by_display_name: string;
+      latest_file_metadata: ArtifactFilesMetadata;
+      created_at: string;
+      updated_at: string;
+    }[]
+  >;
   /**
    * Adds the next version, first creating the artifact when it is missing and `name` (already validated by
    * `ArtifactNameSchema`) is set. Undefined when the artifact is missing and `name` is null.
