@@ -368,14 +368,6 @@
       "ArtifactFile": {
         "additionalProperties": false,
         "properties": {
-          "file_size": {
-            "description": "Size in bytes; null for directories.",
-            "minimum": 0,
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
           "is_dir": {
             "type": "boolean"
           },
@@ -397,13 +389,21 @@
               "string",
               "null"
             ]
+          },
+          "size_bytes": {
+            "description": "Size in bytes; null for directories.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
           "path",
           "is_dir",
           "s3_url",
-          "file_size",
+          "size_bytes",
           "last_modified"
         ],
         "type": "object"

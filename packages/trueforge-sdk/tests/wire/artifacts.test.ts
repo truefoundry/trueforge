@@ -205,7 +205,7 @@ describe("ArtifactsClient", () => {
 
         const rawResponseBody = {
             data: [
-                { file_size: 1, is_dir: true, last_modified: "2024-01-15T09:30:00Z", path: "path", s3_url: "s3_url" },
+                { is_dir: true, last_modified: "2024-01-15T09:30:00Z", path: "path", s3_url: "s3_url", size_bytes: 1 },
             ],
         };
 
@@ -221,11 +221,11 @@ describe("ArtifactsClient", () => {
         expect(response).toEqual({
             data: [
                 {
-                    fileSize: 1,
                     isDir: true,
                     lastModified: new Date("2024-01-15T09:30:00.000Z"),
                     path: "path",
                     s3Url: "s3_url",
+                    sizeBytes: 1,
                 },
             ],
         });

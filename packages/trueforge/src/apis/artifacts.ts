@@ -92,12 +92,12 @@ export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
       entries.map(async (entry): Promise<ArtifactFile> => {
         const entryPath = dir + entry.relative_path.slice(prefix.length);
         return entry.is_dir
-          ? { path: entryPath, is_dir: true, s3_url: null, file_size: null, last_modified: null }
+          ? { path: entryPath, is_dir: true, s3_url: null, size_bytes: null, last_modified: null }
           : {
               path: entryPath,
               is_dir: false,
               s3_url: await objectStore.presignGet(entry),
-              file_size: entry.size_bytes,
+              size_bytes: entry.size_bytes,
               last_modified: entry.last_modified,
             };
       }),

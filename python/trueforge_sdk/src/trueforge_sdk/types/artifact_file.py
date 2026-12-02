@@ -11,11 +11,6 @@ from ..core.unchecked_base_model import UncheckedBaseModel
 
 
 class ArtifactFile(UncheckedBaseModel):
-    file_size: typing.Optional[int] = pydantic.Field(default=None)
-    """
-    Size in bytes; null for directories.
-    """
-
     is_dir: bool
     last_modified: typing.Optional[dt.datetime] = pydantic.Field(default=None)
     """
@@ -34,6 +29,11 @@ class ArtifactFile(UncheckedBaseModel):
     ] = None
     """
     Short-lived download URL; null for directories.
+    """
+
+    size_bytes: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    Size in bytes; null for directories.
     """
 
     if IS_PYDANTIC_V2:

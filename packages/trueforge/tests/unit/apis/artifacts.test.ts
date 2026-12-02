@@ -154,30 +154,30 @@ describe('artifacts router', () => {
     expect(top).toHaveLength(3);
     expect(top).toEqual(
       expect.arrayContaining([
-        { path: 'data/', is_dir: true, s3_url: null, file_size: null, last_modified: null },
+        { path: 'data/', is_dir: true, s3_url: null, size_bytes: null, last_modified: null },
         {
           path: 'index.html',
           is_dir: false,
           s3_url: `https://s3.test/${ROOT_PATH}/index.html`,
-          file_size: 10,
+          size_bytes: 10,
           last_modified: LAST_MODIFIED,
         },
         {
           path: 'style.css',
           is_dir: false,
           s3_url: `https://s3.test/${ROOT_PATH}/style.css`,
-          file_size: 5,
+          size_bytes: 5,
           last_modified: LAST_MODIFIED,
         },
       ]),
     );
     const nested = [
-      { path: 'data/sub/', is_dir: true, s3_url: null, file_size: null, last_modified: null },
+      { path: 'data/sub/', is_dir: true, s3_url: null, size_bytes: null, last_modified: null },
       {
         path: 'data/a.csv',
         is_dir: false,
         s3_url: `https://s3.test/${ROOT_PATH}/data/a.csv`,
-        file_size: 3,
+        size_bytes: 3,
         last_modified: LAST_MODIFIED,
       },
     ];
