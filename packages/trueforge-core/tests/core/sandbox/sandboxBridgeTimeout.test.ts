@@ -122,7 +122,7 @@ describe('Code Mode timeouts', () => {
     expect(call.timeoutSeconds).toBeUndefined();
   });
 
-  it('gives an approval-capable exec the window plus headroom to run the approved call', async () => {
+  it('gives an approval-capable exec longer than the bridge request it waits on', async () => {
     const { sandbox, execCalls } = makeSandbox({
       mcpRequestTimeoutMs: 90_000,
       mcpConnectTimeoutMs: 30_000,
@@ -133,10 +133,10 @@ describe('Code Mode timeouts', () => {
 
     const call = await execAgentCommand(sandbox, execCalls);
 
-    expect(call.timeoutSeconds).toBe(120);
+    expect(call.timeoutSeconds).toBe(240);
   });
 
-  it('keeps an operator exec timeout that already outlives the approval window', async () => {
+  it('keeps an operator exec timeout that already outlives the bridge request', async () => {
     const { sandbox, execCalls } = makeSandbox({
       mcpRequestTimeoutMs: 90_000,
       mcpConnectTimeoutMs: 30_000,
@@ -161,6 +161,6 @@ describe('Code Mode timeouts', () => {
 
     const call = await execAgentCommand(sandbox, execCalls);
 
-    expect(call.timeoutSeconds).toBe(330);
+    expect(call.timeoutSeconds).toBe(450);
   });
 });

@@ -43,10 +43,6 @@ export const SKILL_DOWNLOAD_TIMEOUT_SECONDS = 180;
 // surfaces the real MCP error instead of the bridge client giving up first.
 const NATS_REQUEST_TIMEOUT_BUFFER_SECONDS = 30;
 
-// Left over after the approval window closes so the approved call still has time to run inside
-// the exec that waited for it.
-const APPROVED_CALL_HEADROOM_SECONDS = 30;
-
 // Write a script (base64-encoded, never interpolated raw) to a path and run it. Skill mounters reuse it.
 export function buildWriteAndRunScriptCommand(params: { scriptPath: string; scriptContent: string }): string {
   const b64 = Buffer.from(params.scriptContent, 'utf-8').toString('base64');
@@ -269,14 +265,11 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     const approvalBoundMs = this.codeModeApprovalsEnabled ? this.codeModeApprovalTimeoutMs : 0;
     this.requestTimeoutSeconds =
       Math.ceil((mcpBoundTimeoutMs + approvalBoundMs) / 1000) + NATS_REQUEST_TIMEOUT_BUFFER_SECONDS;
-    // A script parked on a gated call holds its exec open for the whole decision window, so the
-    // exec has to outlive it. Raising it is a floor, never a cut: an operator who configured a
-    // longer provider timeout keeps it.
+    // The exec has to outlive the bridge request it contains, which already covers the whole
+    // decision window and the MCP call an allow replays. Raising it is a floor, never a cut: an
+    // operator who configured a longer provider timeout keeps it.
     this.execTimeoutSeconds = this.codeModeApprovalsEnabled
-      ? Math.max(
-          options.provider.defaultExecTimeoutSeconds,
-          Math.ceil(this.codeModeApprovalTimeoutMs / 1000) + APPROVED_CALL_HEADROOM_SECONDS,
-        )
+      ? Math.max(options.provider.defaultExecTimeoutSeconds, this.requestTimeoutSeconds)
       : undefined;
     this.logger = options.logger.child({ module: 'Sandbox' });
     this.resolvedGitCredentialsContent = options.resolvedGitCredentialsContent ?? null;

@@ -21,6 +21,6 @@ calls already waiting on that tool. `tool.approval_required` gained `source_tool
 model message names a harness-minted call.
 
 A gated call waits `CODE_MODE_APPROVAL_TIMEOUT_MS` (default 1 minute) for an answer. The sandbox run
-waiting on it now gets that window plus 30 seconds to run the approved call, so it is no longer
-killed before the answer lands; an operator who configured a longer `exec_timeout_ms` keeps it. The
-default `exec_timeout_ms` is also raised from 1 minute to 2 minutes.
+waiting on it now outlives the whole wait, covering the decision window and the MCP call an allow
+replays, so it is no longer killed before the answer lands; an operator who configured a longer
+`exec_timeout_ms` keeps it. The default `exec_timeout_ms` is also raised from 1 minute to 2 minutes.
