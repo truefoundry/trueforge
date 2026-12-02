@@ -169,9 +169,9 @@ See [`packages/trueforge/.env.example`](packages/trueforge/.env.example) for eve
 pnpm migrate
 ```
 
-That script sets `STANDALONE=false`, uses `DATABASE_URL` / `POSTGRES_*` from `packages/trueforge/.env`, and prints the target database before migrating. When the server boots with unapplied migrations it logs a warning listing them. To migrate a private local database on every `pnpm dev` boot, set `RUN_MIGRATIONS=true` in `.env`.
+That script sets `STANDALONE=false`, uses `DATABASE_URL` / `POSTGRES_*` from `packages/trueforge/.env`, and prints the target database before migrating. `pnpm dev` logs pending migrations without applying them.
 
-Outside development (`pnpm start`, Docker, Helm) the server still migrates on startup unless `RUN_MIGRATIONS=false`. SQLite (`pnpm standalone:dev`) always migrates on boot; `pnpm migrate` does not support it.
+Outside development (`pnpm start`, Docker, Helm) the server applies Postgres migrations on startup. SQLite (`pnpm standalone:dev`) always migrates on boot; `pnpm migrate` does not support it.
 
 ## Workspace scripts
 
@@ -182,7 +182,7 @@ Workspace tasks go through `package.json` scripts - if a repeatable workflow is 
 | `pnpm standalone:dev` / `pnpm dev`                   | Local UI + API (see modes above)                      |
 | `pnpm standalone:dev:no-watch` / `pnpm dev:no-watch` | Same, but the server does not restart on file changes |
 | `pnpm dev:server:ui`                                 | Packed UI + watched API (no Vite)                     |
-| `pnpm migrate`                                       | Apply pending Postgres migrations (not run by `dev`)  |
+| `pnpm migrate`                                       | Apply pending Postgres migrations                     |
 | `pnpm build`                                         | Build all packages                                    |
 | `pnpm test` / `pnpm typecheck`                       | Workspace checks                                      |
 | `pnpm lint` / `pnpm format`                          | ESLint (with fixes) / Prettier                        |
