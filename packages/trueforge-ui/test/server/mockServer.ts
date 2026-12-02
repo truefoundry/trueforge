@@ -87,6 +87,7 @@ export function createMockArtifactServer(overrides: Partial<ArtifactServer> = {}
     listArtifacts: async () => ({ data: [] }),
     listSessionArtifacts: async () => [],
     getArtifact: unavailable,
+    listArtifactFiles: async () => [],
     updateArtifact: unavailable,
     deleteArtifact: unavailable,
     readArtifactFile: unavailable,

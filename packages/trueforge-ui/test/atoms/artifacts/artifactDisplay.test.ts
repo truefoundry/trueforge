@@ -1,0 +1,89 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { artifactPreviewTarget, artifactType } from '@/atoms/artifacts/artifactDisplay.js';
+import type { Artifact } from '@/server/types.js';
+
+import { createMockArtifactServer } from '../../server/mockServer.js';
+
+const subject = { subjectId: 'user-1', subjectType: 'user', subjectDisplayName: 'alice' } as const;
+
+function artifact(overrides: Partial<Artifact> = {}): Artifact {
+  return {
+    id: 'a1',
+    name: 'Dummy HTML CSS JS',
+    createdBySubject: subject,
+    createdAt: '2024-01-01T00:00:00.000Z',
+    updatedAt: '2024-01-02T00:00:00.000Z',
+    isDir: false,
+    ...overrides,
+  };
+}
+
+describe('artifactType', () => {
+  it('labels a folder artifact as a folder whatever its name looks like', () => {
+    expect(artifactType({ name: 'report.pdf', isDir: true })).toEqual({ label: 'Folder', icon: 'folder' });
+    expect(artifactType({ name: 'Dummy HTML CSS JS', isDir: true })).toEqual({ label: 'Folder', icon: 'folder' });
+  });
+
+  it('keeps deriving file types from the extension', () => {
+    expect(artifactType({ name: 'chart.png', isDir: false })).toEqual({ label: 'Image', icon: 'image' });
+    expect(artifactType({ name: 'notes', isDir: false })).toEqual({ label: 'File', icon: 'file' });
+  });
+});
+
+describe('artifactPreviewTarget', () => {
+  it('previews a single-file artifact through its entry file', async () => {
+    const readArtifactFile = vi.fn(async () => new Blob(['x']));
+    const target = artifactPreviewTarget({
+      artifact: artifact({ isDir: false }),
+      artifactServer: createMockArtifactServer({ readArtifactFile }),
+    });
+
+    expect(target.folder).toBeUndefined();
+    await target.load();
+    expect(readArtifactFile).toHaveBeenCalledWith({ id: 'a1' });
+  });
+
+  it('gives a folder artifact a folder source that lists and reads by path', async () => {
+    const listArtifactFiles = vi.fn(async () => [{ path: 'index.html', isDir: false, size: 10 }]);
+    const readArtifactFile = vi.fn(async () => new Blob(['x']));
+    const target = artifactPreviewTarget({
+      artifact: artifact({ isDir: true }),
+      artifactServer: createMockArtifactServer({ listArtifactFiles, readArtifactFile }),
+    });
+
+    expect(target.folder).toBeDefined();
+    await expect(target.folder?.list('')).resolves.toEqual([{ path: 'index.html', isDir: false, size: 10 }]);
+    expect(listArtifactFiles).toHaveBeenCalledWith({ id: 'a1', path: '' });
+
+    await target.folder?.loadFile('data/a.csv');
+    expect(readArtifactFile).toHaveBeenCalledWith({ id: 'a1', path: 'data/a.csv' });
+  });
+});
+
+describe('artifactPreviewTarget with a file path', () => {
+  it('previews just that file of a folder artifact, named after the file', async () => {
+    const readArtifactFile = vi.fn(async () => new Blob(['x']));
+    const target = artifactPreviewTarget({
+      artifact: artifact({ isDir: true }),
+      artifactServer: createMockArtifactServer({ readArtifactFile }),
+      filePath: 'data/a.csv',
+    });
+
+    expect(target).toMatchObject({ name: 'a.csv', path: 'data/a.csv' });
+    expect(target.folder).toBeUndefined();
+    await target.load();
+    expect(readArtifactFile).toHaveBeenCalledWith({ id: 'a1', path: 'data/a.csv' });
+  });
+
+  it('ignores the file path for a single-file artifact', () => {
+    const target = artifactPreviewTarget({
+      artifact: artifact({ isDir: false }),
+      artifactServer: createMockArtifactServer(),
+      filePath: 'data/a.csv',
+    });
+
+    expect(target.name).toBe('Dummy HTML CSS JS');
+    expect(target.folder).toBeUndefined();
+  });
+});

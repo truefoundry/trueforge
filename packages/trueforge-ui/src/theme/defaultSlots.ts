@@ -81,6 +81,7 @@ import { InstructionsFullScreenEditor } from '../atoms/draft/InstructionsFullScr
 import { InstructionsMarkdownEditor } from '../atoms/draft/InstructionsMarkdownEditor.js';
 import type { EnvironmentsPageProps } from '../atoms/environments/EnvironmentsPage.js';
 import { EnvironmentsButton } from '../atoms/EnvironmentsButton.js';
+import { FilePreviewFolderBrowser } from '../atoms/FilePreviewFolderBrowser.js';
 import { FilePreviewPanel } from '../atoms/FilePreviewPanel.js';
 import { HistoryLoader } from '../atoms/HistoryLoader.js';
 import { Markdown } from '../atoms/Markdown.js';
@@ -238,6 +239,7 @@ export const defaultSlots = {
   SandboxArtifactDownload,
   ChatFileDownload,
   FilePreviewPanel,
+  FilePreviewFolderBrowser,
   MonacoEditorCore,
   CodeEditor,
   WelcomeScreen,

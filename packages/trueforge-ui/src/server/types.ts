@@ -33,6 +33,8 @@ export type {
   AgentUIServer,
   ApprovalDecision,
   Artifact,
+  ArtifactDetail,
+  ArtifactFile,
   ArtifactServer,
   AuthenticateConnectorRequest,
   AutoModel,

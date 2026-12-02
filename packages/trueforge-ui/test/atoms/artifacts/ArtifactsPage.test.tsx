@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { AssistantRuntimeProvider, useExternalStoreRuntime, type ThreadMessageLike } from '@assistant-ui/react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -8,7 +8,7 @@ import { ArtifactsButton } from '@/atoms/ArtifactsButton.js';
 import { ArtifactsPage } from '@/atoms/artifacts/ArtifactsPage.js';
 import { ServerProvider } from '@/server/ServerContext.js';
 import { ShellModeProvider, useOptionalShellMode } from '@/server/ShellModeContext.js';
-import type { Artifact, ArtifactServer } from '@/server/types.js';
+import type { Artifact, ArtifactFile, ArtifactServer } from '@/server/types.js';
 import { createMockAgentUIServer, createMockArtifactServer, createMockCatalog } from '../../server/mockServer.js';
 
 const subject = { subjectId: 'user-1', subjectType: 'user', subjectDisplayName: 'alice' };
@@ -18,6 +18,7 @@ function artifact(overrides: Partial<Artifact> & Pick<Artifact, 'id' | 'name'>):
     createdBySubject: subject,
     createdAt: '2024-01-01T00:00:00.000Z',
     updatedAt: '2024-01-02T00:00:00.000Z',
+    isDir: false,
     ...overrides,
   };
 }
@@ -111,7 +112,7 @@ describe('ArtifactsPage', () => {
 
   it('puts the artifact in the URL on open, and deep-links by id', async () => {
     const readArtifactFile = vi.fn(async () => new Blob(['# Hello'], { type: 'text/markdown' }));
-    const getArtifact = vi.fn(async () => q4Brief);
+    const getArtifact = vi.fn(async () => ({ ...q4Brief, entryPoint: 'index.md' }));
     const artifacts = createMockArtifactServer({
       listArtifacts: async () => ({ data: sample }),
       getArtifact,
@@ -168,6 +169,87 @@ describe('ArtifactsPage', () => {
     await screen.findByRole('menuitem', { name: 'Edit' });
     expect(screen.queryByRole('menuitem', { name: 'Share' })).not.toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Delete' })).not.toBeInTheDocument();
+  });
+});
+
+describe('ArtifactsPage folder artifacts', () => {
+  const site = artifact({ id: 'f1', name: 'Dummy site', isDir: true });
+  const listing: Record<string, ArtifactFile[]> = {
+    '': [
+      { path: 'assets/', isDir: true, size: null },
+      { path: 'index.html', isDir: false, size: 10 },
+    ],
+    'assets/': [{ path: 'assets/app.js', isDir: false, size: 5 }],
+  };
+
+  function folderServer() {
+    const listArtifactFiles = vi.fn(async ({ path = '' }: { id: string; path?: string }) => listing[path] ?? []);
+    const readArtifactFile = vi.fn(
+      async ({ path }: { id: string; path?: string }) =>
+        new Blob([`contents of ${path ?? 'entry'}`], { type: 'text/plain' }),
+    );
+    const server = createMockArtifactServer({
+      listArtifacts: async () => ({ data: [site, q4Brief] }),
+      listArtifactFiles,
+      readArtifactFile,
+    });
+    return { listArtifactFiles, readArtifactFile, server };
+  }
+
+  it('opens on the folder files and previews each file as it is selected', async () => {
+    const { listArtifactFiles, readArtifactFile, server } = folderServer();
+    renderWith(server);
+
+    fireEvent.click(await screen.findByText('Dummy site'));
+    const panel = await screen.findByRole('complementary', { name: 'Preview of Dummy site' });
+    expect(await within(panel).findByRole('button', { name: /index\.html/ })).toBeInTheDocument();
+    expect(listArtifactFiles).toHaveBeenCalledWith({ id: 'f1', path: '' });
+    expect(readArtifactFile).not.toHaveBeenCalled();
+    expect(within(panel).queryByRole('button', { name: /^Download/ })).not.toBeInTheDocument();
+
+    fireEvent.click(within(panel).getByRole('button', { name: /^assets$/ }));
+    await waitFor(() => expect(listArtifactFiles).toHaveBeenCalledWith({ id: 'f1', path: 'assets/' }));
+    fireEvent.click(await within(panel).findByRole('button', { name: /app\.js/ }));
+
+    await waitFor(() => expect(readArtifactFile).toHaveBeenCalledWith({ id: 'f1', path: 'assets/app.js' }));
+    const filePanel = await screen.findByRole('complementary', { name: 'Preview of app.js' });
+    await waitFor(() => expect(filePanel).toHaveTextContent('contents of assets/app.js'));
+    expect(within(filePanel).getByRole('button', { name: 'Download app.js' })).toBeInTheDocument();
+
+    // The list stays beside the preview, so another file is one click away.
+    expect(within(filePanel).getByRole('button', { name: /^app\.js/ })).toHaveAttribute('aria-current', 'true');
+    fireEvent.click(within(filePanel).getByRole('button', { name: /^index\.html/ }));
+    await waitFor(() => expect(readArtifactFile).toHaveBeenCalledWith({ id: 'f1', path: 'index.html' }));
+    expect(readArtifactFile).toHaveBeenCalledTimes(2);
+    expect(await screen.findByRole('complementary', { name: 'Preview of index.html' })).toBeInTheDocument();
+  });
+
+  it('marks each row with a folder or file icon from isDir', async () => {
+    const { server } = folderServer();
+    renderWith(server);
+
+    const folderRow = (await screen.findByText('Dummy site')).closest('tr');
+    const fileRow = screen.getByText('Q4 brief').closest('tr');
+    if (folderRow == null || fileRow == null) throw new Error('Expected both artifact rows to render');
+    expect(folderRow.querySelector('svg.lucide-folder')).not.toBeNull();
+    expect(fileRow.querySelector('svg.lucide-folder')).toBeNull();
+    expect(fileRow.querySelector('svg.lucide-file')).not.toBeNull();
+  });
+
+  it('offers no Download for a folder, and keeps it for a file', async () => {
+    const { server } = folderServer();
+    const { unmount } = renderWith(server);
+    await screen.findByText('Dummy site');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Dummy site' }));
+    await screen.findByRole('menuitem', { name: 'Edit' });
+    expect(screen.queryByRole('menuitem', { name: 'Download' })).not.toBeInTheDocument();
+    unmount();
+
+    renderWith(server);
+    await screen.findByText('Q4 brief');
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Q4 brief' }));
+    expect(await screen.findByRole('menuitem', { name: 'Download' })).toBeInTheDocument();
   });
 });
 

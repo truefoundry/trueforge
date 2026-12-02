@@ -9,7 +9,7 @@ import { formatRelativeTime } from '../lib/dateFormat.js';
 import { DropdownMenu } from '../primitives/DropdownMenu.js';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../primitives/Table.js';
 import { RowActionItem } from '../RowActionItem.js';
-import { artifactPreviewKey } from './artifactDisplay.js';
+import { artifactPreviewKey, artifactType } from './artifactDisplay.js';
 
 export type ArtifactsTableProps = {
   artifacts: Artifact[];
@@ -42,7 +42,10 @@ export function ArtifactsTable({ artifacts, selectedKey, onOpen, onDownload, onE
               onClick={() => onOpen(artifact)}
             >
               <TableCell>
-                <span className="truncate font-medium text-text-primary">{artifact.name}</span>
+                <span className="flex min-w-0 items-center gap-2">
+                  <Icon name={artifactType(artifact).icon} size={16} className="shrink-0 text-text-secondary" />
+                  <span className="truncate font-medium text-text-primary">{artifact.name}</span>
+                </span>
               </TableCell>
               <TableCell>
                 <CreatedByCell subject={artifact.createdBySubject} />
@@ -65,12 +68,15 @@ export function ArtifactsTable({ artifacts, selectedKey, onOpen, onDownload, onE
                 >
                   <RowActionItem label="Edit" icon="pencil" reason={undefined} onClick={() => onEdit(artifact)} />
                   <RowActionItem label="Open" icon="file" reason={undefined} onClick={() => onOpen(artifact)} />
-                  <RowActionItem
-                    label="Download"
-                    icon="download"
-                    reason={undefined}
-                    onClick={() => onDownload(artifact)}
-                  />
+                  {/* The API serves files one by one and has no archive route, so a folder has nothing to download. */}
+                  {artifact.isDir ? null : (
+                    <RowActionItem
+                      label="Download"
+                      icon="download"
+                      reason={undefined}
+                      onClick={() => onDownload(artifact)}
+                    />
+                  )}
                 </DropdownMenu>
               </TableCell>
             </TableRow>

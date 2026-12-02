@@ -34,6 +34,7 @@ function artifact(id: string, name: string): Artifact {
     createdBySubject: subject,
     createdAt: '2024-01-01T00:00:00.000Z',
     updatedAt: '2024-01-02T00:00:00.000Z',
+    isDir: false,
   };
 }
 
@@ -114,6 +115,56 @@ describe('SessionArtifactsContainer', () => {
     await waitFor(() => expect(listSessionArtifacts).toHaveBeenCalledTimes(1));
     await act(() => vi.advanceTimersByTimeAsync(SESSION_ARTIFACTS_RUN_POLL_MS * 2));
     expect(listSessionArtifacts).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows skeleton rows until the first list arrives', async () => {
+    let resolveList: (artifacts: Artifact[]) => void = () => undefined;
+    const listSessionArtifacts = vi.fn(
+      () =>
+        new Promise<Artifact[]>(resolve => {
+          resolveList = resolve;
+        }),
+    );
+    renderContainer({ artifacts: createMockArtifactServer({ listSessionArtifacts }) });
+
+    expect(await screen.findByRole('status', { name: 'Loading artifacts' })).toBeInTheDocument();
+    expect(screen.queryByText('No artifacts yet')).not.toBeInTheDocument();
+
+    resolveList([artifact('a1', 'report.html')]);
+    expect(await screen.findByText('report.html')).toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: 'Loading artifacts' })).not.toBeInTheDocument();
+  });
+
+  it('lists a folder artifact as a tree and opens a picked file on its own', async () => {
+    const folder: Artifact = { ...artifact('f1', 'Dummy site'), isDir: true };
+    const listSessionArtifacts = vi.fn(async () => [folder]);
+    const listArtifactFiles = vi.fn(async ({ path = '' }: { id: string; path?: string }) =>
+      path === ''
+        ? [
+            { path: 'assets/', isDir: true, size: null },
+            { path: 'index.html', isDir: false, size: 10 },
+          ]
+        : [{ path: 'assets/app.js', isDir: false, size: 5 }],
+    );
+    const track = vi.fn();
+    renderContainer({
+      artifacts: createMockArtifactServer({ listSessionArtifacts, listArtifactFiles }),
+      track,
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dummy site/ }));
+    expect(screen.getByLabelText('Preview target')).toHaveTextContent('none');
+    expect(await screen.findByRole('button', { name: /index\.html/ })).toBeInTheDocument();
+    expect(listArtifactFiles).toHaveBeenCalledWith({ id: 'f1', path: '' });
+    expect(track).toHaveBeenCalledWith(AnalyticsEvents.Artifact.SESSION_CARD_FOLDER_TOGGLED, { artifact_id: 'f1' });
+
+    fireEvent.click(screen.getByRole('button', { name: /^assets$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /app\.js/ }));
+    expect(listArtifactFiles).toHaveBeenCalledWith({ id: 'f1', path: 'assets/' });
+    // The card already is the tree, so the preview opens on the picked file alone.
+    expect(screen.getByLabelText('Preview target')).toHaveTextContent('app.js');
+    expect(screen.getByLabelText('Preview target')).not.toHaveTextContent('Dummy site');
+    expect(track).toHaveBeenCalledWith(AnalyticsEvents.Artifact.SESSION_CARD_PREVIEW_OPENED, { artifact_id: 'f1' });
   });
 
   it('lists the session artifacts and opens a preview from a row', async () => {

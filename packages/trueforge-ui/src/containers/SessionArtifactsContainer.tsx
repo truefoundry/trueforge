@@ -15,6 +15,7 @@ import { queryKeys } from '../server/queryKeys.js';
 import { useOptionalArtifactServer } from '../server/ServerContext.js';
 import type { Artifact } from '../server/types.js';
 import { useSlot } from '../theme/SlotsProvider.js';
+import { FilePreviewFolderBrowserContainer } from './FilePreviewFolderBrowserContainer.js';
 import { useOptionalSessionArtifactsPanel } from './SessionArtifactsPanelContext.js';
 
 /** Width of the card column (card plus its padding). The composer uses the same inset so it sits under the chat. */
@@ -60,7 +61,7 @@ function useSessionArtifactsQuery() {
     },
     queryClient,
   );
-  return { artifactServer, sessionId, artifacts: query.data };
+  return { artifactServer, sessionId, artifacts: query.data, loading: query.isPending };
 }
 
 /** True when the card column is on screen, so the composer leaves room for it. */
@@ -80,7 +81,7 @@ export function SessionArtifactsContainer() {
   const { open: openFilePreview } = preview;
   const isRunning = useAuiState(state => state.thread.isRunning);
   const supported = useSessionArtifactsSupported();
-  const { artifactServer, sessionId, artifacts } = useSessionArtifactsQuery();
+  const { artifactServer, sessionId, artifacts, loading } = useSessionArtifactsQuery();
 
   // A turn can create artifacts, so the list is refreshed when the run ends rather than on every stream tick.
   const wasRunning = useRef(isRunning);
@@ -94,9 +95,23 @@ export function SessionArtifactsContainer() {
   if (!supported || artifactServer == null || sessionId == null) return null;
 
   const open = panel?.open !== false;
-  const openArtifact = (artifact: Artifact) => {
+  const openArtifact = (artifact: Artifact, filePath?: string) => {
     track(AnalyticsEvents.Artifact.SESSION_CARD_PREVIEW_OPENED, { artifact_id: artifact.id });
-    openFilePreview(artifactPreviewTarget({ artifact, artifactServer }));
+    openFilePreview(
+      artifactPreviewTarget({ artifact, artifactServer, ...(filePath === undefined ? {} : { filePath }) }),
+    );
+  };
+
+  const renderFolderFiles = (artifact: Artifact) => {
+    const { folder } = artifactPreviewTarget({ artifact, artifactServer });
+    if (folder == null) return null;
+    return (
+      <FilePreviewFolderBrowserContainer
+        folder={folder}
+        selectedPath={null}
+        onSelect={path => openArtifact(artifact, path)}
+      />
+    );
   };
 
   // Rendered inside the thread scroll root, beside the messages: the messages shift left and the
@@ -113,14 +128,17 @@ export function SessionArtifactsContainer() {
       )}
     >
       <div className="w-[20rem] p-4">
-        {artifacts == null ? null : (
-          <SessionArtifactsCard
-            artifacts={artifacts}
-            selectedKey={preview.target?.turnId}
-            onOpen={openArtifact}
-            onShowMore={() => track(AnalyticsEvents.Artifact.SESSION_CARD_SHOW_MORE)}
-          />
-        )}
+        <SessionArtifactsCard
+          artifacts={artifacts ?? []}
+          loading={loading}
+          selectedKey={preview.target?.turnId}
+          onOpen={artifact => openArtifact(artifact)}
+          onShowMore={() => track(AnalyticsEvents.Artifact.SESSION_CARD_SHOW_MORE)}
+          renderFolderFiles={renderFolderFiles}
+          onToggleFolder={artifact =>
+            track(AnalyticsEvents.Artifact.SESSION_CARD_FOLDER_TOGGLED, { artifact_id: artifact.id })
+          }
+        />
       </div>
     </div>
   );

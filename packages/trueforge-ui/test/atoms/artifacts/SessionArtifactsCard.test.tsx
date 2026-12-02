@@ -15,6 +15,7 @@ function artifact(id: string, name: string): Artifact {
     createdBySubject: subject,
     createdAt: '2024-01-01T00:00:00.000Z',
     updatedAt: '2024-01-02T00:00:00.000Z',
+    isDir: false,
   };
 }
 
@@ -22,7 +23,7 @@ const names = ['a.png', 'b.html', 'c.mp4', 'd.mp3', 'e.pdf', 'f.txt', 'g.png', '
 const artifacts = names.map((name, index) => artifact(`id-${String(index)}`, name));
 
 describe('SessionArtifactsCard', () => {
-  it('shows six rows with type labels and a "Show N more" toggle', () => {
+  it('shows six rows without type labels and a "Show N more" toggle', () => {
     const onShowMore = vi.fn();
     render(
       <SessionArtifactsCard artifacts={artifacts} selectedKey={undefined} onOpen={vi.fn()} onShowMore={onShowMore} />,
@@ -32,12 +33,9 @@ describe('SessionArtifactsCard', () => {
     expect(screen.getByText('a.png')).toBeInTheDocument();
     expect(screen.getByText('f.txt')).toBeInTheDocument();
     expect(screen.queryByText('g.png')).not.toBeInTheDocument();
-    expect(screen.getAllByText('Image')).toHaveLength(1);
-    expect(screen.getByText('Html')).toBeInTheDocument();
-    expect(screen.getByText('Video')).toBeInTheDocument();
-    expect(screen.getByText('Audio')).toBeInTheDocument();
-    expect(screen.getByText('Pdf')).toBeInTheDocument();
-    expect(screen.getByText('File')).toBeInTheDocument();
+    for (const label of ['Image', 'Html', 'Video', 'Audio', 'Pdf', 'File']) {
+      expect(screen.queryByText(label)).not.toBeInTheDocument();
+    }
 
     fireEvent.click(screen.getByRole('button', { name: 'Show 2 more' }));
     expect(onShowMore).toHaveBeenCalledTimes(1);
@@ -47,6 +45,65 @@ describe('SessionArtifactsCard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show less' }));
     expect(screen.queryByText('g.png')).not.toBeInTheDocument();
     expect(onShowMore).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a folder icon, not a type label, for a folder artifact', () => {
+    const folder: Artifact = { ...artifact('folder-1', 'Dummy HTML CSS JS'), isDir: true };
+    render(<SessionArtifactsCard artifacts={[folder]} selectedKey={undefined} onOpen={vi.fn()} />);
+
+    const row = screen.getByRole('button', { name: 'Dummy HTML CSS JS' });
+    expect(row.querySelector('svg.lucide-folder')).not.toBeNull();
+    expect(screen.queryByText('Folder')).not.toBeInTheDocument();
+  });
+
+  it('shows skeleton rows instead of the empty state while the list loads', () => {
+    render(<SessionArtifactsCard artifacts={[]} loading selectedKey={undefined} onOpen={vi.fn()} />);
+
+    expect(screen.getByRole('status', { name: 'Loading artifacts' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Artifacts' })).toBeInTheDocument();
+    expect(screen.queryByText('No artifacts yet')).not.toBeInTheDocument();
+  });
+
+  it('expands a folder row in place to list its files, and collapses it again', () => {
+    const folder: Artifact = { ...artifact('folder-1', 'Site'), isDir: true };
+    const renderFolderFiles = vi.fn(() => <div>folder files</div>);
+    const onToggleFolder = vi.fn();
+    const onOpen = vi.fn();
+    render(
+      <SessionArtifactsCard
+        artifacts={[folder]}
+        selectedKey={undefined}
+        onOpen={onOpen}
+        renderFolderFiles={renderFolderFiles}
+        onToggleFolder={onToggleFolder}
+      />,
+    );
+
+    const row = screen.getByRole('button', { name: /Site/ });
+    expect(row).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('folder files')).not.toBeInTheDocument();
+
+    fireEvent.click(row);
+    expect(row).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('folder files')).toBeInTheDocument();
+    expect(renderFolderFiles).toHaveBeenCalledWith(folder);
+    expect(onToggleFolder).toHaveBeenCalledWith(folder);
+    expect(onOpen).not.toHaveBeenCalled();
+
+    fireEvent.click(row);
+    expect(row).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('folder files')).not.toBeInTheDocument();
+  });
+
+  it('opens a folder row like a file when the host gives no way to list its files', () => {
+    const folder: Artifact = { ...artifact('folder-1', 'Site'), isDir: true };
+    const onOpen = vi.fn();
+    render(<SessionArtifactsCard artifacts={[folder]} selectedKey={undefined} onOpen={onOpen} />);
+
+    const row = screen.getByRole('button', { name: /Site/ });
+    expect(row).not.toHaveAttribute('aria-expanded');
+    fireEvent.click(row);
+    expect(onOpen).toHaveBeenCalledWith(folder);
   });
 
   it('shows an empty state without rows', () => {

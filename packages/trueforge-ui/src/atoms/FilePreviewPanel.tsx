@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 
@@ -35,6 +36,8 @@ export type FilePreviewPanelProps = {
   onExitFullPage?: () => void;
   onReload?: () => void;
   downloadBusy?: boolean;
+  /** Folder artifacts show `browser` beside the preview; maximized with a file open, the list is hidden. */
+  folder?: { browser: ReactNode; fileOpen: boolean };
   /** Side-pane width in CSS pixels. Overlay and full-page placement ignore this. */
   widthPx?: number;
   onWidthChange?: (widthPx: number) => void;
@@ -125,10 +128,15 @@ export function FilePreviewPanel({
   onExitFullPage,
   onReload,
   downloadBusy = false,
+  folder,
   widthPx,
   onWidthChange,
 }: FilePreviewPanelProps) {
   const panelRef = useRef<HTMLElement>(null);
+  // A folder has nothing to reload or download until one of its files is open.
+  const previewing = folder == null || folder.fileOpen;
+  // Maximized, the preview gets the whole width; the list returns when the pane is restored.
+  const listHidden = folder?.fileOpen === true && placement === 'full';
   const showResizeHandle = placement === 'side' && onWidthChange != null;
   // Fixed for the element's lifetime so a placement change never restarts the mount animation.
   const [mountPlacement] = useState(placement);
@@ -220,7 +228,7 @@ export function FilePreviewPanel({
         // Fills the chat pane only. The app sidebar and top bar stay visible.
         placement === 'full' && 'absolute inset-0 z-30',
         placement === 'side' && 'h-full shrink-0 border-l border-border',
-        placement === 'side' && widthPx == null && 'w-1/2 max-w-[42rem]',
+        placement === 'side' && widthPx == null && 'w-1/2',
       )}
     >
       {showResizeHandle ? (
@@ -253,9 +261,13 @@ export function FilePreviewPanel({
         </div>
       ) : null}
       <header className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-3">
-        <Icon name={artifactType({ name }).icon} size={16} className="shrink-0 text-text-secondary" />
+        <Icon
+          name={previewing ? artifactType({ name, isDir: false }).icon : 'folder'}
+          size={16}
+          className="shrink-0 text-text-secondary"
+        />
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-text-primary">{name}</span>
-        {onReload != null ? (
+        {onReload != null && previewing ? (
           <Button.Ghost
             type="button"
             size="icon"
@@ -290,17 +302,19 @@ export function FilePreviewPanel({
             <Icon name="expand" size={14} />
           </button>
         ) : null}
-        <button
-          type="button"
-          onClick={onDownload}
-          disabled={downloadBusy}
-          aria-busy={downloadBusy || undefined}
-          aria-label={downloadBusy ? `Downloading ${name}` : `Download ${name}`}
-          title="Download"
-          className={auiButtonClass({ variant: 'ghost', size: 'icon', className: 'h-7 w-7' })}
-        >
-          {downloadBusy ? <Spinner size={14} /> : <Icon name="download" size={14} />}
-        </button>
+        {previewing ? (
+          <button
+            type="button"
+            onClick={onDownload}
+            disabled={downloadBusy}
+            aria-busy={downloadBusy || undefined}
+            aria-label={downloadBusy ? `Downloading ${name}` : `Download ${name}`}
+            title="Download"
+            className={auiButtonClass({ variant: 'ghost', size: 'icon', className: 'h-7 w-7' })}
+          >
+            {downloadBusy ? <Spinner size={14} /> : <Icon name="download" size={14} />}
+          </button>
+        ) : null}
         <button
           type="button"
           onClick={onClose}
@@ -311,15 +325,29 @@ export function FilePreviewPanel({
           <Icon name="xmark" size={14} />
         </button>
       </header>
-      <div
-        className={cn(
-          'relative h-full min-h-0 flex-1',
-          view.status === 'html' || (view.status === 'media' && view.media === 'pdf')
-            ? 'overflow-hidden'
-            : 'overflow-auto',
+      <div className="flex min-h-0 flex-1">
+        {/* Stays mounted when hidden so expanded folders survive a maximize/restore. */}
+        {folder == null ? null : (
+          <div hidden={listHidden} className="h-full w-56 shrink-0 overflow-auto border-r border-border p-2">
+            {folder.browser}
+          </div>
         )}
-      >
-        <PreviewBody name={name} view={view} />
+        <div
+          className={cn(
+            'relative h-full min-h-0 min-w-0 flex-1',
+            previewing && (view.status === 'html' || (view.status === 'media' && view.media === 'pdf'))
+              ? 'overflow-hidden'
+              : 'overflow-auto',
+          )}
+        >
+          {previewing ? (
+            <PreviewBody name={name} view={view} />
+          ) : (
+            <div className="flex h-full items-center justify-center px-6 text-center text-sm text-text-secondary">
+              Select a file to preview
+            </div>
+          )}
+        </div>
       </div>
     </aside>
   );

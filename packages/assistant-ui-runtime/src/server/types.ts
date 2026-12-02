@@ -1414,6 +1414,22 @@ export interface Artifact {
   createdBySubject: Subject;
   createdAt: string;
   updatedAt: string;
+  /** True when the latest version has more than one file or a nested folder; a single top-level file is false. */
+  isDir: boolean;
+}
+
+export interface ArtifactDetail extends Artifact {
+  /** File to render first, relative to the artifact files. Null until the first version is pushed. */
+  entryPoint: string | null;
+}
+
+/** One entry of a folder artifact's latest version; listings are one level deep. */
+export interface ArtifactFile {
+  /** Path relative to the artifact files; folders end with `/`. */
+  path: string;
+  isDir: boolean;
+  /** Size in bytes; null for folders. */
+  size: number | null;
 }
 
 export interface ListArtifactsParams extends Pick<PageParams, 'limit' | 'pageToken'> {
@@ -1426,10 +1442,12 @@ export interface ArtifactServer<TArtifact extends Artifact = Artifact> {
   listArtifacts(req?: ListArtifactsParams): Promise<ListResult<TArtifact>>;
   /** Artifacts with a version created in the session, most recently updated first. Not paginated. */
   listSessionArtifacts(req: { sessionId: string }): Promise<TArtifact[]>;
-  getArtifact(req: { id: string }): Promise<TArtifact>;
+  getArtifact(req: { id: string }): Promise<ArtifactDetail>;
+  /** One folder level of the latest version; `path` is a folder relative to the artifact files, default the top level. */
+  listArtifactFiles(req: { id: string; path?: string }): Promise<ArtifactFile[]>;
   updateArtifact(req: { id: string; name: string }): Promise<TArtifact>;
   deleteArtifact(req: { id: string }): Promise<void>;
-  /** Defaults to the latest version's entry file. */
+  /** Without `path`, reads the file of a single-file artifact; a folder needs a `path`. */
   readArtifactFile(req: { id: string; version?: number; path?: string }): Promise<Blob>;
 }
 

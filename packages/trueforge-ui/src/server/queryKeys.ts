@@ -110,6 +110,9 @@ export const queryKeys = {
     list: (params: ListArtifactsParams) => key('artifacts', 'list', params),
     /** Nested under `all()` so artifact rename/delete invalidation reaches the session card. */
     session: (sessionId: string) => key('artifacts', 'session', sessionId),
+    /** `artifactKey` carries the artifact version, so a new version lists afresh. */
+    files: ({ artifactKey, path }: { artifactKey: string; path: string }) =>
+      key('artifacts', 'files', artifactKey, path),
   },
   metrics: {
     all: () => key('metrics'),
