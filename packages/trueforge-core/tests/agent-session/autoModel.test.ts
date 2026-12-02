@@ -10,7 +10,7 @@ import { newEventId } from '../../src/core/events/schema';
 import type { LLMCreateParamsStreaming } from '../../src/core/llm/ILLM';
 import type { ModelDefinition } from '../../src/core/llm/model';
 import type { IToolSet, ListToolsResponse } from '../../src/core/mcp/IMCPServer';
-import { DEFAULT_ROUTING_QUESTION } from '../../src/core/modelRouting/question';
+import { DEFAULT_MOVE_DOWN_CONFIDENCE, DEFAULT_ROUTING_QUESTION } from '../../src/core/modelRouting/question';
 import type { ModelRouterDeps, RoutableModel } from '../../src/core/modelRouting/router';
 import { getEmptyCurrentContextUsage } from '../../src/core/runtime/contextUsage';
 import { createEmptyAgentThreadMetrics } from '../../src/core/runtime/metrics';
@@ -92,6 +92,7 @@ function routing(category?: (input: DecisionModelCreateParams['input']) => strin
         properties: { contextLength: 16_000 },
       }),
     question: DEFAULT_ROUTING_QUESTION,
+    moveDownConfidence: DEFAULT_MOVE_DOWN_CONFIDENCE,
     listModels: () => Promise.resolve(routable),
     candidateModels: routable.map(model => model.name),
   };

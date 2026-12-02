@@ -312,14 +312,15 @@ export class TFYSandboxProvider implements SandboxProvider {
     return dedent`
     SANDBOX RULES:
     - The Agent's first sandbox command should be \`pwd\` to discover the working directory.
-    - uploads, skills, and tool-results live in that working directory (not /tmp or /opt).
+    - uploads, skills, tool-results, and artifacts live in that working directory (not /tmp or /opt).
+    - artifacts is reserved for the platform; the Agent must NOT put its own files there.
     - ALL file creation and writes MUST stay within that working directory.
     - The Agent must NOT write to /tmp/, ~/, or any absolute path outside the working directory.
   `;
   }
 
   // Cwd-relative (no FS jail). exec() pwd-joins GIT_CONFIG / PATH / PYTHONPATH.
-  //   uploads, skills, tool-results, skill_downloader.py, .git-credentials
+  //   uploads, skills, tool-results, artifacts, skill_downloader.py, artifact_transfer_v1.py, .git-credentials
   //   mcp-client/mcp_client.py  (no /usr/local/bin symlink)
   getToolResultDumpDir(): string {
     return 'tool-results';
@@ -339,5 +340,13 @@ export class TFYSandboxProvider implements SandboxProvider {
 
   getSkillDownloaderPath(): string {
     return 'skill_downloader.py';
+  }
+
+  getArtifactTransferPath(): string {
+    return 'artifact_transfer_v1.py';
+  }
+
+  getArtifactsDir(): string {
+    return 'artifacts';
   }
 }

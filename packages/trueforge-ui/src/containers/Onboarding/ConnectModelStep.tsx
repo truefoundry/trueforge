@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { useTrackAnalytics } from '../../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../../analytics/events.js';
@@ -53,6 +53,12 @@ export function ConnectModelStep({ connectedType, onConnected }: ConnectModelSte
   const [baseUrl, setBaseUrl] = useState('');
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const advancedSectionRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!advancedOpen) return;
+    advancedSectionRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  }, [advancedOpen]);
 
   const saveMutation = useMutation(
     {
@@ -91,111 +97,124 @@ export function ConnectModelStep({ connectedType, onConnected }: ConnectModelSte
   const fieldsDisabled = busy || locked;
 
   return (
-    <form className="flex flex-col gap-4" onSubmit={event => void handleSubmit(event)}>
-      <header>
-        <h2 className="text-text-primary text-xl leading-[1.875rem] font-medium">Connect a model</h2>
-        <p className="text-text-secondary text-sm leading-[1.40625rem]">
-          Pick a provider and paste your API key. You can modify this later in Settings.
-        </p>
-      </header>
+    <form className="flex h-full min-h-0 flex-col gap-4" onSubmit={event => void handleSubmit(event)}>
+      {/* Padding lives on the inner wrapper so the scrollbar stays on the card’s right edge. */}
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="flex flex-col gap-4 pr-7">
+          <header>
+            <h2 className="text-text-primary text-xl leading-[1.875rem] font-medium">Connect a model</h2>
+            <p className="text-text-secondary text-sm leading-[1.40625rem]">
+              Pick a provider and paste your API key. You can modify this later in Settings.
+            </p>
+          </header>
 
-      <SelectableList
-        aria-label="Model providers"
-        className="border-border bg-card-bg h-56 shrink-0 rounded-[0.625rem] border p-1"
-        items={providers ?? []}
-        selectedKey={selectedType}
-        getKey={entry => entry.type}
-        onSelect={entry => {
-          setPickedType(entry.type);
-          setFormError(null);
-        }}
-        disabled={fieldsDisabled}
-        noDataPlaceholder={
-          <p className="text-text-secondary p-6 text-center text-sm">
-            {loadError ?? (catalogQuery.isPending ? 'Loading…' : 'No model providers are available.')}
-          </p>
-        }
-        renderOption={entry => (
-          <OptionLabel
-            name={formatProviderName(entry.name)}
-            fallbackIcon="cpu"
-            {...(entry.logo ? { logoSrc: entry.logo } : {})}
+          <SelectableList
+            aria-label="Model providers"
+            className="border-border bg-card-bg h-56 shrink-0 rounded-[0.625rem] border p-1"
+            items={providers ?? []}
+            selectedKey={selectedType}
+            getKey={entry => entry.type}
+            onSelect={entry => {
+              setPickedType(entry.type);
+              setFormError(null);
+            }}
+            disabled={fieldsDisabled}
+            noDataPlaceholder={
+              <p className="text-text-secondary p-6 text-center text-sm">
+                {loadError ?? (catalogQuery.isPending ? 'Loading…' : 'No model providers are available.')}
+              </p>
+            }
+            renderOption={entry => (
+              <OptionLabel
+                name={formatProviderName(entry.name)}
+                fallbackIcon="cpu"
+                {...(entry.logo ? { logoSrc: entry.logo } : {})}
+              />
+            )}
           />
-        )}
-      />
 
-      <div className="flex flex-col gap-1">
-        <div className="flex items-center justify-between gap-3">
-          <label htmlFor="onboarding-api-key" className="text-text-primary text-sm leading-[1.21875rem] font-medium">
-            API key
-          </label>
-          {selected !== undefined && keyUrl !== undefined ? (
-            <span className="text-text-secondary text-xs">
-              Need an {formatProviderName(selected.name)} account?{' '}
-              <a href={keyUrl} target="_blank" rel="noreferrer" className="underline">
-                Click here
-              </a>
-            </span>
-          ) : null}
-        </div>
-        <input
-          id="onboarding-api-key"
-          type="password"
-          autoComplete="off"
-          value={apiKey}
-          onChange={event => {
-            setApiKey(event.target.value);
-            setFormError(null);
-          }}
-          placeholder={locked ? 'API key saved' : 'Enter API key'}
-          disabled={fieldsDisabled}
-          className={inputClassName}
-        />
-      </div>
-
-      <div className="flex flex-col gap-4">
-        <button
-          type="button"
-          aria-expanded={advancedOpen}
-          onClick={() => setAdvancedOpen(open => !open)}
-          className="text-text-secondary flex w-fit cursor-pointer items-center gap-1 text-[0.8125rem] leading-[1.21875rem] font-medium"
-        >
-          Advanced • custom endpoint
-          <Icon name="chevron-down" className={cn('size-3 transition-transform', advancedOpen && 'rotate-180')} />
-        </button>
-        {advancedOpen ? (
           <div className="flex flex-col gap-1">
-            <label htmlFor="onboarding-base-url" className="text-text-primary text-sm leading-[1.21875rem] font-medium">
-              Base URL
-            </label>
+            <div className="flex items-center justify-between gap-3">
+              <label
+                htmlFor="onboarding-api-key"
+                className="text-text-primary text-sm leading-[1.21875rem] font-medium"
+              >
+                API key
+              </label>
+              {selected !== undefined && keyUrl !== undefined ? (
+                <span className="text-text-secondary text-xs">
+                  Need an {formatProviderName(selected.name)} account?{' '}
+                  <a href={keyUrl} target="_blank" rel="noreferrer" className="underline">
+                    Click here
+                  </a>
+                </span>
+              ) : null}
+            </div>
             <input
-              id="onboarding-base-url"
-              type="url"
-              value={baseUrl}
-              onChange={event => setBaseUrl(event.target.value)}
-              placeholder="https://api.openai.com/v1"
+              id="onboarding-api-key"
+              type="password"
+              autoComplete="off"
+              value={apiKey}
+              onChange={event => {
+                setApiKey(event.target.value);
+                setFormError(null);
+              }}
+              placeholder={locked ? 'API key saved' : 'Enter API key'}
               disabled={fieldsDisabled}
               className={inputClassName}
             />
-            <p className="text-text-secondary text-xs">Leave blank unless you use a regional or proxy endpoint.</p>
           </div>
-        ) : null}
+
+          <div ref={advancedSectionRef} className="flex flex-col gap-4">
+            <button
+              type="button"
+              aria-expanded={advancedOpen}
+              onClick={() => setAdvancedOpen(open => !open)}
+              className="text-text-secondary flex w-fit cursor-pointer items-center gap-1 text-[0.8125rem] leading-[1.21875rem] font-medium"
+            >
+              Advanced • custom endpoint
+              <Icon name="chevron-down" className={cn('size-3 transition-transform', advancedOpen && 'rotate-180')} />
+            </button>
+            {advancedOpen ? (
+              <div className="flex flex-col gap-1">
+                <label
+                  htmlFor="onboarding-base-url"
+                  className="text-text-primary text-sm leading-[1.21875rem] font-medium"
+                >
+                  Base URL
+                </label>
+                <input
+                  id="onboarding-base-url"
+                  type="url"
+                  value={baseUrl}
+                  onChange={event => setBaseUrl(event.target.value)}
+                  placeholder="https://api.openai.com/v1"
+                  disabled={fieldsDisabled}
+                  className={inputClassName}
+                />
+                <p className="text-text-secondary text-xs">Leave blank unless you use a regional or proxy endpoint.</p>
+              </div>
+            ) : null}
+          </div>
+        </div>
       </div>
 
-      {formError ? (
-        <p role="alert" className="text-failure-bg text-sm">
-          {formError}
-        </p>
-      ) : null}
-
-      <StepFooter
-        end={
-          <Button.Primary type="submit" disabled={!canContinue}>
-            {busy ? 'Connecting…' : 'Continue'}
-            <Icon name="chevron-right" />
-          </Button.Primary>
-        }
-      />
+      {/* Keep submit errors above the pinned footer so a failed Continue is visible without scrolling. */}
+      <div className="flex shrink-0 flex-col gap-3 pr-7">
+        {formError ? (
+          <p role="alert" className="text-failure-bg text-sm">
+            {formError}
+          </p>
+        ) : null}
+        <StepFooter
+          end={
+            <Button.Primary type="submit" disabled={!canContinue}>
+              {busy ? 'Connecting…' : 'Continue'}
+              <Icon name="chevron-right" />
+            </Button.Primary>
+          }
+        />
+      </div>
     </form>
   );
 }

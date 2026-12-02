@@ -7,7 +7,7 @@ import { cn } from '../lib/cn.js';
 import { auiInputClass } from '../lib/inputClasses.js';
 import { CatalogLogo } from '../primitives/CatalogLogo.js';
 import { Tooltip, type TooltipSide } from '../primitives/Tooltip.js';
-import { AUTO_MODEL, AUTO_MODEL_LABEL, AUTO_MODEL_TOOLTIP_LINES, AUTO_MODEL_TOOLTIP_TITLE } from './autoModel.js';
+import { AUTO_MODEL, AUTO_MODEL_LABEL, AUTO_MODEL_TOOLTIP_BODY, AUTO_MODEL_TOOLTIP_TITLE } from './autoModel.js';
 import { DraftCatalogEmptyState } from './DraftCatalogEmptyState.js';
 import { modelMatchesQuery, normalizeModelSearchText } from './modelSearch.js';
 
@@ -207,13 +207,9 @@ export function DraftModelCatalogPanel({
                 triggerClassName="w-full"
                 className="max-w-xs whitespace-normal border border-border p-3 text-left shadow-lg"
                 content={
-                  <span className="flex flex-col gap-2">
+                  <span className="flex flex-col gap-1.5">
                     <span className="font-semibold text-text-primary">{AUTO_MODEL_TOOLTIP_TITLE}</span>
-                    {AUTO_MODEL_TOOLTIP_LINES.map(line => (
-                      <span key={line} className="text-text-secondary text-xs leading-snug">
-                        {line}
-                      </span>
-                    ))}
+                    <span className="text-text-secondary text-xs leading-snug">{AUTO_MODEL_TOOLTIP_BODY}</span>
                   </span>
                 }
               >
@@ -291,7 +287,9 @@ export function DraftModelCatalogPanel({
                       >
                         <span className="min-w-0">
                           <span className="flex min-w-0 items-center gap-1.5">
-                            <span className="min-w-0 truncate font-normal">{displayModelLabel(model.name)}</span>
+                            <span className="min-w-0 truncate font-normal" title={model.name}>
+                              {displayModelLabel(model.name)}
+                            </span>
                             {reasoning !== undefined && effortLabel !== undefined ? (
                               <>
                                 <span className="text-text-secondary shrink-0 text-xs">{effortLabel}</span>

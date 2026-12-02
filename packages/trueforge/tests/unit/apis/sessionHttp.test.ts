@@ -44,6 +44,7 @@ import {
   GetSessionMetricsChartResponseSchema,
   GetSessionMetricsMeterResponseSchema,
 } from '../../../src/schemas/sessionMetrics';
+import { newId } from '../../../src/utils/id';
 
 const inlineSpec = AgentSpecSchema.parse({
   model: { type: 'fixed', name: 'anthropic/claude-sonnet-4-6' },
@@ -634,18 +635,13 @@ describe('sessions HTTP agent binding', () => {
   it('lists the artifacts of a session', async () => {
     const created = await app.request('/', jsonInit('POST', { agent: { spec: inlineSpec } }));
     const { data: session } = (await created.json()) as { data: { id: string } };
-    const artifact = await artifactStore.createArtifact({
-      tenant_id: 'default',
-      name: 'Report',
-      created_by_subject: { subject_id: 'someone-else', subject_type: 'user', subject_display_name: 'someone-else' },
-      created_by_session_id: 'another-session',
-      created_by_agent_id: null,
-    });
+    const artifactId = newId();
     await artifactStore.createVersion({
       tenant_id: 'default',
-      artifact_id: artifact.id,
+      artifact_id: artifactId,
+      name: 'Report',
       files_metadata: { entry_point: 'index.html', total_bytes: 1, root_path: 'uploads/report' },
-      created_by_subject: artifact.created_by_subject,
+      created_by_subject: { subject_id: 'someone-else', subject_type: 'user', subject_display_name: 'someone-else' },
       created_by_session_id: session.id,
       created_by_agent_id: null,
     });
@@ -653,7 +649,7 @@ describe('sessions HTTP agent binding', () => {
     const listed = await app.request(`/${session.id}/artifacts`);
     expect(listed.status).toBe(200);
     const { data } = ListSessionArtifactsResponseSchema.parse(await listed.json());
-    expect(data.map(a => a.id)).toEqual([artifact.id]);
+    expect(data.map(a => a.id)).toEqual([artifactId]);
     expect((await app.request('/missing-session/artifacts')).status).toBe(404);
   });
 

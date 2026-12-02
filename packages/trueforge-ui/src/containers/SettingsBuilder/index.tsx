@@ -210,13 +210,16 @@ const TruefoundrySettingsBuilder = ({ headerStart }: { headerStart?: ReactNode }
 
         <section
           className={cn(
-            'flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-hidden bg-card-bg',
+            'flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden bg-card-bg',
+            // Models grows with its content; the section scrolls so the bar sits on the pane edge.
+            activeSection?.id === 'models' ? 'overflow-y-auto' : 'h-full overflow-y-hidden',
             activeSection?.id === 'environments' ? 'p-0' : 'px-4 py-4 sm:px-6',
           )}
         >
           <div
             className={cn(
-              'mx-auto flex h-full min-h-0 w-full min-w-0 flex-col',
+              'mx-auto flex w-full min-w-0 flex-col',
+              activeSection?.id === 'models' ? 'min-h-0' : 'h-full min-h-0',
               activeSection?.id === 'environments' ? 'max-w-none' : 'max-w-210',
             )}
           >

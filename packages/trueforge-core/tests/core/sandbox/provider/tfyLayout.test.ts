@@ -18,6 +18,8 @@ describe('TFYSandboxProvider layout', () => {
       provider.getFileUploadsDir(),
       provider.getSkillsDir(),
       provider.getSkillDownloaderPath(),
+      provider.getArtifactTransferPath(),
+      provider.getArtifactsDir(),
     ];
     for (const path of layout) {
       expect(path.startsWith('/')).toBe(false);
@@ -29,7 +31,8 @@ describe('TFYSandboxProvider layout', () => {
     expect(instructions).toContain(
       "The Agent's first sandbox command should be `pwd` to discover the working directory.",
     );
-    expect(instructions).toContain('uploads, skills, and tool-results live in that working directory');
+    expect(instructions).toContain('uploads, skills, tool-results, and artifacts live in that working directory');
+    expect(instructions).toContain('artifacts is reserved for the platform');
     expect(instructions).not.toContain('/data/sandboxes');
   });
 
