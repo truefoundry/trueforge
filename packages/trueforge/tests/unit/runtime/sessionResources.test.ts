@@ -381,7 +381,7 @@ describe('validateAgentSpec', () => {
         }),
       ).rejects.toMatchObject({
         status: 422,
-        message: 'model.candidate_models needs at least 4 models',
+        message: 'model.candidate_models needs at least 3 models',
       } satisfies Partial<HTTPException>);
     });
   });
