@@ -24,8 +24,6 @@ export const PULL_ARTIFACT_TOOL_NAME = 'pull_artifact';
 export const LIST_ARTIFACTS_TOOL_NAME = 'list_artifacts';
 const ARTIFACTS_INSTRUCTION_TAG = 'artifacts';
 const TRANSFER_CONCURRENCY = 4;
-const LIST_ARTIFACTS_DEFAULT_LIMIT = 25;
-
 const pushArtifactInputSchema = z
   .object({
     artifact_id: z.string().min(1).optional().describe('Existing artifact to update. Omit to create a new artifact.'),
@@ -65,9 +63,7 @@ const listArtifactsInputSchema = z
       .int()
       .min(1)
       .optional()
-      .describe(
-        `Number of most recently updated artifacts to return. Defaults to ${String(LIST_ARTIFACTS_DEFAULT_LIMIT)}.`,
-      ),
+      .describe('Number of most recently updated artifacts to return. Omit to return all.'),
   })
   .strict();
 
@@ -341,7 +337,7 @@ class ArtifactTools extends LocalToolMCP {
   private async list(input: ListArtifactsInput): Promise<CallToolResponse> {
     const { provider, logger } = this.#options;
     try {
-      const listed = await provider.listArtifacts({ limit: input.limit ?? LIST_ARTIFACTS_DEFAULT_LIMIT });
+      const listed = await provider.listArtifacts({ limit: input.limit ?? null });
       const artifacts = listed.map(a => ({
         artifact_id: a.artifact_id,
         name: a.name,

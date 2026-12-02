@@ -56,7 +56,7 @@ function setup(
     listError?: Error;
   } = {},
 ) {
-  const listLimits: number[] = [];
+  const listLimits: (number | null)[] = [];
   const uploadRequests: ArtifactUploadRequest[] = [];
   const downloadRequests: { artifactId: string; request: ArtifactDownloadRequest }[] = [];
   const createdVersions: CreateVersionInput[] = [];
@@ -479,7 +479,7 @@ describe('list_artifacts', () => {
     expect(description).toContain('most recently updated first');
   });
 
-  it('lists artifacts with their latest files metadata, 25 by default', async () => {
+  it('lists all artifacts with their files metadata when limit is omitted', async () => {
     const { list, listLimits } = setup({ listed });
     const response = await list({});
     expect(response).toEqual({
@@ -507,7 +507,7 @@ describe('list_artifacts', () => {
         ],
       },
     });
-    expect(listLimits).toEqual([25]);
+    expect(listLimits).toEqual([null]);
   });
 
   it('passes the given limit', async () => {

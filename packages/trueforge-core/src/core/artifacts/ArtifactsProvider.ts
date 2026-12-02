@@ -43,8 +43,11 @@ export interface IArtifactsProvider {
   getArtifactWithAccess(input: {
     artifact_id: string;
   }): Promise<{ name: string; access: ArtifactAccess; latest_file_metadata: ArtifactFilesMetadata } | undefined>;
-  /** Artifacts the user can pull, most recently updated first; timestamps are ISO-8601 UTC instants. */
-  listArtifacts(input: { limit: number }): Promise<
+  /**
+   * Artifacts the user can pull, most recently updated first, all of them when `limit` is null; timestamps
+   * are ISO-8601 UTC instants.
+   */
+  listArtifacts(input: { limit: number | null }): Promise<
     {
       artifact_id: string;
       name: string;

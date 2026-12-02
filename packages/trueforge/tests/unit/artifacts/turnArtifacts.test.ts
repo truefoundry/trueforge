@@ -118,6 +118,24 @@ describe('resolveTurnArtifactsProvider', () => {
   });
 
   it.each([
+    ['every page without a limit', null, ['art-1', 'art-2'], [undefined, 'p2']],
+    ['only the first page with a limit', 1, ['art-1'], [undefined]],
+  ])('lists %s', async (_name, limit, ids, pageTokens) => {
+    const { provider, listArtifacts } = setup();
+    listArtifacts.mockImplementation(({ page_token }) =>
+      Promise.resolve(
+        page_token === undefined
+          ? { data: [artifactRecord()], pagination: { limit: 25, next_page_token: 'p2' } }
+          : { data: [artifactRecord({ id: 'art-2' })], pagination: { limit: 25 } },
+      ),
+    );
+
+    const listed = await provider?.listArtifacts({ limit });
+    expect(listed?.map(a => a.artifact_id)).toEqual(ids);
+    expect(listArtifacts.mock.calls.map(([input]) => input.page_token)).toEqual(pageTokens);
+  });
+
+  it.each([
     ['a new artifact', 'Q3 report'],
     ['an existing artifact', null],
   ])('creates a version of %s in one store call bound to the session', async (_name, name) => {
