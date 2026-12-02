@@ -12,6 +12,7 @@ import { type CallToolResponse, toolResultResponse } from '../../mcp/IMCPServer'
 import { defineTool, LocalToolMCP, type ToolDefinition } from '../../mcp/LocalToolMCP';
 import type { ArtifactTransferFileResult } from '../../sandbox/artifacts/artifactTransfer';
 import { ArtifactTransferError, type HarnessSandbox, type SandboxInfo } from '../../sandbox/Sandbox';
+import { hasPathTraversal } from '../../sandbox/SandboxErrors';
 import type { AgentTracing } from '../../tracing/AgentTracing';
 import { extractErrorLogFields } from '../../util/errorLogFields';
 import type { AgentCapability } from '../AgentCapability';
@@ -43,7 +44,7 @@ const pullArtifactInputSchema = z
     destination_dir: z
       .string()
       .min(1)
-      .refine(p => !p.split(/[\\/]/).includes('..'), 'destination_dir must not contain ".." segments')
+      .refine(p => !hasPathTraversal(p), 'destination_dir must not contain ".." segments')
       .optional()
       .describe('Sandbox directory to pull into. Omit to pull into a fresh directory.'),
   })
