@@ -1,12 +1,12 @@
 import { sql, type Kysely } from 'kysely';
 
-/** SQLite mirror of postgres/migrations/20261202_000001_artifact_latest_version_file_metadata.ts. */
+/** SQLite mirror of postgres/migrations/20261202_000001_artifact_latest_file_metadata.ts. */
 export async function up(db: Kysely<unknown>): Promise<void> {
   await db.transaction().execute(async trx => {
-    await sql`ALTER TABLE artifact ADD COLUMN latest_version_file_metadata BLOB`.execute(trx);
+    await sql`ALTER TABLE artifact ADD COLUMN latest_file_metadata BLOB`.execute(trx);
     await sql`
       UPDATE artifact
-      SET latest_version_file_metadata = (
+      SET latest_file_metadata = (
         SELECT files_metadata
         FROM artifact_version
         WHERE artifact_version.artifact_id = artifact.id AND artifact_version.version = artifact.latest_version
@@ -20,8 +20,8 @@ export async function down(db: Kysely<unknown>): Promise<void> {
   await db.transaction().execute(async trx => {
     await sql`ALTER TABLE artifact ADD COLUMN latest_entry_point TEXT`.execute(trx);
     await sql`
-      UPDATE artifact SET latest_entry_point = json_extract(latest_version_file_metadata, '$.entry_point')
+      UPDATE artifact SET latest_entry_point = json_extract(latest_file_metadata, '$.entry_point')
     `.execute(trx);
-    await sql`ALTER TABLE artifact DROP COLUMN latest_version_file_metadata`.execute(trx);
+    await sql`ALTER TABLE artifact DROP COLUMN latest_file_metadata`.execute(trx);
   });
 }

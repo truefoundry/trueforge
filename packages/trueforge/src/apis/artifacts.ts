@@ -29,7 +29,7 @@ function toWireUpdatedArtifact(record: UpdatedArtifactRecord): UpdatedArtifact {
 }
 
 export function toWireArtifact(record: ArtifactRecord): Artifact {
-  return { ...toWireUpdatedArtifact(record), is_dir: record.latest_version_file_metadata?.is_dir ?? false };
+  return { ...toWireUpdatedArtifact(record), is_dir: record.latest_file_metadata?.is_dir ?? false };
 }
 
 export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
@@ -75,7 +75,7 @@ export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
       {
         data: {
           ...toWireArtifact(artifact),
-          entry_point: artifact.latest_version_file_metadata?.entry_point ?? null,
+          entry_point: artifact.latest_file_metadata?.entry_point ?? null,
         },
       },
       200,
@@ -89,7 +89,7 @@ export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
     const { tenant_id } = requestContext;
     const artifact = await getCallerArtifact({ requestContext, artifact_id });
     const objectStore = deps.resolveObjectStore(tenant_id);
-    const files_metadata = artifact.latest_version_file_metadata;
+    const files_metadata = artifact.latest_file_metadata;
     if (objectStore === undefined || files_metadata === null) {
       throw new HTTPException(404, { message: `Artifact has no files: ${artifact_id}` });
     }

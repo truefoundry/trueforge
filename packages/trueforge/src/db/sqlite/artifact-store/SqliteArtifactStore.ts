@@ -33,7 +33,7 @@ function updatedRecordColumns(eb: ExpressionBuilder<Database, 'artifact'>) {
 function recordColumns(eb: ExpressionBuilder<Database, 'artifact'>) {
   return [
     ...updatedRecordColumns(eb),
-    jsonText<ArtifactFilesMetadata | null>(eb.ref('latest_version_file_metadata')).as('latest_version_file_metadata'),
+    jsonText<ArtifactFilesMetadata | null>(eb.ref('latest_file_metadata')).as('latest_file_metadata'),
   ];
 }
 
@@ -56,7 +56,7 @@ function toUpdatedArtifactRecord(row: UpdatedArtifactRecord): UpdatedArtifactRec
 function toArtifactRecord(row: ArtifactRecord): ArtifactRecord {
   return {
     ...toUpdatedArtifactRecord(row),
-    latest_version_file_metadata: ArtifactFilesMetadataSchema.nullable().parse(row.latest_version_file_metadata),
+    latest_file_metadata: ArtifactFilesMetadataSchema.nullable().parse(row.latest_file_metadata),
   };
 }
 
@@ -153,7 +153,7 @@ export class SqliteArtifactStore implements IArtifactStore {
               name: input.name,
               tenant_id: input.tenant_id,
               latest_version: 0,
-              latest_version_file_metadata: null,
+              latest_file_metadata: null,
               created_by_subject: jsonbBind(input.created_by_subject),
               created_by_session_id: input.created_by_session_id,
               created_by_agent_id: input.created_by_agent_id,
@@ -192,7 +192,7 @@ export class SqliteArtifactStore implements IArtifactStore {
           .updateTable('artifact')
           .set({
             latest_version: version,
-            latest_version_file_metadata: jsonbBind(input.files_metadata),
+            latest_file_metadata: jsonbBind(input.files_metadata),
             updated_at: timestamp,
           })
           .where('tenant_id', '=', input.tenant_id)

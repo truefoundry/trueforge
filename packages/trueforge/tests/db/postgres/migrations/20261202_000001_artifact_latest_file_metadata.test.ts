@@ -1,6 +1,6 @@
 import { sql } from 'kysely';
 
-import { down, up } from '../../../../src/db/postgres/migrations/20261202_000001_artifact_latest_version_file_metadata';
+import { down, up } from '../../../../src/db/postgres/migrations/20261202_000001_artifact_latest_file_metadata';
 import { createPostgresTestDatabase, type PostgresTestDatabase } from '../testDatabase';
 
 const describePg = process.env['PG_STORE_TESTS_ENABLED'] === '1' ? describe : describe.skip;
@@ -11,7 +11,7 @@ function filesMetadata(entry_point: string) {
   return { entry_point, total_bytes: 1, root_path: `artifacts/default/report/${entry_point}` };
 }
 
-describePg('Postgres artifact latest_version_file_metadata migration', () => {
+describePg('Postgres artifact latest_file_metadata migration', () => {
   let env: PostgresTestDatabase | undefined;
 
   beforeEach(async () => {
@@ -59,7 +59,7 @@ describePg('Postgres artifact latest_version_file_metadata migration', () => {
     });
   }
 
-  async function readColumn(column: 'latest_version_file_metadata' | 'latest_entry_point'): Promise<unknown[]> {
+  async function readColumn(column: 'latest_file_metadata' | 'latest_entry_point'): Promise<unknown[]> {
     if (env === undefined) {
       throw new Error('Postgres test environment not initialized');
     }
@@ -71,7 +71,7 @@ describePg('Postgres artifact latest_version_file_metadata migration', () => {
 
   it('backfills the latest version files_metadata and restores latest_entry_point on down', async () => {
     await migrate('up');
-    expect(await readColumn('latest_version_file_metadata')).toEqual([filesMetadata('b.html'), null]);
+    expect(await readColumn('latest_file_metadata')).toEqual([filesMetadata('b.html'), null]);
 
     await migrate('down');
     expect(await readColumn('latest_entry_point')).toEqual(['b.html', null]);

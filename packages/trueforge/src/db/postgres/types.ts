@@ -652,7 +652,7 @@ export interface ArtifactTable {
   tenant_id: string;
   name: string;
   latest_version: number;
-  latest_version_file_metadata: JSONColumnType<
+  latest_file_metadata: JSONColumnType<
     ArtifactFilesMetadata,
     ArtifactFilesMetadata | null,
     ArtifactFilesMetadata | null

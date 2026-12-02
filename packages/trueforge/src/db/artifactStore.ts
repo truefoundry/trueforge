@@ -13,7 +13,7 @@ export interface UpdatedArtifactRecord {
 
 export interface ArtifactRecord extends UpdatedArtifactRecord {
   /** Latest version's `files_metadata`; null until the first version. */
-  latest_version_file_metadata: ArtifactFilesMetadata | null;
+  latest_file_metadata: ArtifactFilesMetadata | null;
 }
 
 export interface ArtifactVersionRecord {
@@ -80,7 +80,7 @@ export interface IArtifactStore {
   listSessionArtifacts(input: ListSessionArtifactsInput): Promise<ArtifactRecord[]>;
   /**
    * Atomically creates the artifact when missing and `name` is set, inserts the next version for files already
-   * uploaded for it and advances `latest_version`, `latest_version_file_metadata` and `updated_at`. Undefined when
+   * uploaded for it and advances `latest_version`, `latest_file_metadata` and `updated_at`. Undefined when
    * the artifact is missing, in another tenant, or not created by `created_by_subject`.
    */
   createVersion(input: CreateArtifactVersionInput): Promise<ArtifactVersionRecord | undefined>;

@@ -17,7 +17,7 @@ function artifactRecord(overrides: Partial<ArtifactRecord> = {}): ArtifactRecord
   return {
     id: 'art-1',
     name: 'Report',
-    latest_version_file_metadata: FILES_METADATA,
+    latest_file_metadata: FILES_METADATA,
     created_by_subject: SUBJECT,
     created_at: '2026-11-26T00:00:00.000Z',
     updated_at: '2026-11-26T00:00:00.000Z',
