@@ -154,8 +154,9 @@ describe('push_artifact', () => {
       }).instructionBuilders ?? [];
     const builder = InstructionBuilder.createSystemPrompt('identity');
     build?.(builder);
-    expect(builder.build()).toContain(`The Agent has a system tool, ${PUSH_ARTIFACT_TOOL_NAME},`);
-    expect(builder.build()).toContain(`The Agent also has ${PULL_ARTIFACT_TOOL_NAME},`);
+    expect(builder.build()).toContain(
+      `The Agent has system tools, ${PUSH_ARTIFACT_TOOL_NAME} and ${PULL_ARTIFACT_TOOL_NAME}, for artifacts`,
+    );
   });
 
   it('uploads every file, then creates the artifact with its first version', async () => {
