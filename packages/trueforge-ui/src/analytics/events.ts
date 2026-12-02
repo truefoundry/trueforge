@@ -68,6 +68,11 @@ export const AnalyticsEvents = {
     SKIPPED: 'trueforge.onboarding.skipped',
     COMPLETED: 'trueforge.onboarding.completed',
   },
+  AutoPrompt: {
+    SHOWN: 'trueforge.auto_prompt.shown',
+    CONFIGURE_CLICKED: 'trueforge.auto_prompt.configure_clicked',
+    DISMISSED: 'trueforge.auto_prompt.dismissed',
+  },
   Library: {
     OPENED: 'trueforge.library.opened',
     CLOSED: 'trueforge.library.closed',
