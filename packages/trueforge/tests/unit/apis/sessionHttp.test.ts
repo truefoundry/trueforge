@@ -635,7 +635,7 @@ describe('sessions HTTP agent binding', () => {
   it('lists the artifacts of a session', async () => {
     const created = await app.request('/', jsonInit('POST', { agent: { spec: inlineSpec } }));
     const { data: session } = (await created.json()) as { data: { id: string } };
-    const createArtifact = async (is_dir?: boolean) => {
+    const createArtifact = async ({ is_dir, total_bytes }: { is_dir?: boolean; total_bytes: number }) => {
       const artifactId = newId();
       await artifactStore.createVersion({
         tenant_id: 'default',
@@ -643,7 +643,7 @@ describe('sessions HTTP agent binding', () => {
         name: 'Report',
         files_metadata: {
           entry_point: 'index.html',
-          total_bytes: 1,
+          total_bytes,
           root_path: 'uploads/report',
           ...(is_dir === undefined ? {} : { is_dir }),
         },
@@ -653,16 +653,16 @@ describe('sessions HTTP agent binding', () => {
       });
       return artifactId;
     };
-    const fileId = await createArtifact();
-    const dirId = await createArtifact(true);
+    const fileId = await createArtifact({ total_bytes: 7 });
+    const dirId = await createArtifact({ is_dir: true, total_bytes: 2048 });
 
     const listed = await app.request(`/${session.id}/artifacts`);
     expect(listed.status).toBe(200);
     const { data } = ListSessionArtifactsResponseSchema.parse(await listed.json());
-    expect(data.map(a => [a.id, a.is_dir])).toEqual(
+    expect(data.map(a => [a.id, a.is_dir, a.total_bytes])).toEqual(
       expect.arrayContaining([
-        [fileId, false],
-        [dirId, true],
+        [fileId, false, 7],
+        [dirId, true, 2048],
       ]),
     );
     expect(data).toHaveLength(2);

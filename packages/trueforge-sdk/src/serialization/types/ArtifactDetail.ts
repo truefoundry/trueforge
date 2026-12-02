@@ -13,6 +13,7 @@ export const ArtifactDetail: core.serialization.ObjectSchema<serializers.Artifac
         id: core.serialization.string(),
         isDir: core.serialization.property("is_dir", core.serialization.boolean()),
         name: core.serialization.string(),
+        totalBytes: core.serialization.property("total_bytes", core.serialization.number().nullable()),
         updatedAt: core.serialization.property("updated_at", core.serialization.date()),
     });
 
@@ -24,6 +25,7 @@ export declare namespace ArtifactDetail {
         id: string;
         is_dir: boolean;
         name: string;
+        total_bytes?: number | null;
         updated_at: string;
     }
 }

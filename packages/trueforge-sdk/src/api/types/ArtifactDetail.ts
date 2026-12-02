@@ -11,5 +11,7 @@ export interface ArtifactDetail {
     /** True when the latest version is a directory rather than a single file. */
     isDir: boolean;
     name: string;
+    /** Total size in bytes of the latest version's files. Null until the first version is pushed. */
+    totalBytes: number | null;
     updatedAt: Date;
 }

@@ -21,6 +21,7 @@ describe("ArtifactsClient", () => {
                     id: "id",
                     is_dir: true,
                     name: "name",
+                    total_bytes: 1,
                     updated_at: "2024-01-15T09:30:00Z",
                 },
             ],
@@ -47,6 +48,7 @@ describe("ArtifactsClient", () => {
                     id: "id",
                     isDir: true,
                     name: "name",
+                    totalBytes: 1,
                     updatedAt: new Date("2024-01-15T09:30:00.000Z"),
                 },
             ],
@@ -106,6 +108,7 @@ describe("ArtifactsClient", () => {
                 id: "id",
                 is_dir: true,
                 name: "name",
+                total_bytes: 1,
                 updated_at: "2024-01-15T09:30:00Z",
             },
         };
@@ -131,6 +134,7 @@ describe("ArtifactsClient", () => {
                 id: "id",
                 isDir: true,
                 name: "name",
+                totalBytes: 1,
                 updatedAt: new Date("2024-01-15T09:30:00.000Z"),
             },
         });

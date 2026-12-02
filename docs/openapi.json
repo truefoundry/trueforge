@@ -351,6 +351,14 @@
           "name": {
             "type": "string"
           },
+          "total_bytes": {
+            "description": "Total size in bytes of the latest version's files. Null until the first version is pushed.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "updated_at": {
             "format": "date-time",
             "type": "string"
@@ -362,7 +370,8 @@
           "created_by_subject",
           "created_at",
           "updated_at",
-          "is_dir"
+          "is_dir",
+          "total_bytes"
         ],
         "type": "object"
       },
@@ -393,6 +402,14 @@
           "name": {
             "type": "string"
           },
+          "total_bytes": {
+            "description": "Total size in bytes of the latest version's files. Null until the first version is pushed.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "updated_at": {
             "format": "date-time",
             "type": "string"
@@ -405,6 +422,7 @@
           "created_at",
           "updated_at",
           "is_dir",
+          "total_bytes",
           "entry_point"
         ],
         "type": "object"

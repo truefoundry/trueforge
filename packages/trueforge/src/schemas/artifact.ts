@@ -20,6 +20,12 @@ export const ArtifactSchema = z
   .object({
     ...UpdatedArtifactSchema.shape,
     is_dir: z.boolean().describe('True when the latest version is a directory rather than a single file.'),
+    total_bytes: z
+      .number()
+      .int()
+      .nonnegative()
+      .nullable()
+      .describe("Total size in bytes of the latest version's files. Null until the first version is pushed."),
   })
   .strict()
   .openapi('Artifact');

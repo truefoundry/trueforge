@@ -29,7 +29,11 @@ function toWireUpdatedArtifact(record: UpdatedArtifactRecord): UpdatedArtifact {
 }
 
 export function toWireArtifact(record: ArtifactRecord): Artifact {
-  return { ...toWireUpdatedArtifact(record), is_dir: record.latest_file_metadata?.is_dir ?? false };
+  return {
+    ...toWireUpdatedArtifact(record),
+    is_dir: record.latest_file_metadata?.is_dir ?? false,
+    total_bytes: record.latest_file_metadata?.total_bytes ?? null,
+  };
 }
 
 export function createArtifactsRouter(deps: ArtifactsRouterDeps) {

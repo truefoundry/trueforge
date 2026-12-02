@@ -73,11 +73,13 @@ describe('artifacts router', () => {
     created_by_subject = createdBySubjectFromRequestContext(STANDALONE_REQUEST_CONTEXT),
     root_path,
     is_dir,
+    total_bytes = 1,
   }: {
     name: string;
     created_by_subject?: Subject;
     root_path?: string;
     is_dir?: boolean;
+    total_bytes?: number;
   }) {
     const id = newId();
     const tenant_id = STANDALONE_REQUEST_CONTEXT.tenant_id;
@@ -87,7 +89,7 @@ describe('artifacts router', () => {
       name,
       files_metadata: {
         entry_point: 'index.html',
-        total_bytes: 1,
+        total_bytes,
         root_path: root_path ?? `uploads/${id}`,
         ...(is_dir === undefined ? {} : { is_dir }),
       },
@@ -106,7 +108,7 @@ describe('artifacts router', () => {
     const db = createSqliteDb(':memory:');
     await migrateSqliteToLatest(db);
     artifactStore = new SqliteArtifactStore(db);
-    reportId = (await createArtifact({ name: 'Q3 Report', root_path: ROOT_PATH, is_dir: true })).id;
+    reportId = (await createArtifact({ name: 'Q3 Report', root_path: ROOT_PATH, is_dir: true, total_bytes: 18 })).id;
     roadmapId = (await createArtifact({ name: 'Roadmap' })).id;
     const notMine = await createArtifact({
       name: 'not mine',
@@ -201,16 +203,15 @@ describe('artifacts router', () => {
     expect(await listTitles('name=report')).toEqual(['Q3 Report']);
   });
 
-  it("sets is_dir from the latest version's stored metadata, defaulting to false", async () => {
-    const single = await createArtifact({ name: 'is-dir single', is_dir: false });
-    const isDir = async (id: string) =>
-      GetArtifactResponseSchema.parse(await (await app.request(`/${id}`)).json()).data.is_dir;
-    expect(await isDir(reportId)).toBe(true);
-    expect(await isDir(single.id)).toBe(false);
-    expect(await isDir(roadmapId)).toBe(false);
+  it("sets is_dir and total_bytes from the latest version's stored metadata, defaulting is_dir to false", async () => {
+    const single = await createArtifact({ name: 'is-dir single', is_dir: false, total_bytes: 42 });
+    const get = async (id: string) => GetArtifactResponseSchema.parse(await (await app.request(`/${id}`)).json()).data;
+    expect(await get(reportId)).toEqual(expect.objectContaining({ is_dir: true, total_bytes: 18 }));
+    expect(await get(single.id)).toEqual(expect.objectContaining({ is_dir: false, total_bytes: 42 }));
+    expect(await get(roadmapId)).toEqual(expect.objectContaining({ is_dir: false, total_bytes: 1 }));
     const listed = ListArtifactsResponseSchema.parse(await (await app.request('/')).json()).data;
-    expect(Object.fromEntries(listed.map(a => [a.id, a.is_dir]))).toEqual(
-      expect.objectContaining({ [reportId]: true, [single.id]: false, [roadmapId]: false }),
+    expect(Object.fromEntries(listed.map(a => [a.id, [a.is_dir, a.total_bytes]]))).toEqual(
+      expect.objectContaining({ [reportId]: [true, 18], [single.id]: [false, 42], [roadmapId]: [false, 1] }),
     );
   });
 

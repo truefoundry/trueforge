@@ -24,6 +24,11 @@ class ArtifactDetail(UncheckedBaseModel):
     """
 
     name: str
+    total_bytes: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    Total size in bytes of the latest version's files. Null until the first version is pushed.
+    """
+
     updated_at: dt.datetime
 
     if IS_PYDANTIC_V2:
