@@ -52,6 +52,7 @@
                 "pages": [
                   "harness/initial-setup",
                   "models",
+                  "auto-routing",
                   "mcp-servers",
                   "web-search",
                   "memory",
