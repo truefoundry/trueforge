@@ -175,10 +175,12 @@ class ArtifactTools extends LocalToolMCP {
         return failure(`Upload verification failed: ${mismatched.join(', ')}`, metadata);
       }
 
+      const is_dir = stored.size > 1 || [...stored.keys()].some(key => key.slice(rootPath.length + 1).includes('/'));
       const files_metadata: ArtifactFilesMetadata = {
         entry_point: input.entry_point,
         total_bytes: check.total_bytes,
         root_path: rootPath,
+        is_dir,
       };
       const version = await provider.createVersion({
         artifact_id: artifactId,
