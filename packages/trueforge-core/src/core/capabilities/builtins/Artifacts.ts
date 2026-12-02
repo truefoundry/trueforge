@@ -145,15 +145,15 @@ class ArtifactTools extends LocalToolMCP {
     let artifactId: string;
     let name: string;
     if (input.artifact_id !== undefined) {
-      const artifactAccess = await provider.getArtifactAccess({ artifact_id: input.artifact_id });
-      if (artifactAccess === undefined) {
+      const artifact = await provider.getArtifactWithAccess({ artifact_id: input.artifact_id });
+      if (artifact === undefined) {
         return failure(`Artifact not found: ${input.artifact_id}`, undefined);
       }
-      if (artifactAccess.access !== 'write') {
+      if (artifact.access !== 'write') {
         return failure('User does not have access to push to this artifact.', undefined);
       }
       artifactId = input.artifact_id;
-      name = artifactAccess.name;
+      name = artifact.name;
     } else {
       if (input.name === undefined) {
         return failure('name is required when artifact_id is omitted.', undefined);
@@ -243,14 +243,14 @@ class ArtifactTools extends LocalToolMCP {
 
   private async pull(input: PullArtifactInput): Promise<CallToolResponse> {
     const { provider, sandbox, logger } = this.#options;
-    const artifactAccess = await provider.getArtifactAccess({ artifact_id: input.artifact_id });
-    if (artifactAccess === undefined) {
+    const artifact = await provider.getArtifactWithAccess({ artifact_id: input.artifact_id });
+    if (artifact === undefined) {
       return failure(`Artifact not found: ${input.artifact_id}`, undefined);
     }
-    if (artifactAccess.access === 'none') {
+    if (artifact.access === 'none') {
       return failure('User does not have access to pull this artifact.', undefined);
     }
-    const filesMetadata = artifactAccess.latest_files_metadata;
+    const filesMetadata = artifact.latest_files_metadata;
     if (filesMetadata === null) {
       return failure(`Artifact has no versions yet: ${input.artifact_id}`, undefined);
     }

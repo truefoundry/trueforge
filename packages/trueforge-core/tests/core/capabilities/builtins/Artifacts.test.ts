@@ -23,7 +23,7 @@ const FILES = [
 ];
 
 type CreateVersionInput = Parameters<IArtifactsProvider['createVersion']>[0];
-type ArtifactAccess = Awaited<ReturnType<IArtifactsProvider['getArtifactAccess']>>;
+type ArtifactWithAccess = Awaited<ReturnType<IArtifactsProvider['getArtifactWithAccess']>>;
 type StoredObjects = Awaited<ReturnType<IArtifactsProvider['objectStore']['listObjects']>>;
 
 const storedFiles = (prefix: string): Extract<StoredObjects[number], { is_dir: false }>[] =>
@@ -42,7 +42,7 @@ function setup(
     uploaded?: ArtifactUploadResult;
     downloaded?: ArtifactDownloadResult;
     stored?: (prefix: string) => StoredObjects;
-    existing?: ArtifactAccess;
+    existing?: ArtifactWithAccess;
   } = {},
 ) {
   const uploadRequests: ArtifactUploadRequest[] = [];
@@ -56,7 +56,7 @@ function setup(
   );
   const provider: IArtifactsProvider = {
     tenantId: 't1',
-    getArtifactAccess: () =>
+    getArtifactWithAccess: () =>
       Promise.resolve(
         'existing' in options
           ? options.existing

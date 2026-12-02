@@ -96,7 +96,7 @@ describe('resolveTurnArtifactsProvider', () => {
     ],
   ])('returns the access to %s', async (_name, existing, expected) => {
     const { provider } = setup(existing === undefined ? {} : { existing });
-    await expect(provider?.getArtifactAccess({ artifact_id: 'art-1' })).resolves.toEqual(expected);
+    await expect(provider?.getArtifactWithAccess({ artifact_id: 'art-1' })).resolves.toEqual(expected);
   });
 
   it.each([
