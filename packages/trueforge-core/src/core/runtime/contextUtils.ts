@@ -128,13 +128,6 @@ export function toToolCallInfo(toolInfo: InternalToolCallInfo): ToolInfo {
       server_name: toolInfo.mcp_server_name,
     };
   }
-  // Some built-in tools have no group name. Omit the field rather than sending an empty string.
-  if (toolInfo.mcp_server_name.length === 0) {
-    return {
-      type: toolInfo.type,
-      name: toolInfo.original_tool_name,
-    };
-  }
   return {
     type: toolInfo.type,
     name: toolInfo.original_tool_name,

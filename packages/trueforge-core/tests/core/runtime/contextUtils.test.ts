@@ -17,20 +17,6 @@ describe('toToolCallInfo', () => {
     });
   });
 
-  it('leaves server_name off when the built-in group has no name', () => {
-    expect(
-      toToolCallInfo({
-        type: 'truefoundry-system',
-        mcp_server_id: '',
-        mcp_server_name: '',
-        original_tool_name: 'create_sub_agent',
-      }),
-    ).toEqual({
-      type: 'truefoundry-system',
-      name: 'create_sub_agent',
-    });
-  });
-
   it('keeps the MCP server id and name on an MCP tool label', () => {
     expect(
       toToolCallInfo({
