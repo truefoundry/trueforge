@@ -1,6 +1,6 @@
 /**
  * Run pending Postgres migrations and exit.
- * Usage: `pnpm migrate` from packages/trueforge with `STANDALONE=false`.
+ * Usage: `pnpm migrate` (repo root or packages/trueforge); the script sets `STANDALONE=false`.
  * SQLite migrations run automatically when the server boots in standalone mode.
  */
 import configuration from '../../config';
@@ -20,6 +20,9 @@ const db = createDb({
   idleInTransactionSessionTimeoutMs: configuration.POSTGRES_IDLE_IN_TRANSACTION_SESSION_TIMEOUT_MS,
   ssl: configuration.DATABASE_SSL,
 });
+
+const target = new URL(configuration.DATABASE_URL);
+console.log(`Migrating Postgres database ${target.pathname.slice(1)} on ${target.host}`);
 
 try {
   await migrateToLatest(db);

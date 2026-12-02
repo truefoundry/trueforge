@@ -1126,6 +1126,11 @@ export type DistributedServerConfiguration = SharedServerConfiguration & {
   /** Max connections in the `pg` Pool. Env: `DATABASE_POOL_MAX`. Default 10. */
   DATABASE_POOL_MAX: number;
   /**
+   * Apply pending Postgres migrations on server boot. Env: `RUN_MIGRATIONS`.
+   * Default false when `NODE_ENV=development` so local dev never migrates a shared database; true otherwise.
+   */
+  RUN_MIGRATIONS: boolean;
+  /**
    * S3 bucket settings (`bucket`, `region`, `prefix`, `endpoint`, `presign_ttl_seconds`). Credentials come
    * from the standard AWS chain. Env: `S3_CONFIG`.
    */
@@ -1550,6 +1555,11 @@ const configuration: ServerConfiguration = standalone
         envKey: 'DATABASE_POOL_MAX',
         raw: getEnv('DATABASE_POOL_MAX'),
         defaultValue: 10,
+      }),
+      RUN_MIGRATIONS: parseBoolean({
+        envKey: 'RUN_MIGRATIONS',
+        raw: getEnv('RUN_MIGRATIONS'),
+        defaultValue: shared.NODE_ENV !== 'development',
       }),
       S3_CONFIG: parseS3Config(getEnv('S3_CONFIG', { required: false })),
       ARTIFACTS: parseArtifactsConfig(getEnv('ARTIFACTS', { required: false })),

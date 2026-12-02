@@ -1,7 +1,7 @@
 /**
- * Server entry point: validates config, migrates the selected database, wires
- * stores, and starts the HTTP server. Any config, migration, or store error
- * aborts startup.
+ * Server entry point: validates config, migrates the selected database (Postgres
+ * only when `RUN_MIGRATIONS` is on), wires stores, and starts the HTTP server.
+ * Any config, migration, or store error aborts startup.
  *
  * `STANDALONE=true` (default): SQLite, no Redis. `STANDALONE=false`: Postgres + Redis.
  *
@@ -395,6 +395,7 @@ async function createDistributedPersistence(options: {
     DATABASE_URL: databaseUrl,
     DATABASE_SSL: databaseSsl,
     DATABASE_POOL_MAX: databasePoolMax,
+    RUN_MIGRATIONS: runMigrations,
     POSTGRES_STATEMENT_TIMEOUT_MS: statementTimeoutMs,
     POSTGRES_IDLE_IN_TRANSACTION_SESSION_TIMEOUT_MS: idleInTransactionSessionTimeoutMs,
     REDIS_CONNECTION: redisConnection,
@@ -410,7 +411,7 @@ async function createDistributedPersistence(options: {
     EXECUTOR_ID: executorId,
   } = configuration;
 
-  const [{ createDb }, { migrateToLatest }, { connectRedis }, postgresStores] = await Promise.all([
+  const [{ createDb }, migratePostgres, { connectRedis }, postgresStores] = await Promise.all([
     import('./db/postgres/client'),
     import('./db/migratePostgres'),
     import('./runtime/redis'),
@@ -458,7 +459,18 @@ async function createDistributedPersistence(options: {
     idleInTransactionSessionTimeoutMs,
     ssl: databaseSsl,
   });
-  await migrateToLatest(db);
+  if (runMigrations) {
+    await migratePostgres.migrateToLatest(db);
+  } else {
+    // Booting on an unmigrated schema surfaces later as missing-column errors, so name the gap up front.
+    const pending = await migratePostgres.listPendingMigrations(db);
+    if (pending.length > 0) {
+      logger.warn(
+        `RUN_MIGRATIONS=false: ${String(pending.length)} pending Postgres migration(s) not applied ` +
+          `(${pending.join(', ')}). Run \`pnpm migrate\` against this database if intended.`,
+      );
+    }
+  }
   logger.info(`Executor id: ${executorId}`);
   if (redisConnection === undefined) {
     throw new Error(

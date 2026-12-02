@@ -163,13 +163,15 @@ See [`packages/trueforge/.env.example`](packages/trueforge/.env.example) for eve
 
 ### Migrations
 
-Migrations run on server startup. To run Postgres migrations without starting HTTP:
+`pnpm dev` does not apply Postgres migrations on startup, so a shared database (such as devtest) is never migrated by accident. Run them explicitly:
 
 ```bash
-pnpm --filter @truefoundry/trueforge migrate
+pnpm migrate
 ```
 
-That script sets `STANDALONE=false` and uses `POSTGRES_*` from `packages/trueforge/.env`. It will not run in standalone mode (SQLite migrations happen on boot instead).
+That script sets `STANDALONE=false`, uses `DATABASE_URL` / `POSTGRES_*` from `packages/trueforge/.env`, and prints the target database before migrating. When the server boots with unapplied migrations it logs a warning listing them. To migrate a private local database on every `pnpm dev` boot, set `RUN_MIGRATIONS=true` in `.env`.
+
+Outside development (`pnpm start`, Docker, Helm) the server still migrates on startup unless `RUN_MIGRATIONS=false`. SQLite (`pnpm standalone:dev`) always migrates on boot; `pnpm migrate` does not support it.
 
 ## Workspace scripts
 
@@ -180,6 +182,7 @@ Workspace tasks go through `package.json` scripts - if a repeatable workflow is 
 | `pnpm standalone:dev` / `pnpm dev`                   | Local UI + API (see modes above)                      |
 | `pnpm standalone:dev:no-watch` / `pnpm dev:no-watch` | Same, but the server does not restart on file changes |
 | `pnpm dev:server:ui`                                 | Packed UI + watched API (no Vite)                     |
+| `pnpm migrate`                                       | Apply pending Postgres migrations (not run by `dev`)  |
 | `pnpm build`                                         | Build all packages                                    |
 | `pnpm test` / `pnpm typecheck`                       | Workspace checks                                      |
 | `pnpm lint` / `pnpm format`                          | ESLint (with fixes) / Prettier                        |
