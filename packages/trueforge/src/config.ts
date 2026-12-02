@@ -197,20 +197,12 @@ const TrueFoundryModelRoutingSchema = z.object({
     .default(task),
   /** How sure the decision model must be to move the root thread below the category it last ran on. */
   move_down_confidence: z.number().min(0).max(1).default(DEFAULT_MOVE_DOWN_CONFIDENCE),
-  /**
-   * The decision model every tenant classifies with (`account/model`), called with `api_key`.
-   * `base_url`, when set, is called with that key and ServiceFoundry is not contacted.
-   * Otherwise the key resolves the model and the default AI gateway through ServiceFoundry.
-   */
+  /** The decision model every tenant classifies with (`account/model`), called with `api_key`. */
   decision_model: z.object({
     name: z.string().min(1),
     api_key: z.string().min(1),
     base_url: z.url().optional(),
   }),
-  /**
-   * `on` enables routing for every tenant. A `tenants` entry of `off` still excludes that tenant.
-   * `off` (default) keeps the per-tenant allowlist.
-   */
   all_tenants: z.enum(['off', 'on']).default('off'),
   tenants: z.record(z.string(), z.object({ enabled: z.enum(['off', 'on']).default('off') })).default({}),
 });
@@ -1724,10 +1716,6 @@ export function artifactsCapabilityForTenant(
 
 const TENANT_ROUTING_ON: { enabled: 'on' } = { enabled: 'on' };
 
-/**
- * The tenant's routing entry when that tenant has model routing on.
- * `all_tenants: on` covers every tenant that is not explicitly `off`.
- */
 export function enabledTenantModelRouting(routing: TrueFoundryModelRouting | undefined, tenantId: string) {
   const tenant = routing?.tenants[tenantId];
   if (tenant?.enabled === 'off') {

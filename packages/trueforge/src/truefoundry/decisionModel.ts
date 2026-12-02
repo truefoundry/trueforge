@@ -46,7 +46,6 @@ export function withDecisionCallMetadata(input: {
 /**
  * Loads the shared decision model once. Undefined when routing is not configured.
  * A bad key, an unknown `decision_model.name`, or a missing gateway fails startup.
- * With `decision_model.base_url`, that URL is called with `api_key` and ServiceFoundry is not contacted.
  */
 export async function loadDecisionModel(input: {
   client: TrueFoundryServiceFoundryServerClient | undefined;
@@ -64,7 +63,6 @@ export async function loadDecisionModel(input: {
   if (parsed === undefined) {
     throw new Error(`Model routing decision_model.name must be "account/model": ${name}`);
   }
-  // The name and endpoint in config are enough to call the model. Context length stays unknown.
   if (baseUrlOverride !== undefined) {
     return buildDecisionModel({
       name,
