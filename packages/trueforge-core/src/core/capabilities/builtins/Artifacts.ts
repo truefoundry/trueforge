@@ -112,7 +112,7 @@ const PULL_ARTIFACT_TOOL_DESCRIPTION = [
 
 /** What the tool does — param details live on the Zod schema `.describe`s. */
 const LIST_ARTIFACTS_TOOL_DESCRIPTION =
-  "List existing artifacts the Agent can pull, most recently updated first. Returns each artifact's artifact_id, name, creator, files_metadata (entry_point, is_dir and size_bytes), created_at and updated_at.";
+  "List artifacts the Agent can pull, most recently updated first. Returns each artifact's artifact_id, name, creator, files_metadata (entry_point, is_dir and size_bytes), created_at and updated_at.";
 
 type SandboxMetadata = { sandboxInfo: SandboxInfo; sandboxCreated: boolean } | undefined;
 
