@@ -30,6 +30,7 @@ import { themePortalRoot } from '../atoms/lib/themePortalRoot.js';
 import { useIsMobile } from '../atoms/lib/useIsMobile.js';
 import { NamedAgentHeaderLabel } from '../atoms/NamedAgentHeaderLabel.js';
 import { PageHeader } from '../atoms/PageHeader.js';
+import { ShellLink } from '../atoms/primitives/ShellLink.js';
 import { Spinner } from '../atoms/primitives/Spinner.js';
 import { RailTooltip } from '../atoms/primitives/Tooltip.js';
 import { ShellActions } from '../atoms/ShellActions.js';
@@ -244,35 +245,35 @@ function SidebarNav({ compact = false }: { compact?: boolean }): ReactNode {
   const selectedClass = compact ? shellRailSelectedClassName : shellNavSelectedClassName;
 
   const newChatButton = (
-    <button
-      type="button"
+    <ShellLink
+      place={{ type: 'root' }}
       aria-label="Start new chat"
       aria-current={newChatSelected ? 'page' : undefined}
       className={auiButtonClass({
         variant: 'ghost',
         className: cn(navButtonClass, newChatSelected && selectedClass),
       })}
-      onClick={handleNewChat}
+      onNavigate={handleNewChat}
     >
       <Icon name="square-pen" />
       {compact ? null : <span className="truncate">New Chat</span>}
-    </button>
+    </ShellLink>
   );
 
   const newAgentButton = (
-    <button
-      type="button"
+    <ShellLink
+      place={{ type: 'buildAgent' }}
       aria-label="Start new agent"
       aria-current={newAgentSelected ? 'page' : undefined}
       className={auiButtonClass({
         variant: 'ghost',
         className: cn(navButtonClass, newAgentSelected && selectedClass),
       })}
-      onClick={handleNewAgent}
+      onNavigate={handleNewAgent}
     >
       <Icon name="message-ai-3-line" />
       {compact ? null : <span className="truncate">New Agent</span>}
-    </button>
+    </ShellLink>
   );
 
   return (
