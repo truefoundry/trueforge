@@ -18,7 +18,7 @@ export type SessionArtifactsCardProps = {
   onShowMore?: () => void;
   /** True until the first list arrives, so the card shows placeholders instead of looking empty. */
   loading?: boolean;
-  /** Lists a folder row's files inside the card; without it a folder row opens like a file. */
+  /** Lists a folder row's files inside the card; without it a folder row opens like a file. Expanding it also calls `onOpen`. */
   renderFolderFiles?: (artifact: Artifact) => ReactNode;
   onToggleFolder?: (artifact: Artifact) => void;
   className?: string;
@@ -59,6 +59,8 @@ export function SessionArtifactsCard({
 
   const toggleFolder = (artifact: Artifact) => {
     onToggleFolder?.(artifact);
+    // Expanding a folder previews its entry file; collapsing leaves the preview as it is.
+    if (!openFolders.has(artifact.id)) onOpen(artifact);
     setOpenFolders(current => {
       const next = new Set(current);
       if (!next.delete(artifact.id)) next.add(artifact.id);

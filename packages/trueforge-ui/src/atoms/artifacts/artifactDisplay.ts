@@ -22,15 +22,17 @@ export function artifactPreviewTarget({
   const { isDir, entryPoint } = artifact.filesMetadata;
   const target: SandboxFilePreviewTarget = {
     name: artifact.name,
-    // The entry file's extension picks the inline renderer; the name only stands in before the first version.
-    path: entryPoint ?? artifact.name,
+    // The entry file's extension picks the inline renderer.
+    path: entryPoint,
     turnId: artifactPreviewKey(artifact),
-    load: () => artifactServer.readArtifactFile({ id: artifact.id }),
-    // A folder opens on its file list, since one entry file would hide the rest of its contents.
+    // A folder has no single file to read, so it reads its entry file.
+    load: () => artifactServer.readArtifactFile({ id: artifact.id, ...(isDir ? { path: entryPoint } : {}) }),
+    // A folder opens on its entry file with the file list beside it, so the rest of its contents stay reachable.
     ...(isDir
       ? {
           folder: {
             cacheKey: artifactPreviewKey(artifact),
+            entryPoint,
             list: (path: string) => artifactServer.listArtifactFiles({ id: artifact.id, path }),
             loadFile: (path: string) => artifactServer.readArtifactFile({ id: artifact.id, path }),
           },

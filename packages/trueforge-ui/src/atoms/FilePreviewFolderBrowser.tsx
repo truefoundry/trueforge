@@ -6,6 +6,7 @@ import type { ArtifactFile } from '../server/types.js';
 import { formatFileSize } from '../utils/formatFileSize.js';
 import { artifactType } from './artifacts/artifactDisplay.js';
 import { cn } from './lib/cn.js';
+import { formatAbsoluteDateTime } from './lib/dateFormat.js';
 import { Skeleton } from './primitives/Skeleton.js';
 
 export type FilePreviewFolderBrowserProps = {
@@ -49,7 +50,7 @@ function FolderLevel({
       </div>
     );
   }
-  if (level.status === 'error') return <LevelMessage>Couldn&apos;t load these files.</LevelMessage>;
+  if (level.status === 'error') return <LevelMessage>{level.message}</LevelMessage>;
   if (level.entries.length === 0) return <LevelMessage>This folder is empty.</LevelMessage>;
 
   const renderEntry = (entry: ArtifactFile) => {
@@ -92,6 +93,9 @@ function FolderLevel({
           type="button"
           onClick={() => onSelect(entry.path)}
           style={indent}
+          {...(entry.lastModified === null
+            ? {}
+            : { title: `Modified ${formatAbsoluteDateTime(new Date(entry.lastModified))}` })}
           {...(selected ? { 'aria-current': true } : {})}
           className={cn(
             'flex w-full cursor-pointer items-center gap-1.5 rounded-md py-1.5 pr-2 text-left text-sm text-text-primary hover:bg-secondary-button-hover',

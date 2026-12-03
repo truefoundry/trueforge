@@ -15,6 +15,10 @@ export function FilePreviewFolderBrowserContainer({
   onSelect: (path: string) => void;
 }) {
   const FilePreviewFolderBrowser = useSlot('FilePreviewFolderBrowser');
-  const tree = useFolderTree({ cacheKey: folder.cacheKey, list: folder.list });
+  const tree = useFolderTree({
+    cacheKey: folder.cacheKey,
+    list: folder.list,
+    revealPath: folder.entryPoint,
+  });
   return <FilePreviewFolderBrowser tree={tree} selectedPath={selectedPath} onSelect={onSelect} />;
 }

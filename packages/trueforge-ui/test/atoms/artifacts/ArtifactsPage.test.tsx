@@ -21,7 +21,7 @@ function artifact({
     createdBySubject: subject,
     createdAt: '2024-01-01T00:00:00.000Z',
     updatedAt: '2024-01-02T00:00:00.000Z',
-    filesMetadata: { isDir, sizeBytes: isDir ? null : 10, entryPoint: 'index.md' },
+    filesMetadata: { isDir, sizeBytes: 10, entryPoint: isDir ? 'index.html' : 'index.md' },
     ...overrides,
   };
 }
@@ -66,11 +66,13 @@ beforeAll(() => {
 });
 
 describe('ArtifactsPage', () => {
-  it('lists artifacts with the creator name and without type or version', async () => {
+  it('lists artifacts with their size and without creator, type or version', async () => {
     renderWith(createMockArtifactServer({ listArtifacts: vi.fn(async () => ({ data: sample })) }));
     expect(await screen.findByText('Q4 brief')).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: 'Created by' })).toBeInTheDocument();
-    expect(screen.getAllByText('alice')).toHaveLength(2);
+    expect(screen.getByRole('columnheader', { name: 'Size' })).toBeInTheDocument();
+    expect(screen.getAllByText('0.01 KB')).toHaveLength(2);
+    expect(screen.queryByRole('columnheader', { name: 'Created by' })).not.toBeInTheDocument();
+    expect(screen.queryByText('alice')).not.toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'Type' })).not.toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'Version' })).not.toBeInTheDocument();
     expect(screen.queryByText('v2')).not.toBeInTheDocument();
@@ -170,6 +172,7 @@ describe('ArtifactsPage', () => {
     await screen.findByText('Q4 brief');
     fireEvent.click(screen.getByRole('button', { name: 'Actions for Q4 brief' }));
     await screen.findByRole('menuitem', { name: 'Edit' });
+    expect(screen.queryByRole('menuitem', { name: 'Open' })).not.toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Share' })).not.toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Delete' })).not.toBeInTheDocument();
   });
@@ -179,10 +182,10 @@ describe('ArtifactsPage folder artifacts', () => {
   const site = artifact({ id: 'f1', name: 'Dummy site', isDir: true });
   const listing: Record<string, ArtifactFile[]> = {
     '': [
-      { path: 'assets/', isDir: true, size: null },
-      { path: 'index.html', isDir: false, size: 10 },
+      { path: 'assets/', isDir: true, size: null, lastModified: null },
+      { path: 'index.html', isDir: false, size: 10, lastModified: null },
     ],
-    'assets/': [{ path: 'assets/app.js', isDir: false, size: 5 }],
+    'assets/': [{ path: 'assets/app.js', isDir: false, size: 5, lastModified: null }],
   };
 
   function folderServer() {
@@ -199,16 +202,16 @@ describe('ArtifactsPage folder artifacts', () => {
     return { listArtifactFiles, readArtifactFile, server };
   }
 
-  it('opens on the folder files and previews each file as it is selected', async () => {
+  it('opens on the entry file with the folder files beside it, and previews each file as it is selected', async () => {
     const { listArtifactFiles, readArtifactFile, server } = folderServer();
     renderWith(server);
 
     fireEvent.click(await screen.findByText('Dummy site'));
-    const panel = await screen.findByRole('complementary', { name: 'Preview of Dummy site' });
-    expect(await within(panel).findByRole('button', { name: /index\.html/ })).toBeInTheDocument();
+    const panel = await screen.findByRole('complementary', { name: 'Preview of index.html' });
+    expect(await within(panel).findByRole('button', { name: /^index\.html/ })).toHaveAttribute('aria-current', 'true');
     expect(listArtifactFiles).toHaveBeenCalledWith({ id: 'f1', path: '' });
-    expect(readArtifactFile).not.toHaveBeenCalled();
-    expect(within(panel).queryByRole('button', { name: /^Download/ })).not.toBeInTheDocument();
+    await waitFor(() => expect(readArtifactFile).toHaveBeenCalledWith({ id: 'f1', path: 'index.html' }));
+    expect(within(panel).getByRole('button', { name: 'Download index.html' })).toBeInTheDocument();
 
     fireEvent.click(within(panel).getByRole('button', { name: /^assets$/ }));
     await waitFor(() => expect(listArtifactFiles).toHaveBeenCalledWith({ id: 'f1', path: 'assets/' }));
@@ -223,8 +226,22 @@ describe('ArtifactsPage folder artifacts', () => {
     expect(within(filePanel).getByRole('button', { name: /^app\.js/ })).toHaveAttribute('aria-current', 'true');
     fireEvent.click(within(filePanel).getByRole('button', { name: /^index\.html/ }));
     await waitFor(() => expect(readArtifactFile).toHaveBeenCalledWith({ id: 'f1', path: 'index.html' }));
-    expect(readArtifactFile).toHaveBeenCalledTimes(2);
     expect(await screen.findByRole('complementary', { name: 'Preview of index.html' })).toBeInTheDocument();
+  });
+
+  it('tells a viewer without access, instead of a generic failure, when the files are refused', async () => {
+    const forbidden = Object.assign(new Error('Forbidden'), { statusCode: 403 });
+    const { server } = folderServer();
+    renderWith({
+      ...server,
+      listArtifactFiles: vi.fn(async () => Promise.reject(forbidden)),
+      readArtifactFile: vi.fn(async () => Promise.reject(forbidden)),
+    });
+
+    fireEvent.click(await screen.findByText('Dummy site'));
+    const panel = await screen.findByRole('complementary', { name: 'Preview of index.html' });
+    expect(await within(panel).findAllByText("You don't have access to open this artifact.")).toHaveLength(2);
+    expect(screen.queryByText("Couldn't load these files.")).not.toBeInTheDocument();
   });
 
   it('marks each row with a folder or file icon from its folder flag', async () => {

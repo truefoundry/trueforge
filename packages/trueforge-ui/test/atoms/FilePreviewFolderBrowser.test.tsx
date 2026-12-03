@@ -6,9 +6,14 @@ import { FilePreviewFolderBrowser } from '@/atoms/FilePreviewFolderBrowser.js';
 import type { FolderTree } from '@/filePreview/useFolderTree.js';
 import type { ArtifactFile } from '@/server/types.js';
 
-const dataDir: ArtifactFile = { path: 'data/', isDir: true, size: null };
-const indexFile: ArtifactFile = { path: 'index.html', isDir: false, size: 1536 };
-const csvFile: ArtifactFile = { path: 'data/a.csv', isDir: false, size: 3 };
+const dataDir: ArtifactFile = { path: 'data/', isDir: true, size: null, lastModified: null };
+const indexFile: ArtifactFile = {
+  path: 'index.html',
+  isDir: false,
+  size: 1536,
+  lastModified: '2024-01-03T10:30:00.000Z',
+};
+const csvFile: ArtifactFile = { path: 'data/a.csv', isDir: false, size: 3, lastModified: null };
 
 function tree(overrides: Partial<FolderTree> = {}): FolderTree {
   return {
@@ -93,7 +98,7 @@ describe('FilePreviewFolderBrowser', () => {
 
     rerender(
       <FilePreviewFolderBrowser
-        tree={tree({ levels: { '': { status: 'error' } } })}
+        tree={tree({ levels: { '': { status: 'error', message: "Couldn't load these files." } } })}
         selectedPath={null}
         onSelect={vi.fn()}
       />,
@@ -104,7 +109,10 @@ describe('FilePreviewFolderBrowser', () => {
       <FilePreviewFolderBrowser
         tree={tree({
           expanded: new Set(['data/']),
-          levels: { '': { status: 'ready', entries: [dataDir] }, 'data/': { status: 'error' } },
+          levels: {
+            '': { status: 'ready', entries: [dataDir] },
+            'data/': { status: 'error', message: "You don't have access to open this artifact." },
+          },
         })}
         selectedPath={null}
         onSelect={vi.fn()}
@@ -112,6 +120,16 @@ describe('FilePreviewFolderBrowser', () => {
     );
     const folderRow = screen.getByRole('button', { name: /^data$/ }).closest('li');
     if (folderRow == null) throw new Error('Expected the folder row to render in a list item');
-    expect(within(folderRow).getByText("Couldn't load these files.")).toBeInTheDocument();
+    expect(within(folderRow).getByText("You don't have access to open this artifact.")).toBeInTheDocument();
+  });
+
+  it('gives a file its modified time as a tooltip when it has one', () => {
+    render(<FilePreviewFolderBrowser tree={tree()} selectedPath={null} onSelect={vi.fn()} />);
+
+    expect(screen.getByRole('button', { name: /index\.html/ })).toHaveAttribute(
+      'title',
+      expect.stringMatching(/^Modified .*2024/),
+    );
+    expect(screen.getByRole('button', { name: /^data$/ })).not.toHaveAttribute('title');
   });
 });

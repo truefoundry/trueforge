@@ -15,11 +15,11 @@ function artifact(id: string, name: string): Artifact {
     createdBySubject: subject,
     createdAt: '2024-01-01T00:00:00.000Z',
     updatedAt: '2024-01-02T00:00:00.000Z',
-    filesMetadata: { isDir: false, sizeBytes: 10, entryPoint: null },
+    filesMetadata: { isDir: false, sizeBytes: 10, entryPoint: name },
   };
 }
 
-const folderMetadata: Artifact['filesMetadata'] = { isDir: true, sizeBytes: null, entryPoint: 'index.html' };
+const folderMetadata: Artifact['filesMetadata'] = { isDir: true, sizeBytes: 10, entryPoint: 'index.html' };
 
 const names = ['a.png', 'b.html', 'c.csv', 'd.md', 'e.pdf', 'f.txt', 'g.png', 'h.png'];
 const artifacts = names.map((name, index) => artifact(`id-${String(index)}`, name));
@@ -90,9 +90,12 @@ describe('SessionArtifactsCard', () => {
     expect(screen.getByText('folder files')).toBeInTheDocument();
     expect(renderFolderFiles).toHaveBeenCalledWith(folder);
     expect(onToggleFolder).toHaveBeenCalledWith(folder);
-    expect(onOpen).not.toHaveBeenCalled();
+    // Expanding previews the entry file; collapsing does not close or reopen it.
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(onOpen).toHaveBeenCalledWith(folder);
 
     fireEvent.click(row);
+    expect(onOpen).toHaveBeenCalledTimes(1);
     expect(row).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText('folder files')).not.toBeInTheDocument();
   });

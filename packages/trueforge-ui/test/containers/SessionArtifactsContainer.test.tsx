@@ -34,11 +34,11 @@ function artifact(id: string, name: string): Artifact {
     createdBySubject: subject,
     createdAt: '2024-01-01T00:00:00.000Z',
     updatedAt: '2024-01-02T00:00:00.000Z',
-    filesMetadata: { isDir: false, sizeBytes: 10, entryPoint: null },
+    filesMetadata: { isDir: false, sizeBytes: 10, entryPoint: name },
   };
 }
 
-const folderMetadata: Artifact['filesMetadata'] = { isDir: true, sizeBytes: null, entryPoint: 'index.html' };
+const folderMetadata: Artifact['filesMetadata'] = { isDir: true, sizeBytes: 10, entryPoint: 'index.html' };
 
 function siteFolder(updatedAt = '2024-01-02T00:00:00.000Z'): Artifact {
   return { ...artifact('f1', 'Dummy site'), updatedAt, filesMetadata: folderMetadata };
@@ -48,10 +48,10 @@ async function listSiteFiles({ path = '' }: { id: string; path?: string }) {
   return Promise.resolve(
     path === ''
       ? [
-          { path: 'assets/', isDir: true, size: null },
-          { path: 'index.html', isDir: false, size: 10 },
+          { path: 'assets/', isDir: true, size: null, lastModified: null },
+          { path: 'index.html', isDir: false, size: 10, lastModified: null },
         ]
-      : [{ path: 'assets/app.js', isDir: false, size: 5 }],
+      : [{ path: 'assets/app.js', isDir: false, size: 5, lastModified: null }],
   );
 }
 
@@ -152,7 +152,7 @@ describe('SessionArtifactsContainer', () => {
     expect(screen.queryByRole('status', { name: 'Loading artifacts' })).not.toBeInTheDocument();
   });
 
-  it('lists a folder artifact as a tree and opens a picked file on its own', async () => {
+  it('lists a folder artifact as a tree, previews its entry file and opens a picked file on its own', async () => {
     const listSessionArtifacts = vi.fn(async () => [siteFolder()]);
     const listArtifactFiles = vi.fn(listSiteFiles);
     const track = vi.fn();
@@ -162,7 +162,7 @@ describe('SessionArtifactsContainer', () => {
     });
 
     fireEvent.click(await screen.findByRole('button', { name: /Dummy site/ }));
-    expect(screen.getByLabelText('Preview target')).toHaveTextContent('none');
+    expect(screen.getByLabelText('Preview target')).toHaveTextContent('index.html');
     expect(await screen.findByRole('button', { name: /index\.html/ })).toBeInTheDocument();
     expect(listArtifactFiles).toHaveBeenCalledWith({ id: 'f1', path: '' });
     expect(track).toHaveBeenCalledWith(AnalyticsEvents.Artifact.SESSION_CARD_FOLDER_TOGGLED, { artifact_id: 'f1' });
@@ -176,7 +176,7 @@ describe('SessionArtifactsContainer', () => {
     expect(track).toHaveBeenCalledWith(AnalyticsEvents.Artifact.SESSION_CARD_PREVIEW_OPENED, { artifact_id: 'f1' });
   });
 
-  it('marks the picked file and its folder row as selected while that file is previewed', async () => {
+  it('marks the previewed file as selected and leaves the folder row plain, starting with the entry file', async () => {
     const listSessionArtifacts = vi.fn(async () => [siteFolder()]);
     renderContainer({
       artifacts: createMockArtifactServer({ listSessionArtifacts, listArtifactFiles: listSiteFiles }),
@@ -185,13 +185,15 @@ describe('SessionArtifactsContainer', () => {
     const folderRow = await screen.findByRole('button', { name: /Dummy site/ });
     fireEvent.click(folderRow);
     const file = await screen.findByRole('button', { name: /index\.html/ });
-    expect(file).not.toHaveAttribute('aria-current');
+    expect(file).toHaveAttribute('aria-current', 'true');
     expect(folderRow).not.toHaveClass('bg-secondary-button-hover');
 
-    fireEvent.click(file);
-    expect(screen.getByLabelText('Preview target')).toHaveTextContent('index.html');
-    expect(screen.getByRole('button', { name: /index\.html/ })).toHaveAttribute('aria-current', 'true');
-    expect(screen.getByRole('button', { name: /Dummy site/ })).toHaveClass('bg-secondary-button-hover');
+    fireEvent.click(screen.getByRole('button', { name: /^assets$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /app\.js/ }));
+    expect(screen.getByLabelText('Preview target')).toHaveTextContent('app.js');
+    expect(screen.getByRole('button', { name: /app\.js/ })).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByRole('button', { name: /index\.html/ })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('button', { name: /Dummy site/ })).not.toHaveClass('bg-secondary-button-hover');
   });
 
   it('drops expanded subfolders when a new version of the folder arrives while a run polls', async () => {

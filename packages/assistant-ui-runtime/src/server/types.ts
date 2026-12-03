@@ -1418,10 +1418,10 @@ export interface Artifact {
   filesMetadata: {
     /** True when the latest version is a folder; a single top-level file is false. */
     isDir: boolean;
-    /** Size in bytes; null for folders. */
-    sizeBytes: number | null;
-    /** File to render first, relative to the artifact files. Null until the first version is pushed. */
-    entryPoint: string | null;
+    /** Total size in bytes of the latest version's files. */
+    sizeBytes: number;
+    /** File to render first, relative to the artifact files. */
+    entryPoint: string;
   };
 }
 
@@ -1432,6 +1432,8 @@ export interface ArtifactFile {
   isDir: boolean;
   /** Size in bytes; null for folders. */
   size: number | null;
+  /** ISO-8601 modification time; null for folders. */
+  lastModified: string | null;
 }
 
 export interface ListArtifactsParams extends Pick<PageParams, 'limit' | 'pageToken'> {
@@ -1448,9 +1450,8 @@ export interface ArtifactServer<TArtifact extends Artifact = Artifact> {
   /** One folder level of the latest version; `path` is a folder relative to the artifact files, default the top level. */
   listArtifactFiles(req: { id: string; path?: string }): Promise<ArtifactFile[]>;
   updateArtifact(req: { id: string; name: string }): Promise<TArtifact>;
-  deleteArtifact(req: { id: string }): Promise<void>;
-  /** Without `path`, reads the file of a single-file artifact; a folder needs a `path`. */
-  readArtifactFile(req: { id: string; version?: number; path?: string }): Promise<Blob>;
+  /** Reads the latest version. Without `path`, reads the file of a single-file artifact; a folder needs a `path`. */
+  readArtifactFile(req: { id: string; path?: string }): Promise<Blob>;
 }
 
 // ---------------------------------------------------------------------------

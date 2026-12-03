@@ -8,6 +8,7 @@ function folderTarget(): { target: SandboxFilePreviewTarget; folder: FilePreview
     list: () => Promise.resolve([]),
     loadFile: vi.fn(() => Promise.resolve(new Blob(['x']))),
     cacheKey: 'a1@v1',
+    entryPoint: 'index.html',
   };
   const target: SandboxFilePreviewTarget = {
     name: 'Site',

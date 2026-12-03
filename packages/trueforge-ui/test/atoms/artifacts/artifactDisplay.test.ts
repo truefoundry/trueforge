@@ -14,7 +14,7 @@ function artifact({ isDir = false, ...overrides }: Partial<Artifact> & { isDir?:
     createdBySubject: subject,
     createdAt: '2024-01-01T00:00:00.000Z',
     updatedAt: '2024-01-02T00:00:00.000Z',
-    filesMetadata: { isDir, sizeBytes: isDir ? null : 10, entryPoint: 'index.html' },
+    filesMetadata: { isDir, sizeBytes: 10, entryPoint: 'index.html' },
     ...overrides,
   };
 }
@@ -52,7 +52,7 @@ describe('artifactPreviewTarget', () => {
   });
 
   it('gives a folder artifact a folder source that lists and reads by path', async () => {
-    const listArtifactFiles = vi.fn(async () => [{ path: 'index.html', isDir: false, size: 10 }]);
+    const listArtifactFiles = vi.fn(async () => [{ path: 'index.html', isDir: false, size: 10, lastModified: null }]);
     const readArtifactFile = vi.fn(async () => new Blob(['x']));
     const target = artifactPreviewTarget({
       artifact: artifact({ isDir: true }),
@@ -60,11 +60,25 @@ describe('artifactPreviewTarget', () => {
     });
 
     expect(target.folder).toBeDefined();
-    await expect(target.folder?.list('')).resolves.toEqual([{ path: 'index.html', isDir: false, size: 10 }]);
+    expect(target.folder?.entryPoint).toBe('index.html');
+    await expect(target.folder?.list('')).resolves.toEqual([
+      { path: 'index.html', isDir: false, size: 10, lastModified: null },
+    ]);
     expect(listArtifactFiles).toHaveBeenCalledWith({ id: 'a1', path: '' });
 
     await target.folder?.loadFile('data/a.csv');
     expect(readArtifactFile).toHaveBeenCalledWith({ id: 'a1', path: 'data/a.csv' });
+  });
+
+  it('reads the entry file by path for a folder artifact, which has no single file', async () => {
+    const readArtifactFile = vi.fn(async () => new Blob(['x']));
+    const target = artifactPreviewTarget({
+      artifact: artifact({ isDir: true }),
+      artifactServer: createMockArtifactServer({ readArtifactFile }),
+    });
+
+    await target.load();
+    expect(readArtifactFile).toHaveBeenCalledWith({ id: 'a1', path: 'index.html' });
   });
 });
 

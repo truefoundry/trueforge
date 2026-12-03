@@ -7,9 +7,9 @@ import { useFolderTree } from '@/filePreview/useFolderTree.js';
 import { createServerQueryClient, ServerQueryClientContext } from '@/server/queryClient.js';
 import type { ArtifactFile } from '@/server/types.js';
 
-const dataDir: ArtifactFile = { path: 'data/', isDir: true, size: null };
-const indexFile: ArtifactFile = { path: 'index.html', isDir: false, size: 10 };
-const csvFile: ArtifactFile = { path: 'data/a.csv', isDir: false, size: 3 };
+const dataDir: ArtifactFile = { path: 'data/', isDir: true, size: null, lastModified: null };
+const indexFile: ArtifactFile = { path: 'index.html', isDir: false, size: 10, lastModified: null };
+const csvFile: ArtifactFile = { path: 'data/a.csv', isDir: false, size: 3, lastModified: null };
 
 function listByPath(path: string): Promise<ArtifactFile[]> {
   return Promise.resolve(path === '' ? [dataDir, indexFile] : [csvFile]);
@@ -52,12 +52,42 @@ describe('useFolderTree', () => {
     await waitFor(() => expect(result.current.levels['']?.status).toBe('ready'));
 
     act(() => result.current.toggle('data/'));
-    await waitFor(() => expect(result.current.levels['data/']).toEqual({ status: 'error' }));
+    await waitFor(() =>
+      expect(result.current.levels['data/']).toEqual({ status: 'error', message: "Couldn't load these files." }),
+    );
 
     act(() => result.current.toggle('data/'));
     act(() => result.current.toggle('data/'));
     await waitFor(() => expect(result.current.levels['data/']?.status).toBe('ready'));
     expect(list).toHaveBeenCalledTimes(3);
+  });
+
+  it('explains a refused listing with the access message', async () => {
+    const forbidden = Object.assign(new Error('Forbidden'), { statusCode: 403 });
+    const list = vi
+      .fn<(path: string) => Promise<ArtifactFile[]>>()
+      .mockImplementationOnce(listByPath)
+      .mockRejectedValueOnce(forbidden);
+    const { result } = renderHook(() => useFolderTree({ cacheKey: 'a1@v1', list }));
+    await waitFor(() => expect(result.current.levels['']?.status).toBe('ready'));
+
+    act(() => result.current.toggle('data/'));
+    await waitFor(() =>
+      expect(result.current.levels['data/']).toEqual({
+        status: 'error',
+        message: "You don't have access to open this artifact.",
+      }),
+    );
+  });
+
+  it('opens the folders above the reveal path and lists them from the start', async () => {
+    const list = vi.fn(listByPath);
+    const { result } = renderHook(() => useFolderTree({ cacheKey: 'a1@v1', list, revealPath: 'data/a.csv' }));
+
+    expect(result.current.expanded.has('data/')).toBe(true);
+    await waitFor(() => expect(result.current.levels['data/']).toEqual({ status: 'ready', entries: [csvFile] }));
+    expect(list).toHaveBeenCalledWith('');
+    expect(list).toHaveBeenCalledWith('data/');
   });
 
   it('reuses cached listings when the folder is opened again, but not for another version', async () => {

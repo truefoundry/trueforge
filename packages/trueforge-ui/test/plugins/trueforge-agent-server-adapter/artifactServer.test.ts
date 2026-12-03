@@ -39,9 +39,22 @@ function mockClient({
   } as unknown as TrueForge;
 }
 
-const htmlFile = { path: 'index.html', isDir: false, s3Url: 'https://s3.test/index.html', fileSize: 10 };
-const dataDir = { path: 'data/', isDir: true, s3Url: null, fileSize: null };
-const csvFile = { path: 'data/a.csv', isDir: false, s3Url: 'https://s3.test/a.csv', fileSize: 3 };
+const modified = new Date('2024-01-03T00:00:00.000Z');
+const htmlFile = {
+  path: 'index.html',
+  isDir: false,
+  s3Url: 'https://s3.test/index.html',
+  sizeBytes: 10,
+  lastModified: modified,
+};
+const dataDir = { path: 'data/', isDir: true, s3Url: null, sizeBytes: null, lastModified: null };
+const csvFile = {
+  path: 'data/a.csv',
+  isDir: false,
+  s3Url: 'https://s3.test/a.csv',
+  sizeBytes: 3,
+  lastModified: modified,
+};
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -73,7 +86,7 @@ describe('createArtifactServer', () => {
 
   it('maps the folder flag from the list response', async () => {
     const list = vi.fn(async () => ({
-      data: [{ ...sdkArtifact, filesMetadata: { isDir: true, sizeBytes: null, entryPoint: 'index.html' } }],
+      data: [{ ...sdkArtifact, filesMetadata: { isDir: true, sizeBytes: 10, entryPoint: 'index.html' } }],
       response: { pagination: { limit: 25 } },
     }));
     const page = await createArtifactServer(mockClient({ list })).listArtifacts();
@@ -83,7 +96,7 @@ describe('createArtifactServer', () => {
 
   it('gets one artifact with its files metadata', async () => {
     const get = vi.fn(async () => ({
-      data: { ...sdkArtifact, filesMetadata: { isDir: true, sizeBytes: null, entryPoint: 'index.html' } },
+      data: { ...sdkArtifact, filesMetadata: { isDir: true, sizeBytes: 10, entryPoint: 'index.html' } },
     }));
     const artifact = await createArtifactServer(mockClient({ get })).getArtifact({ id: 'a1' });
 
@@ -94,7 +107,7 @@ describe('createArtifactServer', () => {
       createdBySubject,
       createdAt: '2024-01-01T00:00:00.000Z',
       updatedAt: '2024-01-02T00:00:00.000Z',
-      filesMetadata: { isDir: true, sizeBytes: null, entryPoint: 'index.html' },
+      filesMetadata: { isDir: true, sizeBytes: 10, entryPoint: 'index.html' },
     });
   });
 
@@ -132,13 +145,13 @@ describe('createArtifactServer', () => {
     expect(renamed.updatedAt).toBe('2024-01-02T00:00:00.000Z');
   });
 
-  it('lists one folder level without exposing download urls', async () => {
+  it('lists one folder level with sizes and modified times, without exposing download urls', async () => {
     const listFiles = vi.fn(async () => ({ data: [dataDir, htmlFile] }));
     const server = createArtifactServer(mockClient({ listFiles }));
 
     await expect(server.listArtifactFiles({ id: 'a1' })).resolves.toEqual([
-      { path: 'data/', isDir: true, size: null },
-      { path: 'index.html', isDir: false, size: 10 },
+      { path: 'data/', isDir: true, size: null, lastModified: null },
+      { path: 'index.html', isDir: false, size: 10, lastModified: '2024-01-03T00:00:00.000Z' },
     ]);
     expect(listFiles).toHaveBeenCalledWith('a1', {});
 
@@ -226,13 +239,5 @@ describe('createArtifactServer', () => {
     await expect(
       createArtifactServer(mockClient({ listFiles })).readArtifactFile({ id: 'a1', path: 'index.html' }),
     ).rejects.toThrow('403');
-  });
-
-  it('rejects the routes the API does not have yet', async () => {
-    const server = createArtifactServer(mockClient({}));
-    await expect(server.deleteArtifact({ id: 'a1' })).rejects.toThrow('not available yet');
-    await expect(server.readArtifactFile({ id: 'a1', path: 'index.html', version: 2 })).rejects.toThrow(
-      'not available yet',
-    );
   });
 });

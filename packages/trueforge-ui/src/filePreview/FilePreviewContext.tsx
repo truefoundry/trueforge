@@ -12,6 +12,8 @@ export type FilePreviewFolder = {
   loadFile: (path: string) => Promise<Blob>;
   /** Identity of the folder's contents; listings are cached under it, so a new version never reuses old ones. */
   cacheKey: string;
+  /** File opened when the folder opens, so it never starts on an empty preview; relative to the folder root. */
+  entryPoint: string;
 };
 
 export type SandboxFilePreviewTarget = {

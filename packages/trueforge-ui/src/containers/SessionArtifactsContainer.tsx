@@ -65,7 +65,7 @@ function useSessionArtifactsQuery() {
   return { artifactServer, sessionId, artifacts: query.data, loading: query.isPending };
 }
 
-/** When a file opened from a folder's tree is previewed, its folder row is the selected one, as the target key names the file. */
+/** The open file's row is selected; a file inside a folder is selected in the tree, so its folder row stays plain. */
 function selectedArtifactKey({
   target,
   artifacts,
@@ -73,10 +73,10 @@ function selectedArtifactKey({
   target: SandboxFilePreviewTarget | null;
   artifacts: Artifact[];
 }): string | undefined {
-  const folder = artifacts.find(
+  const insideFolder = artifacts.some(
     artifact => openFolderFilePath({ target, folderTurnId: artifactPreviewKey(artifact) }) !== null,
   );
-  return folder === undefined ? target?.turnId : artifactPreviewKey(folder);
+  return insideFolder ? undefined : target?.turnId;
 }
 
 /** True when the card column is on screen, so the composer leaves room for it. */
@@ -110,10 +110,13 @@ export function SessionArtifactsContainer() {
   if (!supported || artifactServer == null || sessionId == null) return null;
 
   const open = panel?.open !== false;
+  // The folder's files are listed in the card itself, so a folder opens straight on its entry file.
   const openArtifact = (artifact: Artifact, filePath?: string) => {
+    const { isDir, entryPoint } = artifact.filesMetadata;
+    const openPath = filePath ?? (isDir ? entryPoint : undefined);
     track(AnalyticsEvents.Artifact.SESSION_CARD_PREVIEW_OPENED, { artifact_id: artifact.id });
     openFilePreview(
-      artifactPreviewTarget({ artifact, artifactServer, ...(filePath === undefined ? {} : { filePath }) }),
+      artifactPreviewTarget({ artifact, artifactServer, ...(openPath === undefined ? {} : { filePath: openPath }) }),
     );
   };
 

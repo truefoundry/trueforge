@@ -1,14 +1,9 @@
 /**
- * Harness ArtifactServer adapter. Get, list, list files, session list and rename exist on the API; the other methods
- * reject until their routes land.
+ * Harness ArtifactServer adapter over the artifacts API: get, list, list files, session list, rename and file reads.
  */
 import type { TrueForge, TrueForgeApi } from '@truefoundry/trueforge-sdk';
 import type { Artifact, ArtifactFile, ArtifactServer, ListArtifactsParams } from '../../server/types.js';
 import { toListResult } from './chatServer.js';
-
-function unavailable(action: string): Promise<never> {
-  return Promise.reject(new Error(`${action} is not available yet`));
-}
 
 function toUiArtifact(artifact: TrueForgeApi.Artifact): Artifact {
   return {
@@ -26,7 +21,12 @@ function toUiArtifact(artifact: TrueForgeApi.Artifact): Artifact {
 }
 
 function toUiArtifactFile(file: TrueForgeApi.ArtifactFile): ArtifactFile {
-  return { path: file.path, isDir: file.isDir, size: file.fileSize };
+  return {
+    path: file.path,
+    isDir: file.isDir,
+    size: file.sizeBytes,
+    lastModified: file.lastModified === null ? null : file.lastModified.toISOString(),
+  };
 }
 
 /** Folder part of a file path, with its trailing slash; empty for a top-level file. */
@@ -79,9 +79,7 @@ export function createArtifactServer(client: TrueForge): ArtifactServer {
       const response = await client.artifacts.update(id, { name });
       return toUiArtifact(response.data);
     },
-    deleteArtifact: () => unavailable('Delete artifact'),
-    async readArtifactFile({ id, path, version }) {
-      if (version !== undefined) return unavailable('Reading an artifact version');
+    async readArtifactFile({ id, path }) {
       // The API only hands out a download url per listed file, so the file is found in a folder listing.
       const entry = path === undefined ? await singleFileEntry(id) : await listedFile(id, path);
       if (entry.s3Url == null) throw new Error(`Artifact file not found: ${entry.path}`);

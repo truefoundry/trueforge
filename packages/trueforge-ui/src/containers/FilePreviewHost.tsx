@@ -36,7 +36,7 @@ function storePreviewWidth(widthPx: number) {
   }
 }
 
-/** The one file the panel previews: the target itself, or the file picked from its folder (none until one is picked). */
+/** The one file the panel previews: the target itself, or the file open in its folder (its entry file until another is picked). */
 function activeFileTarget(
   target: SandboxFilePreviewTarget | null,
   selectedPath: string | null,
@@ -60,8 +60,9 @@ export function FilePreviewHost() {
   const target = preview.target;
   const targetKey = target == null ? null : `${target.turnId}:${target.path}`;
   const [selection, setSelection] = useState<{ targetKey: string; path: string } | null>(null);
-  // A pick belongs to the preview it was made in, so opening another preview starts on that folder's file list.
-  const selectedPath = selection != null && selection.targetKey === targetKey ? selection.path : null;
+  // A pick belongs to the preview it was made in, so opening another preview starts on that folder's entry file.
+  const picked = selection != null && selection.targetKey === targetKey ? selection.path : null;
+  const selectedPath = picked ?? target?.folder?.entryPoint ?? null;
   const activeTarget = useMemo(() => activeFileTarget(target, selectedPath), [target, selectedPath]);
   const loaded = useLoadedFilePreview(activeTarget, reloadToken);
   const placement = preview.presentation === 'full' ? 'full' : compact || isMobile ? 'overlay' : 'side';
