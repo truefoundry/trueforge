@@ -11,6 +11,17 @@ import { SlotsProvider } from '@/theme/SlotsProvider.js';
 
 // @openuidev mocks are in testSetup.ts; they make OpenUiFenceBlock render
 // a simple div with data-testid="aui-openui-renderer" synchronously.
+// Mermaid is mocked here so routing tests do not load the real diagram runtime.
+vi.mock('mermaid', () => ({
+  default: {
+    initialize: vi.fn(),
+    render: vi.fn(() =>
+      Promise.resolve({
+        svg: '<svg viewBox="0 0 200 100" xmlns="http://www.w3.org/2000/svg"><text x="4" y="20">diagram</text></svg>',
+      }),
+    ),
+  },
+}));
 
 const originalShowModal = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal');
 const originalClose = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'close');
@@ -190,14 +201,15 @@ describe('Markdown', () => {
     expect(document.querySelector('.code-block-header')).not.toBeInTheDocument();
   });
 
-  it('renders closed mermaid fences via MermaidDiagram', () => {
+  it('renders closed mermaid fences via MermaidDiagram', async () => {
     render(<Markdown content={'```mermaid\ngraph TD\n  A-->B\n```'} />);
     expect(screen.getByTestId('aui-mermaid-diagram')).toBeInTheDocument();
-    expect(screen.getByTestId('aui-mermaid-block')).toHaveTextContent('graph TD');
+    expect(await screen.findByTestId('aui-mermaid-zoom-percent')).toBeInTheDocument();
+    expect(screen.getByTestId('aui-mermaid-svg').querySelector('svg')).not.toBeNull();
     expect(screen.queryByTestId('aui-syntax-highlighter')).not.toBeInTheDocument();
   });
 
-  it('routes architecture flowchart and sequence fences to MermaidDiagram', () => {
+  it('routes architecture flowchart and sequence fences to MermaidDiagram', async () => {
     const content = [
       '```mermaid',
       'flowchart LR',
@@ -213,6 +225,9 @@ describe('Markdown', () => {
     ].join('\n');
     render(<Markdown content={content} />);
     expect(screen.getAllByTestId('aui-mermaid-diagram')).toHaveLength(2);
+    await waitFor(() => {
+      expect(screen.getAllByTestId('aui-mermaid-zoom-percent')).toHaveLength(2);
+    });
     expect(screen.queryByTestId('aui-syntax-highlighter')).not.toBeInTheDocument();
   });
 
