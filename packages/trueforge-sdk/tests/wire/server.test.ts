@@ -11,6 +11,7 @@ describe("ServerClient", () => {
 
         const rawResponseBody = {
             data: {
+                artifacts: { reason: "reason", status: "not_configured" },
                 auto_model_routing: { reason: "reason", status: "not_configured" },
                 memory: { enabled: true, reason: "reason" },
                 sandbox: { enabled: true, environments: { enabled: true } },
@@ -40,6 +41,10 @@ describe("ServerClient", () => {
         const response = await client.server.getCapabilities();
         expect(response).toEqual({
             data: {
+                artifacts: {
+                    reason: "reason",
+                    status: "not_configured",
+                },
                 autoModelRouting: {
                     reason: "reason",
                     status: "not_configured",
