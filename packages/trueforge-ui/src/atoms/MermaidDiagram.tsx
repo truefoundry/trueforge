@@ -82,22 +82,42 @@ function cleanTitle(raw: string): string {
   return raw.trim().replace(/^["']|["']$/g, '');
 }
 
-/** A chart names itself in its frontmatter or `title` line (e.g. a Gantt title); untitled charts fall back to their type. */
+/**
+ * A chart names itself in its frontmatter or `title` line (e.g. a Gantt title); untitled charts fall back to their type.
+ * One pass over the lines with horizontal whitespace only: a `\s*` multiline search would rescan the
+ * whitespace ahead at every line start, which grows quadratically on whitespace-heavy input.
+ */
 function getDiagramTitle(code: string): string {
   if (code.length > MAX_MERMAID_CODE_CHARS) return 'Mermaid';
-  const frontmatter = /^\s*---\r?\n([\s\S]*?)\r?\n---/.exec(code)?.[1];
-  const declared =
-    (frontmatter ? /^\s*title\s*:\s*(.+)$/m.exec(frontmatter)?.[1] : undefined) ??
-    /^\s*accTitle\s*:\s*(.+)$/m.exec(code)?.[1] ??
-    /^\s*(?:pie|xychart(?:-beta)?|quadrantChart)\b[^\n]*?\btitle\s+(.+)$/m.exec(code)?.[1] ??
-    /^\s*title\s+(.+)$/m.exec(code)?.[1];
+  let inFrontmatter = false;
+  let sawContent = false;
+  let frontmatterTitle: string | undefined;
+  let accTitle: string | undefined;
+  let inlineTitle: string | undefined;
+  let standaloneTitle: string | undefined;
+  let firstWord: string | undefined;
+  for (const line of code.split(/\r\n?|\n/)) {
+    const trimmed = line.trim();
+    if (inFrontmatter) {
+      if (/^[ \t]*---[ \t]*$/.test(line)) inFrontmatter = false;
+      else frontmatterTitle ??= /^[ \t]*title[ \t]*:[ \t]*(.+)$/.exec(line)?.[1];
+      continue;
+    }
+    if (trimmed === '') continue;
+    if (!sawContent && /^[ \t]*---[ \t]*$/.test(line)) {
+      inFrontmatter = true;
+      sawContent = true;
+      continue;
+    }
+    if (trimmed.startsWith('%%')) continue;
+    sawContent = true;
+    firstWord ??= trimmed.split(/[ \t]+/)[0];
+    accTitle ??= /^[ \t]*accTitle[ \t]*:[ \t]*(.+)$/.exec(line)?.[1];
+    inlineTitle ??= /^[ \t]*(?:pie|xychart(?:-beta)?|quadrantChart)\b[^\n]*?\btitle[ \t]+(.+)$/.exec(line)?.[1];
+    standaloneTitle ??= /^[ \t]*title[ \t]+(.+)$/.exec(line)?.[1];
+  }
+  const declared = frontmatterTitle ?? accTitle ?? inlineTitle ?? standaloneTitle;
   if (declared) return cleanTitle(declared);
-  const firstWord = code
-    .replace(/^\s*---\r?\n[\s\S]*?\r?\n---/, '')
-    .split('\n')
-    .map(line => line.trim())
-    .find(line => line !== '' && !line.startsWith('%%') && !line.startsWith('---'))
-    ?.split(/\s+/)[0];
   return (firstWord ? DIAGRAM_TYPE_LABELS[firstWord] : undefined) ?? 'Mermaid';
 }
 

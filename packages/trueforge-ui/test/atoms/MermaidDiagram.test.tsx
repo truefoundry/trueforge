@@ -209,6 +209,11 @@ describe('MermaidDiagram', () => {
     expect(screen.getByText('Product Launch Project Timeline')).toBeInTheDocument();
   });
 
+  it('reads the title without rescanning whitespace-heavy input', async () => {
+    await renderDiagram({ code: `${'\n'.repeat(49_975)}graph TD\n  A-->B` });
+    expect(screen.getByText('Flowchart')).toBeInTheDocument();
+  });
+
   it('falls back to the chart type when the diagram has no title', async () => {
     await renderDiagram();
     expect(screen.getByText('Flowchart')).toBeInTheDocument();
