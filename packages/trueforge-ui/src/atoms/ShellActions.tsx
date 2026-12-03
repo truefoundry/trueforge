@@ -22,6 +22,7 @@ import {
   sidebarCompactNavButtonClassName,
 } from './lib/buttonClasses.js';
 import { cn } from './lib/cn.js';
+import { ShellLink } from './primitives/ShellLink.js';
 import { RailTooltip } from './primitives/Tooltip.js';
 
 export function ShellActions({
@@ -126,8 +127,8 @@ export function ShellActions({
       {showSettings && shell != null && settingsChromeEnabled
         ? wrapRail(
             'Settings',
-            <button
-              type="button"
+            <ShellLink
+              place={{ type: 'settings' }}
               aria-label="Settings"
               title={iconOnly ? undefined : 'Settings'}
               aria-expanded={shell.settingsOpen}
@@ -142,7 +143,7 @@ export function ShellActions({
                   shell.settingsOpen && (iconOnly ? shellRailSelectedClassName : shellNavSelectedClassName),
                 ),
               })}
-              onClick={() => {
+              onNavigate={() => {
                 if (!shell.settingsOpen) track(AnalyticsEvents.Settings.OPENED);
                 shell.setSettingsOpen(true);
                 onAction?.();
@@ -150,7 +151,7 @@ export function ShellActions({
             >
               <Icon name="settings" size={iconSize} />
               {showLabels ? <span className="text-center">Settings</span> : null}
-            </button>,
+            </ShellLink>,
           )
         : null}
       <ActionSlot />

@@ -7,6 +7,7 @@ import type { ArtifactRecord, ArtifactVersionRecord } from '../../../src/db/arti
 const SUBJECT: Subject = { subject_id: 'u1', subject_type: 'user', subject_display_name: 'User' };
 const OBJECT_STORE: IObjectStore = {
   presignPut: () => Promise.resolve({ url: 'https://s3.test/a', headers: {} }),
+  presignGet: () => Promise.resolve('https://s3.test/a'),
   listObjects: () => Promise.resolve([]),
 };
 const FILES_METADATA = { entry_point: 'index.html', total_bytes: 5, root_path: 'artifacts/t1/art-new/p1' };
@@ -15,13 +16,9 @@ const ARTIFACTS_CONFIG: ArtifactsConfig = { tenants: { t1: { enabled: 'on' } }, 
 function artifactRecord(overrides: Partial<ArtifactRecord> = {}): ArtifactRecord {
   return {
     id: 'art-1',
-    tenant_id: 't1',
     name: 'Report',
-    latest_version: 1,
-    latest_entry_point: 'index.html',
+    latest_file_metadata: FILES_METADATA,
     created_by_subject: SUBJECT,
-    created_by_session_id: 's1',
-    created_by_agent_id: null,
     created_at: '2026-11-26T00:00:00.000Z',
     updated_at: '2026-11-26T00:00:00.000Z',
     ...overrides,

@@ -26,10 +26,17 @@ describePg('PostgresArtifactStore (IArtifactStore contract)', () => {
     }
   });
 
-  runArtifactStoreContractSuite(() => {
+  function getDb() {
     if (env === undefined) {
       throw new Error('Postgres test environment not initialized');
     }
-    return new PostgresArtifactStore(env.db);
-  });
+    return env.db;
+  }
+
+  runArtifactStoreContractSuite(
+    () => new PostgresArtifactStore(getDb()),
+    async id => {
+      await getDb().updateTable('artifact').set({ latest_file_metadata: null }).where('id', '=', id).execute();
+    },
+  );
 });
