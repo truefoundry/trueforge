@@ -235,6 +235,7 @@
 - Updated dependencies [bf57ece]
   - @truefoundry/trueforge-sdk@0.187.0-rc.1
   - @truefoundry/trueforge-assistant-ui-runtime@0.187.0-rc.1
+
 ## 0.186.0
 
 ### Patch Changes

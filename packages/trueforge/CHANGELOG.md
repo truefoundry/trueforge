@@ -255,6 +255,7 @@
 - Updated dependencies [3050b24]
   - @truefoundry/trueforge-sdk@0.187.0-rc.1
   - @truefoundry/trueforge-core@0.187.0-rc.1
+
 ## 0.186.0
 
 ### Patch Changes
