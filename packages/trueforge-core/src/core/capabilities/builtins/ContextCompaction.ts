@@ -227,9 +227,9 @@ export class ContextCompaction implements PreLLMAgentContextProcessor {
     let response: Awaited<ReturnType<ILLM['createNonStream']>>;
     try {
       response = await execution.model.client.createNonStream(body, {
+        reason: 'compaction',
         metadata: {
           'tfg.thread_id': execution.threadId,
-          'tfg.compaction': 'true',
           ...(execution.autoRouted ? { 'tfg.model_selection': 'auto' } : {}),
         },
       });

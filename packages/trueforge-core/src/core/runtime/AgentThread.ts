@@ -1294,6 +1294,7 @@ export class AgentThread {
     const requestStartedMs = performance.now();
     const { model, autoRouted } = this.requireResolved();
     const llmStream = model.client.create(requestBody, {
+      reason: 'session',
       metadata: {
         'tfg.thread_id': this.threadId,
         ...(autoRouted ? { 'tfg.model_selection': 'auto' } : {}),

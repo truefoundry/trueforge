@@ -122,6 +122,7 @@ describe('withDecisionCallMetadata', () => {
     });
 
     await bound.client.create(body, {
+      reason: 'auto_selection',
       metadata: {
         'tfg.thread_id': 'main',
         'tfg.session_id': 'spoofed',
@@ -132,6 +133,7 @@ describe('withDecisionCallMetadata', () => {
 
     expect(seen).toEqual([
       {
+        reason: 'auto_selection',
         metadata: {
           'tfg.session_id': 'sess-1',
           'tfg.turn_id': 'turn-1',
@@ -150,9 +152,11 @@ describe('withDecisionCallMetadata', () => {
       turnMetadata: { sessionId: 'sess-1', turnId: 'turn-1' },
     });
 
-    await bound.client.create(body);
+    await bound.client.create(body, { reason: 'auto_selection' });
 
-    expect(seen).toEqual([{ metadata: { 'tfg.session_id': 'sess-1', 'tfg.turn_id': 'turn-1' } }]);
+    expect(seen).toEqual([
+      { reason: 'auto_selection', metadata: { 'tfg.session_id': 'sess-1', 'tfg.turn_id': 'turn-1' } },
+    ]);
   });
 
   it('tells the gateway to drop bodies unless this tenant stores them', async () => {
@@ -163,10 +167,11 @@ describe('withDecisionCallMetadata', () => {
       turnMetadata: { sessionId: 'sess-1', turnId: 'turn-1' },
     });
 
-    await bound.client.create(body, { headers: { 'x-request-id': 'req-1' } });
+    await bound.client.create(body, { reason: 'auto_selection', headers: { 'x-request-id': 'req-1' } });
 
     expect(seen).toEqual([
       {
+        reason: 'auto_selection',
         headers: { 'x-request-id': 'req-1', 'x-tfy-logging-config': '{"enabled":false}' },
         metadata: { 'tfg.session_id': 'sess-1', 'tfg.turn_id': 'turn-1' },
       },

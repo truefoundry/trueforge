@@ -172,6 +172,8 @@ function compatibleModel(config: VercelAIProviderConfig): LanguageModel {
 /** Gateway header carrying stringified JSON metadata (TrueFoundry AI Gateway). */
 const X_TFY_METADATA = 'x-tfy-metadata';
 
+const MODEL_USAGE_REASON_KEY = 'tfg.model_usage_reason';
+
 /**
  * Merge client defaults with per-call headers/metadata.
  * TrueFoundry also stamps anthropic-beta, forward-pings, and folds `metadata` into `x-tfy-metadata`.
@@ -179,11 +181,11 @@ const X_TFY_METADATA = 'x-tfy-metadata';
 export function buildOutboundRequestHeaders(input: {
   providerType: VercelAIProviderName;
   clientHeaders: Record<string, string>;
-  options: LLMRequestOptions | undefined;
+  options: LLMRequestOptions;
 }): Record<string, string> {
   let headers: Record<string, string> = {
     ...input.clientHeaders,
-    ...input.options?.headers,
+    ...input.options.headers,
   };
 
   if (input.providerType !== 'truefoundry') {
@@ -198,10 +200,7 @@ export function buildOutboundRequestHeaders(input: {
     'x-tfy-forward-pings': 'true',
   };
 
-  const metadata = input.options?.metadata;
-  if (metadata === undefined || Object.keys(metadata).length === 0) {
-    return headers;
-  }
+  const metadata = { ...input.options.metadata, [MODEL_USAGE_REASON_KEY]: input.options.reason };
 
   let existing: Record<string, string> = {};
   const withoutMetadata: Record<string, string> = {};
@@ -1558,7 +1557,7 @@ export class VercelAILLM implements ILLM {
 
   async *create(
     body: LLMCreateParamsStreaming,
-    options?: LLMRequestOptions,
+    options: LLMRequestOptions,
   ): AsyncGenerator<ExtendedChatCompletionChunk, RawAssistantMessageWithUsage, unknown> {
     const { providerConfig } = this.config;
     const languageModel = buildLanguageModel(providerConfig);
@@ -1695,7 +1694,7 @@ export class VercelAILLM implements ILLM {
     });
   }
 
-  async createNonStream(body: LLMCreateParams, options?: LLMRequestOptions): Promise<RawAssistantMessageWithUsage> {
+  async createNonStream(body: LLMCreateParams, options: LLMRequestOptions): Promise<RawAssistantMessageWithUsage> {
     // Implemented by draining the streaming path. If this switches to a real non-stream API,
     // header and body timeouts must be much higher than streaming (TTFT-oriented) timeouts.
     const llmStream = this.create({ ...body, stream: true }, options);

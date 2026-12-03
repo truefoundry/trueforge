@@ -31,7 +31,7 @@ export function withDecisionCallMetadata(input: {
           [sessionKey]: turnMetadata.sessionId,
           [turnKey]: turnMetadata.turnId,
         };
-        const threadId = options?.metadata?.[threadKey];
+        const threadId = options.metadata?.[threadKey];
         if (threadId !== undefined) {
           metadata[threadKey] = threadId;
         }
@@ -39,9 +39,7 @@ export function withDecisionCallMetadata(input: {
         if (agentId !== undefined) {
           metadata[agentKey] = agentId;
         }
-        const headers = logBodies
-          ? options?.headers
-          : { ...options?.headers, [X_TFY_LOGGING_CONFIG]: LOGGING_DISABLED };
+        const headers = logBodies ? options.headers : { ...options.headers, [X_TFY_LOGGING_CONFIG]: LOGGING_DISABLED };
         return decisionModel.client.create(body, { ...options, metadata, headers });
       },
     },
