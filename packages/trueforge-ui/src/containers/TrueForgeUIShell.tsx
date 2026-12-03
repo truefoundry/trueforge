@@ -32,6 +32,7 @@ import type { AgentSpec, AgentUIServer, CreateSessionRequest } from '../server/t
 import { SlotsProvider, useThemeMode, type SlotOverrides } from '../theme/SlotsProvider.js';
 import type { LayoutProp, ThemeConfig } from '../theme/types.js';
 import { getErrorMessage } from '../utils/getErrorMessage.js';
+import { AutoAvailablePrompt } from './AutoAvailablePrompt.js';
 import { OnboardingGate } from './Onboarding/OnboardingGate.js';
 import { ToasterProvider } from './ToasterContainer.js';
 import { TrueForgeChatProvider, type TrueForgeChatProviderProps } from './TrueForgeChatProvider.js';
@@ -354,6 +355,7 @@ export function TrueForgeUIShell(props: TrueForgeUIShellProps) {
             </Suspense>
           ) : null}
           {onboarding ? <OnboardingGate /> : null}
+          <AutoAvailablePrompt />
           <ChatProviderFromShell
             server={server}
             onError={onError}
