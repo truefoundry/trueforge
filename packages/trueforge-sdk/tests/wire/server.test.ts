@@ -16,6 +16,7 @@ describe("ServerClient", () => {
                 sandbox: { enabled: true, environments: { enabled: true } },
                 session_sharing: { granularity: "tenant" },
                 settings: {
+                    auto_model_routing: { enabled: true, manage_providers: true },
                     mcp_servers: { enabled: true, manage_providers: true },
                     memory_providers: { enabled: true, manage_providers: true },
                     model_providers: { enabled: true, manage_providers: true },
@@ -57,6 +58,10 @@ describe("ServerClient", () => {
                     granularity: "tenant",
                 },
                 settings: {
+                    autoModelRouting: {
+                        enabled: true,
+                        manageProviders: true,
+                    },
                     mcpServers: {
                         enabled: true,
                         manageProviders: true,

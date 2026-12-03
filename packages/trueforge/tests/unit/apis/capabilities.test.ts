@@ -34,6 +34,8 @@ const ALL_SETTINGS_ON = {
   sandbox_providers: { enabled: true, manage_providers: true },
   web_search: { enabled: true, manage_providers: true },
   memory_providers: { enabled: true, manage_providers: true },
+  // Closed until model routing is set up for the tenant — see the `auto` describe block.
+  auto_model_routing: { enabled: false, manage_providers: false },
 };
 
 const ALL_SETTINGS_OFF = {
@@ -43,6 +45,7 @@ const ALL_SETTINGS_OFF = {
   sandbox_providers: { enabled: false, manage_providers: false },
   web_search: { enabled: false, manage_providers: false },
   memory_providers: { enabled: false, manage_providers: false },
+  auto_model_routing: { enabled: false, manage_providers: false },
 };
 
 const NO_PROVIDER_REASON = 'Web search needs a provider, which is not configured.';
@@ -439,7 +442,37 @@ describe('capabilities routers', () => {
       expect(await response.json()).toMatchObject({
         data: {
           auto: { status: 'disabled' },
-          settings: { model_providers: { enabled: false, manage_providers: false } },
+          settings: {
+            model_providers: { enabled: false, manage_providers: false },
+            // StandaloneAuthenticator's `admin` role is not tenant-admin, so Auto settings stay closed.
+            auto_model_routing: { enabled: false, manage_providers: false },
+          },
+        },
+      });
+    });
+
+    it('opens Auto settings for a tenant-admin when model routing is set up', async () => {
+      disableOidcAuth();
+      enableModelRouting();
+      const authenticator: Authenticator = {
+        authenticate: () =>
+          Promise.resolve({
+            tenant_id: 'default',
+            subject: { type: 'user', id: 'admin-1', display_name: 'admin-1' },
+            roles: ['tenant-admin'],
+            user_credential: null,
+          }),
+      };
+      const response = await makeRouter({ tenantAutoEnabled: false, authenticator }).request('/');
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        data: {
+          auto: { status: 'disabled' },
+          settings: {
+            model_providers: { enabled: false, manage_providers: false },
+            auto_model_routing: { enabled: true, manage_providers: true },
+            web_search: { enabled: true, manage_providers: false },
+          },
         },
       });
     });
