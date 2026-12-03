@@ -1,0 +1,80 @@
+import { ModelMessageEventSchema } from '@truefoundry/trueforge-core/core';
+import { sql } from 'kysely';
+
+import { createSqliteDb } from '../../../../src/db/sqlite/client';
+import { up } from '../../../../src/db/sqlite/migrations/20261204_000001_system_tool_server_name';
+import { internalToolCallContext, legacyModelMessage } from '../../migrations/systemToolServerNameFixtures';
+
+describe('SQLite system-tool server-name migration', () => {
+  it('backfills historical event and turn output from internal context only', async () => {
+    const db = createSqliteDb(':memory:');
+
+    try {
+      await sql`CREATE TABLE session_event (session_id TEXT, turn_id TEXT, event_id TEXT, event BLOB NOT NULL)`.execute(
+        db,
+      );
+      await sql`CREATE TABLE turn (session_id TEXT, turn_id TEXT, state BLOB NOT NULL)`.execute(db);
+      await sql`
+        CREATE TABLE thread_context_log (
+          session_id TEXT, turn_id TEXT, thread_id TEXT, body BLOB NOT NULL
+        )
+      `.execute(db);
+
+      const eventJson = JSON.stringify(legacyModelMessage);
+      const contextJson = JSON.stringify(internalToolCallContext);
+      await sql`
+        INSERT INTO session_event (session_id, turn_id, event_id, event)
+        VALUES ('session-1', 'turn-1', 'message-1', jsonb(${eventJson}))
+      `.execute(db);
+      await sql`
+        INSERT INTO turn (session_id, turn_id, state)
+        VALUES ('session-1', 'turn-1', jsonb(${JSON.stringify({ status: 'done', output: legacyModelMessage })}))
+      `.execute(db);
+      await sql`
+        INSERT INTO thread_context_log (session_id, turn_id, thread_id, body)
+        VALUES ('session-1', 'turn-1', 'main', jsonb(${contextJson}))
+      `.execute(db);
+
+      await up(db);
+      await up(db);
+
+      const eventRows = await sql<{ event_json: string }>`
+        SELECT json(event) AS event_json FROM session_event WHERE event_id = 'message-1'
+      `.execute(db);
+      const eventRow = eventRows.rows[0];
+      if (eventRow === undefined) {
+        throw new Error('Expected migrated session event');
+      }
+
+      const stateRows = await sql<{ output_json: string }>`
+        SELECT json_extract(state, '$.output') AS output_json FROM turn WHERE turn_id = 'turn-1'
+      `.execute(db);
+      const stateRow = stateRows.rows[0];
+      if (stateRow === undefined) {
+        throw new Error('Expected migrated turn output');
+      }
+
+      const event = ModelMessageEventSchema.parse(JSON.parse(eventRow.event_json));
+      const output = ModelMessageEventSchema.parse(JSON.parse(stateRow.output_json));
+
+      for (const modelMessage of [event, output]) {
+        expect(modelMessage.tool_calls?.map(toolCall => toolCall.tool_info)).toEqual([
+          {
+            type: 'truefoundry-system',
+            name: 'update_current_session',
+            server_name: 'trueforge:mcp',
+          },
+          {
+            type: 'truefoundry-system',
+            name: 'create_sub_agent',
+            server_name: 'sub_agents',
+          },
+          { type: 'truefoundry-system', name: 'unknown_builtin' },
+          { type: 'mcp', server_id: 'github-id', server_name: 'github', name: 'create_issue' },
+        ]);
+      }
+    } finally {
+      await db.destroy();
+    }
+  });
+});

@@ -1,5 +1,6 @@
 ---
 '@truefoundry/trueforge-core': patch
+'@truefoundry/trueforge-assistant-ui-runtime': patch
 '@truefoundry/trueforge-sdk': patch
 '@truefoundry/trueforge': patch
 ---
