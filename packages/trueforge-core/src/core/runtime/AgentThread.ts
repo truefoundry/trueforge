@@ -1381,6 +1381,18 @@ export class AgentThread {
       // Hence, we resolve the underlying tool to get the tool information.
       resolveUnderlyingTool: true,
     });
+    const deferredToolCallInfo = assistantMessage.tool_calls?.flatMap((toolCall, index) =>
+      toolCall.tool_info.is_deferred ? [{ index, id: toolCall.id, tool_info: toToolCallInfo(toolCall.tool_info) }] : [],
+    );
+    if (deferredToolCallInfo?.length) {
+      yield {
+        type: EventType.MODEL_MESSAGE_DELTA,
+        id: modelMessageEventId,
+        thread_id: this.threadId,
+        created_at: new Date().toISOString(),
+        tool_calls: deferredToolCallInfo,
+      };
+    }
     const contextAssistantMessage = toContextAssistantMessage(assistantMessage);
     const finishReason = result.value.finish_reason;
     const agentAssistantMessage = buildModelMessageEvent({
