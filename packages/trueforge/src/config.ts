@@ -930,7 +930,7 @@ export interface SharedServerConfiguration {
   TURN_STREAM_POST_COMPLETION_TTL_SECONDS: number;
   /**
    * Max ms to keep a turn subscription open.
-   * Env: `TURN_SUBSCRIBE_TIMEOUT_MS`. Default 600000.
+   * Env: `TURN_SUBSCRIBE_TIMEOUT_MS`. Default 300000 (5 minutes).
    */
   TURN_SUBSCRIBE_TIMEOUT_MS: number;
   /**
@@ -1396,7 +1396,7 @@ const shared: SharedServerConfiguration = {
   TURN_SUBSCRIBE_TIMEOUT_MS: parsePositiveInt({
     envKey: 'TURN_SUBSCRIBE_TIMEOUT_MS',
     raw: getEnv('TURN_SUBSCRIBE_TIMEOUT_MS'),
-    defaultValue: 600_000,
+    defaultValue: 300_000,
   }),
   TURN_PAUSED_KEEPALIVE_SECONDS: parsePositiveInt({
     envKey: 'TURN_PAUSED_KEEPALIVE_SECONDS',
