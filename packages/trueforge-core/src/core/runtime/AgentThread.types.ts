@@ -95,6 +95,11 @@ export interface InternalApprovalPolicyApplyEvent {
   event: UserToolApprovalPolicyEvent;
   /** Nested context mutations — not yielded AGENT_CONTEXT_APPEND events. */
   context_appends: ThreadContextAppend[];
+  /**
+   * One allow event per tool call already waiting when this policy arrived.
+   * Later calls covered by the same policy do not add another event.
+   */
+  tool_approval_events: UserToolApprovalEvent[];
   mcp_servers_patches: MCPServerInitInfo[];
 }
 

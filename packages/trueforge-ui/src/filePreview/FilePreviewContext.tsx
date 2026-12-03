@@ -3,13 +3,26 @@
 import { useAuiState } from '@assistant-ui/react';
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 
+import type { ArtifactFile } from '../server/types.js';
 import { isNewChatView } from '../utils/isNewChatView.js';
+
+/** Files of a folder artifact; paths are relative to the folder root and `''` is the top level. */
+export type FilePreviewFolder = {
+  list: (path: string) => Promise<ArtifactFile[]>;
+  loadFile: (path: string) => Promise<Blob>;
+  /** Identity of the folder's contents; listings are cached under it, so a new version never reuses old ones. */
+  cacheKey: string;
+  /** File opened when the folder opens, so it never starts on an empty preview; relative to the folder root. */
+  entryPoint: string;
+};
 
 export type SandboxFilePreviewTarget = {
   name: string;
   path: string;
   turnId: string;
+  /** For a folder target this reads the entry file; the panel itself previews files picked through `folder`. */
   load: () => Promise<Blob>;
+  folder?: FilePreviewFolder;
 };
 
 export type FilePreviewPresentation = 'panel' | 'full';

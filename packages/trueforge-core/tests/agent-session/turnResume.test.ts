@@ -8,6 +8,7 @@ import { CancellationReason } from '../../src/agent-session/schemas/turn';
 import { Sessions } from '../../src/agent-session/Sessions';
 import { InMemorySessionStore } from '../../src/agent-session/store/InMemorySessionStore';
 import { TurnOwnershipLostError } from '../../src/agent-session/store/SessionStoreErrors';
+import type { TurnStreamingEvent } from '../../src/agent-session/TurnHandle';
 import type { AgentCapability } from '../../src/core/capabilities/AgentCapability';
 import { newEventId } from '../../src/core/events/schema';
 import type { IToolSet, ListToolsResponse, ToolSource } from '../../src/core/mcp/IMCPServer';
@@ -246,6 +247,70 @@ describe('TurnHandle.send() full-approval resume (agent-session e2e)', () => {
     expect(turn.state.status).toBe('done');
     const stored = await store.getTurn({ session_id: 's1', turn_id: turn.id });
     expect(stored?.state.status).toBe('done');
+  });
+
+  it('persists and streams a user.tool_approval for the call a session policy resolves while paused', async () => {
+    const { store, session } = await createSession();
+    const { capability, callTool } = makeApprovalGatedCapability();
+    const llmCreate = jest
+      .fn()
+      .mockImplementationOnce(() => writeNoteToolCallStream())
+      .mockImplementation(() => textReplyStream(ROOT_FINAL));
+    const controller = new AbortController();
+    const turn = await session.createTurn({
+      turn_id: mintTestTurnId(),
+      active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
+      input: [{ type: EventType.USER_MESSAGE, content: 'hello' }],
+      previous_turn_id: 'none',
+      abortController: controller,
+      resolver: makeTestResolver({ extraCapabilities: [capability], llmCreate }),
+    });
+
+    const policyEventId = newEventId();
+    const events: TurnStreamingEvent[] = [];
+    let sent = false;
+    for await (const event of turn.stream()) {
+      events.push(event);
+      if (event.type === EventType.TURN_UPDATE && event.state.status === 'paused' && !sent) {
+        await sendWithInbox(turn, store, [
+          {
+            type: EventType.USER_TOOL_APPROVAL_POLICY,
+            id: policyEventId,
+            created_at: new Date().toISOString(),
+            policies: [{ server_name: 'notes', name: WRITE_NOTE_TOOL_NAME, policy: { type: 'allow_session' } }],
+          },
+        ]);
+        sent = true;
+      }
+    }
+
+    expect(sent).toBe(true);
+    expect(turn.state.status).toBe('done');
+    expect(callTool).toHaveBeenCalledTimes(1);
+
+    const expectedApproval = {
+      type: EventType.USER_TOOL_APPROVAL,
+      thread_id: MAIN_THREAD_ID,
+      tool_call_id: WRITE_NOTE_CALL_ID,
+      approval: { status: 'allow' },
+    };
+    const streamedApprovals = events.filter(e => e.type === EventType.USER_TOOL_APPROVAL);
+    expect(streamedApprovals).toEqual([expect.objectContaining(expectedApproval)]);
+
+    const { data: persisted } = await store.listTurnEvents({
+      session_id: 's1',
+      turn_id: turn.id,
+      limit: 100,
+      page_token: undefined,
+      order: 'asc',
+    });
+    const persistedApprovals = persisted.filter(e => e.type === EventType.USER_TOOL_APPROVAL);
+    expect(persistedApprovals).toEqual([expect.objectContaining(expectedApproval)]);
+    expect(persistedApprovals[0]?.id).toBe(streamedApprovals[0]?.id);
+    const policyIndex = persisted.findIndex(e => e.id === policyEventId);
+    const approvalIndex = persisted.findIndex(e => e.type === EventType.USER_TOOL_APPROVAL);
+    expect(policyIndex).toBeGreaterThanOrEqual(0);
+    expect(approvalIndex).toBeGreaterThan(policyIndex);
   });
 
   it('keeps the stream parked after ownership is lost until abort', async () => {
