@@ -55,6 +55,28 @@ describe('MermaidDiagram', () => {
     );
   });
 
+  it('rewrites inline colours in dark mode but keeps them in light mode', async () => {
+    const coloured = 'graph TD\n  A[Start]:::ok\n  classDef ok fill:#90ee90';
+    await renderDiagram({ code: coloured, darkTheme: true });
+    const [, darkCode] = vi.mocked(mermaid.render).mock.calls[0] ?? [];
+    expect(darkCode).toContain('classDef ok fill:#343439');
+
+    vi.mocked(mermaid.render).mockClear();
+    render(<MermaidDiagram code={coloured} />);
+    await waitFor(() => {
+      expect(screen.getAllByTestId('aui-mermaid-preview')[1]?.querySelector('svg')).not.toBeNull();
+    });
+    const [, lightCode] = vi.mocked(mermaid.render).mock.calls[0] ?? [];
+    expect(lightCode).toContain('fill:#90ee90');
+  });
+
+  it('centres the rendered diagram in the preview', async () => {
+    await renderDiagram();
+    expect(renderedSvg().style.display).toBe('block');
+    expect(renderedSvg().style.marginLeft).toBe('auto');
+    expect(renderedSvg().style.marginRight).toBe('auto');
+  });
+
   it('strips init directives and frontmatter before rendering', async () => {
     await renderDiagram({
       code: '---\nconfig:\n  theme: forest\n---\n%%{init: {"securityLevel": "loose"}}%%\ngraph TD\n  A-->B',
@@ -127,6 +149,33 @@ describe('MermaidDiagram', () => {
     for (let i = 0; i < 20; i += 1) fireEvent.click(zoomOut);
     expect(screen.getByText('25%')).toBeInTheDocument();
     expect(zoomOut).toBeDisabled();
+  });
+
+  it('shows the chart title from the diagram in the header, falling back to the chart type', async () => {
+    await renderDiagram({
+      code: 'gantt\n  title Product Launch Project Timeline\n  section Planning\n  A :a1, 2026-01-01, 1d',
+    });
+    expect(screen.getByText('Product Launch Project Timeline')).toBeInTheDocument();
+  });
+
+  it('falls back to the chart type when the diagram has no title', async () => {
+    await renderDiagram();
+    expect(screen.getByText('Flowchart')).toBeInTheDocument();
+  });
+
+  it('keeps the zoom controls at the bottom-right corner of the diagram', async () => {
+    await renderDiagram();
+    const zoomControls = screen.getByTestId('aui-mermaid-zoom-controls');
+    expect(zoomControls.className).toContain('absolute');
+    expect(zoomControls.className).toContain('right-2');
+    expect(zoomControls.className).toContain('bottom-2');
+    expect(zoomControls).toContainElement(screen.getByRole('button', { name: 'Zoom out' }));
+    expect(zoomControls).toContainElement(screen.getByRole('button', { name: 'Zoom in' }));
+    expect(screen.getByRole('button', { name: 'Zoom in' }).className).toContain('h-6');
+    expect(zoomControls).toHaveTextContent('100%');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show source' }));
+    expect(screen.queryByTestId('aui-mermaid-zoom-controls')).not.toBeInTheDocument();
   });
 
   it('moves the diagram into a dialog when maximized and back when minimized', async () => {

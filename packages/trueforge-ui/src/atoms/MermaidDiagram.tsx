@@ -1,11 +1,11 @@
 'use client';
 
-import type { MermaidConfig } from 'mermaid';
 import { memo, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 
 import { Icon } from '../icons/Icon.js';
 import { useSlot } from '../theme/SlotsProvider.js';
 import { cn } from './lib/cn.js';
+import { MERMAID_DARK_CONFIG, MERMAID_LIGHT_CONFIG, neutralizeInlineColors } from './lib/mermaidTheme.js';
 import { Dialog, DialogContent } from './primitives/Dialog.js';
 import { IconButton } from './primitives/IconButton.js';
 
@@ -19,36 +19,6 @@ const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 6;
 const ZOOM_FACTOR = 1.25;
 
-// Strict mode makes Mermaid sanitize labels and disable click handlers, so model output cannot inject markup.
-const SHARED_CONFIG: MermaidConfig = { startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true };
-
-const LIGHT_CONFIG: MermaidConfig = { ...SHARED_CONFIG, theme: 'default' };
-
-const DARK_CONFIG: MermaidConfig = {
-  ...SHARED_CONFIG,
-  theme: 'dark',
-  themeVariables: {
-    darkMode: true,
-    background: 'transparent',
-    primaryColor: '#343439',
-    primaryTextColor: '#fdfdfd',
-    primaryBorderColor: '#3f3f46',
-    secondaryColor: '#27272a',
-    tertiaryColor: '#1f1f22',
-    mainBkg: '#343439',
-    nodeBorder: '#3f3f46',
-    clusterBkg: '#27272a',
-    clusterBorder: '#343439',
-    titleColor: '#fdfdfd',
-    textColor: '#fdfdfd',
-    nodeTextColor: '#fdfdfd',
-    edgeLabelBackground: '#27272a',
-    lineColor: '#52525b',
-    arrowheadColor: '#52525b',
-    defaultLinkColor: '#52525b',
-  },
-};
-
 /** When a diagram carries `%%{init}%%` or YAML frontmatter, drop it so it cannot override our theme or security config. */
 function stripConfigOverrides(code: string): string {
   return code.replace(/^\s*---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, '').replace(/%%\{[\s\S]*?\}%%/g, '');
@@ -56,6 +26,47 @@ function stripConfigOverrides(code: string): string {
 
 function clampZoom(value: number): number {
   return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, value));
+}
+
+const DIAGRAM_TYPE_LABELS: Record<string, string> = {
+  graph: 'Flowchart',
+  flowchart: 'Flowchart',
+  sequenceDiagram: 'Sequence Diagram',
+  classDiagram: 'Class Diagram',
+  stateDiagram: 'State Diagram',
+  'stateDiagram-v2': 'State Diagram',
+  erDiagram: 'Entity Relationship Diagram',
+  gantt: 'Gantt Chart',
+  pie: 'Pie Chart',
+  gitGraph: 'Git Graph',
+  userJourney: 'User Journey',
+  timeline: 'Timeline',
+  mindmap: 'Mindmap',
+  quadrantChart: 'Quadrant Chart',
+  'xychart-beta': 'XY Chart',
+  sankey: 'Sankey Diagram',
+};
+
+function cleanTitle(raw: string): string {
+  return raw.trim().replace(/^["']|["']$/g, '');
+}
+
+/** A chart names itself in its frontmatter or `title` line (e.g. a Gantt title); untitled charts fall back to their type. */
+function getDiagramTitle(code: string): string {
+  const frontmatter = /^\s*---\r?\n([\s\S]*?)\r?\n---/.exec(code)?.[1];
+  const declared =
+    (frontmatter ? /^\s*title\s*:\s*(.+)$/m.exec(frontmatter)?.[1] : undefined) ??
+    /^\s*accTitle\s*:\s*(.+)$/m.exec(code)?.[1] ??
+    /^\s*(?:pie|xychart(?:-beta)?|quadrantChart)\b[^\n]*?\btitle\s+(.+)$/m.exec(code)?.[1] ??
+    /^\s*title\s+(.+)$/m.exec(code)?.[1];
+  if (declared) return cleanTitle(declared);
+  const firstWord = code
+    .replace(/^\s*---\r?\n[\s\S]*?\r?\n---/, '')
+    .split('\n')
+    .map(line => line.trim())
+    .find(line => line !== '' && !line.startsWith('%%') && !line.startsWith('---'))
+    ?.split(/\s+/)[0];
+  return (firstWord ? DIAGRAM_TYPE_LABELS[firstWord] : undefined) ?? 'Mermaid';
 }
 
 type RenderState = { status: 'loading' } | { status: 'ready'; svg: string } | { status: 'error' };
@@ -70,8 +81,9 @@ function useMermaidSvg({ code, darkTheme }: { code: string; darkTheme: boolean }
     // Loaded on demand so chats without diagrams never download Mermaid.
     import('mermaid')
       .then(async ({ default: mermaid }) => {
-        mermaid.initialize(darkTheme ? DARK_CONFIG : LIGHT_CONFIG);
-        const { svg } = await mermaid.render(renderId, stripConfigOverrides(code));
+        mermaid.initialize(darkTheme ? MERMAID_DARK_CONFIG : MERMAID_LIGHT_CONFIG);
+        const stripped = stripConfigOverrides(code);
+        const { svg } = await mermaid.render(renderId, darkTheme ? neutralizeInlineColors(stripped) : stripped);
         if (!cancelled) setState({ status: 'ready', svg });
       })
       .catch(() => {
@@ -89,11 +101,13 @@ function ToolbarButton({
   label,
   onClick,
   disabled,
+  className,
   children,
 }: {
   label: string;
   onClick: () => void;
   disabled?: boolean;
+  className?: string;
   children: ReactNode;
 }) {
   return (
@@ -104,7 +118,7 @@ function ToolbarButton({
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className="h-7 w-7"
+      className={cn('h-7 w-7', className)}
     >
       {children}
     </IconButton>
@@ -124,6 +138,10 @@ function MermaidPreview({ svg, zoom, lockHeight }: { svg: string; zoom: number; 
     svgElement.style.width = `${zoom * 100}%`;
     svgElement.style.maxWidth = naturalWidth > 0 ? `${naturalWidth * zoom}px` : 'none';
     svgElement.style.height = 'auto';
+    // `margin: auto` centres a diagram narrower than the chat box; when zoom makes it wider it resolves to 0, so scrolling is not clipped.
+    svgElement.style.display = 'block';
+    svgElement.style.marginLeft = 'auto';
+    svgElement.style.marginRight = 'auto';
     if (lockHeight && viewport.style.height === '') {
       viewport.style.height = `${viewport.offsetHeight}px`;
     }
@@ -148,6 +166,7 @@ function MermaidDiagramImpl({ code, darkTheme = false, className }: MermaidDiagr
   const [copied, setCopied] = useState(false);
   const [maximized, setMaximized] = useState(false);
   const isPreviewReady = view === 'preview' && render.status === 'ready';
+  const chartTitle = getDiagramTitle(code);
 
   const handleToggleView = () => setView(current => (current === 'preview' ? 'source' : 'preview'));
   const handleZoomIn = () => setZoom(current => clampZoom(current * ZOOM_FACTOR));
@@ -187,22 +206,17 @@ function MermaidDiagramImpl({ code, darkTheme = false, className }: MermaidDiagr
   const panel = (
     <div
       className={cn(
-        'aui-mermaid-diagram flex min-w-0 max-w-full flex-col overflow-hidden rounded-md border border-input-border',
+        'aui-mermaid-diagram relative flex min-w-0 max-w-full flex-col overflow-hidden rounded-md border border-input-border',
         maximized ? 'h-full' : 'my-2',
         className,
       )}
       data-testid="aui-mermaid-diagram"
     >
       <div className="flex items-center justify-between gap-1 border-b border-input-border px-1.5 py-1">
-        <span className="px-1.5 text-xs font-medium text-text-secondary">Mermaid</span>
-        <div className="flex items-center gap-0.5">
-          <ToolbarButton label="Zoom out" disabled={!isPreviewReady || zoom <= ZOOM_MIN} onClick={handleZoomOut}>
-            <Icon name="zoom-out" size="0.875em" />
-          </ToolbarButton>
-          <span className="w-10 text-center text-xs tabular-nums text-text-secondary">{Math.round(zoom * 100)}%</span>
-          <ToolbarButton label="Zoom in" disabled={!isPreviewReady || zoom >= ZOOM_MAX} onClick={handleZoomIn}>
-            <Icon name="zoom-in" size="0.875em" />
-          </ToolbarButton>
+        <span className="min-w-0 truncate px-1.5 text-xs font-medium text-text-secondary" title={chartTitle}>
+          {chartTitle}
+        </span>
+        <div className="flex shrink-0 items-center gap-0.5">
           <ToolbarButton label={view === 'preview' ? 'Show source' : 'Show preview'} onClick={handleToggleView}>
             <Icon name={view === 'preview' ? 'code' : 'chart'} size="0.875em" />
           </ToolbarButton>
@@ -218,6 +232,30 @@ function MermaidDiagramImpl({ code, darkTheme = false, className }: MermaidDiagr
         </div>
       </div>
       {body}
+      {view === 'preview' ? (
+        <div
+          className="absolute right-2 bottom-2 z-10 flex items-center rounded-md border border-input-border bg-card-bg p-0.5 shadow-sm"
+          data-testid="aui-mermaid-zoom-controls"
+        >
+          <ToolbarButton
+            label="Zoom out"
+            disabled={!isPreviewReady || zoom <= ZOOM_MIN}
+            onClick={handleZoomOut}
+            className="h-6 w-6"
+          >
+            <Icon name="zoom-out" size="0.875em" />
+          </ToolbarButton>
+          <span className="w-8 text-center text-xs tabular-nums text-text-secondary">{Math.round(zoom * 100)}%</span>
+          <ToolbarButton
+            label="Zoom in"
+            disabled={!isPreviewReady || zoom >= ZOOM_MAX}
+            onClick={handleZoomIn}
+            className="h-6 w-6"
+          >
+            <Icon name="zoom-in" size="0.875em" />
+          </ToolbarButton>
+        </div>
+      ) : null}
     </div>
   );
 
