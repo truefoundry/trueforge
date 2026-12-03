@@ -52,6 +52,7 @@ vi.mock('@openuidev/react-ui', () => ({
 vi.mock('mermaid', () => ({
   default: {
     initialize: vi.fn(),
+    mermaidAPI: { globalReset: vi.fn() },
     render: vi.fn((id: string, code: string) =>
       Promise.resolve({ svg: `<svg id="${id}" viewBox="0 0 200 100"><text>${code}</text></svg>` }),
     ),

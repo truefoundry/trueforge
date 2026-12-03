@@ -18,8 +18,10 @@ beforeEach(() => {
 
 afterEach(() => {
   Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
+  Reflect.deleteProperty(HTMLElement.prototype, 'offsetHeight');
   vi.mocked(mermaid.initialize).mockClear();
   vi.mocked(mermaid.render).mockClear();
+  vi.mocked(mermaid.mermaidAPI.globalReset).mockClear();
 });
 
 async function renderDiagram(props: { code?: string; darkTheme?: boolean } = {}) {
@@ -228,6 +230,54 @@ describe('MermaidDiagram', () => {
     expect(screen.getByText('User Journey')).toBeInTheDocument();
     await renderDiagram({ code: 'sankey-beta\n  A,B,1' });
     expect(screen.getByText('Sankey Diagram')).toBeInTheDocument();
+  });
+
+  it('resets mermaid state before each render so a dark palette cannot leak into light mode', async () => {
+    await renderDiagram({ darkTheme: true });
+    render(<MermaidDiagram code={CODE} />);
+    await waitFor(() => {
+      expect(screen.getAllByTestId('aui-mermaid-preview')[1]?.querySelector('svg')).not.toBeNull();
+    });
+    const resets = vi.mocked(mermaid.mermaidAPI.globalReset).mock.invocationCallOrder;
+    const inits = vi.mocked(mermaid.initialize).mock.invocationCallOrder;
+    expect(resets).toHaveLength(2);
+    expect(inits).toHaveLength(2);
+    expect(resets[0] ?? 0).toBeLessThan(inits[0] ?? 0);
+    expect(resets[1] ?? 0).toBeLessThan(inits[1] ?? 0);
+    expect(mermaid.initialize).toHaveBeenLastCalledWith(expect.objectContaining({ theme: 'default' }));
+  });
+
+  it('relocks the preview height for a new diagram but not for zooming the same one', async () => {
+    let measuredHeight = 120;
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get: () => measuredHeight,
+    });
+    const view = render(<MermaidDiagram code={CODE} />);
+    await waitFor(() => {
+      expect(screen.getByTestId('aui-mermaid-preview').querySelector('svg')).not.toBeNull();
+    });
+    const preview = screen.getByTestId('aui-mermaid-preview');
+    expect(preview.style.height).toBe('120px');
+
+    measuredHeight = 999;
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    expect(preview.style.height).toBe('120px');
+
+    measuredHeight = 180;
+    view.rerender(<MermaidDiagram code={'graph TD\n  A-->C'} />);
+    await waitFor(() => expect(mermaid.render).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(preview.style.height).toBe('180px'));
+  });
+
+  it('lets the source view fill and scroll in the maximized dialog', async () => {
+    await renderDiagram();
+    fireEvent.click(screen.getByRole('button', { name: 'Maximize' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show source' }));
+    const source = screen.getByTestId('aui-syntax-highlighter').closest('.aui-syntax-highlighter');
+    expect(source?.className).toContain('flex-1');
+    expect(source?.className).toContain('min-h-0');
+    expect(source?.className).toContain('overflow-y-auto');
   });
 
   it('moves the diagram into a dialog when maximized and back when minimized', async () => {

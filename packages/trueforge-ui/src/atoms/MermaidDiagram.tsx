@@ -119,6 +119,8 @@ function useMermaidSvg({ code, darkTheme }: { code: string; darkTheme: boolean }
           // Loaded on demand so chats without diagrams never download Mermaid.
           const { default: mermaid } = await import('mermaid');
           if (cancelled) return null;
+          // Clear the previous render's current config and directives so no earlier palette can leak into this one.
+          mermaid.mermaidAPI.globalReset();
           mermaid.initialize(darkTheme ? MERMAID_DARK_CONFIG : MERMAID_LIGHT_CONFIG);
           mermaidRenderCount += 1;
           const { svg: rendered } = await mermaid.render(`${renderId}-${mermaidRenderCount}`, prepared);
@@ -167,13 +169,20 @@ function ToolbarButton({
 
 function MermaidPreview({ svg, zoom, lockHeight }: { svg: string; zoom: number; lockHeight: boolean }) {
   const viewportRef = useRef<HTMLDivElement>(null);
+  const lockedSvgRef = useRef<string | null>(null);
 
-  // Zoom scales the SVG from its fit-to-width size; the viewport keeps its first height so zooming
-  // scrolls inside the box instead of resizing the chat message.
+  // Zoom scales the SVG from its fit-to-width size; the viewport keeps the height first measured for
+  // this SVG so zooming scrolls inside the box instead of resizing the chat message. A new SVG
+  // (edited code or a theme switch) is measured again, and unlocking clears the inline height.
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
     const svgElement = viewport?.querySelector('svg');
     if (viewport == null || svgElement == null) return;
+    const isNewSvg = lockedSvgRef.current !== svg;
+    if (!lockHeight || isNewSvg) {
+      viewport.style.height = '';
+      lockedSvgRef.current = null;
+    }
     const naturalWidth = Number(svgElement.getAttribute('viewBox')?.split(/[\s,]+/)[2]);
     svgElement.style.width = `${zoom * 100}%`;
     svgElement.style.maxWidth = naturalWidth > 0 ? `${naturalWidth * zoom}px` : 'none';
@@ -182,8 +191,9 @@ function MermaidPreview({ svg, zoom, lockHeight }: { svg: string; zoom: number; 
     svgElement.style.display = 'block';
     svgElement.style.marginLeft = 'auto';
     svgElement.style.marginRight = 'auto';
-    if (lockHeight && viewport.style.height === '') {
+    if (lockHeight && isNewSvg) {
       viewport.style.height = `${viewport.offsetHeight}px`;
+      lockedSvgRef.current = svg;
     }
   }, [svg, zoom, lockHeight]);
 
@@ -232,7 +242,14 @@ function MermaidDiagramImpl({ code, darkTheme = false, className }: MermaidDiagr
 
   let body: ReactNode;
   if (view === 'source') {
-    body = <SyntaxHighlighter code={code} language="mermaid" darkTheme={darkTheme} className="my-0 rounded-none" />;
+    body = (
+      <SyntaxHighlighter
+        code={code}
+        language="mermaid"
+        darkTheme={darkTheme}
+        className={cn('my-0 rounded-none', maximized && 'min-h-0 flex-1 overflow-y-auto')}
+      />
+    );
   } else if (render.status === 'ready') {
     body = <MermaidPreview svg={render.svg} zoom={zoom} lockHeight={!maximized} />;
   } else {
