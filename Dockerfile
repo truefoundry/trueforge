@@ -16,7 +16,7 @@
 # Base images are build args so a local or contributor build stays on the public
 # Docker Hub image. The release workflow overrides both with the hardened node
 # images from the TrueFoundry private registry (builder: node:24-dev, runtime:
-# node:24).
+# node:24-slim).
 
 ARG BUILD_BASE_IMAGE=node:24-slim
 ARG RUNTIME_BASE_IMAGE=node:24-slim
