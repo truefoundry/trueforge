@@ -37,6 +37,7 @@ const DEFAULT_CAPABILITIES = {
     },
     webSearch: { enabled: false },
     autoModelRouting: { status: 'not_configured' },
+    artifacts: { status: 'not_configured' },
     sessionSharing: { granularity: 'tenant' },
   },
 } satisfies AgentBuilderCapabilitiesResponse;
@@ -111,7 +112,6 @@ export function useResolvedServer(
   const catalog = builtIn?.catalog;
   const permissions = builtIn?.permissions;
   const artifacts = builtIn?.artifacts;
-  const artifactsEnabled = builtIn?.artifactsEnabled === true;
   const capabilitiesSeed = builtIn?.capabilities;
 
   const [state, setState] = useState<ResolvedServerState>(() => {
@@ -139,7 +139,6 @@ export function useResolvedServer(
         ...(catalog != null ? { catalog } : {}),
         ...(permissions != null ? { permissions } : {}),
         ...(artifacts != null ? { artifacts } : {}),
-        ...(artifactsEnabled ? { artifactsEnabled: true } : {}),
       });
     };
 
@@ -175,7 +174,6 @@ export function useResolvedServer(
     catalog,
     permissions,
     artifacts,
-    artifactsEnabled,
     capabilitiesSeed,
     onError,
   ]);

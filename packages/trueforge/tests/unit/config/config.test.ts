@@ -1,6 +1,8 @@
 import { DEFAULT_MOVE_DOWN_CONFIDENCE, DEFAULT_ROUTING_QUESTION } from '@truefoundry/trueforge-core/core';
 import type { ServerConfiguration } from '../../../src/config';
 import {
+  artifactsCapabilityForTenant,
+  artifactsEnabledForTenant,
   buildRedisStandaloneUrl,
   getPublicUiBasePath,
   parseArtifactsConfig,
@@ -267,6 +269,50 @@ describe('parseArtifactsConfig', () => {
     ['a non-positive limit', { tenants: {}, max_files: 0 }],
   ])('rejects %s', (_name, value) => {
     expect(() => parseArtifactsConfig(JSON.stringify(value))).toThrow('ARTIFACTS');
+  });
+});
+
+describe('artifactsCapabilityForTenant', () => {
+  it('reports not_configured in standalone even when ARTIFACTS lists the tenant', () => {
+    expect(
+      artifactsCapabilityForTenant('t1', {
+        STANDALONE: true,
+        ARTIFACTS: { tenants: { t1: { enabled: 'on' } }, max_files: 25, max_total_bytes: 100 },
+      } as never),
+    ).toEqual({ status: 'not_configured' });
+  });
+
+  it('reports not_configured when ARTIFACTS is unset or the tenant is missing', () => {
+    expect(artifactsCapabilityForTenant('t1', { STANDALONE: false, ARTIFACTS: undefined } as never)).toEqual({
+      status: 'not_configured',
+    });
+    expect(
+      artifactsCapabilityForTenant('t1', {
+        STANDALONE: false,
+        ARTIFACTS: { tenants: { other: { enabled: 'on' } }, max_files: 25, max_total_bytes: 100 },
+      } as never),
+    ).toEqual({ status: 'not_configured' });
+  });
+
+  it('reports not_configured when the tenant flag is off and enabled when on', () => {
+    expect(
+      artifactsCapabilityForTenant('t1', {
+        STANDALONE: false,
+        ARTIFACTS: { tenants: { t1: { enabled: 'off' } }, max_files: 25, max_total_bytes: 100 },
+      } as never),
+    ).toEqual({ status: 'not_configured' });
+    expect(
+      artifactsCapabilityForTenant('t1', {
+        STANDALONE: false,
+        ARTIFACTS: { tenants: { t1: { enabled: 'on' } }, max_files: 25, max_total_bytes: 100 },
+      } as never),
+    ).toEqual({ status: 'enabled' });
+    expect(
+      artifactsEnabledForTenant('t1', {
+        STANDALONE: false,
+        ARTIFACTS: { tenants: { t1: { enabled: 'on' } }, max_files: 25, max_total_bytes: 100 },
+      } as never),
+    ).toBe(true);
   });
 });
 
