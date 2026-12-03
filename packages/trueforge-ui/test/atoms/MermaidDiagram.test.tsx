@@ -251,7 +251,10 @@ describe('MermaidDiagram', () => {
     let measuredHeight = 120;
     Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
       configurable: true,
-      get: () => measuredHeight,
+      get(this: HTMLElement) {
+        // The 200px-wide fit-to-width SVG measures `measuredHeight`; the 250px-wide zoomed one is taller.
+        return this.querySelector<SVGSVGElement>('svg')?.style.maxWidth === '250px' ? 150 : measuredHeight;
+      },
     });
     const view = render(<MermaidDiagram code={CODE} />);
     await waitFor(() => {
@@ -267,6 +270,8 @@ describe('MermaidDiagram', () => {
     measuredHeight = 180;
     view.rerender(<MermaidDiagram code={'graph TD\n  A-->C'} />);
     await waitFor(() => expect(mermaid.render).toHaveBeenCalledTimes(2));
+    // Zoom is still 125% for the new diagram, but the locked height is its 180px fit-to-width size, not the 150px zoomed size.
+    expect(screen.getByText('125%')).toBeInTheDocument();
     await waitFor(() => expect(preview.style.height).toBe('180px'));
   });
 

@@ -173,7 +173,8 @@ function MermaidPreview({ svg, zoom, lockHeight }: { svg: string; zoom: number; 
 
   // Zoom scales the SVG from its fit-to-width size; the viewport keeps the height first measured for
   // this SVG so zooming scrolls inside the box instead of resizing the chat message. A new SVG
-  // (edited code or a theme switch) is measured again, and unlocking clears the inline height.
+  // (edited code or a theme switch) is measured at fit-to-width before the current zoom is applied,
+  // and unlocking clears the inline height.
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
     const svgElement = viewport?.querySelector('svg');
@@ -184,17 +185,24 @@ function MermaidPreview({ svg, zoom, lockHeight }: { svg: string; zoom: number; 
       lockedSvgRef.current = null;
     }
     const naturalWidth = Number(svgElement.getAttribute('viewBox')?.split(/[\s,]+/)[2]);
-    svgElement.style.width = `${zoom * 100}%`;
-    svgElement.style.maxWidth = naturalWidth > 0 ? `${naturalWidth * zoom}px` : 'none';
+    const applyWidth = (scale: number) => {
+      svgElement.style.width = `${scale * 100}%`;
+      svgElement.style.maxWidth = naturalWidth > 0 ? `${naturalWidth * scale}px` : 'none';
+    };
     svgElement.style.height = 'auto';
     // `margin: auto` centres a diagram narrower than the chat box; when zoom makes it wider it resolves to 0, so scrolling is not clipped.
     svgElement.style.display = 'block';
     svgElement.style.marginLeft = 'auto';
     svgElement.style.marginRight = 'auto';
     if (lockHeight && isNewSvg) {
-      viewport.style.height = `${viewport.offsetHeight}px`;
+      applyWidth(1);
+      const fitHeight = viewport.offsetHeight;
+      applyWidth(zoom);
+      viewport.style.height = `${fitHeight}px`;
       lockedSvgRef.current = svg;
+      return;
     }
+    applyWidth(zoom);
   }, [svg, zoom, lockHeight]);
 
   return (
