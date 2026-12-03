@@ -146,6 +146,31 @@ describe('CenteredModal', () => {
 });
 
 describe('AgentsLibrary', () => {
+  it('sorts the loaded page by agent name', async () => {
+    const server = mockServer([
+      { name: 'zulu-agent', agentId: 'zulu-agent' },
+      { name: 'alpha-agent', agentId: 'alpha-agent' },
+      { name: 'mike-agent', agentId: 'mike-agent' },
+    ]);
+    renderLibrary(<LibraryHarness />, { server });
+    fireEvent.click(screen.getByRole('button', { name: 'Open library' }));
+    await screen.findByText('zulu-agent');
+
+    const rowNames = () =>
+      screen
+        .getAllByRole('row')
+        .slice(1)
+        .map(row => row.querySelector('td')?.textContent ?? '');
+
+    const agentButton = screen.getByRole('button', { name: 'Agent' });
+    fireEvent.click(agentButton);
+    expect(rowNames()).toEqual(['alpha-agent', 'mike-agent', 'zulu-agent']);
+    expect(screen.getByRole('columnheader', { name: 'Agent' })).toHaveAttribute('aria-sort', 'ascending');
+
+    fireEvent.click(agentButton);
+    expect(rowNames()).toEqual(['zulu-agent', 'mike-agent', 'alpha-agent']);
+  });
+
   it('shows a friendly load error instead of raw fetch failures', async () => {
     const server = createMockAgentUIServer({
       searchAgents: vi.fn(async () => {
