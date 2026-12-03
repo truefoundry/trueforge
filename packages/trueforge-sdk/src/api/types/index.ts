@@ -15,6 +15,8 @@ export * from "./Artifact.js";
 export * from "./ArtifactFile.js";
 export * from "./ArtifactFilesMetadata.js";
 export * from "./AskUserQuestionsConfig.js";
+export * from "./ArtifactsCapability.js";
+export * from "./ArtifactsCapabilityStatus.js";
 export * from "./AutoCapability.js";
 export * from "./AutoCapabilityStatus.js";
 export * from "./AutoModel.js";

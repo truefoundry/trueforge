@@ -3,6 +3,7 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
+import { ArtifactsCapability } from "./ArtifactsCapability.js";
 import { AutoCapability } from "./AutoCapability.js";
 import { MemoryCapability } from "./MemoryCapability.js";
 import { SandboxCapability } from "./SandboxCapability.js";
@@ -15,6 +16,7 @@ export const CapabilitiesData: core.serialization.ObjectSchema<
     serializers.CapabilitiesData.Raw,
     TrueForge.CapabilitiesData
 > = core.serialization.object({
+    artifacts: ArtifactsCapability,
     autoModelRouting: core.serialization.property("auto_model_routing", AutoCapability),
     memory: MemoryCapability.optional(),
     sandbox: SandboxCapability,
@@ -26,6 +28,7 @@ export const CapabilitiesData: core.serialization.ObjectSchema<
 
 export declare namespace CapabilitiesData {
     export interface Raw {
+        artifacts: ArtifactsCapability.Raw;
         auto_model_routing: AutoCapability.Raw;
         memory?: MemoryCapability.Raw | null;
         sandbox: SandboxCapability.Raw;
