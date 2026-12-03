@@ -48,11 +48,14 @@ const MERMAID_CONFIG: MermaidConfig = {
 
 /**
  * Strip directives and markup that can open network/DOM sinks outside Markdown's
- * external URL confirm gates (click links, HTML labels, init frontmatter).
+ * external URL confirm gates (click links, HTML labels, YAML/init frontmatter).
  */
 export function sanitizeMermaidSource(code: string): string {
   return (
     code
+      // When a diagram opens with YAML frontmatter, Mermaid applies its `config:`
+      // as per-diagram settings (themeCSS, htmlLabels), so we drop the whole block.
+      .replace(/^([^\S\n\r]*)-{3}\s*[\n\r](.*?)[\n\r]\1-{3}\s*[\n\r]+/s, '')
       // %%{init: ...}%% (and similar) can flip securityLevel / htmlLabels back on.
       .replace(/%%\{[\s\S]*?\}%%/g, '')
       // click Node href "https://..." / click Node "https://..."

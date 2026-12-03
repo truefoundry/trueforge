@@ -121,6 +121,45 @@ describe('sanitizeMermaidSource', () => {
     expect(safe).toContain('graph TD');
     expect(safe).toContain('A["hi"]');
   });
+
+  it('strips YAML frontmatter config so it cannot inject CSS or re-enable HTML labels', () => {
+    const raw = [
+      '---',
+      'title: Quarterly flow',
+      'config:',
+      '  themeCSS: ".node rect { fill: url(https://evil.example/track.png) }"',
+      '  flowchart:',
+      '    htmlLabels: true',
+      '---',
+      'graph TD',
+      '  A-->B',
+    ].join('\n');
+
+    const safe = sanitizeMermaidSource(raw);
+    expect(safe).not.toMatch(/themeCSS/);
+    expect(safe).not.toMatch(/htmlLabels/);
+    expect(safe).not.toMatch(/https:\/\/evil\.example/);
+    expect(safe).not.toContain('title:');
+    expect(safe.trimStart()).toMatch(/^graph TD/);
+    expect(safe).toContain('A-->B');
+  });
+
+  it('strips indented YAML frontmatter with CRLF line endings', () => {
+    const raw = ['  ---', '  config:', '    flowchart:', '      htmlLabels: true', '  ---', 'graph TD', '  A-->B'].join(
+      '\r\n',
+    );
+
+    const safe = sanitizeMermaidSource(raw);
+    expect(safe).not.toMatch(/htmlLabels/);
+    expect(safe).not.toContain('config:');
+    expect(safe).toContain('graph TD');
+    expect(safe).toContain('A-->B');
+  });
+
+  it('keeps diagram syntax that only looks like a frontmatter delimiter after the first line', () => {
+    const safe = sanitizeMermaidSource('graph TD\n  A --- B');
+    expect(safe).toContain('A --- B');
+  });
 });
 
 describe('stripMermaidDiagramColors', () => {
