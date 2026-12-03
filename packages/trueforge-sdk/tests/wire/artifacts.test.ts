@@ -18,6 +18,7 @@ describe("ArtifactsClient", () => {
                         subject_id: "subject_id",
                         subject_type: "subject_type",
                     },
+                    files_metadata: { entry_point: "entry_point", is_dir: true, size_bytes: 1 },
                     id: "id",
                     name: "name",
                     updated_at: "2024-01-15T09:30:00Z",
@@ -42,6 +43,11 @@ describe("ArtifactsClient", () => {
                         subjectDisplayName: "subject_display_name",
                         subjectId: "subject_id",
                         subjectType: "subject_type",
+                    },
+                    filesMetadata: {
+                        entryPoint: "entry_point",
+                        isDir: true,
+                        sizeBytes: 1,
                     },
                     id: "id",
                     name: "name",
@@ -88,6 +94,219 @@ describe("ArtifactsClient", () => {
         }).rejects.toThrow(TrueForgeTypes.UnauthorizedError);
     });
 
+    test("get (1)", async () => {
+        const server = mockServerPool.createServer();
+        const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
+
+        const rawResponseBody = {
+            data: {
+                created_at: "2024-01-15T09:30:00Z",
+                created_by_subject: {
+                    subject_display_name: "subject_display_name",
+                    subject_id: "subject_id",
+                    subject_type: "subject_type",
+                },
+                files_metadata: { entry_point: "entry_point", is_dir: true, size_bytes: 1 },
+                id: "id",
+                name: "name",
+                updated_at: "2024-01-15T09:30:00Z",
+            },
+        };
+
+        server
+            .mockEndpoint()
+            .get("/api/v1/artifacts/artifact_id")
+            .respondWith()
+            .statusCode(200)
+            .jsonBody(rawResponseBody)
+            .build();
+
+        const response = await client.artifacts.get("artifact_id");
+        expect(response).toEqual({
+            data: {
+                createdAt: new Date("2024-01-15T09:30:00.000Z"),
+                createdBySubject: {
+                    subjectDisplayName: "subject_display_name",
+                    subjectId: "subject_id",
+                    subjectType: "subject_type",
+                },
+                filesMetadata: {
+                    entryPoint: "entry_point",
+                    isDir: true,
+                    sizeBytes: 1,
+                },
+                id: "id",
+                name: "name",
+                updatedAt: new Date("2024-01-15T09:30:00.000Z"),
+            },
+        });
+    });
+
+    test("get (2)", async () => {
+        const server = mockServerPool.createServer();
+        const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
+
+        const rawResponseBody = { error: { message: "message" } };
+
+        server
+            .mockEndpoint()
+            .get("/api/v1/artifacts/artifact_id")
+            .respondWith()
+            .statusCode(401)
+            .jsonBody(rawResponseBody)
+            .build();
+
+        await expect(async () => {
+            return await client.artifacts.get("artifact_id");
+        }).rejects.toThrow(TrueForgeTypes.UnauthorizedError);
+    });
+
+    test("get (3)", async () => {
+        const server = mockServerPool.createServer();
+        const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
+
+        const rawResponseBody = { error: { message: "message" } };
+
+        server
+            .mockEndpoint()
+            .get("/api/v1/artifacts/artifact_id")
+            .respondWith()
+            .statusCode(403)
+            .jsonBody(rawResponseBody)
+            .build();
+
+        await expect(async () => {
+            return await client.artifacts.get("artifact_id");
+        }).rejects.toThrow(TrueForgeTypes.ForbiddenError);
+    });
+
+    test("get (4)", async () => {
+        const server = mockServerPool.createServer();
+        const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
+
+        const rawResponseBody = { error: { message: "message" } };
+
+        server
+            .mockEndpoint()
+            .get("/api/v1/artifacts/artifact_id")
+            .respondWith()
+            .statusCode(404)
+            .jsonBody(rawResponseBody)
+            .build();
+
+        await expect(async () => {
+            return await client.artifacts.get("artifact_id");
+        }).rejects.toThrow(TrueForgeTypes.NotFoundError);
+    });
+
+    test("list_files (1)", async () => {
+        const server = mockServerPool.createServer();
+        const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
+
+        const rawResponseBody = {
+            data: [
+                { is_dir: true, last_modified: "2024-01-15T09:30:00Z", path: "path", s3_url: "s3_url", size_bytes: 1 },
+            ],
+        };
+
+        server
+            .mockEndpoint()
+            .get("/api/v1/artifacts/artifact_id/files")
+            .respondWith()
+            .statusCode(200)
+            .jsonBody(rawResponseBody)
+            .build();
+
+        const response = await client.artifacts.listFiles("artifact_id");
+        expect(response).toEqual({
+            data: [
+                {
+                    isDir: true,
+                    lastModified: new Date("2024-01-15T09:30:00.000Z"),
+                    path: "path",
+                    s3Url: "s3_url",
+                    sizeBytes: 1,
+                },
+            ],
+        });
+    });
+
+    test("list_files (2)", async () => {
+        const server = mockServerPool.createServer();
+        const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
+
+        const rawResponseBody = { error: { message: "message" } };
+
+        server
+            .mockEndpoint()
+            .get("/api/v1/artifacts/artifact_id/files")
+            .respondWith()
+            .statusCode(400)
+            .jsonBody(rawResponseBody)
+            .build();
+
+        await expect(async () => {
+            return await client.artifacts.listFiles("artifact_id");
+        }).rejects.toThrow(TrueForgeTypes.BadRequestError);
+    });
+
+    test("list_files (3)", async () => {
+        const server = mockServerPool.createServer();
+        const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
+
+        const rawResponseBody = { error: { message: "message" } };
+
+        server
+            .mockEndpoint()
+            .get("/api/v1/artifacts/artifact_id/files")
+            .respondWith()
+            .statusCode(401)
+            .jsonBody(rawResponseBody)
+            .build();
+
+        await expect(async () => {
+            return await client.artifacts.listFiles("artifact_id");
+        }).rejects.toThrow(TrueForgeTypes.UnauthorizedError);
+    });
+
+    test("list_files (4)", async () => {
+        const server = mockServerPool.createServer();
+        const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
+
+        const rawResponseBody = { error: { message: "message" } };
+
+        server
+            .mockEndpoint()
+            .get("/api/v1/artifacts/artifact_id/files")
+            .respondWith()
+            .statusCode(403)
+            .jsonBody(rawResponseBody)
+            .build();
+
+        await expect(async () => {
+            return await client.artifacts.listFiles("artifact_id");
+        }).rejects.toThrow(TrueForgeTypes.ForbiddenError);
+    });
+
+    test("list_files (5)", async () => {
+        const server = mockServerPool.createServer();
+        const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
+
+        const rawResponseBody = { error: { message: "message" } };
+
+        server
+            .mockEndpoint()
+            .get("/api/v1/artifacts/artifact_id/files")
+            .respondWith()
+            .statusCode(404)
+            .jsonBody(rawResponseBody)
+            .build();
+
+        await expect(async () => {
+            return await client.artifacts.listFiles("artifact_id");
+        }).rejects.toThrow(TrueForgeTypes.NotFoundError);
+    });
+
     test("update (1)", async () => {
         const server = mockServerPool.createServer();
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
@@ -100,6 +319,7 @@ describe("ArtifactsClient", () => {
                     subject_id: "subject_id",
                     subject_type: "subject_type",
                 },
+                files_metadata: { entry_point: "entry_point", is_dir: true, size_bytes: 1 },
                 id: "id",
                 name: "name",
                 updated_at: "2024-01-15T09:30:00Z",
@@ -125,6 +345,11 @@ describe("ArtifactsClient", () => {
                     subjectDisplayName: "subject_display_name",
                     subjectId: "subject_id",
                     subjectType: "subject_type",
+                },
+                filesMetadata: {
+                    entryPoint: "entry_point",
+                    isDir: true,
+                    sizeBytes: 1,
                 },
                 id: "id",
                 name: "name",

@@ -6,12 +6,14 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
+from .artifact_files_metadata import ArtifactFilesMetadata
 from .subject import Subject
 
 
 class Artifact(UncheckedBaseModel):
     created_at: dt.datetime
     created_by_subject: Subject
+    files_metadata: ArtifactFilesMetadata
     id: str
     name: str
     updated_at: dt.datetime

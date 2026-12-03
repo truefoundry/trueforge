@@ -1,5 +1,6 @@
+import type { DecisionModel, DecisionModelCreateParams } from '@truefoundry/trueforge-core/core';
 import configuration, { parseTrueFoundryModelRouting } from '../../../src/config';
-import { loadDecisionModel } from '../../../src/truefoundry/decisionModel';
+import { loadDecisionModel, withDecisionCallMetadata } from '../../../src/truefoundry/decisionModel';
 import type { TrueFoundryServiceFoundryServerClient } from '../../../src/truefoundry/TrueFoundryServiceFoundryServerClient';
 
 const API_KEY = 'decision-key';
@@ -79,5 +80,74 @@ describe('loadDecisionModel', () => {
     });
     expect(client.listGatewayInstallations).toHaveBeenCalledWith(API_KEY);
     expect(decisionModel?.properties).toEqual({ contextLength: 32000 });
+  });
+});
+
+function recordingDecisionModel(seen: Array<Record<string, string> | undefined>): DecisionModel {
+  return {
+    properties: { contextLength: 1000 },
+    client: {
+      create: (_body, options) => {
+        seen.push(options?.metadata);
+        return Promise.resolve({
+          model: 'jev',
+          answers: [],
+          usage: {
+            input_tokens: 0,
+            input_tokens_details: { cache_write_tokens: 0, cached_tokens: 0 },
+            output_tokens: 0,
+            output_tokens_details: { reasoning_tokens: 0 },
+            total_tokens: 0,
+          },
+        });
+      },
+    },
+  };
+}
+
+describe('withDecisionCallMetadata', () => {
+  const body: DecisionModelCreateParams = { input: 'task', questions: [] };
+
+  it('stamps server ids and drops names and caller metadata', async () => {
+    const seen: Array<Record<string, string> | undefined> = [];
+    const bound = withDecisionCallMetadata({
+      decisionModel: recordingDecisionModel(seen),
+      turnMetadata: {
+        sessionId: 'sess-1',
+        turnId: 'turn-1',
+        agent: { id: 'agent-1', name: 'my-agent' },
+        requestHeaders: { 'x-tfy-metadata': JSON.stringify({ env: 'prod' }) },
+      },
+    });
+
+    await bound.client.create(body, {
+      metadata: {
+        'tfg.thread_id': 'main',
+        'tfg.session_id': 'spoofed',
+        'tfg.agent_name': 'spoofed-name',
+        env: 'prod',
+      },
+    });
+
+    expect(seen).toEqual([
+      {
+        'tfg.session_id': 'sess-1',
+        'tfg.turn_id': 'turn-1',
+        'tfg.thread_id': 'main',
+        'tfg.agent_id': 'agent-1',
+      },
+    ]);
+  });
+
+  it('omits agent_id when the session has no saved agent', async () => {
+    const seen: Array<Record<string, string> | undefined> = [];
+    const bound = withDecisionCallMetadata({
+      decisionModel: recordingDecisionModel(seen),
+      turnMetadata: { sessionId: 'sess-1', turnId: 'turn-1' },
+    });
+
+    await bound.client.create(body);
+
+    expect(seen).toEqual([{ 'tfg.session_id': 'sess-1', 'tfg.turn_id': 'turn-1' }]);
   });
 });

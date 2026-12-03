@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SessionsPage } from '@/atoms/agent-details/SessionsPage.js';
+import { SESSION_LIST_POLL_INTERVAL_MS } from '@/atoms/lib/sessionListPoll.js';
 import { ToasterProvider } from '@/containers/ToasterContainer.js';
 import { ServerProvider } from '@/server/ServerContext.js';
 import { ShellModeProvider } from '@/server/ShellModeContext.js';
@@ -298,6 +299,31 @@ describe('SessionsPage', () => {
     expect(window.location.search).toContain('sessionId=sess-1');
   });
 
+  it('keeps the loaded session visible when a background reload of its detail fails', async () => {
+    window.history.replaceState(null, '', '/?view=sessions&sessionId=sess-1');
+    let detailCalls = 0;
+    const getSession = vi.fn(async (): Promise<Session> => {
+      detailCalls += 1;
+      if (detailCalls > 1) throw new Error('network down');
+      return {
+        id: 'sess-1',
+        title: 'Named session',
+        isMutable: false,
+        createdAt: namedRow.createdAt,
+        updatedAt: namedRow.updatedAt,
+      };
+    });
+    renderPage({ listSessions: vi.fn(async () => ({ data: [namedRow] })), getSession });
+
+    await screen.findByRole('heading', { name: 'Named session' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Reload sessions' }));
+    await waitFor(() => expect(getSession).toHaveBeenCalledTimes(2));
+    await act(() => new Promise<void>(resolve => setTimeout(resolve, 0)));
+
+    expect(screen.queryByRole('heading', { name: 'Unable to load session' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Named session' })).toBeInTheDocument();
+  });
+
   it('copies the no-router shared-session query URL for the selected session', async () => {
     window.history.replaceState(null, '', '/?view=sessions&sessionId=sess-1&agentId=agent-1&s_tw=30');
     renderPage({
@@ -441,15 +467,44 @@ describe('SessionsPage', () => {
     renderPage();
 
     expect(await screen.findByRole('button', { name: 'Load recent sessions' })).toBeInTheDocument();
-    const row = screen.getByText('Draft session');
+    const row = await screen.findByText('Draft session');
     fireEvent.click(row.closest('button') ?? row);
 
     expect(screen.getByRole('button', { name: 'Load recent sessions' })).toBeInTheDocument();
   });
 
+  it('polls the list only while a row has a live turn', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const running: SessionListEntry = {
+        ...namedRow,
+        lastTurnDetails: { id: 'turn-1', state: { status: 'running' } },
+      };
+      const listSessions = vi
+        .fn()
+        .mockResolvedValueOnce({ data: [running, draftRow] })
+        .mockResolvedValue({ data: [namedRow, draftRow] });
+      renderPage({ listSessions });
+
+      await screen.findByText('Named session');
+      expect(listSessions).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(SESSION_LIST_POLL_INTERVAL_MS);
+      await waitFor(() => expect(listSessions).toHaveBeenCalledTimes(2));
+
+      await vi.advanceTimersByTimeAsync(SESSION_LIST_POLL_INTERVAL_MS * 2);
+      expect(listSessions).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('deletes only after the confirmation dialog is accepted', async () => {
-    const deleteSession = vi.fn(async () => undefined);
-    renderPage({ deleteSession });
+    let rows = [namedRow, draftRow];
+    const deleteSession = vi.fn(async ({ sessionId }: { sessionId: string }) => {
+      rows = rows.filter(row => row.id !== sessionId);
+    });
+    renderPage({ deleteSession, listSessions: vi.fn(async () => ({ data: rows })) });
 
     fireEvent.click(await screen.findByRole('button', { name: 'Actions for Named session' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
@@ -467,8 +522,8 @@ describe('SessionsPage', () => {
 
     await waitFor(() => {
       expect(deleteSession).toHaveBeenCalledWith({ sessionId: 'sess-1' });
+      expect(screen.queryByText('Named session')).not.toBeInTheDocument();
     });
-    expect(screen.queryByText('Named session')).not.toBeInTheDocument();
     expect(screen.getByText('Draft session')).toBeInTheDocument();
   });
 

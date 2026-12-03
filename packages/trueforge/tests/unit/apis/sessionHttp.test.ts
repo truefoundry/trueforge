@@ -44,6 +44,7 @@ import {
   GetSessionMetricsChartResponseSchema,
   GetSessionMetricsMeterResponseSchema,
 } from '../../../src/schemas/sessionMetrics';
+import { newId } from '../../../src/utils/id';
 
 const inlineSpec = AgentSpecSchema.parse({
   model: { type: 'fixed', name: 'anthropic/claude-sonnet-4-6' },
@@ -634,26 +635,37 @@ describe('sessions HTTP agent binding', () => {
   it('lists the artifacts of a session', async () => {
     const created = await app.request('/', jsonInit('POST', { agent: { spec: inlineSpec } }));
     const { data: session } = (await created.json()) as { data: { id: string } };
-    const artifact = await artifactStore.createArtifact({
-      tenant_id: 'default',
-      name: 'Report',
-      created_by_subject: { subject_id: 'someone-else', subject_type: 'user', subject_display_name: 'someone-else' },
-      created_by_session_id: 'another-session',
-      created_by_agent_id: null,
-    });
-    await artifactStore.createVersion({
-      tenant_id: 'default',
-      artifact_id: artifact.id,
-      files_metadata: { entry_point: 'index.html', total_bytes: 1, root_path: 'uploads/report' },
-      created_by_subject: artifact.created_by_subject,
-      created_by_session_id: session.id,
-      created_by_agent_id: null,
-    });
+    const createArtifact = async ({ is_dir, total_bytes }: { is_dir?: boolean; total_bytes: number }) => {
+      const artifactId = newId();
+      await artifactStore.createVersion({
+        tenant_id: 'default',
+        artifact_id: artifactId,
+        name: 'Report',
+        files_metadata: {
+          entry_point: 'index.html',
+          total_bytes,
+          root_path: 'uploads/report',
+          ...(is_dir === undefined ? {} : { is_dir }),
+        },
+        created_by_subject: { subject_id: 'someone-else', subject_type: 'user', subject_display_name: 'someone-else' },
+        created_by_session_id: session.id,
+        created_by_agent_id: null,
+      });
+      return artifactId;
+    };
+    const fileId = await createArtifact({ total_bytes: 7 });
+    const dirId = await createArtifact({ is_dir: true, total_bytes: 2048 });
 
     const listed = await app.request(`/${session.id}/artifacts`);
     expect(listed.status).toBe(200);
     const { data } = ListSessionArtifactsResponseSchema.parse(await listed.json());
-    expect(data.map(a => a.id)).toEqual([artifact.id]);
+    expect(data.map(a => [a.id, a.files_metadata.is_dir, a.files_metadata.size_bytes])).toEqual(
+      expect.arrayContaining([
+        [fileId, false, 7],
+        [dirId, true, 2048],
+      ]),
+    );
+    expect(data).toHaveLength(2);
     expect((await app.request('/missing-session/artifacts')).status).toBe(404);
   });
 

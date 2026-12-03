@@ -82,11 +82,14 @@ describeUnix('LocalSandboxProvider missing root', () => {
       expect(provider.getFileUploadsDir()).toBe('uploads');
       expect(provider.getSkillsDir()).toBe('skills');
       expect(provider.getSkillDownloaderPath()).toBe('skill_downloader.py');
+      expect(provider.getArtifactTransferPath()).toBe('artifact_transfer_v1.py');
+      expect(provider.getArtifactsDir()).toBe('artifacts');
       const install = provider.createCodeModeTransport().getClientInstall({
         sandboxId: join(sandboxRootPathParent, 'x'),
       });
       expect(install.remotePath).toBe(join('mcp-client', 'mcp_client.py'));
       expect(install.remotePath.startsWith('/')).toBe(false);
+      expect(provider.getAdditionalInstructions()).toContain('artifacts is reserved for the platform');
     } finally {
       await rm(sandboxRootPathParent, { recursive: true, force: true });
     }

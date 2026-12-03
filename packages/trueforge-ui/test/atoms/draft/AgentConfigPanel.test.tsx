@@ -508,22 +508,23 @@ describe('AgentConfigPanel with an Auto model', () => {
     return autoSpec;
   }
 
-  it('summarises the candidates instead of model parameters', () => {
+  it('shows Auto without a candidates row', () => {
     renderAuto({});
 
-    expect(screen.getByRole('button', { name: 'Edit Model' })).toHaveTextContent('Auto · 4 models');
-    expect(screen.getByRole('button', { name: 'Edit candidate models' })).toHaveTextContent(
-      'candidates: sonnet, haiku, opus, fable',
-    );
+    expect(screen.getByRole('button', { name: 'Edit Model' })).toHaveTextContent('Auto');
+    expect(screen.getByRole('button', { name: 'Edit Model' })).not.toHaveTextContent('models');
+    expect(screen.queryByRole('button', { name: 'Edit candidate models' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/candidates:/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Model settings' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit model settings' })).not.toBeInTheDocument();
     expect(screen.queryByText(/removed from workspace list/)).not.toBeInTheDocument();
   });
 
-  it('counts the workspace Auto models when the agent names no candidates', () => {
+  it('still shows Auto when the agent names no candidates', () => {
     renderAuto({ candidates: [] });
 
-    expect(screen.getByRole('button', { name: 'Edit Model' })).toHaveTextContent('Auto · 4 models');
+    expect(screen.getByRole('button', { name: 'Edit Model' })).toHaveTextContent('Auto');
+    expect(screen.queryByRole('button', { name: 'Edit candidate models' })).not.toBeInTheDocument();
   });
 
   it('warns about candidates the workspace dropped and syncs them away on hover', async () => {
@@ -540,14 +541,14 @@ describe('AgentConfigPanel with an Auto model', () => {
 
   it('tops the list up from the workspace when syncing would leave too few candidates', async () => {
     const onChange = vi.fn();
-    renderAuto({ candidates: [...candidateModels.slice(0, 3), 'anthropic/retired'], onChange });
+    renderAuto({ candidates: [...candidateModels.slice(0, 2), 'anthropic/retired'], onChange });
 
     fireEvent.mouseEnter(screen.getByText('1 model removed from workspace list'));
     const card = await screen.findByRole('tooltip');
     expect(card).not.toHaveTextContent("Can't sync");
     fireEvent.click(within(card).getByRole('button', { name: 'Sync with workspace' }));
 
-    expect(onChange).toHaveBeenCalledWith({ model: { type: 'auto', candidateModels } });
+    expect(onChange).toHaveBeenCalledWith({ model: { type: 'auto', candidateModels: candidateModels.slice(0, 3) } });
   });
 
   it('disables Sync when the workspace models cannot make a valid list', async () => {
@@ -560,7 +561,7 @@ describe('AgentConfigPanel with an Auto model', () => {
 
     fireEvent.mouseEnter(screen.getByText('1 model removed from workspace list'));
     const card = await screen.findByRole('tooltip');
-    expect(card).toHaveTextContent("Can't sync: workspace models aren't enough (pick at least 4).");
+    expect(card).toHaveTextContent("Can't sync: workspace models aren't enough (pick at least 3).");
     const sync = within(card).getByRole('button', { name: 'Sync with workspace' });
     expect(sync).toBeDisabled();
     fireEvent.click(sync);

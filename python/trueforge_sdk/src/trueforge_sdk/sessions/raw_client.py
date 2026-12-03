@@ -506,7 +506,7 @@ class RawSessionsClient:
         self, *, session_id: str, request_options: typing.Optional[RequestOptions] = None
     ) -> HttpResponse[ListSessionArtifactsResponse]:
         """
-        List artifacts with a version created in this session, most recently updated first.
+        List artifacts created or updated in this session, most recently updated first.
 
         Parameters
         ----------
@@ -2430,7 +2430,7 @@ class AsyncRawSessionsClient:
         self, *, session_id: str, request_options: typing.Optional[RequestOptions] = None
     ) -> AsyncHttpResponse[ListSessionArtifactsResponse]:
         """
-        List artifacts with a version created in this session, most recently updated first.
+        List artifacts created or updated in this session, most recently updated first.
 
         Parameters
         ----------

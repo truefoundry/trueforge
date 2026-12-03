@@ -43,7 +43,9 @@ import { useSessionListStatusPoll } from '../hooks/useSessionListStatusPoll.js';
 import { Icon } from '../icons/Icon.js';
 import { buildPlaceHref } from '../routing/paths.js';
 import { useOptionalResolvedRoutes } from '../routing/ResolvedRoutesContext.js';
+import { useServerQueryClient } from '../server/queryClient.js';
 import { useOptionalServer } from '../server/ServerContext.js';
+import { fetchSessionDetail, invalidateOutdatedSessionDetails } from '../server/sessionQueries.js';
 import { shellIsCreateAgent, useOptionalShellMode } from '../server/ShellModeContext.js';
 import { sessionListStartTimestamp } from '../server/types.js';
 import { useSlot } from '../theme/SlotsProvider.js';
@@ -211,6 +213,7 @@ function ThreadListItemRow({
   const shell = useOptionalShellMode();
   const server = useOptionalServer();
   const routes = useOptionalResolvedRoutes();
+  const queryClient = useServerQueryClient();
   const runtimeKeyRef = useRef(shell?.runtimeKey);
   runtimeKeyRef.current = shell?.runtimeKey;
   const track = useTrackAnalytics();
@@ -238,7 +241,8 @@ function ThreadListItemRow({
     shell?.libraryOpen === true ||
     shell?.sessionsOpen === true ||
     shell?.schedulesOpen === true ||
-    shell?.environmentsOpen === true;
+    shell?.environmentsOpen === true ||
+    shell?.artifactsOpen === true;
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameSaving, setRenameSaving] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -329,12 +333,12 @@ function ThreadListItemRow({
           shell?.setSessionsOpen(false);
           shell?.setSchedulesOpen(false);
           shell?.setEnvironmentsOpen(false);
+          shell?.setArtifactsOpen(false);
 
           // A row created in this client has no custom yet; defaulting to mutable would
           // reopen a saved-agent chat as a draft, so ask the server first.
           if (remoteId != null && server != null && readThreadIsMutable(custom) === undefined && agentName == null) {
-            void server
-              .getSession({ sessionId: remoteId })
+            void fetchSessionDetail({ queryClient, server, sessionId: remoteId })
               .then(
                 session => ({
                   sessionMutable: session.isMutable,
@@ -557,6 +561,7 @@ function RecentChatsSection({
 export function ThreadListContainer({ onThreadOpen, variant = 'default' }: ThreadListContainerProps = {}) {
   const aui = useAui();
   const server = useOptionalServer();
+  const queryClient = useServerQueryClient();
   const track = useTrackAnalytics();
   const isLoading = useAuiState(s => s.threads.isLoading);
   const isLoadingMore = useAuiState(s => s.threads.isLoadingMore);
@@ -571,6 +576,7 @@ export function ThreadListContainer({ onThreadOpen, variant = 'default' }: Threa
   const AgentsLibraryButton = useSlot('AgentsLibraryButton');
   const SessionsBrowserButton = useSlot('SessionsBrowserButton');
   const SchedulesButton = useSlot('SchedulesButton');
+  const ArtifactsButton = useSlot('ArtifactsButton');
   const ThreadListRowSkeleton = useSlot('ThreadListRowSkeleton');
   const ThreadListEmptyState = useSlot('ThreadListEmptyState');
 
@@ -622,6 +628,7 @@ export function ThreadListContainer({ onThreadOpen, variant = 'default' }: Threa
           startTimestamp: sessionListStartTimestamp(),
           ...(listSessionsAgentId == null || listSessionsAgentId.length === 0 ? {} : { agentId: listSessionsAgentId }),
         });
+        invalidateOutdatedSessionDetails({ queryClient, sessions: page.data });
 
         const statusByRemoteId = new Map(
           page.data.map(
@@ -651,7 +658,7 @@ export function ThreadListContainer({ onThreadOpen, variant = 'default' }: Threa
       } catch {
         // Keep showing the last known status on transient poll failures.
       }
-    }, [listSessionsAgentId, server]),
+    }, [listSessionsAgentId, queryClient, server]),
   });
 
   // Fill an underflowing viewport; once it scrolls, paginate only near the bottom.
@@ -715,6 +722,7 @@ export function ThreadListContainer({ onThreadOpen, variant = 'default' }: Threa
     shell?.setSettingsOpen(false);
     shell?.setSchedulesOpen(false);
     shell?.setEnvironmentsOpen(false);
+    shell?.setArtifactsOpen(false);
     void Promise.resolve(aui.threads().switchToNewThread()).catch(() => undefined);
   };
 
@@ -759,6 +767,7 @@ export function ThreadListContainer({ onThreadOpen, variant = 'default' }: Threa
         <>
           <SessionsBrowserButton />
           <SchedulesButton />
+          <ArtifactsButton />
         </>
       )}
     </div>
