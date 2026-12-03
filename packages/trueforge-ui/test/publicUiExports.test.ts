@@ -61,6 +61,7 @@ const expectedRuntimeExports: Array<keyof typeof sdk> = [
   'CanCreateAgentProvider',
   'CenteredModal',
   'ChatFileDownload',
+  'FilePreviewFolderBrowser',
   'FilePreviewPanel',
   'ClearChatButton',
   'ResetAgentBuilderButton',

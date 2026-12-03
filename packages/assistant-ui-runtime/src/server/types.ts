@@ -1414,6 +1414,26 @@ export interface Artifact {
   createdBySubject: Subject;
   createdAt: string;
   updatedAt: string;
+  /** Describes the latest version; list and session list responses carry it too. */
+  filesMetadata: {
+    /** True when the latest version is a folder; a single top-level file is false. */
+    isDir: boolean;
+    /** Total size in bytes of the latest version's files. */
+    sizeBytes: number;
+    /** File to render first, relative to the artifact files. */
+    entryPoint: string;
+  };
+}
+
+/** One entry of a folder artifact's latest version; listings are one level deep. */
+export interface ArtifactFile {
+  /** Path relative to the artifact files; folders end with `/`. */
+  path: string;
+  isDir: boolean;
+  /** Size in bytes; null for folders. */
+  size: number | null;
+  /** ISO-8601 modification time; null for folders. */
+  lastModified: string | null;
 }
 
 export interface ListArtifactsParams extends Pick<PageParams, 'limit' | 'pageToken'> {
@@ -1424,11 +1444,14 @@ export interface ListArtifactsParams extends Pick<PageParams, 'limit' | 'pageTok
 export interface ArtifactServer<TArtifact extends Artifact = Artifact> {
   /** Caller's artifacts, most recently updated first. */
   listArtifacts(req?: ListArtifactsParams): Promise<ListResult<TArtifact>>;
-  getArtifact(req: { id: string }): Promise<TArtifact>;
+  /** Artifacts with a version created in the session, most recently updated first. Not paginated. */
+  listSessionArtifacts(req: { sessionId: string }): Promise<TArtifact[]>;
+  getArtifact(req: { id: string }): Promise<Artifact>;
+  /** One folder level of the latest version; `path` is a folder relative to the artifact files, default the top level. */
+  listArtifactFiles(req: { id: string; path?: string }): Promise<ArtifactFile[]>;
   updateArtifact(req: { id: string; name: string }): Promise<TArtifact>;
-  deleteArtifact(req: { id: string }): Promise<void>;
-  /** Defaults to the latest version's entry file. */
-  readArtifactFile(req: { id: string; version?: number; path?: string }): Promise<Blob>;
+  /** Reads the latest version. Without `path`, reads the file of a single-file artifact; a folder needs a `path`. */
+  readArtifactFile(req: { id: string; path?: string }): Promise<Blob>;
 }
 
 // ---------------------------------------------------------------------------
