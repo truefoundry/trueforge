@@ -700,7 +700,7 @@
       },
       "CapabilitiesData": {
         "properties": {
-          "auto": {
+          "auto_model_routing": {
             "$ref": "#/components/schemas/AutoCapability"
           },
           "memory": {
@@ -727,7 +727,7 @@
           "skill",
           "settings",
           "web_search",
-          "auto",
+          "auto_model_routing",
           "session_sharing"
         ],
         "type": "object"
@@ -5379,6 +5379,9 @@
       },
       "SettingsCapability": {
         "properties": {
+          "auto_model_routing": {
+            "$ref": "#/components/schemas/SettingsCapabilitySection"
+          },
           "mcp_servers": {
             "$ref": "#/components/schemas/SettingsCapabilitySection"
           },
@@ -5404,7 +5407,8 @@
           "skills",
           "sandbox_providers",
           "web_search",
-          "memory_providers"
+          "memory_providers",
+          "auto_model_routing"
         ],
         "type": "object"
       },

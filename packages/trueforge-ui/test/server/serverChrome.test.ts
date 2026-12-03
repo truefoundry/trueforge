@@ -46,6 +46,17 @@ describe('serverChrome', () => {
     ).toBe(false);
   });
 
+  it('isSettingsChromeEnabled keeps chrome when only Auto model routing is open', () => {
+    expect(
+      isSettingsChromeEnabled({
+        catalog,
+        capabilities: {
+          settings: { ...allSettingsSections(false), autoModelRouting: { enabled: true, manageProviders: true } },
+        },
+      }),
+    ).toBe(true);
+  });
+
   it('isSettingsChromeEnabled keeps chrome when only Environments is enabled', () => {
     expect(
       isSettingsChromeEnabled({

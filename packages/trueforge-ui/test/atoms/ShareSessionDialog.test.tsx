@@ -105,7 +105,7 @@ function renderDialog({
         sandbox: { enabled: true, environments: { enabled: true } },
         skill: { enabled: true },
         settings: allSettingsSections(true),
-        auto: { status: 'not_configured' },
+        autoModelRouting: { status: 'not_configured' },
         sessionSharing,
       },
     }),

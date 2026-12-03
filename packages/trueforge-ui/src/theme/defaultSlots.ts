@@ -46,6 +46,7 @@ import { AssistantMessageBubble } from '../atoms/AssistantMessageBubble.js';
 import { AttachmentCard } from '../atoms/AttachmentCard.js';
 import { AttachmentPickerButton } from '../atoms/AttachmentPickerButton.js';
 import { AttachmentPreviewDialog } from '../atoms/AttachmentPreviewDialog.js';
+import { AutoAvailableCard } from '../atoms/autoAvailable/AutoAvailableCard.js';
 import { ChatFileDownload } from '../atoms/ChatFileDownload.js';
 import { ChatHistorySearchButton } from '../atoms/ChatHistorySearchButton.js';
 import { ClearChatButton } from '../atoms/ClearChatButton.js';
@@ -247,6 +248,7 @@ export const defaultSlots = {
   MonacoEditorCore,
   CodeEditor,
   WelcomeScreen,
+  AutoAvailableCard,
   Onboarding: OnboardingContainer,
   OnboardingFrame,
   OnboardingStepper,

@@ -180,5 +180,5 @@ export function unavailableSavedModelWarning({
 
 /** Auto stays selected while capabilities load, and is dropped once they say it can't be picked. */
 export function keepsAutoModel(capabilities: AgentBuilderCapabilitiesResponse['data'] | null): boolean {
-  return capabilities == null || capabilities.auto.status === 'enabled';
+  return capabilities == null || capabilities.autoModelRouting.status === 'enabled';
 }

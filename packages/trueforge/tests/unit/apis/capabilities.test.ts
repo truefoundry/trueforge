@@ -34,6 +34,8 @@ const ALL_SETTINGS_ON = {
   sandbox_providers: { enabled: true, manage_providers: true },
   web_search: { enabled: true, manage_providers: true },
   memory_providers: { enabled: true, manage_providers: true },
+  // Closed until model routing is set up for the tenant — see the `auto` describe block.
+  auto_model_routing: { enabled: false, manage_providers: false },
 };
 
 const ALL_SETTINGS_OFF = {
@@ -43,6 +45,7 @@ const ALL_SETTINGS_OFF = {
   sandbox_providers: { enabled: false, manage_providers: false },
   web_search: { enabled: false, manage_providers: false },
   memory_providers: { enabled: false, manage_providers: false },
+  auto_model_routing: { enabled: false, manage_providers: false },
 };
 
 const NO_PROVIDER_REASON = 'Web search needs a provider, which is not configured.';
@@ -226,7 +229,7 @@ describe('capabilities routers', () => {
         settings: ALL_SETTINGS_ON,
         web_search: { enabled: false, reason: NO_PROVIDER_REASON },
         memory: { enabled: true },
-        auto: { status: 'not_configured' },
+        auto_model_routing: { status: 'not_configured' },
         session_sharing: { granularity: 'tenant' },
       },
     });
@@ -334,7 +337,7 @@ describe('capabilities routers', () => {
       disableOidcAuth();
       const response = await makeRouter().request('/');
       expect(response.status).toBe(200);
-      expect(await response.json()).toHaveProperty('data.auto', { status: 'not_configured' });
+      expect(await response.json()).toHaveProperty('data.auto_model_routing', { status: 'not_configured' });
     });
 
     it('reports auto disabled with a reason when the tenant turned it off', async () => {
@@ -343,7 +346,7 @@ describe('capabilities routers', () => {
       const response = await makeRouter({ tenantAutoEnabled: false }).request('/');
       expect(response.status).toBe(200);
       expect(await response.json()).toMatchObject({
-        data: { auto: { status: 'disabled', reason: AUTO_TENANT_OFF_REASON } },
+        data: { auto_model_routing: { status: 'disabled', reason: AUTO_TENANT_OFF_REASON } },
       });
     });
 
@@ -358,7 +361,7 @@ describe('capabilities routers', () => {
       }).request('/');
       expect(response.status).toBe(200);
       expect(await response.json()).toMatchObject({
-        data: { auto: { status: 'disabled', reason: 'Auto mode is not available for now' } },
+        data: { auto_model_routing: { status: 'disabled', reason: 'Auto mode is not available for now' } },
       });
     });
 
@@ -388,30 +391,30 @@ describe('capabilities routers', () => {
       }
 
       it('enables auto when the allowed models can route every category', async () => {
-        expect(await autoStatus([haiku, sol])).toMatchObject({ data: { auto: { status: 'enabled' } } });
+        expect(await autoStatus([haiku, sol])).toMatchObject({ data: { auto_model_routing: { status: 'enabled' } } });
       });
 
       it('ignores allowed models the user does not have access to', async () => {
         expect(await autoStatus([haiku, sol, 'acct/not-visible'])).toMatchObject({
-          data: { auto: { status: 'enabled' } },
+          data: { auto_model_routing: { status: 'enabled' } },
         });
       });
 
       it('tells the admin when the allowed models cannot route every category', async () => {
         expect(await autoStatus([haiku])).toMatchObject({
-          data: { auto: { status: 'disabled', reason: AUTO_MODELS_RESTRICTED_REASON } },
+          data: { auto_model_routing: { status: 'disabled', reason: AUTO_MODELS_RESTRICTED_REASON } },
         });
       });
 
       it('disables auto for an empty candidate list, even though the user has routable models', async () => {
         expect(await autoStatus([])).toMatchObject({
-          data: { auto: { status: 'disabled', reason: AUTO_MODELS_RESTRICTED_REASON } },
+          data: { auto_model_routing: { status: 'disabled', reason: AUTO_MODELS_RESTRICTED_REASON } },
         });
       });
 
       it('disables auto when allowed models are outside every routing cluster', async () => {
         expect(await autoStatus([outsideClusters])).toMatchObject({
-          data: { auto: { status: 'disabled', reason: AUTO_MODELS_RESTRICTED_REASON } },
+          data: { auto_model_routing: { status: 'disabled', reason: AUTO_MODELS_RESTRICTED_REASON } },
         });
       });
 
@@ -426,7 +429,7 @@ describe('capabilities routers', () => {
           }),
         }).request('/');
         expect(await response.json()).toMatchObject({
-          data: { auto: { status: 'disabled', reason: 'Auto mode is not available for now' } },
+          data: { auto_model_routing: { status: 'disabled', reason: 'Auto mode is not available for now' } },
         });
       });
     });
@@ -438,8 +441,38 @@ describe('capabilities routers', () => {
       expect(response.status).toBe(200);
       expect(await response.json()).toMatchObject({
         data: {
-          auto: { status: 'disabled' },
-          settings: { model_providers: { enabled: false, manage_providers: false } },
+          auto_model_routing: { status: 'disabled' },
+          settings: {
+            model_providers: { enabled: false, manage_providers: false },
+            // StandaloneAuthenticator's `admin` role is not tenant-admin, so Auto settings stay closed.
+            auto_model_routing: { enabled: false, manage_providers: false },
+          },
+        },
+      });
+    });
+
+    it('opens Auto settings for a tenant-admin when model routing is set up', async () => {
+      disableOidcAuth();
+      enableModelRouting();
+      const authenticator: Authenticator = {
+        authenticate: () =>
+          Promise.resolve({
+            tenant_id: 'default',
+            subject: { type: 'user', id: 'admin-1', display_name: 'admin-1' },
+            roles: ['tenant-admin'],
+            user_credential: null,
+          }),
+      };
+      const response = await makeRouter({ tenantAutoEnabled: false, authenticator }).request('/');
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        data: {
+          auto_model_routing: { status: 'disabled' },
+          settings: {
+            model_providers: { enabled: false, manage_providers: false },
+            auto_model_routing: { enabled: true, manage_providers: true },
+            web_search: { enabled: true, manage_providers: false },
+          },
         },
       });
     });
@@ -481,7 +514,7 @@ describe('capabilities routers', () => {
         settings: ALL_SETTINGS_ON,
         web_search: { enabled: false, reason: NO_PROVIDER_REASON },
         memory: { enabled: true },
-        auto: { status: 'not_configured' },
+        auto_model_routing: { status: 'not_configured' },
         session_sharing: { granularity: 'tenant' },
       },
     });
@@ -501,7 +534,7 @@ describe('capabilities routers', () => {
         settings: ALL_SETTINGS_ON,
         web_search: { enabled: false, reason: NO_PROVIDER_REASON },
         memory: { enabled: true },
-        auto: { status: 'not_configured' },
+        auto_model_routing: { status: 'not_configured' },
         session_sharing: { granularity: 'tenant' },
       },
     });
@@ -745,7 +778,7 @@ describe('capabilities routers', () => {
           settings: ALL_SETTINGS_ON,
           web_search: { enabled: false, reason: NO_PROVIDER_REASON },
           memory: { enabled: true },
-          auto: { status: 'not_configured' },
+          auto_model_routing: { status: 'not_configured' },
           session_sharing: { granularity: 'tenant' },
         },
       });
@@ -767,7 +800,7 @@ describe('capabilities routers', () => {
           settings: ALL_SETTINGS_OFF,
           web_search: { enabled: false, reason: NO_PROVIDER_REASON },
           memory: { enabled: true },
-          auto: { status: 'not_configured' },
+          auto_model_routing: { status: 'not_configured' },
           session_sharing: { granularity: 'tenant' },
         },
       });

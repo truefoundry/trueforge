@@ -33,9 +33,10 @@ const DEFAULT_CAPABILITIES = {
       sandboxProviders: { enabled: true, manageProviders: true },
       webSearch: { enabled: true, manageProviders: true },
       memoryProviders: { enabled: true, manageProviders: true },
+      autoModelRouting: { enabled: false, manageProviders: false },
     },
     webSearch: { enabled: false },
-    auto: { status: 'not_configured' },
+    autoModelRouting: { status: 'not_configured' },
     sessionSharing: { granularity: 'tenant' },
   },
 } satisfies AgentBuilderCapabilitiesResponse;

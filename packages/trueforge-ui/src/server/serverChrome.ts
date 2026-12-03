@@ -43,6 +43,7 @@ const SETTINGS_SECTIONS = [
   'sandboxProviders',
   'webSearch',
   'memoryProviders',
+  'autoModelRouting',
 ] as const satisfies readonly (keyof SettingsCapability)[];
 
 /**

@@ -43,6 +43,7 @@ const SettingsCapabilitySchema = z
     sandbox_providers: SettingsCapabilitySectionSchema,
     web_search: SettingsCapabilitySectionSchema,
     memory_providers: SettingsCapabilitySectionSchema,
+    auto_model_routing: SettingsCapabilitySectionSchema,
   })
   .openapi('SettingsCapability');
 
@@ -94,7 +95,7 @@ const CapabilitiesDataSchema = z
     settings: SettingsCapabilitySchema,
     web_search: WebSearchCapabilitySchema,
     memory: MemoryCapabilitySchema.optional(),
-    auto: AutoCapabilitySchema,
+    auto_model_routing: AutoCapabilitySchema,
     session_sharing: SessionSharingCapabilitySchema,
   })
   .openapi('CapabilitiesData');

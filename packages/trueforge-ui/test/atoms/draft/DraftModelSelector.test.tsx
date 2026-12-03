@@ -161,7 +161,7 @@ describe('DraftModelSelector', () => {
         getModels: async () => models,
         getCapabilities: async () => {
           const { data } = await base.getCapabilities();
-          return { data: { ...data, auto: { status: 'disabled', reason } } };
+          return { data: { ...data, autoModelRouting: { status: 'disabled', reason } } };
         },
       },
     );
@@ -338,7 +338,7 @@ describe('DraftModelSelector', () => {
           skill: { enabled: true },
           sessionSharing: tenantSessionSharing,
           settings: allSettingsSections(true),
-          auto: { status: 'enabled' },
+          autoModelRouting: { status: 'enabled' },
         },
       }),
     };
@@ -511,7 +511,7 @@ describe('DraftModelSelector', () => {
           data: {
             sandbox: { enabled: true, environments: { enabled: true } },
             skill: { enabled: true },
-            auto: { status: 'disabled' },
+            autoModelRouting: { status: 'disabled' },
             sessionSharing: tenantSessionSharing,
             settings: allSettingsSections(false),
           },
@@ -534,7 +534,7 @@ describe('DraftModelSelector', () => {
           data: {
             sandbox: { enabled: true, environments: { enabled: true } },
             skill: { enabled: true },
-            auto: { status: 'disabled' },
+            autoModelRouting: { status: 'disabled' },
             sessionSharing: tenantSessionSharing,
             settings: { ...allSettingsSections(true), modelProviders: { enabled: true, manageProviders: false } },
           },
@@ -563,7 +563,7 @@ describe('DraftModelSelector', () => {
         getModels: async () => models,
         getCapabilities: async () => {
           const { data } = await base.getCapabilities();
-          return { data: { ...data, auto: { status: 'not_configured' } } };
+          return { data: { ...data, autoModelRouting: { status: 'not_configured' } } };
         },
       },
     );
