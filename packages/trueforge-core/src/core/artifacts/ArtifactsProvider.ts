@@ -13,13 +13,23 @@ export interface ArtifactFile {
 }
 
 // TODO: make this generic enough for a local file system store.
-/** Object storage the sandbox uploads to directly. */
+/** Object storage that clients read from and write to directly with presigned URLs. */
 export interface IObjectStore {
   /** PUT URL signed to the file's size and sha256; `headers` must be sent unchanged. */
   presignPut(file: ArtifactFile): Promise<{ url: string; headers: Record<string, string> }>;
-  /** Every object whose path starts with `prefix`. */
-  listObjects(input: { prefix: string }): Promise<Pick<ArtifactFile, 'relative_path' | 'size_bytes'>[]>;
+  /** Short-lived GET URL for the file. */
+  presignGet(file: Pick<ArtifactFile, 'relative_path'>): Promise<string>;
+  /**
+   * Every file whose path starts with `prefix`, or with `single_level` only the immediate children of the
+   * `prefix` directory (ending with `/`): files, then sub-directories (ending with `/`).
+   */
+  listObjects(input: { prefix: string; single_level: boolean }): Promise<ObjectStoreEntry[]>;
 }
+
+/** `last_modified` is an ISO-8601 UTC instant. */
+export type ObjectStoreEntry =
+  | { is_dir: true; relative_path: string; size_bytes: null; last_modified: null }
+  | ({ is_dir: false; last_modified: string } & Pick<ArtifactFile, 'relative_path' | 'size_bytes'>);
 
 /** The user's access to an artifact; only `write` allows pushing new versions. */
 type ArtifactAccess = 'none' | 'read' | 'write';

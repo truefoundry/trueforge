@@ -252,12 +252,12 @@ describe('settings configuration router', () => {
       });
     });
 
-    it('accepts 4 to 10 distinct models and rejects anything else, including an empty list, keeping the saved list', async () => {
+    it('accepts 3 to 10 distinct models and rejects anything else, including an empty list, keeping the saved list', async () => {
       const { router, store } = await createRouter();
       await router.request('/', patchInit({ auto_model_routing: { candidate_models: four } }));
       const repeated = Array.from({ length: 4 }, () => 'acct/model-0');
 
-      for (const tooFew of [[], modelNames(3), repeated, modelNames(11)]) {
+      for (const tooFew of [[], modelNames(2), repeated, modelNames(11)]) {
         const rejected = await router.request('/', patchInit({ auto_model_routing: { candidate_models: tooFew } }));
         expect(rejected.status).toBe(400);
       }

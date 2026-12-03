@@ -22,31 +22,32 @@ import type { Database } from '../types';
 function recordColumns(eb: ExpressionBuilder<Database, 'artifact'>) {
   return [
     'id' as const,
-    'tenant_id' as const,
     'name' as const,
-    'latest_version' as const,
-    'latest_entry_point' as const,
     jsonText<Subject>(eb.ref('created_by_subject')).as('created_by_subject'),
-    'created_by_session_id' as const,
-    'created_by_agent_id' as const,
+    jsonText<ArtifactFilesMetadata>(eb.ref('latest_file_metadata')).as('latest_file_metadata'),
     'created_at' as const,
     'updated_at' as const,
   ];
 }
 
-function toArtifactRecord(row: {
-  id: string;
-  tenant_id: string;
-  name: string;
-  latest_version: number;
-  latest_entry_point: string | null;
-  created_by_subject: Subject;
-  created_by_session_id: string;
-  created_by_agent_id: string | null;
-  created_at: string;
-  updated_at: string;
-}): ArtifactRecord {
-  return { ...row, created_by_subject: SubjectSchema.parse(row.created_by_subject) };
+function versionColumns(eb: ExpressionBuilder<Database, 'artifact_version'>) {
+  return [
+    'artifact_id' as const,
+    'version' as const,
+    jsonText<ArtifactFilesMetadata>(eb.ref('files_metadata')).as('files_metadata'),
+    jsonText<Subject>(eb.ref('created_by_subject')).as('created_by_subject'),
+    'created_by_session_id' as const,
+    'created_by_agent_id' as const,
+    'created_at' as const,
+  ];
+}
+
+function toArtifactRecord(row: ArtifactRecord): ArtifactRecord {
+  return {
+    ...row,
+    created_by_subject: SubjectSchema.parse(row.created_by_subject),
+    latest_file_metadata: ArtifactFilesMetadataSchema.parse(row.latest_file_metadata),
+  };
 }
 
 function toVersionRecord(row: ArtifactVersionRecord): ArtifactVersionRecord {
@@ -69,6 +70,7 @@ export class SqliteArtifactStore implements IArtifactStore {
       .selectFrom('artifact')
       .select(recordColumns)
       .where('tenant_id', '=', input.tenant_id)
+      .where('latest_file_metadata', 'is not', null)
       .where('id', '=', input.id)
       .executeTakeFirst();
     return row === undefined ? undefined : toArtifactRecord(row);
@@ -79,6 +81,7 @@ export class SqliteArtifactStore implements IArtifactStore {
       .updateTable('artifact')
       .set({ name: input.name, updated_at: nowIso() })
       .where('tenant_id', '=', input.tenant_id)
+      .where('latest_file_metadata', 'is not', null)
       .where('id', '=', input.id)
       .where(sql`json_extract(created_by_subject, '$.subject_id')`, '=', input.created_by_subject_id)
       .returning(recordColumns)
@@ -92,6 +95,7 @@ export class SqliteArtifactStore implements IArtifactStore {
       .selectFrom('artifact')
       .select(recordColumns)
       .where('tenant_id', '=', input.tenant_id)
+      .where('latest_file_metadata', 'is not', null)
       .where(sql`json_extract(created_by_subject, '$.subject_id')`, '=', input.created_by_subject_id);
     if (input.name !== undefined) {
       // Case-insensitive name substring search.
@@ -112,6 +116,7 @@ export class SqliteArtifactStore implements IArtifactStore {
       .selectFrom('artifact')
       .select(recordColumns)
       .where('tenant_id', '=', input.tenant_id)
+      .where('latest_file_metadata', 'is not', null)
       .where(eb =>
         eb.exists(
           eb
@@ -142,7 +147,7 @@ export class SqliteArtifactStore implements IArtifactStore {
               name: input.name,
               tenant_id: input.tenant_id,
               latest_version: 0,
-              latest_entry_point: null,
+              latest_file_metadata: jsonbBind(input.files_metadata),
               created_by_subject: jsonbBind(input.created_by_subject),
               created_by_session_id: input.created_by_session_id,
               created_by_agent_id: input.created_by_agent_id,
@@ -175,19 +180,15 @@ export class SqliteArtifactStore implements IArtifactStore {
             created_by_agent_id: input.created_by_agent_id,
             created_at: timestamp,
           })
-          .returning(eb => [
-            'artifact_id',
-            'version',
-            jsonText<ArtifactFilesMetadata>(eb.ref('files_metadata')).as('files_metadata'),
-            jsonText<Subject>(eb.ref('created_by_subject')).as('created_by_subject'),
-            'created_by_session_id',
-            'created_by_agent_id',
-            'created_at',
-          ])
+          .returning(versionColumns)
           .executeTakeFirstOrThrow();
         await db
           .updateTable('artifact')
-          .set({ latest_version: version, latest_entry_point: input.files_metadata.entry_point, updated_at: timestamp })
+          .set({
+            latest_version: version,
+            latest_file_metadata: jsonbBind(input.files_metadata),
+            updated_at: timestamp,
+          })
           .where('tenant_id', '=', input.tenant_id)
           .where('id', '=', input.artifact_id)
           .execute();

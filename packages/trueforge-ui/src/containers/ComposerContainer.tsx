@@ -254,7 +254,7 @@ function MutableDraftComposer({
       : modelUnavailable
         ? 'Select an available model'
         : sandboxPending
-          ? 'Preparing sandbox…'
+          ? 'Loading environment…'
           : undefined;
 
   return (

@@ -13,5 +13,10 @@ describe('SqliteArtifactStore (IArtifactStore contract)', () => {
     await env?.teardown();
   });
 
-  runArtifactStoreContractSuite(() => new SqliteArtifactStore(env.db));
+  runArtifactStoreContractSuite(
+    () => new SqliteArtifactStore(env.db),
+    async id => {
+      await env.db.updateTable('artifact').set({ latest_file_metadata: null }).where('id', '=', id).execute();
+    },
+  );
 });
