@@ -4,6 +4,9 @@
  */
 import { createRoute, z } from '@hono/zod-openapi';
 import {
+  GetArtifactResponseSchema,
+  ListArtifactFilesRequestQuerySchema,
+  ListArtifactFilesResponseSchema,
   ListArtifactsRequestQuerySchema,
   ListArtifactsResponseSchema,
   UpdateArtifactRequestSchema,
@@ -42,6 +45,74 @@ export const listArtifactsRoute = createRoute({
     401: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
       description: 'Unauthenticated.',
+    },
+  },
+});
+
+export const getArtifactRoute = createRoute({
+  method: 'get',
+  path: '/{artifact_id}',
+  tags: [OpenApiTag.ARTIFACTS],
+  summary: 'Get an artifact',
+  description: 'Get an artifact with its files metadata.',
+  'x-fern-sdk-group-name': ['artifacts'],
+  'x-fern-sdk-method-name': 'get',
+  request: {
+    params: ArtifactIdParamsSchema,
+  },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: GetArtifactResponseSchema } },
+      description: 'Artifact.',
+    },
+    401: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: 'Unauthenticated.',
+    },
+    403: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: 'Caller is not the artifact creator.',
+    },
+    404: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: 'Artifact not found.',
+    },
+  },
+});
+
+export const listArtifactFilesRoute = createRoute({
+  method: 'get',
+  path: '/{artifact_id}/files',
+  tags: [OpenApiTag.ARTIFACTS],
+  summary: 'List artifact files',
+  description: "List one directory of the artifact's files, with download URLs for files.",
+  'x-fern-sdk-group-name': ['artifacts'],
+  'x-fern-sdk-method-name': 'list_files',
+  'x-fern-request-name': 'ListArtifactFilesRequest',
+  request: {
+    params: ArtifactIdParamsSchema,
+    query: ListArtifactFilesRequestQuerySchema,
+  },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: ListArtifactFilesResponseSchema } },
+      description: 'Files and directories directly under the path.',
+    },
+    400: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: 'Invalid path.',
+    },
+    401: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: 'Unauthenticated.',
+    },
+    403: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: 'Caller is not the artifact creator.',
+    },
+    404: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: 'Artifact, its files, or the path not found.',
     },
   },
 });

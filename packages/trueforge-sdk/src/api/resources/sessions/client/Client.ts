@@ -591,7 +591,7 @@ export class SessionsClient {
     }
 
     /**
-     * List artifacts with a version created in this session, most recently updated first.
+     * List artifacts created or updated in this session, most recently updated first.
      *
      * @param {string} session_id - Session identifier.
      * @param {SessionsClient.RequestOptions} requestOptions - Request-specific configuration.

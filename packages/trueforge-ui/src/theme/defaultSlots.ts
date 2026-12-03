@@ -83,6 +83,7 @@ import { EnvironmentsButton } from '../atoms/EnvironmentsButton.js';
 import { FilePreviewPanel } from '../atoms/FilePreviewPanel.js';
 import { HistoryLoader } from '../atoms/HistoryLoader.js';
 import { Markdown } from '../atoms/Markdown.js';
+import { MarkdownTable } from '../atoms/MarkdownTable.js';
 import { MessageActionBar } from '../atoms/MessageActionBar.js';
 import { MessageCancelledBanner } from '../atoms/MessageCancelledBanner.js';
 import { MessageErrorBanner } from '../atoms/MessageErrorBanner.js';
@@ -232,6 +233,7 @@ export const defaultSlots = {
   ResumeUnavailable,
   MessageTimestamp,
   Markdown,
+  MarkdownTable,
   SyntaxHighlighter,
   OpenUiFenceBlock,
   SandboxArtifactDownload,

@@ -20,8 +20,15 @@ type CreateVersionInput = Parameters<IArtifactsProvider['createVersion']>[0];
 type ArtifactAccess = Awaited<ReturnType<IArtifactsProvider['getArtifactAccess']>>;
 type StoredObjects = Awaited<ReturnType<IArtifactsProvider['objectStore']['listObjects']>>;
 
-const storedFiles = (prefix: string): StoredObjects =>
-  FILES.map(f => ({ relative_path: `${prefix}${f.relative_path}`, size_bytes: f.size_bytes }));
+const LAST_MODIFIED = '2026-01-01T00:00:00.000Z';
+
+const storedFiles = (prefix: string, files = FILES): Extract<StoredObjects[number], { is_dir: false }>[] =>
+  files.map(f => ({
+    is_dir: false,
+    relative_path: `${prefix}${f.relative_path}`,
+    size_bytes: f.size_bytes,
+    last_modified: LAST_MODIFIED,
+  }));
 
 function run<T>(result: T): Promise<ArtifactTransferRun<T>> {
   return Promise.resolve({ result, sandboxInfo: SANDBOX_INFO, sandboxCreated: false });
@@ -55,6 +62,7 @@ function setup(
     objectStore: {
       presignPut: input =>
         Promise.resolve({ url: `https://s3.test/${input.relative_path}`, headers: { 'content-length': '1' } }),
+      presignGet: ({ relative_path }) => Promise.resolve(`https://s3.test/${relative_path}`),
       listObjects: ({ prefix }) => {
         listedPrefixes.push(prefix);
         return Promise.resolve((options.stored ?? storedFiles)(prefix));
@@ -148,7 +156,7 @@ describe('push_artifact', () => {
       {
         artifact_id: artifactId,
         name: 'Q3 report',
-        files_metadata: { entry_point: 'index.html', total_bytes: 8, root_path: rootPath },
+        files_metadata: { entry_point: 'index.html', total_bytes: 8, root_path: rootPath, is_dir: true },
       },
     ]);
     expect(uploadRequests[0]).toEqual({
@@ -179,6 +187,21 @@ describe('push_artifact', () => {
     const { isError } = await call({ name: 'R', dir: '/home/trueforge/report', entry_point: './index.html' });
     expect(isError).toBe(false);
     expect(createdVersions[0]?.files_metadata.entry_point).toBe('index.html');
+  });
+
+  it.each([
+    ['a single top-level file', [{ relative_path: 'index.html', size_bytes: 5, sha256_b64: 'aaa=' }], false],
+    ['a single nested file', [{ relative_path: 'site/index.html', size_bytes: 5, sha256_b64: 'aaa=' }], true],
+    ['multiple files', FILES, true],
+  ])('sets is_dir for %s', async (_name, files, isDir) => {
+    const { call, createdVersions } = setup({
+      metadata: { success: true, exit_code: 0, error: null, files },
+      stored: prefix => storedFiles(prefix, files),
+    });
+    const entryPoint = files[0]?.relative_path ?? '';
+    const { isError } = await call({ name: 'R', dir: '/home/trueforge/report', entry_point: entryPoint });
+    expect(isError).toBe(false);
+    expect(createdVersions[0]?.files_metadata.is_dir).toBe(isDir);
   });
 
   it('fails on a missing name without scanning the directory', async () => {
@@ -249,7 +272,12 @@ describe('push_artifact', () => {
     ],
     [
       'unexpected object',
-      { stored: prefix => [...storedFiles(prefix), { relative_path: `${prefix}extra.js`, size_bytes: 1 }] },
+      {
+        stored: prefix => [
+          ...storedFiles(prefix),
+          { is_dir: false, relative_path: `${prefix}extra.js`, size_bytes: 1, last_modified: LAST_MODIFIED },
+        ],
+      },
       { name: 'R' },
       'Upload verification failed: unexpected objects',
     ],

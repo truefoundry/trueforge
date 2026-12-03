@@ -7,7 +7,11 @@ import { Icon } from '../icons/Icon.js';
 import { useOptionalAgentSessionsServer } from '../server/ServerContext.js';
 import { useOptionalShellMode } from '../server/ShellModeContext.js';
 import { isSessionsChromeEnabled } from '../server/serverChrome.js';
-import { defaultSessionTimeRange, readSessionShareSearch } from '../utils/sessionShareUrl.js';
+import {
+  defaultSessionTimeRange,
+  readSessionShareSearch,
+  sessionsBrowserOpenSearch,
+} from '../utils/sessionShareUrl.js';
 import {
   auiButtonClass,
   shellHoverClassName,
@@ -17,6 +21,7 @@ import {
   sidebarCompactNavButtonClassName,
 } from './lib/buttonClasses.js';
 import { cn } from './lib/cn.js';
+import { ShellLink } from './primitives/ShellLink.js';
 import { RailTooltip } from './primitives/Tooltip.js';
 
 export type SessionsBrowserButtonProps = {
@@ -32,11 +37,12 @@ export function SessionsBrowserButton({ className, compact = false }: SessionsBr
   const sessionsOpen = shell?.sessionsOpen === true;
   const enabled = isSessionsChromeEnabled({ sessions: sessionsServer }) && shell != null;
 
-  if (!enabled) return null;
+  if (!enabled || shell == null) return null;
 
-  const button = (
-    <button
-      type="button"
+  const control = (
+    <ShellLink
+      place={{ type: 'sessionsBrowser' }}
+      search={sessionsBrowserOpenSearch()}
       aria-label={compact ? 'Sessions' : undefined}
       aria-current={sessionsOpen ? 'page' : undefined}
       className={auiButtonClass({
@@ -53,7 +59,7 @@ export function SessionsBrowserButton({ className, compact = false }: SessionsBr
           sessionsOpen && (compact ? shellRailSelectedClassName : shellNavSelectedClassName),
         ),
       })}
-      onClick={() => {
+      onNavigate={() => {
         if (!sessionsOpen) {
           track(AnalyticsEvents.SessionsBrowser.OPENED);
           const share = readSessionShareSearch(window.location.search);
@@ -69,12 +75,12 @@ export function SessionsBrowserButton({ className, compact = false }: SessionsBr
     >
       <Icon name="layers-2" />
       {compact ? null : <span className="truncate">Sessions</span>}
-    </button>
+    </ShellLink>
   );
 
   return (
     <div className={cn('relative min-w-0', compact ? 'flex justify-center' : 'w-full', className)}>
-      {compact ? <RailTooltip content="Sessions">{button}</RailTooltip> : button}
+      {compact ? <RailTooltip content="Sessions">{control}</RailTooltip> : control}
     </div>
   );
 }
