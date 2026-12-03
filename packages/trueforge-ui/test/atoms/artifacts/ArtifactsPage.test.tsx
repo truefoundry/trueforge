@@ -8,8 +8,22 @@ import { ArtifactsButton } from '@/atoms/ArtifactsButton.js';
 import { ArtifactsPage } from '@/atoms/artifacts/ArtifactsPage.js';
 import { ServerProvider } from '@/server/ServerContext.js';
 import { ShellModeProvider, useOptionalShellMode } from '@/server/ShellModeContext.js';
-import type { Artifact, ArtifactFile, ArtifactServer } from '@/server/types.js';
-import { createMockAgentUIServer, createMockArtifactServer, createMockCatalog } from '../../server/mockServer.js';
+import type { AgentBuilderCapabilitiesResponse, Artifact, ArtifactFile, ArtifactServer } from '@/server/types.js';
+import {
+  createMockAgentUIServer,
+  createMockArtifactServer,
+  createMockCatalog,
+  tenantSessionSharing,
+} from '../../server/mockServer.js';
+
+// The chrome shows only when capabilities report artifacts enabled.
+const enabledCapabilities: AgentBuilderCapabilitiesResponse['data'] = {
+  sandbox: { enabled: true },
+  skill: { enabled: true },
+  autoModelRouting: { status: 'disabled' },
+  sessionSharing: tenantSessionSharing,
+  artifacts: { status: 'enabled' },
+};
 
 const subject = { subjectId: 'user-1', subjectType: 'user', subjectDisplayName: 'alice' };
 
@@ -47,7 +61,7 @@ function renderWith(artifactServer: ArtifactServer | undefined, ui = <ArtifactsP
   });
   return render(
     <WithRuntime>
-      <ServerProvider server={server}>
+      <ServerProvider server={server} capabilities={enabledCapabilities}>
         <ShellModeProvider agentConfig={{ mode: 'AgentLibraryWithComposer' }}>{ui}</ShellModeProvider>
       </ServerProvider>
     </WithRuntime>,
