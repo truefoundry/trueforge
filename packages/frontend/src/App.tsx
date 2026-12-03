@@ -266,7 +266,6 @@ export function App() {
           type: 'trueforge',
           baseUrl: API_BASE_URL,
           fetch: authAwareFetch,
-          ...(boot.capabilities.artifacts?.status === 'enabled' ? { artifactsEnabled: true } : {}),
           capabilities: boot.capabilities,
         }}
         layout="sidebar"
