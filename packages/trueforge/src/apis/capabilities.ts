@@ -211,7 +211,7 @@ export function createCapabilitiesRouter<TTransaction>(deps: {
           }),
           web_search: webSearchResponse,
           ...(memoryResponse && { memory: memoryResponse }),
-          auto,
+          auto_model_routing: auto,
           session_sharing: sessionSharing,
         },
       },

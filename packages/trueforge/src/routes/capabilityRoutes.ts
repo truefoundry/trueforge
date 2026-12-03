@@ -95,7 +95,7 @@ const CapabilitiesDataSchema = z
     settings: SettingsCapabilitySchema,
     web_search: WebSearchCapabilitySchema,
     memory: MemoryCapabilitySchema.optional(),
-    auto: AutoCapabilitySchema,
+    auto_model_routing: AutoCapabilitySchema,
     session_sharing: SessionSharingCapabilitySchema,
   })
   .openapi('CapabilitiesData');
