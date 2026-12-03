@@ -2,4 +2,4 @@
 
 import type * as TrueForge from "../index.js";
 
-export type ToolInfo = TrueForge.McpToolInfo | TrueForge.TrueFoundrySystemToolInfo;
+export type ToolInfo = TrueForge.McpToolInfo | TrueForge.TrueForgeSystemToolInfo | TrueForge.TrueFoundrySystemToolInfo;

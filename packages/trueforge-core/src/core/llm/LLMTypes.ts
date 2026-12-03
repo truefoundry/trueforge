@@ -38,7 +38,9 @@ export const ThinkingBlockUnionSchema = z.discriminatedUnion('type', [
 ]);
 
 export const InternalToolCallInfoSchema = z.object({
-  type: z.enum(['truefoundry-system', 'mcp']).describe('Whether the tool is a system tool or MCP tool.'),
+  type: z
+    .enum(['truefoundry-system', 'trueforge-system', 'mcp'])
+    .describe('Whether the tool is a system tool or MCP tool.'),
   mcp_server_id: z.string().describe('Internal MCP server id (empty for system tools).'),
   mcp_server_name: z.string().describe('Configured MCP server name (empty for system tools).'),
   original_tool_name: z.string().describe('Original tool name before any remapping.'),
@@ -55,6 +57,14 @@ export const TrueFoundrySystemToolInfoSchema = z
     name: z.string().describe('System tool name.'),
   })
   .openapi('TrueFoundrySystemToolInfo');
+
+// Stored history keeps `truefoundry-system`, so both stay valid.
+export const TrueForgeSystemToolInfoSchema = z
+  .object({
+    type: z.literal('trueforge-system').describe('Built-in harness system tool; alias of `truefoundry-system`.'),
+    name: z.string().describe('System tool name.'),
+  })
+  .openapi('TrueForgeSystemToolInfo');
 
 export const MCPToolInfoSchema = z
   .object({
@@ -74,7 +84,7 @@ export const InternalEnrichedToolCallSchema = RawToolCallSchema.extend({
 });
 
 export const ToolInfoSchema = z
-  .discriminatedUnion('type', [TrueFoundrySystemToolInfoSchema, MCPToolInfoSchema])
+  .discriminatedUnion('type', [TrueFoundrySystemToolInfoSchema, TrueForgeSystemToolInfoSchema, MCPToolInfoSchema])
   .openapi('ToolInfo');
 
 export const EnrichedToolCallSchema = RawToolCallSchema.extend({

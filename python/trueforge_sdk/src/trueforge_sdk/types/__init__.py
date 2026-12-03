@@ -287,6 +287,7 @@ if typing.TYPE_CHECKING:
     from .tool_info import ToolInfo
     from .tool_response_event import ToolResponseEvent
     from .tool_response_required_event import ToolResponseRequiredEvent
+    from .true_forge_system_tool_info import TrueForgeSystemToolInfo
     from .true_foundry_mcp_server_manifest import TrueFoundryMcpServerManifest
     from .true_foundry_model_provider import TrueFoundryModelProvider
     from .true_foundry_registry_skill import TrueFoundryRegistrySkill
@@ -611,6 +612,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ToolInfo": ".tool_info",
     "ToolResponseEvent": ".tool_response_event",
     "ToolResponseRequiredEvent": ".tool_response_required_event",
+    "TrueForgeSystemToolInfo": ".true_forge_system_tool_info",
     "TrueFoundryMcpServerManifest": ".true_foundry_mcp_server_manifest",
     "TrueFoundryModelProvider": ".true_foundry_model_provider",
     "TrueFoundryRegistrySkill": ".true_foundry_registry_skill",
@@ -959,6 +961,7 @@ __all__ = [
     "ToolInfo",
     "ToolResponseEvent",
     "ToolResponseRequiredEvent",
+    "TrueForgeSystemToolInfo",
     "TrueFoundryMcpServerManifest",
     "TrueFoundryModelProvider",
     "TrueFoundryRegistrySkill",
