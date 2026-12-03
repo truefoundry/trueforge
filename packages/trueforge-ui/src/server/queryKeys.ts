@@ -106,8 +106,17 @@ export const queryKeys = {
     detail: (name: string) => key('environments', 'detail', name),
   },
   artifacts: {
-    all: () => key('artifacts'),
+    /** Prefix of every `list` key, so a mutation can refresh the Artifacts page without touching file listings. */
+    lists: () => key('artifacts', 'list'),
     list: (params: ListArtifactsParams) => key('artifacts', 'list', params),
+    /** Prefix of every session card `session` key. */
+    sessions: () => key('artifacts', 'session'),
+    session: (sessionId: string) => key('artifacts', 'session', sessionId),
+    /** Prefix of every listing of one artifact version. */
+    filesOf: (artifactKey: string) => key('artifacts', 'files', artifactKey),
+    /** `artifactKey` carries the artifact version, so a new version lists afresh. */
+    files: ({ artifactKey, path }: { artifactKey: string; path: string }) =>
+      key('artifacts', 'files', artifactKey, path),
   },
   metrics: {
     all: () => key('metrics'),

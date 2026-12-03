@@ -87,9 +87,10 @@ export function createMockSandboxEnvironmentServer(
 export function createMockArtifactServer(overrides: Partial<ArtifactServer> = {}): ArtifactServer {
   return {
     listArtifacts: async () => ({ data: [] }),
+    listSessionArtifacts: async () => [],
     getArtifact: unavailable,
+    listArtifactFiles: async () => [],
     updateArtifact: unavailable,
-    deleteArtifact: unavailable,
     readArtifactFile: unavailable,
     ...overrides,
   };
