@@ -340,11 +340,14 @@ export function ShellRouteSync({
       search: location.search,
       routes,
     });
-    // Settings and environments both gate on capabilities; boot must wait so
+    // Settings, environments, and artifacts all gate on capabilities; boot must wait so
     // toEffectiveRoutes does not drop the deep link as root while still loading.
     if (
       !capabilitiesSettled &&
-      (configuredUrlPlace?.type === 'settings' || configuredUrlPlace?.type === 'environments')
+      (configuredUrlPlace?.type === 'settings' ||
+        configuredUrlPlace?.type === 'environments' ||
+        configuredUrlPlace?.type === 'artifacts' ||
+        configuredUrlPlace?.type === 'artifact')
     ) {
       return;
     }
