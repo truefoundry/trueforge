@@ -131,19 +131,10 @@ COPY --from=frontend-builder /app/packages/frontend/dist ./packages/trueforge/di
 
 WORKDIR /app/packages/trueforge
 
-# Chart pods run as uid 10001. Debian has groupadd; the hardened base has
-# BusyBox addgroup. Fail loudly if a future base has neither, rather than on a
-# bare "not found".
-RUN if [ -x /usr/sbin/groupadd ]; then \
-      groupadd --gid 10001 trueforge \
-      && useradd --uid 10001 --gid trueforge trueforge; \
-    elif command -v addgroup >/dev/null 2>&1 && command -v adduser >/dev/null 2>&1; then \
-      addgroup -g 10001 trueforge \
-      && adduser -D -H -u 10001 -G trueforge trueforge; \
-    else \
-      echo "base image has neither groupadd nor addgroup; cannot create uid 10001" >&2; \
-      exit 1; \
-    fi
+# Chart pods run as uid 10001. Mount BusyBox inline so shell-less/distroless
+# runtime bases work without leaving a shell in the final image.
+RUN --mount=type=bind,from=public.ecr.aws/docker/library/busybox:1.38.0-uclibc,source=/bin,target=/busybox \
+    ["/busybox/sh", "-c", "/busybox/addgroup -g 10001 trueforge && /busybox/adduser -D -H -u 10001 -G trueforge trueforge"]
 
 EXPOSE 8790
 
