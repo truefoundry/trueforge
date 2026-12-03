@@ -178,6 +178,58 @@ describe('MermaidDiagram', () => {
     expect(screen.queryByTestId('aui-mermaid-zoom-controls')).not.toBeInTheDocument();
   });
 
+  it('serializes concurrent renders so global mermaid config cannot interleave', async () => {
+    let releaseFirst: (() => void) | undefined;
+    vi.mocked(mermaid.render).mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          releaseFirst = () =>
+            resolve({ svg: '<svg viewBox="0 0 200 100"><text>first</text></svg>', diagramType: 'flowchart-v2' });
+        }),
+    );
+    render(
+      <>
+        <MermaidDiagram code={'graph TD\n  A-->B'} />
+        <MermaidDiagram code={'graph TD\n  C-->D'} />
+      </>,
+    );
+    await waitFor(() => expect(mermaid.render).toHaveBeenCalledTimes(1));
+    releaseFirst?.();
+    await waitFor(() => expect(mermaid.render).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getAllByTestId('aui-mermaid-preview')).toHaveLength(2));
+  });
+
+  it('uses a fresh render id when the same diagram re-renders', async () => {
+    const view = render(<MermaidDiagram code={CODE} />);
+    await waitFor(() => {
+      expect(screen.getByTestId('aui-mermaid-preview').querySelector('svg')).not.toBeNull();
+    });
+    const firstId = vi.mocked(mermaid.render).mock.calls[0]?.[0];
+    view.rerender(<MermaidDiagram code={'graph TD\n  A-->C'} />);
+    await waitFor(() => expect(mermaid.render).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(mermaid.render).mock.calls[1]?.[0]).not.toBe(firstId);
+  });
+
+  it('rejects oversized diagrams before rendering and leaves unclosed directives untouched', async () => {
+    render(<MermaidDiagram code={'%%{'.repeat(40_000)} />);
+    expect(await screen.findByText("Couldn't render this diagram.")).toBeInTheDocument();
+    expect(mermaid.render).not.toHaveBeenCalled();
+  });
+
+  it('keeps unclosed init directives as-is instead of rescanning for a close', async () => {
+    await renderDiagram({ code: `${'%%{'.repeat(20)}\ngraph TD\n  A-->B` });
+    const [, renderedCode] = vi.mocked(mermaid.render).mock.calls[0] ?? [];
+    expect(renderedCode).toContain('%%{'.repeat(20));
+    expect(renderedCode).toContain('A-->B');
+  });
+
+  it('labels untitled journey and sankey diagrams by their real opening keywords', async () => {
+    await renderDiagram({ code: 'journey\n  section Work\n  Task: 5: Me' });
+    expect(screen.getByText('User Journey')).toBeInTheDocument();
+    await renderDiagram({ code: 'sankey-beta\n  A,B,1' });
+    expect(screen.getByText('Sankey Diagram')).toBeInTheDocument();
+  });
+
   it('moves the diagram into a dialog when maximized and back when minimized', async () => {
     await renderDiagram();
     fireEvent.click(screen.getByRole('button', { name: 'Maximize' }));

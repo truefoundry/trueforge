@@ -19,9 +19,28 @@ const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 6;
 const ZOOM_FACTOR = 1.25;
 
+const MAX_MERMAID_CODE_CHARS = 50_000;
+
+/** Removes `%%{...}%%` directives in one forward scan; a regex over unclosed directives rescans the suffix per attempt. */
+function stripInitDirectives(code: string): string {
+  const parts: string[] = [];
+  let cursor = 0;
+  for (;;) {
+    const start = code.indexOf('%%{', cursor);
+    if (start === -1) break;
+    const end = code.indexOf('}%%', start + 3);
+    if (end === -1) break;
+    parts.push(code.slice(cursor, start));
+    cursor = end + 3;
+  }
+  if (parts.length === 0) return code;
+  parts.push(code.slice(cursor));
+  return parts.join('');
+}
+
 /** When a diagram carries `%%{init}%%` or YAML frontmatter, drop it so it cannot override our theme or security config. */
 function stripConfigOverrides(code: string): string {
-  return code.replace(/^\s*---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, '').replace(/%%\{[\s\S]*?\}%%/g, '');
+  return stripInitDirectives(code.replace(/^\s*---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, ''));
 }
 
 function clampZoom(value: number): number {
@@ -39,12 +58,12 @@ const DIAGRAM_TYPE_LABELS: Record<string, string> = {
   gantt: 'Gantt Chart',
   pie: 'Pie Chart',
   gitGraph: 'Git Graph',
-  userJourney: 'User Journey',
+  journey: 'User Journey',
   timeline: 'Timeline',
   mindmap: 'Mindmap',
   quadrantChart: 'Quadrant Chart',
   'xychart-beta': 'XY Chart',
-  sankey: 'Sankey Diagram',
+  'sankey-beta': 'Sankey Diagram',
 };
 
 function cleanTitle(raw: string): string {
@@ -53,6 +72,7 @@ function cleanTitle(raw: string): string {
 
 /** A chart names itself in its frontmatter or `title` line (e.g. a Gantt title); untitled charts fall back to their type. */
 function getDiagramTitle(code: string): string {
+  if (code.length > MAX_MERMAID_CODE_CHARS) return 'Mermaid';
   const frontmatter = /^\s*---\r?\n([\s\S]*?)\r?\n---/.exec(code)?.[1];
   const declared =
     (frontmatter ? /^\s*title\s*:\s*(.+)$/m.exec(frontmatter)?.[1] : undefined) ??
@@ -71,6 +91,17 @@ function getDiagramTitle(code: string): string {
 
 type RenderState = { status: 'loading' } | { status: 'ready'; svg: string } | { status: 'error' };
 
+// Mermaid holds one global config, so initialize+render pairs are queued; each render also gets a fresh id
+// so its temporary DOM never collides with the previous SVG from the same diagram still on screen.
+let mermaidRenderQueue: Promise<unknown> = Promise.resolve();
+let mermaidRenderCount = 0;
+
+function queueMermaidRender<T>(task: () => Promise<T>): Promise<T> {
+  const result = mermaidRenderQueue.then(task);
+  mermaidRenderQueue = result.catch(() => undefined);
+  return result;
+}
+
 function useMermaidSvg({ code, darkTheme }: { code: string; darkTheme: boolean }): RenderState {
   // Mermaid uses the id in CSS selectors, so keep only characters that are valid there.
   const renderId = `aui-mermaid-${useId().replace(/[^a-zA-Z0-9-]/g, '')}`;
@@ -78,17 +109,26 @@ function useMermaidSvg({ code, darkTheme }: { code: string; darkTheme: boolean }
 
   useEffect(() => {
     let cancelled = false;
-    // Loaded on demand so chats without diagrams never download Mermaid.
-    import('mermaid')
-      .then(async ({ default: mermaid }) => {
-        mermaid.initialize(darkTheme ? MERMAID_DARK_CONFIG : MERMAID_LIGHT_CONFIG);
+    void (async () => {
+      try {
+        if (code.length > MAX_MERMAID_CODE_CHARS) throw new Error('Mermaid diagram is too large to render');
         const stripped = stripConfigOverrides(code);
-        const { svg } = await mermaid.render(renderId, darkTheme ? neutralizeInlineColors(stripped) : stripped);
-        if (!cancelled) setState({ status: 'ready', svg });
-      })
-      .catch(() => {
+        const prepared = darkTheme ? neutralizeInlineColors(stripped) : stripped;
+        const svg = await queueMermaidRender(async () => {
+          if (cancelled) return null;
+          // Loaded on demand so chats without diagrams never download Mermaid.
+          const { default: mermaid } = await import('mermaid');
+          if (cancelled) return null;
+          mermaid.initialize(darkTheme ? MERMAID_DARK_CONFIG : MERMAID_LIGHT_CONFIG);
+          mermaidRenderCount += 1;
+          const { svg: rendered } = await mermaid.render(`${renderId}-${mermaidRenderCount}`, prepared);
+          return rendered;
+        });
+        if (!cancelled && svg != null) setState({ status: 'ready', svg });
+      } catch {
         if (!cancelled) setState({ status: 'error' });
-      });
+      }
+    })();
     return () => {
       cancelled = true;
     };
