@@ -86,6 +86,7 @@ import { FilePreviewPanel } from '../atoms/FilePreviewPanel.js';
 import { HistoryLoader } from '../atoms/HistoryLoader.js';
 import { Markdown } from '../atoms/Markdown.js';
 import { MarkdownTable } from '../atoms/MarkdownTable.js';
+import { MermaidDiagram } from '../atoms/MermaidDiagram.js';
 import { MessageActionBar } from '../atoms/MessageActionBar.js';
 import { MessageCancelledBanner } from '../atoms/MessageCancelledBanner.js';
 import { MessageErrorBanner } from '../atoms/MessageErrorBanner.js';
@@ -236,6 +237,7 @@ export const defaultSlots = {
   MessageTimestamp,
   Markdown,
   MarkdownTable,
+  MermaidDiagram,
   SyntaxHighlighter,
   OpenUiFenceBlock,
   SandboxArtifactDownload,
