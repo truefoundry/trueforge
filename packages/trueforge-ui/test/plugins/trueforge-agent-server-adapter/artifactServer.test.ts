@@ -60,6 +60,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+// Under jsdom, `Response.blob()` can return a Blob without `.text()` depending on the Node version, so the stubbed
+// download hands back one known Blob and tests compare it by identity.
+function stubDownload() {
+  const bytes = new Blob(['file bytes']);
+  const download = vi.fn(async () => ({ ok: true, status: 200, blob: async () => bytes }));
+  vi.stubGlobal('fetch', download);
+  return { bytes, download };
+}
+
 describe('createArtifactServer', () => {
   it('lists artifacts with paging tokens and forwards the name search', async () => {
     const list = vi.fn(async () => ({
@@ -161,8 +170,7 @@ describe('createArtifactServer', () => {
 
   it('reads a top-level file by listing the folder and fetching its download url', async () => {
     const listFiles = vi.fn(async () => ({ data: [dataDir, htmlFile] }));
-    const fetchFile = vi.fn(async () => new Response('<h1>hi</h1>'));
-    vi.stubGlobal('fetch', fetchFile);
+    const { bytes, download } = stubDownload();
 
     const blob = await createArtifactServer(mockClient({ listFiles })).readArtifactFile({
       id: 'a1',
@@ -170,16 +178,13 @@ describe('createArtifactServer', () => {
     });
 
     expect(listFiles).toHaveBeenCalledWith('a1', {});
-    expect(fetchFile).toHaveBeenCalledWith('https://s3.test/index.html');
-    await expect(blob.text()).resolves.toBe('<h1>hi</h1>');
+    expect(download).toHaveBeenCalledWith('https://s3.test/index.html');
+    expect(blob).toBe(bytes);
   });
 
   it('reads a nested file by listing its parent folder', async () => {
     const listFiles = vi.fn(async () => ({ data: [csvFile] }));
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response('1,2,3')),
-    );
+    const { bytes, download } = stubDownload();
 
     const blob = await createArtifactServer(mockClient({ listFiles })).readArtifactFile({
       id: 'a1',
@@ -187,24 +192,22 @@ describe('createArtifactServer', () => {
     });
 
     expect(listFiles).toHaveBeenCalledWith('a1', { path: 'data/' });
-    await expect(blob.text()).resolves.toBe('1,2,3');
+    expect(download).toHaveBeenCalledWith('https://s3.test/a.csv');
+    expect(blob).toBe(bytes);
   });
 
   it('reads the only top-level file of a single-file artifact without fetching its details', async () => {
     const get = vi.fn(async () => ({ data: sdkArtifact }));
     const listFiles = vi.fn(async () => ({ data: [htmlFile] }));
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response('page')),
-    );
+    const { bytes, download } = stubDownload();
 
     const blob = await createArtifactServer(mockClient({ get, listFiles })).readArtifactFile({ id: 'a1' });
 
     expect(get).not.toHaveBeenCalled();
     expect(listFiles).toHaveBeenCalledOnce();
     expect(listFiles).toHaveBeenCalledWith('a1', {});
-    expect(fetch).toHaveBeenCalledWith('https://s3.test/index.html');
-    await expect(blob.text()).resolves.toBe('page');
+    expect(download).toHaveBeenCalledWith('https://s3.test/index.html');
+    expect(blob).toBe(bytes);
   });
 
   it('fails to read a single-file artifact that has no files yet', async () => {

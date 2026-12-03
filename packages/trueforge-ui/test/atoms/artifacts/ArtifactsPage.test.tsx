@@ -229,6 +229,27 @@ describe('ArtifactsPage folder artifacts', () => {
     expect(await screen.findByRole('complementary', { name: 'Preview of index.html' })).toBeInTheDocument();
   });
 
+  it('starts on the entry file again when a folder is reopened after another file was picked', async () => {
+    const { server } = folderServer();
+    renderWith(server);
+
+    fireEvent.click(await screen.findByText('Dummy site'));
+    const panel = await screen.findByRole('complementary', { name: 'Preview of index.html' });
+    fireEvent.click(within(panel).getByRole('button', { name: /^assets$/ }));
+    fireEvent.click(await within(panel).findByRole('button', { name: /app\.js/ }));
+    await screen.findByRole('complementary', { name: 'Preview of app.js' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close preview' }));
+    await waitFor(() => expect(screen.queryByRole('complementary')).not.toBeInTheDocument());
+
+    fireEvent.click(screen.getByText('Dummy site'));
+    const reopened = await screen.findByRole('complementary', { name: 'Preview of index.html' });
+    expect(await within(reopened).findByRole('button', { name: /^index\.html/ })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+  });
+
   it('tells a viewer without access, instead of a generic failure, when the files are refused', async () => {
     const forbidden = Object.assign(new Error('Forbidden'), { statusCode: 403 });
     const { server } = folderServer();

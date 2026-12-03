@@ -60,7 +60,9 @@ export function FilePreviewHost() {
   const target = preview.target;
   const targetKey = target == null ? null : `${target.turnId}:${target.path}`;
   const [selection, setSelection] = useState<{ targetKey: string; path: string } | null>(null);
-  // A pick belongs to the preview it was made in, so opening another preview starts on that folder's entry file.
+  // A pick belongs to the preview it was made in. It is dropped once that preview closes or another opens, so
+  // reopening the same folder starts on its entry file, which the freshly mounted tree reveals.
+  if (selection != null && selection.targetKey !== targetKey) setSelection(null);
   const picked = selection != null && selection.targetKey === targetKey ? selection.path : null;
   const selectedPath = picked ?? target?.folder?.entryPoint ?? null;
   const activeTarget = useMemo(() => activeFileTarget(target, selectedPath), [target, selectedPath]);
