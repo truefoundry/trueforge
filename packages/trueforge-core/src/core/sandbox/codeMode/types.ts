@@ -14,24 +14,8 @@ export const CodeModeRequestSchema = z.discriminatedUnion('op', [
     tool: z.string().min(1),
     arguments: z.record(z.string(), z.unknown()).optional(),
   }),
-  z.object({
-    op: z.literal('await_approval'),
-    tool_call_id: z.string().min(1),
-  }),
 ]);
 export type CodeModeRequest = z.infer<typeof CodeModeRequestSchema>;
-
-/**
- * Reply to `call_tool` / `await_approval` when the call needs a user decision that has not
- * arrived yet. The client re-polls with `await_approval` until it gets a result or an error.
- * `tool_call_id` names the gated call; the host mints it, since no model tool call exists.
- */
-export const CodeModeApprovalPendingSchema = z.object({
-  approval_pending: z.object({
-    tool_call_id: z.string().min(1),
-  }),
-});
-export type CodeModeApprovalPending = z.infer<typeof CodeModeApprovalPendingSchema>;
 
 export const CodeModeErrorSourceSchema = z.enum(['internal', 'caller', 'transport']);
 export type CodeModeErrorSource = z.infer<typeof CodeModeErrorSourceSchema>;

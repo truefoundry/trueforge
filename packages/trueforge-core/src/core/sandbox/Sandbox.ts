@@ -97,13 +97,13 @@ export interface SandboxOptions<TEnvironment = undefined> {
   /** Pre-resolved credential-store file content (null = clear / no git auth). */
   resolvedGitCredentialsContent?: string | null | undefined;
   /**
-   * When false, a Code Mode call that needs approval is refused. When true, the script is
-   * handed a ticket to poll instead.
+   * When false, a Code Mode call that needs approval is refused. When true, the script's request
+   * waits for the user's decision.
    */
   codeModeApprovalsEnabled: boolean;
-  /** How long a Code Mode approval ticket stays valid before the gated call fails. */
+  /** How long a gated Code Mode call waits for the user's decision before it fails. */
   codeModeApprovalTimeoutMs: number;
-  /** Used to derive the Code Mode NATS wait as request + connect. */
+  /** Used to derive the Code Mode NATS wait as request + connect (+ approval window when enabled). */
   mcpRequestTimeoutMs: number;
   mcpConnectTimeoutMs: number;
   tracing: AgentTracing;
@@ -251,8 +251,10 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     this.fileDownloadEnabled = options.fileDownloadEnabled ?? false;
     this.codeModeApprovalsEnabled = options.codeModeApprovalsEnabled;
     this.codeModeApprovalTimeoutMs = options.codeModeApprovalTimeoutMs;
-    const mcpBoundTimeoutMs = options.mcpRequestTimeoutMs + options.mcpConnectTimeoutMs;
-    this.requestTimeoutSeconds = Math.ceil(mcpBoundTimeoutMs / 1000) + NATS_REQUEST_TIMEOUT_BUFFER_SECONDS;
+    // A gated call holds its one request open through the approval window, then runs the tool.
+    const approvalWaitMs = options.codeModeApprovalsEnabled ? options.codeModeApprovalTimeoutMs : 0;
+    const hostBoundTimeoutMs = approvalWaitMs + options.mcpRequestTimeoutMs + options.mcpConnectTimeoutMs;
+    this.requestTimeoutSeconds = Math.ceil(hostBoundTimeoutMs / 1000) + NATS_REQUEST_TIMEOUT_BUFFER_SECONDS;
     this.logger = options.logger.child({ module: 'Sandbox' });
     this.resolvedGitCredentialsContent = options.resolvedGitCredentialsContent ?? null;
 

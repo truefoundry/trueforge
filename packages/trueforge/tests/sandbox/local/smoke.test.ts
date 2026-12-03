@@ -343,7 +343,7 @@ async function withCodeModeTransport(params: {
 
 /**
  * A tool that needs approval must never execute from a script, with the flag off (refused
- * outright) or on (ticket, then a poll that cannot be satisfied until a broker exists).
+ * outright) or on (the request fails because no approval can be collected until a broker exists).
  */
 async function smokeCodeModeApprovalGate(params: {
   sandboxRootPath: string;

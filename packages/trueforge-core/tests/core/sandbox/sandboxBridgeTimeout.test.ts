@@ -9,6 +9,7 @@ const AGENT_COMMAND = 'echo hello';
 function makeSandbox(options: {
   mcpRequestTimeoutMs: number;
   mcpConnectTimeoutMs: number;
+  approvalsEnabled?: boolean;
   transport?: CodeModeTransport;
 }): {
   sandbox: Sandbox;
@@ -46,7 +47,7 @@ function makeSandbox(options: {
   return {
     sandbox: new Sandbox({
       provider,
-      codeModeApprovalsEnabled: false,
+      codeModeApprovalsEnabled: options.approvalsEnabled ?? false,
       codeModeApprovalTimeoutMs: 120_000,
       mcpRequestTimeoutMs: options.mcpRequestTimeoutMs,
       mcpConnectTimeoutMs: options.mcpConnectTimeoutMs,
@@ -67,27 +68,35 @@ async function execAgentCommand(sandbox: Sandbox, execCalls: SandboxExecParams[]
   return call;
 }
 
+function makeTimeoutCapturingTransport(): {
+  transport: CodeModeTransport;
+  capturedTimeoutSeconds: () => number | undefined;
+} {
+  let capturedTimeoutSeconds: number | undefined;
+  const transport: CodeModeTransport = {
+    getClientInstall: () => ({
+      content: '#!/usr/bin/env python3\nprint("mock")\n',
+      remotePath: '/opt/tfy/mcp-client/mcp_client.py',
+      pathBinSymlink: '/usr/local/bin/mcp-client',
+    }),
+    start: params => {
+      capturedTimeoutSeconds = params.requestTimeoutSeconds;
+      return Promise.resolve({
+        env: {
+          TFY_NATS_URL: 'ws://localhost:4223',
+          TFY_NATS_SUBJECT_PREFIX: 'sandbox.bridge.test',
+          TFY_CM_REQUEST_TIMEOUT_SECONDS: String(params.requestTimeoutSeconds),
+        },
+      });
+    },
+    stop: () => Promise.resolve(),
+  };
+  return { transport, capturedTimeoutSeconds: () => capturedTimeoutSeconds };
+}
+
 describe('Code Mode timeouts', () => {
   it('derives the Code Mode wait from MCP request + connect plus a buffer', async () => {
-    let capturedTimeoutSeconds: number | undefined;
-    const transport: CodeModeTransport = {
-      getClientInstall: () => ({
-        content: '#!/usr/bin/env python3\nprint("mock")\n',
-        remotePath: '/opt/tfy/mcp-client/mcp_client.py',
-        pathBinSymlink: '/usr/local/bin/mcp-client',
-      }),
-      start: params => {
-        capturedTimeoutSeconds = params.requestTimeoutSeconds;
-        return Promise.resolve({
-          env: {
-            TFY_NATS_URL: 'ws://localhost:4223',
-            TFY_NATS_SUBJECT_PREFIX: 'sandbox.bridge.test',
-            TFY_CM_REQUEST_TIMEOUT_SECONDS: String(params.requestTimeoutSeconds),
-          },
-        });
-      },
-      stop: () => Promise.resolve(),
-    };
+    const { transport, capturedTimeoutSeconds } = makeTimeoutCapturingTransport();
     const { sandbox, execCalls } = makeSandbox({
       mcpRequestTimeoutMs: 90_000,
       mcpConnectTimeoutMs: 30_000,
@@ -97,13 +106,30 @@ describe('Code Mode timeouts', () => {
 
     const call = await execAgentCommand(sandbox, execCalls);
 
-    expect(capturedTimeoutSeconds).toBe(150);
+    expect(capturedTimeoutSeconds()).toBe(150);
     expect(call.env?.['TFY_CM_REQUEST_TIMEOUT_SECONDS']).toBe('150');
     expect(call.env?.['PATH']).toBeUndefined();
     expect(call.env?.['PYTHONPATH']).toBe('/opt/tfy/mcp-client');
     const init = execCalls.find(item => item.command.includes('ln -sf'));
     expect(init?.command).toContain('/usr/local/bin/mcp-client');
     expect(init?.command).not.toContain('/opt/tfy/mcp-client/bin/mcp-client');
+  });
+
+  it('adds the approval window to the Code Mode wait when approvals are on', async () => {
+    const { transport, capturedTimeoutSeconds } = makeTimeoutCapturingTransport();
+    const { sandbox, execCalls } = makeSandbox({
+      mcpRequestTimeoutMs: 90_000,
+      mcpConnectTimeoutMs: 30_000,
+      approvalsEnabled: true,
+      transport,
+    });
+    sandbox.configureCodeMode([makeMockIMCPServer({ name: 'github', preload: true })]);
+
+    const call = await execAgentCommand(sandbox, execCalls);
+
+    // 120s approval window + 90s request + 30s connect + 30s buffer.
+    expect(capturedTimeoutSeconds()).toBe(270);
+    expect(call.env?.['TFY_CM_REQUEST_TIMEOUT_SECONDS']).toBe('270');
   });
 
   it('leaves the exec timeout to the provider default', async () => {

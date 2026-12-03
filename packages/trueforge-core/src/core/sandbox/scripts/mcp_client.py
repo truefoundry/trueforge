@@ -53,11 +53,6 @@ class _ServerConfig(TypedDict):
     allowed_tools: list[str]
 
 
-# A gated call returns a ticket; the host is polled for the outcome on this cadence. Polling
-# keeps each bridge request short, since a decision can take far longer than a tool call.
-# The host owns the deadline, so the loop below has no bound of its own.
-_APPROVAL_POLL_INTERVAL_SECONDS = 2.0
-
 _raw_servers = os.environ.get("TFY_MCP_SERVERS")
 _servers_map: dict[str, _ServerConfig] = json.loads(base64.b64decode(_raw_servers).decode()) if _raw_servers else {}
 
@@ -153,28 +148,6 @@ async def _nats_request(subject: str, payload: dict[str, Any]) -> Any:
             logger.debug("Error closing NATS connection", exc_info=True)
 
 
-def _pending_tool_call_id(raw: Any) -> str | None:
-    """Ticket handed back when the call needs a user decision, else None."""
-    if not isinstance(raw, dict):
-        return None
-    pending = raw.get("approval_pending")
-    if not isinstance(pending, dict):
-        return None
-    tool_call_id = pending.get("tool_call_id")
-    return tool_call_id if isinstance(tool_call_id, str) and tool_call_id else None
-
-
-async def _await_approval(tool_call_id: str) -> Any:
-    while True:
-        await asyncio.sleep(_APPROVAL_POLL_INTERVAL_SECONDS)
-        raw = await _nats_request(
-            _require_nats_subject(),
-            {"op": "await_approval", "tool_call_id": tool_call_id},
-        )
-        if _pending_tool_call_id(raw) is None:
-            return raw
-
-
 def _project_call_tool_result(server: str, tool: str, result: CallToolResult) -> Any:
     """Project an MCP-wire CallToolResult into the user-facing Python value."""
     if result.isError:
@@ -201,13 +174,11 @@ def _project_call_tool_result(server: str, tool: str, result: CallToolResult) ->
 async def call_tool(server: str, tool: str, body: dict[str, Any]) -> Any:
     _check_tool_allowed(server, tool)
 
+    # A tool that needs approval holds this one request open until the host has the decision.
     raw = await _nats_request(
         _require_nats_subject(),
         {"op": "call_tool", "server": server, "tool": tool, "arguments": body},
     )
-    pending_tool_call_id = _pending_tool_call_id(raw)
-    if pending_tool_call_id is not None:
-        raw = await _await_approval(pending_tool_call_id)
     try:
         result = CallToolResult.model_validate(raw)
     except Exception as e:

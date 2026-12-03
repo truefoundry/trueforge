@@ -995,7 +995,7 @@ export interface SharedServerConfiguration {
    */
   CODE_MODE_APPROVALS_ENABLED: boolean;
   /**
-   * How long a Code Mode approval ticket stays valid before the gated call fails.
+   * How long a gated Code Mode call waits for the user's decision before it fails.
    * Env: `CODE_MODE_APPROVAL_TIMEOUT_MS`. Default 2 minutes.
    */
   CODE_MODE_APPROVAL_TIMEOUT_MS: number;
