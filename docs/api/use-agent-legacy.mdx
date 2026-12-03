@@ -638,7 +638,11 @@ for (const pending of pendingQuestions) {
     if (msg?.type !== 'model.message') continue;
     const call = msg.toolCalls?.find((tc) => tc.id === ref.id);
     // tool.response_required covers any client-side tool; handle ask_user_question here.
-    if (call?.toolInfo.type !== 'truefoundry-system' || call.toolInfo.name !== 'ask_user_question') continue;
+    if (
+      (call?.toolInfo.type !== 'truefoundry-system' && call?.toolInfo.type !== 'trueforge-system') ||
+      call.toolInfo.name !== 'ask_user_question'
+    )
+      continue;
     const { question, options } = JSON.parse(call.function.arguments || '{}') as { question?: string; options?: string[] };
     console.log(question, options);
     responses.push({
@@ -696,7 +700,7 @@ for pending in pending_questions:
         if call is None:
             continue
         # tool.response_required covers any client-side tool; handle ask_user_question here.
-        if call.tool_info.type != "truefoundry-system" or call.tool_info.name != "ask_user_question":
+        if call.tool_info.type not in ("truefoundry-system", "trueforge-system") or call.tool_info.name != "ask_user_question":
             continue
         payload = json.loads(call.function.arguments or "{}")
         print(payload.get("question"), payload.get("options"))
