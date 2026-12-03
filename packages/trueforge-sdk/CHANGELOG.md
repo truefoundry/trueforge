@@ -1,55 +1,3 @@
-## [0.187.0] - 2026-12-02
-
-## [0.187.0-rc.2] - 2026-12-01
-
-## [0.187.0-rc.1] - 2026-11-30
-
-## [0.185.0] - 2026-11-13
-
-## [0.185.0-rc.1] - 2026-11-11
-
-## [0.184.0] - 2026-11-05
-
-## [0.184.0-rc.1] - 2026-11-04
-
-## [0.183.0] - 2026-11-03
-
-## [0.183.0-rc.1] - 2026-11-02
-
-## [0.183.0-rc.0] - 2026-11-02
-
-## [0.182.0] - 2026-10-30
-
-## [0.182.0-rc.1] - 2026-10-29
-
-## [0.181.0] - 2026-10-28
-
-## [0.181.0-rc.1] - 2026-10-26
-
-## [0.180.0] - 2026-10-23
-
-## [0.180.0-rc.0] - 2026-10-21
-
-## [0.179.0] - 2026-10-14
-
-## [0.179.0-rc.1] - 2026-10-13
-
-## [0.178.0] - 2026-10-09
-
-## [0.178.0-rc.2] - 2026-10-08
-
-## [0.178.0-rc.1] - 2026-10-08
-
-## [0.177.0] - 2026-10-07
-
-## [0.177.0-rc.1] - 2026-10-05
-
-## [0.0.0] - 2026-09-29
-
-## [0.2.1] - 2026-09-29
-
-## [0.2.1-rc.0] - 2026-09-22
-
 ## 0.187.0
 
 ### Patch Changes
@@ -96,6 +44,17 @@
 - 80803da: Revert the internal `POST /api/internal/sessions/{session_id}/turns` endpoint and the `service` session source arm. Keep `getSessionById` for service-key assume-user turn flows.
 - 9421cfb: Select each thread's model in the orchestrator, before the thread's first model call, instead of when the thread is built: a new turn's main thread is routed on the conversation and each new subagent on its delegated task. When model routing chooses a model, a new `thread.switch_model` event records it with `model.name` and `model.params.reasoning_effort`, and the model is saved with the thread. Any other model is neither recorded nor saved: a thread resumes on its saved routed model, or else on the model its spec or subagent request names, and rebuilds never route an existing thread. `thread.created` no longer carries a model. An unknown model or a failed Auto routing now ends the turn with an error instead of returning 422. `AgentThreadOrchestrator` takes a required `resolveModel` input; `ITurnResourceResolver.resolveModel` routes subagents, falls back to an Auto root's model and reports how the model was chosen, and `routeModel` is replaced by `autoModelRouterAvailable`. `ISessionStore.createTurn` no longer takes `main_thread_model`, and the new `patchThreadModel` saves a thread's model once chosen.
 - 8732a95: Persist the model each subagent runs on, including the effort returned with it, so a rebuilt subagent resumes on both. A subagent on a different model from its parent runs on that model's own defaults instead of the parent's params. `AgentDefinition` no longer carries the model; it's a separate `AgentModel`.
+## 0.186.0
+
+### Patch Changes
+
+- a80ed4a: Regenerate the TypeScript and Python SDKs after the Fern core/generator bump (schema validation fixes; Python distribution name `trueforge-sdk`).
+
+## 0.186.0-rc.1
+
+### Patch Changes
+
+- a80ed4a: Regenerate the TypeScript and Python SDKs after the Fern core/generator bump (schema validation fixes; Python distribution name `trueforge-sdk`).
 
 ## 0.185.0
 
