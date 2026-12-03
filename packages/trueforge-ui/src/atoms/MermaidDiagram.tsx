@@ -38,9 +38,21 @@ function stripInitDirectives(code: string): string {
   return parts.join('');
 }
 
-/** When a diagram carries `%%{init}%%` or YAML frontmatter, drop it so it cannot override our theme or security config. */
+/**
+ * When a diagram carries `%%{init}%%` or YAML frontmatter, drop it so it cannot override our theme or security config
+ * and its YAML is never parsed. Every fence form Mermaid accepts goes: indented, trailing spaces, any line ending,
+ * and frontmatter exposed once an earlier directive or frontmatter block in front of it is removed.
+ */
 function stripConfigOverrides(code: string): string {
-  return stripInitDirectives(code.replace(/^\s*---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, ''));
+  const withoutDirectives = stripInitDirectives(code.replace(/\r\n?/g, '\n'));
+  const frontmatter = /(?:\s|%%[^\n]*(?:\n|$))*---[^\S\n]*\n[\s\S]*?\n[^\S\n]*---[^\S\n]*(?:\n|$)/y;
+  let cursor = 0;
+  for (;;) {
+    frontmatter.lastIndex = cursor;
+    if (frontmatter.exec(withoutDirectives) == null) break;
+    cursor = frontmatter.lastIndex;
+  }
+  return withoutDirectives.slice(cursor);
 }
 
 function clampZoom(value: number): number {

@@ -79,6 +79,55 @@ describe('MermaidDiagram', () => {
     expect(renderedSvg().style.marginRight).toBe('auto');
   });
 
+  it('strips frontmatter with a trailing space on the opening fence', async () => {
+    await renderDiagram({ code: '--- \nconfig:\n  theme: forest\n---\ngraph TD\n  A-->B' });
+    const [, renderedCode] = vi.mocked(mermaid.render).mock.calls[0] ?? [];
+    expect(renderedCode).not.toContain('forest');
+    expect(renderedCode).toContain('A-->B');
+  });
+
+  it('strips indented frontmatter fences', async () => {
+    await renderDiagram({ code: '  ---\nconfig:\n  theme: forest\n  ---\ngraph TD\n  A-->B' });
+    const [, renderedCode] = vi.mocked(mermaid.render).mock.calls[0] ?? [];
+    expect(renderedCode).not.toContain('forest');
+    expect(renderedCode).toContain('A-->B');
+  });
+
+  it('strips frontmatter with CR-only line endings and normalizes the rest', async () => {
+    await renderDiagram({ code: '---\rconfig:\r  theme: forest\r---\rgraph TD\r  A-->B' });
+    const [, renderedCode] = vi.mocked(mermaid.render).mock.calls[0] ?? [];
+    expect(renderedCode).not.toContain('forest');
+    expect(renderedCode).not.toContain('\r');
+    expect(renderedCode).toContain('A-->B');
+  });
+
+  it('strips frontmatter hidden behind a directive and repeated frontmatter blocks', async () => {
+    const code =
+      '%%{init: {"theme": "forest"}}%%\n---\nconfig:\n  theme: forest\n---\n---\nconfig:\n  theme: forest\n---\ngraph TD\n  A-->B';
+    await renderDiagram({ code });
+    const [, renderedCode] = vi.mocked(mermaid.render).mock.calls[0] ?? [];
+    expect(renderedCode).not.toContain('forest');
+    expect(renderedCode).not.toContain('%%{');
+    expect(renderedCode).toContain('A-->B');
+  });
+
+  it('strips frontmatter hidden behind a comment line', async () => {
+    await renderDiagram({ code: '%% a comment\n---\nconfig:\n  theme: forest\n---\ngraph TD\n  A-->B' });
+    const [, renderedCode] = vi.mocked(mermaid.render).mock.calls[0] ?? [];
+    expect(renderedCode).not.toContain('forest');
+    expect(renderedCode).toContain('A-->B');
+  });
+
+  it('strips nested-alias frontmatter so its YAML never reaches the renderer', async () => {
+    const aliases = Array.from({ length: 22 }, (_, i) =>
+      i === 0 ? '  a0: &a0 ["lol", "lol", "lol"]' : `  a${i}: &a${i} [*a${i - 1}, *a${i - 1}, *a${i - 1}]`,
+    ).join('\n');
+    await renderDiagram({ code: `--- \nconfig:\n${aliases}\n---\ngraph TD\n  A-->B` });
+    const [, renderedCode] = vi.mocked(mermaid.render).mock.calls[0] ?? [];
+    expect(renderedCode).not.toContain('&a');
+    expect(renderedCode).toContain('A-->B');
+  });
+
   it('strips init directives and frontmatter before rendering', async () => {
     await renderDiagram({
       code: '---\nconfig:\n  theme: forest\n---\n%%{init: {"securityLevel": "loose"}}%%\ngraph TD\n  A-->B',
