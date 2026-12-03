@@ -48,7 +48,7 @@ export type DraftModelSelectorProps = {
 };
 
 export function DraftModelSelector({ disabled }: DraftModelSelectorProps) {
-  const { models, loading, loaded, error: catalogError, ensureLoaded } = useDraftCatalog();
+  const { models, loading, loaded, modelsSettled, ensureLoaded } = useDraftCatalog();
   const { agentSpec, draftSessionId } = useTrueForgeAgentSpec();
   const lastUsedModel = useTrueForgeLastUsedModel();
   const updateAgentSpec = useTrueForgeUpdateAgentSpec();
@@ -99,7 +99,7 @@ export function DraftModelSelector({ disabled }: DraftModelSelectorProps) {
     selected?.warning?.trim() ||
     unavailableSavedModelWarning({
       draftSessionId,
-      catalogSettled: loaded && !loading && catalogError == null,
+      catalogSettled: modelsSettled,
       currentKey,
       models,
       isAutoModelKept,

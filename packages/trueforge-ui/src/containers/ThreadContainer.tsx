@@ -59,6 +59,7 @@ export function ThreadContainer({ composer }: ThreadContainerProps) {
 
   const isEmpty = useAuiState(isNewChatView);
   const isLoading = useAuiState(s => s.thread.isLoading);
+  const remoteId = useAuiState(s => s.threadListItem.remoteId);
   const messageCount = useAuiState(s => s.thread.messages.length);
   // Skeleton only while a thread that has no messages yet is loading.
   const showMessageSkeleton = isLoading && messageCount === 0;
@@ -105,7 +106,8 @@ export function ThreadContainer({ composer }: ThreadContainerProps) {
                     </ThreadViewportShell>
                   </ThreadPrimitive.Viewport>
 
-                  {!showMessageSkeleton && !isEmpty && (
+                  {/* Startup has no remote id yet. An open session keeps the composer while history loads. */}
+                  {!isEmpty && (remoteId != null || !showMessageSkeleton) && (
                     <ThreadComposerAreaShell isEmpty={isEmpty}>
                       <ThreadPrimitive.ScrollToBottom asChild>
                         <ScrollToBottomButton />
