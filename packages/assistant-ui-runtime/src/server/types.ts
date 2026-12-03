@@ -604,6 +604,7 @@ export interface SettingsCapability {
   sandboxProviders?: SettingsCapabilitySection;
   webSearch?: SettingsCapabilitySection;
   memoryProviders?: SettingsCapabilitySection;
+  autoModelRouting?: SettingsCapabilitySection;
 }
 
 /**
@@ -626,7 +627,7 @@ export interface AgentBuilderCapabilitiesResponse {
      * `disabled` shows Auto as unselectable with `reason`; `enabled` when the tenant allows it and the user has the
      * models it picks from.
      */
-    auto: { status: 'not_configured' | 'disabled' | 'enabled'; reason?: string };
+    autoModelRouting: { status: 'not_configured' | 'disabled' | 'enabled'; reason?: string };
     /** Finest supported sharing scope; `subject` allows invite-by-user as well as tenant-wide sharing. */
     sessionSharing: { granularity: 'tenant' | 'subject' };
   };

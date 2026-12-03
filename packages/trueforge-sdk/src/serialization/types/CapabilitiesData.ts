@@ -15,7 +15,7 @@ export const CapabilitiesData: core.serialization.ObjectSchema<
     serializers.CapabilitiesData.Raw,
     TrueForge.CapabilitiesData
 > = core.serialization.object({
-    auto: AutoCapability,
+    autoModelRouting: core.serialization.property("auto_model_routing", AutoCapability),
     memory: MemoryCapability.optional(),
     sandbox: SandboxCapability,
     sessionSharing: core.serialization.property("session_sharing", SessionSharingCapability),
@@ -26,7 +26,7 @@ export const CapabilitiesData: core.serialization.ObjectSchema<
 
 export declare namespace CapabilitiesData {
     export interface Raw {
-        auto: AutoCapability.Raw;
+        auto_model_routing: AutoCapability.Raw;
         memory?: MemoryCapability.Raw | null;
         sandbox: SandboxCapability.Raw;
         session_sharing: SessionSharingCapability.Raw;

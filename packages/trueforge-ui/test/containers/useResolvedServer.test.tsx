@@ -25,7 +25,7 @@ const mockCreateTrueForgeAgentUIServer = vi.fn((options?: { permissions?: Permis
         data: {
           sandbox: { enabled: true, environments: { enabled: true } },
           skill: { enabled: true },
-          auto: { status: 'not_configured' },
+          autoModelRouting: { status: 'not_configured' },
           sessionSharing: tenantSessionSharing,
           settings: allSettingsSections(true),
         },
@@ -100,7 +100,7 @@ describe('useResolvedServer', () => {
     const capabilities: AgentBuilderCapabilitiesResponse['data'] = {
       sandbox: { enabled: false, environments: { enabled: false } },
       skill: { enabled: true },
-      auto: { status: 'disabled' },
+      autoModelRouting: { status: 'disabled' },
       sessionSharing: tenantSessionSharing,
     };
     const { result } = renderHook(() =>
@@ -127,7 +127,7 @@ describe('useResolvedServer', () => {
           data: {
             sandbox: { enabled: true, environments: { enabled: true } },
             skill: { enabled: true },
-            auto: { status: 'not_configured' },
+            autoModelRouting: { status: 'not_configured' },
             sessionSharing: tenantSessionSharing,
             settings: allSettingsSections(true),
           },

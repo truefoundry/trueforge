@@ -47,7 +47,7 @@ function renderSettings(
       data: {
         sandbox: { enabled: true },
         skill: { enabled: true },
-        auto: autoNotConfigured,
+        autoModelRouting: autoNotConfigured,
         sessionSharing: tenantSessionSharing,
         settings: { ...sections, webSearch: { enabled: true, manageProviders } },
       },
