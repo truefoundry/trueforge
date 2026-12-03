@@ -57,7 +57,7 @@ describe('contextCompaction', () => {
       expect.anything(),
       expect.objectContaining({
         reason: 'compaction',
-        metadata: { 'tfg.thread_id': 'main' },
+        metadata: { 'tfg.thread_id': 'main', 'tfg.compaction': 'true' },
       }),
     );
   });
@@ -73,6 +73,7 @@ describe('contextCompaction', () => {
         reason: 'compaction',
         metadata: {
           'tfg.thread_id': 'main',
+          'tfg.compaction': 'true',
           'tfg.model_selection': 'auto',
         },
       }),

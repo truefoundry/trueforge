@@ -230,6 +230,8 @@ export class ContextCompaction implements PreLLMAgentContextProcessor {
         reason: 'compaction',
         metadata: {
           'tfg.thread_id': execution.threadId,
+          // Kept while traces still key off this tag; the call reason covers the same calls.
+          'tfg.compaction': 'true',
           ...(execution.autoRouted ? { 'tfg.model_selection': 'auto' } : {}),
         },
       });
