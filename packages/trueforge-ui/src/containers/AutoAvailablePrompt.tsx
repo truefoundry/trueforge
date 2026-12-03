@@ -10,9 +10,8 @@ import { useSlot } from '../theme/SlotsProvider.js';
 import { readAutoAvailablePromptDismissed, writeAutoAvailablePromptDismissed } from './autoAvailablePromptDismissal.js';
 
 /**
- * When Auto is switched off for the tenant, admins get a one-time nudge to set it up.
- * The web search settings flag mirrors the admin role in every deployment mode, so it stands in for admin
- * and non-admins never see the prompt.
+ * When Auto is set up but disabled, admins get a one-time nudge to configure it.
+ * The Auto settings section is only open to admins when routing is set up, so non-admins never see the prompt.
  */
 export function AutoAvailablePrompt() {
   const AutoAvailableCard = useSlot('AutoAvailableCard');
@@ -26,8 +25,8 @@ export function AutoAvailablePrompt() {
     settled &&
     !dismissed &&
     shell != null &&
-    capabilities?.settings?.webSearch?.enabled === true &&
-    capabilities.auto.status === 'disabled';
+    capabilities?.settings?.autoModelRouting?.enabled === true &&
+    capabilities.autoModelRouting.status === 'disabled';
 
   useEffect(() => {
     if (open) track(AnalyticsEvents.AutoPrompt.SHOWN);

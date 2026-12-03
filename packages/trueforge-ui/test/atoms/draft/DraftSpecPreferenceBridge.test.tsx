@@ -51,11 +51,11 @@ async function expectMemoryUntouched() {
 
 function renderBridge({
   memory,
-  auto = { status: 'not_configured' },
+  autoModelRouting = { status: 'not_configured' },
   models = [],
 }: {
   memory?: { enabled: boolean };
-  auto?: AgentBuilderCapabilitiesResponse['data']['auto'];
+  autoModelRouting?: AgentBuilderCapabilitiesResponse['data']['autoModelRouting'];
   models?: ModelSelection[];
 } = {}) {
   const server = createMockAgentUIServer({
@@ -64,7 +64,7 @@ function renderBridge({
       data: {
         sandbox: { enabled: true },
         skill: { enabled: true },
-        auto,
+        autoModelRouting,
         sessionSharing: tenantSessionSharing,
         webSearch: { enabled: false },
         ...(memory === undefined ? {} : { memory }),
@@ -254,7 +254,7 @@ describe('DraftSpecPreferenceBridge Auto default', () => {
     agentSpec = { model: { type: 'fixed' as const, name: 'model' } };
     draftSessionId = undefined;
 
-    renderBridge({ auto: { status: 'enabled' } });
+    renderBridge({ autoModelRouting: { status: 'enabled' } });
 
     await waitFor(() => {
       expect(updateAgentSpec).toHaveBeenCalledWith({ model: AUTO });
@@ -269,7 +269,7 @@ describe('DraftSpecPreferenceBridge Auto default', () => {
     writeDraftSpecPreferences('chat', { model: { type: 'fixed' as const, name: 'model' } });
     updateAgentSpec.mockClear();
 
-    renderBridge({ auto: { status: 'enabled' } });
+    renderBridge({ autoModelRouting: { status: 'enabled' } });
 
     await new Promise(resolve => setTimeout(resolve, 50));
     for (const [update] of updateAgentSpec.mock.calls) {
@@ -284,7 +284,7 @@ describe('DraftSpecPreferenceBridge Auto default', () => {
       throw new Error('quota exceeded');
     });
 
-    const { rerenderBridge } = renderBridge({ auto: { status: 'enabled' } });
+    const { rerenderBridge } = renderBridge({ autoModelRouting: { status: 'enabled' } });
     await waitFor(() => {
       expect(updateAgentSpec).toHaveBeenCalledWith({ model: AUTO });
     });
@@ -304,7 +304,7 @@ describe('DraftSpecPreferenceBridge Auto default', () => {
     agentSpec = { model: { type: 'fixed' as const, name: 'model' } };
     draftSessionId = undefined;
 
-    renderBridge({ auto: { status: 'not_configured' } });
+    renderBridge({ autoModelRouting: { status: 'not_configured' } });
 
     await new Promise(resolve => setTimeout(resolve, 50));
     for (const [update] of updateAgentSpec.mock.calls) {

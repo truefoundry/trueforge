@@ -10,7 +10,7 @@ import { SlotsProvider } from '@/theme/SlotsProvider.js';
 import { createMockAgentUIServer, createMockCatalog, tenantSessionSharing } from '../server/mockServer.js';
 import { allSettingsSections } from '../server/settingsCapabilityFixture.js';
 
-type Auto = AgentBuilderCapabilitiesResponse['data']['auto'];
+type Auto = AgentBuilderCapabilitiesResponse['data']['autoModelRouting'];
 
 function renderPrompt({ auto, settingsEnabled = true }: { auto: Auto; settingsEnabled?: boolean }) {
   const server = createMockAgentUIServer({
@@ -19,11 +19,13 @@ function renderPrompt({ auto, settingsEnabled = true }: { auto: Auto; settingsEn
       data: {
         sandbox: { enabled: true, environments: { enabled: true } },
         skill: { enabled: true },
-        auto,
+        autoModelRouting: auto,
         sessionSharing: tenantSessionSharing,
         settings: {
           ...allSettingsSections(false),
-          webSearch: { enabled: settingsEnabled, manageProviders: settingsEnabled },
+          // Settings chrome only opens for a catalog section; Auto settings sit inside the Models tab.
+          modelProviders: { enabled: settingsEnabled, manageProviders: settingsEnabled },
+          autoModelRouting: { enabled: settingsEnabled, manageProviders: settingsEnabled },
         },
       },
     }),

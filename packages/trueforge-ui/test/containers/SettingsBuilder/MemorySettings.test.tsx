@@ -52,7 +52,7 @@ function renderSettings(
     data: {
       sandbox: { enabled: true },
       skill: { enabled: true },
-      auto: autoNotConfigured,
+      autoModelRouting: autoNotConfigured,
       sessionSharing: tenantSessionSharing,
       settings: { ...allSettingsSections(true), memoryProviders: { enabled: true, manageProviders } },
     },
