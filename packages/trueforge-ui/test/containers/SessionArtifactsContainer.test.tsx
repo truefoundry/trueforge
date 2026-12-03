@@ -12,7 +12,12 @@ import { FilePreviewProvider, useFilePreview } from '@/filePreview/FilePreviewCo
 import { ServerProvider } from '@/server/ServerContext.js';
 import type { AgentBuilderCapabilitiesResponse, Artifact } from '@/server/types.js';
 import { SlotsProvider } from '@/theme/SlotsProvider.js';
-import { createMockAgentUIServer, createMockArtifactServer, createMockCatalog } from '../server/mockServer.js';
+import {
+  createMockAgentUIServer,
+  createMockArtifactServer,
+  createMockCatalog,
+  tenantSessionSharing,
+} from '../server/mockServer.js';
 
 const runtimeState = vi.hoisted(() => ({ remoteId: 's1' as string | null, isRunning: false }));
 
@@ -29,7 +34,7 @@ const artifactsCapabilities = (status: 'enabled' | 'not_configured'): AgentBuild
   sandbox: { enabled: true },
   skill: { enabled: true },
   autoModelRouting: { status: 'disabled' },
-  sessionSharing: { enabled: false },
+  sessionSharing: tenantSessionSharing,
   artifacts: { status },
 });
 
