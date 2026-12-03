@@ -159,9 +159,9 @@ function subAgentReplies(bodies: LLMCreateParamsStreaming[], selections?: string
   let calls = 0;
   // jest.fn() so the unannotated tool-call stream is not checked against the client type.
   const create = jest.fn();
-  create.mockImplementation((body: LLMCreateParamsStreaming, options?: { metadata?: Record<string, string> }) => {
+  create.mockImplementation((body: LLMCreateParamsStreaming, options: { metadata?: Record<string, string> }) => {
     bodies.push(body);
-    selections?.push(options?.metadata?.['tfg.model_selection'] ?? 'none');
+    selections?.push(options.metadata?.['tfg.model_selection'] ?? 'none');
     calls += 1;
     if (calls === 1) return createSubAgentStream();
     if (calls === 2) return textReplyStream('from the child');
@@ -799,12 +799,13 @@ describe('auto model selection', () => {
     const { session } = await createSession(autoSpec, true);
     const bodies: LLMCreateParamsStreaming[] = [];
     const selections: string[] = [];
+    const llmCreate = subAgentReplies(bodies, selections);
     const turn = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({
         modelRouting: routing(input => (typeof input === 'string' ? undefined : 'basic')).deps,
         defaultModelParams: DEFAULTS,
-        llmCreate: subAgentReplies(bodies, selections),
+        llmCreate,
       }),
     });
     for await (const event of turn.stream()) void event;
@@ -812,6 +813,8 @@ describe('auto model selection', () => {
     expect(bodies[1]).toMatchObject({ max_tokens: 128, reasoning_effort: 'low' });
     expect(bodies[1]).not.toHaveProperty('temperature');
     expect(selections).toEqual(['auto', 'auto', 'auto']);
+    expect(llmCreate).toHaveBeenCalledTimes(3);
+    expect(llmCreate).toHaveBeenNthCalledWith(1, expect.anything(), expect.objectContaining({ reason: 'session' }));
   });
 
   it('offers frontier to the root conversation but never to a subagent task', async () => {

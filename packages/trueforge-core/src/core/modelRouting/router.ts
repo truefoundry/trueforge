@@ -131,6 +131,7 @@ export function createModelRouter(
       });
       isTruncated = request.isTruncated;
       const decision = await classifier.client.create(request.body, {
+        reason: 'auto_selection',
         metadata: { 'tfg.thread_id': route.threadId, 'tfg.model_selection': 'fixed' },
       });
       const classification = readClassification(decision);
