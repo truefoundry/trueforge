@@ -171,7 +171,7 @@ describe('MermaidDiagram', () => {
     expect(zoomControls.className).toContain('bottom-2');
     expect(zoomControls).toContainElement(screen.getByRole('button', { name: 'Zoom out' }));
     expect(zoomControls).toContainElement(screen.getByRole('button', { name: 'Zoom in' }));
-    expect(screen.getByRole('button', { name: 'Zoom in' }).className).toContain('h-6');
+    expect(screen.getByRole('button', { name: 'Zoom in' }).className).toContain('h-5');
     expect(zoomControls).toHaveTextContent('100%');
 
     fireEvent.click(screen.getByRole('button', { name: 'Show source' }));

@@ -241,18 +241,20 @@ function MermaidDiagramImpl({ code, darkTheme = false, className }: MermaidDiagr
             label="Zoom out"
             disabled={!isPreviewReady || zoom <= ZOOM_MIN}
             onClick={handleZoomOut}
-            className="h-6 w-6"
+            className="h-5 w-5"
           >
-            <Icon name="zoom-out" size="0.875em" />
+            <Icon name="zoom-out" size="0.75em" />
           </ToolbarButton>
-          <span className="w-8 text-center text-xs tabular-nums text-text-secondary">{Math.round(zoom * 100)}%</span>
+          <span className="w-7 text-center text-[0.625rem] whitespace-nowrap tabular-nums text-text-secondary">
+            {Math.round(zoom * 100)}%
+          </span>
           <ToolbarButton
             label="Zoom in"
             disabled={!isPreviewReady || zoom >= ZOOM_MAX}
             onClick={handleZoomIn}
-            className="h-6 w-6"
+            className="h-5 w-5"
           >
-            <Icon name="zoom-in" size="0.875em" />
+            <Icon name="zoom-in" size="0.75em" />
           </ToolbarButton>
         </div>
       ) : null}
