@@ -73,6 +73,24 @@ export function clampMermaidScale(scale: number): number {
 }
 
 /**
+ * Clamp for a manual zoom gesture starting from the current scale. The floor
+ * is the lower of the current scale and 25%: a diagram fitted below 25% must
+ * never snap up to the floor (which would clip it), and zooming in from a
+ * fitted scale climbs gradually instead of jumping to 25%.
+ */
+export function clampMermaidManualScale({
+  nextScale,
+  currentScale,
+}: {
+  nextScale: number;
+  currentScale: number;
+}): number {
+  if (!Number.isFinite(nextScale)) return currentScale;
+  const floor = Math.min(currentScale, MERMAID_ZOOM_MIN);
+  return Math.min(MERMAID_ZOOM_MAX, Math.max(floor, nextScale));
+}
+
+/**
  * Scale that fits the whole diagram inside the viewport; uniform only, never
  * distorted. Fit is exempt from the manual-zoom floor: a very large diagram
  * must shrink below 25% to stay fully in view, while button/wheel/pinch
@@ -470,7 +488,7 @@ function MermaidViewport({
     ({ nextScale, anchor }: { nextScale: number; anchor?: { x: number; y: number } }) => {
       const currentScale = scaleRef.current;
       const currentTranslate = translateRef.current;
-      const clamped = clampMermaidScale(nextScale);
+      const clamped = clampMermaidManualScale({ nextScale, currentScale });
       const viewportWidth = viewportSize.width;
       const viewportHeight = effectiveHeight;
       let nextTranslate: Translate;
@@ -631,7 +649,7 @@ function MermaidViewport({
       // Reuse the anchor math with live refs, independent of render timing.
       const currentScale = scaleRef.current;
       const currentTranslate = translateRef.current;
-      const clamped = clampMermaidScale(currentScale * factor);
+      const clamped = clampMermaidManualScale({ nextScale: currentScale * factor, currentScale });
       const contentX = (anchor.x - currentTranslate.x) / currentScale;
       const contentY = (anchor.y - currentTranslate.y) / currentScale;
       setScale(clamped);
@@ -726,7 +744,10 @@ function MermaidViewport({
       if (first == null || second == null || drag.startDistance <= 0) return;
       const distance = Math.hypot(second.x - first.x, second.y - first.y);
       const center = { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 };
-      const nextScale = clampMermaidScale(drag.startScale * (distance / drag.startDistance));
+      const nextScale = clampMermaidManualScale({
+        nextScale: drag.startScale * (distance / drag.startDistance),
+        currentScale: drag.startScale,
+      });
       const contentX = (drag.startCenter.x - drag.startTranslate.x) / drag.startScale;
       const contentY = (drag.startCenter.y - drag.startTranslate.y) / drag.startScale;
       setManual(true);

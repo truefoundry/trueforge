@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  clampMermaidManualScale,
   clampMermaidScale,
   getMermaidFitScale,
   getMermaidInlineHeightPx,
@@ -188,6 +189,16 @@ describe('mermaid zoom math', () => {
     expect(clampMermaidScale(1)).toBe(1);
   });
 
+  it('never lifts a sub-25% fitted scale up to the manual floor', () => {
+    // Zooming out from a 5% fit stays at the fit instead of snapping to 25%.
+    expect(clampMermaidManualScale({ nextScale: 0.04, currentScale: 0.05 })).toBe(0.05);
+    // Zooming in from a fitted scale climbs gradually, not straight to 25%.
+    expect(clampMermaidManualScale({ nextScale: 0.0625, currentScale: 0.05 })).toBe(0.0625);
+    // From inside the range, the usual 25%..400% limits apply.
+    expect(clampMermaidManualScale({ nextScale: 0.01, currentScale: 1 })).toBe(MERMAID_ZOOM_MIN);
+    expect(clampMermaidManualScale({ nextScale: 99, currentScale: 1 })).toBe(MERMAID_ZOOM_MAX);
+  });
+
   it('fits the whole diagram inside the viewport', () => {
     expect(getMermaidFitScale({ viewportWidth: 400, viewportHeight: 100, naturalWidth: 200, naturalHeight: 100 })).toBe(
       1,
@@ -227,6 +238,12 @@ describe('MermaidDiagram', () => {
     mermaidMocks.render.mockImplementation((_id: string, code: string) => {
       if (code.includes('invalid')) {
         return Promise.reject(new Error('Parse error on line 1'));
+      }
+      if (code.includes('huge')) {
+        return Promise.resolve({
+          svg: '<svg viewBox="0 0 2000 100" xmlns="http://www.w3.org/2000/svg"><g class="node"><rect x="0" y="0" width="80" height="40"></rect></g></svg>',
+          bindFunctions: undefined,
+        });
       }
       return Promise.resolve({ svg: TEST_SVG, bindFunctions: undefined });
     });
@@ -420,6 +437,21 @@ describe('MermaidDiagram', () => {
     dispatchPointer(preview, 'pointerup', { pointerId: 1, clientX: 80, clientY: 40 });
 
     expect(screen.getByTestId('aui-mermaid-transform').style.transform).toContain('translate(-220px, -160px)');
+  });
+
+  it('does not snap up on Ctrl+wheel zoom-out when fitted below 25%', async () => {
+    await renderReadyDiagram('huge flowchart');
+    const preview = screen.getByTestId('aui-mermaid-preview');
+    // 2000x100 diagram in a 400px box fits at 20%, below the manual floor.
+    await waitFor(() => {
+      expect(zoomPercent()).toBe('20%');
+    });
+
+    fireEvent.wheel(preview, { deltaY: 100, ctrlKey: true });
+    expect(zoomPercent()).toBe('20%');
+
+    fireEvent.wheel(preview, { deltaY: -100, ctrlKey: true });
+    expect(Number.parseInt(zoomPercent(), 10)).toBeGreaterThan(20);
   });
 
   it('zooms on Ctrl+wheel but leaves plain wheel alone', async () => {
