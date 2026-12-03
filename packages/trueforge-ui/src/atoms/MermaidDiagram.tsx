@@ -72,7 +72,12 @@ export function clampMermaidScale(scale: number): number {
   return Math.min(MERMAID_ZOOM_MAX, Math.max(MERMAID_ZOOM_MIN, scale));
 }
 
-/** Scale that fits the whole diagram inside the viewport; uniform only, never distorted. */
+/**
+ * Scale that fits the whole diagram inside the viewport; uniform only, never
+ * distorted. Fit is exempt from the manual-zoom floor: a very large diagram
+ * must shrink below 25% to stay fully in view, while button/wheel/pinch
+ * zoom keeps the 25%..400% range.
+ */
 export function getMermaidFitScale({
   viewportWidth,
   viewportHeight,
@@ -85,7 +90,7 @@ export function getMermaidFitScale({
   naturalHeight: number;
 }): number {
   if (viewportWidth <= 0 || viewportHeight <= 0 || naturalWidth <= 0 || naturalHeight <= 0) return 1;
-  return clampMermaidScale(Math.min(viewportWidth / naturalWidth, viewportHeight / naturalHeight));
+  return Math.min(MERMAID_ZOOM_MAX, Math.min(viewportWidth / naturalWidth, viewportHeight / naturalHeight));
 }
 
 /**
@@ -229,17 +234,15 @@ function useMermaidSvg({ code, darkTheme }: { code: string; darkTheme: boolean }
     return darkTheme ? stripMermaidDiagramColors(sanitized) : sanitized;
   }, [code, darkTheme]);
   const [state, setState] = useState<MermaidRenderState>(LOADING_STATE);
-  // Unique per instance and render so concurrent diagrams never share SVG ids.
-  const renderIdRef = useRef<string | null>(null);
-  if (renderIdRef.current == null) {
-    mermaidRenderSeq += 1;
-    renderIdRef.current = `aui-mermaid-${mermaidRenderSeq}`;
-  }
 
   useEffect(() => {
     let cancelled = false;
     setState(LOADING_STATE);
-    const renderId = renderIdRef.current ?? 'aui-mermaid';
+    // Fresh id for every render: mermaid keys internal state by this id and
+    // removes any existing node with it, so reusing an id across theme or
+    // source changes can yank the live diagram or return a stub.
+    mermaidRenderSeq += 1;
+    const renderId = `aui-mermaid-${mermaidRenderSeq}`;
 
     void (async () => {
       try {
@@ -273,7 +276,40 @@ function useMermaidSvg({ code, darkTheme }: { code: string; darkTheme: boolean }
   return state;
 }
 
-function downloadSvgFromRoot({ root, filename }: { root: HTMLElement; filename: string }): boolean {
+/**
+ * The standalone download has no host stylesheet, so dark downloads embed the
+ * palette as an SVG <style> built from the live theme tokens (single source:
+ * the --color-* values on the theme root, never hex copies here).
+ */
+function buildDarkDownloadStyle({ root }: { root: HTMLElement }): string | null {
+  const themeRoot = root.closest('.aui-theme-root');
+  if (themeRoot == null) return null;
+  const styles = getComputedStyle(themeRoot);
+  const token = ({ name }: { name: string }): string => styles.getPropertyValue(name).trim();
+  const fill = token({ name: '--color-gray-275' });
+  const border = token({ name: '--color-gray-300' });
+  const connector = token({ name: '--color-gray-400' });
+  const text = token({ name: '--color-gray-1000' });
+  if (fill === '' || border === '' || connector === '' || text === '') return null;
+  return [
+    `:is(.node, .basic, .note, .labelBox, .statediagram-state, .stateGroup, .classGroup) :is(rect, polygon, circle, ellipse, path), :is(rect.actor, rect.entityBox, .actor-man line, .actor-man circle), :is(.cluster rect, .cluster-rect, rect.cluster, .label-container rect), .edgeLabel rect { fill: ${fill} !important; stroke: ${border} !important; }`,
+    `:is(.edgePath .path, .flowchart-link, .messageLine0, .messageLine1, .actor-line, .loopLine, .relation) { stroke: ${connector} !important; }`,
+    `:is(.marker, .arrowheadPath, marker path) { fill: ${connector} !important; stroke: ${connector} !important; }`,
+    `:is(text, tspan) { fill: ${text} !important; }`,
+    `foreignObject :is(div, span, p) { color: ${text} !important; }`,
+    `.edgeLabel foreignObject > div { background-color: ${fill} !important; }`,
+  ].join('\n');
+}
+
+function downloadSvgFromRoot({
+  root,
+  filename,
+  darkTheme,
+}: {
+  root: HTMLElement;
+  filename: string;
+  darkTheme?: boolean;
+}): boolean {
   const svg = root.querySelector('svg');
   if (svg == null) return false;
 
@@ -281,6 +317,15 @@ function downloadSvgFromRoot({ root, filename }: { root: HTMLElement; filename: 
   if (!(clone instanceof SVGElement)) return false;
   if (!clone.getAttribute('xmlns')) {
     clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  }
+
+  if (darkTheme === true) {
+    const darkStyle = buildDarkDownloadStyle({ root });
+    if (darkStyle != null) {
+      const styleEl = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+      styleEl.textContent = darkStyle;
+      clone.insertBefore(styleEl, clone.firstChild);
+    }
   }
 
   // Defense in depth: drop any external anchors/images that survived render.
@@ -622,18 +667,24 @@ function MermaidViewport({
     if (event.target instanceof Element && event.target.closest('button, a, input, select, textarea') != null) {
       return;
     }
+    const point = pointInViewport({ clientX: event.clientX, clientY: event.clientY });
+    pointersRef.current.set(event.pointerId, point);
+    const isSecondPointer = pointersRef.current.size === 2;
+
+    // Capture only when the gesture is ours (panning an oversized diagram or
+    // pinching). A single finger on a diagram that fits must stay free to
+    // scroll the thread, so it is tracked for a possible second finger but
+    // never captured.
     const el = containerRef.current;
-    if (el != null && typeof el.setPointerCapture === 'function') {
+    if ((isPannable || isSecondPointer) && el != null && typeof el.setPointerCapture === 'function') {
       try {
         el.setPointerCapture(event.pointerId);
       } catch {
         // jsdom and some embeds lack capture; pointer tracking still works.
       }
     }
-    const point = pointInViewport({ clientX: event.clientX, clientY: event.clientY });
-    pointersRef.current.set(event.pointerId, point);
 
-    if (pointersRef.current.size === 2) {
+    if (isSecondPointer) {
       const points = [...pointersRef.current.values()];
       const first = points[0];
       const second = points[1];
@@ -728,7 +779,11 @@ function MermaidViewport({
         if (previewRef != null) previewRef.current = node;
       }}
       className={cn(
-        'aui-mermaid-preview relative touch-none overflow-hidden',
+        'aui-mermaid-preview relative overflow-hidden',
+        // touch-none only while panning is possible; otherwise a swipe that
+        // starts on the diagram must scroll the thread (touch-pan-y), though
+        // a two-finger pinch is still delivered to the pointer handlers.
+        isPannable ? 'touch-none' : 'touch-pan-y',
         maximized ? 'min-h-0 flex-1' : 'w-full shrink-0',
         isPannable ? (dragging ? 'cursor-grabbing' : 'cursor-grab') : undefined,
       )}
@@ -890,7 +945,7 @@ function MermaidDiagramImpl({ code, darkTheme = false, className }: MermaidDiagr
   const handleDownload = () => {
     const root = previewRootRef.current;
     if (root == null) return;
-    downloadSvgFromRoot({ root, filename: 'mermaid-diagram.svg' });
+    downloadSvgFromRoot({ root, filename: 'mermaid-diagram.svg', darkTheme });
   };
 
   const toggleView = () => {

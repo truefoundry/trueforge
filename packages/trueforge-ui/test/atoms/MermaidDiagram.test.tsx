@@ -195,6 +195,10 @@ describe('mermaid zoom math', () => {
     expect(getMermaidFitScale({ viewportWidth: 100, viewportHeight: 100, naturalWidth: 200, naturalHeight: 100 })).toBe(
       0.5,
     );
+    // Fit may shrink below the 25% manual-zoom floor so huge diagrams stay in view.
+    expect(
+      getMermaidFitScale({ viewportWidth: 100, viewportHeight: 100, naturalWidth: 2000, naturalHeight: 100 }),
+    ).toBe(0.05);
   });
 
   it('caps the inline height at 28rem (448px)', () => {
@@ -288,6 +292,26 @@ describe('MermaidDiagram', () => {
     );
   });
 
+  it('uses a fresh render id for every render', async () => {
+    const { rerender } = render(
+      <SlotsProvider>
+        <MermaidDiagram code={'graph TD\n  A-->B'} />
+      </SlotsProvider>,
+    );
+    await screen.findByTestId('aui-mermaid-zoom-percent');
+
+    rerender(
+      <SlotsProvider>
+        <MermaidDiagram code={'graph TD\n  A-->C'} darkTheme />
+      </SlotsProvider>,
+    );
+    await screen.findByTestId('aui-mermaid-zoom-percent');
+
+    const ids = mermaidMocks.render.mock.calls.map(call => call[0]);
+    expect(ids.length).toBeGreaterThan(1);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
   it('shows a loading state while mermaid renders', () => {
     mermaidMocks.render.mockImplementation(() => new Promise(() => undefined));
     renderDiagram();
@@ -366,6 +390,19 @@ describe('MermaidDiagram', () => {
     expect(transform.style.transform).toContain('scale(1)');
   });
 
+  it('lets touch scroll the thread until the diagram is pannable', async () => {
+    await renderReadyDiagram();
+    const preview = screen.getByTestId('aui-mermaid-preview');
+    expect(preview.className).toContain('touch-pan-y');
+    expect(preview.className).not.toContain('touch-none');
+
+    for (let i = 0; i < 8; i += 1) {
+      fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    }
+    expect(zoomPercent()).toBe('400%');
+    expect(screen.getByTestId('aui-mermaid-preview').className).toContain('touch-none');
+  });
+
   it('pans by dragging when the diagram is larger than the viewport', async () => {
     await renderReadyDiagram();
     const preview = screen.getByTestId('aui-mermaid-preview');
@@ -429,6 +466,36 @@ describe('MermaidDiagram', () => {
 
     expect(lastDownloadBlob).toBeInstanceOf(Blob);
     expect(lastDownloadBlob?.type).toBe('image/svg+xml;charset=utf-8');
+  });
+
+  it('embeds the dark palette into downloaded SVGs', async () => {
+    await renderReadyDiagram('graph TD\n  A-->B', true);
+
+    // jsdom does not load the theme stylesheet, so stand in for its tokens.
+    const themeRoot = document.querySelector('.aui-theme-root');
+    expect(themeRoot).toBeInstanceOf(HTMLElement);
+    if (themeRoot instanceof HTMLElement) {
+      themeRoot.style.setProperty('--color-gray-275', '#343439');
+      themeRoot.style.setProperty('--color-gray-300', '#3f3f46');
+      themeRoot.style.setProperty('--color-gray-400', '#52525b');
+      themeRoot.style.setProperty('--color-gray-1000', '#fdfdfd');
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: 'Download SVG' }));
+    expect(lastDownloadBlob).toBeInstanceOf(Blob);
+    const payload = await new Promise<string>(resolve => {
+      if (lastDownloadBlob == null) {
+        resolve('');
+        return;
+      }
+      const reader = new FileReader();
+      reader.addEventListener('load', () => {
+        resolve(typeof reader.result === 'string' ? reader.result : '');
+      });
+      reader.readAsText(lastDownloadBlob);
+    });
+    expect(payload).toContain('<style');
+    expect(payload).toContain('!important');
   });
 
   it('maximizes into a dialog with a single rendered SVG, resetting to fit', async () => {
