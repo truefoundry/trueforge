@@ -37,9 +37,12 @@ class InvalidMCPUsageError extends Error {
 }
 
 /**
- * Cap on gated calls one script may have in flight at once. Each one is a request parked on the
- * host and a card in front of the user, so a script that fans out past this is flooding the user
- * rather than waiting on an answer.
+ * Cap on gated calls one script may have in flight at once. The broker batches a run's pending
+ * calls into one `tool.approval_required` carrying each whole tool call, so fan-out width is
+ * event width: without a bound, a loop over a large list becomes a single outsized event to
+ * persist and stream, and that many decisions handed to one person at once.
+ *
+ * The value is a round ceiling rather than a measured limit. Nothing is known to approach it.
  */
 export const MAX_OUTSTANDING_APPROVALS = 32;
 
