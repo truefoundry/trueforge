@@ -9,10 +9,6 @@ import { cn } from './lib/cn.js';
 import { Dialog, DialogContent } from './primitives/Dialog.js';
 import { IconButton } from './primitives/IconButton.js';
 
-const ZOOM_MIN = 0.5;
-const ZOOM_MAX = 2.5;
-const ZOOM_STEP = 0.25;
-
 export type MermaidDiagramProps = {
   code: string;
   darkTheme?: boolean;
@@ -83,10 +79,6 @@ export function sanitizeMermaidSource(code: string): string {
   );
 }
 
-function clampZoom(value: number): number {
-  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(value * 100) / 100));
-}
-
 function downloadSvgFromRoot({ root, filename }: { root: HTMLElement; filename: string }): boolean {
   const svg = root.querySelector('svg');
   if (svg == null) return false;
@@ -142,46 +134,6 @@ function ToolbarButton({
   );
 }
 
-function MermaidZoomFrame({ zoom, children }: { zoom: number; children: ReactNode }) {
-  const innerRef = useRef<HTMLDivElement>(null);
-  const [natural, setNatural] = useState({ width: 0, height: 0 });
-
-  useEffect(() => {
-    const el = innerRef.current;
-    if (el == null) return;
-
-    const update = () => {
-      setNatural({ width: el.offsetWidth, height: el.offsetHeight });
-    };
-    update();
-
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    return () => {
-      observer.disconnect();
-    };
-  }, []);
-
-  return (
-    <div
-      className="aui-mermaid-zoom-frame"
-      style={{
-        width: natural.width > 0 ? natural.width * zoom : undefined,
-        height: natural.height > 0 ? natural.height * zoom : undefined,
-        overflow: 'hidden',
-      }}
-    >
-      <div
-        ref={innerRef}
-        className="aui-mermaid-zoom-inner w-fit"
-        style={{ transform: `scale(${zoom})`, transformOrigin: 'top left' }}
-      >
-        {children}
-      </div>
-    </div>
-  );
-}
-
 function MermaidBody({
   code,
   darkTheme,
@@ -196,7 +148,6 @@ function MermaidBody({
   className?: string;
 }) {
   const SyntaxHighlighter = useSlot('SyntaxHighlighter');
-  const [zoom, setZoom] = useState(1);
   const safeCode = useMemo(() => sanitizeMermaidSource(code), [code]);
   const mermaidConfig = darkTheme ? DARK_MERMAID_CONFIG : LIGHT_MERMAID_CONFIG;
 
@@ -218,38 +169,12 @@ function MermaidBody({
           className="aui-mermaid-preview min-h-0 flex-1 overflow-auto p-2"
           data-testid="aui-mermaid-preview"
         >
-          <MermaidZoomFrame zoom={zoom}>
-            <MermaidBlock
-              key={darkTheme ? 'mermaid-dark' : 'mermaid-light'}
-              code={safeCode}
-              className="aui-mermaid"
-              mermaidConfig={mermaidConfig}
-            />
-          </MermaidZoomFrame>
-        </div>
-
-        <div
-          className="aui-mermaid-zoom-controls absolute right-2 bottom-2 z-10 flex items-center gap-0.5 rounded-md border border-input-border bg-card-bg/95 p-0.5 shadow-sm"
-          data-testid="aui-mermaid-zoom-controls"
-        >
-          <ToolbarButton
-            label="Zoom out"
-            disabled={zoom <= ZOOM_MIN}
-            onClick={() => {
-              setZoom(current => clampZoom(current - ZOOM_STEP));
-            }}
-          >
-            <Icon name="zoom-out" size="0.875em" />
-          </ToolbarButton>
-          <ToolbarButton
-            label="Zoom in"
-            disabled={zoom >= ZOOM_MAX}
-            onClick={() => {
-              setZoom(current => clampZoom(current + ZOOM_STEP));
-            }}
-          >
-            <Icon name="zoom-in" size="0.875em" />
-          </ToolbarButton>
+          <MermaidBlock
+            key={darkTheme ? 'mermaid-dark' : 'mermaid-light'}
+            code={safeCode}
+            className="aui-mermaid"
+            mermaidConfig={mermaidConfig}
+          />
         </div>
       </div>
     );

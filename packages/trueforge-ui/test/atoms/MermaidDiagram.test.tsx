@@ -88,31 +88,9 @@ describe('MermaidDiagram', () => {
     expect(screen.getByRole('button', { name: 'Copy source' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Download SVG' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Maximize' })).toBeInTheDocument();
-    expect(screen.getByTestId('aui-mermaid-zoom-controls')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Zoom in' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Zoom out' })).toBeInTheDocument();
-  });
-
-  it('zooms the preview from the bottom-right controls', () => {
-    render(
-      <SlotsProvider>
-        <MermaidDiagram code={'graph TD\n  A-->B'} />
-      </SlotsProvider>,
-    );
-
-    const zoomIn = screen.getByRole('button', { name: 'Zoom in' });
-    const zoomOut = screen.getByRole('button', { name: 'Zoom out' });
-    expect(zoomIn).toBeEnabled();
-    expect(zoomOut).toBeEnabled();
-
-    fireEvent.click(zoomIn);
-    expect(screen.getByRole('button', { name: 'Zoom out' })).toBeEnabled();
-
-    // Zoom out to the floor — control disables at 50%.
-    for (let i = 0; i < 8; i += 1) {
-      fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
-    }
-    expect(screen.getByRole('button', { name: 'Zoom out' })).toBeDisabled();
+    // No zoom controls.
+    expect(screen.queryByRole('button', { name: 'Zoom in' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Zoom out' })).not.toBeInTheDocument();
   });
 
   it('switches between preview and source', () => {
