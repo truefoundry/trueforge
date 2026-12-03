@@ -103,8 +103,11 @@ function makeAnnotatedServer(annotations: ToolAnnotations): IToolSet {
 /**
  * Mirrors ToolSet: gates the call with no decision and runs it on allow. A denial never gets
  * this far, since the dispatcher settles it without touching the tool.
+ *
+ * `onAllowed` replaces what the allowed call does, so a test can make it fail or return a
+ * payload of its own.
  */
-function approvalRequiredServer(): IToolSet {
+function approvalRequiredServer(onAllowed?: () => Promise<CallToolResponse>): IToolSet {
   const server = makeMockIMCPServer({ name: 'github', preload: true });
   jest.mocked(server.callTool).mockImplementation((_params, context) => {
     if (context?.approvalDecision === undefined) {
@@ -119,6 +122,9 @@ function approvalRequiredServer(): IToolSet {
           },
         },
       } satisfies CallToolResponse);
+    }
+    if (onAllowed !== undefined) {
+      return onAllowed();
     }
     return Promise.resolve({
       result: { content: [{ type: 'text', text: 'ran' }], isError: false },
@@ -436,6 +442,52 @@ describe('CodeModeDispatcher', () => {
         content: JSON.stringify({ content: [{ type: 'text', text: 'ran' }], isError: false }),
       }),
     ]);
+  });
+
+  it('retires the card when the approved call then fails', async () => {
+    const { dispatcher, approvals } = makeApprovingDispatcher([
+      approvalRequiredServer(() => Promise.reject(new Error('upstream exploded'))),
+    ]);
+    const { reply, toolCallId } = await startGatedCall(dispatcher, approvals);
+    approvals.drain();
+
+    decide(approvals, [toolCallId], { status: 'allow' });
+    await expect(reply).resolves.toMatchObject({ ok: false, error: 'upstream exploded' });
+
+    // Without an outcome the user is left with a card they already answered.
+    expect(approvals.drain()).toEqual([
+      expect.objectContaining({
+        type: EventType.TOOL_RESPONSE,
+        tool_call_id: toolCallId,
+        content: 'upstream exploded',
+      }),
+    ]);
+  });
+
+  it('keeps an outsized result off the card, since the script already has it', async () => {
+    const text = 'x'.repeat(10_000);
+    const { dispatcher, approvals } = makeApprovingDispatcher([
+      approvalRequiredServer(() =>
+        Promise.resolve({
+          result: { content: [{ type: 'text', text }], isError: false },
+          wasInitialized: undefined,
+        } satisfies CallToolResponse),
+      ),
+    ]);
+    const { reply, toolCallId } = await startGatedCall(dispatcher, approvals);
+    approvals.drain();
+
+    decide(approvals, [toolCallId], { status: 'allow' });
+
+    // The script still gets the whole thing back.
+    await expect(reply).resolves.toMatchObject({
+      ok: true,
+      result: { content: [{ type: 'text', text }] },
+    });
+    const [outcome] = approvals.drain();
+    const content = outcome !== undefined && 'content' in outcome ? outcome.content : '';
+    expect(content.length).toBeLessThan(text.length);
+    expect(content).toMatch(/\[truncated, \d+ chars total\]$/);
   });
 
   it('two execs raise cards against their own thread', async () => {

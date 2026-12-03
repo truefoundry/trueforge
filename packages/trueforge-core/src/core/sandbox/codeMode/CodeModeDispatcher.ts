@@ -46,6 +46,20 @@ class InvalidMCPUsageError extends Error {
  */
 export const MAX_OUTSTANDING_APPROVALS = 32;
 
+/**
+ * Cap on the result copied onto the card. The script keeps the whole value; this copy is
+ * transcript and UI only, and Code Mode exists so a large payload stays in the sandbox rather
+ * than being persisted and streamed to every client.
+ */
+const MAX_REPORTED_RESULT_CHARS = 4_000;
+
+function forCard(content: string): string {
+  if (content.length <= MAX_REPORTED_RESULT_CHARS) {
+    return content;
+  }
+  return `${content.slice(0, MAX_REPORTED_RESULT_CHARS)} [truncated, ${String(content.length)} chars total]`;
+}
+
 function isHttpClientError(error: unknown): error is { status: number } {
   if (typeof error !== 'object' || error === null || !('status' in error)) {
     return false;
@@ -279,10 +293,22 @@ export class CodeModeDispatcher {
         // broker closes the card itself, so this only tells the script why it was refused.
         return this.deniedReply({ toolCallId, cause, reason: decision.reason ?? NO_DENIAL_REASON });
       }
-      const response = await toolSet.callTool(
-        { name: params.tool, arguments: params.args },
-        { approvalDecision: decision, toolCallId, threadId },
-      );
+      let response: CallToolResponse;
+      try {
+        response = await toolSet.callTool(
+          { name: params.tool, arguments: params.args },
+          { approvalDecision: decision, toolCallId, threadId },
+        );
+      } catch (e) {
+        // Only a denial retires its own card in the broker, so an allow whose call then throws
+        // would leave an answered card pending for the rest of the turn.
+        this.approvals.reportOutcome({
+          toolCallId,
+          threadId,
+          content: e instanceof Error ? e.message : 'Approved tool call failed',
+        });
+        throw e;
+      }
       return this.reportApproved({ toolCallId, threadId, server: params.server, tool: params.tool, response });
     } catch (e) {
       this.logger.error('Code Mode approved tool call failed', {
@@ -309,7 +335,7 @@ export class CodeModeDispatcher {
       this.approvals?.reportOutcome({
         toolCallId: params.toolCallId,
         threadId: params.threadId,
-        content: JSON.stringify(params.response.result),
+        content: forCard(JSON.stringify(params.response.result)),
       });
       return params.response.result;
     }
