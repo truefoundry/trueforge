@@ -21,9 +21,6 @@ const db = createDb({
   ssl: configuration.DATABASE_SSL,
 });
 
-const target = new URL(configuration.DATABASE_URL);
-console.log(`Migrating Postgres database ${target.pathname.slice(1)} on ${target.host}`);
-
 try {
   await migrateToLatest(db);
 } finally {

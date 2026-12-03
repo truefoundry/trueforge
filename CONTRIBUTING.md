@@ -163,7 +163,7 @@ See [`packages/trueforge/.env.example`](packages/trueforge/.env.example) for eve
 
 ### Migrations
 
-`pnpm dev` does not apply Postgres migrations on startup, so a shared database (such as devtest) is never migrated by accident. Run them explicitly:
+`pnpm dev` does not apply Postgres migrations on startup, so a shared database is never migrated by accident. Run them explicitly:
 
 ```bash
 pnpm migrate
