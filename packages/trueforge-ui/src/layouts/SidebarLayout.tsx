@@ -35,9 +35,13 @@ import { Spinner } from '../atoms/primitives/Spinner.js';
 import { RailTooltip } from '../atoms/primitives/Tooltip.js';
 import { ShellActions } from '../atoms/ShellActions.js';
 import { AgentConfigDrawerContainer } from '../containers/AgentConfigDrawerContainer.js';
+import {
+  SESSION_ARTIFACTS_TRANSITION_CLASS,
+  useSessionArtifactsVisible,
+} from '../containers/SessionArtifactsContainer.js';
 import { Thread } from '../containers/Thread.js';
 import { ThreadListContainer } from '../containers/ThreadListContainer.js';
-import { FilePreviewProvider } from '../filePreview/FilePreviewContext.js';
+import { FilePreviewProvider, useFilePreview } from '../filePreview/FilePreviewContext.js';
 import { useChatHeaderContentVisible } from '../hooks/useChatChromeActionsVisible.js';
 import { Icon } from '../icons/Icon.js';
 import { shellIsCreateAgent, useOptionalShellMode } from '../server/ShellModeContext.js';
@@ -514,6 +518,9 @@ function SidebarLayoutBody({ className }: { className?: string }) {
     isMobile && (sessionsOpen || schedulesOpen || artifactsOpen || (isCreateAgent && !settingsOpen && !libraryOpen));
   const showAgentConfig = isCreateAgent && !overlayOpen && !isMobile;
   const hasChatHeaderContent = useChatHeaderContentVisible();
+  const artifactsVisible = useSessionArtifactsVisible();
+  const filePreviewOpen = useFilePreview().target != null;
+  const chatSideColumnOpen = artifactsVisible || filePreviewOpen;
   // Agents / Settings own a page header — put the hamburger there instead of a second top bar.
   const inlineMobileNav = isMobile && (settingsOpen || libraryListOpen);
   const closeMobileNav = () => setMobileNavOpen(false);
@@ -586,7 +593,11 @@ function SidebarLayoutBody({ className }: { className?: string }) {
               <aside
                 role="dialog"
                 aria-label="Agent Config"
-                className="flex min-h-0 w-full max-w-sm shrink-0 flex-col border-r border-border md:max-w-140 md:flex-1 2xl:max-w-150"
+                className={cn(
+                  'flex min-h-0 w-full max-w-sm shrink-0 flex-col border-r border-border transition-[max-width] md:flex-1',
+                  SESSION_ARTIFACTS_TRANSITION_CLASS,
+                  chatSideColumnOpen ? 'md:max-w-100 2xl:max-w-100' : 'md:max-w-140 2xl:max-w-150',
+                )}
               >
                 <AgentConfigDrawerContainer />
               </aside>
