@@ -63,6 +63,14 @@ async function* deferredToolCallStream(): AsyncGenerator<
       },
     ],
   };
+  yield {
+    id: 'chunk-final-usage',
+    object: 'chat.completion.chunk',
+    created: 0,
+    model: 'test-model',
+    choices: [{ index: 0, delta: {}, finish_reason: null }],
+    usage: getEmptyUsage(),
+  };
   return {
     output: {
       role: 'assistant',
@@ -284,17 +292,30 @@ describe('AgentThread deferred meta tools', () => {
     }
 
     const finalDelta = modelDeltas[modelDeltas.length - 1];
-    expect(finalDelta?.tool_calls).toEqual([
+    expect(modelDeltas).toHaveLength(2);
+    expect(modelDeltas[0]?.finish_reason).toBeUndefined();
+    expect(modelDeltas[0]?.tool_calls).toMatchObject([
       {
         index: 0,
         id: 'call-deferred',
-        tool_info: {
-          type: 'mcp',
-          server_id: 'lazy-server',
-          server_name: 'lazy-server',
-          name: 'actual_tool',
-        },
+        function: { name: CALL_TOOL_NAME },
       },
     ]);
+    expect(finalDelta).toMatchObject({
+      finish_reason: 'tool_calls',
+      tool_calls: [
+        {
+          index: 0,
+          id: 'call-deferred',
+          tool_info: {
+            type: 'mcp',
+            server_id: 'lazy-server',
+            server_name: 'lazy-server',
+            name: 'actual_tool',
+          },
+        },
+      ],
+    });
+    expect(finalDelta?.tool_calls).toHaveLength(1);
   });
 });

@@ -1310,6 +1310,8 @@ export class AgentThread {
 
     let firstDeltaTimestamped = false;
     let modelMessageUsage: ModelMessageUsage | undefined = undefined;
+    let bufferedFinishDeltas: ModelMessageDeltaEvent[] = [];
+    let bufferedFinishReason: FinishReason | undefined;
     let result: Awaited<ReturnType<typeof llmStream.next>>;
     try {
       result = await llmStream.next();
@@ -1331,17 +1333,27 @@ export class AgentThread {
           logger: this.logger,
         });
         if (event) {
+          let deltaEvent = event;
           if (!firstDeltaTimestamped) {
             firstDeltaTimestamped = true;
             this.recordLlmTimeToFirstToken(requestStartedMs);
-            yield { ...event, created_at: new Date().toISOString() };
+            deltaEvent = { ...event, created_at: new Date().toISOString() };
+          }
+          if (bufferedFinishDeltas.length > 0 || deltaEvent.finish_reason != null) {
+            if (deltaEvent.finish_reason != null) {
+              bufferedFinishReason = deltaEvent.finish_reason;
+            }
+            bufferedFinishDeltas.push(deltaEvent);
           } else {
-            yield event;
+            yield deltaEvent;
           }
         }
         result = await llmStream.next();
       }
     } catch (error) {
+      for (const event of bufferedFinishDeltas) {
+        yield event;
+      }
       this.recordLlmCall({
         startedMs: requestStartedMs,
         outcome: isLlmCallAborted({ error, signal }) ? 'aborted' : 'error',
@@ -1354,6 +1366,9 @@ export class AgentThread {
     // accumulation of the deltas — not the true complete response. Skip the
     // final model.message event to avoid emitting an inconsistent assembled message.
     if (signal?.aborted) {
+      for (const event of bufferedFinishDeltas) {
+        yield event;
+      }
       this.recordLlmCall({
         startedMs: requestStartedMs,
         outcome: 'aborted',
@@ -1381,27 +1396,56 @@ export class AgentThread {
       // Hence, we resolve the underlying tool to get the tool information.
       resolveUnderlyingTool: true,
     });
-    const deferredToolCallInfo = assistantMessage.tool_calls?.flatMap((toolCall, index) =>
+    const resolvedDeferredToolCallDeltas = assistantMessage.tool_calls?.flatMap((toolCall, index) =>
       toolCall.tool_info.is_deferred ? [{ index, id: toolCall.id, tool_info: toToolCallInfo(toolCall.tool_info) }] : [],
     );
-    if (deferredToolCallInfo?.length) {
+    const finishReason = result.value.finish_reason;
+    const finalFinishReason = bufferedFinishReason ?? finishReason ?? undefined;
+    if (bufferedFinishDeltas.length > 0) {
+      for (const [index, bufferedDelta] of bufferedFinishDeltas.entries()) {
+        if (index < bufferedFinishDeltas.length - 1) {
+          const { finish_reason, ...deltaWithoutFinishReason } = bufferedDelta;
+          void finish_reason;
+          yield deltaWithoutFinishReason;
+          continue;
+        }
+
+        const toolCallDeltas = [...(bufferedDelta.tool_calls ?? [])];
+        for (const resolvedToolCallDelta of resolvedDeferredToolCallDeltas ?? []) {
+          const existingIndex = toolCallDeltas.findIndex(
+            toolCallDelta => toolCallDelta.index === resolvedToolCallDelta.index,
+          );
+          const existingToolCallDelta = toolCallDeltas[existingIndex];
+          if (existingToolCallDelta === undefined) {
+            toolCallDeltas.push(resolvedToolCallDelta);
+          } else {
+            toolCallDeltas[existingIndex] = {
+              ...existingToolCallDelta,
+              id: resolvedToolCallDelta.id,
+              tool_info: resolvedToolCallDelta.tool_info,
+            };
+          }
+        }
+
+        yield {
+          ...bufferedDelta,
+          ...(finalFinishReason !== undefined ? { finish_reason: finalFinishReason } : {}),
+          ...(toolCallDeltas.length > 0 ? { tool_calls: toolCallDeltas } : {}),
+        };
+      }
+    } else if (resolvedDeferredToolCallDeltas?.length) {
       yield {
         type: EventType.MODEL_MESSAGE_DELTA,
         id: modelMessageEventId,
         thread_id: this.threadId,
         created_at: new Date().toISOString(),
-        tool_calls: deferredToolCallInfo,
+        tool_calls: resolvedDeferredToolCallDeltas,
+        ...(finalFinishReason !== undefined ? { finish_reason: finalFinishReason } : {}),
       };
     }
     const contextAssistantMessage = toContextAssistantMessage(assistantMessage);
-    const finishReason = result.value.finish_reason;
     const agentAssistantMessage = buildModelMessageEvent({
-      assistantMessage: await enrichAssistantMessage({
-        assistantMessage: result.value.output,
-        toolMapping,
-        // Same unresolved wrapper as SSE deltas so listTurnEvents matches a folded stream.
-        resolveUnderlyingTool: false,
-      }),
+      assistantMessage,
       threadId: this.threadId,
       finishReason,
       usage: modelMessageUsage,
