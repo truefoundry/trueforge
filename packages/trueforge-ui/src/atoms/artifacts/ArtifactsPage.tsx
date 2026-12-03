@@ -21,7 +21,7 @@ import { PageHeader } from '../PageHeader.js';
 import SearchInput from '../primitives/SearchInput.js';
 import { Skeleton } from '../primitives/Skeleton.js';
 import { DEFAULT_TABLE_PAGE_SIZE, TableTokenPagination } from '../primitives/Table.js';
-import { artifactPreviewKey } from './artifactDisplay.js';
+import { artifactPreviewTarget } from './artifactDisplay.js';
 import { ArtifactEditDialog, useRenameArtifact } from './ArtifactEditDialog.js';
 import { ArtifactsEmptyState } from './ArtifactsEmptyState.js';
 import { ArtifactsTable } from './ArtifactsTable.js';
@@ -113,13 +113,7 @@ function ArtifactsPageBody() {
       const ref = artifactRef(artifact);
       openedRefRef.current = ref;
       setArtifactRef?.(ref);
-      openFilePreview({
-        name: artifact.name,
-        // The list carries no entry file path; the read route picks it and the blob type drives rendering.
-        path: artifact.name,
-        turnId: artifactPreviewKey(artifact),
-        load: () => artifactServer.readArtifactFile({ id }),
-      });
+      openFilePreview(artifactPreviewTarget({ artifact, artifactServer }));
     },
     [artifactServer, openFilePreview, setArtifactRef, track],
   );
@@ -173,6 +167,15 @@ function ArtifactsPageBody() {
 
   const hasPageNav = nextPageToken != null || previousPageToken != null || artifacts.length > 0;
 
+  const handleNextPage = () => {
+    if (nextPageToken != null) setPageCursor({ scope: pageScope, token: nextPageToken });
+  };
+
+  const handleSaveRename = (nextName: string) => {
+    if (editing == null) return;
+    renameArtifact.mutate({ artifact: editing, name: nextName }, { onSuccess: () => setEditing(null) });
+  };
+
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-primary-bg">
       <PageHeader
@@ -217,9 +220,7 @@ function ArtifactsPageBody() {
                   canPrev={previousPageToken != null}
                   canNext={nextPageToken != null}
                   onPrev={() => setPageCursor({ scope: pageScope, token: previousPageToken })}
-                  onNext={() => {
-                    if (nextPageToken != null) setPageCursor({ scope: pageScope, token: nextPageToken });
-                  }}
+                  onNext={handleNextPage}
                   pageSizeOptions={PAGE_SIZE_OPTIONS}
                   onPageSizeChange={setPageSize}
                 />
@@ -234,7 +235,7 @@ function ArtifactsPageBody() {
           artifact={editing}
           saving={renameArtifact.isPending}
           onCancel={() => setEditing(null)}
-          onSave={name => renameArtifact.mutate({ artifact: editing, name }, { onSuccess: () => setEditing(null) })}
+          onSave={handleSaveRename}
         />
       ) : null}
     </div>
