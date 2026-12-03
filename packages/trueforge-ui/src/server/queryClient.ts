@@ -23,13 +23,27 @@ function serverQueryDefaults(scope: number): DefaultOptions {
   };
 }
 
+const scopeByClient = new WeakMap<QueryClient, number>();
+
 export function createServerQueryClient(): QueryClient {
-  return new QueryClient({ defaultOptions: serverQueryDefaults(0) });
+  const queryClient = new QueryClient({ defaultOptions: serverQueryDefaults(0) });
+  scopeByClient.set(queryClient, 0);
+  return queryClient;
 }
 
 /** Points the client at a new server without remounting query observers bound to it. */
 export function rescopeServerQueryClient({ queryClient, scope }: { queryClient: QueryClient; scope: number }): void {
+  scopeByClient.set(queryClient, scope);
   queryClient.setDefaultOptions(serverQueryDefaults(scope));
+}
+
+/**
+ * When the host swaps servers while a request is pending, its response arrives after the scope moved on.
+ * Callers record the scope before the request and compare it afterwards, so the old server's response
+ * is never cached under the new server.
+ */
+export function serverQueryScope(queryClient: QueryClient): number {
+  return scopeByClient.get(queryClient) ?? 0;
 }
 
 // Own context instead of QueryClientProvider so a host app's React Query client is never shadowed.

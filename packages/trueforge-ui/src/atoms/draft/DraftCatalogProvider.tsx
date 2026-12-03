@@ -23,6 +23,8 @@ type DraftCatalogValue = {
   connectorLogos: Record<string, string>;
   loaded: boolean;
   loading: boolean;
+  /** The model list has data, even if skills or connectors are still loading or refetching. */
+  modelsSettled: boolean;
   error: string | null;
   /** Kick off catalog fetch (idempotent). Call when a picker opens. */
   ensureLoaded: () => void;
@@ -142,6 +144,8 @@ function DraftCatalogStore({ server, children }: { server: AgentUIServer | null;
   const listQueries = [modelsQuery, skillsQuery, mcpQuery];
   const loading = listQueries.some(query => query.isFetching);
   const loaded = enabled && !loading && listQueries.every(query => !query.isPending);
+  // Model gating must not wait on skills or connectors, which can be slower than models.
+  const modelsSettled = enabled && modelsQuery.isSuccess;
   const error = catalogError([
     { error: modelsQuery.error, fallback: 'Failed to load models.' },
     { error: skillsQuery.error, fallback: 'Failed to load skills.' },
@@ -157,6 +161,7 @@ function DraftCatalogStore({ server, children }: { server: AgentUIServer | null;
       connectorLogos,
       loaded,
       loading,
+      modelsSettled,
       error,
       ensureLoaded,
       refresh,
@@ -170,6 +175,7 @@ function DraftCatalogStore({ server, children }: { server: AgentUIServer | null;
       connectorLogos,
       loaded,
       loading,
+      modelsSettled,
       error,
       ensureLoaded,
       refresh,
@@ -190,6 +196,7 @@ export function useDraftCatalog(): DraftCatalogValue {
       connectorLogos: EMPTY_LOGOS,
       loaded: false,
       loading: false,
+      modelsSettled: false,
       error: null,
       ensureLoaded: IDLE_ENSURE,
       refresh: IDLE_ENSURE,
