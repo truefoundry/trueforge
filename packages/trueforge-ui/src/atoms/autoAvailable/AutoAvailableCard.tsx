@@ -38,12 +38,12 @@ export function AutoAvailableCard({ onConfigure, onDismiss }: AutoAvailableCardP
         </button>
       </div>
       <div className="flex justify-end gap-2">
-        <Button.Ghost type="button" size="small" onClick={onDismiss}>
-          Maybe later
-        </Button.Ghost>
         <Button.Primary type="button" size="small" onClick={onConfigure}>
           Set up Auto
         </Button.Primary>
+        <Button.Ghost type="button" size="small" onClick={onDismiss}>
+          Maybe later
+        </Button.Ghost>
       </div>
     </div>
   );

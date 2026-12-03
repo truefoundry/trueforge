@@ -26,7 +26,7 @@ export function AutoAvailablePrompt() {
     settled &&
     !dismissed &&
     shell != null &&
-    capabilities?.settings?.modelProviders?.enabled === true &&
+    capabilities?.settings?.webSearch?.enabled === true &&
     capabilities.auto.status === 'disabled';
 
   useEffect(() => {
