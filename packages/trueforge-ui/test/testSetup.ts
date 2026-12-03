@@ -48,6 +48,54 @@ vi.mock('@openuidev/react-ui', () => ({
   openuiLibrary: {},
 }));
 
+// rehype-mermaid pulls a large runtime; tests only need to assert the fence routes
+// here, so swap in a synchronous transformer that replaces each mermaid fence with
+// a marker element carrying the source.
+vi.mock('rehype-mermaid', () => {
+  type HastNode = {
+    type: string;
+    tagName?: string;
+    properties?: Record<string, unknown>;
+    children?: HastNode[];
+    value?: string;
+  };
+  const textOf = (node: HastNode): string =>
+    node.type === 'text' ? (node.value ?? '') : (node.children ?? []).map(textOf).join('');
+  const isMermaidCode = (node: HastNode): boolean => {
+    const className: unknown = node.properties?.className;
+    const classes: unknown[] = Array.isArray(className)
+      ? className
+      : typeof className === 'string'
+        ? className.split(' ')
+        : [];
+    return node.tagName === 'code' && classes.includes('language-mermaid');
+  };
+  const replaceIn = (node: HastNode): void => {
+    if (node.children == null) return;
+    node.children = node.children.map(child => {
+      if (child.tagName === 'pre') {
+        const code = (child.children ?? []).find(isMermaidCode);
+        if (code != null) {
+          const marker: HastNode = {
+            type: 'element',
+            tagName: 'div',
+            properties: { className: ['aui-mermaid'], 'data-testid': 'aui-mermaid-block' },
+            children: [{ type: 'text', value: textOf(code) }],
+          };
+          return marker;
+        }
+      }
+      replaceIn(child);
+      return child;
+    });
+  };
+  return {
+    default: () => (tree: HastNode) => {
+      replaceIn(tree);
+    },
+  };
+});
+
 vi.mock('thinking-orbs', () => ({
   ThinkingOrb: () => createElement('div', { 'data-testid': 'thinking-orb' }),
 }));

@@ -21,30 +21,46 @@
 @import './github-markdown-bridge.css';
 
 /* Mermaid diagrams from fenced ```mermaid blocks in Markdown. */
-.aui-mermaid-preview svg {
-  display: block;
+.aui-mermaid-preview {
+  display: flex;
+  justify-content: center;
+}
+
+.aui-mermaid-preview .aui-mermaid {
+  margin: 0;
+  max-width: none;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.aui-mermaid-preview .aui-mermaid svg {
+  margin-inline: auto;
+}
+
+.aui-mermaid-diagram .aui-mermaid-loading,
+.aui-mermaid-diagram .aui-mermaid-error {
+  padding: 0.75rem;
 }
 
 /*
- * Dark mode only: one fixed palette for every diagram, taken from the theme
- * tokens. The !important flags are what let these rules beat fill/stroke
- * colours a diagram sets on itself via style/classDef. Light mode has no
- * overrides and keeps Mermaid's default theme.
+ * Dark mode: retint node/entity fill, border, and label text so charts match the
+ * assistant surface. Connectors use gray-400 (dark theme only).
  */
-.aui-theme-root.dark
-  .aui-mermaid-preview
-  :is(.node, .basic, .note, .labelBox, .statediagram-state, .stateGroup, .classGroup)
-  :is(rect, polygon, circle, ellipse, path),
-.aui-theme-root.dark .aui-mermaid-preview :is(rect.actor, rect.entityBox, .actor-man line, .actor-man circle),
-.aui-theme-root.dark .aui-mermaid-preview :is(.cluster rect, .cluster-rect, rect.cluster, .label-container rect),
-.aui-theme-root.dark .aui-mermaid-preview .edgeLabel rect {
+.aui-theme-root.dark .aui-mermaid-preview :is(.node, .basic, .note, .labelBox) :is(rect, polygon, circle, ellipse, path),
+.aui-theme-root.dark .aui-mermaid-preview :is(rect.actor, .actor-man line, .actor-man circle),
+.aui-theme-root.dark .aui-mermaid-preview rect.actor {
+  /* Entity fill one shade lighter (250 → 275); border one shade lighter than fill (300). */
   fill: var(--color-gray-275) !important;
   stroke: var(--color-gray-300) !important;
 }
 
-.aui-theme-root.dark
-  .aui-mermaid-preview
-  :is(.edgePath .path, .flowchart-link, .messageLine0, .messageLine1, .actor-line, .loopLine, .relation) {
+.aui-theme-root.dark .aui-mermaid-preview :is(.cluster rect, .cluster-rect, rect.cluster, .label-container rect) {
+  fill: var(--color-gray-250) !important;
+  stroke: var(--color-gray-275) !important;
+}
+
+.aui-theme-root.dark .aui-mermaid-preview :is(.edgePath .path, .flowchart-link, .messageLine0, .messageLine1, .actor-line, .loopLine) {
   stroke: var(--color-gray-400) !important;
 }
 
@@ -53,18 +69,43 @@
   stroke: var(--color-gray-400) !important;
 }
 
-/* All diagram text (SVG text and HTML labels alike) takes the one text colour. */
-.aui-theme-root.dark .aui-mermaid-preview svg :is(text, tspan) {
-  fill: var(--color-gray-1000) !important;
-}
-
-.aui-theme-root.dark .aui-mermaid-preview foreignObject :is(div, span, p) {
+.aui-theme-root.dark .aui-mermaid-preview :is(.nodeLabel, .cluster-label, .label, .noteText, .messageText, .loopText, .titleText, .sequenceNumber) {
   color: var(--color-gray-1000) !important;
 }
 
-/* Edge label chips keep a filled chip so text over a connector stays readable. */
-.aui-theme-root.dark .aui-mermaid-preview .edgeLabel foreignObject > div {
-  background-color: var(--color-gray-275) !important;
+.aui-theme-root.dark .aui-mermaid-preview :is(.nodeLabel, .cluster-label, .label, .noteText, .messageText, .loopText, .titleText) span,
+.aui-theme-root.dark .aui-mermaid-preview .nodeLabel foreignObject :is(div, span, p),
+.aui-theme-root.dark .aui-mermaid-preview .cluster-label foreignObject :is(div, span, p) {
+  color: var(--color-gray-1000) !important;
+}
+
+.aui-theme-root.dark .aui-mermaid-preview .node text,
+.aui-theme-root.dark .aui-mermaid-preview .cluster text,
+.aui-theme-root.dark .aui-mermaid-preview .label text,
+.aui-theme-root.dark .aui-mermaid-preview :is(.messageText, .noteText, .loopText, .titleText, .labelText) {
+  fill: var(--color-gray-1000) !important;
+}
+
+/* Sequence actor names sit on tspans, which carry their own fill. */
+.aui-theme-root.dark .aui-mermaid-preview svg tspan {
+  fill: var(--color-gray-1000) !important;
+}
+
+/* Yes/No (and other) edge labels: dark chip + light text so they stay readable. */
+.aui-theme-root.dark .aui-mermaid-preview .edgeLabel rect {
+  fill: var(--color-gray-250) !important;
+  stroke: var(--color-gray-300) !important;
+}
+
+.aui-theme-root.dark .aui-mermaid-preview .edgeLabel foreignObject > div,
+.aui-theme-root.dark .aui-mermaid-preview .edgeLabel span,
+.aui-theme-root.dark .aui-mermaid-preview .edgeLabel p {
+  background-color: var(--color-gray-250) !important;
+  color: var(--color-gray-1000) !important;
+}
+
+.aui-theme-root.dark .aui-mermaid-preview .edgeLabel text {
+  fill: var(--color-gray-1000) !important;
 }
 
 /* ──────────────────────────────────────────────────────────────────────

@@ -45,7 +45,7 @@ export default defineConfig({
     '@truefoundry/trueforge-assistant-ui-runtime',
     'lucide-react',
     'react-markdown',
-    'mermaid',
+    'rehype-mermaid',
     'remark-gfm',
     'react-syntax-highlighter',
     'monaco-editor',
