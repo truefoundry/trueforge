@@ -3,13 +3,11 @@ import {
   decodeOffsetPageToken,
   paginateOffsetRows,
 } from '@truefoundry/trueforge-core/agent-session/store/OffsetPageToken';
+import { ArtifactFilesMetadataSchema, type ArtifactFilesMetadata } from '@truefoundry/trueforge-core/core';
 import { sql, type ExpressionBuilder, type Kysely } from 'kysely';
-import { ArtifactFilesMetadataSchema, type ArtifactFilesMetadata } from '../../../schemas/artifact';
-import { newId } from '../../../utils/id';
 import {
   type ArtifactRecord,
   type ArtifactVersionRecord,
-  type CreateArtifactInput,
   type CreateArtifactVersionInput,
   type GetArtifactInput,
   type IArtifactStore,
@@ -24,31 +22,32 @@ import type { Database } from '../types';
 function recordColumns(eb: ExpressionBuilder<Database, 'artifact'>) {
   return [
     'id' as const,
-    'tenant_id' as const,
     'name' as const,
-    'latest_version' as const,
-    'latest_entry_point' as const,
     jsonText<Subject>(eb.ref('created_by_subject')).as('created_by_subject'),
-    'created_by_session_id' as const,
-    'created_by_agent_id' as const,
+    jsonText<ArtifactFilesMetadata>(eb.ref('latest_file_metadata')).as('latest_file_metadata'),
     'created_at' as const,
     'updated_at' as const,
   ];
 }
 
-function toArtifactRecord(row: {
-  id: string;
-  tenant_id: string;
-  name: string;
-  latest_version: number;
-  latest_entry_point: string | null;
-  created_by_subject: Subject;
-  created_by_session_id: string;
-  created_by_agent_id: string | null;
-  created_at: string;
-  updated_at: string;
-}): ArtifactRecord {
-  return { ...row, created_by_subject: SubjectSchema.parse(row.created_by_subject) };
+function versionColumns(eb: ExpressionBuilder<Database, 'artifact_version'>) {
+  return [
+    'artifact_id' as const,
+    'version' as const,
+    jsonText<ArtifactFilesMetadata>(eb.ref('files_metadata')).as('files_metadata'),
+    jsonText<Subject>(eb.ref('created_by_subject')).as('created_by_subject'),
+    'created_by_session_id' as const,
+    'created_by_agent_id' as const,
+    'created_at' as const,
+  ];
+}
+
+function toArtifactRecord(row: ArtifactRecord): ArtifactRecord {
+  return {
+    ...row,
+    created_by_subject: SubjectSchema.parse(row.created_by_subject),
+    latest_file_metadata: ArtifactFilesMetadataSchema.parse(row.latest_file_metadata),
+  };
 }
 
 function toVersionRecord(row: ArtifactVersionRecord): ArtifactVersionRecord {
@@ -66,31 +65,12 @@ export class SqliteArtifactStore implements IArtifactStore {
     this.#db = db;
   }
 
-  async createArtifact(input: CreateArtifactInput): Promise<ArtifactRecord> {
-    const timestamp = nowIso();
-    const row = await this.#db
-      .insertInto('artifact')
-      .values({
-        id: newId(),
-        name: input.name,
-        tenant_id: input.tenant_id,
-        latest_version: 0,
-        created_by_subject: jsonbBind(input.created_by_subject),
-        created_by_session_id: input.created_by_session_id,
-        created_by_agent_id: input.created_by_agent_id,
-        created_at: timestamp,
-        updated_at: timestamp,
-      })
-      .returning(recordColumns)
-      .executeTakeFirstOrThrow();
-    return toArtifactRecord(row);
-  }
-
   async getArtifact(input: GetArtifactInput): Promise<ArtifactRecord | undefined> {
     const row = await this.#db
       .selectFrom('artifact')
       .select(recordColumns)
       .where('tenant_id', '=', input.tenant_id)
+      .where('latest_file_metadata', 'is not', null)
       .where('id', '=', input.id)
       .executeTakeFirst();
     return row === undefined ? undefined : toArtifactRecord(row);
@@ -101,6 +81,7 @@ export class SqliteArtifactStore implements IArtifactStore {
       .updateTable('artifact')
       .set({ name: input.name, updated_at: nowIso() })
       .where('tenant_id', '=', input.tenant_id)
+      .where('latest_file_metadata', 'is not', null)
       .where('id', '=', input.id)
       .where(sql`json_extract(created_by_subject, '$.subject_id')`, '=', input.created_by_subject_id)
       .returning(recordColumns)
@@ -114,6 +95,7 @@ export class SqliteArtifactStore implements IArtifactStore {
       .selectFrom('artifact')
       .select(recordColumns)
       .where('tenant_id', '=', input.tenant_id)
+      .where('latest_file_metadata', 'is not', null)
       .where(sql`json_extract(created_by_subject, '$.subject_id')`, '=', input.created_by_subject_id);
     if (input.name !== undefined) {
       // Case-insensitive name substring search.
@@ -134,6 +116,7 @@ export class SqliteArtifactStore implements IArtifactStore {
       .selectFrom('artifact')
       .select(recordColumns)
       .where('tenant_id', '=', input.tenant_id)
+      .where('latest_file_metadata', 'is not', null)
       .where(eb =>
         eb.exists(
           eb
@@ -150,49 +133,66 @@ export class SqliteArtifactStore implements IArtifactStore {
   }
 
   async createVersion(input: CreateArtifactVersionInput): Promise<ArtifactVersionRecord | undefined> {
-    return this.#db.transaction().execute(async db => {
-      const artifact = await db
-        .selectFrom('artifact')
-        .select(['id', 'latest_version'])
-        .where('tenant_id', '=', input.tenant_id)
-        .where('id', '=', input.artifact_id)
-        .executeTakeFirst();
-      if (artifact === undefined) {
-        return undefined;
-      }
-      const version = artifact.latest_version + 1;
-      const timestamp = nowIso();
-      const row = await db
-        .insertInto('artifact_version')
-        .values({
-          artifact_id: artifact.id,
-          version,
-          files_metadata: jsonbBind(input.files_metadata),
-          created_by_subject: jsonbBind(input.created_by_subject),
-          created_by_session_id: input.created_by_session_id,
-          created_by_agent_id: input.created_by_agent_id,
-          created_at: timestamp,
-        })
-        .returning(eb => [
-          'artifact_id',
-          'version',
-          jsonText<ArtifactFilesMetadata>(eb.ref('files_metadata')).as('files_metadata'),
-          jsonText<Subject>(eb.ref('created_by_subject')).as('created_by_subject'),
-          'created_by_session_id',
-          'created_by_agent_id',
-          'created_at',
-        ])
-        .executeTakeFirstOrThrow();
-      await db
-        .updateTable('artifact')
-        .set({
-          latest_version: version,
-          latest_entry_point: input.files_metadata.entry_point,
-          updated_at: timestamp,
-        })
-        .where('id', '=', artifact.id)
-        .execute();
-      return toVersionRecord(row);
-    });
+    // BEGIN IMMEDIATE takes the write lock up front so the artifact bump and version insert cannot race another writer.
+    return this.#db
+      .transaction()
+      .setAccessMode('read write')
+      .execute(async db => {
+        const timestamp = nowIso();
+        if (input.name !== null) {
+          await db
+            .insertInto('artifact')
+            .values({
+              id: input.artifact_id,
+              name: input.name,
+              tenant_id: input.tenant_id,
+              latest_version: 0,
+              latest_file_metadata: jsonbBind(input.files_metadata),
+              created_by_subject: jsonbBind(input.created_by_subject),
+              created_by_session_id: input.created_by_session_id,
+              created_by_agent_id: input.created_by_agent_id,
+              created_at: timestamp,
+              updated_at: timestamp,
+            })
+            .onConflict(oc => oc.column('id').doNothing())
+            .execute();
+        }
+        // No row when the artifact is missing, in another tenant, or not the caller's.
+        const artifact = await db
+          .selectFrom('artifact')
+          .select('latest_version')
+          .where('tenant_id', '=', input.tenant_id)
+          .where('id', '=', input.artifact_id)
+          .where(sql`json_extract(created_by_subject, '$.subject_id')`, '=', input.created_by_subject.subject_id)
+          .executeTakeFirst();
+        if (artifact === undefined) {
+          return undefined;
+        }
+        const version = artifact.latest_version + 1;
+        const row = await db
+          .insertInto('artifact_version')
+          .values({
+            artifact_id: input.artifact_id,
+            version,
+            files_metadata: jsonbBind(input.files_metadata),
+            created_by_subject: jsonbBind(input.created_by_subject),
+            created_by_session_id: input.created_by_session_id,
+            created_by_agent_id: input.created_by_agent_id,
+            created_at: timestamp,
+          })
+          .returning(versionColumns)
+          .executeTakeFirstOrThrow();
+        await db
+          .updateTable('artifact')
+          .set({
+            latest_version: version,
+            latest_file_metadata: jsonbBind(input.files_metadata),
+            updated_at: timestamp,
+          })
+          .where('tenant_id', '=', input.tenant_id)
+          .where('id', '=', input.artifact_id)
+          .execute();
+        return toVersionRecord(row);
+      });
   }
 }

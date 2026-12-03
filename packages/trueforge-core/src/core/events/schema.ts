@@ -12,6 +12,7 @@ import {
   LLMUserMessageSchema,
 } from '../llm/LLMTypes';
 import { ModelSchema } from '../llm/model';
+import { DecisionModelChoiceSchema } from '../llm/openaiSchemas';
 import { CurrentContextUsageSchema } from '../runtime/contextUsage';
 
 /**
@@ -325,6 +326,7 @@ export const ThreadSwitchModelEventSchema = z
     created_at: z.string().describe('ISO 8601 event timestamp.'),
     thread_id: z.string().describe('Thread the model was selected for.'),
     model: ModelSchema,
+    decision: DecisionModelChoiceSchema,
   })
   .openapi('ThreadSwitchModelEvent');
 

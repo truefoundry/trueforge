@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DraftCatalogProvider } from '@/atoms/draft/DraftCatalogProvider.js';
 import { DraftModelSelector, type DraftModelSelectorProps } from '@/atoms/draft/DraftModelSelector.js';
+import { MODEL_UNAVAILABLE_WARNING } from '@/atoms/draft/autoModel.js';
 import { ServerProvider } from '@/server/ServerContext.js';
 import { ShellModeProvider, useShellMode } from '@/server/ShellModeContext.js';
 import type { AgentSpec, AgentUIServer, ModelSelection } from '@/server/types.js';
@@ -11,12 +12,13 @@ import { createMockAgentUIServer, createMockCatalog, tenantSessionSharing } from
 import { allSettingsSections } from '../../server/settingsCapabilityFixture.js';
 
 let agentSpec: AgentSpec | undefined;
+let draftSessionId: string | undefined;
 let lastUsedModel: { name: string; params?: { reasoningEffort?: string } } | undefined;
 const updateAgentSpec = vi.fn();
 
 vi.mock('@truefoundry/trueforge-assistant-ui-runtime', async importOriginal => ({
   ...(await importOriginal<typeof import('@truefoundry/trueforge-assistant-ui-runtime')>()),
-  useTrueForgeAgentSpec: () => ({ agentSpec }),
+  useTrueForgeAgentSpec: () => ({ agentSpec, draftSessionId }),
   useTrueForgeUpdateAgentSpec: () => updateAgentSpec,
   useTrueForgeLastUsedModel: () => lastUsedModel,
 }));
@@ -83,6 +85,7 @@ describe('DraftModelSelector', () => {
     };
     updateAgentSpec.mockReset();
     lastUsedModel = undefined;
+    draftSessionId = undefined;
   });
 
   it('shows a model warning on the closed control and its list row', async () => {
@@ -364,7 +367,7 @@ describe('DraftModelSelector', () => {
         await waitFor(() => expect(trigger).toHaveTextContent('Auto'));
         fireEvent.mouseEnter(trigger);
 
-        expect(await screen.findByRole('tooltip')).toHaveTextContent('Auto · last used acct/gpt-6-sol · high');
+        expect(await screen.findByRole('tooltip')).toHaveTextContent('gpt-6-sol');
       });
 
       it('shows no hover hint until Auto has routed this conversation', async () => {
@@ -402,8 +405,7 @@ describe('DraftModelSelector', () => {
 
       const tip = await screen.findByRole('tooltip');
       expect(tip).toHaveTextContent('Auto');
-      expect(tip).toHaveTextContent('Selects the most capable model for each task.');
-      expect(tip).toHaveTextContent('Auto is an intelligent model router that balances intelligence and cost.');
+      expect(tip).toHaveTextContent('Selects a suitable model for each task, balancing capability and cost.');
     });
   });
 
@@ -427,6 +429,24 @@ describe('DraftModelSelector', () => {
       expect(updateAgentSpec).toHaveBeenCalledWith({
         model: { type: 'fixed', name: 'openai/gpt-4.1' },
       });
+    });
+  });
+
+  it('keeps a stored model that left the catalog and warns instead of rewriting it', async () => {
+    const storedName = 'adfadfv/global.anthropic.claude-opus-4-5-20251101-v1-0';
+    draftSessionId = 'session-old';
+    agentSpec = { model: { type: 'fixed', name: storedName, params: { reasoningEffort: 'low' } } };
+    renderSelector();
+
+    const trigger = await screen.findByRole('button', { name: 'Select model' });
+    await waitFor(() => expect(trigger).toHaveTextContent('global.anthropic.claude-opus-4-5-20251101-v1-0'));
+    expect(updateAgentSpec).not.toHaveBeenCalled();
+    expect(screen.getByRole('img', { name: MODEL_UNAVAILABLE_WARNING })).toBeInTheDocument();
+
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole('option', { name: /gpt-4.1/i }));
+    expect(updateAgentSpec).toHaveBeenCalledWith({
+      model: { type: 'fixed', name: 'openai/gpt-4.1', params: { reasoningEffort: undefined } },
     });
   });
 

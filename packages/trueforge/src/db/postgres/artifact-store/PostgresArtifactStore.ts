@@ -3,13 +3,11 @@ import {
   decodeOffsetPageToken,
   paginateOffsetRows,
 } from '@truefoundry/trueforge-core/agent-session/store/OffsetPageToken';
-import { sql, type Kysely, type Selectable, type Transaction } from 'kysely';
-import { ArtifactFilesMetadataSchema } from '../../../schemas/artifact';
-import { newId } from '../../../utils/id';
+import { ArtifactFilesMetadataSchema } from '@truefoundry/trueforge-core/core';
+import { sql, type Kysely, type Selectable } from 'kysely';
 import {
   type ArtifactRecord,
   type ArtifactVersionRecord,
-  type CreateArtifactInput,
   type CreateArtifactVersionInput,
   type GetArtifactInput,
   type IArtifactStore,
@@ -20,16 +18,17 @@ import {
 import { json, now } from '../sqlExpressions';
 import type { ArtifactTable, ArtifactVersionTable, Database } from '../types';
 
-function toArtifactRecord(row: Selectable<ArtifactTable>): ArtifactRecord {
+function toArtifactRecord(
+  row: Pick<
+    Selectable<ArtifactTable>,
+    'id' | 'name' | 'created_by_subject' | 'created_at' | 'updated_at' | 'latest_file_metadata'
+  >,
+): ArtifactRecord {
   return {
     id: row.id,
-    tenant_id: row.tenant_id,
     name: row.name,
-    latest_version: row.latest_version,
-    latest_entry_point: row.latest_entry_point,
     created_by_subject: SubjectSchema.parse(row.created_by_subject),
-    created_by_session_id: row.created_by_session_id,
-    created_by_agent_id: row.created_by_agent_id,
+    latest_file_metadata: ArtifactFilesMetadataSchema.parse(row.latest_file_metadata),
     created_at: row.created_at.toISOString(),
     updated_at: row.updated_at.toISOString(),
   };
@@ -54,30 +53,12 @@ export class PostgresArtifactStore implements IArtifactStore {
     this.#db = db;
   }
 
-  async createArtifact(input: CreateArtifactInput): Promise<ArtifactRecord> {
-    const row = await this.#db
-      .insertInto('artifact')
-      .values({
-        id: newId(),
-        name: input.name,
-        tenant_id: input.tenant_id,
-        latest_version: 0,
-        created_by_subject: json(input.created_by_subject),
-        created_by_session_id: input.created_by_session_id,
-        created_by_agent_id: input.created_by_agent_id,
-        created_at: now(),
-        updated_at: now(),
-      })
-      .returningAll()
-      .executeTakeFirstOrThrow();
-    return toArtifactRecord(row);
-  }
-
   async getArtifact(input: GetArtifactInput): Promise<ArtifactRecord | undefined> {
     const row = await this.#db
       .selectFrom('artifact')
-      .selectAll()
+      .select(['id', 'name', 'created_by_subject', 'created_at', 'updated_at', 'latest_file_metadata'])
       .where('tenant_id', '=', input.tenant_id)
+      .where('latest_file_metadata', 'is not', null)
       .where('id', '=', input.id)
       .executeTakeFirst();
     return row === undefined ? undefined : toArtifactRecord(row);
@@ -88,9 +69,10 @@ export class PostgresArtifactStore implements IArtifactStore {
       .updateTable('artifact')
       .set({ name: input.name, updated_at: now() })
       .where('tenant_id', '=', input.tenant_id)
+      .where('latest_file_metadata', 'is not', null)
       .where('id', '=', input.id)
       .where(sql`created_by_subject->>'subject_id'`, '=', input.created_by_subject_id)
-      .returningAll()
+      .returning(['id', 'name', 'created_by_subject', 'created_at', 'updated_at', 'latest_file_metadata'])
       .executeTakeFirst();
     return row === undefined ? undefined : toArtifactRecord(row);
   }
@@ -99,8 +81,9 @@ export class PostgresArtifactStore implements IArtifactStore {
     const offset = decodeOffsetPageToken(input.page_token);
     let query = this.#db
       .selectFrom('artifact')
-      .selectAll()
+      .select(['id', 'name', 'created_by_subject', 'created_at', 'updated_at', 'latest_file_metadata'])
       .where('tenant_id', '=', input.tenant_id)
+      .where('latest_file_metadata', 'is not', null)
       .where(sql`created_by_subject->>'subject_id'`, '=', input.created_by_subject_id);
     if (input.name !== undefined) {
       // Case-insensitive name substring search.
@@ -119,8 +102,9 @@ export class PostgresArtifactStore implements IArtifactStore {
   async listSessionArtifacts(input: ListSessionArtifactsInput): Promise<ArtifactRecord[]> {
     const rows = await this.#db
       .selectFrom('artifact')
-      .selectAll()
+      .select(['id', 'name', 'created_by_subject', 'created_at', 'updated_at', 'latest_file_metadata'])
       .where('tenant_id', '=', input.tenant_id)
+      .where('latest_file_metadata', 'is not', null)
       .where(eb =>
         eb.exists(
           eb
@@ -138,7 +122,33 @@ export class PostgresArtifactStore implements IArtifactStore {
 
   async createVersion(input: CreateArtifactVersionInput): Promise<ArtifactVersionRecord | undefined> {
     return this.#db.transaction().execute(async db => {
-      const artifact = await this.#lockArtifact(input, db);
+      if (input.name !== null) {
+        await db
+          .insertInto('artifact')
+          .values({
+            id: input.artifact_id,
+            name: input.name,
+            tenant_id: input.tenant_id,
+            latest_version: 0,
+            latest_file_metadata: json(input.files_metadata),
+            created_by_subject: json(input.created_by_subject),
+            created_by_session_id: input.created_by_session_id,
+            created_by_agent_id: input.created_by_agent_id,
+            created_at: now(),
+            updated_at: now(),
+          })
+          .onConflict(oc => oc.column('id').doNothing())
+          .execute();
+      }
+      // Row lock serializes concurrent pushes; no row when the artifact is missing, in another tenant, or not the caller's.
+      const artifact = await db
+        .selectFrom('artifact')
+        .select('latest_version')
+        .where('tenant_id', '=', input.tenant_id)
+        .where('id', '=', input.artifact_id)
+        .where(sql`created_by_subject->>'subject_id'`, '=', input.created_by_subject.subject_id)
+        .forUpdate()
+        .executeTakeFirst();
       if (artifact === undefined) {
         return undefined;
       }
@@ -146,7 +156,7 @@ export class PostgresArtifactStore implements IArtifactStore {
       const row = await db
         .insertInto('artifact_version')
         .values({
-          artifact_id: artifact.id,
+          artifact_id: input.artifact_id,
           version,
           files_metadata: json(input.files_metadata),
           created_by_subject: json(input.created_by_subject),
@@ -158,28 +168,11 @@ export class PostgresArtifactStore implements IArtifactStore {
         .executeTakeFirstOrThrow();
       await db
         .updateTable('artifact')
-        .set({
-          latest_version: version,
-          latest_entry_point: input.files_metadata.entry_point,
-          updated_at: now(),
-        })
-        .where('id', '=', artifact.id)
+        .set({ latest_version: version, latest_file_metadata: json(input.files_metadata), updated_at: now() })
+        .where('tenant_id', '=', input.tenant_id)
+        .where('id', '=', input.artifact_id)
         .execute();
       return toVersionRecord(row);
     });
-  }
-
-  /** Row lock so concurrent version writes for one artifact queue instead of racing. */
-  async #lockArtifact(
-    input: { tenant_id: string; artifact_id: string },
-    db: Transaction<Database>,
-  ): Promise<{ id: string; latest_version: number } | undefined> {
-    return db
-      .selectFrom('artifact')
-      .select(['id', 'latest_version'])
-      .where('tenant_id', '=', input.tenant_id)
-      .where('id', '=', input.artifact_id)
-      .forUpdate()
-      .executeTakeFirst();
   }
 }

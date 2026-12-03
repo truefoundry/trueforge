@@ -175,64 +175,71 @@ export function ConnectMcpStep({ onBack, onSkip, onDone }: ConnectMcpStepProps) 
   const catalogLoaded = catalogQuery.data !== undefined;
 
   return (
-    <div className="flex flex-col gap-4">
-      <header>
-        <h2 className="text-text-primary text-xl leading-[1.875rem] font-medium">Give your agents tools</h2>
-        <p className="text-text-secondary text-sm leading-[1.40625rem]">
-          Connect an MCP server so agents can work in your apps. You can skip and add these later.
-        </p>
-      </header>
+    <div className="flex h-full min-h-0 flex-col gap-4">
+      {/* Padding lives on the inner wrapper so the scrollbar stays on the card’s right edge. */}
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="flex flex-col gap-4 pr-7">
+          <header>
+            <h2 className="text-text-primary text-xl leading-[1.875rem] font-medium">Give your agents tools</h2>
+            <p className="text-text-secondary text-sm leading-[1.40625rem]">
+              Connect an MCP server so agents can work in your apps. You can skip and add these later.
+            </p>
+          </header>
 
-      <SearchInput query={query} setQuery={setQuery} placeholder="Search connectors" />
+          <SearchInput query={query} setQuery={setQuery} placeholder="Search connectors" />
 
-      <div
-        className="border-border bg-card-bg flex h-56 shrink-0 flex-col overflow-y-auto rounded-xl border p-1"
-        aria-label="Connectors"
-      >
-        {!catalogLoaded ? (
-          <p className="text-text-secondary p-6 text-center text-sm">{loadError ?? 'Loading…'}</p>
-        ) : visible.length === 0 ? (
-          <p className="text-text-secondary p-6 text-center text-sm">
-            {normalizedQuery ? `No connectors match “${query.trim()}”.` : 'No connectors available.'}
-          </p>
-        ) : (
-          visible.map(entry => (
-            <ConnectorRow
-              key={entry.id}
-              name={entry.name}
-              action={renderAction(entry)}
-              {...(entry.description ? { description: entry.description } : {})}
-              {...(entry.logo ? { logoSrc: entry.logo } : {})}
-            />
-          ))
-        )}
+          <div
+            className="border-border bg-card-bg flex h-56 shrink-0 flex-col overflow-y-auto rounded-xl border p-1"
+            aria-label="Connectors"
+          >
+            {!catalogLoaded ? (
+              <p className="text-text-secondary p-6 text-center text-sm">{loadError ?? 'Loading…'}</p>
+            ) : visible.length === 0 ? (
+              <p className="text-text-secondary p-6 text-center text-sm">
+                {normalizedQuery ? `No connectors match “${query.trim()}”.` : 'No connectors available.'}
+              </p>
+            ) : (
+              visible.map(entry => (
+                <ConnectorRow
+                  key={entry.id}
+                  name={entry.name}
+                  action={renderAction(entry)}
+                  {...(entry.description ? { description: entry.description } : {})}
+                  {...(entry.logo ? { logoSrc: entry.logo } : {})}
+                />
+              ))
+            )}
+          </div>
+        </div>
       </div>
 
-      {message && catalogLoaded ? (
-        <p role="alert" className="text-failure-bg text-sm">
-          {message}
-        </p>
-      ) : null}
-
-      <StepFooter
-        start={
-          <Button.Secondary type="button" onClick={onBack}>
-            <Icon name="arrow-left" />
-            Back
-          </Button.Secondary>
-        }
-        end={
-          <>
-            <Button.Secondary type="button" onClick={onSkip}>
-              Skip
+      {/* Keep connect errors above the pinned footer so failures stay visible without scrolling. */}
+      <div className="flex shrink-0 flex-col gap-3 pr-7">
+        {message && catalogLoaded ? (
+          <p role="alert" className="text-failure-bg text-sm">
+            {message}
+          </p>
+        ) : null}
+        <StepFooter
+          start={
+            <Button.Secondary type="button" onClick={onBack}>
+              <Icon name="arrow-left" />
+              Back
             </Button.Secondary>
-            <Button.Primary type="button" onClick={onDone}>
-              Done
-              <Icon name="check" />
-            </Button.Primary>
-          </>
-        }
-      />
+          }
+          end={
+            <>
+              <Button.Secondary type="button" onClick={onSkip}>
+                Skip
+              </Button.Secondary>
+              <Button.Primary type="button" onClick={onDone}>
+                Done
+                <Icon name="check" />
+              </Button.Primary>
+            </>
+          }
+        />
+      </div>
 
       <ConnectorApiKeyDialog
         entry={entryAwaitingKey}

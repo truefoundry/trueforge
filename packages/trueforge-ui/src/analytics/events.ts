@@ -15,6 +15,8 @@ export const AnalyticsEvents = {
   Composer: {
     ASSISTANT_SELECTED: 'trueforge.composer.assistant_selected',
     AGENT_SELECTED: 'trueforge.composer.agent_selected',
+    ADD_MENU_OPENED: 'trueforge.composer.add_menu_opened',
+    ADD_MENU_ITEM_SELECTED: 'trueforge.composer.add_menu_item_selected',
   },
 
   Session: {
@@ -96,6 +98,12 @@ export const AnalyticsEvents = {
     CREATED: 'trueforge.environment.created',
     EDITED: 'trueforge.environment.edited',
     DELETED: 'trueforge.environment.deleted',
+  },
+  Artifact: {
+    PAGE_OPENED: 'trueforge.artifact.page_opened',
+    PREVIEW_OPENED: 'trueforge.artifact.preview_opened',
+    DOWNLOADED: 'trueforge.artifact.downloaded',
+    EDITED: 'trueforge.artifact.edited',
   },
   FilePreview: {
     RELOADED: 'trueforge.file_preview.reloaded',

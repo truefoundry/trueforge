@@ -30,6 +30,12 @@ function threadCreated(event: Omit<ThreadCreatedEvent, 'type' | 'createdAt'>): T
   return { type: 'thread.created', createdAt, ...event };
 }
 
+const SWITCH_DECISION = {
+  choice: 'adaptive',
+  confidence: 0.9,
+  probabilities: [{ value: 'adaptive', probability: 0.9 }],
+};
+
 describe('deriveLastUsedModel', () => {
   it('returns the model of the root thread latest model message', () => {
     const state = new PeerThreadFoldState();
@@ -1478,6 +1484,7 @@ describe('foldPeerThreads', () => {
       createdAt: '2026-10-26T12:52:50.000Z',
       threadId: ROOT_THREAD_ID,
       model: { name: 'openai/gpt-5.4', params: { reasoningEffort: 'medium' } },
+      decision: SWITCH_DECISION,
     } as const;
 
     expect(ingestStreamEvent(state, switchEvent)).toBe(true);
@@ -1509,6 +1516,7 @@ describe('foldPeerThreads', () => {
       createdAt: '2026-10-26T12:52:52.306Z',
       threadId: ROOT_THREAD_ID,
       model: { name: 'openai/gpt-5.4', params: { reasoningEffort: 'low' } },
+      decision: SWITCH_DECISION,
     });
 
     state.settledTurnCompletedAtMs = Date.parse('2026-10-26T12:52:46.773Z');
@@ -1551,6 +1559,7 @@ describe('foldPeerThreads', () => {
       createdAt: '2026-10-26T12:52:50.000Z',
       threadId: 'child-1',
       model: { name: 'anthropic/claude-sonnet-4-6', params: { reasoningEffort: 'high' } },
+      decision: SWITCH_DECISION,
     } as const;
     expect(ingestStreamEvent(state, switchEvent)).toBe(true);
 

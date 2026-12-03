@@ -44,8 +44,8 @@ export const LegacyModelSchema = z
   .describe('Deprecated: send a fixed model with `type: "fixed"` instead.')
   .openapi('LegacyModel', { deprecated: true });
 
-/** Fewest models an auto spec may name, so every routing category can have one. */
-export const MIN_AUTO_CANDIDATE_MODELS = 4;
+/** Fewest models an auto spec may name. */
+export const MIN_AUTO_CANDIDATE_MODELS = 3;
 
 export const MAX_AUTO_CANDIDATE_MODELS = 10;
 

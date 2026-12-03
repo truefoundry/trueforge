@@ -13,7 +13,6 @@ function ToolApprovalBarProbe({
   denyOptions,
   selectedDenyOption,
   denialReason,
-  showReasonError,
   onSelect,
   onDenyOptionChange,
   onDenialReasonChange,
@@ -26,7 +25,6 @@ function ToolApprovalBarProbe({
       data-approve-variants={approveOptions?.map(option => option.variant).join('|')}
       data-deny-requires-reason={denyOptions?.map(option => String(option.requiresReason)).join('|')}
       data-selected-deny={selectedDenyOption?.id ?? ''}
-      data-show-reason-error={String(showReasonError)}
     >
       {approveOptions?.map(option => (
         <button key={option.id} type="button" onClick={() => onSelect(option.id)}>
@@ -129,7 +127,7 @@ describe('ToolApprovalContainer', () => {
     expect(screen.getByTestId('approval-probe')).toHaveAttribute('data-tool-name', 'shell');
   });
 
-  it('requires, trims, and submits a denial reason with confirmation metadata', async () => {
+  it('submits a denial without a reason', async () => {
     const onRespond = vi.fn().mockResolvedValue(undefined);
     renderSubject(onRespond);
 
@@ -139,13 +137,27 @@ describe('ToolApprovalContainer', () => {
     expect(probe).toHaveAttribute('data-selected-deny', 'deny');
 
     fireEvent.click(screen.getByRole('button', { name: 'Submit denial' }));
-    expect(onRespond).not.toHaveBeenCalled();
-    expect(probe).toHaveAttribute('data-show-reason-error', 'true');
+    await waitFor(() =>
+      expect(onRespond).toHaveBeenCalledWith({
+        approvalId: 'approval-1',
+        approved: false,
+      }),
+    );
+    await waitFor(() => expect(probe).toHaveAttribute('data-selected-deny', ''));
+  });
+
+  it('trims and submits a denial reason with confirmation metadata', async () => {
+    const onRespond = vi.fn().mockResolvedValue(undefined);
+    renderSubject(onRespond);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Deny' }));
+
+    const probe = screen.getByTestId('approval-probe');
+    expect(probe).toHaveAttribute('data-selected-deny', 'deny');
 
     fireEvent.change(screen.getByRole('textbox', { name: 'Denial reason' }), {
       target: { value: '  policy blocked  ' },
     });
-    expect(probe).toHaveAttribute('data-show-reason-error', 'false');
 
     fireEvent.click(screen.getByRole('button', { name: 'Submit denial' }));
     await waitFor(() =>

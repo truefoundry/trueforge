@@ -40,6 +40,19 @@ describe('loadSessionSnapshot', () => {
     expect(buildSnapshotFromSessionEvents).toHaveBeenCalledTimes(1);
   });
 
+  it('does not share an in-flight load across servers', async () => {
+    vi.mocked(getSession).mockResolvedValue({} as never);
+    vi.mocked(buildSnapshotFromSessionEvents).mockResolvedValue(createEmptySessionSnapshot());
+
+    await Promise.all([
+      loadSessionSnapshot({} as AgentChatServer, 'session-1'),
+      loadSessionSnapshot({} as AgentChatServer, 'session-1'),
+    ]);
+
+    expect(getSession).toHaveBeenCalledTimes(2);
+    expect(buildSnapshotFromSessionEvents).toHaveBeenCalledTimes(2);
+  });
+
   it('allows a new load after the previous one settles', async () => {
     vi.mocked(getSession).mockResolvedValue({} as never);
     vi.mocked(buildSnapshotFromSessionEvents).mockResolvedValue(createEmptySessionSnapshot());

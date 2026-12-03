@@ -24,11 +24,12 @@ import { Button } from '../primitives/Button.js';
 import { Tooltip } from '../primitives/Tooltip.js';
 import {
   AUTO_MODEL,
-  AUTO_MODEL_LABEL,
   AUTO_MODEL_PATCH,
   AUTO_MODEL_UNAVAILABLE_HINT,
   keepsAutoModel,
   modelSelectionKey,
+  newChatCatalogModel,
+  unavailableSavedModelWarning,
 } from './autoModel.js';
 import { useDraftCatalog } from './DraftCatalogProvider.js';
 import { displayModelLabel, DraftModelCatalogPanel, ModelWarningMark, ProviderMark } from './DraftModelCatalogPanel.js';
@@ -47,8 +48,8 @@ export type DraftModelSelectorProps = {
 };
 
 export function DraftModelSelector({ disabled }: DraftModelSelectorProps) {
-  const { models, loading, loaded, ensureLoaded } = useDraftCatalog();
-  const { agentSpec } = useTrueForgeAgentSpec();
+  const { models, loading, loaded, modelsSettled, ensureLoaded } = useDraftCatalog();
+  const { agentSpec, draftSessionId } = useTrueForgeAgentSpec();
   const lastUsedModel = useTrueForgeLastUsedModel();
   const updateAgentSpec = useTrueForgeUpdateAgentSpec();
   const catalog = useOptionalCatalogServer();
@@ -77,31 +78,32 @@ export function DraftModelSelector({ disabled }: DraftModelSelectorProps) {
     ensureLoaded();
   }, [ensureLoaded]);
 
-  // Keep agentSpec in sync with the visual default: when no model is set (or the
-  // current name is not in the catalog), commit the first available catalog model.
+  // New Chat fills a missing name from the catalog. A saved chat keeps its model so opening it does not PATCH.
   useEffect(() => {
-    if (!updateAgentSpec || loading || models.length === 0) return;
-    const first = models[0];
-    if (first === undefined) return;
-    const firstValue = first.name;
-    const currentName = currentKey?.trim() ?? '';
-    if (currentName) {
-      const available = currentName === AUTO_MODEL ? isAutoModelKept : models.some(m => m.name === currentName);
-      if (available) {
-        seededDefaultModelRef.current = null;
-        return;
-      }
+    if (!updateAgentSpec || loading) return;
+    const seedModel = newChatCatalogModel({ draftSessionId, currentKey, models, isAutoModelKept });
+    if (seedModel === undefined) {
+      if (draftSessionId == null && models.length > 0) seededDefaultModelRef.current = null;
+      return;
     }
-    if (seededDefaultModelRef.current === firstValue) return;
-    seededDefaultModelRef.current = firstValue;
+    if (seededDefaultModelRef.current === seedModel.name) return;
+    seededDefaultModelRef.current = seedModel.name;
     updateAgentSpec({
-      model: modelPatchWithReasoningEffort(firstValue, currentParams, first.properties.reasoningEfforts),
+      model: modelPatchWithReasoningEffort(seedModel.name, currentParams, seedModel.properties.reasoningEfforts),
     });
-  }, [updateAgentSpec, loading, models, isAutoModelKept, currentKey, currentParams]);
+  }, [draftSessionId, updateAgentSpec, loading, models, isAutoModelKept, currentKey, currentParams]);
 
   const selectedName = currentKey ?? models[0]?.name ?? '';
   const selected = models.find(m => m.name === selectedName);
-  const selectedWarning = selected?.warning?.trim();
+  const selectedWarning =
+    selected?.warning?.trim() ||
+    unavailableSavedModelWarning({
+      draftSessionId,
+      catalogSettled: modelsSettled,
+      currentKey,
+      models,
+      isAutoModelKept,
+    });
   const currentEffort = currentParams?.reasoningEffort;
   // Other rows show what selecting them would apply (see `modelPatchWithReasoningEffort`).
   const effortFor = (model: ModelSelection): string | undefined =>
@@ -113,12 +115,11 @@ export function DraftModelSelector({ disabled }: DraftModelSelectorProps) {
       ? reasoningEffortLabel(currentEffort)
       : undefined;
   // Auto has no model of its own; the hint is the model the conversation last ran on, and absent until one has.
-  const lastUsedEffort = lastUsedModel?.params?.reasoningEffort;
   const triggerHint =
     selectedName === AUTO_MODEL
       ? lastUsedModel === undefined
         ? undefined
-        : `${AUTO_MODEL_LABEL} · last used ${lastUsedModel.name}${lastUsedEffort === undefined ? '' : ` · ${lastUsedEffort}`}`
+        : displayModelLabel(lastUsedModel.name)
       : selectedName || 'Select model';
   const label = selected
     ? displayModelLabel(selected.name)

@@ -75,7 +75,7 @@ describe('GET /models auto_routing', () => {
     expect(listed.get('acct/sonnet')?.properties.auto_routing).toEqual({
       supported: true,
       enabled: true,
-      categories: ['basic', 'standard', 'advanced', 'frontier'],
+      categories: ['basic', 'standard', 'advanced'],
     });
     expect(listed.get('acct/fable')?.properties.auto_routing).toEqual({
       supported: true,

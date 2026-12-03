@@ -1,0 +1,45 @@
+import type { ArtifactDirMetadata } from '../sandbox/artifacts/artifactTransfer';
+import { isSafeRelativePath } from './artifactPath';
+import type { ArtifactFile, ArtifactPushLimits } from './ArtifactsProvider';
+
+type ArtifactPushCheckResult =
+  { ok: true; files: ArtifactFile[]; total_bytes: number } | { ok: false; errors: string[] };
+
+/** Checks the pushed dir's metadata against the push limits; `entry_point` is relative to the pushed dir. */
+export function checkArtifactPush(input: {
+  metadata: ArtifactDirMetadata;
+  entry_point: string;
+  limits: ArtifactPushLimits;
+}): ArtifactPushCheckResult {
+  const { metadata, limits } = input;
+  if (!metadata.success || metadata.error !== null) {
+    return { ok: false, errors: [metadata.error ?? 'reading the directory failed'] };
+  }
+  const errors: string[] = [];
+  const files = metadata.files;
+  if (files.length === 0) {
+    errors.push('directory has no files');
+  }
+  if (files.length > limits.max_files) {
+    errors.push(`too many files: ${String(files.length)} > ${String(limits.max_files)}`);
+  }
+  let totalBytes = 0;
+  for (const file of files) {
+    if (!isSafeRelativePath(file.relative_path)) {
+      errors.push(`invalid path: ${file.relative_path}`);
+    } else if (file.size_bytes <= 0) {
+      errors.push(`empty file: ${file.relative_path}`);
+    }
+    totalBytes += file.size_bytes;
+  }
+  if (totalBytes > limits.max_total_bytes) {
+    errors.push(`total size ${String(totalBytes)} bytes exceeds ${String(limits.max_total_bytes)} bytes`);
+  }
+  if (!files.some(f => f.relative_path === input.entry_point)) {
+    errors.push(`entry_point ${input.entry_point} is not a file in the directory`);
+  }
+  if (errors.length > 0) {
+    return { ok: false, errors };
+  }
+  return { ok: true, files, total_bytes: totalBytes };
+}

@@ -5,8 +5,11 @@ import { useLocation, useNavigate } from 'react-router-dom';
 
 import { sessionIsCreateAgent } from '../atoms/lib/sessionCreateAgent.js';
 import { findAgentByName } from '../atoms/lib/useSearchAgentsList.js';
+import { useServerQueryClient } from '../server/queryClient.js';
+import { toEffectiveRoutes } from '../server/serverChrome.js';
 import {
   useOptionalAgentSessionsServer,
+  useOptionalArtifactServer,
   useOptionalCatalogServer,
   useOptionalPermissionsServer,
   useOptionalSandboxEnvironmentServer,
@@ -15,8 +18,8 @@ import {
   useServerCapabilities,
   useServerCapabilitiesSettled,
 } from '../server/ServerContext.js';
+import { fetchSessionDetail } from '../server/sessionQueries.js';
 import { libraryAgentId, useShellMode } from '../server/ShellModeContext.js';
-import { toEffectiveRoutes } from '../server/serverChrome.js';
 import { getErrorMessage } from '../utils/getErrorMessage.js';
 import {
   readHistoryAgentSearch,
@@ -27,9 +30,14 @@ import { deriveChatPlace, derivePlace } from './derivePlace.js';
 import { buildPath, matchLocation, placesEqual, sanitizeSearchForPlace } from './paths.js';
 import type { ResolvedRoutes, RoutePlace, ShellSnapshot } from './types.js';
 
-// Filter intent follows chat history across chat/session URLs, but must not leak into unrelated surfaces.
+// URL query for history/try-agent only belongs on chat/session places — never /library, /settings, etc.
 function placeOwnsHistoryAgentSearch(place: RoutePlace): boolean {
   return place.type === 'root' || place.type === 'agent' || place.type === 'session';
+}
+
+/** Funnel filters stay while browsing Agents/Settings; Try Agent chrome clears when leaving chat. */
+function shouldClearHistoryAgentFilterOnLeave(intent: HistoryAgentSearch['intent'] | undefined): boolean {
+  return intent === 'try-agent';
 }
 
 function isSessionsPlace(place: RoutePlace): boolean {
@@ -49,19 +57,21 @@ export function ShellRouteSync({
 }) {
   const shell = useShellMode();
   const server = useOptionalServer();
+  const queryClient = useServerQueryClient();
   const catalog = useOptionalCatalogServer();
   const sessions = useOptionalAgentSessionsServer();
   const permissions = useOptionalPermissionsServer();
   const schedules = useOptionalScheduleServer();
   const sandboxEnvironments = useOptionalSandboxEnvironmentServer();
+  const artifacts = useOptionalArtifactServer();
   const capabilities = useServerCapabilities();
   const capabilitiesSettled = useServerCapabilitiesSettled();
   const navigate = useNavigate();
   const location = useLocation();
   // Same gates as sidebar chrome: missing optional ports unregister their paths.
   const effectiveRoutes = useMemo(
-    () => toEffectiveRoutes({ routes, catalog, capabilities, sessions, schedules, sandboxEnvironments }),
-    [routes, catalog, capabilities, sessions, schedules, sandboxEnvironments],
+    () => toEffectiveRoutes({ routes, catalog, capabilities, sessions, schedules, sandboxEnvironments, artifacts }),
+    [routes, catalog, capabilities, sessions, schedules, sandboxEnvironments, artifacts],
   );
   const settingsChromeEnabled = effectiveRoutes.settings != null;
   // Gate identity only — avoid re-syncing when capabilities object identity churns
@@ -73,6 +83,8 @@ export function ShellRouteSync({
     effectiveRoutes.libraryAgent,
     effectiveRoutes.schedules,
     effectiveRoutes.environments,
+    effectiveRoutes.artifacts,
+    effectiveRoutes.artifact,
   ].join('\0');
 
   const snapshot: ShellSnapshot = {
@@ -84,6 +96,8 @@ export function ShellRouteSync({
     libraryAgentId: shell.libraryAgentId,
     schedulesOpen: shell.schedulesOpen,
     environmentsOpen: shell.environmentsOpen,
+    artifactsOpen: shell.artifactsOpen,
+    artifactRef: shell.artifactRef,
     pendingSessionId: shell.pendingSessionId,
     activeRemoteId,
     sessionAccessError: shell.sessionAccessError,
@@ -127,6 +141,7 @@ export function ShellRouteSync({
     shell.setLibraryOpen(false);
     shell.setSchedulesOpen(false);
     shell.setEnvironmentsOpen(false);
+    shell.setArtifactsOpen(false);
     switch (shell.agentConfigMode) {
       case 'AgentLibrary':
         shell.openLibraryHome();
@@ -169,7 +184,7 @@ export function ShellRouteSync({
               .then(response => (response.data.permissions[sessionId] ?? []).includes('MANAGE'))
               .catch(() => true);
 
-      void Promise.all([server.getSession({ sessionId }), canManagePromise])
+      void Promise.all([fetchSessionDetail({ queryClient, server, sessionId }), canManagePromise])
         .then(([session, canManage]) => {
           if (requestedSessionRef.current !== sessionId) {
             releaseAbandonedBootSession(sessionId);
@@ -204,7 +219,7 @@ export function ShellRouteSync({
           });
         });
     },
-    [permissions, releaseAbandonedBootSession, server, sessions, shell],
+    [permissions, queryClient, releaseAbandonedBootSession, server, sessions, shell],
   );
 
   const applyHistoryAgentSearch = useCallback(
@@ -289,6 +304,13 @@ export function ShellRouteSync({
         case 'environments':
           shell.setEnvironmentsOpen(true);
           return;
+        case 'artifacts':
+          shell.setArtifactsOpen(true);
+          return;
+        case 'artifact':
+          shell.setArtifactsOpen(true);
+          shell.setArtifactRef(target.artifactRef);
+          return;
         case 'buildAgent':
           shell.openAgentBuilder();
           return;
@@ -354,13 +376,18 @@ export function ShellRouteSync({
       shell.setSchedulesOpen(true);
     } else if (urlPlace.type === 'environments') {
       shell.setEnvironmentsOpen(true);
+    } else if (urlPlace.type === 'artifacts' || urlPlace.type === 'artifact') {
+      applyPlace(urlPlace);
     } else {
       const chatPlace = deriveChatPlace(snapshot);
       if (!placesEqual(chatPlace, urlPlace)) applyPlace(urlPlace);
     }
     if (urlPlace.type !== 'agent' && historyAgentSearch != null) {
       applyHistoryAgentSearch(historyAgentSearch);
-    } else if (!placeOwnsHistoryAgentSearch(urlPlace)) {
+    } else if (
+      !placeOwnsHistoryAgentSearch(urlPlace) &&
+      shouldClearHistoryAgentFilterOnLeave(shell.historyAgentFilter?.intent)
+    ) {
       applyHistoryAgentSearch(null);
     }
 
@@ -407,11 +434,16 @@ export function ShellRouteSync({
             agentName: shell.historyAgentFilter.agentName,
           }
       : null;
-    if (!ownsHistoryAgentSearch && shell.historyAgentFilter != null) {
+    if (
+      !ownsHistoryAgentSearch &&
+      shell.historyAgentFilter != null &&
+      shouldClearHistoryAgentFilterOnLeave(shell.historyAgentFilter.intent)
+    ) {
       requestedHistoryAgentRef.current = null;
       shell.setHistoryAgentFilter(null);
     }
     if (shell.historyAgentFilter != null) bootHistoryAgentRef.current = null;
+    // Non-chat places drop the query from the URL; funnel `history` intent stays in shell state.
     const targetSearch = updateHistoryAgentSearch(sanitizeSearchForPlace(place, latestSearch), historyAgentSearch);
 
     const prev = prevPlaceRef.current;
@@ -477,11 +509,19 @@ export function ShellRouteSync({
       if (urlPlace.type !== 'environments' && shell.environmentsOpen) {
         shell.setEnvironmentsOpen(false);
       }
+      if (urlPlace.type !== 'artifacts' && urlPlace.type !== 'artifact' && shell.artifactsOpen) {
+        shell.setArtifactsOpen(false);
+      }
       applyPlace(urlPlace);
     }
     if (urlPlace.type !== 'agent' && placeOwnsHistoryAgentSearch(urlPlace)) {
+      // Missing history_agent_name means All chats (e.g. browser Back to an unfiltered URL).
+      // Funnel persistence across Agents/Settings is shell→URL rewriting the query on return.
       applyHistoryAgentSearch(readHistoryAgentSearch(location.search));
-    } else if (!placeOwnsHistoryAgentSearch(urlPlace)) {
+    } else if (
+      !placeOwnsHistoryAgentSearch(urlPlace) &&
+      shouldClearHistoryAgentFilterOnLeave(shell.historyAgentFilter?.intent)
+    ) {
       applyHistoryAgentSearch(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

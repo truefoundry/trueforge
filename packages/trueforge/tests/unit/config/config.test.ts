@@ -1,6 +1,12 @@
-import { DEFAULT_ROUTING_QUESTION } from '@truefoundry/trueforge-core/core';
+import { DEFAULT_MOVE_DOWN_CONFIDENCE, DEFAULT_ROUTING_QUESTION } from '@truefoundry/trueforge-core/core';
 import type { ServerConfiguration } from '../../../src/config';
-import { buildRedisStandaloneUrl, getPublicUiBasePath, parseTrueFoundryModelRouting } from '../../../src/config';
+import {
+  buildRedisStandaloneUrl,
+  getPublicUiBasePath,
+  parseArtifactsConfig,
+  parseS3Config,
+  parseTrueFoundryModelRouting,
+} from '../../../src/config';
 import {
   hasTrueFoundrySandboxProviderConfig,
   resolveTrueFoundrySandboxProviderConfig,
@@ -209,6 +215,61 @@ describe('buildRedisStandaloneUrl', () => {
   });
 });
 
+describe('parseS3Config', () => {
+  it('returns undefined when unset', () => {
+    expect(parseS3Config(undefined)).toBeUndefined();
+    expect(parseS3Config('  ')).toBeUndefined();
+  });
+
+  it('reads the bucket with defaults', () => {
+    expect(parseS3Config(JSON.stringify({ bucket: 'b' }))).toEqual({
+      bucket: 'b',
+      prefix: '',
+      presign_ttl_seconds: 300,
+    });
+  });
+
+  it('drops leading and trailing slashes from the prefix', () => {
+    expect(parseS3Config(JSON.stringify({ bucket: 'b', prefix: '/trueforge/' }))?.prefix).toBe('trueforge');
+  });
+
+  it.each([
+    ['missing bucket', {}],
+    ['unknown key', { bucket: 'b', extra: 1 }],
+  ])('rejects %s', (_name, value) => {
+    expect(() => parseS3Config(JSON.stringify(value))).toThrow('S3_CONFIG');
+  });
+});
+
+describe('parseArtifactsConfig', () => {
+  it('returns undefined when unset', () => {
+    expect(parseArtifactsConfig(undefined)).toBeUndefined();
+    expect(parseArtifactsConfig('  ')).toBeUndefined();
+  });
+
+  it('reads the per-tenant flag with default limits', () => {
+    expect(parseArtifactsConfig(JSON.stringify({ tenants: { internal: { enabled: 'on' }, other: {} } }))).toEqual({
+      tenants: { internal: { enabled: 'on' }, other: { enabled: 'off' } },
+      max_files: 25,
+      max_total_bytes: 26_214_400,
+    });
+  });
+
+  it('reads the limits', () => {
+    expect(parseArtifactsConfig(JSON.stringify({ tenants: {}, max_files: 3, max_total_bytes: 100 }))).toMatchObject({
+      max_files: 3,
+      max_total_bytes: 100,
+    });
+  });
+
+  it.each([
+    ['a bad flag value', { tenants: { a: { enabled: 'yes' } } }],
+    ['a non-positive limit', { tenants: {}, max_files: 0 }],
+  ])('rejects %s', (_name, value) => {
+    expect(() => parseArtifactsConfig(JSON.stringify(value))).toThrow('ARTIFACTS');
+  });
+});
+
 describe('parseTrueFoundryModelRouting', () => {
   it('returns undefined when unset', () => {
     expect(parseTrueFoundryModelRouting(undefined)).toBeUndefined();
@@ -229,31 +290,47 @@ describe('parseTrueFoundryModelRouting', () => {
     expect(parsed?.tenants['internal']).toEqual({ enabled: 'on' });
   });
 
-  describe('categories', () => {
-    const routing = (categories?: Record<string, string>) =>
+  describe('prompts', () => {
+    const routing = (overrides: Record<string, unknown> = {}) =>
       JSON.stringify({
         decision_model: { name: 'typesafe/jev-1.13.0', api_key: 'test-routing-key' },
         tenants: { internal: { enabled: 'on' } },
-        ...(categories === undefined ? {} : { categories }),
+        ...overrides,
       });
-    const three = { basic: 'b', standard: 's', advanced: 'a' };
 
-    it('defaults to the tested four when unset', () => {
-      expect(parseTrueFoundryModelRouting(routing())?.categories).toEqual(DEFAULT_ROUTING_QUESTION.categories);
+    it('defaults both prompts and the move-down confidence when unset', () => {
+      const parsed = parseTrueFoundryModelRouting(routing());
+      expect(parsed?.conversation).toEqual(DEFAULT_ROUTING_QUESTION.conversation);
+      expect(parsed?.task).toEqual(DEFAULT_ROUTING_QUESTION.task);
+      expect(parsed?.move_down_confidence).toBe(DEFAULT_MOVE_DOWN_CONFIDENCE);
     });
 
-    it('keeps the default frontier meaning when only the original three are overridden', () => {
-      expect(parseTrueFoundryModelRouting(routing(three))?.categories).toEqual({
-        ...three,
-        frontier: DEFAULT_ROUTING_QUESTION.categories.frontier,
-      });
-    });
-
-    it('overrides the frontier meaning, and rejects unknown categories', () => {
-      expect(parseTrueFoundryModelRouting(routing({ ...three, frontier: 'f!' }))?.categories.frontier).toBe('f!');
-      expect(() => parseTrueFoundryModelRouting(routing({ ...three, extra: 'x' }))).toThrow(
-        'Environment variable TRUEFOUNDRY_MODEL_ROUTING must be a JSON object',
+    it('overrides single fields and keeps the defaults for the rest', () => {
+      const parsed = parseTrueFoundryModelRouting(
+        routing({ conversation: { instructions: 'c?' }, task: { categories: { basic: 'b' } } }),
       );
+      expect(parsed?.conversation).toEqual({
+        instructions: 'c?',
+        categories: DEFAULT_ROUTING_QUESTION.conversation.categories,
+      });
+      expect(parsed?.task).toEqual({
+        instructions: DEFAULT_ROUTING_QUESTION.task.instructions,
+        categories: { ...DEFAULT_ROUTING_QUESTION.task.categories, basic: 'b' },
+      });
+    });
+
+    it('rejects unknown fields and categories, empty text, and a confidence outside 0 to 1', () => {
+      for (const overrides of [
+        { task: { extra: 'x' } },
+        { task: { categories: { frontier: 'f' } } },
+        { conversation: { categories: { extra: 'x' } } },
+        { task: { instructions: ' ' } },
+        { move_down_confidence: 1.5 },
+      ]) {
+        expect(() => parseTrueFoundryModelRouting(routing(overrides))).toThrow(
+          'Environment variable TRUEFOUNDRY_MODEL_ROUTING must be a JSON object',
+        );
+      }
     });
   });
 

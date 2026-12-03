@@ -19,7 +19,7 @@ import { SlotsProvider } from '@/theme/SlotsProvider.js';
 import { createMockAgentUIServer, createMockSandboxEnvironmentServer } from '../server/mockServer.js';
 import { RuntimeHarness } from './RuntimeHarness.js';
 
-const agentSpecState: { agentSpec: AgentSpec | undefined } = {
+const agentSpecState: { agentSpec: AgentSpec | undefined; draftSessionId?: string } = {
   agentSpec: { model: { type: 'fixed', name: 'test/model' } },
 };
 
@@ -41,12 +41,17 @@ const approvalsState = vi.hoisted(() => ({
 const cancelMock = vi.hoisted(() => vi.fn());
 const updateAgentSpecMock = vi.hoisted(() => vi.fn());
 
-vi.mock('@truefoundry/trueforge-assistant-ui-runtime', () => ({
+vi.mock('@truefoundry/trueforge-assistant-ui-runtime', async importOriginal => ({
+  ...(await importOriginal<typeof import('@truefoundry/trueforge-assistant-ui-runtime')>()),
   useTrueForgeCancel: () => cancelMock,
   useTrueForgeToolResponses: () => toolResponsesState,
   useTrueForgeApprovals: () => approvalsState,
-  useTrueForgeAgentSpec: () => ({ agentSpec: agentSpecState.agentSpec }),
+  useTrueForgeAgentSpec: () => ({
+    agentSpec: agentSpecState.agentSpec,
+    draftSessionId: agentSpecState.draftSessionId,
+  }),
   useTrueForgeUpdateAgentSpec: () => updateAgentSpecMock,
+  useTrueForgeLastUsedModel: () => undefined,
 }));
 
 function SecretSelectProbe({ onSubmit }: CustomActionRendererProps) {
@@ -180,6 +185,7 @@ describe('canSubmitComposer', () => {
 describe('ComposerContainer', () => {
   beforeEach(() => {
     agentSpecState.agentSpec = { model: { type: 'fixed', name: 'test/model' } };
+    agentSpecState.draftSessionId = undefined;
     toolResponsesState.pending = [];
     toolResponsesState.respond = vi.fn();
     approvalsState.pending = [];
@@ -529,7 +535,7 @@ describe('ComposerContainer', () => {
     expect(cancelMock).not.toHaveBeenCalled();
   });
 
-  it('blocks send with Preparing sandbox while environments load', async () => {
+  it('blocks send with Loading environment while environments load', async () => {
     renderMutableComposer({
       listEnvironments: () => new Promise(() => {}),
     });
@@ -537,7 +543,7 @@ describe('ComposerContainer', () => {
     fireEvent.change(input, { target: { value: 'hi' } });
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Preparing sandbox…' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Loading environment…' })).toBeDisabled();
     });
   });
 
@@ -605,5 +611,100 @@ describe('ComposerContainer', () => {
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Loading models…' })).toBeDisabled();
     });
+  });
+
+  it('blocks send on a stored chat whose model left the catalog without rewriting it', async () => {
+    agentSpecState.draftSessionId = 'session-old';
+    agentSpecState.agentSpec = {
+      model: {
+        type: 'fixed',
+        name: 'adfadfv/global.anthropic.claude-opus-4-5-20251101-v1-0',
+        params: { reasoningEffort: 'low' },
+      },
+    };
+    const server = createMockAgentUIServer({
+      getModels: async () => [
+        {
+          id: 'fable',
+          name: 'tfy-ai-anthropic/claude-fable-5-2',
+          provider: { name: 'Anthropic' },
+          properties: { reasoningEfforts: ['low', 'medium'] },
+        },
+      ],
+      sandboxEnvironments: createMockSandboxEnvironmentServer({
+        listEnvironments: async () => ({ data: [defaultSandboxEnv] }),
+      }),
+    });
+
+    render(
+      <ServerProvider server={server}>
+        <ShellModeProvider
+          agentConfig={{
+            mode: 'AgentComposer',
+            defaultAgentSpec: { model: { type: 'fixed', name: 'test/model' } },
+          }}
+        >
+          <RuntimeHarness messages={[]}>
+            <ComposerBusyProvider>
+              <ComposerContainer />
+            </ComposerBusyProvider>
+          </RuntimeHarness>
+        </ShellModeProvider>
+      </ServerProvider>,
+    );
+
+    const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message input' });
+    fireEvent.change(input, { target: { value: 'hi' } });
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Select an available model' })).toBeDisabled();
+    });
+    expect(updateAgentSpecMock).not.toHaveBeenCalled();
+  });
+
+  it('blocks send on a stored chat whose model left the catalog while skills are still loading', async () => {
+    agentSpecState.draftSessionId = 'session-old';
+    agentSpecState.agentSpec = {
+      model: { type: 'fixed', name: 'adfadfv/retired-model' },
+    };
+    const server = createMockAgentUIServer({
+      getModels: async () => [
+        {
+          id: 'fable',
+          name: 'tfy-ai-anthropic/claude-fable-5-2',
+          provider: { name: 'Anthropic' },
+          properties: { reasoningEfforts: [] },
+        },
+      ],
+      getSkills: () => new Promise<never>(() => undefined),
+      sandboxEnvironments: createMockSandboxEnvironmentServer({
+        listEnvironments: async () => ({ data: [defaultSandboxEnv] }),
+      }),
+    });
+
+    render(
+      <ServerProvider server={server}>
+        <ShellModeProvider
+          agentConfig={{
+            mode: 'AgentComposer',
+            defaultAgentSpec: { model: { type: 'fixed', name: 'test/model' } },
+          }}
+        >
+          <RuntimeHarness messages={[]}>
+            <ComposerBusyProvider>
+              <ComposerContainer />
+            </ComposerBusyProvider>
+          </RuntimeHarness>
+        </ShellModeProvider>
+      </ServerProvider>,
+    );
+
+    const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message input' });
+    fireEvent.change(input, { target: { value: 'hi' } });
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Select an available model' })).toBeDisabled();
+    });
+    expect(updateAgentSpecMock).not.toHaveBeenCalled();
   });
 });

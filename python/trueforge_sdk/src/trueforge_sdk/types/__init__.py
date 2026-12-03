@@ -20,6 +20,8 @@ if typing.TYPE_CHECKING:
     from .approval_decision import ApprovalDecision
     from .approval_deny import ApprovalDeny
     from .artifact import Artifact
+    from .artifact_file import ArtifactFile
+    from .artifact_files_metadata import ArtifactFilesMetadata
     from .ask_user_questions_config import AskUserQuestionsConfig
     from .auto_capability import AutoCapability
     from .auto_capability_status import AutoCapabilityStatus
@@ -74,6 +76,10 @@ if typing.TYPE_CHECKING:
     from .cron_expression import CronExpression
     from .custom_model_provider import CustomModelProvider
     from .daytona_sandbox_provider_auth import DaytonaSandboxProviderAuth
+    from .decision_model_choice import DecisionModelChoice
+    from .decision_model_choice_choice import DecisionModelChoiceChoice
+    from .decision_model_choice_probability import DecisionModelChoiceProbability
+    from .decision_model_choice_probability_value import DecisionModelChoiceProbabilityValue
     from .delete_agent_response import DeleteAgentResponse
     from .delete_mcp_server_response import DeleteMcpServerResponse
     from .delete_model_provider_response import DeleteModelProviderResponse
@@ -89,6 +95,7 @@ if typing.TYPE_CHECKING:
     from .generative_ui_config import GenerativeUiConfig
     from .get_agent_code_snippets_response import GetAgentCodeSnippetsResponse
     from .get_agent_response import GetAgentResponse
+    from .get_artifact_response import GetArtifactResponse
     from .get_available_mcp_server_response import GetAvailableMcpServerResponse
     from .get_capabilities_response import GetCapabilitiesResponse
     from .get_configuration_response import GetConfigurationResponse
@@ -121,6 +128,7 @@ if typing.TYPE_CHECKING:
     from .legacy_model import LegacyModel
     from .legacy_turn_input_item import LegacyTurnInputItem
     from .list_agents_response import ListAgentsResponse
+    from .list_artifact_files_response import ListArtifactFilesResponse
     from .list_artifacts_response import ListArtifactsResponse
     from .list_available_mcp_servers_response import ListAvailableMcpServersResponse
     from .list_available_models_response import ListAvailableModelsResponse
@@ -337,6 +345,8 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ApprovalDecision": ".approval_decision",
     "ApprovalDeny": ".approval_deny",
     "Artifact": ".artifact",
+    "ArtifactFile": ".artifact_file",
+    "ArtifactFilesMetadata": ".artifact_files_metadata",
     "AskUserQuestionsConfig": ".ask_user_questions_config",
     "AutoCapability": ".auto_capability",
     "AutoCapabilityStatus": ".auto_capability_status",
@@ -391,6 +401,10 @@ _dynamic_imports: typing.Dict[str, str] = {
     "CronExpression": ".cron_expression",
     "CustomModelProvider": ".custom_model_provider",
     "DaytonaSandboxProviderAuth": ".daytona_sandbox_provider_auth",
+    "DecisionModelChoice": ".decision_model_choice",
+    "DecisionModelChoiceChoice": ".decision_model_choice_choice",
+    "DecisionModelChoiceProbability": ".decision_model_choice_probability",
+    "DecisionModelChoiceProbabilityValue": ".decision_model_choice_probability_value",
     "DeleteAgentResponse": ".delete_agent_response",
     "DeleteMcpServerResponse": ".delete_mcp_server_response",
     "DeleteModelProviderResponse": ".delete_model_provider_response",
@@ -406,6 +420,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "GenerativeUiConfig": ".generative_ui_config",
     "GetAgentCodeSnippetsResponse": ".get_agent_code_snippets_response",
     "GetAgentResponse": ".get_agent_response",
+    "GetArtifactResponse": ".get_artifact_response",
     "GetAvailableMcpServerResponse": ".get_available_mcp_server_response",
     "GetCapabilitiesResponse": ".get_capabilities_response",
     "GetConfigurationResponse": ".get_configuration_response",
@@ -438,6 +453,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "LegacyModel": ".legacy_model",
     "LegacyTurnInputItem": ".legacy_turn_input_item",
     "ListAgentsResponse": ".list_agents_response",
+    "ListArtifactFilesResponse": ".list_artifact_files_response",
     "ListArtifactsResponse": ".list_artifacts_response",
     "ListAvailableMcpServersResponse": ".list_available_mcp_servers_response",
     "ListAvailableModelsResponse": ".list_available_models_response",
@@ -678,6 +694,8 @@ __all__ = [
     "ApprovalDecision",
     "ApprovalDeny",
     "Artifact",
+    "ArtifactFile",
+    "ArtifactFilesMetadata",
     "AskUserQuestionsConfig",
     "AutoCapability",
     "AutoCapabilityStatus",
@@ -732,6 +750,10 @@ __all__ = [
     "CronExpression",
     "CustomModelProvider",
     "DaytonaSandboxProviderAuth",
+    "DecisionModelChoice",
+    "DecisionModelChoiceChoice",
+    "DecisionModelChoiceProbability",
+    "DecisionModelChoiceProbabilityValue",
     "DeleteAgentResponse",
     "DeleteMcpServerResponse",
     "DeleteModelProviderResponse",
@@ -747,6 +769,7 @@ __all__ = [
     "GenerativeUiConfig",
     "GetAgentCodeSnippetsResponse",
     "GetAgentResponse",
+    "GetArtifactResponse",
     "GetAvailableMcpServerResponse",
     "GetCapabilitiesResponse",
     "GetConfigurationResponse",
@@ -779,6 +802,7 @@ __all__ = [
     "LegacyModel",
     "LegacyTurnInputItem",
     "ListAgentsResponse",
+    "ListArtifactFilesResponse",
     "ListArtifactsResponse",
     "ListAvailableMcpServersResponse",
     "ListAvailableModelsResponse",

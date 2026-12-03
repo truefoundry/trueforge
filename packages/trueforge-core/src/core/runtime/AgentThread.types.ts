@@ -32,6 +32,7 @@ import {
   type UserToolResponseEvent,
 } from '../events/schema';
 import type { InternalEnrichedAssistantMessage, LLMToolMessage, LLMUserMessage } from '../llm/LLMTypes';
+import type { DecisionModelChoice } from '../llm/openaiSchemas';
 import type { HarnessSandbox } from '../sandbox/Sandbox';
 import type { AgentTracing } from '../tracing/AgentTracing';
 import type { AgentDefinition } from './AgentDefinition';
@@ -94,6 +95,11 @@ export interface InternalApprovalPolicyApplyEvent {
   event: UserToolApprovalPolicyEvent;
   /** Nested context mutations — not yielded AGENT_CONTEXT_APPEND events. */
   context_appends: ThreadContextAppend[];
+  /**
+   * One allow event per tool call already waiting when this policy arrived.
+   * Later calls covered by the same policy do not add another event.
+   */
+  tool_approval_events: UserToolApprovalEvent[];
   mcp_servers_patches: MCPServerInitInfo[];
 }
 
@@ -221,10 +227,16 @@ export interface AgentThreadSnapshot {
   capability_state: CapabilityState | null;
 }
 
+/** What `resolveModel` yields: the model, plus the routing decision when model routing chose it. */
+export interface ModelResolution {
+  model: AgentModel;
+  decision: DecisionModelChoice | null;
+}
+
 export interface AgentThreadConstructorInput {
   definition: AgentDefinition;
-  /** Resolves the thread's model when it first runs. `routed` when model routing chose it. */
-  resolveModel: () => Promise<{ model: AgentModel; routed: boolean }>;
+  /** Resolves the thread's model when it first runs. */
+  resolveModel: () => Promise<ModelResolution>;
   threadId: string;
   title: string;
   parent?: AgentParent | undefined;
