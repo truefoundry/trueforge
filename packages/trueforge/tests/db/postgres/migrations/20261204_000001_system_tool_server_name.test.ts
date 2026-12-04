@@ -55,12 +55,22 @@ describePg('Postgres system-tool server-name migration', () => {
     await env.db.transaction().execute(transaction => up(transaction));
     await env.db.transaction().execute(transaction => up(transaction));
 
-    const eventRow = await sql<{ event: unknown }>`
+    const eventRows = await sql<{ event: unknown }>`
       SELECT event FROM session_event WHERE event_id = 'message-1'
-    `.executeTakeFirstOrThrow();
-    const stateRow = await sql<{ output: unknown }>`
+    `.execute(env.db);
+    const eventRow = eventRows.rows[0];
+    if (eventRow === undefined) {
+      throw new Error('Expected migrated session event');
+    }
+
+    const stateRows = await sql<{ output: unknown }>`
       SELECT state->'output' AS output FROM turn WHERE turn_id = 'turn-1'
-    `.executeTakeFirstOrThrow();
+    `.execute(env.db);
+    const stateRow = stateRows.rows[0];
+    if (stateRow === undefined) {
+      throw new Error('Expected migrated turn output');
+    }
+
     const event = ModelMessageEventSchema.parse(eventRow.event);
     const output = ModelMessageEventSchema.parse(stateRow.output);
 

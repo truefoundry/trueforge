@@ -13,6 +13,11 @@ class TrueFoundrySystemToolInfo(UncheckedBaseModel):
     System tool name.
     """
 
+    server_name: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    Name of the built-in group that provides this tool.
+    """
+
     type: typing.Literal["truefoundry-system"] = "truefoundry-system"
 
     if IS_PYDANTIC_V2:
