@@ -90,6 +90,8 @@ const AutoModeSetting = () => {
       setTurningOn(true);
     } else if (turningOn) {
       setTurningOn(false);
+      // A refused save's error no longer applies once the turn-on is cancelled.
+      saveMutation.reset();
     } else {
       saveMutation.mutate({ enabled: false });
     }

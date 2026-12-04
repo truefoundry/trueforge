@@ -80,11 +80,9 @@ export function createConfigurationRouter(deps: ConfigurationRouterDeps) {
     const body: UpdateConfigurationRequest = c.req.valid('json');
     const requestContext = deps.resolveRequestContext(c);
     const store = deps.resolveConfigurationStore(c);
-    const current = await store.getOrCreateConfiguration({
-      tenant_id: requestContext.tenant_id,
-      default_manifest: DEFAULT_CONFIGURATION_MANIFEST,
-    });
-    const manifest = applyPatch({ current: current.manifest, patch: body.manifest });
+    // A tenant with nothing saved starts from the defaults without a row being written, so a rejected patch leaves none.
+    const readManifest = async () =>
+      (await store.getConfiguration(requestContext.tenant_id))?.manifest ?? DEFAULT_CONFIGURATION_MANIFEST;
 
     // Auto is never on without a valid list; turning it off or patching other switches skips this check.
     const autoPatch = body.manifest.auto_model_routing;
@@ -92,7 +90,10 @@ export function createConfigurationRouter(deps: ConfigurationRouterDeps) {
       if (enabledTenantModelRouting(trueFoundryModelRouting(), requestContext.tenant_id) === undefined) {
         return c.json({ error: { message: 'Model routing is not enabled for this tenant.' } }, 400);
       }
-      const { candidate_models } = manifest.auto_model_routing;
+      const { candidate_models } = applyPatch({
+        current: await readManifest(),
+        patch: body.manifest,
+      }).auto_model_routing;
       if (candidate_models.length < MIN_AUTO_CANDIDATE_MODELS) {
         return c.json({ error: { message: MIN_CANDIDATE_MODELS_TO_ENABLE_MESSAGE } }, 400);
       }
@@ -111,6 +112,8 @@ export function createConfigurationRouter(deps: ConfigurationRouterDeps) {
         return c.json({ error: { message: rejection.message } }, 400);
       }
     }
+    // Merged after the model lookup above, so a save that landed meanwhile is not overwritten.
+    const manifest = applyPatch({ current: await readManifest(), patch: body.manifest });
     const record = await store.upsertConfiguration({ tenant_id: requestContext.tenant_id, manifest });
     return c.json({ data: toConfiguration(record) }, 200);
   };

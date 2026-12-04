@@ -826,6 +826,19 @@ describe('ModelSettings Auto mode switch', () => {
         expect(screen.getByRole('switch', { name: 'Auto model routing' })).toHaveAttribute('aria-checked', 'true');
         expect(save()).toBeEnabled();
       });
+
+      it('clears a refused save’s error when the turn-on is cancelled', async () => {
+        const updateConfiguration = vi.fn(() => Promise.reject(new Error('Models are not available')));
+        renderOff({ saved: covering, updateConfiguration });
+        (await autoSwitch()).click();
+        await waitFor(() => expect(save()).toBeEnabled());
+        fireEvent.click(save());
+        await screen.findByText('Models are not available');
+
+        screen.getByRole('switch', { name: 'Auto model routing' }).click();
+
+        await waitFor(() => expect(screen.queryByText('Models are not available')).toBeNull());
+      });
     });
   });
 
