@@ -12,6 +12,17 @@ describe('AgentSpec RuntimeConfig defaults', () => {
     expect(spec.config.context_management.large_tool_response.enabled).toBe(true);
     expect(spec.config.web_search).toEqual({ enabled: false });
     expect(spec.config.memory).toEqual({ enabled: false });
+    expect(spec.config.artifacts).toEqual({ enabled: false });
+  });
+
+  it('accepts artifacts only with the sandbox enabled', () => {
+    const parse = (sandbox: boolean) =>
+      AgentSpecSchema.safeParse({
+        model: { type: 'fixed', name: 'provider/model' },
+        config: { sandbox: { enabled: sandbox }, artifacts: { enabled: true } },
+      });
+    expect(parse(true).success).toBe(true);
+    expect(parse(false).error?.issues[0]?.path).toEqual(['config', 'artifacts', 'enabled']);
   });
 
   it('accepts an explicit memory toggle', () => {

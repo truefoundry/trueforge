@@ -1,7 +1,12 @@
 import { builtinsFromSpec } from '../../src/agent-session/builtinsFromSpec';
 import { AgentSpecSchema } from '../../src/agent-session/schemas/agentSpec';
 import type { IArtifactsProvider } from '../../src/core/artifacts/ArtifactsProvider';
-import { ARTIFACTS_SERVER_ID } from '../../src/core/capabilities/builtins/Artifacts';
+import {
+  ARTIFACTS_SERVER_ID,
+  LIST_ARTIFACTS_TOOL_NAME,
+  PULL_ARTIFACT_TOOL_NAME,
+  PUSH_ARTIFACT_TOOL_NAME,
+} from '../../src/core/capabilities/builtins/Artifacts';
 import {
   GET_OPENUI_INSTRUCTIONS_TOOL_NAME,
   OPENUI_SERVER_NAME,
@@ -178,5 +183,28 @@ describe('builtinsFromSpec artifacts', () => {
     expect(hasArtifacts(runBuiltins({ spec, sandbox, artifactsProvider: provider, isChild: true }))).toBe(false);
     expect(hasArtifacts(runBuiltins({ spec, artifactsProvider: provider }))).toBe(false);
     expect(hasArtifacts(runBuiltins({ spec, sandbox }))).toBe(false);
+  });
+
+  it('mounts push_artifact and list_artifacts only when config.artifacts.enabled', async () => {
+    const toolNames = async (enabled: boolean) => {
+      const capabilities = runBuiltins({
+        spec: AgentSpecSchema.parse({
+          model: { name: 'provider/model' },
+          config: { sandbox: { enabled: true }, artifacts: { enabled } },
+        }),
+        sandbox: makeStubPublicSandbox(),
+        artifactsProvider: provider,
+      });
+      const toolSet = capabilities
+        .flatMap(cap => [...(cap.systemToolSets ?? [])])
+        .find(ts => ts.name === ARTIFACTS_SERVER_ID);
+      const listed = await toolSet?.listTools();
+      if (!listed || 'authRequired' in listed) {
+        throw new Error('expected listTools result');
+      }
+      return listed.result.tools.map(t => t.name);
+    };
+    expect(await toolNames(false)).toEqual([PULL_ARTIFACT_TOOL_NAME]);
+    expect(await toolNames(true)).toEqual([PUSH_ARTIFACT_TOOL_NAME, PULL_ARTIFACT_TOOL_NAME, LIST_ARTIFACTS_TOOL_NAME]);
   });
 });

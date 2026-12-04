@@ -190,6 +190,15 @@ const MemoryConfigSchema = z
   })
   .openapi('MemoryConfig');
 
+const ArtifactsConfigSchema = z
+  .object({
+    enabled: z
+      .boolean()
+      .default(false)
+      .describe('Allow the agent to push and list artifacts. Requires the sandbox. Default: false.'),
+  })
+  .openapi('ArtifactsConfig');
+
 export const RuntimeConfigSchema = z
   .object({
     iteration_limit: z
@@ -211,6 +220,11 @@ export const RuntimeConfigSchema = z
     ask_user_questions: AskUserQuestionsConfigSchema.default(() => ({ enabled: true })),
     web_search: WebSearchConfigSchema.default(() => ({ enabled: false })),
     memory: MemoryConfigSchema.default(() => ({ enabled: false })),
+    artifacts: ArtifactsConfigSchema.default(() => ({ enabled: false })),
+  })
+  .refine(config => !config.artifacts.enabled || config.sandbox.enabled, {
+    message: 'artifacts.enabled requires sandbox.enabled',
+    path: ['artifacts', 'enabled'],
   })
   .openapi('RuntimeConfig');
 

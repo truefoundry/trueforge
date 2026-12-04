@@ -453,6 +453,19 @@
         ],
         "type": "object"
       },
+      "ArtifactsConfig": {
+        "default": {
+          "enabled": false
+        },
+        "properties": {
+          "enabled": {
+            "default": false,
+            "description": "Allow the agent to push and list artifacts. Requires the sandbox. Default: false.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "AskUserQuestionsConfig": {
         "default": {
           "enabled": true
@@ -4150,6 +4163,9 @@
       },
       "RuntimeConfig": {
         "default": {
+          "artifacts": {
+            "enabled": false
+          },
           "ask_user_questions": {
             "enabled": true
           },
@@ -4180,6 +4196,9 @@
           }
         },
         "properties": {
+          "artifacts": {
+            "$ref": "#/components/schemas/ArtifactsConfig"
+          },
           "ask_user_questions": {
             "$ref": "#/components/schemas/AskUserQuestionsConfig"
           },
