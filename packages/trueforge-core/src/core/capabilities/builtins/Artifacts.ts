@@ -6,7 +6,6 @@ import type { Logger } from 'winston';
 import { z } from 'zod';
 import type { ArtifactFilesMetadata } from '../../artifacts/artifactFilesMetadata';
 import { ArtifactNameSchema } from '../../artifacts/artifactName';
-import { isSafeRelativePath } from '../../artifacts/artifactPath';
 import type { IArtifactsProvider } from '../../artifacts/ArtifactsProvider';
 import { checkArtifactPush } from '../../artifacts/pushChecks';
 import type { InstructionBuilder } from '../../InstructionBuilder';
@@ -44,15 +43,6 @@ type PushArtifactInput = z.infer<typeof pushArtifactInputSchema>;
 const pullArtifactInputSchema = z
   .object({
     artifact_id: z.string().min(1).describe('Artifact to pull.'),
-    destination_dir: z
-      .string()
-      .min(1)
-      .refine(
-        p => isSafeRelativePath(p.replace(/^\//, '').replace(/\/$/, '')),
-        'destination_dir must not contain backslashes or empty, "." or ".." segments',
-      )
-      .optional()
-      .describe('Sandbox directory to pull into. Omit to pull into a fresh directory.'),
   })
   .strict();
 
@@ -112,14 +102,8 @@ function pushArtifactToolDescription(limits: IArtifactsProvider['limits']): stri
   ].join('\n');
 }
 
-/** What the tool does and its rules — param details live on the Zod schema `.describe`s. */
-const PULL_ARTIFACT_TOOL_DESCRIPTION = [
-  'Pull the latest version of an artifact into a sandbox directory. Returns the downloaded_dir the files were written to and the entry_point, the main file of the artifact given as a path relative to downloaded_dir.',
-  '',
-  'Rules:',
-  '- To pull into a specific directory, the Agent must set destination_dir; it must not contain backslashes or empty, "." or ".." segments. Otherwise the files go to a fresh directory.',
-  '- Files already in destination_dir at the same paths are overwritten; other files are left as they are.',
-].join('\n');
+const PULL_ARTIFACT_TOOL_DESCRIPTION =
+  "Pull an artifact's files into a fresh sandbox directory. Returns the downloaded_dir the files were written to and the entry_point, the main file of the artifact given as a path relative to downloaded_dir.";
 
 /** What the tool does — param details live on the Zod schema `.describe`s. */
 const LIST_ARTIFACTS_TOOL_DESCRIPTION = [
@@ -329,7 +313,7 @@ class ArtifactTools extends LocalToolMCP {
       const downloaded = await sandbox.downloadArtifactFiles({
         requestId: ulid().toLowerCase(),
         artifactId: input.artifact_id,
-        request: { concurrency: TRANSFER_CONCURRENCY, base_path: input.destination_dir ?? null, files },
+        request: { concurrency: TRANSFER_CONCURRENCY, files },
       });
       metadata = { sandboxInfo: downloaded.sandboxInfo, sandboxCreated: downloaded.sandboxCreated };
       if (!downloaded.result.success) {

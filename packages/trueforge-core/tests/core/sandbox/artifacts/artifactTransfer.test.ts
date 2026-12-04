@@ -263,7 +263,8 @@ describe('artifact_transfer_v1.py', () => {
     mkdirSync(join(artifactsDir, 'downloads'), { recursive: true });
     const { content, env } = buildArtifactDownloadRequest({
       requestId: 'r1',
-      request: { concurrency: 2, base_path: params.basePath, files: params.files },
+      basePath: params.basePath,
+      request: { concurrency: 2, files: params.files },
     });
     writeFileSync(requestPath, content);
     const child = spawn(PYTHON, [scriptPath, 'download', requestPath, artifactDownloadUrlsEnvVar('r1')], {
@@ -486,37 +487,27 @@ describe('Sandbox artifact transfer', () => {
     expect(last?.timeoutSeconds).toBe(300);
   });
 
-  it.each([
-    ['the default downloads dir', null, `${ARTIFACTS_DIR}/downloads/art-1/p1`],
-    ['the given dir', '/home/trueforge/report', '/home/trueforge/report'],
-  ])(
-    'download copies the script and a URL-free request, passing the URLs only in the exec env, into %s',
-    async (_name, basePath, expectedBasePath) => {
-      const { sandbox, execs, uploads, uploadedContent } = makeSandbox();
-      const run = await sandbox.downloadArtifactFiles({
-        requestId: 'p1',
-        artifactId: 'art-1',
-        request: {
-          concurrency: 4,
-          base_path: basePath,
-          files: [{ relative_path: 'index.html', url: 'https://s3.test/secret' }],
-        },
-      });
+  it('download copies the script and a URL-free request into the downloads dir, passing the URLs only in the exec env', async () => {
+    const { sandbox, execs, uploads, uploadedContent } = makeSandbox();
+    const run = await sandbox.downloadArtifactFiles({
+      requestId: 'p1',
+      artifactId: 'art-1',
+      request: { concurrency: 4, files: [{ relative_path: 'index.html', url: 'https://s3.test/secret' }] },
+    });
 
-      const requestPath = `${ARTIFACTS_DIR}/downloads/downloadFile_p1.json`;
-      expect(run.result).toEqual(DOWNLOAD_OUTPUT);
-      expect(uploads).toEqual([SCRIPT, requestPath]);
-      const last = execs.at(-1);
-      expect(last?.command).toBe(
-        `python3 '${SCRIPT}' download '${requestPath}' 'TFG_ARTIFACTS_URLS_p1'; rc=$?; rm -f '${requestPath}'; exit $rc`,
-      );
-      expect(last?.timeoutSeconds).toBe(300);
-      expect(last?.env).toEqual({ TFG_ARTIFACTS_URLS_p1: JSON.stringify({ '0': 'https://s3.test/secret' }) });
-      expect(JSON.parse(uploadedContent.get(requestPath)?.toString('utf-8') ?? '')).toEqual({
-        concurrency: 4,
-        base_path: expectedBasePath,
-        files: [{ relative_path: 'index.html', env_var_index: 0 }],
-      });
-    },
-  );
+    const requestPath = `${ARTIFACTS_DIR}/downloads/downloadFile_p1.json`;
+    expect(run.result).toEqual(DOWNLOAD_OUTPUT);
+    expect(uploads).toEqual([SCRIPT, requestPath]);
+    const last = execs.at(-1);
+    expect(last?.command).toBe(
+      `python3 '${SCRIPT}' download '${requestPath}' 'TFG_ARTIFACTS_URLS_p1'; rc=$?; rm -f '${requestPath}'; unset 'TFG_ARTIFACTS_URLS_p1'; exit $rc`,
+    );
+    expect(last?.timeoutSeconds).toBe(300);
+    expect(last?.env).toEqual({ TFG_ARTIFACTS_URLS_p1: JSON.stringify({ '0': 'https://s3.test/secret' }) });
+    expect(JSON.parse(uploadedContent.get(requestPath)?.toString('utf-8') ?? '')).toEqual({
+      concurrency: 4,
+      base_path: `${ARTIFACTS_DIR}/downloads/art-1/p1`,
+      files: [{ relative_path: 'index.html', env_var_index: 0 }],
+    });
+  });
 });

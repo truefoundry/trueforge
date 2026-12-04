@@ -21,8 +21,6 @@ export interface ArtifactUploadRequest {
 
 export interface ArtifactDownloadRequest {
   concurrency: number;
-  /** Null downloads into a fresh folder under the sandbox's artifacts dir. */
-  base_path: string | null;
   files: { relative_path: string; url: string }[];
 }
 
@@ -76,11 +74,7 @@ export function artifactDownloadRequestPath(params: { artifactsDir: string; requ
   return join(artifactDownloadsDir(params.artifactsDir), `downloadFile_${params.requestId}.json`);
 }
 
-export function artifactDefaultDownloadDir(params: {
-  artifactsDir: string;
-  artifactId: string;
-  requestId: string;
-}): string {
+export function artifactPullDir(params: { artifactsDir: string; artifactId: string; requestId: string }): string {
   return join(artifactDownloadsDir(params.artifactsDir), params.artifactId, params.requestId);
 }
 
@@ -106,8 +100,11 @@ export function buildArtifactRequestCommand(
   params: { scriptPath: string; requestPath: string } & ({ mode: 'upload' } | { mode: 'download'; urlsEnvVar: string }),
 ): string {
   const request = shellEscape(params.requestPath);
-  const urlsEnvVar = params.mode === 'download' ? ` ${shellEscape(params.urlsEnvVar)}` : '';
-  return `python3 ${shellEscape(params.scriptPath)} ${params.mode} ${request}${urlsEnvVar}; rc=$?; rm -f ${request}; exit $rc`;
+  const urlsEnvVar = params.mode === 'download' ? shellEscape(params.urlsEnvVar) : null;
+  const scriptArgs = urlsEnvVar === null ? request : `${request} ${urlsEnvVar}`;
+  // Clears the URLs if the provider reuses a shell session.
+  const unsetUrls = urlsEnvVar === null ? '' : ` unset ${urlsEnvVar};`;
+  return `python3 ${shellEscape(params.scriptPath)} ${params.mode} ${scriptArgs}; rc=$?; rm -f ${request};${unsetUrls} exit $rc`;
 }
 
 export function buildArtifactUploadRequestFile(request: ArtifactUploadRequest): Buffer {
@@ -117,12 +114,13 @@ export function buildArtifactUploadRequestFile(request: ArtifactUploadRequest): 
 /** Presigned URLs go only into the exec's env, keyed by index, so the request file on disk holds none. */
 export function buildArtifactDownloadRequest(params: {
   requestId: string;
-  request: Omit<ArtifactDownloadRequest, 'base_path'> & { base_path: string };
+  basePath: string;
+  request: ArtifactDownloadRequest;
 }): { content: Buffer; env: Record<string, string> } {
-  const { requestId, request } = params;
+  const { requestId, basePath, request } = params;
   const file = {
     concurrency: request.concurrency,
-    base_path: request.base_path,
+    base_path: basePath,
     files: request.files.map((f, index) => ({ relative_path: f.relative_path, env_var_index: index })),
   };
   const urls = Object.fromEntries(request.files.map((f, index) => [String(index), f.url]));
