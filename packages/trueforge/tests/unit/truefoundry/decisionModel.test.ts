@@ -1,4 +1,4 @@
-import type { DecisionModel, DecisionModelCreateParams } from '@truefoundry/trueforge-core/core';
+import type { DecisionModel, DecisionModelCreateParams, LLMRequestOptions } from '@truefoundry/trueforge-core/core';
 import configuration, { parseTrueFoundryModelRouting } from '../../../src/config';
 import { loadDecisionModel, withDecisionCallMetadata } from '../../../src/truefoundry/decisionModel';
 import type { TrueFoundryServiceFoundryServerClient } from '../../../src/truefoundry/TrueFoundryServiceFoundryServerClient';
@@ -83,12 +83,12 @@ describe('loadDecisionModel', () => {
   });
 });
 
-function recordingDecisionModel(seen: Array<Record<string, string> | undefined>): DecisionModel {
+function recordingDecisionModel(seen: Array<LLMRequestOptions | undefined>): DecisionModel {
   return {
     properties: { contextLength: 1000 },
     client: {
       create: (_body, options) => {
-        seen.push(options?.metadata);
+        seen.push(options);
         return Promise.resolve({
           model: 'jev',
           answers: [],
@@ -109,9 +109,10 @@ describe('withDecisionCallMetadata', () => {
   const body: DecisionModelCreateParams = { input: 'task', questions: [] };
 
   it('stamps server ids and drops names and caller metadata', async () => {
-    const seen: Array<Record<string, string> | undefined> = [];
+    const seen: Array<LLMRequestOptions | undefined> = [];
     const bound = withDecisionCallMetadata({
       decisionModel: recordingDecisionModel(seen),
+      logBodies: true,
       turnMetadata: {
         sessionId: 'sess-1',
         turnId: 'turn-1',
@@ -131,23 +132,44 @@ describe('withDecisionCallMetadata', () => {
 
     expect(seen).toEqual([
       {
-        'tfg.session_id': 'sess-1',
-        'tfg.turn_id': 'turn-1',
-        'tfg.thread_id': 'main',
-        'tfg.agent_id': 'agent-1',
+        metadata: {
+          'tfg.session_id': 'sess-1',
+          'tfg.turn_id': 'turn-1',
+          'tfg.thread_id': 'main',
+          'tfg.agent_id': 'agent-1',
+        },
       },
     ]);
   });
 
   it('omits agent_id when the session has no saved agent', async () => {
-    const seen: Array<Record<string, string> | undefined> = [];
+    const seen: Array<LLMRequestOptions | undefined> = [];
     const bound = withDecisionCallMetadata({
       decisionModel: recordingDecisionModel(seen),
+      logBodies: true,
       turnMetadata: { sessionId: 'sess-1', turnId: 'turn-1' },
     });
 
     await bound.client.create(body);
 
-    expect(seen).toEqual([{ 'tfg.session_id': 'sess-1', 'tfg.turn_id': 'turn-1' }]);
+    expect(seen).toEqual([{ metadata: { 'tfg.session_id': 'sess-1', 'tfg.turn_id': 'turn-1' } }]);
+  });
+
+  it('tells the gateway to drop bodies unless this tenant stores them', async () => {
+    const seen: Array<LLMRequestOptions | undefined> = [];
+    const bound = withDecisionCallMetadata({
+      decisionModel: recordingDecisionModel(seen),
+      logBodies: false,
+      turnMetadata: { sessionId: 'sess-1', turnId: 'turn-1' },
+    });
+
+    await bound.client.create(body, { headers: { 'x-request-id': 'req-1' } });
+
+    expect(seen).toEqual([
+      {
+        headers: { 'x-request-id': 'req-1', 'x-tfy-logging-config': '{"enabled":false}' },
+        metadata: { 'tfg.session_id': 'sess-1', 'tfg.turn_id': 'turn-1' },
+      },
+    ]);
   });
 });

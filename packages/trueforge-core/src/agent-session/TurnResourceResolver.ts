@@ -318,33 +318,38 @@ export class TurnResourceResolver<
 
   async resolveModel(input: {
     spec: AgentSpec;
-    model: ModelSnapshot | undefined;
+    carriedModel: ModelSnapshot | undefined;
     routingInput: RouteInput | undefined;
   }): Promise<ModelResolution> {
-    const { spec } = input;
-    const specModel = spec.model;
-    const routed = input.routingInput === undefined ? undefined : await this.#routeModel?.(input.routingInput);
-    const chosen = routed === undefined ? input.model : { name: routed.model, effort: routed.effort };
-    const name = chosen?.name ?? (specModel.type === 'fixed' ? specModel.name : undefined);
-    if (name === undefined) {
+    const specModel = input.spec.model;
+    // Absent when this call was not routed, or the router found no match.
+    const routedModel = input.routingInput && (await this.#routeModel?.(input.routingInput));
+    // The router wins. Otherwise keep the saved or inherited model passed in.
+    const chosenModel = routedModel ? { name: routedModel.model, effort: routedModel.effort } : input.carriedModel;
+    // A fixed spec names its own model when nothing was routed or passed in.
+    const modelName = chosenModel?.name ?? (specModel.type === 'fixed' ? specModel.name : undefined);
+    if (!modelName) {
       throw new AgentHarnessError('auto_model_unavailable', 'Auto model selection could not choose a model');
     }
-    const resolvedModel = await this.getModel(name);
-    // The spec's params belong to its own model, and routing drops them; any other model runs on its defaults. A chosen
-    // effort replaces either.
-    const baseParams =
-      routed === undefined && specModel.type === 'fixed' && name === specModel.name
-        ? { ...resolvedModel.defaultModelParams, ...specModel.params }
-        : { ...resolvedModel.defaultModelParams };
+    const resolvedModel = await this.getModel(modelName);
+    // Spec params belong to the spec's own model. Any other model runs on its defaults.
+    const keepSpecParams = !routedModel && specModel.type === 'fixed' && modelName === specModel.name;
+    const baseParams = {
+      ...resolvedModel.defaultModelParams,
+      ...(keepSpecParams ? specModel.params : undefined),
+    };
+    // A named root is the only thread with neither a task to route nor a model passed in.
+    const isNamedRoot = !input.routingInput && !input.carriedModel;
     return {
       model: {
         client: resolvedModel.modelClient,
-        name,
-        ...(resolvedModel.providerType !== undefined ? { providerType: resolvedModel.providerType } : {}),
+        name: modelName,
+        providerType: resolvedModel.providerType,
         properties: resolvedModel.modelProperties,
-        params: applySavedEffort(baseParams, chosen?.effort),
+        params: applySavedEffort(baseParams, chosenModel?.effort),
       },
-      decision: routed?.decision ?? null,
+      autoRouted: this.autoModelRouterAvailable && !isNamedRoot,
+      decision: routedModel?.decision ?? null,
     };
   }
 

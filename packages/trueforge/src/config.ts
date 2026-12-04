@@ -1244,12 +1244,17 @@ export type DistributedServerConfiguration = SharedServerConfiguration & {
    * Optional model routing for subagents and `auto` root agents (TrueFoundry mode only). JSON object with optional
    * `conversation` and `task` prompts (`instructions`, `categories`) overriding what the decision model is asked for
    * the root thread and for subagents, optional `move_down_confidence` (how sure it must be to move the root thread
-   * to a lower category), the shared `decision_model` (with the `api_key` of its virtual account, whose tenant needs a
-   * gateway logging config with `log: false`), and per-tenant entries:
-   * `enabled` (`off` | `on`). Unset, or a tenant not listed → off.
+   * to a lower category), the shared `decision_model` (with the `api_key` of its virtual account), and
+   * per-tenant entries: `enabled` (`off` | `on`). Unset, or a tenant not listed → off.
    * Env: `TRUEFOUNDRY_MODEL_ROUTING`.
    */
   TRUEFOUNDRY_MODEL_ROUTING: TrueFoundryModelRouting | undefined;
+  /**
+   * When false, a global model call sets `x-tfy-logging-config` to `{"enabled":false}` and the gateway leaves the
+   * request and response bodies out. When true, that header is omitted and the gateway stores the bodies.
+   * Env: `TRUEFOUNDRY_GLOBAL_MODEL_LOGGING_ENABLED`. Default false.
+   */
+  TRUEFOUNDRY_GLOBAL_MODEL_LOGGING_ENABLED: boolean;
   /**
    * Optional built-in web search provider (TrueFoundry mode only). JSON object
    * `Record<string, string>` with `name` (`parallel`) and `api_key`.
@@ -1625,6 +1630,11 @@ const configuration: ServerConfiguration = standalone
         getEnv('TRUEFOUNDRY_TENANT_ID_TO_ALLOWED_MODEL_PROVIDER_ACCOUNTS', { required: false }),
       ),
       TRUEFOUNDRY_MODEL_ROUTING: parseTrueFoundryModelRouting(getEnv('TRUEFOUNDRY_MODEL_ROUTING', { required: false })),
+      TRUEFOUNDRY_GLOBAL_MODEL_LOGGING_ENABLED: parseBoolean({
+        envKey: 'TRUEFOUNDRY_GLOBAL_MODEL_LOGGING_ENABLED',
+        raw: getEnv('TRUEFOUNDRY_GLOBAL_MODEL_LOGGING_ENABLED'),
+        defaultValue: false,
+      }),
       TRUEFOUNDRY_WEB_SEARCH_PROVIDER: parseTrueFoundryWebSearchProvider(
         getEnv('TRUEFOUNDRY_WEB_SEARCH_PROVIDER', { required: false }),
       ),
@@ -1668,6 +1678,15 @@ export function trueFoundryModelRouting(
   config: ServerConfiguration = configuration,
 ): TrueFoundryModelRouting | undefined {
   return isTrueFoundryModeEnabled(config) ? config.TRUEFOUNDRY_MODEL_ROUTING : undefined;
+}
+
+/**
+ * Whether a global model call keeps its request and response bodies. False sets `x-tfy-logging-config` to
+ * `{"enabled":false}` so the gateway leaves them out. True omits the header and the gateway stores them.
+ * Always false in standalone mode.
+ */
+export function globalModelLoggingEnabled(config: ServerConfiguration = configuration): boolean {
+  return !config.STANDALONE && config.TRUEFOUNDRY_GLOBAL_MODEL_LOGGING_ENABLED;
 }
 
 /** True when the artifacts feature flag is on for the tenant. Always false in standalone mode. */

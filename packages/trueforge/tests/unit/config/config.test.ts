@@ -5,6 +5,7 @@ import {
   artifactsEnabledForTenant,
   buildRedisStandaloneUrl,
   getPublicUiBasePath,
+  globalModelLoggingEnabled,
   parseArtifactsConfig,
   parseS3Config,
   parseTrueFoundryModelRouting,
@@ -161,6 +162,27 @@ describe('hasTrueFoundrySandboxProviderConfig', () => {
         }),
       ),
     ).toBe(false);
+  });
+});
+
+describe('globalModelLoggingEnabled', () => {
+  it('follows the flag', () => {
+    expect(
+      globalModelLoggingEnabled({
+        STANDALONE: false,
+        TRUEFOUNDRY_GLOBAL_MODEL_LOGGING_ENABLED: true,
+      } as ServerConfiguration),
+    ).toBe(true);
+    expect(
+      globalModelLoggingEnabled({
+        STANDALONE: false,
+        TRUEFOUNDRY_GLOBAL_MODEL_LOGGING_ENABLED: false,
+      } as ServerConfiguration),
+    ).toBe(false);
+  });
+
+  it('is off in standalone mode', () => {
+    expect(globalModelLoggingEnabled({ STANDALONE: true } as ServerConfiguration)).toBe(false);
   });
 });
 

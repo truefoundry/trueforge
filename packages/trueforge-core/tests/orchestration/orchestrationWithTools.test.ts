@@ -141,6 +141,7 @@ describe('orchestration: dynamic sub-agent', () => {
             },
             name: TEST_MODEL_NAME,
           },
+          autoRouted: false,
           decision: null,
         }),
       threadId: ROOT_ID,
@@ -187,6 +188,7 @@ describe('orchestration: dynamic sub-agent', () => {
         resolveModel: () =>
           Promise.resolve({
             model: { client, name: CHILD_MODEL, params: { reasoning_effort: 'low' } },
+            autoRouted: true,
             decision: {
               choice: 'standard',
               confidence: 1,

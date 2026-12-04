@@ -2,19 +2,20 @@ import type { DecisionModel } from '@truefoundry/trueforge-core/core';
 import { OpenAIDecisionModel, parseModelFqn } from '@truefoundry/trueforge-core/core';
 import configuration, { isTrueFoundryModeEnabled, trueFoundryModelRouting } from '../config';
 import type { TurnMetadata } from '../db/turnMetadata';
-import { TFG_METADATA_PREFIX } from './gatewayMetadata';
+import { TFG_METADATA_PREFIX, withGlobalModelLogging } from './gatewayMetadata';
 import { mapEnabledModels, resolveDefaultGatewayUrl } from './mapEnabledModels';
 import type { TrueFoundryServiceFoundryServerClient } from './TrueFoundryServiceFoundryServerClient';
 
 /**
  * Server-generated ids for one classifier call. The model is shared across tenants, so names and
- * caller metadata stay off the call.
+ * caller metadata stay off the call. `logBodies` false tells the gateway not to store the bodies.
  */
 export function withDecisionCallMetadata(input: {
   decisionModel: DecisionModel;
   turnMetadata: TurnMetadata;
+  logBodies: boolean;
 }): DecisionModel {
-  const { decisionModel, turnMetadata } = input;
+  const { decisionModel, turnMetadata, logBodies } = input;
   const sessionKey = `${TFG_METADATA_PREFIX}.session_id`;
   const turnKey = `${TFG_METADATA_PREFIX}.turn_id`;
   const agentKey = `${TFG_METADATA_PREFIX}.agent_id`;
@@ -35,7 +36,8 @@ export function withDecisionCallMetadata(input: {
         if (agentId !== undefined) {
           metadata[agentKey] = agentId;
         }
-        return decisionModel.client.create(body, { ...options, metadata });
+        const headers = withGlobalModelLogging({ headers: options?.headers, logBodies });
+        return decisionModel.client.create(body, { ...options, metadata, headers });
       },
     },
   };

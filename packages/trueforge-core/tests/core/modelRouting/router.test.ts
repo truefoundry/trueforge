@@ -123,7 +123,8 @@ describe('createModelRouter', () => {
   }
 
   it("routes to the classified cluster's cheapest pair", async () => {
-    await expect(route(classifiesAs('standard'))).resolves.toEqual({
+    const create = jest.fn(() => Promise.resolve(decisionFor('standard')));
+    await expect(route({ create })).resolves.toEqual({
       model: 'b/claude-haiku-5-5',
       effort: 'high',
       decision: {
@@ -132,6 +133,12 @@ describe('createModelRouter', () => {
         probabilities: [{ value: 'standard', probability: 0.95 }],
       },
     });
+    expect(create).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        metadata: { 'tfg.thread_id': 'child', 'tfg.model_type': 'fixed' },
+      }),
+    );
   });
 
   it('routes a conversation to the frontier cluster', async () => {
