@@ -72,7 +72,9 @@ const listArtifactsInputSchema = z
       .string()
       .min(1)
       .optional()
-      .describe('next_page_token from a previous list_artifacts result. Omit for the first page.'),
+      .describe(
+        'The opaque next_page_token string returned by a previous list_artifacts call, passed unchanged. Omit for the first page.',
+      ),
   })
   .strict();
 
@@ -122,8 +124,8 @@ const PULL_ARTIFACT_TOOL_DESCRIPTION = [
 /** What the tool does — param details live on the Zod schema `.describe`s. */
 const LIST_ARTIFACTS_TOOL_DESCRIPTION = [
   `List artifacts the Agent can pull, most recently updated first, one page of at most limit (default and maximum ${String(LIST_ARTIFACTS_PAGE_LIMIT)}) artifacts per call.`,
-  'Returns artifacts, each with its artifact_id, name, creator (created_by_subject), files_metadata (entry_point, is_dir and size_bytes), created_at and updated_at, and next_page_token: an opaque token for the next page, or null on the last page.',
-  'To read the next page, the Agent passes next_page_token as page_token; omitting page_token returns the first page.',
+  'Returns artifacts, each with its artifact_id, name, creator, files_metadata (entry_point, is_dir and total_bytes), created_at and updated_at, and next_page_token: an opaque token for the next page, or null on the last page.',
+  'To read the next page, the Agent passes next_page_token unchanged as page_token; the Agent must not construct or edit a page_token. Omitting page_token returns the first page.',
 ].join('\n');
 
 type SandboxMetadata = { sandboxInfo: SandboxInfo; sandboxCreated: boolean } | undefined;
@@ -353,13 +355,13 @@ class ArtifactTools extends LocalToolMCP {
         limit: Math.min(input.limit ?? LIST_ARTIFACTS_PAGE_LIMIT, LIST_ARTIFACTS_PAGE_LIMIT),
         page_token: input.page_token ?? null,
       });
-      if (listed === undefined) {
+      if (!listed.ok) {
         return failure(
           'Invalid page_token: pass a next_page_token returned by list_artifacts, or omit it for the first page.',
           undefined,
         );
       }
-      return toolResultResponse({ text: JSON.stringify(listed) });
+      return toolResultResponse({ text: JSON.stringify(listed.page) });
     } catch (error) {
       logger.error('list_artifacts failed', { ...extractErrorLogFields(error), reportable_error: { error } });
       return failure(`List failed: ${error instanceof Error ? error.message : String(error)}`, undefined);

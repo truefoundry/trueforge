@@ -46,29 +46,33 @@ export function resolveTurnArtifactsProvider(input: {
         page = await artifactStore.listArtifacts({
           tenant_id,
           created_by_subject_id: subject.subject_id,
+          name: undefined,
           limit,
           page_token: page_token ?? undefined,
         });
       } catch (error) {
         if (error instanceof InvalidPageTokenError) {
-          return undefined;
+          return { ok: false, error: 'invalid_page_token' };
         }
         throw error;
       }
       return {
-        artifacts: page.data.map(artifact => ({
-          artifact_id: artifact.id,
-          name: artifact.name,
-          created_by_subject: { subject_display_name: artifact.created_by_subject.subject_display_name },
-          files_metadata: {
-            is_dir: artifact.latest_file_metadata.is_dir ?? false,
-            size_bytes: artifact.latest_file_metadata.total_bytes,
-            entry_point: artifact.latest_file_metadata.entry_point,
-          },
-          created_at: artifact.created_at,
-          updated_at: artifact.updated_at,
-        })),
-        next_page_token: page.pagination.next_page_token ?? null,
+        ok: true,
+        page: {
+          artifacts: page.data.map(artifact => ({
+            artifact_id: artifact.id,
+            name: artifact.name,
+            created_by_subject: { subject_display_name: artifact.created_by_subject.subject_display_name },
+            files_metadata: {
+              is_dir: artifact.latest_file_metadata.is_dir ?? false,
+              total_bytes: artifact.latest_file_metadata.total_bytes,
+              entry_point: artifact.latest_file_metadata.entry_point,
+            },
+            created_at: artifact.created_at,
+            updated_at: artifact.updated_at,
+          })),
+          next_page_token: page.pagination.next_page_token ?? null,
+        },
       };
     },
     createVersion: async ({ artifact_id, name, files_metadata }) => {

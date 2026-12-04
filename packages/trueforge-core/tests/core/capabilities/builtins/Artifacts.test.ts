@@ -27,7 +27,7 @@ type CreateVersionInput = Parameters<IArtifactsProvider['createVersion']>[0];
 type ArtifactWithAccess = Awaited<ReturnType<IArtifactsProvider['getArtifactWithAccess']>>;
 type StoredObjects = Awaited<ReturnType<IArtifactsProvider['objectStore']['listObjects']>>;
 type ListArtifactsCall = Parameters<IArtifactsProvider['listArtifacts']>[0];
-type ListedPage = Awaited<ReturnType<IArtifactsProvider['listArtifacts']>>;
+type ListResult = Awaited<ReturnType<IArtifactsProvider['listArtifacts']>>;
 
 const LAST_MODIFIED = '2026-01-01T00:00:00.000Z';
 
@@ -53,11 +53,15 @@ function setup(
     downloaded?: ArtifactDownloadResult;
     stored?: (prefix: string) => StoredObjects;
     existing?: ArtifactWithAccess;
-    listed?: ListedPage;
+    listed?: ListResult;
     listError?: Error;
   } = {},
 ) {
-  const listCalls: ListArtifactsCall[] = [];
+  const listArtifacts = jest.fn((_input: ListArtifactsCall): Promise<ListResult> =>
+    options.listError === undefined
+      ? Promise.resolve(options.listed ?? { ok: true, page: { artifacts: [], next_page_token: null } })
+      : Promise.reject(options.listError),
+  );
   const uploadRequests: ArtifactUploadRequest[] = [];
   const downloadRequests: { artifactId: string; request: ArtifactDownloadRequest }[] = [];
   const createdVersions: CreateVersionInput[] = [];
@@ -75,12 +79,7 @@ function setup(
           ? options.existing
           : { name: 'Report', access: 'write', latest_file_metadata: LATEST_FILE_METADATA },
       ),
-    listArtifacts: input => {
-      listCalls.push(input);
-      return options.listError === undefined
-        ? Promise.resolve('listed' in options ? options.listed : { artifacts: [], next_page_token: null })
-        : Promise.reject(options.listError);
-    },
+    listArtifacts,
     createVersion: input => {
       createdVersions.push(input);
       return Promise.resolve({ version: input.name === null ? 2 : 1 });
@@ -140,7 +139,7 @@ function setup(
     call: (args: Record<string, unknown>) => callTool(PUSH_ARTIFACT_TOOL_NAME, args),
     pull: (args: Record<string, unknown>) => callTool(PULL_ARTIFACT_TOOL_NAME, args),
     list: (args: Record<string, unknown>) => callTool(LIST_ARTIFACTS_TOOL_NAME, args),
-    listCalls,
+    listArtifacts,
     provider,
     toolSet,
     uploadRequests,
@@ -451,13 +450,13 @@ describe('pull_artifact', () => {
 });
 
 describe('list_artifacts', () => {
-  const listed: ListedPage = {
+  const page = {
     artifacts: [
       {
         artifact_id: 'art-1',
         name: 'Report',
         created_by_subject: { subject_display_name: 'User' },
-        files_metadata: { is_dir: true, size_bytes: 8, entry_point: 'index.html' },
+        files_metadata: { is_dir: true, total_bytes: 8, entry_point: 'index.html' },
         created_at: '2026-11-26T00:00:00.000Z',
         updated_at: '2026-11-27T00:00:00.000Z',
       },
@@ -477,34 +476,48 @@ describe('list_artifacts', () => {
     expect(description).toContain('next_page_token');
   });
 
-  it('returns the first page of 25 by default with the provider result unchanged', async () => {
-    const { list, listCalls } = setup({ listed });
-    expect(await list({})).toEqual({ sandboxInfo: undefined, sandboxCreated: undefined, isError: false, body: listed });
-    expect(listCalls).toEqual([{ limit: 25, page_token: null }]);
+  it('returns the first page of 25 by default with the provider page unchanged', async () => {
+    const { list, listArtifacts } = setup({ listed: { ok: true, page } });
+    expect(await list({})).toEqual({ sandboxInfo: undefined, sandboxCreated: undefined, isError: false, body: page });
+    expect(listArtifacts).toHaveBeenCalledWith({ limit: 25, page_token: null });
   });
 
-  it.each([
-    [3, 3],
-    [26, 25],
-  ])('passes limit %s as %s with the page token', async (limit, expected) => {
-    const { list, listCalls } = setup();
-    expect(await list({ limit, page_token: 'page-2' })).toMatchObject({
-      isError: false,
-      body: { artifacts: [], next_page_token: null },
-    });
-    expect(listCalls).toEqual([{ limit: expected, page_token: 'page-2' }]);
+  it('passes the given limit', async () => {
+    const { list, listArtifacts } = setup();
+    expect(await list({ limit: 3 })).toMatchObject({ isError: false, body: { artifacts: [], next_page_token: null } });
+    expect(listArtifacts).toHaveBeenCalledWith({ limit: 3, page_token: null });
   });
 
-  it.each([{ limit: 0 }, { limit: 1.5 }, { page_token: '' }])('rejects %j at input validation', async args => {
-    const { list, listCalls } = setup();
-    const { isError, body } = await list(args);
+  it('clamps a limit above 25 to 25', async () => {
+    const { list, listArtifacts } = setup();
+    await list({ limit: 26 });
+    expect(listArtifacts).toHaveBeenCalledWith({ limit: 25, page_token: null });
+  });
+
+  it('passes the page token through', async () => {
+    const { list, listArtifacts } = setup();
+    await list({ page_token: 'page-2' });
+    expect(listArtifacts).toHaveBeenCalledWith({ limit: 25, page_token: 'page-2' });
+  });
+
+  it.each([0, 1.5])('rejects limit %s at input validation', async limit => {
+    const { list, listArtifacts } = setup();
+    const { isError, body } = await list({ limit });
     expect(isError).toBe(true);
     expect(body['error']).toBe('Validation failed');
-    expect(listCalls).toHaveLength(0);
+    expect(listArtifacts).not.toHaveBeenCalled();
+  });
+
+  it('rejects an empty page token at input validation', async () => {
+    const { list, listArtifacts } = setup();
+    const { isError, body } = await list({ page_token: '' });
+    expect(isError).toBe(true);
+    expect(body['error']).toBe('Validation failed');
+    expect(listArtifacts).not.toHaveBeenCalled();
   });
 
   it('fails with a readable error when the page token is invalid', async () => {
-    const { list } = setup({ listed: undefined });
+    const { list } = setup({ listed: { ok: false, error: 'invalid_page_token' } });
     const { isError, body } = await list({ page_token: 'bogus' });
     expect(isError).toBe(true);
     expect(body).toEqual({
