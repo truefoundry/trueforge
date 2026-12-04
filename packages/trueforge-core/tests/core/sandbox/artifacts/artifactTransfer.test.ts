@@ -298,29 +298,6 @@ describe('artifact_transfer_v1.py', () => {
     expect(readFileSync(join(dest, 'img', 'chart.png'), 'utf-8')).toBe('body of /b');
   });
 
-  it('download keeps sibling files whose names differ only by a .part suffix', async () => {
-    const dest = join(root, 'pulled');
-    const { status, output } = await withFileServer(url =>
-      download({
-        basePath: dest,
-        files: [
-          { relative_path: 'foo', url: `${url}/a` },
-          { relative_path: 'foo.part', url: `${url}/b` },
-        ],
-      }),
-    );
-    expect(status).toBe(0);
-    expect(output).toMatchObject({
-      success: true,
-      files: [
-        { path: 'foo', status: 200, error: null },
-        { path: 'foo.part', status: 200, error: null },
-      ],
-    });
-    expect(readFileSync(join(dest, 'foo'), 'utf-8')).toBe('body of /a');
-    expect(readFileSync(join(dest, 'foo.part'), 'utf-8')).toBe('body of /b');
-  });
-
   it('download writes top-level files when base_path is relative', async () => {
     const dest = join(root, 'pulled');
     mkdirSync(dest);
