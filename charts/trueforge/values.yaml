@@ -45,7 +45,7 @@ image:
   # Tag defaults to chart appVersion when empty. release-chart.yml sets this
   # to v{appVersion}-{shortSha} for the from-source image already in the
   # registry.
-  tag: "v0.188.0-rc.1-278301e"
+  tag: "v0.188.0-a1c61cd"
   pullPolicy: IfNotPresent
 imagePullSecrets: []
 # Default tfy.jfrog.io repos are anonymously pullable. A parent chart's
