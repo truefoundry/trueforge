@@ -138,7 +138,6 @@ describe('artifact_transfer_v1.py', () => {
     writeFileSync(
       requestPath,
       buildArtifactUploadRequestFile({
-        concurrency: 2,
         base_path: report,
         files: [
           { relative_path: 'index.html', url: 'http://127.0.0.1:1/a', headers: { 'content-length': '5' } },
@@ -160,9 +159,9 @@ describe('artifact_transfer_v1.py', () => {
   });
 
   it('upload sends a Content-Type guessed from the file name', async () => {
-    const contentTypes: (string | undefined)[] = [];
+    const contentTypes = new Map<string | undefined, string | undefined>();
     const server = createHttpServer((req, res) => {
-      contentTypes.push(req.headers['content-type']);
+      contentTypes.set(req.url, req.headers['content-type']);
       req.resume();
       req.on('end', () => res.end());
     });
@@ -175,7 +174,6 @@ describe('artifact_transfer_v1.py', () => {
     writeFileSync(
       requestPath,
       buildArtifactUploadRequestFile({
-        concurrency: 1,
         base_path: report,
         files: ['index.html', 'data.unknownext'].map(relative_path => ({
           relative_path,
@@ -188,7 +186,12 @@ describe('artifact_transfer_v1.py', () => {
       const child = spawn(PYTHON, [scriptPath, 'upload', requestPath]);
       const status = await new Promise<number | null>(resolve => child.on('close', resolve));
       expect(status).toBe(0);
-      expect(contentTypes).toEqual(['text/html', 'application/octet-stream']);
+      expect(contentTypes).toEqual(
+        new Map([
+          ['/index.html', 'text/html'],
+          ['/data.unknownext', 'application/octet-stream'],
+        ]),
+      );
     } finally {
       server.close();
     }
@@ -205,7 +208,7 @@ describe('artifact_transfer_v1.py', () => {
     const partial = write('partial.json', '{"files": [');
 
     const requestPath = artifactUploadRequestPath({ artifactsDir, requestId: 'r1' });
-    writeFileSync(requestPath, buildArtifactUploadRequestFile({ concurrency: 2, base_path: makeReport(), files: [] }));
+    writeFileSync(requestPath, buildArtifactUploadRequestFile({ base_path: makeReport(), files: [] }));
     expect(run('upload', requestPath).status).toBe(2);
     expect(existsSync(stale)).toBe(false);
     expect(existsSync(recent)).toBe(true);
@@ -218,7 +221,7 @@ describe('artifact_transfer_v1.py', () => {
 
   it('upload exits 2 on an empty file list', () => {
     const requestPath = artifactUploadRequestPath({ artifactsDir, requestId: 'r1' });
-    writeFileSync(requestPath, buildArtifactUploadRequestFile({ concurrency: 2, base_path: makeReport(), files: [] }));
+    writeFileSync(requestPath, buildArtifactUploadRequestFile({ base_path: makeReport(), files: [] }));
     expect(run('upload', requestPath)).toEqual({ status: 2, output: undefined });
   });
 
@@ -233,7 +236,7 @@ describe('artifact_transfer_v1.py', () => {
     const { content, env } = buildArtifactDownloadRequest({
       requestId: 'r1',
       basePath: params.basePath,
-      request: { concurrency: 2, files: params.files },
+      request: { files: params.files },
     });
     writeFileSync(requestPath, content);
     const child = spawn(PYTHON, [scriptPath, 'download', requestPath, artifactDownloadUrlsEnvVar('r1')], {
@@ -445,7 +448,7 @@ describe('Sandbox artifact transfer', () => {
     const { sandbox, execs, uploads } = makeSandbox();
     const run = await sandbox.uploadArtifactFiles({
       requestId: 'p1',
-      request: { concurrency: 4, base_path: '/home/trueforge/report', files: [] },
+      request: { base_path: '/home/trueforge/report', files: [] },
     });
 
     const requestPath = `${ARTIFACTS_DIR}/uploads/uploadFile_p1.json`;
@@ -461,7 +464,7 @@ describe('Sandbox artifact transfer', () => {
     const run = await sandbox.downloadArtifactFiles({
       requestId: 'p1',
       artifactId: 'art-1',
-      request: { concurrency: 4, files: [{ relative_path: 'index.html', url: 'https://s3.test/secret' }] },
+      request: { files: [{ relative_path: 'index.html', url: 'https://s3.test/secret' }] },
     });
 
     const requestPath = `${ARTIFACTS_DIR}/downloads/downloadFile_p1.json`;
@@ -474,7 +477,6 @@ describe('Sandbox artifact transfer', () => {
     expect(last?.timeoutSeconds).toBe(300);
     expect(last?.env).toEqual({ TFG_ARTIFACTS_URLS_p1: JSON.stringify({ '0': 'https://s3.test/secret' }) });
     expect(JSON.parse(uploadedContent.get(requestPath)?.toString('utf-8') ?? '')).toEqual({
-      concurrency: 4,
       base_path: `${ARTIFACTS_DIR}/downloads/art-1/p1`,
       files: [{ relative_path: 'index.html', env_var_index: 0 }],
     });

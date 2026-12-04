@@ -21,7 +21,6 @@ export const ARTIFACTS_SERVER_ID = 'artifacts';
 export const PUSH_ARTIFACT_TOOL_NAME = 'push_artifact';
 export const PULL_ARTIFACT_TOOL_NAME = 'pull_artifact';
 const ARTIFACTS_INSTRUCTION_TAG = 'artifacts';
-const TRANSFER_CONCURRENCY = 4;
 
 const pushArtifactInputSchema = z
   .object({
@@ -188,7 +187,7 @@ class ArtifactTools extends LocalToolMCP {
       );
       const uploaded = await sandbox.uploadArtifactFiles({
         requestId: pushId,
-        request: { concurrency: TRANSFER_CONCURRENCY, base_path: input.dir, files },
+        request: { base_path: input.dir, files },
       });
       if (!uploaded.result.success) {
         return failure(`Upload failed: ${failedTransfers(uploaded.result.files)}`, metadata);
@@ -273,7 +272,7 @@ class ArtifactTools extends LocalToolMCP {
       const downloaded = await sandbox.downloadArtifactFiles({
         requestId: ulid().toLowerCase(),
         artifactId: input.artifact_id,
-        request: { concurrency: TRANSFER_CONCURRENCY, files },
+        request: { files },
       });
       metadata = { sandboxInfo: downloaded.sandboxInfo, sandboxCreated: downloaded.sandboxCreated };
       if (!downloaded.result.success) {

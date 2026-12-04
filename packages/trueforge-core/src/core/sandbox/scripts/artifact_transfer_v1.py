@@ -10,10 +10,10 @@ Usage:
       -> {"success", "exit_code", "error", "files": [{relative_path, size_bytes, sha256_b64}]}
       (regular files only; symlinks and special files are skipped)
   artifact_transfer_v1.py upload <file_name>
-      request: {"concurrency", "base_path", "files": [{relative_path, url, headers}], "created_at"}
+      request: {"base_path", "files": [{relative_path, url, headers}], "created_at"}
       -> {"success", "exit_code", "files": [{path, status, error}]}   (never URLs)
   artifact_transfer_v1.py download <file_name> <env_var>
-      request: {"concurrency", "base_path", "files": [{relative_path, env_var_index}]}
+      request: {"base_path", "files": [{relative_path, env_var_index}]}
       env: <env_var> = {"<env_var_index>": url}
       -> {"success", "exit_code", "base_path", "files": [{path, status, error}]}   (never URLs)
 
@@ -43,7 +43,7 @@ READ_CHUNK = 1024 * 1024
 REQUEST_TIMEOUT_SECONDS = 120
 UPLOAD_TIMEOUT_SECONDS = 240
 DOWNLOAD_TIMEOUT_SECONDS = 240
-MAX_CONCURRENCY = 8
+CONCURRENCY = 4
 
 
 def _created_at(path: str) -> float | None:
@@ -227,8 +227,7 @@ def _read_request(request_path: str) -> dict:
 
 def _transfer_all(req: dict, transfer_one, timeout_seconds: int) -> tuple[list, bool]:
     files = req["files"]
-    concurrency = max(1, min(int(req["concurrency"]), MAX_CONCURRENCY))
-    pool = ThreadPoolExecutor(max_workers=concurrency)
+    pool = ThreadPoolExecutor(max_workers=CONCURRENCY)
     futures = [pool.submit(transfer_one, f) for f in files]
     done, _ = wait(futures, timeout=timeout_seconds)
     pool.shutdown(wait=False, cancel_futures=True)
