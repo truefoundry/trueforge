@@ -188,7 +188,7 @@ function renderWithAuto({
               skill: { enabled: true },
               sessionSharing: tenantSessionSharing,
               settings: allSettingsSections(true),
-              auto: { status: 'enabled' },
+              autoModelRouting: { status: 'enabled' },
             },
           }),
   });
@@ -266,8 +266,9 @@ describe('AgentModelEditorContent with Auto', () => {
 
     fireEvent.click(screen.getByRole('option', { name: /gpt-5-mini/ }));
     fireEvent.click(screen.getByRole('option', { name: /sonnet/ }));
+    fireEvent.click(screen.getByRole('option', { name: /haiku/ }));
     expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
-    expect(screen.getByText(/pick at least 4/)).toBeInTheDocument();
+    expect(screen.getByText(/pick at least 3/)).toBeInTheDocument();
   });
 
   it('lists only models Auto supports and settings enable, grouped by provider', async () => {

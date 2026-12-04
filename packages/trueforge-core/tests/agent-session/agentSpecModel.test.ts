@@ -38,7 +38,7 @@ describe('AgentSpecSchema model', () => {
 
   it.each([
     ['missing candidates', { type: 'auto' }],
-    ['too few candidates', { type: 'auto', candidate_models: CANDIDATES.slice(0, 3) }],
+    ['too few candidates', { type: 'auto', candidate_models: CANDIDATES.slice(0, 2) }],
     ['a single candidate', { type: 'auto', candidate_models: CANDIDATES.slice(0, 1) }],
     [
       'too many candidates',

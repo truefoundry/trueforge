@@ -13,6 +13,8 @@ import type { Artifact } from '../../server/types.js';
 import { auiInputClass } from '../lib/inputClasses.js';
 import { Button } from '../primitives/Button.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../primitives/Dialog.js';
+import { artifactPreviewKey } from './artifactDisplay.js';
+import { carryFileListings } from './carryFileListings.js';
 
 export function ArtifactEditDialog({
   artifact,
@@ -76,10 +78,13 @@ export function useRenameArtifact() {
     {
       mutationFn: ({ artifact, name }: { artifact: Artifact; name: string }) =>
         artifactServer.updateArtifact({ id: artifact.id, name }),
-      onSuccess: (_updated, { artifact }) => {
+      onSuccess: (updated, { artifact }) => {
         track(AnalyticsEvents.Artifact.EDITED, { artifact_id: artifact.id });
         toaster?.showSuccess({ title: 'Artifact updated' });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.artifacts.all() });
+        // A rename bumps `updatedAt` but leaves the files alone, so their listings move to the new key instead of refetching.
+        carryFileListings({ queryClient, from: artifactPreviewKey(artifact), to: artifactPreviewKey(updated) });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.artifacts.lists() });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.artifacts.sessions() });
       },
       onError: caught => toaster?.showError(caught),
     },

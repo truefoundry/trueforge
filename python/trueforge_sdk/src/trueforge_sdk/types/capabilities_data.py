@@ -5,6 +5,7 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
+from .artifacts_capability import ArtifactsCapability
 from .auto_capability import AutoCapability
 from .memory_capability import MemoryCapability
 from .sandbox_capability import SandboxCapability
@@ -15,7 +16,8 @@ from .web_search_capability import WebSearchCapability
 
 
 class CapabilitiesData(UncheckedBaseModel):
-    auto: AutoCapability
+    artifacts: ArtifactsCapability
+    auto_model_routing: AutoCapability
     memory: typing.Optional[MemoryCapability] = None
     sandbox: SandboxCapability
     session_sharing: SessionSharingCapability

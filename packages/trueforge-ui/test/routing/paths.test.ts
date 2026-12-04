@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildPath,
+  buildPlaceHref,
   buildSessionResumeHref,
   buildSharedSessionHref,
   matchLocation,
@@ -91,6 +92,30 @@ describe('buildPath', () => {
     expect(custom.artifact).toBe('/files/:artifactRef');
     expect(buildPath({ type: 'artifact', artifactRef: 'q4--a1' }, custom)).toBe('/files/q4--a1');
     expect(matchPath('/files/q4--a1', custom)).toEqual({ type: 'artifact', artifactRef: 'q4--a1' });
+  });
+
+  it('builds a relative place href with basename and cleared share search', () => {
+    const withBasename = resolveRoutesConfig({ basename: '/trueforge' });
+    expect(
+      buildPlaceHref({
+        place: { type: 'library' },
+        routes: withBasename,
+        search: '?sessionId=old&agentId=agent-1&theme=dark',
+      }),
+    ).toBe('/trueforge/library?theme=dark');
+    expect(
+      buildPlaceHref({
+        place: { type: 'session', sessionId: 'sess-1' },
+        routes: withBasename,
+        search: '?sessionId=old&theme=dark',
+      }),
+    ).toBe('/trueforge/sessions/sess-1?theme=dark');
+    expect(
+      buildPlaceHref({
+        place: { type: 'settings' },
+        routes: resolveRoutesConfig({ paths: { settings: false } }),
+      }),
+    ).toBeNull();
   });
 
   it('builds an absolute resume href with basename and cleared share search', () => {
@@ -186,7 +211,7 @@ describe('sanitizeSearchForPlace', () => {
     const search =
       '?theme=dark&agentId=agent-1&tab=schedules&agent=stale&status=paused&q=digest&isNew=true&scheduleId=s1';
     expect(sanitizeSearchForPlace({ type: 'libraryAgent', agentId: 'agent-1' }, search)).toBe(
-      '?theme=dark&agentId=agent-1&tab=schedules&status=paused&q=digest&isNew=true',
+      '?theme=dark&agentId=agent-1&tab=schedules&status=paused&q=digest&isNew=true&scheduleId=s1',
     );
   });
 });

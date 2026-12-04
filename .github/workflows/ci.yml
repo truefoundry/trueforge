@@ -202,6 +202,8 @@ jobs:
 
   windows-test:
     name: Test (Windows)
+    # Not a required check; skip in the merge queue to save runner minutes.
+    if: github.event_name != 'merge_group'
     runs-on: windows-latest
     timeout-minutes: 30
 

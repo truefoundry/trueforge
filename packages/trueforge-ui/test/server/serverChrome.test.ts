@@ -46,6 +46,17 @@ describe('serverChrome', () => {
     ).toBe(false);
   });
 
+  it('isSettingsChromeEnabled keeps chrome when only Auto model routing is open', () => {
+    expect(
+      isSettingsChromeEnabled({
+        catalog,
+        capabilities: {
+          settings: { ...allSettingsSections(false), autoModelRouting: { enabled: true, manageProviders: true } },
+        },
+      }),
+    ).toBe(true);
+  });
+
   it('isSettingsChromeEnabled keeps chrome when only Environments is enabled', () => {
     expect(
       isSettingsChromeEnabled({
@@ -102,8 +113,20 @@ describe('serverChrome', () => {
         capabilities: { sandbox: { environments: { enabled: false } } },
       }),
     ).toBe(false);
-    expect(isArtifactsChromeEnabled({ artifacts: null })).toBe(false);
-    expect(isArtifactsChromeEnabled({ artifacts })).toBe(true);
+    expect(isArtifactsChromeEnabled({ artifacts: null, capabilities: null })).toBe(false);
+    expect(isArtifactsChromeEnabled({ artifacts, capabilities: null })).toBe(false);
+    expect(
+      isArtifactsChromeEnabled({
+        artifacts,
+        capabilities: { artifacts: { status: 'enabled' } },
+      }),
+    ).toBe(true);
+    expect(
+      isArtifactsChromeEnabled({
+        artifacts,
+        capabilities: { artifacts: { status: 'not_configured' } },
+      }),
+    ).toBe(false);
     expect(isMetricsChromeEnabled({ metrics: null })).toBe(false);
     expect(isMetricsChromeEnabled({ metrics })).toBe(true);
   });
@@ -135,6 +158,7 @@ describe('serverChrome', () => {
       capabilities: {
         settings: allSettingsSections(true),
         sandbox: { environments: { enabled: true } },
+        artifacts: { status: 'enabled' },
       },
       sessions,
       schedules,

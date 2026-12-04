@@ -1691,7 +1691,22 @@ export function globalModelLoggingEnabled(config: ServerConfiguration = configur
 
 /** True when the artifacts feature flag is on for the tenant. Always false in standalone mode. */
 export function artifactsEnabledForTenant(tenantId: string, config: ServerConfiguration = configuration): boolean {
-  return !config.STANDALONE && config.ARTIFACTS?.tenants[tenantId]?.enabled === 'on';
+  return artifactsCapabilityForTenant(tenantId, config).status === 'enabled';
+}
+
+/**
+ * Artifacts availability from the `ARTIFACTS` env feature flag.
+ * `enabled` only when the tenant is listed as on. Anything else (unset, standalone, unlisted, or off)
+ * is `not_configured`. `disabled` is reserved for an explicit tenant configuration switch.
+ */
+export function artifactsCapabilityForTenant(
+  tenantId: string,
+  config: ServerConfiguration = configuration,
+): { status: 'not_configured' | 'disabled' | 'enabled'; reason?: string } {
+  if (!config.STANDALONE && config.ARTIFACTS?.tenants[tenantId]?.enabled === 'on') {
+    return { status: 'enabled' };
+  }
+  return { status: 'not_configured' };
 }
 
 /** The tenant's routing entry when that tenant has model routing on. */

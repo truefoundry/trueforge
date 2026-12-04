@@ -343,7 +343,7 @@ export function ShellModeProvider({
   const schedulesOpen = schedulesEnabled && schedulesOpenState;
   // Environments lives under Settings; keep `environmentsOpen` for callers/routes.
   const environmentsOpen = environmentsEnabled && settingsOpen && settingsSection === 'environments';
-  const artifactsEnabled = isArtifactsChromeEnabled({ artifacts: artifactServer });
+  const artifactsEnabled = isArtifactsChromeEnabled({ artifacts: artifactServer, capabilities });
   const artifactsOpen = artifactsEnabled && artifactsOpenState;
   const artifactRef = artifactsOpen ? artifactRefState : null;
   const libraryOpen = isLibraryEnabled && libraryOpenState;

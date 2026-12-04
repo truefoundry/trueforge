@@ -39,11 +39,14 @@ import { AgentsLibraryButton } from '../atoms/AgentsLibraryButton.js';
 import { AgentUnsavedChangesStatus } from '../atoms/AgentUnsavedChangesStatus.js';
 import { ApprovalNavBanner } from '../atoms/ApprovalNavBanner.js';
 import type { ArtifactsPageProps } from '../atoms/artifacts/ArtifactsPage.js';
+import { SessionArtifactsCard } from '../atoms/artifacts/SessionArtifactsCard.js';
+import { SessionArtifactsToggleButton } from '../atoms/artifacts/SessionArtifactsToggleButton.js';
 import { ArtifactsButton } from '../atoms/ArtifactsButton.js';
 import { AssistantMessageBubble } from '../atoms/AssistantMessageBubble.js';
 import { AttachmentCard } from '../atoms/AttachmentCard.js';
 import { AttachmentPickerButton } from '../atoms/AttachmentPickerButton.js';
 import { AttachmentPreviewDialog } from '../atoms/AttachmentPreviewDialog.js';
+import { AutoAvailableCard } from '../atoms/autoAvailable/AutoAvailableCard.js';
 import { ChatFileDownload } from '../atoms/ChatFileDownload.js';
 import { ChatHistorySearchButton } from '../atoms/ChatHistorySearchButton.js';
 import { ClearChatButton } from '../atoms/ClearChatButton.js';
@@ -79,9 +82,11 @@ import { InstructionsFullScreenEditor } from '../atoms/draft/InstructionsFullScr
 import { InstructionsMarkdownEditor } from '../atoms/draft/InstructionsMarkdownEditor.js';
 import type { EnvironmentsPageProps } from '../atoms/environments/EnvironmentsPage.js';
 import { EnvironmentsButton } from '../atoms/EnvironmentsButton.js';
+import { FilePreviewFolderBrowser } from '../atoms/FilePreviewFolderBrowser.js';
 import { FilePreviewPanel } from '../atoms/FilePreviewPanel.js';
 import { HistoryLoader } from '../atoms/HistoryLoader.js';
 import { Markdown } from '../atoms/Markdown.js';
+import { MarkdownTable } from '../atoms/MarkdownTable.js';
 import { MessageActionBar } from '../atoms/MessageActionBar.js';
 import { MessageCancelledBanner } from '../atoms/MessageCancelledBanner.js';
 import { MessageErrorBanner } from '../atoms/MessageErrorBanner.js';
@@ -231,14 +236,17 @@ export const defaultSlots = {
   ResumeUnavailable,
   MessageTimestamp,
   Markdown,
+  MarkdownTable,
   SyntaxHighlighter,
   OpenUiFenceBlock,
   SandboxArtifactDownload,
   ChatFileDownload,
   FilePreviewPanel,
+  FilePreviewFolderBrowser,
   MonacoEditorCore,
   CodeEditor,
   WelcomeScreen,
+  AutoAvailableCard,
   Onboarding: OnboardingContainer,
   OnboardingFrame,
   OnboardingStepper,
@@ -302,6 +310,8 @@ export const defaultSlots = {
   EnvironmentsButton,
   ArtifactsPage,
   ArtifactsButton,
+  SessionArtifactsCard,
+  SessionArtifactsToggleButton,
   SaveAgentButton,
   AgentUnsavedChangesStatus,
   SaveAgentForm,
