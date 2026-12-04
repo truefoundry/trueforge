@@ -64,6 +64,21 @@ function applyPatch({
   };
 }
 
+/** Only the sections the patch names, so saving one switch never rewrites the others from a stale read. */
+function changedSections({
+  patch,
+  merged,
+}: {
+  patch: ConfigurationManifestPatch;
+  merged: ConfigurationManifest;
+}): Partial<ConfigurationManifest> {
+  return {
+    ...(patch.web_search === undefined ? {} : { web_search: merged.web_search }),
+    ...(patch.memory === undefined ? {} : { memory: merged.memory }),
+    ...(patch.auto_model_routing === undefined ? {} : { auto_model_routing: merged.auto_model_routing }),
+  };
+}
+
 export function createConfigurationRouter(deps: ConfigurationRouterDeps) {
   const getHandler: RouteHandler<typeof getConfigurationRoute> = async c => {
     const requestContext = deps.resolveRequestContext(c);
@@ -81,8 +96,9 @@ export function createConfigurationRouter(deps: ConfigurationRouterDeps) {
     const requestContext = deps.resolveRequestContext(c);
     const store = deps.resolveConfigurationStore(c);
     // A tenant with nothing saved starts from the defaults without a row being written, so a rejected patch leaves none.
-    const readManifest = async () =>
+    const current =
       (await store.getConfiguration(requestContext.tenant_id))?.manifest ?? DEFAULT_CONFIGURATION_MANIFEST;
+    const manifest = applyPatch({ current, patch: body.manifest });
 
     // Auto is never on without a valid list; turning it off or patching other switches skips this check.
     const autoPatch = body.manifest.auto_model_routing;
@@ -90,10 +106,7 @@ export function createConfigurationRouter(deps: ConfigurationRouterDeps) {
       if (enabledTenantModelRouting(trueFoundryModelRouting(), requestContext.tenant_id) === undefined) {
         return c.json({ error: { message: 'Model routing is not enabled for this tenant.' } }, 400);
       }
-      const { candidate_models } = applyPatch({
-        current: await readManifest(),
-        patch: body.manifest,
-      }).auto_model_routing;
+      const { candidate_models } = manifest.auto_model_routing;
       if (candidate_models.length < MIN_AUTO_CANDIDATE_MODELS) {
         return c.json({ error: { message: MIN_CANDIDATE_MODELS_TO_ENABLE_MESSAGE } }, 400);
       }
@@ -112,9 +125,10 @@ export function createConfigurationRouter(deps: ConfigurationRouterDeps) {
         return c.json({ error: { message: rejection.message } }, 400);
       }
     }
-    // Merged after the model lookup above, so a save that landed meanwhile is not overwritten.
-    const manifest = applyPatch({ current: await readManifest(), patch: body.manifest });
-    const record = await store.upsertConfiguration({ tenant_id: requestContext.tenant_id, manifest });
+    const record = await store.upsertConfiguration({
+      tenant_id: requestContext.tenant_id,
+      manifest: changedSections({ patch: body.manifest, merged: manifest }),
+    });
     return c.json({ data: toConfiguration(record) }, 200);
   };
 

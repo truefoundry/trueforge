@@ -106,6 +106,39 @@ export function runConfigurationStoreContractSuite(getEnv: () => ConfigurationSt
     expect(await readRawManifest('legacy')).toEqual(SEEDED);
   });
 
+  it('upsertConfiguration replaces only the given sections, leaving the others as stored', async () => {
+    const { store } = getEnv();
+    await store.upsertConfiguration({ tenant_id: 'acme', manifest: manifest({ webSearch: true, memory: true }) });
+
+    const saved = await store.upsertConfiguration({ tenant_id: 'acme', manifest: { memory: { enabled: false } } });
+
+    expect(saved.manifest).toEqual(manifest({ webSearch: true, memory: false }));
+    expect((await store.getConfiguration('acme'))?.manifest).toEqual(manifest({ webSearch: true, memory: false }));
+  });
+
+  it('upsertConfiguration replaces a whole section, so a shorter model list does not keep old names', async () => {
+    const { store } = getEnv();
+    await store.upsertConfiguration({
+      tenant_id: 'acme',
+      manifest: { auto_model_routing: { enabled: true, candidate_models: ['acct/a', 'acct/b', 'acct/c'] } },
+    });
+
+    const saved = await store.upsertConfiguration({
+      tenant_id: 'acme',
+      manifest: { auto_model_routing: { enabled: false, candidate_models: ['acct/d'] } },
+    });
+
+    expect(saved.manifest.auto_model_routing).toEqual({ enabled: false, candidate_models: ['acct/d'] });
+  });
+
+  it('upsertConfiguration on a tenant with no row stores the defaults for the sections not given', async () => {
+    const { store, readRawManifest } = getEnv();
+
+    await store.upsertConfiguration({ tenant_id: 'new', manifest: { web_search: { enabled: false } } });
+
+    expect(await readRawManifest('new')).toEqual({ ...SEEDED, web_search: { enabled: false } });
+  });
+
   it('leaves a complete row untouched on read', async () => {
     const { store, readRawManifest } = getEnv();
     const saved = await store.upsertConfiguration({

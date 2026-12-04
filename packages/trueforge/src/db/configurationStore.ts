@@ -13,7 +13,8 @@ export interface ConfigurationRecord {
 
 export interface UpsertConfigurationInput {
   tenant_id: string;
-  manifest: ConfigurationManifest;
+  /** The sections to write; a tenant with no row gets the defaults for the rest. */
+  manifest: Partial<ConfigurationManifest>;
 }
 
 export interface GetOrCreateConfigurationInput {
@@ -24,7 +25,10 @@ export interface GetOrCreateConfigurationInput {
 
 export interface IConfigurationStore<TTransaction = never> {
   getConfiguration(tenantId: string, transaction?: TTransaction): Promise<ConfigurationRecord | undefined>;
-  /** Single-row write: creates the row or replaces the whole manifest. */
+  /**
+   * Single-row write: creates the row, or replaces only the given sections of the stored manifest, so a
+   * concurrent save to another section is never overwritten.
+   */
   upsertConfiguration(input: UpsertConfigurationInput, transaction?: TTransaction): Promise<ConfigurationRecord>;
   /**
    * Returns the stored row, inserting the defaults only when none exists.

@@ -68,21 +68,23 @@ export class SqliteConfigurationStore implements IConfigurationStore<Transaction
   ): Promise<ConfigurationRecord> {
     const db = transaction ?? this.#db;
     const timestamp = nowIso();
-    return await db
+    const record = await db
       .insertInto('configuration')
       .values({
         tenant_id: input.tenant_id,
-        manifest: jsonbBind(input.manifest),
+        manifest: jsonbBind({ ...DEFAULT_CONFIGURATION_MANIFEST, ...input.manifest }),
         updated_at: timestamp,
       })
       .onConflict(oc =>
         oc.column('tenant_id').doUpdateSet({
-          manifest: jsonbBind(input.manifest),
+          // A merge patch: each given section is a whole object, so it replaces the stored one.
+          manifest: sql<string>`jsonb_patch(manifest, ${jsonbBind(input.manifest)})`,
           updated_at: timestamp,
         }),
       )
       .returning(recordColumns)
       .executeTakeFirstOrThrow();
+    return await seedMissingSwitches({ db, record });
   }
 
   async getOrCreateConfiguration(
