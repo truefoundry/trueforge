@@ -68,8 +68,12 @@ export function artifactUploadRequestPath(params: { artifactsDir: string; reques
   return join(params.artifactsDir, UPLOAD_REQUESTS_DIR_NAME, `uploadFile_${params.requestId}.json`);
 }
 
+export function artifactDownloadsDir(artifactsDir: string): string {
+  return join(artifactsDir, DOWNLOADS_DIR_NAME);
+}
+
 export function artifactDownloadRequestPath(params: { artifactsDir: string; requestId: string }): string {
-  return join(params.artifactsDir, DOWNLOADS_DIR_NAME, `downloadFile_${params.requestId}.json`);
+  return join(artifactDownloadsDir(params.artifactsDir), `downloadFile_${params.requestId}.json`);
 }
 
 export function artifactDefaultDownloadDir(params: {
@@ -77,15 +81,7 @@ export function artifactDefaultDownloadDir(params: {
   artifactId: string;
   requestId: string;
 }): string {
-  return join(params.artifactsDir, DOWNLOADS_DIR_NAME, params.artifactId, params.requestId);
-}
-
-// Upload requests hold presigned URLs, so their folder is owner-only.
-export function buildArtifactDirsCommand(artifactsDir: string): string {
-  return [
-    `mkdir -p ${shellEscape(join(artifactsDir, DOWNLOADS_DIR_NAME))}`,
-    `mkdir -p -m 700 ${shellEscape(join(artifactsDir, UPLOAD_REQUESTS_DIR_NAME))}`,
-  ].join(' && ');
+  return join(artifactDownloadsDir(params.artifactsDir), params.artifactId, params.requestId);
 }
 
 // Also creates the owner-only folder the upload request is written to.

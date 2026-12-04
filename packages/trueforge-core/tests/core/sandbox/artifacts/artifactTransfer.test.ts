@@ -425,7 +425,6 @@ describe('Sandbox artifact transfer', () => {
     };
     const sandbox = new Sandbox({
       provider,
-      artifactsEnabled: true,
       blockDestructiveToolsInCodeMode: true,
       mcpRequestTimeoutMs: 60_000,
       mcpConnectTimeoutMs: 5_000,

@@ -37,13 +37,12 @@ function makeProvider(overrides: Partial<SandboxProvider> = {}): SandboxProvider
 
 function makeSandbox(
   provider: SandboxProvider,
-  options: { existingSandboxId?: string; skillMounter?: SkillMounter; artifactsEnabled?: boolean } = {},
+  options: { existingSandboxId?: string; skillMounter?: SkillMounter } = {},
 ): Sandbox {
   return new Sandbox({
     provider,
     existingSandboxId: options.existingSandboxId,
     skillMounter: options.skillMounter,
-    artifactsEnabled: options.artifactsEnabled ?? false,
     blockDestructiveToolsInCodeMode: true,
     mcpRequestTimeoutMs: 60_000,
     mcpConnectTimeoutMs: 5_000,
@@ -79,23 +78,19 @@ describe('Sandbox provider-owned paths', () => {
     });
   });
 
-  it.each([
-    [
-      true,
-      "mkdir -p '/prov/uploads' '/prov/tool-results' '/prov/skills' && mkdir -p '/prov/artifacts/downloads' && mkdir -p -m 700 '/prov/artifacts/uploads'",
-    ],
-    [false, "mkdir -p '/prov/uploads' '/prov/tool-results' '/prov/skills'"],
-  ])('creates the init dirs with artifacts enabled = %s', async (artifactsEnabled, expected) => {
+  it('creates the provider dirs and artifacts downloads dir at init', async () => {
     const execCalls: SandboxExecParams[] = [];
     const exec = (params: SandboxExecParams): Promise<ExecResult> => {
       execCalls.push(params);
       return readyExec();
     };
-    const sandbox = makeSandbox(makeProvider({ exec }), { artifactsEnabled });
+    const sandbox = makeSandbox(makeProvider({ exec }));
 
     await sandbox.uploadUserFile({ fileName: 'notes.txt', content: Buffer.from('hi'), mime: 'text/plain' });
 
-    expect(execCalls.find(call => call.command.startsWith('mkdir -p '))?.command).toBe(expected);
+    expect(execCalls.find(call => call.command.startsWith('mkdir -p '))?.command).toBe(
+      "mkdir -p '/prov/uploads' '/prov/tool-results' '/prov/skills' '/prov/artifacts/downloads'",
+    );
   });
 
   it('uploads skill-init files from the mounter before the skill init exec', async () => {

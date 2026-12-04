@@ -246,7 +246,6 @@ export function buildTurnSandbox<TEnvironment = undefined>(input: {
   logger: Logger;
   skills?: readonly Skill[];
   fileDownloadEnabled: boolean;
-  artifactsEnabled: boolean;
   existingSandboxId?: string | undefined;
   tracing: AgentTracing;
 }): Sandbox<TEnvironment> {
@@ -256,7 +255,6 @@ export function buildTurnSandbox<TEnvironment = undefined>(input: {
     ...(input.environment !== undefined ? { environment: input.environment } : {}),
     existingSandboxId: input.existingSandboxId,
     fileDownloadEnabled: input.fileDownloadEnabled,
-    artifactsEnabled: input.artifactsEnabled,
     blockDestructiveToolsInCodeMode: true,
     mcpRequestTimeoutMs: configuration.MCP_REQUEST_TIMEOUT_MS,
     mcpConnectTimeoutMs: configuration.MCP_CONNECT_TIMEOUT_MS,

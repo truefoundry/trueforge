@@ -48,7 +48,6 @@ function makeSandbox(options: {
   return {
     sandbox: new Sandbox({
       provider,
-      artifactsEnabled: false,
       blockDestructiveToolsInCodeMode: true,
       mcpRequestTimeoutMs: options.mcpRequestTimeoutMs,
       mcpConnectTimeoutMs: options.mcpConnectTimeoutMs,
