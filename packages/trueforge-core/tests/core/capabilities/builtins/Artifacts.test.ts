@@ -99,7 +99,7 @@ function setup(
             options.downloaded ?? {
               success: true,
               exit_code: 0,
-              base_path: request.base_path ?? `artifacts/downloads/${artifactId}/pull-1`,
+              base_path: `artifacts/downloads/${artifactId}/pull-1`,
               files: [],
             },
           );
@@ -343,7 +343,7 @@ describe('push_artifact', () => {
 describe('pull_artifact', () => {
   const rootPrefix = `${LATEST_FILE_METADATA.root_path}/`;
 
-  it('describes its output and rules', async () => {
+  it('describes its output', async () => {
     const { toolSet } = setup();
     const listed = await toolSet?.listTools();
     if (!listed || 'authRequired' in listed) {
@@ -351,7 +351,6 @@ describe('pull_artifact', () => {
     }
     const description = listed.result.tools.find(t => t.name === PULL_ARTIFACT_TOOL_NAME)?.description;
     expect(description).toContain('Returns the downloaded_dir');
-    expect(description).toContain('Rules:');
   });
 
   it('downloads every file of the latest version into the default directory', async () => {
@@ -370,7 +369,6 @@ describe('pull_artifact', () => {
         artifactId: 'art-1',
         request: {
           concurrency: 4,
-          base_path: null,
           files: FILES.map(f => ({
             relative_path: f.relative_path,
             url: `https://s3.test/${rootPrefix}${f.relative_path}`,
@@ -380,32 +378,11 @@ describe('pull_artifact', () => {
     ]);
   });
 
-  it('downloads into the given destination_dir', async () => {
-    const { pull, downloadRequests } = setup();
-    const { isError, body } = await pull({ artifact_id: 'art-1', destination_dir: '/home/trueforge/report' });
-    expect(isError).toBe(false);
-    expect(body['downloaded_dir']).toBe('/home/trueforge/report');
-    expect(downloadRequests[0]?.request.base_path).toBe('/home/trueforge/report');
-  });
-
   it('allows a read-only artifact', async () => {
     const { pull } = setup({
       existing: { name: 'Report', access: 'read', latest_file_metadata: LATEST_FILE_METADATA },
     });
     expect((await pull({ artifact_id: 'art-1' })).isError).toBe(false);
-  });
-
-  it.each([
-    ['".." segments', '/home/trueforge/../etc'],
-    ['"." segments', '/home/./trueforge'],
-    ['empty segments', '/home//trueforge'],
-    ['only "/"', '/'],
-  ])('rejects a destination_dir with %s at input validation', async (_name, destination_dir) => {
-    const { pull, downloadRequests } = setup();
-    const { isError, body } = await pull({ artifact_id: 'art-1', destination_dir });
-    expect(isError).toBe(true);
-    expect(body['error']).toBe('Validation failed');
-    expect(downloadRequests).toHaveLength(0);
   });
 
   it.each<[string, Parameters<typeof setup>[0], string]>([
