@@ -4,4 +4,4 @@
 '@truefoundry/trueforge-sdk': patch
 ---
 
-Tool info now accepts `trueforge-system` as an alias of `truefoundry-system` for built-in tools. Built-in tools are still labelled `truefoundry-system`, so treat either value as a system tool.
+Tool info accepts `trueforge-system` as an alias of `truefoundry-system` for built-in tools. The server continues emitting `truefoundry-system`.

@@ -129,7 +129,7 @@ export function toToolCallInfo(toolInfo: InternalToolCallInfo): ToolInfo {
     };
   }
   return {
-    type: toolInfo.type,
+    type: 'truefoundry-system',
     name: toolInfo.original_tool_name,
     server_name: toolInfo.mcp_server_name,
   };

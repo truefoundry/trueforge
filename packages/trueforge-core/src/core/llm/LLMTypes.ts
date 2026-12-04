@@ -51,21 +51,18 @@ export const InternalToolCallInfoSchema = z.object({
   is_thread_creation: z.boolean().optional().describe('Whether this tool call creates a subagent thread.'),
 });
 
-export const TrueFoundrySystemToolInfoSchema = z
-  .object({
-    type: z.literal('truefoundry-system').describe('Built-in harness system tool.'),
-    name: z.string().describe('System tool name.'),
-    server_name: z.string().describe('Name of the server that provides this tool.'),
-  })
-  .openapi('TrueFoundrySystemToolInfo');
+const BuiltInSystemToolInfoSchema = z.object({
+  name: z.string().describe('System tool name.'),
+  server_name: z.string().describe('Name of the server that provides this tool.'),
+});
 
-// Stored history keeps `truefoundry-system`, so both stay valid.
-export const TrueForgeSystemToolInfoSchema = z
-  .object({
-    type: z.literal('trueforge-system').describe('Built-in harness system tool; alias of `truefoundry-system`.'),
-    name: z.string().describe('System tool name.'),
-  })
-  .openapi('TrueForgeSystemToolInfo');
+export const TrueFoundrySystemToolInfoSchema = BuiltInSystemToolInfoSchema.extend({
+  type: z.literal('truefoundry-system').describe('Built-in harness system tool.'),
+}).openapi('TrueFoundrySystemToolInfo');
+
+export const TrueForgeSystemToolInfoSchema = BuiltInSystemToolInfoSchema.extend({
+  type: z.literal('trueforge-system').describe('Built-in harness system tool; alias of `truefoundry-system`.'),
+}).openapi('TrueForgeSystemToolInfo');
 
 export const MCPToolInfoSchema = z
   .object({
