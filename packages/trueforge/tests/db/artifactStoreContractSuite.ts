@@ -16,7 +16,7 @@ const LIST_DEFAULTS: ListArtifactsInput = {
 
 /** Keeps `updated_at` distinct between consecutive writes. */
 async function tick(): Promise<void> {
-  await new Promise(resolve => setTimeout(resolve, 5));
+  await new Promise(resolve => setTimeout(resolve, 20));
 }
 
 function versionInput(
