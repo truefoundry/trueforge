@@ -802,6 +802,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
           mode: 'download',
           requestPath: artifactDownloadRequestPath({ artifactsDir, requestId }),
           urlsEnvVar: artifactDownloadUrlsEnvVar(requestId),
+          basePath: artifactPullDir({ artifactsDir, artifactId, requestId }),
         }),
       env: paths => prepare(paths).env,
       timeoutSeconds: ARTIFACT_DOWNLOAD_EXEC_TIMEOUT_SECONDS,

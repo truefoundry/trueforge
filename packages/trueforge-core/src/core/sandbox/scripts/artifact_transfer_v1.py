@@ -186,16 +186,15 @@ def _download_one(base_path: str, url: str, f: dict) -> dict:
     if os.path.isabs(rel) or escapes:
         result["error"] = "invalid_path"
         return result
-    tmp = f"{target}.part"
     try:
         # A relative base_path leaves top-level targets without a parent dir.
         if parent := os.path.dirname(target):
             os.makedirs(parent, exist_ok=True)
-        with urllib.request.urlopen(url, timeout=REQUEST_TIMEOUT_SECONDS) as resp, open(tmp, "wb") as fh:
+        # The destination is a fresh dir that the caller removes when any download fails, so write in place.
+        with urllib.request.urlopen(url, timeout=REQUEST_TIMEOUT_SECONDS) as resp, open(target, "wb") as fh:
             result["status"] = resp.status
             while chunk := resp.read(READ_CHUNK):
                 fh.write(chunk)
-        os.replace(tmp, target)
     except urllib.error.HTTPError as e:
         result["status"] = e.code
         result["error"] = _s3_error_code(e)
@@ -203,11 +202,6 @@ def _download_one(base_path: str, url: str, f: dict) -> dict:
         result["error"] = f"network: {getattr(e, 'reason', e)}"
     except OSError as e:
         result["error"] = f"write_failed: {e.strerror}"
-    finally:
-        try:
-            os.remove(tmp)
-        except OSError:
-            pass
     return result
 
 
