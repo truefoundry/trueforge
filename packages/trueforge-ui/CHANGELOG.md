@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.187.0
+## 0.188.0
 
 ### Patch Changes
 
@@ -11,12 +11,14 @@
   A migration rewrites saved agents and inline sessions. Requests without `type` still work.
 - 3a10a28: Report agent metrics as a pair: the caller's own figures plus the agent-wide ones, which are null when the caller may not see other users' sessions. The agent library spend column now shows "yours / total", with a dash when the total is withheld.
 - 4df13e5: Approve once now approves on click; the chevron beside it opens the menu for other approval options and Deny.
+- eec623d: Hide Share and Delete from the artifact row menu until the API supports them, and rename artifacts through a React Query mutation. The artifact preview URL now derives from `routes.paths.artifacts`, so the separate `paths.artifact` option is removed.
+- eec623d: Add an Artifacts page after Environments. The standalone app shows it when `VITE_ENABLE_ARTIFACTS=true`. The list reads `GET /api/v1/artifacts` with name search, and rename calls the update route. Preview, delete, share, and file read stay unwired until those routes exist.
 - c7cf075: Admins can choose which models Auto may route to (`auto_model_routing.candidate_models`: 4 to 10 `account/model` names; empty until chosen, which leaves Auto unavailable, and can't be cleared once set).
 - ff00eb2: Add a tenant switch for auto model routing, on by default, on the Models settings page. Turning it off turns off model routing for the tenant: `auto` specs are rejected and subagents run on their parent's model. `GET /api/v1/capabilities` now returns `auto: { status, reason? }` where `status` is `not_configured`, `disabled`, or `enabled`, replacing `auto.enabled`. The configuration manifest adds `auto_model_routing: { enabled }`.
 - 57779a6: `GET /api/v1/capabilities` reports `auto.enabled`: model routing is on for the tenant and the user has a model in every routing cluster. The new-chat model picker offers Auto, which is only selectable when that capability is enabled. Core adds `canRouteEveryCategory`.
 - fd24f4c: The Auto model routing settings card shows which tiers each selected model covers, warns when a tier has no model, and locks models that do not support Auto routing with the reason on hover.
   Model picker rows now carry `properties.autoRouting`.
-- 1cd3fdd: Address Auto routing UI feedback: drop the Auto catalog tooltip and agent-config candidates row, show full model names via native title on truncate, keep plain Auto in agent config, and scroll Models from the settings content pane.
+- c58ea9c: Address Auto routing UI feedback: drop the Auto catalog tooltip and agent-config candidates row, show full model names via native title on truncate, keep plain Auto in agent config, and scroll Models from the settings content pane.
 - 7f02071: Keep agent-builder sessions in Chat History and reopen them in Agent Builder with their saved config; normal chats keep the existing chat flow.
 - 0790a1a: The first time Auto model routing is enabled for a tenant, New Chat switches the draft model preference to Auto once. A stored marker keeps later model choices from being overwritten. The model picker shows a hover tooltip explaining Auto routing. Draft spec updates made back to back before a re-render now build on each other instead of the last one winning.
 - 3e8184b: Add a collapsible desktop chat-history panel on the New Chat page.
@@ -41,29 +43,37 @@
 - ab652e7: Polish the desktop home shell: circular rail icons with shared primary/rail gradients, composer gradient hairline, Agents Registry labeling, header strip alignment, and Agent Config nested in the shell card.
 - 28a6a53: Keep answered user questions visible outside Agent steps, and render those cards in gray. A question still waiting for an answer stays out of that accordion, and a short reply after an answered question streams as the answer. Keep session-list screen-reader labels inside the list scroller so they do not stretch the page.
 - 8a08bc3: Keep Copy on finished assistant messages and on user messages while a later turn is running. The streaming assistant reply stays without Copy. Edit and Try again stay hidden until the turn finishes.
-- 10df815: Opening a saved chat no longer rewrites its model when that model has left the catalog. Send stays disabled until another model is chosen.
+- d70b058: Opening a saved chat no longer rewrites its model when that model has left the catalog. Send stays disabled until another model is chosen.
 - 7f02071: Widen the desktop sidebar with full brand logo and labeled nav; move Docs and Settings under Schedules; embed chat history + filter below Settings; move Environments into Settings; update selected-rail gradient and slate-50 page/sidebar background; add collapse/expand with logo-hover expand on the icon rail; pair IBM Plex Sans with IBM Plex Mono for code.
 - a83cfd8: `GET /api/v1/models` now reports `properties.auto_routing` for each model: whether the model supports Auto routing, then the categories it serves and whether it is in the Auto candidate list, or why it is unsupported. It also always returns `canonical_model`, `null` when unknown. The read shape is the new `ResolvedModelProperties`; `ModelProperties` is unchanged.
+- 1c9023f: Add copy (Markdown, CSV, TSV) and CSV download controls to tables in agent chat output.
 - 2edb343: Prefer tool-approval chrome over MCP auth when both are pending, keep Connect/ask-user/custom prompts usable while siblings run without inventing paused turnState on later content, dismiss Continue without a blank Working gap, and show Cancelling feedback on the composer stop button.
 - 6fb294e: Make Connect the primary action and Continue secondary when MCP auth is required.
 - 0c25dd3: Turn memory on by default: the tenant memory switch now defaults to on, a migration turns it on for existing tenants, and the agent builder starts new agents with Memory on when memory is available.
 - ea59ad1: Cancelled responses show a muted gray status line with the icon instead of a yellow warning box.
+- aeec044: Pin onboarding step footers while the body scrolls, keep the card scrollbar on the right edge, and scroll Advanced custom endpoint into view when it opens.
 - 60a6591: Keep the onboarding MCP Connect buttons usable after an OAuth popup opens, so an abandoned popup no longer leaves them disabled until the page reloads.
+- 75fcf50: Make the MCP tool-approval denial reason optional so Deny can be submitted without entering text, while still allowing an optional reason to steer the agent. Show composer send blocked reasons (for example Preparing sandbox) with the shared Tooltip component instead of the native title tooltip.
+- 213e9ae: Replace the composer's attach button and Tools pill with a single plus (+) menu offering Add Files or photos, Connectors (with the built-in TrueForge and Web search toggles), Skills, and Environment, and show selected connectors, skills, and enabled built-in tools as chips beside it. The New Agent composer uses the same plus button. When Add Files is the only action, the build-agent composer shows a paperclip that opens the file picker directly instead of a menu. Compact layouts open the menu as a bottom sheet with drill-down sections. Arrow keys stay inside the nested composer panels, and the environment picker refetches each time it opens.
 - 374dc07: Polish rail icons, secondary hover, and registry sparklines: Agents Registry rail uses the agent glyph, New Agent uses the message-ai-3-line icon, and the New Chat tooltip uses title case. Secondary button hover fill applies instantly with no animation. Agent library daily sparklines use lightly rounded peaks instead of sharp corners.
 - b1aa95c: Cache the agent library, agent details, and draft catalog reads on the server React Query client so repeat opens reuse the last result until a mutation invalidates them.
 - 7d84a06: Cache Environments and Schedules page reads on the shared server React Query client, and invalidate those queries after create, update, and delete.
 - d775ac3: Cache server reads behind a per-server React Query client, and load capabilities through it so refreshes and server swaps stay correct without a host QueryClientProvider.
-- 62aae0c: Start the 0.187.0 release candidate line.
+- 278301e: Start the 0.188.0 release candidate line.
 - 41ffa49: Rename the model routing categories `direct`, `fixed_steps` and `adaptive` to `basic`, `standard` and `advanced`. Each category description now stands on its own, without referring to another category. `TRUEFOUNDRY_MODEL_ROUTING` `categories` takes the new keys.
 - 25a7dd7: Render `thread.switch_model` in the chat thread as an expandable Agent steps row with the event JSON, mirroring context compaction.
 - 1b384c3: Reset agent config now clears custom model parameters. Dedicated `maxTokens` and `reasoningEffort` controls are kept.
-- 1cd3fdd: Restore the simplified Auto hover tooltip in the model catalog picker.
+- df9c848: Restore the simplified Auto hover tooltip in the model catalog picker.
 - a218542: Show cancelled-turn reason banners in live New Chat and Build chat again.
 - 9421cfb: Select each thread's model in the orchestrator, before the thread's first model call, instead of when the thread is built: a new turn's main thread is routed on the conversation and each new subagent on its delegated task. When model routing chooses a model, a new `thread.switch_model` event records it with `model.name` and `model.params.reasoning_effort`, and the model is saved with the thread. Any other model is neither recorded nor saved: a thread resumes on its saved routed model, or else on the model its spec or subagent request names, and rebuilds never route an existing thread. `thread.created` no longer carries a model. An unknown model or a failed Auto routing now ends the turn with an error instead of returning 422. `AgentThreadOrchestrator` takes a required `resolveModel` input; `ITurnResourceResolver.resolveModel` routes subagents, falls back to an Auto root's model and reports how the model was chosen, and `routeModel` is replaced by `autoModelRouterAvailable`. `ISessionStore.createTurn` no longer takes `main_thread_model`, and the new `patchThreadModel` saves a thread's model once chosen.
+- d3aff18: Auto routing clusters cover more models (16 to 47) and place them consistently. Each pair of model and effort is in one category, models of a family are listed alike, premium models only serve the categories their price fits, and Sonnet is no longer offered `frontier`. Opus 4.x, GPT-5.x, `gpt-6-sol` and older Sonnet and Gemini Flash models now route.
+  Auto needs at least 3 candidate models instead of 4, for saved agents (`model.candidate_models`) and for the tenant's Auto settings (`auto_model_routing.candidate_models`).
 - 8a4dfde: Collapse sandbox tool-call frequency by tool name so intents do not each appear as a separate bar of 1.
 - 1b384c3: Show a success toast after an agent is created or updated, and remove the extra bottom padding in the Reset agent config dialog.
+- 636ba80: Keep host query params (for example `theme`) on the new-tab links for schedule run session chips and agent-details schedule names.
 - b5da597: Fix the session Context Usage metric, which summed every turn's token spend and so always matched the Tokens tile and could never fall after compaction. Context is now read as a snapshot from the last root model call of each turn.
 - f90acdb: Ask before turning off tenant web search or deleting a chat from history. Show last-turn status on session lists (warning/failure dots, running title shimmer and jumping dots, desktop full-title hover tip), and sync Chat History status when the live thread starts or finishes so polling resumes after idle/done rows. The shared text shimmer also updates the assistant "Working..." indicator in light mode.
+- d75ebc1: Session lists, details, and history are cached through the server query client and never leak across a server swap. Send stays blocked for an unavailable model while skills and connectors load.
 - 7e6dd43: Hide paused status dots after 48 hours of inactivity, and show failed runs with a circle-xmark icon in the agent session list only (no failure chrome in chat history). Session lists poll running and paused rows every 5 seconds, and a poll that sees a new pause also refreshes the activity time so the dot is not stuck hidden.
 - 0b09c03: New Agent chats are stamped `tfg.is_create_agent`, and existing sessions are rewritten so they still reopen as the agent builder and stay out of memory.
 - b23826a: Remove the blank tail on the session timeline chart, keep a gap between turn bars after a pause, and widen turn bars for sessions with more than 100 turns.
@@ -71,12 +81,14 @@
 - 7aa703c: Add an All sessions / My sessions toggle on the Agent Sessions page so users can list only the sessions they created. The filter stays on the sessions list and is removed from other pages and share links.
 - 09ec808: Add Settings → Appearance with a typeface picker; default face is Geist
 - eb8fc56: Load Memory and Web search settings through queries and show skeletons while they load.
+- d75ebc1: The share dialog reads access grants through the server query cache. Invite, remove, and permission changes show immediately and roll back if the server rejects them.
+- 636ba80: Allow right-click / open-in-new-tab on sidebar links and table entries via real anchors.
 - 8c73885: Shell UI polish: page fade, denser full-height tables (default 25 rows, sticky header), matched sidebar icons, light slate chrome + indigo selected nav items (history unchanged), Agents/Schedules Chat + tighter vertical ellipsis, try-agent history icon (no row age / agent subtitle).
 - a218542: Show why a chat turn stopped: readable reasons for stopped, timed-out, and interrupted turns, hidden only when a newer message replaced the turn.
 - f301505: Slow chat-history session polling to 30 seconds and skip a tick while a list request is still in flight. The open chat no longer keeps that poll running, and a chat whose activity time moves forward sorts to the top of the sidebar. Approving a paused turn clears its waiting dot from the live transcript instead of leaving it until the next sessions poll.
-- 1cd3fdd: Record the decision model's chosen tier, confidence, and tier probabilities on `thread.switch_model` when routing chooses a model, so a switch can be debugged from the event itself. The New Chat Auto control's hover hint now shows only the last-used model name.
+- 32eba14: Record the decision model's chosen tier, confidence, and tier probabilities on `thread.switch_model` when routing chooses a model, so a switch can be debugged from the event itself. The New Chat Auto control's hover hint now shows only the last-used model name.
 - 6b6d220: Document tenant-wide web search and memory switches, clarify those Settings descriptions, and keep query strings intact when the TrueForge MCP server calls list-style API tools.
-- 10df815: Pin the selected agent at the top of the sidebar history filter after remount, preload the composer Agents list, rename Agent Details Try to Chat, use solid indigo-500 primary buttons in light (gradient only in dark), color Agents Registry sparklines indigo-500, match Agents table row font weight to Schedules, lighten the composer Assistant picker check (indigo-400) with stronger menu elevation, use the chart icon on Agent Details metric cards, set dark sidebar nav active fill to #343439 with zinc-500 border, keep sidebar history unfiltered during Try Agent, and truncate the filtered history heading with a full-name tooltip.
+- ba3fea5: Pin the selected agent at the top of the sidebar history filter after remount, preload the composer Agents list, rename Agent Details Try to Chat, use solid indigo-500 primary buttons in light (gradient only in dark), color Agents Registry sparklines indigo-500, match Agents table row font weight to Schedules, lighten the composer Assistant picker check (indigo-400) with stronger menu elevation, use the chart icon on Agent Details metric cards, set dark sidebar nav active fill to #343439 with zinc-500 border, keep sidebar history unfiltered during Try Agent, and truncate the filtered history heading with a full-name tooltip.
 - 1b384c3: Replace the "Editing" header label with an "Unsaved changes" indicator before Reset. It shows only when editing a saved agent and the live config differs from it.
 - b0ce6ec: Bump high/critical dependency advisories where possible (node-forge, follow-redirects, body-parser, js-yaml, brace-expansion, source-map-js, launch-editor) and upgrade Jest to 30.
 - Updated dependencies [e4fd3d4]
@@ -84,6 +96,7 @@
 - Updated dependencies [bf0fa02]
 - Updated dependencies [3a10a28]
 - Updated dependencies [5fa1a8f]
+- Updated dependencies [eec623d]
 - Updated dependencies [c7cf075]
 - Updated dependencies [ff00eb2]
 - Updated dependencies [57779a6]
@@ -94,43 +107,28 @@
 - Updated dependencies [1f8966c]
 - Updated dependencies [be07a30]
 - Updated dependencies [b636956]
+- Updated dependencies [c2bc46b]
 - Updated dependencies [e5ae93c]
 - Updated dependencies [a83cfd8]
 - Updated dependencies [b0742ee]
 - Updated dependencies [f301505]
 - Updated dependencies [2edb343]
-- Updated dependencies [62aae0c]
+- Updated dependencies [278301e]
 - Updated dependencies [25a7dd7]
 - Updated dependencies [80803da]
 - Updated dependencies [9bff4a3]
 - Updated dependencies [9421cfb]
+- Updated dependencies [d3aff18]
 - Updated dependencies [f90acdb]
+- Updated dependencies [d75ebc1]
 - Updated dependencies [a218542]
-- Updated dependencies [1cd3fdd]
+- Updated dependencies [32eba14]
 - Updated dependencies [8732a95]
 - Updated dependencies [bf57ece]
-  - @truefoundry/trueforge-sdk@0.187.0
-  - @truefoundry/trueforge-assistant-ui-runtime@0.187.0
+  - @truefoundry/trueforge-sdk@0.188.0
+  - @truefoundry/trueforge-assistant-ui-runtime@0.188.0
 
-## 0.187.0-rc.3
-
-### Patch Changes
-
-- 1cd3fdd: Address Auto routing UI feedback: drop the Auto catalog tooltip and agent-config candidates row, show full model names via native title on truncate, keep plain Auto in agent config, and scroll Models from the settings content pane.
-- 1cd3fdd: Restore the simplified Auto hover tooltip in the model catalog picker.
-- 1cd3fdd: Record the decision model's chosen tier, confidence, and tier probabilities on `thread.switch_model` when routing chooses a model, so a switch can be debugged from the event itself. The New Chat Auto control's hover hint now shows only the last-used model name.
-- Updated dependencies [1cd3fdd]
-  - @truefoundry/trueforge-sdk@0.187.0-rc.2
-  - @truefoundry/trueforge-assistant-ui-runtime@0.187.0-rc.2
-
-## 0.187.0-rc.2
-
-### Patch Changes
-
-- 10df815: Opening a saved chat no longer rewrites its model when that model has left the catalog. Send stays disabled until another model is chosen.
-- 10df815: Pin the selected agent at the top of the sidebar history filter after remount, preload the composer Agents list, rename Agent Details Try to Chat, use solid indigo-500 primary buttons in light (gradient only in dark), color Agents Registry sparklines indigo-500, match Agents table row font weight to Schedules, lighten the composer Assistant picker check (indigo-400) with stronger menu elevation, use the chart icon on Agent Details metric cards, set dark sidebar nav active fill to #343439 with zinc-500 border, keep sidebar history unfiltered during Try Agent, and truncate the filtered history heading with a full-name tooltip.
-
-## 0.187.0-rc.1
+## 0.188.0-rc.1
 
 ### Patch Changes
 
@@ -141,11 +139,14 @@
   A migration rewrites saved agents and inline sessions. Requests without `type` still work.
 - 3a10a28: Report agent metrics as a pair: the caller's own figures plus the agent-wide ones, which are null when the caller may not see other users' sessions. The agent library spend column now shows "yours / total", with a dash when the total is withheld.
 - 4df13e5: Approve once now approves on click; the chevron beside it opens the menu for other approval options and Deny.
+- eec623d: Hide Share and Delete from the artifact row menu until the API supports them, and rename artifacts through a React Query mutation. The artifact preview URL now derives from `routes.paths.artifacts`, so the separate `paths.artifact` option is removed.
+- eec623d: Add an Artifacts page after Environments. The standalone app shows it when `VITE_ENABLE_ARTIFACTS=true`. The list reads `GET /api/v1/artifacts` with name search, and rename calls the update route. Preview, delete, share, and file read stay unwired until those routes exist.
 - c7cf075: Admins can choose which models Auto may route to (`auto_model_routing.candidate_models`: 4 to 10 `account/model` names; empty until chosen, which leaves Auto unavailable, and can't be cleared once set).
 - ff00eb2: Add a tenant switch for auto model routing, on by default, on the Models settings page. Turning it off turns off model routing for the tenant: `auto` specs are rejected and subagents run on their parent's model. `GET /api/v1/capabilities` now returns `auto: { status, reason? }` where `status` is `not_configured`, `disabled`, or `enabled`, replacing `auto.enabled`. The configuration manifest adds `auto_model_routing: { enabled }`.
 - 57779a6: `GET /api/v1/capabilities` reports `auto.enabled`: model routing is on for the tenant and the user has a model in every routing cluster. The new-chat model picker offers Auto, which is only selectable when that capability is enabled. Core adds `canRouteEveryCategory`.
 - fd24f4c: The Auto model routing settings card shows which tiers each selected model covers, warns when a tier has no model, and locks models that do not support Auto routing with the reason on hover.
   Model picker rows now carry `properties.autoRouting`.
+- c58ea9c: Address Auto routing UI feedback: drop the Auto catalog tooltip and agent-config candidates row, show full model names via native title on truncate, keep plain Auto in agent config, and scroll Models from the settings content pane.
 - 7f02071: Keep agent-builder sessions in Chat History and reopen them in Agent Builder with their saved config; normal chats keep the existing chat flow.
 - 0790a1a: The first time Auto model routing is enabled for a tenant, New Chat switches the draft model preference to Auto once. A stored marker keeps later model choices from being overwritten. The model picker shows a hover tooltip explaining Auto routing. Draft spec updates made back to back before a re-render now build on each other instead of the last one winning.
 - 3e8184b: Add a collapsible desktop chat-history panel on the New Chat page.
@@ -170,27 +171,37 @@
 - ab652e7: Polish the desktop home shell: circular rail icons with shared primary/rail gradients, composer gradient hairline, Agents Registry labeling, header strip alignment, and Agent Config nested in the shell card.
 - 28a6a53: Keep answered user questions visible outside Agent steps, and render those cards in gray. A question still waiting for an answer stays out of that accordion, and a short reply after an answered question streams as the answer. Keep session-list screen-reader labels inside the list scroller so they do not stretch the page.
 - 8a08bc3: Keep Copy on finished assistant messages and on user messages while a later turn is running. The streaming assistant reply stays without Copy. Edit and Try again stay hidden until the turn finishes.
+- d70b058: Opening a saved chat no longer rewrites its model when that model has left the catalog. Send stays disabled until another model is chosen.
 - 7f02071: Widen the desktop sidebar with full brand logo and labeled nav; move Docs and Settings under Schedules; embed chat history + filter below Settings; move Environments into Settings; update selected-rail gradient and slate-50 page/sidebar background; add collapse/expand with logo-hover expand on the icon rail; pair IBM Plex Sans with IBM Plex Mono for code.
 - a83cfd8: `GET /api/v1/models` now reports `properties.auto_routing` for each model: whether the model supports Auto routing, then the categories it serves and whether it is in the Auto candidate list, or why it is unsupported. It also always returns `canonical_model`, `null` when unknown. The read shape is the new `ResolvedModelProperties`; `ModelProperties` is unchanged.
+- 1c9023f: Add copy (Markdown, CSV, TSV) and CSV download controls to tables in agent chat output.
 - 2edb343: Prefer tool-approval chrome over MCP auth when both are pending, keep Connect/ask-user/custom prompts usable while siblings run without inventing paused turnState on later content, dismiss Continue without a blank Working gap, and show Cancelling feedback on the composer stop button.
 - 6fb294e: Make Connect the primary action and Continue secondary when MCP auth is required.
 - 0c25dd3: Turn memory on by default: the tenant memory switch now defaults to on, a migration turns it on for existing tenants, and the agent builder starts new agents with Memory on when memory is available.
 - ea59ad1: Cancelled responses show a muted gray status line with the icon instead of a yellow warning box.
+- aeec044: Pin onboarding step footers while the body scrolls, keep the card scrollbar on the right edge, and scroll Advanced custom endpoint into view when it opens.
 - 60a6591: Keep the onboarding MCP Connect buttons usable after an OAuth popup opens, so an abandoned popup no longer leaves them disabled until the page reloads.
+- 75fcf50: Make the MCP tool-approval denial reason optional so Deny can be submitted without entering text, while still allowing an optional reason to steer the agent. Show composer send blocked reasons (for example Preparing sandbox) with the shared Tooltip component instead of the native title tooltip.
+- 213e9ae: Replace the composer's attach button and Tools pill with a single plus (+) menu offering Add Files or photos, Connectors (with the built-in TrueForge and Web search toggles), Skills, and Environment, and show selected connectors, skills, and enabled built-in tools as chips beside it. The New Agent composer uses the same plus button. When Add Files is the only action, the build-agent composer shows a paperclip that opens the file picker directly instead of a menu. Compact layouts open the menu as a bottom sheet with drill-down sections. Arrow keys stay inside the nested composer panels, and the environment picker refetches each time it opens.
 - 374dc07: Polish rail icons, secondary hover, and registry sparklines: Agents Registry rail uses the agent glyph, New Agent uses the message-ai-3-line icon, and the New Chat tooltip uses title case. Secondary button hover fill applies instantly with no animation. Agent library daily sparklines use lightly rounded peaks instead of sharp corners.
 - b1aa95c: Cache the agent library, agent details, and draft catalog reads on the server React Query client so repeat opens reuse the last result until a mutation invalidates them.
 - 7d84a06: Cache Environments and Schedules page reads on the shared server React Query client, and invalidate those queries after create, update, and delete.
 - d775ac3: Cache server reads behind a per-server React Query client, and load capabilities through it so refreshes and server swaps stay correct without a host QueryClientProvider.
-- Start the 0.187.0 release candidate line.
+- Start the 0.188.0 release candidate line.
 - 41ffa49: Rename the model routing categories `direct`, `fixed_steps` and `adaptive` to `basic`, `standard` and `advanced`. Each category description now stands on its own, without referring to another category. `TRUEFOUNDRY_MODEL_ROUTING` `categories` takes the new keys.
 - 25a7dd7: Render `thread.switch_model` in the chat thread as an expandable Agent steps row with the event JSON, mirroring context compaction.
 - 1b384c3: Reset agent config now clears custom model parameters. Dedicated `maxTokens` and `reasoningEffort` controls are kept.
+- df9c848: Restore the simplified Auto hover tooltip in the model catalog picker.
 - a218542: Show cancelled-turn reason banners in live New Chat and Build chat again.
 - 9421cfb: Select each thread's model in the orchestrator, before the thread's first model call, instead of when the thread is built: a new turn's main thread is routed on the conversation and each new subagent on its delegated task. When model routing chooses a model, a new `thread.switch_model` event records it with `model.name` and `model.params.reasoning_effort`, and the model is saved with the thread. Any other model is neither recorded nor saved: a thread resumes on its saved routed model, or else on the model its spec or subagent request names, and rebuilds never route an existing thread. `thread.created` no longer carries a model. An unknown model or a failed Auto routing now ends the turn with an error instead of returning 422. `AgentThreadOrchestrator` takes a required `resolveModel` input; `ITurnResourceResolver.resolveModel` routes subagents, falls back to an Auto root's model and reports how the model was chosen, and `routeModel` is replaced by `autoModelRouterAvailable`. `ISessionStore.createTurn` no longer takes `main_thread_model`, and the new `patchThreadModel` saves a thread's model once chosen.
+- d3aff18: Auto routing clusters cover more models (16 to 47) and place them consistently. Each pair of model and effort is in one category, models of a family are listed alike, premium models only serve the categories their price fits, and Sonnet is no longer offered `frontier`. Opus 4.x, GPT-5.x, `gpt-6-sol` and older Sonnet and Gemini Flash models now route.
+  Auto needs at least 3 candidate models instead of 4, for saved agents (`model.candidate_models`) and for the tenant's Auto settings (`auto_model_routing.candidate_models`).
 - 8a4dfde: Collapse sandbox tool-call frequency by tool name so intents do not each appear as a separate bar of 1.
 - 1b384c3: Show a success toast after an agent is created or updated, and remove the extra bottom padding in the Reset agent config dialog.
+- 636ba80: Keep host query params (for example `theme`) on the new-tab links for schedule run session chips and agent-details schedule names.
 - b5da597: Fix the session Context Usage metric, which summed every turn's token spend and so always matched the Tokens tile and could never fall after compaction. Context is now read as a snapshot from the last root model call of each turn.
 - f90acdb: Ask before turning off tenant web search or deleting a chat from history. Show last-turn status on session lists (warning/failure dots, running title shimmer and jumping dots, desktop full-title hover tip), and sync Chat History status when the live thread starts or finishes so polling resumes after idle/done rows. The shared text shimmer also updates the assistant "Working..." indicator in light mode.
+- d75ebc1: Session lists, details, and history are cached through the server query client and never leak across a server swap. Send stays blocked for an unavailable model while skills and connectors load.
 - 7e6dd43: Hide paused status dots after 48 hours of inactivity, and show failed runs with a circle-xmark icon in the agent session list only (no failure chrome in chat history). Session lists poll running and paused rows every 5 seconds, and a poll that sees a new pause also refreshes the activity time so the dot is not stuck hidden.
 - 0b09c03: New Agent chats are stamped `tfg.is_create_agent`, and existing sessions are rewritten so they still reopen as the agent builder and stay out of memory.
 - b23826a: Remove the blank tail on the session timeline chart, keep a gap between turn bars after a pause, and widen turn bars for sessions with more than 100 turns.
@@ -198,10 +209,14 @@
 - 7aa703c: Add an All sessions / My sessions toggle on the Agent Sessions page so users can list only the sessions they created. The filter stays on the sessions list and is removed from other pages and share links.
 - 09ec808: Add Settings → Appearance with a typeface picker; default face is Geist
 - eb8fc56: Load Memory and Web search settings through queries and show skeletons while they load.
+- d75ebc1: The share dialog reads access grants through the server query cache. Invite, remove, and permission changes show immediately and roll back if the server rejects them.
+- 636ba80: Allow right-click / open-in-new-tab on sidebar links and table entries via real anchors.
 - 8c73885: Shell UI polish: page fade, denser full-height tables (default 25 rows, sticky header), matched sidebar icons, light slate chrome + indigo selected nav items (history unchanged), Agents/Schedules Chat + tighter vertical ellipsis, try-agent history icon (no row age / agent subtitle).
 - a218542: Show why a chat turn stopped: readable reasons for stopped, timed-out, and interrupted turns, hidden only when a newer message replaced the turn.
 - f301505: Slow chat-history session polling to 30 seconds and skip a tick while a list request is still in flight. The open chat no longer keeps that poll running, and a chat whose activity time moves forward sorts to the top of the sidebar. Approving a paused turn clears its waiting dot from the live transcript instead of leaving it until the next sessions poll.
+- 32eba14: Record the decision model's chosen tier, confidence, and tier probabilities on `thread.switch_model` when routing chooses a model, so a switch can be debugged from the event itself. The New Chat Auto control's hover hint now shows only the last-used model name.
 - 6b6d220: Document tenant-wide web search and memory switches, clarify those Settings descriptions, and keep query strings intact when the TrueForge MCP server calls list-style API tools.
+- ba3fea5: Pin the selected agent at the top of the sidebar history filter after remount, preload the composer Agents list, rename Agent Details Try to Chat, use solid indigo-500 primary buttons in light (gradient only in dark), color Agents Registry sparklines indigo-500, match Agents table row font weight to Schedules, lighten the composer Assistant picker check (indigo-400) with stronger menu elevation, use the chart icon on Agent Details metric cards, set dark sidebar nav active fill to #343439 with zinc-500 border, keep sidebar history unfiltered during Try Agent, and truncate the filtered history heading with a full-name tooltip.
 - 1b384c3: Replace the "Editing" header label with an "Unsaved changes" indicator before Reset. It shows only when editing a saved agent and the live config differs from it.
 - b0ce6ec: Bump high/critical dependency advisories where possible (node-forge, follow-redirects, body-parser, js-yaml, brace-expansion, source-map-js, launch-editor) and upgrade Jest to 30.
 - Updated dependencies [e4fd3d4]
@@ -209,6 +224,7 @@
 - Updated dependencies [bf0fa02]
 - Updated dependencies [3a10a28]
 - Updated dependencies [5fa1a8f]
+- Updated dependencies [eec623d]
 - Updated dependencies [c7cf075]
 - Updated dependencies [ff00eb2]
 - Updated dependencies [57779a6]
@@ -219,6 +235,7 @@
 - Updated dependencies [1f8966c]
 - Updated dependencies [be07a30]
 - Updated dependencies [b636956]
+- Updated dependencies [c2bc46b]
 - Updated dependencies [e5ae93c]
 - Updated dependencies [a83cfd8]
 - Updated dependencies [b0742ee]
@@ -229,74 +246,15 @@
 - Updated dependencies [80803da]
 - Updated dependencies [9bff4a3]
 - Updated dependencies [9421cfb]
+- Updated dependencies [d3aff18]
 - Updated dependencies [f90acdb]
+- Updated dependencies [d75ebc1]
 - Updated dependencies [a218542]
+- Updated dependencies [32eba14]
 - Updated dependencies [8732a95]
 - Updated dependencies [bf57ece]
-  - @truefoundry/trueforge-sdk@0.187.0-rc.1
-  - @truefoundry/trueforge-assistant-ui-runtime@0.187.0-rc.1
-
-## 0.186.0
-
-### Patch Changes
-
-- 3e8184b: Add a collapsible desktop chat-history panel on the New Chat page.
-- 4e8ade2: Disable Send on draft composers while models are still loading or the default sandbox environment is being resolved, and show why on the button tooltip.
-- 7f5fdba: List the default sandbox environment first, then sort remaining environments by most recently updated. Sort agents by most recently updated as well. Apply ordering in the backend before pagination. Show the actual updated timestamp for every environment, including platform-managed and read-only environments.
-- be07a30: Fix editing a message while a turn is open. Save & Rerun no longer sends twice, which threw "Composer is not available", and edit or retry no longer cancels and re-subscribes to the open turn before creating the branch. Tool approvals for directly loaded MCP tools now offer "Approve for 10 minutes" and "Approve in this session"; the runtime resolves the policy target for each pending approval and exposes it as `PendingApproval.policyTarget`. Use In Code stream samples iterate turn events directly: the TypeScript sample no longer unwraps `withMetadata`, and the Python sample opens the stream with a `with` block.
-- 2edb343: Prefer tool-approval chrome over MCP auth when both are pending, keep Connect/ask-user/custom prompts usable while siblings run without inventing paused turnState on later content, dismiss Continue without a blank Working gap, and show Cancelling feedback on the composer stop button.
-- 0c25dd3: Turn memory on by default: the tenant memory switch now defaults to on, a migration turns it on for existing tenants, and the agent builder starts new agents with Memory on when memory is available.
-- a218542: Show cancelled-turn reason banners in live New Chat and Build chat again.
-- f90acdb: Ask before turning off tenant web search or deleting a chat from history. Show last-turn status on session lists (warning/failure dots, running title shimmer and jumping dots, desktop full-title hover tip), and sync Chat History status when the live thread starts or finishes so polling resumes after idle/done rows. The shared text shimmer also updates the assistant "Working..." indicator in light mode.
-- 60deef7: Hide paused status dots after 48 hours of inactivity, and show failed runs with a circle-xmark icon in the agent session list only (no failure chrome in chat history). Session lists poll running and paused rows every 5 seconds, and a poll that sees a new pause also refreshes the activity time so the dot is not stuck hidden.
-- a8c613b: Show the chat sidebar title when the first turn is created, before the reply finishes.
-- a218542: Show why a chat turn stopped: readable reasons for stopped, timed-out, and interrupted turns, hidden only when a newer message replaced the turn.
-- 6b6d220: Document tenant-wide web search and memory switches, clarify those Settings descriptions, and keep query strings intact when the TrueForge MCP server calls list-style API tools.
-- b0ce6ec: Bump high/critical dependency advisories where possible (node-forge, follow-redirects, body-parser, js-yaml, brace-expansion, source-map-js, launch-editor) and upgrade Jest to 30.
-- Updated dependencies [be07a30]
-- Updated dependencies [a80ed4a]
-- Updated dependencies [2edb343]
-- Updated dependencies [f90acdb]
-- Updated dependencies [a218542]
-- Updated dependencies [bf57ece]
-  - @truefoundry/trueforge-assistant-ui-runtime@0.186.0
-  - @truefoundry/trueforge-sdk@0.186.0
-
-## 0.186.0-rc.3
-
-### Patch Changes
-
-- Updated dependencies [a80ed4a]
-  - @truefoundry/trueforge-sdk@0.186.0-rc.1
-
-## 0.186.0-rc.2
-
-### Patch Changes
-
-- 60deef7: Hide paused status dots after 48 hours of inactivity, and show failed runs with a circle-xmark icon in the agent session list only (no failure chrome in chat history). Session lists poll running and paused rows every 5 seconds, and a poll that sees a new pause also refreshes the activity time so the dot is not stuck hidden.
-- a8c613b: Show the chat sidebar title when the first turn is created, before the reply finishes.
-
-## 0.186.0-rc.1
-
-### Patch Changes
-
-- 3e8184b: Add a collapsible desktop chat-history panel on the New Chat page.
-- 4e8ade2: Disable Send on draft composers while models are still loading or the default sandbox environment is being resolved, and show why on the button tooltip.
-- 7f5fdba: List the default sandbox environment first, then sort remaining environments by most recently updated. Sort agents by most recently updated as well. Apply ordering in the backend before pagination. Show the actual updated timestamp for every environment, including platform-managed and read-only environments.
-- be07a30: Fix editing a message while a turn is open. Save & Rerun no longer sends twice, which threw "Composer is not available", and edit or retry no longer cancels and re-subscribes to the open turn before creating the branch. Tool approvals for directly loaded MCP tools now offer "Approve for 10 minutes" and "Approve in this session"; the runtime resolves the policy target for each pending approval and exposes it as `PendingApproval.policyTarget`. Use In Code stream samples iterate turn events directly: the TypeScript sample no longer unwraps `withMetadata`, and the Python sample opens the stream with a `with` block.
-- 2edb343: Prefer tool-approval chrome over MCP auth when both are pending, keep Connect/ask-user/custom prompts usable while siblings run without inventing paused turnState on later content, dismiss Continue without a blank Working gap, and show Cancelling feedback on the composer stop button.
-- 0c25dd3: Turn memory on by default: the tenant memory switch now defaults to on, a migration turns it on for existing tenants, and the agent builder starts new agents with Memory on when memory is available.
-- a218542: Show cancelled-turn reason banners in live New Chat and Build chat again.
-- f90acdb: Ask before turning off tenant web search or deleting a chat from history. Show last-turn status on session lists (warning/failure dots, running title shimmer and jumping dots, desktop full-title hover tip), and sync Chat History status when the live thread starts or finishes so polling resumes after idle/done rows. The shared text shimmer also updates the assistant "Working..." indicator in light mode.
-- a218542: Show why a chat turn stopped: readable reasons for stopped, timed-out, and interrupted turns, hidden only when a newer message replaced the turn.
-- 6b6d220: Document tenant-wide web search and memory switches, clarify those Settings descriptions, and keep query strings intact when the TrueForge MCP server calls list-style API tools.
-- b0ce6ec: Bump high/critical dependency advisories where possible (node-forge, follow-redirects, body-parser, js-yaml, brace-expansion, source-map-js, launch-editor) and upgrade Jest to 30.
-- Updated dependencies [be07a30]
-- Updated dependencies [2edb343]
-- Updated dependencies [f90acdb]
-- Updated dependencies [a218542]
-- Updated dependencies [bf57ece]
-  - @truefoundry/trueforge-assistant-ui-runtime@0.186.0-rc.1
+  - @truefoundry/trueforge-sdk@0.188.0-rc.1
+  - @truefoundry/trueforge-assistant-ui-runtime@0.188.0-rc.1
 
 ## 0.185.0
 
