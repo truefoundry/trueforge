@@ -18,6 +18,7 @@ import CustomModelProviderForm, {
 import { buildCreateModelProviderRequest } from '@/containers/SettingsBuilder/modelProviderRequest.js';
 import { useToasterOptional } from '@/containers/ToasterContainer.js';
 import { Icon } from '@/icons/Icon.js';
+import { isSettingsSectionEnabled } from '@/server/serverChrome.js';
 import { useCatalogServer, useServerCapabilities, useServerCapabilitiesSettled } from '@/server/ServerContext.js';
 import type { ModelEntry, ModelProviderBase, ModelProviderCatalogEntry } from '@/server/types.js';
 import { getErrorMessage } from '@/utils/getErrorMessage.js';
@@ -58,7 +59,11 @@ const ModelSettings = () => {
   // Providers belong to the platform when `manageProviders` is false, so only the Auto mode
   // switch is the caller's to change. Unsettled capabilities withhold the provider calls.
   const canManageProviders = capabilitiesSettled && capabilities?.settings?.modelProviders?.manageProviders !== false;
-  const showAutoMode = capabilities != null && capabilities.auto.status !== 'not_configured';
+  // The switch writes tenant config, so it follows the caller's settings section like the provider controls.
+  const showAutoMode =
+    capabilities != null &&
+    capabilities.autoModelRouting.status !== 'not_configured' &&
+    isSettingsSectionEnabled({ settings: capabilities.settings, section: 'autoModelRouting' });
   const [query, setQuery] = useState('');
   const [configured, setConfigured] = useState<ModelProviderBase[]>([]);
   const [catalog, setCatalog] = useState<ModelProviderCatalogEntry[]>([]);

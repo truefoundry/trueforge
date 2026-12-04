@@ -1,7 +1,7 @@
 /** CSS pixels. Drag math uses the row's measured width. */
 const MIN_PREVIEW_PX = 18 * 16;
 const MAX_PREVIEW_RATIO = 0.75;
-const DEFAULT_PREVIEW_RATIO = 0.42;
+const DEFAULT_PREVIEW_RATIO = 0.5;
 
 export function clampPreviewWidth({ requested, rowWidth }: { requested: number; rowWidth: number }): number {
   if (rowWidth <= 0) return requested;

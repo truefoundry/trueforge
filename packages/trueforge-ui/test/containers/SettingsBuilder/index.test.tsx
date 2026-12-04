@@ -212,7 +212,7 @@ describe('TruefoundrySettingsBuilder', () => {
         data: {
           sandbox: { enabled: true },
           skill: { enabled: true },
-          auto: autoNotConfigured,
+          autoModelRouting: autoNotConfigured,
           sessionSharing: tenantSessionSharing,
           settings: { ...sections, webSearch: { enabled: true, manageProviders: false } },
         },
@@ -238,7 +238,31 @@ describe('TruefoundrySettingsBuilder', () => {
         data: {
           sandbox: { enabled: true },
           skill: { enabled: true },
-          auto: { status: 'enabled' },
+          autoModelRouting: { status: 'enabled' },
+          sessionSharing: tenantSessionSharing,
+          settings: {
+            ...sections,
+            webSearch: { enabled: true, manageProviders: false },
+            autoModelRouting: { enabled: true, manageProviders: true },
+          },
+        },
+      }),
+    });
+    render(<TestShell server={server} />);
+    await openSettings();
+
+    expect(await screen.findByRole('button', { name: 'Models' })).toBeInTheDocument();
+  });
+
+  it('hides the Models tab when Auto is set up but the caller may not change it', async () => {
+    const sections = allSettingsSections(false);
+    const server = createMockAgentUIServer({
+      catalog: createMockCatalog({ webSearchCatalog }),
+      getCapabilities: async () => ({
+        data: {
+          sandbox: { enabled: true },
+          skill: { enabled: true },
+          autoModelRouting: { status: 'disabled', reason: 'Auto mode is turned off for this tenant.' },
           sessionSharing: tenantSessionSharing,
           settings: { ...sections, webSearch: { enabled: true, manageProviders: false } },
         },
@@ -247,7 +271,10 @@ describe('TruefoundrySettingsBuilder', () => {
     render(<TestShell server={server} />);
     await openSettings();
 
-    expect(await screen.findByRole('button', { name: 'Models' })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Web search' })).toHaveAttribute('aria-current', 'page');
+    });
+    expect(screen.queryByRole('button', { name: 'Models' })).not.toBeInTheDocument();
   });
 
   it('mounts web search for a host that only exposes the tenant configuration', async () => {
@@ -266,7 +293,7 @@ describe('TruefoundrySettingsBuilder', () => {
         data: {
           sandbox: { enabled: true },
           skill: { enabled: true },
-          auto: autoNotConfigured,
+          autoModelRouting: autoNotConfigured,
           sessionSharing: tenantSessionSharing,
           settings: { ...sections, webSearch: { enabled: true, manageProviders: false } },
         },
@@ -319,7 +346,7 @@ describe('TruefoundrySettingsBuilder', () => {
         data: {
           sandbox: { enabled: true },
           skill: { enabled: true },
-          auto: autoNotConfigured,
+          autoModelRouting: autoNotConfigured,
           sessionSharing: tenantSessionSharing,
           settings: { ...sections, memoryProviders: { enabled: false, manageProviders: true } },
         },
@@ -364,7 +391,7 @@ describe('TruefoundrySettingsBuilder', () => {
       data: {
         sandbox: { enabled: true, environments: { enabled: true } },
         skill: { enabled: true },
-        auto: autoNotConfigured,
+        autoModelRouting: autoNotConfigured,
         sessionSharing: tenantSessionSharing,
         settings: allSettingsSections(true),
       },

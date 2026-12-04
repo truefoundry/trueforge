@@ -43,6 +43,7 @@ const SettingsCapabilitySchema = z
     sandbox_providers: SettingsCapabilitySectionSchema,
     web_search: SettingsCapabilitySectionSchema,
     memory_providers: SettingsCapabilitySectionSchema,
+    auto_model_routing: SettingsCapabilitySectionSchema,
   })
   .openapi('SettingsCapability');
 
@@ -74,6 +75,17 @@ const AutoCapabilitySchema = z
   })
   .openapi('AutoCapability');
 
+const ArtifactsCapabilitySchema = z
+  .object({
+    status: z
+      .enum(['not_configured', 'disabled', 'enabled'])
+      .describe(
+        'Whether Artifacts are available. `enabled`: the feature flag is on. `disabled`: turned off via configuration, see `reason`. `not_configured`: not available here (feature flag off or unset).',
+      ),
+    reason: z.string().optional().describe('Present when status is disabled. Explains why.'),
+  })
+  .openapi('ArtifactsCapability');
+
 const SessionSharingCapabilitySchema = z
   .object({
     granularity: z
@@ -85,6 +97,7 @@ const SessionSharingCapabilitySchema = z
   .openapi('SessionSharingCapability');
 
 export type AutoCapability = z.infer<typeof AutoCapabilitySchema>;
+export type ArtifactsCapability = z.infer<typeof ArtifactsCapabilitySchema>;
 export type SessionSharingCapability = z.infer<typeof SessionSharingCapabilitySchema>;
 
 const CapabilitiesDataSchema = z
@@ -94,7 +107,8 @@ const CapabilitiesDataSchema = z
     settings: SettingsCapabilitySchema,
     web_search: WebSearchCapabilitySchema,
     memory: MemoryCapabilitySchema.optional(),
-    auto: AutoCapabilitySchema,
+    auto_model_routing: AutoCapabilitySchema,
+    artifacts: ArtifactsCapabilitySchema,
     session_sharing: SessionSharingCapabilitySchema,
   })
   .openapi('CapabilitiesData');
