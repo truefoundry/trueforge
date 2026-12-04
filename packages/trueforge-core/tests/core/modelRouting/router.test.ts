@@ -136,7 +136,7 @@ describe('createModelRouter', () => {
     expect(create).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
-        metadata: { 'tfg.thread_id': 'child', 'tfg.model_selection': 'fixed' },
+        metadata: { 'tfg.thread_id': 'child', 'tfg.model_type': 'fixed' },
       }),
     );
   });

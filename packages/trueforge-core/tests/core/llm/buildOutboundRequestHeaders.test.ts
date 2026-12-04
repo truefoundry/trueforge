@@ -67,20 +67,20 @@ describe('buildOutboundRequestHeaders', () => {
     expect(JSON.parse(headers['x-tfy-metadata'] ?? '')).toEqual({ 'tfg.compaction': 'true' });
   });
 
-  it('folds tfg.model_selection into x-tfy-metadata', () => {
+  it('folds tfg.model_type into x-tfy-metadata', () => {
     const headers = buildOutboundRequestHeaders({
       providerType: 'truefoundry',
       clientHeaders: {},
       options: {
         metadata: {
           'tfg.thread_id': 'main',
-          'tfg.model_selection': 'auto',
+          'tfg.model_type': 'auto',
         },
       },
     });
     expect(JSON.parse(headers['x-tfy-metadata'] ?? '')).toEqual({
       'tfg.thread_id': 'main',
-      'tfg.model_selection': 'auto',
+      'tfg.model_type': 'auto',
     });
   });
 });

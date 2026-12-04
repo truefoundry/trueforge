@@ -230,7 +230,7 @@ export class ContextCompaction implements PreLLMAgentContextProcessor {
         metadata: {
           'tfg.thread_id': execution.threadId,
           'tfg.compaction': 'true',
-          ...(execution.autoRouted ? { 'tfg.model_selection': 'auto' } : {}),
+          ...(execution.autoRouted ? { 'tfg.model_type': 'auto' } : {}),
         },
       });
     } catch (error) {

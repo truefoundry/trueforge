@@ -1250,8 +1250,8 @@ export type DistributedServerConfiguration = SharedServerConfiguration & {
    */
   TRUEFOUNDRY_MODEL_ROUTING: TrueFoundryModelRouting | undefined;
   /**
-   * Store request and response bodies for global model calls, such as the decision model. When false, those calls
-   * set `x-tfy-logging-config` so the gateway leaves the bodies out.
+   * When false, a global model call sets `x-tfy-logging-config` to `{"enabled":false}` and the gateway leaves the
+   * request and response bodies out. When true, that header is omitted and the gateway stores the bodies.
    * Env: `TRUEFOUNDRY_GLOBAL_MODEL_LOGGING_ENABLED`. Default false.
    */
   TRUEFOUNDRY_GLOBAL_MODEL_LOGGING_ENABLED: boolean;
@@ -1680,7 +1680,11 @@ export function trueFoundryModelRouting(
   return isTrueFoundryModeEnabled(config) ? config.TRUEFOUNDRY_MODEL_ROUTING : undefined;
 }
 
-/** True when global model calls store request and response bodies. Always false in standalone mode. */
+/**
+ * Whether a global model call keeps its request and response bodies. False sets `x-tfy-logging-config` to
+ * `{"enabled":false}` so the gateway leaves them out. True omits the header and the gateway stores them.
+ * Always false in standalone mode.
+ */
 export function globalModelLoggingEnabled(config: ServerConfiguration = configuration): boolean {
   return !config.STANDALONE && config.TRUEFOUNDRY_GLOBAL_MODEL_LOGGING_ENABLED;
 }

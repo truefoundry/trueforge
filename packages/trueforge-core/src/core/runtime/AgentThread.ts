@@ -1296,7 +1296,7 @@ export class AgentThread {
     const llmStream = model.client.create(requestBody, {
       metadata: {
         'tfg.thread_id': this.threadId,
-        ...(autoRouted ? { 'tfg.model_selection': 'auto' } : {}),
+        ...(autoRouted ? { 'tfg.model_type': 'auto' } : {}),
       },
     });
 

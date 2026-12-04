@@ -161,7 +161,7 @@ function subAgentReplies(bodies: LLMCreateParamsStreaming[], selections?: string
   const create = jest.fn();
   create.mockImplementation((body: LLMCreateParamsStreaming, options?: { metadata?: Record<string, string> }) => {
     bodies.push(body);
-    selections?.push(options?.metadata?.['tfg.model_selection'] ?? 'none');
+    selections?.push(options?.metadata?.['tfg.model_type'] ?? 'none');
     calls += 1;
     if (calls === 1) return createSubAgentStream();
     if (calls === 2) return textReplyStream('from the child');

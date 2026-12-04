@@ -75,7 +75,7 @@ describe('contextCompaction', () => {
         metadata: {
           'tfg.thread_id': 'main',
           'tfg.compaction': 'true',
-          'tfg.model_selection': 'auto',
+          'tfg.model_type': 'auto',
         },
       }),
     );
