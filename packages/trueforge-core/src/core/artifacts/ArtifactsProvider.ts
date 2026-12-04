@@ -31,16 +31,18 @@ export type ObjectStoreEntry =
   | { is_dir: true; relative_path: string; size_bytes: null; last_modified: null }
   | ({ is_dir: false; last_modified: string } & Pick<ArtifactFile, 'relative_path' | 'size_bytes'>);
 
-/** The user's access to an artifact; only `write` allows pushing new versions. */
+/** The user's access to an artifact; `read` allows pulling and only `write` allows pushing new versions. */
 type ArtifactAccess = 'none' | 'read' | 'write';
 
-/** What `push_artifact` needs from the host for one turn, bound to the session's tenant, user and agent. */
+/** What the artifact tools need from the host for one turn, bound to the session's tenant, user and agent. */
 export interface IArtifactsProvider {
   tenantId: string;
   objectStore: IObjectStore;
   limits: ArtifactPushLimits;
   /** Undefined when the artifact is not in the tenant. */
-  getArtifactAccess(input: { artifact_id: string }): Promise<{ name: string; access: ArtifactAccess } | undefined>;
+  getArtifactWithAccess(input: {
+    artifact_id: string;
+  }): Promise<{ name: string; access: ArtifactAccess; latest_file_metadata: ArtifactFilesMetadata } | undefined>;
   /**
    * Adds the next version, first creating the artifact when it is missing and `name` (already validated by
    * `ArtifactNameSchema`) is set. Undefined when the artifact is missing and `name` is null.

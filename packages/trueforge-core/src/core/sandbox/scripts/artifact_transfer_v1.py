@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Artifact push helper (stdlib only).
+"""Artifact push and pull helper (stdlib only).
 
 The server owns every limit. This script only measures files and moves bytes, so its output
 is never trusted on its own: S3 signed headers bind size and sha256, and the server verifies
@@ -10,8 +10,12 @@ Usage:
       -> {"success", "exit_code", "error", "files": [{relative_path, size_bytes, sha256_b64}]}
       (regular files only; symlinks and special files are skipped)
   artifact_transfer_v1.py upload <file_name>
-      request: {"concurrency", "base_path", "files": [{relative_path, url, headers}], "created_at"}
+      request: {"base_path", "files": [{relative_path, url, headers}], "created_at"}
       -> {"success", "exit_code", "files": [{path, status, error}]}   (never URLs)
+  artifact_transfer_v1.py download <file_name> <env_var>
+      request: {"base_path", "files": [{relative_path, env_var_index}]}
+      env: <env_var> = {"<env_var_index>": url}
+      -> {"success", "exit_code", "base_path", "files": [{path, status, error}]}   (never URLs)
 
 The upload request holds presigned URLs, so it is deleted as soon as it is read. Request files
 in the same folder whose `created_at` is older than the URL lifetime are deleted on every upload.
@@ -38,7 +42,8 @@ STALE_REQUEST_SECONDS = 320
 READ_CHUNK = 1024 * 1024
 REQUEST_TIMEOUT_SECONDS = 120
 UPLOAD_TIMEOUT_SECONDS = 240
-MAX_CONCURRENCY = 8
+DOWNLOAD_TIMEOUT_SECONDS = 240
+CONCURRENCY = 8
 
 
 def _created_at(path: str) -> float | None:
@@ -172,8 +177,35 @@ def _upload_one(base_path: str, f: dict) -> dict:
     return result
 
 
-def _upload(request_path: str) -> tuple[dict, bool]:
-    _remove_stale_request_files(os.path.dirname(os.path.abspath(request_path)))
+def _download_one(base_path: str, url: str, f: dict) -> dict:
+    rel = f["relative_path"]
+    result = {"path": rel, "status": None, "error": None}
+    target = os.path.normpath(os.path.join(base_path, rel))
+    # Keys come from the server, but never write outside the destination.
+    escapes = os.path.relpath(target, base_path).split(os.sep)[0] == os.pardir
+    if os.path.isabs(rel) or escapes:
+        result["error"] = "invalid_path"
+        return result
+    try:
+        # A relative base_path leaves top-level targets without a parent dir.
+        if parent := os.path.dirname(target):
+            os.makedirs(parent, exist_ok=True)
+        # The destination is a fresh dir that the caller removes when any download fails, so write in place.
+        with urllib.request.urlopen(url, timeout=REQUEST_TIMEOUT_SECONDS) as resp, open(target, "wb") as fh:
+            result["status"] = resp.status
+            while chunk := resp.read(READ_CHUNK):
+                fh.write(chunk)
+    except urllib.error.HTTPError as e:
+        result["status"] = e.code
+        result["error"] = _s3_error_code(e)
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError) as e:
+        result["error"] = f"network: {getattr(e, 'reason', e)}"
+    except OSError as e:
+        result["error"] = f"write_failed: {e.strerror}"
+    return result
+
+
+def _read_request(request_path: str) -> dict:
     try:
         with open(request_path, encoding="utf-8") as fh:
             req = json.load(fh)
@@ -182,33 +214,57 @@ def _upload(request_path: str) -> tuple[dict, bool]:
             os.remove(request_path)
         except OSError:
             pass
-    base_path = req["base_path"]
-    files = req["files"]
-    if not isinstance(files, list) or not files:
+    if not isinstance(req["files"], list) or not req["files"]:
         raise ValueError("files must be a non-empty list")
-    concurrency = max(1, min(int(req["concurrency"]), MAX_CONCURRENCY))
-    pool = ThreadPoolExecutor(max_workers=concurrency)
-    futures = [pool.submit(_upload_one, base_path, f) for f in files]
-    done, _ = wait(futures, timeout=UPLOAD_TIMEOUT_SECONDS)
+    return req
+
+
+def _transfer_all(req: dict, transfer_one, timeout_seconds: int) -> tuple[list, bool]:
+    files = req["files"]
+    pool = ThreadPoolExecutor(max_workers=CONCURRENCY)
+    futures = [pool.submit(transfer_one, f) for f in files]
+    done, _ = wait(futures, timeout=timeout_seconds)
     pool.shutdown(wait=False, cancel_futures=True)
     results = [
         future.result() if future in done else {"path": f["relative_path"], "status": None, "error": "timeout"}
         for future, f in zip(futures, files)
     ]
     ok = all(r["error"] is None and r["status"] is not None and 200 <= r["status"] < 300 for r in results)
+    return results, ok
+
+
+def _upload(request_path: str) -> tuple[dict, bool]:
+    _remove_stale_request_files(os.path.dirname(os.path.abspath(request_path)))
+    req = _read_request(request_path)
+    base_path = req["base_path"]
+    results, ok = _transfer_all(req, lambda f: _upload_one(base_path, f), UPLOAD_TIMEOUT_SECONDS)
     return {"files": results}, ok
 
 
-MODES = {"metadata": _gather_metadata, "upload": _upload}
+def _download(request_path: str, env_var: str) -> tuple[dict, bool]:
+    req = _read_request(request_path)
+    base_path = req["base_path"]
+    urls = json.loads(os.environ[env_var])
+    results, ok = _transfer_all(
+        req, lambda f: _download_one(base_path, urls[str(f["env_var_index"])], f), DOWNLOAD_TIMEOUT_SECONDS
+    )
+    return {"base_path": base_path, "files": results}, ok
+
+
+# mode -> (handler, number of args)
+MODES = {"metadata": (_gather_metadata, 1), "upload": (_upload, 1), "download": (_download, 2)}
 
 
 def main() -> int:
-    if len(sys.argv) != 3 or sys.argv[1] not in MODES:
-        print("usage: artifact_transfer_v1.py metadata <dir> | upload <file_name>", file=sys.stderr)
+    mode = sys.argv[1] if len(sys.argv) > 1 else None
+    if mode not in MODES or len(sys.argv) != 2 + MODES[mode][1]:
+        print(
+            "usage: artifact_transfer_v1.py metadata <dir> | upload <file_name> | download <file_name> <env_var>",
+            file=sys.stderr,
+        )
         return 2
-    mode, arg = sys.argv[1], sys.argv[2]
     try:
-        result, ok = MODES[mode](arg)
+        result, ok = MODES[mode][0](*sys.argv[2:])
     except (OSError, ValueError, KeyError, TypeError) as e:
         print(f"malformed request: {e}", file=sys.stderr)
         return 2
@@ -218,5 +274,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    # os._exit: timed-out upload threads must not keep the process alive.
+    # os._exit: timed-out transfer threads must not keep the process alive.
     os._exit(main())

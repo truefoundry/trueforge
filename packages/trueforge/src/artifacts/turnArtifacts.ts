@@ -5,7 +5,7 @@ import type { IArtifactStore } from '../db/artifactStore';
 import type { ResolveObjectStore } from '../resolvers';
 
 /**
- * `push_artifact` provider for one turn, or undefined when artifacts are off for the tenant. Records
+ * Artifact tools provider for one turn, or undefined when artifacts are off for the tenant. Records
  * are bound to the session's tenant, creator and agent, never to model input.
  */
 export function resolveTurnArtifactsProvider(input: {
@@ -30,14 +30,14 @@ export function resolveTurnArtifactsProvider(input: {
     tenantId: tenant_id,
     objectStore,
     limits: { max_files: artifactsConfig.max_files, max_total_bytes: artifactsConfig.max_total_bytes },
-    getArtifactAccess: async ({ artifact_id }) => {
+    getArtifactWithAccess: async ({ artifact_id }) => {
       const artifact = await artifactStore.getArtifact({ tenant_id, id: artifact_id });
       if (artifact === undefined) {
         return undefined;
       }
       // Only the creator can push new versions.
       const access = artifact.created_by_subject.subject_id === subject.subject_id ? 'write' : 'none';
-      return { name: artifact.name, access };
+      return { name: artifact.name, access, latest_file_metadata: artifact.latest_file_metadata };
     },
     createVersion: async ({ artifact_id, name, files_metadata }) => {
       const created = await artifactStore.createVersion({
