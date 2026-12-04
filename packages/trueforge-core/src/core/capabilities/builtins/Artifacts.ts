@@ -87,7 +87,7 @@ function pushArtifactToolDescription(limits: IArtifactsProvider['limits']): stri
 
 /** What the tool does and its rules — param details live on the Zod schema `.describe`s. */
 const PULL_ARTIFACT_TOOL_DESCRIPTION = [
-  'Pull the latest version of an artifact into a sandbox directory. Returns the downloaded_dir the files were written to and the entry_point, the main file of the artifact given as a path relative to downloaded_dir.',
+  "Pull an artifact's files into the sandbox. Returns the downloaded_dir the files were written to and the entry_point, the main file of the artifact given as a path relative to downloaded_dir.",
   '',
   'Rules:',
   '- To pull into a specific directory, the Agent must set destination_dir; it must not contain backslashes or empty, "." or ".." segments. Otherwise the files go to a fresh directory.',
