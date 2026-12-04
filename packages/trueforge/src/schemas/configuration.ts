@@ -19,7 +19,9 @@ const MemoryConfigurationSchema = z
 
 const AutoModelRoutingEnabledSchema = z
   .boolean()
-  .describe('Whether this tenant may use auto model routing, which picks a model for each turn and each subagent.');
+  .describe(
+    'Whether this tenant may use auto model routing, which picks a model for each turn and each subagent. Turning it on needs a valid candidate list.',
+  );
 
 const AutoModelRoutingCandidateModelsBaseSchema = z
   .array(z.string().refine(name => parseModelFqn(name) !== undefined, 'Use the full model name, account/model.'))
@@ -108,7 +110,7 @@ export type ConfigurationFeature = keyof ConfigurationManifest;
 export const DEFAULT_CONFIGURATION_MANIFEST: ConfigurationManifest = {
   web_search: { enabled: true },
   memory: { enabled: true },
-  auto_model_routing: { enabled: true, candidate_models: [] },
+  auto_model_routing: { enabled: false, candidate_models: [] },
 };
 
 /**

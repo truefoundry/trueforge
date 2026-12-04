@@ -4485,7 +4485,7 @@ await client.internal.agents.getCodeSnippets("agent_id");
 <dl>
 <dd>
 
-Tenant-wide feature switches. Tenants with nothing saved yet get every switch enabled.
+Tenant-wide feature switches. Tenants with nothing saved yet get web search and memory enabled and auto model routing disabled.
 </dd>
 </dl>
 </dd>
@@ -4540,7 +4540,7 @@ await client.settings.configuration.get();
 <dl>
 <dd>
 
-Updates the switches present in the body and leaves the rest. Turning web search off applies to new chats; chats already using it keep it. Auto candidate models must be models the caller has access to and, where model routing is on, cover every routing category.
+Updates the switches present in the body and leaves the rest. Turning web search off applies to new chats only. Auto model routing can only be on with candidate models the caller can access that cover every routing category.
 </dd>
 </dl>
 </dd>

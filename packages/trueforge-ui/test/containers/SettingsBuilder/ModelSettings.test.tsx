@@ -730,6 +730,103 @@ describe('ModelSettings Auto mode switch', () => {
       await screen.findByRole('switch', { name: 'Auto model routing' });
       expect(screen.queryByRole('button', { name: 'Add models' })).toBeNull();
     });
+
+    describe('turning Auto on', () => {
+      const withAutoOff = (candidateModels: string[]) => ({
+        ...autoOn,
+        autoModelRouting: { enabled: false, candidateModels },
+      });
+      const renderOff = ({
+        saved = [],
+        updateConfiguration = vi.fn(async () => withModels(covering)),
+      }: { saved?: string[]; updateConfiguration?: ConfigurationServer['updateConfiguration'] } = {}) =>
+        renderAutoSettings({
+          autoModelRouting: { status: 'disabled', reason: 'Auto mode is turned off for this tenant.' },
+          models: catalog,
+          configuration: { getConfiguration: async () => withAutoOff(saved), updateConfiguration },
+        });
+      const autoSwitch = () => screen.findByRole('switch', { name: 'Auto model routing' });
+      const save = () => screen.getByRole('button', { name: 'Save' });
+
+      it('shows the list with a Save that waits for a valid list, saving nothing on the flip itself', async () => {
+        const updateConfiguration = vi.fn(async () => withModels(covering));
+        renderOff({ updateConfiguration });
+
+        (await autoSwitch()).click();
+
+        await screen.findByRole('button', { name: 'Add models' });
+        expect(screen.getByRole('switch', { name: 'Auto model routing' })).toHaveAttribute('aria-checked', 'true');
+        expect(save()).toBeDisabled();
+        expect(screen.getByRole('status')).toHaveTextContent('Pick at least 3 to turn on Auto.');
+        expect(updateConfiguration).not.toHaveBeenCalled();
+
+        await openPicker();
+        for (const model of [haiku, sonnet, opus]) fireEvent.click(option(model.name.replace('acct/', '')));
+        expect(save()).toBeEnabled();
+      });
+
+      it('saves the switch together with the chosen list', async () => {
+        const updateConfiguration = vi.fn(async () => withModels(covering));
+        const { getCapabilities } = renderOff({ updateConfiguration });
+        (await autoSwitch()).click();
+        await waitFor(() => expect(getCapabilities).toHaveBeenCalled());
+        const callsBeforeSave = getCapabilities.mock.calls.length;
+
+        await openPicker();
+        for (const model of [haiku, sonnet, opus, gemini]) fireEvent.click(option(model.name.replace('acct/', '')));
+        fireEvent.click(save());
+
+        await waitFor(() =>
+          expect(updateConfiguration).toHaveBeenCalledWith({
+            autoModelRouting: { enabled: true, candidateModels: covering },
+          }),
+        );
+        await waitFor(() => expect(getCapabilities.mock.calls.length).toBeGreaterThan(callsBeforeSave));
+        await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).toBeNull());
+        expect(screen.getByRole('switch', { name: 'Auto model routing' })).toHaveAttribute('aria-checked', 'true');
+      });
+
+      it('offers Save at once when a valid list was kept from before', async () => {
+        const updateConfiguration = vi.fn(async () => withModels(covering));
+        renderOff({ saved: covering, updateConfiguration });
+
+        (await autoSwitch()).click();
+
+        await waitFor(() => expect(save()).toBeEnabled());
+        fireEvent.click(save());
+        await waitFor(() =>
+          expect(updateConfiguration).toHaveBeenCalledWith({
+            autoModelRouting: { enabled: true, candidateModels: covering },
+          }),
+        );
+      });
+
+      it('turning the switch back off before saving cancels without a request', async () => {
+        const updateConfiguration = vi.fn(async () => withModels(covering));
+        renderOff({ updateConfiguration });
+        (await autoSwitch()).click();
+        await screen.findByRole('button', { name: 'Add models' });
+
+        screen.getByRole('switch', { name: 'Auto model routing' }).click();
+
+        await waitFor(() => expect(screen.queryByRole('button', { name: 'Add models' })).toBeNull());
+        expect(screen.getByRole('switch', { name: 'Auto model routing' })).toHaveAttribute('aria-checked', 'false');
+        expect(updateConfiguration).not.toHaveBeenCalled();
+      });
+
+      it('stays in the turning-on state with the error when the save is refused', async () => {
+        const updateConfiguration = vi.fn(() => Promise.reject(new Error('Models are not available')));
+        renderOff({ saved: covering, updateConfiguration });
+        (await autoSwitch()).click();
+        await waitFor(() => expect(save()).toBeEnabled());
+
+        fireEvent.click(save());
+
+        expect(await screen.findByText('Models are not available')).toBeInTheDocument();
+        expect(screen.getByRole('switch', { name: 'Auto model routing' })).toHaveAttribute('aria-checked', 'true');
+        expect(save()).toBeEnabled();
+      });
+    });
   });
 
   it('shows no switch when the caller may not open the Auto settings', async () => {
