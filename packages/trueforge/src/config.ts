@@ -197,12 +197,14 @@ const TrueFoundryModelRoutingSchema = z.object({
     .default(task),
   /** How sure the decision model must be to move the root thread below the category it last ran on. */
   move_down_confidence: z.number().min(0).max(1).default(DEFAULT_MOVE_DOWN_CONFIDENCE),
-  /** The decision model every tenant classifies with (`account/model`), called with the virtual account's `api_key`. */
+  /** The decision model every tenant classifies with (`account/model`), called with `api_key`. */
   decision_model: z.object({
     name: z.string().min(1),
     api_key: z.string().min(1),
+    base_url: z.url().optional(),
   }),
-  tenants: z.record(z.string(), z.object({ enabled: z.enum(['off', 'on']).default('off') })),
+  all_tenants: z.enum(['off', 'on']).default('off'),
+  tenants: z.record(z.string(), z.object({ enabled: z.enum(['off', 'on']).default('off') })).default({}),
 });
 
 export type TrueFoundryModelRouting = z.infer<typeof TrueFoundryModelRoutingSchema>;
@@ -216,7 +218,7 @@ export function parseTrueFoundryModelRouting(raw: string | undefined): TrueFound
     return TrueFoundryModelRoutingSchema.parse(JSON.parse(raw));
   } catch (error) {
     throw new Error(
-      'Environment variable TRUEFOUNDRY_MODEL_ROUTING must be a JSON object with "decision_model" (name, api_key) and per-tenant "tenants" entries (e.g. {"decision_model":{"name":"typesafe/jev-1.13.0","api_key":"<token>"},"tenants":{"<tenant_id>":{"enabled":"on"}}})',
+      'Environment variable TRUEFOUNDRY_MODEL_ROUTING must be a JSON object with "decision_model" (name, api_key). Set "all_tenants":"on" to enable every tenant, or list "tenants" (e.g. {"decision_model":{"name":"typesafe/jev-1.13.0","api_key":"<token>"},"all_tenants":"on"})',
       { cause: error },
     );
   }
@@ -1244,8 +1246,11 @@ export type DistributedServerConfiguration = SharedServerConfiguration & {
    * Optional model routing for subagents and `auto` root agents (TrueFoundry mode only). JSON object with optional
    * `conversation` and `task` prompts (`instructions`, `categories`) overriding what the decision model is asked for
    * the root thread and for subagents, optional `move_down_confidence` (how sure it must be to move the root thread
-   * to a lower category), the shared `decision_model` (with the `api_key` of its virtual account), and
-   * per-tenant entries: `enabled` (`off` | `on`). Unset, or a tenant not listed → off.
+   * to a lower category), and the shared `decision_model`: `name` (`account/model`), `api_key`, and optional
+   * `base_url`. With `base_url`, that endpoint is called with the key and ServiceFoundry is not contacted. Without
+   * it, the key resolves the model and the default AI gateway through ServiceFoundry. `all_tenants`
+   * (`off` | `on`, default `off`) and per-tenant `enabled` (`off` | `on`): `all_tenants: on` enables every tenant
+   * except those set to `off`. Otherwise a tenant not listed → off.
    * Env: `TRUEFOUNDRY_MODEL_ROUTING`.
    */
   TRUEFOUNDRY_MODEL_ROUTING: TrueFoundryModelRouting | undefined;
@@ -1709,13 +1714,18 @@ export function artifactsCapabilityForTenant(
   return { status: 'not_configured' };
 }
 
-/** The tenant's routing entry when that tenant has model routing on. */
 export function enabledTenantModelRouting(routing: TrueFoundryModelRouting | undefined, tenantId: string) {
   const tenant = routing?.tenants[tenantId];
-  if (tenant?.enabled !== 'on') {
+  if (tenant?.enabled === 'off') {
     return undefined;
   }
-  return tenant;
+  if (tenant?.enabled === 'on') {
+    return tenant;
+  }
+  if (routing?.all_tenants === 'on') {
+    return { enabled: 'on' };
+  }
+  return undefined;
 }
 
 /** Runtime auth/integration mode for this process. */

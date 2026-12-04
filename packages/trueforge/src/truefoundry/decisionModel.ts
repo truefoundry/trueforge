@@ -53,24 +53,35 @@ export async function loadDecisionModel(input: {
   if (!isTrueFoundryModeEnabled(configuration) || input.client === undefined) {
     return undefined;
   }
+  const client = input.client;
   const routing = trueFoundryModelRouting();
   if (routing === undefined) {
     return undefined;
   }
-  const { name, api_key: apiKey } = routing.decision_model;
+  const { name, api_key: apiKey, base_url: baseUrlOverride } = routing.decision_model;
   const parsed = parseModelFqn(name);
   if (parsed === undefined) {
     throw new Error(`Model routing decision_model.name must be "account/model": ${name}`);
+  }
+  if (baseUrlOverride !== undefined) {
+    return buildDecisionModel({
+      name,
+      apiKey,
+      baseUrl: baseUrlOverride,
+      accountName: parsed.providerName,
+      modelName: parsed.modelName,
+      contextLength: undefined,
+    });
   }
   let integrations: unknown[];
   let installations: unknown;
   try {
     [integrations, installations] = await Promise.all([
-      input.client.listProviderIntegrations({
+      client.listProviderIntegrations({
         accessToken: apiKey,
         filter: { provider_account_name: parsed.providerName, name: parsed.modelName },
       }),
-      input.client.listGatewayInstallations(apiKey),
+      client.listGatewayInstallations(apiKey),
     ]);
   } catch (error) {
     throw new Error(`Model routing could not load decision model "${name}" from the ServiceFoundry server`, {
@@ -89,15 +100,33 @@ export async function loadDecisionModel(input: {
   } catch (error) {
     throw new Error('Model routing could not resolve the default TrueFoundry AI gateway', { cause: error });
   }
+  return buildDecisionModel({
+    name,
+    apiKey,
+    baseUrl,
+    accountName: model.accountName,
+    modelName: model.modelName,
+    contextLength: model.properties.context_length,
+  });
+}
+
+function buildDecisionModel(input: {
+  name: string;
+  apiKey: string;
+  baseUrl: string;
+  accountName: string;
+  modelName: string;
+  contextLength: number | undefined;
+}): DecisionModel {
   return {
     client: new OpenAIDecisionModel({
-      provider: { type: 'truefoundry', name: model.accountName },
-      model: { id: `${model.accountName}/${model.modelName}`, name: model.modelName },
-      name,
-      baseUrl,
-      apiKey,
+      provider: { type: 'truefoundry', name: input.accountName },
+      model: { id: `${input.accountName}/${input.modelName}`, name: input.modelName },
+      name: input.name,
+      baseUrl: input.baseUrl,
+      apiKey: input.apiKey,
       headers: {},
     }),
-    properties: { contextLength: model.properties.context_length },
+    properties: { contextLength: input.contextLength },
   };
 }
