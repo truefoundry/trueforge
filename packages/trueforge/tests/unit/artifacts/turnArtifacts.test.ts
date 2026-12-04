@@ -1,4 +1,4 @@
-import type { Subject } from '@truefoundry/trueforge-core/agent-session';
+import { InvalidPageTokenError, type Subject } from '@truefoundry/trueforge-core/agent-session';
 import type { IObjectStore } from '@truefoundry/trueforge-core/core';
 import { resolveTurnArtifactsProvider } from '../../../src/artifacts/turnArtifacts';
 import type { ArtifactsConfig } from '../../../src/config';
@@ -28,6 +28,8 @@ function artifactRecord(overrides: Partial<ArtifactRecord> = {}): ArtifactRecord
 function setup(
   options: {
     existing?: ArtifactRecord;
+    nextPageToken?: string;
+    listError?: Error;
     objectStore?: IObjectStore | undefined;
     overrides?: Partial<Parameters<typeof resolveTurnArtifactsProvider>[0]>;
   } = {},
@@ -43,10 +45,13 @@ function setup(
   };
   const createVersion = jest.fn((): Promise<ArtifactVersionRecord | undefined> => Promise.resolve(version));
   const listArtifacts = jest.fn((_input: ListArtifactsInput) =>
-    Promise.resolve({
-      data: options.existing === undefined ? [] : [options.existing],
-      pagination: { limit: 25 },
-    }),
+    options.listError === undefined
+      ? Promise.resolve({
+          data: options.existing === undefined ? [] : [options.existing],
+          pagination:
+            options.nextPageToken === undefined ? { limit: 25 } : { limit: 25, next_page_token: options.nextPageToken },
+        })
+      : Promise.reject(options.listError),
   );
   const provider = resolveTurnArtifactsProvider({
     tenant_id: 't1',
@@ -101,30 +106,49 @@ describe('resolveTurnArtifactsProvider', () => {
     await expect(provider?.getArtifactWithAccess({ artifact_id: 'art-1' })).resolves.toEqual(expected);
   });
 
-  it("lists the user's artifacts up to the limit", async () => {
-    const { provider, listArtifacts } = setup({ existing: artifactRecord() });
+  it("lists a page of the user's artifacts in the tool's output shape", async () => {
+    const { provider, listArtifacts } = setup({ existing: artifactRecord(), nextPageToken: 'page-3' });
 
-    await expect(provider?.listArtifacts({ limit: 3 })).resolves.toEqual([
-      {
-        artifact_id: 'art-1',
-        name: 'Report',
-        created_by_subject: { subject_display_name: 'User' },
-        latest_file_metadata: FILES_METADATA,
-        created_at: '2026-11-26T00:00:00.000Z',
-        updated_at: '2026-11-26T00:00:00.000Z',
-      },
+    await expect(provider?.listArtifacts({ limit: 3, page_token: 'page-2' })).resolves.toEqual({
+      artifacts: [
+        {
+          artifact_id: 'art-1',
+          name: 'Report',
+          created_by_subject: { subject_display_name: 'User' },
+          files_metadata: { is_dir: false, size_bytes: 5, entry_point: 'index.html' },
+          created_at: '2026-11-26T00:00:00.000Z',
+          updated_at: '2026-11-26T00:00:00.000Z',
+        },
+      ],
+      next_page_token: 'page-3',
+    });
+    expect(listArtifacts.mock.calls).toStrictEqual([
+      [{ tenant_id: 't1', created_by_subject_id: 'u1', limit: 3, page_token: 'page-2' }],
     ]);
-    expect(listArtifacts).toHaveBeenCalledWith({ tenant_id: 't1', created_by_subject_id: 'u1', limit: 3 });
   });
 
-  it("lists all the user's artifacts unpaginated without a limit", async () => {
-    const { provider, listArtifacts } = setup({ existing: artifactRecord() });
+  it('lists the first page without a page token and returns a null token on the last page', async () => {
+    const { provider, listArtifacts } = setup();
 
-    const listed = await provider?.listArtifacts({ limit: null });
-    expect(listed?.map(a => a.artifact_id)).toEqual(['art-1']);
+    await expect(provider?.listArtifacts({ limit: 25, page_token: null })).resolves.toEqual({
+      artifacts: [],
+      next_page_token: null,
+    });
     expect(listArtifacts.mock.calls).toStrictEqual([
-      [{ tenant_id: 't1', created_by_subject_id: 'u1', limit: undefined }],
+      [{ tenant_id: 't1', created_by_subject_id: 'u1', limit: 25, page_token: undefined }],
     ]);
+  });
+
+  it('is undefined for an invalid page token and rethrows other store errors', async () => {
+    await expect(
+      setup({ listError: new InvalidPageTokenError('bogus') }).provider?.listArtifacts({
+        limit: 25,
+        page_token: 'bogus',
+      }),
+    ).resolves.toBeUndefined();
+    await expect(
+      setup({ listError: new Error('db down') }).provider?.listArtifacts({ limit: 25, page_token: null }),
+    ).rejects.toThrow('db down');
   });
 
   it.each([

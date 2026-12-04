@@ -24,6 +24,8 @@ export const PULL_ARTIFACT_TOOL_NAME = 'pull_artifact';
 export const LIST_ARTIFACTS_TOOL_NAME = 'list_artifacts';
 const ARTIFACTS_INSTRUCTION_TAG = 'artifacts';
 const TRANSFER_CONCURRENCY = 4;
+const LIST_ARTIFACTS_PAGE_LIMIT = 25;
+
 const pushArtifactInputSchema = z
   .object({
     artifact_id: z.string().min(1).optional().describe('Existing artifact to update. Omit to create a new artifact.'),
@@ -63,7 +65,14 @@ const listArtifactsInputSchema = z
       .int()
       .min(1)
       .optional()
-      .describe('Number of most recently updated artifacts to return. Omit to return all.'),
+      .describe(
+        `Page size. Omitted or above ${String(LIST_ARTIFACTS_PAGE_LIMIT)} uses ${String(LIST_ARTIFACTS_PAGE_LIMIT)}.`,
+      ),
+    page_token: z
+      .string()
+      .min(1)
+      .optional()
+      .describe('next_page_token from a previous list_artifacts result. Omit for the first page.'),
   })
   .strict();
 
@@ -111,8 +120,11 @@ const PULL_ARTIFACT_TOOL_DESCRIPTION = [
 ].join('\n');
 
 /** What the tool does — param details live on the Zod schema `.describe`s. */
-const LIST_ARTIFACTS_TOOL_DESCRIPTION =
-  "List artifacts the Agent can pull, most recently updated first. Returns each artifact's artifact_id, name, creator, files_metadata (entry_point, is_dir and size_bytes), created_at and updated_at.";
+const LIST_ARTIFACTS_TOOL_DESCRIPTION = [
+  `List artifacts the Agent can pull, most recently updated first, one page of at most limit (default and maximum ${String(LIST_ARTIFACTS_PAGE_LIMIT)}) artifacts per call.`,
+  'Returns artifacts, each with its artifact_id, name, creator (created_by_subject), files_metadata (entry_point, is_dir and size_bytes), created_at and updated_at, and next_page_token: an opaque token for the next page, or null on the last page.',
+  'To read the next page, the Agent passes next_page_token as page_token; omitting page_token returns the first page.',
+].join('\n');
 
 type SandboxMetadata = { sandboxInfo: SandboxInfo; sandboxCreated: boolean } | undefined;
 
@@ -337,20 +349,17 @@ class ArtifactTools extends LocalToolMCP {
   private async list(input: ListArtifactsInput): Promise<CallToolResponse> {
     const { provider, logger } = this.#options;
     try {
-      const listed = await provider.listArtifacts({ limit: input.limit ?? null });
-      const artifacts = listed.map(a => ({
-        artifact_id: a.artifact_id,
-        name: a.name,
-        created_by_subject: { subject_display_name: a.created_by_subject.subject_display_name },
-        files_metadata: {
-          is_dir: a.latest_file_metadata.is_dir ?? false,
-          size_bytes: a.latest_file_metadata.total_bytes,
-          entry_point: a.latest_file_metadata.entry_point,
-        },
-        created_at: a.created_at,
-        updated_at: a.updated_at,
-      }));
-      return toolResultResponse({ text: JSON.stringify({ artifacts }) });
+      const listed = await provider.listArtifacts({
+        limit: Math.min(input.limit ?? LIST_ARTIFACTS_PAGE_LIMIT, LIST_ARTIFACTS_PAGE_LIMIT),
+        page_token: input.page_token ?? null,
+      });
+      if (listed === undefined) {
+        return failure(
+          'Invalid page_token: pass a next_page_token returned by list_artifacts, or omit it for the first page.',
+          undefined,
+        );
+      }
+      return toolResultResponse({ text: JSON.stringify(listed) });
     } catch (error) {
       logger.error('list_artifacts failed', { ...extractErrorLogFields(error), reportable_error: { error } });
       return failure(`List failed: ${error instanceof Error ? error.message : String(error)}`, undefined);

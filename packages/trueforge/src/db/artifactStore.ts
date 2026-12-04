@@ -30,19 +30,9 @@ export interface ListArtifactsInput {
   created_by_subject_id: string;
   /** Case-insensitive substring match. */
   name?: string | undefined;
-  /** Page size; omit to list every match unpaginated. */
-  limit?: number | undefined;
-  /** Ignored without `limit`. */
+  limit: number;
   page_token?: string | undefined;
 }
-
-export interface ListArtifactsResult {
-  data: ArtifactRecord[];
-  /** Undefined when `limit` is omitted. */
-  pagination: TokenPagination | undefined;
-}
-
-export type PaginatedArtifacts = ListArtifactsResult & { pagination: TokenPagination };
 
 export interface ListSessionArtifactsInput {
   tenant_id: string;
@@ -83,8 +73,7 @@ export interface IArtifactStore {
    */
   updateArtifact(input: UpdateArtifactInput): Promise<ArtifactRecord | undefined>;
   /** Most recently updated first. */
-  listArtifacts(input: ListArtifactsInput & { limit: number }): Promise<PaginatedArtifacts>;
-  listArtifacts(input: ListArtifactsInput): Promise<ListArtifactsResult>;
+  listArtifacts(input: ListArtifactsInput): Promise<{ data: ArtifactRecord[]; pagination: TokenPagination }>;
   /** Artifacts with at least one version created in the session, most recently updated first. */
   listSessionArtifacts(input: ListSessionArtifactsInput): Promise<ArtifactRecord[]>;
   /**

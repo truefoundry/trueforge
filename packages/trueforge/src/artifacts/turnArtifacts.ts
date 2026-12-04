@@ -1,4 +1,4 @@
-import type { Subject } from '@truefoundry/trueforge-core/agent-session';
+import { InvalidPageTokenError, type Subject } from '@truefoundry/trueforge-core/agent-session';
 import type { IArtifactsProvider } from '@truefoundry/trueforge-core/core';
 import type { ArtifactsConfig } from '../config';
 import type { IArtifactStore } from '../db/artifactStore';
@@ -39,21 +39,37 @@ export function resolveTurnArtifactsProvider(input: {
       const access = artifact.created_by_subject.subject_id === subject.subject_id ? 'write' : 'none';
       return { name: artifact.name, access, latest_file_metadata: artifact.latest_file_metadata };
     },
-    listArtifacts: async ({ limit }) => {
-      // Only the creator can access an artifact for now.
-      const { data } = await artifactStore.listArtifacts({
-        tenant_id,
-        created_by_subject_id: subject.subject_id,
-        limit: limit ?? undefined,
-      });
-      return data.map(artifact => ({
-        artifact_id: artifact.id,
-        name: artifact.name,
-        created_by_subject: { subject_display_name: artifact.created_by_subject.subject_display_name },
-        latest_file_metadata: artifact.latest_file_metadata,
-        created_at: artifact.created_at,
-        updated_at: artifact.updated_at,
-      }));
+    listArtifacts: async ({ limit, page_token }) => {
+      let page;
+      try {
+        // Only the creator can access an artifact for now.
+        page = await artifactStore.listArtifacts({
+          tenant_id,
+          created_by_subject_id: subject.subject_id,
+          limit,
+          page_token: page_token ?? undefined,
+        });
+      } catch (error) {
+        if (error instanceof InvalidPageTokenError) {
+          return undefined;
+        }
+        throw error;
+      }
+      return {
+        artifacts: page.data.map(artifact => ({
+          artifact_id: artifact.id,
+          name: artifact.name,
+          created_by_subject: { subject_display_name: artifact.created_by_subject.subject_display_name },
+          files_metadata: {
+            is_dir: artifact.latest_file_metadata.is_dir ?? false,
+            size_bytes: artifact.latest_file_metadata.total_bytes,
+            entry_point: artifact.latest_file_metadata.entry_point,
+          },
+          created_at: artifact.created_at,
+          updated_at: artifact.updated_at,
+        })),
+        next_page_token: page.pagination.next_page_token ?? null,
+      };
     },
     createVersion: async ({ artifact_id, name, files_metadata }) => {
       const created = await artifactStore.createVersion({

@@ -26,7 +26,8 @@ const FILES = [
 type CreateVersionInput = Parameters<IArtifactsProvider['createVersion']>[0];
 type ArtifactWithAccess = Awaited<ReturnType<IArtifactsProvider['getArtifactWithAccess']>>;
 type StoredObjects = Awaited<ReturnType<IArtifactsProvider['objectStore']['listObjects']>>;
-type ListedArtifacts = Awaited<ReturnType<IArtifactsProvider['listArtifacts']>>;
+type ListArtifactsCall = Parameters<IArtifactsProvider['listArtifacts']>[0];
+type ListedPage = Awaited<ReturnType<IArtifactsProvider['listArtifacts']>>;
 
 const LAST_MODIFIED = '2026-01-01T00:00:00.000Z';
 
@@ -52,11 +53,11 @@ function setup(
     downloaded?: ArtifactDownloadResult;
     stored?: (prefix: string) => StoredObjects;
     existing?: ArtifactWithAccess;
-    listed?: ListedArtifacts;
+    listed?: ListedPage;
     listError?: Error;
   } = {},
 ) {
-  const listLimits: (number | null)[] = [];
+  const listCalls: ListArtifactsCall[] = [];
   const uploadRequests: ArtifactUploadRequest[] = [];
   const downloadRequests: { artifactId: string; request: ArtifactDownloadRequest }[] = [];
   const createdVersions: CreateVersionInput[] = [];
@@ -74,10 +75,10 @@ function setup(
           ? options.existing
           : { name: 'Report', access: 'write', latest_file_metadata: LATEST_FILE_METADATA },
       ),
-    listArtifacts: ({ limit }) => {
-      listLimits.push(limit);
+    listArtifacts: input => {
+      listCalls.push(input);
       return options.listError === undefined
-        ? Promise.resolve(options.listed ?? [])
+        ? Promise.resolve('listed' in options ? options.listed : { artifacts: [], next_page_token: null })
         : Promise.reject(options.listError);
     },
     createVersion: input => {
@@ -139,7 +140,7 @@ function setup(
     call: (args: Record<string, unknown>) => callTool(PUSH_ARTIFACT_TOOL_NAME, args),
     pull: (args: Record<string, unknown>) => callTool(PULL_ARTIFACT_TOOL_NAME, args),
     list: (args: Record<string, unknown>) => callTool(LIST_ARTIFACTS_TOOL_NAME, args),
-    listLimits,
+    listCalls,
     provider,
     toolSet,
     uploadRequests,
@@ -450,26 +451,21 @@ describe('pull_artifact', () => {
 });
 
 describe('list_artifacts', () => {
-  const listed: ListedArtifacts = [
-    {
-      artifact_id: 'art-1',
-      name: 'Report',
-      created_by_subject: { subject_display_name: 'User' },
-      latest_file_metadata: { ...LATEST_FILE_METADATA, is_dir: true },
-      created_at: '2026-11-26T00:00:00.000Z',
-      updated_at: '2026-11-27T00:00:00.000Z',
-    },
-    {
-      artifact_id: 'art-2',
-      name: 'Notes',
-      created_by_subject: { subject_display_name: 'User' },
-      latest_file_metadata: { entry_point: 'notes.md', total_bytes: 3, root_path: 'artifacts/t1/art-2/p1' },
-      created_at: '2026-11-25T00:00:00.000Z',
-      updated_at: '2026-11-25T00:00:00.000Z',
-    },
-  ];
+  const listed: ListedPage = {
+    artifacts: [
+      {
+        artifact_id: 'art-1',
+        name: 'Report',
+        created_by_subject: { subject_display_name: 'User' },
+        files_metadata: { is_dir: true, size_bytes: 8, entry_point: 'index.html' },
+        created_at: '2026-11-26T00:00:00.000Z',
+        updated_at: '2026-11-27T00:00:00.000Z',
+      },
+    ],
+    next_page_token: 'page-2',
+  };
 
-  it('describes its output', async () => {
+  it('describes its output and pagination', async () => {
     const { toolSet } = setup();
     const tools = await toolSet?.listTools();
     if (!tools || 'authRequired' in tools) {
@@ -477,51 +473,44 @@ describe('list_artifacts', () => {
     }
     const description = tools.result.tools.find(t => t.name === LIST_ARTIFACTS_TOOL_NAME)?.description;
     expect(description).toContain('most recently updated first');
+    expect(description).toContain('default and maximum 25');
+    expect(description).toContain('next_page_token');
   });
 
-  it('lists all artifacts with their files metadata when limit is omitted', async () => {
-    const { list, listLimits } = setup({ listed });
-    const response = await list({});
-    expect(response).toEqual({
-      sandboxInfo: undefined,
-      sandboxCreated: undefined,
+  it('returns the first page of 25 by default with the provider result unchanged', async () => {
+    const { list, listCalls } = setup({ listed });
+    expect(await list({})).toEqual({ sandboxInfo: undefined, sandboxCreated: undefined, isError: false, body: listed });
+    expect(listCalls).toEqual([{ limit: 25, page_token: null }]);
+  });
+
+  it.each([
+    [3, 3],
+    [26, 25],
+  ])('passes limit %s as %s with the page token', async (limit, expected) => {
+    const { list, listCalls } = setup();
+    expect(await list({ limit, page_token: 'page-2' })).toMatchObject({
       isError: false,
-      body: {
-        artifacts: [
-          {
-            artifact_id: 'art-1',
-            name: 'Report',
-            created_by_subject: { subject_display_name: 'User' },
-            files_metadata: { is_dir: true, size_bytes: 8, entry_point: 'index.html' },
-            created_at: '2026-11-26T00:00:00.000Z',
-            updated_at: '2026-11-27T00:00:00.000Z',
-          },
-          {
-            artifact_id: 'art-2',
-            name: 'Notes',
-            created_by_subject: { subject_display_name: 'User' },
-            files_metadata: { is_dir: false, size_bytes: 3, entry_point: 'notes.md' },
-            created_at: '2026-11-25T00:00:00.000Z',
-            updated_at: '2026-11-25T00:00:00.000Z',
-          },
-        ],
-      },
+      body: { artifacts: [], next_page_token: null },
     });
-    expect(listLimits).toEqual([null]);
+    expect(listCalls).toEqual([{ limit: expected, page_token: 'page-2' }]);
   });
 
-  it('passes the given limit', async () => {
-    const { list, listLimits } = setup();
-    expect(await list({ limit: 3 })).toMatchObject({ isError: false, body: { artifacts: [] } });
-    expect(listLimits).toEqual([3]);
-  });
-
-  it.each([0, 1.5])('rejects limit %s at input validation', async limit => {
-    const { list, listLimits } = setup();
-    const { isError, body } = await list({ limit });
+  it.each([{ limit: 0 }, { limit: 1.5 }, { page_token: '' }])('rejects %j at input validation', async args => {
+    const { list, listCalls } = setup();
+    const { isError, body } = await list(args);
     expect(isError).toBe(true);
     expect(body['error']).toBe('Validation failed');
-    expect(listLimits).toHaveLength(0);
+    expect(listCalls).toHaveLength(0);
+  });
+
+  it('fails with a readable error when the page token is invalid', async () => {
+    const { list } = setup({ listed: undefined });
+    const { isError, body } = await list({ page_token: 'bogus' });
+    expect(isError).toBe(true);
+    expect(body).toEqual({
+      error_message:
+        'Invalid page_token: pass a next_page_token returned by list_artifacts, or omit it for the first page.',
+    });
   });
 
   it('fails when the provider fails', async () => {
