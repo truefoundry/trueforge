@@ -407,7 +407,7 @@ describe('Sandbox artifact transfer', () => {
     return { sandbox, execs, uploads, uploadedContent };
   }
 
-  it('metadata copies the script and runs it on the dir in one exec', async () => {
+  it('metadata runs the script uploaded at init on the dir in one exec', async () => {
     const { sandbox, execs, uploads } = makeSandbox();
     const run = await sandbox.gatherArtifactDirMetadata("/home/trueforge/it's");
 
@@ -444,7 +444,7 @@ describe('Sandbox artifact transfer', () => {
     });
   });
 
-  it('upload copies the script and request, then runs and deletes the request in one exec', async () => {
+  it('upload copies the request, then runs and deletes the request in one exec', async () => {
     const { sandbox, execs, uploads } = makeSandbox();
     const run = await sandbox.uploadArtifactFiles({
       requestId: 'p1',
@@ -459,7 +459,15 @@ describe('Sandbox artifact transfer', () => {
     expect(last?.timeoutSeconds).toBe(300);
   });
 
-  it('download copies the script and a URL-free request into the downloads dir, passing the URLs only in the exec env', async () => {
+  it('uploads the script once at init, not on every transfer', async () => {
+    const { sandbox, uploads } = makeSandbox();
+    await sandbox.gatherArtifactDirMetadata('/home/trueforge/report');
+    await sandbox.uploadArtifactFiles({ requestId: 'p1', request: { base_path: '/home/trueforge/report', files: [] } });
+
+    expect(uploads).toEqual([SCRIPT, `${ARTIFACTS_DIR}/uploads/uploadFile_p1.json`]);
+  });
+
+  it('download copies a URL-free request into the downloads dir, passing the URLs only in the exec env', async () => {
     const { sandbox, execs, uploads, uploadedContent } = makeSandbox();
     const run = await sandbox.downloadArtifactFiles({
       requestId: 'p1',

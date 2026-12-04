@@ -841,11 +841,6 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
       scriptPath: this.provider.getArtifactTransferPath(sandboxId),
       artifactsDir: this.provider.getArtifactsDir(sandboxId),
     };
-    await this.provider.uploadFile({
-      sandboxId,
-      remotePath: paths.scriptPath,
-      content: Buffer.from(sandboxScripts.artifactTransfer, 'utf-8'),
-    });
     const requestFile = input.requestFile?.(paths);
     if (requestFile !== undefined) {
       await this.provider.uploadFile({ sandboxId, ...requestFile });
@@ -876,7 +871,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
   }
 
   /**
-   * Upload the MCP client Python script to the sandbox on the first tool call.
+   * Upload the MCP client and artifact transfer scripts to the sandbox on the first tool call.
    * The sandbox filesystem is persistent within a session, so this only needs to run once.
    */
   private async ensureSandboxInitialized(): Promise<void> {
@@ -904,7 +899,9 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     const toolResultDumpDir = this.provider.getToolResultDumpDir(sandboxId);
     const artifactsDownloadsDir = artifactDownloadsDir(this.provider.getArtifactsDir(sandboxId));
 
-    this.logger.info('Uploading MCP client script and preparing skills and artifacts directories in sandbox');
+    this.logger.info(
+      'Uploading MCP client and artifact transfer scripts and preparing skills and artifacts directories in sandbox',
+    );
 
     this.mcpClientInstall = this.codeModeTransport?.getClientInstall({ sandboxId });
     const install = this.mcpClientInstall;
@@ -924,6 +921,12 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
       }
     }
     ensureExecSuccess(await this.provider.exec({ sandboxId, command: `mkdir -p ${dirs.join(' ')}` }));
+
+    await this.provider.uploadFile({
+      sandboxId,
+      remotePath: this.provider.getArtifactTransferPath(sandboxId),
+      content: Buffer.from(sandboxScripts.artifactTransfer, 'utf-8'),
+    });
 
     const initSteps: string[] = [];
     if (install !== undefined) {
