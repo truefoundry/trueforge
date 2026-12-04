@@ -22,10 +22,12 @@ function renderEditor({
   spec,
   onChange,
   serverTools = tools,
+  toolsError = null,
 }: {
   spec: AgentSpec;
   onChange: (next: AgentSpec) => void;
   serverTools?: McpToolSelection[];
+  toolsError?: string | null;
 }) {
   return render(
     <SlotsProvider>
@@ -38,7 +40,7 @@ function renderEditor({
         connectorLoading={false}
         connectorError={null}
         toolsLoading={false}
-        toolsError={null}
+        toolsError={toolsError}
         onQueryChange={vi.fn()}
         onSelectConnector={vi.fn()}
         onRetryTools={vi.fn()}
@@ -244,6 +246,69 @@ describe('AgentMcpEditorContent tool approvals', () => {
 
     expect(screen.queryByRole('button', { name: /^Require approval for/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('switch', { name: /^Require approval for/ })).not.toBeInTheDocument();
+  });
+
+  it('lets a mounted server clear approvals when tool listing fails', () => {
+    const onChange = vi.fn();
+    renderEditor({
+      spec: mountedSpec,
+      onChange,
+      serverTools: [],
+      toolsError: 'Failed to list tools',
+    });
+
+    const toggle = screen.getByRole('button', { name: 'Require approval for Linear' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(toggle);
+
+    expect(onChange).toHaveBeenCalledWith({
+      model: { type: 'fixed', name: 'openai/gpt' },
+      mcpServers: [{ id: 'linear', name: 'Linear', enableTools: ['@all'], requireApprovalForTools: [] }],
+    });
+  });
+
+  it('writes @all when the server approval toggle is turned on', () => {
+    const onChange = vi.fn();
+    renderEditor({
+      spec: {
+        model: { type: 'fixed', name: 'openai/gpt' },
+        mcpServers: [{ id: 'linear', name: 'Linear', enableTools: ['@all'], requireApprovalForTools: [] }],
+      },
+      onChange,
+    });
+
+    const toggle = screen.getByRole('button', { name: 'Require approval for Linear' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(toggle);
+
+    expect(onChange).toHaveBeenCalledWith({
+      model: { type: 'fixed', name: 'openai/gpt' },
+      mcpServers: [{ id: 'linear', name: 'Linear', enableTools: ['@all'], requireApprovalForTools: ['@all'] }],
+    });
+  });
+
+  it('shows the server approval toggle as on when the server requires approvals', () => {
+    renderEditor({
+      spec: {
+        model: { type: 'fixed', name: 'openai/gpt' },
+        mcpServers: [{ id: 'linear', name: 'Linear', enableTools: ['@all'], requireApprovalForTools: ['@all'] }],
+      },
+      onChange: vi.fn(),
+    });
+
+    expect(screen.getByRole('button', { name: 'Require approval for Linear' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('switch', { name: 'Require tool approvals for this server' })).not.toBeInTheDocument();
+  });
+
+  it('hides the server approval toggle until the server is mounted', () => {
+    renderEditor({
+      spec: { model: { type: 'fixed', name: 'openai/gpt' } },
+      onChange: vi.fn(),
+      serverTools: [],
+      toolsError: 'Failed to list tools',
+    });
+
+    expect(screen.queryByRole('button', { name: 'Require approval for Linear' })).not.toBeInTheDocument();
   });
 
   it('gates only the enabled destructive tools', () => {
