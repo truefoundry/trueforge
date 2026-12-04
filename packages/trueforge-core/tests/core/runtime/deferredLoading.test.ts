@@ -1,7 +1,13 @@
 import type { AgentCapability } from '../../../src/core/capabilities/AgentCapability';
 import { currentDateTime } from '../../../src/core/capabilities/builtins/CurrentDateTime';
+import { EventType, type ModelMessageDeltaEvent } from '../../../src/core/events/schema';
 import { InstructionBuilder } from '../../../src/core/InstructionBuilder';
 import type { LLMCreateParamsStreaming } from '../../../src/core/llm/ILLM';
+import {
+  getEmptyUsage,
+  type ExtendedChatCompletionChunk,
+  type RawAssistantMessageWithUsage,
+} from '../../../src/core/llm/LLMTypes';
 import { isCallToolResponseResult, type IToolSet } from '../../../src/core/mcp/IMCPServer';
 import { AgentThread } from '../../../src/core/runtime/AgentThread';
 import {
@@ -26,6 +32,61 @@ import {
 const DEFERRED_TOOLS_INSTRUCTION = 'deferred-tools-instructions';
 
 const silentLogger = makeSilentLogger();
+
+// eslint-disable-next-line @typescript-eslint/require-await -- async generator fixture yields stream chunks.
+async function* deferredToolCallStream(): AsyncGenerator<
+  ExtendedChatCompletionChunk,
+  RawAssistantMessageWithUsage,
+  unknown
+> {
+  const arguments_ = JSON.stringify({ mcp_server: 'lazy-server', tool_name: 'actual_tool', input: { value: 1 } });
+  yield {
+    id: 'chunk-deferred-tool',
+    object: 'chat.completion.chunk',
+    created: 0,
+    model: 'test-model',
+    choices: [
+      {
+        index: 0,
+        delta: {
+          role: 'assistant',
+          tool_calls: [
+            {
+              index: 0,
+              id: 'call-deferred',
+              type: 'function',
+              function: { name: CALL_TOOL_NAME, arguments: arguments_ },
+            },
+          ],
+        },
+        finish_reason: 'tool_calls',
+      },
+    ],
+  };
+  yield {
+    id: 'chunk-final-usage',
+    object: 'chat.completion.chunk',
+    created: 0,
+    model: 'test-model',
+    choices: [{ index: 0, delta: {}, finish_reason: null }],
+    usage: getEmptyUsage(),
+  };
+  return {
+    output: {
+      role: 'assistant',
+      content: null,
+      tool_calls: [
+        {
+          id: 'call-deferred',
+          type: 'function',
+          function: { name: CALL_TOOL_NAME, arguments: arguments_ },
+        },
+      ],
+    },
+    usage: getEmptyUsage(),
+    finish_reason: null,
+  };
+}
 
 function deferredInstructionText(servers: IToolSet[]): string {
   const builder = InstructionBuilder.createSystemPrompt('test');
@@ -188,5 +249,75 @@ describe('AgentThread deferred meta tools', () => {
     for (const metaTool of META_TOOL_NAMES) {
       expect(names.includes(metaTool)).toBe(false);
     }
+  });
+
+  it('emits resolved tool info in a final delta for deferred tool calls', async () => {
+    const server = makeMockIMCPServer({
+      name: 'lazy-server',
+      preload: false,
+      tools: [{ name: 'actual_tool', description: 'Actual tool', inputSchema: OBJECT_INPUT_SCHEMA, preload: false }],
+    });
+    server.toolCallInfo = jest.fn(() =>
+      Promise.resolve({
+        type: 'mcp',
+        mcp_server_id: 'lazy-server',
+        mcp_server_name: 'lazy-server',
+        original_tool_name: 'actual_tool',
+        is_approval_required: false,
+        is_client_side: false,
+      }),
+    );
+    const create = jest.fn(() => deferredToolCallStream());
+    const thread = new AgentThread({
+      lastUsedModel: null,
+      threadId: 'main',
+      title: 'Main',
+      tracing: NOOP_AGENT_TRACING,
+      logger: silentLogger,
+      definition: { toolSets: [server] },
+      resolveModel: () =>
+        Promise.resolve({
+          model: { client: { create, createNonStream: jest.fn() }, name: TEST_MODEL_NAME },
+          autoRouted: false,
+          decision: null,
+        }),
+      context: [{ role: 'user', content: 'hi' }],
+    });
+    const modelDeltas: ModelMessageDeltaEvent[] = [];
+    for await (const event of thread.execute({ signal: new AbortController().signal })) {
+      if (event.type === EventType.MODEL_MESSAGE_DELTA) {
+        modelDeltas.push(event);
+        if (event.tool_calls?.some(toolCall => toolCall.tool_info?.type === 'mcp')) {
+          break;
+        }
+      }
+    }
+
+    const finalDelta = modelDeltas[modelDeltas.length - 1];
+    expect(modelDeltas).toHaveLength(3);
+    expect(modelDeltas.slice(0, -1).every(event => event.finish_reason === undefined)).toBe(true);
+    expect(modelDeltas[0]?.tool_calls).toMatchObject([
+      {
+        index: 0,
+        id: 'call-deferred',
+        function: { name: CALL_TOOL_NAME },
+      },
+    ]);
+    expect(finalDelta).toMatchObject({
+      finish_reason: 'tool_calls',
+      tool_calls: [
+        {
+          index: 0,
+          id: 'call-deferred',
+          tool_info: {
+            type: 'mcp',
+            server_id: 'lazy-server',
+            server_name: 'lazy-server',
+            name: 'actual_tool',
+          },
+        },
+      ],
+    });
+    expect(finalDelta?.tool_calls).toHaveLength(1);
   });
 });

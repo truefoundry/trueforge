@@ -364,14 +364,13 @@ async function buildModelMessageDeltaEvent({
 }): Promise<ModelMessageDeltaEvent | undefined> {
   const choice = chunk.choices[0];
   const delta = choice?.delta;
-  const finishReason = choice?.finish_reason;
 
-  if (!delta || (Object.keys(delta).length === 0 && !finishReason && !usage)) {
+  if (!delta || (Object.keys(delta).length === 0 && !usage)) {
     return;
   }
 
   // Drop empty deltas that carry no displayable or actionable data
-  if (!delta.tool_calls?.length && !delta.content && !delta.reasoning_content && !finishReason && !usage) {
+  if (!delta.tool_calls?.length && !delta.content && !delta.reasoning_content && !usage) {
     return;
   }
 
@@ -400,7 +399,6 @@ async function buildModelMessageDeltaEvent({
     type: EventType.MODEL_MESSAGE_DELTA,
     id,
     thread_id: threadId,
-    ...(finishReason && { finish_reason: finishReason }),
     ...(usage && { usage }),
   };
 }
@@ -1324,11 +1322,16 @@ export class AgentThread {
 
     let firstDeltaTimestamped = false;
     let modelMessageUsage: ModelMessageUsage | undefined = undefined;
+    let streamedFinishReason: FinishReason | undefined;
     let result: Awaited<ReturnType<typeof llmStream.next>>;
     try {
       result = await llmStream.next();
       while (!result.done) {
         const chunk = result.value;
+        const chunkFinishReason = chunk.choices[0]?.finish_reason;
+        if (chunkFinishReason !== null && chunkFinishReason !== undefined) {
+          streamedFinishReason = chunkFinishReason;
+        }
         if (chunk.usage) {
           modelMessageUsage = this.computeAssistantMessageUsage({
             requestBody,
@@ -1345,13 +1348,13 @@ export class AgentThread {
           logger: this.logger,
         });
         if (event) {
+          let deltaEvent = event;
           if (!firstDeltaTimestamped) {
             firstDeltaTimestamped = true;
             this.recordLlmTimeToFirstToken(requestStartedMs);
-            yield { ...event, created_at: new Date().toISOString() };
-          } else {
-            yield event;
+            deltaEvent = { ...event, created_at: new Date().toISOString() };
           }
+          yield deltaEvent;
         }
         result = await llmStream.next();
       }
@@ -1395,15 +1398,27 @@ export class AgentThread {
       // Hence, we resolve the underlying tool to get the tool information.
       resolveUnderlyingTool: true,
     });
+    const resolvedDeferredToolCallDeltas = assistantMessage.tool_calls?.flatMap((toolCall, index) =>
+      toolCall.tool_info.is_deferred ? [{ index, id: toolCall.id, tool_info: toToolCallInfo(toolCall.tool_info) }] : [],
+    );
+    const finishReason = streamedFinishReason ?? result.value.finish_reason;
+    if (resolvedDeferredToolCallDeltas?.length || finishReason !== null) {
+      if (!firstDeltaTimestamped) {
+        this.recordLlmTimeToFirstToken(requestStartedMs);
+      }
+      // The completed result has the resolved tool metadata; only now mark the message finished.
+      yield {
+        type: EventType.MODEL_MESSAGE_DELTA,
+        id: modelMessageEventId,
+        thread_id: this.threadId,
+        created_at: new Date().toISOString(),
+        ...(resolvedDeferredToolCallDeltas?.length ? { tool_calls: resolvedDeferredToolCallDeltas } : {}),
+        ...(finishReason !== null ? { finish_reason: finishReason } : {}),
+      };
+    }
     const contextAssistantMessage = toContextAssistantMessage(assistantMessage);
-    const finishReason = result.value.finish_reason;
     const agentAssistantMessage = buildModelMessageEvent({
-      assistantMessage: await enrichAssistantMessage({
-        assistantMessage: result.value.output,
-        toolMapping,
-        // Same unresolved wrapper as SSE deltas so listTurnEvents matches a folded stream.
-        resolveUnderlyingTool: false,
-      }),
+      assistantMessage,
       threadId: this.threadId,
       finishReason,
       usage: modelMessageUsage,
