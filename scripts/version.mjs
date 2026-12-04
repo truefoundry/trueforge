@@ -5,11 +5,16 @@
  * SDK version into generated TS/Python, so if `@truefoundry/trueforge-sdk` actually
  * moved, mirror that version into `python/trueforge_sdk/pyproject.toml`, re-run
  * `pnpm sdk:generate`, and stage that output.
+ *
+ * Versioning is skipped when there is nothing to version, which is what a
+ * re-dispatch of an already-versioned release branch looks like.
  */
+import { readChangesets } from '@changesets/read';
 import { spawn } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readPreState } from './prepare-release.mjs';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sdkPackageJsonPath = path.join(rootDir, 'packages/trueforge-sdk/package.json');
@@ -93,7 +98,16 @@ try {
 }
 const pythonBefore = readPoetryVersion(pythonToml);
 
-await run('pnpm', ['changeset', 'version']);
+// `changeset version` exits 1 on an empty release plan, and a release branch
+// that has already been versioned has one: its changesets are consumed and its
+// pre.json is gone. Mid-exit pre state is not empty - versioning is what drops
+// the -rc suffixes - so it still runs.
+const [pending, preState] = await Promise.all([readChangesets(rootDir), readPreState(rootDir)]);
+if (pending.length === 0 && (preState === null || preState.mode !== 'exit')) {
+  console.log('No unreleased changesets; leaving package versions as they are');
+} else {
+  await run('pnpm', ['changeset', 'version']);
+}
 const after = await readSdkVersion();
 
 if (before === after && pythonBefore === after) {

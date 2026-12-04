@@ -117,7 +117,7 @@ async function setBaseBranch(rootDir, branch) {
   }
 }
 
-async function readPreState(rootDir) {
+export async function readPreState(rootDir) {
   const prePath = path.join(rootDir, '.changeset', 'pre.json');
   const parsed = await readJson(prePath);
   if (parsed === null) {
