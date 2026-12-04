@@ -4,9 +4,7 @@ sidebarTitle: 'Auto Model Routing'
 description: 'Let TrueForge pick a suitable model for each task, balancing capability and cost.'
 ---
 
-**Auto** picks a model for each task instead of running everything on one fixed model. Simple questions go to a small, cheap model; investigations and hard problems go to a stronger one. It applies to the main agent (every new turn) and to [subagents](/key-features/subagents) (every delegated task).
-
-You choose which models Auto may use. TrueForge decides, per task, which of them to run.
+**Auto** picks a model for each task instead of running everything on one fixed model. Simple questions go to a small, cheap model; investigations and hard problems go to a stronger one. It applies to the main agent and to [subagents](/key-features/subagents) (every delegated task).
 
 <Note>
   Auto is not available in self-hosted (standalone) deployments.
@@ -23,7 +21,7 @@ You choose which models Auto may use. TrueForge decides, per task, which of them
 
 Auto is a [tenant setting](/tenant-settings). It is **on by default**, but it stays unavailable until an admin chooses its models.
 
-Open **Settings → Models**. The **Auto model routing** card sits above the provider list. Turning the switch **off** turns off routing for the whole tenant:
+Open **Settings → Models** and use the **Auto model routing** switch. Turning it **off** turns off routing for the whole tenant:
 
 - Auto disappears from the model picker in New Chat and Build Agent.
 - New agents and sessions can't use `type: "auto"`: the API rejects them with a `422`.
@@ -32,7 +30,7 @@ Open **Settings → Models**. The **Auto model routing** card sits above the pro
 
 Your list of models is kept, so turning the switch back on restores it.
 
-Only admins can change the switch. Providers stay platform-managed in TrueFoundry mode, but a tenant admin can still open **Settings → Models** to use the Auto card.
+Only admins can change the switch.
 
 ## Choose the models Auto can use
 
@@ -44,11 +42,11 @@ The list must satisfy three rules, and **Update** stays disabled until it does:
 | --- | --- |
 | **Between 3 and 10 models** | At least 3 distinct models, at most 10. Once saved, the list can't be cleared. |
 | **Every tier covered** | Between them, the models must serve all four [tiers](#tiers). Each row shows which tiers the model serves, and the **Coverage** row counts the models per tier. A tier with no model is flagged. |
-| **Models that support Auto** | A model Auto can't route to is locked, with the reason on hover. Models need a known mapping to a canonical model, which is why some custom endpoints can't be used. |
+| **Models that support Auto** | Auto can only route to models that serve at least one [tier](#tiers). Any other model is locked in the picker, with the reason on hover. |
 
 One model can serve several tiers, so three models can be enough. For example, a small model for Basic, a mid-size model for Standard and Advanced, and a top model for Frontier.
 
-Until a list is saved, Auto is unavailable. If a later change to your providers leaves a tier without a model, Auto becomes unavailable again and the model picker shows why.
+Until a list is saved, Auto is unavailable. If a later change to the models you can access leaves a tier without a model, Auto becomes unavailable again and the model picker shows why.
 
 ## Tiers
 
@@ -83,7 +81,7 @@ Pick **Auto** from the model picker in **New Chat**. TrueForge then routes each 
 
 ## Build agents with Auto
 
-On **Build Agent**, open the model picker in **Agent Config** and choose **Auto**. A checklist of models appears, grouped by provider, with a column for each tier.
+On **Build Agent**, open the model picker in **Agent Config** and choose **Auto**. A checklist of models appears, with a column for each tier.
 
 1. Tick the models this agent may route among. The footer shows how many are selected and what is still missing, such as `add a model that handles Frontier`.
 2. Click **Apply**, then **Save Agent**.
