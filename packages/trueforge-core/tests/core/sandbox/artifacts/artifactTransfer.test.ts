@@ -508,7 +508,7 @@ describe('Sandbox artifact transfer', () => {
       expect(uploads).toEqual([SCRIPT, requestPath]);
       const last = execs.at(-1);
       expect(last?.command).toBe(
-        `python3 '${SCRIPT}' download '${requestPath}' 'TFG_ARTIFACTS_URLS_p1'; rc=$?; rm -f '${requestPath}'; exit $rc`,
+        `python3 '${SCRIPT}' download '${requestPath}' 'TFG_ARTIFACTS_URLS_p1'; rc=$?; rm -f '${requestPath}'; unset 'TFG_ARTIFACTS_URLS_p1'; exit $rc`,
       );
       expect(last?.timeoutSeconds).toBe(300);
       expect(last?.env).toEqual({ TFG_ARTIFACTS_URLS_p1: JSON.stringify({ '0': 'https://s3.test/secret' }) });

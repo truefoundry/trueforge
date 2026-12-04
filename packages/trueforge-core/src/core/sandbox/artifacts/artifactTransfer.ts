@@ -106,8 +106,11 @@ export function buildArtifactRequestCommand(
   params: { scriptPath: string; requestPath: string } & ({ mode: 'upload' } | { mode: 'download'; urlsEnvVar: string }),
 ): string {
   const request = shellEscape(params.requestPath);
-  const urlsEnvVar = params.mode === 'download' ? ` ${shellEscape(params.urlsEnvVar)}` : '';
-  return `python3 ${shellEscape(params.scriptPath)} ${params.mode} ${request}${urlsEnvVar}; rc=$?; rm -f ${request}; exit $rc`;
+  const urlsEnvVar = params.mode === 'download' ? shellEscape(params.urlsEnvVar) : null;
+  const scriptArgs = urlsEnvVar === null ? request : `${request} ${urlsEnvVar}`;
+  // Clears the URLs if the provider reuses a shell session.
+  const unsetUrls = urlsEnvVar === null ? '' : ` unset ${urlsEnvVar};`;
+  return `python3 ${shellEscape(params.scriptPath)} ${params.mode} ${scriptArgs}; rc=$?; rm -f ${request};${unsetUrls} exit $rc`;
 }
 
 export function buildArtifactUploadRequestFile(request: ArtifactUploadRequest): Buffer {
