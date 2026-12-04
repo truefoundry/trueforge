@@ -2,6 +2,7 @@
 
 import { USER_MESSAGE_ATTACHMENT_PREVIEW_REM } from '../constants/attachments.js';
 import { Icon } from '../icons/Icon.js';
+import { formatFileSize } from '../utils/formatFileSize.js';
 import { auiButtonClass } from './lib/buttonClasses.js';
 import { cn } from './lib/cn.js';
 import { Avatar, AvatarFallback, AvatarImage } from './primitives/Avatar.js';
@@ -41,13 +42,6 @@ export function getAttachmentFileIconName(name: string): string {
   const dotIndex = name.lastIndexOf('.');
   const extension = dotIndex > 0 && dotIndex < name.length - 1 ? name.slice(dotIndex + 1).toLowerCase() : undefined;
   return extension == null ? 'file' : (FILE_ICON_BY_EXTENSION[extension] ?? 'file');
-}
-
-function formatFileSize(bytes: number): string {
-  if (bytes === 0) return '0 B';
-  const megabytes = bytes / (1024 * 1024);
-  if (megabytes < 1) return `${(bytes / 1024).toFixed(2)} KB`;
-  return `${megabytes.toFixed(2)} MB`;
 }
 
 export function AttachmentCard({

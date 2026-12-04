@@ -193,13 +193,16 @@ describe('ModelSettings Auto mode switch', () => {
   };
 
   function renderAutoSettings({
-    auto,
+    autoModelRouting,
     manageProviders = true,
+    autoSettingsEnabled = true,
     configuration,
     models = [],
   }: {
-    auto: AgentBuilderCapabilitiesResponse['data']['auto'];
+    autoModelRouting: AgentBuilderCapabilitiesResponse['data']['autoModelRouting'];
     manageProviders?: boolean;
+    /** False when the caller may not open the Auto settings section (for example, not a tenant admin). */
+    autoSettingsEnabled?: boolean;
     configuration: ConfigurationServer;
     models?: TestModel[];
   }) {
@@ -209,8 +212,12 @@ describe('ModelSettings Auto mode switch', () => {
         sandbox: { enabled: true },
         skill: { enabled: true },
         sessionSharing: tenantSessionSharing,
-        settings: { ...allSettingsSections(true), modelProviders: { enabled: true, manageProviders } },
-        auto,
+        settings: {
+          ...allSettingsSections(true),
+          modelProviders: { enabled: true, manageProviders },
+          autoModelRouting: { enabled: autoSettingsEnabled, manageProviders: autoSettingsEnabled },
+        },
+        autoModelRouting,
       },
     }));
     const server = createMockAgentUIServer({
@@ -240,7 +247,7 @@ describe('ModelSettings Auto mode switch', () => {
       autoModelRouting: { enabled: false, candidateModels: [] },
     }));
     const { getCapabilities } = renderAutoSettings({
-      auto: { status: 'enabled' },
+      autoModelRouting: { status: 'enabled' },
       configuration: { getConfiguration: async () => autoOn, updateConfiguration },
     });
 
@@ -266,7 +273,7 @@ describe('ModelSettings Auto mode switch', () => {
         }),
     );
     renderAutoSettings({
-      auto: { status: 'enabled' },
+      autoModelRouting: { status: 'enabled' },
       models: [{ name: 'acct/haiku', categories: ['basic', 'standard'] }],
       configuration: { getConfiguration: async () => autoOn, updateConfiguration },
     });
@@ -292,7 +299,7 @@ describe('ModelSettings Auto mode switch', () => {
   it('puts the switch back when the save fails', async () => {
     const updateConfiguration = vi.fn(() => Promise.reject(new Error('Save failed')));
     renderAutoSettings({
-      auto: { status: 'enabled' },
+      autoModelRouting: { status: 'enabled' },
       models: [{ name: 'acct/haiku', categories: ['basic', 'standard'] }],
       configuration: { getConfiguration: async () => autoOn, updateConfiguration },
     });
@@ -308,7 +315,7 @@ describe('ModelSettings Auto mode switch', () => {
   it('shows a skeleton in place of the switch while the setting loads', async () => {
     let resolveConfiguration: (value: typeof autoOn) => void = () => undefined;
     renderAutoSettings({
-      auto: { status: 'enabled' },
+      autoModelRouting: { status: 'enabled' },
       configuration: {
         getConfiguration: () =>
           new Promise<typeof autoOn>(resolve => {
@@ -328,7 +335,7 @@ describe('ModelSettings Auto mode switch', () => {
 
   it('shows only the switch when the platform owns the providers', async () => {
     const { listModelProviders } = renderAutoSettings({
-      auto: { status: 'enabled' },
+      autoModelRouting: { status: 'enabled' },
       manageProviders: false,
       configuration: { getConfiguration: async () => autoOn, updateConfiguration: vi.fn() },
     });
@@ -340,7 +347,7 @@ describe('ModelSettings Auto mode switch', () => {
 
   it('keeps the switch available while the tenant has Auto turned off', async () => {
     renderAutoSettings({
-      auto: { status: 'disabled', reason: 'Auto mode is turned off for this tenant.' },
+      autoModelRouting: { status: 'disabled', reason: 'Auto mode is turned off for this tenant.' },
       configuration: {
         getConfiguration: async () => ({ ...autoOn, autoModelRouting: { enabled: false, candidateModels: [] } }),
         updateConfiguration: vi.fn(),
@@ -375,7 +382,7 @@ describe('ModelSettings Auto mode switch', () => {
       updateConfiguration?: ConfigurationServer['updateConfiguration'];
     } = {}) =>
       renderAutoSettings({
-        auto: { status: 'enabled' },
+        autoModelRouting: { status: 'enabled' },
         models,
         configuration: { getConfiguration: async () => withModels(saved), updateConfiguration },
       });
@@ -712,7 +719,7 @@ describe('ModelSettings Auto mode switch', () => {
 
     it('hides the list while the tenant has Auto turned off', async () => {
       renderAutoSettings({
-        auto: { status: 'disabled', reason: 'Auto mode is turned off for this tenant.' },
+        autoModelRouting: { status: 'disabled', reason: 'Auto mode is turned off for this tenant.' },
         models: catalog,
         configuration: {
           getConfiguration: async () => ({ ...autoOn, autoModelRouting: { enabled: false, candidateModels: [] } }),
@@ -725,9 +732,21 @@ describe('ModelSettings Auto mode switch', () => {
     });
   });
 
+  it('shows no switch when the caller may not open the Auto settings', async () => {
+    renderAutoSettings({
+      autoModelRouting: { status: 'enabled' },
+      autoSettingsEnabled: false,
+      configuration: { getConfiguration: async () => autoOn, updateConfiguration: vi.fn() },
+    });
+
+    await screen.findByText('gpt-4-1');
+    expect(screen.queryByRole('switch', { name: 'Auto model routing' })).toBeNull();
+    expect(screen.queryByTestId('auto-mode-setting-skeleton')).toBeNull();
+  });
+
   it('shows no switch when the server does not set up Auto mode', async () => {
     renderAutoSettings({
-      auto: { status: 'not_configured' },
+      autoModelRouting: { status: 'not_configured' },
       configuration: { getConfiguration: async () => autoOn, updateConfiguration: vi.fn() },
     });
 

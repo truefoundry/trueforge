@@ -30,13 +30,18 @@ import { themePortalRoot } from '../atoms/lib/themePortalRoot.js';
 import { useIsMobile } from '../atoms/lib/useIsMobile.js';
 import { NamedAgentHeaderLabel } from '../atoms/NamedAgentHeaderLabel.js';
 import { PageHeader } from '../atoms/PageHeader.js';
+import { ShellLink } from '../atoms/primitives/ShellLink.js';
 import { Spinner } from '../atoms/primitives/Spinner.js';
 import { RailTooltip } from '../atoms/primitives/Tooltip.js';
 import { ShellActions } from '../atoms/ShellActions.js';
 import { AgentConfigDrawerContainer } from '../containers/AgentConfigDrawerContainer.js';
+import {
+  SESSION_ARTIFACTS_TRANSITION_CLASS,
+  useSessionArtifactsVisible,
+} from '../containers/SessionArtifactsContainer.js';
 import { Thread } from '../containers/Thread.js';
 import { ThreadListContainer } from '../containers/ThreadListContainer.js';
-import { FilePreviewProvider } from '../filePreview/FilePreviewContext.js';
+import { FilePreviewProvider, useFilePreview } from '../filePreview/FilePreviewContext.js';
 import { useChatHeaderContentVisible } from '../hooks/useChatChromeActionsVisible.js';
 import { Icon } from '../icons/Icon.js';
 import { shellIsCreateAgent, useOptionalShellMode } from '../server/ShellModeContext.js';
@@ -136,6 +141,14 @@ function CollapsedChatHistoryButton(): ReactNode {
     };
   }, [open]);
 
+  const toggleOpen = () => {
+    shell?.setSettingsOpen(false);
+    shell?.setLibraryOpen(false);
+    shell?.setSessionsOpen(false);
+    shell?.setSchedulesOpen(false);
+    setOpen(value => !value);
+  };
+
   const trigger = (
     <button
       ref={buttonRef}
@@ -148,13 +161,7 @@ function CollapsedChatHistoryButton(): ReactNode {
         variant: 'ghost',
         className: cn(sidebarCompactNavButtonClassName, open && shellRailSelectedClassName),
       })}
-      onClick={() => {
-        shell?.setSettingsOpen(false);
-        shell?.setLibraryOpen(false);
-        shell?.setSessionsOpen(false);
-        shell?.setSchedulesOpen(false);
-        setOpen(value => !value);
-      }}
+      onClick={toggleOpen}
     >
       <Icon name="message-square-text" />
     </button>
@@ -242,35 +249,35 @@ function SidebarNav({ compact = false }: { compact?: boolean }): ReactNode {
   const selectedClass = compact ? shellRailSelectedClassName : shellNavSelectedClassName;
 
   const newChatButton = (
-    <button
-      type="button"
+    <ShellLink
+      place={{ type: 'root' }}
       aria-label="Start new chat"
       aria-current={newChatSelected ? 'page' : undefined}
       className={auiButtonClass({
         variant: 'ghost',
         className: cn(navButtonClass, newChatSelected && selectedClass),
       })}
-      onClick={handleNewChat}
+      onNavigate={handleNewChat}
     >
       <Icon name="square-pen" />
       {compact ? null : <span className="truncate">New Chat</span>}
-    </button>
+    </ShellLink>
   );
 
   const newAgentButton = (
-    <button
-      type="button"
+    <ShellLink
+      place={{ type: 'buildAgent' }}
       aria-label="Start new agent"
       aria-current={newAgentSelected ? 'page' : undefined}
       className={auiButtonClass({
         variant: 'ghost',
         className: cn(navButtonClass, newAgentSelected && selectedClass),
       })}
-      onClick={handleNewAgent}
+      onNavigate={handleNewAgent}
     >
       <Icon name="message-ai-3-line" />
       {compact ? null : <span className="truncate">New Agent</span>}
-    </button>
+    </ShellLink>
   );
 
   return (
@@ -485,6 +492,7 @@ function SidebarLayoutBody({ className }: { className?: string }) {
   const SessionsPage = useSlot('SessionsPage');
   const ArtifactsPage = useSlot('ArtifactsPage');
   const ShareChatButton = useSlot('ShareChatButton');
+  const SessionArtifactsToggleButton = useSlot('SessionArtifactsToggleButton');
   const ResetAgentBuilderButton = useSlot('ResetAgentBuilderButton');
   const ClearChatButton = useSlot('ClearChatButton');
   const SaveAgentButton = useSlot('SaveAgentButton');
@@ -510,6 +518,9 @@ function SidebarLayoutBody({ className }: { className?: string }) {
     isMobile && (sessionsOpen || schedulesOpen || artifactsOpen || (isCreateAgent && !settingsOpen && !libraryOpen));
   const showAgentConfig = isCreateAgent && !overlayOpen && !isMobile;
   const hasChatHeaderContent = useChatHeaderContentVisible();
+  const artifactsVisible = useSessionArtifactsVisible();
+  const filePreviewOpen = useFilePreview().target != null;
+  const chatSideColumnOpen = artifactsVisible || filePreviewOpen;
   // Agents / Settings own a page header — put the hamburger there instead of a second top bar.
   const inlineMobileNav = isMobile && (settingsOpen || libraryListOpen);
   const closeMobileNav = () => setMobileNavOpen(false);
@@ -582,7 +593,11 @@ function SidebarLayoutBody({ className }: { className?: string }) {
               <aside
                 role="dialog"
                 aria-label="Agent Config"
-                className="flex min-h-0 w-full max-w-sm shrink-0 flex-col border-r border-border md:max-w-140 md:flex-1 2xl:max-w-150"
+                className={cn(
+                  'flex min-h-0 w-full max-w-sm shrink-0 flex-col border-r border-border transition-[max-width] md:flex-1',
+                  SESSION_ARTIFACTS_TRANSITION_CLASS,
+                  chatSideColumnOpen ? 'md:max-w-100 2xl:max-w-100' : 'md:max-w-140 2xl:max-w-150',
+                )}
               >
                 <AgentConfigDrawerContainer />
               </aside>
@@ -605,6 +620,7 @@ function SidebarLayoutBody({ className }: { className?: string }) {
                       <>
                         <AgentUnsavedChangesStatus />
                         <ResetAgentBuilderButton />
+                        <SessionArtifactsToggleButton />
                         <ShareChatButton />
                         <ClearChatButton />
                         <SaveAgentButton />

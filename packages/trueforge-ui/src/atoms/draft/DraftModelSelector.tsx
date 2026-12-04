@@ -48,7 +48,7 @@ export type DraftModelSelectorProps = {
 };
 
 export function DraftModelSelector({ disabled }: DraftModelSelectorProps) {
-  const { models, loading, loaded, error: catalogError, ensureLoaded } = useDraftCatalog();
+  const { models, loading, loaded, modelsSettled, ensureLoaded } = useDraftCatalog();
   const { agentSpec, draftSessionId } = useTrueForgeAgentSpec();
   const lastUsedModel = useTrueForgeLastUsedModel();
   const updateAgentSpec = useTrueForgeUpdateAgentSpec();
@@ -99,7 +99,7 @@ export function DraftModelSelector({ disabled }: DraftModelSelectorProps) {
     selected?.warning?.trim() ||
     unavailableSavedModelWarning({
       draftSessionId,
-      catalogSettled: loaded && !loading && catalogError == null,
+      catalogSettled: modelsSettled,
       currentKey,
       models,
       isAutoModelKept,
@@ -185,11 +185,11 @@ export function DraftModelSelector({ disabled }: DraftModelSelectorProps) {
       }}
       listboxId={menuId}
       autoOption={
-        capabilities == null || capabilities.auto.status === 'not_configured'
+        capabilities == null || capabilities.autoModelRouting.status === 'not_configured'
           ? undefined
           : {
-              enabled: capabilities.auto.status === 'enabled',
-              unavailableHint: capabilities.auto.reason ?? AUTO_MODEL_UNAVAILABLE_HINT,
+              enabled: capabilities.autoModelRouting.status === 'enabled',
+              unavailableHint: capabilities.autoModelRouting.reason ?? AUTO_MODEL_UNAVAILABLE_HINT,
               onSelect: () => commit(AUTO_MODEL_PATCH),
             }
       }

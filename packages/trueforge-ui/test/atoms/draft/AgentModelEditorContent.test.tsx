@@ -188,7 +188,7 @@ function renderWithAuto({
               skill: { enabled: true },
               sessionSharing: tenantSessionSharing,
               settings: allSettingsSections(true),
-              auto: { status: 'enabled' },
+              autoModelRouting: { status: 'enabled' },
             },
           }),
   });

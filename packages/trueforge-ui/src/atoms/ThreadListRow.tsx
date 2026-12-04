@@ -15,12 +15,15 @@ import {
   lastTurnStatusLabel,
 } from './lib/threadListMeta.js';
 import { useIsMobile } from './lib/useIsMobile.js';
+import { ShellLink } from './primitives/ShellLink.js';
 import { Tooltip } from './primitives/Tooltip.js';
 
 export type ThreadListRowProps = {
   title: string;
   active: boolean;
   onSelect: () => void;
+  /** Session deep-link href for right-click / open-in-new-tab. */
+  href?: string;
   /** Try-agent rows: agent icon at rest, kebab on hover. */
   showTryAgentIcon?: boolean;
   /** Last-turn status for trailing status dot / running title shimmer. */
@@ -117,6 +120,7 @@ export function ThreadListRow({
   title,
   active,
   onSelect,
+  href,
   showTryAgentIcon = false,
   lastTurnStatus,
   lastMessageAt,
@@ -135,6 +139,34 @@ export function ThreadListRow({
   const age = lastMessageAt != null ? formatRelativeShort(lastMessageAt) : undefined;
   const showAgentIcon = showTryAgentIcon && !running && statusDotClass == null;
   const hasTrailing = running || statusDotClass != null || showAgentIcon || actions != null;
+  const titleClassName = auiButtonClass({
+    variant: 'ghost',
+    className: cn(
+      '!justify-start h-auto min-h-8 min-w-0 flex-1 overflow-hidden rounded-[0.5rem] px-2.5 py-1.5 text-left font-normal shadow-none',
+      'bg-transparent text-inherit hover:bg-transparent hover:text-inherit',
+    ),
+  });
+  const titleContent = (
+    <span className="min-w-0 flex-1 overflow-hidden">
+      <span className="flex min-w-0 items-center gap-1.5 overflow-hidden">
+        <ThreadListScrollTitle
+          title={title}
+          className={cn(
+            'text-sm font-normal',
+            active ? 'text-inherit' : 'text-text-primary',
+            running && 'aui-text-shimmer',
+          )}
+        />
+        {/* Mobile: keep the paused dot next to the title when actions own the trailing slot. */}
+        {statusDotClass != null && actions != null ? (
+          <span data-slot="session-status-dot" className="shrink-0 md:hidden">
+            <StatusDot className="size-1.5" colorClassName={statusDotClass} pulse={paused} />
+          </span>
+        ) : null}
+        {statusLabel != null ? <span className="sr-only">{statusLabel}</span> : null}
+      </span>
+    </span>
+  );
 
   const row = (
     <div
@@ -146,38 +178,25 @@ export function ThreadListRow({
         className,
       )}
     >
-      <button
-        type="button"
-        onClick={onSelect}
-        style={{ borderRadius: 'var(--thread-list-item-radius, 0.5rem)' }}
-        className={auiButtonClass({
-          variant: 'ghost',
-          className: cn(
-            '!justify-start h-auto min-h-8 min-w-0 flex-1 overflow-hidden rounded-[0.5rem] px-2.5 py-1.5 text-left font-normal shadow-none',
-            'bg-transparent text-inherit hover:bg-transparent hover:text-inherit',
-          ),
-        })}
-      >
-        <span className="min-w-0 flex-1 overflow-hidden">
-          <span className="flex min-w-0 items-center gap-1.5 overflow-hidden">
-            <ThreadListScrollTitle
-              title={title}
-              className={cn(
-                'text-sm font-normal',
-                active ? 'text-inherit' : 'text-text-primary',
-                running && 'aui-text-shimmer',
-              )}
-            />
-            {/* Mobile: keep the paused dot next to the title when actions own the trailing slot. */}
-            {statusDotClass != null && actions != null ? (
-              <span data-slot="session-status-dot" className="shrink-0 md:hidden">
-                <StatusDot className="size-1.5" colorClassName={statusDotClass} pulse={paused} />
-              </span>
-            ) : null}
-            {statusLabel != null ? <span className="sr-only">{statusLabel}</span> : null}
-          </span>
-        </span>
-      </button>
+      {href != null ? (
+        <ShellLink
+          href={href}
+          onNavigate={onSelect}
+          style={{ borderRadius: 'var(--thread-list-item-radius, 0.5rem)' }}
+          className={titleClassName}
+        >
+          {titleContent}
+        </ShellLink>
+      ) : (
+        <button
+          type="button"
+          onClick={onSelect}
+          style={{ borderRadius: 'var(--thread-list-item-radius, 0.5rem)' }}
+          className={titleClassName}
+        >
+          {titleContent}
+        </button>
+      )}
       {hasTrailing ? (
         <div className="relative size-7 shrink-0">
           {statusDotClass != null ? (

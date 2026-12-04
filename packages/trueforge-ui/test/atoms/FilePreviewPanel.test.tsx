@@ -155,6 +155,76 @@ describe('FilePreviewPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Exit full page' }));
     expect(onExitFullPage).toHaveBeenCalledTimes(2);
   });
+
+  it('shows the folder files beside a hint, with no download or reload until a file is open', () => {
+    render(
+      <FilePreviewPanel
+        name="Site"
+        placement="side"
+        view={{ status: 'loading' }}
+        onClose={vi.fn()}
+        onDownload={vi.fn()}
+        onReload={vi.fn()}
+        folder={{ browser: <div>file tree</div>, fileOpen: false }}
+      />,
+    );
+
+    expect(screen.getByText('file tree')).toBeVisible();
+    expect(screen.getByText('Select a file to preview')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /^Download/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reload preview' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('keeps the file list on the left of the open file while minimized', () => {
+    render(
+      <FilePreviewPanel
+        name="Site/index.html"
+        placement="side"
+        view={{ status: 'html', text: '<h1>Home</h1>' }}
+        onClose={vi.fn()}
+        onDownload={vi.fn()}
+        onReload={vi.fn()}
+        folder={{ browser: <div>file tree</div>, fileOpen: true }}
+      />,
+    );
+
+    const tree = screen.getByText('file tree');
+    const frame = screen.getByTitle('Site/index.html');
+    expect(tree).toBeVisible();
+    expect(frame).toHaveAttribute('srcdoc', '<h1>Home</h1>');
+    expect(tree.compareDocumentPosition(frame) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText('Select a file to preview')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Download Site/index.html' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reload preview' })).toBeInTheDocument();
+  });
+
+  it('hides the file list when maximized on an open file, but not before one is picked', () => {
+    const { rerender } = render(
+      <FilePreviewPanel
+        name="Site/index.html"
+        placement="full"
+        view={{ status: 'html', text: '<h1>Home</h1>' }}
+        onClose={vi.fn()}
+        onDownload={vi.fn()}
+        folder={{ browser: <div>file tree</div>, fileOpen: true }}
+      />,
+    );
+    expect(screen.getByText('file tree')).not.toBeVisible();
+    expect(screen.getByTitle('Site/index.html')).toBeVisible();
+
+    rerender(
+      <FilePreviewPanel
+        name="Site"
+        placement="full"
+        view={{ status: 'loading' }}
+        onClose={vi.fn()}
+        onDownload={vi.fn()}
+        folder={{ browser: <div>file tree</div>, fileOpen: false }}
+      />,
+    );
+    expect(screen.getByText('file tree')).toBeVisible();
+  });
 });
 
 function rect(width: number): DOMRect {

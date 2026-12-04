@@ -42,7 +42,7 @@ function renderGate({
       data: {
         sandbox: { enabled: true, environments: { enabled: true } },
         skill: { enabled: true },
-        auto: autoNotConfigured,
+        autoModelRouting: autoNotConfigured,
         sessionSharing: tenantSessionSharing,
         settings: { ...allSettingsSections(true), modelProviders: { enabled: true, manageProviders } },
       },

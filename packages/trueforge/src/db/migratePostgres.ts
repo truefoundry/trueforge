@@ -58,3 +58,9 @@ export async function migrateToLatest(db: Kysely<Database>): Promise<void> {
 export async function migrateTo(db: Kysely<Database>, targetMigrationName: string): Promise<void> {
   await runMigrations({ db, targetMigrationName });
 }
+
+/** Names of migrations in this build that the database has not applied yet. */
+export async function listPendingMigrations(db: Kysely<Database>): Promise<string[]> {
+  const migrations = await createMigrator(db).getMigrations();
+  return migrations.filter(migration => migration.executedAt === undefined).map(migration => migration.name);
+}

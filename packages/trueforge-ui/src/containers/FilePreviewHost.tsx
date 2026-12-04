@@ -1,16 +1,18 @@
 'use client';
 
-import { useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
 
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../analytics/events.js';
 import { useCompactLayout } from '../atoms/lib/CompactLayoutContext.js';
 import { useIsMobile } from '../atoms/lib/useIsMobile.js';
-import { useFilePreview } from '../filePreview/FilePreviewContext.js';
+import { useFilePreview, type SandboxFilePreviewTarget } from '../filePreview/FilePreviewContext.js';
+import { folderFileTarget } from '../filePreview/folderFileTarget.js';
 import { clampPreviewWidth, defaultPreviewWidth } from '../filePreview/previewPaneWidth.js';
 import { useLoadedFilePreview } from '../filePreview/useLoadedFilePreview.js';
 import { useSlot } from '../theme/SlotsProvider.js';
 import { filenameFromPath, triggerBrowserDownload } from '../utils/triggerBrowserDownload.js';
+import { FilePreviewFolderBrowserContainer } from './FilePreviewFolderBrowserContainer.js';
 import { useToasterOptional } from './ToasterContainer.js';
 
 const PREVIEW_WIDTH_KEY = 'trueforge.file-preview-width';
@@ -34,6 +36,16 @@ function storePreviewWidth(widthPx: number) {
   }
 }
 
+/** The one file the panel previews: the target itself, or the file open in its folder (its entry file until another is picked). */
+function activeFileTarget(
+  target: SandboxFilePreviewTarget | null,
+  selectedPath: string | null,
+): SandboxFilePreviewTarget | null {
+  if (target?.folder == null) return target;
+  if (selectedPath == null) return null;
+  return folderFileTarget({ target, folder: target.folder, path: selectedPath });
+}
+
 /** Side pane, or a preview that fills the chat column without covering the app sidebar. */
 export function FilePreviewHost() {
   const preview = useFilePreview();
@@ -45,8 +57,16 @@ export function FilePreviewHost() {
   const [reloadToken, setReloadToken] = useState(0);
   const [downloadBusy, setDownloadBusy] = useState(false);
   const [widthPx, setWidthPx] = useState<number | null>(readStoredPreviewWidth);
-  const loaded = useLoadedFilePreview(preview.target, reloadToken);
   const target = preview.target;
+  const targetKey = target == null ? null : `${target.turnId}:${target.path}`;
+  const [selection, setSelection] = useState<{ targetKey: string; path: string } | null>(null);
+  // A pick belongs to the preview it was made in. It is dropped once that preview closes or another opens, so
+  // reopening the same folder starts on its entry file, which the freshly mounted tree reveals.
+  if (selection != null && selection.targetKey !== targetKey) setSelection(null);
+  const picked = selection != null && selection.targetKey === targetKey ? selection.path : null;
+  const selectedPath = picked ?? target?.folder?.entryPoint ?? null;
+  const activeTarget = useMemo(() => activeFileTarget(target, selectedPath), [target, selectedPath]);
+  const loaded = useLoadedFilePreview(activeTarget, reloadToken);
   const placement = preview.presentation === 'full' ? 'full' : compact || isMobile ? 'overlay' : 'side';
 
   useLayoutEffect(() => {
@@ -63,13 +83,19 @@ export function FilePreviewHost() {
     setReloadToken(token => token + 1);
   };
 
+  const handleSelectFile = (path: string) => {
+    if (targetKey == null) return;
+    track(AnalyticsEvents.FilePreview.FOLDER_FILE_SELECTED);
+    setSelection({ targetKey, path });
+  };
+
   const handleDownload = () => {
-    if (downloadBusy) return;
+    if (downloadBusy || activeTarget == null) return;
     setDownloadBusy(true);
     void (async () => {
       try {
-        const blob = loaded.blob ?? (await target.load());
-        triggerBrowserDownload(blob, filenameFromPath(target.path));
+        const blob = loaded.blob ?? (await activeTarget.load());
+        triggerBrowserDownload(blob, filenameFromPath(activeTarget.path));
       } catch (error) {
         if (toaster != null) toaster.showError(error);
         else console.error('Failed to download sandbox file', error);
@@ -79,9 +105,10 @@ export function FilePreviewHost() {
     })();
   };
 
+  const { folder } = target;
   return (
     <FilePreviewPanel
-      name={target.name}
+      name={folder == null || selectedPath == null ? target.name : filenameFromPath(selectedPath)}
       placement={placement}
       view={loaded.view}
       onClose={preview.close}
@@ -90,6 +117,21 @@ export function FilePreviewHost() {
       onEnterFullPage={() => preview.setPresentation('full')}
       onExitFullPage={() => preview.setPresentation('panel')}
       downloadBusy={downloadBusy}
+      {...(folder == null
+        ? {}
+        : {
+            folder: {
+              browser: (
+                <FilePreviewFolderBrowserContainer
+                  key={targetKey}
+                  folder={folder}
+                  selectedPath={selectedPath}
+                  onSelect={handleSelectFile}
+                />
+              ),
+              fileOpen: selectedPath != null,
+            },
+          })}
       {...(placement === 'side' && widthPx != null ? { widthPx } : {})}
       {...(placement === 'side'
         ? {
