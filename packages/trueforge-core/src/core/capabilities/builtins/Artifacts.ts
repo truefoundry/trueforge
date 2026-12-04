@@ -20,7 +20,9 @@ import type { AgentCapability } from '../AgentCapability';
 export const ARTIFACTS_SERVER_ID = 'artifacts';
 export const PUSH_ARTIFACT_TOOL_NAME = 'push_artifact';
 export const PULL_ARTIFACT_TOOL_NAME = 'pull_artifact';
+export const LIST_ARTIFACTS_TOOL_NAME = 'list_artifacts';
 const ARTIFACTS_INSTRUCTION_TAG = 'artifacts';
+const LIST_ARTIFACTS_PAGE_LIMIT = 25;
 
 const pushArtifactInputSchema = z
   .object({
@@ -45,11 +47,33 @@ const pullArtifactInputSchema = z
 
 type PullArtifactInput = z.infer<typeof pullArtifactInputSchema>;
 
+const listArtifactsInputSchema = z
+  .object({
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .optional()
+      .describe(
+        `Page size. Omitted or above ${String(LIST_ARTIFACTS_PAGE_LIMIT)} uses ${String(LIST_ARTIFACTS_PAGE_LIMIT)}.`,
+      ),
+    page_token: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        'The opaque next_page_token string returned by a previous list_artifacts call, passed unchanged. Omit for the first page.',
+      ),
+  })
+  .strict();
+
+type ListArtifactsInput = z.infer<typeof listArtifactsInputSchema>;
+
 function buildArtifactsInstruction(builder: InstructionBuilder): void {
   builder.addSection(
     ARTIFACTS_INSTRUCTION_TAG,
     dedent`
-      The Agent has system tools, ${PUSH_ARTIFACT_TOOL_NAME} and ${PULL_ARTIFACT_TOOL_NAME}, for artifacts: named sets of files (e.g. a report, web page or dashboard) the user can open later. ${PUSH_ARTIFACT_TOOL_NAME} saves files built in the sandbox as an artifact; ${PULL_ARTIFACT_TOOL_NAME} downloads the latest files of an artifact into the sandbox.
+      The Agent has system tools, ${PUSH_ARTIFACT_TOOL_NAME}, ${PULL_ARTIFACT_TOOL_NAME} and ${LIST_ARTIFACTS_TOOL_NAME}, for artifacts: named sets of files (e.g. a report, web page or dashboard) the user can open later. ${PUSH_ARTIFACT_TOOL_NAME} saves files built in the sandbox as an artifact; ${PULL_ARTIFACT_TOOL_NAME} downloads the latest files of an artifact into the sandbox; ${LIST_ARTIFACTS_TOOL_NAME} lists existing artifacts the Agent can pull.
 
       When to use ${PUSH_ARTIFACT_TOOL_NAME}:
       - The user asks to save, publish or share files built in the sandbox.
@@ -57,6 +81,9 @@ function buildArtifactsInstruction(builder: InstructionBuilder): void {
 
       When to use ${PULL_ARTIFACT_TOOL_NAME}:
       - The Agent needs to read or edit an existing artifact's files.
+
+      When to use ${LIST_ARTIFACTS_TOOL_NAME}:
+      - The Agent needs the artifact_id of an existing artifact it does not have, e.g. the user refers to an earlier artifact by name.
     `,
   );
 }
@@ -76,6 +103,13 @@ function pushArtifactToolDescription(limits: IArtifactsProvider['limits']): stri
 
 const PULL_ARTIFACT_TOOL_DESCRIPTION =
   "Pull an artifact's files into a fresh sandbox directory. Returns the downloaded_dir the files were written to and the entry_point, the main file of the artifact given as a path relative to downloaded_dir.";
+
+/** What the tool does — param details live on the Zod schema `.describe`s. */
+const LIST_ARTIFACTS_TOOL_DESCRIPTION = [
+  `List artifacts the Agent can pull, most recently updated first, one page of at most limit (default and maximum ${String(LIST_ARTIFACTS_PAGE_LIMIT)}) artifacts per call.`,
+  'Returns artifacts, each with its artifact_id, name, creator, files_metadata (entry_point, is_dir and total_bytes), created_at and updated_at, and next_page_token: an opaque token for the next page, or null on the last page.',
+  'To read the next page, the Agent passes next_page_token unchanged as page_token; the Agent must not construct or edit a page_token. Omitting page_token returns the first page.',
+].join('\n');
 
 type SandboxMetadata = { sandboxInfo: SandboxInfo; sandboxCreated: boolean } | undefined;
 
@@ -127,6 +161,12 @@ class ArtifactTools extends LocalToolMCP {
         description: PULL_ARTIFACT_TOOL_DESCRIPTION,
         schema: pullArtifactInputSchema,
         handler: input => this.pull(input),
+      }),
+      defineTool({
+        name: LIST_ARTIFACTS_TOOL_NAME,
+        description: LIST_ARTIFACTS_TOOL_DESCRIPTION,
+        schema: listArtifactsInputSchema,
+        handler: input => this.list(input),
       }),
     ];
   }
@@ -288,6 +328,26 @@ class ArtifactTools extends LocalToolMCP {
         `Pull failed: ${error instanceof Error ? error.message : String(error)}`,
         sandboxOnError(error, metadata),
       );
+    }
+  }
+
+  private async list(input: ListArtifactsInput): Promise<CallToolResponse> {
+    const { provider, logger } = this.#options;
+    try {
+      const listed = await provider.listArtifacts({
+        limit: Math.min(input.limit ?? LIST_ARTIFACTS_PAGE_LIMIT, LIST_ARTIFACTS_PAGE_LIMIT),
+        page_token: input.page_token ?? null,
+      });
+      if (!listed.ok) {
+        return failure(
+          'Invalid page_token: pass a next_page_token returned by list_artifacts, or omit it for the first page.',
+          undefined,
+        );
+      }
+      return toolResultResponse({ text: JSON.stringify(listed.page) });
+    } catch (error) {
+      logger.error('list_artifacts failed', { ...extractErrorLogFields(error), reportable_error: { error } });
+      return failure(`List failed: ${error instanceof Error ? error.message : String(error)}`, undefined);
     }
   }
 }
