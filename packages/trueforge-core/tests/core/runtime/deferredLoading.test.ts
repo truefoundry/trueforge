@@ -84,7 +84,7 @@ async function* deferredToolCallStream(): AsyncGenerator<
       ],
     },
     usage: getEmptyUsage(),
-    finish_reason: 'tool_calls',
+    finish_reason: null,
   };
 }
 
@@ -292,8 +292,8 @@ describe('AgentThread deferred meta tools', () => {
     }
 
     const finalDelta = modelDeltas[modelDeltas.length - 1];
-    expect(modelDeltas).toHaveLength(2);
-    expect(modelDeltas[0]?.finish_reason).toBeUndefined();
+    expect(modelDeltas).toHaveLength(3);
+    expect(modelDeltas.slice(0, -1).every(event => event.finish_reason === undefined)).toBe(true);
     expect(modelDeltas[0]?.tool_calls).toMatchObject([
       {
         index: 0,

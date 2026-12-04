@@ -363,14 +363,13 @@ async function buildModelMessageDeltaEvent({
 }): Promise<ModelMessageDeltaEvent | undefined> {
   const choice = chunk.choices[0];
   const delta = choice?.delta;
-  const finishReason = choice?.finish_reason;
 
-  if (!delta || (Object.keys(delta).length === 0 && !finishReason && !usage)) {
+  if (!delta || (Object.keys(delta).length === 0 && !usage)) {
     return;
   }
 
   // Drop empty deltas that carry no displayable or actionable data
-  if (!delta.tool_calls?.length && !delta.content && !delta.reasoning_content && !finishReason && !usage) {
+  if (!delta.tool_calls?.length && !delta.content && !delta.reasoning_content && !usage) {
     return;
   }
 
@@ -399,7 +398,6 @@ async function buildModelMessageDeltaEvent({
     type: EventType.MODEL_MESSAGE_DELTA,
     id,
     thread_id: threadId,
-    ...(finishReason && { finish_reason: finishReason }),
     ...(usage && { usage }),
   };
 }
@@ -1310,13 +1308,16 @@ export class AgentThread {
 
     let firstDeltaTimestamped = false;
     let modelMessageUsage: ModelMessageUsage | undefined = undefined;
-    let bufferedFinishDeltas: ModelMessageDeltaEvent[] = [];
-    let bufferedFinishReason: FinishReason | undefined;
+    let streamedFinishReason: FinishReason | undefined;
     let result: Awaited<ReturnType<typeof llmStream.next>>;
     try {
       result = await llmStream.next();
       while (!result.done) {
         const chunk = result.value;
+        const chunkFinishReason = chunk.choices[0]?.finish_reason;
+        if (chunkFinishReason !== null && chunkFinishReason !== undefined) {
+          streamedFinishReason = chunkFinishReason;
+        }
         if (chunk.usage) {
           modelMessageUsage = this.computeAssistantMessageUsage({
             requestBody,
@@ -1339,21 +1340,11 @@ export class AgentThread {
             this.recordLlmTimeToFirstToken(requestStartedMs);
             deltaEvent = { ...event, created_at: new Date().toISOString() };
           }
-          if (bufferedFinishDeltas.length > 0 || deltaEvent.finish_reason != null) {
-            if (deltaEvent.finish_reason != null) {
-              bufferedFinishReason = deltaEvent.finish_reason;
-            }
-            bufferedFinishDeltas.push(deltaEvent);
-          } else {
-            yield deltaEvent;
-          }
+          yield deltaEvent;
         }
         result = await llmStream.next();
       }
     } catch (error) {
-      for (const event of bufferedFinishDeltas) {
-        yield event;
-      }
       this.recordLlmCall({
         startedMs: requestStartedMs,
         outcome: isLlmCallAborted({ error, signal }) ? 'aborted' : 'error',
@@ -1366,9 +1357,6 @@ export class AgentThread {
     // accumulation of the deltas — not the true complete response. Skip the
     // final model.message event to avoid emitting an inconsistent assembled message.
     if (signal?.aborted) {
-      for (const event of bufferedFinishDeltas) {
-        yield event;
-      }
       this.recordLlmCall({
         startedMs: requestStartedMs,
         outcome: 'aborted',
@@ -1399,48 +1387,19 @@ export class AgentThread {
     const resolvedDeferredToolCallDeltas = assistantMessage.tool_calls?.flatMap((toolCall, index) =>
       toolCall.tool_info.is_deferred ? [{ index, id: toolCall.id, tool_info: toToolCallInfo(toolCall.tool_info) }] : [],
     );
-    const finishReason = result.value.finish_reason;
-    const finalFinishReason = bufferedFinishReason ?? finishReason ?? undefined;
-    if (bufferedFinishDeltas.length > 0) {
-      for (const [index, bufferedDelta] of bufferedFinishDeltas.entries()) {
-        if (index < bufferedFinishDeltas.length - 1) {
-          const { finish_reason, ...deltaWithoutFinishReason } = bufferedDelta;
-          void finish_reason;
-          yield deltaWithoutFinishReason;
-          continue;
-        }
-
-        const toolCallDeltas = [...(bufferedDelta.tool_calls ?? [])];
-        for (const resolvedToolCallDelta of resolvedDeferredToolCallDeltas ?? []) {
-          const existingIndex = toolCallDeltas.findIndex(
-            toolCallDelta => toolCallDelta.index === resolvedToolCallDelta.index,
-          );
-          const existingToolCallDelta = toolCallDeltas[existingIndex];
-          if (existingToolCallDelta === undefined) {
-            toolCallDeltas.push(resolvedToolCallDelta);
-          } else {
-            toolCallDeltas[existingIndex] = {
-              ...existingToolCallDelta,
-              id: resolvedToolCallDelta.id,
-              tool_info: resolvedToolCallDelta.tool_info,
-            };
-          }
-        }
-
-        yield {
-          ...bufferedDelta,
-          ...(finalFinishReason !== undefined ? { finish_reason: finalFinishReason } : {}),
-          ...(toolCallDeltas.length > 0 ? { tool_calls: toolCallDeltas } : {}),
-        };
+    const finishReason = streamedFinishReason ?? result.value.finish_reason;
+    if (resolvedDeferredToolCallDeltas?.length || finishReason !== null) {
+      if (!firstDeltaTimestamped) {
+        this.recordLlmTimeToFirstToken(requestStartedMs);
       }
-    } else if (resolvedDeferredToolCallDeltas?.length) {
+      // The completed result has the resolved tool metadata; only now mark the message finished.
       yield {
         type: EventType.MODEL_MESSAGE_DELTA,
         id: modelMessageEventId,
         thread_id: this.threadId,
         created_at: new Date().toISOString(),
-        tool_calls: resolvedDeferredToolCallDeltas,
-        ...(finalFinishReason !== undefined ? { finish_reason: finalFinishReason } : {}),
+        ...(resolvedDeferredToolCallDeltas?.length ? { tool_calls: resolvedDeferredToolCallDeltas } : {}),
+        ...(finishReason !== null ? { finish_reason: finishReason } : {}),
       };
     }
     const contextAssistantMessage = toContextAssistantMessage(assistantMessage);
