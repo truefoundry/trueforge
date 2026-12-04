@@ -278,6 +278,7 @@ describe('AgentThread deferred meta tools', () => {
       resolveModel: () =>
         Promise.resolve({
           model: { client: { create, createNonStream: jest.fn() }, name: TEST_MODEL_NAME },
+          autoRouted: false,
           decision: null,
         }),
       context: [{ role: 'user', content: 'hi' }],
