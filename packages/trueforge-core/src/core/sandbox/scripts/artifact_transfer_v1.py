@@ -19,7 +19,6 @@ Usage:
 
 The upload request holds presigned URLs, so it is deleted as soon as it is read. Request files
 in the same folder whose `created_at` is older than the URL lifetime are deleted on every upload.
-Download URLs only live in the exec's environment, so the download request holds no secrets.
 
 Exit codes: 0 success, 1 reading the dir or a transfer failed, 2 malformed input (stderr only).
 """
