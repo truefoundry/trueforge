@@ -1714,8 +1714,6 @@ export function artifactsCapabilityForTenant(
   return { status: 'not_configured' };
 }
 
-const TENANT_ROUTING_ON: { enabled: 'on' } = { enabled: 'on' };
-
 export function enabledTenantModelRouting(routing: TrueFoundryModelRouting | undefined, tenantId: string) {
   const tenant = routing?.tenants[tenantId];
   if (tenant?.enabled === 'off') {
@@ -1725,7 +1723,7 @@ export function enabledTenantModelRouting(routing: TrueFoundryModelRouting | und
     return tenant;
   }
   if (routing?.all_tenants === 'on') {
-    return TENANT_ROUTING_ON;
+    return { enabled: 'on' };
   }
   return undefined;
 }
