@@ -794,14 +794,14 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     return this.runArtifactTransferScript({
       schema: ArtifactDownloadResultSchema,
       requestFile: paths => ({
-        remotePath: artifactDownloadRequestPath({ artifactsDir: paths.artifactsDir, requestId }),
+        remotePath: artifactDownloadRequestPath({ scriptPath: paths.scriptPath, requestId }),
         content: prepare(paths).content,
       }),
-      command: ({ scriptPath, artifactsDir }) =>
+      command: ({ scriptPath }) =>
         buildArtifactRequestCommand({
           scriptPath,
           mode: 'download',
-          requestPath: artifactDownloadRequestPath({ artifactsDir, requestId }),
+          requestPath: artifactDownloadRequestPath({ scriptPath, requestId }),
           urlsEnvVar: artifactDownloadUrlsEnvVar(requestId),
         }),
       env: paths => prepare(paths).env,

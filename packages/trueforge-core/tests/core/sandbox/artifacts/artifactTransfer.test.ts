@@ -259,8 +259,7 @@ describe('artifact_transfer_v1.py', () => {
     env?: (env: Record<string, string>) => Record<string, string>;
     cwd?: string;
   }): Promise<{ status: number | null; output: Record<string, unknown> | undefined; requestPath: string }> {
-    const requestPath = artifactDownloadRequestPath({ artifactsDir, requestId: 'r1' });
-    mkdirSync(join(artifactsDir, 'downloads'), { recursive: true });
+    const requestPath = join(root, 'downloadFile_r1.json');
     const { content, env } = buildArtifactDownloadRequest({
       requestId: 'r1',
       request: { concurrency: 2, base_path: params.basePath, files: params.files },
@@ -367,6 +366,15 @@ describe('artifact_transfer_v1.py', () => {
     });
     expect(status).toBe(2);
     expect(output).toBeUndefined();
+  });
+});
+
+describe('artifactDownloadRequestPath', () => {
+  it.each([
+    ['/opt/tf/artifact_transfer_v1.py', '/opt/tf/downloadFile_p1.json'],
+    ['artifact_transfer_v1.py', 'downloadFile_p1.json'],
+  ])('puts the request beside %s', (scriptPath, expected) => {
+    expect(artifactDownloadRequestPath({ scriptPath, requestId: 'p1' })).toBe(expected);
   });
 });
 
@@ -503,7 +511,7 @@ describe('Sandbox artifact transfer', () => {
         },
       });
 
-      const requestPath = `${ARTIFACTS_DIR}/downloads/downloadFile_p1.json`;
+      const requestPath = '/prov/downloadFile_p1.json';
       expect(run.result).toEqual(DOWNLOAD_OUTPUT);
       expect(uploads).toEqual([SCRIPT, requestPath]);
       const last = execs.at(-1);
