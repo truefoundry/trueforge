@@ -14,13 +14,11 @@ export const ARTIFACT_METADATA_EXEC_TIMEOUT_SECONDS = 120;
 export const ARTIFACT_TRANSFER_MAX_OUTPUT_BYTES = 1024 * 1024;
 
 export interface ArtifactUploadRequest {
-  concurrency: number;
   base_path: string;
   files: { relative_path: string; url: string; headers: Record<string, string> }[];
 }
 
 export interface ArtifactDownloadRequest {
-  concurrency: number;
   files: { relative_path: string; url: string }[];
 }
 
@@ -119,7 +117,6 @@ export function buildArtifactDownloadRequest(params: {
 }): { content: Buffer; env: Record<string, string> } {
   const { requestId, basePath, request } = params;
   const file = {
-    concurrency: request.concurrency,
     base_path: basePath,
     files: request.files.map((f, index) => ({ relative_path: f.relative_path, env_var_index: index })),
   };

@@ -206,7 +206,6 @@ describe('push_artifact', () => {
       },
     ]);
     expect(uploadRequests[0]).toEqual({
-      concurrency: 4,
       base_path: '/home/trueforge/report',
       files: FILES.map(f => ({
         relative_path: f.relative_path,
@@ -381,7 +380,6 @@ describe('pull_artifact', () => {
       {
         artifactId: 'art-1',
         request: {
-          concurrency: 4,
           files: FILES.map(f => ({
             relative_path: f.relative_path,
             url: `https://s3.test/${rootPrefix}${f.relative_path}`,

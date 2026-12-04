@@ -27,6 +27,8 @@ const GRID_STYLE = {
 type AutoModelCandidateListProps = {
   /** The saved full model names (account/model); empty until models are chosen. */
   candidateModels: string[];
+  /** The Auto switch is flipped on but not saved: Save is always offered and turns Auto on with the list. */
+  turningOn: boolean;
   saving: boolean;
   onSave: (candidateModels: string[]) => void;
 };
@@ -81,16 +83,19 @@ function describeSelection({
   hasProblem,
   dirty,
   belowMinimum,
+  action,
 }: {
   selectedCount: number;
   gaps: readonly AutoRoutingCategory[];
   hasProblem: boolean;
   dirty: boolean;
   belowMinimum: boolean;
+  /** What the footer button does, named in the hints about what blocks it. */
+  action: string;
 }): { text: string; warning: boolean } {
   if (selectedCount === 0) {
     return {
-      text: `No models selected.${dirty ? ` Pick at least ${String(MIN_AUTO_CANDIDATE_MODELS)} to update.` : ' With none selected, Auto stays unavailable.'}`,
+      text: `No models selected.${dirty ? ` Pick at least ${String(MIN_AUTO_CANDIDATE_MODELS)} to ${action}.` : ' With none selected, Auto stays unavailable.'}`,
       warning: false,
     };
   }
@@ -101,9 +106,9 @@ function describeSelection({
       warning: true,
     };
   }
-  if (hasProblem && dirty) return { text: 'Remove the flagged models to update.', warning: false };
+  if (hasProblem && dirty) return { text: `Remove the flagged models to ${action}.`, warning: false };
   if (belowMinimum && dirty)
-    return { text: `Pick at least ${String(MIN_AUTO_CANDIDATE_MODELS)} to update.`, warning: false };
+    return { text: `Pick at least ${String(MIN_AUTO_CANDIDATE_MODELS)} to ${action}.`, warning: false };
   return { text: '', warning: false };
 }
 
@@ -112,7 +117,7 @@ function describeSelection({
  * the server and are read-only. The draft stays local until saved; remount with a new `key` to reset it from the
  * saved list.
  */
-const AutoModelCandidateList = ({ candidateModels, saving, onSave }: AutoModelCandidateListProps) => {
+const AutoModelCandidateList = ({ candidateModels, turningOn, saving, onSave }: AutoModelCandidateListProps) => {
   const server = useOptionalServer();
   const queryClient = useServerQueryClient();
   const listboxId = useId();
@@ -144,7 +149,11 @@ const AutoModelCandidateList = ({ candidateModels, saving, onSave }: AutoModelCa
   const hasProblem = rows.some(row => row.problem !== null);
 
   const selectedSet = useMemo(() => new Set(selected), [selected]);
-  const dirty = useMemo(() => !sameSelection({ left: selected, right: candidateModels }), [selected, candidateModels]);
+  // While turning Auto on, even an unchanged list has to be saved to switch it on.
+  const dirty = useMemo(
+    () => turningOn || !sameSelection({ left: selected, right: candidateModels }),
+    [turningOn, selected, candidateModels],
+  );
   const atLimit = selected.length >= MAX_AUTO_CANDIDATE_MODELS;
   const belowMinimum = selected.length < MIN_AUTO_CANDIDATE_MODELS;
   const status = describeSelection({
@@ -153,6 +162,7 @@ const AutoModelCandidateList = ({ candidateModels, saving, onSave }: AutoModelCa
     hasProblem,
     dirty,
     belowMinimum,
+    action: turningOn ? 'turn on Auto' : 'update',
   });
   // The server refuses a list with a tier no model serves, so Update waits for every tier to be covered.
   const canSave = !saving && !belowMinimum && !hasProblem && gaps.length === 0;
@@ -300,7 +310,7 @@ const AutoModelCandidateList = ({ candidateModels, saving, onSave }: AutoModelCa
           </p>
           {dirty ? (
             <Button.Primary size="small" type="button" disabled={!canSave} onClick={handleSave}>
-              Update
+              {turningOn ? 'Save' : 'Update'}
             </Button.Primary>
           ) : null}
         </div>
