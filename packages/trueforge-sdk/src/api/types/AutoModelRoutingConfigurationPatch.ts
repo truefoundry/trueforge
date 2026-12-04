@@ -3,6 +3,6 @@
 export interface AutoModelRoutingConfigurationPatch {
     /** Full names (account/model) of 3 to 10 models auto routing may pick from. */
     candidateModels?: string[];
-    /** Whether this tenant may use auto model routing, which picks a model for each turn and each subagent. Turning it on needs a valid candidate list. */
+    /** Whether this tenant may use auto model routing, which picks a model for each turn and each subagent. */
     enabled?: boolean;
 }

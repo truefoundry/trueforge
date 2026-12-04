@@ -237,37 +237,6 @@ describe('settings configuration router', () => {
         await expect(store.getConfiguration(tenantId)).resolves.toBeUndefined();
       });
 
-      it('keeps a save that lands while the models are being checked', async () => {
-        const { router, store, db } = await createRouter();
-        await router.request('/', patchInit({ auto_model_routing: { candidate_models: four } }));
-        class RacingModelsStore extends ListedModelsStore {
-          override async listModels() {
-            // Stands in for another admin saving web search during the lookup.
-            const saved = await store.getConfiguration(tenantId);
-            if (saved !== undefined) {
-              await store.upsertConfiguration({
-                tenant_id: tenantId,
-                manifest: { ...saved.manifest, web_search: { enabled: false } },
-              });
-            }
-            return await super.listModels();
-          }
-        }
-        const racing = createConfigurationRouter({
-          resolveConfigurationStore: () => store,
-          resolveModelProviderStore: () =>
-            new RacingModelsStore({ db, names: modelNames(10), canonicalModels: defaultCanonicalModels }),
-          resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
-        });
-
-        const patched = await racing.request('/', patchInit({ auto_model_routing: { enabled: true } }));
-
-        expect(patched.status).toBe(200);
-        await expect(store.getConfiguration(tenantId)).resolves.toMatchObject({
-          manifest: { web_search: { enabled: false }, auto_model_routing: { enabled: true, candidate_models: four } },
-        });
-      });
-
       it('turns on with a saved valid list', async () => {
         const { router, store } = await createRouter();
         await router.request('/', patchInit({ auto_model_routing: { candidate_models: four } }));

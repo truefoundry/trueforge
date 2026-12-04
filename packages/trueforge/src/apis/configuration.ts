@@ -64,21 +64,6 @@ function applyPatch({
   };
 }
 
-/** Only the sections the patch names, so saving one switch never rewrites the others from a stale read. */
-function changedSections({
-  patch,
-  merged,
-}: {
-  patch: ConfigurationManifestPatch;
-  merged: ConfigurationManifest;
-}): Partial<ConfigurationManifest> {
-  return {
-    ...(patch.web_search === undefined ? {} : { web_search: merged.web_search }),
-    ...(patch.memory === undefined ? {} : { memory: merged.memory }),
-    ...(patch.auto_model_routing === undefined ? {} : { auto_model_routing: merged.auto_model_routing }),
-  };
-}
-
 export function createConfigurationRouter(deps: ConfigurationRouterDeps) {
   const getHandler: RouteHandler<typeof getConfigurationRoute> = async c => {
     const requestContext = deps.resolveRequestContext(c);
@@ -125,10 +110,7 @@ export function createConfigurationRouter(deps: ConfigurationRouterDeps) {
         return c.json({ error: { message: rejection.message } }, 400);
       }
     }
-    const record = await store.upsertConfiguration({
-      tenant_id: requestContext.tenant_id,
-      manifest: changedSections({ patch: body.manifest, merged: manifest }),
-    });
+    const record = await store.upsertConfiguration({ tenant_id: requestContext.tenant_id, manifest });
     return c.json({ data: toConfiguration(record) }, 200);
   };
 

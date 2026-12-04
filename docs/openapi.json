@@ -524,7 +524,7 @@
             "type": "array"
           },
           "enabled": {
-            "description": "Whether this tenant may use auto model routing, which picks a model for each turn and each subagent. Turning it on needs a valid candidate list.",
+            "description": "Whether this tenant may use auto model routing, which picks a model for each turn and each subagent.",
             "type": "boolean"
           }
         },
@@ -546,7 +546,7 @@
             "type": "array"
           },
           "enabled": {
-            "description": "Whether this tenant may use auto model routing, which picks a model for each turn and each subagent. Turning it on needs a valid candidate list.",
+            "description": "Whether this tenant may use auto model routing, which picks a model for each turn and each subagent.",
             "type": "boolean"
           }
         },
@@ -12360,7 +12360,7 @@
     },
     "/api/v1/settings/configuration": {
       "get": {
-        "description": "Tenant-wide feature switches. Tenants with nothing saved yet get web search and memory enabled and auto model routing disabled.",
+        "description": "Tenant-wide feature switches. Tenants with nothing saved yet get the default switches.",
         "responses": {
           "200": {
             "content": {
@@ -12404,7 +12404,7 @@
         "x-fern-sdk-method-name": "get"
       },
       "patch": {
-        "description": "Updates the switches present in the body and leaves the rest. Turning web search off applies to new chats only. Auto model routing can only be on with candidate models the caller can access that cover every routing category.",
+        "description": "Updates the switches present in the body and leaves the rest. Turning web search off applies to new chats; chats already using it keep it. Auto candidate models must be models the caller has access to and, where model routing is on, cover every routing category.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -12434,7 +12434,7 @@
                 }
               }
             },
-            "description": "Invalid request body, a candidate model the caller cannot access, candidate models that leave a routing category without a model, or turning on auto model routing without a valid candidate list."
+            "description": "Invalid request body, a candidate model the caller cannot access, or candidate models that leave a routing category without a model."
           },
           "401": {
             "content": {

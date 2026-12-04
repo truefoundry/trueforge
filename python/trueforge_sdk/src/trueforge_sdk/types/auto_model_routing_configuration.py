@@ -15,7 +15,7 @@ class AutoModelRoutingConfiguration(UncheckedBaseModel):
 
     enabled: bool = pydantic.Field()
     """
-    Whether this tenant may use auto model routing, which picks a model for each turn and each subagent. Turning it on needs a valid candidate list.
+    Whether this tenant may use auto model routing, which picks a model for each turn and each subagent.
     """
 
     if IS_PYDANTIC_V2:

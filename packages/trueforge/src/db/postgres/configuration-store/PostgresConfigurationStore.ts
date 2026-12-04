@@ -75,19 +75,18 @@ export class PostgresConfigurationStore implements IConfigurationStore<Transacti
       .insertInto('configuration')
       .values({
         tenant_id: input.tenant_id,
-        manifest: json({ ...DEFAULT_CONFIGURATION_MANIFEST, ...input.manifest }),
+        manifest: json(input.manifest),
         updated_at: now(),
       })
       .onConflict(oc =>
         oc.column('tenant_id').doUpdateSet({
-          // `||` is shallow, which is what replaces whole sections.
-          manifest: sql<ConfigurationManifest>`configuration.manifest || ${json(input.manifest)}`,
+          manifest: json(input.manifest),
           updated_at: now(),
         }),
       )
       .returningAll()
       .executeTakeFirstOrThrow();
-    return toRecord(await seedMissingSwitches({ db, row }));
+    return toRecord(row);
   }
 
   async getOrCreateConfiguration(

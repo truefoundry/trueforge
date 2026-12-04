@@ -19,9 +19,7 @@ const MemoryConfigurationSchema = z
 
 const AutoModelRoutingEnabledSchema = z
   .boolean()
-  .describe(
-    'Whether this tenant may use auto model routing, which picks a model for each turn and each subagent. Turning it on needs a valid candidate list.',
-  );
+  .describe('Whether this tenant may use auto model routing, which picks a model for each turn and each subagent.');
 
 const AutoModelRoutingCandidateModelsBaseSchema = z
   .array(z.string().refine(name => parseModelFqn(name) !== undefined, 'Use the full model name, account/model.'))

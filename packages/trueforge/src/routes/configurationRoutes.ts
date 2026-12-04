@@ -8,8 +8,7 @@ export const getConfigurationRoute = createRoute({
   path: '/',
   tags: [OpenApiTag.CONFIGURATION],
   summary: 'Get the tenant configuration',
-  description:
-    'Tenant-wide feature switches. Tenants with nothing saved yet get web search and memory enabled and auto model routing disabled.',
+  description: 'Tenant-wide feature switches. Tenants with nothing saved yet get the default switches.',
   'x-fern-sdk-group-name': ['settings', 'configuration'],
   'x-fern-sdk-method-name': 'get',
   responses: {
@@ -34,7 +33,7 @@ export const patchConfigurationRoute = createRoute({
   tags: [OpenApiTag.CONFIGURATION],
   summary: 'Update the tenant configuration',
   description:
-    'Updates the switches present in the body and leaves the rest. Turning web search off applies to new chats only. Auto model routing can only be on with candidate models the caller can access that cover every routing category.',
+    'Updates the switches present in the body and leaves the rest. Turning web search off applies to new chats; chats already using it keep it. Auto candidate models must be models the caller has access to and, where model routing is on, cover every routing category.',
   'x-fern-sdk-group-name': ['settings', 'configuration'],
   'x-fern-sdk-method-name': 'update',
   request: {
@@ -51,7 +50,7 @@ export const patchConfigurationRoute = createRoute({
     400: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
       description:
-        'Invalid request body, a candidate model the caller cannot access, candidate models that leave a routing category without a model, or turning on auto model routing without a valid candidate list.',
+        'Invalid request body, a candidate model the caller cannot access, or candidate models that leave a routing category without a model.',
     },
     401: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },

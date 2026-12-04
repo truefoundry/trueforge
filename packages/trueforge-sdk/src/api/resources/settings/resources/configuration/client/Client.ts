@@ -24,7 +24,7 @@ export class ConfigurationClient {
     }
 
     /**
-     * Tenant-wide feature switches. Tenants with nothing saved yet get web search and memory enabled and auto model routing disabled.
+     * Tenant-wide feature switches. Tenants with nothing saved yet get the default switches.
      *
      * @param {ConfigurationClient.RequestOptions} requestOptions - Request-specific configuration.
      *
@@ -121,7 +121,7 @@ export class ConfigurationClient {
     }
 
     /**
-     * Updates the switches present in the body and leaves the rest. Turning web search off applies to new chats only. Auto model routing can only be on with candidate models the caller can access that cover every routing category.
+     * Updates the switches present in the body and leaves the rest. Turning web search off applies to new chats; chats already using it keep it. Auto candidate models must be models the caller has access to and, where model routing is on, cover every routing category.
      *
      * @param {TrueForge.settings.UpdateConfigurationRequest} request
      * @param {ConfigurationClient.RequestOptions} requestOptions - Request-specific configuration.
