@@ -24,6 +24,7 @@ import {
   ArtifactDirMetadataSchema,
   artifactDownloadRequestPath,
   ArtifactDownloadResultSchema,
+  artifactDownloadsDir,
   artifactDownloadUrlsEnvVar,
   artifactUploadRequestPath,
   ArtifactUploadResultSchema,
@@ -903,13 +904,19 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     const fileUploadsDir = this.provider.getFileUploadsDir(sandboxId);
     const skillsDir = this.provider.getSkillsDir(sandboxId);
     const toolResultDumpDir = this.provider.getToolResultDumpDir(sandboxId);
+    const artifactsDownloadsDir = artifactDownloadsDir(this.provider.getArtifactsDir(sandboxId));
 
-    this.logger.info('Uploading MCP client script and preparing skills directory in sandbox');
+    this.logger.info('Uploading MCP client script and preparing skills and artifacts directories in sandbox');
 
     this.mcpClientInstall = this.codeModeTransport?.getClientInstall({ sandboxId });
     const install = this.mcpClientInstall;
 
-    const dirs = [shellEscape(fileUploadsDir), shellEscape(toolResultDumpDir), shellEscape(skillsDir)];
+    const dirs = [
+      shellEscape(fileUploadsDir),
+      shellEscape(toolResultDumpDir),
+      shellEscape(skillsDir),
+      shellEscape(artifactsDownloadsDir),
+    ];
     if (install !== undefined) {
       const { pythonPath, binDir } = mcpClientLayout(install.remotePath);
       dirs.push(shellEscape(pythonPath));

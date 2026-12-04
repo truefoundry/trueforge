@@ -78,6 +78,21 @@ describe('Sandbox provider-owned paths', () => {
     });
   });
 
+  it('creates the provider dirs and artifacts downloads dir at init', async () => {
+    const execCalls: SandboxExecParams[] = [];
+    const exec = (params: SandboxExecParams): Promise<ExecResult> => {
+      execCalls.push(params);
+      return readyExec();
+    };
+    const sandbox = makeSandbox(makeProvider({ exec }));
+
+    await sandbox.uploadUserFile({ fileName: 'notes.txt', content: Buffer.from('hi'), mime: 'text/plain' });
+
+    expect(execCalls.find(call => call.command.startsWith('mkdir -p '))?.command).toBe(
+      "mkdir -p '/prov/uploads' '/prov/tool-results' '/prov/skills' '/prov/artifacts/downloads'",
+    );
+  });
+
   it('uploads skill-init files from the mounter before the skill init exec', async () => {
     const events: string[] = [];
     const uploadFile = jest.fn().mockImplementation(async (args: { remotePath: string }) => {
