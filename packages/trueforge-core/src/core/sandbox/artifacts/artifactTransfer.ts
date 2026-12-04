@@ -95,14 +95,18 @@ export function artifactDownloadUrlsEnvVar(requestId: string): string {
 
 /** Runs the script on a request file, deleting the file whatever the outcome. */
 export function buildArtifactRequestCommand(
-  params: { scriptPath: string; requestPath: string } & ({ mode: 'upload' } | { mode: 'download'; urlsEnvVar: string }),
+  params: { scriptPath: string; requestPath: string } & (
+    { mode: 'upload' } | { mode: 'download'; urlsEnvVar: string; basePath: string }
+  ),
 ): string {
   const request = shellEscape(params.requestPath);
   const urlsEnvVar = params.mode === 'download' ? shellEscape(params.urlsEnvVar) : null;
   const scriptArgs = urlsEnvVar === null ? request : `${request} ${urlsEnvVar}`;
   // Clears the URLs if the provider reuses a shell session.
   const unsetUrls = urlsEnvVar === null ? '' : ` unset ${urlsEnvVar};`;
-  return `python3 ${shellEscape(params.scriptPath)} ${params.mode} ${scriptArgs}; rc=$?; rm -f ${request};${unsetUrls} exit $rc`;
+  // Runs after the script exits, so timed-out writers are gone and no truncated file survives.
+  const removePartial = params.mode === 'download' ? ` [ $rc -eq 0 ] || rm -rf ${shellEscape(params.basePath)};` : '';
+  return `python3 ${shellEscape(params.scriptPath)} ${params.mode} ${scriptArgs}; rc=$?; rm -f ${request};${unsetUrls}${removePartial} exit $rc`;
 }
 
 export function buildArtifactUploadRequestFile(request: ArtifactUploadRequest): Buffer {

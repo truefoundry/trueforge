@@ -18,6 +18,7 @@ import {
   artifactDownloadUrlsEnvVar,
   artifactUploadRequestPath,
   buildArtifactDownloadRequest,
+  buildArtifactRequestCommand,
   buildArtifactUploadRequestFile,
 } from '../../../../src/core/sandbox/artifacts/artifactTransfer';
 import type { ExecResult, SandboxExecParams, SandboxProvider } from '../../../../src/core/sandbox/provider/Provider';
@@ -341,6 +342,50 @@ describe('artifact_transfer_v1.py', () => {
     expect(status).toBe(2);
     expect(output).toBeUndefined();
   });
+
+  // The cleanup lives in the POSIX shell wrapper the sandbox runs.
+  itUnix('a timed-out download leaves no pull dir once the wrapper command exits', async () => {
+    writeFileSync(
+      scriptPath,
+      sandboxScripts.artifactTransfer.replace('DOWNLOAD_TIMEOUT_SECONDS = 240', 'DOWNLOAD_TIMEOUT_SECONDS = 1'),
+    );
+    // Sends part of the body, then stalls past the script's deadline.
+    const server = createHttpServer((_req, res) => {
+      res.writeHead(200, { 'Content-Length': '10' });
+      res.write('part');
+    });
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    const port = typeof address === 'object' && address !== null ? address.port : 0;
+    const dest = join(root, 'pulled');
+    const requestPath = artifactDownloadRequestPath({ artifactsDir, requestId: 'r1' });
+    mkdirSync(join(artifactsDir, 'downloads'), { recursive: true });
+    const { content, env } = buildArtifactDownloadRequest({
+      requestId: 'r1',
+      basePath: dest,
+      request: { files: [{ relative_path: 'index.html', url: `http://127.0.0.1:${String(port)}/a` }] },
+    });
+    writeFileSync(requestPath, content);
+    const command = buildArtifactRequestCommand({
+      scriptPath,
+      mode: 'download',
+      requestPath,
+      urlsEnvVar: artifactDownloadUrlsEnvVar('r1'),
+      basePath: dest,
+    });
+    try {
+      const child = spawn('sh', ['-c', command], { env: { ...process.env, ...env } });
+      let stdout = '';
+      child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString()));
+      const status = await new Promise<number | null>(resolve => child.on('close', resolve));
+      expect(status).toBe(1);
+      expect(JSON.parse(stdout)).toMatchObject({ success: false, files: [{ path: 'index.html', error: 'timeout' }] });
+      expect(existsSync(dest)).toBe(false);
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
+  });
 });
 
 describe('Sandbox artifact transfer', () => {
@@ -480,7 +525,7 @@ describe('Sandbox artifact transfer', () => {
     expect(uploads).toEqual([SCRIPT, requestPath]);
     const last = execs.at(-1);
     expect(last?.command).toBe(
-      `python3 '${SCRIPT}' download '${requestPath}' 'TFG_ARTIFACTS_URLS_p1'; rc=$?; rm -f '${requestPath}'; unset 'TFG_ARTIFACTS_URLS_p1'; exit $rc`,
+      `python3 '${SCRIPT}' download '${requestPath}' 'TFG_ARTIFACTS_URLS_p1'; rc=$?; rm -f '${requestPath}'; unset 'TFG_ARTIFACTS_URLS_p1'; [ $rc -eq 0 ] || rm -rf '${ARTIFACTS_DIR}/downloads/art-1/p1'; exit $rc`,
     );
     expect(last?.timeoutSeconds).toBe(300);
     expect(last?.env).toEqual({ TFG_ARTIFACTS_URLS_p1: JSON.stringify({ '0': 'https://s3.test/secret' }) });
