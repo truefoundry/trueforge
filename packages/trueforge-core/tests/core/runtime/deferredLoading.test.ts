@@ -189,6 +189,7 @@ async function toolNamesSentToModel(input: {
           client: { create, createNonStream: jest.fn() },
           name: TEST_MODEL_NAME,
         },
+        autoRouted: false,
         decision: null,
       }),
     context: [{ role: 'user', content: 'hi' }],

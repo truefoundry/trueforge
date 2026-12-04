@@ -170,6 +170,8 @@ apiKey: "placeholder-value-please-generate-your-own"
 #   TRUEFOUNDRY_MEMORY_API_KEY: "${k8s-secret/trueforge-memory/TRUEFOUNDRY_MEMORY_API_KEY}"
 #   TRUEFOUNDRY_MEMORY_TENANT_ALLOWLIST: '["tenant-a"]'   # unset or empty: every tenant
 #   TRUEFOUNDRY_MEMORY_SETTINGS: '{"interval_ms":300000}'   # optional loop settings, see .env.example
+# Model routing for every tenant (TrueFoundry mode only; a tenants entry of "off" still excludes one):
+#   TRUEFOUNDRY_MODEL_ROUTING: '{"decision_model":{"name":"acct/model","api_key":"..."},"all_tenants":"on"}'
 env: {}
 # Application feature config (maps to env vars in packages/trueforge/src/config.ts).
 # clientSecret (and other secret-like fields) accept a string or

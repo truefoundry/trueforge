@@ -432,6 +432,27 @@
         ],
         "type": "object"
       },
+      "ArtifactsCapability": {
+        "properties": {
+          "reason": {
+            "description": "Present when status is disabled. Explains why.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Whether Artifacts are available. `enabled`: the feature flag is on. `disabled`: turned off via configuration, see `reason`. `not_configured`: not available here (feature flag off or unset).",
+            "enum": [
+              "not_configured",
+              "disabled",
+              "enabled"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      },
       "AskUserQuestionsConfig": {
         "default": {
           "enabled": true
@@ -700,6 +721,9 @@
       },
       "CapabilitiesData": {
         "properties": {
+          "artifacts": {
+            "$ref": "#/components/schemas/ArtifactsCapability"
+          },
           "auto_model_routing": {
             "$ref": "#/components/schemas/AutoCapability"
           },
@@ -728,6 +752,7 @@
           "settings",
           "web_search",
           "auto_model_routing",
+          "artifacts",
           "session_sharing"
         ],
         "type": "object"

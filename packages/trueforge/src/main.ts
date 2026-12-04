@@ -1,7 +1,7 @@
 /**
- * Server entry point: validates config, migrates the selected database, wires
- * stores, and starts the HTTP server. Any config, migration, or store error
- * aborts startup.
+ * Server entry point: validates config, migrates the selected database (Postgres
+ * outside development), wires stores, and starts the HTTP server.
+ * Any config, migration, or store error aborts startup.
  *
  * `STANDALONE=true` (default): SQLite, no Redis. `STANDALONE=false`: Postgres + Redis.
  *
@@ -410,7 +410,7 @@ async function createDistributedPersistence(options: {
     EXECUTOR_ID: executorId,
   } = configuration;
 
-  const [{ createDb }, { migrateToLatest }, { connectRedis }, postgresStores] = await Promise.all([
+  const [{ createDb }, migratePostgres, { connectRedis }, postgresStores] = await Promise.all([
     import('./db/postgres/client'),
     import('./db/migratePostgres'),
     import('./runtime/redis'),
@@ -458,7 +458,17 @@ async function createDistributedPersistence(options: {
     idleInTransactionSessionTimeoutMs,
     ssl: databaseSsl,
   });
-  await migrateToLatest(db);
+  if (configuration.NODE_ENV === 'development') {
+    const pending = await migratePostgres.listPendingMigrations(db);
+    if (pending.length > 0) {
+      logger.warn(
+        `Development mode: ${String(pending.length)} pending Postgres migration(s) not applied ` +
+          `(${pending.join(', ')}). Run \`pnpm migrate\` against this database if intended.`,
+      );
+    }
+  } else {
+    await migratePostgres.migrateToLatest(db);
+  }
   logger.info(`Executor id: ${executorId}`);
   if (redisConnection === undefined) {
     throw new Error(

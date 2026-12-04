@@ -94,6 +94,7 @@ function SettingsCatalogProvider({
           autoModelRouting: { status: 'not_configured' },
           sessionSharing: tenantSessionSharing,
           settings: allSettingsSections(settingsEnabled),
+          artifacts: { status: 'enabled' },
         },
       };
     },

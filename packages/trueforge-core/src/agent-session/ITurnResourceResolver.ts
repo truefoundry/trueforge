@@ -9,7 +9,6 @@ import type { AgentTracing } from '../core/tracing/AgentTracing';
 import type { IWebSearchProvider } from '../core/web-search/WebSearchProvider';
 import type { TurnRecord } from './models/TurnRecord';
 import type { AgentSpec } from './schemas/agentSpec';
-
 /** Result of {@link ITurnResourceResolver.resolveAgentDefinition}. */
 export interface ResolvedAgentDefinition {
   definition: AgentDefinition;
@@ -72,13 +71,13 @@ export interface ITurnResourceResolver<TTurnCustom extends object = Record<strin
     tracing: AgentTracing;
   }): Promise<ResolvedAgentDefinition>;
   /**
-   * The model a thread runs on: the routed model, else `model`, else the spec's. Throws when an auto spec ends up with
+   * The model a thread runs on: the routed model, else `carriedModel`, else the spec's. Throws when an auto spec ends up with
    * neither.
    */
   resolveModel(input: {
     spec: AgentSpec;
     /** The model to run on when nothing is routed: a saved one, or the root's for a subagent. */
-    model: ModelSnapshot | undefined;
+    carriedModel: ModelSnapshot | undefined;
     /** What to route on; undefined to not route. */
     routingInput: RouteInput | undefined;
   }): Promise<ModelResolution>;

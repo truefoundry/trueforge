@@ -13,7 +13,8 @@ import { useFilePreview, type SandboxFilePreviewTarget } from '../filePreview/Fi
 import { openFolderFilePath } from '../filePreview/folderFileTarget.js';
 import { useServerQueryClient } from '../server/queryClient.js';
 import { queryKeys } from '../server/queryKeys.js';
-import { useOptionalArtifactServer } from '../server/ServerContext.js';
+import { isArtifactsChromeEnabled } from '../server/serverChrome.js';
+import { useOptionalArtifactServer, useServerCapabilities } from '../server/ServerContext.js';
 import type { Artifact } from '../server/types.js';
 import { useSlot } from '../theme/SlotsProvider.js';
 import { FilePreviewFolderBrowserContainer } from './FilePreviewFolderBrowserContainer.js';
@@ -33,12 +34,13 @@ function useStoredSessionId(): string | null {
   return sessionId == null || sessionId === '' ? null : sessionId;
 }
 
-/** Gates the card and its toggle. This happens in compact layouts (dock, widget), which have no room beside the chat, and before the first message creates a session. */
+/** Gates the card and its toggle. This happens when capabilities have artifacts disabled, in compact layouts (dock, widget) with no room beside the chat, and before the first message creates a session. */
 export function useSessionArtifactsSupported(): boolean {
   const artifactServer = useOptionalArtifactServer();
+  const capabilities = useServerCapabilities();
   const sessionId = useStoredSessionId();
   const compact = useCompactLayout();
-  return artifactServer != null && sessionId != null && !compact;
+  return isArtifactsChromeEnabled({ artifacts: artifactServer, capabilities }) && sessionId != null && !compact;
 }
 
 /** Lists only while the card is open: a closed card neither fetches nor polls, and reopening refetches. */
