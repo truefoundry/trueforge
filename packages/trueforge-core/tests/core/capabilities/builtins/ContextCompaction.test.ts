@@ -56,8 +56,10 @@ describe('contextCompaction', () => {
     expect(small.client.createNonStream).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
-        reason: 'compaction',
-        metadata: { 'tfg.thread_id': 'main', 'tfg.compaction': 'true' },
+        metadata: {
+          'tfg.thread_id': 'main',
+          'tfg.usage_reason': 'compaction',
+        },
       }),
     );
   });
@@ -70,10 +72,9 @@ describe('contextCompaction', () => {
     expect(model.client.createNonStream).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
-        reason: 'compaction',
         metadata: {
           'tfg.thread_id': 'main',
-          'tfg.compaction': 'true',
+          'tfg.usage_reason': 'compaction',
           'tfg.model_selection': 'auto',
         },
       }),

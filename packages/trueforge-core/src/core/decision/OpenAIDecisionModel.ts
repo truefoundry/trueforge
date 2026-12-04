@@ -21,7 +21,7 @@ export class OpenAIDecisionModel implements IDecisionModel {
     this.#client = new OpenAI({ apiKey: config.apiKey, baseURL: config.baseUrl, fetch: modelSsrfFetch, maxRetries: 0 });
   }
 
-  create(body: DecisionModelCreateParams, options: LLMRequestOptions): Promise<Decision> {
+  create(body: DecisionModelCreateParams, options?: LLMRequestOptions): Promise<Decision> {
     return this.#client.decisions.create(
       { ...body, model: this.#config.model.id },
       {

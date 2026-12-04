@@ -54,6 +54,7 @@ import {
   type RawAssistantMessage,
 } from '../llm/LLMTypes';
 import { ModelSchema, type Model } from '../llm/model';
+import { modelCallMetadata } from '../llm/modelCallMetadata';
 import { toOpenAIResponseFormat } from '../llm/responseFormat';
 import { toOpenAIChatMessage } from '../llm/toOpenAIChatMessage';
 import { estimateTokensForString, resolveMaxOutputTokens } from '../llm/usage';
@@ -1294,11 +1295,11 @@ export class AgentThread {
     const requestStartedMs = performance.now();
     const { model, autoRouted } = this.requireResolved();
     const llmStream = model.client.create(requestBody, {
-      reason: 'session',
-      metadata: {
-        'tfg.thread_id': this.threadId,
-        ...(autoRouted ? { 'tfg.model_selection': 'auto' } : {}),
-      },
+      metadata: modelCallMetadata({
+        threadId: this.threadId,
+        modelUsageReason: 'session',
+        modelSelection: autoRouted ? 'auto' : undefined,
+      }),
     });
 
     // We start the delta stream with a model message event.

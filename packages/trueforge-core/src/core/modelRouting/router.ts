@@ -1,6 +1,7 @@
 import type { Logger } from 'winston';
 import type { DecisionInputMessage, DecisionModel } from '../decision/IDecisionModel';
 import type { ModelSnapshot } from '../events/schema';
+import { modelCallMetadata } from '../llm/modelCallMetadata';
 import type { DecisionModelChoice } from '../llm/openaiSchemas';
 import { type ReasoningEffort, SUPPORTED_REASONING_EFFORTS } from '../llm/VercelAILLM';
 import { describeUnknownError } from '../util/errorLogFields';
@@ -131,8 +132,11 @@ export function createModelRouter(
       });
       isTruncated = request.isTruncated;
       const decision = await classifier.client.create(request.body, {
-        reason: 'auto_selection',
-        metadata: { 'tfg.thread_id': route.threadId, 'tfg.model_selection': 'fixed' },
+        metadata: modelCallMetadata({
+          threadId: route.threadId,
+          modelUsageReason: 'auto_selection',
+          modelSelection: 'fixed',
+        }),
       });
       const classification = readClassification(decision);
       if (classification === undefined) {

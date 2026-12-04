@@ -11,13 +11,8 @@ export type AgentMetadata = Record<string, string>;
 export type LLMCreateParams = Omit<ChatCompletionCreateParams, 'model'>;
 export type LLMCreateParamsStreaming = Omit<ChatCompletionCreateParamsStreaming, 'model'>;
 
-/** Why a model call is made. Add a value here for each new use case. */
-export type ModelCallReason = 'session' | 'compaction' | 'auto_selection';
-
 /** Per-call options for a single LLM request. */
 export interface LLMRequestOptions {
-  /** Required so every call site states its purpose; sent to the TrueFoundry gateway as `tfg.model_usage_reason`. */
-  reason: ModelCallReason;
   /** Extra outbound headers for this call only. */
   headers?: Record<string, string> | undefined;
   /**
@@ -30,7 +25,7 @@ export interface LLMRequestOptions {
 export interface ILLM {
   create(
     body: LLMCreateParamsStreaming,
-    options: LLMRequestOptions,
+    options?: LLMRequestOptions,
   ): AsyncGenerator<ExtendedChatCompletionChunk, RawAssistantMessageWithUsage, unknown>;
-  createNonStream(body: LLMCreateParams, options: LLMRequestOptions): Promise<RawAssistantMessageWithUsage>;
+  createNonStream(body: LLMCreateParams, options?: LLMRequestOptions): Promise<RawAssistantMessageWithUsage>;
 }

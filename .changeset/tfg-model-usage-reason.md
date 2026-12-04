@@ -3,4 +3,4 @@
 '@truefoundry/trueforge': patch
 ---
 
-Tag every gateway model call with `tfg.model_usage_reason` (`session`, `compaction` or `auto_selection`). Compaction calls also keep `tfg.compaction`.
+Tag every gateway model call with `tfg.usage_reason` (`session`, `compaction` or `auto_selection`) alongside `tfg.thread_id`. Replaces the `tfg.compaction` tag.

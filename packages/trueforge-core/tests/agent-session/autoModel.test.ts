@@ -155,13 +155,14 @@ function userText(
 }
 
 /** Root replies with create_sub_agent, the child replies with text, then the root finishes. */
-function subAgentReplies(bodies: LLMCreateParamsStreaming[], selections?: string[]) {
+function subAgentReplies(bodies: LLMCreateParamsStreaming[], selections?: string[], reasons?: string[]) {
   let calls = 0;
   // jest.fn() so the unannotated tool-call stream is not checked against the client type.
   const create = jest.fn();
-  create.mockImplementation((body: LLMCreateParamsStreaming, options: { metadata?: Record<string, string> }) => {
+  create.mockImplementation((body: LLMCreateParamsStreaming, options?: { metadata?: Record<string, string> }) => {
     bodies.push(body);
-    selections?.push(options.metadata?.['tfg.model_selection'] ?? 'none');
+    reasons?.push(options?.metadata?.['tfg.usage_reason'] ?? 'none');
+    selections?.push(options?.metadata?.['tfg.model_selection'] ?? 'none');
     calls += 1;
     if (calls === 1) return createSubAgentStream();
     if (calls === 2) return textReplyStream('from the child');
@@ -799,13 +800,13 @@ describe('auto model selection', () => {
     const { session } = await createSession(autoSpec, true);
     const bodies: LLMCreateParamsStreaming[] = [];
     const selections: string[] = [];
-    const llmCreate = subAgentReplies(bodies, selections);
+    const reasons: string[] = [];
     const turn = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({
         modelRouting: routing(input => (typeof input === 'string' ? undefined : 'basic')).deps,
         defaultModelParams: DEFAULTS,
-        llmCreate,
+        llmCreate: subAgentReplies(bodies, selections, reasons),
       }),
     });
     for await (const event of turn.stream()) void event;
@@ -813,8 +814,7 @@ describe('auto model selection', () => {
     expect(bodies[1]).toMatchObject({ max_tokens: 128, reasoning_effort: 'low' });
     expect(bodies[1]).not.toHaveProperty('temperature');
     expect(selections).toEqual(['auto', 'auto', 'auto']);
-    expect(llmCreate).toHaveBeenCalledTimes(3);
-    expect(llmCreate).toHaveBeenNthCalledWith(1, expect.anything(), expect.objectContaining({ reason: 'session' }));
+    expect(reasons).toEqual(['session', 'session', 'session']);
   });
 
   it('offers frontier to the root conversation but never to a subagent task', async () => {

@@ -1,5 +1,6 @@
 import { EventType, newEventId, type CompactionTrigger } from '../../events/schema';
 import type { ILLM, LLMCreateParams } from '../../llm/ILLM';
+import { modelCallMetadata } from '../../llm/modelCallMetadata';
 import { getOperationMetrics } from '../../observability/operationMetrics';
 import type { AgentModel } from '../../runtime/AgentModel';
 import type { ContextMessage } from '../../runtime/AgentThread.types';
@@ -227,13 +228,11 @@ export class ContextCompaction implements PreLLMAgentContextProcessor {
     let response: Awaited<ReturnType<ILLM['createNonStream']>>;
     try {
       response = await execution.model.client.createNonStream(body, {
-        reason: 'compaction',
-        metadata: {
-          'tfg.thread_id': execution.threadId,
-          // Kept while traces still key off this tag; the call reason covers the same calls.
-          'tfg.compaction': 'true',
-          ...(execution.autoRouted ? { 'tfg.model_selection': 'auto' } : {}),
-        },
+        metadata: modelCallMetadata({
+          threadId: execution.threadId,
+          modelUsageReason: 'compaction',
+          modelSelection: execution.autoRouted ? 'auto' : undefined,
+        }),
       });
     } catch (error) {
       getOperationMetrics()?.recordHarnessLimit({ limit: 'context_compaction_error' });
