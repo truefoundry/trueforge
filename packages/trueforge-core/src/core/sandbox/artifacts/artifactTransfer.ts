@@ -1,4 +1,4 @@
-import { dirname, join } from 'node:path/posix';
+import { join } from 'node:path/posix';
 import { z } from 'zod';
 import { shellEscape } from '../provider/Provider';
 
@@ -68,9 +68,8 @@ export function artifactUploadRequestPath(params: { artifactsDir: string; reques
   return join(params.artifactsDir, UPLOAD_REQUESTS_DIR_NAME, `uploadFile_${params.requestId}.json`);
 }
 
-// Beside the script, whose dir exists once the script is uploaded, so pull needs no mkdir exec first.
-export function artifactDownloadRequestPath(params: { scriptPath: string; requestId: string }): string {
-  return join(dirname(params.scriptPath), `downloadFile_${params.requestId}.json`);
+export function artifactDownloadRequestPath(params: { artifactsDir: string; requestId: string }): string {
+  return join(params.artifactsDir, DOWNLOADS_DIR_NAME, `downloadFile_${params.requestId}.json`);
 }
 
 export function artifactDefaultDownloadDir(params: {
@@ -79,6 +78,14 @@ export function artifactDefaultDownloadDir(params: {
   requestId: string;
 }): string {
   return join(params.artifactsDir, DOWNLOADS_DIR_NAME, params.artifactId, params.requestId);
+}
+
+// Upload requests hold presigned URLs, so their folder is owner-only.
+export function buildArtifactDirsCommand(artifactsDir: string): string {
+  return [
+    `mkdir -p ${shellEscape(join(artifactsDir, DOWNLOADS_DIR_NAME))}`,
+    `mkdir -p -m 700 ${shellEscape(join(artifactsDir, UPLOAD_REQUESTS_DIR_NAME))}`,
+  ].join(' && ');
 }
 
 // Also creates the owner-only folder the upload request is written to.

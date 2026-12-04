@@ -38,6 +38,7 @@ function makeSandbox(provider: SandboxProvider, existingSandboxId?: string): San
   return new Sandbox({
     provider,
     existingSandboxId,
+    artifactsEnabled: false,
     blockDestructiveToolsInCodeMode: true,
     mcpRequestTimeoutMs: 60_000,
     mcpConnectTimeoutMs: 5_000,

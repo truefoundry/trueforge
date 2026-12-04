@@ -92,6 +92,7 @@ export function makeStubPublicSandbox(): Sandbox {
   };
   return new Sandbox({
     provider,
+    artifactsEnabled: false,
     blockDestructiveToolsInCodeMode: true,
     mcpRequestTimeoutMs: 60_000,
     mcpConnectTimeoutMs: 5_000,

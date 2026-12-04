@@ -540,6 +540,7 @@ function createTurnResolver(deps: {
         logger,
         skills: mountSkills,
         fileDownloadEnabled: spec.config.sandbox.file_downloads,
+        artifactsEnabled: artifactsProvider !== undefined,
         existingSandboxId: carriedSandboxId,
         tracing,
       };

@@ -27,6 +27,7 @@ import {
   artifactDownloadUrlsEnvVar,
   artifactUploadRequestPath,
   ArtifactUploadResultSchema,
+  buildArtifactDirsCommand,
   buildArtifactDownloadRequest,
   buildArtifactMetadataCommand,
   buildArtifactRequestCommand,
@@ -142,6 +143,8 @@ export interface SandboxOptions<TEnvironment = undefined> {
   existingSandboxId?: string | undefined;
   skillMounter?: ISkillMounter | undefined;
   fileDownloadEnabled?: boolean | undefined;
+  /** Creates the artifact transfer dirs at init; true only when this turn has an artifacts provider. */
+  artifactsEnabled: boolean;
   /** Pre-resolved credential-store file content (null = clear / no git auth). */
   resolvedGitCredentialsContent?: string | null | undefined;
   /**
@@ -265,6 +268,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
   private sandboxInitPromise?: Promise<void> | undefined;
   private codeExecToolSets: readonly IToolSet[] = [];
   private readonly fileDownloadEnabled: boolean;
+  private readonly artifactsEnabled: boolean;
   private readonly requestTimeoutSeconds: number;
   private readonly skillMounter?: ISkillMounter | undefined;
   private cachedSkillsSection?: string | undefined;
@@ -295,6 +299,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     this.existingSandboxId = options.existingSandboxId;
     this.skillMounter = options.skillMounter;
     this.fileDownloadEnabled = options.fileDownloadEnabled ?? false;
+    this.artifactsEnabled = options.artifactsEnabled;
     const mcpBoundTimeoutMs = options.mcpRequestTimeoutMs + options.mcpConnectTimeoutMs;
     this.requestTimeoutSeconds = Math.ceil(mcpBoundTimeoutMs / 1000) + NATS_REQUEST_TIMEOUT_BUFFER_SECONDS;
     this.logger = options.logger.child({ module: 'Sandbox' });
@@ -794,14 +799,14 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     return this.runArtifactTransferScript({
       schema: ArtifactDownloadResultSchema,
       requestFile: paths => ({
-        remotePath: artifactDownloadRequestPath({ scriptPath: paths.scriptPath, requestId }),
+        remotePath: artifactDownloadRequestPath({ artifactsDir: paths.artifactsDir, requestId }),
         content: prepare(paths).content,
       }),
-      command: ({ scriptPath }) =>
+      command: ({ scriptPath, artifactsDir }) =>
         buildArtifactRequestCommand({
           scriptPath,
           mode: 'download',
-          requestPath: artifactDownloadRequestPath({ scriptPath, requestId }),
+          requestPath: artifactDownloadRequestPath({ artifactsDir, requestId }),
           urlsEnvVar: artifactDownloadUrlsEnvVar(requestId),
         }),
       env: paths => prepare(paths).env,
@@ -918,7 +923,11 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
         dirs.push(shellEscape(binDir));
       }
     }
-    ensureExecSuccess(await this.provider.exec({ sandboxId, command: `mkdir -p ${dirs.join(' ')}` }));
+    const mkdirCommands = [`mkdir -p ${dirs.join(' ')}`];
+    if (this.artifactsEnabled) {
+      mkdirCommands.push(buildArtifactDirsCommand(this.provider.getArtifactsDir(sandboxId)));
+    }
+    ensureExecSuccess(await this.provider.exec({ sandboxId, command: mkdirCommands.join(' && ') }));
 
     const initSteps: string[] = [];
     if (install !== undefined) {
