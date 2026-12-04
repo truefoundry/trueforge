@@ -88,6 +88,18 @@ function buildArtifactsInstruction(builder: InstructionBuilder): void {
   );
 }
 
+function buildPullOnlyArtifactsInstruction(builder: InstructionBuilder): void {
+  builder.addSection(
+    ARTIFACTS_INSTRUCTION_TAG,
+    dedent`
+      The Agent has a system tool, ${PULL_ARTIFACT_TOOL_NAME}, that downloads the latest files of an artifact into the sandbox. An artifact is a named set of files (e.g. a report, web page or dashboard) the user can open later.
+
+      When to use it:
+      - The Agent needs to read an existing artifact's files and has its artifact_id.
+    `,
+  );
+}
+
 /** What the tool does and its limits — param details live on the Zod schema `.describe`s. */
 function pushArtifactToolDescription(limits: IArtifactsProvider['limits']): string {
   return [
@@ -138,6 +150,8 @@ interface ArtifactsOptions {
   sandbox: Pick<HarnessSandbox, 'gatherArtifactDirMetadata' | 'uploadArtifactFiles' | 'downloadArtifactFiles'>;
   tracing: AgentTracing;
   logger: Logger;
+  /** When false, only pull_artifact is mounted. */
+  pushEnabled: boolean;
 }
 
 class ArtifactTools extends LocalToolMCP {
@@ -149,26 +163,29 @@ class ArtifactTools extends LocalToolMCP {
   constructor(options: ArtifactsOptions) {
     super({ tracing: options.tracing });
     this.#options = options;
-    this.#tools = [
-      defineTool({
-        name: PUSH_ARTIFACT_TOOL_NAME,
-        description: pushArtifactToolDescription(options.provider.limits),
-        schema: pushArtifactInputSchema,
-        handler: input => this.push(input),
-      }),
-      defineTool({
-        name: PULL_ARTIFACT_TOOL_NAME,
-        description: PULL_ARTIFACT_TOOL_DESCRIPTION,
-        schema: pullArtifactInputSchema,
-        handler: input => this.pull(input),
-      }),
-      defineTool({
-        name: LIST_ARTIFACTS_TOOL_NAME,
-        description: LIST_ARTIFACTS_TOOL_DESCRIPTION,
-        schema: listArtifactsInputSchema,
-        handler: input => this.list(input),
-      }),
-    ];
+    const pull = defineTool({
+      name: PULL_ARTIFACT_TOOL_NAME,
+      description: PULL_ARTIFACT_TOOL_DESCRIPTION,
+      schema: pullArtifactInputSchema,
+      handler: input => this.pull(input),
+    });
+    this.#tools = options.pushEnabled
+      ? [
+          defineTool({
+            name: PUSH_ARTIFACT_TOOL_NAME,
+            description: pushArtifactToolDescription(options.provider.limits),
+            schema: pushArtifactInputSchema,
+            handler: input => this.push(input),
+          }),
+          pull,
+          defineTool({
+            name: LIST_ARTIFACTS_TOOL_NAME,
+            description: LIST_ARTIFACTS_TOOL_DESCRIPTION,
+            schema: listArtifactsInputSchema,
+            handler: input => this.list(input),
+          }),
+        ]
+      : [pull];
   }
 
   protected getTools(): ToolDefinition[] {
@@ -354,5 +371,8 @@ class ArtifactTools extends LocalToolMCP {
 
 /** Root-thread artifact tools; mounted only when the turn has a sandbox and the host an artifacts provider. */
 export function artifacts(options: ArtifactsOptions): AgentCapability {
-  return { systemToolSets: [new ArtifactTools(options)], instructionBuilders: [buildArtifactsInstruction] };
+  return {
+    systemToolSets: [new ArtifactTools(options)],
+    instructionBuilders: [options.pushEnabled ? buildArtifactsInstruction : buildPullOnlyArtifactsInstruction],
+  };
 }

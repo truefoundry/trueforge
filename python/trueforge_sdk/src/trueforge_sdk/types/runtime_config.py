@@ -5,6 +5,7 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
+from .artifacts_config import ArtifactsConfig
 from .ask_user_questions_config import AskUserQuestionsConfig
 from .context_management_config import ContextManagementConfig
 from .dynamic_sub_agents_config import DynamicSubAgentsConfig
@@ -15,6 +16,7 @@ from .web_search_config import WebSearchConfig
 
 
 class RuntimeConfig(UncheckedBaseModel):
+    artifacts: typing.Optional[ArtifactsConfig] = None
     ask_user_questions: typing.Optional[AskUserQuestionsConfig] = None
     context_management: typing.Optional[ContextManagementConfig] = None
     dynamic_sub_agents: typing.Optional[DynamicSubAgentsConfig] = None

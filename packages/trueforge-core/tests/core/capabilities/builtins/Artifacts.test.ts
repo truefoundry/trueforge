@@ -55,6 +55,7 @@ function setup(
     existing?: ArtifactWithAccess;
     listed?: ListResult;
     listError?: Error;
+    pushEnabled?: boolean;
   } = {},
 ) {
   const listArtifacts = jest.fn((_input: ListArtifactsCall): Promise<ListResult> =>
@@ -118,6 +119,7 @@ function setup(
       },
       tracing: NOOP_AGENT_TRACING,
       logger: makeSilentLogger(),
+      pushEnabled: options.pushEnabled ?? true,
     }).systemToolSets ?? [];
   const callTool = async (name: string, args: Record<string, unknown>) => {
     if (toolSet === undefined) {
@@ -160,7 +162,7 @@ describe('push_artifact', () => {
     expect(listed.result.tools[0]?.description).toContain('at most 25 files and 1000 bytes in total');
   });
 
-  it('adds an artifacts instruction', () => {
+  const buildInstruction = (pushEnabled: boolean) => {
     const [build] =
       artifacts({
         provider: setup().provider,
@@ -171,12 +173,29 @@ describe('push_artifact', () => {
         },
         tracing: NOOP_AGENT_TRACING,
         logger: makeSilentLogger(),
+        pushEnabled,
       }).instructionBuilders ?? [];
     const builder = InstructionBuilder.createSystemPrompt('identity');
     build?.(builder);
-    expect(builder.build()).toContain(
+    return builder.build();
+  };
+
+  it('adds an artifacts instruction', () => {
+    expect(buildInstruction(true)).toContain(
       `The Agent has system tools, ${PUSH_ARTIFACT_TOOL_NAME}, ${PULL_ARTIFACT_TOOL_NAME} and ${LIST_ARTIFACTS_TOOL_NAME}, for artifacts`,
     );
+  });
+
+  it('mounts only pull_artifact when push is disabled', async () => {
+    const listed = await setup({ pushEnabled: false }).toolSet?.listTools();
+    if (!listed || 'authRequired' in listed) {
+      throw new Error('expected listTools result');
+    }
+    expect(listed.result.tools.map(t => t.name)).toEqual([PULL_ARTIFACT_TOOL_NAME]);
+    const instruction = buildInstruction(false);
+    expect(instruction).toContain(`The Agent has a system tool, ${PULL_ARTIFACT_TOOL_NAME}`);
+    expect(instruction).not.toContain(PUSH_ARTIFACT_TOOL_NAME);
+    expect(instruction).not.toContain(LIST_ARTIFACTS_TOOL_NAME);
   });
 
   it('uploads every file, then creates the artifact with its first version', async () => {

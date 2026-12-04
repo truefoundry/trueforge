@@ -72,7 +72,9 @@ export function builtinsFromSpec(input: {
   }
 
   if (!isChild && sandbox !== undefined && artifactsProvider) {
-    capabilities.push(artifacts({ provider: artifactsProvider, sandbox, tracing, logger }));
+    capabilities.push(
+      artifacts({ provider: artifactsProvider, sandbox, tracing, logger, pushEnabled: config.artifacts.enabled }),
+    );
   }
 
   return capabilities;
