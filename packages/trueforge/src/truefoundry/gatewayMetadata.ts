@@ -5,6 +5,11 @@ import type { TurnMetadata } from '../db/turnMetadata';
 /** Gateway header carrying stringified JSON metadata. */
 export const X_TFY_METADATA = 'x-tfy-metadata';
 
+/** Per-call logging switch. Applies when no gateway logging rule matches the request. */
+const X_TFY_LOGGING_CONFIG = 'x-tfy-logging-config';
+
+const LOGGING_DISABLED = '{"enabled":false}';
+
 /** Gateway header for conversation correlation; value is the TrueForge session id. */
 export const X_TFY_CONVERSATION_ID = 'x-tfy-conversation-id';
 
@@ -107,6 +112,14 @@ export function gatewayMetadataHeadersForTurn(turnMetadata: TurnMetadata | undef
     ),
     [X_TFY_CONVERSATION_ID]: turnMetadata.sessionId,
   };
+}
+
+/** Headers for a global model call. Without `logBodies`, the gateway leaves the bodies out of the trace. */
+export function withGlobalModelLogging(input: {
+  headers: Record<string, string> | undefined;
+  logBodies: boolean;
+}): Record<string, string> | undefined {
+  return input.logBodies ? input.headers : { ...input.headers, [X_TFY_LOGGING_CONFIG]: LOGGING_DISABLED };
 }
 
 export function headerValue(headers: Record<string, string> | undefined, name: string): string | undefined {

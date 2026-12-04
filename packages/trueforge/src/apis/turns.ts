@@ -80,6 +80,7 @@ import {
 } from '../auth/identity';
 import configuration, {
   enabledTenantModelRouting,
+  globalModelLoggingEnabled,
   trueFoundryModelRouting,
   type TrueFoundryModelRouting,
 } from '../config';
@@ -413,7 +414,14 @@ function turnModelRouting(input: {
     return undefined;
   }
   return {
-    classifier: () => Promise.resolve(withDecisionCallMetadata({ decisionModel, turnMetadata })),
+    classifier: () =>
+      Promise.resolve(
+        withDecisionCallMetadata({
+          decisionModel,
+          turnMetadata,
+          logBodies: globalModelLoggingEnabled(),
+        }),
+      ),
     question: { conversation: routing.conversation, task: routing.task },
     moveDownConfidence: routing.move_down_confidence,
     listModels: () =>
