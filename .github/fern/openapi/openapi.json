@@ -12360,7 +12360,7 @@
     },
     "/api/v1/settings/configuration": {
       "get": {
-        "description": "Tenant-wide feature switches. Tenants with nothing saved yet get every switch enabled.",
+        "description": "Tenant-wide feature switches. Tenants with nothing saved yet get the default switches.",
         "responses": {
           "200": {
             "content": {
