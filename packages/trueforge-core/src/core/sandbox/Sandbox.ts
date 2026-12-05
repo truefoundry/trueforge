@@ -146,11 +146,13 @@ export interface SandboxOptions<TEnvironment = undefined> {
   /** Pre-resolved credential-store file content (null = clear / no git auth). */
   resolvedGitCredentialsContent?: string | null | undefined;
   /**
-   * Blocks destructive tools in code mode so they go through the approval flow
-   * instead. Must be `true` — approvals are always enabled (the kill switch is gone).
+   * When false, a Code Mode call that needs approval is refused. When true, the script's request
+   * waits for the user's decision.
    */
-  blockDestructiveToolsInCodeMode: true;
-  /** Used to derive the Code Mode NATS wait as request + connect. */
+  codeModeApprovalsEnabled: boolean;
+  /** How long a gated Code Mode call waits for the user's decision before it fails. */
+  codeModeApprovalTimeoutMs: number;
+  /** Used to derive the Code Mode NATS wait as request + connect (+ approval window when enabled). */
   mcpRequestTimeoutMs: number;
   mcpConnectTimeoutMs: number;
   tracing: AgentTracing;
@@ -215,8 +217,6 @@ function injectMCPClientEnv(params: {
       // Sandbox: exec span as parent.
       ...injectTraceContextEnv(),
     }),
-    // Approvals are always enabled: destructive tools cannot run in code mode.
-    TFY_ENABLE_AGENT_APPROVALS: 'true',
   };
 }
 
@@ -266,6 +266,8 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
   private sandboxInitPromise?: Promise<void> | undefined;
   private codeExecToolSets: readonly IToolSet[] = [];
   private readonly fileDownloadEnabled: boolean;
+  private readonly codeModeApprovalsEnabled: boolean;
+  private readonly codeModeApprovalTimeoutMs: number;
   private readonly requestTimeoutSeconds: number;
   private readonly skillMounter?: ISkillMounter | undefined;
   private cachedSkillsSection?: string | undefined;
@@ -296,8 +298,12 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     this.existingSandboxId = options.existingSandboxId;
     this.skillMounter = options.skillMounter;
     this.fileDownloadEnabled = options.fileDownloadEnabled ?? false;
-    const mcpBoundTimeoutMs = options.mcpRequestTimeoutMs + options.mcpConnectTimeoutMs;
-    this.requestTimeoutSeconds = Math.ceil(mcpBoundTimeoutMs / 1000) + NATS_REQUEST_TIMEOUT_BUFFER_SECONDS;
+    this.codeModeApprovalsEnabled = options.codeModeApprovalsEnabled;
+    this.codeModeApprovalTimeoutMs = options.codeModeApprovalTimeoutMs;
+    // A gated call holds its one request open through the approval window, then runs the tool.
+    const approvalWaitMs = options.codeModeApprovalsEnabled ? options.codeModeApprovalTimeoutMs : 0;
+    const hostBoundTimeoutMs = approvalWaitMs + options.mcpRequestTimeoutMs + options.mcpConnectTimeoutMs;
+    this.requestTimeoutSeconds = Math.ceil(hostBoundTimeoutMs / 1000) + NATS_REQUEST_TIMEOUT_BUFFER_SECONDS;
     this.logger = options.logger.child({ module: 'Sandbox' });
     this.resolvedGitCredentialsContent = options.resolvedGitCredentialsContent ?? null;
 
@@ -337,7 +343,12 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
       throw new Error('Code Mode is already configured for this Sandbox');
     }
     this.codeExecToolSets = servers;
-    this.codeModeDispatcher = new CodeModeDispatcher({ toolSets: servers, logger: this.logger });
+    this.codeModeDispatcher = new CodeModeDispatcher({
+      toolSets: servers,
+      approvalsEnabled: this.codeModeApprovalsEnabled,
+      approvalTimeoutMs: this.codeModeApprovalTimeoutMs,
+      logger: this.logger,
+    });
     this.codeModeTransport = this.provider.createCodeModeTransport();
   }
 
@@ -435,9 +446,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
       return;
     }
 
-    builder.addSection(
-      SANDBOX_MCP_REMINDER_TAG,
-      dedent`
+    const usage = dedent`
         The following MCP servers are accessible for Code Mode from ${SANDBOX_EXEC_TOOL_NAME} via the pre-installed mcp_client module: ${toolSetNames}
         Tool and functions are same.
         Tool and MCP tools are same.
@@ -491,6 +500,23 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
           result2 = await call_tool("{server}", "{tool2}", body={"param2": result1["value1"]}) # Here we need outputSchema to know value1 exists.
           print(result2) # Note in this case, we do not need outputSchema of result2 as we are not using any fields.
 
+        The Agent MUST NOT fan out a large number of concurrent calls to the same MCP server.
+        Every call goes over one bridge request to the host and then to that server, so a wide
+        asyncio.gather is slower than it looks and can trip the server's own rate limits.
+        The Agent MUST call sequentially, or bound concurrency to a few calls at a time.
+
+           Code:  # Never do this for a large list.
+                  results = await asyncio.gather(*[call_tool("{server}", "{tool_a}", body={"id": i}) for i in ids])
+
+                  # Do this instead.
+                  limit = asyncio.Semaphore(4)
+                  async def fetch(i):
+                      async with limit:
+                          return await call_tool("{server}", "{tool_a}", body={"id": i})
+                  results = await asyncio.gather(*[fetch(i) for i in ids])
+        `;
+
+    const antiPatterns = dedent`
         The Agent MUST NOT use Code Mode just to print the full raw response of a tool. The Agent MUST call the tool directly in this case, there are other mechanisms in place to ensure
         large tool call outputs are not loaded in context.
         
@@ -503,8 +529,28 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
         print(result["a"][:100]) # Never do this. Call tool without Code Mode.
 
         mcp-client call-tool {server} {tool} '{"param":"value"}' > data && cat data # Never do this. Call tool without Code Mode.
-        `,
+        `;
+
+    builder.addSection(
+      SANDBOX_MCP_REMINDER_TAG,
+      [usage, this.renderCodeModeApprovalGuidance(), antiPatterns].filter(part => part !== '').join('\n\n'),
     );
+  }
+
+  /** Empty while approvals are off: a gated tool is refused outright, so there is nothing to wait on. */
+  private renderCodeModeApprovalGuidance(): string {
+    if (!this.codeModeApprovalsEnabled) {
+      return '';
+    }
+    return dedent`
+        A tool that needs approval waits on a person, so it is the one case where the Agent MUST
+        start the calls together instead of sequentially: the user then answers them in one sitting.
+        The Agent MUST NOT await one approval-gated call before starting the next, and MUST keep
+        the group small. An approval left unanswered times out and fails the call.
+
+           Code:  # Approval-gated calls: start them all, then await as a group.
+                  results = await asyncio.gather(*[call_tool("{server}", "{tool_a}", body=b) for b in bodies])
+        `;
   }
 
   private get requiredSandboxInfo(): SandboxInfo {
