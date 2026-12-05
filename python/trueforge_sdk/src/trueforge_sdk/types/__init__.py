@@ -195,6 +195,7 @@ if typing.TYPE_CHECKING:
     from .moonshot_model_provider import MoonshotModelProvider
     from .open_ai_model_provider import OpenAiModelProvider
     from .parallel_web_search_provider_auth import ParallelWebSearchProviderAuth
+    from .pending_approval_tool_call import PendingApprovalToolCall
     from .pending_sandbox_environment_version import PendingSandboxEnvironmentVersion
     from .permission_resource_type import PermissionResourceType
     from .previous_turn_id_input import PreviousTurnIdInput
@@ -521,6 +522,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "MoonshotModelProvider": ".moonshot_model_provider",
     "OpenAiModelProvider": ".open_ai_model_provider",
     "ParallelWebSearchProviderAuth": ".parallel_web_search_provider_auth",
+    "PendingApprovalToolCall": ".pending_approval_tool_call",
     "PendingSandboxEnvironmentVersion": ".pending_sandbox_environment_version",
     "PermissionResourceType": ".permission_resource_type",
     "PreviousTurnIdInput": ".previous_turn_id_input",
@@ -871,6 +873,7 @@ __all__ = [
     "MoonshotModelProvider",
     "OpenAiModelProvider",
     "ParallelWebSearchProviderAuth",
+    "PendingApprovalToolCall",
     "PendingSandboxEnvironmentVersion",
     "PermissionResourceType",
     "PreviousTurnIdInput",

@@ -10,6 +10,9 @@ function makeSandbox(options: {
   mcpRequestTimeoutMs: number;
   mcpConnectTimeoutMs: number;
   transport?: CodeModeTransport;
+  codeModeApprovalsEnabled?: boolean;
+  codeModeApprovalTimeoutMs?: number;
+  providerExecTimeoutSeconds?: number;
 }): {
   sandbox: Sandbox;
   execCalls: SandboxExecParams[];
@@ -20,6 +23,7 @@ function makeSandbox(options: {
   const provider: SandboxProvider = {
     type: 'test',
     envSupported: false,
+    defaultExecTimeoutSeconds: options.providerExecTimeoutSeconds ?? 60,
     createSandbox: () => Promise.resolve({ sandboxId: 'test-tenant.sandbox-1' }),
     createSecret: unsupportedOrgSecret,
     updateSecret: unsupportedOrgSecret,
@@ -48,7 +52,8 @@ function makeSandbox(options: {
   return {
     sandbox: new Sandbox({
       provider,
-      blockDestructiveToolsInCodeMode: true,
+      codeModeApprovalsEnabled: options.codeModeApprovalsEnabled ?? false,
+      codeModeApprovalTimeoutMs: options.codeModeApprovalTimeoutMs ?? 60_000,
       mcpRequestTimeoutMs: options.mcpRequestTimeoutMs,
       mcpConnectTimeoutMs: options.mcpConnectTimeoutMs,
       logger: makeSilentLogger(),
@@ -117,5 +122,47 @@ describe('Code Mode timeouts', () => {
 
     expect(call.env?.['TFY_CM_REQUEST_TIMEOUT_SECONDS']).toBeUndefined();
     expect(call.timeoutSeconds).toBeUndefined();
+  });
+
+  it('gives an approval-capable exec longer than the bridge request it waits on', async () => {
+    const { sandbox, execCalls } = makeSandbox({
+      mcpRequestTimeoutMs: 90_000,
+      mcpConnectTimeoutMs: 30_000,
+      codeModeApprovalsEnabled: true,
+      codeModeApprovalTimeoutMs: 90_000,
+      providerExecTimeoutSeconds: 60,
+    });
+
+    const call = await execAgentCommand(sandbox, execCalls);
+
+    expect(call.timeoutSeconds).toBe(240);
+  });
+
+  it('keeps an operator exec timeout that already outlives the bridge request', async () => {
+    const { sandbox, execCalls } = makeSandbox({
+      mcpRequestTimeoutMs: 90_000,
+      mcpConnectTimeoutMs: 30_000,
+      codeModeApprovalsEnabled: true,
+      codeModeApprovalTimeoutMs: 90_000,
+      providerExecTimeoutSeconds: 600,
+    });
+
+    const call = await execAgentCommand(sandbox, execCalls);
+
+    expect(call.timeoutSeconds).toBe(600);
+  });
+
+  it('tracks a widened approval window', async () => {
+    const { sandbox, execCalls } = makeSandbox({
+      mcpRequestTimeoutMs: 90_000,
+      mcpConnectTimeoutMs: 30_000,
+      codeModeApprovalsEnabled: true,
+      codeModeApprovalTimeoutMs: 300_000,
+      providerExecTimeoutSeconds: 60,
+    });
+
+    const call = await execAgentCommand(sandbox, execCalls);
+
+    expect(call.timeoutSeconds).toBe(450);
   });
 });

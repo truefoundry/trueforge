@@ -6,6 +6,7 @@ import { ToolSet } from '../../src/core/mcp/ToolSet';
 import { AgentThread } from '../../src/core/runtime/AgentThread';
 import { InternalEventType, type AgentThreadConstructorInput } from '../../src/core/runtime/AgentThread.types';
 import { AgentThreadOrchestrator } from '../../src/core/runtime/AgentThreadOrchestrator';
+import { CodeModeApprovalBroker } from '../../src/core/sandbox/codeMode/CodeModeApprovalBroker';
 import { NOOP_AGENT_TRACING } from '../../src/core/tracing/NoopAgentTracing';
 import { makeMockIMCPServer, makeSilentLogger, TEST_MODEL_NAME } from '../core/harnessMocks';
 import {
@@ -658,6 +659,110 @@ describe('orchestration: a policy that lands mid-pause resolves an existing pend
   });
 });
 
+describe('orchestration: a policy that lands while the root is finishing', () => {
+  const ROOT_FINAL = 'note saved';
+  const drain = async (gen: AsyncIterable<unknown>): Promise<void> => {
+    for await (const _ of gen) {
+      void _;
+    }
+  };
+
+  /**
+   * Code Mode never pauses the turn for a gated call, so a grant arrives mid-batch and the root is
+   * usually done before the mailbox would next be read. The grant has to be recorded anyway, or the
+   * next turn starts without it and asks again.
+   */
+  it('is still recorded, so the next turn starts with it', async () => {
+    const mcpServer: MCPServerInitInfo = {
+      id: 'notes',
+      name: POLICY_SERVER_NAME,
+      session_id: 'mcp-session',
+      transport_type: 'streamable-http',
+    };
+    // Ungated: the turn runs straight through, as it does while a script holds the gated call.
+    const callTool = jest.fn();
+    const toolSet = new ToolSet({
+      source: makeWriteNoteSource(callTool),
+      selectors: { ...GATED_WRITE_NOTE_SELECTORS, requireApprovalForTools: [] },
+      preload: true,
+      approvalPolicies: undefined,
+    });
+    const thread = new AgentThread({
+      lastUsedModel: null,
+      definition: {
+        instruction: INSTRUCTION,
+        messages: undefined,
+        responseFormat: undefined,
+        iterationLimit: undefined,
+        toolSets: [toolSet],
+      },
+      resolveModel: () =>
+        Promise.resolve({
+          model: {
+            client: {
+              create: jest
+                .fn()
+                .mockImplementationOnce(() => writeNoteToolCallStream())
+                .mockImplementation(() => textReplyStream(ROOT_FINAL)),
+              createNonStream: jest.fn(),
+            },
+            name: TEST_MODEL_NAME,
+          },
+          decision: null,
+        }),
+      threadId: ROOT_ID,
+      title: 'orchestration-approval-policy-late',
+      parent: undefined,
+      agentInfo: undefined,
+      context: undefined,
+      currentContextUsage: undefined,
+      preComputedCompletion: undefined,
+      sandbox: undefined,
+      capabilities: undefined,
+      capabilityState: undefined,
+      tracing: NOOP_AGENT_TRACING,
+      logger: makeSilentLogger(),
+    });
+    const orchestrator = new AgentThreadOrchestrator({
+      agentThreads: new Map([[thread.threadId, thread]]),
+      createDynamicSubAgentThread: () => Promise.reject(new Error('unexpected sub-agent in policy test')),
+      tracing: NOOP_AGENT_TRACING,
+      logger: makeSilentLogger(),
+      pendingTurnEvents: [],
+      mcpServers: [mcpServer],
+    });
+    // The user answers while the call is in flight, which is the only moment Code Mode offers.
+    callTool.mockImplementation(async () => {
+      await drain(
+        orchestrator.send([
+          {
+            type: EventType.USER_TOOL_APPROVAL_POLICY,
+            id: newEventId(),
+            created_at: new Date().toISOString(),
+            policies: [
+              { server_name: POLICY_SERVER_NAME, name: WRITE_NOTE_TOOL_NAME, policy: { type: 'allow_session' } },
+            ],
+          },
+        ]),
+      );
+      return toolResultResponse({ text: WRITE_NOTE_RESULT });
+    });
+
+    await drain(orchestrator.send([{ type: EventType.USER_MESSAGE, content: 'hello' }]));
+    const finished = await driveUntilPauseOrDone(orchestrator.execute({ signal: new AbortController().signal }));
+
+    expect(finished.kind).toBe('done');
+    expect(finished.events).toContainEqual(
+      expect.objectContaining({
+        type: InternalEventType.APPROVAL_POLICY_APPLY,
+        mcp_servers_patches: [
+          { ...mcpServer, approval_policies: { [WRITE_NOTE_TOOL_NAME]: { type: 'allow_session' } } },
+        ],
+      }),
+    );
+  });
+});
+
 describe('AgentThreadOrchestrator.send: approval policy validation', () => {
   // Policies target user MCP servers (definition.toolSets). send() validates them (fail-closed) and
   // enqueues; application happens later in execute()'s drain (covered by the policy-resume tests).
@@ -670,8 +775,7 @@ describe('AgentThreadOrchestrator.send: approval policy validation', () => {
     }
   };
 
-  beforeEach(() => {
-    toolSet = makeApprovalGatedWriteNoteToolSet().toolSet;
+  const makeOrchestrator = (policyToolSet: IToolSet, approvals?: CodeModeApprovalBroker): AgentThreadOrchestrator => {
     const thread = new AgentThread({
       lastUsedModel: null,
       definition: {
@@ -679,7 +783,7 @@ describe('AgentThreadOrchestrator.send: approval policy validation', () => {
         messages: undefined,
         responseFormat: undefined,
         iterationLimit: undefined,
-        toolSets: [toolSet],
+        toolSets: [policyToolSet],
       },
       resolveModel: () =>
         Promise.resolve({
@@ -706,14 +810,20 @@ describe('AgentThreadOrchestrator.send: approval policy validation', () => {
       tracing: NOOP_AGENT_TRACING,
       logger: makeSilentLogger(),
     });
-    orchestrator = new AgentThreadOrchestrator({
+    return new AgentThreadOrchestrator({
       agentThreads: new Map([[thread.threadId, thread]]),
       createDynamicSubAgentThread: () => Promise.reject(new Error('unexpected sub-agent in policy test')),
       tracing: NOOP_AGENT_TRACING,
       logger: makeSilentLogger(),
       pendingTurnEvents: [],
       mcpServers: [],
+      ...(approvals === undefined ? {} : { codeModeApprovals: approvals }),
     });
+  };
+
+  beforeEach(() => {
+    toolSet = makeApprovalGatedWriteNoteToolSet().toolSet;
+    orchestrator = makeOrchestrator(toolSet);
   });
 
   it('accepts a policy for a known server (does not throw; nothing applied until execute)', async () => {
@@ -733,6 +843,46 @@ describe('AgentThreadOrchestrator.send: approval policy validation', () => {
     ).resolves.toBeUndefined();
     // send() only enqueues; the ToolSet mutation happens in execute()'s drain.
     expect(toolSet.getApprovalPolicies()).toEqual({});
+  });
+
+  it('a remembered allow settles a parked Code Mode call without waiting for the drain', async () => {
+    const approvals = new CodeModeApprovalBroker({ approvalTimeoutMs: 90_000 });
+    const codeModeOrchestrator = makeOrchestrator(toolSet, approvals);
+    const parked = approvals.open({
+      threadId: ROOT_ID,
+      toolCallId: 'call_cm_1',
+      sourceToolCallId: 'call_exec_1',
+      toolCall: {
+        id: 'call_cm_1',
+        type: 'function',
+        function: { name: WRITE_NOTE_TOOL_NAME, arguments: JSON.stringify(WRITE_NOTE_ARGUMENTS) },
+        tool_info: {
+          type: 'mcp',
+          server_id: 'notes',
+          server_name: POLICY_SERVER_NAME,
+          name: WRITE_NOTE_TOOL_NAME,
+        },
+      },
+    });
+
+    await drain(
+      codeModeOrchestrator.send([
+        {
+          type: EventType.USER_TOOL_APPROVAL_POLICY,
+          id: newEventId(),
+          created_at: new Date().toISOString(),
+          policies: [
+            { server_name: POLICY_SERVER_NAME, name: WRITE_NOTE_TOOL_NAME, policy: { type: 'allow_session' } },
+          ],
+        },
+      ]),
+    );
+
+    // The script is blocked inside its exec, so the batch never settles and the mailbox never
+    // drains. Waiting for it would leave the call parked until the exec timeout killed it.
+    await expect(parked).resolves.toEqual({ decision: { status: 'allow' }, cause: 'user' });
+    // The gate the script hits next is the tool set's own policy, so the grant has to land here too.
+    expect(toolSet.getApprovalPolicies()).toEqual({ [WRITE_NOTE_TOOL_NAME]: { type: 'allow_session' } });
   });
 
   it('rejects an unknown server name and enqueues nothing (fail-closed)', async () => {

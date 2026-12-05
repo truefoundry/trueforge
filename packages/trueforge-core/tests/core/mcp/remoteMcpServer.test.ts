@@ -404,7 +404,10 @@ describe('RemoteMCP + ToolSet', () => {
     const server = makeServer({});
     await server.listTools();
 
-    const res = await server.callTool({ name: 'write_thing', arguments: {} }, { status: 'deny', reason: 'nope' });
+    const res = await server.callTool(
+      { name: 'write_thing', arguments: {} },
+      { approvalDecision: { status: 'deny', reason: 'nope' } },
+    );
     if (!isCallToolResponseResult(res)) throw new Error('expected result response');
     expect(res.result.isError).toBe(true);
     expect(state.callToolCalls).toBe(0);

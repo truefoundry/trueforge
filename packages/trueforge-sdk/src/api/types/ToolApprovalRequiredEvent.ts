@@ -5,11 +5,15 @@ import type * as TrueForge from "../index.js";
 export interface ToolApprovalRequiredEvent {
     /** ISO 8601 event timestamp. */
     createdAt: string;
+    /** ISO 8601 deadline shared by every tool call here. Absent when the wait is unbounded. */
+    expiresAt?: string;
     /** Unique identifier for the event (monotonic ULID). */
     id: string;
+    /** Sandbox tool call whose script made these calls. Absent when the model called the tool directly. */
+    sourceToolCallId?: string;
     /** Thread that owns the pending tool calls. */
     threadId: string;
     /** Tool calls waiting for approval. */
-    toolCalls: TrueForge.ToolCallRef[];
+    toolCalls: TrueForge.PendingApprovalToolCall[];
     type: "tool.approval_required";
 }

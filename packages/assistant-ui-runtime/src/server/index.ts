@@ -205,6 +205,7 @@ export type {
   ModelMessageContentPart,
   ModelMessageDeltaEvent,
   ModelMessageEvent,
+  PendingApprovalToolCall,
   PersistedTurnEvent,
   SandboxCreatedEvent,
   SessionEventItem,
@@ -237,7 +238,7 @@ export type {
 } from './events.js';
 
 export { sessionListStartTimestamp } from '../sessionListStartTimestamp.js';
-export { EVENT_TYPE, SYSTEM_TOOL_NAME, TOOL_INFO_TYPE } from './events.js';
+export { EVENT_TYPE, SYSTEM_TOOL_NAME, TOOL_INFO_TYPE, isPendingApprovalToolCallRef } from './events.js';
 export { isEventDelta, mergeEventDelta } from './eventUtils.js';
 export {
   APPROVAL_DECISION_STATUS,

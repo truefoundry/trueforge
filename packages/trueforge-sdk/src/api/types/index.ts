@@ -187,6 +187,7 @@ export * from "./ModelProviderManifest.js";
 export * from "./MoonshotModelProvider.js";
 export * from "./OpenAiModelProvider.js";
 export * from "./ParallelWebSearchProviderAuth.js";
+export * from "./PendingApprovalToolCall.js";
 export * from "./PendingSandboxEnvironmentVersion.js";
 export * from "./PermissionResourceType.js";
 export * from "./PreviousTurnIdInput.js";
