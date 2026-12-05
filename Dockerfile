@@ -81,9 +81,11 @@ FROM workspace AS frontend-builder
 ARG VITE_POSTHOG_HOST=https://us.i.posthog.com
 ARG VITE_POSTHOG_API_KEY=
 ARG VITE_SENTRY_DSN=
+ARG VITE_ENABLE_ARTIFACTS=
 ENV VITE_POSTHOG_HOST=$VITE_POSTHOG_HOST \
     VITE_POSTHOG_API_KEY=$VITE_POSTHOG_API_KEY \
-    VITE_SENTRY_DSN=$VITE_SENTRY_DSN
+    VITE_SENTRY_DSN=$VITE_SENTRY_DSN \
+    VITE_ENABLE_ARTIFACTS=$VITE_ENABLE_ARTIFACTS
 RUN pnpm install --frozen-lockfile --offline --filter frontend...
 COPY packages/trueforge-sdk packages/trueforge-sdk
 COPY packages/assistant-ui-runtime packages/assistant-ui-runtime

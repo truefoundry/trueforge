@@ -534,6 +534,7 @@ jobs:
         BUILD_BASE_IMAGE=526077812922.dkr.ecr.us-east-1.amazonaws.com/tfy-internal/node:24-dev
         RUNTIME_BASE_IMAGE=526077812922.dkr.ecr.us-east-1.amazonaws.com/tfy-internal/node:24
         VITE_POSTHOG_HOST=https://eu.i.posthog.com/
+        VITE_ENABLE_ARTIFACTS=true
     secrets:
       private_ecr_pull_role_arn: ${{ secrets.AWS_DEVTEST_ECR_IAM_ROLE_ARN }}
       # Caller with: has no secrets context; pass secret build-args here so the
