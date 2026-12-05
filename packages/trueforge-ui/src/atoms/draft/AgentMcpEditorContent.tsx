@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type MouseEvent } from 'react';
 
 import { useMCPAuth } from '../../hooks/useMcpAuth.js';
 import { Icon } from '../../icons/Icon.js';
@@ -38,7 +38,7 @@ import {
   partitionMcpToolsBySection,
   type McpToolSectionId,
 } from './mcpToolSections.js';
-import { toolMatchesSelectors } from './mcpToolSelectors.js';
+import { TOOL_TAG_ALL, toolMatchesSelectors } from './mcpToolSelectors.js';
 
 export type AgentMcpEditorContentProps = {
   spec: AgentSpec;
@@ -88,11 +88,13 @@ function ApprovalBadge() {
 
 function ToolApprovalToggle({
   approvalRequired,
-  toolName,
+  name,
+  subject = 'tool',
   onToggle,
 }: {
   approvalRequired: boolean;
-  toolName: string;
+  name: string;
+  subject?: 'tool' | 'server';
   onToggle: () => void;
 }) {
   return (
@@ -110,8 +112,8 @@ function ToolApprovalToggle({
           </span>
           <span className="text-text-secondary text-xs leading-snug">
             {approvalRequired
-              ? 'This tool will ask for your approval before running — click to auto-run'
-              : 'This tool runs without asking — click to require your approval'}
+              ? `${subject === 'server' ? 'All tools on this server' : 'This tool'} will ask for your approval before running — click to auto-run`
+              : `${subject === 'server' ? 'All tools on this server' : 'This tool'} runs without asking — click to require your approval`}
           </span>
         </span>
       }
@@ -119,12 +121,12 @@ function ToolApprovalToggle({
       <button
         type="button"
         aria-pressed={approvalRequired}
-        aria-label={`Require approval for ${toolName}`}
+        aria-label={`Require approval for ${name}`}
         className={auiButtonClass({
           variant: 'secondary',
           size: 'small',
           className: cn(
-            'size-6 px-0 [&_svg]:size-3.5',
+            subject === 'server' ? 'size-5 px-0 [&_svg]:size-3' : 'size-6 px-0 [&_svg]:size-3.5',
             approvalRequired
               ? 'border-warning-bg/50 bg-warning-bg/10 text-warning-bg hover:bg-warning-bg/20'
               : 'text-text-secondary',
@@ -346,6 +348,17 @@ export function AgentMcpEditorContent({
     updateMount(activeMount.id, withApprovalSelectors(activeMount.value, approvalSelectorsFor({ tools, approved })));
   };
 
+  // Server-level bulk gate: ON → every tool (`@all`), OFF → none (`[]`). Works without a tool list.
+  const setMountApprovalsRequired = ({ mount, required }: { mount: EditableMount; required: boolean }) => {
+    updateMount(mount.id, withApprovalSelectors(mount.value, required ? [TOOL_TAG_ALL] : []));
+  };
+
+  // Clicks inside a mount summary must not collapse the group or switch the active connector.
+  const stopSummaryToggle = (event: MouseEvent<HTMLElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
   const connectDuringChat = () => {
     if (!selectedConnector || activeMount !== undefined) return;
     onChange({
@@ -444,31 +457,33 @@ export function AgentMcpEditorContent({
                 <p className="min-w-0 truncate text-sm font-semibold">
                   {selectedConnector.name} Tools ({tools.length})
                 </p>
-                <label className="text-text-secondary flex shrink-0 cursor-pointer items-center gap-2 text-xs has-[:disabled]:cursor-not-allowed">
-                  Enable All Tools
-                  <Switch
-                    checked={activeMount !== undefined && enabledTools === 'all'}
-                    disabled={!canAddActiveConnector && activeMount === undefined}
-                    onCheckedChange={enabled => {
-                      if (activeMount) {
-                        if (enabled) {
-                          updateMount(activeMount.id, withEnabledTools(activeMount.value, 'all'));
-                        } else {
-                          removeMount(activeMount.id);
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-3">
+                  <label className="text-text-secondary flex shrink-0 cursor-pointer items-center gap-2 text-xs has-[:disabled]:cursor-not-allowed">
+                    Enable All Tools
+                    <Switch
+                      checked={activeMount !== undefined && enabledTools === 'all'}
+                      disabled={!canAddActiveConnector && activeMount === undefined}
+                      onCheckedChange={enabled => {
+                        if (activeMount) {
+                          if (enabled) {
+                            updateMount(activeMount.id, withEnabledTools(activeMount.value, 'all'));
+                          } else {
+                            removeMount(activeMount.id);
+                          }
+                        } else if (enabled && canAddActiveConnector) {
+                          onChange({
+                            ...spec,
+                            mcpServers: [
+                              ...(spec.mcpServers ?? []),
+                              withEnabledTools({ id: selectedConnector.id, name: selectedConnector.name }, 'all'),
+                            ],
+                          });
                         }
-                      } else if (enabled && canAddActiveConnector) {
-                        onChange({
-                          ...spec,
-                          mcpServers: [
-                            ...(spec.mcpServers ?? []),
-                            withEnabledTools({ id: selectedConnector.id, name: selectedConnector.name }, 'all'),
-                          ],
-                        });
-                      }
-                    }}
-                    aria-label="Enable all tools"
-                  />
-                </label>
+                      }}
+                      aria-label="Enable all tools"
+                    />
+                  </label>
+                </div>
               </div>
               <label className="relative m-3 block shrink-0">
                 <Icon name="search" className="text-text-secondary absolute top-1/2 left-2 size-3.5 -translate-y-1/2" />
@@ -592,7 +607,7 @@ export function AgentMcpEditorContent({
                                 {checked ? (
                                   <ToolApprovalToggle
                                     approvalRequired={approvalRequired}
-                                    toolName={tool.name}
+                                    name={tool.name}
                                     onToggle={() =>
                                       setToolsApproval({ toolNames: [tool.name], required: !approvalRequired })
                                     }
@@ -629,6 +644,15 @@ export function AgentMcpEditorContent({
                 const selected = enabledToolsFromMount(mount.value);
                 const mountSelectors = approvalSelectorsFromMount(mount.value);
                 const mountTools = toolsForMount(mount);
+                const mountApprovalsRequired =
+                  mountSelectors.includes(TOOL_TAG_ALL) ||
+                  (selected === 'all'
+                    ? mountTools.length === 0
+                      ? mountSelectors.length > 0
+                      : approvedToolNames({ tools: mountTools, selectors: mountSelectors }).size > 0
+                    : selected.some(toolName =>
+                        namedToolRequiresApproval({ toolName, tools: mountTools, selectors: mountSelectors }),
+                      ));
                 return (
                   <details
                     key={mount.id}
@@ -652,8 +676,16 @@ export function AgentMcpEditorContent({
                         name="chevron-down"
                         className="text-text-secondary size-3.5 shrink-0 -rotate-90 transition-transform group-open/mount:rotate-0"
                       />
-                      <span className="text-text-primary min-w-0 flex-1 truncate text-xs font-semibold">
-                        {mount.name}
+                      <span className="text-text-primary flex min-w-0 flex-1 items-center gap-1">
+                        <span className="truncate text-xs font-semibold">{mount.name}</span>
+                        <span className="ml-1 flex shrink-0" onClick={stopSummaryToggle}>
+                          <ToolApprovalToggle
+                            subject="server"
+                            approvalRequired={mountApprovalsRequired}
+                            name={mount.name}
+                            onToggle={() => setMountApprovalsRequired({ mount, required: !mountApprovalsRequired })}
+                          />
+                        </span>
                       </span>
                       <span className="relative flex size-6 shrink-0 items-center justify-center">
                         <span className="text-text-secondary text-xs font-medium group-hover/mount:invisible group-focus-within/mount:invisible">
