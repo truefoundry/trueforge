@@ -3,6 +3,7 @@
 import typing
 
 from .mcp_tool_info import McpToolInfo
+from .true_forge_system_tool_info import TrueForgeSystemToolInfo
 from .true_foundry_system_tool_info import TrueFoundrySystemToolInfo
 
-ToolInfo = typing.Union[McpToolInfo, TrueFoundrySystemToolInfo]
+ToolInfo = typing.Union[McpToolInfo, TrueForgeSystemToolInfo, TrueFoundrySystemToolInfo]

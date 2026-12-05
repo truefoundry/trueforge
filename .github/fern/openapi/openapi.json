@@ -6066,6 +6066,7 @@
         "discriminator": {
           "mapping": {
             "mcp": "#/components/schemas/MCPToolInfo",
+            "trueforge-system": "#/components/schemas/TrueForgeSystemToolInfo",
             "truefoundry-system": "#/components/schemas/TrueFoundrySystemToolInfo"
           },
           "propertyName": "type"
@@ -6073,6 +6074,9 @@
         "oneOf": [
           {
             "$ref": "#/components/schemas/TrueFoundrySystemToolInfo"
+          },
+          {
+            "$ref": "#/components/schemas/TrueForgeSystemToolInfo"
           },
           {
             "$ref": "#/components/schemas/MCPToolInfo"
@@ -6153,6 +6157,26 @@
           "created_at",
           "thread_id",
           "tool_calls"
+        ],
+        "type": "object"
+      },
+      "TrueForgeSystemToolInfo": {
+        "properties": {
+          "name": {
+            "description": "System tool name.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Built-in harness system tool; alias of `truefoundry-system`.",
+            "enum": [
+              "trueforge-system"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "name"
         ],
         "type": "object"
       },
