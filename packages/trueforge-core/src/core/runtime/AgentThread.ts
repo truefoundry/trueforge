@@ -1324,6 +1324,7 @@ export class AgentThread {
 
     let firstDeltaTimestamped = false;
     let modelMessageUsage: ModelMessageUsage | undefined = undefined;
+    let pendingFinishDelta: ModelMessageDeltaEvent | undefined;
     let result: Awaited<ReturnType<typeof llmStream.next>>;
     try {
       result = await llmStream.next();
@@ -1345,17 +1346,24 @@ export class AgentThread {
           logger: this.logger,
         });
         if (event) {
+          let deltaEvent = event;
           if (!firstDeltaTimestamped) {
             firstDeltaTimestamped = true;
             this.recordLlmTimeToFirstToken(requestStartedMs);
-            yield { ...event, created_at: new Date().toISOString() };
+            deltaEvent = { ...event, created_at: new Date().toISOString() };
+          }
+          if (deltaEvent.finish_reason != null) {
+            pendingFinishDelta = deltaEvent;
           } else {
-            yield event;
+            yield deltaEvent;
           }
         }
         result = await llmStream.next();
       }
     } catch (error) {
+      if (pendingFinishDelta !== undefined) {
+        yield pendingFinishDelta;
+      }
       this.recordLlmCall({
         startedMs: requestStartedMs,
         outcome: isLlmCallAborted({ error, signal }) ? 'aborted' : 'error',
@@ -1368,6 +1376,9 @@ export class AgentThread {
     // accumulation of the deltas — not the true complete response. Skip the
     // final model.message event to avoid emitting an inconsistent assembled message.
     if (signal?.aborted) {
+      if (pendingFinishDelta !== undefined) {
+        yield pendingFinishDelta;
+      }
       this.recordLlmCall({
         startedMs: requestStartedMs,
         outcome: 'aborted',
@@ -1388,22 +1399,35 @@ export class AgentThread {
       usage: result.value.usage,
       toolMapping,
     });
-    const assistantMessage: InternalEnrichedAssistantMessage = await enrichAssistantMessage({
-      assistantMessage: result.value.output,
-      toolMapping,
-      // During context persistence, we have the complete message and hence the tool arguments are available.
-      // Hence, we resolve the underlying tool to get the tool information.
-      resolveUnderlyingTool: true,
-    });
+    let assistantMessage: InternalEnrichedAssistantMessage;
+    try {
+      assistantMessage = await enrichAssistantMessage({
+        assistantMessage: result.value.output,
+        toolMapping,
+        // During context persistence, we have the complete message and hence the tool arguments are available.
+        // Hence, we resolve the underlying tool to get the tool information.
+        resolveUnderlyingTool: true,
+      });
+    } catch (error) {
+      if (pendingFinishDelta !== undefined) {
+        yield pendingFinishDelta;
+      }
+      throw error;
+    }
+    if (pendingFinishDelta !== undefined) {
+      const resolvedDeferredToolCalls = (assistantMessage.tool_calls ?? []).flatMap((toolCall, index) =>
+        toolCall.tool_info.is_deferred
+          ? [{ index, id: toolCall.id, tool_info: toToolCallInfo(toolCall.tool_info) }]
+          : [],
+      );
+      yield resolvedDeferredToolCalls.length > 0
+        ? { ...pendingFinishDelta, tool_calls: resolvedDeferredToolCalls }
+        : pendingFinishDelta;
+    }
     const contextAssistantMessage = toContextAssistantMessage(assistantMessage);
     const finishReason = result.value.finish_reason;
     const agentAssistantMessage = buildModelMessageEvent({
-      assistantMessage: await enrichAssistantMessage({
-        assistantMessage: result.value.output,
-        toolMapping,
-        // Same unresolved wrapper as SSE deltas so listTurnEvents matches a folded stream.
-        resolveUnderlyingTool: false,
-      }),
+      assistantMessage,
       threadId: this.threadId,
       finishReason,
       usage: modelMessageUsage,
