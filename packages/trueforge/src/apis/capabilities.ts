@@ -2,7 +2,7 @@ import { OpenAPIHono } from '@hono/zod-openapi';
 import type { Context } from 'hono';
 import type { Logger } from 'winston';
 import { areCatalogSettingsAvailable, hasAdminRole, type ResolveRequestContext } from '../auth/identity';
-import { enabledTenantModelRouting, trueFoundryModelRouting } from '../config';
+import { artifactsCapabilityForTenant, enabledTenantModelRouting, trueFoundryModelRouting } from '../config';
 import {
   getAutoModelRoutingForTenant,
   isMemoryEnabledForTenant,
@@ -16,7 +16,12 @@ import type { WithTransaction } from '../db/transaction';
 import type { IUserStore } from '../db/userStore';
 import type { IWebSearchProviderStore } from '../db/webSearchProviderStore';
 import { hasConfiguredMemoryProvider } from '../memory/providers';
-import { getCapabilitiesRoute, type AutoCapability, type SessionSharingCapability } from '../routes/capabilityRoutes';
+import {
+  getCapabilitiesRoute,
+  type ArtifactsCapability,
+  type AutoCapability,
+  type SessionSharingCapability,
+} from '../routes/capabilityRoutes';
 import { canRouteEveryCategory, listAutoCandidateModels } from '../runtime/autoModelRouting';
 import { sandboxEnvironmentsEnabled } from '../sandbox/environment/support';
 import { isLocalSandboxFallbackEnabled } from '../sandbox/localRuntime';
@@ -195,6 +200,7 @@ export function createCapabilitiesRouter<TTransaction>(deps: {
     const sessionSharing: SessionSharingCapability = {
       granularity: deps.userStore.supportsUserLookup ? 'subject' : 'tenant',
     };
+    const artifacts: ArtifactsCapability = artifactsCapabilityForTenant(requestContext.tenant_id);
     return c.json(
       {
         data: {
@@ -212,6 +218,7 @@ export function createCapabilitiesRouter<TTransaction>(deps: {
           web_search: webSearchResponse,
           ...(memoryResponse && { memory: memoryResponse }),
           auto_model_routing: auto,
+          artifacts,
           session_sharing: sessionSharing,
         },
       },

@@ -3,7 +3,7 @@
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../analytics/events.js';
 import { Icon } from '../icons/Icon.js';
-import { useOptionalArtifactServer } from '../server/ServerContext.js';
+import { useOptionalArtifactServer, useServerCapabilities } from '../server/ServerContext.js';
 import { useOptionalShellMode } from '../server/ShellModeContext.js';
 import { isArtifactsChromeEnabled } from '../server/serverChrome.js';
 import {
@@ -25,9 +25,10 @@ export type ArtifactsButtonProps = {
 export function ArtifactsButton({ className, compact = false }: ArtifactsButtonProps) {
   const shell = useOptionalShellMode();
   const artifactServer = useOptionalArtifactServer();
+  const capabilities = useServerCapabilities();
   const track = useTrackAnalytics();
 
-  const enabled = isArtifactsChromeEnabled({ artifacts: artifactServer }) && shell != null;
+  const enabled = isArtifactsChromeEnabled({ artifacts: artifactServer, capabilities }) && shell != null;
   const open = shell?.artifactsOpen === true;
 
   if (!enabled) return null;

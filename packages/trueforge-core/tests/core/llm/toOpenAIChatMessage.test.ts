@@ -185,6 +185,7 @@ describe('AgentThread LLM request mapping (end-to-end)', () => {
             client: modelClient,
             name: TEST_MODEL_NAME,
           },
+          autoRouted: false,
           decision: null,
         }),
       // Prior-turn assistant in context — must be replayed with gateway semantics.

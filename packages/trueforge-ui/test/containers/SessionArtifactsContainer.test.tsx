@@ -10,9 +10,14 @@ import { SESSION_ARTIFACTS_RUN_POLL_MS, SessionArtifactsContainer } from '@/cont
 import { SessionArtifactsPanelProvider } from '@/containers/SessionArtifactsPanelContext.js';
 import { FilePreviewProvider, useFilePreview } from '@/filePreview/FilePreviewContext.js';
 import { ServerProvider } from '@/server/ServerContext.js';
-import type { Artifact } from '@/server/types.js';
+import type { AgentBuilderCapabilitiesResponse, Artifact } from '@/server/types.js';
 import { SlotsProvider } from '@/theme/SlotsProvider.js';
-import { createMockAgentUIServer, createMockArtifactServer, createMockCatalog } from '../server/mockServer.js';
+import {
+  createMockAgentUIServer,
+  createMockArtifactServer,
+  createMockCatalog,
+  tenantSessionSharing,
+} from '../server/mockServer.js';
 
 const runtimeState = vi.hoisted(() => ({ remoteId: 's1' as string | null, isRunning: false }));
 
@@ -24,6 +29,14 @@ vi.mock('@assistant-ui/react', () => ({
       threadListItem: { id: 't1', remoteId: runtimeState.remoteId },
     }),
 }));
+
+const artifactsCapabilities = (status: 'enabled' | 'not_configured'): AgentBuilderCapabilitiesResponse['data'] => ({
+  sandbox: { enabled: true },
+  skill: { enabled: true },
+  autoModelRouting: { status: 'disabled' },
+  sessionSharing: tenantSessionSharing,
+  artifacts: { status },
+});
 
 const subject = { subjectId: 'user-1', subjectType: 'user', subjectDisplayName: 'alice' };
 
@@ -74,12 +87,14 @@ function renderContainer({
   withToggle = false,
   defaultOpen = true,
   compact = false,
+  status = 'enabled',
 }: {
   artifacts: ReturnType<typeof createMockArtifactServer> | undefined;
   track?: (eventName: string, data?: Record<string, string | number | boolean | undefined>) => void;
   withToggle?: boolean;
   defaultOpen?: boolean;
   compact?: boolean;
+  status?: 'enabled' | 'not_configured';
 }) {
   const server = createMockAgentUIServer({
     catalog: createMockCatalog(),
@@ -88,7 +103,7 @@ function renderContainer({
   const tree = (
     <SlotsProvider>
       <AnalyticsProvider {...(track === undefined ? {} : { track })}>
-        <ServerProvider server={server}>
+        <ServerProvider server={server} capabilities={artifactsCapabilities(status)}>
           <FilePreviewProvider>
             <SessionArtifactsPanelProvider defaultOpen={defaultOpen}>
               {withToggle ? <SessionArtifactsToggleButton /> : null}
@@ -301,6 +316,19 @@ describe('SessionArtifactsContainer', () => {
       artifacts: createMockArtifactServer({ listSessionArtifacts }),
       withToggle: true,
       compact: true,
+    });
+
+    expect(screen.queryByRole('button', { name: 'Artifacts' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Session artifacts')).not.toBeInTheDocument();
+    expect(listSessionArtifacts).not.toHaveBeenCalled();
+  });
+
+  it('hides the card and toggle when capabilities do not enable artifacts', () => {
+    const listSessionArtifacts = vi.fn(async () => [artifact('a1', 'report.html')]);
+    renderContainer({
+      artifacts: createMockArtifactServer({ listSessionArtifacts }),
+      withToggle: true,
+      status: 'not_configured',
     });
 
     expect(screen.queryByRole('button', { name: 'Artifacts' })).not.toBeInTheDocument();

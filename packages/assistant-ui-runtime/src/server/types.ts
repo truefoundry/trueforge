@@ -628,6 +628,11 @@ export interface AgentBuilderCapabilitiesResponse {
      * models it picks from.
      */
     autoModelRouting: { status: 'not_configured' | 'disabled' | 'enabled'; reason?: string };
+    /**
+     * `not_configured` when the `ARTIFACTS` feature flag is off or unset, which hides Artifacts chrome.
+     * `disabled` when turned off via configuration, with `reason`; `enabled` when the feature flag is on.
+     */
+    artifacts?: { status: 'not_configured' | 'disabled' | 'enabled'; reason?: string };
     /** Finest supported sharing scope; `subject` allows invite-by-user as well as tenant-wide sharing. */
     sessionSharing: { granularity: 'tenant' | 'subject' };
   };

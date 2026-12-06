@@ -11,6 +11,7 @@ import { checkArtifactPush } from '../../artifacts/pushChecks';
 import type { InstructionBuilder } from '../../InstructionBuilder';
 import { type CallToolResponse, toolResultResponse } from '../../mcp/IMCPServer';
 import { defineTool, LocalToolMCP, type ToolDefinition } from '../../mcp/LocalToolMCP';
+import type { ArtifactTransferFileResult } from '../../sandbox/artifacts/artifactTransfer';
 import { ArtifactTransferError, type HarnessSandbox, type SandboxInfo } from '../../sandbox/Sandbox';
 import type { AgentTracing } from '../../tracing/AgentTracing';
 import { extractErrorLogFields } from '../../util/errorLogFields';
@@ -18,8 +19,10 @@ import type { AgentCapability } from '../AgentCapability';
 
 export const ARTIFACTS_SERVER_ID = 'artifacts';
 export const PUSH_ARTIFACT_TOOL_NAME = 'push_artifact';
+export const PULL_ARTIFACT_TOOL_NAME = 'pull_artifact';
+export const LIST_ARTIFACTS_TOOL_NAME = 'list_artifacts';
 const ARTIFACTS_INSTRUCTION_TAG = 'artifacts';
-const UPLOAD_CONCURRENCY = 4;
+const LIST_ARTIFACTS_PAGE_LIMIT = 25;
 
 const pushArtifactInputSchema = z
   .object({
@@ -36,15 +39,51 @@ const pushArtifactInputSchema = z
 
 type PushArtifactInput = z.infer<typeof pushArtifactInputSchema>;
 
+const pullArtifactInputSchema = z
+  .object({
+    artifact_id: z.string().min(1).describe('Artifact to pull.'),
+  })
+  .strict();
+
+type PullArtifactInput = z.infer<typeof pullArtifactInputSchema>;
+
+const listArtifactsInputSchema = z
+  .object({
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .optional()
+      .describe(
+        `Page size. Omitted or above ${String(LIST_ARTIFACTS_PAGE_LIMIT)} uses ${String(LIST_ARTIFACTS_PAGE_LIMIT)}.`,
+      ),
+    page_token: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        'The opaque next_page_token string returned by a previous list_artifacts call, passed unchanged. Omit for the first page.',
+      ),
+  })
+  .strict();
+
+type ListArtifactsInput = z.infer<typeof listArtifactsInputSchema>;
+
 function buildArtifactsInstruction(builder: InstructionBuilder): void {
   builder.addSection(
     ARTIFACTS_INSTRUCTION_TAG,
     dedent`
-      The Agent has a system tool, ${PUSH_ARTIFACT_TOOL_NAME}, that saves files built in the sandbox as an artifact: a named set of files (e.g. a report, web page or dashboard) the user can open later.
+      The Agent has system tools, ${PUSH_ARTIFACT_TOOL_NAME}, ${PULL_ARTIFACT_TOOL_NAME} and ${LIST_ARTIFACTS_TOOL_NAME}, for artifacts: named sets of files (e.g. a report, web page or dashboard) the user can open later. ${PUSH_ARTIFACT_TOOL_NAME} saves files built in the sandbox as an artifact; ${PULL_ARTIFACT_TOOL_NAME} downloads the latest files of an artifact into the sandbox; ${LIST_ARTIFACTS_TOOL_NAME} lists existing artifacts the Agent can pull.
 
-      When to use it:
+      When to use ${PUSH_ARTIFACT_TOOL_NAME}:
       - The user asks to save, publish or share files built in the sandbox.
       - The user asks to change an artifact pushed earlier: the Agent should push the updated files to its artifact_id instead of creating a new artifact.
+
+      When to use ${PULL_ARTIFACT_TOOL_NAME}:
+      - The Agent needs to read or edit an existing artifact's files.
+
+      When to use ${LIST_ARTIFACTS_TOOL_NAME}:
+      - The Agent needs the artifact_id of an existing artifact it does not have, e.g. the user refers to an earlier artifact by name.
     `,
   );
 }
@@ -62,15 +101,41 @@ function pushArtifactToolDescription(limits: IArtifactsProvider['limits']): stri
   ].join('\n');
 }
 
+const PULL_ARTIFACT_TOOL_DESCRIPTION =
+  "Pull an artifact's files into a fresh sandbox directory. Returns the downloaded_dir the files were written to and the entry_point, the main file of the artifact given as a path relative to downloaded_dir.";
+
+/** What the tool does — param details live on the Zod schema `.describe`s. */
+const LIST_ARTIFACTS_TOOL_DESCRIPTION = [
+  `List artifacts the Agent can pull, most recently updated first, one page of at most limit (default and maximum ${String(LIST_ARTIFACTS_PAGE_LIMIT)}) artifacts per call.`,
+  'Returns artifacts, each with its artifact_id, name, creator, files_metadata (entry_point, is_dir and total_bytes), created_at and updated_at, and next_page_token: an opaque token for the next page, or null on the last page.',
+  'To read the next page, the Agent passes next_page_token unchanged as page_token; the Agent must not construct or edit a page_token. Omitting page_token returns the first page.',
+].join('\n');
+
 type SandboxMetadata = { sandboxInfo: SandboxInfo; sandboxCreated: boolean } | undefined;
 
 function failure(error_message: string, sandbox: SandboxMetadata): CallToolResponse {
   return toolResultResponse({ text: JSON.stringify({ error_message }), isError: true, overrides: sandbox });
 }
 
+function failedTransfers(files: ArtifactTransferFileResult[]): string {
+  return files
+    .filter(f => f.error !== null || f.status === null || f.status >= 300)
+    .map(f => `${f.path}: ${f.error ?? `HTTP ${String(f.status)}`}`)
+    .join('; ');
+}
+
+function sandboxOnError(error: unknown, metadata: SandboxMetadata): SandboxMetadata {
+  return (
+    metadata ??
+    (error instanceof ArtifactTransferError
+      ? { sandboxInfo: error.sandboxInfo, sandboxCreated: error.sandboxCreated }
+      : undefined)
+  );
+}
+
 interface ArtifactsOptions {
   provider: IArtifactsProvider;
-  sandbox: Pick<HarnessSandbox, 'gatherArtifactDirMetadata' | 'uploadArtifactFiles'>;
+  sandbox: Pick<HarnessSandbox, 'gatherArtifactDirMetadata' | 'uploadArtifactFiles' | 'downloadArtifactFiles'>;
   tracing: AgentTracing;
   logger: Logger;
 }
@@ -91,6 +156,18 @@ class ArtifactTools extends LocalToolMCP {
         schema: pushArtifactInputSchema,
         handler: input => this.push(input),
       }),
+      defineTool({
+        name: PULL_ARTIFACT_TOOL_NAME,
+        description: PULL_ARTIFACT_TOOL_DESCRIPTION,
+        schema: pullArtifactInputSchema,
+        handler: input => this.pull(input),
+      }),
+      defineTool({
+        name: LIST_ARTIFACTS_TOOL_NAME,
+        description: LIST_ARTIFACTS_TOOL_DESCRIPTION,
+        schema: listArtifactsInputSchema,
+        handler: input => this.list(input),
+      }),
     ];
   }
 
@@ -103,15 +180,15 @@ class ArtifactTools extends LocalToolMCP {
     let artifactId: string;
     let name: string;
     if (input.artifact_id !== undefined) {
-      const artifactAccess = await provider.getArtifactAccess({ artifact_id: input.artifact_id });
-      if (artifactAccess === undefined) {
+      const artifact = await provider.getArtifactWithAccess({ artifact_id: input.artifact_id });
+      if (artifact === undefined) {
         return failure(`Artifact not found: ${input.artifact_id}`, undefined);
       }
-      if (artifactAccess.access !== 'write') {
+      if (artifact.access !== 'write') {
         return failure('User does not have access to push to this artifact.', undefined);
       }
       artifactId = input.artifact_id;
-      name = artifactAccess.name;
+      name = artifact.name;
     } else {
       if (input.name === undefined) {
         return failure('name is required when artifact_id is omitted.', undefined);
@@ -150,13 +227,10 @@ class ArtifactTools extends LocalToolMCP {
       );
       const uploaded = await sandbox.uploadArtifactFiles({
         requestId: pushId,
-        request: { concurrency: UPLOAD_CONCURRENCY, base_path: input.dir, files },
+        request: { base_path: input.dir, files },
       });
       if (!uploaded.result.success) {
-        const failed = uploaded.result.files
-          .filter(f => f.error !== null || f.status === null || f.status >= 300)
-          .map(f => `${f.path}: ${f.error ?? `HTTP ${String(f.status)}`}`);
-        return failure(`Upload failed: ${failed.join('; ')}`, metadata);
+        return failure(`Upload failed: ${failedTransfers(uploaded.result.files)}`, metadata);
       }
 
       // The presigned PUTs are the only writers under this fresh prefix and S3 rejects a body that does not
@@ -202,17 +276,83 @@ class ArtifactTools extends LocalToolMCP {
       });
     } catch (error) {
       logger.error('push_artifact failed', { ...extractErrorLogFields(error), reportable_error: { error } });
-      const sandbox =
-        metadata ??
-        (error instanceof ArtifactTransferError
-          ? { sandboxInfo: error.sandboxInfo, sandboxCreated: error.sandboxCreated }
-          : undefined);
-      return failure(`Push failed: ${error instanceof Error ? error.message : String(error)}`, sandbox);
+      return failure(
+        `Push failed: ${error instanceof Error ? error.message : String(error)}`,
+        sandboxOnError(error, metadata),
+      );
+    }
+  }
+
+  private async pull(input: PullArtifactInput): Promise<CallToolResponse> {
+    const { provider, sandbox, logger } = this.#options;
+    const artifact = await provider.getArtifactWithAccess({ artifact_id: input.artifact_id });
+    if (artifact === undefined) {
+      return failure(`Artifact not found: ${input.artifact_id}`, undefined);
+    }
+    if (artifact.access === 'none') {
+      return failure('User does not have access to pull this artifact.', undefined);
+    }
+    const filesMetadata = artifact.latest_file_metadata;
+
+    let metadata: SandboxMetadata;
+    try {
+      const prefix = `${filesMetadata.root_path}/`;
+      const keys = (await provider.objectStore.listObjects({ prefix, single_level: false })).flatMap(o =>
+        o.is_dir ? [] : [o.relative_path],
+      );
+      if (keys.length === 0) {
+        return failure(`No files found for artifact: ${input.artifact_id}`, undefined);
+      }
+      const files = await Promise.all(
+        keys.map(async key => ({
+          relative_path: key.slice(prefix.length),
+          url: await provider.objectStore.presignGet({ relative_path: key }),
+        })),
+      );
+      const downloaded = await sandbox.downloadArtifactFiles({
+        requestId: ulid().toLowerCase(),
+        artifactId: input.artifact_id,
+        request: { files },
+      });
+      metadata = { sandboxInfo: downloaded.sandboxInfo, sandboxCreated: downloaded.sandboxCreated };
+      if (!downloaded.result.success) {
+        return failure(`Download failed: ${failedTransfers(downloaded.result.files)}`, metadata);
+      }
+      return toolResultResponse({
+        text: JSON.stringify({ entry_point: filesMetadata.entry_point, downloaded_dir: downloaded.result.base_path }),
+        overrides: metadata,
+      });
+    } catch (error) {
+      logger.error('pull_artifact failed', { ...extractErrorLogFields(error), reportable_error: { error } });
+      return failure(
+        `Pull failed: ${error instanceof Error ? error.message : String(error)}`,
+        sandboxOnError(error, metadata),
+      );
+    }
+  }
+
+  private async list(input: ListArtifactsInput): Promise<CallToolResponse> {
+    const { provider, logger } = this.#options;
+    try {
+      const listed = await provider.listArtifacts({
+        limit: Math.min(input.limit ?? LIST_ARTIFACTS_PAGE_LIMIT, LIST_ARTIFACTS_PAGE_LIMIT),
+        page_token: input.page_token ?? null,
+      });
+      if (!listed.ok) {
+        return failure(
+          'Invalid page_token: pass a next_page_token returned by list_artifacts, or omit it for the first page.',
+          undefined,
+        );
+      }
+      return toolResultResponse({ text: JSON.stringify(listed.page) });
+    } catch (error) {
+      logger.error('list_artifacts failed', { ...extractErrorLogFields(error), reportable_error: { error } });
+      return failure(`List failed: ${error instanceof Error ? error.message : String(error)}`, undefined);
     }
   }
 }
 
-/** Root-thread `push_artifact`; mounted only when the turn has a sandbox and the host an artifacts provider. */
+/** Root-thread artifact tools; mounted only when the turn has a sandbox and the host an artifacts provider. */
 export function artifacts(options: ArtifactsOptions): AgentCapability {
   return { systemToolSets: [new ArtifactTools(options)], instructionBuilders: [buildArtifactsInstruction] };
 }
