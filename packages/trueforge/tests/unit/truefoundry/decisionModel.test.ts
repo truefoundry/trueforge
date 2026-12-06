@@ -142,7 +142,7 @@ function recordingDecisionModel(seen: Array<LLMRequestOptions | undefined>): Dec
 describe('withDecisionCallMetadata', () => {
   const body: DecisionModelCreateParams = { input: 'task', questions: [] };
 
-  it('stamps server ids and drops names and caller metadata', async () => {
+  it('keeps the tags the router set and adds server ids', async () => {
     const seen: Array<LLMRequestOptions | undefined> = [];
     const bound = withDecisionCallMetadata({
       decisionModel: recordingDecisionModel(seen),
@@ -155,25 +155,38 @@ describe('withDecisionCallMetadata', () => {
       },
     });
 
-    await bound.client.create(body, {
-      metadata: {
-        'tfg.thread_id': 'main',
-        'tfg.session_id': 'spoofed',
-        'tfg.agent_name': 'spoofed-name',
-        env: 'prod',
-      },
-    });
+    await bound.client.create(body, { metadata: { 'tfg.thread_id': 'main', 'tfg.model_type': 'fixed' } });
 
     expect(seen).toEqual([
       {
         metadata: {
+          'tfg.thread_id': 'main',
+          'tfg.model_type': 'fixed',
           'tfg.session_id': 'sess-1',
           'tfg.turn_id': 'turn-1',
-          'tfg.thread_id': 'main',
           'tfg.agent_id': 'agent-1',
         },
       },
     ]);
+  });
+
+  it('does not let the call override the server ids', async () => {
+    const seen: Array<LLMRequestOptions | undefined> = [];
+    const bound = withDecisionCallMetadata({
+      decisionModel: recordingDecisionModel(seen),
+      logBodies: true,
+      turnMetadata: { sessionId: 'sess-1', turnId: 'turn-1', agent: { id: 'agent-1', name: 'my-agent' } },
+    });
+
+    await bound.client.create(body, {
+      metadata: { 'tfg.session_id': 'spoofed', 'tfg.turn_id': 'spoofed', 'tfg.agent_id': 'spoofed' },
+    });
+
+    expect(seen[0]?.metadata).toEqual({
+      'tfg.session_id': 'sess-1',
+      'tfg.turn_id': 'turn-1',
+      'tfg.agent_id': 'agent-1',
+    });
   });
 
   it('omits agent_id when the session has no saved agent', async () => {
