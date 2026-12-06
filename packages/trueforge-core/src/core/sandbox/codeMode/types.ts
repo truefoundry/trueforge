@@ -35,7 +35,6 @@ export const NO_DENIAL_REASON = 'no reason provided';
  */
 export const CodeModeApprovalDeniedSchema = z.object({
   approval_denied: z.object({
-    tool_call_id: z.string().min(1),
     cause: CodeModeDenialCauseSchema,
     reason: z.string(),
   }),

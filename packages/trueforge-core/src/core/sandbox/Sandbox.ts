@@ -190,7 +190,7 @@ function injectMCPClientEnv(params: {
   mcpServers: Record<string, SandboxMcpServerConfig>;
   codeModeEnv?: Record<string, string> | undefined;
   mcpClientInstall?: CodeModeClientInstall | undefined;
-  sourceToolCallId?: string | undefined;
+  sourceToolCallId: string;
 }): Record<string, string> {
   const codeModeEnv = params.codeModeEnv ?? {};
   const hasCodeModeTransport = Object.keys(codeModeEnv).length > 0;
@@ -209,9 +209,8 @@ function injectMCPClientEnv(params: {
       // W3C trace context captured per-exec so each Code Mode request carries the originating
       // Sandbox: exec span as parent.
       ...injectTraceContextEnv(),
-      // One dispatcher serves every concurrent exec, so the script has to name itself for the
-      // host to attribute its approval requests.
-      ...(params.sourceToolCallId !== undefined && { TFY_CM_SOURCE_TOOL_CALL_ID: params.sourceToolCallId }),
+      // One dispatcher serves every concurrent exec, so the script names the exec that started it.
+      TFY_CM_SOURCE_TOOL_CALL_ID: params.sourceToolCallId,
     }),
   };
 }
@@ -672,10 +671,13 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
    */
   private async runExec(input: SandboxExecInput, context?: ToolCallContext): Promise<CallToolResponse> {
     const sourceToolCallId = context?.toolCallId;
-    if (sourceToolCallId === undefined || context?.threadId === undefined) {
-      return this.handleExec(input, undefined);
+    const threadId = context?.threadId;
+    // Every exec comes from a model tool call, so both ids are part of the call. A missing one
+    // would leave a gated script with no thread to raise its card in.
+    if (sourceToolCallId === undefined || threadId === undefined) {
+      throw new Error('Sandbox exec requires a tool call id and a thread id');
     }
-    this.codeModeDispatcher?.beginExec({ sourceToolCallId, threadId: context.threadId });
+    this.codeModeDispatcher?.beginExec({ sourceToolCallId, threadId });
     try {
       return await this.handleExec(input, sourceToolCallId);
     } finally {
@@ -683,7 +685,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     }
   }
 
-  private async handleExec(input: SandboxExecInput, sourceToolCallId: string | undefined): Promise<CallToolResponse> {
+  private async handleExec(input: SandboxExecInput, sourceToolCallId: string): Promise<CallToolResponse> {
     let sandboxInfo: SandboxInfo;
     let sandboxCreated: SandboxInfo | undefined;
     try {

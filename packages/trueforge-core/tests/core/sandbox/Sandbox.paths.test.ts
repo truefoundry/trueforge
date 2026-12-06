@@ -173,10 +173,13 @@ describe('Sandbox provider-owned paths', () => {
       }),
     );
     sandbox.configureCodeMode([makeMockIMCPServer({ name: 'github', preload: true })]);
-    await sandbox.callTool({
-      name: SANDBOX_EXEC_TOOL_NAME,
-      arguments: { intent: 'Run command', command: 'true', env: { PATH: '/usr/bin' } },
-    });
+    await sandbox.callTool(
+      {
+        name: SANDBOX_EXEC_TOOL_NAME,
+        arguments: { intent: 'Run command', command: 'true', env: { PATH: '/usr/bin' } },
+      },
+      { toolCallId: 'call_test_exec', threadId: 'thread_test' },
+    );
     const call = execCalls.find(item => item.command === 'true');
     expect(call?.env?.['PATH']).toBe('/usr/bin');
     expect(call?.env?.['PYTHONPATH']).toBe('mcp-client');

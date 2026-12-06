@@ -291,7 +291,7 @@ export class CodeModeDispatcher {
       if (decision.status === 'deny') {
         // A denial never reaches the MCP server: there is nothing for the tool to do, and the
         // broker closes the card itself, so this only tells the script why it was refused.
-        return this.deniedReply({ toolCallId, cause, reason: decision.reason ?? NO_DENIAL_REASON });
+        return this.deniedReply({ cause, reason: decision.reason ?? NO_DENIAL_REASON });
       }
       let response: CallToolResponse;
       try {
@@ -350,14 +350,9 @@ export class CodeModeDispatcher {
     throw error;
   }
 
-  private deniedReply(params: {
-    toolCallId: string;
-    cause: CodeModeDenialCause;
-    reason: string;
-  }): CodeModeApprovalDenied {
+  private deniedReply(params: { cause: CodeModeDenialCause; reason: string }): CodeModeApprovalDenied {
     return {
       approval_denied: {
-        tool_call_id: params.toolCallId,
         cause: params.cause,
         reason: params.reason,
       },

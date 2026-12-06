@@ -55,7 +55,7 @@ class _ServerConfig(TypedDict):
 
 
 # Names the sandbox exec this script runs inside. The host groups approval requests by it, so
-# two scripts running at once stay distinguishable. Unset when Code Mode approvals are off.
+# two scripts running at once stay distinguishable. Every Code Mode exec sets it.
 _source_tool_call_id = os.environ.get("TFY_CM_SOURCE_TOOL_CALL_ID")
 
 _raw_servers = os.environ.get("TFY_MCP_SERVERS")

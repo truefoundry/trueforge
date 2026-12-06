@@ -59,10 +59,13 @@ describe('Sandbox fancy ids', () => {
       },
     });
     const sandbox = makeSandbox(provider);
-    const result = await sandbox.callTool({
-      name: SANDBOX_EXEC_TOOL_NAME,
-      arguments: { intent: 'pwd', command: 'pwd' },
-    });
+    const result = await sandbox.callTool(
+      {
+        name: SANDBOX_EXEC_TOOL_NAME,
+        arguments: { intent: 'pwd', command: 'pwd' },
+      },
+      { toolCallId: 'call_test_exec', threadId: 'thread_test' },
+    );
     if (!isCallToolResponseResult(result)) {
       throw new Error('expected tool result');
     }
@@ -84,10 +87,13 @@ describe('Sandbox fancy ids', () => {
       },
     });
     const sandbox = makeSandbox(provider, 'v1:local:/tmp/gone');
-    const result = await sandbox.callTool({
-      name: SANDBOX_EXEC_TOOL_NAME,
-      arguments: { intent: 'pwd', command: 'pwd' },
-    });
+    const result = await sandbox.callTool(
+      {
+        name: SANDBOX_EXEC_TOOL_NAME,
+        arguments: { intent: 'pwd', command: 'pwd' },
+      },
+      { toolCallId: 'call_test_exec', threadId: 'thread_test' },
+    );
     if (!isCallToolResponseResult(result)) {
       throw new Error('expected tool result');
     }
@@ -107,10 +113,13 @@ describe('Sandbox fancy ids', () => {
       },
     });
     const sandbox = makeSandbox(provider, 'tenant.legacy-id');
-    await sandbox.callTool({
-      name: SANDBOX_EXEC_TOOL_NAME,
-      arguments: { intent: 'pwd', command: 'pwd' },
-    });
+    await sandbox.callTool(
+      {
+        name: SANDBOX_EXEC_TOOL_NAME,
+        arguments: { intent: 'pwd', command: 'pwd' },
+      },
+      { toolCallId: 'call_test_exec', threadId: 'thread_test' },
+    );
     expect(provider.createSandbox).not.toHaveBeenCalled();
     expect(execCalls.every(call => call.sandboxId === 'tenant.legacy-id')).toBe(true);
   });

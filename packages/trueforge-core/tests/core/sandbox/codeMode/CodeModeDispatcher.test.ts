@@ -351,7 +351,7 @@ describe('CodeModeDispatcher', () => {
 
     await expect(reply).resolves.toEqual({
       ok: true,
-      result: { approval_denied: { tool_call_id: toolCallId, cause: 'user', reason: 'nope' } },
+      result: { approval_denied: { cause: 'user', reason: 'nope' } },
     });
   });
 
@@ -374,7 +374,7 @@ describe('CodeModeDispatcher', () => {
     decide(approvals, [toolCallId], { status: 'deny' });
 
     await expect(reply).resolves.toMatchObject({
-      result: { approval_denied: { tool_call_id: toolCallId, cause: 'user', reason: 'no reason provided' } },
+      result: { approval_denied: { cause: 'user', reason: 'no reason provided' } },
     });
   });
 
@@ -382,7 +382,7 @@ describe('CodeModeDispatcher', () => {
     jest.useFakeTimers();
     try {
       const { dispatcher, approvals } = makeApprovingDispatcher([approvalRequiredServer()]);
-      const { reply, toolCallId } = await startGatedCall(dispatcher, approvals);
+      const { reply } = await startGatedCall(dispatcher, approvals);
       // The deadline is stamped at drain, so the batch has to be emitted for it to lapse.
       approvals.drain();
 
@@ -391,7 +391,7 @@ describe('CodeModeDispatcher', () => {
       await expect(reply).resolves.toEqual({
         ok: true,
         result: {
-          approval_denied: { tool_call_id: toolCallId, cause: 'expired', reason: EXPIRED_DENIAL_REASON },
+          approval_denied: { cause: 'expired', reason: EXPIRED_DENIAL_REASON },
         },
       });
     } finally {
@@ -401,27 +401,27 @@ describe('CodeModeDispatcher', () => {
 
   it('a run that ends while a call waits reports the run, not a refusal', async () => {
     const { dispatcher, approvals } = makeApprovingDispatcher([approvalRequiredServer()]);
-    const { reply, toolCallId } = await startGatedCall(dispatcher, approvals);
+    const { reply } = await startGatedCall(dispatcher, approvals);
 
     dispatcher.endExec(EXEC_ID);
 
     await expect(reply).resolves.toMatchObject({
       result: {
-        approval_denied: { tool_call_id: toolCallId, cause: 'run_ended', reason: EXEC_CLOSED_DENIAL_REASON },
+        approval_denied: { cause: 'run_ended', reason: EXEC_CLOSED_DENIAL_REASON },
       },
     });
   });
 
   it('a turn that ends while a call waits answers the script rather than leaving it hanging', async () => {
     const { dispatcher, approvals } = makeApprovingDispatcher([approvalRequiredServer()]);
-    const { reply, toolCallId } = await startGatedCall(dispatcher, approvals);
+    const { reply } = await startGatedCall(dispatcher, approvals);
 
     // Sandbox.close() closes the broker first, which is what releases a parked request.
     approvals.close();
 
     await expect(reply).resolves.toMatchObject({
       result: {
-        approval_denied: { tool_call_id: toolCallId, cause: 'turn_ended', reason: TURN_CLOSED_DENIAL_REASON },
+        approval_denied: { cause: 'turn_ended', reason: TURN_CLOSED_DENIAL_REASON },
       },
     });
   });
