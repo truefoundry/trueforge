@@ -254,7 +254,14 @@ export async function executeToolCalls({
       completedAt,
     });
     if (wasInitialized) {
-      initializationInfo.push(wasInitialized);
+      // patchMCPServers replaces each entry wholesale, so the entry must carry the tool
+      // set's sticky policies or a first-connect-on-call-path init wipes them.
+      const approvalPolicies = toolInfo?.toolSet.getApprovalPolicies() ?? {};
+      initializationInfo.push(
+        Object.keys(approvalPolicies).length > 0
+          ? { ...wasInitialized, approval_policies: approvalPolicies }
+          : wasInitialized,
+      );
     }
     if (response.sandboxCreated && response.sandboxInfo) {
       sandboxCreated = response.sandboxInfo;
