@@ -41,7 +41,10 @@ export const EVENT_TYPE = {
 export const TOOL_INFO_TYPE = {
   MCP: 'mcp',
   TRUEFORGE_SYSTEM: 'trueforge-system',
+  TRUEFOUNDRY_SYSTEM: 'truefoundry-system',
 } as const;
+
+export type SystemToolInfoType = typeof TOOL_INFO_TYPE.TRUEFORGE_SYSTEM | typeof TOOL_INFO_TYPE.TRUEFOUNDRY_SYSTEM;
 
 export const SYSTEM_TOOL_NAME = {
   ASK_USER_QUESTION: 'ask_user_question',
@@ -58,7 +61,7 @@ export interface ToolCallFunction {
 }
 
 export type ToolInfo =
-  | { type: typeof TOOL_INFO_TYPE.TRUEFORGE_SYSTEM; name: string; serverName?: string }
+  | { type: SystemToolInfoType; name: string; serverName?: string }
   | { type: typeof TOOL_INFO_TYPE.MCP; serverId: string; serverName: string; name: string }
   | { type: string; name?: string };
 
