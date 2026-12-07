@@ -55,7 +55,7 @@ function setup(
     existing?: ArtifactWithAccess;
     listed?: ListResult;
     listError?: Error;
-    pushEnabled?: boolean;
+    artifactsEnabled?: boolean;
   } = {},
 ) {
   const listArtifacts = jest.fn((_input: ListArtifactsCall): Promise<ListResult> =>
@@ -96,31 +96,31 @@ function setup(
     },
     limits: { max_files: 25, max_total_bytes: 1000 },
   };
-  const [toolSet] =
-    artifacts({
-      provider,
-      sandbox: {
-        gatherArtifactDirMetadata,
-        uploadArtifactFiles: ({ request }) => {
-          uploadRequests.push(request);
-          return run(options.uploaded ?? { success: true, exit_code: 0, files: [] });
-        },
-        downloadArtifactFiles: ({ artifactId, request }) => {
-          downloadRequests.push({ artifactId, request });
-          return run(
-            options.downloaded ?? {
-              success: true,
-              exit_code: 0,
-              base_path: `artifacts/downloads/${artifactId}/pull-1`,
-              files: [],
-            },
-          );
-        },
+  const capability = artifacts({
+    provider,
+    sandbox: {
+      gatherArtifactDirMetadata,
+      uploadArtifactFiles: ({ request }) => {
+        uploadRequests.push(request);
+        return run(options.uploaded ?? { success: true, exit_code: 0, files: [] });
       },
-      tracing: NOOP_AGENT_TRACING,
-      logger: makeSilentLogger(),
-      pushEnabled: options.pushEnabled ?? true,
-    }).systemToolSets ?? [];
+      downloadArtifactFiles: ({ artifactId, request }) => {
+        downloadRequests.push({ artifactId, request });
+        return run(
+          options.downloaded ?? {
+            success: true,
+            exit_code: 0,
+            base_path: `artifacts/downloads/${artifactId}/pull-1`,
+            files: [],
+          },
+        );
+      },
+    },
+    tracing: NOOP_AGENT_TRACING,
+    logger: makeSilentLogger(),
+    artifactsEnabled: options.artifactsEnabled ?? true,
+  });
+  const [toolSet] = capability.systemToolSets ?? [];
   const callTool = async (name: string, args: Record<string, unknown>) => {
     if (toolSet === undefined) {
       throw new Error('artifacts tool set missing');
@@ -144,6 +144,7 @@ function setup(
     listArtifacts,
     provider,
     toolSet,
+    instructionBuilders: capability.instructionBuilders,
     uploadRequests,
     downloadRequests,
     createdVersions,
@@ -162,40 +163,24 @@ describe('push_artifact', () => {
     expect(listed.result.tools[0]?.description).toContain('at most 25 files and 1000 bytes in total');
   });
 
-  const buildInstruction = (pushEnabled: boolean) => {
-    const [build] =
-      artifacts({
-        provider: setup().provider,
-        sandbox: {
-          gatherArtifactDirMetadata: jest.fn(),
-          uploadArtifactFiles: jest.fn(),
-          downloadArtifactFiles: jest.fn(),
-        },
-        tracing: NOOP_AGENT_TRACING,
-        logger: makeSilentLogger(),
-        pushEnabled,
-      }).instructionBuilders ?? [];
-    const builder = InstructionBuilder.createSystemPrompt('identity');
-    build?.(builder);
-    return builder.build();
-  };
-
   it('adds an artifacts instruction', () => {
-    expect(buildInstruction(true)).toContain(
+    const builder = InstructionBuilder.createSystemPrompt('identity');
+    for (const build of setup().instructionBuilders ?? []) {
+      build(builder);
+    }
+    expect(builder.build()).toContain(
       `The Agent has system tools, ${PUSH_ARTIFACT_TOOL_NAME}, ${PULL_ARTIFACT_TOOL_NAME} and ${LIST_ARTIFACTS_TOOL_NAME}, for artifacts`,
     );
   });
 
-  it('mounts only pull_artifact when push is disabled', async () => {
-    const listed = await setup({ pushEnabled: false }).toolSet?.listTools();
+  it('mounts only pull_artifact without an instruction when artifacts are disabled', async () => {
+    const { toolSet, instructionBuilders } = setup({ artifactsEnabled: false });
+    const listed = await toolSet?.listTools();
     if (!listed || 'authRequired' in listed) {
       throw new Error('expected listTools result');
     }
     expect(listed.result.tools.map(t => t.name)).toEqual([PULL_ARTIFACT_TOOL_NAME]);
-    const instruction = buildInstruction(false);
-    expect(instruction).toContain(`The Agent has a system tool, ${PULL_ARTIFACT_TOOL_NAME}`);
-    expect(instruction).not.toContain(PUSH_ARTIFACT_TOOL_NAME);
-    expect(instruction).not.toContain(LIST_ARTIFACTS_TOOL_NAME);
+    expect(instructionBuilders).toEqual([]);
   });
 
   it('uploads every file, then creates the artifact with its first version', async () => {

@@ -182,6 +182,11 @@ describe('builtinsFromSpec artifacts', () => {
     expect(hasArtifacts(runBuiltins({ spec, sandbox, artifactsProvider: provider }))).toBe(true);
     expect(hasArtifacts(runBuiltins({ spec, sandbox, artifactsProvider: provider, isChild: true }))).toBe(false);
     expect(hasArtifacts(runBuiltins({ spec, artifactsProvider: provider }))).toBe(false);
+    const enabledSpec = AgentSpecSchema.parse({
+      model: { name: 'provider/model' },
+      config: { artifacts: { enabled: true } },
+    });
+    expect(hasArtifacts(runBuiltins({ spec: enabledSpec, artifactsProvider: provider }))).toBe(false);
     expect(hasArtifacts(runBuiltins({ spec, sandbox }))).toBe(false);
   });
 

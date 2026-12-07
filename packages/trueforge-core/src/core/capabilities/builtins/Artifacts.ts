@@ -87,19 +87,6 @@ function buildArtifactsInstruction(builder: InstructionBuilder): void {
     `,
   );
 }
-
-function buildPullOnlyArtifactsInstruction(builder: InstructionBuilder): void {
-  builder.addSection(
-    ARTIFACTS_INSTRUCTION_TAG,
-    dedent`
-      The Agent has a system tool, ${PULL_ARTIFACT_TOOL_NAME}, that downloads the latest files of an artifact into the sandbox. An artifact is a named set of files (e.g. a report, web page or dashboard) the user can open later.
-
-      When to use it:
-      - The Agent needs to read an existing artifact's files and has its artifact_id.
-    `,
-  );
-}
-
 /** What the tool does and its limits — param details live on the Zod schema `.describe`s. */
 function pushArtifactToolDescription(limits: IArtifactsProvider['limits']): string {
   return [
@@ -151,7 +138,7 @@ interface ArtifactsOptions {
   tracing: AgentTracing;
   logger: Logger;
   /** When false, only pull_artifact is mounted. */
-  pushEnabled: boolean;
+  artifactsEnabled: boolean;
 }
 
 class ArtifactTools extends LocalToolMCP {
@@ -169,7 +156,7 @@ class ArtifactTools extends LocalToolMCP {
       schema: pullArtifactInputSchema,
       handler: input => this.pull(input),
     });
-    this.#tools = options.pushEnabled
+    this.#tools = options.artifactsEnabled
       ? [
           defineTool({
             name: PUSH_ARTIFACT_TOOL_NAME,
@@ -373,6 +360,6 @@ class ArtifactTools extends LocalToolMCP {
 export function artifacts(options: ArtifactsOptions): AgentCapability {
   return {
     systemToolSets: [new ArtifactTools(options)],
-    instructionBuilders: [options.pushEnabled ? buildArtifactsInstruction : buildPullOnlyArtifactsInstruction],
+    instructionBuilders: options.artifactsEnabled ? [buildArtifactsInstruction] : [],
   };
 }
