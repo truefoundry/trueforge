@@ -737,7 +737,10 @@ export class SessionHandle<
     };
   }
 
-  /** Returns the callback that rebuilds the model a thread last ran on, pinned: no routing. */
+  /**
+   * Returns the callback that rebuilds the model a thread last ran on, pinned: no routing. It skips the Auto candidate
+   * filters on purpose, because that model has already seen this conversation and only it is known to fit it.
+   */
   private lastUsedModelResolver(input: {
     resolver: ITurnResourceResolver<TTurnCustom>;
     spec: AgentSpec;

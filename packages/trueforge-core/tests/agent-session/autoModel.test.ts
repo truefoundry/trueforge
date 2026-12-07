@@ -443,7 +443,11 @@ describe('auto model selection', () => {
         }),
         createNonStream: jest.fn().mockImplementation(() => {
           log.push(`${label} summary`);
-          return Promise.resolve({ output: { role: 'assistant', content: 'summary' }, usage: getEmptyUsage() });
+          // A summary call reads the whole context and writes a short summary.
+          return Promise.resolve({
+            output: { role: 'assistant', content: 'summary' },
+            usage: { ...getEmptyUsage(), input_tokens: contextTokens, output_tokens: 2_000 },
+          });
         }),
       });
     }

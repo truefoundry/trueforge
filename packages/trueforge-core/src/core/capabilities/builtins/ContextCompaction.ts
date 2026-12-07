@@ -278,8 +278,9 @@ export class ContextCompaction implements PreLLMAgentContextProcessor, PreModelS
       reason: 'compaction',
       context: context,
       current_context_usage: {
-        // Approximate post-compaction budget; omits tool-definition tokens and refreshes on the next LLM call.
-        prompt_tokens: response.usage.input_tokens + CONTINUATION_MESSAGE_TOKENS,
+        // Approximate post-compaction budget (the summary we wrote, not the history it read); omits tool-definition
+        // tokens and refreshes on the next LLM call.
+        prompt_tokens: response.usage.output_tokens + CONTINUATION_MESSAGE_TOKENS,
         completion_tokens: 0,
       },
       usage: response.usage,
