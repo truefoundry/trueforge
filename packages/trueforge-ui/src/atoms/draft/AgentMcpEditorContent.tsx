@@ -445,7 +445,6 @@ export function AgentMcpEditorContent({
   };
 
   const serverApprovalMode = serverApprovalModeFromSelectors(approvalSelectors);
-  const serverApprovalsRequired = serverApprovalMode !== 'non-required';
 
   const connectDuringChat = () => {
     if (!selectedConnector || activeMount !== undefined) return;
@@ -822,7 +821,7 @@ export function AgentMcpEditorContent({
                         {(
                           mountHasToolAnnotations
                             ? approvedToolNames({ tools: mountTools, selectors: mountSelectors }).size > 0
-                            : serverApprovalsRequired
+                            : serverApprovalModeFromSelectors(mountSelectors) !== 'non-required'
                         ) ? (
                           <ApprovalBadge />
                         ) : null}

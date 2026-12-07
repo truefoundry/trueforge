@@ -23,19 +23,23 @@ function renderEditor({
   onChange,
   serverTools = tools,
   toolsError = null,
+  connectors = [{ id: 'linear', name: 'Linear', authenticated: true }],
+  activeConnectorId = 'linear',
 }: {
   spec: AgentSpec;
   onChange: (next: AgentSpec) => void;
   serverTools?: McpToolSelection[];
   toolsError?: string | null;
+  connectors?: Array<{ id: string; name: string; authenticated: boolean }>;
+  activeConnectorId?: string | null;
 }) {
   return render(
     <SlotsProvider>
       <AgentMcpEditorContent
         spec={spec}
-        connectors={[{ id: 'linear', name: 'Linear', authenticated: true }]}
+        connectors={connectors}
         query=""
-        activeConnectorId="linear"
+        activeConnectorId={activeConnectorId}
         tools={serverTools}
         connectorLoading={false}
         connectorError={null}
@@ -334,6 +338,30 @@ describe('AgentMcpEditorContent tool approvals', () => {
       ...failed,
     });
     expect(screen.queryByText('approval')).not.toBeInTheDocument();
+  });
+
+  it("badges ALL TOOLS per mount from that mount's selectors when tools are unloaded", () => {
+    renderEditor({
+      spec: {
+        model: { type: 'fixed', name: 'openai/gpt' },
+        mcpServers: [
+          { id: 'linear', name: 'Linear', enableTools: ['@all'] },
+          { id: 'slack', name: 'Slack', enableTools: ['@all'], requireApprovalForTools: [] },
+        ],
+      },
+      onChange: vi.fn(),
+      serverTools: [],
+      toolsError: 'Failed to list tools',
+      connectors: [
+        { id: 'linear', name: 'Linear', authenticated: true },
+        { id: 'slack', name: 'Slack', authenticated: true },
+      ],
+      activeConnectorId: 'linear',
+    });
+
+    // Active Linear uses the default approval policy; Slack is Never — do not reuse Linear’s flag.
+    expect(screen.getAllByText('ALL TOOLS ENABLED')).toHaveLength(2);
+    expect(screen.getAllByText('approval')).toHaveLength(1);
   });
 
   it('badges a selected tool without annotations only for @all or an exact name match', () => {
