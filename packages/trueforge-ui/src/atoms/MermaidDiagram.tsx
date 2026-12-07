@@ -21,7 +21,7 @@ const ZOOM_FACTOR = 1.25;
 
 const MAX_MERMAID_CODE_CHARS = 50_000;
 
-/** Removes `%%{...}%%` directives in one forward scan; a regex over unclosed directives rescans the suffix per attempt. */
+/** One forward scan — a regex over unclosed `%%{` rescans the suffix per attempt. */
 function stripInitDirectives(code: string): string {
   const parts: string[] = [];
   let cursor = 0;
@@ -38,11 +38,7 @@ function stripInitDirectives(code: string): string {
   return parts.join('');
 }
 
-/**
- * When a diagram carries `%%{init}%%` or YAML frontmatter, drop it so it cannot override our theme or security config
- * and its YAML is never parsed. Every fence form Mermaid accepts goes: indented, trailing spaces, any line ending,
- * and frontmatter exposed once an earlier directive or frontmatter block in front of it is removed.
- */
+/** Drop init directives and YAML frontmatter so they cannot override theme/security or be parsed. */
 function stripConfigOverrides(code: string): string {
   const withoutDirectives = stripInitDirectives(code.replace(/\r\n?/g, '\n'));
   const frontmatter = /(?:\s|%%[^\n]*(?:\n|$))*---[^\S\n]*\n[\s\S]*?\n[^\S\n]*---[^\S\n]*(?:\n|$)/y;
@@ -55,22 +51,14 @@ function stripConfigOverrides(code: string): string {
   return withoutDirectives.slice(cursor);
 }
 
-/** Unclosed `%%{` survives stripping and Mermaid's detectInit still applies it (e.g. themeCSS @keyframes). */
-function assertNoLeftoverDirectives(code: string): void {
-  if (code.includes('%%{')) throw new Error('Unexpected Mermaid directive');
-}
-
-/** Strict mode still emits `<a href>` for flowchart `click … href`; strip so they cannot skip the markdown confirm dialog. */
+/** Strict mode still emits flowchart `click` anchors; strip hrefs so they cannot skip the markdown confirm dialog. */
 function stripSvgLinkDestinations(svg: string): string {
   const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
-  if (doc.querySelector('parsererror') != null) return svg;
   for (const anchor of doc.querySelectorAll('a')) {
     anchor.removeAttribute('href');
     anchor.removeAttribute('xlink:href');
   }
-  const root = doc.documentElement;
-  if (root == null) return svg;
-  return new XMLSerializer().serializeToString(root);
+  return doc.documentElement?.outerHTML ?? svg;
 }
 
 function clampZoom(value: number): number {
@@ -101,8 +89,9 @@ function useMermaidSvg({ code, darkTheme }: { code: string; darkTheme: boolean }
       try {
         if (code.length > MAX_MERMAID_CODE_CHARS) throw new Error('Mermaid diagram is too large to render');
         const stripped = stripConfigOverrides(code);
+        // Unclosed `%%{` survives stripping and Mermaid still applies it (e.g. themeCSS).
+        if (stripped.includes('%%{')) throw new Error('Unexpected Mermaid directive');
         const prepared = darkTheme ? neutralizeInlineColors(stripped) : stripped;
-        assertNoLeftoverDirectives(prepared);
         const svg = await queueMermaidRender(async () => {
           if (cancelled) return null;
           // Loaded on demand so chats without diagrams never download Mermaid.
