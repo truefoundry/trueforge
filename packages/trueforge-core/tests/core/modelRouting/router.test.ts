@@ -7,12 +7,7 @@ import {
   DEFAULT_ROUTING_QUESTION,
   type RoutingQuestion,
 } from '../../../src/core/modelRouting/question';
-import {
-  createModelRouter,
-  selectModel,
-  type RoutableModel,
-  type RouteResult,
-} from '../../../src/core/modelRouting/router';
+import { createModelRouter, selectModel, type RoutableModel } from '../../../src/core/modelRouting/router';
 import type { ContextMessage } from '../../../src/core/runtime/AgentThread.types';
 import { internalSystemMessage } from '../../../src/core/runtime/contextUtils';
 import { buildUploadedFilesAnnouncement } from '../../../src/core/runtime/UserInputMessage';
@@ -107,14 +102,13 @@ describe('selectModel', () => {
 
 describe('createModelRouter', () => {
   const candidateModels = models.map(model => model.name);
+  const noModel = 'Model routing picked no model';
   const routeInput = {
     threadId: 'child',
     input: 'Name: research\n\nTask:\nCompare pricing of three CI tools.',
     kind: 'task' as const,
     candidateModels,
   };
-
-  const picked = (result: RouteResult) => (result.type === 'routed' ? result.routed : undefined);
 
   function route(classifier: IDecisionModel, listModels = () => Promise.resolve(models)) {
     return createModelRouter(
@@ -126,7 +120,7 @@ describe('createModelRouter', () => {
         candidateModels,
       },
       logger,
-    )(routeInput).then(picked);
+    )(routeInput);
   }
 
   it("routes to the classified cluster's cheapest pair", async () => {
@@ -159,7 +153,7 @@ describe('createModelRouter', () => {
       },
       logger,
     );
-    await expect(rootRoute({ ...routeInput, kind: 'conversation' }).then(picked)).resolves.toEqual({
+    await expect(rootRoute({ ...routeInput, kind: 'conversation' })).resolves.toEqual({
       model: 'a/claude-fable-5-2',
       effort: 'medium',
       decision: {
@@ -170,64 +164,27 @@ describe('createModelRouter', () => {
     });
   });
 
-  it("picks nothing when the classifier answers a category the task's prompt does not offer", async () => {
-    await expect(route(classifiesAs('frontier'))).resolves.toBeUndefined();
+  it("throws when the classifier answers a category the task's prompt does not offer", async () => {
+    await expect(route(classifiesAs('frontier'))).rejects.toThrow(noModel);
   });
 
-  it('picks nothing for an unknown category', async () => {
-    await expect(route(classifiesAs('unknown'))).resolves.toBeUndefined();
+  it('throws for an unknown category', async () => {
+    await expect(route(classifiesAs('unknown'))).rejects.toThrow(noModel);
   });
 
-  it('picks nothing when the decision has no category', async () => {
-    await expect(route(classifiesAs())).resolves.toBeUndefined();
+  it('throws when the decision has no category', async () => {
+    await expect(route(classifiesAs())).rejects.toThrow(noModel);
   });
 
-  it("picks nothing when the user has none of the cluster's models", async () => {
-    await expect(route(classifiesAs('advanced'), () => Promise.resolve(haikuOnly))).resolves.toBeUndefined();
+  it("throws when the user has none of the cluster's models", async () => {
+    await expect(route(classifiesAs('advanced'), () => Promise.resolve(haikuOnly))).rejects.toThrow(noModel);
   });
 
-  it('picks nothing when the classifier fails', async () => {
-    await expect(route({ create: () => Promise.reject(new Error('HTTP 403')) })).resolves.toBeUndefined();
+  it('throws when the classifier fails', async () => {
+    await expect(route({ create: () => Promise.reject(new Error('HTTP 403')) })).rejects.toThrow(noModel);
   });
 
-  it('returns the decision-model call error, and none for a bad answer or a model-list failure', async () => {
-    const failure = new Error('HTTP 403');
-    const deps = {
-      question: DEFAULT_ROUTING_QUESTION,
-      moveDownConfidence: DEFAULT_MOVE_DOWN_CONFIDENCE,
-      listModels: () => Promise.resolve(models),
-      candidateModels,
-    };
-    const router = (classifier: IDecisionModel) =>
-      createModelRouter(
-        { ...deps, classifier: () => Promise.resolve({ client: classifier, properties: { contextLength: 16_000 } }) },
-        logger,
-      );
-
-    await expect(router({ create: () => Promise.reject(failure) })(routeInput)).resolves.toEqual({
-      type: 'none',
-      decisionCallError: failure,
-    });
-    await expect(
-      createModelRouter({ ...deps, classifier: () => Promise.reject(failure) }, logger)(routeInput),
-    ).resolves.toEqual({ type: 'none', decisionCallError: failure });
-
-    const noError = { type: 'none', decisionCallError: undefined };
-    await expect(router(classifiesAs())(routeInput)).resolves.toEqual(noError);
-    await expect(router(classifiesAs('unknown'))(routeInput)).resolves.toEqual(noError);
-    await expect(
-      createModelRouter(
-        {
-          ...deps,
-          classifier: () => Promise.resolve({ client: classifiesAs('direct'), properties: { contextLength: 16_000 } }),
-          listModels: () => Promise.reject(new Error('catalog down')),
-        },
-        logger,
-      )(routeInput),
-    ).resolves.toEqual(noError);
-  });
-
-  it('picks nothing when listing models fails while the classifier is still starting', async () => {
+  it('throws when listing models fails while the classifier is still starting', async () => {
     const unhandled: unknown[] = [];
     const onUnhandled = (error: unknown) => {
       unhandled.push(error);
@@ -253,7 +210,7 @@ describe('createModelRouter', () => {
         logger,
       )(routeInput);
       releaseClassifier();
-      await expect(pending.then(picked)).resolves.toBeUndefined();
+      await expect(pending).rejects.toThrow(noModel);
       await new Promise<void>(resolve => {
         setImmediate(resolve);
       });
@@ -329,7 +286,7 @@ describe('createModelRouter', () => {
           candidateModels,
         },
         logger,
-      )({ ...routeInput, kind: 'conversation', current, candidateModels: routeCandidates }).then(picked);
+      )({ ...routeInput, kind: 'conversation', current, candidateModels: routeCandidates });
     }
 
     it('keeps that category when the lower answer is less confident than the threshold', async () => {
@@ -380,11 +337,11 @@ describe('createModelRouter', () => {
           candidateModels,
         },
         logger,
-      )({ ...routeInput, candidateModels: routeCandidates }).then(picked);
+      )({ ...routeInput, candidateModels: routeCandidates });
     }
 
-    it('picks nothing when there are no candidates', async () => {
-      await expect(routeAmong([], classifiesAs('basic'))).resolves.toBeUndefined();
+    it('throws when there are no candidates', async () => {
+      await expect(routeAmong([], classifiesAs('basic'))).rejects.toThrow(noModel);
     });
 
     it('never picks a model outside the candidates, even a cheaper one', async () => {
@@ -399,8 +356,8 @@ describe('createModelRouter', () => {
       });
     });
 
-    it('picks nothing when the classifier answers a category the candidates do not serve', async () => {
-      await expect(routeAmong(['a/claude-haiku-5-5'], classifiesAs('advanced'))).resolves.toBeUndefined();
+    it('throws when the classifier answers a category the candidates do not serve', async () => {
+      await expect(routeAmong(['a/claude-haiku-5-5'], classifiesAs('advanced'))).rejects.toThrow(noModel);
     });
   });
 });

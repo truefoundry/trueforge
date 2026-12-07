@@ -20,14 +20,13 @@ import {
   createModelRouter,
   type ModelRouterDeps,
   type RouteInput,
-  type RouteResult,
+  type RoutingResult,
 } from '../core/modelRouting/router';
 import type { AgentModel } from '../core/runtime/AgentModel';
 import type { AgentInfo, ModelResolution, ModelSnapshot } from '../core/runtime/AgentThread.types';
 import type { HarnessSandbox, SandboxInfo } from '../core/sandbox/Sandbox';
 import type { AgentTracing } from '../core/tracing/AgentTracing';
 import { NOOP_AGENT_TRACING } from '../core/tracing/NoopAgentTracing';
-import { extractErrorLogFields } from '../core/util/errorLogFields';
 import type { IWebSearchProvider } from '../core/web-search/WebSearchProvider';
 import type { ITurnResourceResolver, ResolvedAgentDefinition } from './ITurnResourceResolver';
 import { MAIN_THREAD_ID, type TurnRecord } from './models/TurnRecord';
@@ -73,49 +72,6 @@ const TRUEFORGE_MCP_SELECTORS: ToolSelectorConfig = {
   requireApprovalForTools: DEFAULT_REQUIRE_APPROVAL_FOR_TOOLS,
 };
 
-function reportDecisionCallFailure(input: { logger: Logger; threadId: string; error: Error }): void {
-  input.logger.error('Decision model call failed', {
-    thread_id: input.threadId,
-    ...extractErrorLogFields(input.error),
-    reportable_error: { error: input.error, extra: { thread_id: input.threadId } },
-  });
-}
-
-/** A sub-agent still runs when routing cannot place it. The fallback is the root's model, or the one it was asked for. */
-function reportSubAgentRoutingFallback(input: { logger: Logger; threadId: string; fallbackModel: string }): void {
-  const error = new Error('Sub-agent model routing failed; falling back to the root model');
-  input.logger.warn(error.message, {
-    thread_id: input.threadId,
-    fallback_model: input.fallbackModel,
-    reportable_error: {
-      error,
-      extra: { thread_id: input.threadId, fallback_model: input.fallbackModel },
-      level: 'warning',
-    },
-  });
-}
-
-/**
- * No model can run this thread. A failed route on the root is an error; a resume with nothing saved, or a sub-agent
- * with nothing to fall back to, is a state that should not occur.
- */
-function reportMissingAutoModel(input: { logger: Logger; routingInput: RouteInput | undefined }): void {
-  const threadId = input.routingInput?.threadId;
-  const message =
-    input.routingInput === undefined
-      ? 'Auto thread resumed with no saved model'
-      : threadId === MAIN_THREAD_ID
-        ? 'Auto routing did not pick a model for the root thread'
-        : 'Sub-agent has no model to fall back to';
-  input.logger.error(message, {
-    ...(threadId !== undefined ? { thread_id: threadId } : {}),
-    reportable_error: {
-      error: new Error(message),
-      ...(threadId !== undefined ? { extra: { thread_id: threadId } } : {}),
-    },
-  });
-}
-
 function toSelectors(entry: {
   enable_tools: string[];
   disable_tools: string[];
@@ -151,7 +107,7 @@ export class TurnResourceResolver<
   #sandbox?: HarnessSandbox | undefined;
   readonly maxParallelSubAgents?: number;
   readonly autoModelRouterAvailable: boolean;
-  readonly #routeModel: ((route: RouteInput) => Promise<RouteResult>) | undefined;
+  readonly #routeModel: ((route: RouteInput) => Promise<RoutingResult>) | undefined;
 
   constructor(
     protected readonly deps: {
@@ -366,44 +322,39 @@ export class TurnResourceResolver<
     routingInput: RouteInput | undefined;
   }): Promise<ModelResolution> {
     const specModel = input.spec.model;
-    const routingInput = input.routingInput;
-    const routeModel = this.#routeModel;
-    const result = routingInput !== undefined && routeModel !== undefined ? await routeModel(routingInput) : undefined;
-    // Absent when this call was not routed, or the router found no match.
-    const routedModel = result?.type === 'routed' ? result.routed : undefined;
-    const decisionCallError = result?.type === 'none' ? result.decisionCallError : undefined;
-    if (routingInput !== undefined && decisionCallError !== undefined) {
-      reportDecisionCallFailure({
-        logger: this.deps.logger,
-        threadId: routingInput.threadId,
-        error: decisionCallError,
-      });
-    }
-    const fallbackModel = input.carriedModel?.name ?? (specModel.type === 'fixed' ? specModel.name : undefined);
-    if (
-      routingInput !== undefined &&
-      result?.type === 'none' &&
-      decisionCallError === undefined &&
-      fallbackModel !== undefined &&
-      routingInput.threadId !== MAIN_THREAD_ID
-    ) {
-      reportSubAgentRoutingFallback({
-        logger: this.deps.logger,
-        threadId: routingInput.threadId,
-        fallbackModel,
-      });
+    // Absent when this call was not routed, or a sub-agent's routing failed.
+    let routedModel: RoutingResult | undefined;
+    if (input.routingInput && this.#routeModel) {
+      const { threadId } = input.routingInput;
+      try {
+        routedModel = await this.#routeModel(input.routingInput);
+      } catch (error) {
+        if (threadId === MAIN_THREAD_ID) {
+          this.deps.logger.error('Auto routing did not pick a model for the root thread', {
+            thread_id: threadId,
+            reportable_error: { error, extra: { thread_id: threadId } },
+          });
+          throw new AgentHarnessError('auto_model_unavailable', 'Auto model selection could not choose a model');
+        }
+        this.deps.logger.warn('Sub-agent model routing failed; falling back to the root model', {
+          thread_id: threadId,
+          reportable_error: { error, extra: { thread_id: threadId }, level: 'warning' },
+        });
+      }
     }
     // The router wins. Otherwise keep the saved or inherited model passed in.
     const chosenModel = routedModel ? { name: routedModel.model, effort: routedModel.effort } : input.carriedModel;
     // A fixed spec names its own model when nothing was routed or passed in.
     const modelName = chosenModel?.name ?? (specModel.type === 'fixed' ? specModel.name : undefined);
     if (!modelName) {
-      if (decisionCallError === undefined) {
-        reportMissingAutoModel({
-          logger: this.deps.logger,
-          routingInput: result === undefined ? undefined : routingInput,
-        });
-      }
+      // Neither happens in a healthy run: a resumed auto thread has a saved model, and a sub-agent has the root's.
+      const threadId = input.routingInput?.threadId;
+      const isSubagent = input.routingInput !== undefined;
+      const message = isSubagent ? 'Sub-agent has no model to fall back to' : 'Auto thread resumed with no saved model';
+      this.deps.logger.error(message, {
+        thread_id: threadId,
+        reportable_error: { error: new Error(message), extra: { thread_id: threadId } },
+      });
       throw new AgentHarnessError('auto_model_unavailable', 'Auto model selection could not choose a model');
     }
     const resolvedModel = await this.getModel(modelName);
