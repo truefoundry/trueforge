@@ -45,8 +45,20 @@ Use the `custom` provider type for vLLM, Ollama, a corporate gateway, or any oth
   <img src="/images/add-custom-model-provider.png" alt="The Add custom provider dialog filled for a Groq endpoint: name, base URL, an optional API key, a model with its ID and name, and Advanced context length and max output tokens" />
 </Frame>
 
+## Auto model routing
+
+With **Auto** on, TrueForge picks a model for each turn and subagent from a list you choose, instead of pinning one model per agent. A small **decision model** reads the recent conversation and classifies the work as `basic`, `standard`, `advanced`, or `frontier`. TrueForge then runs the turn on the lowest-effort model in your list that fits that category.
+
+Set it up under **Settings → Models**:
+
+1. Add at least one model provider. Only models from the shipped catalog can be routed to; custom providers and models without routing support show as **Not supported** in the picker.
+2. Under **Decision model**, configure an endpoint. The shipped preset is OpenAI's `gpt-6-luna` at `https://api.openai.com/v1`; paste an OpenAI API key.
+3. Turn on **Auto model routing** and choose 3 to 10 candidate models.
+
+A decision model answers typed questions about an input and returns probabilities instead of text, so the endpoint must implement the OpenAI [Decisions API](https://developers.openai.com/api/docs/guides/decisions) (`POST {base_url}/decisions`). Set the base URL without the `/decisions` suffix. Chat-completions-only endpoints do not work. Some hosted decision models, such as Typesafe's Jev, serve a different native API and can only be reached through a gateway that translates the request.
+
 <Note>
-  **Planned:** automatic model selection for different turns or subagents. Today each agent uses the model you
-  configure. In the future, TrueForge will be able to pick among a set of models per turn or subagent based on task
-  complexity, latency, and cost.
+  Auto stays off until a decision model is configured. If the decision model call fails, the turn continues on the
+  model it was already using. When several models fit a category at the same effort, the router's built-in order
+  decides; models you configure here carry no cost, so cost does not factor in yet.
 </Note>
