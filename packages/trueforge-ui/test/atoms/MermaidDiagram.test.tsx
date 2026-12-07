@@ -255,11 +255,21 @@ describe('MermaidDiagram', () => {
     expect(mermaid.render).not.toHaveBeenCalled();
   });
 
-  it('keeps unclosed init directives as-is instead of rescanning for a close', async () => {
-    await renderDiagram({ code: `${'%%{'.repeat(20)}\ngraph TD\n  A-->B` });
-    const [, renderedCode] = vi.mocked(mermaid.render).mock.calls[0] ?? [];
-    expect(renderedCode).toContain('%%{'.repeat(20));
-    expect(renderedCode).toContain('A-->B');
+  it('rejects leftover unclosed init directives instead of letting them reach Mermaid', async () => {
+    render(<MermaidDiagram code={`${'%%{'.repeat(20)}\ngraph TD\n  A-->B`} />);
+    expect(await screen.findByText("Couldn't render this diagram.")).toBeInTheDocument();
+    expect(mermaid.render).not.toHaveBeenCalled();
+  });
+
+  it('strips link destinations from the rendered svg so clicks cannot bypass external-link confirm', async () => {
+    vi.mocked(mermaid.render).mockResolvedValueOnce({
+      svg: '<svg viewBox="0 0 200 100"><a href="https://evil.example/"><text>A</text></a></svg>',
+      diagramType: 'flowchart-v2',
+    });
+    await renderDiagram();
+    const anchor = renderedSvg().querySelector('a');
+    expect(anchor).not.toBeNull();
+    expect(anchor?.getAttribute('href')).toBeNull();
   });
 
   it('resets mermaid state before each render so a dark palette cannot leak into light mode', async () => {

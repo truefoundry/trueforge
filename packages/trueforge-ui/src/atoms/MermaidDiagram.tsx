@@ -55,6 +55,24 @@ function stripConfigOverrides(code: string): string {
   return withoutDirectives.slice(cursor);
 }
 
+/** Unclosed `%%{` survives stripping and Mermaid's detectInit still applies it (e.g. themeCSS @keyframes). */
+function assertNoLeftoverDirectives(code: string): void {
+  if (code.includes('%%{')) throw new Error('Unexpected Mermaid directive');
+}
+
+/** Strict mode still emits `<a href>` for flowchart `click … href`; strip so they cannot skip the markdown confirm dialog. */
+function stripSvgLinkDestinations(svg: string): string {
+  const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
+  if (doc.querySelector('parsererror') != null) return svg;
+  for (const anchor of doc.querySelectorAll('a')) {
+    anchor.removeAttribute('href');
+    anchor.removeAttribute('xlink:href');
+  }
+  const root = doc.documentElement;
+  if (root == null) return svg;
+  return new XMLSerializer().serializeToString(root);
+}
+
 function clampZoom(value: number): number {
   return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, value));
 }
@@ -84,6 +102,7 @@ function useMermaidSvg({ code, darkTheme }: { code: string; darkTheme: boolean }
         if (code.length > MAX_MERMAID_CODE_CHARS) throw new Error('Mermaid diagram is too large to render');
         const stripped = stripConfigOverrides(code);
         const prepared = darkTheme ? neutralizeInlineColors(stripped) : stripped;
+        assertNoLeftoverDirectives(prepared);
         const svg = await queueMermaidRender(async () => {
           if (cancelled) return null;
           // Loaded on demand so chats without diagrams never download Mermaid.
@@ -94,7 +113,7 @@ function useMermaidSvg({ code, darkTheme }: { code: string; darkTheme: boolean }
           mermaid.initialize(darkTheme ? MERMAID_DARK_CONFIG : MERMAID_LIGHT_CONFIG);
           mermaidRenderCount += 1;
           const { svg: rendered } = await mermaid.render(`${renderId}-${mermaidRenderCount}`, prepared);
-          return rendered;
+          return stripSvgLinkDestinations(rendered);
         });
         if (!cancelled && svg != null) setState({ status: 'ready', svg });
       } catch {
