@@ -275,7 +275,7 @@ describe('push_artifact', () => {
     ['missing artifact', { existing: undefined }, { artifact_id: 'nope' }, 'Artifact not found: nope'],
     [
       "another user's artifact",
-      { existing: { name: 'Report', access: 'none', latest_file_metadata: LATEST_FILE_METADATA } },
+      { existing: { name: 'Report', access: undefined, latest_file_metadata: LATEST_FILE_METADATA } },
       { artifact_id: 'art-1' },
       'User does not have access to push to this artifact.',
     ],
@@ -400,7 +400,7 @@ describe('pull_artifact', () => {
     ['missing artifact', { existing: undefined }, 'Artifact not found: art-1'],
     [
       "another user's artifact",
-      { existing: { name: 'Report', access: 'none', latest_file_metadata: LATEST_FILE_METADATA } },
+      { existing: { name: 'Report', access: undefined, latest_file_metadata: LATEST_FILE_METADATA } },
       'User does not have access to pull this artifact.',
     ],
     ['version without files', { stored: () => [] }, 'No files found for artifact: art-1'],

@@ -4,10 +4,21 @@ import typing
 
 import pydantic
 from ...core.pydantic_utilities import IS_PYDANTIC_V2
-from ...types.user_message import UserMessage
+from ...core.unchecked_base_model import UncheckedBaseModel
+from .create_turn_sessions_request_input_item_content import CreateTurnSessionsRequestInputItemContent
 
 
-class CreateTurnSessionsRequestInputItem(UserMessage):
+class CreateTurnSessionsRequestInputItem(UncheckedBaseModel):
+    content: CreateTurnSessionsRequestInputItemContent = pydantic.Field()
+    """
+    Plain string or structured text, file, or artifact content parts.
+    """
+
+    type: typing.Literal["user.message"] = pydantic.Field(default="user.message")
+    """
+    User message input item.
+    """
+
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow")  # type: ignore # Pydantic v2
     else:

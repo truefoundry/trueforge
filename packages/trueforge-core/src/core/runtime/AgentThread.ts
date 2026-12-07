@@ -10,6 +10,7 @@ import type {
   PreLLMEphemeralAgentContextProcessor,
   PreSendContextProcessor,
 } from '../capabilities/AgentContextProcessor';
+import { ARTIFACTS_SERVER_ID } from '../capabilities/builtins/Artifacts';
 import { SUB_AGENT_IDENTITY } from '../capabilities/builtins/DynamicSubAgents';
 import type { ToolResponseProcessor } from '../capabilities/ToolResponseProcessor';
 import { AgentHarnessError, InvalidAgentSendInputError, ModelProviderError } from '../errors';
@@ -608,8 +609,9 @@ export class AgentThread {
 
     const contextMessages: LLMUserMessage[] = [];
     const sandboxCreatedEvents: SandboxCreatedEvent[] = [];
+    const artifactToolsMounted = this.systemToolSets.some(toolSet => toolSet.name === ARTIFACTS_SERVER_ID);
     for (const message of messages) {
-      const result = await processAgentUserInput(message, this.sandbox);
+      const result = await processAgentUserInput(message, this.sandbox, artifactToolsMounted);
       contextMessages.push(result.message);
       if (result.sandboxCreated) {
         sandboxCreatedEvents.push(buildSandboxCreatedEvent(result.sandboxCreated));
