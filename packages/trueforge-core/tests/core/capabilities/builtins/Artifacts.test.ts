@@ -55,7 +55,6 @@ function setup(
     existing?: ArtifactWithAccess;
     listed?: ListResult;
     listError?: Error;
-    artifactsEnabled?: boolean;
   } = {},
 ) {
   const listArtifacts = jest.fn((_input: ListArtifactsCall): Promise<ListResult> =>
@@ -96,31 +95,30 @@ function setup(
     },
     limits: { max_files: 25, max_total_bytes: 1000 },
   };
-  const capability = artifacts({
-    provider,
-    sandbox: {
-      gatherArtifactDirMetadata,
-      uploadArtifactFiles: ({ request }) => {
-        uploadRequests.push(request);
-        return run(options.uploaded ?? { success: true, exit_code: 0, files: [] });
+  const [toolSet] =
+    artifacts({
+      provider,
+      sandbox: {
+        gatherArtifactDirMetadata,
+        uploadArtifactFiles: ({ request }) => {
+          uploadRequests.push(request);
+          return run(options.uploaded ?? { success: true, exit_code: 0, files: [] });
+        },
+        downloadArtifactFiles: ({ artifactId, request }) => {
+          downloadRequests.push({ artifactId, request });
+          return run(
+            options.downloaded ?? {
+              success: true,
+              exit_code: 0,
+              base_path: `artifacts/downloads/${artifactId}/pull-1`,
+              files: [],
+            },
+          );
+        },
       },
-      downloadArtifactFiles: ({ artifactId, request }) => {
-        downloadRequests.push({ artifactId, request });
-        return run(
-          options.downloaded ?? {
-            success: true,
-            exit_code: 0,
-            base_path: `artifacts/downloads/${artifactId}/pull-1`,
-            files: [],
-          },
-        );
-      },
-    },
-    tracing: NOOP_AGENT_TRACING,
-    logger: makeSilentLogger(),
-    artifactsEnabled: options.artifactsEnabled ?? true,
-  });
-  const [toolSet] = capability.systemToolSets ?? [];
+      tracing: NOOP_AGENT_TRACING,
+      logger: makeSilentLogger(),
+    }).systemToolSets ?? [];
   const callTool = async (name: string, args: Record<string, unknown>) => {
     if (toolSet === undefined) {
       throw new Error('artifacts tool set missing');
@@ -144,7 +142,6 @@ function setup(
     listArtifacts,
     provider,
     toolSet,
-    instructionBuilders: capability.instructionBuilders,
     uploadRequests,
     downloadRequests,
     createdVersions,
@@ -164,30 +161,22 @@ describe('push_artifact', () => {
   });
 
   it('adds an artifacts instruction', () => {
+    const [build] =
+      artifacts({
+        provider: setup().provider,
+        sandbox: {
+          gatherArtifactDirMetadata: jest.fn(),
+          uploadArtifactFiles: jest.fn(),
+          downloadArtifactFiles: jest.fn(),
+        },
+        tracing: NOOP_AGENT_TRACING,
+        logger: makeSilentLogger(),
+      }).instructionBuilders ?? [];
     const builder = InstructionBuilder.createSystemPrompt('identity');
-    for (const build of setup().instructionBuilders ?? []) {
-      build(builder);
-    }
+    build?.(builder);
     expect(builder.build()).toContain(
       `The Agent has system tools, ${PUSH_ARTIFACT_TOOL_NAME}, ${PULL_ARTIFACT_TOOL_NAME} and ${LIST_ARTIFACTS_TOOL_NAME}, for artifacts`,
     );
-  });
-
-  it('mounts only pull_artifact with a pull-only instruction when artifacts are disabled', async () => {
-    const { toolSet, instructionBuilders } = setup({ artifactsEnabled: false });
-    const listed = await toolSet?.listTools();
-    if (!listed || 'authRequired' in listed) {
-      throw new Error('expected listTools result');
-    }
-    expect(listed.result.tools.map(t => t.name)).toEqual([PULL_ARTIFACT_TOOL_NAME]);
-    const builder = InstructionBuilder.createSystemPrompt('identity');
-    for (const build of instructionBuilders ?? []) {
-      build(builder);
-    }
-    const instruction = builder.build();
-    expect(instruction).toContain(`The Agent has a system tool, ${PULL_ARTIFACT_TOOL_NAME}`);
-    expect(instruction).not.toContain(PUSH_ARTIFACT_TOOL_NAME);
-    expect(instruction).not.toContain(LIST_ARTIFACTS_TOOL_NAME);
   });
 
   it('uploads every file, then creates the artifact with its first version', async () => {

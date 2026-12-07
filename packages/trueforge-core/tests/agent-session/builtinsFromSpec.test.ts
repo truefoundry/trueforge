@@ -161,7 +161,12 @@ describe('builtinsFromSpec web_search', () => {
 });
 
 describe('builtinsFromSpec artifacts', () => {
-  const spec = AgentSpecSchema.parse({ model: { name: 'provider/model' } });
+  const parseSpec = (enabled: boolean) =>
+    AgentSpecSchema.parse({
+      model: { name: 'provider/model' },
+      config: { sandbox: { enabled: true }, artifacts: { enabled } },
+    });
+  const spec = parseSpec(true);
   const provider: IArtifactsProvider = {
     tenantId: 't1',
     getArtifactWithAccess: () => Promise.resolve(undefined),
@@ -182,34 +187,23 @@ describe('builtinsFromSpec artifacts', () => {
     expect(hasArtifacts(runBuiltins({ spec, sandbox, artifactsProvider: provider }))).toBe(true);
     expect(hasArtifacts(runBuiltins({ spec, sandbox, artifactsProvider: provider, isChild: true }))).toBe(false);
     expect(hasArtifacts(runBuiltins({ spec, artifactsProvider: provider }))).toBe(false);
-    const enabledSpec = AgentSpecSchema.parse({
-      model: { name: 'provider/model' },
-      config: { artifacts: { enabled: true } },
-    });
-    expect(hasArtifacts(runBuiltins({ spec: enabledSpec, artifactsProvider: provider }))).toBe(false);
     expect(hasArtifacts(runBuiltins({ spec, sandbox }))).toBe(false);
   });
 
-  it('mounts push_artifact and list_artifacts only when config.artifacts.enabled', async () => {
-    const toolNames = async (enabled: boolean) => {
-      const capabilities = runBuiltins({
-        spec: AgentSpecSchema.parse({
-          model: { name: 'provider/model' },
-          config: { sandbox: { enabled: true }, artifacts: { enabled } },
-        }),
-        sandbox: makeStubPublicSandbox(),
-        artifactsProvider: provider,
-      });
-      const toolSet = capabilities
-        .flatMap(cap => [...(cap.systemToolSets ?? [])])
-        .find(ts => ts.name === ARTIFACTS_SERVER_ID);
-      const listed = await toolSet?.listTools();
-      if (!listed || 'authRequired' in listed) {
-        throw new Error('expected listTools result');
-      }
-      return listed.result.tools.map(t => t.name);
-    };
-    expect(await toolNames(false)).toEqual([PULL_ARTIFACT_TOOL_NAME]);
-    expect(await toolNames(true)).toEqual([PUSH_ARTIFACT_TOOL_NAME, PULL_ARTIFACT_TOOL_NAME, LIST_ARTIFACTS_TOOL_NAME]);
+  it('mounts all artifact tools only when config.artifacts.enabled', async () => {
+    const sandbox = makeStubPublicSandbox();
+    expect(hasArtifacts(runBuiltins({ spec: parseSpec(false), sandbox, artifactsProvider: provider }))).toBe(false);
+    const toolSet = runBuiltins({ spec, sandbox, artifactsProvider: provider })
+      .flatMap(cap => [...(cap.systemToolSets ?? [])])
+      .find(ts => ts.name === ARTIFACTS_SERVER_ID);
+    const listed = await toolSet?.listTools();
+    if (!listed || 'authRequired' in listed) {
+      throw new Error('expected listTools result');
+    }
+    expect(listed.result.tools.map(t => t.name)).toEqual([
+      PUSH_ARTIFACT_TOOL_NAME,
+      PULL_ARTIFACT_TOOL_NAME,
+      LIST_ARTIFACTS_TOOL_NAME,
+    ]);
   });
 });

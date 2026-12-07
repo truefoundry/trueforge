@@ -71,10 +71,8 @@ export function builtinsFromSpec(input: {
     capabilities.push(webSearch({ provider: webSearchProvider, tracing }));
   }
 
-  if (!isChild && sandbox !== undefined && artifactsProvider) {
-    capabilities.push(
-      artifacts({ provider: artifactsProvider, sandbox, tracing, logger, artifactsEnabled: config.artifacts.enabled }),
-    );
+  if (!isChild && sandbox !== undefined && artifactsProvider && config.artifacts.enabled) {
+    capabilities.push(artifacts({ provider: artifactsProvider, sandbox, tracing, logger }));
   }
 
   return capabilities;
