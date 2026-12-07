@@ -1,7 +1,17 @@
 import type { ChatCompletionCreateParams, ChatCompletionCreateParamsStreaming } from 'openai/resources/chat';
 import type { ExtendedChatCompletionChunk, RawAssistantMessageWithUsage } from './LLMTypes';
 
-export type AgentMetadata = Record<string, string>;
+/** Why a model call is made. */
+export type ModelUsageReason = 'session' | 'compaction' | 'auto_selection';
+
+/**
+ * Tags sent to the TrueFoundry gateway as `x-tfy-metadata`. Every call names its thread and why it is made; any other
+ * tag can ride along. Ignored for non-TrueFoundry providers.
+ */
+export interface AgentMetadata extends Record<string, string> {
+  'tfg.thread_id': string;
+  'tfg.usage_reason': ModelUsageReason;
+}
 
 /**
  * OpenAI chat-completion request shapes with `model` removed.
@@ -15,17 +25,17 @@ export type LLMCreateParamsStreaming = Omit<ChatCompletionCreateParamsStreaming,
 export interface LLMRequestOptions {
   /** Extra outbound headers for this call only. */
   headers?: Record<string, string> | undefined;
-  /**
-   * Call tags merged into the TrueFoundry gateway `x-tfy-metadata` header for this call.
-   * Ignored for non-TrueFoundry providers.
-   */
-  metadata?: AgentMetadata | undefined;
 }
 
 export interface ILLM {
   create(
     body: LLMCreateParamsStreaming,
+    metadata: AgentMetadata,
     options?: LLMRequestOptions,
   ): AsyncGenerator<ExtendedChatCompletionChunk, RawAssistantMessageWithUsage, unknown>;
-  createNonStream(body: LLMCreateParams, options?: LLMRequestOptions): Promise<RawAssistantMessageWithUsage>;
+  createNonStream(
+    body: LLMCreateParams,
+    metadata: AgentMetadata,
+    options?: LLMRequestOptions,
+  ): Promise<RawAssistantMessageWithUsage>;
 }

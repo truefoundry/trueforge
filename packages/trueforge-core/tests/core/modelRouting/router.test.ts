@@ -133,12 +133,11 @@ describe('createModelRouter', () => {
         probabilities: [{ value: 'standard', probability: 0.95 }],
       },
     });
-    expect(create).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        metadata: { 'tfg.thread_id': 'child', 'tfg.model_type': 'fixed' },
-      }),
-    );
+    expect(create).toHaveBeenCalledWith(expect.anything(), {
+      'tfg.thread_id': 'child',
+      'tfg.usage_reason': 'auto_selection',
+      'tfg.model_type': 'fixed',
+    });
   });
 
   it('routes a conversation to the frontier cluster', async () => {

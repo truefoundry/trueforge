@@ -39,7 +39,7 @@ import { ModelProviderError } from '../errors';
 import { getOperationMetrics, httpStatusClass, type OutboundHttpStatusClass } from '../observability/operationMetrics';
 import { describeUnknownError, extractErrorLogFields, isReportableError } from '../util/errorLogFields';
 import { modelSsrfFetch } from '../util/outboundFetch';
-import type { ILLM, LLMCreateParams, LLMCreateParamsStreaming, LLMRequestOptions } from './ILLM';
+import type { AgentMetadata, ILLM, LLMCreateParams, LLMCreateParamsStreaming, LLMRequestOptions } from './ILLM';
 import {
   type CompletionUsage,
   type ExtendedChatCompletionChunk,
@@ -173,12 +173,13 @@ function compatibleModel(config: VercelAIProviderConfig): LanguageModel {
 const X_TFY_METADATA = 'x-tfy-metadata';
 
 /**
- * Merge client defaults with per-call headers/metadata.
+ * Merge client defaults with per-call headers.
  * TrueFoundry also stamps anthropic-beta, forward-pings, and folds `metadata` into `x-tfy-metadata`.
  */
 export function buildOutboundRequestHeaders(input: {
   providerType: VercelAIProviderName;
   clientHeaders: Record<string, string>;
+  metadata: AgentMetadata;
   options: LLMRequestOptions | undefined;
 }): Record<string, string> {
   let headers: Record<string, string> = {
@@ -197,11 +198,6 @@ export function buildOutboundRequestHeaders(input: {
     'anthropic-beta': 'fine-grained-tool-streaming-2025-05-14',
     'x-tfy-forward-pings': 'true',
   };
-
-  const metadata = input.options?.metadata;
-  if (metadata === undefined || Object.keys(metadata).length === 0) {
-    return headers;
-  }
 
   let existing: Record<string, string> = {};
   const withoutMetadata: Record<string, string> = {};
@@ -224,7 +220,7 @@ export function buildOutboundRequestHeaders(input: {
 
   return {
     ...withoutMetadata,
-    [X_TFY_METADATA]: JSON.stringify({ ...existing, ...metadata }),
+    [X_TFY_METADATA]: JSON.stringify({ ...existing, ...input.metadata }),
   };
 }
 
@@ -1558,6 +1554,7 @@ export class VercelAILLM implements ILLM {
 
   async *create(
     body: LLMCreateParamsStreaming,
+    metadata: AgentMetadata,
     options?: LLMRequestOptions,
   ): AsyncGenerator<ExtendedChatCompletionChunk, RawAssistantMessageWithUsage, unknown> {
     const { providerConfig } = this.config;
@@ -1610,6 +1607,7 @@ export class VercelAILLM implements ILLM {
     const requestHeaders = buildOutboundRequestHeaders({
       providerType: provider.type,
       clientHeaders: providerConfig.headers,
+      metadata,
       options,
     });
 
@@ -1695,10 +1693,14 @@ export class VercelAILLM implements ILLM {
     });
   }
 
-  async createNonStream(body: LLMCreateParams, options?: LLMRequestOptions): Promise<RawAssistantMessageWithUsage> {
+  async createNonStream(
+    body: LLMCreateParams,
+    metadata: AgentMetadata,
+    options?: LLMRequestOptions,
+  ): Promise<RawAssistantMessageWithUsage> {
     // Implemented by draining the streaming path. If this switches to a real non-stream API,
     // header and body timeouts must be much higher than streaming (TTFT-oriented) timeouts.
-    const llmStream = this.create({ ...body, stream: true }, options);
+    const llmStream = this.create({ ...body, stream: true }, metadata, options);
     let result = await llmStream.next();
     while (!result.done) {
       result = await llmStream.next();
