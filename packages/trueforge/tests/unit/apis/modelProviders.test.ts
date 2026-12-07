@@ -5,6 +5,7 @@ import { createCatalogRouter } from '../../../src/apis/catalog';
 import { createModelsRouter } from '../../../src/apis/models';
 import { createSettingsRouter } from '../../../src/apis/settings';
 import { createdBySubjectFromRequestContext, STANDALONE_REQUEST_CONTEXT } from '../../../src/auth/identity';
+import { DecisionModelCatalog } from '../../../src/catalog/DecisionModelCatalog';
 import { McpCatalog } from '../../../src/catalog/McpCatalog';
 import { MemoryCatalog } from '../../../src/catalog/MemoryCatalog';
 import { ModelCatalog } from '../../../src/catalog/ModelCatalog';
@@ -158,6 +159,7 @@ async function createRouters(): Promise<{
       sandboxCatalog: SandboxCatalog.load(),
       webSearchCatalog: WebSearchCatalog.load(),
       memoryCatalog: MemoryCatalog.load(),
+      decisionModelCatalog: DecisionModelCatalog.load(),
     }),
     modelsRouter: createModelsRouter({
       resolveModelProviderStore: () => modelProviderStore,

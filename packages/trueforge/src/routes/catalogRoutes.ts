@@ -3,6 +3,7 @@
  * Readable by any authenticated user — not under admin /settings.
  */
 import { createRoute } from '@hono/zod-openapi';
+import { GetDecisionModelCatalogResponseSchema } from '../schemas/decisionModelCatalog';
 import { RequestErrorResponseSchema } from '../schemas/errors';
 import { GetMcpServerCatalogResponseSchema } from '../schemas/mcpCatalog';
 import { GetMemoryProviderCatalogResponseSchema } from '../schemas/memoryCatalog';
@@ -127,6 +128,26 @@ export const listWebSearchProviderCatalogRoute = createRoute({
     200: {
       content: { 'application/json': { schema: GetWebSearchProviderCatalogResponseSchema } },
       description: 'Shipped web-search provider presets.',
+    },
+    401: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: 'Not authenticated.',
+    },
+  },
+});
+
+export const listDecisionModelCatalogRoute = createRoute({
+  method: 'get',
+  path: '/decision-models',
+  tags: [OpenApiTag.MODELS],
+  summary: 'Get the decision model catalog',
+  description: 'Shipped decision-model presets for Auto routing (discovery-only).',
+  'x-fern-sdk-group-name': ['catalogs', 'decisionModels'],
+  'x-fern-sdk-method-name': 'list',
+  responses: {
+    200: {
+      content: { 'application/json': { schema: GetDecisionModelCatalogResponseSchema } },
+      description: 'Shipped decision-model presets.',
     },
     401: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },

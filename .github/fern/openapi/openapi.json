@@ -780,6 +780,31 @@
         ],
         "type": "object"
       },
+      "CatalogDecisionModel": {
+        "additionalProperties": false,
+        "properties": {
+          "base_url": {
+            "description": "Base URL of the Decisions API endpoint.",
+            "format": "uri",
+            "type": "string"
+          },
+          "logo": {
+            "description": "URL of the decision model logo asset.",
+            "format": "uri",
+            "type": "string"
+          },
+          "model_id": {
+            "description": "Upstream model identifier sent to the Decisions API.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "model_id",
+          "base_url"
+        ],
+        "type": "object"
+      },
       "CatalogMCPServer": {
         "additionalProperties": false,
         "properties": {
@@ -1992,6 +2017,20 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/Configuration"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "GetDecisionModelCatalogResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogDecisionModel"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -8930,6 +8969,42 @@
           "server"
         ],
         "x-fern-sdk-method-name": "get_capabilities"
+      }
+    },
+    "/api/v1/catalogs/decision-models": {
+      "get": {
+        "description": "Shipped decision-model presets for Auto routing (discovery-only).",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetDecisionModelCatalogResponse"
+                }
+              }
+            },
+            "description": "Shipped decision-model presets."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Not authenticated."
+          }
+        },
+        "summary": "Get the decision model catalog",
+        "tags": [
+          "Models"
+        ],
+        "x-fern-sdk-group-name": [
+          "catalogs",
+          "decisionModels"
+        ],
+        "x-fern-sdk-method-name": "list"
       }
     },
     "/api/v1/catalogs/mcp-servers": {

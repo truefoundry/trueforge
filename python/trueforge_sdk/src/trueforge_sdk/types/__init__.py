@@ -40,6 +40,7 @@ if typing.TYPE_CHECKING:
     from .cancel_session_response import CancelSessionResponse
     from .capabilities_data import CapabilitiesData
     from .catalog_custom_model_provider import CatalogCustomModelProvider
+    from .catalog_decision_model import CatalogDecisionModel
     from .catalog_mcp_server import CatalogMcpServer
     from .catalog_mcp_server_type import CatalogMcpServerType
     from .catalog_memory_provider import CatalogMemoryProvider
@@ -101,6 +102,7 @@ if typing.TYPE_CHECKING:
     from .get_available_mcp_server_response import GetAvailableMcpServerResponse
     from .get_capabilities_response import GetCapabilitiesResponse
     from .get_configuration_response import GetConfigurationResponse
+    from .get_decision_model_catalog_response import GetDecisionModelCatalogResponse
     from .get_mcp_server_catalog_response import GetMcpServerCatalogResponse
     from .get_mcp_server_response import GetMcpServerResponse
     from .get_me_response import GetMeResponse
@@ -366,6 +368,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "CancelSessionResponse": ".cancel_session_response",
     "CapabilitiesData": ".capabilities_data",
     "CatalogCustomModelProvider": ".catalog_custom_model_provider",
+    "CatalogDecisionModel": ".catalog_decision_model",
     "CatalogMcpServer": ".catalog_mcp_server",
     "CatalogMcpServerType": ".catalog_mcp_server_type",
     "CatalogMemoryProvider": ".catalog_memory_provider",
@@ -427,6 +430,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "GetAvailableMcpServerResponse": ".get_available_mcp_server_response",
     "GetCapabilitiesResponse": ".get_capabilities_response",
     "GetConfigurationResponse": ".get_configuration_response",
+    "GetDecisionModelCatalogResponse": ".get_decision_model_catalog_response",
     "GetMcpServerCatalogResponse": ".get_mcp_server_catalog_response",
     "GetMcpServerResponse": ".get_mcp_server_response",
     "GetMeResponse": ".get_me_response",
@@ -716,6 +720,7 @@ __all__ = [
     "CancelSessionResponse",
     "CapabilitiesData",
     "CatalogCustomModelProvider",
+    "CatalogDecisionModel",
     "CatalogMcpServer",
     "CatalogMcpServerType",
     "CatalogMemoryProvider",
@@ -777,6 +782,7 @@ __all__ = [
     "GetAvailableMcpServerResponse",
     "GetCapabilitiesResponse",
     "GetConfigurationResponse",
+    "GetDecisionModelCatalogResponse",
     "GetMcpServerCatalogResponse",
     "GetMcpServerResponse",
     "GetMeResponse",

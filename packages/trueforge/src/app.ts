@@ -39,6 +39,7 @@ import {
   createAuthOrServiceKeyMiddleware,
   tryAuthenticate,
 } from './auth/middleware';
+import type { DecisionModelCatalog } from './catalog/DecisionModelCatalog';
 import type { McpCatalog } from './catalog/McpCatalog';
 import type { MemoryCatalog } from './catalog/MemoryCatalog';
 import type { ModelCatalog } from './catalog/ModelCatalog';
@@ -355,6 +356,7 @@ export interface ServerDeps<TTransaction> {
   /** DB singleton, or the env-backed shared store in TrueFoundry mode. */
   webSearchProviderStore: IWebSearchProviderStore<TTransaction>;
   memoryCatalog: MemoryCatalog;
+  decisionModelCatalog: DecisionModelCatalog;
   /** DB singleton, or the platform's env-backed provider in TrueFoundry mode. */
   memoryProviderStore: IMemoryProviderStore<TTransaction>;
   /** Shared across turns so memory providers keep their caches. */
@@ -446,6 +448,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
         sandboxCatalog: deps.sandboxCatalog,
         webSearchCatalog: deps.webSearchCatalog,
         memoryCatalog: deps.memoryCatalog,
+        decisionModelCatalog: deps.decisionModelCatalog,
       }),
       authMiddleware,
     ),

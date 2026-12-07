@@ -101,6 +101,7 @@ import { TrueForgeAuthorizer, type Authorizer } from './auth/authorizer';
 import { createAuthenticator } from './auth/createAuthenticator';
 import type { RequestContext } from './auth/identity';
 import { initOidc } from './auth/oidc';
+import { DecisionModelCatalog } from './catalog/DecisionModelCatalog';
 import { McpCatalog } from './catalog/McpCatalog';
 import { MemoryCatalog } from './catalog/MemoryCatalog';
 import { ModelCatalog } from './catalog/ModelCatalog';
@@ -708,6 +709,7 @@ async function createServerRuntime<TTransaction>(persistence: ServerPersistence<
     webSearchCatalog: WebSearchCatalog.load(),
     webSearchProviderStore,
     memoryCatalog: MemoryCatalog.load(),
+    decisionModelCatalog: DecisionModelCatalog.load(),
     memoryProviderStore,
     memoryProviders,
     configurationStore,

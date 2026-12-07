@@ -2,6 +2,7 @@ import { createLogger } from 'winston';
 import { createCatalogRouter } from '../../../src/apis/catalog';
 import { createSandboxProvidersRouter } from '../../../src/apis/sandboxProviders';
 import { STANDALONE_REQUEST_CONTEXT } from '../../../src/auth/identity';
+import { DecisionModelCatalog } from '../../../src/catalog/DecisionModelCatalog';
 import { McpCatalog } from '../../../src/catalog/McpCatalog';
 import { MemoryCatalog } from '../../../src/catalog/MemoryCatalog';
 import { ModelCatalog } from '../../../src/catalog/ModelCatalog';
@@ -97,6 +98,7 @@ describe('sandboxProviders router', () => {
       sandboxCatalog: SandboxCatalog.load(),
       webSearchCatalog: WebSearchCatalog.load(),
       memoryCatalog: MemoryCatalog.load(),
+      decisionModelCatalog: DecisionModelCatalog.load(),
     });
   });
 

@@ -16,6 +16,7 @@ import winston from 'winston';
 import { buildOpenApiDocument, createServerApp } from '../src/app';
 import { TrueForgeAuthorizer } from '../src/auth/authorizer';
 import { StandaloneAuthenticator } from '../src/auth/standaloneAuthenticator';
+import { DecisionModelCatalog } from '../src/catalog/DecisionModelCatalog';
 import { McpCatalog } from '../src/catalog/McpCatalog';
 import { MemoryCatalog } from '../src/catalog/MemoryCatalog';
 import { ModelCatalog } from '../src/catalog/ModelCatalog';
@@ -89,6 +90,7 @@ const app = createServerApp({
   sandboxCatalog: SandboxCatalog.load(),
   webSearchCatalog: WebSearchCatalog.load(),
   memoryCatalog: MemoryCatalog.load(),
+  decisionModelCatalog: DecisionModelCatalog.load(),
   decisionModel: undefined,
   resolveModelProviderStore: () => new SqliteModelProviderStore(db),
   resolveObjectStore: () => undefined,

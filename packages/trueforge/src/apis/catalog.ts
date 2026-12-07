@@ -1,5 +1,6 @@
 import { OpenAPIHono, type RouteHandler } from '@hono/zod-openapi';
 import { SUPPORTED_REASONING_EFFORTS } from '@truefoundry/trueforge-core/core';
+import type { DecisionModelCatalog } from '../catalog/DecisionModelCatalog';
 import type { McpCatalog } from '../catalog/McpCatalog';
 import type { MemoryCatalog } from '../catalog/MemoryCatalog';
 import type { ModelCatalog } from '../catalog/ModelCatalog';
@@ -7,6 +8,7 @@ import type { SandboxCatalog } from '../catalog/SandboxCatalog';
 import type { SkillCatalog } from '../catalog/SkillCatalog';
 import type { WebSearchCatalog } from '../catalog/WebSearchCatalog';
 import {
+  listDecisionModelCatalogRoute,
   listMcpServerCatalogRoute,
   listMemoryProviderCatalogRoute,
   listModelProviderCatalogRoute,
@@ -23,6 +25,7 @@ export interface CatalogRouterDeps {
   sandboxCatalog: SandboxCatalog;
   webSearchCatalog: WebSearchCatalog;
   memoryCatalog: MemoryCatalog;
+  decisionModelCatalog: DecisionModelCatalog;
 }
 
 export function createCatalogRouter(deps: CatalogRouterDeps) {
@@ -57,6 +60,10 @@ export function createCatalogRouter(deps: CatalogRouterDeps) {
     return c.json({ data: [...deps.memoryCatalog.list()] }, 200);
   };
 
+  const listDecisionModelsHandler: RouteHandler<typeof listDecisionModelCatalogRoute> = c => {
+    return c.json({ data: [...deps.decisionModelCatalog.list()] }, 200);
+  };
+
   const router = new OpenAPIHono();
   router.openapi(listModelProviderCatalogRoute, listModelProvidersHandler);
   router.openapi(listMcpServerCatalogRoute, listMcpServersHandler);
@@ -64,5 +71,6 @@ export function createCatalogRouter(deps: CatalogRouterDeps) {
   router.openapi(listSandboxProviderCatalogRoute, listSandboxProvidersHandler);
   router.openapi(listWebSearchProviderCatalogRoute, listWebSearchProvidersHandler);
   router.openapi(listMemoryProviderCatalogRoute, listMemoryProvidersHandler);
+  router.openapi(listDecisionModelCatalogRoute, listDecisionModelsHandler);
   return router;
 }

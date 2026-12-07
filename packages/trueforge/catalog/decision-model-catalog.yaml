@@ -1,0 +1,7 @@
+# Shipped decision-model catalog: endpoint presets offered by
+# GET /api/v1/catalogs/decision-models for the UI to copy into
+# PUT /api/v1/settings/decision-models bodies. Discovery-only — never executed against.
+# The entry below is a placeholder until the hosted decision model is published.
+decision_models:
+  - model_id: placeholder-decision-model
+    base_url: https://decision-model.example.com/v1
