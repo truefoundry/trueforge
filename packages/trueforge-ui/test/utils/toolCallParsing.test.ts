@@ -58,9 +58,14 @@ describe('toolCallParsing', () => {
     expect(toolResultIndicatesError({ success: false, error: 'Sandbox exec timed out after 300s' })).toBe(true);
     expect(toolResultIndicatesError(JSON.stringify({ success: false, error: 'timed out' }))).toBe(true);
     expect(toolResultIndicatesError({ success: true, response: { exitCode: 1, result: 'fail' } })).toBe(false);
+    expect(toolResultIndicatesError({ success: true, error: null })).toBe(false);
     expect(toolResultIndicatesError({ response: { exitCode: 1, result: 'fail' } })).toBe(false);
+    expect(toolResultIndicatesError({ error: null })).toBe(false);
+    expect(toolResultIndicatesError({ error: '' })).toBe(false);
+    expect(toolResultIndicatesError({ error: [] })).toBe(false);
     expect(toolResultIndicatesError(undefined)).toBe(false);
     expect(toolResultIndicatesError('plain text')).toBe(false);
+    expect(toolResultIndicatesError('{"error":')).toBe(false);
   });
 
   it('parses sandbox args and results', () => {
