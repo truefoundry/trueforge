@@ -39,8 +39,8 @@ export const ThinkingBlockUnionSchema = z.discriminatedUnion('type', [
 
 export const InternalToolCallInfoSchema = z.object({
   type: z.enum(['truefoundry-system', 'mcp']).describe('Whether the tool is a system tool or MCP tool.'),
-  mcp_server_id: z.string().describe('Internal id of the MCP server or built-in group that provides the tool.'),
-  mcp_server_name: z.string().describe('Name of the MCP server or built-in group that provides the tool.'),
+  mcp_server_id: z.string().describe('Internal id of the MCP server that provides the tool.'),
+  mcp_server_name: z.string().describe('Name of the MCP server that provides the tool.'),
   original_tool_name: z.string().describe('Original tool name before any remapping.'),
   is_approval_required: z.boolean().optional().describe('Whether this tool call requires human approval.'),
   is_deferred: z.boolean().optional().describe('Whether the tool was loaded via deferred discovery.'),
@@ -53,7 +53,7 @@ export const TrueFoundrySystemToolInfoSchema = z
   .object({
     type: z.literal('truefoundry-system').describe('Built-in harness system tool.'),
     name: z.string().describe('System tool name.'),
-    server_name: z.string().optional().describe('Name of the built-in group that provides this tool.'),
+    server_name: z.string().describe('Name of the server that provides this tool.'),
   })
   .openapi('TrueFoundrySystemToolInfo');
 

@@ -1,5 +1,8 @@
 import { sql, type Kysely } from 'kysely';
 
+// Events keep the deferred wrapper label while context holds the resolved tool, so the wrapper's server is fixed here.
+const DEFERRED_TOOLS_SERVER_NAME = 'deferred-tools';
+
 /**
  * Backfill system-tool server names from the internal tool-call metadata
  * retained in thread context. Calls without matching source metadata stay unchanged.
@@ -15,11 +18,19 @@ export async function up<TDatabase>(db: Kysely<TDatabase>): Promise<void> {
         context.thread_id,
         tool_call.value->>'id' AS tool_call_id,
         tool_call.value->'function'->>'name' AS function_name,
-        MIN(NULLIF(tool_call.value->'tool_info'->>'mcp_server_name', '')) AS server_name
+        MIN(
+          CASE
+            WHEN tool_call.value->'tool_info'->>'is_deferred' = 'true' THEN ${sql.lit(DEFERRED_TOOLS_SERVER_NAME)}
+            ELSE tool_call.value->'tool_info'->>'mcp_server_name'
+          END
+        ) AS server_name
       FROM thread_context_log AS context
       CROSS JOIN LATERAL jsonb_array_elements(context.body->'tool_calls') AS tool_call(value)
-      WHERE tool_call.value->'tool_info'->>'type' = 'truefoundry-system'
-        AND NULLIF(tool_call.value->'tool_info'->>'mcp_server_name', '') IS NOT NULL
+      WHERE tool_call.value->'tool_info'->>'is_deferred' = 'true'
+        OR (
+          tool_call.value->'tool_info'->>'type' = 'truefoundry-system'
+          AND NULLIF(tool_call.value->'tool_info'->>'mcp_server_name', '') IS NOT NULL
+        )
       GROUP BY context.session_id, context.turn_id, context.thread_id,
         tool_call.value->>'id', tool_call.value->'function'->>'name'
     )
@@ -77,11 +88,19 @@ export async function up<TDatabase>(db: Kysely<TDatabase>): Promise<void> {
         context.thread_id,
         tool_call.value->>'id' AS tool_call_id,
         tool_call.value->'function'->>'name' AS function_name,
-        MIN(NULLIF(tool_call.value->'tool_info'->>'mcp_server_name', '')) AS server_name
+        MIN(
+          CASE
+            WHEN tool_call.value->'tool_info'->>'is_deferred' = 'true' THEN ${sql.lit(DEFERRED_TOOLS_SERVER_NAME)}
+            ELSE tool_call.value->'tool_info'->>'mcp_server_name'
+          END
+        ) AS server_name
       FROM thread_context_log AS context
       CROSS JOIN LATERAL jsonb_array_elements(context.body->'tool_calls') AS tool_call(value)
-      WHERE tool_call.value->'tool_info'->>'type' = 'truefoundry-system'
-        AND NULLIF(tool_call.value->'tool_info'->>'mcp_server_name', '') IS NOT NULL
+      WHERE tool_call.value->'tool_info'->>'is_deferred' = 'true'
+        OR (
+          tool_call.value->'tool_info'->>'type' = 'truefoundry-system'
+          AND NULLIF(tool_call.value->'tool_info'->>'mcp_server_name', '') IS NOT NULL
+        )
       GROUP BY context.session_id, context.turn_id, context.thread_id,
         tool_call.value->>'id', tool_call.value->'function'->>'name'
     )

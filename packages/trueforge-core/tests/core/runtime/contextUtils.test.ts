@@ -2,7 +2,7 @@ import { TrueFoundrySystemToolInfoSchema } from '../../../src/core/llm/LLMTypes'
 import { toToolCallInfo } from '../../../src/core/runtime/contextUtils';
 
 describe('toToolCallInfo', () => {
-  it('copies the built-in group name onto a system tool label', () => {
+  it('copies the server name onto a system tool label', () => {
     expect(
       toToolCallInfo({
         type: 'truefoundry-system',
@@ -14,20 +14,6 @@ describe('toToolCallInfo', () => {
       type: 'truefoundry-system',
       name: 'update_current_session',
       server_name: 'trueforge:mcp',
-    });
-  });
-
-  it('omits an empty built-in group name', () => {
-    expect(
-      toToolCallInfo({
-        type: 'truefoundry-system',
-        mcp_server_id: '',
-        mcp_server_name: '',
-        original_tool_name: 'create_sub_agent',
-      }),
-    ).toEqual({
-      type: 'truefoundry-system',
-      name: 'create_sub_agent',
     });
   });
 
@@ -49,19 +35,16 @@ describe('toToolCallInfo', () => {
 });
 
 describe('TrueFoundrySystemToolInfoSchema', () => {
-  it('accepts a saved system tool label that has no server name', () => {
+  it('rejects a system tool label that has no server name', () => {
     expect(
-      TrueFoundrySystemToolInfoSchema.parse({
+      TrueFoundrySystemToolInfoSchema.safeParse({
         type: 'truefoundry-system',
         name: 'ask_user_question',
-      }),
-    ).toEqual({
-      type: 'truefoundry-system',
-      name: 'ask_user_question',
-    });
+      }).success,
+    ).toBe(false);
   });
 
-  it('accepts a system tool label that names its group', () => {
+  it('accepts a system tool label that names its server', () => {
     expect(
       TrueFoundrySystemToolInfoSchema.parse({
         type: 'truefoundry-system',

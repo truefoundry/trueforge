@@ -6086,7 +6086,7 @@
             "type": "string"
           },
           "server_name": {
-            "description": "Name of the built-in group that provides this tool.",
+            "description": "Name of the server that provides this tool.",
             "type": "string"
           },
           "type": {
@@ -6099,7 +6099,8 @@
         },
         "required": [
           "type",
-          "name"
+          "name",
+          "server_name"
         ],
         "type": "object"
       },

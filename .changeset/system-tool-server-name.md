@@ -5,4 +5,4 @@
 '@truefoundry/trueforge': patch
 ---
 
-Built-in tool calls now include the name of the group that provides them. Older saved calls without that name are backfilled where their source metadata is available.
+Built-in tool calls now always include the name of the server that provides them. Older saved calls are backfilled from their stored context.

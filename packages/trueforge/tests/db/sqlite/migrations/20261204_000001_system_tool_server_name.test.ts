@@ -69,7 +69,7 @@ describe('SQLite system-tool server-name migration', () => {
             name: 'create_sub_agent',
             server_name: 'sub_agents',
           },
-          { type: 'truefoundry-system', name: 'unknown_builtin' },
+          { type: 'truefoundry-system', name: 'call_tool', server_name: 'deferred-tools' },
           { type: 'mcp', server_id: 'github-id', server_name: 'github', name: 'create_issue' },
         ]);
       }

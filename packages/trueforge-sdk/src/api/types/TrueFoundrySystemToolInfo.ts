@@ -3,7 +3,7 @@
 export interface TrueFoundrySystemToolInfo {
     /** System tool name. */
     name: string;
-    /** Name of the built-in group that provides this tool. */
-    serverName?: string;
+    /** Name of the server that provides this tool. */
+    serverName: string;
     type: "truefoundry-system";
 }

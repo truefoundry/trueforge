@@ -1,3 +1,5 @@
+const DEFERRED_CALL_ARGUMENTS = JSON.stringify({ mcp_server: 'github', tool_name: 'create_issue', input: {} });
+
 export const legacyModelMessage = {
   type: 'model.message',
   id: 'message-1',
@@ -17,10 +19,10 @@ export const legacyModelMessage = {
       tool_info: { type: 'truefoundry-system', name: 'create_sub_agent' },
     },
     {
-      id: 'call-no-source',
+      id: 'call-deferred',
       type: 'function',
-      function: { name: 'unknown_builtin', arguments: '{}' },
-      tool_info: { type: 'truefoundry-system', name: 'unknown_builtin' },
+      function: { name: 'call_tool', arguments: DEFERRED_CALL_ARGUMENTS },
+      tool_info: { type: 'truefoundry-system', name: 'call_tool' },
     },
     {
       id: 'call-mcp',
@@ -54,6 +56,18 @@ export const internalToolCallContext = {
         mcp_server_id: 'sub_agents',
         mcp_server_name: 'sub_agents',
         original_tool_name: 'create_sub_agent',
+      },
+    },
+    {
+      id: 'call-deferred',
+      type: 'function',
+      function: { name: 'call_tool', arguments: DEFERRED_CALL_ARGUMENTS },
+      tool_info: {
+        type: 'mcp',
+        mcp_server_id: 'github-id',
+        mcp_server_name: 'github',
+        original_tool_name: 'create_issue',
+        is_deferred: true,
       },
     },
   ],
