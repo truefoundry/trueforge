@@ -153,6 +153,24 @@ describe('mergeAgentSpec', () => {
     });
   });
 
+  it('clears config on an explicit undefined reset', () => {
+    const base: AgentSpec = {
+      model: { type: 'fixed', name: 'openai/gpt-4o' },
+      config: { webSearch: { enabled: true }, sandbox: { enabled: true } },
+    };
+    const next = mergeAgentSpec(base, { config: undefined });
+    expect(next.config).toBeUndefined();
+  });
+
+  it('keeps config when the patch does not mention it', () => {
+    const base: AgentSpec = {
+      model: { type: 'fixed', name: 'openai/gpt-4o' },
+      config: { webSearch: { enabled: true } },
+    };
+    const next = mergeAgentSpec(base, { instructions: 'be brief' });
+    expect(next.config).toEqual({ webSearch: { enabled: true } });
+  });
+
   it('lets a config patch clear memory by omitting it', () => {
     const base: AgentSpec = {
       model: { type: 'fixed', name: 'openai/gpt-4o' },

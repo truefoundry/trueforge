@@ -48,21 +48,19 @@ function mergeModel(base: Model, update: ModelUpdate): Model {
 }
 
 export function mergeAgentSpec<TSpec extends AgentSpec>(base: TSpec, update: AgentSpecUpdate<TSpec>): TSpec {
-  const { model: modelUpdate, config: configUpdate, ...rest } = update;
+  const { model: modelUpdate, ...rest } = update;
 
+  // `config` replaces wholesale here, so omitted keys and an explicit `undefined` still clear.
   const next: TSpec = Object.assign({}, base, rest);
 
   if (modelUpdate != null) {
     next.model = mergeModel(base.model, modelUpdate);
   }
 
-  // Replace config (omission clears keys), but merge sandbox across sequential patches.
-  if (configUpdate !== undefined) {
-    const sandboxUpdate = configUpdate.sandbox;
-    next.config = {
-      ...configUpdate,
-      ...(sandboxUpdate !== undefined ? { sandbox: { ...base.config?.sandbox, ...sandboxUpdate } } : {}),
-    };
+  // Only sandbox merges, so an enable patch and an environment pin in one flush do not erase each other.
+  const configUpdate = update.config;
+  if (configUpdate?.sandbox !== undefined) {
+    next.config = { ...configUpdate, sandbox: { ...base.config?.sandbox, ...configUpdate.sandbox } };
   }
 
   return next;
