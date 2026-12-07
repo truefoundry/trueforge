@@ -39,7 +39,7 @@ function makeApprovingDispatcher(toolSets: readonly IToolSet[]): {
     approvals,
     logger: makeSilentLogger(),
   });
-  dispatcher.beginExec({ sourceToolCallId: EXEC_ID, threadId: THREAD_ID });
+  dispatcher.beginExec({ sandboxToolCallId: EXEC_ID, threadId: THREAD_ID });
   return { dispatcher, approvals };
 }
 
@@ -49,9 +49,9 @@ type Reply = { ok: boolean; result?: unknown; error?: string; source?: string };
  * Starts a gated call without awaiting it: the reply is the wait, so it stays in flight until
  * the call is decided. Awaiting here would deadlock the test.
  */
-function gatedCall(dispatcher: CodeModeDispatcher, sourceToolCallId = EXEC_ID): Promise<Reply> {
+function gatedCall(dispatcher: CodeModeDispatcher, sandboxToolCallId = EXEC_ID): Promise<Reply> {
   return dispatcher.dispatch({
-    request: { op: 'call_tool', server: 'github', tool: 'tool_a', source_tool_call_id: sourceToolCallId },
+    request: { op: 'call_tool', server: 'github', tool: 'tool_a', sandbox_tool_call_id: sandboxToolCallId },
     traceCarrier: {},
   });
 }
@@ -492,21 +492,21 @@ describe('CodeModeDispatcher', () => {
 
   it('two execs raise cards against their own thread', async () => {
     const { dispatcher, approvals } = makeApprovingDispatcher([approvalRequiredServer()]);
-    dispatcher.beginExec({ sourceToolCallId: 'call_exec_2', threadId: 'thread_sub' });
+    dispatcher.beginExec({ sandboxToolCallId: 'call_exec_2', threadId: 'thread_sub' });
 
     void gatedCall(dispatcher);
     void gatedCall(dispatcher, 'call_exec_2');
     await flushMicrotasks();
 
     expect(approvals.drain()).toEqual([
-      expect.objectContaining({ source_tool_call_id: EXEC_ID, thread_id: THREAD_ID }),
-      expect.objectContaining({ source_tool_call_id: 'call_exec_2', thread_id: 'thread_sub' }),
+      expect.objectContaining({ sandbox_tool_call_id: EXEC_ID, thread_id: THREAD_ID }),
+      expect.objectContaining({ sandbox_tool_call_id: 'call_exec_2', thread_id: 'thread_sub' }),
     ]);
   });
 
   it('ending one exec leaves the other exec waiting', async () => {
     const { dispatcher, approvals } = makeApprovingDispatcher([approvalRequiredServer()]);
-    dispatcher.beginExec({ sourceToolCallId: 'call_exec_2', threadId: 'thread_sub' });
+    dispatcher.beginExec({ sandboxToolCallId: 'call_exec_2', threadId: 'thread_sub' });
     void gatedCall(dispatcher);
     void gatedCall(dispatcher, 'call_exec_2');
     await flushMicrotasks();

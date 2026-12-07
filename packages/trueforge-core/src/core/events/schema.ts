@@ -503,7 +503,7 @@ export const ToolApprovalRequiredEventSchema = z
     id: EventIdSchema,
     created_at: z.string().describe('ISO 8601 event timestamp.'),
     thread_id: z.string().describe('Thread that owns the pending tool calls.'),
-    source_tool_call_id: z
+    sandbox_source_tool_call_id: z
       .string()
       .optional()
       .describe('Sandbox tool call whose script made these calls. Absent when the model called the tool directly.'),

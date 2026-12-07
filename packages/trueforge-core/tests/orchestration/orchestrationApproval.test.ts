@@ -850,7 +850,7 @@ describe('AgentThreadOrchestrator.send: approval policy validation', () => {
     const parked = approvals.open({
       threadId: ROOT_ID,
       toolCallId: 'call_cm_1',
-      sourceToolCallId: 'call_exec_1',
+      sandboxSourceToolCallId: 'call_exec_1',
       toolCall: {
         id: 'call_cm_1',
         type: 'function',

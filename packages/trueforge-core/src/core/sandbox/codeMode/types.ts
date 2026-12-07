@@ -14,7 +14,7 @@ export const CodeModeRequestSchema = z.discriminatedUnion('op', [
     tool: z.string().min(1),
     arguments: z.record(z.string(), z.unknown()).optional(),
     // Names the sandbox exec whose script made this call. Absent when approvals are off.
-    source_tool_call_id: z.string().min(1).optional(),
+    sandbox_tool_call_id: z.string().min(1).optional(),
   }),
 ]);
 export type CodeModeRequest = z.infer<typeof CodeModeRequestSchema>;

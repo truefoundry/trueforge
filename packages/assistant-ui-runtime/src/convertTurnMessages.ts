@@ -1702,8 +1702,8 @@ function rootEventBelongsToDroppedTurn(
   if (event.type === EVENT_TYPE.TOOL_APPROVAL_REQUIRED || event.type === EVENT_TYPE.TOOL_RESPONSE_REQUIRED) {
     // A Code Mode card has no source model message, so it lives and dies with the sandbox exec
     // whose script raised it rather than with a message of its own.
-    if (event.type === EVENT_TYPE.TOOL_APPROVAL_REQUIRED && event.sourceToolCallId != null) {
-      return droppedToolCallIds.has(event.sourceToolCallId);
+    if (event.type === EVENT_TYPE.TOOL_APPROVAL_REQUIRED && event.sandboxSourceToolCallId != null) {
+      return droppedToolCallIds.has(event.sandboxSourceToolCallId);
     }
     return event.toolCalls.some(
       call =>
@@ -1744,8 +1744,8 @@ function stripDroppedTurnsFromFold(fold: PeerThreadFoldState, droppedMessageIds:
       }
       const execDropped =
         event.type === EVENT_TYPE.TOOL_APPROVAL_REQUIRED &&
-        event.sourceToolCallId != null &&
-        droppedToolCallIds.has(event.sourceToolCallId);
+        event.sandboxSourceToolCallId != null &&
+        droppedToolCallIds.has(event.sandboxSourceToolCallId);
       for (const call of event.toolCalls) {
         if (execDropped || (isPendingApprovalToolCallRef(call) && droppedMessageIds.has(call.sourceEventId))) {
           droppedToolCallIds.add(call.id);

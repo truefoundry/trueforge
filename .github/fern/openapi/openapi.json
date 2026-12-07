@@ -5984,7 +5984,7 @@
             "description": "Unique identifier for the event (monotonic ULID).",
             "type": "string"
           },
-          "source_tool_call_id": {
+          "sandbox_source_tool_call_id": {
             "description": "Sandbox tool call whose script made these calls. Absent when the model called the tool directly.",
             "type": "string"
           },

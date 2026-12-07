@@ -12,7 +12,10 @@ export const ToolApprovalRequiredEvent: core.serialization.ObjectSchema<
     createdAt: core.serialization.property("created_at", core.serialization.string()),
     expiresAt: core.serialization.property("expires_at", core.serialization.string().optional()),
     id: core.serialization.string(),
-    sourceToolCallId: core.serialization.property("source_tool_call_id", core.serialization.string().optional()),
+    sandboxSourceToolCallId: core.serialization.property(
+        "sandbox_source_tool_call_id",
+        core.serialization.string().optional(),
+    ),
     threadId: core.serialization.property("thread_id", core.serialization.string()),
     toolCalls: core.serialization.property("tool_calls", core.serialization.list(PendingApprovalToolCall)),
     type: core.serialization.stringLiteral("tool.approval_required"),
@@ -23,7 +26,7 @@ export declare namespace ToolApprovalRequiredEvent {
         created_at: string;
         expires_at?: string | null;
         id: string;
-        source_tool_call_id?: string | null;
+        sandbox_source_tool_call_id?: string | null;
         thread_id: string;
         tool_calls: PendingApprovalToolCall.Raw[];
         type: "tool.approval_required";

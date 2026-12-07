@@ -108,7 +108,7 @@ describe('Code Mode timeouts', () => {
 
     expect(capturedTimeoutSeconds).toBe(150);
     expect(call.env?.['TFY_CM_REQUEST_TIMEOUT_SECONDS']).toBe('150');
-    expect(call.env?.['TFY_CM_SOURCE_TOOL_CALL_ID']).toBe('call_test_exec');
+    expect(call.env?.['TFY_CM_SANDBOX_TOOL_CALL_ID']).toBe('call_test_exec');
     expect(call.env?.['PATH']).toBeUndefined();
     expect(call.env?.['PYTHONPATH']).toBe('/opt/tfy/mcp-client');
     const init = execCalls.find(item => item.command.includes('ln -sf'));

@@ -156,7 +156,7 @@ export interface ToolApprovalRequiredEvent {
   createdAt: string;
   threadId: string;
   /** Set when a Code Mode script made these calls; names the sandbox exec it runs inside. */
-  sourceToolCallId?: string;
+  sandboxSourceToolCallId?: string;
   /** Deadline shared by every call here. Absent when the wait is unbounded. */
   expiresAt?: string;
   toolCalls: PendingApprovalToolCall[];

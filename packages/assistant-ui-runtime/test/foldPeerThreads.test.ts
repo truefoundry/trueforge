@@ -527,7 +527,7 @@ describe('foldPeerThreads', () => {
       id: 'appr-req-cm',
       createdAt,
       threadId: ROOT_THREAD_ID,
-      sourceToolCallId: 'exec-1',
+      sandboxSourceToolCallId: 'exec-1',
       expiresAt: new Date(Date.parse(createdAt) + 90_000).toISOString(),
       toolCalls: [
         {

@@ -24,7 +24,7 @@ class ToolApprovalRequiredEvent(UncheckedBaseModel):
     Unique identifier for the event (monotonic ULID).
     """
 
-    source_tool_call_id: typing.Optional[str] = pydantic.Field(default=None)
+    sandbox_source_tool_call_id: typing.Optional[str] = pydantic.Field(default=None)
     """
     Sandbox tool call whose script made these calls. Absent when the model called the tool directly.
     """

@@ -1090,7 +1090,8 @@ function buildThreadAssistantFold(
       ) {
         continue;
       }
-      const execGroupId = event.sourceToolCallId == null ? undefined : parallelToolGroups[event.sourceToolCallId];
+      const execGroupId =
+        event.sandboxSourceToolCallId == null ? undefined : parallelToolGroups[event.sandboxSourceToolCallId];
       for (const toolCall of mintedToolCalls) {
         pushPart(
           buildHarnessToolCallPart(toolCall, {

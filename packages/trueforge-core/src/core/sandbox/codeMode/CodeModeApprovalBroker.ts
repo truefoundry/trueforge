@@ -15,7 +15,7 @@ export interface CodeModeApprovalRequest {
   /** Minted by the dispatcher as `call_cm_<uuid>`; the id the decision comes back against. */
   toolCallId: string;
   /** The sandbox exec whose script made the call. Groups the batch, and closing it closes this. */
-  sourceToolCallId: string;
+  sandboxSourceToolCallId: string;
   /** Carried on the wire as `function` plus `tool_info`, so the card needs no lookup. */
   toolCall: EnrichedToolCall;
 }
@@ -183,7 +183,7 @@ export class CodeModeApprovalBroker {
 
   /**
    * Everything that happened since the last pull. Cards are grouped per exec, since the event
-   * names a single `source_tool_call_id` and carries one deadline for all of them. Cards come
+   * names a single `sandbox_source_tool_call_id` and carries one deadline for all of them. Cards come
    * before outcomes, so an outcome never arrives ahead of the card it closes.
    */
   drain(): CodeModeApprovalEvent[] {
@@ -198,9 +198,9 @@ export class CodeModeApprovalBroker {
   }
 
   /** Closing the exec closes its approvals: the script is gone, so nothing can observe a result. */
-  closeExec(sourceToolCallId: string): void {
+  closeExec(sandboxSourceToolCallId: string): void {
     const ids = [...this.pending]
-      .filter(([, entry]) => entry.request.sourceToolCallId === sourceToolCallId)
+      .filter(([, entry]) => entry.request.sandboxSourceToolCallId === sandboxSourceToolCallId)
       .map(([toolCallId]) => toolCallId);
     this.resolve({
       toolCallIds: ids,
@@ -241,10 +241,10 @@ export class CodeModeApprovalBroker {
         continue;
       }
       entry.expiresAt = expiresAt;
-      const { sourceToolCallId, threadId, toolCall } = entry.request;
-      const batch = byExec.get(sourceToolCallId);
+      const { sandboxSourceToolCallId, threadId, toolCall } = entry.request;
+      const batch = byExec.get(sandboxSourceToolCallId);
       if (batch === undefined) {
-        byExec.set(sourceToolCallId, { threadId, toolCalls: [toolCall] });
+        byExec.set(sandboxSourceToolCallId, { threadId, toolCalls: [toolCall] });
         continue;
       }
       batch.toolCalls.push(toolCall);
@@ -253,12 +253,12 @@ export class CodeModeApprovalBroker {
     this.rescheduleExpiry();
     const createdAt = new Date().toISOString();
     const expiresAtIso = new Date(expiresAt).toISOString();
-    return [...byExec].map(([sourceToolCallId, batch]) => ({
+    return [...byExec].map(([sandboxSourceToolCallId, batch]) => ({
       type: EventType.TOOL_APPROVAL_REQUIRED,
       id: newEventId(),
       created_at: createdAt,
       thread_id: batch.threadId,
-      source_tool_call_id: sourceToolCallId,
+      sandbox_source_tool_call_id: sandboxSourceToolCallId,
       expires_at: expiresAtIso,
       tool_calls: batch.toolCalls,
     }));

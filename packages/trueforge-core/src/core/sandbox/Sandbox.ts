@@ -190,7 +190,7 @@ function injectMCPClientEnv(params: {
   mcpServers: Record<string, SandboxMcpServerConfig>;
   codeModeEnv?: Record<string, string> | undefined;
   mcpClientInstall?: CodeModeClientInstall | undefined;
-  sourceToolCallId: string;
+  sandboxToolCallId: string;
 }): Record<string, string> {
   const codeModeEnv = params.codeModeEnv ?? {};
   const hasCodeModeTransport = Object.keys(codeModeEnv).length > 0;
@@ -210,7 +210,7 @@ function injectMCPClientEnv(params: {
       // Sandbox: exec span as parent.
       ...injectTraceContextEnv(),
       // One dispatcher serves every concurrent exec, so the script names the exec that started it.
-      TFY_CM_SOURCE_TOOL_CALL_ID: params.sourceToolCallId,
+      TFY_CM_SANDBOX_TOOL_CALL_ID: params.sandboxToolCallId,
     }),
   };
 }
@@ -670,22 +670,22 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
    * anything the script left waiting on approval is released when the script is gone.
    */
   private async runExec(input: SandboxExecInput, context?: ToolCallContext): Promise<CallToolResponse> {
-    const sourceToolCallId = context?.toolCallId;
+    const sandboxToolCallId = context?.toolCallId;
     const threadId = context?.threadId;
     // Every exec comes from a model tool call, so both ids are part of the call. A missing one
     // would leave a gated script with no thread to raise its card in.
-    if (sourceToolCallId === undefined || threadId === undefined) {
+    if (sandboxToolCallId === undefined || threadId === undefined) {
       throw new Error('Sandbox exec requires a tool call id and a thread id');
     }
-    this.codeModeDispatcher?.beginExec({ sourceToolCallId, threadId });
+    this.codeModeDispatcher?.beginExec({ sandboxToolCallId, threadId });
     try {
-      return await this.handleExec(input, sourceToolCallId);
+      return await this.handleExec(input, sandboxToolCallId);
     } finally {
-      this.codeModeDispatcher?.endExec(sourceToolCallId);
+      this.codeModeDispatcher?.endExec(sandboxToolCallId);
     }
   }
 
-  private async handleExec(input: SandboxExecInput, sourceToolCallId: string): Promise<CallToolResponse> {
+  private async handleExec(input: SandboxExecInput, sandboxToolCallId: string): Promise<CallToolResponse> {
     let sandboxInfo: SandboxInfo;
     let sandboxCreated: SandboxInfo | undefined;
     try {
@@ -714,7 +714,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
       mcpServers: this.buildMcpServersEnvelope(),
       codeModeEnv,
       mcpClientInstall: this.mcpClientInstall,
-      sourceToolCallId,
+      sandboxToolCallId,
     });
     const gitAuthEnv =
       this.resolvedGitCredentialsContent !== null
@@ -754,7 +754,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
           mcpServers: this.buildMcpServersEnvelope(),
           codeModeEnv: retryCodeModeEnv,
           mcpClientInstall: this.mcpClientInstall,
-          sourceToolCallId,
+          sandboxToolCallId,
         }),
         ...(this.resolvedGitCredentialsContent !== null
           ? buildGitCredentialHelperEnv(this.provider.getGitCredentialsPath(recreatedRawId))

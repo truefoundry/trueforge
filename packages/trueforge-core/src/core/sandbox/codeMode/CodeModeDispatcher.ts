@@ -116,14 +116,14 @@ export class CodeModeDispatcher {
   }
 
   /** Called by Sandbox around each exec so bridged calls can name their originating thread. */
-  beginExec(params: { sourceToolCallId: string; threadId: string }): void {
-    this.execThreads.set(params.sourceToolCallId, params.threadId);
+  beginExec(params: { sandboxToolCallId: string; threadId: string }): void {
+    this.execThreads.set(params.sandboxToolCallId, params.threadId);
   }
 
   /** The script is gone once its exec returns, so anything it left waiting is abandoned. */
-  endExec(sourceToolCallId: string): void {
-    this.execThreads.delete(sourceToolCallId);
-    this.approvals?.closeExec(sourceToolCallId);
+  endExec(sandboxToolCallId: string): void {
+    this.execThreads.delete(sandboxToolCallId);
+    this.approvals?.closeExec(sandboxToolCallId);
   }
 
   close(): void {
@@ -192,7 +192,7 @@ export class CodeModeDispatcher {
     server: string;
     tool: string;
     arguments?: Record<string, unknown> | undefined;
-    source_tool_call_id?: string | undefined;
+    sandbox_tool_call_id?: string | undefined;
   }): Promise<unknown> {
     const { server, tool, arguments: args } = req;
     const toolSet = this.getToolSet(server);
@@ -212,7 +212,7 @@ export class CodeModeDispatcher {
         tool,
         args: args ?? {},
         toolInfo: response.approvalRequired.tool_info,
-        sourceToolCallId: req.source_tool_call_id,
+        sandboxToolCallId: req.sandbox_tool_call_id,
       });
     }
     if (!isCallToolResponseResult(response)) {
@@ -257,10 +257,11 @@ export class CodeModeDispatcher {
     tool: string;
     args: Record<string, unknown>;
     toolInfo: InternalToolCallInfo;
-    sourceToolCallId: string | undefined;
+    sandboxToolCallId: string | undefined;
   }): Promise<unknown> {
-    const threadId = params.sourceToolCallId === undefined ? undefined : this.execThreads.get(params.sourceToolCallId);
-    if (this.approvals === undefined || params.sourceToolCallId === undefined || threadId === undefined) {
+    const threadId =
+      params.sandboxToolCallId === undefined ? undefined : this.execThreads.get(params.sandboxToolCallId);
+    if (this.approvals === undefined || params.sandboxToolCallId === undefined || threadId === undefined) {
       throw new InvalidMCPUsageError(
         `Tool '${params.server}/${params.tool}' needs approval, which cannot be collected for this run; ` +
           `call it directly instead`,
@@ -280,7 +281,7 @@ export class CodeModeDispatcher {
       const { decision, cause } = await this.approvals.open({
         threadId,
         toolCallId,
-        sourceToolCallId: params.sourceToolCallId,
+        sandboxToolCallId: params.sandboxToolCallId,
         toolCall: {
           id: toolCallId,
           type: 'function',

@@ -37,7 +37,7 @@ function toolCall(overrides: { id: string; serverName?: string; toolName?: strin
 
 function request(overrides: {
   toolCallId: string;
-  sourceToolCallId?: string;
+  sandboxSourceToolCallId?: string;
   threadId?: string;
   serverName?: string;
   toolName?: string;
@@ -45,7 +45,7 @@ function request(overrides: {
   return {
     threadId: overrides.threadId ?? 'main',
     toolCallId: overrides.toolCallId,
-    sourceToolCallId: overrides.sourceToolCallId ?? EXEC,
+    sandboxSourceToolCallId: overrides.sandboxSourceToolCallId ?? EXEC,
     toolCall: toolCall({
       id: overrides.toolCallId,
       ...(overrides.serverName !== undefined ? { serverName: overrides.serverName } : {}),
@@ -116,20 +116,20 @@ describe('CodeModeApprovalBroker', () => {
 
     expect(events).toHaveLength(1);
     const [event] = events;
-    expect(event?.source_tool_call_id).toBe(EXEC);
+    expect(event?.sandbox_source_tool_call_id).toBe(EXEC);
     expect(event?.tool_calls.map(call => call.id)).toEqual(['call_cm_1', 'call_cm_2', 'call_cm_3']);
     expect(event?.expires_at).toBeDefined();
   });
 
   it('drains two execs as two events, each naming its own run', () => {
     const broker = makeBroker();
-    void broker.open(request({ toolCallId: 'call_cm_1', sourceToolCallId: 'call_exec_a', threadId: 'main' }));
-    void broker.open(request({ toolCallId: 'call_cm_2', sourceToolCallId: 'call_exec_b', threadId: 'sub' }));
+    void broker.open(request({ toolCallId: 'call_cm_1', sandboxSourceToolCallId: 'call_exec_a', threadId: 'main' }));
+    void broker.open(request({ toolCallId: 'call_cm_2', sandboxSourceToolCallId: 'call_exec_b', threadId: 'sub' }));
 
     const events = approvalEvents(broker.drain());
 
     expect(events).toHaveLength(2);
-    expect(events.map(event => event.source_tool_call_id)).toEqual(['call_exec_a', 'call_exec_b']);
+    expect(events.map(event => event.sandbox_source_tool_call_id)).toEqual(['call_exec_a', 'call_exec_b']);
     expect(events.map(event => event.thread_id)).toEqual(['main', 'sub']);
   });
 
@@ -184,8 +184,8 @@ describe('CodeModeApprovalBroker', () => {
 
   it('closes only the approvals belonging to the exec that ended', async () => {
     const broker = makeBroker();
-    const closing = broker.open(request({ toolCallId: 'call_cm_1', sourceToolCallId: 'call_exec_a' }));
-    const surviving = broker.open(request({ toolCallId: 'call_cm_2', sourceToolCallId: 'call_exec_b' }));
+    const closing = broker.open(request({ toolCallId: 'call_cm_1', sandboxSourceToolCallId: 'call_exec_a' }));
+    const surviving = broker.open(request({ toolCallId: 'call_cm_2', sandboxSourceToolCallId: 'call_exec_b' }));
 
     broker.closeExec('call_exec_a');
 

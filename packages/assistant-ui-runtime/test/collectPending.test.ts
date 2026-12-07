@@ -181,7 +181,7 @@ describe('current pause collection', () => {
       id: 'approval-1',
       createdAt: '2026-01-01T00:00:00.000Z',
       threadId: ROOT_THREAD_ID,
-      sourceToolCallId: 'exec-1',
+      sandboxSourceToolCallId: 'exec-1',
       expiresAt,
       toolCalls: [
         {
@@ -216,7 +216,7 @@ describe('current pause collection', () => {
       id: 'approval-1',
       createdAt: '2026-01-01T00:00:00.000Z',
       threadId: ROOT_THREAD_ID,
-      sourceToolCallId: 'exec-1',
+      sandboxSourceToolCallId: 'exec-1',
       expiresAt: '2026-01-01T00:01:30.000Z',
       toolCalls: [
         {

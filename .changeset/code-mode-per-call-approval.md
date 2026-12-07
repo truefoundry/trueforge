@@ -16,7 +16,7 @@ A refused call is an answer rather than a failure, so `call_tool` returns a `Too
 of raising: its `cause` separates a person's "no" from a wait that timed out, and a tool that ran and
 genuinely broke still raises. The card counts down to the deadline so it is clear how long is left to
 answer, and reads as expired once it passes. Approving a tool for the session also clears any other
-calls already waiting on that tool. `tool.approval_required` gained `source_tool_call_id` and
+calls already waiting on that tool. `tool.approval_required` gained `sandbox_source_tool_call_id` and
 `expires_at`, and its `tool_calls` may now carry a whole tool call rather than a reference, since no
 model message names a harness-minted call.
 

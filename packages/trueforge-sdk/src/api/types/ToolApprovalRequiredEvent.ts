@@ -10,7 +10,7 @@ export interface ToolApprovalRequiredEvent {
     /** Unique identifier for the event (monotonic ULID). */
     id: string;
     /** Sandbox tool call whose script made these calls. Absent when the model called the tool directly. */
-    sourceToolCallId?: string;
+    sandboxSourceToolCallId?: string;
     /** Thread that owns the pending tool calls. */
     threadId: string;
     /** Tool calls waiting for approval. */

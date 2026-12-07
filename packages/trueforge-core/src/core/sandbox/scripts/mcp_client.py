@@ -56,7 +56,7 @@ class _ServerConfig(TypedDict):
 
 # Names the sandbox exec this script runs inside. The host groups approval requests by it, so
 # two scripts running at once stay distinguishable. Every Code Mode exec sets it.
-_source_tool_call_id = os.environ.get("TFY_CM_SOURCE_TOOL_CALL_ID")
+_sandbox_tool_call_id = os.environ.get("TFY_CM_SANDBOX_TOOL_CALL_ID")
 
 _raw_servers = os.environ.get("TFY_MCP_SERVERS")
 _servers_map: dict[str, _ServerConfig] = json.loads(base64.b64decode(_raw_servers).decode()) if _raw_servers else {}
@@ -228,8 +228,8 @@ async def call_tool(server: str, tool: str, body: dict[str, Any]) -> Any:
     _check_tool_allowed(server, tool)
 
     payload: dict[str, Any] = {"op": "call_tool", "server": server, "tool": tool, "arguments": body}
-    if _source_tool_call_id:
-        payload["source_tool_call_id"] = _source_tool_call_id
+    if _sandbox_tool_call_id:
+        payload["sandbox_tool_call_id"] = _sandbox_tool_call_id
 
     raw = await _nats_request(_require_nats_subject(), payload)
     denied = _tool_call_denied(server, tool, raw)
