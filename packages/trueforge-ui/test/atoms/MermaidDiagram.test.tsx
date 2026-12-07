@@ -202,23 +202,6 @@ describe('MermaidDiagram', () => {
     expect(zoomOut).toBeDisabled();
   });
 
-  it('shows the chart title from the diagram in the header, falling back to the chart type', async () => {
-    await renderDiagram({
-      code: 'gantt\n  title Product Launch Project Timeline\n  section Planning\n  A :a1, 2026-01-01, 1d',
-    });
-    expect(screen.getByText('Product Launch Project Timeline')).toBeInTheDocument();
-  });
-
-  it('reads the title without rescanning whitespace-heavy input', async () => {
-    await renderDiagram({ code: `${'\n'.repeat(49_975)}graph TD\n  A-->B` });
-    expect(screen.getByText('Flowchart')).toBeInTheDocument();
-  });
-
-  it('falls back to the chart type when the diagram has no title', async () => {
-    await renderDiagram();
-    expect(screen.getByText('Flowchart')).toBeInTheDocument();
-  });
-
   it('keeps the zoom controls at the bottom-right corner of the diagram', async () => {
     await renderDiagram();
     const zoomControls = screen.getByTestId('aui-mermaid-zoom-controls');
@@ -277,13 +260,6 @@ describe('MermaidDiagram', () => {
     const [, renderedCode] = vi.mocked(mermaid.render).mock.calls[0] ?? [];
     expect(renderedCode).toContain('%%{'.repeat(20));
     expect(renderedCode).toContain('A-->B');
-  });
-
-  it('labels untitled journey and sankey diagrams by their real opening keywords', async () => {
-    await renderDiagram({ code: 'journey\n  section Work\n  Task: 5: Me' });
-    expect(screen.getByText('User Journey')).toBeInTheDocument();
-    await renderDiagram({ code: 'sankey-beta\n  A,B,1' });
-    expect(screen.getByText('Sankey Diagram')).toBeInTheDocument();
   });
 
   it('resets mermaid state before each render so a dark palette cannot leak into light mode', async () => {

@@ -59,68 +59,6 @@ function clampZoom(value: number): number {
   return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, value));
 }
 
-const DIAGRAM_TYPE_LABELS: Record<string, string> = {
-  graph: 'Flowchart',
-  flowchart: 'Flowchart',
-  sequenceDiagram: 'Sequence Diagram',
-  classDiagram: 'Class Diagram',
-  stateDiagram: 'State Diagram',
-  'stateDiagram-v2': 'State Diagram',
-  erDiagram: 'Entity Relationship Diagram',
-  gantt: 'Gantt Chart',
-  pie: 'Pie Chart',
-  gitGraph: 'Git Graph',
-  journey: 'User Journey',
-  timeline: 'Timeline',
-  mindmap: 'Mindmap',
-  quadrantChart: 'Quadrant Chart',
-  'xychart-beta': 'XY Chart',
-  'sankey-beta': 'Sankey Diagram',
-};
-
-function cleanTitle(raw: string): string {
-  return raw.trim().replace(/^["']|["']$/g, '');
-}
-
-/**
- * A chart names itself in its frontmatter or `title` line (e.g. a Gantt title); untitled charts fall back to their type.
- * One pass over the lines with horizontal whitespace only: a `\s*` multiline search would rescan the
- * whitespace ahead at every line start, which grows quadratically on whitespace-heavy input.
- */
-function getDiagramTitle(code: string): string {
-  if (code.length > MAX_MERMAID_CODE_CHARS) return 'Mermaid';
-  let inFrontmatter = false;
-  let sawContent = false;
-  let frontmatterTitle: string | undefined;
-  let accTitle: string | undefined;
-  let inlineTitle: string | undefined;
-  let standaloneTitle: string | undefined;
-  let firstWord: string | undefined;
-  for (const line of code.split(/\r\n?|\n/)) {
-    const trimmed = line.trim();
-    if (inFrontmatter) {
-      if (/^[ \t]*---[ \t]*$/.test(line)) inFrontmatter = false;
-      else frontmatterTitle ??= /^[ \t]*title[ \t]*:[ \t]*(.+)$/.exec(line)?.[1];
-      continue;
-    }
-    if (trimmed === '') continue;
-    if (!sawContent && /^[ \t]*---[ \t]*$/.test(line)) {
-      inFrontmatter = true;
-      sawContent = true;
-      continue;
-    }
-    if (trimmed.startsWith('%%')) continue;
-    sawContent = true;
-    firstWord ??= trimmed.split(/[ \t]+/)[0];
-    accTitle ??= /^[ \t]*accTitle[ \t]*:[ \t]*(.+)$/.exec(line)?.[1];
-    inlineTitle ??= /^[ \t]*(?:pie|xychart(?:-beta)?|quadrantChart)\b[^\n]*?\btitle[ \t]+(.+)$/.exec(line)?.[1];
-    standaloneTitle ??= /^[ \t]*title[ \t]+(.+)$/.exec(line)?.[1];
-  }
-  const declared = frontmatterTitle ?? accTitle ?? inlineTitle ?? standaloneTitle;
-  if (declared) return cleanTitle(declared);
-  return (firstWord ? DIAGRAM_TYPE_LABELS[firstWord] : undefined) ?? 'Mermaid';
-}
-
 type RenderState = { status: 'loading' } | { status: 'ready'; svg: string } | { status: 'error' };
 
 // Mermaid holds one global config, so initialize+render pairs are queued; each render also gets a fresh id
@@ -256,7 +194,6 @@ function MermaidDiagramImpl({ code, darkTheme = false, className }: MermaidDiagr
   const [copied, setCopied] = useState(false);
   const [maximized, setMaximized] = useState(false);
   const isPreviewReady = view === 'preview' && render.status === 'ready';
-  const chartTitle = getDiagramTitle(code);
 
   const handleToggleView = () => setView(current => (current === 'preview' ? 'source' : 'preview'));
   const handleZoomIn = () => setZoom(current => clampZoom(current * ZOOM_FACTOR));
@@ -309,11 +246,8 @@ function MermaidDiagramImpl({ code, darkTheme = false, className }: MermaidDiagr
       )}
       data-testid="aui-mermaid-diagram"
     >
-      <div className="flex items-center justify-between gap-1 border-b border-input-border px-1.5 py-1">
-        <span className="min-w-0 truncate px-1.5 text-xs font-medium text-text-secondary" title={chartTitle}>
-          {chartTitle}
-        </span>
-        <div className="flex shrink-0 items-center gap-0.5">
+      <div className="flex items-center justify-end gap-1 border-b border-input-border px-1.5 py-1">
+        <div className="flex items-center gap-0.5">
           <ToolbarButton label={view === 'preview' ? 'Show source' : 'Show preview'} onClick={handleToggleView}>
             <Icon name={view === 'preview' ? 'code' : 'chart'} size="0.875em" />
           </ToolbarButton>
