@@ -20,12 +20,14 @@ if typing.TYPE_CHECKING:
     from .approval_decision import ApprovalDecision
     from .approval_deny import ApprovalDeny
     from .artifact import Artifact
+    from .artifact_content import ArtifactContent
     from .artifact_file import ArtifactFile
     from .artifact_files_metadata import ArtifactFilesMetadata
     from .artifacts_capability import ArtifactsCapability
     from .artifacts_capability_status import ArtifactsCapabilityStatus
     from .artifacts_config import ArtifactsConfig
     from .ask_user_questions_config import AskUserQuestionsConfig
+    from .attach_artifact_content import AttachArtifactContent
     from .auto_capability import AutoCapability
     from .auto_capability_status import AutoCapabilityStatus
     from .auto_model import AutoModel
@@ -347,12 +349,14 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ApprovalDecision": ".approval_decision",
     "ApprovalDeny": ".approval_deny",
     "Artifact": ".artifact",
+    "ArtifactContent": ".artifact_content",
     "ArtifactFile": ".artifact_file",
     "ArtifactFilesMetadata": ".artifact_files_metadata",
     "ArtifactsCapability": ".artifacts_capability",
     "ArtifactsCapabilityStatus": ".artifacts_capability_status",
     "ArtifactsConfig": ".artifacts_config",
     "AskUserQuestionsConfig": ".ask_user_questions_config",
+    "AttachArtifactContent": ".attach_artifact_content",
     "AutoCapability": ".auto_capability",
     "AutoCapabilityStatus": ".auto_capability_status",
     "AutoModel": ".auto_model",
@@ -698,12 +702,14 @@ __all__ = [
     "ApprovalDecision",
     "ApprovalDeny",
     "Artifact",
+    "ArtifactContent",
     "ArtifactFile",
     "ArtifactFilesMetadata",
     "ArtifactsCapability",
     "ArtifactsCapabilityStatus",
     "ArtifactsConfig",
     "AskUserQuestionsConfig",
+    "AttachArtifactContent",
     "AutoCapability",
     "AutoCapabilityStatus",
     "AutoModel",
