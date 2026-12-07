@@ -10,7 +10,7 @@ from ..core.unchecked_base_model import UncheckedBaseModel
 class ArtifactsConfig(UncheckedBaseModel):
     enabled: typing.Optional[bool] = pydantic.Field(default=False)
     """
-    Allow the agent to push and list artifacts. Requires the sandbox. Default: false.
+    Allow the agent to push and list artifacts. Has no effect without the sandbox. Default: false.
     """
 
     if IS_PYDANTIC_V2:
