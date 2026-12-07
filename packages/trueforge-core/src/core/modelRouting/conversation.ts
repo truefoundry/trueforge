@@ -4,7 +4,10 @@ import type { InternalEnrichedAssistantMessage, LLMUserMessage } from '../llm/LL
 import { parseMimeFromDataUri } from '../llm/VercelAILLM';
 import type { ContextMessage } from '../runtime/AgentThread.types';
 import { isInternalSystemMessage, SYSTEM_TAG_START } from '../runtime/contextUtils';
-import { extractUploadedFilesInAnnouncement } from '../runtime/UserInputMessage';
+import {
+  extractAttachedArtifactIdsInAnnouncement,
+  extractUploadedFilesInAnnouncement,
+} from '../runtime/UserInputMessage';
 
 type MessageContent = LLMUserMessage['content'] | InternalEnrichedAssistantMessage['content'] | UserMessage['content'];
 
@@ -22,9 +25,10 @@ function attachedFileNote(name: string | undefined, mime: string | undefined): s
 }
 
 function textFromInternal(text: string): string {
-  return extractUploadedFilesInAnnouncement(text)
-    .map(file => attachedFileNote(file.filename, file.mime))
-    .join('\n');
+  return [
+    ...extractUploadedFilesInAnnouncement(text).map(file => attachedFileNote(file.filename, file.mime)),
+    ...extractAttachedArtifactIdsInAnnouncement(text).map(() => '[attached artifact]'),
+  ].join('\n');
 }
 
 function textOf(content: MessageContent): string {

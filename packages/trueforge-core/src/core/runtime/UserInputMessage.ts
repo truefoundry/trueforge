@@ -89,7 +89,7 @@ export function buildUploadedFilesAnnouncement(
   return internalSystemTag(`Uploaded files (${String(files.length)}):\n${entries}`);
 }
 
-function buildAttachedArtifactsAnnouncement(artifacts: ArtifactContentPart[]): string {
+export function buildAttachedArtifactsAnnouncement(artifacts: ArtifactContentPart[]): string {
   const entries = artifacts
     .map((artifact, i) => `[artifact_${String(i + 1)}]\n  artifact_id: ${artifact.artifact_id}`)
     .join('\n\n');
@@ -115,6 +115,16 @@ export function extractUploadedFilesInAnnouncement(text: string): { filename: st
     }
   }
   return files;
+}
+
+/** Artifact ids named by an attached-artifacts announcement. Empty for any other text. */
+export function extractAttachedArtifactIdsInAnnouncement(text: string): string[] {
+  return text
+    .split('\n')
+    .map(line => line.trim())
+    .filter(line => line.startsWith('artifact_id:'))
+    .map(line => line.slice('artifact_id:'.length).trim())
+    .filter(id => id.length > 0);
 }
 
 function partitionContent(parts: readonly AgentUserContentPart[]): {

@@ -10,7 +10,10 @@ import {
 import { createModelRouter, selectModel, type RoutableModel } from '../../../src/core/modelRouting/router';
 import type { ContextMessage } from '../../../src/core/runtime/AgentThread.types';
 import { internalSystemMessage } from '../../../src/core/runtime/contextUtils';
-import { buildUploadedFilesAnnouncement } from '../../../src/core/runtime/UserInputMessage';
+import {
+  buildAttachedArtifactsAnnouncement,
+  buildUploadedFilesAnnouncement,
+} from '../../../src/core/runtime/UserInputMessage';
 
 const logger = createLogger({ silent: true });
 
@@ -471,6 +474,10 @@ describe('routingConversation', () => {
               { filename: 'report.csv', path: '/sandbox/report.csv', mime: 'text/csv', size: 4 },
             ]),
           },
+          {
+            type: 'text',
+            text: buildAttachedArtifactsAnnouncement([{ type: 'artifact', name: 'Q2 report', artifact_id: 'art-0' }]),
+          },
         ],
       },
     ];
@@ -489,7 +496,7 @@ describe('routingConversation', () => {
       {
         role: 'user',
         content:
-          'Look at this\n[attached image: image/png]\n[attached file: spec.pdf, application/pdf]\n[attached file: report.csv, text/csv]',
+          'Look at this\n[attached image: image/png]\n[attached file: spec.pdf, application/pdf]\n[attached file: report.csv, text/csv]\n[attached artifact]',
       },
       { role: 'user', content: 'Fix this\n[attached file: notes.txt, text/plain]\n[attached artifact: Q3 report]' },
     ]);
