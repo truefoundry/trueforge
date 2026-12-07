@@ -195,7 +195,7 @@ const ArtifactsConfigSchema = z
     enabled: z
       .boolean()
       .default(false)
-      .describe('Allow the agent to push and list artifacts. Has no effect without the sandbox. Default: false.'),
+      .describe('Allow the agent to push and list artifacts. Requires the sandbox. Default: false.'),
   })
   .openapi('ArtifactsConfig');
 

@@ -460,7 +460,7 @@
         "properties": {
           "enabled": {
             "default": false,
-            "description": "Allow the agent to push and list artifacts. Has no effect without the sandbox. Default: false.",
+            "description": "Allow the agent to push and list artifacts. Requires the sandbox. Default: false.",
             "type": "boolean"
           }
         },
