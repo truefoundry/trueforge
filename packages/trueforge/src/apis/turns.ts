@@ -24,11 +24,11 @@ import {
   TurnOwnershipLostError,
   TurnResourceResolver,
   TurnUserEventSchema,
+  type CreateTurnUserMessage,
   type SessionHandle,
   type TurnHandle,
   type TurnRecordWithoutSnapshot,
   type TurnUserEvent,
-  type UserMessage,
 } from '@truefoundry/trueforge-core/agent-session';
 import type {
   AgentCapability,
@@ -383,7 +383,7 @@ async function executionDepsForCaller<TTransaction>(input: {
 
 interface BeginTurnExecutionParams<TTransaction> {
   session: SessionHandle<TTransaction>;
-  input: UserMessage[] | undefined;
+  input: CreateTurnUserMessage[] | undefined;
   previous_turn_id: string | undefined;
   userRef: string;
   /** Raw inbound request headers. Absent for a schedule run. */
@@ -612,7 +612,7 @@ function truncateSessionTitle(title: string): string {
  * trimmed text (capped at {@link MAX_TITLE_LENGTH}) or `undefined` when no usable
  * text is present (for example, a file-only message).
  */
-export function deriveSessionTitle(input: UserMessage[] | undefined): string | undefined {
+export function deriveSessionTitle(input: CreateTurnUserMessage[] | undefined): string | undefined {
   const firstUserMessage = input?.[0];
   if (!firstUserMessage) {
     return undefined;
@@ -965,11 +965,10 @@ export async function beginTurnExecution<TTransaction>(
     isSessionStart: resolvePreviousTurnId(previousTurnId, session.record.last_turn_details?.id) === null,
     deps,
   });
-  const resolvedInput = await resolveAttachedArtifacts({ messages: input, artifactsProvider });
-
   // First turn only: derive the title from the first user message. The store
   // never overwrites an existing title.
-  const title = session.record.last_turn_details ? undefined : deriveSessionTitle(resolvedInput);
+  const title = session.record.last_turn_details ? undefined : deriveSessionTitle(input);
+  const resolvedInput = await resolveAttachedArtifacts({ messages: input, artifactsProvider });
 
   // Freeze the predecessor in the store and leave its generator parked. A paused previous
   // turn stays in memory until the keepalive timer offloads it. That is deliberate.

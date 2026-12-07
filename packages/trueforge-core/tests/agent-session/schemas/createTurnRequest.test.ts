@@ -9,6 +9,22 @@ describe('CreateTurnRequestSchema', () => {
       true,
     );
   });
+
+  it('accepts artifact parts by id and drops a client-sent name', () => {
+    const parsed = CreateTurnRequestSchema.parse({
+      input: [{ type: 'user.message', content: [{ type: 'artifact', artifact_id: 'art-1', name: 'client name' }] }],
+    });
+    expect(parsed.input).toEqual([{ type: 'user.message', content: [{ type: 'artifact', artifact_id: 'art-1' }] }]);
+  });
+
+  it('allows at most 10 artifact parts across all messages', () => {
+    const message = (count: number) => ({
+      type: 'user.message',
+      content: Array.from({ length: count }, (_, i) => ({ type: 'artifact', artifact_id: `art-${String(i)}` })),
+    });
+    expect(CreateTurnRequestSchema.safeParse({ input: [message(10)] }).success).toBe(true);
+    expect(CreateTurnRequestSchema.safeParse({ input: [message(6), message(5)] }).success).toBe(false);
+  });
 });
 
 describe('TurnSchema', () => {

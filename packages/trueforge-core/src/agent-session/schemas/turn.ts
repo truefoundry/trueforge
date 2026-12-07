@@ -1,8 +1,9 @@
 import { z } from '@hono/zod-openapi';
 import {
   ActionRequiredEventSchema,
+  FileContentPartSchema,
   ModelMessageEventSchema,
-  UserContentPartSchema,
+  TextContentPartSchema,
   UserMessageSchema,
   UserToolApprovalMessageSchema,
   UserToolResponseMessageSchema,
@@ -152,22 +153,52 @@ export const TurnSchema = z
   })
   .openapi('Turn');
 
+const MAX_ATTACHED_ARTIFACTS = 10;
+
+const AttachArtifactContentPartSchema = z
+  .object({
+    type: z.literal('artifact').describe('Artifact content part.'),
+    artifact_id: z.string().min(1).describe('Id of the artifact to attach.'),
+  })
+  .openapi('AttachArtifactContent');
+
+const CreateTurnUserContentPartSchema = z
+  .discriminatedUnion('type', [TextContentPartSchema, FileContentPartSchema, AttachArtifactContentPartSchema])
+  .openapi('CreateTurnUserMessageContentItem');
+
+// Create-time only: persisted UserMessageSchema must keep accepting empty string
+// content for historical Turn.input / turn.created rows, and the server sets artifact names.
+const CreateTurnUserMessageSchema = z
+  .object({
+    ...UserMessageSchema.shape,
+    content: z
+      .union([z.string().min(1), z.array(CreateTurnUserContentPartSchema)])
+      .describe('Plain string or structured text, file or artifact content parts.'),
+  })
+  .openapi('CreateTurnUserMessage');
+export type CreateTurnUserMessage = z.infer<typeof CreateTurnUserMessageSchema>;
+
+function countArtifactParts(messages: CreateTurnUserMessage[]): number {
+  return messages
+    .flatMap(message => (typeof message.content === 'string' ? [] : message.content))
+    .filter(part => part.type === 'artifact').length;
+}
+
 /**
  * Wire type for the previous_turn_id field. Includes the default so the schema
  * can be referenced directly without re-wrapping (re-wrapping strips the $ref).
  */
 export const CreateTurnRequestSchema = z
   .object({
-    // Create-time only: persisted UserMessageSchema must keep accepting empty
-    // string content for historical Turn.input / turn.created rows.
     input: z
-      .array(
-        UserMessageSchema.extend({
-          content: z.union([z.string().min(1), z.array(UserContentPartSchema)]),
-        }),
-      )
+      .array(CreateTurnUserMessageSchema)
       .min(1)
-      .describe('User messages for this turn. At least one is required.'),
+      .refine(messages => countArtifactParts(messages) <= MAX_ATTACHED_ARTIFACTS, {
+        message: `At most ${String(MAX_ATTACHED_ARTIFACTS)} artifacts can be attached to a turn.`,
+      })
+      .describe(
+        `User messages for this turn. At least one is required. At most ${String(MAX_ATTACHED_ARTIFACTS)} artifact parts across all messages.`,
+      ),
     previous_turn_id: z
       .union([z.literal('auto'), z.literal('none'), z.string().min(1)])
       .optional()

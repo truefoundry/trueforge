@@ -3,11 +3,18 @@
 import typing
 
 import pydantic
-from ...core.pydantic_utilities import IS_PYDANTIC_V2
-from ...types.user_message import UserMessage
+from ..core.pydantic_utilities import IS_PYDANTIC_V2
+from ..core.unchecked_base_model import UncheckedBaseModel
 
 
-class CreateTurnSessionsRequestInputItem(UserMessage):
+class AttachArtifactContent(UncheckedBaseModel):
+    artifact_id: str = pydantic.Field()
+    """
+    Id of the artifact to attach.
+    """
+
+    type: typing.Literal["artifact"] = "artifact"
+
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow")  # type: ignore # Pydantic v2
     else:

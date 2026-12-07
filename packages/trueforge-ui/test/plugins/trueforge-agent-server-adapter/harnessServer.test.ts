@@ -239,6 +239,21 @@ describe('createHarnessChatServer', () => {
     ]);
   });
 
+  it('sends attached artifacts by id only', async () => {
+    const server = createHarnessChatServer({ fetch: fetchMock });
+
+    for await (const _event of server.createTurn({
+      sessionId: 'ses_1',
+      input: [{ type: 'user.message', content: [{ type: 'artifact', name: 'Q3 report', artifactId: 'art-1' }] }],
+    })) {
+      // drain
+    }
+
+    const sent = turnRequests.at(-1);
+    assert.ok(sent !== null && typeof sent === 'object' && 'input' in sent);
+    assert.deepEqual(sent.input, [{ type: 'user.message', content: [{ type: 'artifact', artifact_id: 'art-1' }] }]);
+  });
+
   it('creates a named session from agentName and reports it immutable', async () => {
     const requests: { url: string; body?: unknown }[] = [];
     const fetchNamed: typeof fetch = async (input, init) => {

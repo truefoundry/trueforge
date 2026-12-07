@@ -14,7 +14,7 @@ import type * as TrueForge from "../../../../index.js";
 export interface CreateTurnSessionsStreamRequest {
     /** Service API key only: which user identity to assume. Currently only session-creator. */
     assumeUser?: "session-creator";
-    /** User messages for this turn. At least one is required. */
-    input: TrueForge.CreateTurnSessionsStreamRequestInputItem[];
+    /** User messages for this turn. At least one is required. At most 10 artifact parts across all messages. */
+    input: TrueForge.CreateTurnUserMessage[];
     previousTurnId?: TrueForge.PreviousTurnIdInput;
 }

@@ -26,6 +26,7 @@ if typing.TYPE_CHECKING:
     from .artifacts_capability import ArtifactsCapability
     from .artifacts_capability_status import ArtifactsCapabilityStatus
     from .ask_user_questions_config import AskUserQuestionsConfig
+    from .attach_artifact_content import AttachArtifactContent
     from .auto_capability import AutoCapability
     from .auto_capability_status import AutoCapabilityStatus
     from .auto_model import AutoModel
@@ -76,6 +77,9 @@ if typing.TYPE_CHECKING:
     from .create_schedule_run_response import CreateScheduleRunResponse
     from .create_session_agent import CreateSessionAgent
     from .create_turn_event_response import CreateTurnEventResponse
+    from .create_turn_user_message import CreateTurnUserMessage
+    from .create_turn_user_message_content import CreateTurnUserMessageContent
+    from .create_turn_user_message_content_item import CreateTurnUserMessageContentItem
     from .cron_expression import CronExpression
     from .custom_model_provider import CustomModelProvider
     from .daytona_sandbox_provider_auth import DaytonaSandboxProviderAuth
@@ -353,6 +357,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ArtifactsCapability": ".artifacts_capability",
     "ArtifactsCapabilityStatus": ".artifacts_capability_status",
     "AskUserQuestionsConfig": ".ask_user_questions_config",
+    "AttachArtifactContent": ".attach_artifact_content",
     "AutoCapability": ".auto_capability",
     "AutoCapabilityStatus": ".auto_capability_status",
     "AutoModel": ".auto_model",
@@ -403,6 +408,9 @@ _dynamic_imports: typing.Dict[str, str] = {
     "CreateScheduleRunResponse": ".create_schedule_run_response",
     "CreateSessionAgent": ".create_session_agent",
     "CreateTurnEventResponse": ".create_turn_event_response",
+    "CreateTurnUserMessage": ".create_turn_user_message",
+    "CreateTurnUserMessageContent": ".create_turn_user_message_content",
+    "CreateTurnUserMessageContentItem": ".create_turn_user_message_content_item",
     "CronExpression": ".cron_expression",
     "CustomModelProvider": ".custom_model_provider",
     "DaytonaSandboxProviderAuth": ".daytona_sandbox_provider_auth",
@@ -704,6 +712,7 @@ __all__ = [
     "ArtifactsCapability",
     "ArtifactsCapabilityStatus",
     "AskUserQuestionsConfig",
+    "AttachArtifactContent",
     "AutoCapability",
     "AutoCapabilityStatus",
     "AutoModel",
@@ -754,6 +763,9 @@ __all__ = [
     "CreateScheduleRunResponse",
     "CreateSessionAgent",
     "CreateTurnEventResponse",
+    "CreateTurnUserMessage",
+    "CreateTurnUserMessageContent",
+    "CreateTurnUserMessageContentItem",
     "CronExpression",
     "CustomModelProvider",
     "DaytonaSandboxProviderAuth",

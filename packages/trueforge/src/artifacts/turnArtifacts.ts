@@ -1,44 +1,38 @@
-import { InvalidPageTokenError, type Subject, type UserMessage } from '@truefoundry/trueforge-core/agent-session';
+import {
+  type CreateTurnUserMessage,
+  InvalidPageTokenError,
+  type Subject,
+  type UserMessage,
+} from '@truefoundry/trueforge-core/agent-session';
 import type { IArtifactsProvider } from '@truefoundry/trueforge-core/core';
 import { HTTPException } from 'hono/http-exception';
 import type { ArtifactsConfig } from '../config';
 import type { IArtifactStore } from '../db/artifactStore';
 import type { ResolveObjectStore } from '../resolvers';
 
-const MAX_ATTACHED_ARTIFACTS = 10;
-
 /**
- * Rejects artifacts the user cannot pull and replaces each attached artifact's name with the stored one,
- * so persisted turns never carry a client-chosen name.
+ * Rejects artifacts the user cannot pull and adds each attached artifact's stored name to the persisted part.
  */
 export async function resolveAttachedArtifacts(input: {
-  messages: UserMessage[] | undefined;
+  messages: CreateTurnUserMessage[] | undefined;
   artifactsProvider: IArtifactsProvider | undefined;
 }): Promise<UserMessage[] | undefined> {
   const { messages, artifactsProvider } = input;
-  const count = (messages ?? [])
-    .flatMap(message => (typeof message.content === 'string' ? [] : message.content))
-    .filter(part => part.type === 'artifact').length;
-  if (messages === undefined || count === 0) {
-    return messages;
-  }
-  if (count > MAX_ATTACHED_ARTIFACTS) {
-    throw new HTTPException(400, {
-      message: `At most ${String(MAX_ATTACHED_ARTIFACTS)} artifacts can be attached to a turn.`,
-    });
-  }
-  if (artifactsProvider === undefined) {
-    throw new HTTPException(400, { message: 'Artifacts are not enabled.' });
+  if (messages === undefined) {
+    return undefined;
   }
   return Promise.all(
     messages.map(async message => {
       if (typeof message.content === 'string') {
-        return message;
+        return { type: message.type, content: message.content };
       }
       const content = await Promise.all(
         message.content.map(async part => {
           if (part.type !== 'artifact') {
             return part;
+          }
+          if (artifactsProvider === undefined) {
+            throw new HTTPException(422, { message: 'Artifacts are not enabled.' });
           }
           const artifact = await artifactsProvider.getArtifactWithAccess({ artifact_id: part.artifact_id });
           // 404 for both cases so another user's artifact ids are not revealed.

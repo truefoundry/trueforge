@@ -1,5 +1,5 @@
 import type { ChatCompletionContentPart } from 'openai/resources/chat';
-import { AgentSandboxRequiredError, InvalidFileInputError } from '../errors';
+import { AgentSandboxRequiredError, InvalidAgentSendInputError, InvalidFileInputError } from '../errors';
 import {
   type ArtifactContentPart,
   EventType,
@@ -91,7 +91,9 @@ export function buildUploadedFilesAnnouncement(
 
 export function buildAttachedArtifactsAnnouncement(artifacts: ArtifactContentPart[]): string {
   const entries = artifacts
-    .map((artifact, i) => `[artifact_${String(i + 1)}]\n  artifact_id: ${artifact.artifact_id}`)
+    .map(
+      (artifact, i) => `[artifact_${String(i + 1)}]\n  name: ${artifact.name}\n  artifact_id: ${artifact.artifact_id}`,
+    )
     .join('\n\n');
   return internalSystemTag(`Attached artifacts (${String(artifacts.length)}):\n${entries}`);
 }
@@ -117,12 +119,23 @@ export function extractUploadedFilesInAnnouncement(text: string): { filename: st
   return files;
 }
 
-/** Number of artifacts named by an attached-artifacts announcement. 0 for any other text. */
-export function countAttachedArtifactsInAnnouncement(text: string): number {
-  return text
-    .split('\n')
-    .map(line => line.trim())
-    .filter(line => line.startsWith('artifact_id:') && line.slice('artifact_id:'.length).trim().length > 0).length;
+/** Name of each artifact listed by an attached-artifacts announcement. Empty for any other text. */
+export function extractAttachedArtifactNamesInAnnouncement(text: string): string[] {
+  const names: string[] = [];
+  let name: string | undefined;
+  for (const line of text.split('\n')) {
+    const trimmed = line.trim();
+    // The name line is never the last line, so the closing internal tag cannot end up in a name.
+    if (trimmed.startsWith('name:')) {
+      name = trimmed.slice('name:'.length).trim();
+      continue;
+    }
+    if (trimmed.startsWith('artifact_id:') && name !== undefined && name.length > 0) {
+      names.push(name);
+    }
+    name = undefined;
+  }
+  return names;
 }
 
 function partitionContent(parts: readonly AgentUserContentPart[]): {
@@ -155,6 +168,7 @@ export interface ProcessAgentUserInputResult {
 export async function processAgentUserInput(
   msg: UserMessage,
   sandbox: HarnessSandbox | undefined,
+  artifactsMounted: boolean,
 ): Promise<ProcessAgentUserInputResult> {
   if (typeof msg.content === 'string') {
     return { message: { role: 'user', content: msg.content }, sandboxCreated: undefined };
@@ -166,9 +180,11 @@ export async function processAgentUserInput(
     return { message: { role: 'user', content: textParts }, sandboxCreated: undefined };
   }
 
-  // Attached artifacts are only readable through pull_artifact, which needs a sandbox.
-  if (artifactParts.length > 0 && !sandbox) {
-    throw new AgentSandboxRequiredError('Attached artifacts are not supported: no sandbox configured for this agent');
+  // Attached artifacts are only readable through pull_artifact, which this agent may not have.
+  if (artifactParts.length > 0 && !artifactsMounted) {
+    throw new InvalidAgentSendInputError(
+      'Attached artifacts are not supported: artifacts are not enabled for this agent',
+    );
   }
 
   const modelParts: ChatCompletionContentPart[] = [];

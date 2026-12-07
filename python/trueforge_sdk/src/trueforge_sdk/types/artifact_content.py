@@ -15,7 +15,7 @@ class ArtifactContent(UncheckedBaseModel):
 
     name: str = pydantic.Field()
     """
-    Artifact name. Replaced with the stored artifact name when the turn is created.
+    Stored artifact name, set by the server when the turn is created.
     """
 
     type: typing.Literal["artifact"] = "artifact"
