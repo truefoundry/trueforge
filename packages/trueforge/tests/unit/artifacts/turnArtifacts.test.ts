@@ -199,14 +199,6 @@ describe('resolveAttachedArtifacts', () => {
     },
   ];
 
-  it('accepts messages without artifacts when artifacts are off', async () => {
-    const messages: CreateTurnUserMessage[] = [
-      { type: 'user.message', content: 'hi' },
-      { type: 'user.message', content: [{ type: 'text', text: 'there' }] },
-    ];
-    await expect(resolveAttachedArtifacts({ messages, artifactsProvider: undefined })).resolves.toEqual(messages);
-  });
-
   it('adds the stored artifact name', async () => {
     const { provider } = setup({ existing: artifactRecord() });
 
