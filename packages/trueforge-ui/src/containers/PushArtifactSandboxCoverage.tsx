@@ -5,7 +5,8 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 type PushPreviewStatus = 'loading' | 'ready' | 'unavailable';
 
 type PushArtifactSandboxCoverageValue = {
-  report: (toolCallId: string, status: PushPreviewStatus) => void;
+  /** Pass `null` when the chip unmounts so a stale ready/loading entry cannot keep sandbox hidden. */
+  report: (toolCallId: string, status: PushPreviewStatus | null) => void;
   /** True when a push preview can stand in for the message's sandbox_artifacts fences. */
   hideSandboxArtifacts: boolean;
 };
@@ -14,8 +15,8 @@ const PushArtifactSandboxCoverageContext = createContext<PushArtifactSandboxCove
 
 /**
  * Coordinates push_artifact chips with markdown sandbox downloads in the same message.
- * Hide sandbox fences only while at least one push preview is loading or ready; if every
- * chip is unavailable (no ArtifactServer / getArtifact failed), keep the sandbox downloads.
+ * Hide sandbox fences only while at least one mounted push preview is loading or ready; if
+ * every chip is unavailable (no ArtifactServer / getArtifact failed), keep the sandbox downloads.
  */
 export function PushArtifactSandboxCoverageProvider({
   hasSavedPushes,
@@ -26,8 +27,14 @@ export function PushArtifactSandboxCoverageProvider({
 }) {
   const [byId, setById] = useState<ReadonlyMap<string, PushPreviewStatus>>(() => new Map());
 
-  const report = useCallback((toolCallId: string, status: PushPreviewStatus) => {
+  const report = useCallback((toolCallId: string, status: PushPreviewStatus | null) => {
     setById(prev => {
+      if (status == null) {
+        if (!prev.has(toolCallId)) return prev;
+        const next = new Map(prev);
+        next.delete(toolCallId);
+        return next;
+      }
       if (prev.get(toolCallId) === status) return prev;
       const next = new Map(prev);
       next.set(toolCallId, status);

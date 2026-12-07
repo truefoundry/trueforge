@@ -40,6 +40,12 @@ export function PushArtifactResultContainer({ toolCallId, artifactId, name }: Pu
   }, [reportCoverage, toolCallId, status]);
 
   useEffect(() => {
+    return () => {
+      reportCoverage?.(toolCallId, null);
+    };
+  }, [reportCoverage, toolCallId]);
+
+  useEffect(() => {
     if (artifactServer == null) return;
     let cancelled = false;
     setFetchFailed(false);
