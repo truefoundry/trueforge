@@ -1,5 +1,4 @@
 import { ulid } from 'ulid';
-import type { Logger } from 'winston';
 import type { ITurnResourceResolver } from '../../src/agent-session/ITurnResourceResolver';
 import { MAIN_THREAD_ID, type TurnRecord } from '../../src/agent-session/models/TurnRecord';
 import { AgentSpecSchema, type AgentSpec } from '../../src/agent-session/schemas/agentSpec';
@@ -127,7 +126,6 @@ export function makeTestResolver<TTurnCustom extends object = Record<string, nev
   defaultModelParams?: ModelParams;
   modelRouting?: ModelRouterDeps;
   onModel?: (name: string) => void;
-  logger?: Logger;
 }): ITurnResourceResolver<TTurnCustom> {
   const llm = makeMockILLM({
     create: options?.llmCreate ?? jest.fn().mockImplementation(() => emptyLlmStream(options?.usage)),
@@ -150,7 +148,7 @@ export function makeTestResolver<TTurnCustom extends object = Record<string, nev
     },
     mcpRequestTimeoutMs: 60_000,
     mcpConnectTimeoutMs: 5_000,
-    logger: options?.logger ?? makeSilentLogger(),
+    logger: makeSilentLogger(),
     ...(options?.agent !== undefined ? { agent: options.agent } : {}),
     ...(options?.sandbox
       ? {

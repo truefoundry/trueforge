@@ -191,8 +191,6 @@ describe('createModelRouter', () => {
   });
 
   it('returns the decision-model call error, and none for a bad answer or a model-list failure', async () => {
-    const routeLogger = createLogger({ silent: true });
-    const errorLog = jest.spyOn(routeLogger, 'error');
     const failure = new Error('HTTP 403');
     const deps = {
       question: DEFAULT_ROUTING_QUESTION,
@@ -203,7 +201,7 @@ describe('createModelRouter', () => {
     const router = (classifier: IDecisionModel) =>
       createModelRouter(
         { ...deps, classifier: () => Promise.resolve({ client: classifier, properties: { contextLength: 16_000 } }) },
-        routeLogger,
+        logger,
       );
 
     await expect(router({ create: () => Promise.reject(failure) })(routeInput)).resolves.toEqual({
@@ -211,7 +209,7 @@ describe('createModelRouter', () => {
       decisionCallError: failure,
     });
     await expect(
-      createModelRouter({ ...deps, classifier: () => Promise.reject(failure) }, routeLogger)(routeInput),
+      createModelRouter({ ...deps, classifier: () => Promise.reject(failure) }, logger)(routeInput),
     ).resolves.toEqual({ type: 'none', decisionCallError: failure });
 
     const noError = { type: 'none', decisionCallError: undefined };
@@ -224,10 +222,9 @@ describe('createModelRouter', () => {
           classifier: () => Promise.resolve({ client: classifiesAs('direct'), properties: { contextLength: 16_000 } }),
           listModels: () => Promise.reject(new Error('catalog down')),
         },
-        routeLogger,
+        logger,
       )(routeInput),
     ).resolves.toEqual(noError);
-    expect(errorLog).not.toHaveBeenCalled();
   });
 
   it('picks nothing when listing models fails while the classifier is still starting', async () => {

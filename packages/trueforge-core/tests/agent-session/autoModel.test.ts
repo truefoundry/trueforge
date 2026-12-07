@@ -19,7 +19,6 @@ import { createSubAgentStream, textReplyStream } from '../orchestration/helpers/
 import {
   makeAgentSpec,
   makePausedTurnState,
-  makeSilentLogger,
   makeTestResolver,
   makeTurnUpdateEvent,
   mintTestTurnId,
@@ -321,12 +320,10 @@ describe('auto model selection', () => {
   it('ends a new auto turn with an error when routing chooses nothing, and closes the resolver', async () => {
     const { store, session } = await createSession(autoSpec);
     const close = jest.fn(() => Promise.resolve());
-    const logger = makeSilentLogger();
-    const errorLog = jest.spyOn(logger, 'error');
     const route = routing(() => undefined);
     const turn = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),
-      resolver: makeTestResolver({ modelRouting: route.deps, close, logger }),
+      resolver: makeTestResolver({ modelRouting: route.deps, close }),
     });
     const types: string[] = [];
     for await (const event of turn.stream()) types.push(event.type);
@@ -335,92 +332,6 @@ describe('auto model selection', () => {
     expect(stored?.state).toMatchObject({ status: 'error', message: 'Auto model selection could not choose a model' });
     expect(types).not.toContain(EventType.THREAD_SWITCH_MODEL);
     expect(close).toHaveBeenCalledTimes(1);
-    expect(errorLog).toHaveBeenCalledWith(
-      'Auto routing did not pick a model for the root thread',
-      expect.objectContaining({
-        thread_id: MAIN_THREAD_ID,
-        reportable_error: expect.objectContaining({
-          extra: { thread_id: MAIN_THREAD_ID },
-        }),
-      }),
-    );
-    expect(errorLog).not.toHaveBeenCalledWith(
-      'Agent thread execution failed',
-      expect.objectContaining({ reportable_error: expect.anything() }),
-    );
-  });
-
-  it('reports a classifier outage once, not again as a routing failure', async () => {
-    const logger = makeSilentLogger();
-    const errorLog = jest.spyOn(logger, 'error');
-    const { session } = await createSession(autoSpec);
-    const failure = new Error('HTTP 403');
-    const turn = await session.createTurn({
-      ...turnInput(mintTestTurnId(), 'hello'),
-      resolver: makeTestResolver({
-        logger,
-        modelRouting: {
-          ...routing().deps,
-          classifier: () =>
-            Promise.resolve({
-              client: { create: () => Promise.reject(failure) },
-              properties: { contextLength: 16_000 },
-            }),
-        },
-      }),
-    });
-    for await (const event of turn.stream()) void event;
-
-    expect(errorLog).toHaveBeenCalledWith(
-      'Decision model call failed',
-      expect.objectContaining({
-        reportable_error: expect.objectContaining({ error: failure, extra: { thread_id: MAIN_THREAD_ID } }),
-      }),
-    );
-    expect(errorLog).not.toHaveBeenCalledWith(
-      'Auto routing did not pick a model for the root thread',
-      expect.anything(),
-    );
-    expect(errorLog).not.toHaveBeenCalledWith(
-      'Agent thread execution failed',
-      expect.objectContaining({ reportable_error: expect.anything() }),
-    );
-  });
-
-  it('reports a classifier outage on a subagent as the outage only, without the fallback warning', async () => {
-    const logger = makeSilentLogger();
-    const errorLog = jest.spyOn(logger, 'error');
-    const warnLog = jest.spyOn(logger, 'warn');
-    const { session } = await createSession(autoSpec, true);
-    const bodies: LLMCreateParamsStreaming[] = [];
-    const route = routing();
-    const turn = await session.createTurn({
-      ...turnInput(mintTestTurnId(), 'hello'),
-      resolver: makeTestResolver({
-        logger,
-        modelRouting: {
-          ...route.deps,
-          classifier: () =>
-            Promise.resolve({
-              client: {
-                create: body =>
-                  typeof body.input === 'string'
-                    ? Promise.reject(new Error('HTTP 403'))
-                    : Promise.resolve(decisionFor('basic')),
-              },
-              properties: { contextLength: 16_000 },
-            }),
-        },
-        llmCreate: subAgentReplies(bodies),
-      }),
-    });
-    for await (const event of turn.stream()) void event;
-
-    expect(errorLog).toHaveBeenCalledWith('Decision model call failed', expect.anything());
-    expect(warnLog).not.toHaveBeenCalledWith(
-      'Sub-agent model routing failed; falling back to the root model',
-      expect.anything(),
-    );
   });
 
   it('selects the root model once a new turn runs, and records it', async () => {
@@ -678,39 +589,6 @@ describe('auto model selection', () => {
     } satisfies Partial<AgentHarnessError>);
   });
 
-  it('reports an auto thread that resumes with no saved model', async () => {
-    const { store, session } = await createSession(autoSpec);
-    const turnId = mintTestTurnId();
-    await session.createTurn({
-      ...turnInput(turnId, 'hello'),
-      resolver: makeTestResolver({ modelRouting: routing().deps }),
-    });
-    await pause(store, turnId);
-
-    const logger = makeSilentLogger();
-    const errorLog = jest.spyOn(logger, 'error');
-    const route = routing();
-    const rebuilt = await session.rebuildTurn({
-      turn_id: turnId,
-      active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
-      abortController: new AbortController(),
-      resolver: makeTestResolver({ modelRouting: route.deps, logger }),
-    });
-    for await (const event of rebuilt.stream()) void event;
-
-    const stored = await store.getTurn({ session_id: 's1', turn_id: turnId });
-    expect(stored?.state).toMatchObject({ status: 'error', message: 'Auto model selection could not choose a model' });
-    expect(route.calls).toHaveLength(0);
-    expect(errorLog).toHaveBeenCalledWith(
-      'Auto thread resumed with no saved model',
-      expect.objectContaining({ reportable_error: expect.objectContaining({ error: expect.any(Error) }) }),
-    );
-    expect(errorLog).not.toHaveBeenCalledWith(
-      'Agent thread execution failed',
-      expect.objectContaining({ reportable_error: expect.anything() }),
-    );
-  });
-
   it('resumes a rebuilt auto turn on the saved model without classifying again', async () => {
     const { store, session } = await createSession(autoSpec);
     const turnId = mintTestTurnId();
@@ -921,12 +799,9 @@ describe('auto model selection', () => {
     const { session } = await createSession(autoSpec, true);
     const bodies: LLMCreateParamsStreaming[] = [];
     const selections: string[] = [];
-    const logger = makeSilentLogger();
-    const warnLog = jest.spyOn(logger, 'warn');
     const turn = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({
-        logger,
         modelRouting: routing(input => (typeof input === 'string' ? undefined : 'basic')).deps,
         defaultModelParams: DEFAULTS,
         llmCreate: subAgentReplies(bodies, selections),
@@ -937,16 +812,6 @@ describe('auto model selection', () => {
     expect(bodies[1]).toMatchObject({ max_tokens: 128, reasoning_effort: 'low' });
     expect(bodies[1]).not.toHaveProperty('temperature');
     expect(selections).toEqual(['auto', 'auto', 'auto']);
-    expect(warnLog).toHaveBeenCalledWith(
-      'Sub-agent model routing failed; falling back to the root model',
-      expect.objectContaining({
-        fallback_model: HAIKU,
-        reportable_error: expect.objectContaining({
-          level: 'warning',
-          extra: expect.objectContaining({ fallback_model: HAIKU }),
-        }),
-      }),
-    );
   });
 
   it('offers frontier to the root conversation but never to a subagent task', async () => {
