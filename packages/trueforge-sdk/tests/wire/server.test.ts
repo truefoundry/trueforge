@@ -11,8 +11,8 @@ describe("ServerClient", () => {
 
         const rawResponseBody = {
             data: {
-                artifacts: { reason: "reason", status: "not_configured" },
-                auto_model_routing: { reason: "reason", status: "not_configured" },
+                artifacts: { reason: "reason", status: "not_supported" },
+                auto_model_routing: { reason: "reason", status: "not_supported" },
                 memory: { enabled: true, reason: "reason" },
                 sandbox: { enabled: true, environments: { enabled: true } },
                 session_sharing: { granularity: "tenant" },
@@ -43,11 +43,11 @@ describe("ServerClient", () => {
             data: {
                 artifacts: {
                     reason: "reason",
-                    status: "not_configured",
+                    status: "not_supported",
                 },
                 autoModelRouting: {
                     reason: "reason",
-                    status: "not_configured",
+                    status: "not_supported",
                 },
                 memory: {
                     enabled: true,

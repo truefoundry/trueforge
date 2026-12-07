@@ -23,9 +23,14 @@ function readFilePath(value: unknown): string | undefined {
   return filepath;
 }
 
-function readReportableError(
-  value: unknown,
-): { error: unknown; extra: Record<string, unknown> | undefined; filepath: string | undefined } | undefined {
+function readReportableError(value: unknown):
+  | {
+      error: unknown;
+      extra: Record<string, unknown> | undefined;
+      filepath: string | undefined;
+      level: 'warning' | undefined;
+    }
+  | undefined {
   if (typeof value !== 'object' || value === null || !('error' in value)) {
     return undefined;
   }
@@ -33,6 +38,7 @@ function readReportableError(
     error: Reflect.get(value, 'error'),
     extra: readExtra(Reflect.get(value, 'extra')),
     filepath: readFilePath(value),
+    level: Reflect.get(value, 'level') === 'warning' ? 'warning' : undefined,
   };
 }
 
@@ -76,6 +82,7 @@ export function reportMarkedLogFormat(): winston.Logform.Format {
         captureCriticalException(reportedError({ message: info.message, cause }), {
           ...(marked.filepath !== undefined ? { tags: { filepath: marked.filepath } } : {}),
           ...(marked.extra !== undefined ? { extra: marked.extra } : {}),
+          ...(marked.level !== undefined ? { level: marked.level } : {}),
         });
       }
     }

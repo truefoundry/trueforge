@@ -61,6 +61,7 @@ async function runUntilDone({
           name: TEST_MODEL_NAME,
           ...(modelParams !== undefined ? { params: modelParams } : {}),
         },
+        autoRouted: false,
         decision: null,
       }),
     context: [{ role: 'user', content: 'hi' }],

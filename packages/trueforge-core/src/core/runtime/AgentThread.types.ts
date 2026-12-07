@@ -227,9 +227,10 @@ export interface AgentThreadSnapshot {
   capability_state: CapabilityState | null;
 }
 
-/** What `resolveModel` yields: the model, plus the routing decision when model routing chose it. */
+/** Model for this thread. `autoRouted` is true when its model calls go through auto routing, even if the thread keeps the model it already had. */
 export interface ModelResolution {
   model: AgentModel;
+  autoRouted: boolean;
   decision: DecisionModelChoice | null;
 }
 
