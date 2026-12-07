@@ -9,10 +9,10 @@ T_Result = typing.TypeVar("T_Result")
 
 class AutoCapabilityStatus(enum.StrEnum):
     """
-    Whether Auto can be selected. `enabled`: it can be used. `disabled`: it is turned off, see `reason`. `not_configured`: it is not available here.
+    Whether Auto can be selected. `enabled`: it can be used. `disabled`: it is turned off, see `reason`. `not_supported`: it is not available here.
     """
 
-    NOT_CONFIGURED = "not_configured"
+    NOT_SUPPORTED = "not_supported"
     DISABLED = "disabled"
     ENABLED = "enabled"
     _UNKNOWN = "__AUTOCAPABILITYSTATUS_UNKNOWN__"
@@ -28,13 +28,13 @@ class AutoCapabilityStatus(enum.StrEnum):
 
     def visit(
         self,
-        not_configured: typing.Callable[[], T_Result],
+        not_supported: typing.Callable[[], T_Result],
         disabled: typing.Callable[[], T_Result],
         enabled: typing.Callable[[], T_Result],
         _unknown_member: typing.Callable[[str], T_Result],
     ) -> T_Result:
-        if self is AutoCapabilityStatus.NOT_CONFIGURED:
-            return not_configured()
+        if self is AutoCapabilityStatus.NOT_SUPPORTED:
+            return not_supported()
         if self is AutoCapabilityStatus.DISABLED:
             return disabled()
         if self is AutoCapabilityStatus.ENABLED:

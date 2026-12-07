@@ -114,7 +114,14 @@ export {
 export { ToolSet } from './mcp/ToolSet';
 
 // LLM contracts
-export type { AgentMetadata, ILLM, LLMCreateParams, LLMCreateParamsStreaming, LLMRequestOptions } from './llm/ILLM';
+export type {
+  AgentMetadata,
+  ILLM,
+  LLMCreateParams,
+  LLMCreateParamsStreaming,
+  LLMRequestOptions,
+  ModelUsageReason,
+} from './llm/ILLM';
 export { ResponseFormatSchema, toOpenAIResponseFormat } from './llm/responseFormat';
 export type { ResponseFormat } from './llm/responseFormat';
 export { SUPPORTED_REASONING_EFFORTS, VERCEL_AI_PROVIDER_NAMES, VercelAILLM } from './llm/VercelAILLM';
@@ -341,7 +348,14 @@ export type { MemoryFact, ScopedMemory } from './memory/ScopedMemory';
 // Artifacts
 export { ArtifactFilesMetadataSchema, type ArtifactFilesMetadata } from './artifacts/artifactFilesMetadata';
 export { ArtifactNameSchema, MAX_ARTIFACT_NAME_LENGTH } from './artifacts/artifactName';
-export type { ArtifactFile, ArtifactPushLimits, IArtifactsProvider, IObjectStore } from './artifacts/ArtifactsProvider';
+export { isSafeRelativePath } from './artifacts/artifactPath';
+export type {
+  ArtifactFile,
+  ArtifactPushLimits,
+  IArtifactsProvider,
+  IObjectStore,
+  ObjectStoreEntry,
+} from './artifacts/ArtifactsProvider';
 
 // Skills: the ISkillMounter seam lets hosts plug in their own skill sources
 export { InstructionBuilder } from './InstructionBuilder';

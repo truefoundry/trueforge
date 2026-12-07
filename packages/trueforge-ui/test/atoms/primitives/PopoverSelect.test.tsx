@@ -70,6 +70,25 @@ describe('PopoverSelect', () => {
     expect(trigger.querySelector('.border-r')).not.toBeNull();
   });
 
+  it('shows an option description tooltip on hover', () => {
+    render(
+      <PopoverSelect
+        aria-label="Requires approval"
+        options={[
+          { value: 'all', label: 'All', description: 'Ask for approval before running any tool.' },
+          { value: 'required', label: 'Required' },
+        ]}
+        value="all"
+        onValueChange={() => undefined}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Requires approval' }));
+    fireEvent.mouseEnter(screen.getByRole('option', { name: 'All' }).parentElement!);
+
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Ask for approval before running any tool.');
+  });
+
   it('opens the menu above the trigger when menuPlacement is top and there is room', () => {
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 });
     render(

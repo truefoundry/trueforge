@@ -2,7 +2,7 @@ import { OpenAPIHono } from '@hono/zod-openapi';
 import type { Context } from 'hono';
 import type { Logger } from 'winston';
 import { areCatalogSettingsAvailable, hasAdminRole, type ResolveRequestContext } from '../auth/identity';
-import { enabledTenantModelRouting, trueFoundryModelRouting } from '../config';
+import { artifactsCapabilityForTenant, enabledTenantModelRouting, trueFoundryModelRouting } from '../config';
 import {
   getAutoModelRoutingForTenant,
   isMemoryEnabledForTenant,
@@ -16,7 +16,12 @@ import type { WithTransaction } from '../db/transaction';
 import type { IUserStore } from '../db/userStore';
 import type { IWebSearchProviderStore } from '../db/webSearchProviderStore';
 import { hasConfiguredMemoryProvider } from '../memory/providers';
-import { getCapabilitiesRoute, type AutoCapability, type SessionSharingCapability } from '../routes/capabilityRoutes';
+import {
+  getCapabilitiesRoute,
+  type ArtifactsCapability,
+  type AutoCapability,
+  type SessionSharingCapability,
+} from '../routes/capabilityRoutes';
 import { canRouteEveryCategory, listAutoCandidateModels } from '../runtime/autoModelRouting';
 import { sandboxEnvironmentsEnabled } from '../sandbox/environment/support';
 import { isLocalSandboxFallbackEnabled } from '../sandbox/localRuntime';
@@ -39,24 +44,32 @@ function skillDisabledReason(status: SandboxEnvironmentVersionStatus | undefined
  * Settings sections the caller may open.
  *
  * Catalog sections need a deployment that owns its own catalogs; the tenant switches
- * (web search, memory) only need the admin role, so a TrueFoundry tenant admin reaches
- * them while provider editing stays with the platform. In TrueFoundry mode the memory
- * section also needs the platform's provider, which the env offers per tenant. The Auto
- * switch has no section here: clients show it from the `auto` capability.
+ * (web search, memory, auto model routing) only need the admin role, so a TrueFoundry tenant
+ * admin reaches them while provider editing stays with the platform. In TrueFoundry mode the
+ * memory section also needs the platform's provider, which the env offers per tenant. Auto
+ * model routing is closed when routing is not set up for this deployment; `manage_providers`
+ * there means editing the candidate-model list (there is no separate provider catalog).
  */
 function settingsCapability({
   isAdmin,
   ownsCatalogs,
   hasMemoryProvider,
+  autoConfigured,
 }: {
   isAdmin: boolean;
   /** False in TrueFoundry mode, where the platform owns the provider catalogs. */
   ownsCatalogs: boolean;
   /** In TrueFoundry mode, true when the platform's env offers memory to the tenant. */
   hasMemoryProvider: boolean;
+  /** True when model routing is set up for this tenant (Auto settings can be shown). */
+  autoConfigured: boolean;
 }) {
   const canManageProviders = ownsCatalogs && isAdmin;
   const catalogSection = { enabled: canManageProviders, manage_providers: canManageProviders };
+  const autoModelRoutingSection = {
+    enabled: isAdmin && autoConfigured,
+    manage_providers: isAdmin && autoConfigured,
+  };
   return {
     model_providers: catalogSection,
     mcp_servers: catalogSection,
@@ -64,6 +77,7 @@ function settingsCapability({
     sandbox_providers: catalogSection,
     web_search: { enabled: isAdmin, manage_providers: canManageProviders },
     memory_providers: { enabled: isAdmin && (ownsCatalogs || hasMemoryProvider), manage_providers: canManageProviders },
+    auto_model_routing: autoModelRoutingSection,
   };
 }
 
@@ -74,7 +88,7 @@ const AUTO_MODELS_RESTRICTED_REASON =
 
 /**
  * Enabled when routing is set up, the tenant switch is on, and the user's candidate models cover every routing
- * category. `not_configured` (no routing) hides Auto in clients. A failed model listing fails the request, so clients
+ * category. `not_supported` (no routing) hides Auto in clients. A failed model listing fails the request, so clients
  * keep their last known capabilities.
  */
 async function autoCapability({
@@ -87,7 +101,7 @@ async function autoCapability({
   configurationStore: IConfigurationStore;
 }): Promise<AutoCapability> {
   if (enabledTenantModelRouting(trueFoundryModelRouting(), tenant_id) === undefined) {
-    return { status: 'not_configured' };
+    return { status: 'not_supported' };
   }
   const autoModelRouting = await getAutoModelRoutingForTenant({ tenant_id, store: configurationStore });
   if (!autoModelRouting.enabled) {
@@ -186,6 +200,7 @@ export function createCapabilitiesRouter<TTransaction>(deps: {
     const sessionSharing: SessionSharingCapability = {
       granularity: deps.userStore.supportsUserLookup ? 'subject' : 'tenant',
     };
+    const artifacts: ArtifactsCapability = artifactsCapabilityForTenant(requestContext.tenant_id);
     return c.json(
       {
         data: {
@@ -198,10 +213,12 @@ export function createCapabilitiesRouter<TTransaction>(deps: {
             isAdmin: hasAdminRole(requestContext),
             ownsCatalogs: areCatalogSettingsAvailable(),
             hasMemoryProvider,
+            autoConfigured: auto.status !== 'not_supported',
           }),
           web_search: webSearchResponse,
           ...(memoryResponse && { memory: memoryResponse }),
-          auto,
+          auto_model_routing: auto,
+          artifacts,
           session_sharing: sessionSharing,
         },
       },

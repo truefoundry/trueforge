@@ -43,6 +43,7 @@ const SETTINGS_SECTIONS = [
   'sandboxProviders',
   'webSearch',
   'memoryProviders',
+  'autoModelRouting',
 ] as const satisfies readonly (keyof SettingsCapability)[];
 
 /**
@@ -88,8 +89,15 @@ export function isEnvironmentsChromeEnabled({
 }
 
 /** Artifacts page (list + preview). */
-export function isArtifactsChromeEnabled({ artifacts }: { artifacts: ArtifactServer | null | undefined }): boolean {
-  return artifacts != null;
+export function isArtifactsChromeEnabled({
+  artifacts,
+  capabilities,
+}: {
+  artifacts: ArtifactServer | null | undefined;
+  capabilities: { artifacts?: { status?: string } } | null | undefined;
+}): boolean {
+  // Require an explicit capabilities.artifacts.status=enabled (same pattern as environments).
+  return artifacts != null && capabilities?.artifacts?.status === 'enabled';
 }
 
 /** Agent-details Metrics tab (no top-level path). */
@@ -116,6 +124,7 @@ export function toEffectiveRoutes({
     | {
         settings?: SettingsCapability;
         sandbox?: { environments?: { enabled?: boolean } };
+        artifacts?: { status?: string };
       }
     | null
     | undefined;
@@ -133,7 +142,7 @@ export function toEffectiveRoutes({
     libraryAgent: sessionsEnabled ? routes.libraryAgent : null,
     schedules: isSchedulesChromeEnabled({ schedules }) ? routes.schedules : null,
     environments: isEnvironmentsChromeEnabled({ sandboxEnvironments, capabilities }) ? routes.environments : null,
-    artifacts: isArtifactsChromeEnabled({ artifacts }) ? routes.artifacts : null,
-    artifact: isArtifactsChromeEnabled({ artifacts }) ? routes.artifact : null,
+    artifacts: isArtifactsChromeEnabled({ artifacts, capabilities }) ? routes.artifacts : null,
+    artifact: isArtifactsChromeEnabled({ artifacts, capabilities }) ? routes.artifact : null,
   };
 }

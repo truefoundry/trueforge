@@ -33,6 +33,7 @@ export function DrawerLayout({ className }: { className?: string }) {
   const SessionsPage = useSlot('SessionsPage');
   const ArtifactsPage = useSlot('ArtifactsPage');
   const ShareChatButton = useSlot('ShareChatButton');
+  const SessionArtifactsToggleButton = useSlot('SessionArtifactsToggleButton');
   const SaveAgentButton = useSlot('SaveAgentButton');
   const AgentUnsavedChangesStatus = useSlot('AgentUnsavedChangesStatus');
   const SelectAgentEmptyState = useSlot('SelectAgentEmptyState');
@@ -121,6 +122,7 @@ export function DrawerLayout({ className }: { className?: string }) {
                 <>
                   <AgentUnsavedChangesStatus />
                   <ResetAgentBuilderButton />
+                  <SessionArtifactsToggleButton />
                   <ShareChatButton />
                   <ClearChatButton />
                   <SaveAgentButton />

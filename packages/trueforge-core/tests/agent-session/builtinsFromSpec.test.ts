@@ -159,10 +159,12 @@ describe('builtinsFromSpec artifacts', () => {
   const spec = AgentSpecSchema.parse({ model: { name: 'provider/model' } });
   const provider: IArtifactsProvider = {
     tenantId: 't1',
-    getArtifactAccess: () => Promise.resolve(undefined),
+    getArtifactWithAccess: () => Promise.resolve(undefined),
+    listArtifacts: () => Promise.resolve({ ok: true, page: { artifacts: [], next_page_token: null } }),
     createVersion: () => Promise.resolve({ version: 1 }),
     objectStore: {
       presignPut: () => Promise.resolve({ url: 'https://s3.test/a', headers: {} }),
+      presignGet: () => Promise.resolve('https://s3.test/a'),
       listObjects: () => Promise.resolve([]),
     },
     limits: { max_files: 1, max_total_bytes: 1 },

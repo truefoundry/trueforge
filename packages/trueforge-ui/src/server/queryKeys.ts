@@ -4,7 +4,6 @@ import type {
   ListArtifactsParams,
   ListSandboxEnvironmentsParams,
   ListSchedulesParams,
-  ListSessionEventsParams,
   ListSessionsParams,
   PermissionResourceType,
   SearchAgentsParams,
@@ -20,10 +19,8 @@ function key<const T extends readonly unknown[]>(...parts: T): readonly [typeof 
 type SessionHistoryPageParams = {
   sessionId: string;
   pageToken?: string;
-  lastTurnId?: string;
-  limit?: number;
-  /** Session `updatedAt` the newest page was read against; omitted for older pages. */
-  version?: string;
+  /** Session `updatedAt` the page was read against; an edit or branch can reshape older pages too. */
+  version: string;
 };
 
 /** Query keys for server reads; one QueryClient exists per server, so keys need no server scope. */
@@ -60,9 +57,12 @@ export const queryKeys = {
     list: (params: ListSessionsParams) => key('sessions', 'list', params),
     /** Infinite pages for the sessions browser; nested under `lists()` so session invalidation reaches them. */
     pages: (params: ListSessionsParams) => key('sessions', 'list', 'pages', params),
-    lastRun: (agentId: string) => key('sessions', 'list', 'last-run', agentId),
     detail: (sessionId: string) => key('sessions', 'detail', sessionId),
-    events: (params: ListSessionEventsParams) => key('sessions', 'events', params),
+    /** Access grants shown in the share dialog. */
+    grants: (sessionId: string) => key('sessions', 'grants', sessionId),
+    /** Full event timeline as of session `updatedAt`, so a settled turn reads a new entry. */
+    events: ({ sessionId, version }: { sessionId: string; version: string }) =>
+      key('sessions', 'events', sessionId, version),
   },
   /** Chat history pages; kept outside `sessions` so session-list invalidation does not evict them. */
   sessionHistory: {
@@ -106,8 +106,17 @@ export const queryKeys = {
     detail: (name: string) => key('environments', 'detail', name),
   },
   artifacts: {
-    all: () => key('artifacts'),
+    /** Prefix of every `list` key, so a mutation can refresh the Artifacts page without touching file listings. */
+    lists: () => key('artifacts', 'list'),
     list: (params: ListArtifactsParams) => key('artifacts', 'list', params),
+    /** Prefix of every session card `session` key. */
+    sessions: () => key('artifacts', 'session'),
+    session: (sessionId: string) => key('artifacts', 'session', sessionId),
+    /** Prefix of every listing of one artifact version. */
+    filesOf: (artifactKey: string) => key('artifacts', 'files', artifactKey),
+    /** `artifactKey` carries the artifact version, so a new version lists afresh. */
+    files: ({ artifactKey, path }: { artifactKey: string; path: string }) =>
+      key('artifacts', 'files', artifactKey, path),
   },
   metrics: {
     all: () => key('metrics'),

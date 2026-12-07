@@ -125,7 +125,7 @@ describe('ServerProvider', () => {
     const initialCapabilities: AgentBuilderCapabilitiesResponse['data'] = {
       sandbox: { enabled: true, environments: { enabled: true } },
       skill: { enabled: true },
-      auto: { status: 'not_configured' },
+      autoModelRouting: { status: 'not_supported' },
       sessionSharing: tenantSessionSharing,
     };
     const getCapabilities = vi
@@ -152,7 +152,7 @@ describe('ServerProvider', () => {
     const seeded: AgentBuilderCapabilitiesResponse['data'] = {
       sandbox: { enabled: true, environments: { enabled: true } },
       skill: { enabled: false },
-      auto: { status: 'disabled' },
+      autoModelRouting: { status: 'disabled' },
       sessionSharing: tenantSessionSharing,
     };
     const getCapabilities = vi.fn(async () => ({

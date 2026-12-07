@@ -43,6 +43,7 @@ const SettingsCapabilitySchema = z
     sandbox_providers: SettingsCapabilitySectionSchema,
     web_search: SettingsCapabilitySectionSchema,
     memory_providers: SettingsCapabilitySectionSchema,
+    auto_model_routing: SettingsCapabilitySectionSchema,
   })
   .openapi('SettingsCapability');
 
@@ -66,13 +67,24 @@ const MemoryCapabilitySchema = z
 const AutoCapabilitySchema = z
   .object({
     status: z
-      .enum(['not_configured', 'disabled', 'enabled'])
+      .enum(['not_supported', 'disabled', 'enabled'])
       .describe(
-        'Whether Auto can be selected. `enabled`: it can be used. `disabled`: it is turned off, see `reason`. `not_configured`: it is not available here.',
+        'Whether Auto can be selected. `enabled`: it can be used. `disabled`: it is turned off, see `reason`. `not_supported`: it is not available here.',
       ),
     reason: z.string().optional().describe('Present when status is disabled. Explains why.'),
   })
   .openapi('AutoCapability');
+
+const ArtifactsCapabilitySchema = z
+  .object({
+    status: z
+      .enum(['not_supported', 'disabled', 'enabled'])
+      .describe(
+        'Whether Artifacts are available. `enabled`: the feature flag is on. `disabled`: turned off via configuration, see `reason`. `not_supported`: not available here (feature flag off or unset).',
+      ),
+    reason: z.string().optional().describe('Present when status is disabled. Explains why.'),
+  })
+  .openapi('ArtifactsCapability');
 
 const SessionSharingCapabilitySchema = z
   .object({
@@ -85,6 +97,7 @@ const SessionSharingCapabilitySchema = z
   .openapi('SessionSharingCapability');
 
 export type AutoCapability = z.infer<typeof AutoCapabilitySchema>;
+export type ArtifactsCapability = z.infer<typeof ArtifactsCapabilitySchema>;
 export type SessionSharingCapability = z.infer<typeof SessionSharingCapabilitySchema>;
 
 const CapabilitiesDataSchema = z
@@ -94,7 +107,8 @@ const CapabilitiesDataSchema = z
     settings: SettingsCapabilitySchema,
     web_search: WebSearchCapabilitySchema,
     memory: MemoryCapabilitySchema.optional(),
-    auto: AutoCapabilitySchema,
+    auto_model_routing: AutoCapabilitySchema,
+    artifacts: ArtifactsCapabilitySchema,
     session_sharing: SessionSharingCapabilitySchema,
   })
   .openapi('CapabilitiesData');

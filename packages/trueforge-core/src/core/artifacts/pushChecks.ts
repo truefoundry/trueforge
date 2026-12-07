@@ -1,14 +1,9 @@
 import type { ArtifactDirMetadata } from '../sandbox/artifacts/artifactTransfer';
+import { isSafeRelativePath } from './artifactPath';
 import type { ArtifactFile, ArtifactPushLimits } from './ArtifactsProvider';
 
 type ArtifactPushCheckResult =
   { ok: true; files: ArtifactFile[]; total_bytes: number } | { ok: false; errors: string[] };
-
-function isSafeRelativePath(path: string): boolean {
-  return (
-    !path.startsWith('/') && !path.includes('\\') && path.split('/').every(s => s !== '' && s !== '.' && s !== '..')
-  );
-}
 
 /** Checks the pushed dir's metadata against the push limits; `entry_point` is relative to the pushed dir. */
 export function checkArtifactPush(input: {

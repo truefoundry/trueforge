@@ -19,7 +19,7 @@ function modelWithContextLength(contextLength: number): AgentModel {
   return { client, name: TEST_MODEL_NAME, properties: { contextLength } };
 }
 
-async function compactionEventTypes(model: AgentModel, contextTokens: number): Promise<string[]> {
+async function compactionEventTypes(model: AgentModel, contextTokens: number, autoRouted = false): Promise<string[]> {
   const processor = contextCompaction({}).preLLMProcessors?.[0];
   if (processor === undefined) {
     throw new Error('expected a compaction processor');
@@ -29,6 +29,8 @@ async function compactionEventTypes(model: AgentModel, contextTokens: number): P
     currentContextUsage: { prompt_tokens: contextTokens, completion_tokens: 0 },
     context: [{ role: 'user', content: 'hello' }],
     model,
+    autoRouted,
+    decision: null,
   };
   const types: string[] = [];
   for await (const output of processor.processPreLLM(execution)) {
@@ -51,6 +53,32 @@ describe('contextCompaction', () => {
       EventType.AGENT_CONTEXT_OVERWRITE,
     ]);
     expect(small.client.createNonStream).toHaveBeenCalledTimes(1);
+    expect(small.client.createNonStream).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        metadata: {
+          'tfg.thread_id': 'main',
+          'tfg.usage_reason': 'compaction',
+        },
+      }),
+    );
+  });
+
+  it('tags the compaction call auto when routing owns the model', async () => {
+    const model = modelWithContextLength(10_000);
+
+    await compactionEventTypes(model, 50_000, true);
+
+    expect(model.client.createNonStream).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        metadata: {
+          'tfg.thread_id': 'main',
+          'tfg.usage_reason': 'compaction',
+          'tfg.model_type': 'auto',
+        },
+      }),
+    );
   });
 });
 
