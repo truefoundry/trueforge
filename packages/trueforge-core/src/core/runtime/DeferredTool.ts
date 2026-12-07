@@ -4,7 +4,7 @@ import type { Logger } from 'winston';
 import { z } from 'zod';
 import type { ApprovalDecision } from '../events/schema';
 import { InstructionBuilder } from '../InstructionBuilder';
-import type { InternalToolCallInfo } from '../llm/LLMTypes';
+import type { InternalToolCallInfo, ToolInfo } from '../llm/LLMTypes';
 import {
   type AgentToolSchema,
   type CallToolResponse,
@@ -106,6 +106,34 @@ export class DeferredTool extends LocalToolMCP {
 
   protected getTools(): ToolDefinition[] {
     return this.tools;
+  }
+
+  /**
+   * Label for a streamed `call_tool` once its arguments are complete.
+   * Uses the server already held in memory. Listing tools would refresh OAuth
+   * credentials; the saved message does that lookup after cancellation is checked.
+   */
+  displayToolInfo(args: Record<string, unknown>): ToolInfo | undefined {
+    const parsed = callToolSchema.safeParse(args);
+    if (!parsed.success) {
+      return undefined;
+    }
+    const server = this.resolveServer(parsed.data.mcp_server);
+    if (server === undefined) {
+      return undefined;
+    }
+    if (server.serverClass === 'remote') {
+      return {
+        type: 'mcp',
+        name: parsed.data.tool_name,
+        server_id: server.id,
+        server_name: server.name,
+      };
+    }
+    return {
+      type: 'truefoundry-system',
+      name: parsed.data.tool_name,
+    };
   }
 
   override async toolCallInfo(

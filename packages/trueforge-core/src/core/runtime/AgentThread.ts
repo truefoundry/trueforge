@@ -108,7 +108,7 @@ import {
   toEnrichedToolCall,
   toToolCallInfo,
 } from './contextUtils';
-import { DeferredTool } from './DeferredTool';
+import { CALL_TOOL_NAME, DeferredTool } from './DeferredTool';
 import { finishReasonErrorMessage } from './finishReasonError';
 import { createEmptyAgentThreadMetrics, updateMetricsFromUsage, type AgentThreadMetrics } from './metrics';
 import { getClosableOpenToolCallIds, OpenToolCallCloser } from './OpenToolCallCloser';
@@ -1295,8 +1295,8 @@ export class AgentThread {
     });
   }
 
-  /** Adds the real tool of each deferred call to the finish delta, where its arguments are complete. */
-  private async withResolvedDeferredToolCalls({
+  /** Adds the in-memory server label of each deferred call to the finish delta, where its arguments are complete. */
+  private withResolvedDeferredToolCalls({
     delta,
     streamedToolCalls,
     toolMapping,
@@ -1304,26 +1304,22 @@ export class AgentThread {
     delta: ModelMessageDeltaEvent;
     streamedToolCalls: Map<number, StreamedToolCall>;
     toolMapping: Map<string, MappedMCPTool>;
-  }): Promise<ModelMessageDeltaEvent> {
-    const resolvedToolCalls: ExtendedDeltaToolCall[] = [];
-    try {
-      for (const [index, toolCall] of streamedToolCalls) {
-        const mapped = toolMapping.get(toolCall.name);
-        if (!mapped || toolCall.id === '') {
-          continue;
-        }
-        const toolInfo = await mapped.toolSet.toolCallInfo(
-          { name: mapped.originalToolName, arguments: tryParseToolArgs(toolCall.arguments) },
-          true /* resolveUnderlyingTool */,
-        );
-        if (toolInfo.is_deferred) {
-          resolvedToolCalls.push({ index, id: toolCall.id, tool_info: toToolCallInfo(toolInfo) });
-        }
-      }
-    } catch (error) {
-      // The saved message repeats this lookup and fails the step there, so the delta keeps its wrapper label.
-      this.logger.warn('Failed to resolve deferred tool info for the finish delta', extractErrorLogFields(error));
+  }): ModelMessageDeltaEvent {
+    const deferredTool = this.deferredTool;
+    if (deferredTool === undefined) {
       return delta;
+    }
+    const resolvedToolCalls: ExtendedDeltaToolCall[] = [];
+    for (const [index, toolCall] of streamedToolCalls) {
+      const mapped = toolMapping.get(toolCall.name);
+      if (mapped === undefined || toolCall.id === '' || toolCall.name !== CALL_TOOL_NAME) {
+        continue;
+      }
+      const toolInfo = deferredTool.displayToolInfo(tryParseToolArgs(toolCall.arguments));
+      if (toolInfo === undefined) {
+        continue;
+      }
+      resolvedToolCalls.push({ index, id: toolCall.id, tool_info: toolInfo });
     }
     if (resolvedToolCalls.length === 0) {
       return delta;
@@ -1405,7 +1401,7 @@ export class AgentThread {
             });
           }
           if (deltaEvent.finish_reason != null) {
-            deltaEvent = await this.withResolvedDeferredToolCalls({
+            deltaEvent = this.withResolvedDeferredToolCalls({
               delta: deltaEvent,
               streamedToolCalls,
               toolMapping,

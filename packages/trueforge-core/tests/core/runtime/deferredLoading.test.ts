@@ -270,6 +270,7 @@ describe('AgentThread deferred meta tools', () => {
     const server = makeMockIMCPServer({
       name: 'lazy-server',
       preload: false,
+      serverClass: 'remote',
       tools: [{ name: 'actual_tool', description: 'Actual tool', inputSchema: OBJECT_INPUT_SCHEMA, preload: false }],
     });
     server.toolCallInfo = toolCallInfo;
@@ -302,7 +303,8 @@ describe('AgentThread deferred meta tools', () => {
     });
 
   it('emits resolved tool info on the finish delta of a deferred tool call', async () => {
-    const thread = deferredCallThread(actualToolCallInfo);
+    const toolCallInfo = jest.fn(actualToolCallInfo);
+    const thread = deferredCallThread(toolCallInfo);
     const modelDeltas: ModelMessageDeltaEvent[] = [];
     let modelMessageId: string | undefined;
     let finalModelMessage: ModelMessageEvent | undefined;
@@ -358,6 +360,7 @@ describe('AgentThread deferred meta tools', () => {
         },
       },
     ]);
+    expect(toolCallInfo).toHaveBeenCalledTimes(1);
   });
 
   it('keeps arguments that arrive with the finish reason and still resolves the call', async () => {
