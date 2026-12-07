@@ -1,7 +1,13 @@
 import type { ChatCompletionCreateParams, ChatCompletionCreateParamsStreaming } from 'openai/resources/chat';
 import type { ExtendedChatCompletionChunk, RawAssistantMessageWithUsage } from './LLMTypes';
 
-export type AgentMetadata = Record<string, string>;
+/** Why a model call is made. */
+export type ModelUsageReason = 'session' | 'compaction' | 'auto_selection';
+
+export interface AgentMetadata extends Record<string, string> {
+  'tfg.thread_id': string;
+  'tfg.usage_reason': ModelUsageReason;
+}
 
 /**
  * OpenAI chat-completion request shapes with `model` removed.
