@@ -674,6 +674,7 @@ describe('AgentThreadOrchestrator.send: approval policy validation', () => {
     toolSet = makeApprovalGatedWriteNoteToolSet().toolSet;
     const thread = new AgentThread({
       lastUsedModel: null,
+      resolveLastUsedModel: null,
       definition: {
         instruction: INSTRUCTION,
         messages: undefined,
@@ -841,6 +842,7 @@ function makeApprovalHarness(
   const { toolSet, callTool } = makeApprovalGatedWriteNoteToolSet();
   const agentThreadInput: AgentThreadConstructorInput = {
     lastUsedModel: null,
+    resolveLastUsedModel: null,
     definition: {
       instruction: INSTRUCTION,
       messages: undefined,
@@ -912,6 +914,7 @@ function makeApprovalHarnessWithUserToolSet(
   const { toolSet, callTool } = makeApprovalGatedWriteNoteToolSet();
   const agentThreadInput: AgentThreadConstructorInput = {
     lastUsedModel: null,
+    resolveLastUsedModel: null,
     definition: {
       instruction: INSTRUCTION,
       messages: undefined,
