@@ -8,6 +8,7 @@ import {
   mcpDisplayName,
   parseAskUserQuestionArgs,
   parseMcpToolArgs,
+  parsePushArtifactResult,
   parseSandboxArgs,
   parseSandboxResult,
   toStatus,
@@ -61,6 +62,25 @@ describe('toolCallParsing', () => {
       resultJson: '{"response":{"exitCode":0,"result":"streamed output"',
     });
     expect(parseSandboxResult('plain')).toEqual({ resultText: 'plain' });
+  });
+
+  it('parses push_artifact success results and rejects errors', () => {
+    expect(parsePushArtifactResult({ artifact_id: 'a1', name: 'Report', url: '/artifacts/a1' })).toEqual({
+      artifactId: 'a1',
+      name: 'Report',
+    });
+    expect(parsePushArtifactResult(JSON.stringify({ artifact_id: 'a1', name: 'Report' }))).toEqual({
+      artifactId: 'a1',
+      name: 'Report',
+    });
+    expect(
+      parsePushArtifactResult({
+        content: [{ type: 'text', text: JSON.stringify({ artifact_id: 'a1', name: 'Report' }) }],
+      }),
+    ).toEqual({ artifactId: 'a1', name: 'Report' });
+    expect(parsePushArtifactResult({ error_message: 'Push failed' })).toBeNull();
+    expect(parsePushArtifactResult({ artifact_id: '', name: 'Report' })).toBeNull();
+    expect(parsePushArtifactResult('plain')).toBeNull();
   });
 
   it('parses mcp tool args and display names', () => {

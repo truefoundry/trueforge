@@ -25,6 +25,7 @@ import { ASK_USER_TOOL_NAME } from '../utils/toolCallParsing.js';
 import { AgentStepsContainer } from './AgentStepsContainer.js';
 import { AssistantLeafPartContainer } from './AssistantLeafPartContainer.js';
 import { AssistantTextContainer } from './AssistantTextContainer.js';
+import { MessagePushArtifactsContainer } from './MessagePushArtifactsContainer.js';
 import { ReasoningContainer } from './ReasoningContainer.js';
 import { useSessionReplay } from './sessionReplayContext.js';
 import { ToolGroupContainer, type ThreadGroupPart } from './ToolGroupContainer.js';
@@ -183,6 +184,7 @@ export function AssistantMessageContainer() {
             }
           }}
         </MessagePrimitive.GroupedParts>
+        <MessagePushArtifactsContainer />
         {showIndicator ? <MessageIndicator label={loaderLabel} /> : null}
       </AssistantMessageBubble>
     </MessagePrimitive.Root>

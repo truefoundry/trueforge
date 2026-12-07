@@ -92,6 +92,7 @@ const expectedRuntimeExports: Array<keyof typeof sdk> = [
   'DraftModelSelector',
   'ArtifactsButton',
   'ArtifactsPage',
+  'PushArtifactResult',
   'EnvironmentsButton',
   'EnvironmentsPage',
   'ToasterProvider',

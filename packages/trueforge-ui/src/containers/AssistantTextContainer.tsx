@@ -13,6 +13,7 @@ import { useCallback, useMemo, useRef } from 'react';
 import { FilePreviewLoaderScope, FilePreviewTurnScope } from '../filePreview/FilePreviewContext.js';
 import { MARKDOWN_SMOOTH_BACKLOG_CHARS, useThrottledMarkdownText } from '../hooks/useThrottledMarkdownText.js';
 import { useSlot } from '../theme/SlotsProvider.js';
+import { savedPushArtifacts } from '../utils/toolCallParsing.js';
 import { filenameFromPath, triggerBrowserDownload } from '../utils/triggerBrowserDownload.js';
 import { useToasterOptional } from './ToasterContainer.js';
 
@@ -27,6 +28,8 @@ export function AssistantTextContainer() {
   const turnId = useTrueForgeTurnId();
   const loadSandboxFile = useCallback((path: string) => downloadRef.current.downloadSandboxFile(path), []);
   const partState = useAuiState(s => s.part as MessagePartState & (TextMessagePart | ReasoningMessagePart));
+  // A saved push_artifact preview already covers the message's files, so the sandbox block is skipped.
+  const hideSandboxArtifacts = useAuiState(s => savedPushArtifacts(s.message.parts).length > 0);
 
   // Preserve the typewriter effect while it keeps pace. If its visible prefix falls too far
   // behind the raw stream, latch this part into bounded latest-prefix snapshots instead of
@@ -78,8 +81,15 @@ export function AssistantTextContainer() {
 
   // Skip markdown re-parse when a raw SSE tick did not advance the committed display text.
   const markdown = useMemo(
-    () => <Markdown content={text} isStreaming={isStreaming} onDownloadArtifact={handleDownloadArtifact} />,
-    [Markdown, text, isStreaming, handleDownloadArtifact],
+    () => (
+      <Markdown
+        content={text}
+        isStreaming={isStreaming}
+        onDownloadArtifact={handleDownloadArtifact}
+        hideSandboxArtifacts={hideSandboxArtifacts}
+      />
+    ),
+    [Markdown, text, isStreaming, handleDownloadArtifact, hideSandboxArtifacts],
   );
 
   if (turnId == null) return markdown;
