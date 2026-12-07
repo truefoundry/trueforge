@@ -97,7 +97,7 @@ const ConfigureDecisionModelForm = ({
               required
               value={baseUrl}
               onChange={event => setBaseUrl(event.target.value)}
-              placeholder="https://decision-model.example.com/v1"
+              placeholder="https://api.openai.com/v1"
               className={inputClassName}
             />
           </div>
