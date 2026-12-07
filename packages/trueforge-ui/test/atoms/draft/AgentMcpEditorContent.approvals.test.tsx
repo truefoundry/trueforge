@@ -258,9 +258,9 @@ describe('AgentMcpEditorContent tool approvals', () => {
     });
 
     const trigger = screen.getByRole('button', { name: 'Require tool approvals for this server' });
-    expect(trigger).toHaveTextContent('Required');
+    expect(trigger).toHaveTextContent('Destructive only');
     fireEvent.click(trigger);
-    fireEvent.click(screen.getByRole('option', { name: 'Non-required' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Never' }));
 
     expect(onChange).toHaveBeenCalledWith({
       model: { type: 'fixed', name: 'openai/gpt' },
@@ -268,7 +268,7 @@ describe('AgentMcpEditorContent tool approvals', () => {
     });
   });
 
-  it('writes @all when All is chosen while tool listing failed', () => {
+  it('writes @all when All tools is chosen while tool listing failed', () => {
     const onChange = vi.fn();
     renderEditor({
       spec: {
@@ -281,9 +281,9 @@ describe('AgentMcpEditorContent tool approvals', () => {
     });
 
     const trigger = screen.getByRole('button', { name: 'Require tool approvals for this server' });
-    expect(trigger).toHaveTextContent('Non-required');
+    expect(trigger).toHaveTextContent('Never');
     fireEvent.click(trigger);
-    fireEvent.click(screen.getByRole('option', { name: 'All' }));
+    fireEvent.click(screen.getByRole('option', { name: 'All tools' }));
 
     expect(onChange).toHaveBeenCalledWith({
       model: { type: 'fixed', name: 'openai/gpt' },
@@ -291,7 +291,7 @@ describe('AgentMcpEditorContent tool approvals', () => {
     });
   });
 
-  it('shows All in the server approval dropdown when the server gates every tool', () => {
+  it('shows All tools in the server approval dropdown when the server gates every tool', () => {
     renderEditor({
       spec: {
         model: { type: 'fixed', name: 'openai/gpt' },
@@ -302,7 +302,9 @@ describe('AgentMcpEditorContent tool approvals', () => {
       toolsError: 'Failed to list tools',
     });
 
-    expect(screen.getByRole('button', { name: 'Require tool approvals for this server' })).toHaveTextContent('All');
+    expect(screen.getByRole('button', { name: 'Require tool approvals for this server' })).toHaveTextContent(
+      'All tools',
+    );
   });
 
   it('shows the Failed to load tools title and the BE error description', () => {
@@ -317,7 +319,7 @@ describe('AgentMcpEditorContent tool approvals', () => {
     expect(screen.getByText('Upstream timed out while listing tools')).toBeInTheDocument();
   });
 
-  it('shows the approval badge in selected tools only while approvals are not Non-required', () => {
+  it('shows the approval badge in selected tools only while approvals are not Never', () => {
     const failed = { serverTools: [], toolsError: 'Failed to list tools' };
     const on = renderEditor({ spec: mountedSpec, onChange: vi.fn(), ...failed });
     expect(screen.getByText('approval')).toBeInTheDocument();
@@ -332,6 +334,44 @@ describe('AgentMcpEditorContent tool approvals', () => {
       ...failed,
     });
     expect(screen.queryByText('approval')).not.toBeInTheDocument();
+  });
+
+  it('badges a selected tool without annotations only for @all or an exact name match', () => {
+    const failed = { serverTools: [], toolsError: 'Failed to list tools' };
+    const mismatched = renderEditor({
+      spec: {
+        model: { type: 'fixed', name: 'openai/gpt' },
+        mcpServers: [
+          {
+            id: 'linear',
+            name: 'Linear',
+            enableTools: ['delete_item'],
+            requireApprovalForTools: ['export_customer_data'],
+          },
+        ],
+      },
+      onChange: vi.fn(),
+      ...failed,
+    });
+    expect(screen.queryByText('approval')).not.toBeInTheDocument();
+    mismatched.unmount();
+
+    renderEditor({
+      spec: {
+        model: { type: 'fixed', name: 'openai/gpt' },
+        mcpServers: [
+          {
+            id: 'linear',
+            name: 'Linear',
+            enableTools: ['delete_item'],
+            requireApprovalForTools: ['delete_item'],
+          },
+        ],
+      },
+      onChange: vi.fn(),
+      ...failed,
+    });
+    expect(screen.getByText('approval')).toBeInTheDocument();
   });
 
   it('hides the server approval dropdown until the server is mounted', () => {

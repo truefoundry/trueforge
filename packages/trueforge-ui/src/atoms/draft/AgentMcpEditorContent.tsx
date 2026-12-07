@@ -52,17 +52,17 @@ const SERVER_APPROVAL_OPTIONS: ReadonlyArray<{
 }> = [
   {
     value: 'all',
-    label: 'Always',
+    label: 'All tools',
     description: 'Ask for approval before running any tool from this mcp server.',
   },
   {
     value: 'required',
-    label: 'Required',
-    description: 'Ask for approval only for write and destructive tools.',
+    label: 'Destructive only',
+    description: 'Ask for approval only for destructive tools.',
   },
   {
     value: 'non-required',
-    label: 'Not required',
+    label: 'Never',
     description: 'Tools run without asking for approval.',
   },
 ];
@@ -71,7 +71,7 @@ function serverApprovalModeFromSelectors(selectors: readonly string[]): ServerAp
   if (selectors.length === 0) return 'non-required';
   if (selectors.includes(TOOL_TAG_ALL)) return 'all';
   if (sameSelectors(selectors, DEFAULT_APPROVAL_SELECTORS)) return 'required';
-  // Custom per-tool selectors from a previous successful load still mean some tools need approval.
+  // Named/per-tool selectors from a previous successful load still mean some tools need approval.
   return 'required';
 }
 
@@ -438,7 +438,7 @@ export function AgentMcpEditorContent({
     updateMount(activeMount.id, withApprovalSelectors(activeMount.value, approvalSelectorsFor({ tools, approved })));
   };
 
-  // Tool listing failed, so per-tool gating is unavailable — set approval mode to All / Required / Non-required.
+  // Tool listing failed, so per-tool gating is unavailable — set a coarse All / Destructive / Never policy.
   const setServerApprovalMode = (mode: ServerApprovalMode) => {
     if (!activeMount) return;
     updateMount(activeMount.id, withApprovalSelectors(activeMount.value, selectorsForServerApprovalMode(mode)));
@@ -596,11 +596,7 @@ export function AgentMcpEditorContent({
 
                         <div className="min-w-0 flex-1 space-y-1.5">
                           <p className="text-text-primary text-sm font-semibold">Failed to load tools</p>
-                          <ExpandableToolsError
-                            message={
-                              'You can still set tool approvals for this mcp serverYou can still set tool approvals for this mcp serverYou can still set tool approvals for this mcp serverYou can still set tool approvals for this mcp serverYou can still set tool approvals for this mcp serverYou can still set tool approvals for this mcp serverYou can still set tool approvals for this mcp serverYou can still set tool approvals for this mcp serverYou can still set tool approvals for this mcp serverYou can still set tool approvals for this mcp serverYou can still set tool approvals for this mcp serverYou can still set tool approvals for this mcp server'
-                            }
-                          />
+                          <ExpandableToolsError message={toolsError} />
                         </div>
                       </div>
                     </div>
@@ -611,11 +607,11 @@ export function AgentMcpEditorContent({
 
                     {activeMount ? (
                       <div className="flex flex-wrap items-center justify-between gap-3">
-                        <p className="text-text-secondary min-w-0 flex-1 text-sm font-medium">Set tool approvals</p>
+                        <p className="text-text-secondary min-w-0 flex-1 text-sm font-medium">Require approval</p>
                         <PopoverSelect
                           aria-label="Require tool approvals for this server"
-                          className="w-36 shrink-0"
-                          menuClassName="min-w-36"
+                          className="w-42 shrink-0"
+                          menuClassName="min-w-42"
                           value={serverApprovalMode}
                           options={SERVER_APPROVAL_OPTIONS}
                           onValueChange={setServerApprovalMode}
@@ -760,8 +756,8 @@ export function AgentMcpEditorContent({
                 const selected = enabledToolsFromMount(mount.value);
                 const mountSelectors = approvalSelectorsFromMount(mount.value);
                 const mountTools = toolsForMount(mount);
-                // When the tools API failed, the server approval dropdown is the only signal for this mount.
-                const followsServerApproval = toolsError !== null && activeMount?.id === mount.id;
+                // Without tool annotations, only @all / exact names are definitive; class tags need the tool list.
+                const mountHasToolAnnotations = mountTools.length > 0;
                 return (
                   <details
                     key={mount.id}
@@ -824,9 +820,9 @@ export function AgentMcpEditorContent({
                         <Icon name="wrench" className="size-3 shrink-0" />
                         <span className="min-w-0 flex-1 truncate">ALL TOOLS ENABLED</span>
                         {(
-                          followsServerApproval
-                            ? serverApprovalsRequired
-                            : approvedToolNames({ tools: mountTools, selectors: mountSelectors }).size > 0
+                          mountHasToolAnnotations
+                            ? approvedToolNames({ tools: mountTools, selectors: mountSelectors }).size > 0
+                            : serverApprovalsRequired
                         ) ? (
                           <ApprovalBadge />
                         ) : null}
@@ -842,11 +838,11 @@ export function AgentMcpEditorContent({
                         >
                           <Icon name="wrench" className="text-text-secondary size-3 shrink-0" />
                           <span className="min-w-0 flex-1 truncate">{toolName}</span>
-                          {(
-                            followsServerApproval
-                              ? serverApprovalsRequired
-                              : namedToolRequiresApproval({ toolName, tools: mountTools, selectors: mountSelectors })
-                          ) ? (
+                          {namedToolRequiresApproval({
+                            toolName,
+                            tools: mountTools,
+                            selectors: mountSelectors,
+                          }) ? (
                             <ApprovalBadge />
                           ) : null}
                         </button>
