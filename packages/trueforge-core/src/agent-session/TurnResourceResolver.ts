@@ -334,9 +334,7 @@ export class TurnResourceResolver<
             thread_id: threadId,
             reportable_error: { error, extra: { thread_id: threadId } },
           });
-          throw new AgentHarnessError('auto_model_unavailable', 'Auto model selection could not choose a model', {
-            cause: error,
-          });
+          throw new AgentHarnessError('auto_model_unavailable', 'Auto model selection could not choose a model');
         }
         this.deps.logger.warn('Sub-agent model routing failed; falling back to the root model', {
           thread_id: threadId,
