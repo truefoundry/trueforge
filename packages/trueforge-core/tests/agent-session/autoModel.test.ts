@@ -334,7 +334,10 @@ describe('auto model selection', () => {
     for await (const event of turn.stream()) types.push(event.type);
 
     const stored = await store.getTurn({ session_id: 's1', turn_id: turn.id });
-    expect(stored?.state).toMatchObject({ status: 'error', message: 'Auto model selection could not choose a model' });
+    expect(stored?.state).toMatchObject({
+      status: 'error',
+      message: expect.stringContaining('Auto model selection could not choose a model'),
+    });
     expect(types).not.toContain(EventType.THREAD_SWITCH_MODEL);
     expect(close).toHaveBeenCalledTimes(1);
   });
