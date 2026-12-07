@@ -476,7 +476,10 @@ describe('routingConversation', () => {
           },
           {
             type: 'text',
-            text: buildAttachedArtifactsAnnouncement([{ type: 'artifact', name: 'Q2 report', artifact_id: 'art-0' }]),
+            text: buildAttachedArtifactsAnnouncement([
+              { type: 'artifact', name: 'Q1 report', artifact_id: 'art-a' },
+              { type: 'artifact', name: 'Q2 report', artifact_id: 'art-b' },
+            ]),
           },
         ],
       },
@@ -496,7 +499,7 @@ describe('routingConversation', () => {
       {
         role: 'user',
         content:
-          'Look at this\n[attached image: image/png]\n[attached file: spec.pdf, application/pdf]\n[attached file: report.csv, text/csv]\n[attached artifact]',
+          'Look at this\n[attached image: image/png]\n[attached file: spec.pdf, application/pdf]\n[attached file: report.csv, text/csv]\n[attached artifacts: 2]',
       },
       { role: 'user', content: 'Fix this\n[attached file: notes.txt, text/plain]\n[attached artifact: Q3 report]' },
     ]);

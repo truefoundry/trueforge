@@ -117,14 +117,12 @@ export function extractUploadedFilesInAnnouncement(text: string): { filename: st
   return files;
 }
 
-/** Artifact ids named by an attached-artifacts announcement. Empty for any other text. */
-export function extractAttachedArtifactIdsInAnnouncement(text: string): string[] {
+/** Number of artifacts named by an attached-artifacts announcement. 0 for any other text. */
+export function countAttachedArtifactsInAnnouncement(text: string): number {
   return text
     .split('\n')
     .map(line => line.trim())
-    .filter(line => line.startsWith('artifact_id:'))
-    .map(line => line.slice('artifact_id:'.length).trim())
-    .filter(id => id.length > 0);
+    .filter(line => line.startsWith('artifact_id:') && line.slice('artifact_id:'.length).trim().length > 0).length;
 }
 
 function partitionContent(parts: readonly AgentUserContentPart[]): {
