@@ -8,6 +8,7 @@ import type { Context } from 'hono';
 import type { Logger } from 'winston';
 import type { ResolveRequestContext } from '../auth/identity';
 import type { IAgentStore } from '../db/agentStore';
+import type { IDecisionModelStore } from '../db/decisionModelStore';
 import type { IMcpServerWithAuthStore } from '../db/mcpServerStore';
 import type { IMemoryProviderStore } from '../db/memoryProviderStore';
 import type { IModelProviderStore } from '../db/modelProviderStore';
@@ -16,6 +17,7 @@ import type { ISandboxProviderStore } from '../db/sandboxProviderStore';
 import type { WithTransaction } from '../db/transaction';
 import type { IWebSearchProviderStore } from '../db/webSearchProviderStore';
 import type { IOAuthTokenStore } from '../mcp/auth/types';
+import { createDecisionModelsRouter } from './decisionModels';
 import { createSettingsMcpServersRouter } from './mcpServers';
 import { createMemoryProvidersRouter } from './memoryProviders';
 import { createModelProvidersRouter } from './modelProviders';
@@ -32,6 +34,7 @@ export interface SettingsRouterDeps<TTransaction> {
   sandboxEnvironmentStore: ISandboxEnvironmentStore<TTransaction>;
   webSearchProviderStore: IWebSearchProviderStore<TTransaction>;
   memoryProviderStore: IMemoryProviderStore<TTransaction>;
+  decisionModelStore: IDecisionModelStore<TTransaction>;
   /** Delete routes refuse to remove a catalog entry an agent still references. */
   resolveAgentStore: (c: Context) => IAgentStore<TTransaction>;
   withTransaction: WithTransaction<TTransaction>;
@@ -91,6 +94,13 @@ export function createSettingsRouter<TTransaction>(deps: SettingsRouterDeps<TTra
     '/memory-providers',
     createMemoryProvidersRouter({
       resolveMemoryProviderStore: () => deps.memoryProviderStore,
+      resolveRequestContext: deps.resolveRequestContext,
+    }),
+  );
+  router.route(
+    '/decision-models',
+    createDecisionModelsRouter({
+      decisionModelStore: deps.decisionModelStore,
       resolveRequestContext: deps.resolveRequestContext,
     }),
   );

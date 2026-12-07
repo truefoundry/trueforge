@@ -78,6 +78,7 @@ function settingsCapability({
     web_search: { enabled: isAdmin, manage_providers: canManageProviders },
     memory_providers: { enabled: isAdmin && (ownsCatalogs || hasMemoryProvider), manage_providers: canManageProviders },
     auto_model_routing: autoModelRoutingSection,
+    decision_models: catalogSection,
   };
 }
 

@@ -19,6 +19,7 @@ import type { IModelProviderStore } from '../../../src/db/modelProviderStore';
 import { SqliteAgentStore } from '../../../src/db/sqlite/agent-store/SqliteAgentStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
 import { SqliteConfigurationStore } from '../../../src/db/sqlite/configuration-store/SqliteConfigurationStore';
+import { SqliteDecisionModelStore } from '../../../src/db/sqlite/decision-model-store/SqliteDecisionModelStore';
 import { SqliteMcpServerStore } from '../../../src/db/sqlite/mcp-server-store/SqliteMcpServerStore';
 import { SqliteMemoryProviderStore } from '../../../src/db/sqlite/memory-provider-store/SqliteMemoryProviderStore';
 import { SqliteModelProviderStore } from '../../../src/db/sqlite/model-provider-store/SqliteModelProviderStore';
@@ -146,6 +147,7 @@ async function createRouters(): Promise<{
         sandboxEnvironmentStore: new SqliteSandboxEnvironmentStore(db),
         webSearchProviderStore: new SqliteWebSearchProviderStore(db),
         memoryProviderStore: new SqliteMemoryProviderStore(db),
+        decisionModelStore: new SqliteDecisionModelStore(db),
         resolveAgentStore: () => agentStore,
         withTransaction: callback => db.transaction().execute(callback),
         logger: winston.createLogger({ silent: true }),

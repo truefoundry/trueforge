@@ -21,3 +21,11 @@ export const DecisionModelManifestSchema = z
   })
   .strict()
   .openapi('DecisionModelManifest');
+
+export const GetDecisionModelResponseSchema = z
+  .object({
+    data: DecisionModelManifestSchema,
+  })
+  .openapi('GetDecisionModelResponse');
+
+export type DecisionModelManifest = z.infer<typeof DecisionModelManifestSchema>;

@@ -79,10 +79,12 @@ if typing.TYPE_CHECKING:
     from .cron_expression import CronExpression
     from .custom_model_provider import CustomModelProvider
     from .daytona_sandbox_provider_auth import DaytonaSandboxProviderAuth
+    from .decision_model_auth import DecisionModelAuth
     from .decision_model_choice import DecisionModelChoice
     from .decision_model_choice_choice import DecisionModelChoiceChoice
     from .decision_model_choice_probability import DecisionModelChoiceProbability
     from .decision_model_choice_probability_value import DecisionModelChoiceProbabilityValue
+    from .decision_model_manifest import DecisionModelManifest
     from .delete_agent_response import DeleteAgentResponse
     from .delete_mcp_server_response import DeleteMcpServerResponse
     from .delete_model_provider_response import DeleteModelProviderResponse
@@ -103,6 +105,7 @@ if typing.TYPE_CHECKING:
     from .get_capabilities_response import GetCapabilitiesResponse
     from .get_configuration_response import GetConfigurationResponse
     from .get_decision_model_catalog_response import GetDecisionModelCatalogResponse
+    from .get_decision_model_response import GetDecisionModelResponse
     from .get_mcp_server_catalog_response import GetMcpServerCatalogResponse
     from .get_mcp_server_response import GetMcpServerResponse
     from .get_me_response import GetMeResponse
@@ -407,10 +410,12 @@ _dynamic_imports: typing.Dict[str, str] = {
     "CronExpression": ".cron_expression",
     "CustomModelProvider": ".custom_model_provider",
     "DaytonaSandboxProviderAuth": ".daytona_sandbox_provider_auth",
+    "DecisionModelAuth": ".decision_model_auth",
     "DecisionModelChoice": ".decision_model_choice",
     "DecisionModelChoiceChoice": ".decision_model_choice_choice",
     "DecisionModelChoiceProbability": ".decision_model_choice_probability",
     "DecisionModelChoiceProbabilityValue": ".decision_model_choice_probability_value",
+    "DecisionModelManifest": ".decision_model_manifest",
     "DeleteAgentResponse": ".delete_agent_response",
     "DeleteMcpServerResponse": ".delete_mcp_server_response",
     "DeleteModelProviderResponse": ".delete_model_provider_response",
@@ -431,6 +436,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "GetCapabilitiesResponse": ".get_capabilities_response",
     "GetConfigurationResponse": ".get_configuration_response",
     "GetDecisionModelCatalogResponse": ".get_decision_model_catalog_response",
+    "GetDecisionModelResponse": ".get_decision_model_response",
     "GetMcpServerCatalogResponse": ".get_mcp_server_catalog_response",
     "GetMcpServerResponse": ".get_mcp_server_response",
     "GetMeResponse": ".get_me_response",
@@ -759,10 +765,12 @@ __all__ = [
     "CronExpression",
     "CustomModelProvider",
     "DaytonaSandboxProviderAuth",
+    "DecisionModelAuth",
     "DecisionModelChoice",
     "DecisionModelChoiceChoice",
     "DecisionModelChoiceProbability",
     "DecisionModelChoiceProbabilityValue",
+    "DecisionModelManifest",
     "DeleteAgentResponse",
     "DeleteMcpServerResponse",
     "DeleteModelProviderResponse",
@@ -783,6 +791,7 @@ __all__ = [
     "GetCapabilitiesResponse",
     "GetConfigurationResponse",
     "GetDecisionModelCatalogResponse",
+    "GetDecisionModelResponse",
     "GetMcpServerCatalogResponse",
     "GetMcpServerResponse",
     "GetMeResponse",

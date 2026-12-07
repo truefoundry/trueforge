@@ -36,6 +36,7 @@ const ALL_SETTINGS_ON = {
   memory_providers: { enabled: true, manage_providers: true },
   // Closed until model routing is set up for the tenant — see the `auto` describe block.
   auto_model_routing: { enabled: false, manage_providers: false },
+  decision_models: { enabled: true, manage_providers: true },
 };
 
 const ALL_SETTINGS_OFF = {
@@ -46,6 +47,7 @@ const ALL_SETTINGS_OFF = {
   web_search: { enabled: false, manage_providers: false },
   memory_providers: { enabled: false, manage_providers: false },
   auto_model_routing: { enabled: false, manage_providers: false },
+  decision_models: { enabled: false, manage_providers: false },
 };
 
 const NO_PROVIDER_REASON = 'Web search needs a provider, which is not configured.';

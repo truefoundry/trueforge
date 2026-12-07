@@ -29,6 +29,7 @@ import type {
 import type { CurrentContextUsage } from '@truefoundry/trueforge-core/core/runtime/contextUsage';
 import type { ColumnType, Generated, JSONColumnType } from 'kysely';
 import type { ConfigurationManifest } from '../../schemas/configuration';
+import type { DecisionModelManifest } from '../../schemas/decisionModel';
 import type { McpServerManifest } from '../../schemas/mcpServer';
 import type { MemoryProviderManifest } from '../../schemas/memoryProvider';
 import type { ModelProviderManifest } from '../../schemas/modelProvider';
@@ -407,6 +408,17 @@ export interface WebSearchProviderTable {
 }
 
 /**
+ * Configured decision model — mirrors the Postgres `decision_model` table.
+ * PRIMARY KEY (tenant_id)
+ */
+export interface DecisionModelTable {
+  tenant_id: string;
+  manifest: JSONColumnType<DecisionModelManifest, DecisionModelManifest, DecisionModelManifest>;
+  created_at: Date;
+  updated_at: Date;
+}
+
+/**
  * Configured memory provider - mirrors the Postgres `memory_provider` table.
  * PRIMARY KEY (tenant_id)
  */
@@ -704,6 +716,7 @@ export interface Database {
   model_provider: ModelProviderTable;
   web_search_provider: WebSearchProviderTable;
   memory_provider: MemoryProviderTable;
+  decision_model: DecisionModelTable;
   configuration: ConfigurationTable;
   skill: SkillTable;
   sandbox_provider: SandboxProviderTable;

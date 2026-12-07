@@ -1722,6 +1722,20 @@
         ],
         "type": "object"
       },
+      "DecisionModelAuth": {
+        "additionalProperties": false,
+        "properties": {
+          "api_key": {
+            "description": "Decision model API key. Responses are redacted; on PUT, a real value sets/rotates and a redacted value keeps the stored key.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "api_key"
+        ],
+        "type": "object"
+      },
       "DecisionModelChoice": {
         "description": "The option a decision model picked.",
         "properties": {
@@ -1776,6 +1790,30 @@
         "required": [
           "value",
           "probability"
+        ],
+        "type": "object"
+      },
+      "DecisionModelManifest": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "$ref": "#/components/schemas/DecisionModelAuth"
+          },
+          "base_url": {
+            "description": "Base URL of the Decisions API endpoint.",
+            "format": "uri",
+            "type": "string"
+          },
+          "model_id": {
+            "description": "Upstream model identifier sent to the Decisions API.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "model_id",
+          "base_url",
+          "auth"
         ],
         "type": "object"
       },
@@ -2031,6 +2069,17 @@
               "$ref": "#/components/schemas/CatalogDecisionModel"
             },
             "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "GetDecisionModelResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DecisionModelManifest"
           }
         },
         "required": [
@@ -5456,6 +5505,9 @@
           "auto_model_routing": {
             "$ref": "#/components/schemas/SettingsCapabilitySection"
           },
+          "decision_models": {
+            "$ref": "#/components/schemas/SettingsCapabilitySection"
+          },
           "mcp_servers": {
             "$ref": "#/components/schemas/SettingsCapabilitySection"
           },
@@ -5482,7 +5534,8 @@
           "sandbox_providers",
           "web_search",
           "memory_providers",
-          "auto_model_routing"
+          "auto_model_routing",
+          "decision_models"
         ],
         "type": "object"
       },
@@ -12551,6 +12604,106 @@
           "configuration"
         ],
         "x-fern-sdk-method-name": "update"
+      }
+    },
+    "/api/v1/settings/decision-models": {
+      "get": {
+        "description": "The decision model configured for this tenant. `auth.api_key` is redacted.",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetDecisionModelResponse"
+                }
+              }
+            },
+            "description": "The configured decision model."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid Bearer token or auth cookie."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Authenticated but not an admin."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "No decision model configured."
+          }
+        },
+        "summary": "Get the decision model",
+        "tags": [
+          "Models"
+        ],
+        "x-fern-sdk-group-name": [
+          "settings",
+          "decisionModels"
+        ],
+        "x-fern-sdk-method-name": "get"
+      },
+      "put": {
+        "description": "Upserts the single decision model for this tenant. `auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none).",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionModelManifest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetDecisionModelResponse"
+                }
+              }
+            },
+            "description": "The saved decision model."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid request body, or redacted API key with no stored secret to keep."
+          }
+        },
+        "summary": "Create or replace the decision model",
+        "tags": [
+          "Models"
+        ],
+        "x-fern-sdk-group-name": [
+          "settings",
+          "decisionModels"
+        ],
+        "x-fern-sdk-method-name": "create_or_update"
       }
     },
     "/api/v1/settings/mcp-servers": {

@@ -30,6 +30,7 @@ import { SqliteAgentStore } from '../src/db/sqlite/agent-store/SqliteAgentStore'
 import { SqliteArtifactStore } from '../src/db/sqlite/artifact-store/SqliteArtifactStore';
 import { createSqliteDb } from '../src/db/sqlite/client';
 import { SqliteConfigurationStore } from '../src/db/sqlite/configuration-store/SqliteConfigurationStore';
+import { SqliteDecisionModelStore } from '../src/db/sqlite/decision-model-store/SqliteDecisionModelStore';
 import { SqliteMcpServerStore } from '../src/db/sqlite/mcp-server-store/SqliteMcpServerStore';
 import { SqliteMemoryProviderStore } from '../src/db/sqlite/memory-provider-store/SqliteMemoryProviderStore';
 import { SqliteModelProviderStore } from '../src/db/sqlite/model-provider-store/SqliteModelProviderStore';
@@ -80,6 +81,7 @@ const skillStore = new SqliteSkillStore(db);
 const sandboxProviderStore = new SqliteSandboxProviderStore(db);
 const webSearchProviderStore = new SqliteWebSearchProviderStore(db);
 const memoryProviderStore = new SqliteMemoryProviderStore(db);
+const decisionModelStore = new SqliteDecisionModelStore(db);
 const configurationStore = new SqliteConfigurationStore(db);
 // HTTP middleware needs a registry. Document generation does not scrape it.
 const httpMetrics = createHttpMetrics();
@@ -107,6 +109,7 @@ const app = createServerApp({
   sandboxEnvironmentStore,
   sandboxProviderStore,
   webSearchProviderStore,
+  decisionModelStore,
   memoryProviderStore,
   memoryProviders: new MemoryProviderCache({ logger: winston.createLogger({ silent: true }) }),
   configurationStore,

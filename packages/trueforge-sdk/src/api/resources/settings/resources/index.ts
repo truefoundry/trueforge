@@ -1,5 +1,6 @@
 export * from "./configuration/client/requests/index.js";
 export * as configuration from "./configuration/index.js";
+export * as decisionModels from "./decisionModels/index.js";
 export * from "./mcpServers/client/requests/index.js";
 export * as mcpServers from "./mcpServers/index.js";
 export * from "./memoryProviders/client/requests/index.js";

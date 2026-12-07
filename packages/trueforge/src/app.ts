@@ -51,6 +51,7 @@ import type { IAccessControlStore } from './db/accessControlStore';
 import type { AgentRecord, IAgentStore } from './db/agentStore';
 import type { IArtifactStore } from './db/artifactStore';
 import type { IConfigurationStore } from './db/configurationStore';
+import type { IDecisionModelStore } from './db/decisionModelStore';
 import type { IMcpServerWithAuthStore } from './db/mcpServerStore';
 import type { IMemoryProviderStore } from './db/memoryProviderStore';
 import type { IModelProviderStore } from './db/modelProviderStore';
@@ -359,6 +360,7 @@ export interface ServerDeps<TTransaction> {
   decisionModelCatalog: DecisionModelCatalog;
   /** DB singleton, or the platform's env-backed provider in TrueFoundry mode. */
   memoryProviderStore: IMemoryProviderStore<TTransaction>;
+  decisionModelStore: IDecisionModelStore<TTransaction>;
   /** Shared across turns so memory providers keep their caches. */
   memoryProviders: MemoryProviderCache;
   /** Tenant-wide feature switches; DB-backed in every mode. */
@@ -602,6 +604,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
         sandboxEnvironmentStore: deps.sandboxEnvironmentStore,
         webSearchProviderStore: deps.webSearchProviderStore,
         memoryProviderStore: deps.memoryProviderStore,
+        decisionModelStore: deps.decisionModelStore,
         resolveAgentStore: resolveHttpAgentStore,
         withTransaction: deps.withTransaction,
         logger: deps.logger,
