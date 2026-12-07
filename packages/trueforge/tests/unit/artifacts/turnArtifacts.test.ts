@@ -98,7 +98,7 @@ describe('resolveTurnArtifactsProvider', () => {
     [
       "another user's artifact",
       artifactRecord({ created_by_subject: { ...SUBJECT, subject_id: 'u2' } }),
-      { name: 'Report', access: 'none', latest_file_metadata: FILES_METADATA },
+      { name: 'Report', access: undefined, latest_file_metadata: FILES_METADATA },
     ],
     [
       "the user's own artifact",

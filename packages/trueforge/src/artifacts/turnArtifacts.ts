@@ -36,7 +36,7 @@ export async function resolveAttachedArtifacts(input: {
           }
           const artifact = await artifactsProvider.getArtifactWithAccess({ artifact_id: part.artifact_id });
           // 404 for both cases so another user's artifact ids are not revealed.
-          if (artifact === undefined || artifact.access === 'none') {
+          if (artifact?.access === undefined) {
             throw new HTTPException(404, { message: `Artifact not found: ${part.artifact_id}` });
           }
           return { ...part, name: artifact.name };
@@ -79,7 +79,7 @@ export function resolveTurnArtifactsProvider(input: {
         return undefined;
       }
       // Only the creator can push new versions.
-      const access = artifact.created_by_subject.subject_id === subject.subject_id ? 'write' : 'none';
+      const access = artifact.created_by_subject.subject_id === subject.subject_id ? 'write' : undefined;
       return { name: artifact.name, access, latest_file_metadata: artifact.latest_file_metadata };
     },
     listArtifacts: async ({ limit, page_token }) => {
