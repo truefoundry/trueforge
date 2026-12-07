@@ -124,9 +124,16 @@ describe('serverChrome', () => {
     expect(
       isArtifactsChromeEnabled({
         artifacts,
+        capabilities: { artifacts: { status: 'disabled' } },
+      }),
+    ).toBe(true);
+    expect(
+      isArtifactsChromeEnabled({
+        artifacts,
         capabilities: { artifacts: { status: 'not_supported' } },
       }),
     ).toBe(false);
+    expect(isArtifactsChromeEnabled({ artifacts, capabilities: {} })).toBe(false);
     expect(isMetricsChromeEnabled({ metrics: null })).toBe(false);
     expect(isMetricsChromeEnabled({ metrics })).toBe(true);
   });

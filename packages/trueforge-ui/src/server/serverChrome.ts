@@ -96,8 +96,9 @@ export function isArtifactsChromeEnabled({
   artifacts: ArtifactServer | null | undefined;
   capabilities: { artifacts?: { status?: string } } | null | undefined;
 }): boolean {
-  // Require an explicit capabilities.artifacts.status=enabled (same pattern as environments).
-  return artifacts != null && capabilities?.artifacts?.status === 'enabled';
+  // When artifacts are disabled (no sandbox), stored artifacts can still be browsed; only agent tools need the sandbox.
+  const status = capabilities?.artifacts?.status;
+  return artifacts != null && (status === 'enabled' || status === 'disabled');
 }
 
 /** Agent-details Metrics tab (no top-level path). */
