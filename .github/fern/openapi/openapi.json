@@ -6255,6 +6255,10 @@
             "description": "System tool name.",
             "type": "string"
           },
+          "server_name": {
+            "description": "Name of the built-in group that provides this tool.",
+            "type": "string"
+          },
           "type": {
             "description": "Built-in harness system tool; alias of `truefoundry-system`.",
             "enum": [
@@ -6264,8 +6268,8 @@
           }
         },
         "required": [
-          "type",
-          "name"
+          "name",
+          "type"
         ],
         "type": "object"
       },
