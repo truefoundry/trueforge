@@ -9,7 +9,6 @@ function makeServer(params: {
   name: string;
   initInfo?: MCPServerInitInfo;
   tools?: AgentToolSchema[] | undefined;
-  approvalPolicies?: Record<string, ToolApprovalPolicy>;
 }): IToolSet {
   const base = makeMockIMCPServer({
     name: params.name,
@@ -18,7 +17,6 @@ function makeServer(params: {
   });
   return {
     ...base,
-    ...(params.approvalPolicies ? { getApprovalPolicies: jest.fn(() => params.approvalPolicies ?? {}) } : {}),
     listTools: jest.fn((): Promise<ListToolsResponse> =>
       Promise.resolve({
         result: {
@@ -54,27 +52,30 @@ describe('convertMCPServersToTools initialization aggregation', () => {
     expect(convertedTools.tools.length).toBe(2);
   });
 
-  it('carries the tool set approval policies onto its init info', async () => {
+  // The tool set attaches its own policies; this layer must forward the record untouched, since a
+  // dropped approval_policies field erases the stored approvals on the durable write.
+  it('forwards the approval policies already carried by the init info', async () => {
+    const policies: Record<string, ToolApprovalPolicy> = {
+      write_note: { type: 'allow_session' },
+      delete_note: { type: 'allow_session', expire_at: '2999-01-01T00:00:00.000Z' },
+    };
     const withPoliciesInit: MCPServerInitInfo = {
       id: 'with-policies',
       name: 'with-policies',
       session_id: 'sess-with-policies',
-    };
-    const policies: Record<string, ToolApprovalPolicy> = {
-      write_note: { type: 'allow_session' },
-      delete_note: { type: 'allow_session', expire_at: '2999-01-01T00:00:00.000Z' },
+      approval_policies: policies,
     };
     const bareInit: MCPServerInitInfo = { id: 'bare', name: 'bare', session_id: 'sess-bare' };
 
     const { initializationInfo } = await convertMCPServersToTools({
       tfyManagedServers: [],
       userServers: [
-        makeServer({ name: 'with-policies', initInfo: withPoliciesInit, approvalPolicies: policies }),
+        makeServer({ name: 'with-policies', initInfo: withPoliciesInit }),
         makeServer({ name: 'bare', initInfo: bareInit }),
       ],
     });
 
-    expect(initializationInfo).toEqual([bareInit, { ...withPoliciesInit, approval_policies: policies }]);
+    expect(initializationInfo).toEqual([bareInit, withPoliciesInit]);
   });
 
   it('skips initialization entries for OAuth-required servers', async () => {

@@ -1,6 +1,6 @@
 import type { CallToolRequest, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { McpConnectionError } from '../errors';
-import type { ApprovalDecision, ToolApprovalPolicy } from '../events/schema';
+import type { ApprovalDecision, MCPServerInitInfo, ToolApprovalPolicy } from '../events/schema';
 import type { InternalToolCallInfo } from '../llm/LLMTypes';
 import {
   isAuthRequired,
@@ -98,7 +98,7 @@ export class ToolSet implements IToolSet {
 
     return {
       result: { tools: this.toolSelectorPolicy.filterAndAnnotate(tools) },
-      wasInitialized: response.wasInitialized,
+      wasInitialized: this.withApprovalPolicies(response.wasInitialized),
     };
   }
 
@@ -127,12 +127,16 @@ export class ToolSet implements IToolSet {
     }
 
     const response = await this.source.callTool(params, decision);
+    if (!isCallToolResponseResult(response)) {
+      return response;
+    }
     // The priming listTools() may have captured the first-connect init; carry it forward since the
     // subsequent callTool sees an already-open connection and reports none.
-    if (listed.wasInitialized && isCallToolResponseResult(response) && !response.wasInitialized) {
-      return { ...response, wasInitialized: listed.wasInitialized };
+    const wasInitialized = this.withApprovalPolicies(response.wasInitialized ?? listed.wasInitialized);
+    if (!wasInitialized) {
+      return response;
     }
-    return response;
+    return { ...response, wasInitialized };
   }
 
   async toolCallInfo(
@@ -161,6 +165,17 @@ export class ToolSet implements IToolSet {
         this.toolSelectorPolicy.requiresApproval(params.name, annotations) &&
         !this.hasApplicableApprovalPolicy(params.name),
     };
+  }
+
+  // Durable writes replace an mcp_servers entry wholesale, so an init record that omits the
+  // policies erases them. Attach them here, at the only place that owns both, so the record stays
+  // correct however many tool sets relay it.
+  private withApprovalPolicies(init: MCPServerInitInfo | undefined): MCPServerInitInfo | undefined {
+    if (!init) {
+      return undefined;
+    }
+    const approvalPolicies = this.getApprovalPolicies();
+    return Object.keys(approvalPolicies).length > 0 ? { ...init, approval_policies: approvalPolicies } : init;
   }
 
   private async resolveAnnotations(toolName: string): Promise<ToolAnnotations | undefined> {

@@ -61,12 +61,7 @@ export async function convertMCPServersToTools(params: {
 
     const { result: mcpTools, wasInitialized } = listResponse;
     if (wasInitialized) {
-      const approvalPolicies = toolSet.getApprovalPolicies();
-      initializationInfo.push(
-        Object.keys(approvalPolicies).length > 0
-          ? { ...wasInitialized, approval_policies: approvalPolicies }
-          : wasInitialized,
-      );
+      initializationInfo.push(wasInitialized);
     }
     const sortedTools = [...mcpTools.tools].sort((a, b) => (a.name > b.name ? 1 : -1));
     for (const mcpTool of sortedTools) {

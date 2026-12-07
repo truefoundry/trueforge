@@ -1,9 +1,13 @@
+import type { CallToolRequest } from '@modelcontextprotocol/sdk/types.js';
 import type { MCPServerInitInfo } from '../../../src/core/events/schema';
 import type { MappedMCPTool } from '../../../src/core/mcp/convertMCPServers';
 import { executeToolCalls } from '../../../src/core/mcp/executeToolCalls';
-import type { IToolSet } from '../../../src/core/mcp/IMCPServer';
+import type { ToolSource } from '../../../src/core/mcp/IMCPServer';
 import { toolResultResponse } from '../../../src/core/mcp/IMCPServer';
-import { makeMockIMCPServer } from '../harnessMocks';
+import { ToolSet } from '../../../src/core/mcp/ToolSet';
+import { CALL_TOOL_NAME, DeferredTool } from '../../../src/core/runtime/DeferredTool';
+import { NOOP_AGENT_TRACING } from '../../../src/core/tracing/NoopAgentTracing';
+import { makeMockIMCPServer, makeSilentLogger } from '../harnessMocks';
 
 describe('executeToolCalls', () => {
   it('reports invalid tool-arg JSON as a parse failure without calling the tool', async () => {
@@ -70,15 +74,44 @@ describe('executeToolCalls', () => {
     expect(toolCallResults[0]?.failure).toBe(false);
   });
 
-  it('carries the tool set approval policies onto init info from the call path', async () => {
-    const initInfo: MCPServerInitInfo = { id: 'srv', name: 'srv', session_id: 'sess-1' };
-    const toolSet: IToolSet = { ...makeMockIMCPServer({ name: 'srv', preload: false }), supportsApprovals: true };
-    toolSet.getApprovalPolicies = jest.fn(() => ({ search: { type: 'allow_session' as const } }));
-    // A non-preloaded server first connects here, not in the preload listTools().
-    toolSet.callTool = jest.fn(() =>
-      Promise.resolve({ ...toolResultResponse({ text: 'ok' }), wasInitialized: initInfo }),
-    );
-    const toolMapping = new Map<string, MappedMCPTool>([['search', { toolSet, originalToolName: 'search' }]]);
+  // A deferred server is reached through deferred-tools' call_tool, so the init info and the tool
+  // set in the mapping belong to different servers. The record must still carry the real server's
+  // policies, since the durable write replaces the whole mcp_servers entry.
+  it('keeps the approval policies of a server called through deferred-tools', async () => {
+    const initInfo: MCPServerInitInfo = {
+      id: 'slow-mcp',
+      name: 'slow-mcp',
+      session_id: 'sess-1',
+      transport_type: 'streamable-http',
+    };
+    const source: ToolSource = {
+      name: 'slow-mcp',
+      id: 'slow-mcp',
+      serverClass: 'remote',
+      listTools: () =>
+        Promise.resolve({
+          result: { tools: [{ name: 'fast_time', inputSchema: { type: 'object' as const }, preload: false }] },
+          wasInitialized: initInfo,
+        }),
+      callTool: () => Promise.resolve({ ...toolResultResponse({ text: 'ok' }), wasInitialized: undefined }),
+      toolCallInfo: (request: CallToolRequest['params']) =>
+        Promise.resolve({
+          type: 'mcp' as const,
+          mcp_server_id: 'slow-mcp',
+          mcp_server_name: 'slow-mcp',
+          original_tool_name: request.name,
+        }),
+    };
+    const slowMcp = new ToolSet({
+      source,
+      selectors: { enableTools: ['@all'], disableTools: [], preloadTools: [], requireApprovalForTools: ['@all'] },
+      preload: false,
+      approvalPolicies: { fast_time: { type: 'allow_session' } },
+    });
+    const deferredTools = new DeferredTool([slowMcp], { tracing: NOOP_AGENT_TRACING, logger: makeSilentLogger() });
+    const toolMapping = new Map<string, MappedMCPTool>([
+      [CALL_TOOL_NAME, { toolSet: deferredTools, originalToolName: CALL_TOOL_NAME }],
+    ]);
 
     const { initializationInfo } = await executeToolCalls({
       assistantMessage: {
@@ -88,12 +121,15 @@ describe('executeToolCalls', () => {
           {
             id: 'call_1',
             type: 'function',
-            function: { name: 'search', arguments: '{}' },
+            function: {
+              name: CALL_TOOL_NAME,
+              arguments: JSON.stringify({ mcp_server: 'slow-mcp', tool_name: 'fast_time', input: {} }),
+            },
             tool_info: {
               type: 'mcp',
-              mcp_server_id: 'srv',
-              mcp_server_name: 'srv',
-              original_tool_name: 'search',
+              mcp_server_id: 'deferred-tools',
+              mcp_server_name: 'deferred-tools',
+              original_tool_name: CALL_TOOL_NAME,
             },
           },
         ],
@@ -103,6 +139,6 @@ describe('executeToolCalls', () => {
       approvalDecisions: new Map(),
     });
 
-    expect(initializationInfo).toEqual([{ ...initInfo, approval_policies: { search: { type: 'allow_session' } } }]);
+    expect(initializationInfo).toEqual([{ ...initInfo, approval_policies: { fast_time: { type: 'allow_session' } } }]);
   });
 });
