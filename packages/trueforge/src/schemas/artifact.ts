@@ -1,12 +1,23 @@
 import { z } from '@hono/zod-openapi';
 import { SubjectSchema, TokenPaginationSchema } from '@truefoundry/trueforge-core/agent-session';
-import { MAX_TITLE_LENGTH, PAGE_LIMIT } from './common';
+import { ArtifactNameSchema, isSafeRelativePath } from '@truefoundry/trueforge-core/core';
+import { PAGE_LIMIT } from './common';
+
+const ArtifactFilesMetadataSchema = z
+  .object({
+    is_dir: z.boolean().describe('True when the artifact is a directory rather than a single file.'),
+    size_bytes: z.number().int().nonnegative().describe("Total size in bytes of the artifact's files."),
+    entry_point: z.string().describe('File to render first, relative to the artifact files.'),
+  })
+  .strict()
+  .openapi('ArtifactFilesMetadata');
 
 export const ArtifactSchema = z
   .object({
     id: z.string(),
     name: z.string(),
     created_by_subject: SubjectSchema,
+    files_metadata: ArtifactFilesMetadataSchema,
     created_at: z.iso.datetime(),
     updated_at: z.iso.datetime(),
   })
@@ -43,19 +54,6 @@ export const ListSessionArtifactsResponseSchema = z
   })
   .openapi('ListSessionArtifactsResponse');
 
-/** Excludes control characters, bidi embeddings/overrides/isolates, and characters disallowed in file names. */
-// eslint-disable-next-line no-control-regex -- rejecting control characters is the intent
-const ARTIFACT_NAME_PATTERN = /^[^\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069/\\:*?"<>|]*$/;
-
-/** Validates the raw name, then collapses whitespace (incl. line/paragraph separators) to one space and trims. */
-export const ArtifactNameSchema = z
-  .string()
-  .min(1)
-  .max(MAX_TITLE_LENGTH)
-  .regex(ARTIFACT_NAME_PATTERN, 'Must not contain control, bidi, or / \\ : * ? " < > | characters.')
-  .transform(name => name.replace(/\s+/gu, ' ').trim())
-  .refine(name => name.length > 0, 'Must not be blank.');
-
 export const UpdateArtifactRequestSchema = z
   .object({
     name: ArtifactNameSchema.describe('New artifact name. Whitespace is collapsed and trimmed; must not be blank.'),
@@ -65,13 +63,36 @@ export const UpdateArtifactRequestSchema = z
 
 export const UpdateArtifactResponseSchema = z.object({ data: ArtifactSchema }).openapi('UpdateArtifactResponse');
 
-/** `artifact_version.files_metadata` jsonb only — not on wire responses. */
-export const ArtifactFilesMetadataSchema = z
-  .object({
-    entry_point: z.string().describe('Default file to render, relative to the version files.'),
-    total_bytes: z.number().int().nonnegative(),
-    root_path: z.string().describe('Storage location of the files; key prefix in case of S3.'),
-  })
-  .strict();
+export const GetArtifactResponseSchema = z.object({ data: ArtifactSchema }).openapi('GetArtifactResponse');
 
-export type ArtifactFilesMetadata = z.infer<typeof ArtifactFilesMetadataSchema>;
+export const ListArtifactFilesRequestQuerySchema = z
+  .object({
+    path: z
+      .string()
+      // Leaves room for the root path within S3's 1024-byte key limit.
+      .max(512)
+      .refine(
+        path => path === '' || isSafeRelativePath(path.replace(/\/$/, '')),
+        'Must be a relative directory path without empty, "." or ".." segments.',
+      )
+      .optional()
+      .describe('Directory to list, relative to the artifact files (e.g. `data/`). Defaults to the top level.'),
+  })
+  .openapi('ListArtifactFilesRequestQuery');
+
+export const ArtifactFileSchema = z
+  .object({
+    path: z.string().describe('Path relative to the artifact files; directories end with `/`.'),
+    is_dir: z.boolean(),
+    s3_url: z.string().nullable().describe('Short-lived download URL; null for directories.'),
+    size_bytes: z.number().int().nonnegative().nullable().describe('Size in bytes; null for directories.'),
+    last_modified: z.iso.datetime().nullable().describe('Last modification time; null for directories.'),
+  })
+  .strict()
+  .openapi('ArtifactFile');
+
+export type ArtifactFile = z.infer<typeof ArtifactFileSchema>;
+
+export const ListArtifactFilesResponseSchema = z
+  .object({ data: z.array(ArtifactFileSchema) })
+  .openapi('ListArtifactFilesResponse');

@@ -12,7 +12,13 @@ import type {
 
 export type ResolvedServerState =
   | { status: 'loading'; server: null; error: null }
-  | { status: 'ready'; server: AgentUIServer; error: null }
+  | {
+      status: 'ready';
+      server: AgentUIServer;
+      error: null;
+      /** Present when the built-in config included a host-loaded capabilities snapshot. */
+      capabilities?: AgentBuilderCapabilitiesResponse['data'];
+    }
   | { status: 'error'; server: null; error: unknown };
 
 /** Fallback when an older runtime adapter omits `getCapabilities`. */
@@ -27,9 +33,11 @@ const DEFAULT_CAPABILITIES = {
       sandboxProviders: { enabled: true, manageProviders: true },
       webSearch: { enabled: true, manageProviders: true },
       memoryProviders: { enabled: true, manageProviders: true },
+      autoModelRouting: { enabled: false, manageProviders: false },
     },
     webSearch: { enabled: false },
-    auto: { status: 'not_configured' },
+    autoModelRouting: { status: 'not_configured' },
+    artifacts: { status: 'not_configured' },
     sessionSharing: { granularity: 'tenant' },
   },
 } satisfies AgentBuilderCapabilitiesResponse;
@@ -103,6 +111,8 @@ export function useResolvedServer(
   const trueforgeFetch = builtIn?.fetch;
   const catalog = builtIn?.catalog;
   const permissions = builtIn?.permissions;
+  const artifacts = builtIn?.artifacts;
+  const capabilitiesSeed = builtIn?.capabilities;
 
   const [state, setState] = useState<ResolvedServerState>(() => {
     if (directServer) {
@@ -128,6 +138,7 @@ export function useResolvedServer(
         ...(trueforgeFetch !== undefined ? { fetch: trueforgeFetch } : {}),
         ...(catalog != null ? { catalog } : {}),
         ...(permissions != null ? { permissions } : {}),
+        ...(artifacts != null ? { artifacts } : {}),
       });
     };
 
@@ -139,6 +150,7 @@ export function useResolvedServer(
             status: 'ready',
             server: toAgentUIServer(server, undefined, undefined),
             error: null,
+            ...(capabilitiesSeed == null ? {} : { capabilities: capabilitiesSeed }),
           });
         } catch (error: unknown) {
           onError?.(error);
@@ -154,7 +166,17 @@ export function useResolvedServer(
     return () => {
       cancelled = true;
     };
-  }, [directServer, trueforgeBaseUrl, trueforgeToken, trueforgeFetch, catalog, permissions, onError]);
+  }, [
+    directServer,
+    trueforgeBaseUrl,
+    trueforgeToken,
+    trueforgeFetch,
+    catalog,
+    permissions,
+    artifacts,
+    capabilitiesSeed,
+    onError,
+  ]);
 
   return state;
 }

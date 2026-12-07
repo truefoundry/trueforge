@@ -2,6 +2,7 @@ import type { ResolvedRoutes } from '../routing/types.js';
 import type {
   AgentMetricsServer,
   AgentSessionsServer,
+  ArtifactServer,
   CatalogServer,
   SandboxEnvironmentServer,
   ScheduleServer,
@@ -42,6 +43,7 @@ const SETTINGS_SECTIONS = [
   'sandboxProviders',
   'webSearch',
   'memoryProviders',
+  'autoModelRouting',
 ] as const satisfies readonly (keyof SettingsCapability)[];
 
 /**
@@ -86,6 +88,18 @@ export function isEnvironmentsChromeEnabled({
   return sandboxEnvironments != null && capabilities?.sandbox?.environments?.enabled === true;
 }
 
+/** Artifacts page (list + preview). */
+export function isArtifactsChromeEnabled({
+  artifacts,
+  capabilities,
+}: {
+  artifacts: ArtifactServer | null | undefined;
+  capabilities: { artifacts?: { status?: string } } | null | undefined;
+}): boolean {
+  // Require an explicit capabilities.artifacts.status=enabled (same pattern as environments).
+  return artifacts != null && capabilities?.artifacts?.status === 'enabled';
+}
+
 /** Agent-details Metrics tab (no top-level path). */
 export function isMetricsChromeEnabled({ metrics }: { metrics: AgentMetricsServer | null | undefined }): boolean {
   return metrics != null;
@@ -102,6 +116,7 @@ export function toEffectiveRoutes({
   sessions,
   schedules,
   sandboxEnvironments,
+  artifacts,
 }: {
   routes: ResolvedRoutes;
   catalog: CatalogServer | null | undefined;
@@ -109,12 +124,14 @@ export function toEffectiveRoutes({
     | {
         settings?: SettingsCapability;
         sandbox?: { environments?: { enabled?: boolean } };
+        artifacts?: { status?: string };
       }
     | null
     | undefined;
   sessions: AgentSessionsServer | null | undefined;
   schedules: ScheduleServer | null | undefined;
   sandboxEnvironments: SandboxEnvironmentServer | null | undefined;
+  artifacts: ArtifactServer | null | undefined;
 }): ResolvedRoutes {
   const sessionsEnabled = isSessionsChromeEnabled({ sessions });
   return {
@@ -125,5 +142,7 @@ export function toEffectiveRoutes({
     libraryAgent: sessionsEnabled ? routes.libraryAgent : null,
     schedules: isSchedulesChromeEnabled({ schedules }) ? routes.schedules : null,
     environments: isEnvironmentsChromeEnabled({ sandboxEnvironments, capabilities }) ? routes.environments : null,
+    artifacts: isArtifactsChromeEnabled({ artifacts, capabilities }) ? routes.artifacts : null,
+    artifact: isArtifactsChromeEnabled({ artifacts, capabilities }) ? routes.artifact : null,
   };
 }

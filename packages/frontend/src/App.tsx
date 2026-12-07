@@ -5,6 +5,7 @@ import {
   ThemeProvider,
   TrueForgeUI,
   useTheme,
+  type AgentBuilderCapabilitiesResponse,
   type AnalyticsConfig,
   type SlotOverrides,
   type ThemeConfig,
@@ -32,10 +33,11 @@ import { withSentryRootSpan } from './sentryFetch';
 const POSTHOG_API_KEY = import.meta.env.VITE_POSTHOG_API_KEY;
 const POSTHOG_HOST = import.meta.env.VITE_POSTHOG_HOST ?? 'https://us.i.posthog.com';
 const SENTRY_DSN = import.meta.env.VITE_SENTRY_DSN;
-
 if (SENTRY_DSN) {
   Sentry.init({
     dsn: SENTRY_DSN,
+    // Alert rules route on these tags, so priority can be retuned in Sentry without a release.
+    initialScope: { tags: { service: 'trueforge-ui', priority: 'p1' } },
     integrations: [
       Sentry.browserTracingIntegration({ instrumentPageLoad: false, instrumentNavigation: false, enableInp: false }),
     ],
@@ -64,7 +66,7 @@ const authAwareFetch = SENTRY_DSN ? withSentryRootSpan(createAuthAwareFetch()) :
 const bootClient = createTrueForgeClient({ baseUrl: API_BASE_URL, fetch: authAwareFetch });
 const routerBasename = uiRouterBasename();
 
-/** Host brand: primary CTA fill is a gradient (see `index.css`); keep solid token for accents. */
+/** Host brand: solid indigo-500 in light; gradient fill in dark (see `index.css`). */
 const appTheme: ThemeConfig = {
   className: 'harness-primary-gradient',
   tokens: {
@@ -93,7 +95,11 @@ function Loader() {
 type BootState =
   | { status: 'loading' }
   | { status: 'error'; message: string }
-  | { status: 'ready'; defaultAgentSpec: HarnessAgentSpec };
+  | {
+      status: 'ready';
+      defaultAgentSpec: HarnessAgentSpec;
+      capabilities: AgentBuilderCapabilitiesResponse['data'];
+    };
 
 export function App() {
   const authError = parseAuthErrorReason(window.location.search);
@@ -151,6 +157,7 @@ export function App() {
           // The shell's onboarding flow connects the first model; the draft picks it up afterwards.
           setBoot({
             status: 'ready',
+            capabilities,
             defaultAgentSpec: {
               model: { type: 'fixed', name: '' },
               config: sandboxConfig,
@@ -161,6 +168,7 @@ export function App() {
         const defaultReasoningEffort = resolveReasoningEffort(first.properties.reasoningEfforts, undefined);
         setBoot({
           status: 'ready',
+          capabilities,
           defaultAgentSpec: {
             model: {
               type: 'fixed',
@@ -258,6 +266,7 @@ export function App() {
           type: 'trueforge',
           baseUrl: API_BASE_URL,
           fetch: authAwareFetch,
+          capabilities: boot.capabilities,
         }}
         layout="sidebar"
         withRouter

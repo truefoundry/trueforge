@@ -1,4 +1,5 @@
 import type { Logger } from 'winston';
+import type { IArtifactsProvider } from '../core/artifacts/ArtifactsProvider';
 import type { AgentCapability } from '../core/capabilities/AgentCapability';
 import { AgentHarnessError } from '../core/errors';
 import type { ToolApprovalPolicy } from '../core/events/schema';
@@ -22,7 +23,7 @@ import {
   type RouteResult,
 } from '../core/modelRouting/router';
 import type { AgentModel } from '../core/runtime/AgentModel';
-import type { AgentInfo, ModelSnapshot } from '../core/runtime/AgentThread.types';
+import type { AgentInfo, ModelResolution, ModelSnapshot } from '../core/runtime/AgentThread.types';
 import type { HarnessSandbox, SandboxInfo } from '../core/sandbox/Sandbox';
 import type { AgentTracing } from '../core/tracing/AgentTracing';
 import { NOOP_AGENT_TRACING } from '../core/tracing/NoopAgentTracing';
@@ -184,6 +185,8 @@ export class TurnResourceResolver<
       agent?: ((agentId: string) => Promise<AgentSpec>) | undefined;
       /** Host web-search backend; omit when not configured. */
       webSearchProvider?: IWebSearchProvider | undefined;
+      /** Host artifacts provider for this turn; omit when artifacts are off. */
+      artifactsProvider?: IArtifactsProvider | undefined;
       /**
        * Main-thread capabilities. Called once per root resolve, so each call gets fresh instances.
        * A child thread passes `agent_info` and does not receive these. A subclass that replaces
@@ -209,6 +212,10 @@ export class TurnResourceResolver<
 
   get webSearchProvider(): IWebSearchProvider | undefined {
     return this.deps.webSearchProvider;
+  }
+
+  get artifactsProvider(): IArtifactsProvider | undefined {
+    return this.deps.artifactsProvider;
   }
 
   get logger(): Logger {
@@ -364,15 +371,15 @@ export class TurnResourceResolver<
 
   async resolveModel(input: {
     spec: AgentSpec;
-    model: ModelSnapshot | undefined;
+    carriedModel: ModelSnapshot | undefined;
     routingInput: RouteInput | undefined;
-  }): Promise<{ model: AgentModel; routed: boolean }> {
-    const { spec } = input;
-    const specModel = spec.model;
+  }): Promise<ModelResolution> {
+    const specModel = input.spec.model;
     const routingInput = input.routingInput;
     const routeModel = this.#routeModel;
     const result = routingInput !== undefined && routeModel !== undefined ? await routeModel(routingInput) : undefined;
-    const routed = result?.type === 'routed' ? result.routed : undefined;
+    // Absent when this call was not routed, or the router found no match.
+    const routedModel = result?.type === 'routed' ? result.routed : undefined;
     const decisionCallError = result?.type === 'none' ? result.decisionCallError : undefined;
     if (routingInput !== undefined && decisionCallError !== undefined) {
       reportDecisionCallFailure({
@@ -381,7 +388,7 @@ export class TurnResourceResolver<
         error: decisionCallError,
       });
     }
-    const fallbackModel = input.model?.name ?? (specModel.type === 'fixed' ? specModel.name : undefined);
+    const fallbackModel = input.carriedModel?.name ?? (specModel.type === 'fixed' ? specModel.name : undefined);
     if (
       routingInput !== undefined &&
       result?.type === 'none' &&
@@ -395,31 +402,36 @@ export class TurnResourceResolver<
         fallbackModel,
       });
     }
-    const chosen = routed === undefined ? input.model : { name: routed.model, effort: routed.effort };
-    const name = chosen?.name ?? (specModel.type === 'fixed' ? specModel.name : undefined);
-    if (name === undefined) {
+    // The router wins. Otherwise keep the saved or inherited model passed in.
+    const chosenModel = routedModel ? { name: routedModel.model, effort: routedModel.effort } : input.carriedModel;
+    // A fixed spec names its own model when nothing was routed or passed in.
+    const modelName = chosenModel?.name ?? (specModel.type === 'fixed' ? specModel.name : undefined);
+    if (!modelName) {
       throwMissingAutoModel({
         logger: this.deps.logger,
         routingInput: result === undefined ? undefined : routingInput,
         alreadyReported: decisionCallError !== undefined,
       });
     }
-    const resolvedModel = await this.getModel(name);
-    // The spec's params belong to its own model, and routing drops them; any other model runs on its defaults. A chosen
-    // effort replaces either.
-    const baseParams =
-      routed === undefined && specModel.type === 'fixed' && name === specModel.name
-        ? { ...resolvedModel.defaultModelParams, ...specModel.params }
-        : { ...resolvedModel.defaultModelParams };
+    const resolvedModel = await this.getModel(modelName);
+    // Spec params belong to the spec's own model. Any other model runs on its defaults.
+    const keepSpecParams = !routedModel && specModel.type === 'fixed' && modelName === specModel.name;
+    const baseParams = {
+      ...resolvedModel.defaultModelParams,
+      ...(keepSpecParams ? specModel.params : undefined),
+    };
+    // A named root is the only thread with neither a task to route nor a model passed in.
+    const isNamedRoot = !input.routingInput && !input.carriedModel;
     return {
       model: {
         client: resolvedModel.modelClient,
-        name,
-        ...(resolvedModel.providerType !== undefined ? { providerType: resolvedModel.providerType } : {}),
+        name: modelName,
+        providerType: resolvedModel.providerType,
         properties: resolvedModel.modelProperties,
-        params: applySavedEffort(baseParams, chosen?.effort),
+        params: applySavedEffort(baseParams, chosenModel?.effort),
       },
-      routed: routed !== undefined,
+      autoRouted: this.autoModelRouterAvailable && !isNamedRoot,
+      decision: routedModel?.decision ?? null,
     };
   }
 

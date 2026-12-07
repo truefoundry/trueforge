@@ -1,0 +1,321 @@
+// @vitest-environment jsdom
+import { AssistantRuntimeProvider, useExternalStoreRuntime, type ThreadMessageLike } from '@assistant-ui/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { ArtifactsButton } from '@/atoms/ArtifactsButton.js';
+import { ArtifactsPage } from '@/atoms/artifacts/ArtifactsPage.js';
+import { ServerProvider } from '@/server/ServerContext.js';
+import { ShellModeProvider, useOptionalShellMode } from '@/server/ShellModeContext.js';
+import type { AgentBuilderCapabilitiesResponse, Artifact, ArtifactFile, ArtifactServer } from '@/server/types.js';
+import {
+  createMockAgentUIServer,
+  createMockArtifactServer,
+  createMockCatalog,
+  tenantSessionSharing,
+} from '../../server/mockServer.js';
+
+// The chrome shows only when capabilities report artifacts enabled.
+const enabledCapabilities: AgentBuilderCapabilitiesResponse['data'] = {
+  sandbox: { enabled: true },
+  skill: { enabled: true },
+  autoModelRouting: { status: 'disabled' },
+  sessionSharing: tenantSessionSharing,
+  artifacts: { status: 'enabled' },
+};
+
+const subject = { subjectId: 'user-1', subjectType: 'user', subjectDisplayName: 'alice' };
+
+function artifact({
+  isDir = false,
+  ...overrides
+}: Partial<Artifact> & Pick<Artifact, 'id' | 'name'> & { isDir?: boolean }): Artifact {
+  return {
+    createdBySubject: subject,
+    createdAt: '2024-01-01T00:00:00.000Z',
+    updatedAt: '2024-01-02T00:00:00.000Z',
+    filesMetadata: { isDir, sizeBytes: 10, entryPoint: isDir ? 'index.html' : 'index.md' },
+    ...overrides,
+  };
+}
+
+const q4Brief = artifact({ id: 'a1', name: 'Q4 brief' });
+const sample = [q4Brief, artifact({ id: 'a2', name: 'Eval results' })];
+
+// FilePreviewProvider reads thread state, so the page needs a runtime like the real layouts give it.
+function WithRuntime({ children }: { children: ReactNode }) {
+  const runtime = useExternalStoreRuntime({
+    messages: [] as ThreadMessageLike[],
+    isRunning: false,
+    convertMessage: (next: ThreadMessageLike) => next,
+    onNew: async () => {},
+  });
+  return <AssistantRuntimeProvider runtime={runtime}>{children}</AssistantRuntimeProvider>;
+}
+
+function renderWith(artifactServer: ArtifactServer | undefined, ui = <ArtifactsPage />) {
+  const server = createMockAgentUIServer({
+    catalog: createMockCatalog(),
+    ...(artifactServer === undefined ? {} : { artifacts: artifactServer }),
+  });
+  return render(
+    <WithRuntime>
+      <ServerProvider server={server} capabilities={enabledCapabilities}>
+        <ShellModeProvider agentConfig={{ mode: 'AgentLibraryWithComposer' }}>{ui}</ShellModeProvider>
+      </ServerProvider>
+    </WithRuntime>,
+  );
+}
+
+beforeAll(() => {
+  // jsdom has no <dialog> modal support, which the edit dialog relies on.
+  HTMLDialogElement.prototype.showModal = function showModal() {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function close() {
+    this.removeAttribute('open');
+    this.dispatchEvent(new Event('close'));
+  };
+});
+
+describe('ArtifactsPage', () => {
+  it('lists artifacts with their size and without creator, type or version', async () => {
+    renderWith(createMockArtifactServer({ listArtifacts: vi.fn(async () => ({ data: sample })) }));
+    expect(await screen.findByText('Q4 brief')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Size' })).toBeInTheDocument();
+    expect(screen.getAllByText('0.01 KB')).toHaveLength(2);
+    expect(screen.queryByRole('columnheader', { name: 'Created by' })).not.toBeInTheDocument();
+    expect(screen.queryByText('alice')).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Type' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Version' })).not.toBeInTheDocument();
+    expect(screen.queryByText('v2')).not.toBeInTheDocument();
+  });
+
+  it('shows the empty state and a friendly load error', async () => {
+    const { unmount } = renderWith(createMockArtifactServer());
+    expect(await screen.findByRole('heading', { name: 'No artifacts yet' })).toBeInTheDocument();
+    unmount();
+
+    renderWith(
+      createMockArtifactServer({
+        listArtifacts: vi.fn(async () => {
+          throw new TypeError('Failed to fetch');
+        }),
+      }),
+    );
+    expect(await screen.findByRole('heading', { name: "Couldn't load artifacts" })).toBeInTheDocument();
+    expect(screen.queryByText('Failed to fetch')).not.toBeInTheDocument();
+  });
+
+  it('offers no owner filter, since the list API has no scope param yet', async () => {
+    renderWith(createMockArtifactServer({ listArtifacts: async () => ({ data: sample }) }));
+    await screen.findByText('Q4 brief');
+    expect(screen.queryByRole('button', { name: 'Filter artifacts' })).not.toBeInTheDocument();
+  });
+
+  it('sends the debounced search text as name', async () => {
+    const listArtifacts = vi.fn(async () => ({ data: sample }));
+    renderWith(createMockArtifactServer({ listArtifacts }));
+    await screen.findByText('Q4 brief');
+    fireEvent.change(screen.getByPlaceholderText('Search artifacts by name'), { target: { value: ' brief ' } });
+    await waitFor(() => expect(listArtifacts).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'brief' })));
+  });
+
+  it('opens the preview from a row click by reading the artifact file', async () => {
+    const readArtifactFile = vi.fn(async () => new Blob(['# Hello'], { type: 'text/markdown' }));
+    renderWith(createMockArtifactServer({ listArtifacts: async () => ({ data: sample }), readArtifactFile }));
+    fireEvent.click(await screen.findByText('Q4 brief'));
+    await waitFor(() => expect(readArtifactFile).toHaveBeenCalledWith({ id: 'a1' }));
+  });
+
+  it('puts the artifact in the URL on open, and deep-links by id', async () => {
+    const readArtifactFile = vi.fn(async () => new Blob(['# Hello'], { type: 'text/markdown' }));
+    const getArtifact = vi.fn(async () => q4Brief);
+    const artifacts = createMockArtifactServer({
+      listArtifacts: async () => ({ data: sample }),
+      getArtifact,
+      readArtifactFile,
+    });
+    function RefProbe() {
+      const shell = useOptionalShellMode();
+      // The shell only publishes artifactRef while the artifacts page is open.
+      const opened = useRef(false);
+      useEffect(() => {
+        if (shell == null || opened.current) return;
+        opened.current = true;
+        shell.setArtifactsOpen(true);
+      }, [shell]);
+      return (
+        <span data-testid="ref" data-open={shell?.artifactsOpen === true ? 'true' : 'false'}>
+          {shell?.artifactRef ?? 'none'}
+        </span>
+      );
+    }
+    renderWith(
+      artifacts,
+      <>
+        <ArtifactsPage />
+        <RefProbe />
+      </>,
+    );
+    await waitFor(() => expect(screen.getByTestId('ref')).toHaveAttribute('data-open', 'true'));
+    fireEvent.click(await screen.findByText('Q4 brief'));
+    await waitFor(() => expect(screen.getByTestId('ref')).toHaveTextContent('q4-brief--a1'));
+    expect(getArtifact).not.toHaveBeenCalled();
+  });
+
+  it('renames an artifact from the row menu and refetches the list', async () => {
+    const listArtifacts = vi.fn(async () => ({ data: sample }));
+    const updateArtifact = vi.fn(async ({ id, name }: { id: string; name: string }) => artifact({ id, name }));
+    renderWith(createMockArtifactServer({ listArtifacts, updateArtifact }));
+    await screen.findByText('Q4 brief');
+    const callsBefore = listArtifacts.mock.calls.length;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Q4 brief' }));
+    fireEvent.click(await screen.findByText('Edit'));
+    fireEvent.change(await screen.findByLabelText('Artifact name'), { target: { value: '  Q4 summary ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(updateArtifact).toHaveBeenCalledWith({ id: 'a1', name: 'Q4 summary' }));
+    await waitFor(() => expect(listArtifacts.mock.calls.length).toBeGreaterThan(callsBefore));
+  });
+
+  it('hides Share and Delete until the API supports them', async () => {
+    renderWith(createMockArtifactServer({ listArtifacts: async () => ({ data: sample }) }));
+    await screen.findByText('Q4 brief');
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Q4 brief' }));
+    await screen.findByRole('menuitem', { name: 'Edit' });
+    expect(screen.queryByRole('menuitem', { name: 'Open' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Share' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Delete' })).not.toBeInTheDocument();
+  });
+});
+
+describe('ArtifactsPage folder artifacts', () => {
+  const site = artifact({ id: 'f1', name: 'Dummy site', isDir: true });
+  const listing: Record<string, ArtifactFile[]> = {
+    '': [
+      { path: 'assets/', isDir: true, size: null, lastModified: null },
+      { path: 'index.html', isDir: false, size: 10, lastModified: null },
+    ],
+    'assets/': [{ path: 'assets/app.js', isDir: false, size: 5, lastModified: null }],
+  };
+
+  function folderServer() {
+    const listArtifactFiles = vi.fn(async ({ path = '' }: { id: string; path?: string }) => listing[path] ?? []);
+    const readArtifactFile = vi.fn(
+      async ({ path }: { id: string; path?: string }) =>
+        new Blob([`contents of ${path ?? 'entry'}`], { type: 'text/plain' }),
+    );
+    const server = createMockArtifactServer({
+      listArtifacts: async () => ({ data: [site, q4Brief] }),
+      listArtifactFiles,
+      readArtifactFile,
+    });
+    return { listArtifactFiles, readArtifactFile, server };
+  }
+
+  it('opens on the entry file with the folder files beside it, and previews each file as it is selected', async () => {
+    const { listArtifactFiles, readArtifactFile, server } = folderServer();
+    renderWith(server);
+
+    fireEvent.click(await screen.findByText('Dummy site'));
+    const panel = await screen.findByRole('complementary', { name: 'Preview of index.html' });
+    expect(await within(panel).findByRole('button', { name: /^index\.html/ })).toHaveAttribute('aria-current', 'true');
+    expect(listArtifactFiles).toHaveBeenCalledWith({ id: 'f1', path: '' });
+    await waitFor(() => expect(readArtifactFile).toHaveBeenCalledWith({ id: 'f1', path: 'index.html' }));
+    expect(within(panel).getByRole('button', { name: 'Download index.html' })).toBeInTheDocument();
+
+    fireEvent.click(within(panel).getByRole('button', { name: /^assets$/ }));
+    await waitFor(() => expect(listArtifactFiles).toHaveBeenCalledWith({ id: 'f1', path: 'assets/' }));
+    fireEvent.click(await within(panel).findByRole('button', { name: /app\.js/ }));
+
+    await waitFor(() => expect(readArtifactFile).toHaveBeenCalledWith({ id: 'f1', path: 'assets/app.js' }));
+    const filePanel = await screen.findByRole('complementary', { name: 'Preview of app.js' });
+    await waitFor(() => expect(filePanel).toHaveTextContent('contents of assets/app.js'));
+    expect(within(filePanel).getByRole('button', { name: 'Download app.js' })).toBeInTheDocument();
+
+    // The list stays beside the preview, so another file is one click away.
+    expect(within(filePanel).getByRole('button', { name: /^app\.js/ })).toHaveAttribute('aria-current', 'true');
+    fireEvent.click(within(filePanel).getByRole('button', { name: /^index\.html/ }));
+    await waitFor(() => expect(readArtifactFile).toHaveBeenCalledWith({ id: 'f1', path: 'index.html' }));
+    expect(await screen.findByRole('complementary', { name: 'Preview of index.html' })).toBeInTheDocument();
+  });
+
+  it('starts on the entry file again when a folder is reopened after another file was picked', async () => {
+    const { server } = folderServer();
+    renderWith(server);
+
+    fireEvent.click(await screen.findByText('Dummy site'));
+    const panel = await screen.findByRole('complementary', { name: 'Preview of index.html' });
+    fireEvent.click(within(panel).getByRole('button', { name: /^assets$/ }));
+    fireEvent.click(await within(panel).findByRole('button', { name: /app\.js/ }));
+    await screen.findByRole('complementary', { name: 'Preview of app.js' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close preview' }));
+    await waitFor(() => expect(screen.queryByRole('complementary')).not.toBeInTheDocument());
+
+    fireEvent.click(screen.getByText('Dummy site'));
+    const reopened = await screen.findByRole('complementary', { name: 'Preview of index.html' });
+    expect(await within(reopened).findByRole('button', { name: /^index\.html/ })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+  });
+
+  it('tells a viewer without access, instead of a generic failure, when the files are refused', async () => {
+    const forbidden = Object.assign(new Error('Forbidden'), { statusCode: 403 });
+    const { server } = folderServer();
+    renderWith({
+      ...server,
+      listArtifactFiles: vi.fn(async () => Promise.reject(forbidden)),
+      readArtifactFile: vi.fn(async () => Promise.reject(forbidden)),
+    });
+
+    fireEvent.click(await screen.findByText('Dummy site'));
+    const panel = await screen.findByRole('complementary', { name: 'Preview of index.html' });
+    expect(await within(panel).findAllByText("You don't have access to open this artifact.")).toHaveLength(2);
+    expect(screen.queryByText("Couldn't load these files.")).not.toBeInTheDocument();
+  });
+
+  it('marks each row with a folder or file icon from its folder flag', async () => {
+    const { server } = folderServer();
+    renderWith(server);
+
+    const folderRow = (await screen.findByText('Dummy site')).closest('tr');
+    const fileRow = screen.getByText('Q4 brief').closest('tr');
+    if (folderRow == null || fileRow == null) throw new Error('Expected both artifact rows to render');
+    expect(folderRow.querySelector('svg.lucide-folder')).not.toBeNull();
+    expect(fileRow.querySelector('svg.lucide-folder')).toBeNull();
+    expect(fileRow.querySelector('svg.lucide-file')).not.toBeNull();
+  });
+
+  it('offers no Download for a folder, and keeps it for a file', async () => {
+    const { server } = folderServer();
+    const { unmount } = renderWith(server);
+    await screen.findByText('Dummy site');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Dummy site' }));
+    await screen.findByRole('menuitem', { name: 'Edit' });
+    expect(screen.queryByRole('menuitem', { name: 'Download' })).not.toBeInTheDocument();
+    unmount();
+
+    renderWith(server);
+    await screen.findByText('Q4 brief');
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Q4 brief' }));
+    expect(await screen.findByRole('menuitem', { name: 'Download' })).toBeInTheDocument();
+  });
+});
+
+describe('ArtifactsButton', () => {
+  it('renders only when the artifacts port exists', () => {
+    const withoutPort = renderWith(undefined, <ArtifactsButton compact />);
+    expect(screen.queryByRole('button', { name: 'Artifacts' })).not.toBeInTheDocument();
+    withoutPort.unmount();
+
+    renderWith(createMockArtifactServer(), <ArtifactsButton compact />);
+    const button = screen.getByRole('button', { name: 'Artifacts' });
+    expect(button.querySelector('svg')).toHaveClass('lucide-gallery-horizontal-end');
+  });
+});

@@ -62,7 +62,7 @@ const TruefoundrySettingsBuilder = ({ headerStart }: { headerStart?: ReactNode }
   const capabilities = useServerCapabilities();
   const settings = capabilities?.settings;
   // The Models tab also hosts the tenant Auto switch, which the catalog capability does not gate.
-  const hasAutoModelRouting = capabilities != null && capabilities.auto.status !== 'not_configured';
+  const hasAutoModelRouting = capabilities != null && capabilities.autoModelRouting.status !== 'not_configured';
   const refreshServerCapabilities = useOptionalRefreshServerCapabilities();
   const track = useTrackAnalytics();
   const { refresh: refreshDraftCatalog } = useDraftCatalog();
@@ -111,15 +111,16 @@ const TruefoundrySettingsBuilder = ({ headerStart }: { headerStart?: ReactNode }
   }, [closeSettings, settingsOpen]);
 
   const sections = useMemo<SettingsSectionItem[]>(() => {
+    // Models opens for provider management, or for the Auto switch when the caller may change it.
+    const modelsOpen =
+      isSettingsSectionEnabled({ settings, section: 'modelProviders' }) ||
+      (hasAutoModelRouting && isSettingsSectionEnabled({ settings, section: 'autoModelRouting' }));
     const mounted: SettingsSectionItem[] = [
-      {
-        id: 'models',
-        label: 'Models',
-        icon: 'cpu',
-        capability: hasAutoModelRouting ? undefined : 'modelProviders',
-      },
       { id: 'connectors', label: 'Connectors', icon: 'plug', capability: 'mcpServers' },
     ];
+    if (modelsOpen) {
+      mounted.unshift({ id: 'models', label: 'Models', icon: 'cpu' });
+    }
     if (hasSkills) {
       mounted.push({ id: 'skills', label: 'Skills', icon: 'lightbulb', capability: 'skills' });
     }
@@ -210,13 +211,16 @@ const TruefoundrySettingsBuilder = ({ headerStart }: { headerStart?: ReactNode }
 
         <section
           className={cn(
-            'flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-hidden bg-card-bg',
+            'flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden bg-card-bg',
+            // Models grows with its content; the section scrolls so the bar sits on the pane edge.
+            activeSection?.id === 'models' ? 'overflow-y-auto' : 'h-full overflow-y-hidden',
             activeSection?.id === 'environments' ? 'p-0' : 'px-4 py-4 sm:px-6',
           )}
         >
           <div
             className={cn(
-              'mx-auto flex h-full min-h-0 w-full min-w-0 flex-col',
+              'mx-auto flex w-full min-w-0 flex-col',
+              activeSection?.id === 'models' ? 'min-h-0' : 'h-full min-h-0',
               activeSection?.id === 'environments' ? 'max-w-none' : 'max-w-210',
             )}
           >

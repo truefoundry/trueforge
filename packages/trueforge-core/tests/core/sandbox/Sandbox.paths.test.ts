@@ -2,6 +2,7 @@ import { InstructionBuilder } from '../../../src/core/InstructionBuilder';
 import type { CodeModeTransport } from '../../../src/core/sandbox/codeMode/CodeModeTransport';
 import type { ExecResult, SandboxExecParams, SandboxProvider } from '../../../src/core/sandbox/provider/Provider';
 import { SANDBOX_EXEC_TOOL_NAME, Sandbox } from '../../../src/core/sandbox/Sandbox';
+import { sandboxScripts } from '../../../src/core/sandbox/sandboxScripts.gen';
 import { REQUESTED_SKILLS_FILE_NAME, SkillMounter, type GitSkill } from '../../../src/core/sandbox/skills/SkillMounter';
 import { NOOP_AGENT_TRACING } from '../../../src/core/tracing/NoopAgentTracing';
 import { makeMockIMCPServer, makeSilentLogger } from '../harnessMocks';
@@ -26,6 +27,8 @@ function makeProvider(overrides: Partial<SandboxProvider> = {}): SandboxProvider
     getFileUploadsDir: () => '/prov/uploads',
     getSkillsDir: () => '/prov/skills',
     getSkillDownloaderPath: () => '/prov/skill_downloader.py',
+    getArtifactTransferPath: () => '/prov/artifact_transfer_v1.py',
+    getArtifactsDir: () => '/prov/artifacts',
     downloadFile: jest.fn(),
     uploadFile: jest.fn().mockResolvedValue(undefined),
     createCodeModeTransport: jest.fn(),
@@ -73,6 +76,27 @@ describe('Sandbox provider-owned paths', () => {
       sandboxId: 'raw-1',
       remotePath: '/prov/uploads/notes.txt',
       content: Buffer.from('hi'),
+    });
+  });
+
+  it('creates the provider dirs and artifacts downloads dir and uploads the artifact transfer script at init', async () => {
+    const execCalls: SandboxExecParams[] = [];
+    const exec = (params: SandboxExecParams): Promise<ExecResult> => {
+      execCalls.push(params);
+      return readyExec();
+    };
+    const uploadFile = jest.fn().mockResolvedValue(undefined);
+    const sandbox = makeSandbox(makeProvider({ exec, uploadFile }));
+
+    await sandbox.uploadUserFile({ fileName: 'notes.txt', content: Buffer.from('hi'), mime: 'text/plain' });
+
+    expect(execCalls.find(call => call.command.startsWith('mkdir -p '))?.command).toBe(
+      "mkdir -p '/prov/uploads' '/prov/tool-results' '/prov/skills' '/prov/artifacts/downloads'",
+    );
+    expect(uploadFile).toHaveBeenCalledWith({
+      sandboxId: 'raw-1',
+      remotePath: '/prov/artifact_transfer_v1.py',
+      content: Buffer.from(sandboxScripts.artifactTransfer, 'utf-8'),
     });
   });
 

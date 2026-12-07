@@ -10,7 +10,7 @@ import {
   writeDraftSpecPreferences,
 } from '@/server/draftSpecPreferences.js';
 import { ServerProvider } from '@/server/ServerContext.js';
-import type { AgentBuilderCapabilitiesResponse, AgentSpec } from '@/server/types.js';
+import type { AgentBuilderCapabilitiesResponse, AgentSpec, ModelSelection } from '@/server/types.js';
 import { createMockAgentUIServer, tenantSessionSharing } from '../../server/mockServer.js';
 
 const AUTO = { type: 'auto' as const, candidateModels: [] };
@@ -51,17 +51,20 @@ async function expectMemoryUntouched() {
 
 function renderBridge({
   memory,
-  auto = { status: 'not_configured' },
+  autoModelRouting = { status: 'not_configured' },
+  models = [],
 }: {
   memory?: { enabled: boolean };
-  auto?: AgentBuilderCapabilitiesResponse['data']['auto'];
+  autoModelRouting?: AgentBuilderCapabilitiesResponse['data']['autoModelRouting'];
+  models?: ModelSelection[];
 } = {}) {
   const server = createMockAgentUIServer({
+    getModels: async () => models,
     getCapabilities: async () => ({
       data: {
         sandbox: { enabled: true },
         skill: { enabled: true },
-        auto,
+        autoModelRouting,
         sessionSharing: tenantSessionSharing,
         webSearch: { enabled: false },
         ...(memory === undefined ? {} : { memory }),
@@ -251,7 +254,7 @@ describe('DraftSpecPreferenceBridge Auto default', () => {
     agentSpec = { model: { type: 'fixed' as const, name: 'model' } };
     draftSessionId = undefined;
 
-    renderBridge({ auto: { status: 'enabled' } });
+    renderBridge({ autoModelRouting: { status: 'enabled' } });
 
     await waitFor(() => {
       expect(updateAgentSpec).toHaveBeenCalledWith({ model: AUTO });
@@ -266,7 +269,7 @@ describe('DraftSpecPreferenceBridge Auto default', () => {
     writeDraftSpecPreferences('chat', { model: { type: 'fixed' as const, name: 'model' } });
     updateAgentSpec.mockClear();
 
-    renderBridge({ auto: { status: 'enabled' } });
+    renderBridge({ autoModelRouting: { status: 'enabled' } });
 
     await new Promise(resolve => setTimeout(resolve, 50));
     for (const [update] of updateAgentSpec.mock.calls) {
@@ -281,7 +284,7 @@ describe('DraftSpecPreferenceBridge Auto default', () => {
       throw new Error('quota exceeded');
     });
 
-    const { rerenderBridge } = renderBridge({ auto: { status: 'enabled' } });
+    const { rerenderBridge } = renderBridge({ autoModelRouting: { status: 'enabled' } });
     await waitFor(() => {
       expect(updateAgentSpec).toHaveBeenCalledWith({ model: AUTO });
     });
@@ -301,13 +304,32 @@ describe('DraftSpecPreferenceBridge Auto default', () => {
     agentSpec = { model: { type: 'fixed' as const, name: 'model' } };
     draftSessionId = undefined;
 
-    renderBridge({ auto: { status: 'not_configured' } });
+    renderBridge({ autoModelRouting: { status: 'not_configured' } });
 
     await new Promise(resolve => setTimeout(resolve, 50));
     for (const [update] of updateAgentSpec.mock.calls) {
       expect(update.model).not.toEqual(AUTO);
     }
     expect(chatAutoModelDefaultPending()).toBe(true);
+  });
+
+  it('does not replace a stored chat model that left the catalog', async () => {
+    draftSessionId = 'session-old';
+    agentSpec = {
+      model: { type: 'fixed', name: 'removed/model', params: { reasoningEffort: 'low' } },
+      skills: [{ name: 'Gone' }],
+    };
+
+    renderBridge({
+      models: [{ id: 'live', name: 'live/model', provider: { name: 'Live' }, properties: {} }],
+    });
+
+    await waitFor(() => {
+      expect(updateAgentSpec).toHaveBeenCalledWith(expect.objectContaining({ skills: [] }));
+    });
+    for (const [update] of updateAgentSpec.mock.calls) {
+      expect(update.model).toBeUndefined();
+    }
   });
 });
 

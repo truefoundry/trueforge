@@ -107,4 +107,26 @@ describe('ToastStack', () => {
     expect(stack?.children[0]).toHaveTextContent('Older toast');
     expect(stack?.children[1]).toHaveTextContent('Newer toast');
   });
+
+  it('moves out of a dialog that closes so the toast stays visible', () => {
+    const dialog = document.createElement('dialog');
+    dialog.setAttribute('open', '');
+    document.body.append(dialog);
+
+    render(
+      <ToastStack>
+        <div>Saved</div>
+      </ToastStack>,
+    );
+    expect(dialog).toHaveTextContent('Saved');
+
+    act(() => {
+      dialog.removeAttribute('open');
+      dialog.dispatchEvent(new Event('close'));
+    });
+
+    expect(dialog).not.toHaveTextContent('Saved');
+    expect(screen.getByText('Saved')).toBeInTheDocument();
+    dialog.remove();
+  });
 });

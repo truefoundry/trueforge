@@ -1,6 +1,7 @@
 import { AgentSpecSchema } from '@truefoundry/trueforge-core/agent-session';
 import { HTTPException } from 'hono/http-exception';
 import { parseTrueFoundryModelRouting } from '../../../src/config';
+import type { IConfigurationStore } from '../../../src/db/configurationStore';
 import { validateGitAgentSkills } from '../../../src/db/gitSkillMounts';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import type { ModelInfo } from '../../../src/db/modelProviderStore';
@@ -27,15 +28,15 @@ const SUBJECT = {
   subject_display_name: 'Tester',
 };
 
-const routableModel = (name: string, canonicalModel: string | undefined): ModelInfo => ({
+const routableModel = (name: string, canonical_model: string | null): ModelInfo => ({
   name,
   model_id: name,
   provider: { name: 'acct' },
   properties: {},
-  canonicalModel,
+  canonical_model,
   cost: 1,
 });
-// Together these serve every routing category: direct, fixed_steps, adaptive and frontier.
+// Together these serve every routing category: basic, standard, advanced and frontier.
 const COVERING = [
   routableModel('acct/haiku', 'anthropic/claude-haiku-5-5'),
   routableModel('acct/sonnet', 'anthropic/claude-sonnet-5-5'),
@@ -81,6 +82,18 @@ describe('localSandboxSessionSegment', () => {
     expect(localSandboxSessionSegment('foo..bar')).toBe('_');
   });
 });
+
+/** The default configuration has Auto off, so tests that reach the candidate checks turn it on first. */
+async function turnAutoOn({ configurationStore }: { configurationStore: IConfigurationStore }) {
+  await configurationStore.upsertConfiguration({
+    tenant_id: 'default',
+    manifest: {
+      web_search: { enabled: true },
+      memory: { enabled: true },
+      auto_model_routing: { enabled: true, candidate_models: [] },
+    },
+  });
+}
 
 describe('validateAgentSpec', () => {
   afterEach(() => {
@@ -189,31 +202,9 @@ describe('validateAgentSpec', () => {
     } satisfies Partial<HTTPException>);
   });
 
-  it('accepts auto when its candidate models can route every category', async () => {
-    const stores = await setup();
-    jest.spyOn(stores.modelProviderStore, 'listModels').mockResolvedValue(COVERING);
-    const modelRouting = parseTrueFoundryModelRouting(
-      JSON.stringify({
-        decision_model: { name: 'typesafe/jev-1.13.0', api_key: 'test-routing-key' },
-        tenants: { default: { enabled: 'on' } },
-      }),
-    );
-    await expect(
-      validateAgentSpec({
-        spec: AgentSpecSchema.parse({
-          model: autoModel,
-          instructions: 'test',
-        }),
-        tenant_id: 'default',
-        created_by_subject_id: 'test-subject',
-        ...stores,
-        modelRouting,
-      }),
-    ).resolves.toBeUndefined();
-  });
-
   it('rejects auto when a candidate model is not accessible, without naming it', async () => {
     const stores = await setup();
+    await turnAutoOn(stores);
     jest.spyOn(stores.modelProviderStore, 'listModels').mockResolvedValue(COVERING);
     const modelRouting = parseTrueFoundryModelRouting(
       JSON.stringify({
@@ -240,11 +231,12 @@ describe('validateAgentSpec', () => {
   });
 
   it.each([
-    ['has no canonical id', undefined],
+    ['has no canonical id', null],
     ['has a canonical id no cluster lists', 'acme/custom-llm'],
-  ])('rejects auto when a candidate model %s, without naming it', async (_label, canonicalModel) => {
+  ])('rejects auto when a candidate model %s, without naming it', async (_label, canonical_model) => {
     const stores = await setup();
-    const custom = routableModel('acct/custom-llm', canonicalModel);
+    await turnAutoOn(stores);
+    const custom = routableModel('acct/custom-llm', canonical_model);
     jest.spyOn(stores.modelProviderStore, 'listModels').mockResolvedValue([...COVERING, custom]);
     const modelRouting = parseTrueFoundryModelRouting(
       JSON.stringify({
@@ -272,6 +264,7 @@ describe('validateAgentSpec', () => {
 
   it('rejects auto when its candidate models cannot route every category', async () => {
     const stores = await setup();
+    await turnAutoOn(stores);
     const extras = [1, 2].map(index => routableModel(`acct/extra-${String(index)}`, 'google/gemini-3-8-flash'));
     jest.spyOn(stores.modelProviderStore, 'listModels').mockResolvedValue([...COVERING, ...extras]);
     const modelRouting = parseTrueFoundryModelRouting(
@@ -283,7 +276,7 @@ describe('validateAgentSpec', () => {
     await expect(
       validateAgentSpec({
         spec: AgentSpecSchema.parse({
-          // Haiku, Luna and Flash serve the cheaper categories only; adaptive and frontier get no model.
+          // Haiku, Luna and Flash serve the cheaper categories only; advanced and frontier get no model.
           model: { type: 'auto', candidate_models: ['acct/haiku', 'acct/luna', ...extras.map(model => model.name)] },
           instructions: 'test',
         }),
@@ -298,7 +291,7 @@ describe('validateAgentSpec', () => {
     } satisfies Partial<HTTPException>);
   });
 
-  describe('auto with no candidate models', () => {
+  describe("auto against the tenant's Auto models", () => {
     const emptyAuto = AgentSpecSchema.parse({
       model: { type: 'auto', candidate_models: [] },
       instructions: 'test',
@@ -324,6 +317,59 @@ describe('validateAgentSpec', () => {
       });
       return stores;
     }
+
+    it('accepts listed candidates that the tenant enabled and that can route every category', async () => {
+      const stores = await setupTenantList(COVERING);
+      await expect(
+        validateAgentSpec({
+          spec: AgentSpecSchema.parse({ model: autoModel, instructions: 'test' }),
+          tenant_id: 'default',
+          created_by_subject_id: 'test-subject',
+          ...stores,
+          modelRouting: routingOn(),
+        }),
+      ).resolves.toBeUndefined();
+    });
+
+    it('rejects a candidate the tenant did not enable, without naming it', async () => {
+      const disabled = routableModel('acct/disabled', 'google/gemini-3-8-flash');
+      const stores = await setupTenantList(COVERING, [...COVERING, disabled]);
+      const rejection = validateAgentSpec({
+        spec: AgentSpecSchema.parse({
+          model: { type: 'auto', candidate_models: [...autoModel.candidate_models, disabled.name] },
+          instructions: 'test',
+        }),
+        tenant_id: 'default',
+        created_by_subject_id: 'test-subject',
+        ...stores,
+        modelRouting: routingOn(),
+      });
+
+      await expect(rejection).rejects.toMatchObject({
+        status: 422,
+        message: 'candidate_models must only contain models enabled for Auto',
+      } satisfies Partial<HTTPException>);
+      await expect(rejection).rejects.not.toMatchObject({ message: expect.stringContaining('disabled') });
+    });
+
+    it('keeps a candidate the stored spec already had after the tenant stopped enabling it', async () => {
+      const retired = routableModel('acct/retired', 'google/gemini-3-8-flash');
+      const stores = await setupTenantList(COVERING, [...COVERING, retired]);
+      const spec = AgentSpecSchema.parse({
+        model: { type: 'auto', candidate_models: [...autoModel.candidate_models, retired.name] },
+        instructions: 'test',
+      });
+      await expect(
+        validateAgentSpec({
+          spec,
+          tenant_id: 'default',
+          created_by_subject_id: 'test-subject',
+          ...stores,
+          previousSpec: spec,
+          modelRouting: routingOn(),
+        }),
+      ).resolves.toBeUndefined();
+    });
 
     it("accepts it in a chat when the tenant's models can route every category", async () => {
       const stores = await setupTenantList(COVERING);
@@ -351,7 +397,7 @@ describe('validateAgentSpec', () => {
         }),
       ).rejects.toMatchObject({
         status: 422,
-        message: 'model.candidate_models needs at least 4 models',
+        message: 'model.candidate_models needs at least 3 models',
       } satisfies Partial<HTTPException>);
     });
   });

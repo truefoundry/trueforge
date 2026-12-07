@@ -419,6 +419,14 @@ describe('orchestration: a policy that lands mid-pause resolves an existing pend
     expect(resumed.events[0]).toMatchObject({
       type: InternalEventType.APPROVAL_POLICY_APPLY,
       event: { type: EventType.USER_TOOL_APPROVAL_POLICY },
+      tool_approval_events: [
+        {
+          type: EventType.USER_TOOL_APPROVAL,
+          thread_id: ROOT_ID,
+          tool_call_id: WRITE_NOTE_CALL_ID,
+          approval: { status: 'allow' },
+        },
+      ],
     });
     // The policy was applied by execute()'s drain, not by send().
     expect(toolSet.getApprovalPolicies()).toEqual({ [WRITE_NOTE_TOOL_NAME]: { type: 'allow_session' } });
@@ -682,7 +690,8 @@ describe('AgentThreadOrchestrator.send: approval policy validation', () => {
             },
             name: TEST_MODEL_NAME,
           },
-          routed: false,
+          autoRouted: false,
+          decision: null,
         }),
       threadId: ROOT_ID,
       title: 'orchestration-approval-policy',
@@ -851,7 +860,8 @@ function makeApprovalHarness(
           },
           name: TEST_MODEL_NAME,
         },
-        routed: false,
+        autoRouted: false,
+        decision: null,
       }),
     threadId: ROOT_ID,
     title: 'orchestration-approval',
@@ -921,7 +931,8 @@ function makeApprovalHarnessWithUserToolSet(
           },
           name: TEST_MODEL_NAME,
         },
-        routed: false,
+        autoRouted: false,
+        decision: null,
       }),
     threadId: ROOT_ID,
     title: 'orchestration-approval-policy-flow',

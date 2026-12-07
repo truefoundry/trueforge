@@ -1,0 +1,91 @@
+'use client';
+
+import { Icon } from '../../icons/Icon.js';
+import type { Artifact } from '../../server/types.js';
+import { formatFileSize } from '../../utils/formatFileSize.js';
+import { auiButtonClass } from '../lib/buttonClasses.js';
+import { cn } from '../lib/cn.js';
+import { formatRelativeTime } from '../lib/dateFormat.js';
+import { DropdownMenu } from '../primitives/DropdownMenu.js';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../primitives/Table.js';
+import { RowActionItem } from '../RowActionItem.js';
+import { artifactPreviewKey, artifactType } from './artifactDisplay.js';
+
+export type ArtifactsTableProps = {
+  artifacts: Artifact[];
+  selectedKey: string | undefined;
+  onOpen: (artifact: Artifact) => void;
+  onDownload: (artifact: Artifact) => void;
+  onEdit: (artifact: Artifact) => void;
+};
+
+export function ArtifactsTable({ artifacts, selectedKey, onOpen, onDownload, onEdit }: ArtifactsTableProps) {
+  return (
+    <Table className="min-w-160">
+      <TableHeader>
+        <TableRow className="hover:bg-transparent">
+          <TableHead>Name</TableHead>
+          <TableHead>Size</TableHead>
+          <TableHead>Updated</TableHead>
+          <TableHead className="w-16" />
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {artifacts.map(artifact => {
+          return (
+            <TableRow
+              key={artifact.id}
+              className={cn(
+                'cursor-pointer',
+                artifactPreviewKey(artifact) === selectedKey && 'bg-secondary-button-hover',
+              )}
+              onClick={() => onOpen(artifact)}
+            >
+              <TableCell>
+                <span className="flex min-w-0 items-center gap-2">
+                  <Icon
+                    name={artifactType({ name: artifact.name, isDir: artifact.filesMetadata.isDir }).icon}
+                    size={16}
+                    className="shrink-0 text-text-secondary"
+                  />
+                  <span className="truncate font-medium text-text-primary">{artifact.name}</span>
+                </span>
+              </TableCell>
+              <TableCell className="text-sm text-text-secondary">
+                {formatFileSize(artifact.filesMetadata.sizeBytes)}
+              </TableCell>
+              <TableCell className="text-sm text-text-secondary">{formatRelativeTime(artifact.updatedAt)}</TableCell>
+              {/* Swallow here so menu clicks do not also open the preview. */}
+              <TableCell onClick={event => event.stopPropagation()}>
+                <DropdownMenu
+                  align="end"
+                  className="min-w-44"
+                  trigger={
+                    <button
+                      type="button"
+                      className={auiButtonClass({ variant: 'ghost', size: 'icon' })}
+                      aria-label={`Actions for ${artifact.name}`}
+                    >
+                      <Icon name="ellipsis-vertical" className="size-3.5" />
+                    </button>
+                  }
+                >
+                  <RowActionItem label="Edit" icon="pencil" reason={undefined} onClick={() => onEdit(artifact)} />
+                  {/* The API serves files one by one and has no archive route, so a folder has nothing to download. */}
+                  {artifact.filesMetadata.isDir ? null : (
+                    <RowActionItem
+                      label="Download"
+                      icon="download"
+                      reason={undefined}
+                      onClick={() => onDownload(artifact)}
+                    />
+                  )}
+                </DropdownMenu>
+              </TableCell>
+            </TableRow>
+          );
+        })}
+      </TableBody>
+    </Table>
+  );
+}

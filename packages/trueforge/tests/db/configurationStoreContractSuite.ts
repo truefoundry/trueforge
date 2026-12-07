@@ -21,7 +21,7 @@ function manifest({ webSearch, memory }: { webSearch: boolean; memory: boolean }
   return {
     web_search: { enabled: webSearch },
     memory: { enabled: memory },
-    auto_model_routing: { enabled: true, candidate_models: [] },
+    auto_model_routing: { enabled: false, candidate_models: [] },
   };
 }
 
@@ -29,7 +29,7 @@ const LEGACY_MANIFEST_JSON = '{"web_search":{"enabled":false}}';
 const SEEDED = {
   web_search: { enabled: false },
   memory: { enabled: true },
-  auto_model_routing: { enabled: true, candidate_models: [] },
+  auto_model_routing: { enabled: false, candidate_models: [] },
 };
 
 export function runConfigurationStoreContractSuite(getEnv: () => ConfigurationStoreContractEnv): void {
@@ -59,7 +59,7 @@ export function runConfigurationStoreContractSuite(getEnv: () => ConfigurationSt
     expect(await readRawManifest('legacy')).toEqual(SEEDED);
     await expect(isMemoryEnabledForTenant({ tenant_id: 'legacy', store })).resolves.toBe(true);
     await expect(getAutoModelRoutingForTenant({ tenant_id: 'legacy', store })).resolves.toEqual({
-      enabled: true,
+      enabled: false,
       candidate_models: [],
     });
   });

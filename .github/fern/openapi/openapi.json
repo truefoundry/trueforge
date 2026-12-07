@@ -341,6 +341,9 @@
           "created_by_subject": {
             "$ref": "#/components/schemas/Subject"
           },
+          "files_metadata": {
+            "$ref": "#/components/schemas/ArtifactFilesMetadata"
+          },
           "id": {
             "type": "string"
           },
@@ -356,8 +359,97 @@
           "id",
           "name",
           "created_by_subject",
+          "files_metadata",
           "created_at",
           "updated_at"
+        ],
+        "type": "object"
+      },
+      "ArtifactFile": {
+        "additionalProperties": false,
+        "properties": {
+          "is_dir": {
+            "type": "boolean"
+          },
+          "last_modified": {
+            "description": "Last modification time; null for directories.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "description": "Path relative to the artifact files; directories end with `/`.",
+            "type": "string"
+          },
+          "s3_url": {
+            "description": "Short-lived download URL; null for directories.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "size_bytes": {
+            "description": "Size in bytes; null for directories.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "path",
+          "is_dir",
+          "s3_url",
+          "size_bytes",
+          "last_modified"
+        ],
+        "type": "object"
+      },
+      "ArtifactFilesMetadata": {
+        "additionalProperties": false,
+        "properties": {
+          "entry_point": {
+            "description": "File to render first, relative to the artifact files.",
+            "type": "string"
+          },
+          "is_dir": {
+            "description": "True when the artifact is a directory rather than a single file.",
+            "type": "boolean"
+          },
+          "size_bytes": {
+            "description": "Total size in bytes of the artifact's files.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "is_dir",
+          "size_bytes",
+          "entry_point"
+        ],
+        "type": "object"
+      },
+      "ArtifactsCapability": {
+        "properties": {
+          "reason": {
+            "description": "Present when status is disabled. Explains why.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Whether Artifacts are available. `enabled`: the feature flag is on. `disabled`: turned off via configuration, see `reason`. `not_configured`: not available here (feature flag off or unset).",
+            "enum": [
+              "not_configured",
+              "disabled",
+              "enabled"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
         ],
         "type": "object"
       },
@@ -399,7 +491,7 @@
         "additionalProperties": false,
         "properties": {
           "candidate_models": {
-            "description": "Full names (account/model) of 4 to 10 models the router may choose from.",
+            "description": "Full names (account/model) of 3 to 10 models the router may choose from.",
             "items": {
               "type": "string"
             },
@@ -424,7 +516,7 @@
         "additionalProperties": false,
         "properties": {
           "candidate_models": {
-            "description": "Full names (account/model) of 4 to 10 models auto routing may pick from. Empty until models are chosen.",
+            "description": "Full names (account/model) of 3 to 10 models auto routing may pick from. Empty until models are chosen.",
             "items": {
               "type": "string"
             },
@@ -446,7 +538,7 @@
         "additionalProperties": false,
         "properties": {
           "candidate_models": {
-            "description": "Full names (account/model) of 4 to 10 models auto routing may pick from.",
+            "description": "Full names (account/model) of 3 to 10 models auto routing may pick from.",
             "items": {
               "type": "string"
             },
@@ -459,6 +551,31 @@
           }
         },
         "type": "object"
+      },
+      "AutoRouting": {
+        "description": "Whether the model supports Auto routing and, if so, how.",
+        "discriminator": {
+          "mapping": {},
+          "propertyName": "supported"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/SupportedAutoRouting"
+          },
+          {
+            "$ref": "#/components/schemas/UnsupportedAutoRouting"
+          }
+        ]
+      },
+      "AutoRoutingCategory": {
+        "description": "A routing category a model can serve.",
+        "enum": [
+          "basic",
+          "standard",
+          "advanced",
+          "frontier"
+        ],
+        "type": "string"
       },
       "AvailableMCPServer": {
         "additionalProperties": false,
@@ -488,6 +605,14 @@
       "AvailableModel": {
         "additionalProperties": false,
         "properties": {
+          "canonical_model": {
+            "description": "Provider-neutral model id; null when unknown.",
+            "minLength": 1,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "model_id": {
             "description": "Upstream, provider-specific identifier sent to the provider API.",
             "type": "string"
@@ -497,7 +622,7 @@
             "type": "string"
           },
           "properties": {
-            "$ref": "#/components/schemas/ModelProperties"
+            "$ref": "#/components/schemas/ResolvedModelProperties"
           },
           "provider": {
             "$ref": "#/components/schemas/AvailableModelProvider"
@@ -512,6 +637,7 @@
           "name",
           "model_id",
           "provider",
+          "canonical_model",
           "properties"
         ],
         "type": "object"
@@ -595,7 +721,10 @@
       },
       "CapabilitiesData": {
         "properties": {
-          "auto": {
+          "artifacts": {
+            "$ref": "#/components/schemas/ArtifactsCapability"
+          },
+          "auto_model_routing": {
             "$ref": "#/components/schemas/AutoCapability"
           },
           "memory": {
@@ -622,7 +751,8 @@
           "skill",
           "settings",
           "web_search",
-          "auto",
+          "auto_model_routing",
+          "artifacts",
           "session_sharing"
         ],
         "type": "object"
@@ -1557,6 +1687,63 @@
         ],
         "type": "object"
       },
+      "DecisionModelChoice": {
+        "description": "The option a decision model picked.",
+        "properties": {
+          "choice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              }
+            ],
+            "description": "The option the model picked."
+          },
+          "confidence": {
+            "description": "How sure the model is.",
+            "type": "number"
+          },
+          "probabilities": {
+            "description": "Likelihood of each offered option.",
+            "items": {
+              "$ref": "#/components/schemas/DecisionModelChoiceProbability"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "choice",
+          "confidence",
+          "probabilities"
+        ],
+        "type": "object"
+      },
+      "DecisionModelChoiceProbability": {
+        "properties": {
+          "probability": {
+            "description": "Likelihood of this option.",
+            "type": "number"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              }
+            ],
+            "description": "An offered option."
+          }
+        },
+        "required": [
+          "value",
+          "probability"
+        ],
+        "type": "object"
+      },
       "DeleteAgentResponse": {
         "properties": {},
         "type": "object"
@@ -1751,6 +1938,17 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/Agent"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "GetArtifactResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Artifact"
           }
         },
         "required": [
@@ -2263,6 +2461,20 @@
         "required": [
           "data",
           "pagination"
+        ],
+        "type": "object"
+      },
+      "ListArtifactFilesResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ArtifactFile"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
         ],
         "type": "object"
       },
@@ -3786,6 +3998,37 @@
         ],
         "type": "object"
       },
+      "ResolvedModelProperties": {
+        "additionalProperties": false,
+        "description": "Model capability metadata and Auto routing support.",
+        "properties": {
+          "auto_routing": {
+            "$ref": "#/components/schemas/AutoRouting"
+          },
+          "context_length": {
+            "description": "Maximum context window size in tokens.",
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "max_output_tokens": {
+            "description": "Maximum output tokens the model can generate.",
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "reasoning_efforts": {
+            "description": "Supported reasoning-effort values for this model.",
+            "items": {
+              "$ref": "#/components/schemas/ReasoningEffort"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "auto_routing"
+        ],
+        "type": "object"
+      },
       "ResourceName": {
         "maxLength": 64,
         "minLength": 2,
@@ -5161,6 +5404,9 @@
       },
       "SettingsCapability": {
         "properties": {
+          "auto_model_routing": {
+            "$ref": "#/components/schemas/SettingsCapabilitySection"
+          },
           "mcp_servers": {
             "$ref": "#/components/schemas/SettingsCapabilitySection"
           },
@@ -5186,7 +5432,8 @@
           "skills",
           "sandbox_providers",
           "web_search",
-          "memory_providers"
+          "memory_providers",
+          "auto_model_routing"
         ],
         "type": "object"
       },
@@ -5313,6 +5560,36 @@
           "subject_id",
           "subject_type",
           "subject_display_name"
+        ],
+        "type": "object"
+      },
+      "SupportedAutoRouting": {
+        "additionalProperties": false,
+        "properties": {
+          "categories": {
+            "description": "Categories the model can serve.",
+            "items": {
+              "$ref": "#/components/schemas/AutoRoutingCategory"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "enabled": {
+            "description": "Whether the model is in the tenant's Auto candidate list.",
+            "type": "boolean"
+          },
+          "supported": {
+            "description": "The model supports Auto routing.",
+            "enum": [
+              true
+            ],
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "supported",
+          "categories",
+          "enabled"
         ],
         "type": "object"
       },
@@ -5564,6 +5841,9 @@
             "description": "ISO 8601 event timestamp.",
             "type": "string"
           },
+          "decision": {
+            "$ref": "#/components/schemas/DecisionModelChoice"
+          },
           "id": {
             "description": "Unique identifier for the event (monotonic ULID).",
             "type": "string"
@@ -5588,7 +5868,8 @@
           "id",
           "created_at",
           "thread_id",
-          "model"
+          "model",
+          "decision"
         ],
         "type": "object"
       },
@@ -6569,6 +6850,28 @@
             "$ref": "#/components/schemas/UserMCPAuthContinueInputEvent"
           }
         ]
+      },
+      "UnsupportedAutoRouting": {
+        "additionalProperties": false,
+        "properties": {
+          "supported": {
+            "description": "The model does not support Auto routing.",
+            "enum": [
+              false
+            ],
+            "type": "boolean"
+          },
+          "unsupported_reason": {
+            "description": "Why the model does not support Auto routing.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "supported",
+          "unsupported_reason"
+        ],
+        "type": "object"
       },
       "UpdateAgentRequest": {
         "additionalProperties": false,
@@ -8199,6 +8502,164 @@
         "x-fern-sdk-method-name": "list"
       }
     },
+    "/api/v1/artifacts/{artifact_id}": {
+      "get": {
+        "description": "Get an artifact with its files metadata.",
+        "parameters": [
+          {
+            "description": "Artifact identifier.",
+            "in": "path",
+            "name": "artifact_id",
+            "required": true,
+            "schema": {
+              "description": "Artifact identifier.",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetArtifactResponse"
+                }
+              }
+            },
+            "description": "Artifact."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthenticated."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Caller is not the artifact creator."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Artifact not found."
+          }
+        },
+        "summary": "Get an artifact",
+        "tags": [
+          "Artifacts"
+        ],
+        "x-fern-sdk-group-name": [
+          "artifacts"
+        ],
+        "x-fern-sdk-method-name": "get"
+      }
+    },
+    "/api/v1/artifacts/{artifact_id}/files": {
+      "get": {
+        "description": "List one directory of the artifact's files, with download URLs for files.",
+        "parameters": [
+          {
+            "description": "Artifact identifier.",
+            "in": "path",
+            "name": "artifact_id",
+            "required": true,
+            "schema": {
+              "description": "Artifact identifier.",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Directory to list, relative to the artifact files (e.g. `data/`). Defaults to the top level.",
+            "in": "query",
+            "name": "path",
+            "required": false,
+            "schema": {
+              "description": "Directory to list, relative to the artifact files (e.g. `data/`). Defaults to the top level.",
+              "maxLength": 512,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListArtifactFilesResponse"
+                }
+              }
+            },
+            "description": "Files and directories directly under the path."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid path."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthenticated."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Caller is not the artifact creator."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Artifact, its files, or the path not found."
+          }
+        },
+        "summary": "List artifact files",
+        "tags": [
+          "Artifacts"
+        ],
+        "x-fern-request-name": "ListArtifactFilesRequest",
+        "x-fern-sdk-group-name": [
+          "artifacts"
+        ],
+        "x-fern-sdk-method-name": "list_files"
+      }
+    },
     "/api/v1/artifacts/{artifact_id}/update": {
       "post": {
         "description": "Update an artifact.",
@@ -9111,7 +9572,7 @@
     },
     "/api/v1/models": {
       "get": {
-        "description": "Configured models as a slim FQN list for the composer.",
+        "description": "Configured models as a slim FQN list for the composer. Each model reports whether it supports Auto routing and, if so, the categories it serves.",
         "responses": {
           "200": {
             "content": {
@@ -10691,7 +11152,7 @@
     },
     "/api/v1/sessions/{session_id}/artifacts": {
       "get": {
-        "description": "List artifacts with a version created in this session, most recently updated first.",
+        "description": "List artifacts created or updated in this session, most recently updated first.",
         "parameters": [
           {
             "description": "Session identifier.",
@@ -11899,7 +12360,7 @@
     },
     "/api/v1/settings/configuration": {
       "get": {
-        "description": "Tenant-wide feature switches. Tenants with nothing saved yet get every switch enabled.",
+        "description": "Tenant-wide feature switches. Tenants with nothing saved yet get the default switches.",
         "responses": {
           "200": {
             "content": {

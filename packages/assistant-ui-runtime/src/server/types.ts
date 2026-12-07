@@ -23,10 +23,20 @@ export interface ProviderEntry {
   logo?: string;
 }
 
+/** A kind of task Auto routing matches a model to, simplest first. */
+export type AutoRoutingCategory = 'basic' | 'standard' | 'advanced' | 'frontier';
+
+/** Whether Auto may route to a model, and for which categories. */
+export type ModelAutoRouting =
+  | { supported: true; enabled: boolean; categories: AutoRoutingCategory[] }
+  | { supported: false; unsupportedReason: string };
+
 export interface ModelProperties {
   reasoningEfforts?: string[];
   contextLength?: number;
   maxOutputTokens?: number;
+  /** Omitted when the host does not report Auto routing support. */
+  autoRouting?: ModelAutoRouting;
 }
 
 /** Model selector row. Host extends for apiModel, modelId, etc. */
@@ -594,6 +604,7 @@ export interface SettingsCapability {
   sandboxProviders?: SettingsCapabilitySection;
   webSearch?: SettingsCapabilitySection;
   memoryProviders?: SettingsCapabilitySection;
+  autoModelRouting?: SettingsCapabilitySection;
 }
 
 /**
@@ -616,7 +627,12 @@ export interface AgentBuilderCapabilitiesResponse {
      * `disabled` shows Auto as unselectable with `reason`; `enabled` when the tenant allows it and the user has the
      * models it picks from.
      */
-    auto: { status: 'not_configured' | 'disabled' | 'enabled'; reason?: string };
+    autoModelRouting: { status: 'not_configured' | 'disabled' | 'enabled'; reason?: string };
+    /**
+     * `not_configured` when the `ARTIFACTS` feature flag is off or unset, which hides Artifacts chrome.
+     * `disabled` when turned off via configuration, with `reason`; `enabled` when the feature flag is on.
+     */
+    artifacts?: { status: 'not_configured' | 'disabled' | 'enabled'; reason?: string };
     /** Finest supported sharing scope; `subject` allows invite-by-user as well as tenant-wide sharing. */
     sessionSharing: { granularity: 'tenant' | 'subject' };
   };
@@ -1394,6 +1410,57 @@ export interface SandboxEnvironmentServer<TEnvironment extends SandboxEnvironmen
 }
 
 // ---------------------------------------------------------------------------
+// Artifacts — versioned, shareable outputs that outlive the session sandbox
+// ---------------------------------------------------------------------------
+
+export interface Artifact {
+  /** Stable identifier used in URLs. Must not contain `-`. */
+  id: string;
+  name: string;
+  createdBySubject: Subject;
+  createdAt: string;
+  updatedAt: string;
+  /** Describes the latest version; list and session list responses carry it too. */
+  filesMetadata: {
+    /** True when the latest version is a folder; a single top-level file is false. */
+    isDir: boolean;
+    /** Total size in bytes of the latest version's files. */
+    sizeBytes: number;
+    /** File to render first, relative to the artifact files. */
+    entryPoint: string;
+  };
+}
+
+/** One entry of a folder artifact's latest version; listings are one level deep. */
+export interface ArtifactFile {
+  /** Path relative to the artifact files; folders end with `/`. */
+  path: string;
+  isDir: boolean;
+  /** Size in bytes; null for folders. */
+  size: number | null;
+  /** ISO-8601 modification time; null for folders. */
+  lastModified: string | null;
+}
+
+export interface ListArtifactsParams extends Pick<PageParams, 'limit' | 'pageToken'> {
+  /** Case-insensitive substring match on name. */
+  name?: string;
+}
+
+export interface ArtifactServer<TArtifact extends Artifact = Artifact> {
+  /** Caller's artifacts, most recently updated first. */
+  listArtifacts(req?: ListArtifactsParams): Promise<ListResult<TArtifact>>;
+  /** Artifacts with a version created in the session, most recently updated first. Not paginated. */
+  listSessionArtifacts(req: { sessionId: string }): Promise<TArtifact[]>;
+  getArtifact(req: { id: string }): Promise<Artifact>;
+  /** One folder level of the latest version; `path` is a folder relative to the artifact files, default the top level. */
+  listArtifactFiles(req: { id: string; path?: string }): Promise<ArtifactFile[]>;
+  updateArtifact(req: { id: string; name: string }): Promise<TArtifact>;
+  /** Reads the latest version. Without `path`, reads the file of a single-file artifact; a folder needs a `path`. */
+  readArtifactFile(req: { id: string; path?: string }): Promise<Blob>;
+}
+
+// ---------------------------------------------------------------------------
 // Permissions — optional resource mutation grants
 // ---------------------------------------------------------------------------
 
@@ -1541,6 +1608,9 @@ export interface AgentMetricsServer<
  * `sandboxEnvironments` is optional — if the host passes it, Environments UI
  * can call `useSandboxEnvironmentServer()`; if omitted, that surface stays hidden.
  *
+ * `artifacts` is optional — if the host passes it, the Artifacts page can call
+ * `useArtifactServer()`; if omitted, that surface stays hidden.
+ *
  * `metrics` is optional — if the host passes it, agent-detail UI can render
  * aggregate meter cards and time-series charts.
  *
@@ -1557,6 +1627,7 @@ export type AgentUIServerPort<
   TPermissions extends PermissionsServer = PermissionsServer,
   TSessionAccess extends SessionAccessServer = SessionAccessServer,
   TConfiguration extends ConfigurationServer = ConfigurationServer,
+  TArtifacts extends ArtifactServer = ArtifactServer,
 > = TChat &
   TBuilder & {
     catalog?: TCatalog;
@@ -1565,6 +1636,7 @@ export type AgentUIServerPort<
     sessions?: TSessions;
     schedules?: TSchedules;
     sandboxEnvironments?: TSandboxEnvironments;
+    artifacts?: TArtifacts;
     metrics?: TMetrics;
     permissions?: TPermissions;
     /** Optional session sharing port; omit to hide the invite and collaborator UI. */

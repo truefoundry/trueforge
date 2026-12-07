@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { StrictMode, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -115,7 +115,7 @@ describe('ShellModeProvider', () => {
         data: {
           sandbox: { enabled: true, environments: { enabled: true } },
           skill: { enabled: true },
-          auto: autoNotConfigured,
+          autoModelRouting: autoNotConfigured,
           sessionSharing: tenantSessionSharing,
           settings: allSettingsSections(false),
         },
@@ -603,7 +603,7 @@ describe('ShellModeProvider', () => {
       data: {
         sandbox: { enabled: true, environments: { enabled: true } },
         skill: { enabled: true },
-        auto: autoNotConfigured,
+        autoModelRouting: autoNotConfigured,
         sessionSharing: tenantSessionSharing,
         settings: allSettingsSections(true),
         webSearch: { enabled: true },
@@ -643,7 +643,7 @@ describe('ShellModeProvider', () => {
       data: {
         sandbox: { enabled: true, environments: { enabled: true } },
         skill: { enabled: true },
-        auto: autoNotConfigured,
+        autoModelRouting: autoNotConfigured,
         sessionSharing: tenantSessionSharing,
         settings: allSettingsSections(true),
         webSearch: { enabled: false },
@@ -840,7 +840,7 @@ describe('ShellModeProvider', () => {
     expect(result.current.listSessionsAgentId).toBeUndefined();
   });
 
-  it('filters history to an immutable agent selected from the library', () => {
+  it('keeps sidebar history unfiltered when an immutable agent is selected from the library', () => {
     const { result } = renderHook(() => useShellMode(), {
       wrapper: wrap({ mode: 'AgentLibraryWithComposer' }),
     });
@@ -858,7 +858,43 @@ describe('ShellModeProvider', () => {
       agentName: 'Agent Name',
       intent: 'try-agent',
     });
-    expect(result.current.listSessionsAgentId).toBe('agent-id');
+    expect(result.current.listSessionsAgentId).toBeUndefined();
+  });
+
+  it('restores a stashed funnel filter when leaving Try Agent', () => {
+    const Inner = wrap({ mode: 'AgentLibraryWithComposer' });
+    const { result } = renderHook(() => useShellMode(), {
+      wrapper: ({ children }) => (
+        <StrictMode>
+          <Inner>{children}</Inner>
+        </StrictMode>
+      ),
+    });
+
+    act(() =>
+      result.current.setHistoryAgentFilter({
+        agentId: 'funnel-id',
+        agentName: 'Funnel Agent',
+        intent: 'history',
+      }),
+    );
+    act(() =>
+      result.current.selectLibraryAgent({
+        isMutable: false,
+        agentId: 'try-id',
+        agentName: 'Try Agent',
+      }),
+    );
+    expect(result.current.historyAgentFilter?.intent).toBe('try-agent');
+    expect(result.current.listSessionsAgentId).toBeUndefined();
+
+    act(() => result.current.setHistoryAgentFilter(null));
+    expect(result.current.historyAgentFilter).toEqual({
+      agentId: 'funnel-id',
+      agentName: 'Funnel Agent',
+      intent: 'history',
+    });
+    expect(result.current.listSessionsAgentId).toBe('funnel-id');
   });
 
   it('does not use an agent name as the history agent id', () => {
@@ -1186,7 +1222,7 @@ describe('ShellModeProvider', () => {
       data: {
         sandbox: { enabled: true, environments: { enabled: true } },
         skill: { enabled: true },
-        auto: autoNotConfigured,
+        autoModelRouting: autoNotConfigured,
         sessionSharing: tenantSessionSharing,
       },
     }));
@@ -1214,7 +1250,7 @@ describe('ShellModeProvider', () => {
       data: {
         sandbox: { enabled: false, environments: { enabled: false } },
         skill: { enabled: false },
-        auto: autoNotConfigured,
+        autoModelRouting: autoNotConfigured,
         sessionSharing: tenantSessionSharing,
       },
     }));

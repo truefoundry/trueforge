@@ -16,7 +16,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { DEFAULT_MAX_PARALLEL_SUB_AGENTS, DEFAULT_ROUTING_QUESTION } from '@truefoundry/trueforge-core/core';
+import {
+  DEFAULT_MAX_PARALLEL_SUB_AGENTS,
+  DEFAULT_MOVE_DOWN_CONFIDENCE,
+  DEFAULT_ROUTING_QUESTION,
+} from '@truefoundry/trueforge-core/core';
 import envPaths from 'env-paths';
 import { z } from 'zod';
 
@@ -156,25 +160,51 @@ export function parseOidcAllowedEmails(raw: string | undefined): string[] {
   return parseCommaSeparatedEnvList(raw);
 }
 
-const RoutingDescriptionSchema = z.string().trim().min(1);
+const routingText = (fallback: string) => z.string().trim().min(1).default(fallback);
+const { conversation, task } = DEFAULT_ROUTING_QUESTION;
 
 const TrueFoundryModelRoutingSchema = z.object({
-  /** What each category means to the decision model; `frontier` defaults when the other three are given. */
-  categories: z
+  /** The root thread's prompt; every field defaults on its own. */
+  conversation: z
     .object({
-      direct: RoutingDescriptionSchema,
-      fixed_steps: RoutingDescriptionSchema,
-      adaptive: RoutingDescriptionSchema,
-      frontier: RoutingDescriptionSchema.default(DEFAULT_ROUTING_QUESTION.categories.frontier),
+      instructions: routingText(conversation.instructions),
+      categories: z
+        .object({
+          basic: routingText(conversation.categories.basic),
+          standard: routingText(conversation.categories.standard),
+          advanced: routingText(conversation.categories.advanced),
+          frontier: routingText(conversation.categories.frontier),
+        })
+        .strict()
+        .default(conversation.categories),
     })
     .strict()
-    .default(DEFAULT_ROUTING_QUESTION.categories),
-  /** The decision model every tenant classifies with (`account/model`), called with the virtual account's `api_key`. */
+    .default(conversation),
+  /** A subagent's prompt, without `frontier`. */
+  task: z
+    .object({
+      instructions: routingText(task.instructions),
+      categories: z
+        .object({
+          basic: routingText(task.categories.basic),
+          standard: routingText(task.categories.standard),
+          advanced: routingText(task.categories.advanced),
+        })
+        .strict()
+        .default(task.categories),
+    })
+    .strict()
+    .default(task),
+  /** How sure the decision model must be to move the root thread below the category it last ran on. */
+  move_down_confidence: z.number().min(0).max(1).default(DEFAULT_MOVE_DOWN_CONFIDENCE),
+  /** The decision model every tenant classifies with (`account/model`), called with `api_key`. */
   decision_model: z.object({
     name: z.string().min(1),
     api_key: z.string().min(1),
+    base_url: z.url().optional(),
   }),
-  tenants: z.record(z.string(), z.object({ enabled: z.enum(['off', 'on']).default('off') })),
+  all_tenants: z.enum(['off', 'on']).default('off'),
+  tenants: z.record(z.string(), z.object({ enabled: z.enum(['off', 'on']).default('off') })).default({}),
 });
 
 export type TrueFoundryModelRouting = z.infer<typeof TrueFoundryModelRoutingSchema>;
@@ -188,7 +218,68 @@ export function parseTrueFoundryModelRouting(raw: string | undefined): TrueFound
     return TrueFoundryModelRoutingSchema.parse(JSON.parse(raw));
   } catch (error) {
     throw new Error(
-      'Environment variable TRUEFOUNDRY_MODEL_ROUTING must be a JSON object with "decision_model" (name, api_key) and per-tenant "tenants" entries (e.g. {"decision_model":{"name":"typesafe/jev-1.13.0","api_key":"<token>"},"tenants":{"<tenant_id>":{"enabled":"on"}}})',
+      'Environment variable TRUEFOUNDRY_MODEL_ROUTING must be a JSON object with "decision_model" (name, api_key). Set "all_tenants":"on" to enable every tenant, or list "tenants" (e.g. {"decision_model":{"name":"typesafe/jev-1.13.0","api_key":"<token>"},"all_tenants":"on"})',
+      { cause: error },
+    );
+  }
+}
+
+const S3ConfigSchema = z
+  .object({
+    bucket: z.string().min(1),
+    region: z.string().min(1).optional(),
+    /** Prepended to every object key; leading and trailing slashes are dropped. */
+    prefix: z
+      .string()
+      .default('')
+      .transform(prefix => prefix.replace(/^\/+|\/+$/g, '')),
+    /** S3-compatible endpoint (e.g. MinIO); uses path-style addressing when set. */
+    endpoint: z.url().optional(),
+    presign_ttl_seconds: z.number().int().positive().default(300),
+  })
+  .strict();
+
+export type S3Config = z.infer<typeof S3ConfigSchema>;
+
+/** Parses `S3_CONFIG` JSON. Empty / unset → undefined. */
+export function parseS3Config(raw: string | undefined): S3Config | undefined {
+  if (raw === undefined || raw.trim() === '') {
+    return undefined;
+  }
+  try {
+    return S3ConfigSchema.parse(JSON.parse(raw));
+  } catch (error) {
+    throw new Error(
+      'Environment variable S3_CONFIG must be a JSON object with "bucket" and optional "region", "prefix", "endpoint", "presign_ttl_seconds" (e.g. {"bucket":"<bucket>","region":"us-east-1"})',
+      { cause: error },
+    );
+  }
+}
+
+const ArtifactsConfigSchema = z.object({
+  tenants: z.record(z.string(), z.object({ enabled: z.enum(['off', 'on']).default('off') })),
+  /** Max files in one artifact version. */
+  max_files: z.number().int().positive().default(25),
+  /** Max total bytes in one artifact version. */
+  max_total_bytes: z
+    .number()
+    .int()
+    .positive()
+    .default(25 * 1024 * 1024),
+});
+
+export type ArtifactsConfig = z.infer<typeof ArtifactsConfigSchema>;
+
+/** Parses `ARTIFACTS` JSON. Empty / unset → undefined (artifacts off everywhere). */
+export function parseArtifactsConfig(raw: string | undefined): ArtifactsConfig | undefined {
+  if (raw === undefined || raw.trim() === '') {
+    return undefined;
+  }
+  try {
+    return ArtifactsConfigSchema.parse(JSON.parse(raw));
+  } catch (error) {
+    throw new Error(
+      'Environment variable ARTIFACTS must be a JSON object with per-tenant "tenants" entries and optional "max_files", "max_total_bytes" (e.g. {"tenants":{"<tenant_id>":{"enabled":"on"}}})',
       { cause: error },
     );
   }
@@ -841,7 +932,7 @@ export interface SharedServerConfiguration {
   TURN_STREAM_POST_COMPLETION_TTL_SECONDS: number;
   /**
    * Max ms to keep a turn subscription open.
-   * Env: `TURN_SUBSCRIBE_TIMEOUT_MS`. Default 600000.
+   * Env: `TURN_SUBSCRIBE_TIMEOUT_MS`. Default 300000 (5 minutes).
    */
   TURN_SUBSCRIBE_TIMEOUT_MS: number;
   /**
@@ -1037,6 +1128,17 @@ export type DistributedServerConfiguration = SharedServerConfiguration & {
   /** Max connections in the `pg` Pool. Env: `DATABASE_POOL_MAX`. Default 10. */
   DATABASE_POOL_MAX: number;
   /**
+   * S3 bucket settings (`bucket`, `region`, `prefix`, `endpoint`, `presign_ttl_seconds`). Credentials come
+   * from the standard AWS chain. Env: `S3_CONFIG`.
+   */
+  S3_CONFIG: S3Config | undefined;
+  /**
+   * Artifacts: JSON with per-tenant `tenants` (`enabled`: `off` | `on`) and per-version limits
+   * `max_files` (default 25) and `max_total_bytes` (default 25 MB). A tenant that is on gets
+   * `push_artifact`. Unset, or a tenant not listed → off. Env: `ARTIFACTS`.
+   */
+  ARTIFACTS: ArtifactsConfig | undefined;
+  /**
    * Postgres `statement_timeout` for app and migrations (same pool).
    * Env: `POSTGRES_STATEMENT_TIMEOUT_MS`. Default 60000.
    */
@@ -1142,12 +1244,22 @@ export type DistributedServerConfiguration = SharedServerConfiguration & {
   TRUEFOUNDRY_TENANT_ID_TO_ALLOWED_MODEL_PROVIDER_ACCOUNTS: Record<string, string[]>;
   /**
    * Optional model routing for subagents and `auto` root agents (TrueFoundry mode only). JSON object with optional
-   * `categories` overriding what each routing category means, the shared `decision_model` (with the `api_key` of
-   * its virtual account, whose tenant needs a gateway logging config with `log: false`), and per-tenant entries:
-   * `enabled` (`off` | `on`). Unset, or a tenant not listed → off.
+   * `conversation` and `task` prompts (`instructions`, `categories`) overriding what the decision model is asked for
+   * the root thread and for subagents, optional `move_down_confidence` (how sure it must be to move the root thread
+   * to a lower category), and the shared `decision_model`: `name` (`account/model`), `api_key`, and optional
+   * `base_url`. With `base_url`, that endpoint is called with the key and ServiceFoundry is not contacted. Without
+   * it, the key resolves the model and the default AI gateway through ServiceFoundry. `all_tenants`
+   * (`off` | `on`, default `off`) and per-tenant `enabled` (`off` | `on`): `all_tenants: on` enables every tenant
+   * except those set to `off`. Otherwise a tenant not listed → off.
    * Env: `TRUEFOUNDRY_MODEL_ROUTING`.
    */
   TRUEFOUNDRY_MODEL_ROUTING: TrueFoundryModelRouting | undefined;
+  /**
+   * When false, a global model call sets `x-tfy-logging-config` to `{"enabled":false}` and the gateway leaves the
+   * request and response bodies out. When true, that header is omitted and the gateway stores the bodies.
+   * Env: `TRUEFOUNDRY_GLOBAL_MODEL_LOGGING_ENABLED`. Default false.
+   */
+  TRUEFOUNDRY_GLOBAL_MODEL_LOGGING_ENABLED: boolean;
   /**
    * Optional built-in web search provider (TrueFoundry mode only). JSON object
    * `Record<string, string>` with `name` (`parallel`) and `api_key`.
@@ -1294,7 +1406,7 @@ const shared: SharedServerConfiguration = {
   TURN_SUBSCRIBE_TIMEOUT_MS: parsePositiveInt({
     envKey: 'TURN_SUBSCRIBE_TIMEOUT_MS',
     raw: getEnv('TURN_SUBSCRIBE_TIMEOUT_MS'),
-    defaultValue: 600_000,
+    defaultValue: 300_000,
   }),
   TURN_PAUSED_KEEPALIVE_SECONDS: parsePositiveInt({
     envKey: 'TURN_PAUSED_KEEPALIVE_SECONDS',
@@ -1449,6 +1561,8 @@ const configuration: ServerConfiguration = standalone
         raw: getEnv('DATABASE_POOL_MAX'),
         defaultValue: 10,
       }),
+      S3_CONFIG: parseS3Config(getEnv('S3_CONFIG', { required: false })),
+      ARTIFACTS: parseArtifactsConfig(getEnv('ARTIFACTS', { required: false })),
       POSTGRES_STATEMENT_TIMEOUT_MS: parsePositiveInt({
         envKey: 'POSTGRES_STATEMENT_TIMEOUT_MS',
         raw: getEnv('POSTGRES_STATEMENT_TIMEOUT_MS'),
@@ -1521,6 +1635,11 @@ const configuration: ServerConfiguration = standalone
         getEnv('TRUEFOUNDRY_TENANT_ID_TO_ALLOWED_MODEL_PROVIDER_ACCOUNTS', { required: false }),
       ),
       TRUEFOUNDRY_MODEL_ROUTING: parseTrueFoundryModelRouting(getEnv('TRUEFOUNDRY_MODEL_ROUTING', { required: false })),
+      TRUEFOUNDRY_GLOBAL_MODEL_LOGGING_ENABLED: parseBoolean({
+        envKey: 'TRUEFOUNDRY_GLOBAL_MODEL_LOGGING_ENABLED',
+        raw: getEnv('TRUEFOUNDRY_GLOBAL_MODEL_LOGGING_ENABLED'),
+        defaultValue: false,
+      }),
       TRUEFOUNDRY_WEB_SEARCH_PROVIDER: parseTrueFoundryWebSearchProvider(
         getEnv('TRUEFOUNDRY_WEB_SEARCH_PROVIDER', { required: false }),
       ),
@@ -1566,13 +1685,47 @@ export function trueFoundryModelRouting(
   return isTrueFoundryModeEnabled(config) ? config.TRUEFOUNDRY_MODEL_ROUTING : undefined;
 }
 
-/** The tenant's routing entry when that tenant has model routing on. */
+/**
+ * Whether a global model call keeps its request and response bodies. False sets `x-tfy-logging-config` to
+ * `{"enabled":false}` so the gateway leaves them out. True omits the header and the gateway stores them.
+ * Always false in standalone mode.
+ */
+export function globalModelLoggingEnabled(config: ServerConfiguration = configuration): boolean {
+  return !config.STANDALONE && config.TRUEFOUNDRY_GLOBAL_MODEL_LOGGING_ENABLED;
+}
+
+/** True when the artifacts feature flag is on for the tenant. Always false in standalone mode. */
+export function artifactsEnabledForTenant(tenantId: string, config: ServerConfiguration = configuration): boolean {
+  return artifactsCapabilityForTenant(tenantId, config).status === 'enabled';
+}
+
+/**
+ * Artifacts availability from the `ARTIFACTS` env feature flag.
+ * `enabled` only when the tenant is listed as on. Anything else (unset, standalone, unlisted, or off)
+ * is `not_configured`. `disabled` is reserved for an explicit tenant configuration switch.
+ */
+export function artifactsCapabilityForTenant(
+  tenantId: string,
+  config: ServerConfiguration = configuration,
+): { status: 'not_configured' | 'disabled' | 'enabled'; reason?: string } {
+  if (!config.STANDALONE && config.ARTIFACTS?.tenants[tenantId]?.enabled === 'on') {
+    return { status: 'enabled' };
+  }
+  return { status: 'not_configured' };
+}
+
 export function enabledTenantModelRouting(routing: TrueFoundryModelRouting | undefined, tenantId: string) {
   const tenant = routing?.tenants[tenantId];
-  if (tenant?.enabled !== 'on') {
+  if (tenant?.enabled === 'off') {
     return undefined;
   }
-  return tenant;
+  if (tenant?.enabled === 'on') {
+    return tenant;
+  }
+  if (routing?.all_tenants === 'on') {
+    return { enabled: 'on' };
+  }
+  return undefined;
 }
 
 /** Runtime auth/integration mode for this process. */

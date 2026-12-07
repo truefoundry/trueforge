@@ -1,6 +1,7 @@
 'use client';
 
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 
 import { useTrackAnalytics } from '@/analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '@/analytics/events.js';
@@ -13,16 +14,25 @@ import type { UpdateTenantConfigurationRequest } from '../../server/types.js';
 import { getErrorMessage } from '../../utils/getErrorMessage.js';
 import { useToasterOptional } from '../ToasterContainer.js';
 import AutoModelCandidateList from './AutoModelCandidateList.js';
+import { AUTO_ROUTING_TIERS, tierLabel } from './autoRoutingTiers.js';
+
+const TIER_LIST = new Intl.ListFormat('en', { type: 'disjunction' }).format(AUTO_ROUTING_TIERS.map(tierLabel));
 
 type AutoModelRoutingChange = NonNullable<UpdateTenantConfigurationRequest['autoModelRouting']>;
 
-/** The tenant's Auto mode switch. Renders nothing without a configuration port. */
+/**
+ * The tenant's Auto mode switch and candidate models. Auto can only be on with a valid list, so switching it on
+ * only reveals the list; the switch is saved together with the list by Save. Renders nothing without a
+ * configuration port.
+ */
 const AutoModeSetting = () => {
   const configuration = useOptionalConfigurationServer();
   const refreshCapabilities = useOptionalRefreshServerCapabilities();
   const queryClient = useServerQueryClient();
   const toaster = useToasterOptional();
   const track = useTrackAnalytics();
+  // The switch was flipped on but not saved yet: it waits for a valid list.
+  const [turningOn, setTurningOn] = useState(false);
 
   const configurationQuery = useQuery(
     {
@@ -47,11 +57,14 @@ const AutoModeSetting = () => {
         // Auto's availability depends on this setting.
         refreshCapabilities?.();
         const { enabled, candidateModels } = saved.autoModelRouting;
-        if (change.candidateModels === undefined) {
+        if (change.enabled !== undefined) {
+          setTurningOn(false);
           toaster?.showSuccess({ title: enabled ? 'Auto model routing turned on' : 'Auto model routing turned off' });
           track(AnalyticsEvents.Settings.AUTO_MODE_TENANT_TOGGLED, { enabled });
         } else {
           toaster?.showSuccess({ title: 'Models updated' });
+        }
+        if (change.candidateModels !== undefined) {
           track(AnalyticsEvents.Settings.AUTO_MODE_CANDIDATE_MODELS_SAVED, { model_count: candidateModels.length });
         }
       },
@@ -70,6 +83,21 @@ const AutoModeSetting = () => {
   // The UI follows the click immediately; a failed save reverts to the saved value.
   const pendingEnabled = saveMutation.isPending ? saveMutation.variables.enabled : undefined;
   const enabled = pendingEnabled ?? routing?.enabled;
+  const switchedOn = enabled === true || turningOn;
+
+  const handleToggle = (next: boolean) => {
+    if (next) {
+      setTurningOn(true);
+    } else if (turningOn) {
+      setTurningOn(false);
+      saveMutation.reset();
+    } else {
+      saveMutation.mutate({ enabled: false });
+    }
+  };
+  const handleSaveModels = (candidateModels: string[]) => {
+    saveMutation.mutate(turningOn ? { enabled: true, candidateModels } : { candidateModels });
+  };
 
   return (
     <>
@@ -82,45 +110,38 @@ const AutoModeSetting = () => {
         <Skeleton data-testid="auto-mode-setting-skeleton" className="mt-4 h-16 w-full rounded-xl" />
       ) : null}
       {enabled !== undefined ? (
-        <div className="mt-4 rounded-xl border border-border bg-card-bg p-3">
-          <div className="flex items-center justify-between gap-4">
-            <div className="min-w-0">
-              <h4 className="text-base font-semibold text-text-primary">Auto Model Routing</h4>
-              <p className="mt-0.5 text-sm text-text-secondary">
-                {enabled ? (
-                  <>
-                    Each task is matched to a tier: routine, tool-driven, adaptive or frontier. Auto picks a suitable
-                    model from the ones you select, so include at least one for every tier.
-                  </>
-                ) : (
-                  'Intelligently picks a suitable model for each task.'
-                )}
-              </p>
+        <div className="mt-4">
+          <div className="rounded-xl border border-border bg-card-bg">
+            <div className="flex items-start justify-between gap-6 p-6">
+              <div className="flex min-w-0 max-w-[42.5rem] flex-col gap-1.5">
+                <h4 className="text-lg font-semibold text-text-primary">Auto model routing</h4>
+                <p className="text-pretty text-sm leading-[1.375rem] text-text-secondary">
+                  {switchedOn
+                    ? `Each task is matched to a tier: ${TIER_LIST}. Auto picks a suitable model from the ones you select, so include at least one for every tier.`
+                    : 'Intelligently picks a suitable model for each task.'}
+                </p>
+              </div>
+              <Switch
+                size="md"
+                checked={switchedOn}
+                disabled={saveMutation.isPending}
+                // Held while saving without dimming, so the switch doesn't flash.
+                className="disabled:opacity-100"
+                aria-label="Auto model routing"
+                onCheckedChange={handleToggle}
+              />
             </div>
-            <Switch
-              checked={enabled}
-              disabled={saveMutation.isPending}
-              // Held while saving without dimming, so the switch doesn't flash.
-              className="disabled:opacity-100"
-              aria-label="Auto Model Routing"
-              onCheckedChange={next => {
-                saveMutation.mutate({ enabled: next });
-              }}
-            />
-          </div>
-          {enabled && routing ? (
-            <div className="mt-3 border-t border-border pt-3">
+            {switchedOn && routing ? (
               <AutoModelCandidateList
                 // Restarts the draft when the saved list changes.
                 key={JSON.stringify(routing.candidateModels)}
                 candidateModels={routing.candidateModels}
+                turningOn={turningOn}
                 saving={saveMutation.isPending}
-                onSave={next => {
-                  saveMutation.mutate({ candidateModels: next });
-                }}
+                onSave={handleSaveModels}
               />
-            </div>
-          ) : null}
+            ) : null}
+          </div>
         </div>
       ) : null}
     </>

@@ -10,7 +10,7 @@ import { newEventId } from '../../src/core/events/schema';
 import type { LLMCreateParamsStreaming } from '../../src/core/llm/ILLM';
 import type { ModelDefinition } from '../../src/core/llm/model';
 import type { IToolSet, ListToolsResponse } from '../../src/core/mcp/IMCPServer';
-import { DEFAULT_ROUTING_QUESTION } from '../../src/core/modelRouting/question';
+import { DEFAULT_MOVE_DOWN_CONFIDENCE, DEFAULT_ROUTING_QUESTION } from '../../src/core/modelRouting/question';
 import type { ModelRouterDeps, RoutableModel } from '../../src/core/modelRouting/router';
 import { getEmptyCurrentContextUsage } from '../../src/core/runtime/contextUsage';
 import { createEmptyAgentThreadMetrics } from '../../src/core/runtime/metrics';
@@ -33,12 +33,20 @@ const SPEC_MODEL = 'test-provider/test-model';
 const DEFAULTS = { max_tokens: 128 };
 
 const routable: RoutableModel[] = [
-  { name: 'a/claude-sonnet-5-5', canonicalModel: 'anthropic/claude-sonnet-5-5', cost: 4 },
-  { name: 'a/claude-haiku-5-5', canonicalModel: 'anthropic/claude-haiku-5-5', cost: 0.5 },
-  { name: HAIKU, canonicalModel: 'anthropic/claude-haiku-5-5', cost: 0.2 },
-  { name: 'a/gpt-6-luna', canonicalModel: 'openai/gpt-6-luna', cost: undefined },
-  { name: FRONTIER, canonicalModel: 'anthropic/claude-fable-5-2', cost: 1 },
+  { name: 'a/claude-sonnet-5-5', canonical_model: 'anthropic/claude-sonnet-5-5', cost: 4 },
+  { name: 'a/claude-haiku-5-5', canonical_model: 'anthropic/claude-haiku-5-5', cost: 0.5 },
+  { name: HAIKU, canonical_model: 'anthropic/claude-haiku-5-5', cost: 0.2 },
+  { name: 'a/gpt-6-luna', canonical_model: 'openai/gpt-6-luna', cost: undefined },
+  { name: FRONTIER, canonical_model: 'anthropic/claude-fable-5-2', cost: 1 },
 ];
+
+function recordedDecision(category: string) {
+  return {
+    choice: category,
+    confidence: 0.9,
+    probabilities: [{ value: category, probability: 0.95 }],
+  };
+}
 
 function decisionFor(category: string | undefined) {
   return {
@@ -65,7 +73,7 @@ function decisionFor(category: string | undefined) {
   };
 }
 
-/** `direct` for a conversation and `fixed_steps` for a task, unless `category` overrides both. */
+/** `basic` for a conversation and `standard` for a task, unless `category` overrides both. */
 function routing(category?: (input: DecisionModelCreateParams['input']) => string | undefined): {
   deps: ModelRouterDeps;
   calls: DecisionModelCreateParams[];
@@ -78,13 +86,14 @@ function routing(category?: (input: DecisionModelCreateParams['input']) => strin
           create: body => {
             calls.push(body);
             const chosen =
-              category !== undefined ? category(body.input) : typeof body.input === 'string' ? 'fixed_steps' : 'direct';
+              category !== undefined ? category(body.input) : typeof body.input === 'string' ? 'standard' : 'basic';
             return Promise.resolve(decisionFor(chosen));
           },
         },
         properties: { contextLength: 16_000 },
       }),
     question: DEFAULT_ROUTING_QUESTION,
+    moveDownConfidence: DEFAULT_MOVE_DOWN_CONFIDENCE,
     listModels: () => Promise.resolve(routable),
     candidateModels: routable.map(model => model.name),
   };
@@ -147,12 +156,13 @@ function userText(
 }
 
 /** Root replies with create_sub_agent, the child replies with text, then the root finishes. */
-function subAgentReplies(bodies: LLMCreateParamsStreaming[]) {
+function subAgentReplies(bodies: LLMCreateParamsStreaming[], selections?: string[]) {
   let calls = 0;
   // jest.fn() so the unannotated tool-call stream is not checked against the client type.
   const create = jest.fn();
-  create.mockImplementation((body: LLMCreateParamsStreaming) => {
+  create.mockImplementation((body: LLMCreateParamsStreaming, options?: { metadata?: Record<string, string> }) => {
     bodies.push(body);
+    selections?.push(options?.metadata?.['tfg.model_type'] ?? 'none');
     calls += 1;
     if (calls === 1) return createSubAgentStream();
     if (calls === 2) return textReplyStream('from the child');
@@ -396,7 +406,7 @@ describe('auto model selection', () => {
                 create: body =>
                   typeof body.input === 'string'
                     ? Promise.reject(new Error('HTTP 403'))
-                    : Promise.resolve(decisionFor('direct')),
+                    : Promise.resolve(decisionFor('basic')),
               },
               properties: { contextLength: 16_000 },
             }),
@@ -430,6 +440,7 @@ describe('auto model selection', () => {
     expect(selected[0]).toMatchObject({
       thread_id: MAIN_THREAD_ID,
       model: { name: HAIKU, params: { reasoning_effort: 'low' } },
+      decision: recordedDecision('basic'),
     });
     const types = events.map(event => event.type);
     expect(types.indexOf(EventType.THREAD_SWITCH_MODEL)).toBeLessThan(types.indexOf(EventType.MODEL_MESSAGE));
@@ -490,6 +501,7 @@ describe('auto model selection', () => {
       expect.objectContaining({
         thread_id: MAIN_THREAD_ID,
         model: { name: FRONTIER, params: { reasoning_effort: 'medium' } },
+        decision: recordedDecision('frontier'),
       }),
     ]);
     const finished = await store.getTurn({ session_id: 's1', turn_id: next.id });
@@ -572,6 +584,7 @@ describe('auto model selection', () => {
       expect.objectContaining({
         thread_id: MAIN_THREAD_ID,
         model: { name: HAIKU, params: { reasoning_effort: 'low' } },
+        decision: recordedDecision('basic'),
       }),
     ]);
     const finished = await store.getTurn({ session_id: 's1', turn_id: next.id });
@@ -606,6 +619,7 @@ describe('auto model selection', () => {
       expect.objectContaining({
         thread_id: MAIN_THREAD_ID,
         model: { name: HAIKU, params: { reasoning_effort: 'low' } },
+        decision: recordedDecision('basic'),
       }),
     ]);
     const finished = await store.getTurn({ session_id: 's1', turn_id: next.id });
@@ -644,6 +658,7 @@ describe('auto model selection', () => {
       expect.objectContaining({
         thread_id: MAIN_THREAD_ID,
         model: { name: HAIKU, params: { reasoning_effort: 'low' } },
+        decision: recordedDecision('basic'),
       }),
     ]);
     const finished = await store.getTurn({ session_id: 's1', turn_id: next.id });
@@ -857,7 +872,10 @@ describe('auto model selection', () => {
     const firstCallAt = events.findIndex(
       event => event.type === EventType.MODEL_MESSAGE && event.thread_id === childId,
     );
-    expect(events[selectedAt]).toMatchObject({ model: { params: { reasoning_effort: 'high' } } });
+    expect(events[selectedAt]).toMatchObject({
+      model: { params: { reasoning_effort: 'high' } },
+      decision: recordedDecision('standard'),
+    });
     expect(selectedAt).toBeGreaterThan(createdAt);
     expect(selectedAt).toBeLessThan(firstCallAt);
   });
@@ -902,21 +920,23 @@ describe('auto model selection', () => {
   it('runs an unplaced subagent of an auto root on the root model and effort', async () => {
     const { session } = await createSession(autoSpec, true);
     const bodies: LLMCreateParamsStreaming[] = [];
+    const selections: string[] = [];
     const logger = makeSilentLogger();
     const warnLog = jest.spyOn(logger, 'warn');
     const turn = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({
         logger,
-        modelRouting: routing(input => (typeof input === 'string' ? undefined : 'direct')).deps,
+        modelRouting: routing(input => (typeof input === 'string' ? undefined : 'basic')).deps,
         defaultModelParams: DEFAULTS,
-        llmCreate: subAgentReplies(bodies),
+        llmCreate: subAgentReplies(bodies, selections),
       }),
     });
     for await (const event of turn.stream()) void event;
 
     expect(bodies[1]).toMatchObject({ max_tokens: 128, reasoning_effort: 'low' });
     expect(bodies[1]).not.toHaveProperty('temperature');
+    expect(selections).toEqual(['auto', 'auto', 'auto']);
     expect(warnLog).toHaveBeenCalledWith(
       'Sub-agent model routing failed; falling back to the root model',
       expect.objectContaining({
@@ -939,8 +959,8 @@ describe('auto model selection', () => {
     for await (const event of turn.stream()) void event;
 
     expect(route.calls).toHaveLength(2);
-    expect(offeredCategories(route.calls[0])).toEqual(['direct', 'fixed_steps', 'adaptive', 'frontier']);
-    expect(offeredCategories(route.calls[1])).toEqual(['direct', 'fixed_steps', 'adaptive']);
+    expect(offeredCategories(route.calls[0])).toEqual(['basic', 'standard', 'advanced', 'frontier']);
+    expect(offeredCategories(route.calls[1])).toEqual(['basic', 'standard', 'advanced']);
   });
 
   it('routes an auto root classified as frontier to the frontier cluster, and records it', async () => {
@@ -958,6 +978,7 @@ describe('auto model selection', () => {
     expect(events.find(event => event.type === EventType.THREAD_SWITCH_MODEL)).toMatchObject({
       thread_id: MAIN_THREAD_ID,
       model: { name: FRONTIER, params: { reasoning_effort: 'medium' } },
+      decision: recordedDecision('frontier'),
     });
     const finished = await store.getTurn({ session_id: 's1', turn_id: turn.id });
     expect(finished?.snapshot.threads[MAIN_THREAD_ID]?.model).toEqual({ name: FRONTIER, effort: 'medium' });
@@ -970,7 +991,7 @@ describe('auto model selection', () => {
     const turn = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({
-        modelRouting: routing(input => (typeof input === 'string' ? 'frontier' : 'direct')).deps,
+        modelRouting: routing(input => (typeof input === 'string' ? 'frontier' : 'basic')).deps,
         defaultModelParams: DEFAULTS,
         onModel: name => names.push(name),
         llmCreate: subAgentReplies(bodies),
@@ -1020,17 +1041,31 @@ describe('auto model selection', () => {
   it('keeps an unplaced subagent of a named model on the spec params', async () => {
     const { session } = await createSession({ type: 'fixed', name: SPEC_MODEL, params: { temperature: 0.2 } }, true);
     const bodies: LLMCreateParamsStreaming[] = [];
+    const selections: string[] = [];
     const turn = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({
         modelRouting: routing(() => undefined).deps,
         defaultModelParams: DEFAULTS,
-        llmCreate: subAgentReplies(bodies),
+        llmCreate: subAgentReplies(bodies, selections),
       }),
     });
     for await (const event of turn.stream()) void event;
 
     expect(bodies[1]).toMatchObject({ max_tokens: 128, temperature: 0.2 });
     expect(bodies[1]).not.toHaveProperty('reasoning_effort');
+    expect(selections).toEqual(['none', 'auto', 'none']);
+  });
+
+  it('tags no call when a named model runs without routing', async () => {
+    const { session } = await createSession({ type: 'fixed', name: SPEC_MODEL }, true);
+    const selections: string[] = [];
+    const turn = await session.createTurn({
+      ...turnInput(mintTestTurnId(), 'hello'),
+      resolver: makeTestResolver({ llmCreate: subAgentReplies([], selections) }),
+    });
+    for await (const event of turn.stream()) void event;
+
+    expect(selections).toEqual(['none', 'none', 'none']);
   });
 });

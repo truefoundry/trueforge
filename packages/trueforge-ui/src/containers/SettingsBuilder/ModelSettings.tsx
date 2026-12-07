@@ -18,6 +18,7 @@ import CustomModelProviderForm, {
 import { buildCreateModelProviderRequest } from '@/containers/SettingsBuilder/modelProviderRequest.js';
 import { useToasterOptional } from '@/containers/ToasterContainer.js';
 import { Icon } from '@/icons/Icon.js';
+import { isSettingsSectionEnabled } from '@/server/serverChrome.js';
 import { useCatalogServer, useServerCapabilities, useServerCapabilitiesSettled } from '@/server/ServerContext.js';
 import type { ModelEntry, ModelProviderBase, ModelProviderCatalogEntry } from '@/server/types.js';
 import { getErrorMessage } from '@/utils/getErrorMessage.js';
@@ -58,8 +59,11 @@ const ModelSettings = () => {
   // Providers belong to the platform when `manageProviders` is false, so only the Auto mode
   // switch is the caller's to change. Unsettled capabilities withhold the provider calls.
   const canManageProviders = capabilitiesSettled && capabilities?.settings?.modelProviders?.manageProviders !== false;
-  const showAutoMode = capabilities != null && capabilities.auto.status !== 'not_configured';
-
+  // The switch writes tenant config, so it follows the caller's settings section like the provider controls.
+  const showAutoMode =
+    capabilities != null &&
+    capabilities.autoModelRouting.status !== 'not_configured' &&
+    isSettingsSectionEnabled({ settings: capabilities.settings, section: 'autoModelRouting' });
   const [query, setQuery] = useState('');
   const [configured, setConfigured] = useState<ModelProviderBase[]>([]);
   const [catalog, setCatalog] = useState<ModelProviderCatalogEntry[]>([]);
@@ -341,16 +345,11 @@ const ModelSettings = () => {
         </p>
       ) : null}
 
-      {/* The pane doesn't scroll, so a tall Auto card scrolls on its own. */}
-      {showAutoMode ? (
-        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-          <AutoModeSetting />
-        </div>
-      ) : null}
+      {showAutoMode ? <AutoModeSetting /> : null}
 
       {canManageProviders ? (
-        <div className="mt-4 min-h-0 min-w-0 flex-1 overflow-y-hidden">
-          <div className="flex h-full min-w-0 flex-col gap-3">
+        <div className="mt-4 min-w-0">
+          <div className="flex min-w-0 flex-col gap-3">
             <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
               <div className="min-w-0 flex-1">
                 <SearchInput query={query} setQuery={setQuery} placeholder="Search providers and models" />
@@ -369,7 +368,7 @@ const ModelSettings = () => {
               </Button.Secondary>
             </div>
 
-            <div className="flex flex-1 flex-col gap-2 overflow-y-auto">
+            <div className="flex flex-col gap-2">
               {loading ? <p className="py-8 text-center text-sm text-text-secondary">Loading…</p> : null}
 
               {!loading && matchingConfigured.length > 0 ? (
@@ -456,7 +455,9 @@ const ModelSettings = () => {
                                 key={model.id}
                                 className="flex min-h-10 items-center gap-3 border-b border-border px-3 py-2 text-sm text-text-primary last:border-b-0"
                               >
-                                <span className="min-w-0 flex-1 truncate">{model.name}</span>
+                                <span className="min-w-0 flex-1 truncate" title={model.name}>
+                                  {model.name}
+                                </span>
                                 {/* The last model can only go by removing the provider with it. */}
                                 {provider.models.length > 1 || modelCatalog.deleteModelProvider ? (
                                   <button
@@ -485,7 +486,9 @@ const ModelSettings = () => {
                                     key={model.id}
                                     className="flex min-h-12 items-center gap-3 border-b border-border px-3 py-2 text-sm text-text-primary last:border-b-0"
                                   >
-                                    <span className="min-w-0 flex-1 truncate">{model.name}</span>
+                                    <span className="min-w-0 flex-1 truncate" title={model.name}>
+                                      {model.name}
+                                    </span>
                                     <Button.Secondary
                                       size="small"
                                       type="button"

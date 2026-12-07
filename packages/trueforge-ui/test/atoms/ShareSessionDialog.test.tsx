@@ -68,17 +68,26 @@ function renderDialog({
   sessionSharing?: AgentBuilderCapabilitiesResponse['data']['sessionSharing'];
   currentUser?: CurrentUser;
 } = {}) {
-  const listAccess = vi.fn(async () => grants);
-  const grantAccess = vi.fn(async (req: { sessionId: string; subjects: SessionAccessSubject[] }) => [
-    ...grants,
-    ...req.subjects.map((subject): SessionAccessGrant => ({
-      ...subject,
-      displayName: 'Bob',
-      email: null,
-      createdAt: '2026-01-02T00:00:00Z',
-    })),
-  ]);
-  const revokeAccess = vi.fn(async () => undefined);
+  // Like the server: grants persist, so the list reflects every grant and revoke made in the dialog.
+  let serverGrants = grants;
+  const listAccess = vi.fn(async () => serverGrants);
+  const grantAccess = vi.fn(async (req: { sessionId: string; subjects: SessionAccessSubject[] }) => {
+    serverGrants = [
+      ...serverGrants,
+      ...req.subjects.map((subject): SessionAccessGrant => ({
+        ...subject,
+        displayName: 'Bob',
+        email: null,
+        createdAt: '2026-01-02T00:00:00Z',
+      })),
+    ];
+    return serverGrants;
+  });
+  const revokeAccess = vi.fn(async (req: SessionAccessSubject & { sessionId: string }) => {
+    serverGrants = serverGrants.filter(
+      grant => !(grant.subjectType === req.subjectType && grant.subjectId === req.subjectId),
+    );
+  });
   const updateSession = vi.fn(async () => session);
   const searchUsers = vi.fn(async () => ({
     data: [
@@ -96,7 +105,7 @@ function renderDialog({
         sandbox: { enabled: true, environments: { enabled: true } },
         skill: { enabled: true },
         settings: allSettingsSections(true),
-        auto: { status: 'not_configured' },
+        autoModelRouting: { status: 'not_configured' },
         sessionSharing,
       },
     }),

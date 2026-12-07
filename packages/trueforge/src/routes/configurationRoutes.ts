@@ -8,7 +8,7 @@ export const getConfigurationRoute = createRoute({
   path: '/',
   tags: [OpenApiTag.CONFIGURATION],
   summary: 'Get the tenant configuration',
-  description: 'Tenant-wide feature switches. Tenants with nothing saved yet get every switch enabled.',
+  description: 'Tenant-wide feature switches. Tenants with nothing saved yet get the default switches.',
   'x-fern-sdk-group-name': ['settings', 'configuration'],
   'x-fern-sdk-method-name': 'get',
   responses: {

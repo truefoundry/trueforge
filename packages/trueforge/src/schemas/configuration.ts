@@ -108,7 +108,7 @@ export type ConfigurationFeature = keyof ConfigurationManifest;
 export const DEFAULT_CONFIGURATION_MANIFEST: ConfigurationManifest = {
   web_search: { enabled: true },
   memory: { enabled: true },
-  auto_model_routing: { enabled: true, candidate_models: [] },
+  auto_model_routing: { enabled: false, candidate_models: [] },
 };
 
 /**

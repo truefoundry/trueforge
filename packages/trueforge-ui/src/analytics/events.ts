@@ -15,6 +15,8 @@ export const AnalyticsEvents = {
   Composer: {
     ASSISTANT_SELECTED: 'trueforge.composer.assistant_selected',
     AGENT_SELECTED: 'trueforge.composer.agent_selected',
+    ADD_MENU_OPENED: 'trueforge.composer.add_menu_opened',
+    ADD_MENU_ITEM_SELECTED: 'trueforge.composer.add_menu_item_selected',
   },
 
   Session: {
@@ -66,6 +68,11 @@ export const AnalyticsEvents = {
     SKIPPED: 'trueforge.onboarding.skipped',
     COMPLETED: 'trueforge.onboarding.completed',
   },
+  AutoPrompt: {
+    SHOWN: 'trueforge.auto_prompt.shown',
+    CONFIGURE_CLICKED: 'trueforge.auto_prompt.configure_clicked',
+    DISMISSED: 'trueforge.auto_prompt.dismissed',
+  },
   Library: {
     OPENED: 'trueforge.library.opened',
     CLOSED: 'trueforge.library.closed',
@@ -97,8 +104,19 @@ export const AnalyticsEvents = {
     EDITED: 'trueforge.environment.edited',
     DELETED: 'trueforge.environment.deleted',
   },
+  Artifact: {
+    PAGE_OPENED: 'trueforge.artifact.page_opened',
+    PREVIEW_OPENED: 'trueforge.artifact.preview_opened',
+    DOWNLOADED: 'trueforge.artifact.downloaded',
+    EDITED: 'trueforge.artifact.edited',
+    SESSION_CARD_FOLDER_TOGGLED: 'trueforge.artifact.session_card_folder_toggled',
+    SESSION_CARD_PREVIEW_OPENED: 'trueforge.artifact.session_card_preview_opened',
+    SESSION_CARD_SHOW_MORE: 'trueforge.artifact.session_card_show_more',
+    SESSION_CARD_TOGGLED: 'trueforge.artifact.session_card_toggled',
+  },
   FilePreview: {
     RELOADED: 'trueforge.file_preview.reloaded',
+    FOLDER_FILE_SELECTED: 'trueforge.file_preview.folder_file_selected',
   },
   Sdk: {
     HTTP_TIMEOUT: 'trueforge.sdk.http_timeout',

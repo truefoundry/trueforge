@@ -10,5 +10,6 @@ export function allSettingsSections(enabled: boolean): SettingsCapability {
     sandboxProviders: section,
     webSearch: section,
     memoryProviders: section,
+    autoModelRouting: section,
   };
 }

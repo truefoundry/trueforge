@@ -20,12 +20,18 @@ if typing.TYPE_CHECKING:
     from .approval_decision import ApprovalDecision
     from .approval_deny import ApprovalDeny
     from .artifact import Artifact
+    from .artifact_file import ArtifactFile
+    from .artifact_files_metadata import ArtifactFilesMetadata
+    from .artifacts_capability import ArtifactsCapability
+    from .artifacts_capability_status import ArtifactsCapabilityStatus
     from .ask_user_questions_config import AskUserQuestionsConfig
     from .auto_capability import AutoCapability
     from .auto_capability_status import AutoCapabilityStatus
     from .auto_model import AutoModel
     from .auto_model_routing_configuration import AutoModelRoutingConfiguration
     from .auto_model_routing_configuration_patch import AutoModelRoutingConfigurationPatch
+    from .auto_routing import AutoRouting
+    from .auto_routing_category import AutoRoutingCategory
     from .available_mcp_server import AvailableMcpServer
     from .available_model import AvailableModel
     from .available_model_provider import AvailableModelProvider
@@ -72,6 +78,10 @@ if typing.TYPE_CHECKING:
     from .cron_expression import CronExpression
     from .custom_model_provider import CustomModelProvider
     from .daytona_sandbox_provider_auth import DaytonaSandboxProviderAuth
+    from .decision_model_choice import DecisionModelChoice
+    from .decision_model_choice_choice import DecisionModelChoiceChoice
+    from .decision_model_choice_probability import DecisionModelChoiceProbability
+    from .decision_model_choice_probability_value import DecisionModelChoiceProbabilityValue
     from .delete_agent_response import DeleteAgentResponse
     from .delete_mcp_server_response import DeleteMcpServerResponse
     from .delete_model_provider_response import DeleteModelProviderResponse
@@ -87,6 +97,7 @@ if typing.TYPE_CHECKING:
     from .generative_ui_config import GenerativeUiConfig
     from .get_agent_code_snippets_response import GetAgentCodeSnippetsResponse
     from .get_agent_response import GetAgentResponse
+    from .get_artifact_response import GetArtifactResponse
     from .get_available_mcp_server_response import GetAvailableMcpServerResponse
     from .get_capabilities_response import GetCapabilitiesResponse
     from .get_configuration_response import GetConfigurationResponse
@@ -119,6 +130,7 @@ if typing.TYPE_CHECKING:
     from .legacy_model import LegacyModel
     from .legacy_turn_input_item import LegacyTurnInputItem
     from .list_agents_response import ListAgentsResponse
+    from .list_artifact_files_response import ListArtifactFilesResponse
     from .list_artifacts_response import ListArtifactsResponse
     from .list_available_mcp_servers_response import ListAvailableMcpServersResponse
     from .list_available_models_response import ListAvailableModelsResponse
@@ -191,6 +203,7 @@ if typing.TYPE_CHECKING:
     from .remote_mcp_server_manifest import RemoteMcpServerManifest
     from .request_error_response import RequestErrorResponse
     from .request_error_response_error import RequestErrorResponseError
+    from .resolved_model_properties import ResolvedModelProperties
     from .resource_name import ResourceName
     from .resource_permission import ResourcePermission
     from .response_format import ResponseFormat
@@ -255,6 +268,7 @@ if typing.TYPE_CHECKING:
     from .skill_manifest import SkillManifest
     from .skill_version import SkillVersion
     from .subject import Subject
+    from .supported_auto_routing import SupportedAutoRouting
     from .text_content import TextContent
     from .thread_context_compaction_finished_event import ThreadContextCompactionFinishedEvent
     from .thread_context_compaction_started_event import ThreadContextCompactionStartedEvent
@@ -297,6 +311,7 @@ if typing.TYPE_CHECKING:
     from .turn_update_event_state import TurnUpdateEventState
     from .turn_user_event import TurnUserEvent
     from .turn_user_event_message import TurnUserEventMessage
+    from .unsupported_auto_routing import UnsupportedAutoRouting
     from .update_artifact_response import UpdateArtifactResponse
     from .user import User
     from .user_mcp_auth_continue_event import UserMcpAuthContinueEvent
@@ -331,12 +346,18 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ApprovalDecision": ".approval_decision",
     "ApprovalDeny": ".approval_deny",
     "Artifact": ".artifact",
+    "ArtifactFile": ".artifact_file",
+    "ArtifactFilesMetadata": ".artifact_files_metadata",
+    "ArtifactsCapability": ".artifacts_capability",
+    "ArtifactsCapabilityStatus": ".artifacts_capability_status",
     "AskUserQuestionsConfig": ".ask_user_questions_config",
     "AutoCapability": ".auto_capability",
     "AutoCapabilityStatus": ".auto_capability_status",
     "AutoModel": ".auto_model",
     "AutoModelRoutingConfiguration": ".auto_model_routing_configuration",
     "AutoModelRoutingConfigurationPatch": ".auto_model_routing_configuration_patch",
+    "AutoRouting": ".auto_routing",
+    "AutoRoutingCategory": ".auto_routing_category",
     "AvailableMcpServer": ".available_mcp_server",
     "AvailableModel": ".available_model",
     "AvailableModelProvider": ".available_model_provider",
@@ -383,6 +404,10 @@ _dynamic_imports: typing.Dict[str, str] = {
     "CronExpression": ".cron_expression",
     "CustomModelProvider": ".custom_model_provider",
     "DaytonaSandboxProviderAuth": ".daytona_sandbox_provider_auth",
+    "DecisionModelChoice": ".decision_model_choice",
+    "DecisionModelChoiceChoice": ".decision_model_choice_choice",
+    "DecisionModelChoiceProbability": ".decision_model_choice_probability",
+    "DecisionModelChoiceProbabilityValue": ".decision_model_choice_probability_value",
     "DeleteAgentResponse": ".delete_agent_response",
     "DeleteMcpServerResponse": ".delete_mcp_server_response",
     "DeleteModelProviderResponse": ".delete_model_provider_response",
@@ -398,6 +423,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "GenerativeUiConfig": ".generative_ui_config",
     "GetAgentCodeSnippetsResponse": ".get_agent_code_snippets_response",
     "GetAgentResponse": ".get_agent_response",
+    "GetArtifactResponse": ".get_artifact_response",
     "GetAvailableMcpServerResponse": ".get_available_mcp_server_response",
     "GetCapabilitiesResponse": ".get_capabilities_response",
     "GetConfigurationResponse": ".get_configuration_response",
@@ -430,6 +456,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "LegacyModel": ".legacy_model",
     "LegacyTurnInputItem": ".legacy_turn_input_item",
     "ListAgentsResponse": ".list_agents_response",
+    "ListArtifactFilesResponse": ".list_artifact_files_response",
     "ListArtifactsResponse": ".list_artifacts_response",
     "ListAvailableMcpServersResponse": ".list_available_mcp_servers_response",
     "ListAvailableModelsResponse": ".list_available_models_response",
@@ -502,6 +529,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "RemoteMcpServerManifest": ".remote_mcp_server_manifest",
     "RequestErrorResponse": ".request_error_response",
     "RequestErrorResponseError": ".request_error_response_error",
+    "ResolvedModelProperties": ".resolved_model_properties",
     "ResourceName": ".resource_name",
     "ResourcePermission": ".resource_permission",
     "ResponseFormat": ".response_format",
@@ -566,6 +594,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "SkillManifest": ".skill_manifest",
     "SkillVersion": ".skill_version",
     "Subject": ".subject",
+    "SupportedAutoRouting": ".supported_auto_routing",
     "TextContent": ".text_content",
     "ThreadContextCompactionFinishedEvent": ".thread_context_compaction_finished_event",
     "ThreadContextCompactionStartedEvent": ".thread_context_compaction_started_event",
@@ -608,6 +637,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "TurnUpdateEventState": ".turn_update_event_state",
     "TurnUserEvent": ".turn_user_event",
     "TurnUserEventMessage": ".turn_user_event_message",
+    "UnsupportedAutoRouting": ".unsupported_auto_routing",
     "UpdateArtifactResponse": ".update_artifact_response",
     "User": ".user",
     "UserMcpAuthContinueEvent": ".user_mcp_auth_continue_event",
@@ -666,12 +696,18 @@ __all__ = [
     "ApprovalDecision",
     "ApprovalDeny",
     "Artifact",
+    "ArtifactFile",
+    "ArtifactFilesMetadata",
+    "ArtifactsCapability",
+    "ArtifactsCapabilityStatus",
     "AskUserQuestionsConfig",
     "AutoCapability",
     "AutoCapabilityStatus",
     "AutoModel",
     "AutoModelRoutingConfiguration",
     "AutoModelRoutingConfigurationPatch",
+    "AutoRouting",
+    "AutoRoutingCategory",
     "AvailableMcpServer",
     "AvailableModel",
     "AvailableModelProvider",
@@ -718,6 +754,10 @@ __all__ = [
     "CronExpression",
     "CustomModelProvider",
     "DaytonaSandboxProviderAuth",
+    "DecisionModelChoice",
+    "DecisionModelChoiceChoice",
+    "DecisionModelChoiceProbability",
+    "DecisionModelChoiceProbabilityValue",
     "DeleteAgentResponse",
     "DeleteMcpServerResponse",
     "DeleteModelProviderResponse",
@@ -733,6 +773,7 @@ __all__ = [
     "GenerativeUiConfig",
     "GetAgentCodeSnippetsResponse",
     "GetAgentResponse",
+    "GetArtifactResponse",
     "GetAvailableMcpServerResponse",
     "GetCapabilitiesResponse",
     "GetConfigurationResponse",
@@ -765,6 +806,7 @@ __all__ = [
     "LegacyModel",
     "LegacyTurnInputItem",
     "ListAgentsResponse",
+    "ListArtifactFilesResponse",
     "ListArtifactsResponse",
     "ListAvailableMcpServersResponse",
     "ListAvailableModelsResponse",
@@ -837,6 +879,7 @@ __all__ = [
     "RemoteMcpServerManifest",
     "RequestErrorResponse",
     "RequestErrorResponseError",
+    "ResolvedModelProperties",
     "ResourceName",
     "ResourcePermission",
     "ResponseFormat",
@@ -901,6 +944,7 @@ __all__ = [
     "SkillManifest",
     "SkillVersion",
     "Subject",
+    "SupportedAutoRouting",
     "TextContent",
     "ThreadContextCompactionFinishedEvent",
     "ThreadContextCompactionStartedEvent",
@@ -943,6 +987,7 @@ __all__ = [
     "TurnUpdateEventState",
     "TurnUserEvent",
     "TurnUserEventMessage",
+    "UnsupportedAutoRouting",
     "UpdateArtifactResponse",
     "User",
     "UserMcpAuthContinueEvent",

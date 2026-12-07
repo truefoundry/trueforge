@@ -71,6 +71,7 @@ import { createTrueForgeMcpRouter } from './mcp/server/trueforge/route';
 import { compileMcpTools, type CompiledMcpTool } from './mcp/server/trueforge/server';
 import type { MemoryProviderCache } from './memory/providers';
 import { PACKAGE_VERSION } from './packageVersion';
+import type { ResolveObjectStore } from './resolvers';
 import { OPENAPI_DOCUMENT_TAGS } from './routes/openapiTags';
 import type { ActiveTurnRegistry } from './runtime/activeTurns';
 import type { EventSubscriptionRegistry } from './runtime/event-subscription';
@@ -320,6 +321,8 @@ export interface ServerDeps<TTransaction> {
   resolveMcpServerStore: (input: ResolveMcpServerStoreInput) => IMcpServerWithAuthStore<TTransaction>;
   /** Per-request store: DB singleton, or a token-bound TrueFoundry store in TrueFoundry mode. */
   resolveModelProviderStore: (input: ResolveModelProviderStoreInput) => IModelProviderStore<TTransaction>;
+  /** Object store for a tenant's artifacts; undefined when artifacts are off for the tenant. */
+  resolveObjectStore: ResolveObjectStore;
   /** Per-request store: DB git skills, or TrueFoundry registry catalog in TrueFoundry mode. */
   resolveSkillStore: (input: ResolveSkillStoreInput) => ISkillStore<TTransaction>;
   /**
@@ -426,6 +429,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
     withAuth(
       createModelsRouter({
         resolveModelProviderStore: c => deps.resolveModelProviderStore({ c }),
+        configurationStore: deps.configurationStore,
         withTransaction: deps.withTransaction,
         resolveRequestContext,
       }),
@@ -561,7 +565,14 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
   );
   app.route(
     '/api/v1/artifacts',
-    withAuth(createArtifactsRouter({ artifactStore: deps.artifactStore, resolveRequestContext }), authMiddleware),
+    withAuth(
+      createArtifactsRouter({
+        artifactStore: deps.artifactStore,
+        resolveObjectStore: deps.resolveObjectStore,
+        resolveRequestContext,
+      }),
+      authMiddleware,
+    ),
   );
   // Registered before /api/v1/settings: tenant-wide switches are admin-gated in every mode,
   // while the catalog settings below stay closed in TrueFoundry mode.
@@ -659,6 +670,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
     createTurnsRouter({
       accessControlStore: deps.accessControlStore,
       activeTurns: deps.activeTurns,
+      artifactStore: deps.artifactStore,
       authorizer: deps.authorizer,
       decisionModel: deps.decisionModel,
       eventSubscriptions: deps.eventSubscriptions,
@@ -666,6 +678,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
       redis: deps.redis,
       requestReplyRouter: deps.requestReplyRouter,
       resolveAgentStore: deps.resolveAgentStore,
+      resolveObjectStore: deps.resolveObjectStore,
       resolveRequestContext,
       resolveTurnExecutionStores: deps.resolveTurnExecutionStores,
       sandboxEnvironmentStore: deps.sandboxEnvironmentStore,

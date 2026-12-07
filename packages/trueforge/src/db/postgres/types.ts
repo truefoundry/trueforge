@@ -18,6 +18,7 @@ import type { TurnMetricsCheckpoint } from '@truefoundry/trueforge-core/agent-se
 import type {
   AgentInfo,
   AgentParent,
+  ArtifactFilesMetadata,
   ContextMessage,
   JsonValue,
   MCPServerInitInfo,
@@ -27,7 +28,6 @@ import type {
 } from '@truefoundry/trueforge-core/core';
 import type { CurrentContextUsage } from '@truefoundry/trueforge-core/core/runtime/contextUsage';
 import type { ColumnType, Generated, JSONColumnType } from 'kysely';
-import type { ArtifactFilesMetadata } from '../../schemas/artifact';
 import type { ConfigurationManifest } from '../../schemas/configuration';
 import type { McpServerManifest } from '../../schemas/mcpServer';
 import type { MemoryProviderManifest } from '../../schemas/memoryProvider';
@@ -652,7 +652,11 @@ export interface ArtifactTable {
   tenant_id: string;
   name: string;
   latest_version: number;
-  latest_entry_point: string | null;
+  latest_file_metadata: JSONColumnType<
+    ArtifactFilesMetadata,
+    ArtifactFilesMetadata | null,
+    ArtifactFilesMetadata | null
+  > | null;
   created_by_subject: JSONColumnType<Subject, Subject, Subject>;
   created_by_session_id: string;
   created_by_agent_id: string | null;

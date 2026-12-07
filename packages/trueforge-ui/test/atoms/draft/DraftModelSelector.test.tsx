@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DraftCatalogProvider } from '@/atoms/draft/DraftCatalogProvider.js';
 import { DraftModelSelector, type DraftModelSelectorProps } from '@/atoms/draft/DraftModelSelector.js';
+import { MODEL_UNAVAILABLE_WARNING } from '@/atoms/draft/autoModel.js';
 import { ServerProvider } from '@/server/ServerContext.js';
 import { ShellModeProvider, useShellMode } from '@/server/ShellModeContext.js';
 import type { AgentSpec, AgentUIServer, ModelSelection } from '@/server/types.js';
@@ -11,12 +12,15 @@ import { createMockAgentUIServer, createMockCatalog, tenantSessionSharing } from
 import { allSettingsSections } from '../../server/settingsCapabilityFixture.js';
 
 let agentSpec: AgentSpec | undefined;
+let draftSessionId: string | undefined;
+let lastUsedModel: { name: string; params?: { reasoningEffort?: string } } | undefined;
 const updateAgentSpec = vi.fn();
 
 vi.mock('@truefoundry/trueforge-assistant-ui-runtime', async importOriginal => ({
   ...(await importOriginal<typeof import('@truefoundry/trueforge-assistant-ui-runtime')>()),
-  useTrueForgeAgentSpec: () => ({ agentSpec }),
+  useTrueForgeAgentSpec: () => ({ agentSpec, draftSessionId }),
   useTrueForgeUpdateAgentSpec: () => updateAgentSpec,
+  useTrueForgeLastUsedModel: () => lastUsedModel,
 }));
 
 const models: ModelSelection[] = [
@@ -80,6 +84,8 @@ describe('DraftModelSelector', () => {
       },
     };
     updateAgentSpec.mockReset();
+    lastUsedModel = undefined;
+    draftSessionId = undefined;
   });
 
   it('shows a model warning on the closed control and its list row', async () => {
@@ -155,7 +161,7 @@ describe('DraftModelSelector', () => {
         getModels: async () => models,
         getCapabilities: async () => {
           const { data } = await base.getCapabilities();
-          return { data: { ...data, auto: { status: 'disabled', reason } } };
+          return { data: { ...data, autoModelRouting: { status: 'disabled', reason } } };
         },
       },
     );
@@ -332,7 +338,7 @@ describe('DraftModelSelector', () => {
           skill: { enabled: true },
           sessionSharing: tenantSessionSharing,
           settings: allSettingsSections(true),
-          auto: { status: 'enabled' },
+          autoModelRouting: { status: 'enabled' },
         },
       }),
     };
@@ -346,6 +352,33 @@ describe('DraftModelSelector', () => {
       fireEvent.click(await screen.findByRole('option', { name: /Auto/ }));
 
       expect(updateAgentSpec).toHaveBeenCalledWith({ model: { type: 'auto', candidateModels: [] } });
+    });
+
+    describe('when Auto is selected', () => {
+      beforeEach(() => {
+        agentSpec = { model: { type: 'auto', candidateModels: [] } };
+      });
+
+      it('names the model Auto last chose in the hover hint', async () => {
+        lastUsedModel = { name: 'acct/gpt-6-sol', params: { reasoningEffort: 'high' } };
+        renderSelector({}, withAuto);
+
+        const trigger = await screen.findByRole('button', { name: 'Select model' });
+        await waitFor(() => expect(trigger).toHaveTextContent('Auto'));
+        fireEvent.mouseEnter(trigger);
+
+        expect(await screen.findByRole('tooltip')).toHaveTextContent('gpt-6-sol');
+      });
+
+      it('shows no hover hint until Auto has routed this conversation', async () => {
+        renderSelector({}, withAuto);
+
+        const trigger = await screen.findByRole('button', { name: 'Select model' });
+        await waitFor(() => expect(trigger).toHaveTextContent('Auto'));
+        fireEvent.mouseEnter(trigger);
+
+        expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+      });
     });
 
     it('shows no empty state when the search only matches Auto', async () => {
@@ -372,8 +405,7 @@ describe('DraftModelSelector', () => {
 
       const tip = await screen.findByRole('tooltip');
       expect(tip).toHaveTextContent('Auto');
-      expect(tip).toHaveTextContent('Selects the most capable model for each task.');
-      expect(tip).toHaveTextContent('Auto is an intelligent model router that balances intelligence and cost.');
+      expect(tip).toHaveTextContent('Selects a suitable model for each task, balancing capability and cost.');
     });
   });
 
@@ -397,6 +429,24 @@ describe('DraftModelSelector', () => {
       expect(updateAgentSpec).toHaveBeenCalledWith({
         model: { type: 'fixed', name: 'openai/gpt-4.1' },
       });
+    });
+  });
+
+  it('keeps a stored model that left the catalog and warns instead of rewriting it', async () => {
+    const storedName = 'adfadfv/global.anthropic.claude-opus-4-5-20251101-v1-0';
+    draftSessionId = 'session-old';
+    agentSpec = { model: { type: 'fixed', name: storedName, params: { reasoningEffort: 'low' } } };
+    renderSelector();
+
+    const trigger = await screen.findByRole('button', { name: 'Select model' });
+    await waitFor(() => expect(trigger).toHaveTextContent('global.anthropic.claude-opus-4-5-20251101-v1-0'));
+    expect(updateAgentSpec).not.toHaveBeenCalled();
+    expect(screen.getByRole('img', { name: MODEL_UNAVAILABLE_WARNING })).toBeInTheDocument();
+
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole('option', { name: /gpt-4.1/i }));
+    expect(updateAgentSpec).toHaveBeenCalledWith({
+      model: { type: 'fixed', name: 'openai/gpt-4.1', params: { reasoningEffort: undefined } },
     });
   });
 
@@ -461,7 +511,7 @@ describe('DraftModelSelector', () => {
           data: {
             sandbox: { enabled: true, environments: { enabled: true } },
             skill: { enabled: true },
-            auto: { status: 'disabled' },
+            autoModelRouting: { status: 'disabled' },
             sessionSharing: tenantSessionSharing,
             settings: allSettingsSections(false),
           },
@@ -484,7 +534,7 @@ describe('DraftModelSelector', () => {
           data: {
             sandbox: { enabled: true, environments: { enabled: true } },
             skill: { enabled: true },
-            auto: { status: 'disabled' },
+            autoModelRouting: { status: 'disabled' },
             sessionSharing: tenantSessionSharing,
             settings: { ...allSettingsSections(true), modelProviders: { enabled: true, manageProviders: false } },
           },
@@ -513,7 +563,7 @@ describe('DraftModelSelector', () => {
         getModels: async () => models,
         getCapabilities: async () => {
           const { data } = await base.getCapabilities();
-          return { data: { ...data, auto: { status: 'not_configured' } } };
+          return { data: { ...data, autoModelRouting: { status: 'not_configured' } } };
         },
       },
     );
