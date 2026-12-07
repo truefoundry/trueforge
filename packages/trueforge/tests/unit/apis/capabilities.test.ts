@@ -229,7 +229,8 @@ describe('capabilities routers', () => {
         settings: ALL_SETTINGS_ON,
         web_search: { enabled: false, reason: NO_PROVIDER_REASON },
         memory: { enabled: true },
-        auto_model_routing: { status: 'not_configured' },
+        auto_model_routing: { status: 'not_supported' },
+        artifacts: { status: 'not_supported' },
         session_sharing: { granularity: 'tenant' },
       },
     });
@@ -308,6 +309,56 @@ describe('capabilities routers', () => {
     expect(body).not.toHaveProperty('data.memory');
   });
 
+  describe('artifacts', () => {
+    const artifactsKeys = ['STANDALONE', 'ARTIFACTS'] as const;
+    let previousArtifacts: Map<(typeof artifactsKeys)[number], unknown> | undefined;
+
+    function setArtifactsConfig(artifacts: unknown) {
+      previousArtifacts = new Map(artifactsKeys.map(key => [key, Reflect.get(configuration, key)]));
+      Reflect.set(configuration, 'STANDALONE', false);
+      Reflect.set(configuration, 'ARTIFACTS', artifacts);
+    }
+
+    afterEach(() => {
+      for (const [key, value] of previousArtifacts ?? []) {
+        Reflect.set(configuration, key, value);
+      }
+      previousArtifacts = undefined;
+    });
+
+    it('reports artifacts not configured when the ARTIFACTS feature flag is unset', async () => {
+      disableOidcAuth();
+      setArtifactsConfig(undefined);
+      const response = await makeRouter().request('/');
+      expect(response.status).toBe(200);
+      expect(await response.json()).toHaveProperty('data.artifacts', { status: 'not_supported' });
+    });
+
+    it('reports artifacts not configured when the tenant is not listed', async () => {
+      disableOidcAuth();
+      setArtifactsConfig({ tenants: { other: { enabled: 'on' } }, max_files: 25, max_total_bytes: 100 });
+      const response = await makeRouter().request('/');
+      expect(response.status).toBe(200);
+      expect(await response.json()).toHaveProperty('data.artifacts', { status: 'not_supported' });
+    });
+
+    it('reports artifacts not configured when the tenant flag is off', async () => {
+      disableOidcAuth();
+      setArtifactsConfig({ tenants: { default: { enabled: 'off' } }, max_files: 25, max_total_bytes: 100 });
+      const response = await makeRouter().request('/');
+      expect(response.status).toBe(200);
+      expect(await response.json()).toHaveProperty('data.artifacts', { status: 'not_supported' });
+    });
+
+    it('reports artifacts enabled when the tenant flag is on', async () => {
+      disableOidcAuth();
+      setArtifactsConfig({ tenants: { default: { enabled: 'on' } }, max_files: 25, max_total_bytes: 100 });
+      const response = await makeRouter().request('/');
+      expect(response.status).toBe(200);
+      expect(await response.json()).toHaveProperty('data.artifacts', { status: 'enabled' });
+    });
+  });
+
   describe('auto', () => {
     const routingForDefaultTenant = parseTrueFoundryModelRouting(
       JSON.stringify({
@@ -337,7 +388,7 @@ describe('capabilities routers', () => {
       disableOidcAuth();
       const response = await makeRouter().request('/');
       expect(response.status).toBe(200);
-      expect(await response.json()).toHaveProperty('data.auto_model_routing', { status: 'not_configured' });
+      expect(await response.json()).toHaveProperty('data.auto_model_routing', { status: 'not_supported' });
     });
 
     it('reports auto disabled with a reason when the tenant turned it off', async () => {
@@ -514,7 +565,8 @@ describe('capabilities routers', () => {
         settings: ALL_SETTINGS_ON,
         web_search: { enabled: false, reason: NO_PROVIDER_REASON },
         memory: { enabled: true },
-        auto_model_routing: { status: 'not_configured' },
+        auto_model_routing: { status: 'not_supported' },
+        artifacts: { status: 'not_supported' },
         session_sharing: { granularity: 'tenant' },
       },
     });
@@ -534,7 +586,8 @@ describe('capabilities routers', () => {
         settings: ALL_SETTINGS_ON,
         web_search: { enabled: false, reason: NO_PROVIDER_REASON },
         memory: { enabled: true },
-        auto_model_routing: { status: 'not_configured' },
+        auto_model_routing: { status: 'not_supported' },
+        artifacts: { status: 'not_supported' },
         session_sharing: { granularity: 'tenant' },
       },
     });
@@ -778,7 +831,8 @@ describe('capabilities routers', () => {
           settings: ALL_SETTINGS_ON,
           web_search: { enabled: false, reason: NO_PROVIDER_REASON },
           memory: { enabled: true },
-          auto_model_routing: { status: 'not_configured' },
+          auto_model_routing: { status: 'not_supported' },
+          artifacts: { status: 'not_supported' },
           session_sharing: { granularity: 'tenant' },
         },
       });
@@ -800,7 +854,8 @@ describe('capabilities routers', () => {
           settings: ALL_SETTINGS_OFF,
           web_search: { enabled: false, reason: NO_PROVIDER_REASON },
           memory: { enabled: true },
-          auto_model_routing: { status: 'not_configured' },
+          auto_model_routing: { status: 'not_supported' },
+          artifacts: { status: 'not_supported' },
           session_sharing: { granularity: 'tenant' },
         },
       });

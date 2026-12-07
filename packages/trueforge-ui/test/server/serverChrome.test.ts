@@ -113,8 +113,20 @@ describe('serverChrome', () => {
         capabilities: { sandbox: { environments: { enabled: false } } },
       }),
     ).toBe(false);
-    expect(isArtifactsChromeEnabled({ artifacts: null })).toBe(false);
-    expect(isArtifactsChromeEnabled({ artifacts })).toBe(true);
+    expect(isArtifactsChromeEnabled({ artifacts: null, capabilities: null })).toBe(false);
+    expect(isArtifactsChromeEnabled({ artifacts, capabilities: null })).toBe(false);
+    expect(
+      isArtifactsChromeEnabled({
+        artifacts,
+        capabilities: { artifacts: { status: 'enabled' } },
+      }),
+    ).toBe(true);
+    expect(
+      isArtifactsChromeEnabled({
+        artifacts,
+        capabilities: { artifacts: { status: 'not_supported' } },
+      }),
+    ).toBe(false);
     expect(isMetricsChromeEnabled({ metrics: null })).toBe(false);
     expect(isMetricsChromeEnabled({ metrics })).toBe(true);
   });
@@ -146,6 +158,7 @@ describe('serverChrome', () => {
       capabilities: {
         settings: allSettingsSections(true),
         sandbox: { environments: { enabled: true } },
+        artifacts: { status: 'enabled' },
       },
       sessions,
       schedules,

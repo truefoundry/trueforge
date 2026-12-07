@@ -5323,7 +5323,7 @@ client.internal.agents.get_code_snippets(
 <dl>
 <dd>
 
-Tenant-wide feature switches. Tenants with nothing saved yet get every switch enabled.
+Tenant-wide feature switches. Tenants with nothing saved yet get the default switches.
 </dd>
 </dl>
 </dd>

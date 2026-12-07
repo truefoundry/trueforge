@@ -20,6 +20,9 @@ importers:
       '@changesets/cli':
         specifier: ^3.0.3
         version: 3.0.3
+      '@changesets/read':
+        specifier: ^1.0.1
+        version: 1.0.1
       '@eslint-react/eslint-plugin':
         specifier: ^5.20.8
         version: 5.20.8(eslint@10.9.1(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)(typescript@5.9.3)

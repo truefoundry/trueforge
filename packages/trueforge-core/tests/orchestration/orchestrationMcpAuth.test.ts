@@ -48,6 +48,7 @@ function makeAuthBlockedThread(threadId: string): AgentThread {
           },
           name: TEST_MODEL_NAME,
         },
+        autoRouted: false,
         decision: null,
       }),
     threadId,

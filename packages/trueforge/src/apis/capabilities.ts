@@ -2,7 +2,7 @@ import { OpenAPIHono } from '@hono/zod-openapi';
 import type { Context } from 'hono';
 import type { Logger } from 'winston';
 import { areCatalogSettingsAvailable, hasAdminRole, type ResolveRequestContext } from '../auth/identity';
-import { enabledTenantModelRouting, trueFoundryModelRouting } from '../config';
+import { artifactsCapabilityForTenant, enabledTenantModelRouting, trueFoundryModelRouting } from '../config';
 import {
   getAutoModelRoutingForTenant,
   isMemoryEnabledForTenant,
@@ -16,7 +16,12 @@ import type { WithTransaction } from '../db/transaction';
 import type { IUserStore } from '../db/userStore';
 import type { IWebSearchProviderStore } from '../db/webSearchProviderStore';
 import { hasConfiguredMemoryProvider } from '../memory/providers';
-import { getCapabilitiesRoute, type AutoCapability, type SessionSharingCapability } from '../routes/capabilityRoutes';
+import {
+  getCapabilitiesRoute,
+  type ArtifactsCapability,
+  type AutoCapability,
+  type SessionSharingCapability,
+} from '../routes/capabilityRoutes';
 import { canRouteEveryCategory, listAutoCandidateModels } from '../runtime/autoModelRouting';
 import { sandboxEnvironmentsEnabled } from '../sandbox/environment/support';
 import { isLocalSandboxFallbackEnabled } from '../sandbox/localRuntime';
@@ -83,7 +88,7 @@ const AUTO_MODELS_RESTRICTED_REASON =
 
 /**
  * Enabled when routing is set up, the tenant switch is on, and the user's candidate models cover every routing
- * category. `not_configured` (no routing) hides Auto in clients. A failed model listing fails the request, so clients
+ * category. `not_supported` (no routing) hides Auto in clients. A failed model listing fails the request, so clients
  * keep their last known capabilities.
  */
 async function autoCapability({
@@ -96,7 +101,7 @@ async function autoCapability({
   configurationStore: IConfigurationStore;
 }): Promise<AutoCapability> {
   if (enabledTenantModelRouting(trueFoundryModelRouting(), tenant_id) === undefined) {
-    return { status: 'not_configured' };
+    return { status: 'not_supported' };
   }
   const autoModelRouting = await getAutoModelRoutingForTenant({ tenant_id, store: configurationStore });
   if (!autoModelRouting.enabled) {
@@ -195,6 +200,7 @@ export function createCapabilitiesRouter<TTransaction>(deps: {
     const sessionSharing: SessionSharingCapability = {
       granularity: deps.userStore.supportsUserLookup ? 'subject' : 'tenant',
     };
+    const artifacts: ArtifactsCapability = artifactsCapabilityForTenant(requestContext.tenant_id);
     return c.json(
       {
         data: {
@@ -207,11 +213,12 @@ export function createCapabilitiesRouter<TTransaction>(deps: {
             isAdmin: hasAdminRole(requestContext),
             ownsCatalogs: areCatalogSettingsAvailable(),
             hasMemoryProvider,
-            autoConfigured: auto.status !== 'not_configured',
+            autoConfigured: auto.status !== 'not_supported',
           }),
           web_search: webSearchResponse,
           ...(memoryResponse && { memory: memoryResponse }),
           auto_model_routing: auto,
+          artifacts,
           session_sharing: sessionSharing,
         },
       },

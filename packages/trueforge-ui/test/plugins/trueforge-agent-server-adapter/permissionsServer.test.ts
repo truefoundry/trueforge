@@ -31,11 +31,8 @@ describe('createTrueForgeAgentUIServer permissions', () => {
     expect(server.permissions?.listPermissions).toEqual(expect.any(Function));
   });
 
-  it('omits artifacts unless artifactsEnabled is set', () => {
-    expect(createTrueForgeAgentUIServer({ fetch: vi.fn() }).artifacts).toBeUndefined();
-    expect(createTrueForgeAgentUIServer({ fetch: vi.fn(), artifactsEnabled: true }).artifacts?.listArtifacts).toEqual(
-      expect.any(Function),
-    );
+  it('attaches the built-in artifacts port by default', () => {
+    expect(createTrueForgeAgentUIServer({ fetch: vi.fn() }).artifacts?.listArtifacts).toEqual(expect.any(Function));
   });
 
   it('preserves an explicit permissions port', () => {

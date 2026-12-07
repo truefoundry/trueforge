@@ -11,7 +11,7 @@ import type {
 import { allSettingsSections } from './settingsCapabilityFixture.js';
 
 export const autoNotConfigured: AgentBuilderCapabilitiesResponse['data']['autoModelRouting'] = {
-  status: 'not_configured',
+  status: 'not_supported',
 };
 
 export const tenantSessionSharing: AgentBuilderCapabilitiesResponse['data']['sessionSharing'] = {
