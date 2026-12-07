@@ -5,12 +5,10 @@ import { useMemo, useState } from 'react';
 
 import { readSandboxEnvironmentName, sandboxWithEnvironmentName } from '../../server/draftSpecPreferences.js';
 import { useOptionalShellMode } from '../../server/ShellModeContext.js';
-import { environmentUnavailableReason } from '../environments/environmentDisplay.js';
+import { ENVIRONMENT_LOCKED_HINT, environmentUnavailableReason } from '../environments/environmentDisplay.js';
 import { useSandboxEnvironments } from '../environments/useSandboxEnvironments.js';
 import { DraftCatalogEmptyState } from './DraftCatalogEmptyState.js';
 import { CatalogRow, CatalogSearchField, RowNote } from './DraftCatalogRow.js';
-
-const ENVIRONMENT_LOCKED_HINT = "Can't change the environment after a chat has started";
 
 export type DraftEnvironmentPanelProps = {
   /** Closes the enclosing menu before navigating to environment settings. */
