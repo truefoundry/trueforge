@@ -1635,48 +1635,53 @@
           "input": {
             "description": "User messages for this turn. At least one is required.",
             "items": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/UserMessage"
-                },
-                {
-                  "properties": {
-                    "content": {
-                      "anyOf": [
-                        {
-                          "minLength": 1,
-                          "type": "string"
-                        },
-                        {
-                          "items": {
-                            "discriminator": {
-                              "mapping": {
-                                "artifact": "#/components/schemas/AttachArtifactContent",
-                                "file": "#/components/schemas/FileContent",
-                                "text": "#/components/schemas/TextContent"
-                              },
-                              "propertyName": "type"
-                            },
-                            "oneOf": [
-                              {
-                                "$ref": "#/components/schemas/TextContent"
-                              },
-                              {
-                                "$ref": "#/components/schemas/FileContent"
-                              },
-                              {
-                                "$ref": "#/components/schemas/AttachArtifactContent"
-                              }
-                            ]
+              "properties": {
+                "content": {
+                  "anyOf": [
+                    {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "items": {
+                        "discriminator": {
+                          "mapping": {
+                            "artifact": "#/components/schemas/AttachArtifactContent",
+                            "file": "#/components/schemas/FileContent",
+                            "text": "#/components/schemas/TextContent"
                           },
-                          "type": "array"
-                        }
-                      ]
+                          "propertyName": "type"
+                        },
+                        "oneOf": [
+                          {
+                            "$ref": "#/components/schemas/TextContent"
+                          },
+                          {
+                            "$ref": "#/components/schemas/FileContent"
+                          },
+                          {
+                            "$ref": "#/components/schemas/AttachArtifactContent"
+                          }
+                        ]
+                      },
+                      "type": "array"
                     }
-                  },
-                  "type": "object"
+                  ],
+                  "description": "Plain string or structured text, file, or artifact content parts."
+                },
+                "type": {
+                  "description": "User message input item.",
+                  "enum": [
+                    "user.message"
+                  ],
+                  "type": "string"
                 }
-              ]
+              },
+              "required": [
+                "type",
+                "content"
+              ],
+              "type": "object"
             },
             "minItems": 1,
             "type": "array"

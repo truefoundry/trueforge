@@ -172,17 +172,20 @@ export const CreateTurnRequestSchema = z
     // string content for historical Turn.input / turn.created rows.
     input: z
       .array(
-        UserMessageSchema.extend({
-          content: z.union([
-            z.string().min(1),
-            z.array(
-              z.discriminatedUnion('type', [
-                TextContentPartSchema,
-                FileContentPartSchema,
-                AttachArtifactContentPartSchema,
-              ]),
-            ),
-          ]),
+        z.object({
+          type: UserMessageSchema.shape.type,
+          content: z
+            .union([
+              z.string().min(1),
+              z.array(
+                z.discriminatedUnion('type', [
+                  TextContentPartSchema,
+                  FileContentPartSchema,
+                  AttachArtifactContentPartSchema,
+                ]),
+              ),
+            ])
+            .describe('Plain string or structured text, file, or artifact content parts.'),
         }),
       )
       .min(1)
