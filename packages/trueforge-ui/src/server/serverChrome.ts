@@ -97,7 +97,7 @@ export function isArtifactsChromeEnabled({
   capabilities: { artifacts?: { status?: string } } | null | undefined;
 }): boolean {
   // Require an explicit capabilities.artifacts.status=enabled (same pattern as environments).
-  // TODO: also show for `disabled` (no sandbox): browsing stored artifacts does not need a sandbox.
+  // TODO: decide the Artifacts UI behaviour when artifacts are `disabled` (no sandbox).
   return artifacts != null && capabilities?.artifacts?.status === 'enabled';
 }
 
