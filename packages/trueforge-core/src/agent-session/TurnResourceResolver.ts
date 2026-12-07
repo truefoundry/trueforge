@@ -97,9 +97,14 @@ function reportSubAgentRoutingFallback(input: { logger: Logger; threadId: string
 
 /**
  * No model can run this thread. A failed route on the root is an error; a resume with nothing saved, or a sub-agent
- * with nothing to fall back to, is a state that should not occur.
+ * with nothing to fall back to, is a state that should not occur. `alreadyReported` skips the alert when the decision
+ * call failure was reported.
  */
-function reportMissingAutoModel(input: { logger: Logger; routingInput: RouteInput | undefined }): void {
+function throwMissingAutoModel(input: {
+  logger: Logger;
+  routingInput: RouteInput | undefined;
+  alreadyReported: boolean;
+}): never {
   const threadId = input.routingInput?.threadId;
   const message =
     input.routingInput === undefined
@@ -107,13 +112,17 @@ function reportMissingAutoModel(input: { logger: Logger; routingInput: RouteInpu
       : threadId === MAIN_THREAD_ID
         ? 'Auto routing did not pick a model for the root thread'
         : 'Sub-agent has no model to fall back to';
-  input.logger.error(message, {
-    ...(threadId !== undefined ? { thread_id: threadId } : {}),
-    reportable_error: {
-      error: new Error(message),
-      ...(threadId !== undefined ? { extra: { thread_id: threadId } } : {}),
-    },
-  });
+  const error = new AgentHarnessError('auto_model_unavailable', 'Auto model selection could not choose a model');
+  if (!input.alreadyReported) {
+    input.logger.error(message, {
+      ...(threadId !== undefined ? { thread_id: threadId } : {}),
+      reportable_error: {
+        error,
+        ...(threadId !== undefined ? { extra: { thread_id: threadId } } : {}),
+      },
+    });
+  }
+  throw error;
 }
 
 function toSelectors(entry: {
@@ -398,13 +407,11 @@ export class TurnResourceResolver<
     // A fixed spec names its own model when nothing was routed or passed in.
     const modelName = chosenModel?.name ?? (specModel.type === 'fixed' ? specModel.name : undefined);
     if (!modelName) {
-      if (decisionCallError === undefined) {
-        reportMissingAutoModel({
-          logger: this.deps.logger,
-          routingInput: result === undefined ? undefined : routingInput,
-        });
-      }
-      throw new AgentHarnessError('auto_model_unavailable', 'Auto model selection could not choose a model');
+      throwMissingAutoModel({
+        logger: this.deps.logger,
+        routingInput: result === undefined ? undefined : routingInput,
+        alreadyReported: decisionCallError !== undefined,
+      });
     }
     const resolvedModel = await this.getModel(modelName);
     // Spec params belong to the spec's own model. Any other model runs on its defaults.
