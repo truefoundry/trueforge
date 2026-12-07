@@ -44,7 +44,6 @@ import {
   existingSandboxIdForProvider,
   extractErrorLogFields,
   getOperationMetrics,
-  isFileContentPart,
   McpConnectionError,
   newEventId,
   PromiseTimeoutError,
@@ -69,7 +68,7 @@ import { HTTPException } from 'hono/http-exception';
 import { streamSSE } from 'hono/streaming';
 import type { Logger } from 'winston';
 import { z } from 'zod';
-import { resolveTurnArtifactsProvider } from '../artifacts/turnArtifacts';
+import { resolveAttachedArtifacts, resolveTurnArtifactsProvider } from '../artifacts/turnArtifacts';
 import { applyAssumeUserToContext, ASSUME_USER_HEADER } from '../auth/assumeUser';
 import type { Authorizer } from '../auth/authorizer';
 import {
@@ -623,7 +622,7 @@ export function deriveSessionTitle(input: UserMessage[] | undefined): string | u
     typeof firstUserMessage.content === 'string'
       ? firstUserMessage.content
       : firstUserMessage.content
-          .filter(part => !isFileContentPart(part))
+          .filter(part => part.type === 'text')
           .map(part => part.text)
           .join(' ');
 
@@ -806,6 +805,7 @@ async function prepareTurnExecution<TTransaction>(input: {
   abortController: AbortController;
   resolver: TurnResourceResolver;
   executionTimeout: TurnExecutionTimeout;
+  artifactsProvider: IArtifactsProvider | undefined;
 }> {
   assertGatewayMetadataRequestHeaders(input.requestHeaders);
   const abortController = new AbortController();
@@ -839,6 +839,18 @@ async function prepareTurnExecution<TTransaction>(input: {
     ...(sessionAgent.type === 'reference' ? { agent: { id: sessionAgent.id, name: sessionAgent.name } } : {}),
     ...(input.requestHeaders === undefined ? {} : { requestHeaders: input.requestHeaders }),
   };
+  const artifactsProvider =
+    input.deps.requestContext === undefined
+      ? undefined
+      : resolveTurnArtifactsProvider({
+          tenant_id: input.session.tenant_id,
+          session_id: input.session.session_id,
+          agent_id: sessionAgent.type === 'reference' ? sessionAgent.id : null,
+          subject: createdBySubjectFromRequestContext(input.deps.requestContext),
+          artifactStore: input.deps.artifactStore,
+          resolveObjectStore: input.deps.resolveObjectStore,
+          artifactsConfig: configuration.STANDALONE ? undefined : configuration.ARTIFACTS,
+        });
   const resolver = createTurnResolver({
     mcpServerStore: input.deps.mcpServerStore,
     skillStore: input.deps.skillStore,
@@ -863,18 +875,7 @@ async function prepareTurnExecution<TTransaction>(input: {
     turnMetadata,
     capabilitiesStore: input.deps.capabilitiesStore,
     trueforgeMcp,
-    artifactsProvider:
-      input.deps.requestContext === undefined
-        ? undefined
-        : resolveTurnArtifactsProvider({
-            tenant_id: input.session.tenant_id,
-            session_id: input.session.session_id,
-            agent_id: sessionAgent.type === 'reference' ? sessionAgent.id : null,
-            subject: createdBySubjectFromRequestContext(input.deps.requestContext),
-            artifactStore: input.deps.artifactStore,
-            resolveObjectStore: input.deps.resolveObjectStore,
-            artifactsConfig: configuration.STANDALONE ? undefined : configuration.ARTIFACTS,
-          }),
+    artifactsProvider,
   });
   let executionTimer: NodeJS.Timeout | undefined;
   const executionTimeout: TurnExecutionTimeout = {
@@ -903,6 +904,7 @@ async function prepareTurnExecution<TTransaction>(input: {
     abortController,
     resolver,
     executionTimeout,
+    artifactsProvider,
   };
 }
 
@@ -955,7 +957,7 @@ export async function beginTurnExecution<TTransaction>(
     session_id: sessionId,
     turn_id: turnId,
   });
-  const { abortController, resolver, executionTimeout } = await prepareTurnExecution({
+  const { abortController, resolver, executionTimeout, artifactsProvider } = await prepareTurnExecution({
     session,
     turnId,
     userRef,
@@ -963,10 +965,11 @@ export async function beginTurnExecution<TTransaction>(
     isSessionStart: resolvePreviousTurnId(previousTurnId, session.record.last_turn_details?.id) === null,
     deps,
   });
+  const resolvedInput = await resolveAttachedArtifacts({ messages: input, artifactsProvider });
 
   // First turn only: derive the title from the first user message. The store
   // never overwrites an existing title.
-  const title = session.record.last_turn_details ? undefined : deriveSessionTitle(input);
+  const title = session.record.last_turn_details ? undefined : deriveSessionTitle(resolvedInput);
 
   // Freeze the predecessor in the store and leave its generator parked. A paused previous
   // turn stays in memory until the keepalive timer offloads it. That is deliberate.
@@ -976,7 +979,7 @@ export async function beginTurnExecution<TTransaction>(
     resolver,
     abortController,
     previous_turn_id: previousTurnId,
-    input,
+    input: resolvedInput,
     update_session_title_if_not_exist: title,
   });
 

@@ -20,6 +20,7 @@ if typing.TYPE_CHECKING:
     from .approval_decision import ApprovalDecision
     from .approval_deny import ApprovalDeny
     from .artifact import Artifact
+    from .artifact_content import ArtifactContent
     from .artifact_file import ArtifactFile
     from .artifact_files_metadata import ArtifactFilesMetadata
     from .artifacts_capability import ArtifactsCapability
@@ -346,6 +347,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ApprovalDecision": ".approval_decision",
     "ApprovalDeny": ".approval_deny",
     "Artifact": ".artifact",
+    "ArtifactContent": ".artifact_content",
     "ArtifactFile": ".artifact_file",
     "ArtifactFilesMetadata": ".artifact_files_metadata",
     "ArtifactsCapability": ".artifacts_capability",
@@ -696,6 +698,7 @@ __all__ = [
     "ApprovalDecision",
     "ApprovalDeny",
     "Artifact",
+    "ArtifactContent",
     "ArtifactFile",
     "ArtifactFilesMetadata",
     "ArtifactsCapability",

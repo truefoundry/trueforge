@@ -44,6 +44,8 @@ function textOf(content: MessageContent): string {
     } else if (part.type === 'file') {
       const fileData = part.file.file_data;
       piece = attachedFileNote(part.file.filename, fileData !== undefined ? parseMimeFromDataUri(fileData) : undefined);
+    } else if (part.type === 'artifact') {
+      piece = `[attached artifact: ${part.name}]`;
     } else if (part.type === 'image_url') {
       const mime = parseMimeFromDataUri(part.image_url.url);
       piece = mime !== undefined ? `[attached image: ${mime}]` : '[attached image]';

@@ -223,8 +223,17 @@ export const FileContentPartSchema = z
   .openapi('FileContent');
 export type FileContentPart = z.infer<typeof FileContentPartSchema>;
 
+export const ArtifactContentPartSchema = z
+  .object({
+    type: z.literal('artifact').describe('Artifact content part.'),
+    name: z.string().describe('Artifact name. Replaced with the stored artifact name when the turn is created.'),
+    artifact_id: z.string().min(1).describe('Id of the attached artifact.'),
+  })
+  .openapi('ArtifactContent');
+export type ArtifactContentPart = z.infer<typeof ArtifactContentPartSchema>;
+
 export const UserContentPartSchema = z
-  .discriminatedUnion('type', [TextContentPartSchema, FileContentPartSchema])
+  .discriminatedUnion('type', [TextContentPartSchema, FileContentPartSchema, ArtifactContentPartSchema])
   .openapi('UserMessageContentItem');
 export type UserContentPart = z.infer<typeof UserContentPartSchema>;
 

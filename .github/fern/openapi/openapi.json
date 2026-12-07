@@ -365,6 +365,32 @@
         ],
         "type": "object"
       },
+      "ArtifactContent": {
+        "properties": {
+          "artifact_id": {
+            "description": "Id of the attached artifact.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "description": "Artifact name. Replaced with the stored artifact name when the turn is created.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Artifact content part.",
+            "enum": [
+              "artifact"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "name",
+          "artifact_id"
+        ],
+        "type": "object"
+      },
       "ArtifactFile": {
         "additionalProperties": false,
         "properties": {
@@ -7166,6 +7192,7 @@
       "UserMessageContentItem": {
         "discriminator": {
           "mapping": {
+            "artifact": "#/components/schemas/ArtifactContent",
             "file": "#/components/schemas/FileContent",
             "text": "#/components/schemas/TextContent"
           },
@@ -7177,6 +7204,9 @@
           },
           {
             "$ref": "#/components/schemas/FileContent"
+          },
+          {
+            "$ref": "#/components/schemas/ArtifactContent"
           }
         ]
       },

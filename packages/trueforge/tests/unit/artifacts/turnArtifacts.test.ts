@@ -1,6 +1,6 @@
-import { InvalidPageTokenError, type Subject } from '@truefoundry/trueforge-core/agent-session';
+import { InvalidPageTokenError, type Subject, type UserMessage } from '@truefoundry/trueforge-core/agent-session';
 import type { IObjectStore } from '@truefoundry/trueforge-core/core';
-import { resolveTurnArtifactsProvider } from '../../../src/artifacts/turnArtifacts';
+import { resolveAttachedArtifacts, resolveTurnArtifactsProvider } from '../../../src/artifacts/turnArtifacts';
 import type { ArtifactsConfig } from '../../../src/config';
 import type { ArtifactRecord, ArtifactVersionRecord, ListArtifactsInput } from '../../../src/db/artifactStore';
 
@@ -181,5 +181,64 @@ describe('resolveTurnArtifactsProvider', () => {
     await expect(
       provider?.createVersion({ artifact_id: 'art-1', name: null, files_metadata: FILES_METADATA }),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe('resolveAttachedArtifacts', () => {
+  const attach = (...artifactIds: string[]): UserMessage[] => [
+    {
+      type: 'user.message',
+      content: [
+        { type: 'text', text: 'Update it' },
+        ...artifactIds.map(artifact_id => ({ type: 'artifact' as const, name: 'client name', artifact_id })),
+      ],
+    },
+  ];
+
+  it('returns messages without artifacts unchanged, even when artifacts are off', async () => {
+    const messages: UserMessage[] = [{ type: 'user.message', content: 'hi' }];
+    await expect(resolveAttachedArtifacts({ messages, artifactsProvider: undefined })).resolves.toBe(messages);
+  });
+
+  it("replaces the client's name with the stored artifact name", async () => {
+    const { provider } = setup({ existing: artifactRecord() });
+
+    await expect(resolveAttachedArtifacts({ messages: attach('art-1'), artifactsProvider: provider })).resolves.toEqual(
+      [
+        {
+          type: 'user.message',
+          content: [
+            { type: 'text', text: 'Update it' },
+            { type: 'artifact', name: 'Report', artifact_id: 'art-1' },
+          ],
+        },
+      ],
+    );
+  });
+
+  it.each([
+    ['a missing artifact', undefined],
+    ["another user's artifact", artifactRecord({ created_by_subject: { ...SUBJECT, subject_id: 'u2' } })],
+  ])('rejects %s as not found', async (_name, existing) => {
+    const { provider } = setup(existing === undefined ? {} : { existing });
+
+    await expect(
+      resolveAttachedArtifacts({ messages: attach('art-1'), artifactsProvider: provider }),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('rejects artifacts when artifacts are off', async () => {
+    await expect(
+      resolveAttachedArtifacts({ messages: attach('art-1'), artifactsProvider: undefined }),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('rejects more than 10 attached artifacts', async () => {
+    const { provider } = setup({ existing: artifactRecord() });
+    const ids = Array.from({ length: 11 }, () => 'art-1');
+
+    await expect(
+      resolveAttachedArtifacts({ messages: attach(...ids), artifactsProvider: provider }),
+    ).rejects.toMatchObject({ status: 400 });
   });
 });

@@ -42,6 +42,38 @@ describe('UserInputMessage validation', () => {
     });
   });
 
+  it('rejects attached artifacts when sandbox is unavailable', async () => {
+    const msg: UserMessage = {
+      type: EventType.USER_MESSAGE,
+      content: [{ type: 'artifact', name: 'Report', artifact_id: 'art-1' }],
+    };
+
+    await expect(processAgentUserInput(msg, undefined)).rejects.toBeInstanceOf(AgentSandboxRequiredError);
+  });
+
+  it('announces attached artifact ids before the text', async () => {
+    const msg: UserMessage = {
+      type: EventType.USER_MESSAGE,
+      content: [
+        { type: 'text', text: 'Update these' },
+        { type: 'artifact', name: 'Report', artifact_id: 'art-1' },
+        { type: 'artifact', name: 'Dashboard', artifact_id: 'art-2' },
+      ],
+    };
+
+    const { message } = await processAgentUserInput(msg, sandbox);
+
+    expect(message.content).toEqual([
+      {
+        type: 'text',
+        text: expect.stringContaining(
+          'Attached artifacts (2):\n[artifact_1]\n  artifact_id: art-1\n\n[artifact_2]\n  artifact_id: art-2',
+        ),
+      },
+      { type: 'text', text: 'Update these' },
+    ]);
+  });
+
   it('rejects empty file names', async () => {
     const msg: UserMessage = {
       type: EventType.USER_MESSAGE,

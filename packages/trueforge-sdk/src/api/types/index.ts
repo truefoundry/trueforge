@@ -12,6 +12,7 @@ export * from "./ApprovalAllow.js";
 export * from "./ApprovalDecision.js";
 export * from "./ApprovalDeny.js";
 export * from "./Artifact.js";
+export * from "./ArtifactContent.js";
 export * from "./ArtifactFile.js";
 export * from "./ArtifactFilesMetadata.js";
 export * from "./ArtifactsCapability.js";
