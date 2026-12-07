@@ -1750,9 +1750,12 @@ export class AgentThread {
       // Providers / transports often reject with plain objects; instanceof Error would
       // otherwise collapse those into an opaque "Unknown error occurred" in Agent Steps.
       // Model-provider failures are classified at the LLM call. turn.done only keeps the message.
+      const reportedByModelSelection = error instanceof AgentHarnessError && error.code === 'auto_model_unavailable';
       this.logger.error('Agent thread execution failed', {
         ...extractErrorLogFields(error),
-        ...(error instanceof ModelProviderError || !isReportableError(error) ? {} : { reportable_error: { error } }),
+        ...(error instanceof ModelProviderError || reportedByModelSelection || !isReportableError(error)
+          ? {}
+          : { reportable_error: { error } }),
       });
       yield this.generateErrorEvent(describeUnknownError(error));
     } finally {
