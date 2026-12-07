@@ -439,9 +439,9 @@
             "type": "string"
           },
           "status": {
-            "description": "Whether Artifacts are available. `enabled`: the feature flag is on. `disabled`: turned off via configuration, see `reason`. `not_configured`: not available here (feature flag off or unset).",
+            "description": "Whether Artifacts are available. `enabled`: the feature flag is on. `disabled`: turned off via configuration, see `reason`. `not_supported`: not available here (feature flag off or unset).",
             "enum": [
-              "not_configured",
+              "not_supported",
               "disabled",
               "enabled"
             ],
@@ -473,9 +473,9 @@
             "type": "string"
           },
           "status": {
-            "description": "Whether Auto can be selected. `enabled`: it can be used. `disabled`: it is turned off, see `reason`. `not_configured`: it is not available here.",
+            "description": "Whether Auto can be selected. `enabled`: it can be used. `disabled`: it is turned off, see `reason`. `not_supported`: it is not available here.",
             "enum": [
-              "not_configured",
+              "not_supported",
               "disabled",
               "enabled"
             ],
@@ -12360,7 +12360,7 @@
     },
     "/api/v1/settings/configuration": {
       "get": {
-        "description": "Tenant-wide feature switches. Tenants with nothing saved yet get every switch enabled.",
+        "description": "Tenant-wide feature switches. Tenants with nothing saved yet get the default switches.",
         "responses": {
           "200": {
             "content": {

@@ -190,6 +190,20 @@ describe('Markdown', () => {
     expect(document.querySelector('.code-block-header')).not.toBeInTheDocument();
   });
 
+  it('renders closed mermaid fences as diagrams', async () => {
+    render(<Markdown content={'```mermaid\ngraph TD\n  A-->B\n```'} />);
+    expect(screen.getByTestId('aui-mermaid-diagram')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId('aui-mermaid-preview').querySelector('svg')).not.toBeNull();
+    });
+  });
+
+  it('keeps an unclosed mermaid fence as code while streaming', () => {
+    render(<Markdown content={'```mermaid\ngraph TD\n  A-->B'} isStreaming />);
+    expect(screen.queryByTestId('aui-mermaid-diagram')).not.toBeInTheDocument();
+    expect(screen.getByTestId('aui-syntax-highlighter')).toHaveTextContent('A-->B');
+  });
+
   it('renders a code fence with syntax highlighting for non-openui languages', () => {
     render(<Markdown content={'```js\nconst x = 1;\n```'} />);
     // react-syntax-highlighter renders the code as text nodes inside the fence block.

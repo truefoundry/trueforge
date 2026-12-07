@@ -48,6 +48,17 @@ vi.mock('@openuidev/react-ui', () => ({
   openuiLibrary: {},
 }));
 
+// Mermaid needs SVG layout APIs jsdom lacks; tests only need an SVG that echoes the rendered source.
+vi.mock('mermaid', () => ({
+  default: {
+    initialize: vi.fn(),
+    mermaidAPI: { globalReset: vi.fn() },
+    render: vi.fn((id: string, code: string) =>
+      Promise.resolve({ svg: `<svg id="${id}" viewBox="0 0 200 100"><text>${code}</text></svg>` }),
+    ),
+  },
+}));
+
 vi.mock('thinking-orbs', () => ({
   ThinkingOrb: () => createElement('div', { 'data-testid': 'thinking-orb' }),
 }));

@@ -112,6 +112,7 @@ const expectedRuntimeExports: Array<keyof typeof sdk> = [
   'Markdown',
   'MarkdownTable',
   'McpAuthContainer',
+  'MermaidDiagram',
   'MessageActionBar',
   'MessageAttachmentsContainer',
   'MessageCancelledBanner',

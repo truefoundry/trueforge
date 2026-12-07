@@ -80,6 +80,7 @@ import {
 } from '../auth/identity';
 import configuration, {
   enabledTenantModelRouting,
+  globalModelLoggingEnabled,
   trueFoundryModelRouting,
   type TrueFoundryModelRouting,
 } from '../config';
@@ -251,7 +252,7 @@ export interface TurnsRouterDeps<TTransaction = never> {
   sessions: Sessions<TTransaction>;
   sessionStore: ISessionStore<TTransaction>;
   /** `push_artifact` records; omitted where turns never push artifacts. */
-  artifactStore?: Pick<IArtifactStore, 'getArtifact' | 'createVersion'> | undefined;
+  artifactStore?: Pick<IArtifactStore, 'getArtifact' | 'listArtifacts' | 'createVersion'> | undefined;
   /** Object store for a tenant's artifacts; omitted where turns never push artifacts. */
   resolveObjectStore?: ResolveObjectStore | undefined;
 }
@@ -413,7 +414,14 @@ function turnModelRouting(input: {
     return undefined;
   }
   return {
-    classifier: () => Promise.resolve(withDecisionCallMetadata({ decisionModel, turnMetadata })),
+    classifier: () =>
+      Promise.resolve(
+        withDecisionCallMetadata({
+          decisionModel,
+          turnMetadata,
+          logBodies: globalModelLoggingEnabled(),
+        }),
+      ),
     question: { conversation: routing.conversation, task: routing.task },
     moveDownConfidence: routing.move_down_confidence,
     listModels: () =>
