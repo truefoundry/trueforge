@@ -51,6 +51,8 @@ function resolveMenuPlacement({
 export type PopoverSelectOption<T extends string> = {
   value: T;
   label: string;
+  /** Shown on hover for the option; disabled options prefer `disabledReason` when set. */
+  description?: string;
   disabled?: boolean;
   /** Shown on hover when `disabled`, so the menu explains itself instead of just greying out. */
   disabledReason?: string;
@@ -276,12 +278,16 @@ export function PopoverSelect<T extends string>(props: PopoverSelectProps<T>) {
                         />
                       </button>
                     );
+                    const tooltipContent =
+                      option.disabled === true && option.disabledReason !== undefined
+                        ? option.disabledReason
+                        : option.description;
                     // The tooltip hangs off a wrapping span, not the button: a disabled
                     // button receives no mouse events of its own.
-                    return option.disabled === true && option.disabledReason !== undefined ? (
+                    return tooltipContent !== undefined ? (
                       <Tooltip
                         key={option.value}
-                        content={option.disabledReason}
+                        content={tooltipContent}
                         side="right"
                         className="max-w-xs whitespace-normal text-left"
                         triggerClassName="block w-full"
