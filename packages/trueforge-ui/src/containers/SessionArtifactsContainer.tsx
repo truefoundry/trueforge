@@ -34,7 +34,7 @@ function useStoredSessionId(): string | null {
   return sessionId == null || sessionId === '' ? null : sessionId;
 }
 
-/** Gates the card and its toggle. This happens when the host does not support artifacts, in compact layouts (dock, widget) with no room beside the chat, and before the first message creates a session. */
+/** Gates the card and its toggle. This happens when capabilities have artifacts disabled, in compact layouts (dock, widget) with no room beside the chat, and before the first message creates a session. */
 export function useSessionArtifactsSupported(): boolean {
   const artifactServer = useOptionalArtifactServer();
   const capabilities = useServerCapabilities();
