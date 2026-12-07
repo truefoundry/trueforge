@@ -46,6 +46,7 @@ import type { LLMCreateParamsStreaming } from '../llm/ILLM';
 import {
   type CompletionUsage,
   type ExtendedChatCompletionChunk,
+  type ExtendedDeltaToolCall,
   type FinishReason,
   type InternalEnrichedAssistantMessage,
   type InternalEnrichedToolCall,
@@ -441,6 +442,13 @@ async function enrichAssistantMessage({
     enrichedToolCalls.push({ ...toolCall, tool_info });
   }
   return { ...assistantMessage, tool_calls: enrichedToolCalls };
+}
+
+// A tool call as assembled so far from its stream fragments.
+interface StreamedToolCall {
+  id: string;
+  name: string;
+  arguments: string;
 }
 
 function isJsonObject(value: unknown): value is Record<string, unknown> {
@@ -1287,6 +1295,42 @@ export class AgentThread {
     });
   }
 
+  /** Adds the real tool of each deferred call to the finish delta, where its arguments are complete. */
+  private async withResolvedDeferredToolCalls({
+    delta,
+    streamedToolCalls,
+    toolMapping,
+  }: {
+    delta: ModelMessageDeltaEvent;
+    streamedToolCalls: Map<number, StreamedToolCall>;
+    toolMapping: Map<string, MappedMCPTool>;
+  }): Promise<ModelMessageDeltaEvent> {
+    const resolvedToolCalls: ExtendedDeltaToolCall[] = [];
+    try {
+      for (const [index, toolCall] of streamedToolCalls) {
+        const mapped = toolMapping.get(toolCall.name);
+        if (!mapped || toolCall.id === '') {
+          continue;
+        }
+        const toolInfo = await mapped.toolSet.toolCallInfo(
+          { name: mapped.originalToolName, arguments: tryParseToolArgs(toolCall.arguments) },
+          true /* resolveUnderlyingTool */,
+        );
+        if (toolInfo.is_deferred) {
+          resolvedToolCalls.push({ index, id: toolCall.id, tool_info: toToolCallInfo(toolInfo) });
+        }
+      }
+    } catch (error) {
+      // The saved message repeats this lookup and fails the step there, so the delta keeps its wrapper label.
+      this.logger.warn('Failed to resolve deferred tool info for the finish delta', extractErrorLogFields(error));
+      return delta;
+    }
+    if (resolvedToolCalls.length === 0) {
+      return delta;
+    }
+    return { ...delta, tool_calls: [...(delta.tool_calls ?? []), ...resolvedToolCalls] };
+  }
+
   private async *stepLLMCall(
     tools: ChatCompletionTool[],
     toolMapping: Map<string, MappedMCPTool>,
@@ -1324,7 +1368,7 @@ export class AgentThread {
 
     let firstDeltaTimestamped = false;
     let modelMessageUsage: ModelMessageUsage | undefined = undefined;
-    let pendingFinishDelta: ModelMessageDeltaEvent | undefined;
+    const streamedToolCalls = new Map<number, StreamedToolCall>();
     let result: Awaited<ReturnType<typeof llmStream.next>>;
     try {
       result = await llmStream.next();
@@ -1352,18 +1396,26 @@ export class AgentThread {
             this.recordLlmTimeToFirstToken(requestStartedMs);
             deltaEvent = { ...event, created_at: new Date().toISOString() };
           }
-          if (deltaEvent.finish_reason != null) {
-            pendingFinishDelta = deltaEvent;
-          } else {
-            yield deltaEvent;
+          for (const fragment of deltaEvent.tool_calls ?? []) {
+            const streamed = streamedToolCalls.get(fragment.index) ?? { id: '', name: '', arguments: '' };
+            streamedToolCalls.set(fragment.index, {
+              id: fragment.id ?? streamed.id,
+              name: fragment.function?.name ?? streamed.name,
+              arguments: streamed.arguments + (fragment.function?.arguments ?? ''),
+            });
           }
+          if (deltaEvent.finish_reason != null) {
+            deltaEvent = await this.withResolvedDeferredToolCalls({
+              delta: deltaEvent,
+              streamedToolCalls,
+              toolMapping,
+            });
+          }
+          yield deltaEvent;
         }
         result = await llmStream.next();
       }
     } catch (error) {
-      if (pendingFinishDelta !== undefined) {
-        yield pendingFinishDelta;
-      }
       this.recordLlmCall({
         startedMs: requestStartedMs,
         outcome: isLlmCallAborted({ error, signal }) ? 'aborted' : 'error',
@@ -1376,9 +1428,6 @@ export class AgentThread {
     // accumulation of the deltas — not the true complete response. Skip the
     // final model.message event to avoid emitting an inconsistent assembled message.
     if (signal?.aborted) {
-      if (pendingFinishDelta !== undefined) {
-        yield pendingFinishDelta;
-      }
       this.recordLlmCall({
         startedMs: requestStartedMs,
         outcome: 'aborted',
@@ -1399,31 +1448,13 @@ export class AgentThread {
       usage: result.value.usage,
       toolMapping,
     });
-    let assistantMessage: InternalEnrichedAssistantMessage;
-    try {
-      assistantMessage = await enrichAssistantMessage({
-        assistantMessage: result.value.output,
-        toolMapping,
-        // During context persistence, we have the complete message and hence the tool arguments are available.
-        // Hence, we resolve the underlying tool to get the tool information.
-        resolveUnderlyingTool: true,
-      });
-    } catch (error) {
-      if (pendingFinishDelta !== undefined) {
-        yield pendingFinishDelta;
-      }
-      throw error;
-    }
-    if (pendingFinishDelta !== undefined) {
-      const resolvedDeferredToolCalls = (assistantMessage.tool_calls ?? []).flatMap((toolCall, index) =>
-        toolCall.tool_info.is_deferred
-          ? [{ index, id: toolCall.id, tool_info: toToolCallInfo(toolCall.tool_info) }]
-          : [],
-      );
-      yield resolvedDeferredToolCalls.length > 0
-        ? { ...pendingFinishDelta, tool_calls: resolvedDeferredToolCalls }
-        : pendingFinishDelta;
-    }
+    const assistantMessage: InternalEnrichedAssistantMessage = await enrichAssistantMessage({
+      assistantMessage: result.value.output,
+      toolMapping,
+      // During context persistence, we have the complete message and hence the tool arguments are available.
+      // Hence, we resolve the underlying tool to get the tool information.
+      resolveUnderlyingTool: true,
+    });
     const contextAssistantMessage = toContextAssistantMessage(assistantMessage);
     const finishReason = result.value.finish_reason;
     const agentAssistantMessage = buildModelMessageEvent({
