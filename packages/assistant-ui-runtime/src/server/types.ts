@@ -605,6 +605,7 @@ export interface SettingsCapability {
   webSearch?: SettingsCapabilitySection;
   memoryProviders?: SettingsCapabilitySection;
   autoModelRouting?: SettingsCapabilitySection;
+  decisionModels?: SettingsCapabilitySection;
 }
 
 /**
@@ -1083,6 +1084,37 @@ export interface MemoryCatalogServer<
   updateMemoryProvider(req: TUpdate): Promise<TProvider>;
 }
 
+// ---------------------------------------------------------------------------
+// Decision model — the single model Auto uses to classify tasks; public rows omit the key
+// ---------------------------------------------------------------------------
+
+/** Endpoint preset a host offers for the decision model. */
+export interface DecisionModelCatalogEntry {
+  modelId: string;
+  baseUrl: string;
+  logo?: string;
+}
+
+/** The configured decision model. No raw `apiKey`. */
+export interface DecisionModelBase {
+  modelId: string;
+  baseUrl: string;
+}
+
+export interface SaveDecisionModelRequest {
+  modelId: string;
+  baseUrl: string;
+  /** Omit to keep the existing key; send a value to set/rotate. */
+  apiKey?: string;
+}
+
+export interface DecisionModelCatalogServer {
+  getDecisionModelCatalog(): Promise<DecisionModelCatalogEntry[]>;
+  /** Null when none is configured. */
+  getDecisionModel(): Promise<DecisionModelBase | null>;
+  createOrUpdateDecisionModel(req: SaveDecisionModelRequest): Promise<DecisionModelBase>;
+}
+
 /** Host-facing selector / compose aliases (trueforge-ui public names). */
 export type ModelSelection = ModelSelectorEntry;
 export type AgentSkill = SkillSelectorEntry;
@@ -1102,6 +1134,7 @@ export interface CatalogServer<
   TSandboxCatalog extends SandboxCatalogServer = SandboxCatalogServer,
   TWebSearchCatalog extends WebSearchCatalogServer = WebSearchCatalogServer,
   TMemoryCatalog extends MemoryCatalogServer = MemoryCatalogServer,
+  TDecisionModelCatalog extends DecisionModelCatalogServer = DecisionModelCatalogServer,
 > {
   modelCatalog: TModelCatalog;
   connectorCatalog: TConnectorCatalog;
@@ -1113,6 +1146,8 @@ export interface CatalogServer<
   webSearchCatalog?: TWebSearchCatalog;
   /** Optional — omit when the host has no memory provider settings surface. */
   memoryCatalog?: TMemoryCatalog;
+  /** Optional — omit when the host has no decision model settings surface. */
+  decisionModelCatalog?: TDecisionModelCatalog;
 }
 
 /** One tenant-wide switch. */
