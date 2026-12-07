@@ -7,8 +7,8 @@ import type * as serializers from "../index.js";
 export const AutoCapabilityStatus: core.serialization.Schema<
     serializers.AutoCapabilityStatus.Raw,
     TrueForge.AutoCapabilityStatus
-> = core.serialization.enum_(["not_configured", "disabled", "enabled"]);
+> = core.serialization.enum_(["not_supported", "disabled", "enabled"]);
 
 export declare namespace AutoCapabilityStatus {
-    export type Raw = "not_configured" | "disabled" | "enabled";
+    export type Raw = "not_supported" | "disabled" | "enabled";
 }

@@ -62,7 +62,7 @@ const TruefoundrySettingsBuilder = ({ headerStart }: { headerStart?: ReactNode }
   const capabilities = useServerCapabilities();
   const settings = capabilities?.settings;
   // The Models tab also hosts the tenant Auto switch, which the catalog capability does not gate.
-  const hasAutoModelRouting = capabilities != null && capabilities.autoModelRouting.status !== 'not_configured';
+  const hasAutoModelRouting = capabilities != null && capabilities.autoModelRouting.status !== 'not_supported';
   const refreshServerCapabilities = useOptionalRefreshServerCapabilities();
   const track = useTrackAnalytics();
   const { refresh: refreshDraftCatalog } = useDraftCatalog();
