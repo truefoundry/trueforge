@@ -1423,19 +1423,7 @@ export class AgentThread {
       throw error;
     }
 
-    // If the stream was aborted mid-way, result.value.output is only a partial
-    // accumulation of the deltas — not the true complete response. Skip the
-    // final model.message event to avoid emitting an inconsistent assembled message.
-    if (signal?.aborted) {
-      this.recordLlmCall({
-        startedMs: requestStartedMs,
-        outcome: 'aborted',
-        finishReason: result.value.finish_reason,
-      });
-      return { outcome: 'exit', modelMessageEventId };
-    }
-
-    if (!finishReasonDeltaEmitted && result.value.finish_reason != null) {
+    if (!signal?.aborted && !finishReasonDeltaEmitted && result.value.finish_reason != null) {
       if (!firstDeltaTimestamped) {
         this.recordLlmTimeToFirstToken(requestStartedMs);
       }
@@ -1450,6 +1438,16 @@ export class AgentThread {
         streamedToolCalls,
         toolMapping,
       });
+    }
+
+    // The consumer can cancel while handling the synthetic finish delta.
+    if (signal?.aborted) {
+      this.recordLlmCall({
+        startedMs: requestStartedMs,
+        outcome: 'aborted',
+        finishReason: result.value.finish_reason,
+      });
+      return { outcome: 'exit', modelMessageEventId };
     }
 
     this.recordLlmCall({

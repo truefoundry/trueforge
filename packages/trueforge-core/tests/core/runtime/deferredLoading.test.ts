@@ -422,6 +422,26 @@ describe('AgentThread deferred meta tools', () => {
     });
   });
 
+  it('skips deferred tool enrichment when cancelled during the synthetic finish delta', async () => {
+    const toolCallInfo = jest.fn(actualToolCallInfo);
+    const thread = deferredCallThread(toolCallInfo, {
+      argumentsOnFinishChunk: false,
+      includeFinishChunk: false,
+    });
+    const controller = new AbortController();
+
+    for await (const event of thread.execute({ signal: controller.signal })) {
+      if (event.type === EventType.MODEL_MESSAGE_DELTA && event.finish_reason === 'tool_calls') {
+        controller.abort();
+      } else if (event.type === InternalEventType.AGENT_CONTEXT_APPEND) {
+        break;
+      }
+    }
+
+    expect(controller.signal.aborted).toBe(true);
+    expect(toolCallInfo).not.toHaveBeenCalled();
+  });
+
   it('does not relabel a direct call_tool that claimed the name before the deferred wrapper', async () => {
     const direct = makeMockIMCPServer({
       name: 'aaa',
