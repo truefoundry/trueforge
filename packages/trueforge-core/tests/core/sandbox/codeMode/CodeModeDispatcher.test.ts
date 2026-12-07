@@ -36,7 +36,7 @@ function makeApprovingDispatcher(toolSets: readonly IToolSet[]): {
   const dispatcher = new CodeModeDispatcher({
     toolSets,
     approvalsEnabled: true,
-    approvals,
+    codeModeApprovalBroker: approvals,
     logger: makeSilentLogger(),
   });
   dispatcher.beginExec({ sandboxToolCallId: EXEC_ID, threadId: THREAD_ID });
@@ -499,8 +499,8 @@ describe('CodeModeDispatcher', () => {
     await flushMicrotasks();
 
     expect(approvals.drain()).toEqual([
-      expect.objectContaining({ sandbox_tool_call_id: EXEC_ID, thread_id: THREAD_ID }),
-      expect.objectContaining({ sandbox_tool_call_id: 'call_exec_2', thread_id: 'thread_sub' }),
+      expect.objectContaining({ sandbox_source_tool_call_id: EXEC_ID, thread_id: THREAD_ID }),
+      expect.objectContaining({ sandbox_source_tool_call_id: 'call_exec_2', thread_id: 'thread_sub' }),
     ]);
   });
 

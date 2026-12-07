@@ -272,7 +272,8 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
   // Pre-resolved credential-store file content (null = clear / no git auth).
   private readonly resolvedGitCredentialsContent: string | null;
   private codeModeDispatcher: CodeModeDispatcher | undefined;
-  private codeModeApprovalBroker: CodeModeApprovalBroker | undefined;
+  /** Present once Code Mode is configured with approvals on; the orchestrator drains it. */
+  codeModeApprovalBroker: CodeModeApprovalBroker | undefined;
   private codeModeTransport: CodeModeTransport | undefined;
   /** Cached from transport.getClientInstall after sandbox init (when Code Mode is configured). */
   private mcpClientInstall: CodeModeClientInstall | undefined;
@@ -341,11 +342,6 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     return this.tools;
   }
 
-  /** Present once Code Mode is configured with approvals on; the orchestrator drains it. */
-  get codeModeApprovals(): CodeModeApprovalBroker | undefined {
-    return this.codeModeApprovalBroker;
-  }
-
   configureCodeMode(servers: readonly IToolSet[]): void {
     if (!servers.length) {
       return;
@@ -362,7 +358,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     this.codeModeDispatcher = new CodeModeDispatcher({
       toolSets: servers,
       approvalsEnabled: this.codeModeApprovalsEnabled,
-      approvals: this.codeModeApprovalBroker,
+      codeModeApprovalBroker: this.codeModeApprovalBroker,
       logger: this.logger,
     });
     this.codeModeTransport = this.provider.createCodeModeTransport();
@@ -670,13 +666,12 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
    * anything the script left waiting on approval is released when the script is gone.
    */
   private async runExec(input: SandboxExecInput, context?: ToolCallContext): Promise<CallToolResponse> {
-    const sandboxToolCallId = context?.toolCallId;
-    const threadId = context?.threadId;
-    // Every exec comes from a model tool call, so both ids are part of the call. A missing one
-    // would leave a gated script with no thread to raise its card in.
-    if (sandboxToolCallId === undefined || threadId === undefined) {
+    // Every exec comes from a model tool call. Without its ids a gated script has no thread to
+    // raise its card in.
+    if (context === undefined) {
       throw new Error('Sandbox exec requires a tool call id and a thread id');
     }
+    const { toolCallId: sandboxToolCallId, threadId } = context;
     this.codeModeDispatcher?.beginExec({ sandboxToolCallId, threadId });
     try {
       return await this.handleExec(input, sandboxToolCallId);

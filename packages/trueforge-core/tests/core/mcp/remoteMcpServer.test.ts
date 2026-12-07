@@ -406,7 +406,7 @@ describe('RemoteMCP + ToolSet', () => {
 
     const res = await server.callTool(
       { name: 'write_thing', arguments: {} },
-      { approvalDecision: { status: 'deny', reason: 'nope' } },
+      { approvalDecision: { status: 'deny', reason: 'nope' }, toolCallId: 'call_test', threadId: 'thread_test' },
     );
     if (!isCallToolResponseResult(res)) throw new Error('expected result response');
     expect(res.result.isError).toBe(true);

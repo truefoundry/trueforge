@@ -93,7 +93,7 @@ export class CodeModeDispatcher {
   private readonly toolSets: Map<string, IToolSet>;
   private readonly approvalsEnabled: boolean;
   private outstandingApprovals = 0;
-  private readonly approvals: CodeModeApprovalBroker | undefined;
+  private readonly codeModeApprovalBroker: CodeModeApprovalBroker | undefined;
   // One dispatcher serves every concurrent exec, so each script's thread is looked up by the
   // exec id it reports rather than held as a single current value.
   private readonly execThreads = new Map<string, string>();
@@ -103,15 +103,15 @@ export class CodeModeDispatcher {
   constructor(params: {
     toolSets: readonly IToolSet[];
     approvalsEnabled: boolean;
-    approvals?: CodeModeApprovalBroker | undefined;
+    codeModeApprovalBroker?: CodeModeApprovalBroker | undefined;
     logger: CodeModeLogger;
   }) {
     this.toolSets = new Map();
     for (const server of params.toolSets) {
       this.toolSets.set(server.name, server);
     }
-    this.approvalsEnabled = params.approvalsEnabled;
-    this.approvals = params.approvals;
+    this.codeModeApprovalBrokerEnabled = params.approvalsEnabled;
+    this.codeModeApprovalBroker = params.codeModeApprovalBroker;
     this.logger = params.logger.child({ module: 'CodeModeDispatcher' });
   }
 
@@ -123,7 +123,7 @@ export class CodeModeDispatcher {
   /** The script is gone once its exec returns, so anything it left waiting is abandoned. */
   endExec(sandboxToolCallId: string): void {
     this.execThreads.delete(sandboxToolCallId);
-    this.approvals?.closeExec(sandboxToolCallId);
+    this.codeModeApprovalBroker?.closeExec(sandboxToolCallId);
   }
 
   close(): void {
@@ -196,7 +196,7 @@ export class CodeModeDispatcher {
   }): Promise<unknown> {
     const { server, tool, arguments: args } = req;
     const toolSet = this.getToolSet(server);
-    if (!this.approvalsEnabled) {
+    if (!this.codeModeApprovalBrokerEnabled) {
       await this.assertAllowedWithoutApprovals(toolSet, tool);
     }
     const response = await toolSet.callTool({ name: tool, arguments: args ?? {} });
@@ -206,7 +206,7 @@ export class CodeModeDispatcher {
     if (isCallToolResponseCreateSubAgent(response)) {
       throw new InvalidMCPUsageError(`Tool '${server}/${tool}' creates a sub-agent and is not callable from sandbox`);
     }
-    if (this.approvalsEnabled && isApprovalRequiredResponse(response)) {
+    if (this.codeModeApprovalBrokerEnabled && isApprovalRequiredResponse(response)) {
       return this.awaitApproval({
         server,
         tool,
@@ -261,7 +261,7 @@ export class CodeModeDispatcher {
   }): Promise<unknown> {
     const threadId =
       params.sandboxToolCallId === undefined ? undefined : this.execThreads.get(params.sandboxToolCallId);
-    if (this.approvals === undefined || params.sandboxToolCallId === undefined || threadId === undefined) {
+    if (this.codeModeApprovalBroker === undefined || params.sandboxToolCallId === undefined || threadId === undefined) {
       throw new InvalidMCPUsageError(
         `Tool '${params.server}/${params.tool}' needs approval, which cannot be collected for this run; ` +
           `call it directly instead`,
@@ -278,10 +278,10 @@ export class CodeModeDispatcher {
     const toolSet = this.getToolSet(params.server);
     this.outstandingApprovals += 1;
     try {
-      const { decision, cause } = await this.approvals.open({
+      const { decision, cause } = await this.codeModeApprovalBroker.open({
         threadId,
         toolCallId,
-        sandboxToolCallId: params.sandboxToolCallId,
+        sandboxSourceToolCallId: params.sandboxToolCallId,
         toolCall: {
           id: toolCallId,
           type: 'function',
@@ -303,7 +303,7 @@ export class CodeModeDispatcher {
       } catch (e) {
         // Only a denial retires its own card in the broker, so an allow whose call then throws
         // would leave an answered card pending for the rest of the turn.
-        this.approvals.reportOutcome({
+        this.codeModeApprovalBroker.reportOutcome({
           toolCallId,
           threadId,
           content: e instanceof Error ? e.message : 'Approved tool call failed',
@@ -333,7 +333,7 @@ export class CodeModeDispatcher {
     response: CallToolResponse;
   }): CallToolResult {
     if (isCallToolResponseResult(params.response)) {
-      this.approvals?.reportOutcome({
+      this.codeModeApprovalBroker?.reportOutcome({
         toolCallId: params.toolCallId,
         threadId: params.threadId,
         content: forCard(JSON.stringify(params.response.result)),
@@ -343,7 +343,7 @@ export class CodeModeDispatcher {
     const error = new InvalidMCPUsageError(
       `Tool '${params.server}/${params.tool}' requires interactive handling and is not callable from sandbox`,
     );
-    this.approvals?.reportOutcome({
+    this.codeModeApprovalBroker?.reportOutcome({
       toolCallId: params.toolCallId,
       threadId: params.threadId,
       content: error.message,
