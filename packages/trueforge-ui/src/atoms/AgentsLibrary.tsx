@@ -52,6 +52,15 @@ type AgentLibraryTableRow = AgentLibraryEntry & {
   sessionsCount: number | null | undefined;
 };
 
+/** Loading (`undefined`) sorts after known values; `null` stays comparable. */
+function compareSessionsCount({ a, b }: { a: number | null | undefined; b: number | null | undefined }): number {
+  if (a === undefined && b === undefined) return 0;
+  if (a === undefined) return 1;
+  if (b === undefined) return -1;
+  if (a === b) return 0;
+  return a > b ? 1 : -1;
+}
+
 export type AgentsLibraryProps = {
   onSelectAgent?: (agentName: string) => void;
   /** Leading chrome for the page header (e.g. mobile nav hamburger). */
@@ -839,7 +848,11 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
           {
             accessorKey: 'sessionsCount',
             header: agentLibraryUsageLabels.sessions,
-            sortingFn: 'basic',
+            sortingFn: (rowA, rowB) =>
+              compareSessionsCount({
+                a: rowA.original.sessionsCount,
+                b: rowB.original.sessionsCount,
+              }),
             sortDescFirst: false,
             cell: ({ row }: { row: { original: AgentLibraryTableRow } }) => {
               const agent = row.original;

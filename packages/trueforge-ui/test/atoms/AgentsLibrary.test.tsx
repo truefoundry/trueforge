@@ -171,18 +171,18 @@ describe('AgentsLibrary', () => {
     expect(rowNames()).toEqual(['zulu-agent', 'mike-agent', 'alpha-agent']);
   });
 
-  it('resorts sessions when metrics arrive after an early sort click', async () => {
+  it('keeps loading sessions rows after known counts while sorting', async () => {
     const totals: Record<string, number | null> = {
       'high-agent': 30,
       'low-agent': 5,
       'null-agent': null,
     };
-    let releaseMeters!: () => void;
-    const metersGate = new Promise<void>(resolve => {
-      releaseMeters = resolve;
+    let releaseSlow!: () => void;
+    const slowGate = new Promise<void>(resolve => {
+      releaseSlow = resolve;
     });
     const getMeters = vi.fn(async ({ agentId }: { agentId: string }) => {
-      await metersGate;
+      if (agentId === 'high-agent') await slowGate;
       const total = totals[agentId] ?? null;
       return [
         {
@@ -208,6 +208,7 @@ describe('AgentsLibrary', () => {
     renderLibrary(<LibraryHarness />, { server });
     fireEvent.click(screen.getByRole('button', { name: 'Open library' }));
     await screen.findByText('high-agent');
+    expect(await screen.findByLabelText('5 sessions')).toBeInTheDocument();
 
     const rowNames = () =>
       screen
@@ -216,9 +217,12 @@ describe('AgentsLibrary', () => {
         .map(row => row.querySelector('td')?.textContent ?? '');
 
     fireEvent.click(screen.getByRole('button', { name: 'Sessions, 30d' }));
-    releaseMeters();
-    await screen.findByLabelText('30 sessions');
+    await waitFor(() => {
+      expect(rowNames()).toEqual(['null-agent', 'low-agent', 'high-agent']);
+    });
 
+    releaseSlow();
+    expect(await screen.findByLabelText('30 sessions')).toBeInTheDocument();
     await waitFor(() => {
       expect(rowNames()).toEqual(['null-agent', 'low-agent', 'high-agent']);
     });
