@@ -30,7 +30,7 @@ vi.mock('@assistant-ui/react', () => ({
     }),
 }));
 
-const artifactsCapabilities = (status: 'enabled' | 'not_configured'): AgentBuilderCapabilitiesResponse['data'] => ({
+const artifactsCapabilities = (status: 'enabled' | 'not_supported'): AgentBuilderCapabilitiesResponse['data'] => ({
   sandbox: { enabled: true },
   skill: { enabled: true },
   autoModelRouting: { status: 'disabled' },
@@ -94,7 +94,7 @@ function renderContainer({
   withToggle?: boolean;
   defaultOpen?: boolean;
   compact?: boolean;
-  status?: 'enabled' | 'not_configured';
+  status?: 'enabled' | 'not_supported';
 }) {
   const server = createMockAgentUIServer({
     catalog: createMockCatalog(),
@@ -328,7 +328,7 @@ describe('SessionArtifactsContainer', () => {
     renderContainer({
       artifacts: createMockArtifactServer({ listSessionArtifacts }),
       withToggle: true,
-      status: 'not_configured',
+      status: 'not_supported',
     });
 
     expect(screen.queryByRole('button', { name: 'Artifacts' })).not.toBeInTheDocument();

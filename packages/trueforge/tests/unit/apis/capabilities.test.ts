@@ -229,8 +229,8 @@ describe('capabilities routers', () => {
         settings: ALL_SETTINGS_ON,
         web_search: { enabled: false, reason: NO_PROVIDER_REASON },
         memory: { enabled: true },
-        auto_model_routing: { status: 'not_configured' },
-        artifacts: { status: 'not_configured' },
+        auto_model_routing: { status: 'not_supported' },
+        artifacts: { status: 'not_supported' },
         session_sharing: { granularity: 'tenant' },
       },
     });
@@ -331,7 +331,7 @@ describe('capabilities routers', () => {
       setArtifactsConfig(undefined);
       const response = await makeRouter().request('/');
       expect(response.status).toBe(200);
-      expect(await response.json()).toHaveProperty('data.artifacts', { status: 'not_configured' });
+      expect(await response.json()).toHaveProperty('data.artifacts', { status: 'not_supported' });
     });
 
     it('reports artifacts not configured when the tenant is not listed', async () => {
@@ -339,7 +339,7 @@ describe('capabilities routers', () => {
       setArtifactsConfig({ tenants: { other: { enabled: 'on' } }, max_files: 25, max_total_bytes: 100 });
       const response = await makeRouter().request('/');
       expect(response.status).toBe(200);
-      expect(await response.json()).toHaveProperty('data.artifacts', { status: 'not_configured' });
+      expect(await response.json()).toHaveProperty('data.artifacts', { status: 'not_supported' });
     });
 
     it('reports artifacts not configured when the tenant flag is off', async () => {
@@ -347,7 +347,7 @@ describe('capabilities routers', () => {
       setArtifactsConfig({ tenants: { default: { enabled: 'off' } }, max_files: 25, max_total_bytes: 100 });
       const response = await makeRouter().request('/');
       expect(response.status).toBe(200);
-      expect(await response.json()).toHaveProperty('data.artifacts', { status: 'not_configured' });
+      expect(await response.json()).toHaveProperty('data.artifacts', { status: 'not_supported' });
     });
 
     it('reports artifacts enabled when the tenant flag is on', async () => {
@@ -388,7 +388,7 @@ describe('capabilities routers', () => {
       disableOidcAuth();
       const response = await makeRouter().request('/');
       expect(response.status).toBe(200);
-      expect(await response.json()).toHaveProperty('data.auto_model_routing', { status: 'not_configured' });
+      expect(await response.json()).toHaveProperty('data.auto_model_routing', { status: 'not_supported' });
     });
 
     it('reports auto disabled with a reason when the tenant turned it off', async () => {
@@ -565,8 +565,8 @@ describe('capabilities routers', () => {
         settings: ALL_SETTINGS_ON,
         web_search: { enabled: false, reason: NO_PROVIDER_REASON },
         memory: { enabled: true },
-        auto_model_routing: { status: 'not_configured' },
-        artifacts: { status: 'not_configured' },
+        auto_model_routing: { status: 'not_supported' },
+        artifacts: { status: 'not_supported' },
         session_sharing: { granularity: 'tenant' },
       },
     });
@@ -586,8 +586,8 @@ describe('capabilities routers', () => {
         settings: ALL_SETTINGS_ON,
         web_search: { enabled: false, reason: NO_PROVIDER_REASON },
         memory: { enabled: true },
-        auto_model_routing: { status: 'not_configured' },
-        artifacts: { status: 'not_configured' },
+        auto_model_routing: { status: 'not_supported' },
+        artifacts: { status: 'not_supported' },
         session_sharing: { granularity: 'tenant' },
       },
     });
@@ -831,8 +831,8 @@ describe('capabilities routers', () => {
           settings: ALL_SETTINGS_ON,
           web_search: { enabled: false, reason: NO_PROVIDER_REASON },
           memory: { enabled: true },
-          auto_model_routing: { status: 'not_configured' },
-          artifacts: { status: 'not_configured' },
+          auto_model_routing: { status: 'not_supported' },
+          artifacts: { status: 'not_supported' },
           session_sharing: { granularity: 'tenant' },
         },
       });
@@ -854,8 +854,8 @@ describe('capabilities routers', () => {
           settings: ALL_SETTINGS_OFF,
           web_search: { enabled: false, reason: NO_PROVIDER_REASON },
           memory: { enabled: true },
-          auto_model_routing: { status: 'not_configured' },
-          artifacts: { status: 'not_configured' },
+          auto_model_routing: { status: 'not_supported' },
+          artifacts: { status: 'not_supported' },
           session_sharing: { granularity: 'tenant' },
         },
       });

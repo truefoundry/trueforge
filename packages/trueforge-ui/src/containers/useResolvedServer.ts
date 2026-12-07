@@ -36,8 +36,8 @@ const DEFAULT_CAPABILITIES = {
       autoModelRouting: { enabled: false, manageProviders: false },
     },
     webSearch: { enabled: false },
-    autoModelRouting: { status: 'not_configured' },
-    artifacts: { status: 'not_configured' },
+    autoModelRouting: { status: 'not_supported' },
+    artifacts: { status: 'not_supported' },
     sessionSharing: { granularity: 'tenant' },
   },
 } satisfies AgentBuilderCapabilitiesResponse;
