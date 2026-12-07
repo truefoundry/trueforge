@@ -1312,8 +1312,7 @@ export class AgentThread {
     const resolvedToolCalls: ExtendedDeltaToolCall[] = [];
     for (const [index, toolCall] of streamedToolCalls) {
       const mapped = toolMapping.get(toolCall.name);
-      const isDeferredCall =
-        mapped !== undefined && mapped.toolSet === deferredTool && mapped.originalToolName === CALL_TOOL_NAME;
+      const isDeferredCall = mapped?.toolSet === deferredTool && mapped.originalToolName === CALL_TOOL_NAME;
       if (!isDeferredCall || toolCall.id === '') {
         continue;
       }
