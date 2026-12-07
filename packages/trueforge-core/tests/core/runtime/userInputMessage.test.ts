@@ -3,7 +3,7 @@ import { EventType } from '../../../src/core/events/schema';
 import {
   buildAttachedArtifactsAnnouncement,
   buildUploadedFilesAnnouncement,
-  extractAttachedArtifactNamesInAnnouncement,
+  countAttachedArtifactsInAnnouncement,
   extractUploadedFilesInAnnouncement,
   isEmptyMessageContent,
   processAgentUserInput,
@@ -53,7 +53,7 @@ describe('UserInputMessage validation', () => {
     await expect(processAgentUserInput(msg, undefined)).rejects.toBeInstanceOf(AgentSandboxRequiredError);
   });
 
-  it('announces attached artifact names and ids before the text', async () => {
+  it('announces attached artifact ids before the text', async () => {
     const msg: UserMessage = {
       type: EventType.USER_MESSAGE,
       content: [
@@ -69,7 +69,7 @@ describe('UserInputMessage validation', () => {
       {
         type: 'text',
         text: expect.stringContaining(
-          'Attached artifacts (2):\n[artifact_1]\n  name: Report\n  artifact_id: art-1\n\n[artifact_2]\n  name: Dashboard\n  artifact_id: art-2',
+          'Attached artifacts (2):\n[artifact_1]\n  artifact_id: art-1\n\n[artifact_2]\n  artifact_id: art-2',
         ),
       },
       { type: 'text', text: 'Update these' },
@@ -141,13 +141,13 @@ describe('UserInputMessage validation', () => {
     ]);
   });
 
-  it('reads artifact names back from an attached-artifacts announcement', () => {
+  it('counts artifacts in an attached-artifacts announcement', () => {
     const text = buildAttachedArtifactsAnnouncement([
       { type: 'artifact', name: 'Q3 report', artifact_id: 'art-1' },
       { type: 'artifact', name: 'Dashboard', artifact_id: 'art-2' },
     ]);
-    expect(extractAttachedArtifactNamesInAnnouncement(text)).toEqual(['Q3 report', 'Dashboard']);
-    expect(extractAttachedArtifactNamesInAnnouncement('<tfy-internal>remember this</tfy-internal>')).toEqual([]);
+    expect(countAttachedArtifactsInAnnouncement(text)).toBe(2);
+    expect(countAttachedArtifactsInAnnouncement('<tfy-internal>remember this</tfy-internal>')).toBe(0);
   });
 
   it('returns nothing for text that is not an uploaded-files announcement', () => {

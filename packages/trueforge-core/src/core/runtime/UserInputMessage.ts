@@ -91,9 +91,7 @@ export function buildUploadedFilesAnnouncement(
 
 export function buildAttachedArtifactsAnnouncement(artifacts: ArtifactContentPart[]): string {
   const entries = artifacts
-    .map(
-      (artifact, i) => `[artifact_${String(i + 1)}]\n  name: ${artifact.name}\n  artifact_id: ${artifact.artifact_id}`,
-    )
+    .map((artifact, i) => `[artifact_${String(i + 1)}]\n  artifact_id: ${artifact.artifact_id}`)
     .join('\n\n');
   return internalSystemTag(`Attached artifacts (${String(artifacts.length)}):\n${entries}`);
 }
@@ -119,19 +117,12 @@ export function extractUploadedFilesInAnnouncement(text: string): { filename: st
   return files;
 }
 
-/** Name of each artifact listed by an attached-artifacts announcement. Empty for any other text. */
-export function extractAttachedArtifactNamesInAnnouncement(text: string): string[] {
-  const lines = text.split('\n').map(line => line.trim());
-  return lines.flatMap((line, i) => {
-    // Each entry is a name line directly followed by its artifact_id line, so the closing internal tag
-    // cannot end up in a name.
-    const nameLine = lines[i - 1];
-    if (!line.startsWith('artifact_id:') || nameLine?.startsWith('name:') !== true) {
-      return [];
-    }
-    const name = nameLine.slice('name:'.length).trim();
-    return name.length > 0 ? [name] : [];
-  });
+/** Number of artifacts listed by an attached-artifacts announcement. 0 for any other text. */
+export function countAttachedArtifactsInAnnouncement(text: string): number {
+  return text
+    .split('\n')
+    .map(line => line.trim())
+    .filter(line => line.startsWith('artifact_id:') && line.slice('artifact_id:'.length).trim().length > 0).length;
 }
 
 function partitionContent(parts: readonly AgentUserContentPart[]): {
