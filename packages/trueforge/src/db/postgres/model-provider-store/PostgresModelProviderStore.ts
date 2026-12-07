@@ -12,6 +12,7 @@ import {
   type ModelProviderRecord,
   type UpsertModelProviderInput,
 } from '../../modelProviderStore';
+import { turnCorrelationHeaders, type TurnMetadata } from '../../turnMetadata';
 import { isUniqueViolation } from '../client';
 import { json, now } from '../sqlExpressions';
 import type { Database, ModelProviderTable } from '../types';
@@ -137,8 +138,15 @@ export class PostgresModelProviderStore implements IModelProviderStore<Transacti
     return result.numDeletedRows > 0n;
   }
 
-  resolveInvokeHeaders(): Promise<Record<string, string>> {
-    return Promise.resolve({});
+  resolveInvokeHeaders(input: {
+    record: ModelProviderRecord;
+    turnMetadata?: TurnMetadata;
+  }): Promise<Record<string, string>> {
+    // The TrueFoundry gateway gets its metadata through the TrueFoundry store, not these headers.
+    if (input.record.manifest.type === 'truefoundry') {
+      return Promise.resolve({});
+    }
+    return Promise.resolve(turnCorrelationHeaders(input.turnMetadata));
   }
 
   async listModels(input: ListModelProvidersInput, transaction?: Transaction<Database>): Promise<ModelInfo[]> {
