@@ -15,6 +15,7 @@ import { getErrorMessage } from '../../utils/getErrorMessage.js';
 import { useToasterOptional } from '../ToasterContainer.js';
 import AutoModelCandidateList from './AutoModelCandidateList.js';
 import { AUTO_ROUTING_TIERS, tierLabel } from './autoRoutingTiers.js';
+import { useDecisionModelQuery, useDecisionModelServer } from './useDecisionModel.js';
 
 const TIER_LIST = new Intl.ListFormat('en', { type: 'disjunction' }).format(AUTO_ROUTING_TIERS.map(tierLabel));
 
@@ -31,6 +32,10 @@ const AutoModeSetting = () => {
   const queryClient = useServerQueryClient();
   const toaster = useToasterOptional();
   const track = useTrackAnalytics();
+  const decisionModelServer = useDecisionModelServer();
+  const decisionModelQuery = useDecisionModelQuery(decisionModelServer);
+  // Without a decision model the server refuses to turn Auto on, so the switch waits for one.
+  const missingDecisionModel = decisionModelServer !== null && decisionModelQuery.data === null;
   // The switch was flipped on but not saved yet: it waits for a valid list.
   const [turningOn, setTurningOn] = useState(false);
 
@@ -84,6 +89,8 @@ const AutoModeSetting = () => {
   const pendingEnabled = saveMutation.isPending ? saveMutation.variables.enabled : undefined;
   const enabled = pendingEnabled ?? routing?.enabled;
   const switchedOn = enabled === true || turningOn;
+  // A switch that is already on stays usable so it can be turned off.
+  const switchLocked = missingDecisionModel && !switchedOn;
 
   const handleToggle = (next: boolean) => {
     if (next) {
@@ -116,17 +123,19 @@ const AutoModeSetting = () => {
               <div className="flex min-w-0 max-w-[42.5rem] flex-col gap-1.5">
                 <h4 className="text-lg font-semibold text-text-primary">Auto model routing</h4>
                 <p className="text-pretty text-sm leading-[1.375rem] text-text-secondary">
-                  {switchedOn
-                    ? `Each task is matched to a tier: ${TIER_LIST}. Auto picks a suitable model from the ones you select, so include at least one for every tier.`
-                    : 'Intelligently picks a suitable model for each task.'}
+                  {switchLocked
+                    ? 'Set up a decision model above to turn on Auto.'
+                    : switchedOn
+                      ? `Each task is matched to a tier: ${TIER_LIST}. Auto picks a suitable model from the ones you select, so include at least one for every tier.`
+                      : 'Intelligently picks a suitable model for each task.'}
                 </p>
               </div>
               <Switch
                 size="md"
                 checked={switchedOn}
-                disabled={saveMutation.isPending}
+                disabled={saveMutation.isPending || switchLocked}
                 // Held while saving without dimming, so the switch doesn't flash.
-                className="disabled:opacity-100"
+                className={saveMutation.isPending ? 'disabled:opacity-100' : undefined}
                 aria-label="Auto model routing"
                 onCheckedChange={handleToggle}
               />

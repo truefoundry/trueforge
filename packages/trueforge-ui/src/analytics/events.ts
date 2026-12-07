@@ -60,6 +60,7 @@ export const AnalyticsEvents = {
     AUTO_MODE_TENANT_TOGGLED: 'trueforge.settings.auto_mode_tenant_toggled',
     AUTO_MODE_CANDIDATE_MODELS_SAVED: 'trueforge.settings.auto_mode_candidate_models_saved',
     MEMORY_PROVIDER_SAVED: 'trueforge.settings.memory_provider_saved',
+    DECISION_MODEL_SAVED: 'trueforge.settings.decision_model_saved',
     TYPEFACE_CHANGED: 'trueforge.settings.typeface_changed',
     TYPEFACE_RESET: 'trueforge.settings.typeface_reset',
   },

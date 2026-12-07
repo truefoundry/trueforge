@@ -15,7 +15,9 @@ import ConfigureModelProviderForm, {
 import CustomModelProviderForm, {
   type CustomProviderDraft,
 } from '@/containers/SettingsBuilder/CustomModelProviderForm.js';
+import DecisionModelSetting from '@/containers/SettingsBuilder/DecisionModelSetting.js';
 import { buildCreateModelProviderRequest } from '@/containers/SettingsBuilder/modelProviderRequest.js';
+import { useDecisionModelServer } from '@/containers/SettingsBuilder/useDecisionModel.js';
 import { useToasterOptional } from '@/containers/ToasterContainer.js';
 import { Icon } from '@/icons/Icon.js';
 import { isSettingsSectionEnabled } from '@/server/serverChrome.js';
@@ -55,6 +57,7 @@ const ModelSettings = () => {
   const capabilitiesSettled = useServerCapabilitiesSettled();
   const toaster = useToasterOptional();
   const track = useTrackAnalytics();
+  const decisionModelServer = useDecisionModelServer();
 
   // Providers belong to the platform when `manageProviders` is false, so only the Auto mode
   // switch is the caller's to change. Unsettled capabilities withhold the provider calls.
@@ -345,8 +348,6 @@ const ModelSettings = () => {
         </p>
       ) : null}
 
-      {showAutoMode ? <AutoModeSetting /> : null}
-
       {canManageProviders ? (
         <div className="mt-4 min-w-0">
           <div className="flex min-w-0 flex-col gap-3">
@@ -631,6 +632,14 @@ const ModelSettings = () => {
               error={formError}
             />
           </div>
+        </div>
+      ) : null}
+
+      {decisionModelServer ? <DecisionModelSetting server={decisionModelServer} /> : null}
+
+      {showAutoMode ? (
+        <div className="mt-4">
+          <AutoModeSetting />
         </div>
       ) : null}
     </>
