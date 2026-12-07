@@ -2,6 +2,7 @@ import { z } from '@hono/zod-openapi';
 import {
   ActionRequiredEventSchema,
   FileContentPartSchema,
+  MAX_ATTACHED_ARTIFACTS,
   ModelMessageEventSchema,
   TextContentPartSchema,
   UserMessageSchema,
@@ -152,8 +153,6 @@ export const TurnSchema = z
     created_at: z.string().describe('ISO 8601 creation timestamp.'),
   })
   .openapi('Turn');
-
-const MAX_ATTACHED_ARTIFACTS = 10;
 
 const AttachArtifactContentPartSchema = z
   .object({

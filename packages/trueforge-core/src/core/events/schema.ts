@@ -223,6 +223,8 @@ export const FileContentPartSchema = z
   .openapi('FileContent');
 export type FileContentPart = z.infer<typeof FileContentPartSchema>;
 
+export const MAX_ATTACHED_ARTIFACTS = 10;
+
 export const ArtifactContentPartSchema = z
   .object({
     type: z.literal('artifact').describe('Artifact content part.'),

@@ -4,6 +4,7 @@ import {
   type ArtifactContentPart,
   EventType,
   type FileContentPart,
+  MAX_ATTACHED_ARTIFACTS,
   type TextContentPart,
   type UserContentPart,
   type UserMessage,
@@ -122,16 +123,21 @@ export function extractUploadedFilesInAnnouncement(text: string): { filename: st
 /** Name of each artifact listed by an attached-artifacts announcement. Empty for any other text. */
 export function extractAttachedArtifactNamesInAnnouncement(text: string): string[] {
   const lines = text.split('\n').map(line => line.trim());
-  return lines.flatMap((line, i) => {
+  const names: string[] = [];
+  // User text can mimic this announcement, so stop at the cap a real announcement never exceeds.
+  for (let i = 1; i < lines.length && names.length < MAX_ATTACHED_ARTIFACTS; i++) {
     // Each entry is a name line directly followed by its artifact_id line, so the closing internal tag
     // cannot end up in a name.
     const nameLine = lines[i - 1];
-    if (!line.startsWith('artifact_id:') || nameLine?.startsWith('name:') !== true) {
-      return [];
+    if (lines[i]?.startsWith('artifact_id:') !== true || nameLine?.startsWith('name:') !== true) {
+      continue;
     }
     const name = nameLine.slice('name:'.length).trim();
-    return name.length > 0 ? [name] : [];
-  });
+    if (name.length > 0) {
+      names.push(name);
+    }
+  }
+  return names;
 }
 
 function partitionContent(parts: readonly AgentUserContentPart[]): {

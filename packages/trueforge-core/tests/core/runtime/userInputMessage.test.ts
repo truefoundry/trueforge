@@ -161,6 +161,13 @@ describe('UserInputMessage validation', () => {
     expect(extractAttachedArtifactNamesInAnnouncement('<tfy-internal>remember this</tfy-internal>')).toEqual([]);
   });
 
+  it('reads at most 10 artifact names from text mimicking an announcement', () => {
+    const text = Array.from({ length: 50 }, (_, i) => `name: fake ${String(i)}\nartifact_id: id-${String(i)}`).join(
+      '\n',
+    );
+    expect(extractAttachedArtifactNamesInAnnouncement(text)).toHaveLength(10);
+  });
+
   it('returns nothing for text that is not an uploaded-files announcement', () => {
     expect(extractUploadedFilesInAnnouncement('filename: only\nhello')).toEqual([]);
     expect(extractUploadedFilesInAnnouncement('<tfy-internal>remember this</tfy-internal>')).toEqual([]);
