@@ -31,12 +31,7 @@ import {
   rootModelMessageIdsSinceBaseline,
   userMessageContentToText,
 } from './convertTurnMessages.js';
-import {
-  collectPendingApprovalIdsMatchingPolicy,
-  deriveLastUsedModel,
-  ingestTurnEvent,
-  resolveToolApprovalPolicyTarget,
-} from './foldPeerThreads.js';
+import { deriveLastUsedModel, ingestTurnEvent, resolveToolApprovalPolicyTarget } from './foldPeerThreads.js';
 import { loadSessionSnapshot } from './loadSessionSnapshot.js';
 import { withOptimisticMcpAuthContinue } from './mcpAuth.js';
 import { isMcpServerAuthInfoList, MESSAGE_CUSTOM_KEY } from './messageCustomMetadata.js';
@@ -1358,9 +1353,8 @@ export function useTrueForgeAgentMessages({
         throw new Error('Cannot send a required-action event without an active turn.');
       }
 
-      // Capture pre-submit overlay values so a failed policy send restores
-      // siblings that already had a decision (e.g. deny + reason) instead of
-      // leaving the optimistic `{ approved: true }` write from this submit.
+      // A policy event names no tool call, so a failed policy send puts the
+      // overlay back to these pre-submit values.
       const priorApprovals = new Map(snapshotRef.current.requiredActions.approvals);
       actionSubmissionsRef.current.add(submissionId);
       snapshotRef.current = optimisticSnapshot;
@@ -1446,9 +1440,6 @@ export function useTrueForgeAgentMessages({
             policies: [{ ...target, policy: response.policy }],
           };
           events.push(policyEvent);
-          for (const toolCallId of collectPendingApprovalIdsMatchingPolicy(previous.fold, target)) {
-            approvals.set(toolCallId, { approved: true });
-          }
         }
       }
       if (events.length === 0) {
