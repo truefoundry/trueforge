@@ -1,5 +1,5 @@
 import type { ChatCompletionContentPart } from 'openai/resources/chat';
-import { AgentSandboxRequiredError, InvalidFileInputError } from '../errors';
+import { AgentSandboxRequiredError, InvalidAgentSendInputError, InvalidFileInputError } from '../errors';
 import {
   type ArtifactContentPart,
   EventType,
@@ -164,6 +164,7 @@ export interface ProcessAgentUserInputResult {
 export async function processAgentUserInput(
   msg: UserMessage,
   sandbox: HarnessSandbox | undefined,
+  artifactToolsMounted: boolean,
 ): Promise<ProcessAgentUserInputResult> {
   if (typeof msg.content === 'string') {
     return { message: { role: 'user', content: msg.content }, sandboxCreated: undefined };
@@ -175,9 +176,11 @@ export async function processAgentUserInput(
     return { message: { role: 'user', content: textParts }, sandboxCreated: undefined };
   }
 
-  // Attached artifacts are only readable through pull_artifact, which needs a sandbox.
-  if (artifactParts.length > 0 && !sandbox) {
-    throw new AgentSandboxRequiredError('Attached artifacts are not supported: no sandbox configured for this agent');
+  // Attached artifacts are only readable through pull_artifact.
+  if (artifactParts.length > 0 && !artifactToolsMounted) {
+    throw new InvalidAgentSendInputError(
+      'Attached artifacts are not supported: artifact tools are not available for this agent',
+    );
   }
 
   const modelParts: ChatCompletionContentPart[] = [];
