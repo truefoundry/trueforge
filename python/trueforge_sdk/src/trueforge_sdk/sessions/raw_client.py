@@ -33,7 +33,6 @@ from ..errors.unprocessable_entity_error import UnprocessableEntityError
 from ..types.cancel_session_response import CancelSessionResponse
 from ..types.create_session_agent import CreateSessionAgent
 from ..types.create_turn_event_response import CreateTurnEventResponse
-from ..types.create_turn_user_message import CreateTurnUserMessage
 from ..types.get_session_response import GetSessionResponse
 from ..types.get_turn_response import GetTurnResponse
 from ..types.list_session_artifacts_response import ListSessionArtifactsResponse
@@ -56,6 +55,8 @@ from ..types.session_source_type import SessionSourceType
 from ..types.turn import Turn
 from ..types.turn_streaming_event import TurnStreamingEvent
 from ..types.turn_user_event_message import TurnUserEventMessage
+from .types.create_turn_sessions_request_input_item import CreateTurnSessionsRequestInputItem
+from .types.create_turn_sessions_stream_request_input_item import CreateTurnSessionsStreamRequestInputItem
 from pydantic import ValidationError
 
 # this is used as the default value for optional parameters
@@ -1047,7 +1048,7 @@ class RawSessionsClient:
         self,
         *,
         session_id: str,
-        input: typing.Sequence[CreateTurnUserMessage],
+        input: typing.Sequence[CreateTurnSessionsStreamRequestInputItem],
         assume_user: typing.Optional[typing.Literal["session-creator"]] = None,
         previous_turn_id: typing.Optional[PreviousTurnIdInput] = OMIT,
         request_options: typing.Optional[RequestOptions] = None,
@@ -1064,8 +1065,8 @@ class RawSessionsClient:
         session_id : str
             Session identifier.
 
-        input : typing.Sequence[CreateTurnUserMessage]
-            User messages for this turn. At least one is required. At most 10 artifact parts across all messages.
+        input : typing.Sequence[CreateTurnSessionsStreamRequestInputItem]
+            User messages for this turn. At least one is required.
 
         assume_user : typing.Optional[typing.Literal["session-creator"]]
             Service API key only: which user identity to assume. Currently only session-creator.
@@ -1085,7 +1086,9 @@ class RawSessionsClient:
             method="POST",
             json={
                 "input": convert_and_respect_annotation_metadata(
-                    object_=input, annotation=typing.Sequence[CreateTurnUserMessage], direction="write"
+                    object_=input,
+                    annotation=typing.Sequence[CreateTurnSessionsStreamRequestInputItem],
+                    direction="write",
                 ),
                 "previous_turn_id": convert_and_respect_annotation_metadata(
                     object_=previous_turn_id, annotation=PreviousTurnIdInput, direction="write"
@@ -1235,7 +1238,7 @@ class RawSessionsClient:
         self,
         *,
         session_id: str,
-        input: typing.Sequence[CreateTurnUserMessage],
+        input: typing.Sequence[CreateTurnSessionsRequestInputItem],
         assume_user: typing.Optional[typing.Literal["session-creator"]] = None,
         previous_turn_id: typing.Optional[PreviousTurnIdInput] = OMIT,
         request_options: typing.Optional[RequestOptions] = None,
@@ -1252,8 +1255,8 @@ class RawSessionsClient:
         session_id : str
             Session identifier.
 
-        input : typing.Sequence[CreateTurnUserMessage]
-            User messages for this turn. At least one is required. At most 10 artifact parts across all messages.
+        input : typing.Sequence[CreateTurnSessionsRequestInputItem]
+            User messages for this turn. At least one is required.
 
         assume_user : typing.Optional[typing.Literal["session-creator"]]
             Service API key only: which user identity to assume. Currently only session-creator.
@@ -1273,7 +1276,7 @@ class RawSessionsClient:
             method="POST",
             json={
                 "input": convert_and_respect_annotation_metadata(
-                    object_=input, annotation=typing.Sequence[CreateTurnUserMessage], direction="write"
+                    object_=input, annotation=typing.Sequence[CreateTurnSessionsRequestInputItem], direction="write"
                 ),
                 "previous_turn_id": convert_and_respect_annotation_metadata(
                     object_=previous_turn_id, annotation=PreviousTurnIdInput, direction="write"
@@ -2975,7 +2978,7 @@ class AsyncRawSessionsClient:
         self,
         *,
         session_id: str,
-        input: typing.Sequence[CreateTurnUserMessage],
+        input: typing.Sequence[CreateTurnSessionsStreamRequestInputItem],
         assume_user: typing.Optional[typing.Literal["session-creator"]] = None,
         previous_turn_id: typing.Optional[PreviousTurnIdInput] = OMIT,
         request_options: typing.Optional[RequestOptions] = None,
@@ -2992,8 +2995,8 @@ class AsyncRawSessionsClient:
         session_id : str
             Session identifier.
 
-        input : typing.Sequence[CreateTurnUserMessage]
-            User messages for this turn. At least one is required. At most 10 artifact parts across all messages.
+        input : typing.Sequence[CreateTurnSessionsStreamRequestInputItem]
+            User messages for this turn. At least one is required.
 
         assume_user : typing.Optional[typing.Literal["session-creator"]]
             Service API key only: which user identity to assume. Currently only session-creator.
@@ -3013,7 +3016,9 @@ class AsyncRawSessionsClient:
             method="POST",
             json={
                 "input": convert_and_respect_annotation_metadata(
-                    object_=input, annotation=typing.Sequence[CreateTurnUserMessage], direction="write"
+                    object_=input,
+                    annotation=typing.Sequence[CreateTurnSessionsStreamRequestInputItem],
+                    direction="write",
                 ),
                 "previous_turn_id": convert_and_respect_annotation_metadata(
                     object_=previous_turn_id, annotation=PreviousTurnIdInput, direction="write"
@@ -3163,7 +3168,7 @@ class AsyncRawSessionsClient:
         self,
         *,
         session_id: str,
-        input: typing.Sequence[CreateTurnUserMessage],
+        input: typing.Sequence[CreateTurnSessionsRequestInputItem],
         assume_user: typing.Optional[typing.Literal["session-creator"]] = None,
         previous_turn_id: typing.Optional[PreviousTurnIdInput] = OMIT,
         request_options: typing.Optional[RequestOptions] = None,
@@ -3180,8 +3185,8 @@ class AsyncRawSessionsClient:
         session_id : str
             Session identifier.
 
-        input : typing.Sequence[CreateTurnUserMessage]
-            User messages for this turn. At least one is required. At most 10 artifact parts across all messages.
+        input : typing.Sequence[CreateTurnSessionsRequestInputItem]
+            User messages for this turn. At least one is required.
 
         assume_user : typing.Optional[typing.Literal["session-creator"]]
             Service API key only: which user identity to assume. Currently only session-creator.
@@ -3201,7 +3206,7 @@ class AsyncRawSessionsClient:
             method="POST",
             json={
                 "input": convert_and_respect_annotation_metadata(
-                    object_=input, annotation=typing.Sequence[CreateTurnUserMessage], direction="write"
+                    object_=input, annotation=typing.Sequence[CreateTurnSessionsRequestInputItem], direction="write"
                 ),
                 "previous_turn_id": convert_and_respect_annotation_metadata(
                     object_=previous_turn_id, annotation=PreviousTurnIdInput, direction="write"

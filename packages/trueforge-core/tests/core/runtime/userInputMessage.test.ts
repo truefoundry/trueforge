@@ -1,4 +1,4 @@
-import { AgentSandboxRequiredError, InvalidAgentSendInputError, InvalidFileInputError } from '../../../src/core/errors';
+import { AgentSandboxRequiredError, InvalidFileInputError } from '../../../src/core/errors';
 import { EventType } from '../../../src/core/events/schema';
 import {
   buildAttachedArtifactsAnnouncement,
@@ -38,19 +38,19 @@ describe('UserInputMessage validation', () => {
       ],
     };
 
-    await expect(processAgentUserInput(msg, undefined, false)).rejects.toBeInstanceOf(AgentSandboxRequiredError);
-    await expect(processAgentUserInput(msg, undefined, false)).rejects.toMatchObject({
+    await expect(processAgentUserInput(msg, undefined)).rejects.toBeInstanceOf(AgentSandboxRequiredError);
+    await expect(processAgentUserInput(msg, undefined)).rejects.toMatchObject({
       message: 'File uploads requiring sandbox are not supported: no sandbox configured for this agent',
     });
   });
 
-  it('rejects attached artifacts when the agent has no artifact tools', async () => {
+  it('rejects attached artifacts when sandbox is unavailable', async () => {
     const msg: UserMessage = {
       type: EventType.USER_MESSAGE,
       content: [{ type: 'artifact', name: 'Report', artifact_id: 'art-1' }],
     };
 
-    await expect(processAgentUserInput(msg, sandbox, false)).rejects.toBeInstanceOf(InvalidAgentSendInputError);
+    await expect(processAgentUserInput(msg, undefined)).rejects.toBeInstanceOf(AgentSandboxRequiredError);
   });
 
   it('announces attached artifact names and ids before the text', async () => {
@@ -63,7 +63,7 @@ describe('UserInputMessage validation', () => {
       ],
     };
 
-    const { message } = await processAgentUserInput(msg, sandbox, true);
+    const { message } = await processAgentUserInput(msg, sandbox);
 
     expect(message.content).toEqual([
       {
@@ -88,8 +88,8 @@ describe('UserInputMessage validation', () => {
       ],
     };
 
-    await expect(processAgentUserInput(msg, sandbox, false)).rejects.toBeInstanceOf(InvalidFileInputError);
-    await expect(processAgentUserInput(msg, sandbox, false)).rejects.toMatchObject({
+    await expect(processAgentUserInput(msg, sandbox)).rejects.toBeInstanceOf(InvalidFileInputError);
+    await expect(processAgentUserInput(msg, sandbox)).rejects.toMatchObject({
       message: 'File name must not be empty',
     });
   });
@@ -106,8 +106,8 @@ describe('UserInputMessage validation', () => {
       ],
     };
 
-    await expect(processAgentUserInput(msg, sandbox, false)).rejects.toBeInstanceOf(InvalidFileInputError);
-    await expect(processAgentUserInput(msg, sandbox, false)).rejects.toMatchObject({
+    await expect(processAgentUserInput(msg, sandbox)).rejects.toBeInstanceOf(InvalidFileInputError);
+    await expect(processAgentUserInput(msg, sandbox)).rejects.toMatchObject({
       message: 'File name contains path traversal: ../secrets.txt',
     });
   });
@@ -124,8 +124,8 @@ describe('UserInputMessage validation', () => {
       ],
     };
 
-    await expect(processAgentUserInput(msg, sandbox, false)).rejects.toBeInstanceOf(InvalidFileInputError);
-    await expect(processAgentUserInput(msg, sandbox, false)).rejects.toMatchObject({
+    await expect(processAgentUserInput(msg, sandbox)).rejects.toBeInstanceOf(InvalidFileInputError);
+    await expect(processAgentUserInput(msg, sandbox)).rejects.toMatchObject({
       message: 'File data URI is missing or has unparseable MIME type',
     });
   });

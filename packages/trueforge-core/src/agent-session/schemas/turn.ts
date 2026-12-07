@@ -162,43 +162,38 @@ const AttachArtifactContentPartSchema = z
   })
   .openapi('AttachArtifactContent');
 
-const CreateTurnUserContentPartSchema = z
-  .discriminatedUnion('type', [TextContentPartSchema, FileContentPartSchema, AttachArtifactContentPartSchema])
-  .openapi('CreateTurnUserMessageContentItem');
-
-// Create-time only: persisted UserMessageSchema must keep accepting empty string
-// content for historical Turn.input / turn.created rows, and the server sets artifact names.
-const CreateTurnUserMessageSchema = z
-  .object({
-    ...UserMessageSchema.shape,
-    content: z
-      .union([z.string().min(1), z.array(CreateTurnUserContentPartSchema)])
-      .describe('Plain string or structured text, file or artifact content parts.'),
-  })
-  .openapi('CreateTurnUserMessage');
-export type CreateTurnUserMessage = z.infer<typeof CreateTurnUserMessageSchema>;
-
-function countArtifactParts(messages: CreateTurnUserMessage[]): number {
-  return messages
-    .flatMap(message => (typeof message.content === 'string' ? [] : message.content))
-    .filter(part => part.type === 'artifact').length;
-}
-
 /**
  * Wire type for the previous_turn_id field. Includes the default so the schema
  * can be referenced directly without re-wrapping (re-wrapping strips the $ref).
  */
 export const CreateTurnRequestSchema = z
   .object({
+    // Create-time only: persisted UserMessageSchema must keep accepting empty
+    // string content for historical Turn.input / turn.created rows.
     input: z
-      .array(CreateTurnUserMessageSchema)
+      .array(
+        UserMessageSchema.extend({
+          content: z.union([
+            z.string().min(1),
+            z.array(
+              z.discriminatedUnion('type', [
+                TextContentPartSchema,
+                FileContentPartSchema,
+                AttachArtifactContentPartSchema,
+              ]),
+            ),
+          ]),
+        }),
+      )
       .min(1)
-      .refine(messages => countArtifactParts(messages) <= MAX_ATTACHED_ARTIFACTS, {
-        message: `At most ${String(MAX_ATTACHED_ARTIFACTS)} artifacts can be attached to a turn.`,
-      })
-      .describe(
-        `User messages for this turn. At least one is required. At most ${String(MAX_ATTACHED_ARTIFACTS)} artifact parts across all messages.`,
-      ),
+      .refine(
+        messages =>
+          messages
+            .flatMap(message => (typeof message.content === 'string' ? [] : message.content))
+            .filter(part => part.type === 'artifact').length <= MAX_ATTACHED_ARTIFACTS,
+        { message: `At most ${String(MAX_ATTACHED_ARTIFACTS)} artifacts can be attached to a turn.` },
+      )
+      .describe('User messages for this turn. At least one is required.'),
     previous_turn_id: z
       .union([z.literal('auto'), z.literal('none'), z.string().min(1)])
       .optional()
@@ -238,6 +233,7 @@ export const TurnNonTerminalMetricsSchema = z.discriminatedUnion('status', [
 
 export type Turn = z.infer<typeof TurnSchema>;
 export type LegacyTurnInputItem = z.infer<typeof LegacyTurnInputItemSchema>;
+export type CreateTurnUserMessage = z.infer<typeof CreateTurnRequestSchema>['input'][number];
 export type TurnState = z.infer<typeof TurnStateSchema>;
 export type NonTerminalTurnState = Extract<TurnState, { status: 'running' | 'paused' }>;
 export type TerminalTurnState = Exclude<TurnState, NonTerminalTurnState>;

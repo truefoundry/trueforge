@@ -171,7 +171,7 @@ function sequenceNumberFromSseId(id: string | undefined): number | undefined {
   return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : undefined;
 }
 
-function toHarnessContent(content: UserMessageContent): TrueForgeApi.CreateTurnUserMessageContent {
+function toHarnessContent(content: UserMessageContent): TrueForgeApi.CreateTurnSessionsStreamRequestInputItemContent {
   if (typeof content === 'string') return content;
   return content.map(part => {
     if (part.type === 'text') return part;

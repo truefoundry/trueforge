@@ -1633,9 +1633,50 @@
       "CreateTurnRequest": {
         "properties": {
           "input": {
-            "description": "User messages for this turn. At least one is required. At most 10 artifact parts across all messages.",
+            "description": "User messages for this turn. At least one is required.",
             "items": {
-              "$ref": "#/components/schemas/CreateTurnUserMessage"
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/UserMessage"
+                },
+                {
+                  "properties": {
+                    "content": {
+                      "anyOf": [
+                        {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "discriminator": {
+                              "mapping": {
+                                "artifact": "#/components/schemas/AttachArtifactContent",
+                                "file": "#/components/schemas/FileContent",
+                                "text": "#/components/schemas/TextContent"
+                              },
+                              "propertyName": "type"
+                            },
+                            "oneOf": [
+                              {
+                                "$ref": "#/components/schemas/TextContent"
+                              },
+                              {
+                                "$ref": "#/components/schemas/FileContent"
+                              },
+                              {
+                                "$ref": "#/components/schemas/AttachArtifactContent"
+                              }
+                            ]
+                          },
+                          "type": "array"
+                        }
+                      ]
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
             },
             "minItems": 1,
             "type": "array"
@@ -1653,58 +1694,6 @@
           "input"
         ],
         "type": "object"
-      },
-      "CreateTurnUserMessage": {
-        "properties": {
-          "content": {
-            "anyOf": [
-              {
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "items": {
-                  "$ref": "#/components/schemas/CreateTurnUserMessageContentItem"
-                },
-                "type": "array"
-              }
-            ],
-            "description": "Plain string or structured text, file or artifact content parts."
-          },
-          "type": {
-            "description": "User message input item.",
-            "enum": [
-              "user.message"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "type",
-          "content"
-        ],
-        "type": "object"
-      },
-      "CreateTurnUserMessageContentItem": {
-        "discriminator": {
-          "mapping": {
-            "artifact": "#/components/schemas/AttachArtifactContent",
-            "file": "#/components/schemas/FileContent",
-            "text": "#/components/schemas/TextContent"
-          },
-          "propertyName": "type"
-        },
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/TextContent"
-          },
-          {
-            "$ref": "#/components/schemas/FileContent"
-          },
-          {
-            "$ref": "#/components/schemas/AttachArtifactContent"
-          }
-        ]
       },
       "CronExpression": {
         "description": "Standard 5-field cron expression, evaluated in `timezone`.",

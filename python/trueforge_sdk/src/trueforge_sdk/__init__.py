@@ -78,9 +78,6 @@ if typing.TYPE_CHECKING:
         CreateScheduleRunResponse,
         CreateSessionAgent,
         CreateTurnEventResponse,
-        CreateTurnUserMessage,
-        CreateTurnUserMessageContent,
-        CreateTurnUserMessageContentItem,
         CronExpression,
         CustomModelProvider,
         DaytonaSandboxProviderAuth,
@@ -370,6 +367,14 @@ if typing.TYPE_CHECKING:
     )
     from ._default_clients import DefaultAioHttpClient, DefaultAsyncHttpxClient
     from .client import AsyncTrueForge, TrueForge
+    from .sessions import (
+        CreateTurnSessionsRequestInputItem,
+        CreateTurnSessionsRequestInputItemContent,
+        CreateTurnSessionsRequestInputItemContentOneItem,
+        CreateTurnSessionsStreamRequestInputItem,
+        CreateTurnSessionsStreamRequestInputItemContent,
+        CreateTurnSessionsStreamRequestInputItemContentOneItem,
+    )
     from .version import __version__
 _dynamic_imports: typing.Dict[str, str] = {
     "ActionRequiredEvent": ".types",
@@ -448,9 +453,12 @@ _dynamic_imports: typing.Dict[str, str] = {
     "CreateScheduleRunResponse": ".types",
     "CreateSessionAgent": ".types",
     "CreateTurnEventResponse": ".types",
-    "CreateTurnUserMessage": ".types",
-    "CreateTurnUserMessageContent": ".types",
-    "CreateTurnUserMessageContentItem": ".types",
+    "CreateTurnSessionsRequestInputItem": ".sessions",
+    "CreateTurnSessionsRequestInputItemContent": ".sessions",
+    "CreateTurnSessionsRequestInputItemContentOneItem": ".sessions",
+    "CreateTurnSessionsStreamRequestInputItem": ".sessions",
+    "CreateTurnSessionsStreamRequestInputItemContent": ".sessions",
+    "CreateTurnSessionsStreamRequestInputItemContentOneItem": ".sessions",
     "CronExpression": ".types",
     "CustomModelProvider": ".types",
     "DaytonaSandboxProviderAuth": ".types",
@@ -834,9 +842,12 @@ __all__ = [
     "CreateScheduleRunResponse",
     "CreateSessionAgent",
     "CreateTurnEventResponse",
-    "CreateTurnUserMessage",
-    "CreateTurnUserMessageContent",
-    "CreateTurnUserMessageContentItem",
+    "CreateTurnSessionsRequestInputItem",
+    "CreateTurnSessionsRequestInputItemContent",
+    "CreateTurnSessionsRequestInputItemContentOneItem",
+    "CreateTurnSessionsStreamRequestInputItem",
+    "CreateTurnSessionsStreamRequestInputItemContent",
+    "CreateTurnSessionsStreamRequestInputItemContentOneItem",
     "CronExpression",
     "CustomModelProvider",
     "DaytonaSandboxProviderAuth",

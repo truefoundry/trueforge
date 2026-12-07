@@ -3,20 +3,20 @@
 import type * as TrueForge from "../../../../../api/index.js";
 import * as core from "../../../../../core/index.js";
 import type * as serializers from "../../../../index.js";
-import { CreateTurnUserMessage } from "../../../../types/CreateTurnUserMessage.js";
 import { PreviousTurnIdInput } from "../../../../types/PreviousTurnIdInput.js";
+import { CreateTurnSessionsRequestInputItem } from "../../types/CreateTurnSessionsRequestInputItem.js";
 
 export const CreateTurnSessionsRequest: core.serialization.Schema<
     serializers.CreateTurnSessionsRequest.Raw,
     Omit<TrueForge.CreateTurnSessionsRequest, "assumeUser">
 > = core.serialization.object({
-    input: core.serialization.list(CreateTurnUserMessage),
+    input: core.serialization.list(CreateTurnSessionsRequestInputItem),
     previousTurnId: core.serialization.property("previous_turn_id", PreviousTurnIdInput.optional()),
 });
 
 export declare namespace CreateTurnSessionsRequest {
     export interface Raw {
-        input: CreateTurnUserMessage.Raw[];
+        input: CreateTurnSessionsRequestInputItem.Raw[];
         previous_turn_id?: PreviousTurnIdInput.Raw | null;
     }
 }
