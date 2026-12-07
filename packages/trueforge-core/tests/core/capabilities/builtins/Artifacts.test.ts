@@ -173,14 +173,21 @@ describe('push_artifact', () => {
     );
   });
 
-  it('mounts only pull_artifact without an instruction when artifacts are disabled', async () => {
+  it('mounts only pull_artifact with a pull-only instruction when artifacts are disabled', async () => {
     const { toolSet, instructionBuilders } = setup({ artifactsEnabled: false });
     const listed = await toolSet?.listTools();
     if (!listed || 'authRequired' in listed) {
       throw new Error('expected listTools result');
     }
     expect(listed.result.tools.map(t => t.name)).toEqual([PULL_ARTIFACT_TOOL_NAME]);
-    expect(instructionBuilders).toEqual([]);
+    const builder = InstructionBuilder.createSystemPrompt('identity');
+    for (const build of instructionBuilders ?? []) {
+      build(builder);
+    }
+    const instruction = builder.build();
+    expect(instruction).toContain(`The Agent has a system tool, ${PULL_ARTIFACT_TOOL_NAME}`);
+    expect(instruction).not.toContain(PUSH_ARTIFACT_TOOL_NAME);
+    expect(instruction).not.toContain(LIST_ARTIFACTS_TOOL_NAME);
   });
 
   it('uploads every file, then creates the artifact with its first version', async () => {
