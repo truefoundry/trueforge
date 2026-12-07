@@ -52,7 +52,7 @@ describe('MermaidDiagram', () => {
     expect(mermaid.initialize).toHaveBeenCalledWith(
       expect.objectContaining({
         theme: 'dark',
-        themeVariables: expect.objectContaining({ primaryColor: '#343439', lineColor: '#52525b' }),
+        themeVariables: expect.objectContaining({ primaryColor: '#343439', lineColor: '#52525B' }),
       }),
     );
   });

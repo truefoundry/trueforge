@@ -1,16 +1,18 @@
 import type { MermaidConfig } from 'mermaid';
 
+import { TRUEFORGE_DARK } from '../../theme/presets/index.js';
+
 // Strict mode makes Mermaid sanitize labels and disable click handlers, so model output cannot inject markup.
 const SHARED_CONFIG: MermaidConfig = { startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true };
 
 export const MERMAID_LIGHT_CONFIG: MermaidConfig = { ...SHARED_CONFIG, theme: 'default' };
 
-// The one grey every dark-mode entity uses; bands behind entities stay a step darker so labels remain readable.
-const DARK_FILL = '#343439';
-const DARK_BAND = '#27272a';
-const DARK_TEXT = '#fdfdfd';
-const DARK_BORDER = '#3f3f46';
-const DARK_LINE = '#52525b';
+// Entity fill / band / text / border / line — owned by TRUEFORGE_DARK in the theme preset.
+const DARK_FILL = TRUEFORGE_DARK.inputBorder;
+const DARK_BAND = TRUEFORGE_DARK.secondaryBg;
+const DARK_TEXT = TRUEFORGE_DARK.textPrimary;
+const DARK_BORDER = TRUEFORGE_DARK.dropdownSelectedItemBg;
+const DARK_LINE = TRUEFORGE_DARK.mermaidLine;
 
 /** Mermaid numbers its per-item colours (`pie1`, `git0`, `cScale0`); each one gets the same value so no chart invents a palette. */
 function numberedVariables({
@@ -80,7 +82,7 @@ export const MERMAID_DARK_CONFIG: MermaidConfig = {
     taskTextDarkColor: DARK_TEXT,
     taskTextOutsideColor: DARK_TEXT,
     taskTextClickableColor: DARK_TEXT,
-    todayLineColor: '#a1a1aa',
+    todayLineColor: TRUEFORGE_DARK.textSecondary,
     vertLineColor: DARK_LINE,
     // State error shapes are hardcoded red in dark mode.
     errorBkgColor: DARK_FILL,
@@ -113,6 +115,7 @@ export function neutralizeInlineColors(code: string): string {
   return code
     .split('\n')
     .map(line => {
+      // rgb form of TRUEFORGE_DARK.secondaryBg (#27272A).
       if (/^\s*rect\s+rgba?\s*\(/.test(line)) return line.replace(/rgba?\s*\([^)]*\)/, 'rgb(39, 39, 42)');
       if (!/^\s*(?:classDef|style|linkStyle)\b/.test(line)) return line;
       return line.replace(
