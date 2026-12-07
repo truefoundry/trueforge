@@ -9,7 +9,7 @@ T_Result = typing.TypeVar("T_Result")
 
 class ArtifactsCapabilityStatus(enum.StrEnum):
     """
-    Whether Artifacts are available. `enabled`: the feature flag is on. `disabled`: turned off via configuration, see `reason`. `not_supported`: not available here (feature flag off or unset).
+    Whether Artifacts are available. `enabled`: the feature flag is on and a sandbox is available. `disabled`: the feature flag is on but Artifacts cannot run here (for example, no sandbox), see `reason`. `not_supported`: not available here (feature flag off or unset).
     """
 
     NOT_SUPPORTED = "not_supported"

@@ -200,7 +200,11 @@ export function createCapabilitiesRouter<TTransaction>(deps: {
     const sessionSharing: SessionSharingCapability = {
       granularity: deps.userStore.supportsUserLookup ? 'subject' : 'tenant',
     };
-    const artifacts: ArtifactsCapability = artifactsCapabilityForTenant(requestContext.tenant_id);
+    const tenantArtifacts = artifactsCapabilityForTenant(requestContext.tenant_id);
+    const artifacts: ArtifactsCapability =
+      tenantArtifacts.status === 'enabled' && !sandboxEnabled
+        ? { status: 'disabled', reason: 'Artifacts need a sandbox, which is not configured.' }
+        : tenantArtifacts;
     return c.json(
       {
         data: {
