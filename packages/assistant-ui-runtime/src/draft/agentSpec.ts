@@ -48,12 +48,22 @@ function mergeModel(base: Model, update: ModelUpdate): Model {
 }
 
 export function mergeAgentSpec<TSpec extends AgentSpec>(base: TSpec, update: AgentSpecUpdate<TSpec>): TSpec {
-  const { model: modelUpdate, ...rest } = update;
+  const { model: modelUpdate, config: configUpdate, ...rest } = update;
 
   const next: TSpec = Object.assign({}, base, rest);
 
   if (modelUpdate != null) {
     next.model = mergeModel(base.model, modelUpdate);
+  }
+
+  // Merge config/sandbox so sequential patches keep earlier fields.
+  if (configUpdate !== undefined) {
+    const { sandbox: sandboxUpdate, ...configRest } = configUpdate;
+    next.config = {
+      ...base.config,
+      ...configRest,
+      ...(sandboxUpdate !== undefined ? { sandbox: { ...base.config?.sandbox, ...sandboxUpdate } } : {}),
+    };
   }
 
   return next;

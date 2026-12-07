@@ -136,4 +136,21 @@ describe('mergeAgentSpec', () => {
     const next = mergeAgentSpec(base, { model: { params: { maxTokens: 10 } } });
     expect(next.model).toEqual(base.model);
   });
+
+  it('merges sandbox fields across sequential config patches', () => {
+    const base: AgentSpec = {
+      model: { type: 'fixed', name: 'openai/gpt-4o' },
+      config: { webSearch: { enabled: true } },
+    };
+    const withEnv = mergeAgentSpec(base, {
+      config: { sandbox: { environmentName: 'team-base' } },
+    });
+    const withEnabled = mergeAgentSpec(withEnv, {
+      config: { sandbox: { enabled: true } },
+    });
+    expect(withEnabled.config).toEqual({
+      webSearch: { enabled: true },
+      sandbox: { environmentName: 'team-base', enabled: true },
+    });
+  });
 });

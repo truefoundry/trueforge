@@ -228,6 +228,40 @@ describe('useResolveDraftSandboxEnvironment', () => {
     });
   });
 
+  it('re-pins after a stale sandbox reconcile drops the environment name', async () => {
+    const { result, rerender } = renderResolve([readyEnv, defaultEnv]);
+
+    await waitFor(() => {
+      expect(updateAgentSpec).toHaveBeenCalledWith({
+        config: { sandbox: { environmentName: 'team-base' } },
+      });
+    });
+
+    // Preference bridge often patches enabled:true from a render that still
+    // lacked environmentName, wiping the pin while resolve stays true.
+    agentSpec = {
+      model: { type: 'fixed', name: 'gpt-4' },
+      config: { sandbox: { enabled: true } },
+    };
+    updateAgentSpec.mockClear();
+    rerender();
+
+    await waitFor(() => {
+      expect(updateAgentSpec).toHaveBeenCalledWith({
+        config: { sandbox: { enabled: true, environmentName: 'team-base' } },
+      });
+    });
+
+    agentSpec = {
+      model: { type: 'fixed', name: 'gpt-4' },
+      config: { sandbox: { enabled: true, environmentName: 'team-base' } },
+    };
+    rerender();
+    await waitFor(() => {
+      expect(result.current.resolve.pending).toBe(false);
+    });
+  });
+
   it('does not stay pending when the environments list fails', async () => {
     const { result } = renderResolve([], {
       listEnvironments: async () => {
