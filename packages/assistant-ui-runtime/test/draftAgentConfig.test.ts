@@ -149,8 +149,18 @@ describe('mergeAgentSpec', () => {
       config: { sandbox: { enabled: true } },
     });
     expect(withEnabled.config).toEqual({
-      webSearch: { enabled: true },
       sandbox: { environmentName: 'team-base', enabled: true },
     });
+  });
+
+  it('lets a config patch clear memory by omitting it', () => {
+    const base: AgentSpec = {
+      model: { type: 'fixed', name: 'openai/gpt-4o' },
+      config: { sandbox: { enabled: true }, memory: { enabled: true } },
+    };
+    const next = mergeAgentSpec(base, {
+      config: { sandbox: { enabled: true } },
+    });
+    expect(next.config).toEqual({ sandbox: { enabled: true } });
   });
 });

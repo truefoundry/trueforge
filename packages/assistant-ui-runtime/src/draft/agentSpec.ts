@@ -56,12 +56,11 @@ export function mergeAgentSpec<TSpec extends AgentSpec>(base: TSpec, update: Age
     next.model = mergeModel(base.model, modelUpdate);
   }
 
-  // Merge config/sandbox so sequential patches keep earlier fields.
+  // Replace config (omission clears keys), but merge sandbox across sequential patches.
   if (configUpdate !== undefined) {
-    const { sandbox: sandboxUpdate, ...configRest } = configUpdate;
+    const sandboxUpdate = configUpdate.sandbox;
     next.config = {
-      ...base.config,
-      ...configRest,
+      ...configUpdate,
       ...(sandboxUpdate !== undefined ? { sandbox: { ...base.config?.sandbox, ...sandboxUpdate } } : {}),
     };
   }
