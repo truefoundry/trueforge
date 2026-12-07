@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type MouseEvent } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 import { useMCPAuth } from '../../hooks/useMcpAuth.js';
 import { Icon } from '../../icons/Icon.js';
@@ -11,6 +11,7 @@ import { auiInputClass } from '../lib/inputClasses.js';
 import { Button } from '../primitives/Button.js';
 import { CatalogLogo } from '../primitives/CatalogLogo.js';
 import { Checkbox } from '../primitives/Checkbox.js';
+import { PopoverSelect } from '../primitives/PopoverSelect.js';
 import { Spinner } from '../primitives/Spinner.js';
 import { Switch } from '../primitives/Switch.js';
 import { Tooltip } from '../primitives/Tooltip.js';
@@ -29,6 +30,7 @@ import {
   approvedToolNames,
   DEFAULT_APPROVAL_SELECTORS,
   namedToolRequiresApproval,
+  sameSelectors,
 } from './mcpToolApprovals.js';
 import {
   MCP_TOOL_SECTION_APPROVAL_ALL_LABELS,
@@ -39,6 +41,96 @@ import {
   type McpToolSectionId,
 } from './mcpToolSections.js';
 import { TOOL_TAG_ALL, toolMatchesSelectors } from './mcpToolSelectors.js';
+
+/** When the tools API is down, only these coarse approval modes can be set. */
+type ServerApprovalMode = 'all' | 'required' | 'non-required';
+
+const SERVER_APPROVAL_OPTIONS: ReadonlyArray<{
+  value: ServerApprovalMode;
+  label: string;
+  description: string;
+}> = [
+  {
+    value: 'all',
+    label: 'Always',
+    description: 'Ask for approval before running any tool from this mcp server.',
+  },
+  {
+    value: 'required',
+    label: 'Required',
+    description: 'Ask for approval only for write and destructive tools.',
+  },
+  {
+    value: 'non-required',
+    label: 'Not required',
+    description: 'Tools run without asking for approval.',
+  },
+];
+
+function serverApprovalModeFromSelectors(selectors: readonly string[]): ServerApprovalMode {
+  if (selectors.length === 0) return 'non-required';
+  if (selectors.includes(TOOL_TAG_ALL)) return 'all';
+  if (sameSelectors(selectors, DEFAULT_APPROVAL_SELECTORS)) return 'required';
+  // Custom per-tool selectors from a previous successful load still mean some tools need approval.
+  return 'required';
+}
+
+function selectorsForServerApprovalMode(mode: ServerApprovalMode): readonly string[] {
+  switch (mode) {
+    case 'all':
+      return [TOOL_TAG_ALL];
+    case 'required':
+      return DEFAULT_APPROVAL_SELECTORS;
+    case 'non-required':
+      return [];
+  }
+}
+
+/** Clamp the BE error to three lines; only show the toggle when the text actually overflows. */
+function ExpandableToolsError({ message }: { message: string }) {
+  const contentRef = useRef<HTMLParagraphElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [canExpand, setCanExpand] = useState(false);
+
+  useLayoutEffect(() => {
+    setExpanded(false);
+  }, [message]);
+
+  useLayoutEffect(() => {
+    const el = contentRef.current;
+    if (!el) return;
+    if (expanded) {
+      setCanExpand(true);
+      return;
+    }
+    setCanExpand(el.scrollHeight > el.clientHeight + 1);
+  }, [message, expanded]);
+
+  const handleToggleExpanded = () => {
+    setExpanded(prev => !prev);
+  };
+
+  return (
+    <div className="min-w-0">
+      <p
+        ref={contentRef}
+        className={cn('text-text-secondary whitespace-pre-wrap text-xs leading-snug', !expanded && 'line-clamp-3')}
+      >
+        {message}
+      </p>
+      {canExpand ? (
+        <button
+          type="button"
+          className="text-text-primary mt-1 cursor-pointer text-xs font-medium hover:underline"
+          aria-expanded={expanded}
+          onClick={handleToggleExpanded}
+        >
+          {expanded ? 'Show less' : 'Show more'}
+        </button>
+      ) : null}
+    </div>
+  );
+}
 
 export type AgentMcpEditorContentProps = {
   spec: AgentSpec;
@@ -88,13 +180,11 @@ function ApprovalBadge() {
 
 function ToolApprovalToggle({
   approvalRequired,
-  name,
-  subject = 'tool',
+  toolName,
   onToggle,
 }: {
   approvalRequired: boolean;
-  name: string;
-  subject?: 'tool' | 'server';
+  toolName: string;
   onToggle: () => void;
 }) {
   return (
@@ -112,8 +202,8 @@ function ToolApprovalToggle({
           </span>
           <span className="text-text-secondary text-xs leading-snug">
             {approvalRequired
-              ? `${subject === 'server' ? 'All tools on this server' : 'This tool'} will ask for your approval before running — click to auto-run`
-              : `${subject === 'server' ? 'All tools on this server' : 'This tool'} runs without asking — click to require your approval`}
+              ? 'This tool will ask for your approval before running — click to auto-run'
+              : 'This tool runs without asking — click to require your approval'}
           </span>
         </span>
       }
@@ -121,12 +211,12 @@ function ToolApprovalToggle({
       <button
         type="button"
         aria-pressed={approvalRequired}
-        aria-label={`Require approval for ${name}`}
+        aria-label={`Require approval for ${toolName}`}
         className={auiButtonClass({
           variant: 'secondary',
           size: 'small',
           className: cn(
-            subject === 'server' ? 'size-5 px-0 [&_svg]:size-3' : 'size-6 px-0 [&_svg]:size-3.5',
+            'size-6 px-0 [&_svg]:size-3.5',
             approvalRequired
               ? 'border-warning-bg/50 bg-warning-bg/10 text-warning-bg hover:bg-warning-bg/20'
               : 'text-text-secondary',
@@ -348,16 +438,14 @@ export function AgentMcpEditorContent({
     updateMount(activeMount.id, withApprovalSelectors(activeMount.value, approvalSelectorsFor({ tools, approved })));
   };
 
-  // Server-level bulk gate: ON → every tool (`@all`), OFF → none (`[]`). Works without a tool list.
-  const setMountApprovalsRequired = ({ mount, required }: { mount: EditableMount; required: boolean }) => {
-    updateMount(mount.id, withApprovalSelectors(mount.value, required ? [TOOL_TAG_ALL] : []));
+  // Tool listing failed, so per-tool gating is unavailable — set approval mode to All / Required / Non-required.
+  const setServerApprovalMode = (mode: ServerApprovalMode) => {
+    if (!activeMount) return;
+    updateMount(activeMount.id, withApprovalSelectors(activeMount.value, selectorsForServerApprovalMode(mode)));
   };
 
-  // Clicks inside a mount summary must not collapse the group or switch the active connector.
-  const stopSummaryToggle = (event: MouseEvent<HTMLElement>) => {
-    event.preventDefault();
-    event.stopPropagation();
-  };
+  const serverApprovalMode = serverApprovalModeFromSelectors(approvalSelectors);
+  const serverApprovalsRequired = serverApprovalMode !== 'non-required';
 
   const connectDuringChat = () => {
     if (!selectedConnector || activeMount !== undefined) return;
@@ -501,11 +589,39 @@ export function AgentMcpEditorContent({
                   </div>
                 ) : null}
                 {toolsError ? (
-                  <div className="p-3">
-                    <p className="text-failure-bg text-sm">{toolsError}</p>
-                    <Button.Secondary type="button" size="small" className="mt-2" onClick={onRetryTools}>
+                  <div className="space-y-3 p-3">
+                    <div className="border-failure-bg/30 bg-failure-bg/10 rounded-lg border p-3">
+                      <div className="flex items-start gap-2">
+                        <Icon name="triangle-exclamation" className="text-failure-bg mt-0.5 size-4 shrink-0" />
+
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          <p className="text-text-primary text-sm font-semibold">Failed to load tools</p>
+                          <ExpandableToolsError
+                            message={
+                              'You can still set tool approvals for this mcp serverYou can still set tool approvals for this mcp serverYou can still set tool approvals for this mcp serverYou can still set tool approvals for this mcp serverYou can still set tool approvals for this mcp serverYou can still set tool approvals for this mcp serverYou can still set tool approvals for this mcp serverYou can still set tool approvals for this mcp serverYou can still set tool approvals for this mcp serverYou can still set tool approvals for this mcp serverYou can still set tool approvals for this mcp serverYou can still set tool approvals for this mcp server'
+                            }
+                          />
+                        </div>
+                      </div>
+                    </div>
+                    <Button.Secondary type="button" size="small" onClick={onRetryTools}>
                       Retry
                     </Button.Secondary>
+                    <div className="border-border w-full mb-3 border-t" />
+
+                    {activeMount ? (
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <p className="text-text-secondary min-w-0 flex-1 text-sm font-medium">Set tool approvals</p>
+                        <PopoverSelect
+                          aria-label="Require tool approvals for this server"
+                          className="w-36 shrink-0"
+                          menuClassName="min-w-36"
+                          value={serverApprovalMode}
+                          options={SERVER_APPROVAL_OPTIONS}
+                          onValueChange={setServerApprovalMode}
+                        />
+                      </div>
+                    ) : null}
                   </div>
                 ) : null}
                 {!toolsLoading
@@ -607,7 +723,7 @@ export function AgentMcpEditorContent({
                                 {checked ? (
                                   <ToolApprovalToggle
                                     approvalRequired={approvalRequired}
-                                    name={tool.name}
+                                    toolName={tool.name}
                                     onToggle={() =>
                                       setToolsApproval({ toolNames: [tool.name], required: !approvalRequired })
                                     }
@@ -644,15 +760,8 @@ export function AgentMcpEditorContent({
                 const selected = enabledToolsFromMount(mount.value);
                 const mountSelectors = approvalSelectorsFromMount(mount.value);
                 const mountTools = toolsForMount(mount);
-                const mountApprovalsRequired =
-                  mountSelectors.includes(TOOL_TAG_ALL) ||
-                  (selected === 'all'
-                    ? mountTools.length === 0
-                      ? mountSelectors.length > 0
-                      : approvedToolNames({ tools: mountTools, selectors: mountSelectors }).size > 0
-                    : selected.some(toolName =>
-                        namedToolRequiresApproval({ toolName, tools: mountTools, selectors: mountSelectors }),
-                      ));
+                // When the tools API failed, the server approval dropdown is the only signal for this mount.
+                const followsServerApproval = toolsError !== null && activeMount?.id === mount.id;
                 return (
                   <details
                     key={mount.id}
@@ -678,14 +787,6 @@ export function AgentMcpEditorContent({
                       />
                       <span className="text-text-primary flex min-w-0 flex-1 items-center gap-1">
                         <span className="truncate text-xs font-semibold">{mount.name}</span>
-                        <span className="ml-1 flex shrink-0" onClick={stopSummaryToggle}>
-                          <ToolApprovalToggle
-                            subject="server"
-                            approvalRequired={mountApprovalsRequired}
-                            name={mount.name}
-                            onToggle={() => setMountApprovalsRequired({ mount, required: !mountApprovalsRequired })}
-                          />
-                        </span>
                       </span>
                       <span className="relative flex size-6 shrink-0 items-center justify-center">
                         <span className="text-text-secondary text-xs font-medium group-hover/mount:invisible group-focus-within/mount:invisible">
@@ -722,7 +823,11 @@ export function AgentMcpEditorContent({
                       >
                         <Icon name="wrench" className="size-3 shrink-0" />
                         <span className="min-w-0 flex-1 truncate">ALL TOOLS ENABLED</span>
-                        {approvedToolNames({ tools: mountTools, selectors: mountSelectors }).size > 0 ? (
+                        {(
+                          followsServerApproval
+                            ? serverApprovalsRequired
+                            : approvedToolNames({ tools: mountTools, selectors: mountSelectors }).size > 0
+                        ) ? (
                           <ApprovalBadge />
                         ) : null}
                       </button>
@@ -737,7 +842,11 @@ export function AgentMcpEditorContent({
                         >
                           <Icon name="wrench" className="text-text-secondary size-3 shrink-0" />
                           <span className="min-w-0 flex-1 truncate">{toolName}</span>
-                          {namedToolRequiresApproval({ toolName, tools: mountTools, selectors: mountSelectors }) ? (
+                          {(
+                            followsServerApproval
+                              ? serverApprovalsRequired
+                              : namedToolRequiresApproval({ toolName, tools: mountTools, selectors: mountSelectors })
+                          ) ? (
                             <ApprovalBadge />
                           ) : null}
                         </button>
