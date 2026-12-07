@@ -1,8 +1,13 @@
-import { ModelMessageEventSchema } from '@truefoundry/trueforge-core/core';
+import { ModelMessageEventSchema, ThreadDoneEventSchema } from '@truefoundry/trueforge-core/core';
 import { sql } from 'kysely';
 
 import { up } from '../../../../src/db/postgres/migrations/20261204_000001_system_tool_server_name';
-import { internalToolCallContext, legacyModelMessage } from '../../migrations/systemToolServerNameFixtures';
+import {
+  internalToolCallContext,
+  legacyModelMessage,
+  legacySubagentThreadDone,
+  textOnlyThreadDone,
+} from '../../migrations/systemToolServerNameFixtures';
 import { createPostgresTestDatabase, type PostgresTestDatabase } from '../testDatabase';
 
 const describePg = process.env['PG_STORE_TESTS_ENABLED'] === '1' ? describe : describe.skip;
@@ -33,13 +38,20 @@ describePg('Postgres system-tool server-name migration', () => {
         ${stateJson}::jsonb, '{}'::jsonb, now(), now()
       )
     `.execute(env.db);
+    const threadDoneJson = JSON.stringify(legacySubagentThreadDone);
+    const textOnlyJson = JSON.stringify(textOnlyThreadDone);
     await sql`
       INSERT INTO session_event (tenant_id, session_id, turn_id, event_id, event, created_at)
-      VALUES ('tenant-1', 'session-1', 'turn-1', 'message-1', ${eventJson}::jsonb, now())
+      VALUES
+        ('tenant-1', 'session-1', 'turn-1', 'message-1', ${eventJson}::jsonb, now()),
+        ('tenant-1', 'session-1', 'turn-1', 'thread-done-1', ${threadDoneJson}::jsonb, now()),
+        ('tenant-1', 'session-1', 'turn-1', 'thread-done-text', ${textOnlyJson}::jsonb, now())
     `.execute(env.db);
     await sql`
       INSERT INTO thread_context_log (tenant_id, session_id, thread_id, turn_id, body, created_at)
-      VALUES ('tenant-1', 'session-1', 'main', 'turn-1', ${contextJson}::jsonb, now())
+      VALUES
+        ('tenant-1', 'session-1', 'main', 'turn-1', ${contextJson}::jsonb, now()),
+        ('tenant-1', 'session-1', 'sub-1', 'turn-1', ${contextJson}::jsonb, now())
     `.execute(env.db);
   }, 120_000);
 
@@ -71,10 +83,34 @@ describePg('Postgres system-tool server-name migration', () => {
       throw new Error('Expected migrated turn output');
     }
 
+    const threadDoneRows = await sql<{ event: unknown }>`
+      SELECT event FROM session_event WHERE event_id = 'thread-done-1'
+    `.execute(env.db);
+    const threadDoneRow = threadDoneRows.rows[0];
+    if (threadDoneRow === undefined) {
+      throw new Error('Expected migrated thread.done event');
+    }
+    const textOnlyRows = await sql<{ event: unknown }>`
+      SELECT event FROM session_event WHERE event_id = 'thread-done-text'
+    `.execute(env.db);
+    const textOnlyRow = textOnlyRows.rows[0];
+    if (textOnlyRow === undefined) {
+      throw new Error('Expected unchanged text-only thread.done event');
+    }
+
     const event = ModelMessageEventSchema.parse(eventRow.event);
     const output = ModelMessageEventSchema.parse(stateRow.output);
+    const threadDone = ThreadDoneEventSchema.parse(threadDoneRow.event);
+    if (threadDone.state.status !== 'error' || threadDone.state.output === undefined) {
+      throw new Error('Expected subagent error output');
+    }
+    const textOnly = ThreadDoneEventSchema.parse(textOnlyRow.event);
+    if (textOnly.state.status !== 'done') {
+      throw new Error('Expected a finished subagent reply');
+    }
+    expect(textOnly.state.output).toEqual(textOnlyThreadDone.state.output);
 
-    for (const modelMessage of [event, output]) {
+    for (const modelMessage of [event, output, threadDone.state.output]) {
       expect(modelMessage.tool_calls?.map(toolCall => toolCall.tool_info)).toEqual([
         {
           type: 'truefoundry-system',

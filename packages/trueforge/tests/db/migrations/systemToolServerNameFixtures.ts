@@ -72,3 +72,42 @@ export const internalToolCallContext = {
     },
   ],
 };
+
+/** Failed subagent keeps the assistant message, including its tool calls, on thread.done. */
+export const legacySubagentThreadDone = {
+  type: 'thread.done',
+  id: 'thread-done-1',
+  thread_id: 'sub-1',
+  created_at: '2026-12-01T00:00:00.000Z',
+  title: 'research',
+  parent: { thread_id: 'main', tool_call_id: 'call-sub-agent' },
+  state: {
+    status: 'error',
+    error: "Output truncated: hit the provider's default token limit. Raise max_tokens and retry.",
+    output: {
+      ...legacyModelMessage,
+      id: 'sub-message-1',
+      thread_id: 'sub-1',
+    },
+  },
+};
+
+/** A finished subagent reply with no tool calls must be left unchanged. */
+export const textOnlyThreadDone = {
+  type: 'thread.done',
+  id: 'thread-done-text',
+  thread_id: 'sub-2',
+  created_at: '2026-12-01T00:00:01.000Z',
+  title: 'summary',
+  parent: { thread_id: 'main', tool_call_id: 'call-other' },
+  state: {
+    status: 'done',
+    output: {
+      type: 'model.message',
+      id: 'sub-message-text',
+      thread_id: 'sub-2',
+      created_at: '2026-12-01T00:00:01.000Z',
+      content: 'Finished without tools.',
+    },
+  },
+};
