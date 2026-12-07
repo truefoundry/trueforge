@@ -229,7 +229,7 @@ export class ContextCompaction implements PreLLMAgentContextProcessor {
       response = await execution.model.client.createNonStream(body, {
         metadata: {
           'tfg.thread_id': execution.threadId,
-          'tfg.compaction': 'true',
+          'tfg.usage_reason': 'compaction',
           ...(execution.autoRouted ? { 'tfg.model_type': 'auto' } : {}),
         },
       });

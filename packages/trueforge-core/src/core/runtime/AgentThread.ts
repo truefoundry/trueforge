@@ -1308,6 +1308,7 @@ export class AgentThread {
     const llmStream = model.client.create(requestBody, {
       metadata: {
         'tfg.thread_id': this.threadId,
+        'tfg.usage_reason': 'session',
         ...(autoRouted ? { 'tfg.model_type': 'auto' } : {}),
       },
     });
