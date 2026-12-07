@@ -7,8 +7,8 @@ import { mapEnabledModels, resolveDefaultGatewayUrl } from './mapEnabledModels';
 import type { TrueFoundryServiceFoundryServerClient } from './TrueFoundryServiceFoundryServerClient';
 
 /**
- * Server-generated ids for one classifier call, on top of the tags the router set. The model is shared across
- * tenants, so names and caller metadata stay off the call. `logBodies` false tells the gateway not to store the bodies.
+ * Server-generated ids for one classifier call. The model is shared across tenants, so names and
+ * caller metadata stay off the call. `logBodies` false tells the gateway not to store the bodies.
  */
 export function withDecisionCallMetadata(input: {
   decisionModel: DecisionModel;
@@ -27,15 +27,16 @@ export function withDecisionCallMetadata(input: {
         if (callMetadata === undefined) {
           throw new Error('Unreachable: classifier call without metadata');
         }
+        const modelType = callMetadata['tfg.model_type'];
+        const agentId = turnMetadata.agent?.id;
         const metadata: AgentMetadata = {
-          ...callMetadata,
+          'tfg.thread_id': callMetadata['tfg.thread_id'],
+          'tfg.usage_reason': callMetadata['tfg.usage_reason'],
+          ...(modelType === undefined ? {} : { 'tfg.model_type': modelType }),
           [sessionKey]: turnMetadata.sessionId,
           [turnKey]: turnMetadata.turnId,
+          ...(agentId === undefined ? {} : { [agentKey]: agentId }),
         };
-        const agentId = turnMetadata.agent?.id;
-        if (agentId !== undefined) {
-          metadata[agentKey] = agentId;
-        }
         const headers = withGlobalModelLogging({ headers: options?.headers, logBodies });
         return decisionModel.client.create(body, { ...options, metadata, headers });
       },

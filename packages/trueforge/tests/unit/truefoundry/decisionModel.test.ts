@@ -167,7 +167,6 @@ describe('withDecisionCallMetadata', () => {
 
     await bound.client.create(body, { metadata });
 
-    // Names and the caller's own metadata stay off the call.
     expect(seen).toEqual([
       {
         metadata: {
@@ -178,6 +177,37 @@ describe('withDecisionCallMetadata', () => {
         },
       },
     ]);
+  });
+
+  it('forwards only the allowlisted tags', async () => {
+    const seen: Array<LLMRequestOptions | undefined> = [];
+    const bound = withDecisionCallMetadata({
+      decisionModel: recordingDecisionModel(seen),
+      logBodies: true,
+      turnMetadata: { sessionId: 'sess-1', turnId: 'turn-1' },
+    });
+
+    await bound.client.create(body, {
+      metadata: { ...metadata, 'tfg.agent_id': 'spoofed', 'tfg.agent_name': 'my-agent', env: 'prod' },
+    });
+
+    // The call's own agent id is dropped too: only the server's id counts, and this session has none.
+    expect(seen[0]?.metadata).toEqual({ ...metadata, 'tfg.session_id': 'sess-1', 'tfg.turn_id': 'turn-1' });
+  });
+
+  it('leaves out the model type when the call has none', async () => {
+    const seen: Array<LLMRequestOptions | undefined> = [];
+    const bound = withDecisionCallMetadata({
+      decisionModel: recordingDecisionModel(seen),
+      logBodies: true,
+      turnMetadata: { sessionId: 'sess-1', turnId: 'turn-1' },
+    });
+
+    await bound.client.create(body, {
+      metadata: { 'tfg.thread_id': 'main', 'tfg.usage_reason': 'auto_selection' },
+    });
+
+    expect(seen[0]?.metadata).not.toHaveProperty('tfg.model_type');
   });
 
   it('does not let the call override the server ids', async () => {
