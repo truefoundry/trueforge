@@ -174,7 +174,7 @@ function sequenceNumberFromSseId(id: string | undefined): number | undefined {
 function toHarnessContent(content: UserMessageContent): TrueForgeApi.UserMessageContent {
   if (typeof content === 'string') return content;
   return content.map(part => {
-    if (part.type === 'text') return part;
+    if (part.type === 'text' || part.type === 'artifact') return part;
     const { name, data } = part;
     if (typeof name !== 'string' || typeof data !== 'string') {
       throw new Error('File attachment must carry a string `name` and a data-URI `data`');

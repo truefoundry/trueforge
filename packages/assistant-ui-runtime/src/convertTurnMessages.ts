@@ -957,9 +957,10 @@ export function buildUserMessageFromTurnInput(
       }
       if (part.type === 'text') {
         content.push({ type: 'text', text: part.text });
-      } else {
+      } else if (part.type === 'file') {
         attachments.push(fileContentToAttachment(part, `${turnId}-file-${String(attachments.length)}`));
       }
+      // TODO: render attached artifacts once the composer can attach them.
     }
   }
 
