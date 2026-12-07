@@ -841,6 +841,11 @@
       "CatalogModel": {
         "additionalProperties": false,
         "properties": {
+          "canonical_model": {
+            "description": "Provider-neutral model id, e.g. \"openai/gpt-5-4-mini\".",
+            "minLength": 1,
+            "type": "string"
+          },
           "model_id": {
             "description": "Upstream, provider-specific identifier sent to the provider API.",
             "minLength": 1,
@@ -1311,6 +1316,11 @@
       "ConfiguredModel": {
         "additionalProperties": false,
         "properties": {
+          "canonical_model": {
+            "description": "Provider-neutral model id, e.g. \"openai/gpt-5-4-mini\".",
+            "minLength": 1,
+            "type": "string"
+          },
           "model_id": {
             "description": "Upstream, provider-specific identifier sent to the provider API.",
             "minLength": 1,

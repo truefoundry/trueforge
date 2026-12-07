@@ -336,6 +336,42 @@ describe('settings model-providers and models routers', () => {
   });
 });
 
+describe('canonical_model on configured models', () => {
+  const routableModel = { ...model, name: 'claude-sonnet-5-5', canonical_model: 'anthropic/claude-sonnet-5-5' };
+
+  it('is stored and returned by the settings API', async () => {
+    const { settingsRouter } = await createRouters();
+    const response = await settingsRouter.request(
+      '/model-providers',
+      putInit({ ...anthropicBody, models: [routableModel] }),
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      data: configured('anthropic', { ...anthropicProviderWire, models: [routableModel] }),
+    });
+  });
+
+  it('lets GET /models report the model as supported for Auto routing', async () => {
+    const { settingsRouter, modelsRouter } = await createRouters();
+    await settingsRouter.request('/model-providers', putInit({ ...anthropicBody, models: [routableModel] }));
+    const body = (await (await modelsRouter.request('/')).json()) as {
+      data: { canonical_model: string | null; properties: { auto_routing: { supported: boolean } } }[];
+    };
+    expect(body.data).toHaveLength(1);
+    expect(body.data[0]?.canonical_model).toBe('anthropic/claude-sonnet-5-5');
+    expect(body.data[0]?.properties.auto_routing.supported).toBe(true);
+  });
+
+  it('rejects an empty value', async () => {
+    const { settingsRouter } = await createRouters();
+    const response = await settingsRouter.request(
+      '/model-providers',
+      putInit({ ...anthropicBody, models: [{ ...model, canonical_model: '' }] }),
+    );
+    expect(response.status).toBe(400);
+  });
+});
+
 describe('custom providers may omit auth', () => {
   const model = {
     model_id: 'llama',
