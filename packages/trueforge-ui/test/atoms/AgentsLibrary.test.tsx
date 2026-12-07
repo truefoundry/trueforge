@@ -171,6 +171,59 @@ describe('AgentsLibrary', () => {
     expect(rowNames()).toEqual(['zulu-agent', 'mike-agent', 'alpha-agent']);
   });
 
+  it('resorts sessions when metrics arrive after an early sort click', async () => {
+    const totals: Record<string, number | null> = {
+      'high-agent': 30,
+      'low-agent': 5,
+      'null-agent': null,
+    };
+    let releaseMeters!: () => void;
+    const metersGate = new Promise<void>(resolve => {
+      releaseMeters = resolve;
+    });
+    const getMeters = vi.fn(async ({ agentId }: { agentId: string }) => {
+      await metersGate;
+      const total = totals[agentId] ?? null;
+      return [
+        {
+          name: 'total_sessions',
+          aggregateValue: total,
+          createdByMeAggregateValue: total,
+          description: 'Total sessions',
+          unit: 'count',
+        },
+      ];
+    });
+    const server = createMockAgentUIServer({
+      searchAgents: vi.fn(async () => ({
+        data: [
+          { name: 'high-agent', agentId: 'high-agent' },
+          { name: 'low-agent', agentId: 'low-agent' },
+          { name: 'null-agent', agentId: 'null-agent' },
+        ],
+      })),
+      metrics: createMockAgentMetricsServer({ getMeters }),
+    });
+
+    renderLibrary(<LibraryHarness />, { server });
+    fireEvent.click(screen.getByRole('button', { name: 'Open library' }));
+    await screen.findByText('high-agent');
+
+    const rowNames = () =>
+      screen
+        .getAllByRole('row')
+        .slice(1)
+        .map(row => row.querySelector('td')?.textContent ?? '');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sessions, 30d' }));
+    releaseMeters();
+    await screen.findByLabelText('30 sessions');
+
+    await waitFor(() => {
+      expect(rowNames()).toEqual(['null-agent', 'low-agent', 'high-agent']);
+    });
+  });
+
   it('shows a friendly load error instead of raw fetch failures', async () => {
     const server = createMockAgentUIServer({
       searchAgents: vi.fn(async () => {

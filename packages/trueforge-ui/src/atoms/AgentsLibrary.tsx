@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../analytics/events.js';
@@ -47,6 +47,10 @@ import { Tooltip } from './primitives/Tooltip.js';
 
 /** API max page size for agents list. */
 const AGENTS_PAGE_SIZE_OPTIONS = [10, 25] as const;
+
+type AgentLibraryTableRow = AgentLibraryEntry & {
+  sessionsCount: number | null | undefined;
+};
 
 export type AgentsLibraryProps = {
   onSelectAgent?: (agentName: string) => void;
@@ -756,9 +760,19 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
     shell.openLibraryAgent(agentId);
   };
 
+  // Own the Sessions value on each row so TanStack rebuilds sort caches when meters load.
+  const tableData = useMemo(
+    (): AgentLibraryTableRow[] =>
+      agents.map(agent => ({
+        ...agent,
+        sessionsCount: usageByAgentId.get(libraryAgentId(agent))?.totalSessions,
+      })),
+    [agents, usageByAgentId],
+  );
+
   if (!open) return null;
 
-  const columns: ColumnDef<AgentLibraryEntry>[] = [
+  const columns: ColumnDef<AgentLibraryTableRow>[] = [
     {
       accessorKey: 'name',
       header: 'Agent',
@@ -800,7 +814,7 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
               headerClassName: 'w-[9.1rem] max-w-[9.1rem]',
               cellClassName: 'w-[9.1rem] max-w-[9.1rem]',
             },
-            cell: ({ row }: { row: { original: AgentLibraryEntry } }) => {
+            cell: ({ row }: { row: { original: AgentLibraryTableRow } }) => {
               const agent = row.original;
               const agentId = agent.agentId;
               return (
@@ -817,47 +831,45 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
                 />
               );
             },
-          } satisfies ColumnDef<AgentLibraryEntry>,
+          } satisfies ColumnDef<AgentLibraryTableRow>,
         ]
       : []),
     ...(showMetricsColumns
       ? [
           {
-            id: 'sessions',
-            accessorFn: (agent: AgentLibraryEntry) =>
-              usageByAgentId.get(libraryAgentId(agent))?.totalSessions ?? undefined,
+            accessorKey: 'sessionsCount',
             header: agentLibraryUsageLabels.sessions,
             sortingFn: 'basic',
             sortDescFirst: false,
-            cell: ({ row }: { row: { original: AgentLibraryEntry } }) => {
+            cell: ({ row }: { row: { original: AgentLibraryTableRow } }) => {
               const agent = row.original;
               const usage = usageByAgentId.get(libraryAgentId(agent));
               return <AgentSessionsCell usage={usage} loading={usage == null} agentName={agent.name} />;
             },
-          } satisfies ColumnDef<AgentLibraryEntry>,
+          } satisfies ColumnDef<AgentLibraryTableRow>,
           {
             id: 'spend',
             header: agentLibraryUsageLabels.spend,
             enableSorting: false,
-            cell: ({ row }: { row: { original: AgentLibraryEntry } }) => {
+            cell: ({ row }: { row: { original: AgentLibraryTableRow } }) => {
               const agent = row.original;
               const usage = usageByAgentId.get(libraryAgentId(agent));
               return <AgentSpendCell usage={usage} loading={usage == null} agentName={agent.name} />;
             },
-          } satisfies ColumnDef<AgentLibraryEntry>,
+          } satisfies ColumnDef<AgentLibraryTableRow>,
           {
             id: 'daily',
             header: agentLibraryUsageLabels.daily,
             enableSorting: false,
             meta: { headerClassName: 'w-28', cellClassName: 'w-28' },
-            cell: ({ row }: { row: { original: AgentLibraryEntry } }) => {
+            cell: ({ row }: { row: { original: AgentLibraryTableRow } }) => {
               const agent = row.original;
               const usage = usageByAgentId.get(libraryAgentId(agent));
               return (
                 <AgentLibrarySparklineCell points={usage?.dailyPoints} loading={usage == null} agentName={agent.name} />
               );
             },
-          } satisfies ColumnDef<AgentLibraryEntry>,
+          } satisfies ColumnDef<AgentLibraryTableRow>,
         ]
       : []),
     {
@@ -1008,7 +1020,7 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
           ) : (
             <DataTable
               columns={columns}
-              data={agents}
+              data={tableData}
               getRowId={agent => libraryAgentId(agent)}
               rowClassName={agent => {
                 const summary = scheduleSummaryFor(agent);
