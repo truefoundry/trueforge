@@ -6,7 +6,7 @@ import type { ToolApprovalPolicy } from '../core/events/schema';
 import type { ILLM } from '../core/llm/ILLM';
 import type { ModelParams } from '../core/llm/model';
 import type { VercelAIProviderName } from '../core/llm/VercelAILLM';
-import type { ToolSource } from '../core/mcp/IMCPServer';
+import { TRUEFORGE_MCP_ID, type ToolSource } from '../core/mcp/IMCPServer';
 import { RemoteMCP, type McpConnection } from '../core/mcp/RemoteMCP';
 import type { ToolSelectorConfig } from '../core/mcp/ToolSelectorPolicy';
 import {
@@ -62,8 +62,7 @@ function applySavedEffort(baseParams: ModelParams, effort: string | null | undef
   return { ...baseParams, reasoning_effort: effort };
 }
 
-/** Runtime id and display name of the built-in TrueForge management MCP. */
-export const TRUEFORGE_MCP_ID = 'trueforge:mcp';
+export { TRUEFORGE_MCP_ID };
 
 const TRUEFORGE_MCP_SELECTORS: ToolSelectorConfig = {
   enableTools: DEFAULT_ENABLE_TOOLS,

@@ -1312,7 +1312,9 @@ export class AgentThread {
     const resolvedToolCalls: ExtendedDeltaToolCall[] = [];
     for (const [index, toolCall] of streamedToolCalls) {
       const mapped = toolMapping.get(toolCall.name);
-      if (mapped === undefined || toolCall.id === '' || toolCall.name !== CALL_TOOL_NAME) {
+      const isDeferredCall =
+        mapped !== undefined && mapped.toolSet === deferredTool && mapped.originalToolName === CALL_TOOL_NAME;
+      if (!isDeferredCall || toolCall.id === '') {
         continue;
       }
       const toolInfo = deferredTool.displayToolInfo(tryParseToolArgs(toolCall.arguments));
@@ -1363,6 +1365,7 @@ export class AgentThread {
     } satisfies ModelMessageEvent;
 
     let firstDeltaTimestamped = false;
+    let finishReasonDeltaEmitted = false;
     let modelMessageUsage: ModelMessageUsage | undefined = undefined;
     const streamedToolCalls = new Map<number, StreamedToolCall>();
     let result: Awaited<ReturnType<typeof llmStream.next>>;
@@ -1401,6 +1404,7 @@ export class AgentThread {
             });
           }
           if (deltaEvent.finish_reason != null) {
+            finishReasonDeltaEmitted = true;
             deltaEvent = this.withResolvedDeferredToolCalls({
               delta: deltaEvent,
               streamedToolCalls,
@@ -1430,6 +1434,23 @@ export class AgentThread {
         finishReason: result.value.finish_reason,
       });
       return { outcome: 'exit', modelMessageEventId };
+    }
+
+    if (!finishReasonDeltaEmitted && result.value.finish_reason != null) {
+      if (!firstDeltaTimestamped) {
+        this.recordLlmTimeToFirstToken(requestStartedMs);
+      }
+      yield this.withResolvedDeferredToolCalls({
+        delta: {
+          type: EventType.MODEL_MESSAGE_DELTA,
+          id: modelMessageEventId,
+          thread_id: this.threadId,
+          created_at: new Date().toISOString(),
+          finish_reason: result.value.finish_reason,
+        },
+        streamedToolCalls,
+        toolMapping,
+      });
     }
 
     this.recordLlmCall({

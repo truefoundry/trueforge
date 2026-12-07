@@ -14,6 +14,7 @@ import {
   type IToolSet,
   type ListToolsResolvedResponse,
   toolResultResponse,
+  TRUEFORGE_MCP_ID,
 } from '../mcp/IMCPServer';
 import { defineTool, LocalToolMCP, type ToolDefinition } from '../mcp/LocalToolMCP';
 import type { AgentTracing } from '../tracing/AgentTracing';
@@ -110,7 +111,8 @@ export class DeferredTool extends LocalToolMCP {
 
   /**
    * Label for a streamed `call_tool` once its arguments are complete.
-   * Uses the server already held in memory. Listing tools would refresh OAuth
+   * Uses the server already held in memory. `trueforge:mcp` is remote, but its
+   * saved tool info is `truefoundry-system`. Listing tools would refresh OAuth
    * credentials; the saved message does that lookup after cancellation is checked.
    */
   displayToolInfo(args: Record<string, unknown>): ToolInfo | undefined {
@@ -122,7 +124,7 @@ export class DeferredTool extends LocalToolMCP {
     if (server === undefined) {
       return undefined;
     }
-    if (server.serverClass === 'remote') {
+    if (server.serverClass === 'remote' && server.id !== TRUEFORGE_MCP_ID) {
       return {
         type: 'mcp',
         name: parsed.data.tool_name,

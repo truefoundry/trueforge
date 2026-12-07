@@ -8,7 +8,7 @@ import {
   type ExtendedChatCompletionChunk,
   type RawAssistantMessageWithUsage,
 } from '../../../src/core/llm/LLMTypes';
-import { isCallToolResponseResult, type IToolSet } from '../../../src/core/mcp/IMCPServer';
+import { isCallToolResponseResult, TRUEFORGE_MCP_ID, type IToolSet } from '../../../src/core/mcp/IMCPServer';
 import { AgentThread } from '../../../src/core/runtime/AgentThread';
 import { InternalEventType } from '../../../src/core/runtime/AgentThread.types';
 import {
@@ -35,9 +35,13 @@ const DEFERRED_TOOLS_INSTRUCTION = 'deferred-tools-instructions';
 const silentLogger = makeSilentLogger();
 
 // eslint-disable-next-line @typescript-eslint/require-await -- async generator fixture yields stream chunks.
-async function* deferredToolCallStream(
-  argumentsOnFinishChunk: boolean,
-): AsyncGenerator<ExtendedChatCompletionChunk, RawAssistantMessageWithUsage, unknown> {
+async function* deferredToolCallStream({
+  argumentsOnFinishChunk,
+  includeFinishChunk = true,
+}: {
+  argumentsOnFinishChunk: boolean;
+  includeFinishChunk?: boolean;
+}): AsyncGenerator<ExtendedChatCompletionChunk, RawAssistantMessageWithUsage, unknown> {
   const arguments_ = JSON.stringify({ mcp_server: 'lazy-server', tool_name: 'actual_tool', input: { value: 1 } });
   // Splitting mid-object leaves neither half parseable on its own.
   const firstChunkLength = argumentsOnFinishChunk ? arguments_.indexOf('"tool_name"') : arguments_.length;
@@ -65,23 +69,25 @@ async function* deferredToolCallStream(
       },
     ],
   };
-  yield {
-    id: 'chunk-finish',
-    object: 'chat.completion.chunk',
-    created: 0,
-    model: 'test-model',
-    choices: [
-      {
-        index: 0,
-        delta:
-          finishChunkArguments.length > 0
-            ? { tool_calls: [{ index: 0, function: { arguments: finishChunkArguments } }] }
-            : {},
-        finish_reason: 'tool_calls',
-      },
-    ],
-    usage: getEmptyUsage(),
-  };
+  if (includeFinishChunk) {
+    yield {
+      id: 'chunk-finish',
+      object: 'chat.completion.chunk',
+      created: 0,
+      model: 'test-model',
+      choices: [
+        {
+          index: 0,
+          delta:
+            finishChunkArguments.length > 0
+              ? { tool_calls: [{ index: 0, function: { arguments: finishChunkArguments } }] }
+              : {},
+          finish_reason: 'tool_calls',
+        },
+      ],
+      usage: getEmptyUsage(),
+    };
+  }
   return {
     output: {
       role: 'assistant',
@@ -120,6 +126,22 @@ describe('DeferredTool deferred loading behavior', () => {
   it('omits deferred-tools instructions when every server is preload:true', () => {
     const text = deferredInstructionText([makeMockIMCPServer({ name: 'all-eager', preload: true })]);
     expect(text).not.toContain(`<${DEFERRED_TOOLS_INSTRUCTION}>`);
+  });
+
+  it('labels the built-in remote MCP as a system tool without listing its tools', () => {
+    const server = makeMockIMCPServer({
+      id: TRUEFORGE_MCP_ID,
+      name: 'trueforge',
+      preload: false,
+      serverClass: 'remote',
+    });
+    const deferred = new DeferredTool([server], { tracing: NOOP_AGENT_TRACING, logger: silentLogger });
+
+    expect(deferred.displayToolInfo({ mcp_server: TRUEFORGE_MCP_ID, tool_name: 'update_current_session' })).toEqual({
+      type: 'truefoundry-system',
+      name: 'update_current_session',
+    });
+    expect(server.listTools).not.toHaveBeenCalled();
   });
 
   it('lists preload:false servers even when hasPreloadedTools is true (selective preload)', () => {
@@ -265,7 +287,10 @@ describe('AgentThread deferred meta tools', () => {
   /** A thread whose model calls `actual_tool` on the deferred `lazy-server` through `call_tool`. */
   function deferredCallThread(
     toolCallInfo: IToolSet['toolCallInfo'],
-    { argumentsOnFinishChunk }: { argumentsOnFinishChunk: boolean } = { argumentsOnFinishChunk: false },
+    {
+      argumentsOnFinishChunk,
+      includeFinishChunk = true,
+    }: { argumentsOnFinishChunk: boolean; includeFinishChunk?: boolean } = { argumentsOnFinishChunk: false },
   ): AgentThread {
     const server = makeMockIMCPServer({
       name: 'lazy-server',
@@ -274,7 +299,7 @@ describe('AgentThread deferred meta tools', () => {
       tools: [{ name: 'actual_tool', description: 'Actual tool', inputSchema: OBJECT_INPUT_SCHEMA, preload: false }],
     });
     server.toolCallInfo = toolCallInfo;
-    const create = jest.fn(() => deferredToolCallStream(argumentsOnFinishChunk));
+    const create = jest.fn(() => deferredToolCallStream({ argumentsOnFinishChunk, includeFinishChunk }));
     return new AgentThread({
       lastUsedModel: null,
       threadId: 'main',
@@ -361,6 +386,96 @@ describe('AgentThread deferred meta tools', () => {
       },
     ]);
     expect(toolCallInfo).toHaveBeenCalledTimes(1);
+  });
+
+  it('emits a finish delta with resolved tool info when only the stream result has a finish reason', async () => {
+    const thread = deferredCallThread(actualToolCallInfo, {
+      argumentsOnFinishChunk: false,
+      includeFinishChunk: false,
+    });
+    const modelDeltas: ModelMessageDeltaEvent[] = [];
+
+    for await (const event of thread.execute({ signal: new AbortController().signal })) {
+      if (event.type === EventType.MODEL_MESSAGE_DELTA) {
+        modelDeltas.push(event);
+      } else if (event.type === InternalEventType.AGENT_CONTEXT_APPEND) {
+        break;
+      }
+    }
+
+    expect(modelDeltas).toHaveLength(2);
+    expect(modelDeltas[0]?.finish_reason).toBeUndefined();
+    expect(modelDeltas[1]).toMatchObject({
+      finish_reason: 'tool_calls',
+      tool_calls: [
+        {
+          index: 0,
+          id: 'call-deferred',
+          tool_info: {
+            type: 'mcp',
+            server_id: 'lazy-server',
+            server_name: 'lazy-server',
+            name: 'actual_tool',
+          },
+        },
+      ],
+    });
+  });
+
+  it('does not relabel a direct call_tool that claimed the name before the deferred wrapper', async () => {
+    const direct = makeMockIMCPServer({
+      name: 'aaa',
+      preload: true,
+      tools: [{ name: CALL_TOOL_NAME, description: 'Direct tool', inputSchema: OBJECT_INPUT_SCHEMA, preload: true }],
+    });
+    direct.toolCallInfo = () =>
+      Promise.resolve({
+        type: 'truefoundry-system',
+        mcp_server_id: 'aaa',
+        mcp_server_name: 'aaa',
+        original_tool_name: CALL_TOOL_NAME,
+        is_approval_required: false,
+      });
+    const lazy = makeMockIMCPServer({
+      name: 'lazy-server',
+      preload: false,
+      serverClass: 'remote',
+      tools: [{ name: 'actual_tool', description: 'Actual tool', inputSchema: OBJECT_INPUT_SCHEMA, preload: false }],
+    });
+    const create = jest.fn(() => deferredToolCallStream({ argumentsOnFinishChunk: false }));
+    const thread = new AgentThread({
+      lastUsedModel: null,
+      threadId: 'main',
+      title: 'Main',
+      tracing: NOOP_AGENT_TRACING,
+      logger: silentLogger,
+      capabilities: [{ systemToolSets: [direct] }],
+      definition: { toolSets: [lazy] },
+      resolveModel: () =>
+        Promise.resolve({
+          model: { client: { create, createNonStream: jest.fn() }, name: TEST_MODEL_NAME },
+          autoRouted: false,
+          decision: null,
+        }),
+      context: [{ role: 'user', content: 'hi' }],
+    });
+
+    const modelDeltas: ModelMessageDeltaEvent[] = [];
+    for await (const event of thread.execute({ signal: new AbortController().signal })) {
+      if (event.type === EventType.MODEL_MESSAGE_DELTA) {
+        modelDeltas.push(event);
+      } else if (event.type === InternalEventType.AGENT_CONTEXT_APPEND) {
+        break;
+      }
+    }
+
+    expect(modelDeltas[0]?.tool_calls?.[0]?.tool_info).toEqual({
+      type: 'truefoundry-system',
+      name: CALL_TOOL_NAME,
+    });
+    const finishDelta = modelDeltas[modelDeltas.length - 1];
+    expect(finishDelta?.finish_reason).toBe('tool_calls');
+    expect(finishDelta?.tool_calls?.some(toolCall => toolCall.tool_info?.name === 'actual_tool')).toBeFalsy();
   });
 
   it('keeps arguments that arrive with the finish reason and still resolves the call', async () => {
