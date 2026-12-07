@@ -18,7 +18,12 @@ export function MessagePushArtifactsContainer() {
   return (
     <div className="flex flex-col" data-testid="aui-message-push-artifacts">
       {saved.map(item => (
-        <PushArtifactResultContainer key={item.toolCallId} artifactId={item.artifactId} name={item.name} />
+        <PushArtifactResultContainer
+          key={item.toolCallId}
+          toolCallId={item.toolCallId}
+          artifactId={item.artifactId}
+          name={item.name}
+        />
       ))}
     </div>
   );

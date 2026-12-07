@@ -11,24 +11,33 @@ import { useLoadedFilePreview } from '../filePreview/useLoadedFilePreview.js';
 import { useOptionalArtifactServer } from '../server/ServerContext.js';
 import type { Artifact } from '../server/types.js';
 import { useSlot } from '../theme/SlotsProvider.js';
-import { filenameFromPath, triggerBrowserDownload } from '../utils/triggerBrowserDownload.js';
+import { triggerBrowserDownload } from '../utils/triggerBrowserDownload.js';
+import { usePushArtifactSandboxCoverage } from './PushArtifactSandboxCoverage.js';
 import { useToasterOptional } from './ToasterContainer.js';
 
 export type PushArtifactResultContainerProps = {
+  toolCallId: string;
   artifactId: string;
   name: string;
 };
 
-export function PushArtifactResultContainer({ artifactId, name }: PushArtifactResultContainerProps) {
+export function PushArtifactResultContainer({ toolCallId, artifactId, name }: PushArtifactResultContainerProps) {
   const PushArtifactResult = useSlot('PushArtifactResult');
   const artifactServer = useOptionalArtifactServer();
   const preview = useOptionalFilePreview();
   const toaster = useToasterOptional();
   const track = useTrackAnalytics();
+  const reportCoverage = usePushArtifactSandboxCoverage()?.report;
 
   const [artifact, setArtifact] = useState<Artifact | null>(null);
   const [fetchFailed, setFetchFailed] = useState(false);
   const [downloadBusy, setDownloadBusy] = useState(false);
+
+  const status = artifactServer == null || fetchFailed ? 'unavailable' : artifact == null ? 'loading' : 'ready';
+
+  useEffect(() => {
+    reportCoverage?.(toolCallId, status);
+  }, [reportCoverage, toolCallId, status]);
 
   useEffect(() => {
     if (artifactServer == null) return;
@@ -64,18 +73,13 @@ export function PushArtifactResultContainer({ artifactId, name }: PushArtifactRe
   }, [preview, target, artifact, track]);
 
   const handleDownload = useCallback(() => {
-    if (artifactServer == null || artifact == null || downloadBusy) return;
+    // Folders have no archive download; the API only serves one file at a time.
+    if (artifactServer == null || artifact == null || artifact.filesMetadata.isDir || downloadBusy) return;
     setDownloadBusy(true);
     void artifactServer
-      .readArtifactFile({
-        id: artifact.id,
-        ...(artifact.filesMetadata.isDir ? { path: artifact.filesMetadata.entryPoint } : {}),
-      })
+      .readArtifactFile({ id: artifact.id })
       .then(blob => {
-        triggerBrowserDownload(
-          blob,
-          artifact.filesMetadata.isDir ? filenameFromPath(artifact.filesMetadata.entryPoint) : artifact.name,
-        );
+        triggerBrowserDownload(blob, artifact.name);
         track(AnalyticsEvents.Artifact.DOWNLOADED, { artifact_id: artifact.id });
       })
       .catch((error: unknown) => {
@@ -103,6 +107,8 @@ export function PushArtifactResultContainer({ artifactId, name }: PushArtifactRe
   }
 
   const enlarged = preview?.target?.turnId === target.turnId && preview.target.path === target.path;
+  // Same rule as ArtifactsTable: no folder download until there is an archive route.
+  const canDownload = !artifact.filesMetadata.isDir;
 
   return (
     <PushArtifactResult
@@ -110,8 +116,8 @@ export function PushArtifactResultContainer({ artifactId, name }: PushArtifactRe
       status="ready"
       enlarged={enlarged}
       onOpen={handleOpen}
-      onDownload={handleDownload}
       downloadBusy={downloadBusy}
+      {...(canDownload ? { onDownload: handleDownload } : {})}
       {...(previewable ? { previewView: loaded.view } : {})}
     />
   );

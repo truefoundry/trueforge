@@ -247,6 +247,85 @@ describe('PushArtifactResultContainer', () => {
     expect(screen.getByTestId('aui-sandbox-artifacts')).toBeInTheDocument();
   });
 
+  it('keeps the sandbox_artifacts block when push preview is unavailable without an artifact server', async () => {
+    const fence = '```sandbox_artifacts\n[report.pdf](/tmp/report.pdf)\n```';
+    const server = createMockAgentUIServer({});
+
+    render(
+      <SlotsProvider>
+        <ServerProvider server={server}>
+          <RuntimeHarness
+            messages={[
+              {
+                role: 'assistant',
+                content: [
+                  {
+                    type: 'tool-call',
+                    toolCallId: 'push-1',
+                    toolName: 'push_artifact',
+                    args: {},
+                    result: { artifact_id: 'art-1', name: 'report.pdf' },
+                  },
+                  { type: 'text', text: `Files ready:\n\n${fence}` },
+                ],
+              },
+            ]}
+          >
+            <ThreadPrimitive.Messages>{() => <AssistantMessageContainer />}</ThreadPrimitive.Messages>
+          </RuntimeHarness>
+        </ServerProvider>
+      </SlotsProvider>,
+    );
+
+    // Coverage reports unavailable after mount, then markdown restores the sandbox fence.
+    await waitFor(() => {
+      expect(screen.getByTestId('aui-push-artifact-result')).toBeInTheDocument();
+      expect(screen.getByTestId('aui-sandbox-artifacts')).toBeInTheDocument();
+    });
+  });
+
+  it('keeps the sandbox_artifacts block when getArtifact fails for the pushed id', async () => {
+    const fence = '```sandbox_artifacts\n[report.pdf](/tmp/report.pdf)\n```';
+    const server = createMockAgentUIServer({
+      artifacts: createMockArtifactServer({
+        getArtifact: async () => {
+          throw new Error('not found');
+        },
+      }),
+    });
+
+    render(
+      <SlotsProvider>
+        <ServerProvider server={server}>
+          <RuntimeHarness
+            messages={[
+              {
+                role: 'assistant',
+                content: [
+                  {
+                    type: 'tool-call',
+                    toolCallId: 'push-1',
+                    toolName: 'push_artifact',
+                    args: {},
+                    result: { artifact_id: 'art-1', name: 'report.pdf' },
+                  },
+                  { type: 'text', text: `Files ready:\n\n${fence}` },
+                ],
+              },
+            ]}
+          >
+            <ThreadPrimitive.Messages>{() => <AssistantMessageContainer />}</ThreadPrimitive.Messages>
+          </RuntimeHarness>
+        </ServerProvider>
+      </SlotsProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('aui-push-artifact-result')).toBeInTheDocument();
+      expect(screen.getByTestId('aui-sandbox-artifacts')).toBeInTheDocument();
+    });
+  });
+
   it('opens FilePreview through artifactPreviewTarget on chip click', async () => {
     const artifact = sampleArtifact();
     const track = vi.fn();
@@ -293,6 +372,26 @@ describe('PushArtifactResultContainer', () => {
       expect(readArtifactFile).toHaveBeenCalledWith({ id: artifact.id });
     });
     expect(triggerBrowserDownload).toHaveBeenCalledWith(blob, artifact.name);
+  });
+
+  it('hides download for a folder artifact', async () => {
+    const artifact = sampleArtifact({
+      name: 'site',
+      filesMetadata: { isDir: true, sizeBytes: 10, entryPoint: 'index.html' },
+    });
+
+    renderPushArtifact({
+      result: { artifact_id: artifact.id, name: artifact.name },
+      artifacts: createMockArtifactServer({
+        getArtifact: async () => artifact,
+        readArtifactFile: async () => new Blob(['<p>hi</p>'], { type: 'text/html' }),
+      }),
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('aui-push-artifact-result')).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('button', { name: `Download ${artifact.name}` })).not.toBeInTheDocument();
   });
 
   it('falls back to the tool card when push_artifact fails', () => {
