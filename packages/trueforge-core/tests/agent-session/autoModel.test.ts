@@ -155,13 +155,18 @@ function userText(
 }
 
 /** Root replies with create_sub_agent, the child replies with text, then the root finishes. */
-function subAgentReplies(bodies: LLMCreateParamsStreaming[], selections?: string[]) {
+function subAgentReplies(
+  bodies: LLMCreateParamsStreaming[],
+  selections?: string[],
+  metadatas?: Array<Record<string, string> | undefined>,
+) {
   let calls = 0;
   // jest.fn() so the unannotated tool-call stream is not checked against the client type.
   const create = jest.fn();
   create.mockImplementation((body: LLMCreateParamsStreaming, options?: { metadata?: Record<string, string> }) => {
     bodies.push(body);
     selections?.push(options?.metadata?.['tfg.model_type'] ?? 'none');
+    metadatas?.push(options?.metadata);
     calls += 1;
     if (calls === 1) return createSubAgentStream();
     if (calls === 2) return textReplyStream('from the child');
@@ -799,12 +804,13 @@ describe('auto model selection', () => {
     const { session } = await createSession(autoSpec, true);
     const bodies: LLMCreateParamsStreaming[] = [];
     const selections: string[] = [];
+    const metadatas: Array<Record<string, string> | undefined> = [];
     const turn = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({
         modelRouting: routing(input => (typeof input === 'string' ? undefined : 'basic')).deps,
         defaultModelParams: DEFAULTS,
-        llmCreate: subAgentReplies(bodies, selections),
+        llmCreate: subAgentReplies(bodies, selections, metadatas),
       }),
     });
     for await (const event of turn.stream()) void event;
@@ -812,6 +818,13 @@ describe('auto model selection', () => {
     expect(bodies[1]).toMatchObject({ max_tokens: 128, reasoning_effort: 'low' });
     expect(bodies[1]).not.toHaveProperty('temperature');
     expect(selections).toEqual(['auto', 'auto', 'auto']);
+    expect(metadatas.map(metadata => metadata?.['tfg.usage_reason'])).toEqual(['session', 'session', 'session']);
+    // The root and the subagent share a model client, but each call names its own thread.
+    expect(metadatas.map(metadata => metadata?.['tfg.thread_id'])).toEqual([
+      'main',
+      expect.not.stringMatching(/^main$/),
+      'main',
+    ]);
   });
 
   it('offers frontier to the root conversation but never to a subagent task', async () => {
