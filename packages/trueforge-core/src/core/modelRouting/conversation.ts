@@ -4,7 +4,10 @@ import type { InternalEnrichedAssistantMessage, LLMUserMessage } from '../llm/LL
 import { parseMimeFromDataUri } from '../llm/VercelAILLM';
 import type { ContextMessage } from '../runtime/AgentThread.types';
 import { isInternalSystemMessage, SYSTEM_TAG_START } from '../runtime/contextUtils';
-import { countAttachedArtifactsInAnnouncement, extractUploadedFilesInAnnouncement } from '../runtime/UserInputMessage';
+import {
+  extractAttachedArtifactNamesInAnnouncement,
+  extractUploadedFilesInAnnouncement,
+} from '../runtime/UserInputMessage';
 
 type MessageContent = LLMUserMessage['content'] | InternalEnrichedAssistantMessage['content'] | UserMessage['content'];
 
@@ -21,11 +24,14 @@ function attachedFileNote(name: string | undefined, mime: string | undefined): s
   return '[attached file]';
 }
 
+function attachedArtifactNote(name: string): string {
+  return `[attached artifact: ${name}]`;
+}
+
 function textFromInternal(text: string): string {
-  const artifactCount = countAttachedArtifactsInAnnouncement(text);
   return [
     ...extractUploadedFilesInAnnouncement(text).map(file => attachedFileNote(file.filename, file.mime)),
-    ...(artifactCount > 0 ? [`[attached artifacts: ${String(artifactCount)}]`] : []),
+    ...extractAttachedArtifactNamesInAnnouncement(text).map(attachedArtifactNote),
   ].join('\n');
 }
 
@@ -47,7 +53,7 @@ function textOf(content: MessageContent): string {
       const fileData = part.file.file_data;
       piece = attachedFileNote(part.file.filename, fileData !== undefined ? parseMimeFromDataUri(fileData) : undefined);
     } else if (part.type === 'artifact') {
-      piece = `[attached artifact: ${part.name}]`;
+      piece = attachedArtifactNote(part.name);
     } else if (part.type === 'image_url') {
       const mime = parseMimeFromDataUri(part.image_url.url);
       piece = mime !== undefined ? `[attached image: ${mime}]` : '[attached image]';
