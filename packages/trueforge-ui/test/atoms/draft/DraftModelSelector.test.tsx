@@ -563,7 +563,7 @@ describe('DraftModelSelector', () => {
         getModels: async () => models,
         getCapabilities: async () => {
           const { data } = await base.getCapabilities();
-          return { data: { ...data, autoModelRouting: { status: 'not_configured' } } };
+          return { data: { ...data, autoModelRouting: { status: 'not_supported' } } };
         },
       },
     );

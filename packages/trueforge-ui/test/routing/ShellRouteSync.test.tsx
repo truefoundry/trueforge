@@ -91,7 +91,7 @@ function SettingsCatalogProvider({
         data: {
           sandbox: { enabled: true, environments: { enabled: true } },
           skill: { enabled: true },
-          autoModelRouting: { status: 'not_configured' },
+          autoModelRouting: { status: 'not_supported' },
           sessionSharing: tenantSessionSharing,
           settings: allSettingsSections(settingsEnabled),
           artifacts: { status: 'enabled' },
