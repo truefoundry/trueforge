@@ -110,7 +110,7 @@ export class CodeModeDispatcher {
     for (const server of params.toolSets) {
       this.toolSets.set(server.name, server);
     }
-    this.codeModeApprovalBrokerEnabled = params.approvalsEnabled;
+    this.approvalsEnabled = params.approvalsEnabled;
     this.codeModeApprovalBroker = params.codeModeApprovalBroker;
     this.logger = params.logger.child({ module: 'CodeModeDispatcher' });
   }
@@ -196,7 +196,7 @@ export class CodeModeDispatcher {
   }): Promise<unknown> {
     const { server, tool, arguments: args } = req;
     const toolSet = this.getToolSet(server);
-    if (!this.codeModeApprovalBrokerEnabled) {
+    if (!this.approvalsEnabled) {
       await this.assertAllowedWithoutApprovals(toolSet, tool);
     }
     const response = await toolSet.callTool({ name: tool, arguments: args ?? {} });
@@ -206,7 +206,7 @@ export class CodeModeDispatcher {
     if (isCallToolResponseCreateSubAgent(response)) {
       throw new InvalidMCPUsageError(`Tool '${server}/${tool}' creates a sub-agent and is not callable from sandbox`);
     }
-    if (this.codeModeApprovalBrokerEnabled && isApprovalRequiredResponse(response)) {
+    if (this.approvalsEnabled && isApprovalRequiredResponse(response)) {
       return this.awaitApproval({
         server,
         tool,

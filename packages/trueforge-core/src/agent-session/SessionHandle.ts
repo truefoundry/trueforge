@@ -536,7 +536,7 @@ export class SessionHandle<
       pendingTurnEvents: input.pendingTurnEvents,
       mcpServers:
         previousMcpServers !== null && previousMcpServers !== undefined ? Object.values(previousMcpServers) : [],
-      codeModeApprovals: sandbox?.codeModeApprovals,
+      codeModeApprovalBroker: sandbox?.codeModeApprovalBroker,
     });
 
     const mainThreadModel: ModelSnapshot | null =

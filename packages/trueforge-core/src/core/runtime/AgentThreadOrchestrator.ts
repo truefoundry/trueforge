@@ -206,7 +206,7 @@ export interface AgentThreadOrchestratorInput {
    */
   mcpServers: MCPServerInitInfo[];
   /** Present when the turn's sandbox runs Code Mode with approvals on. */
-  codeModeApprovals?: CodeModeApprovalBroker | undefined;
+  codeModeApprovalBroker?: CodeModeApprovalBroker | undefined;
 }
 
 export class AgentThreadOrchestrator {
@@ -221,7 +221,7 @@ export class AgentThreadOrchestrator {
   private readonly pendingTurnEvents: TurnUserEvent[];
   // Last-seen MCP server init records (by id)/
   private readonly mcpServerInitInfoById = new Map<string, MCPServerInitInfo>();
-  private readonly codeModeApprovals: CodeModeApprovalBroker | undefined;
+  private readonly codeModeApprovalBroker: CodeModeApprovalBroker | undefined;
 
   constructor(params: AgentThreadOrchestratorInput) {
     this.maxParallelSubAgents = params.maxParallelSubAgents ?? DEFAULT_MAX_PARALLEL_SUB_AGENTS;
@@ -230,7 +230,7 @@ export class AgentThreadOrchestrator {
     this.tracing = params.tracing;
     this.logger = params.logger.child({ module: 'AgentThreadOrchestrator' });
     this.pendingTurnEvents = [...params.pendingTurnEvents];
-    this.codeModeApprovals = params.codeModeApprovals;
+    this.codeModeApprovalBroker = params.codeModeApprovalBroker;
     for (const server of params.mcpServers) {
       this.mcpServerInitInfoById.set(server.id, server);
     }
@@ -437,7 +437,7 @@ export class AgentThreadOrchestrator {
     for (const msg of messages) {
       // A Code Mode call is not in any thread's pending set, so the broker vouches for it
       // instead. An id nobody owns still fails validation.
-      if (this.codeModeApprovals?.owns(msg.tool_call_id) === true) {
+      if (this.codeModeApprovalBroker?.owns(msg.tool_call_id) === true) {
         continue;
       }
       const threadId = msg.thread_id;
@@ -564,8 +564,8 @@ export class AgentThreadOrchestrator {
    * patches) still waits for the drain, so what the model sees is unchanged.
    */
   private grantCodeModePolicies(policies: UserToolApprovalPolicyEvent['policies']): void {
-    const approvals = this.codeModeApprovals;
-    if (approvals === undefined) {
+    const codeModeApprovalBroker = this.codeModeApprovalBroker;
+    if (codeModeApprovalBroker === undefined) {
       return;
     }
     for (const policy of policies) {
@@ -578,8 +578,11 @@ export class AgentThreadOrchestrator {
           }
         }
       }
-      approvals.resolve({
-        toolCallIds: approvals.pendingIdsForTool({ serverName: policy.server_name, toolName: policy.name }),
+      codeModeApprovalBroker.resolve({
+        toolCallIds: codeModeApprovalBroker.pendingIdsForTool({
+          serverName: policy.server_name,
+          toolName: policy.name,
+        }),
         decision: { status: 'allow' },
       });
     }
@@ -587,10 +590,10 @@ export class AgentThreadOrchestrator {
 
   /** Settles a Code Mode approval inline. True when this event was fully handled here. */
   private resolveCodeModeApproval(event: TurnUserEvent): boolean {
-    if (event.type !== EventType.USER_TOOL_APPROVAL || this.codeModeApprovals === undefined) {
+    if (event.type !== EventType.USER_TOOL_APPROVAL || this.codeModeApprovalBroker === undefined) {
       return false;
     }
-    return this.codeModeApprovals.resolve({ toolCallIds: [event.tool_call_id], decision: event.approval }) > 0;
+    return this.codeModeApprovalBroker.resolve({ toolCallIds: [event.tool_call_id], decision: event.approval }) > 0;
   }
 
   /** Reports completion so the Code Mode drain can stop with the batch it was merged into. */
@@ -613,18 +616,18 @@ export class AgentThreadOrchestrator {
    * parking here forever would hold the merge open after the threads were done.
    */
   private async *drainCodeModeApprovals(params: {
-    approvals: CodeModeApprovalBroker;
+    codeModeApprovalBroker: CodeModeApprovalBroker;
     batchSettled: Signalable;
     isBatchSettled: () => boolean;
   }): AsyncGenerator<AgentThreadEvent> {
     for (;;) {
-      for (const event of params.approvals.drain()) {
+      for (const event of params.codeModeApprovalBroker.drain()) {
         yield event;
       }
       if (params.isBatchSettled()) {
         return;
       }
-      await Promise.race([params.approvals.waitForChange(), params.batchSettled.wait()]);
+      await Promise.race([params.codeModeApprovalBroker.waitForChange(), params.batchSettled.wait()]);
     }
   }
 
@@ -848,10 +851,10 @@ export class AgentThreadOrchestrator {
               }
             });
           });
-          if (this.codeModeApprovals !== undefined) {
+          if (this.codeModeApprovalBroker !== undefined) {
             generators.push(
               this.drainCodeModeApprovals({
-                approvals: this.codeModeApprovals,
+                codeModeApprovalBroker: this.codeModeApprovalBroker,
                 batchSettled,
                 isBatchSettled: () => liveThreads === 0,
               }),

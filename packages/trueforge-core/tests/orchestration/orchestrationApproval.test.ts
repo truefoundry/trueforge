@@ -816,7 +816,7 @@ describe('AgentThreadOrchestrator.send: approval policy validation', () => {
       logger: makeSilentLogger(),
       pendingTurnEvents: [],
       mcpServers: [],
-      ...(approvals === undefined ? {} : { codeModeApprovals: approvals }),
+      ...(approvals === undefined ? {} : { codeModeApprovalBroker: approvals }),
     });
   };
 
