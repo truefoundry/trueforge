@@ -102,15 +102,13 @@ export type CreateTrueForgeAgentUIServerOptions = CreateTrueForgeClientOptions &
   permissions?: PermissionsServer;
   /** Override the list-backed artifacts port. */
   artifacts?: ArtifactServer;
-  /** Attach the list-backed port when `artifacts` is omitted. */
-  artifactsEnabled?: boolean;
 };
 
 /**
  * Compose chat + builder + agent sessions + default settings catalogs into an `AgentUIServer`.
  */
 export function createTrueForgeAgentUIServer(options: CreateTrueForgeAgentUIServerOptions = {}) {
-  const { catalog: catalogOverride, permissions, artifacts, artifactsEnabled, ...clientOptions } = options;
+  const { catalog: catalogOverride, permissions, artifacts, ...clientOptions } = options;
   const client = createTrueForgeClient(clientOptions);
   const catalog =
     catalogOverride ??
@@ -123,8 +121,6 @@ export function createTrueForgeAgentUIServer(options: CreateTrueForgeAgentUIServ
       memoryCatalog: createMemoryProviderCatalog(client),
     } satisfies CatalogServer);
 
-  const resolvedArtifacts = artifacts ?? (artifactsEnabled === true ? createArtifactServer(client) : undefined);
-
   return createTrueForgeServer<HarnessAgentSpec>({
     chatServer: createHarnessChatServer({ client }),
     ...createHarnessBuilderServer({ client }),
@@ -134,7 +130,7 @@ export function createTrueForgeAgentUIServer(options: CreateTrueForgeAgentUIServ
     metrics: createHarnessAgentMetricsServer({ ...clientOptions, client }),
     schedules: createScheduleServer({ client }),
     sandboxEnvironments: createSandboxEnvironmentServer({ client }),
-    ...(resolvedArtifacts != null ? { artifacts: resolvedArtifacts } : {}),
+    artifacts: artifacts ?? createArtifactServer(client),
     permissions: permissions ?? createHarnessPermissionsServer({ client }),
     sessionAccess: createHarnessSessionAccessServer({ client }),
     getMe: async () => {

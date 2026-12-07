@@ -28,6 +28,7 @@ export type {
   AgentUIServerPort,
   ApprovalDecision,
   Artifact,
+  ArtifactFile,
   ArtifactServer,
   AuthenticateConnectorRequest,
   AutoModel,

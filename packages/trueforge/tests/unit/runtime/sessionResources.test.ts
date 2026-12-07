@@ -1,6 +1,7 @@
 import { AgentSpecSchema } from '@truefoundry/trueforge-core/agent-session';
 import { HTTPException } from 'hono/http-exception';
 import { parseTrueFoundryModelRouting } from '../../../src/config';
+import type { IConfigurationStore } from '../../../src/db/configurationStore';
 import { validateGitAgentSkills } from '../../../src/db/gitSkillMounts';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import type { ModelInfo } from '../../../src/db/modelProviderStore';
@@ -81,6 +82,18 @@ describe('localSandboxSessionSegment', () => {
     expect(localSandboxSessionSegment('foo..bar')).toBe('_');
   });
 });
+
+/** The default configuration has Auto off, so tests that reach the candidate checks turn it on first. */
+async function turnAutoOn({ configurationStore }: { configurationStore: IConfigurationStore }) {
+  await configurationStore.upsertConfiguration({
+    tenant_id: 'default',
+    manifest: {
+      web_search: { enabled: true },
+      memory: { enabled: true },
+      auto_model_routing: { enabled: true, candidate_models: [] },
+    },
+  });
+}
 
 describe('validateAgentSpec', () => {
   afterEach(() => {
@@ -191,6 +204,7 @@ describe('validateAgentSpec', () => {
 
   it('rejects auto when a candidate model is not accessible, without naming it', async () => {
     const stores = await setup();
+    await turnAutoOn(stores);
     jest.spyOn(stores.modelProviderStore, 'listModels').mockResolvedValue(COVERING);
     const modelRouting = parseTrueFoundryModelRouting(
       JSON.stringify({
@@ -221,6 +235,7 @@ describe('validateAgentSpec', () => {
     ['has a canonical id no cluster lists', 'acme/custom-llm'],
   ])('rejects auto when a candidate model %s, without naming it', async (_label, canonical_model) => {
     const stores = await setup();
+    await turnAutoOn(stores);
     const custom = routableModel('acct/custom-llm', canonical_model);
     jest.spyOn(stores.modelProviderStore, 'listModels').mockResolvedValue([...COVERING, custom]);
     const modelRouting = parseTrueFoundryModelRouting(
@@ -249,6 +264,7 @@ describe('validateAgentSpec', () => {
 
   it('rejects auto when its candidate models cannot route every category', async () => {
     const stores = await setup();
+    await turnAutoOn(stores);
     const extras = [1, 2].map(index => routableModel(`acct/extra-${String(index)}`, 'google/gemini-3-8-flash'));
     jest.spyOn(stores.modelProviderStore, 'listModels').mockResolvedValue([...COVERING, ...extras]);
     const modelRouting = parseTrueFoundryModelRouting(

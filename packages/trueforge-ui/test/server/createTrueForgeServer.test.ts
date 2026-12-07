@@ -23,7 +23,7 @@ describe('createTrueForgeServer', () => {
       data: {
         sandbox: { enabled: true, environments: { enabled: true } },
         skill: { enabled: true },
-        auto: autoNotConfigured,
+        autoModelRouting: autoNotConfigured,
         sessionSharing: tenantSessionSharing,
       },
     };
@@ -194,7 +194,7 @@ describe('createTrueForgeServer', () => {
         data: {
           sandbox: { enabled: false, environments: { enabled: false } },
           skill: { enabled: false },
-          auto: autoNotConfigured,
+          autoModelRouting: autoNotConfigured,
           sessionSharing: tenantSessionSharing,
         },
       }),

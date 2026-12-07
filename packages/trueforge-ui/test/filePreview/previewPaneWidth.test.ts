@@ -9,7 +9,7 @@ describe('clampPreviewWidth', () => {
     expect(clampPreviewWidth({ requested: 420, rowWidth: 1000 })).toBe(420);
   });
 
-  it('defaults to 42% of the row', () => {
-    expect(defaultPreviewWidth(1000)).toBe(420);
+  it('defaults to half of the row', () => {
+    expect(defaultPreviewWidth(1000)).toBe(500);
   });
 });

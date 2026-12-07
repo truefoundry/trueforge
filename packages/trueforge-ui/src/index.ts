@@ -108,6 +108,8 @@ export { ChatFileDownload } from './atoms/ChatFileDownload.js';
 export type { ChatFileDownloadFile, ChatFileDownloadProps } from './atoms/ChatFileDownload.js';
 export { CodeEditor } from './atoms/CodeEditor.js';
 export type { CodeEditorProps } from './atoms/CodeEditor.js';
+export { FilePreviewFolderBrowser } from './atoms/FilePreviewFolderBrowser.js';
+export type { FilePreviewFolderBrowserProps } from './atoms/FilePreviewFolderBrowser.js';
 export { FilePreviewPanel } from './atoms/FilePreviewPanel.js';
 export type { FilePreviewPanelProps, FilePreviewView } from './atoms/FilePreviewPanel.js';
 export { HistoryLoader } from './atoms/HistoryLoader.js';
@@ -116,6 +118,8 @@ export { Markdown, preloadMarkdownOpenUI } from './atoms/Markdown.js';
 export type { MarkdownProps } from './atoms/Markdown.js';
 export { MarkdownTable } from './atoms/MarkdownTable.js';
 export type { MarkdownTableProps } from './atoms/MarkdownTable.js';
+export { MermaidDiagram } from './atoms/MermaidDiagram.js';
+export type { MermaidDiagramProps } from './atoms/MermaidDiagram.js';
 export { MessageActionBar } from './atoms/MessageActionBar.js';
 export type { MessageActionBarProps } from './atoms/MessageActionBar.js';
 export { MessageCancelledBanner } from './atoms/MessageCancelledBanner.js';
@@ -158,6 +162,7 @@ export { UserMessageEdit } from './atoms/UserMessageEdit.js';
 export type { UserMessageEditProps } from './atoms/UserMessageEdit.js';
 export { WelcomeScreen } from './atoms/WelcomeScreen.js';
 export type { WelcomeScreenProps } from './atoms/WelcomeScreen.js';
+export type { FolderLevel, FolderTree } from './filePreview/useFolderTree.js';
 
 export { AnalyticsEvents, AnalyticsProvider, useTrackAnalytics, withSessionProps } from './analytics/index.js';
 export type { AnalyticsConfig, AnalyticsEventProps, TrackAnalytics } from './analytics/index.js';
@@ -388,6 +393,7 @@ export type {
   AgentUIServer,
   ApprovalDecision,
   Artifact,
+  ArtifactFile,
   ArtifactServer,
   AuthenticateConnectorRequest,
   AutoModel,

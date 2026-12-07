@@ -644,7 +644,7 @@ export class SessionHandle<
         threadId: input.threadId,
         // Only the main thread has no parent.
         isRoot: !isChild,
-        request: input.previousThreadSnapshot?.agent_info ?? undefined,
+        subagentRequest: input.previousThreadSnapshot?.agent_info ?? undefined,
         rootModel: input.previous?.snapshot.threads[MAIN_THREAD_ID]?.model ?? undefined,
       }),
       threadId: input.threadId,
@@ -715,7 +715,7 @@ export class SessionHandle<
           userMessage: input.userMessage,
           threadId: params.threadId,
           isRoot: false,
-          request: params.request,
+          subagentRequest: params.request,
           rootModel: rootModel === undefined ? undefined : modelSnapshotFromAgent(rootModel),
         }),
         threadId: params.threadId,
@@ -731,11 +731,7 @@ export class SessionHandle<
     };
   }
 
-  /**
-   * A root runs on the model its spec names; an auto root routes on a new turn and resumes on its saved model. A
-   * subagent routes when it is created and resumes on its saved model, running on the model it was asked for, else
-   * the root's, when neither applies.
-   */
+  /** Returns the callback that resolves the model this thread runs on. */
   private threadModelResolver(input: {
     resolver: ITurnResourceResolver<TTurnCustom>;
     spec: AgentSpec;
@@ -745,13 +741,14 @@ export class SessionHandle<
     threadId: string;
     isRoot: boolean;
     /** The delegated task a subagent routes on when it is created, and the model it was asked to run on. */
-    request: AgentInfo | undefined;
+    subagentRequest: AgentInfo | undefined;
     /** The root's model, for a subagent that is neither routed nor saved. */
     rootModel: ModelSnapshot | undefined;
   }): AgentThreadConstructorInput['resolveModel'] {
-    const { resolver, spec, threadId, request } = input;
+    const { resolver, spec, threadId, subagentRequest } = input;
     const previousThread = input.previous?.snapshot.threads[threadId];
-    const saved = previousThread?.model ?? undefined;
+    const savedModel = previousThread?.model ?? undefined;
+    // A new auto root routes on the conversation; a resumed one keeps its saved model. A named root uses its spec.
     if (input.isRoot) {
       const { model: specModel } = spec;
       const routes = specModel.type === AUTO_MODEL && !input.resuming;
@@ -760,27 +757,43 @@ export class SessionHandle<
             threadId: MAIN_THREAD_ID,
             input: routingConversation(previousThread?.context ?? [], input.userMessage ?? []),
             kind: 'conversation',
-            current: saved,
+            current: savedModel,
             candidateModels: routingCandidateModels({ spec, resolver }),
           }
         : undefined;
-      const model = specModel.type === AUTO_MODEL && input.resuming ? saved : undefined;
-      return () => resolver.resolveModel({ spec, model, routingInput });
+      const carriedModel = specModel.type === AUTO_MODEL && input.resuming ? savedModel : undefined;
+      return () => resolver.resolveModel({ spec, carriedModel, routingInput });
     }
-    const requested = request?.model === undefined ? undefined : { name: request.model, effort: null };
+    const subagentModelOverride =
+      subagentRequest?.model === undefined ? undefined : { name: subagentRequest.model, effort: null };
+    // A new subagent routes on its task, falling back to the parent's model override, then the root's model.
     if (previousThread === undefined) {
-      if (request === undefined) {
-        throw new Error(`Unreachable: subagent ${threadId} was created without a request`);
+      if (subagentRequest === undefined) {
+        const error = new Error(
+          `Unreachable: sub-agent ${threadId} was created without input instructions (its create request is missing)`,
+        );
+        resolver.logger.error('Sub-agent was created without input instructions', {
+          thread_id: threadId,
+          reportable_error: { error, extra: { thread_id: threadId } },
+        });
+        throw error;
       }
       // The classifier requires the name and input to classify the task.
       const routingInput: RouteInput = {
         threadId,
-        input: `Name: ${request.name}\n\nTask:\n${request.input}`,
+        input: `Name: ${subagentRequest.name}\n\nTask:\n${subagentRequest.input}`,
         kind: 'task',
         candidateModels: routingCandidateModels({ spec, resolver }),
       };
-      return () => resolver.resolveModel({ spec, model: requested ?? input.rootModel, routingInput });
+      return () =>
+        resolver.resolveModel({ spec, carriedModel: subagentModelOverride ?? input.rootModel, routingInput });
     }
-    return () => resolver.resolveModel({ spec, model: saved ?? requested ?? input.rootModel, routingInput: undefined });
+    // A subagent that already ran does not route again: saved model, then the parent's override, then the root's model.
+    return () =>
+      resolver.resolveModel({
+        spec,
+        carriedModel: savedModel ?? subagentModelOverride ?? input.rootModel,
+        routingInput: undefined,
+      });
   }
 }

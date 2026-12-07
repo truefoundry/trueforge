@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 
 import type { FilePreviewView } from '../atoms/FilePreviewPanel.js';
+import { artifactErrorMessage } from '../utils/artifactErrorMessage.js';
 import type { SandboxFilePreviewTarget } from './FilePreviewContext.js';
 import { blobWithMimeType, readFilePreview } from './readFilePreview.js';
 
@@ -64,9 +65,10 @@ export function useLoadedFilePreview(target: SandboxFilePreviewTarget | null, re
           return;
         }
         setLoaded({ key, blob, view: result });
-      } catch {
+      } catch (error) {
         if (!cancelled) {
-          setLoaded({ key, blob: null, view: { status: 'error', message: LOAD_ERROR_MESSAGE } });
+          const message = artifactErrorMessage({ error, fallback: LOAD_ERROR_MESSAGE });
+          setLoaded({ key, blob: null, view: { status: 'error', message } });
         }
       }
     })();

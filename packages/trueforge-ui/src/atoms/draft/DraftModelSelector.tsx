@@ -185,11 +185,11 @@ export function DraftModelSelector({ disabled }: DraftModelSelectorProps) {
       }}
       listboxId={menuId}
       autoOption={
-        capabilities == null || capabilities.auto.status === 'not_configured'
+        capabilities == null || capabilities.autoModelRouting.status === 'not_supported'
           ? undefined
           : {
-              enabled: capabilities.auto.status === 'enabled',
-              unavailableHint: capabilities.auto.reason ?? AUTO_MODEL_UNAVAILABLE_HINT,
+              enabled: capabilities.autoModelRouting.status === 'enabled',
+              unavailableHint: capabilities.autoModelRouting.reason ?? AUTO_MODEL_UNAVAILABLE_HINT,
               onSelect: () => commit(AUTO_MODEL_PATCH),
             }
       }

@@ -44,9 +44,11 @@ import {
   FileCode2,
   FileSpreadsheet,
   FileText,
+  Folder,
   GalleryHorizontalEnd,
   GripVertical,
   History,
+  Image,
   Info,
   Layers,
   Layers2,
@@ -101,6 +103,8 @@ import {
   Users,
   Wrench,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import type { SVGProps } from 'react';
 
@@ -202,6 +206,8 @@ const defaults: Record<string, IconEntry> = {
   file: File,
   'gallery-horizontal-end': GalleryHorizontalEnd,
   'file-code': FileCode2,
+  image: Image,
+  folder: Folder,
   'file-spreadsheet': FileSpreadsheet,
   'file-text': FileText,
   clone: Copy,
@@ -278,6 +284,8 @@ const defaults: Record<string, IconEntry> = {
   expand: Maximize2,
   'expand-alt': Maximize2,
   compress: Minimize2,
+  'zoom-in': ZoomIn,
+  'zoom-out': ZoomOut,
   'external-link': ExternalLink,
   'square-arrow-out-up-right': SquareArrowOutUpRight,
   github: GitHub,

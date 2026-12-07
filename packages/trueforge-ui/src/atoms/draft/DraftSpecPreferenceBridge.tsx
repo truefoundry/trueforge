@@ -366,7 +366,7 @@ export function DraftSpecPreferenceBridge() {
     // One-time: the first time Auto is enabled for this user, switch the New Chat draft to it.
     if (!isPlainDraft || preferenceKind !== 'chat' || editsStoredSpec) return;
     if (!canReconcileLiveSpec || agentSpec == null || updateAgentSpec == null) return;
-    if (capabilities?.auto.status !== 'enabled' || autoModelDefaultAppliedRef.current) return;
+    if (capabilities?.autoModelRouting.status !== 'enabled' || autoModelDefaultAppliedRef.current) return;
     if (!chatAutoModelDefaultPending()) return;
     autoModelDefaultAppliedRef.current = true;
     markChatAutoModelDefaulted(agentSpec);
@@ -376,7 +376,7 @@ export function DraftSpecPreferenceBridge() {
   }, [
     agentSpec,
     canReconcileLiveSpec,
-    capabilities?.auto.status,
+    capabilities?.autoModelRouting.status,
     editsStoredSpec,
     isPlainDraft,
     preferenceKind,
