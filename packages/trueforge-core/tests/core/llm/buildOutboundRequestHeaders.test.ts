@@ -1,7 +1,7 @@
 import type { AgentMetadata } from '../../../src/core/llm/ILLM';
 import { buildOutboundRequestHeaders } from '../../../src/core/llm/VercelAILLM';
 
-const METADATA: AgentMetadata = { 'tfg.thread_id': 'main', 'tfg.usage_reason': 'session' };
+const METADATA: AgentMetadata = { 'tfg.thread_id': 'main', 'tfg.usage_reason': 'compaction' };
 
 describe('buildOutboundRequestHeaders', () => {
   it('merges client and per-call headers for non-TrueFoundry providers', () => {
@@ -9,7 +9,6 @@ describe('buildOutboundRequestHeaders', () => {
       buildOutboundRequestHeaders({
         providerType: 'openai',
         clientHeaders: { Authorization: 'Bearer a', 'X-Custom': '1' },
-        metadata: METADATA,
         options: { headers: { 'X-Custom': '2', 'X-Extra': '3' } },
       }),
     ).toEqual({
@@ -24,27 +23,26 @@ describe('buildOutboundRequestHeaders', () => {
       buildOutboundRequestHeaders({
         providerType: 'openai',
         clientHeaders: {},
-        metadata: METADATA,
-        options: undefined,
+        options: { metadata: METADATA },
       }),
     ).toEqual({});
   });
 
   it('stamps TrueFoundry anthropic-beta and forward-pings', () => {
-    const headers = buildOutboundRequestHeaders({
-      providerType: 'truefoundry',
-      clientHeaders: { Authorization: 'Bearer a' },
-      metadata: METADATA,
-      options: undefined,
-    });
-    expect(headers).toMatchObject({
+    expect(
+      buildOutboundRequestHeaders({
+        providerType: 'truefoundry',
+        clientHeaders: { Authorization: 'Bearer a' },
+        options: undefined,
+      }),
+    ).toEqual({
       Authorization: 'Bearer a',
       'anthropic-beta': 'fine-grained-tool-streaming-2025-05-14',
       'x-tfy-forward-pings': 'true',
     });
   });
 
-  it('folds call metadata into an existing x-tfy-metadata header', () => {
+  it('folds per-call metadata into an existing x-tfy-metadata header', () => {
     const headers = buildOutboundRequestHeaders({
       providerType: 'truefoundry',
       clientHeaders: {
@@ -53,8 +51,7 @@ describe('buildOutboundRequestHeaders', () => {
           env: 'prod',
         }),
       },
-      metadata: METADATA,
-      options: undefined,
+      options: { metadata: METADATA },
     });
     expect(JSON.parse(headers['x-tfy-metadata'] ?? '')).toEqual({
       'tfg.session_id': 'sess-1',
@@ -68,19 +65,25 @@ describe('buildOutboundRequestHeaders', () => {
     const headers = buildOutboundRequestHeaders({
       providerType: 'truefoundry',
       clientHeaders: {},
-      metadata: METADATA,
-      options: undefined,
+      options: { metadata: METADATA },
     });
     expect(JSON.parse(headers['x-tfy-metadata'] ?? '')).toEqual(METADATA);
   });
 
-  it('sends extra tags alongside the required ones', () => {
+  it('folds tfg.model_type into x-tfy-metadata', () => {
     const headers = buildOutboundRequestHeaders({
       providerType: 'truefoundry',
       clientHeaders: {},
-      metadata: { ...METADATA, 'tfg.model_type': 'auto' },
-      options: undefined,
+      options: {
+        metadata: {
+          ...METADATA,
+          'tfg.model_type': 'auto',
+        },
+      },
     });
-    expect(JSON.parse(headers['x-tfy-metadata'] ?? '')).toEqual({ ...METADATA, 'tfg.model_type': 'auto' });
+    expect(JSON.parse(headers['x-tfy-metadata'] ?? '')).toEqual({
+      ...METADATA,
+      'tfg.model_type': 'auto',
+    });
   });
 });

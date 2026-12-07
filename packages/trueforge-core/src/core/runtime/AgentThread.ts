@@ -1306,9 +1306,11 @@ export class AgentThread {
     const requestStartedMs = performance.now();
     const { model, autoRouted } = this.requireResolved();
     const llmStream = model.client.create(requestBody, {
-      'tfg.thread_id': this.threadId,
-      'tfg.usage_reason': 'session',
-      ...(autoRouted ? { 'tfg.model_type': 'auto' } : {}),
+      metadata: {
+        'tfg.thread_id': this.threadId,
+        'tfg.usage_reason': 'session',
+        ...(autoRouted ? { 'tfg.model_type': 'auto' } : {}),
+      },
     });
 
     // We start the delta stream with a model message event.

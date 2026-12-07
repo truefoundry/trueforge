@@ -53,10 +53,15 @@ describe('contextCompaction', () => {
       EventType.AGENT_CONTEXT_OVERWRITE,
     ]);
     expect(small.client.createNonStream).toHaveBeenCalledTimes(1);
-    expect(small.client.createNonStream).toHaveBeenCalledWith(expect.anything(), {
-      'tfg.thread_id': 'main',
-      'tfg.usage_reason': 'compaction',
-    });
+    expect(small.client.createNonStream).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        metadata: {
+          'tfg.thread_id': 'main',
+          'tfg.usage_reason': 'compaction',
+        },
+      }),
+    );
   });
 
   it('tags the compaction call auto when routing owns the model', async () => {
@@ -64,11 +69,16 @@ describe('contextCompaction', () => {
 
     await compactionEventTypes(model, 50_000, true);
 
-    expect(model.client.createNonStream).toHaveBeenCalledWith(expect.anything(), {
-      'tfg.thread_id': 'main',
-      'tfg.usage_reason': 'compaction',
-      'tfg.model_type': 'auto',
-    });
+    expect(model.client.createNonStream).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        metadata: {
+          'tfg.thread_id': 'main',
+          'tfg.usage_reason': 'compaction',
+          'tfg.model_type': 'auto',
+        },
+      }),
+    );
   });
 });
 

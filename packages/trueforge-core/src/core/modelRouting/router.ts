@@ -131,9 +131,11 @@ export function createModelRouter(
       });
       isTruncated = request.isTruncated;
       const decision = await classifier.client.create(request.body, {
-        'tfg.thread_id': route.threadId,
-        'tfg.usage_reason': 'auto_selection',
-        'tfg.model_type': 'fixed',
+        metadata: {
+          'tfg.thread_id': route.threadId,
+          'tfg.usage_reason': 'auto_selection',
+          'tfg.model_type': 'fixed',
+        },
       });
       const classification = readClassification(decision);
       if (classification === undefined) {

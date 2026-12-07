@@ -1,5 +1,5 @@
 import type { Decision, DecisionCreateParams, DecisionInputMessage } from 'openai/resources/decisions';
-import type { AgentMetadata, LLMRequestOptions } from '../llm/ILLM';
+import type { LLMRequestOptions } from '../llm/ILLM';
 
 export type { Decision, DecisionInputMessage };
 
@@ -8,7 +8,7 @@ export type DecisionModelCreateParams = Omit<DecisionCreateParams, 'model'>;
 
 /** A model that answers typed questions about an input (yes/no, choice, score) with probabilities instead of generated text. */
 export interface IDecisionModel {
-  create(body: DecisionModelCreateParams, metadata: AgentMetadata, options?: LLMRequestOptions): Promise<Decision>;
+  create(body: DecisionModelCreateParams, options?: LLMRequestOptions): Promise<Decision>;
 }
 
 export interface DecisionModel {

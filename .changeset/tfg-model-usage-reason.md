@@ -3,4 +3,4 @@
 '@truefoundry/trueforge': patch
 ---
 
-Model calls take a required `metadata` argument that carries `tfg.thread_id` and `tfg.usage_reason` (`session`, `compaction` or `auto_selection`), plus any other tag. Replaces the `tfg.compaction` tag and removes `metadata` from `LLMRequestOptions`.
+Model call metadata carries `tfg.usage_reason` (`session`, `compaction` or `auto_selection`) alongside `tfg.thread_id`; when `metadata` is set it must include both. Replaces the `tfg.compaction` tag. `AgentMetadata` now requires those two tags.

@@ -1,6 +1,6 @@
 import OpenAI from 'openai';
 import type { Decision } from 'openai/resources/decisions';
-import type { AgentMetadata, LLMRequestOptions } from '../llm/ILLM';
+import type { LLMRequestOptions } from '../llm/ILLM';
 import { buildOutboundRequestHeaders, type VercelAIProviderConfig } from '../llm/VercelAILLM';
 import { modelSsrfFetch } from '../util/outboundFetch';
 import type { DecisionModelCreateParams, IDecisionModel } from './IDecisionModel';
@@ -21,14 +21,13 @@ export class OpenAIDecisionModel implements IDecisionModel {
     this.#client = new OpenAI({ apiKey: config.apiKey, baseURL: config.baseUrl, fetch: modelSsrfFetch, maxRetries: 0 });
   }
 
-  create(body: DecisionModelCreateParams, metadata: AgentMetadata, options?: LLMRequestOptions): Promise<Decision> {
+  create(body: DecisionModelCreateParams, options?: LLMRequestOptions): Promise<Decision> {
     return this.#client.decisions.create(
       { ...body, model: this.#config.model.id },
       {
         headers: buildOutboundRequestHeaders({
           providerType: this.#config.provider.type,
           clientHeaders: this.#config.headers,
-          metadata,
           options,
         }),
       },

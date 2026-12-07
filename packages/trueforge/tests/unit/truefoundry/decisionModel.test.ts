@@ -122,17 +122,12 @@ describe('loadDecisionModel', () => {
   });
 });
 
-interface SeenCall {
-  metadata: AgentMetadata;
-  options: LLMRequestOptions | undefined;
-}
-
-function recordingDecisionModel(seen: SeenCall[]): DecisionModel {
+function recordingDecisionModel(seen: Array<LLMRequestOptions | undefined>): DecisionModel {
   return {
     properties: { contextLength: 1000 },
     client: {
-      create: (_body, metadata, options) => {
-        seen.push({ metadata, options });
+      create: (_body, options) => {
+        seen.push(options);
         return Promise.resolve({
           model: 'jev',
           answers: [],
@@ -157,8 +152,8 @@ describe('withDecisionCallMetadata', () => {
     'tfg.model_type': 'fixed',
   };
 
-  it('keeps the call metadata and adds server ids', async () => {
-    const seen: SeenCall[] = [];
+  it('keeps the tags the router set and adds server ids', async () => {
+    const seen: Array<LLMRequestOptions | undefined> = [];
     const bound = withDecisionCallMetadata({
       decisionModel: recordingDecisionModel(seen),
       logBodies: true,
@@ -170,56 +165,74 @@ describe('withDecisionCallMetadata', () => {
       },
     });
 
-    await bound.client.create(body, metadata);
+    await bound.client.create(body, { metadata });
 
     // Names and the caller's own metadata stay off the call.
-    expect(seen[0]?.metadata).toEqual({
-      ...metadata,
-      'tfg.session_id': 'sess-1',
-      'tfg.turn_id': 'turn-1',
-      'tfg.agent_id': 'agent-1',
-    });
+    expect(seen).toEqual([
+      {
+        metadata: {
+          ...metadata,
+          'tfg.session_id': 'sess-1',
+          'tfg.turn_id': 'turn-1',
+          'tfg.agent_id': 'agent-1',
+        },
+      },
+    ]);
   });
 
   it('does not let the call override the server ids', async () => {
-    const seen: SeenCall[] = [];
+    const seen: Array<LLMRequestOptions | undefined> = [];
     const bound = withDecisionCallMetadata({
       decisionModel: recordingDecisionModel(seen),
       logBodies: true,
       turnMetadata: { sessionId: 'sess-1', turnId: 'turn-1' },
     });
 
-    await bound.client.create(body, { ...metadata, 'tfg.session_id': 'spoofed', 'tfg.turn_id': 'spoofed' });
+    await bound.client.create(body, {
+      metadata: { ...metadata, 'tfg.session_id': 'spoofed', 'tfg.turn_id': 'spoofed' },
+    });
 
     expect(seen[0]?.metadata).toMatchObject({ 'tfg.session_id': 'sess-1', 'tfg.turn_id': 'turn-1' });
   });
 
   it('omits agent_id when the session has no saved agent', async () => {
-    const seen: SeenCall[] = [];
+    const seen: Array<LLMRequestOptions | undefined> = [];
     const bound = withDecisionCallMetadata({
       decisionModel: recordingDecisionModel(seen),
       logBodies: true,
       turnMetadata: { sessionId: 'sess-1', turnId: 'turn-1' },
     });
 
-    await bound.client.create(body, metadata);
+    await bound.client.create(body, { metadata });
 
     expect(seen[0]?.metadata).not.toHaveProperty('tfg.agent_id');
   });
 
+  it('rejects a call that carries no metadata', () => {
+    const bound = withDecisionCallMetadata({
+      decisionModel: recordingDecisionModel([]),
+      logBodies: true,
+      turnMetadata: { sessionId: 'sess-1', turnId: 'turn-1' },
+    });
+
+    expect(() => bound.client.create(body)).toThrow('classifier call without metadata');
+  });
+
   it('tells the gateway to drop bodies unless this tenant stores them', async () => {
-    const seen: SeenCall[] = [];
+    const seen: Array<LLMRequestOptions | undefined> = [];
     const bound = withDecisionCallMetadata({
       decisionModel: recordingDecisionModel(seen),
       logBodies: false,
       turnMetadata: { sessionId: 'sess-1', turnId: 'turn-1' },
     });
 
-    await bound.client.create(body, metadata, { headers: { 'x-request-id': 'req-1' } });
+    await bound.client.create(body, { metadata, headers: { 'x-request-id': 'req-1' } });
 
-    expect(seen[0]?.options?.headers).toEqual({
-      'x-request-id': 'req-1',
-      'x-tfy-logging-config': '{"enabled":false}',
-    });
+    expect(seen).toEqual([
+      {
+        headers: { 'x-request-id': 'req-1', 'x-tfy-logging-config': '{"enabled":false}' },
+        metadata: { ...metadata, 'tfg.session_id': 'sess-1', 'tfg.turn_id': 'turn-1' },
+      },
+    ]);
   });
 });
