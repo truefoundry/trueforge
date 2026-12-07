@@ -2,7 +2,7 @@
 import { swaggerUI } from '@hono/swagger-ui';
 import { OpenAPIHono, z } from '@hono/zod-openapi';
 import type { ISessionStore, Sessions, TurnStreamingEvent } from '@truefoundry/trueforge-core/agent-session';
-import { extractErrorLogFields, type DecisionModel } from '@truefoundry/trueforge-core/core';
+import { extractErrorLogFields } from '@truefoundry/trueforge-core/core';
 import type { RedisClient, RequestReplyRouter } from '@truefoundry/trueforge-core/request-reply';
 import type { Context, ErrorHandler, MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -77,6 +77,7 @@ import type { ResolveObjectStore } from './resolvers';
 import { OPENAPI_DOCUMENT_TAGS } from './routes/openapiTags';
 import type { ActiveTurnRegistry } from './runtime/activeTurns';
 import type { EventSubscriptionRegistry } from './runtime/event-subscription';
+import type { ResolveModelRouting } from './runtime/modelRouting';
 import { InvalidCronError } from './schemas/schedule';
 import { zodErrorResponse, zodValidationHook } from './zodErrorResponse';
 
@@ -302,7 +303,8 @@ export interface ServerDeps<TTransaction> {
   authenticator: Authenticator;
   /** Startup-selected agent authorization policy. */
   authorizer: Authorizer;
-  decisionModel: DecisionModel | undefined;
+  /** Whether Auto can route for a tenant, and with which decision model. */
+  resolveModelRouting: ResolveModelRouting;
   /** Hands out each turn's resumable event stream to the create and subscribe handlers. */
   eventSubscriptions: EventSubscriptionRegistry<TurnStreamingEvent>;
   logger: Logger;
@@ -420,6 +422,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
         configurationStore: deps.configurationStore,
         memoryProviderStore: deps.memoryProviderStore,
         resolveModelProviderStore: c => deps.resolveModelProviderStore({ c }),
+        resolveModelRouting: deps.resolveModelRouting,
         userStore: deps.userStore,
         withTransaction: deps.withTransaction,
         logger: deps.logger,
@@ -503,6 +506,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
         webSearchProviderStore: deps.webSearchProviderStore,
         memoryProviderStore: deps.memoryProviderStore,
         configurationStore: deps.configurationStore,
+        resolveModelRouting: deps.resolveModelRouting,
         withTransaction: deps.withTransaction,
         resolveRequestContext,
         authorizer: deps.authorizer,
@@ -526,7 +530,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
   const scheduleTurnExecutionRouterDeps = {
     activeTurns: deps.activeTurns,
     agentStore: deps.agentStore,
-    decisionModel: deps.decisionModel,
+    resolveModelRouting: deps.resolveModelRouting,
     eventSubscriptions: deps.eventSubscriptions,
     logger: deps.logger,
     resolveMcpServerStore: deps.resolveMcpServerStore,
@@ -587,6 +591,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
       createConfigurationRouter({
         resolveConfigurationStore: () => deps.configurationStore,
         resolveModelProviderStore: c => deps.resolveModelProviderStore({ c }),
+        resolveModelRouting: deps.resolveModelRouting,
         resolveRequestContext,
       }),
       adminAuthMiddleware,
@@ -630,6 +635,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
         webSearchProviderStore: deps.webSearchProviderStore,
         memoryProviderStore: deps.memoryProviderStore,
         configurationStore: deps.configurationStore,
+        resolveModelRouting: deps.resolveModelRouting,
       }),
       authMiddleware,
     ),
@@ -678,7 +684,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
       activeTurns: deps.activeTurns,
       artifactStore: deps.artifactStore,
       authorizer: deps.authorizer,
-      decisionModel: deps.decisionModel,
+      resolveModelRouting: deps.resolveModelRouting,
       eventSubscriptions: deps.eventSubscriptions,
       logger: deps.logger,
       redis: deps.redis,
@@ -718,6 +724,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
         webSearchProviderStore: deps.webSearchProviderStore,
         memoryProviderStore: deps.memoryProviderStore,
         configurationStore: deps.configurationStore,
+        resolveModelRouting: deps.resolveModelRouting,
         withTransaction: deps.withTransaction,
       }),
       authMiddleware,

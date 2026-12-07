@@ -32,7 +32,6 @@ import {
 } from '@truefoundry/trueforge-core/agent-session';
 import type {
   AgentCapability,
-  DecisionModel,
   IArtifactsProvider,
   IWebSearchProvider,
   McpConnection,
@@ -78,12 +77,7 @@ import {
   type RequestContext,
   type ResolveRequestContext,
 } from '../auth/identity';
-import configuration, {
-  enabledTenantModelRouting,
-  globalModelLoggingEnabled,
-  trueFoundryModelRouting,
-  type TrueFoundryModelRouting,
-} from '../config';
+import configuration from '../config';
 import type { IAccessControlStore } from '../db/accessControlStore';
 import type { AgentRecord, IAgentStore } from '../db/agentStore';
 import type { IArtifactStore } from '../db/artifactStore';
@@ -122,6 +116,7 @@ import {
   type EventSubscriptionPollOptions,
   type EventSubscriptionRegistry,
 } from '../runtime/event-subscription';
+import type { ResolveModelRouting } from '../runtime/modelRouting';
 import { X_TFG_MCP_HEADERS } from '../runtime/perServerMcpHeaders';
 import { validateSandboxFilePath } from '../runtime/sandboxFilePath';
 import {
@@ -134,7 +129,6 @@ import {
 import { restoreTurnEventLog } from '../runtime/turnEventLogRestore';
 import { MAX_TITLE_LENGTH } from '../schemas/common';
 import type { AutoModelRoutingConfiguration } from '../schemas/configuration';
-import { withDecisionCallMetadata } from '../truefoundry/decisionModel';
 import { assertGatewayMetadataRequestHeaders, X_TFY_METADATA } from '../truefoundry/gatewayMetadata';
 import { X_TFG_MCP, X_TFG_MODELS, X_TFG_SKILLS, X_TFG_TOOLS } from '../truefoundry/inlineResources';
 import { newId } from '../utils/id';
@@ -217,7 +211,7 @@ export interface TurnsRouterDeps<TTransaction = never> {
   accessControlStore: IAccessControlStore<TTransaction>;
   activeTurns: ActiveTurnRegistry<TTransaction>;
   authorizer: Authorizer;
-  decisionModel: DecisionModel | undefined;
+  resolveModelRouting: ResolveModelRouting;
   /** Resumable live turn-event transport: create-turn writes, subscribe polls. */
   eventSubscriptions: EventSubscriptionRegistry<TurnStreamingEvent>;
   logger: Logger;
@@ -266,7 +260,7 @@ export type BeginTurnExecutionDeps<TTransaction> = Pick<
   TurnsRouterDeps<TTransaction>,
   | 'activeTurns'
   | 'artifactStore'
-  | 'decisionModel'
+  | 'resolveModelRouting'
   | 'eventSubscriptions'
   | 'logger'
   | 'resolveObjectStore'
@@ -369,7 +363,7 @@ async function executionDepsForCaller<TTransaction>(input: {
   return {
     activeTurns: input.deps.activeTurns,
     artifactStore: input.deps.artifactStore,
-    decisionModel: input.deps.decisionModel,
+    resolveModelRouting: input.deps.resolveModelRouting,
     eventSubscriptions: input.deps.eventSubscriptions,
     logger: input.deps.logger,
     resolveObjectStore: input.deps.resolveObjectStore,
@@ -392,38 +386,28 @@ interface BeginTurnExecutionParams<TTransaction> {
   deps: BeginTurnExecutionDeps<TTransaction>;
 }
 
-/** This turn's model routing inputs, or undefined when routing is off for the tenant or its Auto mode switch is off. */
-function turnModelRouting(input: {
-  routing: TrueFoundryModelRouting | undefined;
+/** This turn's model routing inputs, or undefined when routing is unavailable for the tenant or its Auto mode switch is off. */
+async function turnModelRouting(input: {
+  resolveModelRouting: ResolveModelRouting;
   autoModelRouting: AutoModelRoutingConfiguration;
   tenant_id: string;
   modelProviderStore: IModelProviderStore;
-  decisionModel: DecisionModel | undefined;
   turnMetadata: TurnMetadata;
-}): ModelRouterDeps | undefined {
-  const { routing, tenant_id, modelProviderStore, decisionModel, turnMetadata } = input;
-  if (routing === undefined || decisionModel === undefined) {
-    return undefined;
-  }
+}): Promise<ModelRouterDeps | undefined> {
+  const { tenant_id, modelProviderStore, turnMetadata } = input;
   const { enabled, candidate_models } = input.autoModelRouting;
-  const hasCandidates = candidate_models.length > 0;
-  if (!enabled || !hasCandidates) {
+  if (!enabled || candidate_models.length === 0) {
     return undefined;
   }
-  if (enabledTenantModelRouting(routing, tenant_id) === undefined) {
+  const resolution = await input.resolveModelRouting(tenant_id);
+  if (resolution.status === 'unavailable') {
     return undefined;
   }
+  const { routing } = resolution;
   return {
-    classifier: () =>
-      Promise.resolve(
-        withDecisionCallMetadata({
-          decisionModel,
-          turnMetadata,
-          logBodies: globalModelLoggingEnabled(),
-        }),
-      ),
-    question: { conversation: routing.conversation, task: routing.task },
-    moveDownConfidence: routing.move_down_confidence,
+    classifier: () => Promise.resolve(routing.decisionModelForTurn(turnMetadata)),
+    question: routing.question,
+    moveDownConfidence: routing.moveDownConfidence,
     listModels: () =>
       listAutoCandidateModels({ tenant_id, modelProviderStore, autoModelRouting: input.autoModelRouting }),
     candidateModels: candidate_models,
@@ -846,12 +830,11 @@ async function prepareTurnExecution<TTransaction>(input: {
     sandboxEnvironmentStore: input.deps.sandboxEnvironmentStore,
     agentStore: input.deps.agentStore,
     modelProviderStore: input.deps.modelProviderStore,
-    modelRouting: turnModelRouting({
-      routing: trueFoundryModelRouting(),
+    modelRouting: await turnModelRouting({
+      resolveModelRouting: input.deps.resolveModelRouting,
       autoModelRouting,
       tenant_id: input.session.tenant_id,
       modelProviderStore: input.deps.modelProviderStore,
-      decisionModel: input.deps.decisionModel,
       turnMetadata,
     }),
     webSearchProvider,

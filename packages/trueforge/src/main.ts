@@ -154,10 +154,11 @@ import {
 } from './resolvers';
 import { ActiveTurnRegistry } from './runtime/activeTurns';
 import { EventSubscriptionRegistry } from './runtime/event-subscription';
+import { createStoredDecisionModelRouting } from './runtime/modelRouting';
 import { enableRedisOpenTelemetry, type ConnectedRedis } from './runtime/redis';
 import { initSentry } from './sentry';
 import { printStandaloneStartupBanner } from './startupBanner';
-import { loadDecisionModel } from './truefoundry/decisionModel';
+import { createTrueFoundryModelRouting } from './truefoundry/decisionModel';
 import { TrueFoundryAuthorizer } from './truefoundry/TrueFoundryAuthorizer';
 import { TrueFoundryMemoryProviderStore } from './truefoundry/TrueFoundryMemoryProviderStore';
 import { TrueFoundrySandboxEnvironmentStore } from './truefoundry/TrueFoundrySandboxEnvironmentStore';
@@ -604,7 +605,9 @@ async function createServerRuntime<TTransaction>(persistence: ServerPersistence<
   } = persistence;
 
   const memoryProviders = new MemoryProviderCache({ logger });
-  const decisionModel = await loadDecisionModel({ client: serviceFoundryClient });
+  const resolveModelRouting = isTrueFoundryModeEnabled(configuration)
+    ? await createTrueFoundryModelRouting({ client: serviceFoundryClient })
+    : createStoredDecisionModelRouting({ decisionModelStore });
 
   const activeTurns = new ActiveTurnRegistry<TTransaction>({
     pausedKeepaliveMs: configuration.TURN_PAUSED_KEEPALIVE_SECONDS * 1000,
@@ -692,7 +695,7 @@ async function createServerRuntime<TTransaction>(persistence: ServerPersistence<
     artifactStore,
     authenticator,
     authorizer,
-    decisionModel,
+    resolveModelRouting,
     eventSubscriptions,
     logger,
     mcpCatalog: McpCatalog.load(),

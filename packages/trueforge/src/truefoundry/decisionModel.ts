@@ -1,7 +1,8 @@
 import type { AgentMetadata, DecisionModel } from '@truefoundry/trueforge-core/core';
 import { OpenAIDecisionModel, parseModelFqn } from '@truefoundry/trueforge-core/core';
-import configuration, { isTrueFoundryModeEnabled, trueFoundryModelRouting } from '../config';
+import { enabledTenantModelRouting, globalModelLoggingEnabled, trueFoundryModelRouting } from '../config';
 import type { TurnMetadata } from '../db/turnMetadata';
+import type { ResolveModelRouting } from '../runtime/modelRouting';
 import { TFG_METADATA_PREFIX, withGlobalModelLogging } from './gatewayMetadata';
 import { mapEnabledModels, resolveDefaultGatewayUrl } from './mapEnabledModels';
 import type { TrueFoundryServiceFoundryServerClient } from './TrueFoundryServiceFoundryServerClient';
@@ -45,27 +46,27 @@ export function withDecisionCallMetadata(input: {
 }
 
 /**
- * Loads the shared decision model once. Undefined when routing is not configured.
- * A bad key, an unknown `decision_model.name`, or a missing gateway fails startup.
+ * Routes with the shared platform decision model, for tenants the `TRUEFOUNDRY_MODEL_ROUTING` env enables.
+ * Loads the model once, so a bad key, an unknown `decision_model.name`, or a missing gateway fails startup.
  */
-export async function loadDecisionModel(input: {
-  client: TrueFoundryServiceFoundryServerClient | undefined;
-}): Promise<DecisionModel | undefined> {
-  if (!isTrueFoundryModeEnabled(configuration) || input.client === undefined) {
-    return undefined;
-  }
-  const client = input.client;
+export async function createTrueFoundryModelRouting({
+  client,
+}: {
+  client:
+    Pick<TrueFoundryServiceFoundryServerClient, 'listProviderIntegrations' | 'listGatewayInstallations'> | undefined;
+}): Promise<ResolveModelRouting> {
   const routing = trueFoundryModelRouting();
-  if (routing === undefined) {
-    return undefined;
+  if (client === undefined || routing === undefined) {
+    return () => Promise.resolve({ status: 'unavailable', reason: 'not_enabled' });
   }
   const { name, api_key: apiKey, base_url: baseUrlOverride } = routing.decision_model;
   const parsed = parseModelFqn(name);
   if (parsed === undefined) {
     throw new Error(`Model routing decision_model.name must be "account/model": ${name}`);
   }
+  let decisionModel: DecisionModel;
   if (baseUrlOverride !== undefined) {
-    return buildDecisionModel({
+    decisionModel = buildDecisionModel({
       name,
       apiKey,
       baseUrl: baseUrlOverride,
@@ -73,42 +74,57 @@ export async function loadDecisionModel(input: {
       modelName: parsed.modelName,
       contextLength: undefined,
     });
-  }
-  let integrations: unknown[];
-  let installations: unknown;
-  try {
-    [integrations, installations] = await Promise.all([
-      client.listProviderIntegrations({
-        accessToken: apiKey,
-        filter: { provider_account_name: parsed.providerName, name: parsed.modelName },
-      }),
-      client.listGatewayInstallations(apiKey),
-    ]);
-  } catch (error) {
-    throw new Error(`Model routing could not load decision model "${name}" from the ServiceFoundry server`, {
-      cause: error,
+  } else {
+    let integrations: unknown[];
+    let installations: unknown;
+    try {
+      [integrations, installations] = await Promise.all([
+        client.listProviderIntegrations({
+          accessToken: apiKey,
+          filter: { provider_account_name: parsed.providerName, name: parsed.modelName },
+        }),
+        client.listGatewayInstallations(apiKey),
+      ]);
+    } catch (error) {
+      throw new Error(`Model routing could not load decision model "${name}" from the ServiceFoundry server`, {
+        cause: error,
+      });
+    }
+    const model = mapEnabledModels({ integrations, modelTypes: ['decision'] }).find(
+      candidate => candidate.accountName === parsed.providerName && candidate.modelName === parsed.modelName,
+    );
+    if (model === undefined) {
+      throw new Error(`Model routing decision model "${name}" is not available to its api_key`);
+    }
+    let baseUrl: string;
+    try {
+      baseUrl = resolveDefaultGatewayUrl(installations);
+    } catch (error) {
+      throw new Error('Model routing could not resolve the default TrueFoundry AI gateway', { cause: error });
+    }
+    decisionModel = buildDecisionModel({
+      name,
+      apiKey,
+      baseUrl,
+      accountName: model.accountName,
+      modelName: model.modelName,
+      contextLength: model.properties.context_length,
     });
   }
-  const model = mapEnabledModels({ integrations, modelTypes: ['decision'] }).find(
-    candidate => candidate.accountName === parsed.providerName && candidate.modelName === parsed.modelName,
-  );
-  if (model === undefined) {
-    throw new Error(`Model routing decision model "${name}" is not available to its api_key`);
-  }
-  let baseUrl: string;
-  try {
-    baseUrl = resolveDefaultGatewayUrl(installations);
-  } catch (error) {
-    throw new Error('Model routing could not resolve the default TrueFoundry AI gateway', { cause: error });
-  }
-  return buildDecisionModel({
-    name,
-    apiKey,
-    baseUrl,
-    accountName: model.accountName,
-    modelName: model.modelName,
-    contextLength: model.properties.context_length,
-  });
+  return tenantId => {
+    if (enabledTenantModelRouting(routing, tenantId) === undefined) {
+      return Promise.resolve({ status: 'unavailable', reason: 'not_enabled' });
+    }
+    return Promise.resolve({
+      status: 'available',
+      routing: {
+        question: { conversation: routing.conversation, task: routing.task },
+        moveDownConfidence: routing.move_down_confidence,
+        decisionModelForTurn: turnMetadata =>
+          withDecisionCallMetadata({ decisionModel, turnMetadata, logBodies: globalModelLoggingEnabled() }),
+      },
+    });
+  };
 }
 
 function buildDecisionModel(input: {
