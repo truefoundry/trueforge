@@ -103,6 +103,8 @@ import {
   Users,
   Wrench,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import type { SVGProps } from 'react';
 
@@ -282,6 +284,8 @@ const defaults: Record<string, IconEntry> = {
   expand: Maximize2,
   'expand-alt': Maximize2,
   compress: Minimize2,
+  'zoom-in': ZoomIn,
+  'zoom-out': ZoomOut,
   'external-link': ExternalLink,
   'square-arrow-out-up-right': SquareArrowOutUpRight,
   github: GitHub,
