@@ -223,7 +223,8 @@ export class AgentThreadOrchestrator {
   private readonly pendingTurnEvents: TurnUserEvent[];
   // Last-seen MCP server init records (by id)/
   private readonly mcpServerInitInfoById = new Map<string, MCPServerInitInfo>();
-  private readonly codeModeApprovalBroker: CodeModeApprovalBroker | undefined;
+  /** Set when Code Mode approvals are on. Each live thread then owns its own broker. */
+  private readonly codeModeApprovalTimeoutMs: number | undefined;
 
   constructor(params: AgentThreadOrchestratorInput) {
     this.maxParallelSubAgents = params.maxParallelSubAgents ?? DEFAULT_MAX_PARALLEL_SUB_AGENTS;
@@ -232,21 +233,45 @@ export class AgentThreadOrchestrator {
     this.tracing = params.tracing;
     this.logger = params.logger.child({ module: 'AgentThreadOrchestrator' });
     this.pendingTurnEvents = [...params.pendingTurnEvents];
-    this.codeModeApprovalBroker =
-      params.codeModeApprovals === undefined
-        ? undefined
-        : new CodeModeApprovalBroker({ approvalTimeoutMs: params.codeModeApprovals.approvalTimeoutMs });
+    this.codeModeApprovalTimeoutMs = params.codeModeApprovals?.approvalTimeoutMs;
+    for (const thread of this.agentThreads.values()) {
+      this.attachCodeModeApprovalBroker(thread);
+    }
     for (const server of params.mcpServers) {
       this.mcpServerInitInfoById.set(server.id, server);
     }
   }
 
-  /**
-   * Narrow callback handle passed to `Sandbox` so bridged Code Mode calls can park on the
-   * orchestrator's broker without `Sandbox` owning the broker lifecycle.
-   */
-  public getCodeModeApprovalHandle(): CodeModeApprovalHandle | undefined {
-    return this.codeModeApprovalBroker;
+  /** The broker for `threadId`, used by Sandbox to route a gated exec. */
+  public getCodeModeApprovalHandle(threadId: string): CodeModeApprovalHandle | undefined {
+    return this.agentThreads.get(threadId)?.getCodeModeApprovalBroker();
+  }
+
+  private attachCodeModeApprovalBroker(thread: AgentThread): void {
+    if (this.codeModeApprovalTimeoutMs === undefined) {
+      return;
+    }
+    thread.ensureCodeModeApprovalBroker({ approvalTimeoutMs: this.codeModeApprovalTimeoutMs });
+  }
+
+  private codeModeBrokers(): CodeModeApprovalBroker[] {
+    if (this.codeModeApprovalTimeoutMs === undefined) {
+      return [];
+    }
+    const brokers: CodeModeApprovalBroker[] = [];
+    for (const thread of this.agentThreads.values()) {
+      const broker = thread.getCodeModeApprovalBroker();
+      if (broker !== undefined) {
+        brokers.push(broker);
+      }
+    }
+    return brokers;
+  }
+
+  private closeCodeModeApprovals(): void {
+    for (const broker of this.codeModeBrokers()) {
+      broker.close();
+    }
   }
 
   public wake(): void {
@@ -464,7 +489,10 @@ export class AgentThreadOrchestrator {
       // same batch is rejected up front.
       if (
         msg.type === EventType.USER_TOOL_APPROVAL &&
-        this.codeModeApprovalBroker?.owns({ threadId, toolCallId: msg.tool_call_id }) === true
+        this.agentThreads
+          .get(threadId)
+          ?.getCodeModeApprovalBroker()
+          ?.owns({ threadId, toolCallId: msg.tool_call_id }) === true
       ) {
         if (seenCodeModeToolCallIds.has(msg.tool_call_id)) {
           validationErrors.push(`thread ${threadId}: duplicate decision for tool_call_id ${msg.tool_call_id}`);
@@ -512,7 +540,9 @@ export class AgentThreadOrchestrator {
       // release any parked Code Mode calls without closing the broker for the upcoming
       // `execute()`, cancel live children, close their open parent calls, then append
       // the new user input to the main thread immediately.
-      this.codeModeApprovalBroker?.cancelPending(CANCELED_BECAUSE_USER_SENT_NEW_MESSAGE);
+      for (const broker of this.codeModeBrokers()) {
+        broker.cancelPending(CANCELED_BECAUSE_USER_SENT_NEW_MESSAGE);
+      }
       const messages = input;
       const mainThread = this.getMainThread();
       const toolIdToClosureMessages = new Map<string, LLMToolMessage>();
@@ -596,8 +626,7 @@ export class AgentThreadOrchestrator {
    * patches) still waits for the drain, so what the model sees is unchanged.
    */
   private grantCodeModePolicies(policies: UserToolApprovalPolicyEvent['policies']): void {
-    const codeModeApprovalBroker = this.codeModeApprovalBroker;
-    if (codeModeApprovalBroker === undefined) {
+    if (this.codeModeApprovalTimeoutMs === undefined) {
       return;
     }
     // Collapse duplicates in one batch with last-write-wins before checking applicability,
@@ -623,24 +652,30 @@ export class AgentThreadOrchestrator {
         if (!ToolSet.isPolicyApplicable(item.policy, asOf)) {
           continue;
         }
-        codeModeApprovalBroker.resolve({
-          toolCallIds: codeModeApprovalBroker.pendingIdsForTool({
-            serverName: item.server_name,
-            toolName: item.name,
-          }),
-          decision: { status: 'allow' },
-        });
+        for (const broker of this.codeModeBrokers()) {
+          broker.resolve({
+            toolCallIds: broker.pendingIdsForTool({
+              serverName: item.server_name,
+              toolName: item.name,
+            }),
+            decision: { status: 'allow' },
+          });
+        }
       }
     }
   }
 
   /** Settles a Code Mode approval inline. True when this event was resolved on the broker. */
   private resolveCodeModeApproval(event: TurnUserEvent): boolean {
-    if (event.type !== EventType.USER_TOOL_APPROVAL || this.codeModeApprovalBroker === undefined) {
+    if (event.type !== EventType.USER_TOOL_APPROVAL) {
+      return false;
+    }
+    const broker = this.agentThreads.get(event.thread_id)?.getCodeModeApprovalBroker();
+    if (broker === undefined) {
       return false;
     }
     return (
-      this.codeModeApprovalBroker.resolve({
+      broker.resolve({
         threadId: event.thread_id,
         toolCallIds: [event.tool_call_id],
         decision: event.approval,
@@ -668,27 +703,36 @@ export class AgentThreadOrchestrator {
    * parking here forever would hold the merge open after the threads were done.
    */
   private async *drainCodeModeApprovals(params: {
-    codeModeApprovalBroker: CodeModeApprovalBroker;
     batchSettled: Signalable;
     isBatchSettled: () => boolean;
   }): AsyncGenerator<AgentThreadEvent> {
     for (;;) {
-      for (const event of params.codeModeApprovalBroker.drain()) {
-        yield event;
-      }
+      yield* this.flushCodeModeEvents();
       if (params.isBatchSettled()) {
         return;
       }
-      await Promise.race([params.codeModeApprovalBroker.waitForChange(), params.batchSettled.wait()]);
+      const waiters = this.codeModeBrokers().map(broker => broker.waitForChange());
+      if (waiters.length === 0) {
+        await params.batchSettled.wait();
+        continue;
+      }
+      await Promise.race([...waiters, params.batchSettled.wait()]);
     }
   }
 
-  /** Flushes any Code Mode approval or outcome events still buffered in the broker. */
+  /** Flushes any Code Mode approval or outcome events still buffered on live threads. */
   private *flushCodeModeEvents(): Generator<AgentThreadExecutionEvent, void, unknown> {
-    if (this.codeModeApprovalBroker === undefined) {
+    for (const thread of this.agentThreads.values()) {
+      yield* this.flushCodeModeEventsFor(thread);
+    }
+  }
+
+  private *flushCodeModeEventsFor(thread: AgentThread): Generator<AgentThreadExecutionEvent, void, unknown> {
+    const broker = thread.getCodeModeApprovalBroker();
+    if (broker === undefined) {
       return;
     }
-    for (const event of this.codeModeApprovalBroker.drain()) {
+    for (const event of broker.drain()) {
       yield event;
     }
   }
@@ -742,6 +786,8 @@ export class AgentThreadOrchestrator {
             yield* this.sendToThread(chunk.parent.thread_id, [chunk.send_to_parent]);
           }
           yield chunk;
+          yield* this.flushCodeModeEventsFor(currentThread);
+          currentThread.closeCodeModeApprovals();
           // Move metrics to the finished bucket and drop the live entry with no `yield` between,
           // so getMetrics() counts this sub-agent once. After `yield chunk` per durable-state.
           addAgentThreadMetrics(this.finishedSubAgentMetrics, currentThread.getAgentThreadMetrics());
@@ -768,6 +814,7 @@ export class AgentThreadOrchestrator {
           parent,
           signal,
         });
+        this.attachCodeModeApprovalBroker(subAgentThread);
         yield {
           type: EventType.THREAD_CREATED,
           id: newEventId(),
@@ -814,7 +861,7 @@ export class AgentThreadOrchestrator {
     // Abort closes the Code Mode broker immediately so any script parked on a gated call
     // settles with `turn_ended` instead of holding its `sandbox_exec` open until timeout.
     const handleAbort = (): void => {
-      this.codeModeApprovalBroker?.close();
+      this.closeCodeModeApprovals();
       this.wakeSignal.notify();
     };
     onSignalAbort(signal, handleAbort);
@@ -835,7 +882,7 @@ export class AgentThreadOrchestrator {
         if (isAborted() || rootSettled()) {
           if (!isAborted()) {
             yield* this.flushCodeModeEvents();
-            this.codeModeApprovalBroker?.close();
+            this.closeCodeModeApprovals();
             yield* this.flushApprovalPolicies();
           }
           return done();
@@ -922,10 +969,9 @@ export class AgentThreadOrchestrator {
               }
             });
           });
-          if (this.codeModeApprovalBroker !== undefined) {
+          if (this.codeModeApprovalTimeoutMs !== undefined) {
             generators.push(
               this.drainCodeModeApprovals({
-                codeModeApprovalBroker: this.codeModeApprovalBroker,
                 batchSettled,
                 isBatchSettled: () => liveThreads === 0,
               }),
@@ -973,7 +1019,7 @@ export class AgentThreadOrchestrator {
       throw error;
     } finally {
       signal.removeEventListener('abort', handleAbort);
-      this.codeModeApprovalBroker?.close();
+      this.closeCodeModeApprovals();
       rootSpan.finalize(mainThread, caughtError);
       rootSpan.end();
     }

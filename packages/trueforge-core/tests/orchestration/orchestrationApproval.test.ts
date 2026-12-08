@@ -827,7 +827,7 @@ describe('AgentThreadOrchestrator.send: approval policy validation', () => {
   };
 
   const requireHandle = (target: AgentThreadOrchestrator): CodeModeApprovalHandle => {
-    const handle = target.getCodeModeApprovalHandle();
+    const handle = target.getCodeModeApprovalHandle(ROOT_ID);
     if (handle === undefined) {
       throw new Error('expected Code Mode approval handle');
     }
@@ -1346,7 +1346,7 @@ describe('AgentThreadOrchestrator: Code Mode approval lifecycle & validation', (
       mcpServers: [],
       codeModeApprovals: { approvalTimeoutMs: 600_000 },
     });
-    const handle = orchestrator.getCodeModeApprovalHandle();
+    const handle = orchestrator.getCodeModeApprovalHandle(ROOT_ID);
     if (handle === undefined) {
       throw new Error('expected Code Mode approval handle');
     }
@@ -1390,7 +1390,7 @@ describe('AgentThreadOrchestrator: Code Mode approval lifecycle & validation', (
       mcpServers: [],
       codeModeApprovals: { approvalTimeoutMs: 600_000 },
     });
-    const handle = orchestrator.getCodeModeApprovalHandle();
+    const handle = orchestrator.getCodeModeApprovalHandle(ROOT_ID);
     if (handle === undefined) {
       throw new Error('expected Code Mode approval handle');
     }
@@ -1422,7 +1422,7 @@ describe('AgentThreadOrchestrator: Code Mode approval lifecycle & validation', (
       mcpServers: [],
       codeModeApprovals: { approvalTimeoutMs: 90_000 },
     });
-    const handle = orchestrator.getCodeModeApprovalHandle();
+    const handle = orchestrator.getCodeModeApprovalHandle(ROOT_ID);
     if (handle === undefined) {
       throw new Error('expected Code Mode approval handle');
     }
@@ -1527,7 +1527,7 @@ describe('AgentThreadOrchestrator: Code Mode approval lifecycle & validation', (
       mcpServers: [],
       codeModeApprovals: { approvalTimeoutMs: 90_000 },
     });
-    const handle = orchestrator.getCodeModeApprovalHandle();
+    const handle = orchestrator.getCodeModeApprovalHandle(ROOT_ID);
     if (handle === undefined) {
       throw new Error('expected Code Mode approval handle');
     }
@@ -1631,7 +1631,7 @@ describe('AgentThreadOrchestrator: Code Mode approval lifecycle & validation', (
       mcpServers: [],
       codeModeApprovals: { approvalTimeoutMs: 90_000 },
     });
-    const handle = orchestrator.getCodeModeApprovalHandle();
+    const handle = orchestrator.getCodeModeApprovalHandle(ROOT_ID);
     if (handle === undefined) {
       throw new Error('expected Code Mode approval handle');
     }

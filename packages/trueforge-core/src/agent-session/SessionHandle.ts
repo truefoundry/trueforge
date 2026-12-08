@@ -544,9 +544,8 @@ export class SessionHandle<
         previousMcpServers !== null && previousMcpServers !== undefined ? Object.values(previousMcpServers) : [],
       codeModeApprovals: enableCodeModeApprovals ? { approvalTimeoutMs: sandbox.codeModeApprovalTimeoutMs } : undefined,
     });
-    const codeModeApprovalHandle = orchestrator.getCodeModeApprovalHandle();
-    if (sandbox !== undefined && codeModeApprovalHandle !== undefined) {
-      sandbox.setCodeModeApprovalHandle(codeModeApprovalHandle);
+    if (sandbox !== undefined && enableCodeModeApprovals) {
+      sandbox.setCodeModeApprovalLookup(threadId => orchestrator.getCodeModeApprovalHandle(threadId) ?? null);
     }
 
     const mainThreadModel: ModelSnapshot | null =

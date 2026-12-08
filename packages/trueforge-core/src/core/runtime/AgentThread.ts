@@ -87,6 +87,7 @@ import {
   type SubAgentCompletion,
   type ThreadContextAppend,
 } from './AgentThread.types';
+import { CodeModeApprovalBroker } from './CodeModeApprovalBroker';
 import {
   currentContextUsageFromCompletion,
   getEmptyCurrentContextUsage,
@@ -500,6 +501,8 @@ export class AgentThread {
   private convertedTools: ConvertToolsResult | undefined;
   private pendingSandboxCreatedEvents: SandboxCreatedEvent[] = [];
   private sandbox?: HarnessSandbox | undefined;
+  /** Present when this turn runs Code Mode approvals. The sandbox looks it up by thread id. */
+  private codeModeApprovalBroker: CodeModeApprovalBroker | undefined;
   private readonly tracing: AgentTracing;
   private readonly logger: Logger;
 
@@ -571,6 +574,22 @@ export class AgentThread {
     }
 
     this.instruction = this.buildInstruction(this.definition.instruction);
+  }
+
+  /** Idempotent. The orchestrator calls this for every live thread when approvals are on. */
+  ensureCodeModeApprovalBroker(params: { approvalTimeoutMs: number }): void {
+    if (this.codeModeApprovalBroker !== undefined) {
+      return;
+    }
+    this.codeModeApprovalBroker = new CodeModeApprovalBroker({ approvalTimeoutMs: params.approvalTimeoutMs });
+  }
+
+  getCodeModeApprovalBroker(): CodeModeApprovalBroker | undefined {
+    return this.codeModeApprovalBroker;
+  }
+
+  closeCodeModeApprovals(): void {
+    this.codeModeApprovalBroker?.close();
   }
 
   private buildInstruction(userInstruction?: string): string {
