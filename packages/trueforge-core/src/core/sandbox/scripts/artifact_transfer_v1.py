@@ -12,7 +12,7 @@ Usage:
        a path with a symlinked component is rejected;
        relative_path is relative to base_path: the dir itself, or the file's parent dir)
   artifact_transfer_v1.py upload <file_name>
-      request: {"base_path", "files": [{relative_path, size_bytes, url, headers}], "created_at"}
+      request: {"base_path", "files": [{relative_path, url, headers}], "created_at"}
       -> {"success", "exit_code", "files": [{path, status, error}]}   (never URLs)
   artifact_transfer_v1.py download <file_name> <env_var>
       request: {"base_path", "files": [{relative_path, env_var_index}]}
@@ -190,6 +190,12 @@ def _upload_one(base_path: str, f: dict) -> dict:
     rel = f["relative_path"]
     result = {"path": rel, "status": None, "error": None}
     path = os.path.join(base_path, rel)
+    # The signed content-length is the measured size; without it the read below is unbounded.
+    size = next((v for k, v in f["headers"].items() if k.lower() == "content-length"), None)
+    if not isinstance(size, str) or not (size.isascii() and size.isdigit()):
+        result["error"] = "invalid_request: missing or invalid content-length header"
+        return result
+    size = int(size)
     if _has_symlink(path):
         result["error"] = "read_failed: path contains a symlink"
         return result
@@ -199,11 +205,11 @@ def _upload_one(base_path: str, f: dict) -> dict:
                 result["error"] = "read_failed: not a regular file"
                 return result
             # Bounded so a file grown since metadata cannot exhaust memory.
-            body = fh.read(f["size_bytes"] + 1)
+            body = fh.read(size + 1)
     except OSError as e:
         result["error"] = f"read_failed: {e.strerror}"
         return result
-    if len(body) != f["size_bytes"]:
+    if len(body) != size:
         result["error"] = "read_failed: file changed since metadata"
         return result
     # urllib would otherwise send application/x-www-form-urlencoded, which S3 stores on the object.

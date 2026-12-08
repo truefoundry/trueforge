@@ -230,7 +230,6 @@ describe('push_artifact', () => {
       base_path: '/home/trueforge/report',
       files: FILES.map(f => ({
         relative_path: f.relative_path,
-        size_bytes: f.size_bytes,
         url: `https://s3.test/${rootPath}/${f.relative_path}`,
         headers: { 'content-length': '1' },
       })),

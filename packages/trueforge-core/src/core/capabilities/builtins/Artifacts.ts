@@ -135,7 +135,7 @@ const LIST_ARTIFACTS_TOOL_DESCRIPTION = [
 ].join('\n');
 
 const UPDATE_ARTIFACT_TOOL_DESCRIPTION =
-  'Rename an artifact; files in it keep their names. When the user asks for a rename, the Agent also renames the file the name refers to (e.g. the entry point) and pushes all files of the artifact to the same artifact_id: the renamed file, or the whole directory with its updated entry_point, since a push replaces the files. Returns data: the updated artifact with its id, name, created_by_subject, files_metadata (is_dir, size_bytes and entry_point), created_at and updated_at.';
+  'Rename an artifact; files in it keep their names. When the user asks for a rename, the Agent also renames the file the name refers to (e.g. the entry point) and pushes all files of the artifact to the same artifact_id: the renamed file, or the whole directory with its updated entry_point. Returns data: the updated artifact with its id, name, created_by_subject, files_metadata (is_dir, size_bytes and entry_point), created_at and updated_at.';
 
 type SandboxMetadata = { sandboxInfo: SandboxInfo; sandboxCreated: boolean } | undefined;
 
@@ -255,7 +255,7 @@ class ArtifactTools extends LocalToolMCP {
             size_bytes: file.size_bytes,
             sha256_b64: file.sha256_b64,
           });
-          return { relative_path: file.relative_path, size_bytes: file.size_bytes, url, headers };
+          return { relative_path: file.relative_path, url, headers };
         }),
       );
       const uploaded = await sandbox.uploadArtifactFiles({

@@ -15,7 +15,7 @@ export const ARTIFACT_TRANSFER_MAX_OUTPUT_BYTES = 1024 * 1024;
 
 export interface ArtifactUploadRequest {
   base_path: string;
-  files: { relative_path: string; size_bytes: number; url: string; headers: Record<string, string> }[];
+  files: { relative_path: string; url: string; headers: Record<string, string> }[];
 }
 
 export interface ArtifactDownloadRequest {
