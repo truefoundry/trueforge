@@ -8,7 +8,7 @@ import {
   EXEC_CLOSED_DENIAL_REASON,
   EXPIRED_DENIAL_REASON,
   TURN_CLOSED_DENIAL_REASON,
-} from '../../../../src/core/sandbox/codeMode/CodeModeApprovalBroker';
+} from '../../../../src/core/runtime/CodeModeApprovalBroker';
 import {
   CodeModeDispatcher,
   MAX_OUTSTANDING_APPROVALS,
@@ -36,10 +36,9 @@ function makeApprovingDispatcher(toolSets: readonly IToolSet[]): {
   const dispatcher = new CodeModeDispatcher({
     toolSets,
     approvalsEnabled: true,
-    codeModeApprovalBroker: approvals,
     logger: makeSilentLogger(),
   });
-  dispatcher.beginExec({ sandboxToolCallId: EXEC_ID, threadId: THREAD_ID });
+  dispatcher.beginExec({ sandboxToolCallId: EXEC_ID, threadId: THREAD_ID, approvals });
   return { dispatcher, approvals };
 }
 
@@ -321,6 +320,17 @@ describe('CodeModeDispatcher', () => {
     expect(reply.error).toMatch(/cannot be collected for this run/);
   });
 
+  it('a gated call from an exec registered without an approval handle is refused', async () => {
+    const dispatcher = makeDispatcher([approvalRequiredServer()], true);
+    dispatcher.beginExec({ sandboxToolCallId: EXEC_ID, threadId: THREAD_ID, approvals: null });
+
+    const reply = await gatedCall(dispatcher);
+
+    expect(reply.ok).toBe(false);
+    expect(reply.source).toBe('caller');
+    expect(reply.error).toMatch(/cannot be collected for this run/);
+  });
+
   it('a gated call from an unregistered exec is refused', async () => {
     const { dispatcher } = makeApprovingDispatcher([approvalRequiredServer()]);
 
@@ -492,7 +502,7 @@ describe('CodeModeDispatcher', () => {
 
   it('two execs raise cards against their own thread', async () => {
     const { dispatcher, approvals } = makeApprovingDispatcher([approvalRequiredServer()]);
-    dispatcher.beginExec({ sandboxToolCallId: 'call_exec_2', threadId: 'thread_sub' });
+    dispatcher.beginExec({ sandboxToolCallId: 'call_exec_2', threadId: 'thread_sub', approvals });
 
     void gatedCall(dispatcher);
     void gatedCall(dispatcher, 'call_exec_2');
@@ -506,7 +516,7 @@ describe('CodeModeDispatcher', () => {
 
   it('ending one exec leaves the other exec waiting', async () => {
     const { dispatcher, approvals } = makeApprovingDispatcher([approvalRequiredServer()]);
-    dispatcher.beginExec({ sandboxToolCallId: 'call_exec_2', threadId: 'thread_sub' });
+    dispatcher.beginExec({ sandboxToolCallId: 'call_exec_2', threadId: 'thread_sub', approvals });
     void gatedCall(dispatcher);
     void gatedCall(dispatcher, 'call_exec_2');
     await flushMicrotasks();
@@ -514,11 +524,11 @@ describe('CodeModeDispatcher', () => {
 
     dispatcher.endExec(EXEC_ID);
 
-    expect(approvals.owns(first ?? '')).toBe(false);
-    expect(approvals.owns(second ?? '')).toBe(true);
+    expect(approvals.owns({ threadId: THREAD_ID, toolCallId: first ?? '' })).toBe(false);
+    expect(approvals.owns({ threadId: 'thread_sub', toolCallId: second ?? '' })).toBe(true);
   });
 
-  it('refuses a gated call once too many are already waiting', async () => {
+  it('refuses a gated call once too many are already waiting on the same exec', async () => {
     const { dispatcher } = makeApprovingDispatcher([approvalRequiredServer()]);
     for (let i = 0; i < MAX_OUTSTANDING_APPROVALS; i++) {
       void gatedCall(dispatcher);
@@ -530,6 +540,28 @@ describe('CodeModeDispatcher', () => {
     expect(overflow.ok).toBe(false);
     expect(overflow.source).toBe('caller');
     expect(overflow.error).toMatch(/awaiting approval/);
+  });
+
+  it('one saturated exec does not starve another concurrent exec', async () => {
+    const { dispatcher, approvals } = makeApprovingDispatcher([approvalRequiredServer()]);
+    dispatcher.beginExec({ sandboxToolCallId: 'call_exec_2', threadId: 'thread_sub', approvals });
+    for (let i = 0; i < MAX_OUTSTANDING_APPROVALS; i++) {
+      void gatedCall(dispatcher, EXEC_ID);
+    }
+    await flushMicrotasks();
+
+    const otherExecCall = gatedCall(dispatcher, 'call_exec_2');
+    await flushMicrotasks();
+    const ids = approvals.pendingIdsForTool({ serverName: 'github', toolName: 'tool_a' });
+    const otherId = ids[MAX_OUTSTANDING_APPROVALS];
+    expect(otherId).toBeDefined();
+
+    decide(approvals, [otherId ?? ''], { status: 'allow' });
+    await expect(otherExecCall).resolves.toEqual({
+      ok: true,
+      result: { content: [{ type: 'text', text: 'ran' }], isError: false },
+    });
+    approvals.close();
   });
 
   it('an answered call frees its slot', async () => {

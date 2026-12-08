@@ -16,8 +16,9 @@ import {
   type UserToolResponseEvent,
 } from '../events/schema';
 import type { LLMToolMessage } from '../llm/LLMTypes';
+import { ToolSet } from '../mcp/ToolSet';
 import { getOperationMetrics } from '../observability/operationMetrics';
-import type { CodeModeApprovalBroker } from '../sandbox/codeMode/CodeModeApprovalBroker';
+import type { CodeModeApprovalHandle } from '../sandbox/codeMode/types';
 import type { AgentExecutionTrace, AgentTracing } from '../tracing/AgentTracing';
 import { onSignalAbort } from '../util/abort';
 import { mergeAsyncGenerators, signalable, type Signalable } from '../util/promiseUtils';
@@ -32,6 +33,7 @@ import {
   type InternalApprovalPolicyApplyEvent,
   type ThreadContextAppend,
 } from './AgentThread.types';
+import { CodeModeApprovalBroker } from './CodeModeApprovalBroker';
 import {
   assistantMessageContentToStringForSubAgent,
   getThreadId,
@@ -206,7 +208,7 @@ export interface AgentThreadOrchestratorInput {
    */
   mcpServers: MCPServerInitInfo[];
   /** Present when the turn's sandbox runs Code Mode with approvals on. */
-  codeModeApprovalBroker?: CodeModeApprovalBroker | undefined;
+  codeModeApprovals?: { approvalTimeoutMs: number } | undefined;
 }
 
 export class AgentThreadOrchestrator {
@@ -230,10 +232,21 @@ export class AgentThreadOrchestrator {
     this.tracing = params.tracing;
     this.logger = params.logger.child({ module: 'AgentThreadOrchestrator' });
     this.pendingTurnEvents = [...params.pendingTurnEvents];
-    this.codeModeApprovalBroker = params.codeModeApprovalBroker;
+    this.codeModeApprovalBroker =
+      params.codeModeApprovals === undefined
+        ? undefined
+        : new CodeModeApprovalBroker({ approvalTimeoutMs: params.codeModeApprovals.approvalTimeoutMs });
     for (const server of params.mcpServers) {
       this.mcpServerInitInfoById.set(server.id, server);
     }
+  }
+
+  /**
+   * Narrow callback handle passed to `Sandbox` so bridged Code Mode calls can park on the
+   * orchestrator's broker without `Sandbox` owning the broker lifecycle.
+   */
+  public getCodeModeApprovalHandle(): CodeModeApprovalHandle | undefined {
+    return this.codeModeApprovalBroker;
   }
 
   public wake(): void {
@@ -420,10 +433,16 @@ export class AgentThreadOrchestrator {
   }
 
   // Validate decisions against both committed context and decisions already accepted into the
-  // turn-level queue. Pure + synchronous: returns every validation error without applying anything.
-  private validateDecisionEvents(messages: (UserToolApprovalEvent | UserToolResponseEvent)[]): string[] {
+  // turn-level queue. Pure + synchronous: returns every validation error and the validated
+  // Code Mode approval event ids without mutating state.
+  private validateDecisionEvents(messages: (UserToolApprovalEvent | UserToolResponseEvent)[]): {
+    errors: string[];
+    codeModeEventIds: Set<string>;
+  } {
     const grouped = new Map<string, typeof messages>();
     const validationErrors: string[] = [];
+    const codeModeEventIds = new Set<string>();
+    const seenCodeModeToolCallIds = new Set<string>();
     for (const event of this.pendingTurnEvents) {
       if (event.type === EventType.USER_TOOL_APPROVAL_POLICY || event.type === EventType.USER_MCP_AUTH_CONTINUE) {
         continue;
@@ -435,14 +454,24 @@ export class AgentThreadOrchestrator {
 
     const affectedThreads = new Set<string>();
     for (const msg of messages) {
-      // A Code Mode call is not in any thread's pending set, so the broker vouches for it
-      // instead. An id nobody owns still fails validation.
-      if (this.codeModeApprovalBroker?.owns(msg.tool_call_id) === true) {
-        continue;
-      }
       const threadId = msg.thread_id;
       if (!this.agentThreads.has(threadId)) {
         validationErrors.push(`unknown thread_id: ${threadId}`);
+        continue;
+      }
+      // A Code Mode call is not in any thread's pending set, so the broker vouches for it
+      // on its originating thread. Only `user.tool_approval` applies, and a duplicate in the
+      // same batch is rejected up front.
+      if (
+        msg.type === EventType.USER_TOOL_APPROVAL &&
+        this.codeModeApprovalBroker?.owns({ threadId, toolCallId: msg.tool_call_id }) === true
+      ) {
+        if (seenCodeModeToolCallIds.has(msg.tool_call_id)) {
+          validationErrors.push(`thread ${threadId}: duplicate decision for tool_call_id ${msg.tool_call_id}`);
+          continue;
+        }
+        seenCodeModeToolCallIds.add(msg.tool_call_id);
+        codeModeEventIds.add(msg.id);
         continue;
       }
       const batch = grouped.get(threadId) ?? [];
@@ -466,7 +495,7 @@ export class AgentThreadOrchestrator {
         }
       }
     }
-    return validationErrors;
+    return { errors: validationErrors, codeModeEventIds };
   }
 
   public send(input: UserMessage[]): AsyncGenerator<AgentThreadAppendContext, void, unknown>;
@@ -480,8 +509,10 @@ export class AgentThreadOrchestrator {
 
     if (isUserMessageBatch(input)) {
       // A new turn may be created while the previous turn is running or paused:
-      // cancel live children, close their open parent calls, then append the new
-      // user input to the main thread immediately.
+      // release any parked Code Mode calls without closing the broker for the upcoming
+      // `execute()`, cancel live children, close their open parent calls, then append
+      // the new user input to the main thread immediately.
+      this.codeModeApprovalBroker?.cancelPending(CANCELED_BECAUSE_USER_SENT_NEW_MESSAGE);
       const messages = input;
       const mainThread = this.getMainThread();
       const toolIdToClosureMessages = new Map<string, LLMToolMessage>();
@@ -523,7 +554,7 @@ export class AgentThreadOrchestrator {
     }
 
     // All-or-nothing validation up front: collect every decision and policy error before rejecting.
-    const decisionErrors = this.validateDecisionEvents(decisions);
+    const { errors: decisionErrors, codeModeEventIds } = this.validateDecisionEvents(decisions);
     const policyErrors = this.validateApprovalPolicies(
       events.flatMap(event => (event.type === EventType.USER_TOOL_APPROVAL_POLICY ? event.policies : [])),
     );
@@ -540,11 +571,12 @@ export class AgentThreadOrchestrator {
     }
     // Persist every event, but settle Code Mode decisions here rather than queueing them: the
     // mailbox only drains between batches, and the script's thread is blocked inside a tool call
-    // until it is answered. Queueing one would also replay it against a thread that never had
-    // that tool call.
+    // until it is answered. Validated Code Mode events are never pushed to `pendingTurnEvents`,
+    // even if their timer or exec settled while `yield events` was persisting.
     yield events;
     for (const event of events) {
-      if (this.resolveCodeModeApproval(event)) {
+      if (codeModeEventIds.has(event.id)) {
+        this.resolveCodeModeApproval(event);
         continue;
       }
       if (event.type === EventType.USER_TOOL_APPROVAL_POLICY) {
@@ -568,32 +600,52 @@ export class AgentThreadOrchestrator {
     if (codeModeApprovalBroker === undefined) {
       return;
     }
+    // Collapse duplicates in one batch with last-write-wins before checking applicability,
+    // matching `applyApprovalPolicies`.
+    const effectiveByServer = new Map<string, Map<string, ToolApprovalPolicyItem>>();
     for (const policy of policies) {
-      // The gate a script hits is the tool set's own policy, so a later call in the same run is
-      // only auto-allowed once this is set.
-      for (const thread of this.agentThreads.values()) {
-        for (const toolSet of thread.getToolSets()) {
-          if (toolSet.supportsApprovals && toolSet.name === policy.server_name) {
-            toolSet.setApprovalPolicy(policy.name, policy.policy);
+      const serverPolicies = effectiveByServer.get(policy.server_name) ?? new Map<string, ToolApprovalPolicyItem>();
+      serverPolicies.set(policy.name, policy);
+      effectiveByServer.set(policy.server_name, serverPolicies);
+    }
+    const asOf = new Date();
+    for (const serverPolicies of effectiveByServer.values()) {
+      for (const item of serverPolicies.values()) {
+        // The gate a script hits is the tool set's own policy, so a later call in the same run is
+        // only auto-allowed once this is set.
+        for (const thread of this.agentThreads.values()) {
+          for (const toolSet of thread.getToolSets()) {
+            if (toolSet.supportsApprovals && toolSet.name === item.server_name) {
+              toolSet.setApprovalPolicy(item.name, item.policy);
+            }
           }
         }
+        if (!ToolSet.isPolicyApplicable(item.policy, asOf)) {
+          continue;
+        }
+        codeModeApprovalBroker.resolve({
+          toolCallIds: codeModeApprovalBroker.pendingIdsForTool({
+            serverName: item.server_name,
+            toolName: item.name,
+          }),
+          decision: { status: 'allow' },
+        });
       }
-      codeModeApprovalBroker.resolve({
-        toolCallIds: codeModeApprovalBroker.pendingIdsForTool({
-          serverName: policy.server_name,
-          toolName: policy.name,
-        }),
-        decision: { status: 'allow' },
-      });
     }
   }
 
-  /** Settles a Code Mode approval inline. True when this event was fully handled here. */
+  /** Settles a Code Mode approval inline. True when this event was resolved on the broker. */
   private resolveCodeModeApproval(event: TurnUserEvent): boolean {
     if (event.type !== EventType.USER_TOOL_APPROVAL || this.codeModeApprovalBroker === undefined) {
       return false;
     }
-    return this.codeModeApprovalBroker.resolve({ toolCallIds: [event.tool_call_id], decision: event.approval }) > 0;
+    return (
+      this.codeModeApprovalBroker.resolve({
+        threadId: event.thread_id,
+        toolCallIds: [event.tool_call_id],
+        decision: event.approval,
+      }) > 0
+    );
   }
 
   /** Reports completion so the Code Mode drain can stop with the batch it was merged into. */
@@ -631,6 +683,16 @@ export class AgentThreadOrchestrator {
     }
   }
 
+  /** Flushes any Code Mode approval or outcome events still buffered in the broker. */
+  private *flushCodeModeEvents(): Generator<AgentThreadExecutionEvent, void, unknown> {
+    if (this.codeModeApprovalBroker === undefined) {
+      return;
+    }
+    for (const event of this.codeModeApprovalBroker.drain()) {
+      yield event;
+    }
+  }
+
   private async *processAgentStreamChunk(
     chunk: AgentThreadEvent,
     signal: AbortSignal,
@@ -645,11 +707,6 @@ export class AgentThreadOrchestrator {
       return;
     }
 
-    const currentThread = this.agentThreads.get(chunk.thread_id);
-    if (!currentThread) {
-      throw new Error('unreachable');
-    }
-
     switch (chunk.type) {
       case EventType.MCP_INITIALIZE:
         yield chunk;
@@ -662,6 +719,10 @@ export class AgentThreadOrchestrator {
         yield chunk;
         return;
       case InternalEventType.AGENT_DONE: {
+        const currentThread = this.agentThreads.get(chunk.thread_id);
+        if (!currentThread) {
+          throw new Error('unreachable');
+        }
         if (chunk.parent) {
           const parentThread = this.agentThreads.get(chunk.parent.thread_id);
           if (!parentThread) {
@@ -691,6 +752,10 @@ export class AgentThreadOrchestrator {
         return;
       }
       case InternalEventType.AGENT_CREATE_SUBAGENT: {
+        const currentThread = this.agentThreads.get(chunk.thread_id);
+        if (!currentThread) {
+          throw new Error('unreachable');
+        }
         const parent = {
           tool_call_id: chunk.tool_call_id,
           thread_id: chunk.thread_id,
@@ -746,10 +811,13 @@ export class AgentThreadOrchestrator {
     const mainThread = this.getMainThread();
     const rootSpan = createRootAgentSpan(mainThread, this.tracing);
 
-    // Abort unparks the loop; it then observes signal.aborted and returns.
-    onSignalAbort(signal, () => {
+    // Abort closes the Code Mode broker immediately so any script parked on a gated call
+    // settles with `turn_ended` instead of holding its `sandbox_exec` open until timeout.
+    const handleAbort = (): void => {
+      this.codeModeApprovalBroker?.close();
       this.wakeSignal.notify();
-    });
+    };
+    onSignalAbort(signal, handleAbort);
 
     const done = (): AgentThreadExecutionResult => ({
       status: 'done',
@@ -766,6 +834,8 @@ export class AgentThreadOrchestrator {
       for (;;) {
         if (isAborted() || rootSettled()) {
           if (!isAborted()) {
+            yield* this.flushCodeModeEvents();
+            this.codeModeApprovalBroker?.close();
             yield* this.flushApprovalPolicies();
           }
           return done();
@@ -820,6 +890,7 @@ export class AgentThreadOrchestrator {
         const runnable = active.filter(thread => thread.isRunnable());
 
         if (runnable.length === 0) {
+          yield* this.flushCodeModeEvents();
           if (!turnPaused) {
             yield { type: InternalEventType.TURN_STATE, transition: { status: 'paused' } };
             turnPaused = true;
@@ -888,6 +959,9 @@ export class AgentThreadOrchestrator {
               }
             }
           }
+          if (!isAborted()) {
+            yield* this.flushCodeModeEvents();
+          }
 
           if (rootSettled() || isAborted()) {
             break;
@@ -898,6 +972,8 @@ export class AgentThreadOrchestrator {
       caughtError = error;
       throw error;
     } finally {
+      signal.removeEventListener('abort', handleAbort);
+      this.codeModeApprovalBroker?.close();
       rootSpan.finalize(mainThread, caughtError);
       rootSpan.end();
     }

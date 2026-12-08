@@ -1,3 +1,4 @@
+import { CodeModeApprovalBroker } from '../../../src/core/runtime/CodeModeApprovalBroker';
 import type { CodeModeTransport } from '../../../src/core/sandbox/codeMode/CodeModeTransport';
 import type { ExecResult, SandboxExecParams, SandboxProvider } from '../../../src/core/sandbox/provider/Provider';
 import { Sandbox, SANDBOX_EXEC_TOOL_NAME } from '../../../src/core/sandbox/Sandbox';
@@ -168,5 +169,54 @@ describe('Code Mode timeouts', () => {
     const call = await execAgentCommand(sandbox, execCalls);
 
     expect(call.timeoutSeconds).toBe(450);
+  });
+
+  it('reports isCodeModeConfigured false when configured with zero MCP servers and guards approval handle attachment', async () => {
+    const transport: CodeModeTransport = {
+      getClientInstall: () => ({
+        content: '#!/usr/bin/env python3\n',
+        remotePath: '/opt/tfy/mcp-client/mcp_client.py',
+      }),
+      start: () => Promise.resolve({ env: {} }),
+      stop: () => Promise.resolve(),
+    };
+    const { sandbox } = makeSandbox({
+      mcpRequestTimeoutMs: 90_000,
+      mcpConnectTimeoutMs: 30_000,
+      transport,
+      codeModeApprovalsEnabled: true,
+    });
+    const broker = new CodeModeApprovalBroker({ approvalTimeoutMs: 60_000 });
+
+    sandbox.configureCodeMode([]);
+    expect(sandbox.isCodeModeConfigured).toBe(false);
+    expect(() => sandbox.setCodeModeApprovalHandle(broker)).toThrow(/Code Mode must be configured/);
+
+    sandbox.configureCodeMode([makeMockIMCPServer({ name: 'github', preload: true })]);
+    expect(sandbox.isCodeModeConfigured).toBe(true);
+    sandbox.setCodeModeApprovalHandle(broker);
+    expect(() => sandbox.setCodeModeApprovalHandle(broker)).toThrow(/already set/);
+
+    // Sandbox does not own the broker: closing the sandbox detaches its handle without closing the broker.
+    const parked = broker.open({
+      threadId: 'thread_test',
+      toolCallId: 'call_cm_owned_by_orchestrator',
+      sandboxSourceToolCallId: 'call_other_exec',
+      toolCall: {
+        id: 'call_cm_owned_by_orchestrator',
+        type: 'function',
+        function: { name: 'tool_a', arguments: '{}' },
+        tool_info: {
+          type: 'mcp',
+          server_id: 'github',
+          server_name: 'github',
+          name: 'tool_a',
+        },
+      },
+    });
+    await sandbox.close();
+    expect(broker.owns({ threadId: 'thread_test', toolCallId: 'call_cm_owned_by_orchestrator' })).toBe(true);
+    broker.close();
+    await expect(parked).resolves.toMatchObject({ cause: 'turn_ended' });
   });
 });

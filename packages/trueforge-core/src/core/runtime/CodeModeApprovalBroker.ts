@@ -4,21 +4,16 @@ import {
   type ApprovalDecision,
   type ToolApprovalRequiredEvent,
   type ToolResponseEvent,
-} from '../../events/schema';
-import type { EnrichedToolCall } from '../../llm/LLMTypes';
-import { signalable, type Signalable } from '../../util/promiseUtils';
-import { NO_DENIAL_REASON, type CodeModeDenialCause } from './types';
-
-/** A gated Code Mode call registered with the broker. */
-export interface CodeModeApprovalRequest {
-  threadId: string;
-  /** Minted by the dispatcher as `call_cm_<uuid>`; the id the decision comes back against. */
-  toolCallId: string;
-  /** The sandbox exec whose script made the call. Groups the batch, and closing it closes this. */
-  sandboxSourceToolCallId: string;
-  /** Carried on the wire as `function` plus `tool_info`, so the card needs no lookup. */
-  toolCall: EnrichedToolCall;
-}
+} from '../events/schema';
+import type { EnrichedToolCall } from '../llm/LLMTypes';
+import {
+  NO_DENIAL_REASON,
+  type CodeModeApprovalHandle,
+  type CodeModeApprovalOutcome,
+  type CodeModeApprovalRequest,
+  type CodeModeDenialCause,
+} from '../sandbox/codeMode/types';
+import { signalable, type Signalable } from '../util/promiseUtils';
 
 /**
  * Both kinds of event the broker produces, so one orchestrator loop covers them: a batch of
@@ -31,16 +26,6 @@ export const TURN_CLOSED_DENIAL_REASON = 'The turn ended before this call was ap
 export const EXPIRED_DENIAL_REASON = 'No decision arrived before the approval deadline.';
 
 /**
- * How a gated call was settled. The decision alone cannot say whether a denial came from a
- * person or from the host giving up, which is the difference a script needs to react to.
- */
-export interface CodeModeApprovalOutcome {
-  readonly decision: ApprovalDecision;
-  /** Meaningful only for a denial; an allow is always a person's. */
-  readonly cause: CodeModeDenialCause;
-}
-
-/**
  * One gated call awaiting a decision. `expiresAt` is null until the batch carrying this call is
  * drained, because the deadline the client sees is stamped at emit and must be the same number.
  */
@@ -51,14 +36,15 @@ interface PendingEntry {
 }
 
 /**
- * Per-turn registry for Code Mode tool approvals. Owns the pending calls, batches them into
- * `tool.approval_required` events per exec, and settles the promise the dispatcher is blocked on.
+ * Orchestrator-owned per-turn registry for Code Mode tool approvals. Owns the pending calls,
+ * batches them into `tool.approval_required` events per exec, and settles the promise the
+ * sandbox dispatcher is blocked on.
  *
  * Exposes `drain` + `waitForChange` rather than an async generator: `mergeAsyncGenerators` only
  * completes once every source is done, so a long-lived generator here would hold open the batch
  * it was merged into.
  */
-export class CodeModeApprovalBroker {
+export class CodeModeApprovalBroker implements CodeModeApprovalHandle {
   private readonly approvalTimeoutMs: number;
   private readonly pending = new Map<string, PendingEntry>();
   /** Opened but not yet emitted, in open order, so a batch keeps the script's own ordering. */
@@ -87,22 +73,34 @@ export class CodeModeApprovalBroker {
     });
   }
 
-  /** True when this turn owns the id, so `send` resolves inline instead of enqueuing. */
-  owns(toolCallId: string): boolean {
-    return this.pending.has(toolCallId);
+  /**
+   * True when `threadId` owns a pending call with `toolCallId`, so `send` validates that the
+   * decision came back against the thread whose exec raised the card.
+   */
+  owns(input: { threadId: string; toolCallId: string }): boolean {
+    const entry = this.pending.get(input.toolCallId);
+    return entry?.request.threadId === input.threadId;
   }
 
   /**
    * Settles the named calls. Called inline from `orchestrator.send`, because the mailbox drain
-   * cannot run while a thread is blocked inside a tool call. Returns how many were settled.
-   * `cause` defaults to a person's answer; the host passes its own when it denies on their behalf.
+   * cannot run while a thread is blocked inside a tool call. When `threadId` is supplied, only
+   * entries owned by that thread are settled. Returns how many were settled.
    */
-  resolve(input: { toolCallIds: readonly string[]; decision: ApprovalDecision; cause?: CodeModeDenialCause }): number {
+  resolve(input: {
+    toolCallIds: readonly string[];
+    decision: ApprovalDecision;
+    threadId?: string | undefined;
+    cause?: CodeModeDenialCause | undefined;
+  }): number {
     const outcome: CodeModeApprovalOutcome = { decision: input.decision, cause: input.cause ?? 'user' };
     let settled = 0;
     for (const toolCallId of input.toolCallIds) {
       const entry = this.pending.get(toolCallId);
       if (entry === undefined) {
+        continue;
+      }
+      if (input.threadId !== undefined && entry.request.threadId !== input.threadId) {
         continue;
       }
       this.pending.delete(toolCallId);
@@ -151,7 +149,7 @@ export class CodeModeApprovalBroker {
 
   /**
    * Other ids waiting on the same MCP tool, so a remembered allow settles everything already
-   * on screen for it. A plain approve-once settles exactly the one card it was given.
+   * on screen for it across threads. A plain approve-once settles only the one card it named.
    */
   pendingIdsForTool(input: { serverName: string; toolName: string }): string[] {
     const ids: string[] = [];
@@ -170,6 +168,9 @@ export class CodeModeApprovalBroker {
    * reach the thread's tool messages or the provider sees a tool result with no matching call.
    */
   reportOutcome(input: { toolCallId: string; threadId: string; content: string }): void {
+    if (this.closed) {
+      return;
+    }
     this.outcomes.push({
       type: EventType.TOOL_RESPONSE,
       id: newEventId(),
@@ -209,18 +210,29 @@ export class CodeModeApprovalBroker {
     });
   }
 
-  /** Denies everything still waiting, so a settled turn cannot leave a script blocked. */
-  close(): void {
-    this.closed = true;
+  /**
+   * Denies every currently parked call without permanently closing the broker, used when
+   * `send(UserMessage[])` prepares or interrupts an orchestrator before `execute()` runs.
+   */
+  cancelPending(reason: string = TURN_CLOSED_DENIAL_REASON): void {
     if (this.expiryTimer !== null) {
       clearTimeout(this.expiryTimer);
       this.expiryTimer = null;
     }
     this.resolve({
       toolCallIds: [...this.pending.keys()],
-      decision: { status: 'deny', reason: TURN_CLOSED_DENIAL_REASON },
+      decision: { status: 'deny', reason },
       cause: 'turn_ended',
     });
+  }
+
+  /** Denies everything still waiting, so a cancelled or settled turn cannot leave a script blocked. */
+  close(): void {
+    if (this.closed) {
+      return;
+    }
+    this.closed = true;
+    this.cancelPending(TURN_CLOSED_DENIAL_REASON);
     this.undrained.length = 0;
     this.outcomes.length = 0;
   }
