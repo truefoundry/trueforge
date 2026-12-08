@@ -159,6 +159,52 @@ describe('EnvironmentsPage', () => {
     expect(screen.getByText('1 allowed domain')).toBeInTheDocument();
   });
 
+  it('sorts the loaded page by name and build status', async () => {
+    const base = sampleEnvironments[0];
+    if (base == null) throw new Error('expected a sample environment');
+    const environments: SandboxEnvironment[] = [
+      {
+        ...base,
+        id: 'e-zeta',
+        name: 'zeta-env',
+        description: '',
+        status: 'ready',
+        manifest: { ...base.manifest, name: 'zeta-env' },
+      },
+      {
+        ...base,
+        id: 'e-alpha',
+        name: 'alpha-env',
+        description: '',
+        status: 'failed',
+        manifest: { ...base.manifest, name: 'alpha-env' },
+      },
+      {
+        ...base,
+        id: 'e-mike',
+        name: 'mike-env',
+        description: '',
+        status: 'pending',
+        manifest: { ...base.manifest, name: 'mike-env' },
+      },
+    ];
+    renderPage({ environments });
+    await screen.findByText('zeta-env');
+
+    const rowNames = () =>
+      screen
+        .getAllByRole('row')
+        .slice(1)
+        .map(row => environments.find(env => row.querySelector('td')?.textContent?.includes(env.name))?.name ?? '');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Name' }));
+    expect(rowNames()).toEqual(['alpha-env', 'mike-env', 'zeta-env']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Build Status' }));
+    expect(rowNames()).toEqual(['alpha-env', 'mike-env', 'zeta-env']);
+    expect(screen.getByRole('columnheader', { name: 'Build Status' })).toHaveAttribute('aria-sort', 'ascending');
+  });
+
   it('shows a friendly load error instead of raw fetch failures', async () => {
     renderPage({
       environmentOverrides: {
