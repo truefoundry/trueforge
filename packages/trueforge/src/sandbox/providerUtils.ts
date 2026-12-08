@@ -245,6 +245,7 @@ export function toE2BSandboxProvider({
     ...settings,
     tenantName: tenant_id,
     fileMaxBytesForDownload: configuration.SANDBOX_FILE_MAX_BYTES_FOR_DOWNLOAD,
+    maxSandboxesPerTenant: configuration.E2B_MAX_SANDBOXES_PER_TENANT,
     logger,
   });
 }

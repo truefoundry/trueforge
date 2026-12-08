@@ -901,6 +901,8 @@ export interface SharedServerConfiguration {
    * E2B API domain for a self-hosted deployment, for every tenant. Env: `E2B_DOMAIN`. Unset uses E2B cloud.
    */
   E2B_DOMAIN: string | undefined;
+  /** Running E2B sandboxes one tenant may hold at once, so tenants sharing a project cannot exhaust its quota. Env: `E2B_MAX_SANDBOXES_PER_TENANT`. Default 0 (no limit). */
+  E2B_MAX_SANDBOXES_PER_TENANT: number;
   /** Max CPU cores for a sandbox environment. Env: `SANDBOX_ENVIRONMENT_CPU_MAX`. Default 4. */
   SANDBOX_ENVIRONMENT_CPU_MAX: number;
   /** Max memory GiB for a sandbox environment. Env: `SANDBOX_ENVIRONMENT_MEMORY_GIB_MAX`. Default 8. */
@@ -1362,6 +1364,11 @@ const shared: SharedServerConfiguration = {
     defaultValue: 20_971_520,
   }),
   E2B_DOMAIN: parseOptionalTrimmed(getEnv('E2B_DOMAIN', { required: false })),
+  E2B_MAX_SANDBOXES_PER_TENANT: parseNonNegativeInt({
+    envKey: 'E2B_MAX_SANDBOXES_PER_TENANT',
+    raw: getEnv('E2B_MAX_SANDBOXES_PER_TENANT'),
+    defaultValue: 0,
+  }),
   SANDBOX_ENVIRONMENT_CPU_MAX: parsePositiveInt({
     envKey: 'SANDBOX_ENVIRONMENT_CPU_MAX',
     raw: getEnv('SANDBOX_ENVIRONMENT_CPU_MAX'),

@@ -323,6 +323,7 @@ export { TFYSandboxProvider } from './sandbox/provider/TFYSandboxProvider';
 export { SKILL_DOWNLOAD_TIMEOUT_SECONDS, Sandbox, buildWriteAndRunScriptCommand } from './sandbox/Sandbox';
 export type { HarnessSandbox, SandboxInfo } from './sandbox/Sandbox';
 export {
+  SandboxCapacityError,
   SandboxError,
   SandboxFileNotFoundError,
   SandboxFileTooLargeError,

@@ -27,6 +27,7 @@ import type { CodeModeTransport } from '../codeMode/CodeModeTransport';
 import { CodeModeNatsTransport, type CodeModeHostConnection } from '../codeMode/nats/CodeModeNatsTransport';
 import { DEFAULT_SANDBOX_NATS_WS_PORT } from '../constants';
 import {
+  SandboxCapacityError,
   SandboxError,
   SandboxFileNotFoundError,
   SandboxFileTooLargeError,
@@ -224,6 +225,8 @@ export interface E2BSandboxProviderOptions {
   /** How long an idle sandbox stays alive before E2B pauses it. */
   sandboxTimeoutMs: number;
   fileMaxBytesForDownload: number;
+  /** Running sandboxes one tenant may hold at once; 0 or unset means no limit. */
+  maxSandboxesPerTenant?: number;
   /** Defaults to the built-in sandbox NATS WebSocket port (4444). */
   natsBridgePort?: number;
   logger: Logger;
@@ -238,6 +241,7 @@ export class E2BSandboxProvider implements SandboxProvider<E2BSandboxEnvironment
   private readonly timeoutMs: number;
   private readonly sandboxTimeoutMs: number;
   private readonly fileMaxBytesForDownload: number;
+  private readonly maxSandboxesPerTenant: number;
   private readonly natsBridgePort: number;
   private readonly logger: Logger;
   // Provider instances are built per request, so the cache is static; keys carry the tenant so a
@@ -251,6 +255,7 @@ export class E2BSandboxProvider implements SandboxProvider<E2BSandboxEnvironment
     this.timeoutMs = options.timeoutMs;
     this.sandboxTimeoutMs = options.sandboxTimeoutMs;
     this.fileMaxBytesForDownload = options.fileMaxBytesForDownload;
+    this.maxSandboxesPerTenant = options.maxSandboxesPerTenant ?? 0;
     this.natsBridgePort = options.natsBridgePort ?? DEFAULT_SANDBOX_NATS_WS_PORT;
     this.logger = options.logger.child({ module: 'E2BProvider' });
   }
@@ -409,14 +414,35 @@ export class E2BSandboxProvider implements SandboxProvider<E2BSandboxEnvironment
       return await this.client.Sandbox.connect(sandboxId, { timeoutMs: this.sandboxTimeoutMs });
     } catch (error) {
       if (error instanceof SandboxNotFoundError) {
-        throw new SandboxNotAvailableError(sandboxId);
+        throw new SandboxNotAvailableError(sandboxId, { cause: error });
       }
       throw error;
     }
   }
 
+  /**
+   * Soft limit: replicas can race past it, but one tenant cannot run away with a shared project's
+   * concurrent-sandbox quota. Paused sandboxes do not count against that quota.
+   */
+  private async assertTenantCapacity(): Promise<void> {
+    const max = this.maxSandboxesPerTenant;
+    if (max <= 0) {
+      return;
+    }
+    const running = await this.client.Sandbox.list({
+      query: { metadata: { [TENANT_METADATA_KEY]: this.tenantName }, state: ['running'] },
+      limit: max,
+    }).nextItems();
+    if (running.length >= max) {
+      throw new SandboxCapacityError(
+        `This workspace already has ${String(max)} running sandboxes. Wait for one to pause or delete a session.`,
+      );
+    }
+  }
+
   private async createFreshSandbox(environment?: E2BSandboxEnvironment): Promise<E2BSandbox> {
     const env = this.requireEnvironment(environment);
+    await this.assertTenantCapacity();
     const sandbox = await this.client.Sandbox.create(env.template_ref, {
       timeoutMs: this.sandboxTimeoutMs,
       metadata: { [TENANT_METADATA_KEY]: this.tenantName },
@@ -517,13 +543,14 @@ export class E2BSandboxProvider implements SandboxProvider<E2BSandboxEnvironment
           const output = createOutputCollector();
           try {
             const sandbox = await this.getOrCreateSandbox(params.sandboxId);
-            // Keeps an actively used sandbox from being paused mid-conversation.
-            await sandbox.setTimeout(this.sandboxTimeoutMs);
+            const commandTimeoutMs = (params.timeoutSeconds ?? this.timeoutMs / 1000) * 1000;
+            // E2B's timeout is a hard deadline, so it must outlast the command itself or the sandbox pauses mid-run.
+            await sandbox.setTimeout(this.sandboxTimeoutMs + commandTimeoutMs);
             const result = await sandbox.commands.run(params.command, {
               user: E2B_USER,
               cwd: params.cwd ?? E2B_WORKSPACE_DIR,
               envs: params.env ?? {},
-              timeoutMs: (params.timeoutSeconds ?? this.timeoutMs / 1000) * 1000,
+              timeoutMs: commandTimeoutMs,
               onStdout: chunk => {
                 output.push(chunk);
               },
@@ -555,7 +582,7 @@ export class E2BSandboxProvider implements SandboxProvider<E2BSandboxEnvironment
               throw error;
             }
             if (error instanceof SandboxNotFoundError) {
-              throw new SandboxNotAvailableError(params.sandboxId);
+              throw new SandboxNotAvailableError(params.sandboxId, { cause: error });
             }
             this.logger.error('Sandbox execution error', {
               ...extractErrorLogFields(error),
@@ -588,6 +615,7 @@ export class E2BSandboxProvider implements SandboxProvider<E2BSandboxEnvironment
         return context.with(suppressTracing(context.active()), async () => {
           try {
             const sandbox = await this.getOrCreateSandbox(params.sandboxId);
+            await sandbox.setTimeout(this.sandboxTimeoutMs);
             const info = await this.getFileInfo(sandbox, params.path);
             if (info === null) {
               throw new SandboxFileNotFoundError(params.path);
@@ -603,10 +631,10 @@ export class E2BSandboxProvider implements SandboxProvider<E2BSandboxEnvironment
           } catch (error) {
             this.evictOnConnectionFault({ sandboxId: params.sandboxId, error });
             if (error instanceof FileNotFoundError) {
-              throw new SandboxFileNotFoundError(params.path);
+              throw new SandboxFileNotFoundError(params.path, { cause: error });
             }
             if (error instanceof SandboxNotFoundError) {
-              throw new SandboxNotAvailableError(params.sandboxId);
+              throw new SandboxNotAvailableError(params.sandboxId, { cause: error });
             }
             throw error;
           }
@@ -669,6 +697,7 @@ export class E2BSandboxProvider implements SandboxProvider<E2BSandboxEnvironment
         return context.with(suppressTracing(context.active()), async () => {
           try {
             const sandbox = await this.getOrCreateSandbox(params.sandboxId);
+            await sandbox.setTimeout(this.sandboxTimeoutMs);
             await sandbox.files.makeDir(dirname(params.remotePath), { user: E2B_USER });
             // A pooled Node Buffer shares one ArrayBuffer with unrelated bytes; copying the view into
             // its own Uint8Array yields an ArrayBuffer holding exactly this file's bytes.
@@ -676,7 +705,7 @@ export class E2BSandboxProvider implements SandboxProvider<E2BSandboxEnvironment
           } catch (error) {
             this.evictOnConnectionFault({ sandboxId: params.sandboxId, error });
             if (error instanceof SandboxNotFoundError) {
-              throw new SandboxNotAvailableError(params.sandboxId);
+              throw new SandboxNotAvailableError(params.sandboxId, { cause: error });
             }
             throw error;
           }

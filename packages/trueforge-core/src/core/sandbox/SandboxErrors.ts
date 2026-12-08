@@ -16,11 +16,19 @@ export class SandboxSecretsUnavailableError extends Error {
   }
 }
 
+/** The provider refuses to start another sandbox for the tenant. Not a SandboxError: it is a quota, not a request fault. */
+export class SandboxCapacityError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'SandboxCapacityError';
+  }
+}
+
 export class SandboxFileNotFoundError extends SandboxError {
   readonly statusCode = 404;
 
-  constructor(path: string) {
-    super(`File not found: ${path}`);
+  constructor(path: string, options?: { cause: unknown }) {
+    super(`File not found: ${path}`, options);
     this.name = 'SandboxFileNotFoundError';
   }
 }
@@ -28,8 +36,8 @@ export class SandboxFileNotFoundError extends SandboxError {
 export class SandboxNotAvailableError extends SandboxError {
   readonly statusCode = 410;
 
-  constructor(sandboxId: string) {
-    super(`Sandbox '${sandboxId}' no longer exists — it may have been auto-deleted`);
+  constructor(sandboxId: string, options?: { cause: unknown }) {
+    super(`Sandbox '${sandboxId}' no longer exists — it may have been auto-deleted`, options);
     this.name = 'SandboxNotAvailableError';
   }
 }

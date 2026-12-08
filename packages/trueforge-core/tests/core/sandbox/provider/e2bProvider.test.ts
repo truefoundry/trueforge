@@ -15,6 +15,7 @@ import {
 import { E2BSandboxProvider, resolveE2BCodeModeHost } from '../../../../src/core/sandbox/provider/E2BProvider';
 import { createE2BSandboxEnvironment } from '../../../../src/core/sandbox/provider/E2BSandboxEnvironment';
 import {
+  SandboxCapacityError,
   SandboxFileNotFoundError,
   SandboxNotAvailableError,
   SandboxSecretsUnavailableError,
@@ -267,7 +268,8 @@ describe('E2BSandboxProvider exec', () => {
     const result = await provider.exec({ sandboxId: 'sbx-exec', command: 'echo 1', timeoutSeconds: 7 });
 
     expect(result).toEqual({ success: true, response: { exitCode: 0, result: '1\n' } });
-    expect(calls.setTimeout).toHaveBeenCalledWith(SANDBOX_TIMEOUT_MS);
+    // The deadline must outlast the command, or E2B would pause the sandbox while it runs.
+    expect(calls.setTimeout).toHaveBeenCalledWith(SANDBOX_TIMEOUT_MS + 7000);
     expect(calls.run).toHaveBeenCalledWith(
       'echo 1',
       expect.objectContaining({ cwd: '/home/user/workspace', timeoutMs: 7000, user: 'root' }),
@@ -329,6 +331,63 @@ describe('E2BSandboxProvider exec', () => {
     await expect(provider.exec({ sandboxId: 'sbx-gone', command: 'ls' })).rejects.toBeInstanceOf(
       SandboxNotAvailableError,
     );
+  });
+});
+
+describe('E2BSandboxProvider tenant capacity', () => {
+  function limitedProvider(client: E2B, max: number): E2BSandboxProvider {
+    return new E2BSandboxProvider({
+      client,
+      credentialScope: 'scope-cap',
+      tenantName: TENANT,
+      timeoutMs: 30_000,
+      sandboxTimeoutMs: SANDBOX_TIMEOUT_MS,
+      fileMaxBytesForDownload: 1024,
+      maxSandboxesPerTenant: max,
+      logger: makeSilentLogger(),
+    });
+  }
+
+  function stubRunning(client: E2B, count: number) {
+    const list = jest.fn().mockReturnValue({
+      nextItems: () => Promise.resolve(Array.from({ length: count }, () => ({}))),
+    });
+    Object.defineProperty(client.Sandbox, 'list', { configurable: true, value: list });
+    return list;
+  }
+
+  it("refuses a new sandbox once the tenant's running sandboxes reach the limit", async () => {
+    const client = makeClient();
+    const { create } = wireSandbox(client, 'sbx-cap');
+    const list = stubRunning(client, 2);
+
+    await expect(limitedProvider(client, 2).createSandbox(ENVIRONMENT)).rejects.toBeInstanceOf(SandboxCapacityError);
+
+    expect(list).toHaveBeenCalledWith({
+      query: { metadata: { [TENANT_KEY]: TENANT }, state: ['running'] },
+      limit: 2,
+    });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('creates a sandbox while the tenant is under the limit', async () => {
+    const client = makeClient();
+    const { create } = wireSandbox(client, 'sbx-under');
+    stubRunning(client, 1);
+
+    await limitedProvider(client, 2).createSandbox(ENVIRONMENT);
+
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not look anything up when no limit is set', async () => {
+    const client = makeClient();
+    wireSandbox(client, 'sbx-free');
+    const list = stubRunning(client, 99);
+
+    await makeProvider(client).createSandbox(ENVIRONMENT);
+
+    expect(list).not.toHaveBeenCalled();
   });
 });
 
@@ -590,6 +649,34 @@ describe('E2BSandboxProvider files', () => {
     stubDownload(() => Promise.resolve(fileResponse(new Array<number>(700).fill(1), new Array<number>(700).fill(1))));
 
     await expect(provider.downloadFile({ sandboxId: 'sbx-link', path: '/link' })).rejects.toThrow(/File too large/);
+  });
+
+  it('keeps the SDK error as the cause of a sandbox that no longer exists', async () => {
+    const client = makeClient();
+    const { calls } = wireSandbox(client, 'sbx-gone');
+    const provider = makeProvider(client);
+    await provider.createSandbox(ENVIRONMENT);
+    const notFound = new SandboxNotFoundError('gone');
+    calls.getInfo.mockRejectedValue(notFound);
+
+    await expect(provider.downloadFile({ sandboxId: 'sbx-gone', path: '/a' })).rejects.toMatchObject({
+      cause: notFound,
+    });
+  });
+
+  it('refreshes the sandbox timeout on download and upload', async () => {
+    const client = makeClient();
+    const { calls } = wireSandbox(client, 'sbx-touch');
+    stubDownload(() => Promise.resolve(fileResponse([1])));
+    const provider = makeProvider(client);
+    await provider.createSandbox(ENVIRONMENT);
+    calls.setTimeout.mockClear();
+
+    await provider.downloadFile({ sandboxId: 'sbx-touch', path: '/a' });
+    await provider.uploadFile({ sandboxId: 'sbx-touch', remotePath: '/b', content: Buffer.from('x') });
+
+    expect(calls.setTimeout).toHaveBeenCalledTimes(2);
+    expect(calls.setTimeout).toHaveBeenCalledWith(SANDBOX_TIMEOUT_MS);
   });
 
   it('reports a missing file as SandboxFileNotFoundError', async () => {
