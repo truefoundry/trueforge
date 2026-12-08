@@ -6,9 +6,10 @@ is never trusted on its own: S3 signed headers bind size and sha256, and the ser
 uploaded objects afterwards.
 
 Usage:
-  artifact_transfer_v1.py metadata <dir>
-      -> {"success", "exit_code", "error", "files": [{relative_path, size_bytes, sha256_b64}]}
-      (regular files only; symlinks and special files are skipped)
+  artifact_transfer_v1.py metadata <path>
+      -> {"success", "exit_code", "error", "base_path", "files": [{relative_path, size_bytes, sha256_b64}]}
+      (a file, or every regular file under a dir; symlinks and special files are skipped;
+       relative_path is relative to base_path: the dir itself, or the file's parent dir)
   artifact_transfer_v1.py upload <file_name>
       request: {"base_path", "files": [{relative_path, url, headers}], "created_at"}
       -> {"success", "exit_code", "files": [{path, status, error}]}   (never URLs)
@@ -121,11 +122,20 @@ def _measure(root: str, path: str) -> tuple[dict | None, str | None]:
         os.close(fd)
 
 
-def _gather_metadata(directory: str) -> tuple[dict, bool]:
-    if not os.path.isabs(directory):
-        raise ValueError("dir must be an absolute path")
-    if not os.path.isdir(directory):
-        return {"error": f"not a directory: {directory}", "files": []}, False
+def _gather_metadata(path: str) -> tuple[dict, bool]:
+    if not os.path.isabs(path):
+        raise ValueError("path must be an absolute path")
+    if os.path.isdir(path):
+        result, ok = _gather_dir(path)
+        return {"base_path": path, **result}, ok
+    base_path = os.path.dirname(path)
+    file, error = _measure(base_path, path)
+    if file is None:
+        return {"base_path": base_path, "error": error or f"not a file or directory: {path}", "files": []}, False
+    return {"base_path": base_path, "error": None, "files": [file]}, True
+
+
+def _gather_dir(directory: str) -> tuple[dict, bool]:
     files = []
     walk_errors: list[OSError] = []
     # followlinks=False: symlinked dirs are listed in dirnames but never entered.
@@ -259,7 +269,7 @@ def main() -> int:
     mode = sys.argv[1] if len(sys.argv) > 1 else None
     if mode not in MODES or len(sys.argv) != 2 + MODES[mode][1]:
         print(
-            "usage: artifact_transfer_v1.py metadata <dir> | upload <file_name> | download <file_name> <env_var>",
+            "usage: artifact_transfer_v1.py metadata <path> | upload <file_name> | download <file_name> <env_var>",
             file=sys.stderr,
         )
         return 2

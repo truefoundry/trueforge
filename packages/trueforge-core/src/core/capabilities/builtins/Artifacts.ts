@@ -21,6 +21,7 @@ export const ARTIFACTS_SERVER_ID = 'artifacts';
 export const PUSH_ARTIFACT_TOOL_NAME = 'push_artifact';
 export const PULL_ARTIFACT_TOOL_NAME = 'pull_artifact';
 export const LIST_ARTIFACTS_TOOL_NAME = 'list_artifacts';
+export const UPDATE_ARTIFACT_TOOL_NAME = 'update_artifact';
 const ARTIFACTS_INSTRUCTION_TAG = 'artifacts';
 const LIST_ARTIFACTS_PAGE_LIMIT = 25;
 
@@ -28,12 +29,18 @@ const pushArtifactInputSchema = z
   .object({
     artifact_id: z.string().min(1).optional().describe('Existing artifact to update. Omit to create a new artifact.'),
     name: ArtifactNameSchema.optional().describe('Name of the new artifact. Required when artifact_id is omitted.'),
-    dir: z.string().min(1).describe('Absolute sandbox directory to push. Every file under it is uploaded.'),
+    path: z
+      .string()
+      .min(1)
+      .describe(
+        'Absolute sandbox path of the file or directory to push. For a directory, every file under it is uploaded.',
+      ),
     entry_point: z
       .string()
       .min(1)
       .transform(p => normalize(p))
-      .describe('Main file, relative to dir (e.g. index.html).'),
+      .optional()
+      .describe('Main file, relative to the pushed directory (e.g. index.html). Optional when pushing a single file.'),
   })
   .strict();
 
@@ -69,21 +76,36 @@ const listArtifactsInputSchema = z
 
 type ListArtifactsInput = z.infer<typeof listArtifactsInputSchema>;
 
+const updateArtifactInputSchema = z
+  .object({
+    artifact_id: z.string().min(1).describe('Artifact to update.'),
+    name: ArtifactNameSchema.describe('New name of the artifact.'),
+  })
+  .strict();
+
+type UpdateArtifactInput = z.infer<typeof updateArtifactInputSchema>;
+
 function buildArtifactsInstruction(builder: InstructionBuilder): void {
   builder.addSection(
     ARTIFACTS_INSTRUCTION_TAG,
     dedent`
-      The Agent has system tools, ${PUSH_ARTIFACT_TOOL_NAME}, ${PULL_ARTIFACT_TOOL_NAME} and ${LIST_ARTIFACTS_TOOL_NAME}, for artifacts: named sets of files (e.g. a report, web page or dashboard) the user can open later. ${PUSH_ARTIFACT_TOOL_NAME} saves files built in the sandbox as an artifact; ${PULL_ARTIFACT_TOOL_NAME} downloads the latest files of an artifact into the sandbox; ${LIST_ARTIFACTS_TOOL_NAME} lists existing artifacts the Agent can pull.
+      The Agent has system tools, ${PUSH_ARTIFACT_TOOL_NAME}, ${PULL_ARTIFACT_TOOL_NAME}, ${LIST_ARTIFACTS_TOOL_NAME} and ${UPDATE_ARTIFACT_TOOL_NAME}, for artifacts: named, versioned files or sets of files (e.g. a report, document, web page, dashboard or dataset) that outlive the sandbox, so the user can open, share and come back to them later. ${PUSH_ARTIFACT_TOOL_NAME} saves a sandbox file or directory as an artifact; ${PULL_ARTIFACT_TOOL_NAME} downloads the latest files of an artifact into the sandbox; ${LIST_ARTIFACTS_TOOL_NAME} lists existing artifacts the Agent can pull; ${UPDATE_ARTIFACT_TOOL_NAME} renames an artifact.
+
+      Users rarely say "artifact": they ask for a file, report, page or document, or refer to one made earlier. The Agent should use these tools whenever the work produces or changes files meant for the user, without waiting to be asked.
 
       When to use ${PUSH_ARTIFACT_TOOL_NAME}:
-      - The user asks to save, publish or share files built in the sandbox.
-      - The user asks to change an artifact pushed earlier: the Agent should push the updated files to its artifact_id instead of creating a new artifact.
+      - The Agent created files the user is meant to open, keep or share (e.g. "write a report", "build a dashboard"): push them before replying.
+      - The Agent changed files of an existing artifact: push the updated files to its artifact_id instead of creating a new artifact.
+      - Not for scratch, intermediate or temporary files.
 
       When to use ${PULL_ARTIFACT_TOOL_NAME}:
-      - The Agent needs to read or edit an existing artifact's files.
+      - Before reading or editing files the user refers to from earlier work or attaches (e.g. "update the report", "add a chart to the dashboard"); edit the pulled copy, then push it back.
 
       When to use ${LIST_ARTIFACTS_TOOL_NAME}:
-      - The Agent needs the artifact_id of an existing artifact it does not have, e.g. the user refers to an earlier artifact by name.
+      - The Agent needs the artifact_id of an existing artifact it does not have, e.g. the user refers to earlier work by name or description.
+
+      When to use ${UPDATE_ARTIFACT_TOOL_NAME}:
+      - The user asks to rename an artifact.
     `,
   );
 }
@@ -91,13 +113,14 @@ function buildArtifactsInstruction(builder: InstructionBuilder): void {
 /** What the tool does and its limits — param details live on the Zod schema `.describe`s. */
 function pushArtifactToolDescription(limits: IArtifactsProvider['limits']): string {
   return [
-    'Push a sandbox directory as a new artifact, or to update an existing artifact. Returns the artifact id, name and URL.',
+    'Save a sandbox file or directory as an artifact the user can open and share: a new artifact, or a new version of an existing one. Returns the artifact id and name.',
+    'Call it whenever the Agent creates or changes files meant for the user, even if the user did not ask to save them.',
     '',
     'Rules:',
     '- To create an artifact, the Agent must omit artifact_id and set name; to update one, the Agent must set its artifact_id.',
     `- The Agent must push at most ${String(limits.max_files)} files and ${String(limits.max_total_bytes)} bytes in total; empty files are rejected.`,
     '- Symlinks and special files are skipped.',
-    '- The Agent must set entry_point to the main file the user sees first when opening the artifact (e.g. index.html for a web page or report.md for a report), given as a path relative to dir.',
+    '- When pushing a directory, the Agent must set entry_point to the main file the user sees first when opening the artifact (e.g. index.html for a web page or report.md for a report), given as a path relative to the directory.',
   ].join('\n');
 }
 
@@ -110,6 +133,9 @@ const LIST_ARTIFACTS_TOOL_DESCRIPTION = [
   'Returns artifacts, each with its artifact_id, name, creator, files_metadata (entry_point, is_dir and total_bytes), created_at and updated_at, and next_page_token: an opaque token for the next page, or null on the last page.',
   'To read the next page, the Agent passes next_page_token unchanged as page_token; the Agent must not construct or edit a page_token. Omitting page_token returns the first page.',
 ].join('\n');
+
+const UPDATE_ARTIFACT_TOOL_DESCRIPTION =
+  'Rename an artifact. Returns data: the updated artifact with its id, name, created_by_subject, files_metadata (is_dir, size_bytes and entry_point), created_at and updated_at.';
 
 type SandboxMetadata = { sandboxInfo: SandboxInfo; sandboxCreated: boolean } | undefined;
 
@@ -168,6 +194,12 @@ class ArtifactTools extends LocalToolMCP {
         schema: listArtifactsInputSchema,
         handler: input => this.list(input),
       }),
+      defineTool({
+        name: UPDATE_ARTIFACT_TOOL_NAME,
+        description: UPDATE_ARTIFACT_TOOL_DESCRIPTION,
+        schema: updateArtifactInputSchema,
+        handler: input => this.update(input),
+      }),
     ];
   }
 
@@ -200,11 +232,11 @@ class ArtifactTools extends LocalToolMCP {
 
     let metadata: SandboxMetadata;
     try {
-      const gathered = await sandbox.gatherArtifactDirMetadata(input.dir);
+      const gathered = await sandbox.gatherArtifactDirMetadata(input.path);
       metadata = { sandboxInfo: gathered.sandboxInfo, sandboxCreated: gathered.sandboxCreated };
       const check = checkArtifactPush({
         metadata: gathered.result,
-        entry_point: input.entry_point,
+        entry_point: input.entry_point ?? null,
         limits: provider.limits,
       });
       if (!check.ok) {
@@ -227,7 +259,7 @@ class ArtifactTools extends LocalToolMCP {
       );
       const uploaded = await sandbox.uploadArtifactFiles({
         requestId: pushId,
-        request: { base_path: input.dir, files },
+        request: { base_path: gathered.result.base_path, files },
       });
       if (!uploaded.result.success) {
         return failure(`Upload failed: ${failedTransfers(uploaded.result.files)}`, metadata);
@@ -252,7 +284,7 @@ class ArtifactTools extends LocalToolMCP {
       // Directory when the push stored several files or a single file nested under a subfolder.
       const is_dir = stored.size > 1 || [...stored.keys()].some(key => key.slice(rootPath.length + 1).includes('/'));
       const files_metadata: ArtifactFilesMetadata = {
-        entry_point: input.entry_point,
+        entry_point: check.entry_point,
         total_bytes: check.total_bytes,
         root_path: rootPath,
         is_dir: is_dir,
@@ -266,12 +298,7 @@ class ArtifactTools extends LocalToolMCP {
         return failure(`Artifact not found: ${artifactId}`, metadata);
       }
       return toolResultResponse({
-        text: JSON.stringify({
-          artifact_id: artifactId,
-          name,
-          // TODO: placeholder; no UI or server route serves this path yet.
-          url: `/artifacts/${artifactId}`,
-        }),
+        text: JSON.stringify({ artifact_id: artifactId, name }),
         overrides: metadata,
       });
     } catch (error) {
@@ -348,6 +375,27 @@ class ArtifactTools extends LocalToolMCP {
     } catch (error) {
       logger.error('list_artifacts failed', { ...extractErrorLogFields(error), reportable_error: { error } });
       return failure(`List failed: ${error instanceof Error ? error.message : String(error)}`, undefined);
+    }
+  }
+
+  private async update(input: UpdateArtifactInput): Promise<CallToolResponse> {
+    const { provider, logger } = this.#options;
+    const artifact = await provider.getArtifactWithAccess({ artifact_id: input.artifact_id });
+    if (artifact === undefined) {
+      return failure(`Artifact not found: ${input.artifact_id}`, undefined);
+    }
+    if (artifact.access !== 'write') {
+      return failure('User does not have access to update this artifact.', undefined);
+    }
+    try {
+      const updated = await provider.updateArtifact({ artifact_id: input.artifact_id, name: input.name });
+      if (updated === undefined) {
+        return failure(`Artifact not found: ${input.artifact_id}`, undefined);
+      }
+      return toolResultResponse({ text: JSON.stringify({ data: updated }) });
+    } catch (error) {
+      logger.error('update_artifact failed', { ...extractErrorLogFields(error), reportable_error: { error } });
+      return failure(`Update failed: ${error instanceof Error ? error.message : String(error)}`, undefined);
     }
   }
 }

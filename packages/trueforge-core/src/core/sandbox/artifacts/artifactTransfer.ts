@@ -37,6 +37,8 @@ export type ArtifactTransferFileResult = z.infer<typeof ArtifactTransferFileResu
 export const ArtifactDirMetadataSchema = z.object({
   ...ArtifactResultEnvelope,
   error: z.string().nullable(),
+  /** The pushed dir, or a pushed file's parent dir; `files` paths are relative to it. */
+  base_path: z.string(),
   files: z.array(
     z.object({
       relative_path: z.string(),
@@ -80,11 +82,11 @@ export function artifactPullDir(params: { artifactsDir: string; artifactId: stri
 export function buildArtifactMetadataCommand(params: {
   scriptPath: string;
   artifactsDir: string;
-  dir: string;
+  path: string;
 }): string {
   return [
     `umask 077 && mkdir -p ${shellEscape(join(params.artifactsDir, UPLOAD_REQUESTS_DIR_NAME))}`,
-    `python3 ${shellEscape(params.scriptPath)} metadata ${shellEscape(params.dir)}`,
+    `python3 ${shellEscape(params.scriptPath)} metadata ${shellEscape(params.path)}`,
   ].join(' && ');
 }
 

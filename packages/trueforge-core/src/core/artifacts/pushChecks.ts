@@ -3,12 +3,15 @@ import { isSafeRelativePath } from './artifactPath';
 import type { ArtifactFile, ArtifactPushLimits } from './ArtifactsProvider';
 
 type ArtifactPushCheckResult =
-  { ok: true; files: ArtifactFile[]; total_bytes: number } | { ok: false; errors: string[] };
+  { ok: true; files: ArtifactFile[]; total_bytes: number; entry_point: string } | { ok: false; errors: string[] };
 
-/** Checks the pushed dir's metadata against the push limits; `entry_point` is relative to the pushed dir. */
+/**
+ * Checks the pushed metadata against the push limits; `entry_point` is relative to the metadata's `base_path`
+ * and defaults to the only file when null.
+ */
 export function checkArtifactPush(input: {
   metadata: ArtifactDirMetadata;
-  entry_point: string;
+  entry_point: string | null;
   limits: ArtifactPushLimits;
 }): ArtifactPushCheckResult {
   const { metadata, limits } = input;
@@ -35,11 +38,15 @@ export function checkArtifactPush(input: {
   if (totalBytes > limits.max_total_bytes) {
     errors.push(`total size ${String(totalBytes)} bytes exceeds ${String(limits.max_total_bytes)} bytes`);
   }
-  if (!files.some(f => f.relative_path === input.entry_point)) {
-    errors.push(`entry_point ${input.entry_point} is not a file in the directory`);
+  const [onlyFile] = files.length === 1 ? files : [];
+  const entryPoint = input.entry_point ?? onlyFile?.relative_path;
+  if (entryPoint === undefined) {
+    errors.push('entry_point is required unless exactly one file is pushed');
+  } else if (!files.some(f => f.relative_path === entryPoint)) {
+    errors.push(`entry_point ${entryPoint} is not a file in the directory`);
   }
-  if (errors.length > 0) {
+  if (errors.length > 0 || entryPoint === undefined) {
     return { ok: false, errors };
   }
-  return { ok: true, files, total_bytes: totalBytes };
+  return { ok: true, files, total_bytes: totalBytes, entry_point: entryPoint };
 }

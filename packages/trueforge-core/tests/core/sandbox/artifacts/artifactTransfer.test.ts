@@ -67,12 +67,14 @@ describe('artifact_transfer_v1.py', () => {
   }
 
   it('metadata returns size and sha256 for every file under the dir', () => {
-    const { status, output } = run('metadata', makeReport());
+    const report = makeReport();
+    const { status, output } = run('metadata', report);
     expect(status).toBe(0);
     expect(output).toEqual({
       success: true,
       exit_code: 0,
       error: null,
+      base_path: report,
       files: [
         { relative_path: 'img/chart.png', size_bytes: 3, sha256_b64: expect.any(String) },
         {
@@ -121,6 +123,7 @@ describe('artifact_transfer_v1.py', () => {
         success: false,
         exit_code: 1,
         error: 'cannot read img: Permission denied',
+        base_path: report,
         files: [],
       });
     } finally {
@@ -128,9 +131,20 @@ describe('artifact_transfer_v1.py', () => {
     }
   });
 
-  it('metadata rejects a missing dir', () => {
+  it('metadata returns a single file relative to its parent dir', () => {
+    const report = makeReport();
+    const { status, output } = run('metadata', join(report, 'index.html'));
+    expect(status).toBe(0);
+    expect(output).toMatchObject({
+      success: true,
+      base_path: report,
+      files: [{ relative_path: 'index.html', size_bytes: 5 }],
+    });
+  });
+
+  it('metadata rejects a missing path', () => {
     const { output } = run('metadata', join(root, 'nope'));
-    expect(output).toMatchObject({ success: false, exit_code: 1, error: expect.stringContaining('not a directory') });
+    expect(output).toMatchObject({ success: false, exit_code: 1, error: expect.stringContaining('cannot read nope') });
   });
 
   it('upload deletes its request file and reports per-file status', () => {
@@ -391,7 +405,7 @@ describe('artifact_transfer_v1.py', () => {
 describe('Sandbox artifact transfer', () => {
   const ARTIFACTS_DIR = '/prov/artifacts';
   const SCRIPT = '/prov/artifact_transfer_v1.py';
-  const METADATA_OUTPUT = { success: true, exit_code: 0, error: null, files: [] };
+  const METADATA_OUTPUT = { success: true, exit_code: 0, error: null, base_path: '/home/trueforge/report', files: [] };
   const UPLOAD_OUTPUT = { success: true, exit_code: 0, files: [] };
   const DOWNLOAD_OUTPUT = { success: true, exit_code: 0, base_path: 'ignored', files: [] };
 

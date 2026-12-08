@@ -737,11 +737,14 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     };
   }
 
-  /** Measures every regular file under `dir` (size + sha256); symlinks and special files are skipped. */
-  async gatherArtifactDirMetadata(dir: string): Promise<ArtifactTransferRun<ArtifactDirMetadata>> {
+  /**
+   * Measures the file at `path`, or every regular file under it when it is a directory (size + sha256);
+   * symlinks and special files are skipped.
+   */
+  async gatherArtifactDirMetadata(path: string): Promise<ArtifactTransferRun<ArtifactDirMetadata>> {
     return this.runArtifactTransferScript({
       schema: ArtifactDirMetadataSchema,
-      command: paths => buildArtifactMetadataCommand({ ...paths, dir }),
+      command: paths => buildArtifactMetadataCommand({ ...paths, path }),
       requestFile: undefined,
       env: undefined,
       timeoutSeconds: ARTIFACT_METADATA_EXEC_TIMEOUT_SECONDS,
