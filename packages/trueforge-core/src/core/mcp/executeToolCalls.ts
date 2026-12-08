@@ -227,7 +227,7 @@ export async function executeToolCalls({
       continue;
     }
 
-    const { result, wasInitialized } = response;
+    const { result, newConnectionInfo } = response;
 
     let content: string;
     let isStructuredContent = false;
@@ -253,8 +253,8 @@ export async function executeToolCalls({
       isStructuredContent,
       completedAt,
     });
-    if (wasInitialized) {
-      initializationInfo.push(wasInitialized);
+    if (newConnectionInfo) {
+      initializationInfo.push(newConnectionInfo);
     }
     if (response.sandboxCreated && response.sandboxInfo) {
       sandboxCreated = response.sandboxInfo;
