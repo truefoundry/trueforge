@@ -4,11 +4,12 @@ import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
 import { McpToolInfo } from "./McpToolInfo.js";
+import { TrueForgeSystemToolInfo } from "./TrueForgeSystemToolInfo.js";
 import { TrueFoundrySystemToolInfo } from "./TrueFoundrySystemToolInfo.js";
 
 export const ToolInfo: core.serialization.Schema<serializers.ToolInfo.Raw, TrueForge.ToolInfo> =
-    core.serialization.undiscriminatedUnion([McpToolInfo, TrueFoundrySystemToolInfo]);
+    core.serialization.undiscriminatedUnion([McpToolInfo, TrueForgeSystemToolInfo, TrueFoundrySystemToolInfo]);
 
 export declare namespace ToolInfo {
-    export type Raw = McpToolInfo.Raw | TrueFoundrySystemToolInfo.Raw;
+    export type Raw = McpToolInfo.Raw | TrueForgeSystemToolInfo.Raw | TrueFoundrySystemToolInfo.Raw;
 }

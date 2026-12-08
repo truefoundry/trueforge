@@ -119,6 +119,7 @@ describe('orchestration: dynamic sub-agent', () => {
   it('delegates via create_sub_agent, routes child result to parent, then finishes', async () => {
     let agentThreadInput: AgentThreadConstructorInput = {
       lastUsedModel: null,
+      resolveLastUsedModel: null,
       // AgentDefinition
       definition: {
         instruction: INSTRUCTION,
@@ -184,6 +185,7 @@ describe('orchestration: dynamic sub-agent', () => {
       };
       return new AgentThread({
         lastUsedModel: null,
+        resolveLastUsedModel: null,
         definition: agentDefinition,
         resolveModel: () =>
           Promise.resolve({
@@ -231,6 +233,18 @@ describe('orchestration: dynamic sub-agent', () => {
     }
 
     expect(outcome.events).toMatchObject(EXPECTED_EVENTS);
+    const toolDelta = outcome.events
+      .filter(event => event.type === EventType.MODEL_MESSAGE_DELTA)
+      .flatMap(event => event.tool_calls ?? [])
+      .find(toolCall => toolCall.function?.name === 'create_sub_agent');
+    const completedToolCall = outcome.events
+      .filter(event => event.type === InternalEventType.AGENT_CONTEXT_APPEND)
+      .flatMap(event => event.output)
+      .filter(event => event.type === EventType.MODEL_MESSAGE)
+      .flatMap(event => event.tool_calls ?? [])
+      .find(toolCall => toolCall.function.name === 'create_sub_agent');
+    expect(toolDelta?.tool_info).toMatchObject({ type: 'truefoundry-system', server_name: 'sub_agents' });
+    expect(completedToolCall?.tool_info).toMatchObject({ type: 'truefoundry-system', server_name: 'sub_agents' });
     expect(outcome.result).toMatchObject(OUTPUT);
     expect(outcome.result.root_agent_error).toBeUndefined();
     expect(llmCreateInputs(threadModelClient(thread_1))).toMatchObject(EXPECTED_ROOT_LLM_INPUT);

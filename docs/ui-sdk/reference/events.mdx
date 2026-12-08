@@ -175,14 +175,15 @@ interface ToolCall {
 }
 
 type ToolInfo =
-  | { type: "trueforge-system"; name: string }
+  | { type: "trueforge-system" | "truefoundry-system"; name: string }
   | { type: "mcp"; serverId: string; serverName: string; name: string }
   | { type: string; name?: string };
 ```
 
 `function.arguments` is a JSON **string**, not an object. `toolInfo` drives presentation: the
 `mcp` variant is what lets the UI label a call with the server it came from, and the open third
-variant lets you introduce your own tool categories.
+variant lets you introduce your own tool categories. `trueforge-system` and `truefoundry-system`
+both mark a built-in tool; check for either with `isSystemToolInfoType(toolInfo.type)`.
 
 Streaming a call in pieces uses a delta shape keyed by position:
 

@@ -39,7 +39,7 @@ import { ModelProviderError } from '../errors';
 import { getOperationMetrics, httpStatusClass, type OutboundHttpStatusClass } from '../observability/operationMetrics';
 import { describeUnknownError, extractErrorLogFields, isReportableError } from '../util/errorLogFields';
 import { modelSsrfFetch } from '../util/outboundFetch';
-import type { ILLM, LLMCreateParams, LLMCreateParamsStreaming, LLMRequestOptions } from './ILLM';
+import type { ILLM, LLMCreateParams, LLMCreateParamsStreaming } from './ILLM';
 import {
   type CompletionUsage,
   type ExtendedChatCompletionChunk,
@@ -56,6 +56,7 @@ import {
   readThinkingBlocks,
   thinkingBlocksReplayOptions,
 } from './openAICompatibleReasoning';
+import { buildOutboundRequestHeaders, type LLMRequestOptions } from './requestOptions';
 import { resolveMaxOutputTokens } from './usage';
 
 // ---------------------------------------------------------------------------
@@ -167,65 +168,6 @@ function compatibleModel(config: VercelAIProviderConfig): LanguageModel {
     ...(Object.keys(headers).length > 0 ? { headers } : {}),
   });
   return client(model.id);
-}
-
-/** Gateway header carrying stringified JSON metadata (TrueFoundry AI Gateway). */
-const X_TFY_METADATA = 'x-tfy-metadata';
-
-/**
- * Merge client defaults with per-call headers/metadata.
- * TrueFoundry also stamps anthropic-beta, forward-pings, and folds `metadata` into `x-tfy-metadata`.
- */
-export function buildOutboundRequestHeaders(input: {
-  providerType: VercelAIProviderName;
-  clientHeaders: Record<string, string>;
-  options: LLMRequestOptions | undefined;
-}): Record<string, string> {
-  let headers: Record<string, string> = {
-    ...input.clientHeaders,
-    ...input.options?.headers,
-  };
-
-  if (input.providerType !== 'truefoundry') {
-    return headers;
-  }
-
-  // More straightforward than mutating tool definitions for fine-grained tool streaming.
-  // TODO: fine-grained-tool-streaming-2025-05-14 is considered deprecated.
-  headers = {
-    ...headers,
-    'anthropic-beta': 'fine-grained-tool-streaming-2025-05-14',
-    'x-tfy-forward-pings': 'true',
-  };
-
-  const metadata = input.options?.metadata;
-  if (metadata === undefined || Object.keys(metadata).length === 0) {
-    return headers;
-  }
-
-  let existing: Record<string, string> = {};
-  const withoutMetadata: Record<string, string> = {};
-  for (const [key, value] of Object.entries(headers)) {
-    if (key.toLowerCase() === X_TFY_METADATA) {
-      try {
-        const parsed: unknown = JSON.parse(value);
-        if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          existing = Object.fromEntries(
-            Object.entries(parsed).filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
-          );
-        }
-      } catch {
-        existing = {};
-      }
-      continue;
-    }
-    withoutMetadata[key] = value;
-  }
-
-  return {
-    ...withoutMetadata,
-    [X_TFY_METADATA]: JSON.stringify({ ...existing, ...metadata }),
-  };
 }
 
 export function buildLanguageModel(config: VercelAIProviderConfig): LanguageModel {

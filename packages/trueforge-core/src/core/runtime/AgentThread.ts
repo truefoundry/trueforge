@@ -8,6 +8,7 @@ import type {
   PostToolCallAgentContextProcessor,
   PreLLMAgentContextProcessor,
   PreLLMEphemeralAgentContextProcessor,
+  PreModelSwitchContextProcessor,
   PreSendContextProcessor,
 } from '../capabilities/AgentContextProcessor';
 import { ARTIFACTS_SERVER_ID } from '../capabilities/builtins/Artifacts';
@@ -31,7 +32,6 @@ import {
   type ThreadContextCompactionFinishedEvent,
   type ThreadContextCompactionStartedEvent,
   type ThreadOverwriteContextEvent,
-  type ThreadSwitchModelEvent,
   type ToolApprovalPolicy,
   type ToolApprovalRequiredEvent,
   type ToolResponseEvent,
@@ -482,6 +482,7 @@ export class AgentThread {
   private readonly modelResolver: AgentThreadConstructorInput['resolveModel'];
   /** Model this thread last ran on. Null when it has not run before. */
   private readonly lastUsedModel: ModelSnapshot | null;
+  private readonly lastUsedModelResolver: AgentThreadConstructorInput['resolveLastUsedModel'];
   readonly agentInfo?: AgentInfo | undefined;
   private readonly title: string;
 
@@ -489,6 +490,7 @@ export class AgentThread {
   private currentContextUsage: CurrentContextUsage;
   private preSendContextProcessors: PreSendContextProcessor[];
   private preLLMContextProcessors: PreLLMAgentContextProcessor[];
+  private preModelSwitchContextProcessors: PreModelSwitchContextProcessor[];
   private preEphemeralLLMContextProcessors: PreLLMEphemeralAgentContextProcessor[];
   private postToolCallContextProcessor: PostToolCallAgentContextProcessor[];
 
@@ -523,6 +525,7 @@ export class AgentThread {
     this.definition = input.definition;
     this.modelResolver = input.resolveModel;
     this.lastUsedModel = input.lastUsedModel;
+    this.lastUsedModelResolver = input.resolveLastUsedModel;
     this.context = input.context ? [...input.context] : [];
     this.title = input.title;
     this.parent = input.parent;
@@ -535,6 +538,7 @@ export class AgentThread {
     const capabilities = input.capabilities ?? [];
     this.systemToolSets = capabilities.flatMap(c => c.systemToolSets ?? []);
     this.preLLMContextProcessors = capabilities.flatMap(c => c.preLLMProcessors ?? []);
+    this.preModelSwitchContextProcessors = capabilities.flatMap(c => c.preModelSwitchProcessors ?? []);
     this.preEphemeralLLMContextProcessors = capabilities.flatMap(c => c.preLLMEphemeralProcessors ?? []);
     this.postToolCallContextProcessor = capabilities.flatMap(c => c.postToolCallProcessors ?? []);
     this.toolResponseProcessors = capabilities.flatMap(c => c.toolResponseProcessors ?? []);
@@ -955,8 +959,11 @@ export class AgentThread {
     return this.resolved?.model;
   }
 
-  /** Resolves the thread's model, recording a routed choice only when it differs from the last one this thread ran. */
-  private async *resolveModel(): AsyncGenerator<ThreadSwitchModelEvent, ModelResolution, unknown> {
+  /**
+   * Resolves the thread's model, recording a routed choice only when it differs from the last one this thread ran.
+   * A switch first compacts the context on the model it was built on, in case the incoming model cannot hold it.
+   */
+  private async *resolveModel(): AsyncGenerator<AgentThreadEvent, ModelResolution, unknown> {
     const resolved = await this.modelResolver();
     const { model, decision } = resolved;
     if (decision !== null) {
@@ -967,6 +974,10 @@ export class AgentThread {
       const lastUsed = this.lastUsedModel;
       const sameAsLastUsed = lastUsed !== null && lastUsed.name === model.name && lastUsed.effort === effort;
       if (!sameAsLastUsed) {
+        // A thread's first model has nothing to switch from.
+        if (this.lastUsedModelResolver !== null) {
+          yield* this.executeContextProcessors('preModelSwitch', resolved);
+        }
         yield {
           type: EventType.THREAD_SWITCH_MODEL,
           id: newEventId(),
@@ -1124,8 +1135,13 @@ export class AgentThread {
     void,
     unknown
   >;
+  private executeContextProcessors(
+    hook: 'preModelSwitch',
+    switchingTo: ModelResolution,
+  ): AsyncGenerator<AgentThreadEvent, void, unknown>;
   private async *executeContextProcessors(
-    hook: 'preSend' | 'preLLM' | 'postToolCall',
+    hook: 'preSend' | 'preLLM' | 'preModelSwitch' | 'postToolCall',
+    switchingTo?: ModelResolution,
   ): AsyncGenerator<
     | ThreadOverwriteContextEvent
     | ThreadContextCompactionStartedEvent
@@ -1153,6 +1169,18 @@ export class AgentThread {
           ...this.requireResolved(),
         };
         processors = this.preLLMContextProcessors.map(p => () => p.processPreLLM(execution));
+        break;
+      }
+      case 'preModelSwitch': {
+        // The incoming model is not the thread's model yet, so it is passed in.
+        const resolvePreviousModel = this.lastUsedModelResolver;
+        if (switchingTo === undefined || resolvePreviousModel === null) {
+          throw new Error(`Unreachable: thread ${this.threadId} switches models without a previous one`);
+        }
+        const execution: Readonly<AgentThreadExecutionContext> = { ...preSend, ...switchingTo };
+        processors = this.preModelSwitchContextProcessors.map(
+          p => () => p.processPreModelSwitch(execution, resolvePreviousModel),
+        );
         break;
       }
       case 'postToolCall': {

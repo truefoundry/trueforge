@@ -9,12 +9,14 @@ export const TrueFoundrySystemToolInfo: core.serialization.ObjectSchema<
     TrueForge.TrueFoundrySystemToolInfo
 > = core.serialization.object({
     name: core.serialization.string(),
+    serverName: core.serialization.property("server_name", core.serialization.string()),
     type: core.serialization.stringLiteral("truefoundry-system"),
 });
 
 export declare namespace TrueFoundrySystemToolInfo {
     export interface Raw {
         name: string;
+        server_name: string;
         type: "truefoundry-system";
     }
 }
