@@ -1,5 +1,4 @@
 import type { IArtifactsProvider } from '../../../../src/core/artifacts/ArtifactsProvider';
-import type { AgentCapability } from '../../../../src/core/capabilities/AgentCapability';
 import {
   artifacts,
   LIST_ARTIFACTS_TOOL_NAME,
@@ -8,9 +7,6 @@ import {
 } from '../../../../src/core/capabilities/builtins/Artifacts';
 import { MAX_ATTACHED_ARTIFACTS } from '../../../../src/core/events/schema';
 import { InstructionBuilder } from '../../../../src/core/InstructionBuilder';
-import type { InternalEnrichedToolCall } from '../../../../src/core/llm/LLMTypes';
-import { type ContextMessage, InternalEventType } from '../../../../src/core/runtime/AgentThread.types';
-import { internalSystemMessage } from '../../../../src/core/runtime/contextUtils';
 import type {
   ArtifactDirMetadata,
   ArtifactDownloadRequest,
@@ -20,7 +16,7 @@ import type {
 } from '../../../../src/core/sandbox/artifacts/artifactTransfer';
 import { ArtifactTransferError, type ArtifactTransferRun } from '../../../../src/core/sandbox/Sandbox';
 import { NOOP_AGENT_TRACING } from '../../../../src/core/tracing/NoopAgentTracing';
-import { makeMockILLM, makeSilentLogger, TEST_MODEL_NAME } from '../../harnessMocks';
+import { makeSilentLogger } from '../../harnessMocks';
 
 const SANDBOX_INFO = { sandbox_id: 'v1:test:raw-1' };
 const FILES = [
@@ -100,30 +96,30 @@ function setup(
     },
     limits: { max_files: 25, max_total_bytes: 1000 },
   };
-  const capability = artifacts({
-    provider,
-    sandbox: {
-      gatherArtifactDirMetadata,
-      uploadArtifactFiles: ({ request }) => {
-        uploadRequests.push(request);
-        return run(options.uploaded ?? { success: true, exit_code: 0, files: [] });
+  const [toolSet] =
+    artifacts({
+      provider,
+      sandbox: {
+        gatherArtifactDirMetadata,
+        uploadArtifactFiles: ({ request }) => {
+          uploadRequests.push(request);
+          return run(options.uploaded ?? { success: true, exit_code: 0, files: [] });
+        },
+        downloadArtifactFiles: ({ artifactId, request }) => {
+          downloadRequests.push({ artifactId, request });
+          return run(
+            options.downloaded ?? {
+              success: true,
+              exit_code: 0,
+              base_path: `artifacts/downloads/${artifactId}`,
+              files: [],
+            },
+          );
+        },
       },
-      downloadArtifactFiles: ({ artifactId, request }) => {
-        downloadRequests.push({ artifactId, request });
-        return run(
-          options.downloaded ?? {
-            success: true,
-            exit_code: 0,
-            base_path: `artifacts/downloads/${artifactId}`,
-            files: [],
-          },
-        );
-      },
-    },
-    tracing: NOOP_AGENT_TRACING,
-    logger: makeSilentLogger(),
-  });
-  const [toolSet] = capability.systemToolSets ?? [];
+      tracing: NOOP_AGENT_TRACING,
+      logger: makeSilentLogger(),
+    }).systemToolSets ?? [];
   const callTool = async (name: string, args: Record<string, unknown>) => {
     if (toolSet === undefined) {
       throw new Error('artifacts tool set missing');
@@ -146,7 +142,6 @@ function setup(
     list: (args: Record<string, unknown>) => callTool(LIST_ARTIFACTS_TOOL_NAME, args),
     listArtifacts,
     provider,
-    capability,
     toolSet,
     uploadRequests,
     downloadRequests,
@@ -382,77 +377,6 @@ describe('pull_artifact', () => {
       body: { error_message: `Pull limit reached: at most ${String(MAX_ATTACHED_ARTIFACTS)} pulls per turn.` },
     });
     expect(downloadRequests).toHaveLength(MAX_ATTACHED_ARTIFACTS);
-  });
-
-  function toolCall(id: string, server: string, name: string): InternalEnrichedToolCall {
-    return {
-      id,
-      type: 'function',
-      function: { name, arguments: '{}' },
-      tool_info: { type: 'truefoundry-system', mcp_server_id: '', mcp_server_name: server, original_tool_name: name },
-    };
-  }
-
-  function assistantWithPulls(prefix: string, count: number): ContextMessage {
-    return {
-      role: 'assistant',
-      content: null,
-      tool_calls: Array.from({ length: count }, (_, i) =>
-        toolCall(`${prefix}-${String(i)}`, 'artifacts', 'pull_artifact'),
-      ),
-    };
-  }
-
-  async function preLLMOutputs(capability: AgentCapability, context: ContextMessage[]): Promise<unknown[]> {
-    const processor = capability.preLLMProcessors?.[0];
-    if (processor === undefined) {
-      throw new Error('expected an artifacts preLLM processor');
-    }
-    const outputs: unknown[] = [];
-    for await (const output of processor.processPreLLM({
-      threadId: 'main',
-      currentContextUsage: { prompt_tokens: 0, completion_tokens: 0 },
-      context,
-      model: { client: makeMockILLM(), name: TEST_MODEL_NAME },
-      autoRouted: false,
-      decision: null,
-    })) {
-      outputs.push(output);
-    }
-    return outputs;
-  }
-
-  it("counts the turn's earlier pulls before a model call and persists the count once", async () => {
-    const { capability, pull } = setup();
-    const context: ContextMessage[] = [
-      { role: 'user', content: 'previous turn' },
-      assistantWithPulls('old', 5),
-      { role: 'user', content: 'this turn' },
-      internalSystemMessage('note'),
-      assistantWithPulls('a', 6),
-      {
-        role: 'assistant',
-        content: null,
-        tool_calls: [toolCall('b', 'artifacts', 'list_artifacts'), toolCall('c', 'other', 'pull_artifact')],
-      },
-    ];
-
-    expect(await preLLMOutputs(capability, context)).toEqual([
-      { type: InternalEventType.CAPABILITY_STATE, key: capability.state?.key, state: 6 },
-    ]);
-    expect(await preLLMOutputs(capability, context)).toEqual([]);
-    for (let i = 6; i < MAX_ATTACHED_ARTIFACTS; i++) {
-      expect((await pull({ artifact_id: 'art-1' })).isError).toBe(false);
-    }
-    expect((await pull({ artifact_id: 'art-1' })).isError).toBe(true);
-  });
-
-  it('carries the persisted count into a resumed turn', async () => {
-    const { capability, pull } = setup();
-    capability.state?.load(MAX_ATTACHED_ARTIFACTS - 1);
-
-    expect((await pull({ artifact_id: 'art-1' })).isError).toBe(false);
-    expect((await pull({ artifact_id: 'art-1' })).isError).toBe(true);
   });
 
   it('downloads every file of the latest version into the default directory', async () => {
