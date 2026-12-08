@@ -17,7 +17,7 @@ import { useToasterOptional } from '../ToasterContainer.js';
 import AutoModelCandidateList from './AutoModelCandidateList.js';
 import { AUTO_ROUTING_TIERS, tierLabel } from './autoRoutingTiers.js';
 
-const AUTO_ROUTING_DOCS_URL = 'https://trueforge.dev/auto-routing';
+const AUTO_ROUTING_DOCS_URL = 'https://trueforge.dev/models#auto-model-routing';
 
 const TIER_LIST = new Intl.ListFormat('en', { type: 'disjunction' }).format(AUTO_ROUTING_TIERS.map(tierLabel));
 

@@ -1598,7 +1598,7 @@ Events carry:
 
 A new turn's stream opens with `turn.created` and closes with `turn.done`. A [resumed stream](#resume-a-stream) starts at the event id you pass. When you list persisted session events afterwards, you get the same events with deltas pre-merged into their `model.message`.
 
-### Lifecycle events
+### Lifecycle
 
 #### `turn.created`
 
@@ -1715,7 +1715,7 @@ One or more tool calls need [human approval](/create-agent/overview#what’s-in-
 
 A client-side tool (e.g. [`ask_user_question`](/create-agent/overview#what’s-in-an-agent)) needs a result from your app. Same shape as `tool.approval_required`; the turn waits for a `user.tool_response` for each call.
 
-### Subagent thread events
+### Subagents
 
 #### `thread.created`
 
@@ -1732,11 +1732,11 @@ A [subagent](/key-features/subagents) started. Subsequent events with this `thre
 
 The subagent finished. `state` is `{ status: "done", output: <model.message> }` or `{ status: "error", error, output? }`. Does not close the turn stream — the root agent continues.
 
-### Model routing events
+### Model routing
 
 #### `thread.switch_model`
 
-[Auto](/auto-routing) chose the model a thread runs on, before its first model call. It is emitted for the main thread and for each subagent, and only when the choice differs from the model and effort the thread last ran on.
+[Auto](/models#auto-model-routing) chose the model a thread runs on, before its first model call. It is emitted for the main thread and for each subagent, and only when the choice differs from the model and effort the thread last ran on.
 
 | Field       | Description                                                                                                                          |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------ |
@@ -1764,7 +1764,7 @@ The subagent finished. `state` is `{ status: "done", output: <model.message> }` 
 }
 ```
 
-### Environment events
+### Environment
 
 #### `mcp.initialize`
 
@@ -1778,7 +1778,7 @@ One or more MCP servers need [OAuth authorization](/mcp-servers#in-chat-authenti
 
 A [sandbox](/sandbox) was provisioned, carrying its `sandbox_id`. Emitted once per session — subsequent turns reuse the same sandbox and emit no new event.
 
-### User events
+### User
 
 `user.message` is the input you send when you create a turn. The others are answers you send to a paused turn with `createTurnEvents` / `create_turn_events`. Once applied, each answer also appears on the turn's stream and in its event list, with its own `id` and `created_at`.
 

@@ -71,14 +71,12 @@ flowchart LR
 
 ## Models
 
-When [Auto model routing](/auto-routing) is available, subagents run in **Auto mode by default**. Each subagent is routed to the model that fits its task: a simple lookup can run on a small, cheap model while a multi-step investigation runs on a stronger one. This works even when the root agent runs on a single fixed model.
+With [Auto model routing](/models#auto-model-routing) on, subagents run on **Auto by default**. Each one is routed to a model that fits its task, so a simple lookup can run on a small, cheap model while a multi-step investigation runs on a stronger one. This works even when the root agent uses a single fixed model.
 
-- A subagent's task is Basic, Standard, or Advanced. Subagents are never routed to the Frontier tier.
-- A subagent is routed once, when it is created, and keeps that model.
-- Subagents of an Auto agent route among that agent's own models. Subagents of a fixed-model agent route among the models enabled in **Settings → Models**.
-- Without Auto, or when no enabled model fits the task, a subagent runs on the root agent's model.
-
-See [Subagents under Auto Model Routing](/auto-routing#subagents).
+- Subagents of an Auto agent choose between that agent's models. Subagents of a fixed-model agent choose between the models enabled for Auto in **Settings → Models**.
+- Subagents are never routed to the Frontier tier.
+- A subagent is routed once, when it starts, and keeps that model.
+- With Auto off, or when no enabled model fits the task, a subagent runs on the root agent's model.
 
 ## Example
 

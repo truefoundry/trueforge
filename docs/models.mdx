@@ -1,7 +1,7 @@
 ---
 title: 'Setup Models'
 sidebarTitle: 'Models'
-description: 'Connect model providers from the shipped catalog or add a custom OpenAI-compatible endpoint.'
+description: 'Connect model providers from the shipped catalog, add a custom OpenAI-compatible endpoint, or let Auto pick a model for each task.'
 ---
 
 TrueForge works with the major model providers and any OpenAI-compatible endpoint. Configure credentials once under **Settings → Models**. Agents reference models by name — agent definitions never contain API keys.
@@ -45,6 +45,78 @@ Use the `custom` provider type for vLLM, Ollama, a corporate gateway, or any oth
   <img src="/images/add-custom-model-provider.png" alt="The Add custom provider dialog filled for a Groq endpoint: name, base URL, an optional API key, a model with its ID and name, and Advanced context length and max output tokens" />
 </Frame>
 
-## Automatic model selection
+## Auto model routing
 
-In TrueFoundry mode, an agent can use **Auto** instead of one fixed model. Auto picks a suitable model for each turn and each subagent from the models you enable. It is not available in self-hosted (standalone) deployments. See [Auto Model Routing](/auto-routing).
+**Auto** picks a model for each task instead of running everything on one fixed model. Simple questions go to a small, cheap model; investigations and hard problems go to a stronger one. Agents and [subagents](/key-features/subagents) can both use it.
+
+<Note>
+  Auto is not available in self-hosted (standalone) deployments.
+</Note>
+
+### Turn on Auto
+
+Auto is a [tenant setting](/tenant-settings). It is off until an admin turns it on with a list of models to route between.
+
+<Steps>
+  <Step title="Open the switch">
+    Go to **Settings → Models** and turn on **Auto model routing**.
+  </Step>
+  <Step title="Add models">
+    Click **Add models** and select the models Auto can use. Pick 3 to 10 models that together cover every [tier](#tiers). The card shows which tiers each model covers and flags any tier that has no model.
+  </Step>
+  <Step title="Save">
+    Click **Save**. Auto turns on together with your models.
+  </Step>
+</Steps>
+
+Only admins can change these settings. One model can cover several tiers, so three models can be enough. A model that Auto can't route to is locked in the picker, with the reason on hover. To change the list later, edit it and click **Update**. Once saved, the list can't be emptied.
+
+Turning the switch off turns off routing for the whole tenant:
+
+- Auto is no longer offered in the model picker.
+- New agents and sessions can't use Auto, and agents already saved with Auto can't start new turns.
+- Subagents run on their parent's model.
+
+Your models are kept, so you can turn Auto back on without picking them again.
+
+### Tiers
+
+The router sorts every task into one of four tiers, then runs it on the cheapest model you enabled for that tier. Which models serve each tier, and the reasoning effort they run at, is listed in [`clusters.ts`](https://github.com/truefoundry/trueforge/blob/main/packages/trueforge-core/src/core/modelRouting/clusters.ts).
+
+| Tier | The task |
+| --- | --- |
+| **Basic** | Routine: greetings, small talk, and simple questions answered from general knowledge. No tools, and nothing that needs careful reasoning. |
+| **Standard** | Needs tools, but the request spells out every action. The calls are carried out as stated, and no step depends on the result of a previous one. |
+| **Advanced** | Depends on intermediate results or careful reasoning: investigating, debugging, planning an approach, tool calls where a later step depends on an earlier output, or real analysis such as weighing trade-offs and finding subtle faults. |
+| **Frontier** | Genuinely hard, open-ended, or novel problems whose approach has to be designed. Weaker models would likely fail, and subtle errors would be costly. |
+
+<Note>
+  **Frontier** is only used for the main agent. Subagents are routed among Basic, Standard, and Advanced.
+</Note>
+
+#### How a model is chosen
+
+1. A small classifier model reads the task and picks a tier. For the main agent it looks at the last few exchanges together, not only the latest message. For a subagent it reads the delegated task.
+2. Among the models that serve that tier, TrueForge picks the **cheapest** by per-token price. Models with no known price are chosen last.
+3. TrueForge also chooses the **reasoning effort** the model runs at. A model can serve different tiers at different efforts.
+
+The main agent is routed on each **new turn**. A turn that resumes after a pause, such as a [tool approval](/create-agent/overview#what’s-in-an-agent) or a question, keeps the model it was running on.
+
+Auto agents have no model `params`. Parameters such as `temperature`, `max_tokens`, `top_p`, and `top_k` run on the chosen model's default values.
+
+### Agents and subagents
+
+- **Agents:** choose **Auto** as an agent's model and select which of the enabled models it can use. See [Create an Agent](/create-agent/overview#what’s-in-an-agent).
+- **Subagents:** they run on Auto by default and are routed to a model that fits their task. See [Subagents](/key-features/subagents#models).
+
+### Manage Auto through the API
+
+- `PATCH /api/v1/settings/configuration` turns Auto on and sets its models. Turning it on needs 3 to 10 models you can access that support Auto and cover every tier, so send both fields together. The list can't be emptied once set.
+
+  ```json wrap
+  { "manifest": { "auto_model_routing": { "enabled": true, "candidate_models": ["openai/gpt-5-mini", "anthropic/claude-haiku-5-5", "anthropic/claude-sonnet-5-5", "anthropic/claude-fable-5-2"] } } }
+  ```
+
+- `GET /api/v1/capabilities` returns `auto_model_routing: { status, reason? }`. `status` is `enabled`, `disabled` (the switch is off, or the models can't cover every tier; `reason` says which), or `not_supported` (a self-hosted server).
+- `GET /api/v1/models` returns `properties.auto_routing` for each model: `{ supported: true, categories, enabled }`, where `categories` are the [tiers](#tiers) it serves and `enabled` says whether it is in Auto's list, or `{ supported: false, unsupported_reason }`.
+- The turn stream carries a [`thread.switch_model`](/api/use-agent#thread-switch_model) event whenever Auto picks a model for a thread.

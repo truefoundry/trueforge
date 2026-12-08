@@ -301,7 +301,7 @@ interface AgentBuilderCapabilitiesResponse {
     settings?: SettingsCapability;
     webSearch?: { enabled: boolean; reason?: string };
     memory?: { enabled: boolean; reason?: string };
-    auto: { status: 'not_configured' | 'disabled' | 'enabled'; reason?: string };
+    autoModelRouting: { status: 'not_supported' | 'disabled' | 'enabled'; reason?: string };
     sessionSharing: { granularity: 'tenant' | 'subject' };
   };
 }
@@ -313,6 +313,7 @@ interface SettingsCapability {
   sandboxProviders?: SettingsCapabilitySection;
   webSearch?: SettingsCapabilitySection;
   memoryProviders?: SettingsCapabilitySection;
+  autoModelRouting?: SettingsCapabilitySection;
 }
 
 interface SettingsCapabilitySection {
@@ -323,7 +324,7 @@ interface SettingsCapabilitySection {
 
 It is fetched once when the server resolves. `skill.reason` is shown to the user when skills are disabled, so use it to explain why - for example that no skill registry is configured. Omit `memory` when your backend has no memory provider; the UI then hides every memory setting. With `enabled: false`, the agent builder's Memory toggle is locked and shows `reason`.
 
-`auto` controls [Auto model routing](/auto-routing). `not_configured` means the host has not set up model routing, as in a self-hosted (standalone) deployment. It hides Auto everywhere, including its settings card. `disabled` shows Auto as unselectable and `reason` explains why, for example that the tenant switch is off. `enabled` lets the user pick Auto. The settings card also needs the `configuration` port; without it the card does not render even when `auto` is not `not_configured`.
+`autoModelRouting` controls [Auto model routing](/models#auto-model-routing). `not_supported` means the host does not offer Auto, as in a self-hosted (standalone) deployment. It hides Auto everywhere, including its settings card. `disabled` shows Auto as unselectable and `reason` explains why, for example that the tenant switch is off. `enabled` lets the user pick Auto. The settings card also needs the `configuration` port, and it is hidden when `settings.autoModelRouting` is closed for the caller.
 
 `settings` reports one entry per settings section rather than a single switch, so you can open the sections a caller may use and close the rest. A section you omit stays **visible**, which is what keeps servers written before this existed working. Set `enabled: false` on a section to hide it; the settings control itself disappears once every section is closed. Use `manageProviders: false` for a section whose providers your platform owns centrally - the section still opens, but the controls that add or edit providers do not render.
 
@@ -348,7 +349,7 @@ The remaining methods return the minimum each selector renders:
 
 `provider` is a `{ name; logo? }` object, and `properties` is a `{ reasoningEfforts?: string[]; contextLength?: number; maxOutputTokens?: number; autoRouting?: ModelAutoRouting }` object - both are required on the row even when empty (`properties: {}`).
 
-`properties.autoRouting` tells Auto whether it can pick this model and which [tiers](/auto-routing#tiers) it serves. Leave it out when your host does not report routing support, and the model is not offered to Auto.
+`properties.autoRouting` tells Auto whether it can pick this model and which [tiers](/models#tiers) it serves. Leave it out when your host does not report routing support, and the model is not offered to Auto.
 
 ```ts
 type ModelAutoRouting =
@@ -390,7 +391,7 @@ interface UpdateTenantConfigurationRequest {
 }
 ```
 
-`updateConfiguration` changes only the switches in the request. Throw an error when a change is not allowed, such as a candidate list that does not meet the [Auto rules](/auto-routing#choose-the-models-auto-can-use); the UI shows its message. The Auto card appears only when `capabilities.auto.status` is not `not_configured`.
+`updateConfiguration` changes only the switches in the request. Throw an error when a change is not allowed, such as turning Auto on without a valid candidate list (3 to 10 models that cover every [tier](/models#tiers)); the UI shows its message. The UI sends `enabled: true` together with the list when an admin turns Auto on. The Auto card appears only when `capabilities.autoModelRouting.status` is not `not_supported`.
 
 ## AgentSpec
 

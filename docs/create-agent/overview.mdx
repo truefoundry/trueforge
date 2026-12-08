@@ -18,7 +18,7 @@ Each option below is part of the agent definition. The **Set in** line on each s
   <Accordion title="Model" icon="microchip">
     The LLM that runs the agent loop. Pick any model from the providers you configured under **Settings → Models**; switching later is a one-click change, with no new API keys in the agent definition.
 
-    Where it is enabled (TrueFoundry mode only), you can also pick **Auto** and let TrueForge choose a model for each turn and subagent from the models you select. See [Auto Model Routing](/auto-routing).
+    Or pick **Auto** and let TrueForge route each turn to a model that suits the task, from the models you select. Your selection is a subset of the models enabled for [Auto](/models#auto-model-routing) in **Settings → Models**: 3 to 10 models that cover every tier. If a model is later removed from that list, the agent stops using it and the picker flags it; **Sync with workspace** fixes the selection. Auto is only available in TrueFoundry mode.
 
     Via the API you can also pass **model parameters** — `temperature`, `max_tokens`, `top_p`, `top_k`, `reasoning_effort`, and more — which are forwarded to the provider as-is.
 
@@ -119,7 +119,7 @@ Each option below is part of the agent definition. The **Set in** line on each s
   </Accordion>
 
   <Accordion title="Dynamic sub-agents" icon="diagram-project">
-    Enable the harness to spawn **subagents**. This lets the TrueForge harness solve complicated tasks by breaking them into smaller pieces and running them in parallel, then merging only their results — keeping the main agent's context clean. On by default. See [Subagents](/key-features/subagents) for how it works. When [Auto](/auto-routing#subagents) is available, each subagent is routed to a model that suits its task.
+    Enable the harness to spawn **subagents**. This lets the TrueForge harness solve complicated tasks by breaking them into smaller pieces and running them in parallel, then merging only their results — keeping the main agent's context clean. On by default. See [Subagents](/key-features/subagents) for how it works. With [Auto](/models#auto-model-routing) on, each subagent runs on a model that suits its task.
 
     <Frame caption="The agent fans out to parallel subagents, each shown as its own trace under Agent steps.">
       <img src="/images/subagents.png" alt="Chat UI showing three parallel subagents (notion-research, obsidian-research, evernote-research) under the Agent steps panel" />
@@ -157,7 +157,7 @@ Each option below is part of the agent definition. The **Set in** line on each s
 
 Open **Build Agent** from the sidebar. The **Agent Config** panel on the left is where you assemble the agent; the chat on the right lets you test it as you go.
 
-1. **Select a model** from the providers you configured under **Settings → Models**, and set its reasoning effort. Or choose **Auto** and tick the models it may route among — see [Auto Model Routing](/auto-routing#build-agents-with-auto).
+1. **Select a model** from the providers you configured under **Settings → Models**, and set its reasoning effort. Or choose **Auto** and tick the models it can route between.
 2. Write focused **instructions** — role, audience, and behavior.
 3. **Add MCP servers** — open **Select MCP Tools**, pick the servers the agent should use, and choose which of their tools to enable. Use the shield on a tool to require **approval** before it runs — destructive tools are gated by default. Set a server's **preload** toggle on its chip to load its tools upfront.
 4. **Add skills** if the agent should follow specialized procedures (requires [sandbox](/sandbox) enabled).
@@ -349,12 +349,12 @@ The only required field. `type` picks how the model is chosen.
 | `name`       | string  | Yes      | UI + API | Model FQN: `provider/model`, e.g. `openai/gpt-5.2`. See [Models](/models). |
 | `params`     | object  | No       | API      | Model call parameters, passed through to the provider.                     |
 
-**`type: "auto"`** lets the router pick a model for each turn, and for each subagent, from the models you list. See [Auto Model Routing](/auto-routing) for how tasks are matched to models.
+**`type: "auto"`** lets the router pick a model for each turn, and for each subagent, from the models you list. See [Auto model routing](/models#auto-model-routing).
 
 | Field              | Type            | Required | Set via | Description |
 | ------------------ | --------------- | -------- | ------- | ----------- |
 | `type`             | `auto`          | Yes      | UI + API | Always `auto`. |
-| `candidate_models` | array of string | Yes      | UI + API | 3 to 10 distinct model FQNs you can access. They must be enabled for Auto in **Settings → Models**, and together cover every [tier](/auto-routing#tiers): Basic, Standard, Advanced, and Frontier. A saved agent must list its own models; an inline session `spec` may leave the list empty to use the tenant's. |
+| `candidate_models` | array of string | Yes      | UI + API | 3 to 10 distinct model FQNs. Each must be enabled for Auto in **Settings → Models**, and together they cover every [tier](/models#tiers). An inline session `spec` may leave the list empty to use all the enabled models. |
 
 ```json Auto model
 {
@@ -370,7 +370,7 @@ The only required field. `type` picks how the model is chosen.
 }
 ```
 
-An `auto` model has no `params`: the router picks the model and its reasoning effort. The request is rejected with `422` when Auto is off for the tenant or the list breaks a rule above. See [Validation](/auto-routing#validation).
+An `auto` model has no `params`: the router picks the model and its reasoning effort. Saving it returns `422` when Auto is off for the tenant, or when a listed model is not enabled for Auto, is not one you can access, or leaves a tier without a model.
 
 `model.params` (on a `fixed` model) recognizes `max_tokens`, `temperature`, `top_p`, `top_k`, `parallel_tool_calls` (boolean), and `reasoning_effort` (string). Extra keys are allowed and forwarded to the provider as-is.
 
