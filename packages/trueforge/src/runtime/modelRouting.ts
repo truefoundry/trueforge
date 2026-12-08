@@ -1,11 +1,4 @@
-import {
-  DEFAULT_MOVE_DOWN_CONFIDENCE,
-  DEFAULT_ROUTING_QUESTION,
-  OpenAIDecisionModel,
-  type DecisionModel,
-  type RoutingQuestion,
-} from '@truefoundry/trueforge-core/core';
-import type { IDecisionModelStore } from '../db/decisionModelStore';
+import { OpenAIDecisionModel, type DecisionModel, type RoutingQuestion } from '@truefoundry/trueforge-core/core';
 import type { TurnMetadata } from '../db/turnMetadata';
 
 export interface TenantModelRouting {
@@ -19,40 +12,31 @@ export type ModelRoutingResolution =
   | { status: 'available'; routing: TenantModelRouting }
   | { status: 'unavailable'; reason: 'not_enabled' | 'no_decision_model' };
 
-/** Whether Auto can route for a tenant, and with what. Resolved per call so settings changes apply immediately. */
+/**
+ * Whether Auto can route for a tenant, and with what. Takes the tenant because the answer is per tenant in
+ * every mode (a stored decision model, or the platform's tenant allow-list), and is resolved on each call so
+ * settings changes apply immediately.
+ */
 export type ResolveModelRouting = (tenantId: string) => Promise<ModelRoutingResolution>;
 
-/** Routes with the tenant's default decision model. */
-export function createStoredDecisionModelRouting({
-  decisionModelStore,
+/** A decision model over an OpenAI Decisions API endpoint; the modes differ only in who owns the endpoint and key. */
+export function buildDecisionModel({
+  provider,
+  model,
+  name,
+  baseUrl,
+  apiKey,
+  contextLength,
 }: {
-  decisionModelStore: IDecisionModelStore;
-}): ResolveModelRouting {
-  return async tenantId => {
-    const record = await decisionModelStore.getDefaultDecisionModel({ tenant_id: tenantId });
-    if (record === undefined) {
-      return { status: 'unavailable', reason: 'no_decision_model' };
-    }
-    const { model_id, base_url, auth } = record.manifest;
-    // `custom` endpoints must be OpenAI-compatible, so both types share the OpenAI client.
-    const decisionModel: DecisionModel = {
-      client: new OpenAIDecisionModel({
-        provider: { type: 'openai', name: 'openai' },
-        model: { id: model_id, name: model_id },
-        name: model_id,
-        baseUrl: base_url,
-        apiKey: auth.api_key,
-        headers: {},
-      }),
-      properties: { contextLength: undefined },
-    };
-    return {
-      status: 'available',
-      routing: {
-        question: DEFAULT_ROUTING_QUESTION,
-        moveDownConfidence: DEFAULT_MOVE_DOWN_CONFIDENCE,
-        decisionModelForTurn: () => decisionModel,
-      },
-    };
+  provider: { type: 'openai' | 'truefoundry'; name: string };
+  model: { id: string; name: string };
+  name: string;
+  baseUrl: string;
+  apiKey: string;
+  contextLength: number | undefined;
+}): DecisionModel {
+  return {
+    client: new OpenAIDecisionModel({ provider, model, name, baseUrl, apiKey, headers: {} }),
+    properties: { contextLength },
   };
 }

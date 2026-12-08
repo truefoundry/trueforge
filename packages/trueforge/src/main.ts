@@ -154,8 +154,8 @@ import {
 } from './resolvers';
 import { ActiveTurnRegistry } from './runtime/activeTurns';
 import { EventSubscriptionRegistry } from './runtime/event-subscription';
-import { createStoredDecisionModelRouting } from './runtime/modelRouting';
 import { enableRedisOpenTelemetry, type ConnectedRedis } from './runtime/redis';
+import { createStoredDecisionModelRouting } from './runtime/storedDecisionModelRouting';
 import { initSentry } from './sentry';
 import { printStandaloneStartupBanner } from './startupBanner';
 import { createTrueFoundryModelRouting } from './truefoundry/decisionModel';

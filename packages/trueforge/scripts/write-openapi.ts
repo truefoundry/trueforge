@@ -47,7 +47,7 @@ import { createHttpMetrics } from '../src/http/prometheus';
 import { MemoryProviderCache } from '../src/memory/providers';
 import { ActiveTurnRegistry } from '../src/runtime/activeTurns';
 import { EventSubscriptionRegistry } from '../src/runtime/event-subscription';
-import { createStoredDecisionModelRouting } from '../src/runtime/modelRouting';
+import { createStoredDecisionModelRouting } from '../src/runtime/storedDecisionModelRouting';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;

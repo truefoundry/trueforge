@@ -1,8 +1,8 @@
 import type { AgentMetadata, DecisionModel } from '@truefoundry/trueforge-core/core';
-import { OpenAIDecisionModel, parseModelFqn } from '@truefoundry/trueforge-core/core';
+import { parseModelFqn } from '@truefoundry/trueforge-core/core';
 import { enabledTenantModelRouting, globalModelLoggingEnabled, trueFoundryModelRouting } from '../config';
 import type { TurnMetadata } from '../db/turnMetadata';
-import type { ResolveModelRouting } from '../runtime/modelRouting';
+import { buildDecisionModel, type ResolveModelRouting } from '../runtime/modelRouting';
 import { TFG_METADATA_PREFIX, withGlobalModelLogging } from './gatewayMetadata';
 import { mapEnabledModels, resolveDefaultGatewayUrl } from './mapEnabledModels';
 import type { TrueFoundryServiceFoundryServerClient } from './TrueFoundryServiceFoundryServerClient';
@@ -64,16 +64,11 @@ export async function createTrueFoundryModelRouting({
   if (parsed === undefined) {
     throw new Error(`Model routing decision_model.name must be "account/model": ${name}`);
   }
-  let decisionModel: DecisionModel;
+  let baseUrl: string;
+  let contextLength: number | undefined;
   if (baseUrlOverride !== undefined) {
-    decisionModel = buildDecisionModel({
-      name,
-      apiKey,
-      baseUrl: baseUrlOverride,
-      accountName: parsed.providerName,
-      modelName: parsed.modelName,
-      contextLength: undefined,
-    });
+    baseUrl = baseUrlOverride;
+    contextLength = undefined;
   } else {
     let integrations: unknown[];
     let installations: unknown;
@@ -96,21 +91,21 @@ export async function createTrueFoundryModelRouting({
     if (model === undefined) {
       throw new Error(`Model routing decision model "${name}" is not available to its api_key`);
     }
-    let baseUrl: string;
     try {
       baseUrl = resolveDefaultGatewayUrl(installations);
     } catch (error) {
       throw new Error('Model routing could not resolve the default TrueFoundry AI gateway', { cause: error });
     }
-    decisionModel = buildDecisionModel({
-      name,
-      apiKey,
-      baseUrl,
-      accountName: model.accountName,
-      modelName: model.modelName,
-      contextLength: model.properties.context_length,
-    });
+    contextLength = model.properties.context_length;
   }
+  const decisionModel = buildDecisionModel({
+    provider: { type: 'truefoundry', name: parsed.providerName },
+    model: { id: `${parsed.providerName}/${parsed.modelName}`, name: parsed.modelName },
+    name,
+    baseUrl,
+    apiKey,
+    contextLength,
+  });
   return tenantId => {
     if (enabledTenantModelRouting(routing, tenantId) === undefined) {
       return Promise.resolve({ status: 'unavailable', reason: 'not_enabled' });
@@ -124,26 +119,5 @@ export async function createTrueFoundryModelRouting({
           withDecisionCallMetadata({ decisionModel, turnMetadata, logBodies: globalModelLoggingEnabled() }),
       },
     });
-  };
-}
-
-function buildDecisionModel(input: {
-  name: string;
-  apiKey: string;
-  baseUrl: string;
-  accountName: string;
-  modelName: string;
-  contextLength: number | undefined;
-}): DecisionModel {
-  return {
-    client: new OpenAIDecisionModel({
-      provider: { type: 'truefoundry', name: input.accountName },
-      model: { id: `${input.accountName}/${input.modelName}`, name: input.modelName },
-      name: input.name,
-      baseUrl: input.baseUrl,
-      apiKey: input.apiKey,
-      headers: {},
-    }),
-    properties: { contextLength: input.contextLength },
   };
 }

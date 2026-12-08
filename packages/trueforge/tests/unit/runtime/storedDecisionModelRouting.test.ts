@@ -1,7 +1,7 @@
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
 import { SqliteDecisionModelStore } from '../../../src/db/sqlite/decision-model-store/SqliteDecisionModelStore';
-import { createStoredDecisionModelRouting } from '../../../src/runtime/modelRouting';
+import { createStoredDecisionModelRouting } from '../../../src/runtime/storedDecisionModelRouting';
 
 async function createResolver() {
   const db = createSqliteDb(':memory:');
