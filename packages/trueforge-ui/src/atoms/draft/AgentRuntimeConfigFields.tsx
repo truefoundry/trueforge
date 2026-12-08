@@ -8,7 +8,7 @@ import { readSandboxEnvironmentName, sandboxWithEnvironmentName } from '../../se
 import { useServerCapabilities } from '../../server/ServerContext.js';
 import { useOptionalShellMode } from '../../server/ShellModeContext.js';
 import type { AgentCompactionConfig, AgentRuntimeConfig } from '../../server/types.js';
-import { environmentUnavailableReason } from '../environments/environmentDisplay.js';
+import { ENVIRONMENT_LOCKED_HINT, environmentUnavailableReason } from '../environments/environmentDisplay.js';
 import { useSandboxEnvironments } from '../environments/useSandboxEnvironments.js';
 import { cn } from '../lib/cn.js';
 import { auiInputClass } from '../lib/inputClasses.js';
@@ -46,7 +46,6 @@ function parsePositiveInteger(raw: string): number | null {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
-const ENVIRONMENT_LOCKED_HINT = "Can't change the environment after a chat has started";
 const NO_SANDBOX_PROVIDER_HINT = 'No sandbox provider yet, add one in Settings → Sandbox';
 const DEFAULT_COMPACTION_THRESHOLD_TOKENS = 50_000;
 
