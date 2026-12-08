@@ -102,13 +102,12 @@ interface Outcome {
 
 /**
  * Routes threads to a model: classify the task, then pick the cheapest pair in that cluster, keeping the category the
- * thread ran on when the answer is lower but not confident enough. Never throws; resolves to undefined when it can't
- * pick one, and the caller keeps its own model.
+ * thread ran on when the answer is lower but not confident enough. Throws when it can't pick one.
  */
 export function createModelRouter(
   deps: ModelRouterDeps,
   logger: Logger,
-): (route: RouteInput) => Promise<RoutingResult | undefined> {
+): (route: RouteInput) => Promise<RoutingResult> {
   let models: Promise<RoutableModel[]> | undefined;
 
   return async route => {
@@ -131,7 +130,11 @@ export function createModelRouter(
       });
       isTruncated = request.isTruncated;
       const decision = await classifier.client.create(request.body, {
-        metadata: { 'tfg.thread_id': route.threadId, 'tfg.model_type': 'fixed' },
+        metadata: {
+          'tfg.thread_id': route.threadId,
+          'tfg.usage_reason': 'auto_selection',
+          'tfg.model_type': 'fixed',
+        },
       });
       const classification = readClassification(decision);
       if (classification === undefined) {
@@ -167,9 +170,11 @@ export function createModelRouter(
     };
 
     let outcome: Outcome;
+    let failure: unknown;
     try {
       outcome = await decide();
     } catch (error) {
+      failure = error;
       outcome = { reason: 'decision_error', result: undefined, fields: { err: describeUnknownError(error) } };
     }
     logger.info('model routing', {
@@ -179,6 +184,9 @@ export function createModelRouter(
       reason: outcome.reason,
       ...outcome.fields,
     });
+    if (outcome.result === undefined) {
+      throw new Error(`Model routing picked no model (${outcome.reason})`, { cause: failure });
+    }
     return outcome.result;
   };
 }

@@ -58,7 +58,7 @@ export interface ToolCallFunction {
 }
 
 export type ToolInfo =
-  | { type: typeof TOOL_INFO_TYPE.TRUEFORGE_SYSTEM; name: string }
+  | { type: typeof TOOL_INFO_TYPE.TRUEFORGE_SYSTEM; name: string; serverName?: string }
   | { type: typeof TOOL_INFO_TYPE.MCP; serverId: string; serverName: string; name: string }
   | { type: string; name?: string };
 

@@ -1,5 +1,5 @@
 import type { Decision, DecisionCreateParams, DecisionInputMessage } from 'openai/resources/decisions';
-import type { LLMRequestOptions } from '../llm/ILLM';
+import type { LLMRequestOptions } from '../llm/requestOptions';
 
 export type { Decision, DecisionInputMessage };
 

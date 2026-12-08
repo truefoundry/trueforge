@@ -2,4 +2,9 @@
 
 import type * as TrueForge from "../../../index.js";
 
-export interface CreateTurnSessionsStreamRequestInputItem extends TrueForge.UserMessage {}
+export interface CreateTurnSessionsStreamRequestInputItem {
+    /** Plain string or structured text, file, or artifact content parts. */
+    content: TrueForge.CreateTurnSessionsStreamRequestInputItemContent;
+    /** User message input item. */
+    type: "user.message";
+}

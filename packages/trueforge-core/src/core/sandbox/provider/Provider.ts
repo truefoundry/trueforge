@@ -144,7 +144,7 @@ export interface SandboxProvider<TEnvironment = undefined> {
   getSkillDownloaderPath(sandboxId: string): string;
   /** Path the artifact transfer script is written to before it runs. */
   getArtifactTransferPath(sandboxId: string): string;
-  /** Directory for artifact transfer files (upload request files). */
+  /** Directory for artifact transfer files (upload and download request files, default pull destinations). */
   getArtifactsDir(sandboxId: string): string;
   /** Downloads a file from the sandbox as a Buffer. Throws SandboxFileNotFoundError / SandboxNotAvailableError / SandboxPathIsDirectoryError / SandboxFileTooLargeError. */
   downloadFile(params: { sandboxId: string; path: string }): Promise<Buffer>;

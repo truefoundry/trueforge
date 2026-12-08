@@ -2,9 +2,6 @@ import type { OperationMetrics } from '@truefoundry/trueforge-core/core';
 import { Counter, Gauge, Histogram, type Registry } from 'prom-client';
 import { HTTP_REQUEST_DURATION_BUCKETS_SECONDS } from '../http/prometheus';
 
-/** Turn handlers can run until the 600s subscribe timeout. Other series keep the shared buckets. */
-const TURN_DURATION_BUCKETS_SECONDS = [...HTTP_REQUEST_DURATION_BUCKETS_SECONDS, 600];
-
 /** Registers operation series on the registry `GET /metrics` already serves. */
 export function createOperationMetrics(registry: Registry): OperationMetrics {
   const requests = new Counter({
@@ -112,7 +109,7 @@ export function createOperationMetrics(registry: Registry): OperationMetrics {
     name: 'tfg_agent_turn_duration_seconds',
     help: 'Turn duration in seconds',
     labelNames: ['terminal_status'],
-    buckets: TURN_DURATION_BUCKETS_SECONDS,
+    buckets: HTTP_REQUEST_DURATION_BUCKETS_SECONDS,
     registers: [registry],
   });
   const activeTurns = new Gauge({

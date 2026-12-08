@@ -254,17 +254,21 @@ export function AgentConfigEditors({
           onQueryChange={setQuery}
           onSelectConnector={setActiveConnectorId}
           onRetryTools={() => setToolsRequestEpoch(epoch => epoch + 1)}
-          {...(loadMcpConnector !== undefined
-            ? { onRefreshConnector: () => setToolsRequestEpoch(epoch => epoch + 1) }
-            : onRefreshConnectors !== undefined
-              ? {
-                  onRefreshConnector: () => {
+          {...(loadMcpConnector !== undefined || onRefreshConnectors !== undefined
+            ? {
+                onRefreshConnector: () => {
+                  // After OAuth, invalidate catalog connector/tools caches before
+                  // reloading detail — otherwise a cached authenticated:false skips tools.
+                  if (onRefreshConnectors !== undefined) {
                     void onRefreshConnectors().then(() => {
                       setToolsRequestEpoch(epoch => epoch + 1);
                     });
-                  },
-                }
-              : {})}
+                    return;
+                  }
+                  setToolsRequestEpoch(epoch => epoch + 1);
+                },
+              }
+            : {})}
           onChange={onChange}
           onClose={close}
         />

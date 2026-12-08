@@ -190,10 +190,40 @@ describe('Markdown', () => {
     expect(document.querySelector('.code-block-header')).not.toBeInTheDocument();
   });
 
+  it('renders closed mermaid fences as diagrams', async () => {
+    render(<Markdown content={'```mermaid\ngraph TD\n  A-->B\n```'} />);
+    expect(screen.getByTestId('aui-mermaid-diagram')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId('aui-mermaid-preview').querySelector('svg')).not.toBeNull();
+    });
+  });
+
+  it('keeps an unclosed mermaid fence as code while streaming', () => {
+    render(<Markdown content={'```mermaid\ngraph TD\n  A-->B'} isStreaming />);
+    expect(screen.queryByTestId('aui-mermaid-diagram')).not.toBeInTheDocument();
+    expect(screen.getByTestId('aui-syntax-highlighter')).toHaveTextContent('A-->B');
+  });
+
   it('renders a code fence with syntax highlighting for non-openui languages', () => {
     render(<Markdown content={'```js\nconst x = 1;\n```'} />);
     // react-syntax-highlighter renders the code as text nodes inside the fence block.
     expect(screen.getByText(/const x = 1/)).toBeInTheDocument();
+  });
+
+  it('renders unlabeled code fences as blocks with a copy control', () => {
+    render(<Markdown content={'```\nhello world\n```'} />);
+    const block = screen.getByTestId('aui-syntax-highlighter');
+    expect(block).toHaveTextContent('hello world');
+    expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument();
+    expect(document.querySelector('.aui-inline-code')).not.toBeInTheDocument();
+  });
+
+  it('still renders single-backtick spans as inline code', () => {
+    render(<Markdown content={'Use `inline` here'} />);
+    const inline = screen.getByText('inline');
+    expect(inline.tagName).toBe('CODE');
+    expect(inline).toHaveClass('aui-inline-code');
+    expect(screen.queryByTestId('aui-syntax-highlighter')).not.toBeInTheDocument();
   });
 
   it('keeps Prism for small streaming fences', () => {

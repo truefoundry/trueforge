@@ -7,6 +7,7 @@ import {
 import { EventType } from '../../../../src/core/events/schema';
 import { getEmptyUsage } from '../../../../src/core/llm/LLMTypes';
 import type { AgentModel } from '../../../../src/core/runtime/AgentModel';
+import type { ModelResolution } from '../../../../src/core/runtime/AgentThread.types';
 import { makeMockILLM, TEST_MODEL_NAME } from '../../harnessMocks';
 
 function modelWithContextLength(contextLength: number): AgentModel {
@@ -39,6 +40,35 @@ async function compactionEventTypes(model: AgentModel, contextTokens: number, au
   return types;
 }
 
+/** Runs the switch hook: `incoming` sets the threshold, and `resolvePreviousModel` supplies the summarising model. */
+async function switchEventTypes({
+  incoming,
+  contextTokens,
+  resolvePreviousModel,
+}: {
+  incoming: AgentModel;
+  contextTokens: number;
+  resolvePreviousModel: () => Promise<ModelResolution>;
+}): Promise<string[]> {
+  const processor = contextCompaction({}).preModelSwitchProcessors?.[0];
+  if (processor === undefined) {
+    throw new Error('expected a compaction processor');
+  }
+  const execution: AgentThreadExecutionContext = {
+    threadId: 'main',
+    currentContextUsage: { prompt_tokens: contextTokens, completion_tokens: 0 },
+    context: [{ role: 'user', content: 'hello' }],
+    model: incoming,
+    autoRouted: false,
+    decision: null,
+  };
+  const types: string[] = [];
+  for await (const output of processor.processPreModelSwitch(execution, resolvePreviousModel)) {
+    types.push(output.type);
+  }
+  return types;
+}
+
 describe('contextCompaction', () => {
   it('compacts against the context length of the model the thread runs on now', async () => {
     const small = modelWithContextLength(10_000);
@@ -58,10 +88,40 @@ describe('contextCompaction', () => {
       expect.objectContaining({
         metadata: {
           'tfg.thread_id': 'main',
-          'tfg.compaction': 'true',
+          'tfg.usage_reason': 'compaction',
         },
       }),
     );
+  });
+
+  it('summarises on the previous model when the incoming one cannot hold the context', async () => {
+    const incoming = modelWithContextLength(250_000);
+    const previous = modelWithContextLength(1_000_000);
+
+    const types = await switchEventTypes({
+      incoming,
+      contextTokens: 400_000,
+      resolvePreviousModel: () => Promise.resolve({ model: previous, autoRouted: false, decision: null }),
+    });
+
+    expect(types).toEqual([
+      EventType.THREAD_CONTEXT_COMPACTION_STARTED,
+      EventType.THREAD_CONTEXT_COMPACTION_FINISHED,
+      EventType.AGENT_CONTEXT_OVERWRITE,
+    ]);
+    expect(previous.client.createNonStream).toHaveBeenCalledTimes(1);
+    expect(incoming.client.createNonStream).not.toHaveBeenCalled();
+  });
+
+  it('does not rebuild the previous model when the incoming one can hold the context', async () => {
+    const incoming = modelWithContextLength(250_000);
+    const resolvePreviousModel = jest.fn().mockRejectedValue(new Error('must not be resolved'));
+
+    const types = await switchEventTypes({ incoming, contextTokens: 100_000, resolvePreviousModel });
+
+    expect(types).toEqual([]);
+    expect(resolvePreviousModel).not.toHaveBeenCalled();
+    expect(incoming.client.createNonStream).not.toHaveBeenCalled();
   });
 
   it('tags the compaction call auto when routing owns the model', async () => {
@@ -74,7 +134,7 @@ describe('contextCompaction', () => {
       expect.objectContaining({
         metadata: {
           'tfg.thread_id': 'main',
-          'tfg.compaction': 'true',
+          'tfg.usage_reason': 'compaction',
           'tfg.model_type': 'auto',
         },
       }),

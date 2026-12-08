@@ -185,7 +185,7 @@ export function DraftModelSelector({ disabled }: DraftModelSelectorProps) {
       }}
       listboxId={menuId}
       autoOption={
-        capabilities == null || capabilities.autoModelRouting.status === 'not_configured'
+        capabilities == null || capabilities.autoModelRouting.status === 'not_supported'
           ? undefined
           : {
               enabled: capabilities.autoModelRouting.status === 'enabled',

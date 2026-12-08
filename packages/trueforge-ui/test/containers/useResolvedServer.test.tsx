@@ -25,7 +25,7 @@ const mockCreateTrueForgeAgentUIServer = vi.fn((options?: { permissions?: Permis
         data: {
           sandbox: { enabled: true, environments: { enabled: true } },
           skill: { enabled: true },
-          autoModelRouting: { status: 'not_configured' },
+          autoModelRouting: { status: 'not_supported' },
           sessionSharing: tenantSessionSharing,
           settings: allSettingsSections(true),
         },
@@ -127,7 +127,7 @@ describe('useResolvedServer', () => {
           data: {
             sandbox: { enabled: true, environments: { enabled: true } },
             skill: { enabled: true },
-            autoModelRouting: { status: 'not_configured' },
+            autoModelRouting: { status: 'not_supported' },
             sessionSharing: tenantSessionSharing,
             settings: allSettingsSections(true),
           },

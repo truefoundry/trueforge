@@ -5,7 +5,6 @@ import { EVENT_TYPE, TOOL_APPROVAL_POLICY_ACTION_TYPE } from '../src/server/inde
 import { ROOT_THREAD_ID } from '../src/constants.js';
 import { CONTEXT_COMPACTION_DATA_NAME } from '../src/contextCompaction.js';
 import {
-  applyApprovalPoliciesToFold,
   buildRootAssistantContent,
   buildRootAssistantContentForIds,
   buildRootAssistantFoldForIds,
@@ -521,6 +520,21 @@ describe('foldPeerThreads', () => {
     expect(toolCall.approval?.approved).toBe(true);
   });
 
+  it('stops waiting for approval once the call has a result', () => {
+    const state = seedPendingApproval();
+
+    ingestTurnEvent(state, {
+      type: 'tool.response',
+      id: 'resp-tool-1',
+      createdAt,
+      threadId: ROOT_THREAD_ID,
+      toolCallId: 'tool-1',
+      content: 'done',
+    });
+
+    expect(state.threads.get(ROOT_THREAD_ID)?.pendingApprovals.has('tool-1')).toBe(false);
+  });
+
   it('resolves MCP policy targets on root and nested threads', () => {
     const state = seedPendingApproval();
     ingestTurnEvent(
@@ -724,7 +738,7 @@ describe('foldPeerThreads', () => {
     );
   });
 
-  it('clears sibling pending approvals covered by a session policy', () => {
+  it('clears policy-covered approvals from their own approval events, not from the policy event', () => {
     const state = new PeerThreadFoldState();
     ingestTurnEvent(
       state,
@@ -772,11 +786,33 @@ describe('foldPeerThreads', () => {
       ],
     });
 
-    applyApprovalPoliciesToFold(state, [
-      { serverName: 'linear', name: 'save_comment', policy: { type: TOOL_APPROVAL_POLICY_ACTION_TYPE.ALLOW_SESSION } },
-    ]);
+    ingestTurnEvent(state, {
+      type: EVENT_TYPE.USER_TOOL_APPROVAL_POLICY,
+      id: 'policy-both',
+      createdAt,
+      policies: [
+        {
+          serverName: 'linear',
+          name: 'save_comment',
+          policy: { type: TOOL_APPROVAL_POLICY_ACTION_TYPE.ALLOW_SESSION },
+        },
+      ],
+    });
 
     const bucket = state.threads.get(ROOT_THREAD_ID);
+    expect(bucket?.pendingApprovals.size).toBe(2);
+
+    for (const toolCallId of ['tool-a', 'tool-b']) {
+      ingestTurnEvent(state, {
+        type: EVENT_TYPE.USER_TOOL_APPROVAL,
+        id: `approval-${toolCallId}`,
+        createdAt,
+        threadId: ROOT_THREAD_ID,
+        toolCallId,
+        approval: { status: 'allow' },
+      });
+    }
+
     expect(bucket?.pendingApprovals.size).toBe(0);
     expect(bucket?.approvalDecisions.get('tool-a')?.approved).toBe(true);
     expect(bucket?.approvalDecisions.get('tool-b')?.approved).toBe(true);

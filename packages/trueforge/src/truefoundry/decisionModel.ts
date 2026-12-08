@@ -1,4 +1,4 @@
-import type { DecisionModel } from '@truefoundry/trueforge-core/core';
+import type { AgentMetadata, DecisionModel } from '@truefoundry/trueforge-core/core';
 import { OpenAIDecisionModel, parseModelFqn } from '@truefoundry/trueforge-core/core';
 import configuration, { isTrueFoundryModeEnabled, trueFoundryModelRouting } from '../config';
 import type { TurnMetadata } from '../db/turnMetadata';
@@ -19,23 +19,24 @@ export function withDecisionCallMetadata(input: {
   const sessionKey = `${TFG_METADATA_PREFIX}.session_id`;
   const turnKey = `${TFG_METADATA_PREFIX}.turn_id`;
   const agentKey = `${TFG_METADATA_PREFIX}.agent_id`;
-  const threadKey = `${TFG_METADATA_PREFIX}.thread_id`;
   return {
     properties: decisionModel.properties,
     client: {
       create: (body, options) => {
-        const metadata: Record<string, string> = {
+        const callMetadata = options?.metadata;
+        if (callMetadata === undefined) {
+          throw new Error('Unreachable: classifier call without metadata');
+        }
+        const modelType = callMetadata['tfg.model_type'];
+        const agentId = turnMetadata.agent?.id;
+        const metadata: AgentMetadata = {
+          'tfg.thread_id': callMetadata['tfg.thread_id'],
+          'tfg.usage_reason': callMetadata['tfg.usage_reason'],
+          ...(modelType === undefined ? {} : { 'tfg.model_type': modelType }),
           [sessionKey]: turnMetadata.sessionId,
           [turnKey]: turnMetadata.turnId,
+          ...(agentId === undefined ? {} : { [agentKey]: agentId }),
         };
-        const threadId = options?.metadata?.[threadKey];
-        if (threadId !== undefined) {
-          metadata[threadKey] = threadId;
-        }
-        const agentId = turnMetadata.agent?.id;
-        if (agentId !== undefined) {
-          metadata[agentKey] = agentId;
-        }
         const headers = withGlobalModelLogging({ headers: options?.headers, logBodies });
         return decisionModel.client.create(body, { ...options, metadata, headers });
       },

@@ -42,7 +42,10 @@ function asToolInfo(value: unknown): ToolInfo | undefined {
   }
   const name: unknown = Reflect.get(value, 'name');
   if (type === TOOL_INFO_TYPE.TRUEFORGE_SYSTEM) {
-    return typeof name === 'string' ? { type, name } : undefined;
+    const serverName: unknown = Reflect.get(value, 'serverName');
+    return typeof name === 'string'
+      ? { type, name, ...(typeof serverName === 'string' && serverName.length > 0 ? { serverName } : {}) }
+      : undefined;
   }
   if (type === TOOL_INFO_TYPE.MCP) {
     const serverId: unknown = Reflect.get(value, 'serverId');

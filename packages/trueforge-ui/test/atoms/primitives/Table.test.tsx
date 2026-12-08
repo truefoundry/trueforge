@@ -102,6 +102,27 @@ describe('Table', () => {
     expect(screen.getByRole('cell', { name: 'alpha' })).toBeInTheDocument();
   });
 
+  it('renders plain headers without a sort button or aria-sort', () => {
+    render(
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Name</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow>
+            <TableCell>alpha</TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>,
+    );
+
+    const header = screen.getByRole('columnheader', { name: 'Name' });
+    expect(header).not.toHaveAttribute('aria-sort');
+    expect(header.querySelector('button')).toBeNull();
+  });
+
   it('paginates rows and changes page size', () => {
     const rows = Array.from({ length: 30 }, (_, i) => `row-${String(i + 1)}`);
     render(<PaginatedDemo rows={rows} />);

@@ -9,6 +9,20 @@ export type PresetTokens = {
 /** Brand default face — one owner for trueforge / chatgpt / gemini stacks. */
 const DEFAULT_FONT_FAMILY = getTypefaceOption(DEFAULT_TYPEFACE_ID).fontFamily;
 
+/**
+ * TrueForge dark surface greys. Mermaid dark diagrams reuse these so chart colours
+ * stay owned by the theme preset rather than a parallel hex list.
+ */
+export const TRUEFORGE_DARK = {
+  secondaryBg: '#27272A',
+  inputBorder: '#343439',
+  dropdownSelectedItemBg: '#3F3F46',
+  textPrimary: '#E4E4E7',
+  textSecondary: '#A1A1AA',
+  /** Arrow/edge stroke between selected chrome and muted text. */
+  mermaidLine: '#52525B',
+} as const;
+
 const trueforge: PresetTokens = {
   light: {
     sidebarBg: '#F8FAFC',
@@ -57,30 +71,30 @@ const trueforge: PresetTokens = {
     topbarBg: '#18181B',
     // Outer chrome (rail + inset gutter); padded shell surfaces use cardBg.
     primaryBg: '#101010',
-    secondaryBg: '#27272A',
+    secondaryBg: TRUEFORGE_DARK.secondaryBg,
     // Shell dividers + chrome hairlines (matches secondary surface edge).
-    border: '#27272A',
+    border: TRUEFORGE_DARK.secondaryBg,
     fontFamily: DEFAULT_FONT_FAMILY,
     inputBoxBg: '#1F1F22',
-    inputBorder: '#343439',
-    textPrimary: '#E4E4E7',
-    textSecondary: '#A1A1AA',
+    inputBorder: TRUEFORGE_DARK.inputBorder,
+    textPrimary: TRUEFORGE_DARK.textPrimary,
+    textSecondary: TRUEFORGE_DARK.textSecondary,
     cardBg: '#18181B',
-    dropdownSelectedItemBg: '#3F3F46',
-    dropdownSelectedItemText: '#E4E4E7',
+    dropdownSelectedItemBg: TRUEFORGE_DARK.dropdownSelectedItemBg,
+    dropdownSelectedItemText: TRUEFORGE_DARK.textPrimary,
     userMessageBg: '#6366F1',
     userMessageText: '#FFFFFF',
     assistantMessageBg: 'transparent',
-    assistantMessageText: '#E4E4E7',
+    assistantMessageText: TRUEFORGE_DARK.textPrimary,
     primaryButtonBg: '#6366F1',
     primaryButtonHover: '#4F46E5',
     primaryButtonText: '#FFFFFF',
-    secondaryButtonBg: '#27272A',
-    secondaryButtonHover: '#343439',
-    secondaryButtonText: '#E4E4E7',
+    secondaryButtonBg: TRUEFORGE_DARK.secondaryBg,
+    secondaryButtonHover: TRUEFORGE_DARK.inputBorder,
+    secondaryButtonText: TRUEFORGE_DARK.textPrimary,
     ghostButtonBg: 'transparent',
-    ghostButtonHover: '#343439',
-    ghostButtonText: '#E4E4E7',
+    ghostButtonHover: TRUEFORGE_DARK.inputBorder,
+    ghostButtonText: TRUEFORGE_DARK.textPrimary,
     successBg: '#4ADE80',
     successText: '#052E16',
     failureBg: '#F87171',
@@ -92,7 +106,7 @@ const trueforge: PresetTokens = {
     composerRadius: '1.5rem',
     overlay: 'rgb(0 0 0 / 0.7)',
     shadowColor: '#000000',
-    scrollbarThumb: '#A1A1AA',
+    scrollbarThumb: TRUEFORGE_DARK.textSecondary,
   },
 };
 

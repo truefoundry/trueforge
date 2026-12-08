@@ -11,6 +11,7 @@ import { ExternalUrlConfirmProvider, MarkdownExternalImage, MarkdownExternalLink
 import { cn } from './lib/cn.js';
 import { sliceNodeSource } from './lib/tableExport.js';
 import type { MarkdownTableProps } from './MarkdownTable.js';
+import type { MermaidDiagramProps } from './MermaidDiagram.js';
 import type { OpenUiFenceBlockProps } from './OpenUiFenceBlock.js';
 import type { SandboxArtifactDownloadProps } from './SandboxArtifactDownload.js';
 import type { SyntaxHighlighterProps } from './SyntaxHighlighter.js';
@@ -73,6 +74,7 @@ function makeComponents(opts: {
   SandboxArtifactDownload: ComponentType<SandboxArtifactDownloadProps>;
   SyntaxHighlighter: ComponentType<SyntaxHighlighterProps>;
   MarkdownTable: ComponentType<MarkdownTableProps>;
+  MermaidDiagram: ComponentType<MermaidDiagramProps>;
   inlineCodeClassName?: string;
 }): Components {
   const {
@@ -88,6 +90,7 @@ function makeComponents(opts: {
     SandboxArtifactDownload,
     SyntaxHighlighter,
     MarkdownTable,
+    MermaidDiagram,
     inlineCodeClassName,
   } = opts;
 
@@ -111,10 +114,13 @@ function makeComponents(opts: {
     },
     code({ className, children }) {
       const language = /language-(\w+)/.exec(className ?? '')?.[1];
-      const code = String(children ?? '').replace(/\n$/, '');
+      const raw = String(children ?? '');
+      const code = raw.replace(/\n$/, '');
 
-      // Inline code: no language class
-      if (!className) {
+      // Unlabeled fences share the missing language-* className with inline `code`; fenced
+      // bodies keep a trailing newline in the AST, so use that to keep them as blocks.
+      const isInline = className == null && !raw.includes('\n');
+      if (isInline) {
         return (
           <code
             className={cn('aui-inline-code rounded bg-secondary-bg px-1 py-0.5 font-mono text-sm', inlineCodeClassName)}
@@ -142,11 +148,14 @@ function makeComponents(opts: {
 
       // Only the unmatched growing fence skips Prism; closed fences stay highlighted.
       const activeFenceCode = getActiveFenceCode();
-      const isActiveOversizedFence =
-        isStreaming === true &&
-        activeFenceCode != null &&
-        code === activeFenceCode &&
-        code.length > LARGE_STREAMING_FENCE_CHARS;
+      const isActiveStreamingFence = isStreaming === true && activeFenceCode != null && code === activeFenceCode;
+
+      // When a mermaid fence is still streaming its source is incomplete and would fail to parse, so show code until it closes.
+      if (language === 'mermaid' && !isActiveStreamingFence) {
+        return <MermaidDiagram code={code} darkTheme={darkTheme} />;
+      }
+
+      const isActiveOversizedFence = isActiveStreamingFence && code.length > LARGE_STREAMING_FENCE_CHARS;
 
       if (isActiveOversizedFence) {
         return (
@@ -184,6 +193,7 @@ export function Markdown({
   const SandboxArtifactDownload = useSlot('SandboxArtifactDownload');
   const SyntaxHighlighter = useSlot('SyntaxHighlighter');
   const MarkdownTable = useSlot('MarkdownTable');
+  const MermaidDiagram = useSlot('MermaidDiagram');
 
   // Ref keeps `components` stable while the active fence grows so completed Prism trees do not remount.
   const activeFenceCodeRef = useRef<string | null>(null);
@@ -206,6 +216,7 @@ export function Markdown({
         SandboxArtifactDownload,
         SyntaxHighlighter,
         MarkdownTable,
+        MermaidDiagram,
         inlineCodeClassName: classNames.inlineCode,
       }),
     [
@@ -219,6 +230,7 @@ export function Markdown({
       SandboxArtifactDownload,
       SyntaxHighlighter,
       MarkdownTable,
+      MermaidDiagram,
       classNames.inlineCode,
     ],
   );

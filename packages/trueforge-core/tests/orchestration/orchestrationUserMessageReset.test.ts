@@ -87,6 +87,7 @@ function baseThreadInput(
     capabilities: undefined,
     capabilityState: undefined,
     lastUsedModel: null,
+    resolveLastUsedModel: null,
     tracing: NOOP_AGENT_TRACING,
     logger: makeSilentLogger(),
     ...overrides,

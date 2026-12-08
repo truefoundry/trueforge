@@ -334,7 +334,12 @@ export const TOOL_APPROVAL_POLICY_ACTION_TYPE = {
 // ---------------------------------------------------------------------------
 
 export type UserMessageContent =
-  string | ({ type: 'text'; text: string } | { type: 'file'; name: string; data: string })[];
+  | string
+  | (
+      | { type: 'text'; text: string }
+      | { type: 'file'; name: string; data: string }
+      | { type: 'artifact'; name: string; artifactId: string }
+    )[];
 
 export interface UserMessage {
   type: typeof EVENT_TYPE.USER_MESSAGE;
@@ -623,16 +628,17 @@ export interface AgentBuilderCapabilitiesResponse {
     /** Absent when the host does not offer memory, which hides memory settings; `reason` explains a locked toggle. */
     memory?: { enabled: boolean; reason?: string };
     /**
-     * `not_configured` when the host does not set up auto model routing, which hides Auto and its settings switch.
+     * `not_supported` when the host does not set up auto model routing, which hides Auto and its settings switch.
      * `disabled` shows Auto as unselectable with `reason`; `enabled` when the tenant allows it and the user has the
      * models it picks from.
      */
-    autoModelRouting: { status: 'not_configured' | 'disabled' | 'enabled'; reason?: string };
+    autoModelRouting: { status: 'not_supported' | 'disabled' | 'enabled'; reason?: string };
     /**
-     * `not_configured` when the `ARTIFACTS` feature flag is off or unset, which hides Artifacts chrome.
-     * `disabled` when turned off via configuration, with `reason`; `enabled` when the feature flag is on.
+     * `not_supported` when the `ARTIFACTS` feature flag is off or unset, which hides Artifacts chrome.
+     * `disabled` when the feature flag is on but Artifacts cannot run (e.g. no sandbox), with `reason`;
+     * `enabled` when the feature flag is on and a sandbox is available.
      */
-    artifacts?: { status: 'not_configured' | 'disabled' | 'enabled'; reason?: string };
+    artifacts?: { status: 'not_supported' | 'disabled' | 'enabled'; reason?: string };
     /** Finest supported sharing scope; `subject` allows invite-by-user as well as tenant-wide sharing. */
     sessionSharing: { granularity: 'tenant' | 'subject' };
   };
