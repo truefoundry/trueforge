@@ -13,12 +13,12 @@ import { queryKeys } from '../../server/queryKeys.js';
 import { useArtifactServer } from '../../server/ServerContext.js';
 import type { Artifact } from '../../server/types.js';
 import { getErrorMessage } from '../../utils/getErrorMessage.js';
-import { getAttachmentFileIconName } from '../AttachmentCard.js';
 import { CatalogSearchField, SectionHeading } from '../draft/DraftCatalogRow.js';
 import { cn } from '../lib/cn.js';
 import { formatRelativeTime } from '../lib/dateFormat.js';
 import { auiSelectOptionClass } from '../lib/selectClasses.js';
 import { Skeleton } from '../primitives/Skeleton.js';
+import { artifactType } from './artifactDisplay.js';
 
 const SEARCH_DEBOUNCE_MS = 300;
 const PICKER_PAGE_SIZE = 25;
@@ -103,7 +103,14 @@ export function ComposerArtifactsPanel(_props: ComposerArtifactsPanelProps) {
       return;
     }
     track(AnalyticsEvents.Attachment.ARTIFACT_ATTACHED, { artifact_id: artifact.id });
-    void aui.composer().addAttachment(createArtifactAttachment({ artifactId: artifact.id, name: artifact.name }));
+    void aui.composer().addAttachment(
+      createArtifactAttachment({
+        artifactId: artifact.id,
+        name: artifact.name,
+        isDir: artifact.filesMetadata.isDir,
+        entryPoint: artifact.filesMetadata.entryPoint,
+      }),
+    );
   };
 
   return (
@@ -139,7 +146,12 @@ export function ComposerArtifactsPanel(_props: ComposerArtifactsPanelProps) {
                   onClick={() => toggleArtifact(artifact)}
                 >
                   <Icon
-                    name={getAttachmentFileIconName(artifact.filesMetadata.entryPoint || artifact.name)}
+                    name={
+                      artifactType({
+                        name: artifact.filesMetadata.entryPoint || artifact.name,
+                        isDir: artifact.filesMetadata.isDir,
+                      }).icon
+                    }
                     className="text-text-secondary size-4 shrink-0"
                   />
                   <span className="flex min-w-0 flex-1 flex-col">

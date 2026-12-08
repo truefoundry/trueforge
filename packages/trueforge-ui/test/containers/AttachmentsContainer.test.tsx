@@ -224,7 +224,7 @@ describe('attachment containers', () => {
             attachments: [
               {
                 id: 'artifact-1',
-                type: 'file',
+                type: 'artifact-file:report.pdf',
                 name: 'Q3 report',
                 contentType: 'application/vnd.trueforge.artifact',
                 status: { type: 'complete' },
@@ -237,6 +237,21 @@ describe('attachment containers', () => {
                   },
                 ],
               },
+              {
+                id: 'artifact-2',
+                type: 'artifact-folder',
+                name: 'To-Do App',
+                contentType: 'application/vnd.trueforge.artifact',
+                status: { type: 'complete' },
+                content: [
+                  {
+                    type: 'file',
+                    mimeType: 'application/vnd.trueforge.artifact',
+                    filename: 'To-Do App',
+                    data: 'art-2',
+                  },
+                ],
+              },
             ],
           },
         ]}
@@ -246,7 +261,10 @@ describe('attachment containers', () => {
     );
 
     expect(screen.getByText('Q3 report')).toBeInTheDocument();
+    expect(screen.getByText('To-Do App')).toBeInTheDocument();
     expect(screen.queryByText(/KB/)).not.toBeInTheDocument();
-    expect(document.querySelector('.lucide-gallery-horizontal-end')).not.toBeNull();
+    expect(document.querySelector('.lucide-gallery-horizontal-end')).toBeNull();
+    expect(document.querySelector('.lucide-file-text')).not.toBeNull();
+    expect(document.querySelector('.lucide-folder')).not.toBeNull();
   });
 });

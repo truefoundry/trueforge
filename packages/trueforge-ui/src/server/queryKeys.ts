@@ -114,6 +114,8 @@ export const queryKeys = {
     /** Prefix of every session card `session` key. */
     sessions: () => key('artifacts', 'session'),
     session: (sessionId: string) => key('artifacts', 'session', sessionId),
+    /** One artifact's metadata; attachment chips use this when list caches miss. */
+    detail: (artifactId: string) => key('artifacts', 'detail', artifactId),
     /** Prefix of every listing of one artifact version. */
     filesOf: (artifactKey: string) => key('artifacts', 'files', artifactKey),
     /** `artifactKey` carries the artifact version, so a new version lists afresh. */
