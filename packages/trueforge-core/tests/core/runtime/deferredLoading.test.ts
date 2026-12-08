@@ -405,6 +405,8 @@ describe('AgentThread deferred meta tools', () => {
 
     expect(modelDeltas).toHaveLength(2);
     expect(modelDeltas[0]?.finish_reason).toBeUndefined();
+    expect(modelDeltas[0]?.created_at).toBeDefined();
+    expect(modelDeltas[1]).not.toHaveProperty('created_at');
     expect(modelDeltas[1]).toMatchObject({
       finish_reason: 'tool_calls',
       tool_calls: [

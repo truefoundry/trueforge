@@ -1432,7 +1432,7 @@ export class AgentThread {
           type: EventType.MODEL_MESSAGE_DELTA,
           id: modelMessageEventId,
           thread_id: this.threadId,
-          created_at: new Date().toISOString(),
+          ...(!firstDeltaTimestamped && { created_at: new Date().toISOString() }),
           finish_reason: result.value.finish_reason,
         },
         streamedToolCalls,

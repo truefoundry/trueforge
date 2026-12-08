@@ -112,8 +112,7 @@ export class DeferredTool extends LocalToolMCP {
   /**
    * Label for a streamed `call_tool` once its arguments are complete.
    * Uses the server already held in memory. `trueforge:mcp` is remote, but its
-   * saved tool info is `truefoundry-system`. Listing tools would refresh OAuth
-   * credentials; the saved message does that lookup after cancellation is checked.
+   * saved tool info is `truefoundry-system`.
    */
   displayToolInfo(args: Record<string, unknown>): ToolInfo | undefined {
     const parsed = callToolSchema.safeParse(args);
