@@ -6268,9 +6268,9 @@
           }
         },
         "required": [
-          "type",
           "name",
-          "server_name"
+          "server_name",
+          "type"
         ],
         "type": "object"
       },
