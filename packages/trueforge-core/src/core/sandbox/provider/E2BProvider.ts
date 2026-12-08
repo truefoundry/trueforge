@@ -1,0 +1,518 @@
+import { context } from '@opentelemetry/api';
+import { suppressTracing } from '@opentelemetry/core';
+import {
+  ALL_TRAFFIC,
+  AuthenticationError,
+  CommandExitError,
+  FileNotFoundError,
+  FileType,
+  InvalidArgumentError,
+  ReadyCmd,
+  SandboxNotFoundError,
+  Secret,
+  SecretError,
+  SecretNotFoundError,
+  ServiceBusyError,
+  TemplateNotFoundError,
+  type E2B,
+  type Sandbox as E2BSandbox,
+  type SandboxNetworkOpts,
+  type SandboxNetworkRule,
+  type TemplateBuildStatus,
+} from 'e2b';
+import { dirname, join } from 'node:path/posix';
+import type { Logger } from 'winston';
+import { extractErrorLogFields } from '../../util/errorLogFields';
+import type { CodeModeTransport } from '../codeMode/CodeModeTransport';
+import { CodeModeNatsTransport, type CodeModeHostConnection } from '../codeMode/nats/CodeModeNatsTransport';
+import { DEFAULT_SANDBOX_NATS_WS_PORT } from '../constants';
+import {
+  SandboxFileNotFoundError,
+  SandboxFileTooLargeError,
+  SandboxNotAvailableError,
+  SandboxPathIsDirectoryError,
+  validateSandboxTenantMetadata,
+} from '../SandboxErrors';
+import {
+  E2B_TEMPLATE_NOT_STARTED_REASON,
+  type E2BSandboxEnvironment,
+  type E2BSandboxSecretInjection,
+} from './E2BSandboxEnvironment';
+import type {
+  ExecResult,
+  SandboxBuild,
+  SandboxCreateSecretParams,
+  SandboxDeleteSecretParams,
+  SandboxExecParams,
+  SandboxFileInfo,
+  SandboxProvider,
+  SandboxUpdateSecretParams,
+} from './Provider';
+
+/** Default cwd for commands; created at sandbox start because E2B templates only guarantee /home/user. */
+const E2B_WORKSPACE_DIR = '/home/user/workspace';
+/** The release image's tooling lives under /opt/tf and is root-owned, same as on Daytona. */
+const E2B_USER = 'root';
+const TENANT_METADATA_KEY = 'trueforge_tenant_id';
+const TRAFFIC_ACCESS_TOKEN_HEADER = 'E2B-Traffic-Access-Token';
+/** Connections are reused across the tool calls of a turn; stale entries re-verify ownership. */
+const SANDBOX_CACHE_TTL_MS = 60_000;
+const MIB_PER_GIB = 1024;
+/** Same entrypoint as sandbox.Dockerfile: E2B does not inherit it from the base image. */
+const SANDBOX_START_CMD = '/usr/bin/supervisord -n';
+
+/**
+ * The release image is python-slim without iproute2, so the SDK's `waitForPort` (which runs `ss`)
+ * never succeeds and the build fails after the builder's 10 minute ready timeout. Bash's own
+ * /dev/tcp needs no extra tools; the inner `bash -c` keeps it working if the ready command is run by `sh`.
+ */
+function waitForTcpPort(port: number): ReadyCmd {
+  return new ReadyCmd(`bash -c 'exec 3<>/dev/tcp/127.0.0.1/${String(port)}'`);
+}
+
+interface CachedSandbox {
+  sandbox: E2BSandbox;
+  expiresAt: number;
+}
+
+function commandOutput({ chunks, stdout, stderr }: { chunks: string[]; stdout: string; stderr: string }): string {
+  return chunks.length > 0 ? chunks.join('') : `${stdout}${stderr}`;
+}
+
+/** CommandExitError is generic over its output type; narrow to text without leaking `any`. */
+function asText(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+function toBuildStatus(status: TemplateBuildStatus): SandboxBuild['status'] {
+  switch (status) {
+    case 'ready':
+      return 'ready';
+    case 'error':
+      return 'failed';
+    case 'building':
+    case 'waiting':
+      return 'pending';
+  }
+}
+
+/**
+ * Resolves the secure E2B host and its sandbox-bound upgrade credential as one value.
+ * The token exists only when public traffic is disabled at create time.
+ */
+export function resolveE2BCodeModeHost({
+  sandbox,
+  port,
+}: {
+  sandbox: E2BSandbox;
+  port: number;
+}): CodeModeHostConnection {
+  const trafficAccessToken = sandbox.trafficAccessToken;
+  if (trafficAccessToken === undefined) {
+    throw new Error('E2B did not return a traffic access token for the sandbox ingress.');
+  }
+  return {
+    url: `wss://${sandbox.getHost(port)}`,
+    webSocketHeaders: { [TRAFFIC_ACCESS_TOKEN_HEADER]: trafficAccessToken },
+  };
+}
+
+/** Block-all and allow-list are mutually exclusive in the environment schema. */
+function toNetworkOpts(environment: E2BSandboxEnvironment): SandboxNetworkOpts {
+  const networking = environment.networking;
+  const allowOut =
+    networking?.domain_allow_list
+      ?.split(',')
+      .map(domain => domain.trim())
+      .filter(domain => domain.length > 0) ?? [];
+  const rules = toSecretRules(networking?.secrets ?? []);
+  return {
+    // Public traffic off makes E2B issue the per-sandbox token the Code Mode bridge needs.
+    allowPublicTraffic: false,
+    ...(networking?.network_block_all ? { denyOut: [ALL_TRAFFIC] } : {}),
+    ...(allowOut.length > 0 ? { denyOut: [ALL_TRAFFIC], allowOut } : {}),
+    ...(Object.keys(rules).length > 0 ? { rules } : {}),
+  };
+}
+
+/**
+ * Each secret becomes a per-host header rule whose value is the E2B secret placeholder, so the
+ * egress proxy writes the real value and the sandbox never holds it. Rules do not open egress:
+ * when a domain allow list is set, the host must also be on it.
+ */
+function toSecretRules(secrets: readonly E2BSandboxSecretInjection[]): Record<string, SandboxNetworkRule[]> {
+  const rules: Record<string, SandboxNetworkRule[]> = {};
+  for (const secret of secrets) {
+    const value = `${secret.prefix ?? ''}${Secret.fill(secret.secret_name)}`;
+    for (const host of secret.hosts) {
+      rules[host] = [...(rules[host] ?? []), { transform: { headers: { [secret.header]: value } } }];
+    }
+  }
+  return rules;
+}
+
+export interface E2BSandboxProviderOptions {
+  /** Caller-owned E2B client; its credentials and domain isolate this tenant from others. */
+  client: E2B;
+  tenantName: string;
+  /** Default command timeout. */
+  timeoutMs: number;
+  /** How long an idle sandbox stays alive before E2B pauses it. */
+  sandboxTimeoutMs: number;
+  fileMaxBytesForDownload: number;
+  /** Defaults to the built-in sandbox NATS WebSocket port (4444). */
+  natsBridgePort?: number;
+  logger: Logger;
+}
+
+export class E2BSandboxProvider implements SandboxProvider<E2BSandboxEnvironment> {
+  readonly type = 'e2b';
+  readonly envSupported = true;
+  private readonly client: E2B;
+  private readonly tenantName: string;
+  private readonly timeoutMs: number;
+  private readonly sandboxTimeoutMs: number;
+  private readonly fileMaxBytesForDownload: number;
+  private readonly natsBridgePort: number;
+  private readonly logger: Logger;
+  // Provider instances are built per request, so the cache is static; keys carry the tenant so a
+  // hit can only be served to the tenant that already proved ownership.
+  private static readonly cachedSandboxes = new Map<string, CachedSandbox>();
+
+  constructor(options: E2BSandboxProviderOptions) {
+    this.client = options.client;
+    this.tenantName = options.tenantName;
+    this.timeoutMs = options.timeoutMs;
+    this.sandboxTimeoutMs = options.sandboxTimeoutMs;
+    this.fileMaxBytesForDownload = options.fileMaxBytesForDownload;
+    this.natsBridgePort = options.natsBridgePort ?? DEFAULT_SANDBOX_NATS_WS_PORT;
+    this.logger = options.logger.child({ module: 'E2BProvider' });
+  }
+
+  private cacheKey(sandboxId: string): string {
+    return `${this.tenantName}:${sandboxId}`;
+  }
+
+  private requireEnvironment(environment?: E2BSandboxEnvironment): E2BSandboxEnvironment {
+    if (environment === undefined) {
+      throw new Error('E2B sandbox create requires an E2BSandboxEnvironment');
+    }
+    return environment;
+  }
+
+  /** Lightweight authz probe (list one sandbox) — no template build. */
+  async validateAccess(): Promise<void> {
+    await this.client.Sandbox.list({ limit: 1 }).nextItems();
+  }
+
+  /**
+   * Secrets live behind an optional backend that self-hosted deployments often lack. A listing
+   * answers 403 or 503 there, which this surfaces before an environment is saved with secrets.
+   */
+  async assertSecretsAvailable(): Promise<void> {
+    try {
+      await this.client.Secret.list({ limit: 1 }).nextItems();
+    } catch (error) {
+      if (error instanceof SecretError || error instanceof ServiceBusyError) {
+        throw new Error('This E2B deployment does not provide secrets', { cause: error });
+      }
+      throw error;
+    }
+  }
+
+  async createSecret(params: SandboxCreateSecretParams): Promise<{ id: string; name: string }> {
+    const secret = await this.client.Secret.create(params.name, params.value);
+    return { id: secret.secretId, name: secret.name };
+  }
+
+  /**
+   * Only a rotated value is stored with the secret. Hosts and header live in each sandbox's rules,
+   * so edits to them reach sandboxes created afterwards, not running ones.
+   */
+  async updateSecret(params: SandboxUpdateSecretParams): Promise<void> {
+    if (params.value !== undefined) {
+      await this.client.Secret.update(params.secretId, params.value);
+    }
+  }
+
+  // A secret already gone, or a row left by another provider whose id E2B rejects, is not an error:
+  // removing the environment must still succeed.
+  async deleteSecret(params: SandboxDeleteSecretParams): Promise<void> {
+    try {
+      await this.client.Secret.destroy(params.secretId);
+    } catch (error) {
+      if (!(error instanceof SecretNotFoundError || error instanceof InvalidArgumentError)) {
+        throw error;
+      }
+    }
+  }
+
+  private metadata(environment: E2BSandboxEnvironment): Record<string, string> {
+    return { build_ref: environment.template_ref, image_uri: environment.image_uri };
+  }
+
+  /** Registers this environment's template and returns without waiting for the build. */
+  async build(environment: E2BSandboxEnvironment): Promise<SandboxBuild> {
+    const buildScript = environment.image?.type === 'build' ? environment.image.build_script : undefined;
+    const base = this.client.Template().fromImage(environment.image_uri).setUser(E2B_USER);
+    const template = (buildScript !== undefined && buildScript.length > 0 ? base.runCmd(buildScript) : base)
+      .setWorkdir(E2B_WORKSPACE_DIR)
+      .setStartCmd(SANDBOX_START_CMD, waitForTcpPort(this.natsBridgePort));
+    await this.client.Template.buildInBackground(template, environment.template_ref, {
+      cpuCount: Math.ceil(environment.resources.cpu),
+      memoryMB: Math.ceil(environment.resources.memory * MIB_PER_GIB),
+    });
+    return {
+      status: 'pending',
+      reason: 'Sandbox image build started.',
+      metadata: this.metadata(environment),
+    };
+  }
+
+  /** Current build status for this environment. Read-only: never kicks off a build. */
+  async getBuildStatus(environment: E2BSandboxEnvironment): Promise<SandboxBuild> {
+    const metadata = this.metadata(environment);
+    let latest: { status: TemplateBuildStatus } | undefined;
+    try {
+      [latest] = await this.client.Template.listBuilds(environment.template_ref, { limit: 1 }).nextItems();
+    } catch (error) {
+      if (!(error instanceof TemplateNotFoundError)) {
+        throw error;
+      }
+    }
+    if (latest === undefined) {
+      return { status: 'pending', reason: E2B_TEMPLATE_NOT_STARTED_REASON, metadata };
+    }
+    const status = toBuildStatus(latest.status);
+    return {
+      status,
+      reason: status === 'ready' ? null : `Sandbox image build in progress (${latest.status}).`,
+      metadata,
+    };
+  }
+
+  private async restoreExistingSandbox(sandboxId: string): Promise<E2BSandbox> {
+    try {
+      const info = await this.client.Sandbox.getInfo(sandboxId);
+      validateSandboxTenantMetadata({
+        tenantName: this.tenantName,
+        ownerTenantName: info.metadata[TENANT_METADATA_KEY],
+      });
+      // connect() also resumes a paused sandbox and extends its lifetime.
+      return await this.client.Sandbox.connect(sandboxId, { timeoutMs: this.sandboxTimeoutMs });
+    } catch (error) {
+      if (error instanceof SandboxNotFoundError) {
+        throw new SandboxNotAvailableError(sandboxId);
+      }
+      throw error;
+    }
+  }
+
+  private async createFreshSandbox(environment?: E2BSandboxEnvironment): Promise<E2BSandbox> {
+    const env = this.requireEnvironment(environment);
+    const sandbox = await this.client.Sandbox.create(env.template_ref, {
+      timeoutMs: this.sandboxTimeoutMs,
+      metadata: { [TENANT_METADATA_KEY]: this.tenantName },
+      network: toNetworkOpts(env),
+      // Paused sandboxes keep the workspace for the next turn instead of being killed on timeout.
+      lifecycle: { onTimeout: 'pause', autoResume: true },
+      ...(env.environment_variables ? { envs: env.environment_variables } : {}),
+    });
+    await sandbox.commands.run(`mkdir -p ${E2B_WORKSPACE_DIR}`, { user: E2B_USER });
+    return sandbox;
+  }
+
+  private async getOrCreateSandbox(sandboxId?: string, environment?: E2BSandboxEnvironment): Promise<E2BSandbox> {
+    if (sandboxId !== undefined) {
+      const cached = E2BSandboxProvider.cachedSandboxes.get(this.cacheKey(sandboxId));
+      if (cached !== undefined && cached.expiresAt > Date.now()) {
+        return cached.sandbox;
+      }
+    }
+    const sandbox =
+      sandboxId === undefined
+        ? await this.createFreshSandbox(environment)
+        : await this.restoreExistingSandbox(sandboxId);
+    E2BSandboxProvider.cachedSandboxes.set(this.cacheKey(sandbox.sandboxId), {
+      sandbox,
+      expiresAt: Date.now() + SANDBOX_CACHE_TTL_MS,
+    });
+    return sandbox;
+  }
+
+  private evict(sandboxId: string): void {
+    E2BSandboxProvider.cachedSandboxes.delete(this.cacheKey(sandboxId));
+  }
+
+  async createSandbox(environment?: E2BSandboxEnvironment): Promise<{ sandboxId: string }> {
+    return context.with(suppressTracing(context.active()), async () => {
+      const sandbox = await this.getOrCreateSandbox(undefined, environment);
+      this.logger.debug(`Sandbox created: id=${sandbox.sandboxId}`);
+      return { sandboxId: sandbox.sandboxId };
+    });
+  }
+
+  async exec(params: SandboxExecParams): Promise<ExecResult> {
+    return context.with(suppressTracing(context.active()), async (): Promise<ExecResult> => {
+      const output: string[] = [];
+      try {
+        const sandbox = await this.getOrCreateSandbox(params.sandboxId);
+        // Keeps an actively used sandbox from being paused mid-conversation.
+        await sandbox.setTimeout(this.sandboxTimeoutMs);
+        const result = await sandbox.commands.run(params.command, {
+          user: E2B_USER,
+          cwd: params.cwd ?? E2B_WORKSPACE_DIR,
+          envs: params.env ?? {},
+          timeoutMs: (params.timeoutSeconds ?? this.timeoutMs / 1000) * 1000,
+          onStdout: chunk => {
+            output.push(chunk);
+          },
+          onStderr: chunk => {
+            output.push(chunk);
+          },
+        });
+        return {
+          success: true,
+          response: {
+            exitCode: result.exitCode,
+            result: commandOutput({ chunks: output, stdout: result.stdout, stderr: result.stderr }),
+          },
+        };
+      } catch (error) {
+        // A non-zero exit is a command result, not an infrastructure failure.
+        if (error instanceof CommandExitError) {
+          return {
+            success: true,
+            response: {
+              exitCode: error.exitCode,
+              result: commandOutput({ chunks: output, stdout: asText(error.stdout), stderr: asText(error.stderr) }),
+            },
+          };
+        }
+        this.evict(params.sandboxId);
+        if (error instanceof SandboxNotAvailableError) {
+          throw error;
+        }
+        if (error instanceof SandboxNotFoundError) {
+          throw new SandboxNotAvailableError(params.sandboxId);
+        }
+        this.logger.error('Sandbox execution error', {
+          ...extractErrorLogFields(error),
+          reportable_error: { error },
+        });
+        return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+      }
+    });
+  }
+
+  /** Resolves null when the path does not exist. */
+  private async getFileInfo(sandbox: E2BSandbox, path: string): Promise<SandboxFileInfo | null> {
+    try {
+      const info = await sandbox.files.getInfo(path, { user: E2B_USER });
+      return { size: info.size, isDir: info.type === FileType.DIR };
+    } catch (error) {
+      if (error instanceof FileNotFoundError) {
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  async downloadFile(params: { sandboxId: string; path: string }): Promise<Buffer> {
+    return context.with(suppressTracing(context.active()), async () => {
+      try {
+        const sandbox = await this.getOrCreateSandbox(params.sandboxId);
+        const info = await this.getFileInfo(sandbox, params.path);
+        if (info === null) {
+          throw new SandboxFileNotFoundError(params.path);
+        }
+        if (info.isDir) {
+          throw new SandboxPathIsDirectoryError(params.path);
+        }
+        if (info.size > this.fileMaxBytesForDownload) {
+          throw new SandboxFileTooLargeError(params.path, info.size, this.fileMaxBytesForDownload);
+        }
+        return Buffer.from(await sandbox.files.read(params.path, { format: 'bytes', user: E2B_USER }));
+      } catch (error) {
+        if (error instanceof FileNotFoundError) {
+          throw new SandboxFileNotFoundError(params.path);
+        }
+        if (error instanceof SandboxNotFoundError) {
+          this.evict(params.sandboxId);
+          throw new SandboxNotAvailableError(params.sandboxId);
+        }
+        throw error;
+      }
+    });
+  }
+
+  async uploadFile(params: { sandboxId: string; remotePath: string; content: Buffer }): Promise<void> {
+    return context.with(suppressTracing(context.active()), async () => {
+      try {
+        const sandbox = await this.getOrCreateSandbox(params.sandboxId);
+        await sandbox.files.makeDir(dirname(params.remotePath), { user: E2B_USER });
+        // A pooled Node Buffer shares one ArrayBuffer with unrelated bytes; copying the view into
+        // its own Uint8Array yields an ArrayBuffer holding exactly this file's bytes.
+        await sandbox.files.write(params.remotePath, new Uint8Array(params.content).buffer, { user: E2B_USER });
+      } catch (error) {
+        if (error instanceof SandboxNotFoundError) {
+          this.evict(params.sandboxId);
+          throw new SandboxNotAvailableError(params.sandboxId);
+        }
+        throw error;
+      }
+    });
+  }
+
+  createCodeModeTransport(): CodeModeTransport {
+    return new CodeModeNatsTransport({
+      resolveHostConnection: async sandboxId => {
+        const sandbox = await this.getOrCreateSandbox(sandboxId);
+        return resolveE2BCodeModeHost({ sandbox, port: this.natsBridgePort });
+      },
+      sandboxClientNatsUrl: `ws://localhost:${String(this.natsBridgePort)}`,
+      logger: this.logger,
+      mcpClientInstall: {
+        remotePath: join('/opt', 'tf', 'mcp-client', 'mcp_client.py'),
+        pathBinSymlink: join('/usr', 'local', 'bin', 'mcp-client'),
+      },
+    });
+  }
+
+  getAdditionalInstructions(): string | undefined {
+    return undefined;
+  }
+
+  // Same image-absolute layout as Daytona: the release image is the shared source of these paths.
+  getToolResultDumpDir(): string {
+    return join('/opt', 'tf', 'tool-results');
+  }
+
+  getGitCredentialsPath(): string {
+    return join('/opt', 'tf', '.git-credentials');
+  }
+
+  getFileUploadsDir(): string {
+    return join('/opt', 'tf', 'uploads');
+  }
+
+  getSkillsDir(): string {
+    return join('/opt', 'tf', 'skills');
+  }
+
+  getSkillDownloaderPath(): string {
+    return join('/opt', 'tf', 'skill_downloader.py');
+  }
+
+  getArtifactTransferPath(): string {
+    return join('/opt', 'tf', 'artifact_transfer_v1.py');
+  }
+
+  getArtifactsDir(): string {
+    return join('/opt', 'tf', 'artifacts');
+  }
+}
+
+export function isE2BAuthError(error: unknown): boolean {
+  return error instanceof AuthenticationError;
+}

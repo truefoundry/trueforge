@@ -65,6 +65,19 @@ export function validateSandboxOwnedByTenant(params: { sandboxId: string; tenant
   }
 }
 
+/**
+ * E2B sandbox ids are opaque, so ownership is proven by the tenant id stamped into the sandbox
+ * metadata at create time. A sandbox without that stamp (or with another tenant's) is rejected.
+ */
+export function validateSandboxTenantMetadata(params: {
+  tenantName: string;
+  ownerTenantName: string | undefined;
+}): void {
+  if (params.ownerTenantName !== params.tenantName) {
+    throw new SandboxTenantMismatchError(params.tenantName);
+  }
+}
+
 class SandboxPathTraversalError extends SandboxError {
   readonly statusCode = 400;
 

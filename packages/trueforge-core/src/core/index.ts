@@ -292,6 +292,14 @@ export type {
   DaytonaSandboxEnvironment,
   DaytonaSandboxEnvironmentOptions,
 } from './sandbox/provider/DaytonaSandboxEnvironment';
+export { E2BSandboxProvider, isE2BAuthError } from './sandbox/provider/E2BProvider';
+export type { E2BSandboxProviderOptions } from './sandbox/provider/E2BProvider';
+export { E2B_TEMPLATE_NOT_STARTED_REASON, createE2BSandboxEnvironment } from './sandbox/provider/E2BSandboxEnvironment';
+export type {
+  E2BSandboxEnvironment,
+  E2BSandboxEnvironmentOptions,
+  E2BSandboxSecretInjection,
+} from './sandbox/provider/E2BSandboxEnvironment';
 export { absolutizeRelativeExecEnv } from './sandbox/provider/execEnv';
 export { ensureExecSuccess, shellEscape } from './sandbox/provider/Provider';
 export type {
