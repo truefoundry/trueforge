@@ -126,6 +126,8 @@ export function makeTestResolver<TTurnCustom extends object = Record<string, nev
   defaultModelParams?: ModelParams;
   modelRouting?: ModelRouterDeps;
   onModel?: (name: string) => void;
+  /** Gives a model its own client and context window instead of the shared mock `llm`. */
+  modelFor?: (name: string) => { client: ILLM; contextLength: number } | undefined;
 }): ITurnResourceResolver<TTurnCustom> {
   const llm = makeMockILLM({
     create: options?.llmCreate ?? jest.fn().mockImplementation(() => emptyLlmStream(options?.usage)),
@@ -134,9 +136,11 @@ export function makeTestResolver<TTurnCustom extends object = Record<string, nev
     modelRouting: options?.modelRouting,
     llm: name => {
       options?.onModel?.(name);
+      const own = options?.modelFor?.(name);
       return Promise.resolve({
-        modelClient: llm,
+        modelClient: own?.client ?? llm,
         defaultModelParams: options?.defaultModelParams ?? {},
+        ...(own === undefined ? {} : { modelProperties: { contextLength: own.contextLength } }),
         providerType: undefined,
       });
     },

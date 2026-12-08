@@ -9,10 +9,10 @@ T_Result = typing.TypeVar("T_Result")
 
 class ArtifactsCapabilityStatus(enum.StrEnum):
     """
-    Whether Artifacts are available. `enabled`: the feature flag is on. `disabled`: turned off via configuration, see `reason`. `not_configured`: not available here (feature flag off or unset).
+    Whether Artifacts are available. `enabled`: the feature flag is on and a sandbox is available. `disabled`: the feature flag is on but Artifacts cannot run here (for example, no sandbox), see `reason`. `not_supported`: not available here (feature flag off or unset).
     """
 
-    NOT_CONFIGURED = "not_configured"
+    NOT_SUPPORTED = "not_supported"
     DISABLED = "disabled"
     ENABLED = "enabled"
     _UNKNOWN = "__ARTIFACTSCAPABILITYSTATUS_UNKNOWN__"
@@ -28,13 +28,13 @@ class ArtifactsCapabilityStatus(enum.StrEnum):
 
     def visit(
         self,
-        not_configured: typing.Callable[[], T_Result],
+        not_supported: typing.Callable[[], T_Result],
         disabled: typing.Callable[[], T_Result],
         enabled: typing.Callable[[], T_Result],
         _unknown_member: typing.Callable[[str], T_Result],
     ) -> T_Result:
-        if self is ArtifactsCapabilityStatus.NOT_CONFIGURED:
-            return not_configured()
+        if self is ArtifactsCapabilityStatus.NOT_SUPPORTED:
+            return not_supported()
         if self is ArtifactsCapabilityStatus.DISABLED:
             return disabled()
         if self is ArtifactsCapabilityStatus.ENABLED:

@@ -1,7 +1,6 @@
 import type { ChatCompletionCreateParams, ChatCompletionCreateParamsStreaming } from 'openai/resources/chat';
 import type { ExtendedChatCompletionChunk, RawAssistantMessageWithUsage } from './LLMTypes';
-
-export type AgentMetadata = Record<string, string>;
+import type { LLMRequestOptions } from './requestOptions';
 
 /**
  * OpenAI chat-completion request shapes with `model` removed.
@@ -10,17 +9,6 @@ export type AgentMetadata = Record<string, string>;
  */
 export type LLMCreateParams = Omit<ChatCompletionCreateParams, 'model'>;
 export type LLMCreateParamsStreaming = Omit<ChatCompletionCreateParamsStreaming, 'model'>;
-
-/** Per-call options for a single LLM request. */
-export interface LLMRequestOptions {
-  /** Extra outbound headers for this call only. */
-  headers?: Record<string, string> | undefined;
-  /**
-   * Call tags merged into the TrueFoundry gateway `x-tfy-metadata` header for this call.
-   * Ignored for non-TrueFoundry providers.
-   */
-  metadata?: AgentMetadata | undefined;
-}
 
 export interface ILLM {
   create(

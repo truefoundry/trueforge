@@ -1,8 +1,9 @@
-import { SYSTEM_TOOL_NAME, TOOL_INFO_TYPE, type ToolCall } from './server/index.js';
+import { SYSTEM_TOOL_NAME, isSystemToolInfoType, type ToolCall } from './server/index.js';
 
 export function isAskUserQuestionToolCall(toolCall: Pick<ToolCall, 'toolInfo'>): boolean {
   return (
-    toolCall.toolInfo?.type === TOOL_INFO_TYPE.TRUEFORGE_SYSTEM &&
+    toolCall.toolInfo != null &&
+    isSystemToolInfoType(toolCall.toolInfo.type) &&
     toolCall.toolInfo.name === SYSTEM_TOOL_NAME.ASK_USER_QUESTION
   );
 }

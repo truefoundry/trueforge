@@ -62,7 +62,7 @@ const ModelSettings = () => {
   // The switch writes tenant config, so it follows the caller's settings section like the provider controls.
   const showAutoMode =
     capabilities != null &&
-    capabilities.autoModelRouting.status !== 'not_configured' &&
+    capabilities.autoModelRouting.status !== 'not_supported' &&
     isSettingsSectionEnabled({ settings: capabilities.settings, section: 'autoModelRouting' });
   const [query, setQuery] = useState('');
   const [configured, setConfigured] = useState<ModelProviderBase[]>([]);

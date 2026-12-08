@@ -1,8 +1,15 @@
 import type { IArtifactsProvider } from '../../../../src/core/artifacts/ArtifactsProvider';
-import { artifacts, PUSH_ARTIFACT_TOOL_NAME } from '../../../../src/core/capabilities/builtins/Artifacts';
+import {
+  artifacts,
+  LIST_ARTIFACTS_TOOL_NAME,
+  PULL_ARTIFACT_TOOL_NAME,
+  PUSH_ARTIFACT_TOOL_NAME,
+} from '../../../../src/core/capabilities/builtins/Artifacts';
 import { InstructionBuilder } from '../../../../src/core/InstructionBuilder';
 import type {
   ArtifactDirMetadata,
+  ArtifactDownloadRequest,
+  ArtifactDownloadResult,
   ArtifactUploadRequest,
   ArtifactUploadResult,
 } from '../../../../src/core/sandbox/artifacts/artifactTransfer';
@@ -17,8 +24,10 @@ const FILES = [
 ];
 
 type CreateVersionInput = Parameters<IArtifactsProvider['createVersion']>[0];
-type ArtifactAccess = Awaited<ReturnType<IArtifactsProvider['getArtifactAccess']>>;
+type ArtifactWithAccess = Awaited<ReturnType<IArtifactsProvider['getArtifactWithAccess']>>;
 type StoredObjects = Awaited<ReturnType<IArtifactsProvider['objectStore']['listObjects']>>;
+type ListArtifactsCall = Parameters<IArtifactsProvider['listArtifacts']>[0];
+type ListResult = Awaited<ReturnType<IArtifactsProvider['listArtifacts']>>;
 
 const LAST_MODIFIED = '2026-01-01T00:00:00.000Z';
 
@@ -30,6 +39,8 @@ const storedFiles = (prefix: string, files = FILES): Extract<StoredObjects[numbe
     last_modified: LAST_MODIFIED,
   }));
 
+const LATEST_FILE_METADATA = { entry_point: 'index.html', total_bytes: 8, root_path: 'artifacts/t1/art-1/p1' };
+
 function run<T>(result: T): Promise<ArtifactTransferRun<T>> {
   return Promise.resolve({ result, sandboxInfo: SANDBOX_INFO, sandboxCreated: false });
 }
@@ -39,11 +50,20 @@ function setup(
     metadata?: ArtifactDirMetadata;
     gatherError?: Error;
     uploaded?: ArtifactUploadResult;
+    downloaded?: ArtifactDownloadResult;
     stored?: (prefix: string) => StoredObjects;
-    existing?: ArtifactAccess;
+    existing?: ArtifactWithAccess;
+    listed?: ListResult;
+    listError?: Error;
   } = {},
 ) {
+  const listArtifacts = jest.fn((_input: ListArtifactsCall): Promise<ListResult> =>
+    options.listError === undefined
+      ? Promise.resolve(options.listed ?? { ok: true, page: { artifacts: [], next_page_token: null } })
+      : Promise.reject(options.listError),
+  );
   const uploadRequests: ArtifactUploadRequest[] = [];
+  const downloadRequests: { artifactId: string; request: ArtifactDownloadRequest }[] = [];
   const createdVersions: CreateVersionInput[] = [];
   const listedPrefixes: string[] = [];
   const gatherArtifactDirMetadata = jest.fn((_dir: string) =>
@@ -53,8 +73,13 @@ function setup(
   );
   const provider: IArtifactsProvider = {
     tenantId: 't1',
-    getArtifactAccess: () =>
-      Promise.resolve('existing' in options ? options.existing : { name: 'Report', access: 'write' }),
+    getArtifactWithAccess: () =>
+      Promise.resolve(
+        'existing' in options
+          ? options.existing
+          : { name: 'Report', access: 'write', latest_file_metadata: LATEST_FILE_METADATA },
+      ),
+    listArtifacts,
     createVersion: input => {
       createdVersions.push(input);
       return Promise.resolve({ version: input.name === null ? 2 : 1 });
@@ -79,15 +104,26 @@ function setup(
           uploadRequests.push(request);
           return run(options.uploaded ?? { success: true, exit_code: 0, files: [] });
         },
+        downloadArtifactFiles: ({ artifactId, request }) => {
+          downloadRequests.push({ artifactId, request });
+          return run(
+            options.downloaded ?? {
+              success: true,
+              exit_code: 0,
+              base_path: `artifacts/downloads/${artifactId}/pull-1`,
+              files: [],
+            },
+          );
+        },
       },
       tracing: NOOP_AGENT_TRACING,
       logger: makeSilentLogger(),
     }).systemToolSets ?? [];
-  const call = async (args: Record<string, unknown>) => {
+  const callTool = async (name: string, args: Record<string, unknown>) => {
     if (toolSet === undefined) {
-      throw new Error('push_artifact tool set missing');
+      throw new Error('artifacts tool set missing');
     }
-    const response = await toolSet.callTool({ name: PUSH_ARTIFACT_TOOL_NAME, arguments: args });
+    const response = await toolSet.callTool({ name, arguments: args });
     if (!('result' in response)) {
       throw new Error('expected a tool result');
     }
@@ -100,10 +136,14 @@ function setup(
     };
   };
   return {
-    call,
+    call: (args: Record<string, unknown>) => callTool(PUSH_ARTIFACT_TOOL_NAME, args),
+    pull: (args: Record<string, unknown>) => callTool(PULL_ARTIFACT_TOOL_NAME, args),
+    list: (args: Record<string, unknown>) => callTool(LIST_ARTIFACTS_TOOL_NAME, args),
+    listArtifacts,
     provider,
     toolSet,
     uploadRequests,
+    downloadRequests,
     createdVersions,
     listedPrefixes,
     gatherArtifactDirMetadata,
@@ -124,13 +164,19 @@ describe('push_artifact', () => {
     const [build] =
       artifacts({
         provider: setup().provider,
-        sandbox: { gatherArtifactDirMetadata: jest.fn(), uploadArtifactFiles: jest.fn() },
+        sandbox: {
+          gatherArtifactDirMetadata: jest.fn(),
+          uploadArtifactFiles: jest.fn(),
+          downloadArtifactFiles: jest.fn(),
+        },
         tracing: NOOP_AGENT_TRACING,
         logger: makeSilentLogger(),
       }).instructionBuilders ?? [];
     const builder = InstructionBuilder.createSystemPrompt('identity');
     build?.(builder);
-    expect(builder.build()).toContain(`The Agent has a system tool, ${PUSH_ARTIFACT_TOOL_NAME},`);
+    expect(builder.build()).toContain(
+      `The Agent has system tools, ${PUSH_ARTIFACT_TOOL_NAME}, ${PULL_ARTIFACT_TOOL_NAME} and ${LIST_ARTIFACTS_TOOL_NAME}, for artifacts`,
+    );
   });
 
   it('uploads every file, then creates the artifact with its first version', async () => {
@@ -160,7 +206,6 @@ describe('push_artifact', () => {
       },
     ]);
     expect(uploadRequests[0]).toEqual({
-      concurrency: 4,
       base_path: '/home/trueforge/report',
       files: FILES.map(f => ({
         relative_path: f.relative_path,
@@ -230,13 +275,13 @@ describe('push_artifact', () => {
     ['missing artifact', { existing: undefined }, { artifact_id: 'nope' }, 'Artifact not found: nope'],
     [
       "another user's artifact",
-      { existing: { name: 'Report', access: 'none' } },
+      { existing: { name: 'Report', access: undefined, latest_file_metadata: LATEST_FILE_METADATA } },
       { artifact_id: 'art-1' },
       'User does not have access to push to this artifact.',
     ],
     [
       'read-only artifact',
-      { existing: { name: 'Report', access: 'read' } },
+      { existing: { name: 'Report', access: 'read', latest_file_metadata: LATEST_FILE_METADATA } },
       { artifact_id: 'art-1' },
       'User does not have access to push to this artifact.',
     ],
@@ -304,5 +349,162 @@ describe('push_artifact', () => {
       isError: true,
       body: { error_message: 'Push failed: connection reset' },
     });
+  });
+});
+
+describe('pull_artifact', () => {
+  const rootPrefix = `${LATEST_FILE_METADATA.root_path}/`;
+
+  it('describes its output', async () => {
+    const { toolSet } = setup();
+    const listed = await toolSet?.listTools();
+    if (!listed || 'authRequired' in listed) {
+      throw new Error('expected listTools result');
+    }
+    const description = listed.result.tools.find(t => t.name === PULL_ARTIFACT_TOOL_NAME)?.description;
+    expect(description).toContain('Returns the downloaded_dir');
+  });
+
+  it('downloads every file of the latest version into the default directory', async () => {
+    const { pull, listedPrefixes, downloadRequests } = setup();
+    const response = await pull({ artifact_id: 'art-1' });
+
+    expect(response).toEqual({
+      sandboxInfo: SANDBOX_INFO,
+      sandboxCreated: false,
+      isError: false,
+      body: { entry_point: 'index.html', downloaded_dir: 'artifacts/downloads/art-1/pull-1' },
+    });
+    expect(listedPrefixes).toEqual([rootPrefix]);
+    expect(downloadRequests).toEqual([
+      {
+        artifactId: 'art-1',
+        request: {
+          files: FILES.map(f => ({
+            relative_path: f.relative_path,
+            url: `https://s3.test/${rootPrefix}${f.relative_path}`,
+          })),
+        },
+      },
+    ]);
+  });
+
+  it('allows a read-only artifact', async () => {
+    const { pull } = setup({
+      existing: { name: 'Report', access: 'read', latest_file_metadata: LATEST_FILE_METADATA },
+    });
+    expect((await pull({ artifact_id: 'art-1' })).isError).toBe(false);
+  });
+
+  it.each<[string, Parameters<typeof setup>[0], string]>([
+    ['missing artifact', { existing: undefined }, 'Artifact not found: art-1'],
+    [
+      "another user's artifact",
+      { existing: { name: 'Report', access: undefined, latest_file_metadata: LATEST_FILE_METADATA } },
+      'User does not have access to pull this artifact.',
+    ],
+    ['version without files', { stored: () => [] }, 'No files found for artifact: art-1'],
+    [
+      'failed download',
+      {
+        downloaded: {
+          success: false,
+          exit_code: 1,
+          base_path: 'artifacts/downloads/art-1/pull-1',
+          files: [{ path: 'index.html', status: 403, error: 'AccessDenied' }],
+        },
+      },
+      'Download failed: index.html: AccessDenied',
+    ],
+  ])('fails on %s', async (_name, options, expected) => {
+    const { pull } = setup(options);
+    const { isError, body } = await pull({ artifact_id: 'art-1' });
+    expect(isError).toBe(true);
+    expect(String(body['error_message'])).toContain(expected);
+  });
+});
+
+describe('list_artifacts', () => {
+  const page = {
+    artifacts: [
+      {
+        artifact_id: 'art-1',
+        name: 'Report',
+        created_by_subject: { subject_display_name: 'User' },
+        files_metadata: { is_dir: true, total_bytes: 8, entry_point: 'index.html' },
+        created_at: '2026-11-26T00:00:00.000Z',
+        updated_at: '2026-11-27T00:00:00.000Z',
+      },
+    ],
+    next_page_token: 'page-2',
+  };
+
+  it('describes its output and pagination', async () => {
+    const { toolSet } = setup();
+    const tools = await toolSet?.listTools();
+    if (!tools || 'authRequired' in tools) {
+      throw new Error('expected listTools result');
+    }
+    const description = tools.result.tools.find(t => t.name === LIST_ARTIFACTS_TOOL_NAME)?.description;
+    expect(description).toContain('most recently updated first');
+    expect(description).toContain('default and maximum 25');
+    expect(description).toContain('next_page_token');
+  });
+
+  it('returns the first page of 25 by default with the provider page unchanged', async () => {
+    const { list, listArtifacts } = setup({ listed: { ok: true, page } });
+    expect(await list({})).toEqual({ sandboxInfo: undefined, sandboxCreated: undefined, isError: false, body: page });
+    expect(listArtifacts).toHaveBeenCalledWith({ limit: 25, page_token: null });
+  });
+
+  it('passes the given limit', async () => {
+    const { list, listArtifacts } = setup();
+    expect(await list({ limit: 3 })).toMatchObject({ isError: false, body: { artifacts: [], next_page_token: null } });
+    expect(listArtifacts).toHaveBeenCalledWith({ limit: 3, page_token: null });
+  });
+
+  it('clamps a limit above 25 to 25', async () => {
+    const { list, listArtifacts } = setup();
+    await list({ limit: 26 });
+    expect(listArtifacts).toHaveBeenCalledWith({ limit: 25, page_token: null });
+  });
+
+  it('passes the page token through', async () => {
+    const { list, listArtifacts } = setup();
+    await list({ page_token: 'page-2' });
+    expect(listArtifacts).toHaveBeenCalledWith({ limit: 25, page_token: 'page-2' });
+  });
+
+  it.each([0, 1.5])('rejects limit %s at input validation', async limit => {
+    const { list, listArtifacts } = setup();
+    const { isError, body } = await list({ limit });
+    expect(isError).toBe(true);
+    expect(body['error']).toBe('Validation failed');
+    expect(listArtifacts).not.toHaveBeenCalled();
+  });
+
+  it('rejects an empty page token at input validation', async () => {
+    const { list, listArtifacts } = setup();
+    const { isError, body } = await list({ page_token: '' });
+    expect(isError).toBe(true);
+    expect(body['error']).toBe('Validation failed');
+    expect(listArtifacts).not.toHaveBeenCalled();
+  });
+
+  it('fails with a readable error when the page token is invalid', async () => {
+    const { list } = setup({ listed: { ok: false, error: 'invalid_page_token' } });
+    const { isError, body } = await list({ page_token: 'bogus' });
+    expect(isError).toBe(true);
+    expect(body).toEqual({
+      error_message:
+        'Invalid page_token: pass a next_page_token returned by list_artifacts, or omit it for the first page.',
+    });
+  });
+
+  it('fails when the provider fails', async () => {
+    const { list } = setup({ listError: new Error('db down') });
+    const { isError, body } = await list({});
+    expect(isError).toBe(true);
+    expect(body).toEqual({ error_message: 'List failed: db down' });
   });
 });

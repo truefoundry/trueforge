@@ -16,7 +16,7 @@ class AutoCapability(UncheckedBaseModel):
 
     status: AutoCapabilityStatus = pydantic.Field()
     """
-    Whether Auto can be selected. `enabled`: it can be used. `disabled`: it is turned off, see `reason`. `not_configured`: it is not available here.
+    Whether Auto can be selected. `enabled`: it can be used. `disabled`: it is turned off, see `reason`. `not_supported`: it is not available here.
     """
 
     if IS_PYDANTIC_V2:

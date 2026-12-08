@@ -1,24 +1,18 @@
 import type { RemoteThreadMetadata } from '@assistant-ui/core';
 
-import { draftSessionTitle } from './draft/agentSpec.js';
-import type { AgentSpec, Session } from './server/types.js';
+import type { Session } from './server/types.js';
 
 /**
- * Title for a session row in a mixed (draft + named) thread list.
- * Mutable sessions use draftSessionTitle (optionally falling back to
- * `defaultAgentSpec`); named sessions use title → agentName → id.
+ * Stored session title for a thread-list row. Untitled sessions stay untitled so
+ * the chat UI can show "New Chat" and useSyncSessionTitle can load the
+ * server-derived first-turn title; agentName / model / id fallbacks would look
+ * like a real title and skip that sync.
  */
-export function sessionDisplayTitle(session: Session, defaultAgentSpec?: AgentSpec): string {
-  if (session.isMutable) {
-    const agentSpec = session.agentSpec ?? defaultAgentSpec;
-    if (agentSpec != null) {
-      return draftSessionTitle({
-        agentSpec,
-        ...(session.title === undefined ? {} : { title: session.title }),
-      });
-    }
+export function sessionDisplayTitle(session: Session): string | undefined {
+  if (session.title != null && session.title.trim() !== '') {
+    return session.title;
   }
-  return session.title ?? session.agentName ?? session.id;
+  return undefined;
 }
 
 /** Map a Session DTO onto RemoteThreadMetadata (mutability + display name in custom). */

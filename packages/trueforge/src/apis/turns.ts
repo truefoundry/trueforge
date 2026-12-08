@@ -24,11 +24,11 @@ import {
   TurnOwnershipLostError,
   TurnResourceResolver,
   TurnUserEventSchema,
+  type CreateTurnUserMessage,
   type SessionHandle,
   type TurnHandle,
   type TurnRecordWithoutSnapshot,
   type TurnUserEvent,
-  type UserMessage,
 } from '@truefoundry/trueforge-core/agent-session';
 import type {
   AgentCapability,
@@ -44,7 +44,6 @@ import {
   existingSandboxIdForProvider,
   extractErrorLogFields,
   getOperationMetrics,
-  isFileContentPart,
   McpConnectionError,
   newEventId,
   PromiseTimeoutError,
@@ -69,7 +68,7 @@ import { HTTPException } from 'hono/http-exception';
 import { streamSSE } from 'hono/streaming';
 import type { Logger } from 'winston';
 import { z } from 'zod';
-import { resolveTurnArtifactsProvider } from '../artifacts/turnArtifacts';
+import { resolveAttachedArtifacts, resolveTurnArtifactsProvider } from '../artifacts/turnArtifacts';
 import { applyAssumeUserToContext, ASSUME_USER_HEADER } from '../auth/assumeUser';
 import type { Authorizer } from '../auth/authorizer';
 import {
@@ -252,7 +251,7 @@ export interface TurnsRouterDeps<TTransaction = never> {
   sessions: Sessions<TTransaction>;
   sessionStore: ISessionStore<TTransaction>;
   /** `push_artifact` records; omitted where turns never push artifacts. */
-  artifactStore?: Pick<IArtifactStore, 'getArtifact' | 'createVersion'> | undefined;
+  artifactStore?: Pick<IArtifactStore, 'getArtifact' | 'listArtifacts' | 'createVersion'> | undefined;
   /** Object store for a tenant's artifacts; omitted where turns never push artifacts. */
   resolveObjectStore?: ResolveObjectStore | undefined;
 }
@@ -384,7 +383,7 @@ async function executionDepsForCaller<TTransaction>(input: {
 
 interface BeginTurnExecutionParams<TTransaction> {
   session: SessionHandle<TTransaction>;
-  input: UserMessage[] | undefined;
+  input: CreateTurnUserMessage[] | undefined;
   previous_turn_id: string | undefined;
   userRef: string;
   /** Raw inbound request headers. Absent for a schedule run. */
@@ -613,7 +612,7 @@ function truncateSessionTitle(title: string): string {
  * trimmed text (capped at {@link MAX_TITLE_LENGTH}) or `undefined` when no usable
  * text is present (for example, a file-only message).
  */
-export function deriveSessionTitle(input: UserMessage[] | undefined): string | undefined {
+export function deriveSessionTitle(input: CreateTurnUserMessage[] | undefined): string | undefined {
   const firstUserMessage = input?.[0];
   if (!firstUserMessage) {
     return undefined;
@@ -623,7 +622,7 @@ export function deriveSessionTitle(input: UserMessage[] | undefined): string | u
     typeof firstUserMessage.content === 'string'
       ? firstUserMessage.content
       : firstUserMessage.content
-          .filter(part => !isFileContentPart(part))
+          .filter(part => part.type === 'text')
           .map(part => part.text)
           .join(' ');
 
@@ -806,6 +805,7 @@ async function prepareTurnExecution<TTransaction>(input: {
   abortController: AbortController;
   resolver: TurnResourceResolver;
   executionTimeout: TurnExecutionTimeout;
+  artifactsProvider: IArtifactsProvider | undefined;
 }> {
   assertGatewayMetadataRequestHeaders(input.requestHeaders);
   const abortController = new AbortController();
@@ -839,6 +839,18 @@ async function prepareTurnExecution<TTransaction>(input: {
     ...(sessionAgent.type === 'reference' ? { agent: { id: sessionAgent.id, name: sessionAgent.name } } : {}),
     ...(input.requestHeaders === undefined ? {} : { requestHeaders: input.requestHeaders }),
   };
+  const artifactsProvider =
+    input.deps.requestContext === undefined
+      ? undefined
+      : resolveTurnArtifactsProvider({
+          tenant_id: input.session.tenant_id,
+          session_id: input.session.session_id,
+          agent_id: sessionAgent.type === 'reference' ? sessionAgent.id : null,
+          subject: createdBySubjectFromRequestContext(input.deps.requestContext),
+          artifactStore: input.deps.artifactStore,
+          resolveObjectStore: input.deps.resolveObjectStore,
+          artifactsConfig: configuration.STANDALONE ? undefined : configuration.ARTIFACTS,
+        });
   const resolver = createTurnResolver({
     mcpServerStore: input.deps.mcpServerStore,
     skillStore: input.deps.skillStore,
@@ -863,18 +875,7 @@ async function prepareTurnExecution<TTransaction>(input: {
     turnMetadata,
     capabilitiesStore: input.deps.capabilitiesStore,
     trueforgeMcp,
-    artifactsProvider:
-      input.deps.requestContext === undefined
-        ? undefined
-        : resolveTurnArtifactsProvider({
-            tenant_id: input.session.tenant_id,
-            session_id: input.session.session_id,
-            agent_id: sessionAgent.type === 'reference' ? sessionAgent.id : null,
-            subject: createdBySubjectFromRequestContext(input.deps.requestContext),
-            artifactStore: input.deps.artifactStore,
-            resolveObjectStore: input.deps.resolveObjectStore,
-            artifactsConfig: configuration.STANDALONE ? undefined : configuration.ARTIFACTS,
-          }),
+    artifactsProvider,
   });
   let executionTimer: NodeJS.Timeout | undefined;
   const executionTimeout: TurnExecutionTimeout = {
@@ -903,6 +904,7 @@ async function prepareTurnExecution<TTransaction>(input: {
     abortController,
     resolver,
     executionTimeout,
+    artifactsProvider,
   };
 }
 
@@ -955,7 +957,7 @@ export async function beginTurnExecution<TTransaction>(
     session_id: sessionId,
     turn_id: turnId,
   });
-  const { abortController, resolver, executionTimeout } = await prepareTurnExecution({
+  const { abortController, resolver, executionTimeout, artifactsProvider } = await prepareTurnExecution({
     session,
     turnId,
     userRef,
@@ -963,10 +965,10 @@ export async function beginTurnExecution<TTransaction>(
     isSessionStart: resolvePreviousTurnId(previousTurnId, session.record.last_turn_details?.id) === null,
     deps,
   });
-
   // First turn only: derive the title from the first user message. The store
   // never overwrites an existing title.
   const title = session.record.last_turn_details ? undefined : deriveSessionTitle(input);
+  const resolvedInput = await resolveAttachedArtifacts({ messages: input, artifactsProvider });
 
   // Freeze the predecessor in the store and leave its generator parked. A paused previous
   // turn stays in memory until the keepalive timer offloads it. That is deliberate.
@@ -976,7 +978,7 @@ export async function beginTurnExecution<TTransaction>(
     resolver,
     abortController,
     previous_turn_id: previousTurnId,
-    input,
+    input: resolvedInput,
     update_session_title_if_not_exist: title,
   });
 

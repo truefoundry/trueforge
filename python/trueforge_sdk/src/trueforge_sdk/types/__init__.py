@@ -20,11 +20,14 @@ if typing.TYPE_CHECKING:
     from .approval_decision import ApprovalDecision
     from .approval_deny import ApprovalDeny
     from .artifact import Artifact
+    from .artifact_content import ArtifactContent
     from .artifact_file import ArtifactFile
     from .artifact_files_metadata import ArtifactFilesMetadata
     from .artifacts_capability import ArtifactsCapability
     from .artifacts_capability_status import ArtifactsCapabilityStatus
+    from .artifacts_config import ArtifactsConfig
     from .ask_user_questions_config import AskUserQuestionsConfig
+    from .attach_artifact_content import AttachArtifactContent
     from .auto_capability import AutoCapability
     from .auto_capability_status import AutoCapabilityStatus
     from .auto_model import AutoModel
@@ -289,6 +292,7 @@ if typing.TYPE_CHECKING:
     from .tool_info import ToolInfo
     from .tool_response_event import ToolResponseEvent
     from .tool_response_required_event import ToolResponseRequiredEvent
+    from .true_forge_system_tool_info import TrueForgeSystemToolInfo
     from .true_foundry_mcp_server_manifest import TrueFoundryMcpServerManifest
     from .true_foundry_model_provider import TrueFoundryModelProvider
     from .true_foundry_registry_skill import TrueFoundryRegistrySkill
@@ -346,11 +350,14 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ApprovalDecision": ".approval_decision",
     "ApprovalDeny": ".approval_deny",
     "Artifact": ".artifact",
+    "ArtifactContent": ".artifact_content",
     "ArtifactFile": ".artifact_file",
     "ArtifactFilesMetadata": ".artifact_files_metadata",
     "ArtifactsCapability": ".artifacts_capability",
     "ArtifactsCapabilityStatus": ".artifacts_capability_status",
+    "ArtifactsConfig": ".artifacts_config",
     "AskUserQuestionsConfig": ".ask_user_questions_config",
+    "AttachArtifactContent": ".attach_artifact_content",
     "AutoCapability": ".auto_capability",
     "AutoCapabilityStatus": ".auto_capability_status",
     "AutoModel": ".auto_model",
@@ -615,6 +622,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ToolInfo": ".tool_info",
     "ToolResponseEvent": ".tool_response_event",
     "ToolResponseRequiredEvent": ".tool_response_required_event",
+    "TrueForgeSystemToolInfo": ".true_forge_system_tool_info",
     "TrueFoundryMcpServerManifest": ".true_foundry_mcp_server_manifest",
     "TrueFoundryModelProvider": ".true_foundry_model_provider",
     "TrueFoundryRegistrySkill": ".true_foundry_registry_skill",
@@ -696,11 +704,14 @@ __all__ = [
     "ApprovalDecision",
     "ApprovalDeny",
     "Artifact",
+    "ArtifactContent",
     "ArtifactFile",
     "ArtifactFilesMetadata",
     "ArtifactsCapability",
     "ArtifactsCapabilityStatus",
+    "ArtifactsConfig",
     "AskUserQuestionsConfig",
+    "AttachArtifactContent",
     "AutoCapability",
     "AutoCapabilityStatus",
     "AutoModel",
@@ -965,6 +976,7 @@ __all__ = [
     "ToolInfo",
     "ToolResponseEvent",
     "ToolResponseRequiredEvent",
+    "TrueForgeSystemToolInfo",
     "TrueFoundryMcpServerManifest",
     "TrueFoundryModelProvider",
     "TrueFoundryRegistrySkill",

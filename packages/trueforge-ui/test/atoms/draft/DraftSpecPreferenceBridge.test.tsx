@@ -51,7 +51,7 @@ async function expectMemoryUntouched() {
 
 function renderBridge({
   memory,
-  autoModelRouting = { status: 'not_configured' },
+  autoModelRouting = { status: 'not_supported' },
   models = [],
 }: {
   memory?: { enabled: boolean };
@@ -304,7 +304,7 @@ describe('DraftSpecPreferenceBridge Auto default', () => {
     agentSpec = { model: { type: 'fixed' as const, name: 'model' } };
     draftSessionId = undefined;
 
-    renderBridge({ autoModelRouting: { status: 'not_configured' } });
+    renderBridge({ autoModelRouting: { status: 'not_supported' } });
 
     await new Promise(resolve => setTimeout(resolve, 50));
     for (const [update] of updateAgentSpec.mock.calls) {

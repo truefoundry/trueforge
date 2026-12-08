@@ -7,8 +7,8 @@ import type * as serializers from "../index.js";
 export const ArtifactsCapabilityStatus: core.serialization.Schema<
     serializers.ArtifactsCapabilityStatus.Raw,
     TrueForge.ArtifactsCapabilityStatus
-> = core.serialization.enum_(["not_configured", "disabled", "enabled"]);
+> = core.serialization.enum_(["not_supported", "disabled", "enabled"]);
 
 export declare namespace ArtifactsCapabilityStatus {
-    export type Raw = "not_configured" | "disabled" | "enabled";
+    export type Raw = "not_supported" | "disabled" | "enabled";
 }
