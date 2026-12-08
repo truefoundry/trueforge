@@ -6,6 +6,9 @@ import type {
 
 export const RESERVED_ENVIRONMENT_NAME = 'trueforge-sandbox-env';
 
+/** Shown when a draft session already exists, so the sandbox environment is fixed for that chat. */
+export const ENVIRONMENT_LOCKED_HINT = 'The environment cannot be changed once a chat has started';
+
 export function isReservedEnvironmentName(name: string): boolean {
   return name.trim() === RESERVED_ENVIRONMENT_NAME;
 }
