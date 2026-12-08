@@ -103,7 +103,10 @@ describe('Code Mode timeouts', () => {
       mcpConnectTimeoutMs: 30_000,
       transport,
     });
-    sandbox.configureCodeMode([makeMockIMCPServer({ name: 'github', preload: true })]);
+    sandbox.configureCodeMode({
+      toolSets: [makeMockIMCPServer({ name: 'github', preload: true })],
+      approvalsEnabled: false,
+    });
 
     const call = await execAgentCommand(sandbox, execCalls);
 
@@ -188,11 +191,14 @@ describe('Code Mode timeouts', () => {
     });
     const broker = new CodeModeApprovalBroker({ approvalTimeoutMs: 60_000 });
 
-    sandbox.configureCodeMode([]);
+    sandbox.configureCodeMode({ toolSets: [], approvalsEnabled: true });
     expect(sandbox.isCodeModeConfigured).toBe(false);
     expect(() => sandbox.setCodeModeApprovalHandle(broker)).toThrow(/Code Mode must be configured/);
 
-    sandbox.configureCodeMode([makeMockIMCPServer({ name: 'github', preload: true })]);
+    sandbox.configureCodeMode({
+      toolSets: [makeMockIMCPServer({ name: 'github', preload: true })],
+      approvalsEnabled: true,
+    });
     expect(sandbox.isCodeModeConfigured).toBe(true);
     sandbox.setCodeModeApprovalHandle(broker);
     expect(() => sandbox.setCodeModeApprovalHandle(broker)).toThrow(/already set/);

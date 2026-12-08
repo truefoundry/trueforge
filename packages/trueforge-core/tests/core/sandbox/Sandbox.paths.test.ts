@@ -194,7 +194,10 @@ describe('Sandbox provider-owned paths', () => {
         createCodeModeTransport: () => transport,
       }),
     );
-    sandbox.configureCodeMode([makeMockIMCPServer({ name: 'github', preload: true })]);
+    sandbox.configureCodeMode({
+      toolSets: [makeMockIMCPServer({ name: 'github', preload: true })],
+      approvalsEnabled: false,
+    });
     await sandbox.callTool(
       {
         name: SANDBOX_EXEC_TOOL_NAME,

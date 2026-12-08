@@ -147,8 +147,8 @@ export interface SandboxOptions<TEnvironment = undefined> {
   /** Pre-resolved credential-store file content (null = clear / no git auth). */
   resolvedGitCredentialsContent?: string | null | undefined;
   /**
-   * When false, a Code Mode call that needs approval is refused. When true, the call waits on a
-   * decision instead.
+   * Config default for Code Mode approvals. Used for timeout floors at construction; SessionHandle
+   * passes the turn's enable flag into {@link Sandbox.configureCodeMode}.
    */
   codeModeApprovalsEnabled: boolean;
   /** How long a gated Code Mode call waits for a decision before it fails. */
@@ -270,7 +270,10 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
   private sandboxInitPromise?: Promise<void> | undefined;
   private codeExecToolSets: readonly IToolSet[] = [];
   private readonly fileDownloadEnabled: boolean;
-  /** True when gated Code Mode calls wait for a decision instead of being refused. */
+  /**
+   * Config default for Code Mode approvals (timeout floors). The turn's active value is set by
+   * {@link Sandbox.configureCodeMode}.
+   */
   readonly codeModeApprovalsEnabled: boolean;
   /** How long a gated Code Mode call waits for a decision before it fails. */
   readonly codeModeApprovalTimeoutMs: number;
@@ -283,6 +286,8 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
   // Pre-resolved credential-store file content (null = clear / no git auth).
   private readonly resolvedGitCredentialsContent: string | null;
   private codeModeDispatcher: CodeModeDispatcher | undefined;
+  /** Turn enable from `configureCodeMode`; drives dispatcher, handle attach, and prompt text. */
+  private codeModeApprovalsActive = false;
   /** Callback into the orchestrator's approval broker, forwarded per exec via `beginExec`. */
   private codeModeApprovalHandle: CodeModeApprovalHandle | null = null;
   private codeModeTransport: CodeModeTransport | undefined;
@@ -358,17 +363,23 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     return this.codeModeDispatcher !== undefined;
   }
 
-  configureCodeMode(servers: readonly IToolSet[]): void {
-    if (!servers.length) {
+  /**
+   * Mounts Code Mode for this turn. `approvalsEnabled` comes from SessionHandle (usually the
+   * sandbox config default) so turn wiring owns enable/disable for the dispatcher and handle.
+   */
+  configureCodeMode(params: { toolSets: readonly IToolSet[]; approvalsEnabled: boolean }): void {
+    const { toolSets, approvalsEnabled } = params;
+    if (!toolSets.length) {
       return;
     }
     if (this.codeModeDispatcher !== undefined || this.codeModeTransport !== undefined) {
       throw new Error('Code Mode is already configured for this Sandbox');
     }
-    this.codeExecToolSets = servers;
+    this.codeExecToolSets = toolSets;
+    this.codeModeApprovalsActive = approvalsEnabled;
     this.codeModeDispatcher = new CodeModeDispatcher({
-      toolSets: servers,
-      approvalsEnabled: this.codeModeApprovalsEnabled,
+      toolSets,
+      approvalsEnabled,
       logger: this.logger,
     });
     this.codeModeTransport = this.provider.createCodeModeTransport();
@@ -379,11 +390,11 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
    * calls to the orchestrator without the sandbox owning the broker.
    */
   setCodeModeApprovalHandle(handle: CodeModeApprovalHandle): void {
-    if (!this.codeModeApprovalsEnabled) {
-      throw new Error('Cannot set Code Mode approval handle when approvals are disabled');
-    }
     if (this.codeModeDispatcher === undefined) {
       throw new Error('Code Mode must be configured before setting an approval handle');
+    }
+    if (!this.codeModeApprovalsActive) {
+      throw new Error('Cannot set Code Mode approval handle when approvals are disabled');
     }
     if (this.codeModeApprovalHandle !== null) {
       throw new Error('Code Mode approval handle is already set for this Sandbox');
@@ -578,7 +589,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
 
   /** Empty while approvals are off: a gated tool is refused outright, so there is nothing to wait on. */
   private renderCodeModeApprovalGuidance(): string {
-    if (!this.codeModeApprovalsEnabled) {
+    if (!this.codeModeApprovalsActive) {
       return '';
     }
     return dedent`
@@ -1142,6 +1153,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
   // source: transport), then transport.stop() — always safe whether start succeeded, failed, or never ran.
   async close(): Promise<void> {
     this.codeModeApprovalHandle = null;
+    this.codeModeApprovalsActive = false;
     this.codeModeDispatcher?.close();
     this.codeModeDispatcher = undefined;
     const transport = this.codeModeTransport;

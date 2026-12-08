@@ -495,8 +495,13 @@ export class SessionHandle<
     if (!mainDefinition) {
       throw new Error('Unreachable: missing resolved agent definition for main thread');
     }
+    // SessionHandle owns the turn enable decision and pushes it into Sandbox + orchestrator.
+    const codeModeApprovalsEnabled = sandbox?.codeModeApprovalsEnabled === true;
     if (sandbox) {
-      sandbox.configureCodeMode(mainDefinition.definition.toolSets ?? []);
+      sandbox.configureCodeMode({
+        toolSets: mainDefinition.definition.toolSets ?? [],
+        approvalsEnabled: codeModeApprovalsEnabled,
+      });
     }
 
     const agentThreads = this.buildThreads({
@@ -527,8 +532,7 @@ export class SessionHandle<
 
     const previousMcpServers = input.previous?.snapshot.mcp_servers;
     const maxParallelSubAgents = input.resolver.maxParallelSubAgents;
-    const enableCodeModeApprovals =
-      sandbox !== undefined && sandbox.isCodeModeConfigured && sandbox.codeModeApprovalsEnabled;
+    const enableCodeModeApprovals = sandbox !== undefined && sandbox.isCodeModeConfigured && codeModeApprovalsEnabled;
     const orchestrator = new AgentThreadOrchestrator({
       agentThreads,
       ...(maxParallelSubAgents !== undefined ? { maxParallelSubAgents } : {}),
