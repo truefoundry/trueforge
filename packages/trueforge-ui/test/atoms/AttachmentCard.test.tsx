@@ -65,6 +65,20 @@ describe('AttachmentCard', () => {
     expect(screen.queryByRole('button', { name: 'Remove file' })).not.toBeInTheDocument();
   });
 
+  it('shows Pasted instead of the byte size for pasted text attachments', () => {
+    render(<AttachmentCard name="pasted-text-1.txt" contentType="text/plain" sizeBytes={20001} />);
+
+    expect(screen.getByText('Pasted')).toBeInTheDocument();
+    expect(screen.queryByText('19.53 KB')).not.toBeInTheDocument();
+  });
+
+  it('shows the label in place of the file name when provided', () => {
+    render(<AttachmentCard name="pasted-text-1.txt" label="abcdefghij…" />);
+
+    expect(screen.getByText('abcdefghij…')).toBeInTheDocument();
+    expect(screen.queryByText('pasted-text-1.txt')).not.toBeInTheDocument();
+  });
+
   it('matches image chip height and radius with a capped file chip width', () => {
     const { container } = render(
       <>
@@ -91,6 +105,7 @@ describe('AttachmentCard', () => {
     ['bundle.zip', 'file'],
     ['photo.png', 'file'],
     ['attachment', 'file'],
+    ['pasted-text-1.txt', 'square-text'],
   ])('maps %s to the %s icon', (name, expectedIcon) => {
     expect(getAttachmentFileIconName(name)).toBe(expectedIcon);
   });

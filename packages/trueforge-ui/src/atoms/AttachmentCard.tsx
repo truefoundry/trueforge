@@ -1,5 +1,6 @@
 'use client';
 
+import { isPastedTextAttachmentName } from '@/utils/attachments.js';
 import { USER_MESSAGE_ATTACHMENT_PREVIEW_REM } from '../constants/attachments.js';
 import { Icon } from '../icons/Icon.js';
 import { formatFileSize } from '../utils/formatFileSize.js';
@@ -14,6 +15,8 @@ export type AttachmentCardSize = 'chip' | 'preview';
 
 export type AttachmentCardProps = {
   name: string;
+  /** Shown in place of `name` (e.g. a content snippet for pasted text); `name` stays the tooltip. */
+  label?: string;
   contentType?: string;
   sizeBytes?: number;
   previewSrc?: string;
@@ -39,6 +42,7 @@ const FILE_ICON_BY_EXTENSION: Record<string, string> = {
 };
 
 export function getAttachmentFileIconName(name: string): string {
+  if (isPastedTextAttachmentName(name)) return 'square-text';
   const dotIndex = name.lastIndexOf('.');
   const extension = dotIndex > 0 && dotIndex < name.length - 1 ? name.slice(dotIndex + 1).toLowerCase() : undefined;
   return extension == null ? 'file' : (FILE_ICON_BY_EXTENSION[extension] ?? 'file');
@@ -46,6 +50,7 @@ export function getAttachmentFileIconName(name: string): string {
 
 export function AttachmentCard({
   name,
+  label,
   sizeBytes,
   previewSrc,
   isImage = false,
@@ -74,6 +79,11 @@ export function AttachmentCard({
 
   const imageChip = isImage && previewSrc != null;
   const fileIcon = getAttachmentFileIconName(name);
+  const metaLabel = isPastedTextAttachmentName(name)
+    ? 'Pasted'
+    : sizeBytes == null
+      ? undefined
+      : formatFileSize(sizeBytes);
 
   return (
     <div
@@ -103,11 +113,9 @@ export function AttachmentCard({
           <Icon name={fileIcon} size="1.5rem" className="text-text-secondary shrink-0" />
           <div className="flex min-w-0 flex-col gap-0.5">
             <Tooltip content={name} side="top" triggerClassName="min-w-0">
-              <span className="text-text-primary min-w-0 truncate text-sm font-medium">{name}</span>
+              <span className="text-text-primary min-w-0 truncate text-sm font-medium">{label ?? name}</span>
             </Tooltip>
-            {sizeBytes != null ? (
-              <span className="text-text-secondary truncate text-xs">{formatFileSize(sizeBytes)}</span>
-            ) : null}
+            {metaLabel != null ? <span className="text-text-secondary truncate text-xs">{metaLabel}</span> : null}
           </div>
         </>
       )}

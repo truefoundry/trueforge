@@ -173,6 +173,60 @@ describe('attachment containers', () => {
     );
   });
 
+  it('labels a staged pasted-text attachment with the start of its content', async () => {
+    const adapter: AttachmentAdapter = { ...createAttachmentAdapter(async () => {}), accept: '*' };
+
+    render(
+      <AttachmentRuntimeHarness adapter={adapter}>
+        <ComposerAttachmentPickerContainer />
+        <ComposerAttachmentsContainer />
+      </AttachmentRuntimeHarness>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add Attachment' }));
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+    if (input === null) {
+      throw new Error('Expected attachment file input');
+    }
+
+    const file = new File(['abcdefghijklmnopqrstuvwxyz'], 'pasted-text-1.txt', { type: 'text/plain' });
+    fireEvent.change(input, { target: { files: [file] } });
+
+    expect(await screen.findByText('abcdefghij…')).toBeInTheDocument();
+    expect(screen.getByText('Pasted')).toBeInTheDocument();
+    expect(screen.queryByText('pasted-text-1.txt')).not.toBeInTheDocument();
+  });
+
+  it('labels a sent pasted-text attachment from its data URI', () => {
+    const data = `data:text/plain;base64,${Buffer.from('  \n abcdefghijklmnopqrstuvwxyz').toString('base64')}`;
+
+    render(
+      <RuntimeHarness
+        messages={[
+          {
+            role: 'user',
+            content: 'see attached',
+            attachments: [
+              {
+                id: 'paste-1',
+                type: 'file',
+                name: 'pasted-text-1.txt',
+                contentType: 'text/plain',
+                status: { type: 'complete' },
+                content: [{ type: 'file', mimeType: 'text/plain', filename: 'pasted-text-1.txt', data }],
+              },
+            ],
+          },
+        ]}
+      >
+        <ThreadPrimitive.Messages>{() => <MessageAttachmentsContainer />}</ThreadPrimitive.Messages>
+      </RuntimeHarness>,
+    );
+
+    expect(screen.getByText('abcdefghij…')).toBeInTheDocument();
+    expect(screen.queryByText('pasted-text-1.txt')).not.toBeInTheDocument();
+  });
+
   it('opens a full-size preview for a sent image attachment', () => {
     render(
       <RuntimeHarness
