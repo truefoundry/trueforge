@@ -1,8 +1,51 @@
-import { InvalidPageTokenError, type Subject } from '@truefoundry/trueforge-core/agent-session';
+import {
+  type CreateTurnUserMessage,
+  InvalidPageTokenError,
+  type Subject,
+  type UserMessage,
+} from '@truefoundry/trueforge-core/agent-session';
 import type { IArtifactsProvider } from '@truefoundry/trueforge-core/core';
+import { HTTPException } from 'hono/http-exception';
 import type { ArtifactsConfig } from '../config';
 import type { IArtifactStore } from '../db/artifactStore';
 import type { ResolveObjectStore } from '../resolvers';
+
+/**
+ * Rejects artifacts the user cannot pull and adds each attached artifact's stored name to the persisted part.
+ */
+export async function resolveAttachedArtifacts(input: {
+  messages: CreateTurnUserMessage[] | undefined;
+  artifactsProvider: IArtifactsProvider | undefined;
+}): Promise<UserMessage[] | undefined> {
+  const { messages, artifactsProvider } = input;
+  if (messages === undefined) {
+    return undefined;
+  }
+  return Promise.all(
+    messages.map(async message => {
+      if (typeof message.content === 'string') {
+        return { type: message.type, content: message.content };
+      }
+      const content = await Promise.all(
+        message.content.map(async part => {
+          if (part.type !== 'artifact') {
+            return part;
+          }
+          if (artifactsProvider === undefined) {
+            throw new HTTPException(422, { message: 'Artifacts are not enabled.' });
+          }
+          const artifact = await artifactsProvider.getArtifactWithAccess({ artifact_id: part.artifact_id });
+          // 404 for both cases so another user's artifact ids are not revealed.
+          if (artifact?.access === undefined) {
+            throw new HTTPException(404, { message: `Artifact not found: ${part.artifact_id}` });
+          }
+          return { ...part, name: artifact.name };
+        }),
+      );
+      return { ...message, content };
+    }),
+  );
+}
 
 /**
  * Artifact tools provider for one turn, or undefined when artifacts are off for the tenant. Records
@@ -36,7 +79,7 @@ export function resolveTurnArtifactsProvider(input: {
         return undefined;
       }
       // Only the creator can push new versions.
-      const access = artifact.created_by_subject.subject_id === subject.subject_id ? 'write' : 'none';
+      const access = artifact.created_by_subject.subject_id === subject.subject_id ? 'write' : undefined;
       return { name: artifact.name, access, latest_file_metadata: artifact.latest_file_metadata };
     },
     listArtifacts: async ({ limit, page_token }) => {

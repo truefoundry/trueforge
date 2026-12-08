@@ -26,6 +26,7 @@ export {
   isNonTerminalTurnState,
 } from './schemas/turn';
 export type {
+  CreateTurnUserMessage,
   LegacyTurnInputItem,
   NonTerminalTurnState,
   TerminalTurnState,

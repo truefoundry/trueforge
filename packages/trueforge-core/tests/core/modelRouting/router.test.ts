@@ -10,7 +10,10 @@ import {
 import { createModelRouter, selectModel, type RoutableModel } from '../../../src/core/modelRouting/router';
 import type { ContextMessage } from '../../../src/core/runtime/AgentThread.types';
 import { internalSystemMessage } from '../../../src/core/runtime/contextUtils';
-import { buildUploadedFilesAnnouncement } from '../../../src/core/runtime/UserInputMessage';
+import {
+  buildAttachedArtifactsAnnouncement,
+  buildUploadedFilesAnnouncement,
+} from '../../../src/core/runtime/UserInputMessage';
 
 const logger = createLogger({ silent: true });
 
@@ -471,6 +474,13 @@ describe('routingConversation', () => {
               { filename: 'report.csv', path: '/sandbox/report.csv', mime: 'text/csv', size: 4 },
             ]),
           },
+          {
+            type: 'text',
+            text: buildAttachedArtifactsAnnouncement([
+              { type: 'artifact', name: 'Q1 report', artifact_id: 'art-a' },
+              { type: 'artifact', name: 'Q2 report', artifact_id: 'art-b' },
+            ]),
+          },
         ],
       },
     ];
@@ -481,6 +491,7 @@ describe('routingConversation', () => {
           content: [
             { type: 'text', text: 'Fix this' },
             { type: 'file', name: 'notes.txt', data: 'data:text/plain;base64,YQ==' },
+            { type: 'artifact', name: 'Q3 report', artifact_id: 'art-1' },
           ],
         },
       ]),
@@ -488,9 +499,9 @@ describe('routingConversation', () => {
       {
         role: 'user',
         content:
-          'Look at this\n[attached image: image/png]\n[attached file: spec.pdf, application/pdf]\n[attached file: report.csv, text/csv]',
+          'Look at this\n[attached image: image/png]\n[attached file: spec.pdf, application/pdf]\n[attached file: report.csv, text/csv]\n[attached artifact: Q1 report]\n[attached artifact: Q2 report]',
       },
-      { role: 'user', content: 'Fix this\n[attached file: notes.txt, text/plain]' },
+      { role: 'user', content: 'Fix this\n[attached file: notes.txt, text/plain]\n[attached artifact: Q3 report]' },
     ]);
   });
 });
