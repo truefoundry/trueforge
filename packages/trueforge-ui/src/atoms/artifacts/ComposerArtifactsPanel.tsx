@@ -3,7 +3,7 @@
 import { useAui, useAuiState } from '@assistant-ui/react';
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { createArtifactAttachment, parseArtifactAttachment } from '@truefoundry/trueforge-assistant-ui-runtime';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useTrackAnalytics } from '../../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../../analytics/events.js';
@@ -40,6 +40,8 @@ export function ComposerArtifactsPanel(_props: ComposerArtifactsPanelProps) {
   const [name, setName] = useState('');
   const [listEl, setListEl] = useState<HTMLDivElement | null>(null);
   const [sentinelEl, setSentinelEl] = useState<HTMLDivElement | null>(null);
+  // Blocks a second click before composer.attachments re-renders with the staged id.
+  const pendingToggleIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     const timer = window.setTimeout(() => setName(searchInput.trim()), SEARCH_DEBOUNCE_MS);
@@ -75,17 +77,20 @@ export function ComposerArtifactsPanel(_props: ComposerArtifactsPanelProps) {
     return ids;
   }, [attachments]);
 
-  const hasMore = listQuery.hasNextPage === true && !listQuery.isFetchNextPageError;
+  const hasNextPage = listQuery.hasNextPage === true;
+  const loadMoreFailed = listQuery.isFetchNextPageError;
   const loadingMore = listQuery.isFetchingNextPage;
   const { fetchNextPage } = listQuery;
 
   const loadMore = useCallback(() => {
-    if (!hasMore || loadingMore || listQuery.isPending) return;
-    void fetchNextPage();
-  }, [fetchNextPage, hasMore, listQuery.isPending, loadingMore]);
+    if (!hasNextPage || loadingMore || listQuery.isPending) return;
+    // Join an in-flight page instead of dropping a second observer fire.
+    void fetchNextPage({ cancelRefetch: false });
+  }, [fetchNextPage, hasNextPage, listQuery.isPending, loadingMore]);
 
   useEffect(() => {
-    if (!hasMore || listEl == null || sentinelEl == null) return;
+    // Stop auto-paging after a failed page so the retry control is the only way forward.
+    if (!hasNextPage || loadMoreFailed || listEl == null || sentinelEl == null) return;
     const observer = new IntersectionObserver(
       entries => {
         if (entries.some(entry => entry.isIntersecting)) loadMore();
@@ -94,23 +99,31 @@ export function ComposerArtifactsPanel(_props: ComposerArtifactsPanelProps) {
     );
     observer.observe(sentinelEl);
     return () => observer.disconnect();
-  }, [artifacts.length, hasMore, listEl, loadMore, sentinelEl]);
+  }, [artifacts.length, hasNextPage, listEl, loadMore, loadMoreFailed, sentinelEl]);
 
   const toggleArtifact = (artifact: Artifact) => {
+    if (pendingToggleIdsRef.current.has(artifact.id)) return;
     const existing = attachments.find(attachment => parseArtifactAttachment(attachment)?.artifactId === artifact.id);
+    pendingToggleIdsRef.current.add(artifact.id);
+    const clearPending = () => {
+      pendingToggleIdsRef.current.delete(artifact.id);
+    };
     if (existing != null) {
-      void aui.composer().attachment({ id: existing.id }).remove();
+      void aui.composer().attachment({ id: existing.id }).remove().finally(clearPending);
       return;
     }
     track(AnalyticsEvents.Attachment.ARTIFACT_ATTACHED, { artifact_id: artifact.id });
-    void aui.composer().addAttachment(
-      createArtifactAttachment({
-        artifactId: artifact.id,
-        name: artifact.name,
-        isDir: artifact.filesMetadata.isDir,
-        entryPoint: artifact.filesMetadata.entryPoint,
-      }),
-    );
+    void aui
+      .composer()
+      .addAttachment(
+        createArtifactAttachment({
+          artifactId: artifact.id,
+          name: artifact.name,
+          isDir: artifact.filesMetadata.isDir,
+          entryPoint: artifact.filesMetadata.entryPoint,
+        }),
+      )
+      .finally(clearPending);
   };
 
   return (
@@ -167,11 +180,25 @@ export function ComposerArtifactsPanel(_props: ComposerArtifactsPanelProps) {
                 </button>
               );
             })}
-            {hasMore ? <div ref={setSentinelEl} className="h-1 w-full" aria-hidden /> : null}
+            {hasNextPage && !loadMoreFailed ? <div ref={setSentinelEl} className="h-1 w-full" aria-hidden /> : null}
             {loadingMore ? (
               <p className="text-text-secondary px-2 py-2 text-xs" role="status">
                 Loading more…
               </p>
+            ) : null}
+            {loadMoreFailed ? (
+              <div className="flex flex-col gap-1 px-2 py-2">
+                <p role="alert" className="text-text-secondary text-xs">
+                  {getErrorMessage(listQuery.error, "Couldn't load more artifacts.")}
+                </p>
+                <button
+                  type="button"
+                  className="text-primary-button-bg w-fit cursor-pointer text-xs hover:underline"
+                  onClick={loadMore}
+                >
+                  Retry
+                </button>
+              </div>
             ) : null}
           </div>
         )}

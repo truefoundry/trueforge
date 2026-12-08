@@ -8,7 +8,7 @@ import {
 } from '@assistant-ui/react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ComposerArtifactsPanel } from '@/atoms/artifacts/ComposerArtifactsPanel.js';
 import { ServerProvider } from '@/server/ServerContext.js';
@@ -72,7 +72,60 @@ function AttachmentRuntimeHarness({ children }: { children: ReactNode }) {
   return <AssistantRuntimeProvider runtime={runtime}>{children}</AssistantRuntimeProvider>;
 }
 
+class IntersectionObserverMock implements IntersectionObserver {
+  static instances: IntersectionObserverMock[] = [];
+  readonly root: Element | Document | null = null;
+  readonly rootMargin = '';
+  readonly thresholds: ReadonlyArray<number> = [];
+  active = false;
+
+  constructor(readonly callback: IntersectionObserverCallback) {
+    IntersectionObserverMock.instances.push(this);
+  }
+
+  observe(): void {
+    this.active = true;
+  }
+
+  unobserve(): void {
+    this.active = false;
+  }
+
+  disconnect(): void {
+    this.active = false;
+  }
+
+  takeRecords(): IntersectionObserverEntry[] {
+    return [];
+  }
+}
+
+function notifyIntersectingObservers() {
+  const rect = new DOMRect(0, 0, 320, 64);
+  const entry: IntersectionObserverEntry = {
+    boundingClientRect: rect,
+    intersectionRatio: 1,
+    intersectionRect: rect,
+    isIntersecting: true,
+    rootBounds: null,
+    target: document.createElement('div'),
+    time: 0,
+  };
+  for (const observer of IntersectionObserverMock.instances) {
+    if (observer.active) observer.callback([entry], observer);
+  }
+}
+
 describe('ComposerArtifactsPanel', () => {
+  beforeEach(() => {
+    IntersectionObserverMock.instances = [];
+    vi.stubGlobal('IntersectionObserver', IntersectionObserverMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('lists artifacts, attaches one, and searches by name', async () => {
     const listArtifacts = vi
       .fn()
@@ -125,24 +178,38 @@ describe('ComposerArtifactsPanel', () => {
       artifacts: createMockArtifactServer({ listArtifacts }),
     });
 
-    const observe = vi.fn();
-    const disconnect = vi.fn();
-    let intersectionCallback: IntersectionObserverCallback | undefined;
-    vi.stubGlobal(
-      'IntersectionObserver',
-      class {
-        constructor(callback: IntersectionObserverCallback) {
-          intersectionCallback = callback;
-        }
-        observe = observe;
-        disconnect = disconnect;
-        unobserve = vi.fn();
-        takeRecords = () => [];
-        root = null;
-        rootMargin = '';
-        thresholds = [];
-      },
+    render(
+      <AttachmentRuntimeHarness>
+        <ServerProvider server={server} capabilities={enabledCapabilities}>
+          <ComposerArtifactsPanel />
+        </ServerProvider>
+      </AttachmentRuntimeHarness>,
     );
+
+    expect(await screen.findByRole('option', { name: /Q4 brief/ })).toBeInTheDocument();
+    await waitFor(() => expect(IntersectionObserverMock.instances.some(observer => observer.active)).toBe(true));
+    notifyIntersectingObservers();
+
+    expect(await screen.findByRole('option', { name: /Eval results/ })).toBeInTheDocument();
+    expect(listArtifacts).toHaveBeenCalledTimes(2);
+    expect(listArtifacts).toHaveBeenLastCalledWith(expect.objectContaining({ pageToken: 'page-2' }));
+  });
+
+  it('keeps loaded rows and retries when the next page fails', async () => {
+    const listArtifacts = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: [artifact({ id: 'a1', name: 'Q4 brief' })],
+        nextPageToken: 'page-2',
+      })
+      .mockRejectedValueOnce(new Error('network down'))
+      .mockResolvedValueOnce({
+        data: [artifact({ id: 'a2', name: 'Eval results' })],
+      });
+
+    const server = createMockAgentUIServer({
+      artifacts: createMockArtifactServer({ listArtifacts }),
+    });
 
     render(
       <AttachmentRuntimeHarness>
@@ -153,11 +220,15 @@ describe('ComposerArtifactsPanel', () => {
     );
 
     expect(await screen.findByRole('option', { name: /Q4 brief/ })).toBeInTheDocument();
-    await waitFor(() => expect(observe).toHaveBeenCalled());
-    intersectionCallback?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+    await waitFor(() => expect(IntersectionObserverMock.instances.some(observer => observer.active)).toBe(true));
+    notifyIntersectingObservers();
 
+    expect(await screen.findByRole('alert')).toHaveTextContent('network down');
+    expect(screen.getByRole('option', { name: /Q4 brief/ })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /Eval results/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByRole('option', { name: /Eval results/ })).toBeInTheDocument();
-    expect(listArtifacts).toHaveBeenCalledTimes(2);
-    expect(listArtifacts).toHaveBeenLastCalledWith(expect.objectContaining({ pageToken: 'page-2' }));
+    expect(listArtifacts).toHaveBeenCalledTimes(3);
   });
 });
