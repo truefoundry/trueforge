@@ -29,14 +29,18 @@ describe('buildAgentSessionShareUrl', () => {
 });
 
 describe('AgentSessionDetailHeader', () => {
-  it('keeps title and session id on one line and shows Share', () => {
+  it('keeps title and session id on one line and shows icon-only Share', () => {
     render(<AgentSessionDetailHeader title="Help me find more details" sessionId="sess-1" onClose={() => undefined} />);
 
     const heading = screen.getByRole('heading', { name: 'Help me find more details' });
     expect(heading.parentElement).toHaveClass('items-center');
     expect(heading.parentElement).toHaveTextContent('sess-1');
-    expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument();
+    const share = screen.getByRole('button', { name: 'Share' });
+    expect(share).toBeInTheDocument();
+    expect(share).toHaveAttribute('title', 'Share');
+    expect(share).not.toHaveTextContent('Share');
     expect(screen.queryByRole('button', { name: 'Copy session link' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Artifacts' })).not.toBeInTheDocument();
   });
 
   it('disables Share when canShare is false', () => {
@@ -49,6 +53,24 @@ describe('AgentSessionDetailHeader', () => {
       />,
     );
     expect(screen.getByRole('button', { name: 'Share' })).toBeDisabled();
+  });
+
+  it('shows Artifacts before Share when supported and opens via onOpenArtifacts', () => {
+    const onOpenArtifacts = vi.fn();
+    render(
+      <AgentSessionDetailHeader
+        title="Help me find more details"
+        sessionId="sess-1"
+        onClose={() => undefined}
+        artifactsSupported
+        onOpenArtifacts={onOpenArtifacts}
+      />,
+    );
+    const artifacts = screen.getByRole('button', { name: 'Artifacts' });
+    const share = screen.getByRole('button', { name: 'Share' });
+    expect(artifacts.compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(artifacts);
+    expect(onOpenArtifacts).toHaveBeenCalledOnce();
   });
 
   it('shows Resume Chat as a new-tab link with an external icon', () => {

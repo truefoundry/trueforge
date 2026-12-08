@@ -15,7 +15,14 @@ import { buildSessionResumeHref } from '../../routing/paths.js';
 import { useOptionalResolvedRoutes } from '../../routing/ResolvedRoutesContext.js';
 import { useServerQueryClient } from '../../server/queryClient.js';
 import { queryKeys } from '../../server/queryKeys.js';
-import { useAgentSessionsServer, useOptionalScheduleServer, useServer } from '../../server/ServerContext.js';
+import { isArtifactsChromeEnabled } from '../../server/serverChrome.js';
+import {
+  useAgentSessionsServer,
+  useOptionalArtifactServer,
+  useOptionalScheduleServer,
+  useServer,
+  useServerCapabilities,
+} from '../../server/ServerContext.js';
 import {
   invalidateOutdatedSessionDetails,
   isLastTurnRunning,
@@ -83,11 +90,15 @@ export function AgentSessions({
   const AgentSessionListRow = useSlot('AgentSessionListRow');
   const AgentSessionDetailHeader = useSlot('AgentSessionDetailHeader');
   const AgentSessionTimelineContainer = useSlot('AgentSessionTimelineContainer');
+  const SessionArtifactsDrawerContainer = useSlot('SessionArtifactsDrawerContainer');
+  const artifactServer = useOptionalArtifactServer();
+  const capabilities = useServerCapabilities();
 
   const queryClient = useServerQueryClient();
   const [listEl, setListEl] = useState<HTMLDivElement | null>(null);
   const [sentinelEl, setSentinelEl] = useState<HTMLDivElement | null>(null);
   const [pendingDelete, setPendingDelete] = useState<SessionListEntry | null>(null);
+  const [artifactsDrawerOpen, setArtifactsDrawerOpen] = useState(false);
 
   const listRequest = useMemo(
     () => ({
@@ -329,6 +340,17 @@ export function AgentSessions({
   const resumeProps =
     resumeHref != null ? { resumeHref, resumeLabel } : shell != null ? { onResume: handleResume, resumeLabel } : {};
 
+  const artifactsSupported =
+    selectedSessionId != null && isArtifactsChromeEnabled({ artifacts: artifactServer, capabilities });
+
+  useEffect(() => {
+    if (selectedSessionId == null) setArtifactsDrawerOpen(false);
+  }, [selectedSessionId]);
+
+  const handleOpenArtifacts = () => {
+    setArtifactsDrawerOpen(true);
+  };
+
   const detailPanel = (
     <section
       className={cn('isolate flex h-full min-w-0 flex-col', selectedSessionId != null ? 'bg-card-bg' : 'bg-primary-bg')}
@@ -348,6 +370,8 @@ export function AgentSessions({
             onClose={clearSelectedSession}
             canResume={canResume}
             canShare={canResume}
+            artifactsSupported={artifactsSupported}
+            onOpenArtifacts={handleOpenArtifacts}
             {...resumeProps}
           />
           {detailEvents === undefined ? (
@@ -362,6 +386,13 @@ export function AgentSessions({
               {...(detailOnly ? { contentMaxWidth: '60rem' } : {})}
             />
           )}
+          {artifactsSupported ? (
+            <SessionArtifactsDrawerContainer
+              sessionId={selectedSessionId}
+              open={artifactsDrawerOpen}
+              onOpenChange={setArtifactsDrawerOpen}
+            />
+          ) : null}
         </>
       )}
     </section>

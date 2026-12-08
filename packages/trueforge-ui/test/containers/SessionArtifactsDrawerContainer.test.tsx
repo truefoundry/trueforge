@@ -1,0 +1,176 @@
+// @vitest-environment jsdom
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+import { AnalyticsProvider } from '@/analytics/AnalyticsProvider.js';
+import { AnalyticsEvents } from '@/analytics/events.js';
+import { SessionArtifactsDrawerContainer } from '@/containers/SessionArtifactsDrawerContainer.js';
+import { ServerProvider } from '@/server/ServerContext.js';
+import type { AgentBuilderCapabilitiesResponse, Artifact } from '@/server/types.js';
+import { SlotsProvider } from '@/theme/SlotsProvider.js';
+import {
+  createMockAgentUIServer,
+  createMockArtifactServer,
+  createMockCatalog,
+  tenantSessionSharing,
+} from '../server/mockServer.js';
+
+vi.mock('@assistant-ui/react', () => ({
+  useAuiState: (selector: (state: unknown) => unknown) =>
+    selector({
+      thread: { isRunning: false, isLoading: false, messages: [] },
+      threads: { isLoading: false },
+      threadListItem: { id: 't1', remoteId: 's1' },
+    }),
+}));
+
+// jsdom does not implement HTMLDialogElement showModal/close.
+HTMLDialogElement.prototype.showModal = function showModal() {
+  this.open = true;
+};
+HTMLDialogElement.prototype.close = function close() {
+  this.open = false;
+};
+
+const artifactsCapabilities = (): AgentBuilderCapabilitiesResponse['data'] => ({
+  sandbox: { enabled: true },
+  skill: { enabled: true },
+  autoModelRouting: { status: 'disabled' },
+  sessionSharing: tenantSessionSharing,
+  artifacts: { status: 'enabled' },
+});
+
+const subject = { subjectId: 'user-1', subjectType: 'user', subjectDisplayName: 'alice' };
+
+function artifact(id: string, name: string): Artifact {
+  return {
+    id,
+    name,
+    createdBySubject: subject,
+    createdAt: '2024-01-01T00:00:00.000Z',
+    updatedAt: '2024-01-02T00:00:00.000Z',
+    filesMetadata: { isDir: false, sizeBytes: 10, entryPoint: name },
+  };
+}
+
+function renderDrawer({
+  listSessionArtifacts,
+  open = true,
+  onOpenChange = () => undefined,
+  track,
+}: {
+  listSessionArtifacts: () => Promise<Artifact[]>;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  track?: (eventName: string, data?: Record<string, string | number | boolean | undefined>) => void;
+}) {
+  const artifacts = createMockArtifactServer({ listSessionArtifacts });
+  const server = createMockAgentUIServer({
+    catalog: createMockCatalog(),
+    artifacts,
+  });
+  return render(
+    <SlotsProvider>
+      <AnalyticsProvider {...(track === undefined ? {} : { track })}>
+        <ServerProvider server={server} capabilities={artifactsCapabilities()}>
+          <SessionArtifactsDrawerContainer sessionId="sess-1" open={open} onOpenChange={onOpenChange} />
+        </ServerProvider>
+      </AnalyticsProvider>
+    </SlotsProvider>,
+  );
+}
+
+describe('SessionArtifactsDrawerContainer', () => {
+  it('does not fetch while closed', () => {
+    const listSessionArtifacts = vi.fn(async () => [artifact('a1', 'report.html')]);
+    renderDrawer({ listSessionArtifacts, open: false });
+    expect(listSessionArtifacts).not.toHaveBeenCalled();
+  });
+
+  it('lists session artifacts when open and auto-previews the first', async () => {
+    const listSessionArtifacts = vi.fn(async () => [artifact('a1', 'report.html'), artifact('a2', 'notes.md')]);
+    const track = vi.fn();
+    renderDrawer({ listSessionArtifacts, track });
+
+    await waitFor(() => expect(listSessionArtifacts).toHaveBeenCalledWith({ sessionId: 'sess-1' }));
+    expect(await screen.findByRole('button', { name: 'report.html' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'notes.md' })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(track).toHaveBeenCalledWith(
+        AnalyticsEvents.Artifact.SESSIONS_DRAWER_PREVIEW_OPENED,
+        expect.objectContaining({ artifact_id: 'a1' }),
+      ),
+    );
+  });
+
+  it('opens preview when another artifact is selected', async () => {
+    const listSessionArtifacts = vi.fn(async () => [artifact('a1', 'report.html'), artifact('a2', 'notes.md')]);
+    const track = vi.fn();
+    renderDrawer({ listSessionArtifacts, track });
+
+    await screen.findByRole('button', { name: 'report.html' });
+    fireEvent.click(screen.getByRole('button', { name: 'notes.md' }));
+    await waitFor(() =>
+      expect(track).toHaveBeenCalledWith(
+        AnalyticsEvents.Artifact.SESSIONS_DRAWER_PREVIEW_OPENED,
+        expect.objectContaining({ artifact_id: 'a2' }),
+      ),
+    );
+  });
+
+  it('shows empty preview hint when the session has no artifacts', async () => {
+    const listSessionArtifacts = vi.fn(async () => []);
+    renderDrawer({ listSessionArtifacts });
+    await waitFor(() => expect(listSessionArtifacts).toHaveBeenCalled());
+    expect(await screen.findByText('No artifacts yet')).toBeInTheDocument();
+    expect(screen.getByText('Select an artifact to preview')).toBeInTheDocument();
+  });
+
+  it('fills the drawer preview pane by default and portals full-page expand into aui_main-pane', async () => {
+    const listSessionArtifacts = vi.fn(async () => [artifact('a1', 'report.html')]);
+    const onOpenChange = vi.fn();
+    const artifacts = createMockArtifactServer({ listSessionArtifacts });
+    const server = createMockAgentUIServer({
+      catalog: createMockCatalog(),
+      artifacts,
+    });
+    const { container } = render(
+      <SlotsProvider>
+        <ServerProvider server={server} capabilities={artifactsCapabilities()}>
+          <div data-slot="aui_main-pane" className="relative">
+            <SessionArtifactsDrawerContainer sessionId="sess-1" open onOpenChange={onOpenChange} />
+          </div>
+        </ServerProvider>
+      </SlotsProvider>,
+    );
+
+    const preview = await waitFor(() => {
+      const el = container.querySelector('[data-slot="aui_file-preview"]');
+      expect(el).not.toBeNull();
+      return el;
+    });
+    expect(preview).toHaveAttribute('data-placement', 'fill');
+
+    const drawerDialog = container.querySelector('dialog.aui-side-drawer');
+    expect(drawerDialog).not.toBeNull();
+    expect(drawerDialog).toHaveAttribute('open');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Full page' }));
+    const mainPane = container.querySelector('[data-slot="aui_main-pane"]');
+    await waitFor(() => {
+      const expanded = mainPane?.querySelector(':scope > dialog > [data-slot="aui_file-preview"]');
+      expect(expanded).not.toBeNull();
+      expect(expanded).toHaveAttribute('data-placement', 'full');
+    });
+    // Expanding must not close the underlying drawer.
+    expect(drawerDialog).toHaveAttribute('open');
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Exit full page' }));
+    await waitFor(() => {
+      const restored = drawerDialog?.querySelector('[data-slot="aui_file-preview"]');
+      expect(restored).not.toBeNull();
+      expect(restored).toHaveAttribute('data-placement', 'fill');
+    });
+  });
+});

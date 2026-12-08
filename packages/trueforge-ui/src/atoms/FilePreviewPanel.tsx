@@ -9,6 +9,7 @@ import {
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
+import { createPortal } from 'react-dom';
 
 import { clampPreviewWidth } from '../filePreview/previewPaneWidth.js';
 import { FILE_PREVIEW_HIGHLIGHT_CHAR_LIMIT, type ReadFilePreviewResult } from '../filePreview/readFilePreview.js';
@@ -28,7 +29,7 @@ export type FilePreviewView =
 
 export type FilePreviewPanelProps = {
   name: string;
-  placement: 'side' | 'overlay' | 'full';
+  placement: 'side' | 'overlay' | 'full' | 'fill';
   view: FilePreviewView;
   onClose: () => void;
   onDownload: () => void;
@@ -38,9 +39,11 @@ export type FilePreviewPanelProps = {
   downloadBusy?: boolean;
   /** Folder artifacts show `browser` beside the preview; maximized with a file open, the list is hidden. */
   folder?: { browser: ReactNode; fileOpen: boolean };
-  /** Side-pane width in CSS pixels. Overlay and full-page placement ignore this. */
+  /** Side-pane width in CSS pixels. Overlay, fill, and full-page placement ignore this. */
   widthPx?: number;
   onWidthChange?: (widthPx: number) => void;
+  /** When expanded to `full`, portal into this container (e.g. main pane next to the sidebar) instead of staying inside a drawer. */
+  fullPagePortalTarget?: HTMLElement | null;
 };
 
 function PreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
@@ -71,7 +74,13 @@ function PreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
         </div>
       );
     }
-    return <iframe title={name} src={view.objectUrl} className="absolute inset-0 h-full w-full border-0" />;
+    return (
+      <iframe
+        title={name}
+        src={`${view.objectUrl}#toolbar=0&navpanes=0`}
+        className="absolute inset-0 h-full w-full border-0"
+      />
+    );
   }
 
   if (view.status === 'html') {
@@ -113,6 +122,55 @@ function PreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
   );
 }
 
+function FullPagePreviewDialog({
+  boundsTarget,
+  onExit,
+  children,
+}: {
+  boundsTarget: HTMLElement;
+  onExit?: () => void;
+  children: ReactNode;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const [rect, setRect] = useState(() => boundsTarget.getBoundingClientRect());
+
+  useLayoutEffect(() => {
+    const el = dialogRef.current;
+    if (el != null && !el.open) el.showModal();
+    const sync = () => setRect(boundsTarget.getBoundingClientRect());
+    sync();
+    window.addEventListener('resize', sync);
+    return () => {
+      window.removeEventListener('resize', sync);
+      if (el?.open) el.close();
+    };
+  }, [boundsTarget]);
+
+  const handleCancel = (event: React.SyntheticEvent<HTMLDialogElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    onExit?.();
+  };
+
+  return createPortal(
+    <dialog
+      ref={dialogRef}
+      closedby="closerequest"
+      onCancel={handleCancel}
+      style={{
+        left: `${rect.left}px`,
+        top: `${rect.top}px`,
+        width: `${rect.width}px`,
+        height: `${rect.height}px`,
+      }}
+      className="fixed m-0 max-h-none max-w-none overflow-hidden border-0 bg-transparent p-0 backdrop:bg-transparent"
+    >
+      {children}
+    </dialog>,
+    boundsTarget,
+  );
+}
+
 function resizePreview(aside: HTMLElement, requested: number, onWidthChange: (widthPx: number) => void) {
   const rowWidth = aside.parentElement?.getBoundingClientRect().width ?? 0;
   onWidthChange(clampPreviewWidth({ requested, rowWidth }));
@@ -131,6 +189,7 @@ export function FilePreviewPanel({
   folder,
   widthPx,
   onWidthChange,
+  fullPagePortalTarget,
 }: FilePreviewPanelProps) {
   const panelRef = useRef<HTMLElement>(null);
   // A folder has nothing to reload or download until one of its files is open.
@@ -140,16 +199,20 @@ export function FilePreviewPanel({
   const showResizeHandle = placement === 'side' && onWidthChange != null;
   // Fixed for the element's lifetime so a placement change never restarts the mount animation.
   const [mountPlacement] = useState(placement);
-  // Side-pane rectangle captured just before expanding, so the reveal starts from it.
+  // Side-pane rectangle captured just before expanding, so the reveal starts from it and minimize returns to it.
   const expandFromRef = useRef<DOMRect | null>(null);
+  const restoreToRef = useRef<DOMRect | null>(null);
+  const exitingRef = useRef(false);
 
   useEffect(() => {
     panelRef.current?.focus();
   }, [name, placement]);
 
   useLayoutEffect(() => {
+    exitingRef.current = false;
     const from = expandFromRef.current;
     expandFromRef.current = null;
+    if (from != null) restoreToRef.current = from;
     const el = panelRef.current;
     if (from == null || el == null || placement !== 'full' || typeof el.animate !== 'function') return;
     if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -187,11 +250,37 @@ export function FilePreviewPanel({
     handle.addEventListener('pointercancel', end);
   };
 
+  const handleExitFullPage = () => {
+    if (onExitFullPage == null || exitingRef.current) return;
+    const el = panelRef.current;
+    const targetRect = restoreToRef.current;
+    restoreToRef.current = null;
+    const reducedMotion =
+      typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (el == null || targetRect == null || typeof el.animate !== 'function' || reducedMotion) {
+      onExitFullPage();
+      return;
+    }
+    exitingRef.current = true;
+    const from = el.getBoundingClientRect();
+    const end = `inset(${targetRect.top - from.top}px ${from.right - targetRect.right}px ${from.bottom - targetRect.bottom}px ${targetRect.left - from.left}px)`;
+    const anim = el.animate(
+      { clipPath: ['inset(0px)', end] },
+      { duration: 220, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' },
+    );
+    void anim.finished
+      .catch(() => undefined)
+      .finally(() => {
+        exitingRef.current = false;
+        onExitFullPage();
+      });
+  };
+
   const onPanelKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.key !== 'Escape') return;
     // Keep Escape from also dismissing the widget or mobile nav behind the preview.
     event.stopPropagation();
-    if (placement === 'full' && onExitFullPage != null) onExitFullPage();
+    if (placement === 'full' && onExitFullPage != null) handleExitFullPage();
     else onClose();
   };
 
@@ -226,9 +315,10 @@ export function FilePreviewPanel({
         'aui-file-preview relative flex min-h-0 min-w-0 flex-col bg-primary-bg outline-none',
         placement === 'overlay' && 'absolute inset-0 z-30',
         // Fills the chat pane only. The app sidebar and top bar stay visible.
-        placement === 'full' && 'absolute inset-0 z-30',
+        placement === 'full' && 'absolute inset-0 z-30 overflow-hidden rounded-xl',
         placement === 'side' && 'h-full shrink-0 border-l border-border',
         placement === 'side' && widthPx == null && 'w-1/2',
+        placement === 'fill' && 'h-full w-full flex-1',
       )}
     >
       {showResizeHandle ? (
@@ -283,7 +373,7 @@ export function FilePreviewPanel({
         {placement === 'full' && onExitFullPage != null ? (
           <button
             type="button"
-            onClick={onExitFullPage}
+            onClick={handleExitFullPage}
             aria-label="Exit full page"
             title="Exit full page"
             className={auiButtonClass({ variant: 'ghost', size: 'icon', className: 'h-7 w-7' })}
@@ -351,6 +441,17 @@ export function FilePreviewPanel({
       </div>
     </aside>
   );
+
+  if (placement === 'full' && fullPagePortalTarget != null) {
+    return (
+      <FullPagePreviewDialog
+        boundsTarget={fullPagePortalTarget}
+        {...(onExitFullPage != null ? { onExit: handleExitFullPage } : {})}
+      >
+        {panel}
+      </FullPagePreviewDialog>
+    );
+  }
 
   return panel;
 }

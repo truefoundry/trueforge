@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 
 import { Icon } from '../../icons/Icon.js';
 import { auiButtonClass } from '../lib/buttonClasses.js';
@@ -9,7 +9,7 @@ import { useCompactLayout } from '../lib/CompactLayoutContext.js';
 import { useCompactOverlayStyle } from '../lib/useCompactOverlayStyle.js';
 
 export type SideDrawerAnchor = 'left' | 'right';
-export type SideDrawerSize = 'sm' | 'md' | 'lg' | 'xl';
+export type SideDrawerSize = 'sm' | 'md' | 'lg' | 'xl' | '2xl';
 
 export type SideDrawerProps = {
   open: boolean;
@@ -27,6 +27,8 @@ export type SideDrawerProps = {
   /** Desktop width. Defaults to `md`. */
   size?: SideDrawerSize;
   className?: string;
+  /** Merged onto the scrollable body wrapper under the header. */
+  bodyClassName?: string;
   'aria-label'?: string;
 };
 
@@ -35,6 +37,7 @@ const SIZE_WIDTH: Record<SideDrawerSize, string> = {
   md: 'md:w-[28rem]',
   lg: 'md:w-[36rem]',
   xl: 'md:w-[42rem]',
+  '2xl': 'md:w-[min(90vw,56rem)]',
 };
 
 /**
@@ -54,6 +57,7 @@ export function SideDrawer({
   anchor = 'right',
   size = 'md',
   className,
+  bodyClassName,
   'aria-label': ariaLabel,
 }: SideDrawerProps) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -62,7 +66,7 @@ export function SideDrawer({
   const compact = useCompactLayout();
   const compactStyle = useCompactOverlayStyle(ref, compact);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     if (open && !el.open) el.showModal();
@@ -137,7 +141,9 @@ export function SideDrawer({
           <Icon name="xmark" />
         </button>
       </header>
-      <div className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto">{children}</div>
+      <div className={cn('flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto', bodyClassName)}>
+        {children}
+      </div>
       {footer ? <div className="shrink-0 border-t border-border px-5 py-3">{footer}</div> : null}
     </dialog>
   );
