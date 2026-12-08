@@ -1,6 +1,7 @@
 'use client';
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import type { ColumnDef } from '@tanstack/react-table';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 
 import { useTrackAnalytics } from '../../analytics/AnalyticsProvider.js';
@@ -28,19 +29,11 @@ import { PageHeader } from '../PageHeader.js';
 import { Badge } from '../primitives/Badge.js';
 import { Button } from '../primitives/Button.js';
 import ConfirmDeleteDialog from '../primitives/ConfirmDeleteDialog.js';
+import { DataTable } from '../primitives/DataTable.js';
 import { DropdownMenu } from '../primitives/DropdownMenu.js';
 import SearchInput from '../primitives/SearchInput.js';
 import { Skeleton } from '../primitives/Skeleton.js';
-import {
-  DEFAULT_TABLE_PAGE_SIZE,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  TableTokenPagination,
-} from '../primitives/Table.js';
+import { DEFAULT_TABLE_PAGE_SIZE, TableTokenPagination } from '../primitives/Table.js';
 import { Tooltip } from '../primitives/Tooltip.js';
 import { RowActionItem } from '../RowActionItem.js';
 import { formatNetworkingSummary, formatResourcesSummary, isReservedEnvironmentName } from './environmentDisplay.js';
@@ -338,6 +331,167 @@ export function EnvironmentsPage({ embedded = false }: EnvironmentsPageProps) {
     </>
   );
 
+  const columns: ColumnDef<SandboxEnvironment>[] = [
+    {
+      accessorKey: 'name',
+      header: 'Name',
+      sortingFn: 'alphanumeric',
+      sortDescFirst: false,
+      meta: {
+        headerClassName: 'w-[15.6rem] max-w-[15.6rem]',
+        cellClassName: 'w-[15.6rem] max-w-[15.6rem]',
+      },
+      cell: ({ row }) => {
+        const env = row.original;
+        return (
+          <div className="flex flex-col gap-0.5">
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="truncate font-medium text-text-primary">{env.name}</span>
+              {env.isDefault ? (
+                <Tooltip
+                  content="Agents that do not pick an environment run in this one."
+                  className="max-w-xs whitespace-normal text-left"
+                  triggerClassName="shrink-0"
+                >
+                  <Badge variant="info" shape="pill">
+                    Default
+                  </Badge>
+                </Tooltip>
+              ) : null}
+            </span>
+            {env.description.length > 0 ? (
+              <Tooltip
+                content={env.description}
+                className="max-w-sm whitespace-normal text-left"
+                triggerClassName="block min-w-0 w-full max-w-full"
+              >
+                <span className="block truncate text-xs text-text-secondary">{env.description}</span>
+              </Tooltip>
+            ) : null}
+          </div>
+        );
+      },
+    },
+    {
+      id: 'availability',
+      accessorFn: env => env.enabled,
+      header: 'Availability',
+      sortingFn: 'basic',
+      sortDescFirst: false,
+      cell: ({ row }) => (
+        <Badge variant={row.original.enabled ? 'success' : 'outline'} shape="pill" dot>
+          {row.original.enabled ? 'Enabled' : 'Disabled'}
+        </Badge>
+      ),
+    },
+    {
+      accessorKey: 'status',
+      header: 'Build Status',
+      sortingFn: 'alphanumeric',
+      sortDescFirst: false,
+      // Status tooltip can include a copy control; don't open edit on that click.
+      meta: { cellStopPropagation: true },
+      cell: ({ row }) => (
+        <EnvironmentStatusBadge status={row.original.status} statusReason={row.original.statusReason} />
+      ),
+    },
+    {
+      id: 'resources',
+      header: 'Resources',
+      enableSorting: false,
+      meta: { cellClassName: 'text-sm text-text-secondary' },
+      cell: ({ row }) => formatResourcesSummary(row.original.manifest.resources),
+    },
+    {
+      id: 'networking',
+      header: 'Networking',
+      enableSorting: false,
+      meta: { cellClassName: 'text-sm text-text-secondary' },
+      cell: ({ row }) => formatNetworkingSummary(row.original.manifest.networking),
+    },
+    {
+      id: 'updatedAt',
+      accessorFn: env => new Date(env.updatedAt),
+      header: 'Updated',
+      sortingFn: 'datetime',
+      sortDescFirst: false,
+      meta: { cellClassName: 'text-sm text-text-secondary' },
+      cell: ({ row }) => formatRelativeTime(row.original.updatedAt),
+    },
+    {
+      id: 'actions',
+      header: '',
+      enableSorting: false,
+      // Swallow here, not on the trigger: the trigger's own click must reach
+      // the menu wrapper, and portal menu items still bubble through React.
+      meta: { headerClassName: 'w-16', cellStopPropagation: true },
+      cell: ({ row }) => {
+        const env = row.original;
+        const actions = environmentRowActionReasons({
+          environment: env,
+          canManage: allows(env.id, 'MANAGE'),
+          canDelete: allows(env.id, 'DELETE'),
+          canSetDefault: canCreateSandboxEnvironment,
+        });
+        return (
+          <DropdownMenu
+            align="end"
+            className="min-w-48"
+            trigger={
+              <button
+                type="button"
+                className={auiButtonClass({ variant: 'ghost', size: 'icon' })}
+                aria-label={`Actions for ${env.name}`}
+              >
+                <Icon name="ellipsis-vertical" className="size-3.5" />
+              </button>
+            }
+          >
+            <RowActionItem
+              label="Edit"
+              icon="pencil"
+              reason={actions.edit}
+              onClick={() => setDrawer({ kind: 'edit', environment: env })}
+            />
+            <RowActionItem
+              label="Set as default"
+              icon="check"
+              reason={actions.setDefault}
+              onClick={() =>
+                void applyFlagChange({
+                  change: () => environmentServer.setDefaultEnvironment({ name: env.name }),
+                  title: `“${env.name}” is now the default`,
+                })
+              }
+            />
+            <RowActionItem
+              label={env.enabled ? 'Disable' : 'Enable'}
+              icon={env.enabled ? 'circle-xmark' : 'circle-check'}
+              reason={actions.toggleEnabled}
+              onClick={() =>
+                void applyFlagChange({
+                  change: () =>
+                    environmentServer.setEnvironmentEnabled({
+                      name: env.name,
+                      enabled: !env.enabled,
+                    }),
+                  title: env.enabled ? 'Environment disabled' : 'Environment enabled',
+                })
+              }
+            />
+            <RowActionItem
+              label="Delete"
+              icon="trash"
+              className="text-failure-bg focus-visible:text-failure-bg"
+              reason={actions.delete}
+              onClick={() => setPendingDelete(env)}
+            />
+          </DropdownMenu>
+        );
+      },
+    },
+  ];
+
   return (
     <div className={cn('flex h-full min-h-0 flex-col', embedded ? 'bg-transparent' : 'bg-primary-bg')}>
       {embedded ? (
@@ -395,139 +549,13 @@ export function EnvironmentsPage({ embedded = false }: EnvironmentsPageProps) {
         ) : (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border">
             <div className="min-h-0 flex-1 overflow-auto">
-              <Table className="min-w-240 bg-card-bg">
-                <TableHeader>
-                  <TableRow className="hover:bg-transparent">
-                    <TableHead className="w-[15.6rem] max-w-[15.6rem]">Name</TableHead>
-                    <TableHead>Availability</TableHead>
-                    <TableHead>Build Status</TableHead>
-                    <TableHead>Resources</TableHead>
-                    <TableHead>Networking</TableHead>
-                    <TableHead>Updated</TableHead>
-                    <TableHead className="w-16" />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filtered.map(env => {
-                    const actions = environmentRowActionReasons({
-                      environment: env,
-                      canManage: allows(env.id, 'MANAGE'),
-                      canDelete: allows(env.id, 'DELETE'),
-                      canSetDefault: canCreateSandboxEnvironment,
-                    });
-                    return (
-                      <TableRow
-                        key={env.id}
-                        className="cursor-pointer"
-                        onClick={() => setDrawer({ kind: 'edit', environment: env })}
-                      >
-                        <TableCell className="w-[15.6rem] max-w-[15.6rem]">
-                          <div className="flex flex-col gap-0.5">
-                            <span className="flex min-w-0 items-center gap-2">
-                              <span className="truncate font-medium text-text-primary">{env.name}</span>
-                              {env.isDefault ? (
-                                <Tooltip
-                                  content="Agents that do not pick an environment run in this one."
-                                  className="max-w-xs whitespace-normal text-left"
-                                  triggerClassName="shrink-0"
-                                >
-                                  <Badge variant="info" shape="pill">
-                                    Default
-                                  </Badge>
-                                </Tooltip>
-                              ) : null}
-                            </span>
-                            {env.description.length > 0 ? (
-                              <Tooltip
-                                content={env.description}
-                                className="max-w-sm whitespace-normal text-left"
-                                triggerClassName="block min-w-0 w-full max-w-full"
-                              >
-                                <span className="block truncate text-xs text-text-secondary">{env.description}</span>
-                              </Tooltip>
-                            ) : null}
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant={env.enabled ? 'success' : 'outline'} shape="pill" dot>
-                            {env.enabled ? 'Enabled' : 'Disabled'}
-                          </Badge>
-                        </TableCell>
-                        {/* Status tooltip can include a copy control; don't open edit on that click. */}
-                        <TableCell onClick={event => event.stopPropagation()}>
-                          <EnvironmentStatusBadge status={env.status} statusReason={env.statusReason} />
-                        </TableCell>
-                        <TableCell className="text-sm text-text-secondary">
-                          {formatResourcesSummary(env.manifest.resources)}
-                        </TableCell>
-                        <TableCell className="text-sm text-text-secondary">
-                          {formatNetworkingSummary(env.manifest.networking)}
-                        </TableCell>
-                        <TableCell className="text-sm text-text-secondary">
-                          {formatRelativeTime(env.updatedAt)}
-                        </TableCell>
-                        {/* Swallow here, not on the trigger: the trigger's own click must reach
-                            the menu wrapper, and portal menu items still bubble through React. */}
-                        <TableCell onClick={event => event.stopPropagation()}>
-                          <DropdownMenu
-                            align="end"
-                            className="min-w-48"
-                            trigger={
-                              <button
-                                type="button"
-                                className={auiButtonClass({ variant: 'ghost', size: 'icon' })}
-                                aria-label={`Actions for ${env.name}`}
-                              >
-                                <Icon name="ellipsis-vertical" className="size-3.5" />
-                              </button>
-                            }
-                          >
-                            <RowActionItem
-                              label="Edit"
-                              icon="pencil"
-                              reason={actions.edit}
-                              onClick={() => setDrawer({ kind: 'edit', environment: env })}
-                            />
-                            <RowActionItem
-                              label="Set as default"
-                              icon="check"
-                              reason={actions.setDefault}
-                              onClick={() =>
-                                void applyFlagChange({
-                                  change: () => environmentServer.setDefaultEnvironment({ name: env.name }),
-                                  title: `“${env.name}” is now the default`,
-                                })
-                              }
-                            />
-                            <RowActionItem
-                              label={env.enabled ? 'Disable' : 'Enable'}
-                              icon={env.enabled ? 'circle-xmark' : 'circle-check'}
-                              reason={actions.toggleEnabled}
-                              onClick={() =>
-                                void applyFlagChange({
-                                  change: () =>
-                                    environmentServer.setEnvironmentEnabled({
-                                      name: env.name,
-                                      enabled: !env.enabled,
-                                    }),
-                                  title: env.enabled ? 'Environment disabled' : 'Environment enabled',
-                                })
-                              }
-                            />
-                            <RowActionItem
-                              label="Delete"
-                              icon="trash"
-                              className="text-failure-bg focus-visible:text-failure-bg"
-                              reason={actions.delete}
-                              onClick={() => setPendingDelete(env)}
-                            />
-                          </DropdownMenu>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
+              <DataTable
+                columns={columns}
+                data={filtered}
+                getRowId={env => env.id}
+                onRowClick={env => setDrawer({ kind: 'edit', environment: env })}
+                className="min-w-240 bg-card-bg"
+              />
             </div>
             {hasPageNav ? (
               <div className="shrink-0 border-t border-border">

@@ -1,6 +1,7 @@
 'use client';
 
 import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query';
+import type { ColumnDef } from '@tanstack/react-table';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 
 import { useTrackAnalytics } from '../../analytics/AnalyticsProvider.js';
@@ -39,22 +40,14 @@ import { auiButtonClass } from '../lib/buttonClasses.js';
 import { cn } from '../lib/cn.js';
 import { PageHeader } from '../PageHeader.js';
 import { Button } from '../primitives/Button.js';
+import { DataTable } from '../primitives/DataTable.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../primitives/Dialog.js';
 import { DropdownMenu, DropdownMenuItem } from '../primitives/DropdownMenu.js';
 import { PopoverSelect } from '../primitives/PopoverSelect.js';
 import SearchInput from '../primitives/SearchInput.js';
 import { ShellLink } from '../primitives/ShellLink.js';
 import { Skeleton } from '../primitives/Skeleton.js';
-import {
-  DEFAULT_TABLE_PAGE_SIZE,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  TableTokenPagination,
-} from '../primitives/Table.js';
+import { DEFAULT_TABLE_PAGE_SIZE, TableTokenPagination } from '../primitives/Table.js';
 import { Tooltip } from '../primitives/Tooltip.js';
 import { formatCadenceSummary } from './cadence.js';
 import { ScheduleFormDrawer } from './ScheduleFormDrawer.js';
@@ -510,6 +503,182 @@ export function SchedulesPage({ agentId }: SchedulesPageProps) {
     setPageCursor({ scope: pageScope, token: undefined });
   };
 
+  const columns: ColumnDef<Schedule>[] = [
+    {
+      accessorKey: 'name',
+      header: 'Schedule Name',
+      sortingFn: 'alphanumeric',
+      sortDescFirst: false,
+      meta: { cellClassName: 'w-48 max-w-48' },
+      cell: ({ row }) => {
+        const schedule = row.original;
+        const agentLabel = schedule.agentName ?? agentLabelById[schedule.agentId] ?? schedule.agentId;
+        const pinSchedule = () => {
+          setScheduleId(schedule.id);
+          setNameQuery(schedule.name);
+          replaceScheduleShareSearch({
+            agent: null,
+            status: null,
+            q: schedule.name,
+            isNew: null,
+            scheduleId: schedule.id,
+          });
+        };
+        const nameClassName = 'text-text-primary block max-w-full truncate font-medium text-left';
+        const embeddedHref =
+          agentId != null && routes != null
+            ? embeddedScheduleHref({
+                agentId,
+                scheduleId: schedule.id,
+                name: schedule.name,
+                routes,
+              })
+            : null;
+        let nameNode;
+        if (embeddedHref != null) {
+          // Stay on agent details for left-click; new tab boots the same tab via URL.
+          nameNode = (
+            <ShellLink
+              href={embeddedHref}
+              className={nameClassName}
+              aria-label={`Open schedule ${schedule.name}`}
+              onNavigate={pinSchedule}
+            >
+              {schedule.name}
+            </ShellLink>
+          );
+        } else if (routes != null) {
+          nameNode = (
+            <ShellLink
+              place={{ type: 'schedules' }}
+              search={openScheduleByIdSearch({ id: schedule.id, name: schedule.name })}
+              className={nameClassName}
+              aria-label={`Open schedule ${schedule.name}`}
+              onNavigate={() => {
+                writeOpenScheduleByIdSearch({ id: schedule.id, name: schedule.name });
+                pinSchedule();
+                shell?.setSchedulesOpen(true);
+              }}
+            >
+              {schedule.name}
+            </ShellLink>
+          );
+        } else {
+          nameNode = (
+            <button
+              type="button"
+              className={nameClassName}
+              aria-label={`Open schedule ${schedule.name}`}
+              onClick={pinSchedule}
+            >
+              {schedule.name}
+            </button>
+          );
+        }
+        return (
+          <>
+            {nameNode}
+            <span className="mt-1 flex min-w-0 items-center gap-1 text-xs">
+              <Icon name="agent-2" className="size-3 shrink-0" />
+              <span className="truncate">{agentLabel}</span>
+            </span>
+          </>
+        );
+      },
+    },
+    {
+      id: 'task',
+      header: 'Task',
+      enableSorting: false,
+      meta: { cellClassName: 'w-64 max-w-64' },
+      cell: ({ row }) => (
+        <Tooltip
+          content={row.original.task}
+          className="max-w-sm whitespace-normal text-left"
+          triggerClassName="block min-w-0 w-full max-w-full"
+        >
+          <span className="block truncate">{row.original.task}</span>
+        </Tooltip>
+      ),
+    },
+    ...(showCreatedByColumn
+      ? [
+          {
+            id: 'createdBy',
+            header: 'Created by',
+            enableSorting: false,
+            cell: ({ row }: { row: { original: Schedule } }) => (
+              <CreatedByCell subject={row.original.createdBySubject} />
+            ),
+          } satisfies ColumnDef<Schedule>,
+        ]
+      : []),
+    {
+      id: 'frequency',
+      header: 'Frequency',
+      enableSorting: false,
+      cell: ({ row }) => formatCadenceSummary({ cron: row.original.cron, timezone: row.original.timezone }),
+    },
+    {
+      accessorKey: 'status',
+      header: 'Status',
+      sortingFn: 'alphanumeric',
+      sortDescFirst: false,
+      cell: ({ row }) => <ScheduleStatusBadge status={row.original.status} />,
+    },
+    {
+      id: 'lastRuns',
+      header: 'Last 5 runs',
+      enableSorting: false,
+      cell: ({ row }) => {
+        const schedule = row.original;
+        const runsState = runsByScheduleId.get(schedule.id);
+        if (runsState?.pending === true) return <span className="text-text-secondary text-sm">…</span>;
+        if (runsState?.failed === true) return <span className="text-text-secondary text-sm">Couldn't load runs</span>;
+        return (
+          <ScheduleLastRunsCell
+            runs={runsState?.runs ?? EMPTY_RUNS}
+            {...(!canOpenRunSession
+              ? {}
+              : {
+                  onOpenSession: (run: ScheduleRun) => handleOpenRunSession({ run, schedule }),
+                  ...(routes == null
+                    ? {}
+                    : {
+                        sessionHrefForRun: (run: ScheduleRun) => runSessionHref({ run, routes }),
+                      }),
+                })}
+          />
+        );
+      },
+    },
+    {
+      id: 'actions',
+      header: () => <span className="sr-only">Actions</span>,
+      enableSorting: false,
+      meta: { cellClassName: 'text-right' },
+      cell: ({ row }) => {
+        const schedule = row.original;
+        return (
+          <ScheduleRowActions
+            schedule={schedule}
+            running={runningScheduleIds.has(schedule.id)}
+            canManage={allows(schedule.id, 'MANAGE')}
+            canDelete={allows(schedule.id, 'DELETE')}
+            onRunNow={() => void handleRunNow(schedule)}
+            onEdit={() => {
+              if (allows(schedule.id, 'MANAGE')) setDrawer({ kind: 'edit', schedule });
+            }}
+            onTogglePause={() => void handleTogglePause(schedule)}
+            onDelete={() => {
+              if (allows(schedule.id, 'DELETE')) setPendingDelete(schedule);
+            }}
+          />
+        );
+      },
+    },
+  ];
+
   return (
     <div className="flex h-full min-h-0 flex-col bg-card-bg">
       <PageHeader
@@ -599,156 +768,12 @@ export function SchedulesPage({ agentId }: SchedulesPageProps) {
               className="min-h-full"
             />
           ) : (
-            <Table className="min-w-240 bg-card-bg">
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead>Schedule Name</TableHead>
-                  <TableHead>Task</TableHead>
-                  {showCreatedByColumn ? <TableHead>Created by</TableHead> : null}
-                  <TableHead>Frequency</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Last 5 runs</TableHead>
-                  <TableHead>
-                    <span className="sr-only">Actions</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filtered.map(schedule => {
-                  const cadence = formatCadenceSummary({ cron: schedule.cron, timezone: schedule.timezone });
-                  const agentLabel = schedule.agentName ?? agentLabelById[schedule.agentId] ?? schedule.agentId;
-                  const runsState = runsByScheduleId.get(schedule.id);
-                  return (
-                    <TableRow key={schedule.id}>
-                      <TableCell className="w-48 max-w-48">
-                        {(() => {
-                          const pinSchedule = () => {
-                            setScheduleId(schedule.id);
-                            setNameQuery(schedule.name);
-                            replaceScheduleShareSearch({
-                              agent: null,
-                              status: null,
-                              q: schedule.name,
-                              isNew: null,
-                              scheduleId: schedule.id,
-                            });
-                          };
-                          const nameClassName = 'text-text-primary block max-w-full truncate font-medium text-left';
-                          const embeddedHref =
-                            agentId != null && routes != null
-                              ? embeddedScheduleHref({
-                                  agentId,
-                                  scheduleId: schedule.id,
-                                  name: schedule.name,
-                                  routes,
-                                })
-                              : null;
-                          if (embeddedHref != null) {
-                            // Stay on agent details for left-click; new tab boots the same tab via URL.
-                            return (
-                              <ShellLink
-                                href={embeddedHref}
-                                className={nameClassName}
-                                aria-label={`Open schedule ${schedule.name}`}
-                                onNavigate={pinSchedule}
-                              >
-                                {schedule.name}
-                              </ShellLink>
-                            );
-                          }
-                          if (routes != null) {
-                            return (
-                              <ShellLink
-                                place={{ type: 'schedules' }}
-                                search={openScheduleByIdSearch({ id: schedule.id, name: schedule.name })}
-                                className={nameClassName}
-                                aria-label={`Open schedule ${schedule.name}`}
-                                onNavigate={() => {
-                                  writeOpenScheduleByIdSearch({ id: schedule.id, name: schedule.name });
-                                  pinSchedule();
-                                  shell?.setSchedulesOpen(true);
-                                }}
-                              >
-                                {schedule.name}
-                              </ShellLink>
-                            );
-                          }
-                          return (
-                            <button
-                              type="button"
-                              className={nameClassName}
-                              aria-label={`Open schedule ${schedule.name}`}
-                              onClick={pinSchedule}
-                            >
-                              {schedule.name}
-                            </button>
-                          );
-                        })()}
-                        <span className="mt-1 flex min-w-0 items-center gap-1 text-xs">
-                          <Icon name="agent-2" className="size-3 shrink-0" />
-                          <span className="truncate">{agentLabel}</span>
-                        </span>
-                      </TableCell>
-                      <TableCell className="w-64 max-w-64">
-                        <Tooltip
-                          content={schedule.task}
-                          className="max-w-sm whitespace-normal text-left"
-                          triggerClassName="block min-w-0 w-full max-w-full"
-                        >
-                          <span className="block truncate">{schedule.task}</span>
-                        </Tooltip>
-                      </TableCell>
-                      {showCreatedByColumn ? (
-                        <TableCell>
-                          <CreatedByCell subject={schedule.createdBySubject} />
-                        </TableCell>
-                      ) : null}
-                      <TableCell>{cadence}</TableCell>
-                      <TableCell>
-                        <ScheduleStatusBadge status={schedule.status} />
-                      </TableCell>
-                      <TableCell>
-                        {runsState?.pending === true ? (
-                          <span className="text-text-secondary text-sm">…</span>
-                        ) : runsState?.failed === true ? (
-                          <span className="text-text-secondary text-sm">Couldn't load runs</span>
-                        ) : (
-                          <ScheduleLastRunsCell
-                            runs={runsState?.runs ?? EMPTY_RUNS}
-                            {...(!canOpenRunSession
-                              ? {}
-                              : {
-                                  onOpenSession: run => handleOpenRunSession({ run, schedule }),
-                                  ...(routes == null
-                                    ? {}
-                                    : {
-                                        sessionHrefForRun: run => runSessionHref({ run, routes }),
-                                      }),
-                                })}
-                          />
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <ScheduleRowActions
-                          schedule={schedule}
-                          running={runningScheduleIds.has(schedule.id)}
-                          canManage={allows(schedule.id, 'MANAGE')}
-                          canDelete={allows(schedule.id, 'DELETE')}
-                          onRunNow={() => void handleRunNow(schedule)}
-                          onEdit={() => {
-                            if (allows(schedule.id, 'MANAGE')) setDrawer({ kind: 'edit', schedule });
-                          }}
-                          onTogglePause={() => void handleTogglePause(schedule)}
-                          onDelete={() => {
-                            if (allows(schedule.id, 'DELETE')) setPendingDelete(schedule);
-                          }}
-                        />
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+            <DataTable
+              columns={columns}
+              data={filtered}
+              getRowId={schedule => schedule.id}
+              className="min-w-240 bg-card-bg"
+            />
           )}
         </div>
         {!showSkeleton && error == null && (filtered.length > 0 || hasPageNav) ? (

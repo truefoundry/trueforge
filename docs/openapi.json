@@ -365,6 +365,32 @@
         ],
         "type": "object"
       },
+      "ArtifactContent": {
+        "properties": {
+          "artifact_id": {
+            "description": "Id of the attached artifact.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "description": "Stored artifact name, set by the server when the turn is created.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Artifact content part.",
+            "enum": [
+              "artifact"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "name",
+          "artifact_id"
+        ],
+        "type": "object"
+      },
       "ArtifactFile": {
         "additionalProperties": false,
         "properties": {
@@ -464,6 +490,27 @@
             "type": "boolean"
           }
         },
+        "type": "object"
+      },
+      "AttachArtifactContent": {
+        "properties": {
+          "artifact_id": {
+            "description": "Id of the artifact to attach.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": {
+            "description": "Artifact content part.",
+            "enum": [
+              "artifact"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "artifact_id"
+        ],
         "type": "object"
       },
       "AutoCapability": {
@@ -1588,30 +1635,53 @@
           "input": {
             "description": "User messages for this turn. At least one is required.",
             "items": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/UserMessage"
-                },
-                {
-                  "properties": {
-                    "content": {
-                      "anyOf": [
-                        {
-                          "minLength": 1,
-                          "type": "string"
-                        },
-                        {
-                          "items": {
-                            "$ref": "#/components/schemas/UserMessageContentItem"
+              "properties": {
+                "content": {
+                  "anyOf": [
+                    {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "items": {
+                        "discriminator": {
+                          "mapping": {
+                            "artifact": "#/components/schemas/AttachArtifactContent",
+                            "file": "#/components/schemas/FileContent",
+                            "text": "#/components/schemas/TextContent"
                           },
-                          "type": "array"
-                        }
-                      ]
+                          "propertyName": "type"
+                        },
+                        "oneOf": [
+                          {
+                            "$ref": "#/components/schemas/TextContent"
+                          },
+                          {
+                            "$ref": "#/components/schemas/FileContent"
+                          },
+                          {
+                            "$ref": "#/components/schemas/AttachArtifactContent"
+                          }
+                        ]
+                      },
+                      "type": "array"
                     }
-                  },
-                  "type": "object"
+                  ],
+                  "description": "Plain string or structured text, file, or artifact content parts."
+                },
+                "type": {
+                  "description": "User message input item.",
+                  "enum": [
+                    "user.message"
+                  ],
+                  "type": "string"
                 }
-              ]
+              },
+              "required": [
+                "type",
+                "content"
+              ],
+              "type": "object"
             },
             "minItems": 1,
             "type": "array"
@@ -7166,6 +7236,7 @@
       "UserMessageContentItem": {
         "discriminator": {
           "mapping": {
+            "artifact": "#/components/schemas/ArtifactContent",
             "file": "#/components/schemas/FileContent",
             "text": "#/components/schemas/TextContent"
           },
@@ -7177,6 +7248,9 @@
           },
           {
             "$ref": "#/components/schemas/FileContent"
+          },
+          {
+            "$ref": "#/components/schemas/ArtifactContent"
           }
         ]
       },

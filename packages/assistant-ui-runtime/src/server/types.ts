@@ -334,7 +334,12 @@ export const TOOL_APPROVAL_POLICY_ACTION_TYPE = {
 // ---------------------------------------------------------------------------
 
 export type UserMessageContent =
-  string | ({ type: 'text'; text: string } | { type: 'file'; name: string; data: string })[];
+  | string
+  | (
+      | { type: 'text'; text: string }
+      | { type: 'file'; name: string; data: string }
+      | { type: 'artifact'; name: string; artifactId: string }
+    )[];
 
 export interface UserMessage {
   type: typeof EVENT_TYPE.USER_MESSAGE;
