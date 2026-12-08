@@ -13,6 +13,7 @@ import {
   type SandboxBuild,
 } from '@truefoundry/trueforge-core/core';
 import { E2B } from 'e2b';
+import { createHash } from 'node:crypto';
 import type { Logger } from 'winston';
 import configuration from '../config';
 import type { SandboxProviderRecord } from '../db/sandboxProviderStore';
@@ -231,6 +232,11 @@ export function toE2BSandboxProvider({
   const { apiKey, ...settings } = toE2BSandboxProviderInput(manifest);
   const domain = configuration.E2B_DOMAIN;
   return new E2BSandboxProvider({
+    // A digest, so the key itself is never kept; a different account or endpoint gets its own cache entries.
+    credentialScope: createHash('sha256')
+      .update(JSON.stringify([apiKey, domain ?? '']))
+      .digest('hex')
+      .slice(0, 16),
     client: new E2B({
       apiKey,
       requestTimeoutMs: E2B_REQUEST_TIMEOUT_MS,

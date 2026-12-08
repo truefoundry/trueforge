@@ -90,6 +90,7 @@ function makeSandbox(params: { sandboxId: string; trafficAccessToken?: string })
 function makeProvider(client: E2B): E2BSandboxProvider {
   return new E2BSandboxProvider({
     client,
+    credentialScope: 'scope-a',
     tenantName: TENANT,
     timeoutMs: 30_000,
     sandboxTimeoutMs: SANDBOX_TIMEOUT_MS,
@@ -364,6 +365,7 @@ describe('E2BSandboxProvider sandbox cache', () => {
     const { connect } = wireSandbox(client, 'sbx-short');
     const provider = new E2BSandboxProvider({
       client,
+      credentialScope: 'scope-a',
       tenantName: TENANT,
       timeoutMs: 30_000,
       sandboxTimeoutMs: 20_000,
@@ -380,6 +382,29 @@ describe('E2BSandboxProvider sandbox cache', () => {
 
     clock.mockReturnValue(now + 11_000);
     await provider.exec({ sandboxId: 'sbx-short', command: 'ls' });
+    expect(connect).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('E2BSandboxProvider cache scope', () => {
+  it('does not serve a cached sandbox to a provider with other credentials', async () => {
+    const client = makeClient();
+    const { connect } = wireSandbox(client, 'sbx-scope');
+    await makeProvider(client).createSandbox(ENVIRONMENT);
+    const otherAccount = new E2BSandboxProvider({
+      client,
+      credentialScope: 'scope-b',
+      tenantName: TENANT,
+      timeoutMs: 30_000,
+      sandboxTimeoutMs: SANDBOX_TIMEOUT_MS,
+      fileMaxBytesForDownload: 1024,
+      logger: makeSilentLogger(),
+    });
+
+    await otherAccount.exec({ sandboxId: 'sbx-scope', command: 'ls' });
+    expect(connect).toHaveBeenCalledTimes(1);
+
+    await makeProvider(client).exec({ sandboxId: 'sbx-scope', command: 'ls' });
     expect(connect).toHaveBeenCalledTimes(1);
   });
 });

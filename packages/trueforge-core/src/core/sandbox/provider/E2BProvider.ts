@@ -212,6 +212,8 @@ function toSecretRules(secrets: readonly E2BSandboxSecretInjection[]): Record<st
 export interface E2BSandboxProviderOptions {
   /** Caller-owned E2B client; its credentials and domain isolate this tenant from others. */
   client: E2B;
+  /** Opaque id of the credentials and endpoint behind `client`; cached sandbox handles never cross scopes. */
+  credentialScope: string;
   tenantName: string;
   /** Default command timeout. */
   timeoutMs: number;
@@ -227,6 +229,7 @@ export class E2BSandboxProvider implements SandboxProvider<E2BSandboxEnvironment
   readonly type = 'e2b';
   readonly envSupported = true;
   private readonly client: E2B;
+  private readonly credentialScope: string;
   private readonly tenantName: string;
   private readonly timeoutMs: number;
   private readonly sandboxTimeoutMs: number;
@@ -239,6 +242,7 @@ export class E2BSandboxProvider implements SandboxProvider<E2BSandboxEnvironment
 
   constructor(options: E2BSandboxProviderOptions) {
     this.client = options.client;
+    this.credentialScope = options.credentialScope;
     this.tenantName = options.tenantName;
     this.timeoutMs = options.timeoutMs;
     this.sandboxTimeoutMs = options.sandboxTimeoutMs;
@@ -248,7 +252,7 @@ export class E2BSandboxProvider implements SandboxProvider<E2BSandboxEnvironment
   }
 
   private cacheKey(sandboxId: string): string {
-    return `${this.tenantName}:${sandboxId}`;
+    return `${this.credentialScope}:${this.tenantName}:${sandboxId}`;
   }
 
   private requireEnvironment(environment?: E2BSandboxEnvironment): E2BSandboxEnvironment {

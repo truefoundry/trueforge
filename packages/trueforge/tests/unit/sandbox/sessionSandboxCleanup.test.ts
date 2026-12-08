@@ -77,6 +77,30 @@ describe('deleteSessionSandboxes', () => {
     );
   });
 
+  it('limits how many sandboxes are deleted at once across sessions', async () => {
+    let inFlight = 0;
+    let peak = 0;
+    const deleteSandbox = jest.fn().mockImplementation(async () => {
+      inFlight++;
+      peak = Math.max(peak, inFlight);
+      await new Promise(resolve => setTimeout(resolve, 5));
+      inFlight--;
+    });
+    const provider: SandboxDeleter = { type: 'e2b', deleteSandbox };
+    const ids = (prefix: string) =>
+      Array.from({ length: 8 }, (_, index) =>
+        formatSandboxId({ providerType: 'e2b', rawId: `${prefix}-${String(index)}` }),
+      );
+
+    await Promise.all([
+      deleteSessionSandboxes({ sandboxIds: ids('a'), provider, logger }),
+      deleteSessionSandboxes({ sandboxIds: ids('b'), provider, logger }),
+    ]);
+
+    expect(deleteSandbox).toHaveBeenCalledTimes(16);
+    expect(peak).toBe(5);
+  });
+
   it('does nothing for providers that expire their own sandboxes', async () => {
     await expect(
       deleteSessionSandboxes({ sandboxIds: [DAYTONA], provider: { type: 'daytona' }, logger }),

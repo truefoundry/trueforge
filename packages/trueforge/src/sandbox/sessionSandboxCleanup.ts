@@ -33,6 +33,30 @@ export function listSandboxIdsToDelete({
   return sessionStore.listSessionSandboxIds({ tenant_id, session_id });
 }
 
+const DELETE_CONCURRENCY = 5;
+let activeDeletes = 0;
+const waitingDeletes: (() => void)[] = [];
+
+/** Shared by every session deletion, so one large session cannot monopolize the provider's request pool. */
+async function withDeleteSlot<T>(task: () => Promise<T>): Promise<T> {
+  if (activeDeletes < DELETE_CONCURRENCY) {
+    activeDeletes++;
+  } else {
+    // A finishing task hands its slot straight to the next waiter, so the count never overshoots.
+    await new Promise<void>(resolve => waitingDeletes.push(resolve));
+  }
+  try {
+    return await task();
+  } finally {
+    const next = waitingDeletes.shift();
+    if (next === undefined) {
+      activeDeletes--;
+    } else {
+      next();
+    }
+  }
+}
+
 /**
  * Best effort: a provider failure is logged and never blocks deleting the session. Sandboxes
  * made by another provider than the current one are skipped, since this client cannot reach them.
@@ -57,7 +81,7 @@ export async function deleteSessionSandboxes({
         return;
       }
       try {
-        await deleteSandbox(parsed.parts.rawId);
+        await withDeleteSlot(() => deleteSandbox(parsed.parts.rawId));
       } catch (error) {
         logger.warn('Failed to delete a sandbox of a deleted session', {
           ...extractErrorLogFields(error),
