@@ -1,7 +1,10 @@
-# Shipped decision-model catalog: endpoint presets offered by
+# Shipped decision-model catalog: presets offered by
 # GET /api/v1/catalogs/decision-models for the UI to copy into
 # PUT /api/v1/settings/decision-models bodies. Discovery-only — never executed against.
-# Endpoints must serve the OpenAI Decisions API (POST {base_url}/decisions).
-decision_models:
-  - model_id: gpt-6-luna
-    base_url: https://api.openai.com/v1
+# Only well-known types are listed; the API adds the `custom` sentinel.
+# Endpoints must serve the OpenAI Decisions API (`POST {base_url}/decisions`).
+providers:
+  - type: openai
+    logo: https://assets.production.truefoundry.com/openai.svg
+    models:
+      - model_id: gpt-6-luna

@@ -24,28 +24,27 @@ export class DecisionModelsClient {
     }
 
     /**
-     * The decision model configured for this tenant. `auth.api_key` is redacted.
+     * All configured decision models. `auth.api_key` is redacted.
      *
      * @param {DecisionModelsClient.RequestOptions} requestOptions - Request-specific configuration.
      *
      * @throws {@link TrueForge.UnauthorizedError}
      * @throws {@link TrueForge.ForbiddenError}
-     * @throws {@link TrueForge.NotFoundError}
      * @throws {@link errors.TrueForgeError}
      * @throws {@link errors.TrueForgeTimeoutError}
      *
      * @example
-     *     await client.settings.decisionModels.get()
+     *     await client.settings.decisionModels.list()
      */
-    public get(
+    public list(
         requestOptions?: DecisionModelsClient.RequestOptions,
-    ): core.HttpResponsePromise<TrueForge.GetDecisionModelResponse> {
-        return core.HttpResponsePromise.fromPromise(this.__get(requestOptions));
+    ): core.HttpResponsePromise<TrueForge.ListDecisionModelsResponse> {
+        return core.HttpResponsePromise.fromPromise(this.__list(requestOptions));
     }
 
-    private async __get(
+    private async __list(
         requestOptions?: DecisionModelsClient.RequestOptions,
-    ): Promise<core.WithRawResponse<TrueForge.GetDecisionModelResponse>> {
+    ): Promise<core.WithRawResponse<TrueForge.ListDecisionModelsResponse>> {
         const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
         const _headers: core.Fetcher.Args["headers"] = mergeHeaders(
             _authRequest.headers,
@@ -69,7 +68,7 @@ export class DecisionModelsClient {
         });
         if (_response.ok) {
             return {
-                data: serializers.GetDecisionModelResponse.parseOrThrow(_response.body, {
+                data: serializers.ListDecisionModelsResponse.parseOrThrow(_response.body, {
                     unrecognizedObjectKeys: "passthrough",
                     allowUnrecognizedUnionMembers: true,
                     allowUnrecognizedEnumValues: true,
@@ -104,17 +103,6 @@ export class DecisionModelsClient {
                         }),
                         _response.rawResponse,
                     );
-                case 404:
-                    throw new TrueForge.NotFoundError(
-                        serializers.RequestErrorResponse.parseOrThrow(_response.error.body, {
-                            unrecognizedObjectKeys: "passthrough",
-                            allowUnrecognizedUnionMembers: true,
-                            allowUnrecognizedEnumValues: true,
-                            skipValidation: true,
-                            breadcrumbsPrefix: ["response"],
-                        }),
-                        _response.rawResponse,
-                    );
                 default:
                     throw new errors.TrueForgeError({
                         statusCode: _response.error.statusCode,
@@ -133,33 +121,38 @@ export class DecisionModelsClient {
     }
 
     /**
-     * Upserts the single decision model for this tenant. `auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none).
+     * Fails if `name` is already taken. The first decision model becomes the default Auto uses. `auth.api_key`: a real value is required; redacted with no stored secret returns 400.
      *
-     * @param {TrueForge.DecisionModelManifest} request
+     * @param {TrueForge.settings.CreateDecisionModelRequest} request
      * @param {DecisionModelsClient.RequestOptions} requestOptions - Request-specific configuration.
      *
      * @throws {@link TrueForge.BadRequestError}
+     * @throws {@link TrueForge.ConflictError}
      * @throws {@link errors.TrueForgeError}
      * @throws {@link errors.TrueForgeTimeoutError}
      *
      * @example
-     *     await client.settings.decisionModels.createOrUpdate({
-     *         auth: {
-     *             apiKey: "api_key"
-     *         },
-     *         baseUrl: "base_url",
-     *         modelId: "model_id"
+     *     await client.settings.decisionModels.create({
+     *         manifest: {
+     *             auth: {
+     *                 apiKey: "api_key"
+     *             },
+     *             baseUrl: "base_url",
+     *             modelId: "model_id",
+     *             name: "name",
+     *             type: "custom"
+     *         }
      *     })
      */
-    public createOrUpdate(
-        request: TrueForge.DecisionModelManifest,
+    public create(
+        request: TrueForge.settings.CreateDecisionModelRequest,
         requestOptions?: DecisionModelsClient.RequestOptions,
     ): core.HttpResponsePromise<TrueForge.GetDecisionModelResponse> {
-        return core.HttpResponsePromise.fromPromise(this.__createOrUpdate(request, requestOptions));
+        return core.HttpResponsePromise.fromPromise(this.__create(request, requestOptions));
     }
 
-    private async __createOrUpdate(
-        request: TrueForge.DecisionModelManifest,
+    private async __create(
+        request: TrueForge.settings.CreateDecisionModelRequest,
         requestOptions?: DecisionModelsClient.RequestOptions,
     ): Promise<core.WithRawResponse<TrueForge.GetDecisionModelResponse>> {
         const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
@@ -174,13 +167,13 @@ export class DecisionModelsClient {
                     (await core.Supplier.get(this._options.environment)),
                 "api/v1/settings/decision-models",
             ),
-            method: "PUT",
+            method: "POST",
             headers: _headers,
             contentType: "application/json",
             queryString: core.url.queryBuilder().mergeAdditional(requestOptions?.queryParams).build(),
             requestType: "json",
             body: mergeAdditionalBodyParameters(
-                serializers.DecisionModelManifest.jsonOrThrow(request, {
+                serializers.settings.CreateDecisionModelRequest.jsonOrThrow(request, {
                     unrecognizedObjectKeys: "passthrough",
                     allowUnrecognizedUnionMembers: true,
                     allowUnrecognizedEnumValues: true,
@@ -220,6 +213,138 @@ export class DecisionModelsClient {
                         }),
                         _response.rawResponse,
                     );
+                case 409:
+                    throw new TrueForge.ConflictError(
+                        serializers.RequestErrorResponse.parseOrThrow(_response.error.body, {
+                            unrecognizedObjectKeys: "passthrough",
+                            allowUnrecognizedUnionMembers: true,
+                            allowUnrecognizedEnumValues: true,
+                            skipValidation: true,
+                            breadcrumbsPrefix: ["response"],
+                        }),
+                        _response.rawResponse,
+                    );
+                default:
+                    throw new errors.TrueForgeError({
+                        statusCode: _response.error.statusCode,
+                        body: _response.error.body,
+                        rawResponse: _response.rawResponse,
+                    });
+            }
+        }
+
+        return handleNonStatusCodeError(
+            _response.error,
+            _response.rawResponse,
+            "POST",
+            "/api/v1/settings/decision-models",
+        );
+    }
+
+    /**
+     * Upserts by `name`. The first decision model becomes the default Auto uses; replacing never moves it. `auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none).
+     *
+     * @param {TrueForge.settings.UpdateDecisionModelRequest} request
+     * @param {DecisionModelsClient.RequestOptions} requestOptions - Request-specific configuration.
+     *
+     * @throws {@link TrueForge.BadRequestError}
+     * @throws {@link TrueForge.ConflictError}
+     * @throws {@link errors.TrueForgeError}
+     * @throws {@link errors.TrueForgeTimeoutError}
+     *
+     * @example
+     *     await client.settings.decisionModels.createOrUpdate({
+     *         manifest: {
+     *             auth: {
+     *                 apiKey: "api_key"
+     *             },
+     *             baseUrl: "base_url",
+     *             modelId: "model_id",
+     *             name: "name",
+     *             type: "custom"
+     *         }
+     *     })
+     */
+    public createOrUpdate(
+        request: TrueForge.settings.UpdateDecisionModelRequest,
+        requestOptions?: DecisionModelsClient.RequestOptions,
+    ): core.HttpResponsePromise<TrueForge.GetDecisionModelResponse> {
+        return core.HttpResponsePromise.fromPromise(this.__createOrUpdate(request, requestOptions));
+    }
+
+    private async __createOrUpdate(
+        request: TrueForge.settings.UpdateDecisionModelRequest,
+        requestOptions?: DecisionModelsClient.RequestOptions,
+    ): Promise<core.WithRawResponse<TrueForge.GetDecisionModelResponse>> {
+        const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
+        const _headers: core.Fetcher.Args["headers"] = mergeHeaders(
+            _authRequest.headers,
+            this._options?.headers,
+            requestOptions?.headers,
+        );
+        const _response = await (this._options.fetcher ?? core.fetcher)({
+            url: core.url.join(
+                (await core.Supplier.get(this._options.baseUrl)) ??
+                    (await core.Supplier.get(this._options.environment)),
+                "api/v1/settings/decision-models",
+            ),
+            method: "PUT",
+            headers: _headers,
+            contentType: "application/json",
+            queryString: core.url.queryBuilder().mergeAdditional(requestOptions?.queryParams).build(),
+            requestType: "json",
+            body: mergeAdditionalBodyParameters(
+                serializers.settings.UpdateDecisionModelRequest.jsonOrThrow(request, {
+                    unrecognizedObjectKeys: "passthrough",
+                    allowUnrecognizedUnionMembers: true,
+                    allowUnrecognizedEnumValues: true,
+                    omitUndefined: true,
+                }),
+                requestOptions?.additionalBodyParameters,
+            ),
+            timeoutMs: (requestOptions?.timeoutInSeconds ?? this._options?.timeoutInSeconds ?? 60) * 1000,
+            maxRetries: requestOptions?.maxRetries ?? this._options?.maxRetries,
+            abortSignal: requestOptions?.abortSignal,
+            fetchFn: this._options?.fetch,
+            logging: this._options.logging,
+        });
+        if (_response.ok) {
+            return {
+                data: serializers.GetDecisionModelResponse.parseOrThrow(_response.body, {
+                    unrecognizedObjectKeys: "passthrough",
+                    allowUnrecognizedUnionMembers: true,
+                    allowUnrecognizedEnumValues: true,
+                    skipValidation: true,
+                    breadcrumbsPrefix: ["response"],
+                }),
+                rawResponse: _response.rawResponse,
+            };
+        }
+
+        if (_response.error.reason === "status-code") {
+            switch (_response.error.statusCode) {
+                case 400:
+                    throw new TrueForge.BadRequestError(
+                        serializers.RequestErrorResponse.parseOrThrow(_response.error.body, {
+                            unrecognizedObjectKeys: "passthrough",
+                            allowUnrecognizedUnionMembers: true,
+                            allowUnrecognizedEnumValues: true,
+                            skipValidation: true,
+                            breadcrumbsPrefix: ["response"],
+                        }),
+                        _response.rawResponse,
+                    );
+                case 409:
+                    throw new TrueForge.ConflictError(
+                        serializers.RequestErrorResponse.parseOrThrow(_response.error.body, {
+                            unrecognizedObjectKeys: "passthrough",
+                            allowUnrecognizedUnionMembers: true,
+                            allowUnrecognizedEnumValues: true,
+                            skipValidation: true,
+                            breadcrumbsPrefix: ["response"],
+                        }),
+                        _response.rawResponse,
+                    );
                 default:
                     throw new errors.TrueForgeError({
                         statusCode: _response.error.statusCode,
@@ -234,6 +359,222 @@ export class DecisionModelsClient {
             _response.rawResponse,
             "PUT",
             "/api/v1/settings/decision-models",
+        );
+    }
+
+    /**
+     * Rejected for the default decision model; make another the default or clear the flag first.
+     *
+     * @param {string} name - Decision model name.
+     * @param {DecisionModelsClient.RequestOptions} requestOptions - Request-specific configuration.
+     *
+     * @throws {@link TrueForge.NotFoundError}
+     * @throws {@link TrueForge.ConflictError}
+     * @throws {@link errors.TrueForgeError}
+     * @throws {@link errors.TrueForgeTimeoutError}
+     *
+     * @example
+     *     await client.settings.decisionModels.delete("name")
+     */
+    public delete(
+        name: string,
+        requestOptions?: DecisionModelsClient.RequestOptions,
+    ): core.HttpResponsePromise<TrueForge.DeleteDecisionModelResponse> {
+        return core.HttpResponsePromise.fromPromise(this.__delete(name, requestOptions));
+    }
+
+    private async __delete(
+        name: string,
+        requestOptions?: DecisionModelsClient.RequestOptions,
+    ): Promise<core.WithRawResponse<TrueForge.DeleteDecisionModelResponse>> {
+        const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
+        const _headers: core.Fetcher.Args["headers"] = mergeHeaders(
+            _authRequest.headers,
+            this._options?.headers,
+            requestOptions?.headers,
+        );
+        const _response = await (this._options.fetcher ?? core.fetcher)({
+            url: core.url.join(
+                (await core.Supplier.get(this._options.baseUrl)) ??
+                    (await core.Supplier.get(this._options.environment)),
+                `api/v1/settings/decision-models/${core.url.encodePathParam(name, errors.TrueForgeError)}`,
+            ),
+            method: "DELETE",
+            headers: _headers,
+            queryString: core.url.queryBuilder().mergeAdditional(requestOptions?.queryParams).build(),
+            timeoutMs: (requestOptions?.timeoutInSeconds ?? this._options?.timeoutInSeconds ?? 60) * 1000,
+            maxRetries: requestOptions?.maxRetries ?? this._options?.maxRetries,
+            abortSignal: requestOptions?.abortSignal,
+            fetchFn: this._options?.fetch,
+            logging: this._options.logging,
+        });
+        if (_response.ok) {
+            return {
+                data: serializers.DeleteDecisionModelResponse.parseOrThrow(_response.body, {
+                    unrecognizedObjectKeys: "passthrough",
+                    allowUnrecognizedUnionMembers: true,
+                    allowUnrecognizedEnumValues: true,
+                    skipValidation: true,
+                    breadcrumbsPrefix: ["response"],
+                }),
+                rawResponse: _response.rawResponse,
+            };
+        }
+
+        if (_response.error.reason === "status-code") {
+            switch (_response.error.statusCode) {
+                case 404:
+                    throw new TrueForge.NotFoundError(
+                        serializers.RequestErrorResponse.parseOrThrow(_response.error.body, {
+                            unrecognizedObjectKeys: "passthrough",
+                            allowUnrecognizedUnionMembers: true,
+                            allowUnrecognizedEnumValues: true,
+                            skipValidation: true,
+                            breadcrumbsPrefix: ["response"],
+                        }),
+                        _response.rawResponse,
+                    );
+                case 409:
+                    throw new TrueForge.ConflictError(
+                        serializers.RequestErrorResponse.parseOrThrow(_response.error.body, {
+                            unrecognizedObjectKeys: "passthrough",
+                            allowUnrecognizedUnionMembers: true,
+                            allowUnrecognizedEnumValues: true,
+                            skipValidation: true,
+                            breadcrumbsPrefix: ["response"],
+                        }),
+                        _response.rawResponse,
+                    );
+                default:
+                    throw new errors.TrueForgeError({
+                        statusCode: _response.error.statusCode,
+                        body: _response.error.body,
+                        rawResponse: _response.rawResponse,
+                    });
+            }
+        }
+
+        return handleNonStatusCodeError(
+            _response.error,
+            _response.rawResponse,
+            "DELETE",
+            "/api/v1/settings/decision-models/{name}",
+        );
+    }
+
+    /**
+     * Make a decision model the one Auto uses, or clear it. At most one per tenant is the default.
+     *
+     * @param {string} name - Decision model name.
+     * @param {TrueForge.settings.PatchDecisionModelRequest} request
+     * @param {DecisionModelsClient.RequestOptions} requestOptions - Request-specific configuration.
+     *
+     * @throws {@link TrueForge.NotFoundError}
+     * @throws {@link TrueForge.ConflictError}
+     * @throws {@link errors.TrueForgeError}
+     * @throws {@link errors.TrueForgeTimeoutError}
+     *
+     * @example
+     *     await client.settings.decisionModels.update("name", {
+     *         isDefault: true
+     *     })
+     */
+    public update(
+        name: string,
+        request: TrueForge.settings.PatchDecisionModelRequest,
+        requestOptions?: DecisionModelsClient.RequestOptions,
+    ): core.HttpResponsePromise<TrueForge.GetDecisionModelResponse> {
+        return core.HttpResponsePromise.fromPromise(this.__update(name, request, requestOptions));
+    }
+
+    private async __update(
+        name: string,
+        request: TrueForge.settings.PatchDecisionModelRequest,
+        requestOptions?: DecisionModelsClient.RequestOptions,
+    ): Promise<core.WithRawResponse<TrueForge.GetDecisionModelResponse>> {
+        const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
+        const _headers: core.Fetcher.Args["headers"] = mergeHeaders(
+            _authRequest.headers,
+            this._options?.headers,
+            requestOptions?.headers,
+        );
+        const _response = await (this._options.fetcher ?? core.fetcher)({
+            url: core.url.join(
+                (await core.Supplier.get(this._options.baseUrl)) ??
+                    (await core.Supplier.get(this._options.environment)),
+                `api/v1/settings/decision-models/${core.url.encodePathParam(name, errors.TrueForgeError)}`,
+            ),
+            method: "PATCH",
+            headers: _headers,
+            contentType: "application/json",
+            queryString: core.url.queryBuilder().mergeAdditional(requestOptions?.queryParams).build(),
+            requestType: "json",
+            body: mergeAdditionalBodyParameters(
+                serializers.settings.PatchDecisionModelRequest.jsonOrThrow(request, {
+                    unrecognizedObjectKeys: "passthrough",
+                    allowUnrecognizedUnionMembers: true,
+                    allowUnrecognizedEnumValues: true,
+                    omitUndefined: true,
+                }),
+                requestOptions?.additionalBodyParameters,
+            ),
+            timeoutMs: (requestOptions?.timeoutInSeconds ?? this._options?.timeoutInSeconds ?? 60) * 1000,
+            maxRetries: requestOptions?.maxRetries ?? this._options?.maxRetries,
+            abortSignal: requestOptions?.abortSignal,
+            fetchFn: this._options?.fetch,
+            logging: this._options.logging,
+        });
+        if (_response.ok) {
+            return {
+                data: serializers.GetDecisionModelResponse.parseOrThrow(_response.body, {
+                    unrecognizedObjectKeys: "passthrough",
+                    allowUnrecognizedUnionMembers: true,
+                    allowUnrecognizedEnumValues: true,
+                    skipValidation: true,
+                    breadcrumbsPrefix: ["response"],
+                }),
+                rawResponse: _response.rawResponse,
+            };
+        }
+
+        if (_response.error.reason === "status-code") {
+            switch (_response.error.statusCode) {
+                case 404:
+                    throw new TrueForge.NotFoundError(
+                        serializers.RequestErrorResponse.parseOrThrow(_response.error.body, {
+                            unrecognizedObjectKeys: "passthrough",
+                            allowUnrecognizedUnionMembers: true,
+                            allowUnrecognizedEnumValues: true,
+                            skipValidation: true,
+                            breadcrumbsPrefix: ["response"],
+                        }),
+                        _response.rawResponse,
+                    );
+                case 409:
+                    throw new TrueForge.ConflictError(
+                        serializers.RequestErrorResponse.parseOrThrow(_response.error.body, {
+                            unrecognizedObjectKeys: "passthrough",
+                            allowUnrecognizedUnionMembers: true,
+                            allowUnrecognizedEnumValues: true,
+                            skipValidation: true,
+                            breadcrumbsPrefix: ["response"],
+                        }),
+                        _response.rawResponse,
+                    );
+                default:
+                    throw new errors.TrueForgeError({
+                        statusCode: _response.error.statusCode,
+                        body: _response.error.body,
+                        rawResponse: _response.rawResponse,
+                    });
+            }
+        }
+
+        return handleNonStatusCodeError(
+            _response.error,
+            _response.rawResponse,
+            "PATCH",
+            "/api/v1/settings/decision-models/{name}",
         );
     }
 }

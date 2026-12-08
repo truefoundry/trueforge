@@ -4,8 +4,10 @@ import typing
 
 from ...core.client_wrapper import AsyncClientWrapper, SyncClientWrapper
 from ...core.request_options import RequestOptions
-from ...types.decision_model_auth import DecisionModelAuth
+from ...types.decision_model_manifest import DecisionModelManifest
+from ...types.delete_decision_model_response import DeleteDecisionModelResponse
 from ...types.get_decision_model_response import GetDecisionModelResponse
+from ...types.list_decision_models_response import ListDecisionModelsResponse
 from .raw_client import AsyncRawDecisionModelsClient, RawDecisionModelsClient
 
 # this is used as the default value for optional parameters
@@ -27,9 +29,9 @@ class DecisionModelsClient:
         """
         return self._raw_client
 
-    def get(self, *, request_options: typing.Optional[RequestOptions] = None) -> GetDecisionModelResponse:
+    def list(self, *, request_options: typing.Optional[RequestOptions] = None) -> ListDecisionModelsResponse:
         """
-        The decision model configured for this tenant. `auth.api_key` is redacted.
+        All configured decision models. `auth.api_key` is redacted.
 
         Parameters
         ----------
@@ -38,8 +40,8 @@ class DecisionModelsClient:
 
         Returns
         -------
-        GetDecisionModelResponse
-            The configured decision model.
+        ListDecisionModelsResponse
+            All configured decision models.
 
         Examples
         --------
@@ -49,31 +51,60 @@ class DecisionModelsClient:
             token="YOUR_TOKEN",
             base_url="https://yourhost.com/path/to/api",
         )
-        client.settings.decision_models.get()
+        client.settings.decision_models.list()
         """
-        _response = self._raw_client.get(request_options=request_options)
+        _response = self._raw_client.list(request_options=request_options)
         return _response.data
 
-    def create_or_update(
-        self,
-        *,
-        auth: DecisionModelAuth,
-        base_url: str,
-        model_id: str,
-        request_options: typing.Optional[RequestOptions] = None,
+    def create(
+        self, *, manifest: DecisionModelManifest, request_options: typing.Optional[RequestOptions] = None
     ) -> GetDecisionModelResponse:
         """
-        Upserts the single decision model for this tenant. `auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none).
+        Fails if `name` is already taken. The first decision model becomes the default Auto uses. `auth.api_key`: a real value is required; redacted with no stored secret returns 400.
 
         Parameters
         ----------
-        auth : DecisionModelAuth
+        manifest : DecisionModelManifest
 
-        base_url : str
-            Base URL of the Decisions API endpoint.
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
 
-        model_id : str
-            Upstream model identifier sent to the Decisions API.
+        Returns
+        -------
+        GetDecisionModelResponse
+            The created decision model.
+
+        Examples
+        --------
+        from trueforge_sdk import CustomDecisionModel, DecisionModelAuth, TrueForge
+
+        client = TrueForge(
+            token="YOUR_TOKEN",
+            base_url="https://yourhost.com/path/to/api",
+        )
+        client.settings.decision_models.create(
+            manifest=CustomDecisionModel(
+                auth=DecisionModelAuth(
+                    api_key="api_key",
+                ),
+                base_url="base_url",
+                model_id="model_id",
+                name="name",
+            ),
+        )
+        """
+        _response = self._raw_client.create(manifest=manifest, request_options=request_options)
+        return _response.data
+
+    def create_or_update(
+        self, *, manifest: DecisionModelManifest, request_options: typing.Optional[RequestOptions] = None
+    ) -> GetDecisionModelResponse:
+        """
+        Upserts by `name`. The first decision model becomes the default Auto uses; replacing never moves it. `auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none).
+
+        Parameters
+        ----------
+        manifest : DecisionModelManifest
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -85,23 +116,96 @@ class DecisionModelsClient:
 
         Examples
         --------
-        from trueforge_sdk import DecisionModelAuth, TrueForge
+        from trueforge_sdk import CustomDecisionModel, DecisionModelAuth, TrueForge
 
         client = TrueForge(
             token="YOUR_TOKEN",
             base_url="https://yourhost.com/path/to/api",
         )
         client.settings.decision_models.create_or_update(
-            auth=DecisionModelAuth(
-                api_key="api_key",
+            manifest=CustomDecisionModel(
+                auth=DecisionModelAuth(
+                    api_key="api_key",
+                ),
+                base_url="base_url",
+                model_id="model_id",
+                name="name",
             ),
-            base_url="base_url",
-            model_id="model_id",
         )
         """
-        _response = self._raw_client.create_or_update(
-            auth=auth, base_url=base_url, model_id=model_id, request_options=request_options
+        _response = self._raw_client.create_or_update(manifest=manifest, request_options=request_options)
+        return _response.data
+
+    def delete(
+        self, *, name: str, request_options: typing.Optional[RequestOptions] = None
+    ) -> DeleteDecisionModelResponse:
+        """
+        Rejected for the default decision model; make another the default or clear the flag first.
+
+        Parameters
+        ----------
+        name : str
+            Decision model name.
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
+
+        Returns
+        -------
+        DeleteDecisionModelResponse
+            Decision model deleted.
+
+        Examples
+        --------
+        from trueforge_sdk import TrueForge
+
+        client = TrueForge(
+            token="YOUR_TOKEN",
+            base_url="https://yourhost.com/path/to/api",
         )
+        client.settings.decision_models.delete(
+            name="name",
+        )
+        """
+        _response = self._raw_client.delete(name=name, request_options=request_options)
+        return _response.data
+
+    def update(
+        self, *, name: str, is_default: bool, request_options: typing.Optional[RequestOptions] = None
+    ) -> GetDecisionModelResponse:
+        """
+        Make a decision model the one Auto uses, or clear it. At most one per tenant is the default.
+
+        Parameters
+        ----------
+        name : str
+            Decision model name.
+
+        is_default : bool
+            True makes this the decision model Auto uses, replacing any other; false clears it.
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
+
+        Returns
+        -------
+        GetDecisionModelResponse
+            The updated decision model.
+
+        Examples
+        --------
+        from trueforge_sdk import TrueForge
+
+        client = TrueForge(
+            token="YOUR_TOKEN",
+            base_url="https://yourhost.com/path/to/api",
+        )
+        client.settings.decision_models.update(
+            name="name",
+            is_default=True,
+        )
+        """
+        _response = self._raw_client.update(name=name, is_default=is_default, request_options=request_options)
         return _response.data
 
 
@@ -120,9 +224,9 @@ class AsyncDecisionModelsClient:
         """
         return self._raw_client
 
-    async def get(self, *, request_options: typing.Optional[RequestOptions] = None) -> GetDecisionModelResponse:
+    async def list(self, *, request_options: typing.Optional[RequestOptions] = None) -> ListDecisionModelsResponse:
         """
-        The decision model configured for this tenant. `auth.api_key` is redacted.
+        All configured decision models. `auth.api_key` is redacted.
 
         Parameters
         ----------
@@ -131,8 +235,8 @@ class AsyncDecisionModelsClient:
 
         Returns
         -------
-        GetDecisionModelResponse
-            The configured decision model.
+        ListDecisionModelsResponse
+            All configured decision models.
 
         Examples
         --------
@@ -147,34 +251,71 @@ class AsyncDecisionModelsClient:
 
 
         async def main() -> None:
-            await client.settings.decision_models.get()
+            await client.settings.decision_models.list()
 
 
         asyncio.run(main())
         """
-        _response = await self._raw_client.get(request_options=request_options)
+        _response = await self._raw_client.list(request_options=request_options)
         return _response.data
 
-    async def create_or_update(
-        self,
-        *,
-        auth: DecisionModelAuth,
-        base_url: str,
-        model_id: str,
-        request_options: typing.Optional[RequestOptions] = None,
+    async def create(
+        self, *, manifest: DecisionModelManifest, request_options: typing.Optional[RequestOptions] = None
     ) -> GetDecisionModelResponse:
         """
-        Upserts the single decision model for this tenant. `auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none).
+        Fails if `name` is already taken. The first decision model becomes the default Auto uses. `auth.api_key`: a real value is required; redacted with no stored secret returns 400.
 
         Parameters
         ----------
-        auth : DecisionModelAuth
+        manifest : DecisionModelManifest
 
-        base_url : str
-            Base URL of the Decisions API endpoint.
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
 
-        model_id : str
-            Upstream model identifier sent to the Decisions API.
+        Returns
+        -------
+        GetDecisionModelResponse
+            The created decision model.
+
+        Examples
+        --------
+        import asyncio
+
+        from trueforge_sdk import AsyncTrueForge, CustomDecisionModel, DecisionModelAuth
+
+        client = AsyncTrueForge(
+            token="YOUR_TOKEN",
+            base_url="https://yourhost.com/path/to/api",
+        )
+
+
+        async def main() -> None:
+            await client.settings.decision_models.create(
+                manifest=CustomDecisionModel(
+                    auth=DecisionModelAuth(
+                        api_key="api_key",
+                    ),
+                    base_url="base_url",
+                    model_id="model_id",
+                    name="name",
+                ),
+            )
+
+
+        asyncio.run(main())
+        """
+        _response = await self._raw_client.create(manifest=manifest, request_options=request_options)
+        return _response.data
+
+    async def create_or_update(
+        self, *, manifest: DecisionModelManifest, request_options: typing.Optional[RequestOptions] = None
+    ) -> GetDecisionModelResponse:
+        """
+        Upserts by `name`. The first decision model becomes the default Auto uses; replacing never moves it. `auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none).
+
+        Parameters
+        ----------
+        manifest : DecisionModelManifest
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -188,7 +329,7 @@ class AsyncDecisionModelsClient:
         --------
         import asyncio
 
-        from trueforge_sdk import AsyncTrueForge, DecisionModelAuth
+        from trueforge_sdk import AsyncTrueForge, CustomDecisionModel, DecisionModelAuth
 
         client = AsyncTrueForge(
             token="YOUR_TOKEN",
@@ -198,17 +339,106 @@ class AsyncDecisionModelsClient:
 
         async def main() -> None:
             await client.settings.decision_models.create_or_update(
-                auth=DecisionModelAuth(
-                    api_key="api_key",
+                manifest=CustomDecisionModel(
+                    auth=DecisionModelAuth(
+                        api_key="api_key",
+                    ),
+                    base_url="base_url",
+                    model_id="model_id",
+                    name="name",
                 ),
-                base_url="base_url",
-                model_id="model_id",
             )
 
 
         asyncio.run(main())
         """
-        _response = await self._raw_client.create_or_update(
-            auth=auth, base_url=base_url, model_id=model_id, request_options=request_options
+        _response = await self._raw_client.create_or_update(manifest=manifest, request_options=request_options)
+        return _response.data
+
+    async def delete(
+        self, *, name: str, request_options: typing.Optional[RequestOptions] = None
+    ) -> DeleteDecisionModelResponse:
+        """
+        Rejected for the default decision model; make another the default or clear the flag first.
+
+        Parameters
+        ----------
+        name : str
+            Decision model name.
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
+
+        Returns
+        -------
+        DeleteDecisionModelResponse
+            Decision model deleted.
+
+        Examples
+        --------
+        import asyncio
+
+        from trueforge_sdk import AsyncTrueForge
+
+        client = AsyncTrueForge(
+            token="YOUR_TOKEN",
+            base_url="https://yourhost.com/path/to/api",
         )
+
+
+        async def main() -> None:
+            await client.settings.decision_models.delete(
+                name="name",
+            )
+
+
+        asyncio.run(main())
+        """
+        _response = await self._raw_client.delete(name=name, request_options=request_options)
+        return _response.data
+
+    async def update(
+        self, *, name: str, is_default: bool, request_options: typing.Optional[RequestOptions] = None
+    ) -> GetDecisionModelResponse:
+        """
+        Make a decision model the one Auto uses, or clear it. At most one per tenant is the default.
+
+        Parameters
+        ----------
+        name : str
+            Decision model name.
+
+        is_default : bool
+            True makes this the decision model Auto uses, replacing any other; false clears it.
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
+
+        Returns
+        -------
+        GetDecisionModelResponse
+            The updated decision model.
+
+        Examples
+        --------
+        import asyncio
+
+        from trueforge_sdk import AsyncTrueForge
+
+        client = AsyncTrueForge(
+            token="YOUR_TOKEN",
+            base_url="https://yourhost.com/path/to/api",
+        )
+
+
+        async def main() -> None:
+            await client.settings.decision_models.update(
+                name="name",
+                is_default=True,
+            )
+
+
+        asyncio.run(main())
+        """
+        _response = await self._raw_client.update(name=name, is_default=is_default, request_options=request_options)
         return _response.data

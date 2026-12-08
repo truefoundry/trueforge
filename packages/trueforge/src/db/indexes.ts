@@ -43,6 +43,9 @@ export const SANDBOX_ENVIRONMENT_TENANT_NAME_ACTIVE_UQ = 'sandbox_environment_te
  */
 export const SANDBOX_ENVIRONMENT_TENANT_DEFAULT_UQ = 'sandbox_environment_tenant_default_uq';
 
+/** Partial unique `(tenant_id) WHERE is_default` on decision_model — one default per tenant. */
+export const DECISION_MODEL_TENANT_DEFAULT_UQ = 'decision_model_tenant_default_uq';
+
 /** Unique `(environment_id, version)` on sandbox_environment_version. */
 export const SANDBOX_ENVIRONMENT_VERSION_UQ = 'sandbox_environment_version_uq';
 

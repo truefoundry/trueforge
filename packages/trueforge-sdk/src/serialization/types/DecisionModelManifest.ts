@@ -3,21 +3,14 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
-import { DecisionModelAuth } from "./DecisionModelAuth.js";
+import { CustomDecisionModel } from "./CustomDecisionModel.js";
+import { OpenAiDecisionModel } from "./OpenAiDecisionModel.js";
 
-export const DecisionModelManifest: core.serialization.ObjectSchema<
+export const DecisionModelManifest: core.serialization.Schema<
     serializers.DecisionModelManifest.Raw,
     TrueForge.DecisionModelManifest
-> = core.serialization.object({
-    auth: DecisionModelAuth,
-    baseUrl: core.serialization.property("base_url", core.serialization.string()),
-    modelId: core.serialization.property("model_id", core.serialization.string()),
-});
+> = core.serialization.undiscriminatedUnion([CustomDecisionModel, OpenAiDecisionModel]);
 
 export declare namespace DecisionModelManifest {
-    export interface Raw {
-        auth: DecisionModelAuth.Raw;
-        base_url: string;
-        model_id: string;
-    }
+    export type Raw = CustomDecisionModel.Raw | OpenAiDecisionModel.Raw;
 }

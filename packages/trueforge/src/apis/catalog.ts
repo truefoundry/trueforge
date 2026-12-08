@@ -16,6 +16,7 @@ import {
   listSkillCatalogRoute,
   listWebSearchProviderCatalogRoute,
 } from '../routes/catalogRoutes';
+import type { CatalogDecisionModelProvider } from '../schemas/decisionModelCatalog';
 import type { CatalogModelProvider } from '../schemas/modelCatalog';
 
 export interface CatalogRouterDeps {
@@ -61,7 +62,8 @@ export function createCatalogRouter(deps: CatalogRouterDeps) {
   };
 
   const listDecisionModelsHandler: RouteHandler<typeof listDecisionModelCatalogRoute> = c => {
-    return c.json({ data: [...deps.decisionModelCatalog.list()] }, 200);
+    const providers: CatalogDecisionModelProvider[] = [...deps.decisionModelCatalog.list(), { type: 'custom' }];
+    return c.json({ data: providers }, 200);
   };
 
   const router = new OpenAPIHono();

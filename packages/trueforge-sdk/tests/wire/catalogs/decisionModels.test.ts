@@ -9,7 +9,7 @@ describe("DecisionModelsClient", () => {
         const server = mockServerPool.createServer();
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
 
-        const rawResponseBody = { data: [{ base_url: "base_url", logo: "logo", model_id: "model_id" }] };
+        const rawResponseBody = { data: [{ logo: "logo", models: [{ model_id: "model_id" }], type: "openai" }] };
 
         server
             .mockEndpoint()
@@ -23,9 +23,13 @@ describe("DecisionModelsClient", () => {
         expect(response).toEqual({
             data: [
                 {
-                    baseUrl: "base_url",
                     logo: "logo",
-                    modelId: "model_id",
+                    models: [
+                        {
+                            modelId: "model_id",
+                        },
+                    ],
+                    type: "openai",
                 },
             ],
         });

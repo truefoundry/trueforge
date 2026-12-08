@@ -2,10 +2,4 @@
 
 import type * as TrueForge from "../index.js";
 
-export interface DecisionModelManifest {
-    auth: TrueForge.DecisionModelAuth;
-    /** Base URL of the Decisions API endpoint. */
-    baseUrl: string;
-    /** Upstream model identifier sent to the Decisions API. */
-    modelId: string;
-}
+export type DecisionModelManifest = TrueForge.CustomDecisionModel | TrueForge.OpenAiDecisionModel;

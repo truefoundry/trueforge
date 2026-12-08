@@ -757,6 +757,21 @@
         ],
         "type": "object"
       },
+      "CatalogCustomDecisionModelProvider": {
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "enum": [
+              "custom"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
       "CatalogCustomModelProvider": {
         "additionalProperties": false,
         "properties": {
@@ -783,16 +798,6 @@
       "CatalogDecisionModel": {
         "additionalProperties": false,
         "properties": {
-          "base_url": {
-            "description": "Base URL of the Decisions API endpoint.",
-            "format": "uri",
-            "type": "string"
-          },
-          "logo": {
-            "description": "URL of the decision model logo asset.",
-            "format": "uri",
-            "type": "string"
-          },
           "model_id": {
             "description": "Upstream model identifier sent to the Decisions API.",
             "minLength": 1,
@@ -800,10 +805,19 @@
           }
         },
         "required": [
-          "model_id",
-          "base_url"
+          "model_id"
         ],
         "type": "object"
+      },
+      "CatalogDecisionModelProvider": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/CatalogWellKnownDecisionModelProvider"
+          },
+          {
+            "$ref": "#/components/schemas/CatalogCustomDecisionModelProvider"
+          }
+        ]
       },
       "CatalogMCPServer": {
         "additionalProperties": false,
@@ -1003,6 +1017,37 @@
           "type"
         ],
         "type": "object"
+      },
+      "CatalogWellKnownDecisionModelProvider": {
+        "additionalProperties": false,
+        "properties": {
+          "logo": {
+            "description": "URL of the provider logo asset.",
+            "format": "uri",
+            "type": "string"
+          },
+          "models": {
+            "description": "Preset decision models.",
+            "items": {
+              "$ref": "#/components/schemas/CatalogDecisionModel"
+            },
+            "type": "array"
+          },
+          "type": {
+            "$ref": "#/components/schemas/CatalogWellKnownDecisionModelType"
+          }
+        },
+        "required": [
+          "type",
+          "models"
+        ],
+        "type": "object"
+      },
+      "CatalogWellKnownDecisionModelType": {
+        "enum": [
+          "openai"
+        ],
+        "type": "string"
       },
       "CatalogWellKnownModelProvider": {
         "additionalProperties": false,
@@ -1302,6 +1347,27 @@
         },
         "type": "object"
       },
+      "ConfiguredDecisionModel": {
+        "additionalProperties": false,
+        "properties": {
+          "is_default": {
+            "description": "If true, Auto routes with this decision model. At most one per tenant.",
+            "type": "boolean"
+          },
+          "manifest": {
+            "$ref": "#/components/schemas/DecisionModelManifest"
+          },
+          "name": {
+            "$ref": "#/components/schemas/ResourceName"
+          }
+        },
+        "required": [
+          "name",
+          "is_default",
+          "manifest"
+        ],
+        "type": "object"
+      },
       "ConfiguredMCPServer": {
         "additionalProperties": false,
         "properties": {
@@ -1463,6 +1529,18 @@
         "required": [
           "name",
           "description",
+          "manifest"
+        ],
+        "type": "object"
+      },
+      "CreateDecisionModelRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "manifest": {
+            "$ref": "#/components/schemas/DecisionModelManifest"
+          }
+        },
+        "required": [
           "manifest"
         ],
         "type": "object"
@@ -1670,6 +1748,48 @@
         "pattern": "^[\\d*,\\-/]+(?:\\s+[\\d*,\\-/]+){4}$",
         "type": "string"
       },
+      "CustomDecisionModel": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "$ref": "#/components/schemas/DecisionModelAuth"
+          },
+          "base_url": {
+            "description": "Base URL of an OpenAI-compatible Decisions API endpoint.",
+            "format": "uri",
+            "type": "string"
+          },
+          "model_id": {
+            "description": "Upstream model identifier sent to the Decisions API.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ResourceName"
+              },
+              {
+                "description": "Unique within the tenant."
+              }
+            ]
+          },
+          "type": {
+            "enum": [
+              "custom"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "model_id",
+          "auth",
+          "type",
+          "base_url"
+        ],
+        "type": "object"
+      },
       "CustomModelProvider": {
         "additionalProperties": false,
         "properties": {
@@ -1794,30 +1914,27 @@
         "type": "object"
       },
       "DecisionModelManifest": {
-        "additionalProperties": false,
-        "properties": {
-          "auth": {
-            "$ref": "#/components/schemas/DecisionModelAuth"
+        "discriminator": {
+          "mapping": {
+            "custom": "#/components/schemas/CustomDecisionModel",
+            "openai": "#/components/schemas/OpenAIDecisionModel"
           },
-          "base_url": {
-            "description": "Base URL of the Decisions API endpoint.",
-            "format": "uri",
-            "type": "string"
-          },
-          "model_id": {
-            "description": "Upstream model identifier sent to the Decisions API.",
-            "minLength": 1,
-            "type": "string"
-          }
+          "propertyName": "type"
         },
-        "required": [
-          "model_id",
-          "base_url",
-          "auth"
-        ],
-        "type": "object"
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/OpenAIDecisionModel"
+          },
+          {
+            "$ref": "#/components/schemas/CustomDecisionModel"
+          }
+        ]
       },
       "DeleteAgentResponse": {
+        "properties": {},
+        "type": "object"
+      },
+      "DeleteDecisionModelResponse": {
         "properties": {},
         "type": "object"
       },
@@ -2066,7 +2183,7 @@
         "properties": {
           "data": {
             "items": {
-              "$ref": "#/components/schemas/CatalogDecisionModel"
+              "$ref": "#/components/schemas/CatalogDecisionModelProvider"
             },
             "type": "array"
           }
@@ -2079,7 +2196,7 @@
       "GetDecisionModelResponse": {
         "properties": {
           "data": {
-            "$ref": "#/components/schemas/DecisionModelManifest"
+            "$ref": "#/components/schemas/ConfiguredDecisionModel"
           }
         },
         "required": [
@@ -2627,6 +2744,20 @@
           "data": {
             "items": {
               "$ref": "#/components/schemas/AvailableSkill"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "ListDecisionModelsResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ConfiguredDecisionModel"
             },
             "type": "array"
           }
@@ -3872,6 +4003,48 @@
         ],
         "type": "object"
       },
+      "OpenAIDecisionModel": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "$ref": "#/components/schemas/DecisionModelAuth"
+          },
+          "base_url": {
+            "default": "https://api.openai.com/v1",
+            "description": "Override of OpenAI's default API base URL.",
+            "format": "uri",
+            "type": "string"
+          },
+          "model_id": {
+            "description": "Upstream model identifier sent to the Decisions API.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ResourceName"
+              },
+              {
+                "description": "Unique within the tenant."
+              }
+            ]
+          },
+          "type": {
+            "enum": [
+              "openai"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "model_id",
+          "auth",
+          "type"
+        ],
+        "type": "object"
+      },
       "OpenAIModelProvider": {
         "additionalProperties": false,
         "properties": {
@@ -3918,6 +4091,19 @@
         },
         "required": [
           "api_key"
+        ],
+        "type": "object"
+      },
+      "PatchDecisionModelRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "is_default": {
+            "description": "True makes this the decision model Auto uses, replacing any other; false clears it.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "is_default"
         ],
         "type": "object"
       },
@@ -7024,6 +7210,18 @@
         "properties": {
           "manifest": {
             "$ref": "#/components/schemas/ConfigurationManifestPatch"
+          }
+        },
+        "required": [
+          "manifest"
+        ],
+        "type": "object"
+      },
+      "UpdateDecisionModelRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "manifest": {
+            "$ref": "#/components/schemas/DecisionModelManifest"
           }
         },
         "required": [
@@ -12608,17 +12806,17 @@
     },
     "/api/v1/settings/decision-models": {
       "get": {
-        "description": "The decision model configured for this tenant. `auth.api_key` is redacted.",
+        "description": "All configured decision models. `auth.api_key` is redacted.",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GetDecisionModelResponse"
+                  "$ref": "#/components/schemas/ListDecisionModelsResponse"
                 }
               }
             },
-            "description": "The configured decision model."
+            "description": "All configured decision models."
           },
           "401": {
             "content": {
@@ -12639,19 +12837,9 @@
               }
             },
             "description": "Authenticated but not an admin."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RequestErrorResponse"
-                }
-              }
-            },
-            "description": "No decision model configured."
           }
         },
-        "summary": "Get the decision model",
+        "summary": "List decision models",
         "tags": [
           "Models"
         ],
@@ -12659,15 +12847,69 @@
           "settings",
           "decisionModels"
         ],
-        "x-fern-sdk-method-name": "get"
+        "x-fern-sdk-method-name": "list"
       },
-      "put": {
-        "description": "Upserts the single decision model for this tenant. `auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none).",
+      "post": {
+        "description": "Fails if `name` is already taken. The first decision model becomes the default Auto uses. `auth.api_key`: a real value is required; redacted with no stored secret returns 400.",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DecisionModelManifest"
+                "$ref": "#/components/schemas/CreateDecisionModelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetDecisionModelResponse"
+                }
+              }
+            },
+            "description": "The created decision model."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid request body, blocked base URL, or redacted API key with no stored secret to keep."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "A decision model with this name already exists, or the default changed concurrently."
+          }
+        },
+        "summary": "Create a decision model",
+        "tags": [
+          "Models"
+        ],
+        "x-fern-sdk-group-name": [
+          "settings",
+          "decisionModels"
+        ],
+        "x-fern-sdk-method-name": "create"
+      },
+      "put": {
+        "description": "Upserts by `name`. The first decision model becomes the default Auto uses; replacing never moves it. `auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none).",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDecisionModelRequest"
               }
             }
           },
@@ -12692,10 +12934,20 @@
                 }
               }
             },
-            "description": "Invalid request body, or redacted API key with no stored secret to keep."
+            "description": "Invalid request body, blocked base URL, or redacted API key with no stored secret to keep."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "The default changed concurrently."
           }
         },
-        "summary": "Create or replace the decision model",
+        "summary": "Create or replace a decision model",
         "tags": [
           "Models"
         ],
@@ -12704,6 +12956,132 @@
           "decisionModels"
         ],
         "x-fern-sdk-method-name": "create_or_update"
+      }
+    },
+    "/api/v1/settings/decision-models/{name}": {
+      "delete": {
+        "description": "Rejected for the default decision model; make another the default or clear the flag first.",
+        "parameters": [
+          {
+            "description": "Decision model name.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "Decision model name.",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteDecisionModelResponse"
+                }
+              }
+            },
+            "description": "Decision model deleted."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Decision model not found."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "The decision model is the default."
+          }
+        },
+        "summary": "Delete a decision model",
+        "tags": [
+          "Models"
+        ],
+        "x-fern-sdk-group-name": [
+          "settings",
+          "decisionModels"
+        ],
+        "x-fern-sdk-method-name": "delete"
+      },
+      "patch": {
+        "description": "Make a decision model the one Auto uses, or clear it. At most one per tenant is the default.",
+        "parameters": [
+          {
+            "description": "Decision model name.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "Decision model name.",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchDecisionModelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetDecisionModelResponse"
+                }
+              }
+            },
+            "description": "The updated decision model."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Decision model not found."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "The default changed concurrently."
+          }
+        },
+        "summary": "Update decision model flags",
+        "tags": [
+          "Models"
+        ],
+        "x-fern-sdk-group-name": [
+          "settings",
+          "decisionModels"
+        ],
+        "x-fern-sdk-method-name": "update"
       }
     },
     "/api/v1/settings/mcp-servers": {

@@ -5509,7 +5509,7 @@ client.settings.configuration.update(
 </details>
 
 ## Settings DecisionModels
-<details><summary><code>client.settings.decision_models.<a href="src/trueforge_sdk/settings/decision_models/client.py#L30-L55">get</a>() -> GetDecisionModelResponse</code></summary>
+<details><summary><code>client.settings.decision_models.<a href="src/trueforge_sdk/settings/decision_models/client.py#L32-L57">list</a>() -> ListDecisionModelsResponse</code></summary>
 <dl>
 <dd>
 
@@ -5521,7 +5521,7 @@ client.settings.configuration.update(
 <dl>
 <dd>
 
-The decision model configured for this tenant. `auth.api_key` is redacted.
+All configured decision models. `auth.api_key` is redacted.
 </dd>
 </dl>
 </dd>
@@ -5543,7 +5543,7 @@ client = TrueForge(
     base_url="https://yourhost.com/path/to/api",
 )
 
-client.settings.decision_models.get()
+client.settings.decision_models.list()
 
 ```
 </dd>
@@ -5571,7 +5571,7 @@ client.settings.decision_models.get()
 </dl>
 </details>
 
-<details><summary><code>client.settings.decision_models.<a href="src/trueforge_sdk/settings/decision_models/client.py#L57-L105">create_or_update</a>(...) -> GetDecisionModelResponse</code></summary>
+<details><summary><code>client.settings.decision_models.<a href="src/trueforge_sdk/settings/decision_models/client.py#L59-L97">create</a>(...) -> GetDecisionModelResponse</code></summary>
 <dl>
 <dd>
 
@@ -5583,7 +5583,7 @@ client.settings.decision_models.get()
 <dl>
 <dd>
 
-Upserts the single decision model for this tenant. `auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none).
+Fails if `name` is already taken. The first decision model becomes the default Auto uses. `auth.api_key`: a real value is required; redacted with no stored secret returns 400.
 </dd>
 </dl>
 </dd>
@@ -5598,19 +5598,23 @@ Upserts the single decision model for this tenant. `auth.api_key`: real value se
 <dd>
 
 ```python
-from trueforge_sdk import TrueForge, DecisionModelAuth
+from trueforge_sdk import TrueForge, CustomDecisionModel, DecisionModelAuth
 
 client = TrueForge(
     token="<token>",
     base_url="https://yourhost.com/path/to/api",
 )
 
-client.settings.decision_models.create_or_update(
-    auth=DecisionModelAuth(
-        api_key="api_key",
+client.settings.decision_models.create(
+    manifest=CustomDecisionModel(
+        auth=DecisionModelAuth(
+            api_key="api_key",
+        ),
+        base_url="base_url",
+        model_id="model_id",
+        name="name",
+        type="custom",
     ),
-    base_url="base_url",
-    model_id="model_id",
 )
 
 ```
@@ -5627,7 +5631,240 @@ client.settings.decision_models.create_or_update(
 <dl>
 <dd>
 
-**request:** `DecisionModelManifest` 
+**manifest:** `DecisionModelManifest` 
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**request_options:** `typing.Optional[RequestOptions]` — Request-specific configuration.
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.settings.decision_models.<a href="src/trueforge_sdk/settings/decision_models/client.py#L99-L137">create_or_update</a>(...) -> GetDecisionModelResponse</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Upserts by `name`. The first decision model becomes the default Auto uses; replacing never moves it. `auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none).
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```python
+from trueforge_sdk import TrueForge, CustomDecisionModel, DecisionModelAuth
+
+client = TrueForge(
+    token="<token>",
+    base_url="https://yourhost.com/path/to/api",
+)
+
+client.settings.decision_models.create_or_update(
+    manifest=CustomDecisionModel(
+        auth=DecisionModelAuth(
+            api_key="api_key",
+        ),
+        base_url="base_url",
+        model_id="model_id",
+        name="name",
+        type="custom",
+    ),
+)
+
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**manifest:** `DecisionModelManifest` 
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**request_options:** `typing.Optional[RequestOptions]` — Request-specific configuration.
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.settings.decision_models.<a href="src/trueforge_sdk/settings/decision_models/client.py#L139-L171">delete</a>(...) -> DeleteDecisionModelResponse</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Rejected for the default decision model; make another the default or clear the flag first.
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```python
+from trueforge_sdk import TrueForge
+
+client = TrueForge(
+    token="<token>",
+    base_url="https://yourhost.com/path/to/api",
+)
+
+client.settings.decision_models.delete(
+    name="name",
+)
+
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**name:** `str` — Decision model name.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**request_options:** `typing.Optional[RequestOptions]` — Request-specific configuration.
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.settings.decision_models.<a href="src/trueforge_sdk/settings/decision_models/client.py#L173-L209">update</a>(...) -> GetDecisionModelResponse</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Make a decision model the one Auto uses, or clear it. At most one per tenant is the default.
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```python
+from trueforge_sdk import TrueForge
+
+client = TrueForge(
+    token="<token>",
+    base_url="https://yourhost.com/path/to/api",
+)
+
+client.settings.decision_models.update(
+    name="name",
+    is_default=True,
+)
+
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**name:** `str` — Decision model name.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**is_default:** `bool` — True makes this the decision model Auto uses, replacing any other; false clears it.
     
 </dd>
 </dl>

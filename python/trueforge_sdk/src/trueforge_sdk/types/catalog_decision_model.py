@@ -8,16 +8,6 @@ from ..core.unchecked_base_model import UncheckedBaseModel
 
 
 class CatalogDecisionModel(UncheckedBaseModel):
-    base_url: str = pydantic.Field()
-    """
-    Base URL of the Decisions API endpoint.
-    """
-
-    logo: typing.Optional[str] = pydantic.Field(default=None)
-    """
-    URL of the decision model logo asset.
-    """
-
     model_id: str = pydantic.Field()
     """
     Upstream model identifier sent to the Decisions API.

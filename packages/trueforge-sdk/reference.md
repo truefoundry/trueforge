@@ -4650,7 +4650,7 @@ await client.settings.configuration.update({
 </details>
 
 ## Settings DecisionModels
-<details><summary><code>client.settings.decisionModels.<a href="/src/api/resources/settings/resources/decisionModels/client/Client.ts">get</a>() -> TrueForge.GetDecisionModelResponse</code></summary>
+<details><summary><code>client.settings.decisionModels.<a href="/src/api/resources/settings/resources/decisionModels/client/Client.ts">list</a>() -> TrueForge.ListDecisionModelsResponse</code></summary>
 <dl>
 <dd>
 
@@ -4662,7 +4662,7 @@ await client.settings.configuration.update({
 <dl>
 <dd>
 
-The decision model configured for this tenant. `auth.api_key` is redacted.
+All configured decision models. `auth.api_key` is redacted.
 </dd>
 </dl>
 </dd>
@@ -4677,7 +4677,7 @@ The decision model configured for this tenant. `auth.api_key` is redacted.
 <dd>
 
 ```typescript
-await client.settings.decisionModels.get();
+await client.settings.decisionModels.list();
 
 ```
 </dd>
@@ -4689,6 +4689,79 @@ await client.settings.decisionModels.get();
 
 <dl>
 <dd>
+
+<dl>
+<dd>
+
+**requestOptions:** `DecisionModelsClient.RequestOptions` 
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.settings.decisionModels.<a href="/src/api/resources/settings/resources/decisionModels/client/Client.ts">create</a>({ ...params }) -> TrueForge.GetDecisionModelResponse</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Fails if `name` is already taken. The first decision model becomes the default Auto uses. `auth.api_key`: a real value is required; redacted with no stored secret returns 400.
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```typescript
+await client.settings.decisionModels.create({
+    manifest: {
+        auth: {
+            apiKey: "api_key"
+        },
+        baseUrl: "base_url",
+        modelId: "model_id",
+        name: "name",
+        type: "custom"
+    }
+});
+
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**request:** `TrueForge.settings.CreateDecisionModelRequest` 
+    
+</dd>
+</dl>
 
 <dl>
 <dd>
@@ -4717,7 +4790,7 @@ await client.settings.decisionModels.get();
 <dl>
 <dd>
 
-Upserts the single decision model for this tenant. `auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none).
+Upserts by `name`. The first decision model becomes the default Auto uses; replacing never moves it. `auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none).
 </dd>
 </dl>
 </dd>
@@ -4733,11 +4806,15 @@ Upserts the single decision model for this tenant. `auth.api_key`: real value se
 
 ```typescript
 await client.settings.decisionModels.createOrUpdate({
-    auth: {
-        apiKey: "api_key"
-    },
-    baseUrl: "base_url",
-    modelId: "model_id"
+    manifest: {
+        auth: {
+            apiKey: "api_key"
+        },
+        baseUrl: "base_url",
+        modelId: "model_id",
+        name: "name",
+        type: "custom"
+    }
 });
 
 ```
@@ -4754,7 +4831,143 @@ await client.settings.decisionModels.createOrUpdate({
 <dl>
 <dd>
 
-**request:** `TrueForge.DecisionModelManifest` 
+**request:** `TrueForge.settings.UpdateDecisionModelRequest` 
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**requestOptions:** `DecisionModelsClient.RequestOptions` 
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.settings.decisionModels.<a href="/src/api/resources/settings/resources/decisionModels/client/Client.ts">delete</a>(name) -> TrueForge.DeleteDecisionModelResponse</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Rejected for the default decision model; make another the default or clear the flag first.
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```typescript
+await client.settings.decisionModels.delete("name");
+
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**name:** `string` — Decision model name.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**requestOptions:** `DecisionModelsClient.RequestOptions` 
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.settings.decisionModels.<a href="/src/api/resources/settings/resources/decisionModels/client/Client.ts">update</a>(name, { ...params }) -> TrueForge.GetDecisionModelResponse</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Make a decision model the one Auto uses, or clear it. At most one per tenant is the default.
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```typescript
+await client.settings.decisionModels.update("name", {
+    isDefault: true
+});
+
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**name:** `string` — Decision model name.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**request:** `TrueForge.settings.PatchDecisionModelRequest` 
     
 </dd>
 </dl>

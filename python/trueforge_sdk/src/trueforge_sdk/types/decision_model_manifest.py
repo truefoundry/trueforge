@@ -2,28 +2,7 @@
 
 import typing
 
-import pydantic
-from ..core.pydantic_utilities import IS_PYDANTIC_V2
-from ..core.unchecked_base_model import UncheckedBaseModel
-from .decision_model_auth import DecisionModelAuth
+from .custom_decision_model import CustomDecisionModel
+from .open_ai_decision_model import OpenAiDecisionModel
 
-
-class DecisionModelManifest(UncheckedBaseModel):
-    auth: DecisionModelAuth
-    base_url: str = pydantic.Field()
-    """
-    Base URL of the Decisions API endpoint.
-    """
-
-    model_id: str = pydantic.Field()
-    """
-    Upstream model identifier sent to the Decisions API.
-    """
-
-    if IS_PYDANTIC_V2:
-        model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow")  # type: ignore # Pydantic v2
-    else:
-
-        class Config:
-            smart_union = True
-            extra = pydantic.Extra.allow
+DecisionModelManifest = typing.Union[CustomDecisionModel, OpenAiDecisionModel]

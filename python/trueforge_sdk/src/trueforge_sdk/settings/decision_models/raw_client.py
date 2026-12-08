@@ -6,16 +6,20 @@ from json.decoder import JSONDecodeError
 from ...core.api_error import ApiError
 from ...core.client_wrapper import AsyncClientWrapper, SyncClientWrapper
 from ...core.http_response import AsyncHttpResponse, HttpResponse
+from ...core.jsonable_encoder import encode_path_param
 from ...core.parse_error import ParsingError
 from ...core.request_options import RequestOptions
 from ...core.serialization import convert_and_respect_annotation_metadata
 from ...core.unchecked_base_model import construct_type
 from ...errors.bad_request_error import BadRequestError
+from ...errors.conflict_error import ConflictError
 from ...errors.forbidden_error import ForbiddenError
 from ...errors.not_found_error import NotFoundError
 from ...errors.unauthorized_error import UnauthorizedError
-from ...types.decision_model_auth import DecisionModelAuth
+from ...types.decision_model_manifest import DecisionModelManifest
+from ...types.delete_decision_model_response import DeleteDecisionModelResponse
 from ...types.get_decision_model_response import GetDecisionModelResponse
+from ...types.list_decision_models_response import ListDecisionModelsResponse
 from ...types.request_error_response import RequestErrorResponse
 from pydantic import ValidationError
 
@@ -27,9 +31,11 @@ class RawDecisionModelsClient:
     def __init__(self, *, client_wrapper: SyncClientWrapper):
         self._client_wrapper = client_wrapper
 
-    def get(self, *, request_options: typing.Optional[RequestOptions] = None) -> HttpResponse[GetDecisionModelResponse]:
+    def list(
+        self, *, request_options: typing.Optional[RequestOptions] = None
+    ) -> HttpResponse[ListDecisionModelsResponse]:
         """
-        The decision model configured for this tenant. `auth.api_key` is redacted.
+        All configured decision models. `auth.api_key` is redacted.
 
         Parameters
         ----------
@@ -38,8 +44,8 @@ class RawDecisionModelsClient:
 
         Returns
         -------
-        HttpResponse[GetDecisionModelResponse]
-            The configured decision model.
+        HttpResponse[ListDecisionModelsResponse]
+            All configured decision models.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/settings/decision-models",
@@ -49,9 +55,9 @@ class RawDecisionModelsClient:
         try:
             if 200 <= _response.status_code < 300:
                 _data = typing.cast(
-                    GetDecisionModelResponse,
+                    ListDecisionModelsResponse,
                     construct_type(
-                        type_=GetDecisionModelResponse,  # type: ignore
+                        type_=ListDecisionModelsResponse,  # type: ignore
                         object_=_response.json(),
                     ),
                 )
@@ -78,8 +84,70 @@ class RawDecisionModelsClient:
                         ),
                     ),
                 )
-            if _response.status_code == 404:
-                raise NotFoundError(
+            _response_json = _response.json()
+        except JSONDecodeError:
+            raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response.text)
+        except ValidationError as e:
+            raise ParsingError(
+                status_code=_response.status_code, headers=dict(_response.headers), body=_response.json(), cause=e
+            )
+        raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response_json)
+
+    def create(
+        self, *, manifest: DecisionModelManifest, request_options: typing.Optional[RequestOptions] = None
+    ) -> HttpResponse[GetDecisionModelResponse]:
+        """
+        Fails if `name` is already taken. The first decision model becomes the default Auto uses. `auth.api_key`: a real value is required; redacted with no stored secret returns 400.
+
+        Parameters
+        ----------
+        manifest : DecisionModelManifest
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
+
+        Returns
+        -------
+        HttpResponse[GetDecisionModelResponse]
+            The created decision model.
+        """
+        _response = self._client_wrapper.httpx_client.request(
+            "api/v1/settings/decision-models",
+            method="POST",
+            json={
+                "manifest": convert_and_respect_annotation_metadata(
+                    object_=manifest, annotation=DecisionModelManifest, direction="write"
+                ),
+            },
+            headers={
+                "content-type": "application/json",
+            },
+            request_options=request_options,
+            omit=OMIT,
+        )
+        try:
+            if 200 <= _response.status_code < 300:
+                _data = typing.cast(
+                    GetDecisionModelResponse,
+                    construct_type(
+                        type_=GetDecisionModelResponse,  # type: ignore
+                        object_=_response.json(),
+                    ),
+                )
+                return HttpResponse(response=_response, data=_data)
+            if _response.status_code == 400:
+                raise BadRequestError(
+                    headers=dict(_response.headers),
+                    body=typing.cast(
+                        RequestErrorResponse,
+                        construct_type(
+                            type_=RequestErrorResponse,  # type: ignore
+                            object_=_response.json(),
+                        ),
+                    ),
+                )
+            if _response.status_code == 409:
+                raise ConflictError(
                     headers=dict(_response.headers),
                     body=typing.cast(
                         RequestErrorResponse,
@@ -99,25 +167,14 @@ class RawDecisionModelsClient:
         raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response_json)
 
     def create_or_update(
-        self,
-        *,
-        auth: DecisionModelAuth,
-        base_url: str,
-        model_id: str,
-        request_options: typing.Optional[RequestOptions] = None,
+        self, *, manifest: DecisionModelManifest, request_options: typing.Optional[RequestOptions] = None
     ) -> HttpResponse[GetDecisionModelResponse]:
         """
-        Upserts the single decision model for this tenant. `auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none).
+        Upserts by `name`. The first decision model becomes the default Auto uses; replacing never moves it. `auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none).
 
         Parameters
         ----------
-        auth : DecisionModelAuth
-
-        base_url : str
-            Base URL of the Decisions API endpoint.
-
-        model_id : str
-            Upstream model identifier sent to the Decisions API.
+        manifest : DecisionModelManifest
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -131,11 +188,12 @@ class RawDecisionModelsClient:
             "api/v1/settings/decision-models",
             method="PUT",
             json={
-                "auth": convert_and_respect_annotation_metadata(
-                    object_=auth, annotation=DecisionModelAuth, direction="write"
+                "manifest": convert_and_respect_annotation_metadata(
+                    object_=manifest, annotation=DecisionModelManifest, direction="write"
                 ),
-                "base_url": base_url,
-                "model_id": model_id,
+            },
+            headers={
+                "content-type": "application/json",
             },
             request_options=request_options,
             omit=OMIT,
@@ -152,6 +210,157 @@ class RawDecisionModelsClient:
                 return HttpResponse(response=_response, data=_data)
             if _response.status_code == 400:
                 raise BadRequestError(
+                    headers=dict(_response.headers),
+                    body=typing.cast(
+                        RequestErrorResponse,
+                        construct_type(
+                            type_=RequestErrorResponse,  # type: ignore
+                            object_=_response.json(),
+                        ),
+                    ),
+                )
+            if _response.status_code == 409:
+                raise ConflictError(
+                    headers=dict(_response.headers),
+                    body=typing.cast(
+                        RequestErrorResponse,
+                        construct_type(
+                            type_=RequestErrorResponse,  # type: ignore
+                            object_=_response.json(),
+                        ),
+                    ),
+                )
+            _response_json = _response.json()
+        except JSONDecodeError:
+            raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response.text)
+        except ValidationError as e:
+            raise ParsingError(
+                status_code=_response.status_code, headers=dict(_response.headers), body=_response.json(), cause=e
+            )
+        raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response_json)
+
+    def delete(
+        self, *, name: str, request_options: typing.Optional[RequestOptions] = None
+    ) -> HttpResponse[DeleteDecisionModelResponse]:
+        """
+        Rejected for the default decision model; make another the default or clear the flag first.
+
+        Parameters
+        ----------
+        name : str
+            Decision model name.
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
+
+        Returns
+        -------
+        HttpResponse[DeleteDecisionModelResponse]
+            Decision model deleted.
+        """
+        _response = self._client_wrapper.httpx_client.request(
+            f"api/v1/settings/decision-models/{encode_path_param(name)}",
+            method="DELETE",
+            request_options=request_options,
+        )
+        try:
+            if 200 <= _response.status_code < 300:
+                _data = typing.cast(
+                    DeleteDecisionModelResponse,
+                    construct_type(
+                        type_=DeleteDecisionModelResponse,  # type: ignore
+                        object_=_response.json(),
+                    ),
+                )
+                return HttpResponse(response=_response, data=_data)
+            if _response.status_code == 404:
+                raise NotFoundError(
+                    headers=dict(_response.headers),
+                    body=typing.cast(
+                        RequestErrorResponse,
+                        construct_type(
+                            type_=RequestErrorResponse,  # type: ignore
+                            object_=_response.json(),
+                        ),
+                    ),
+                )
+            if _response.status_code == 409:
+                raise ConflictError(
+                    headers=dict(_response.headers),
+                    body=typing.cast(
+                        RequestErrorResponse,
+                        construct_type(
+                            type_=RequestErrorResponse,  # type: ignore
+                            object_=_response.json(),
+                        ),
+                    ),
+                )
+            _response_json = _response.json()
+        except JSONDecodeError:
+            raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response.text)
+        except ValidationError as e:
+            raise ParsingError(
+                status_code=_response.status_code, headers=dict(_response.headers), body=_response.json(), cause=e
+            )
+        raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response_json)
+
+    def update(
+        self, *, name: str, is_default: bool, request_options: typing.Optional[RequestOptions] = None
+    ) -> HttpResponse[GetDecisionModelResponse]:
+        """
+        Make a decision model the one Auto uses, or clear it. At most one per tenant is the default.
+
+        Parameters
+        ----------
+        name : str
+            Decision model name.
+
+        is_default : bool
+            True makes this the decision model Auto uses, replacing any other; false clears it.
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
+
+        Returns
+        -------
+        HttpResponse[GetDecisionModelResponse]
+            The updated decision model.
+        """
+        _response = self._client_wrapper.httpx_client.request(
+            f"api/v1/settings/decision-models/{encode_path_param(name)}",
+            method="PATCH",
+            json={
+                "is_default": is_default,
+            },
+            headers={
+                "content-type": "application/json",
+            },
+            request_options=request_options,
+            omit=OMIT,
+        )
+        try:
+            if 200 <= _response.status_code < 300:
+                _data = typing.cast(
+                    GetDecisionModelResponse,
+                    construct_type(
+                        type_=GetDecisionModelResponse,  # type: ignore
+                        object_=_response.json(),
+                    ),
+                )
+                return HttpResponse(response=_response, data=_data)
+            if _response.status_code == 404:
+                raise NotFoundError(
+                    headers=dict(_response.headers),
+                    body=typing.cast(
+                        RequestErrorResponse,
+                        construct_type(
+                            type_=RequestErrorResponse,  # type: ignore
+                            object_=_response.json(),
+                        ),
+                    ),
+                )
+            if _response.status_code == 409:
+                raise ConflictError(
                     headers=dict(_response.headers),
                     body=typing.cast(
                         RequestErrorResponse,
@@ -175,11 +384,11 @@ class AsyncRawDecisionModelsClient:
     def __init__(self, *, client_wrapper: AsyncClientWrapper):
         self._client_wrapper = client_wrapper
 
-    async def get(
+    async def list(
         self, *, request_options: typing.Optional[RequestOptions] = None
-    ) -> AsyncHttpResponse[GetDecisionModelResponse]:
+    ) -> AsyncHttpResponse[ListDecisionModelsResponse]:
         """
-        The decision model configured for this tenant. `auth.api_key` is redacted.
+        All configured decision models. `auth.api_key` is redacted.
 
         Parameters
         ----------
@@ -188,8 +397,8 @@ class AsyncRawDecisionModelsClient:
 
         Returns
         -------
-        AsyncHttpResponse[GetDecisionModelResponse]
-            The configured decision model.
+        AsyncHttpResponse[ListDecisionModelsResponse]
+            All configured decision models.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/settings/decision-models",
@@ -199,9 +408,9 @@ class AsyncRawDecisionModelsClient:
         try:
             if 200 <= _response.status_code < 300:
                 _data = typing.cast(
-                    GetDecisionModelResponse,
+                    ListDecisionModelsResponse,
                     construct_type(
-                        type_=GetDecisionModelResponse,  # type: ignore
+                        type_=ListDecisionModelsResponse,  # type: ignore
                         object_=_response.json(),
                     ),
                 )
@@ -228,8 +437,70 @@ class AsyncRawDecisionModelsClient:
                         ),
                     ),
                 )
-            if _response.status_code == 404:
-                raise NotFoundError(
+            _response_json = _response.json()
+        except JSONDecodeError:
+            raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response.text)
+        except ValidationError as e:
+            raise ParsingError(
+                status_code=_response.status_code, headers=dict(_response.headers), body=_response.json(), cause=e
+            )
+        raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response_json)
+
+    async def create(
+        self, *, manifest: DecisionModelManifest, request_options: typing.Optional[RequestOptions] = None
+    ) -> AsyncHttpResponse[GetDecisionModelResponse]:
+        """
+        Fails if `name` is already taken. The first decision model becomes the default Auto uses. `auth.api_key`: a real value is required; redacted with no stored secret returns 400.
+
+        Parameters
+        ----------
+        manifest : DecisionModelManifest
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
+
+        Returns
+        -------
+        AsyncHttpResponse[GetDecisionModelResponse]
+            The created decision model.
+        """
+        _response = await self._client_wrapper.httpx_client.request(
+            "api/v1/settings/decision-models",
+            method="POST",
+            json={
+                "manifest": convert_and_respect_annotation_metadata(
+                    object_=manifest, annotation=DecisionModelManifest, direction="write"
+                ),
+            },
+            headers={
+                "content-type": "application/json",
+            },
+            request_options=request_options,
+            omit=OMIT,
+        )
+        try:
+            if 200 <= _response.status_code < 300:
+                _data = typing.cast(
+                    GetDecisionModelResponse,
+                    construct_type(
+                        type_=GetDecisionModelResponse,  # type: ignore
+                        object_=_response.json(),
+                    ),
+                )
+                return AsyncHttpResponse(response=_response, data=_data)
+            if _response.status_code == 400:
+                raise BadRequestError(
+                    headers=dict(_response.headers),
+                    body=typing.cast(
+                        RequestErrorResponse,
+                        construct_type(
+                            type_=RequestErrorResponse,  # type: ignore
+                            object_=_response.json(),
+                        ),
+                    ),
+                )
+            if _response.status_code == 409:
+                raise ConflictError(
                     headers=dict(_response.headers),
                     body=typing.cast(
                         RequestErrorResponse,
@@ -249,25 +520,14 @@ class AsyncRawDecisionModelsClient:
         raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response_json)
 
     async def create_or_update(
-        self,
-        *,
-        auth: DecisionModelAuth,
-        base_url: str,
-        model_id: str,
-        request_options: typing.Optional[RequestOptions] = None,
+        self, *, manifest: DecisionModelManifest, request_options: typing.Optional[RequestOptions] = None
     ) -> AsyncHttpResponse[GetDecisionModelResponse]:
         """
-        Upserts the single decision model for this tenant. `auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none).
+        Upserts by `name`. The first decision model becomes the default Auto uses; replacing never moves it. `auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none).
 
         Parameters
         ----------
-        auth : DecisionModelAuth
-
-        base_url : str
-            Base URL of the Decisions API endpoint.
-
-        model_id : str
-            Upstream model identifier sent to the Decisions API.
+        manifest : DecisionModelManifest
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -281,11 +541,12 @@ class AsyncRawDecisionModelsClient:
             "api/v1/settings/decision-models",
             method="PUT",
             json={
-                "auth": convert_and_respect_annotation_metadata(
-                    object_=auth, annotation=DecisionModelAuth, direction="write"
+                "manifest": convert_and_respect_annotation_metadata(
+                    object_=manifest, annotation=DecisionModelManifest, direction="write"
                 ),
-                "base_url": base_url,
-                "model_id": model_id,
+            },
+            headers={
+                "content-type": "application/json",
             },
             request_options=request_options,
             omit=OMIT,
@@ -302,6 +563,157 @@ class AsyncRawDecisionModelsClient:
                 return AsyncHttpResponse(response=_response, data=_data)
             if _response.status_code == 400:
                 raise BadRequestError(
+                    headers=dict(_response.headers),
+                    body=typing.cast(
+                        RequestErrorResponse,
+                        construct_type(
+                            type_=RequestErrorResponse,  # type: ignore
+                            object_=_response.json(),
+                        ),
+                    ),
+                )
+            if _response.status_code == 409:
+                raise ConflictError(
+                    headers=dict(_response.headers),
+                    body=typing.cast(
+                        RequestErrorResponse,
+                        construct_type(
+                            type_=RequestErrorResponse,  # type: ignore
+                            object_=_response.json(),
+                        ),
+                    ),
+                )
+            _response_json = _response.json()
+        except JSONDecodeError:
+            raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response.text)
+        except ValidationError as e:
+            raise ParsingError(
+                status_code=_response.status_code, headers=dict(_response.headers), body=_response.json(), cause=e
+            )
+        raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response_json)
+
+    async def delete(
+        self, *, name: str, request_options: typing.Optional[RequestOptions] = None
+    ) -> AsyncHttpResponse[DeleteDecisionModelResponse]:
+        """
+        Rejected for the default decision model; make another the default or clear the flag first.
+
+        Parameters
+        ----------
+        name : str
+            Decision model name.
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
+
+        Returns
+        -------
+        AsyncHttpResponse[DeleteDecisionModelResponse]
+            Decision model deleted.
+        """
+        _response = await self._client_wrapper.httpx_client.request(
+            f"api/v1/settings/decision-models/{encode_path_param(name)}",
+            method="DELETE",
+            request_options=request_options,
+        )
+        try:
+            if 200 <= _response.status_code < 300:
+                _data = typing.cast(
+                    DeleteDecisionModelResponse,
+                    construct_type(
+                        type_=DeleteDecisionModelResponse,  # type: ignore
+                        object_=_response.json(),
+                    ),
+                )
+                return AsyncHttpResponse(response=_response, data=_data)
+            if _response.status_code == 404:
+                raise NotFoundError(
+                    headers=dict(_response.headers),
+                    body=typing.cast(
+                        RequestErrorResponse,
+                        construct_type(
+                            type_=RequestErrorResponse,  # type: ignore
+                            object_=_response.json(),
+                        ),
+                    ),
+                )
+            if _response.status_code == 409:
+                raise ConflictError(
+                    headers=dict(_response.headers),
+                    body=typing.cast(
+                        RequestErrorResponse,
+                        construct_type(
+                            type_=RequestErrorResponse,  # type: ignore
+                            object_=_response.json(),
+                        ),
+                    ),
+                )
+            _response_json = _response.json()
+        except JSONDecodeError:
+            raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response.text)
+        except ValidationError as e:
+            raise ParsingError(
+                status_code=_response.status_code, headers=dict(_response.headers), body=_response.json(), cause=e
+            )
+        raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response_json)
+
+    async def update(
+        self, *, name: str, is_default: bool, request_options: typing.Optional[RequestOptions] = None
+    ) -> AsyncHttpResponse[GetDecisionModelResponse]:
+        """
+        Make a decision model the one Auto uses, or clear it. At most one per tenant is the default.
+
+        Parameters
+        ----------
+        name : str
+            Decision model name.
+
+        is_default : bool
+            True makes this the decision model Auto uses, replacing any other; false clears it.
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
+
+        Returns
+        -------
+        AsyncHttpResponse[GetDecisionModelResponse]
+            The updated decision model.
+        """
+        _response = await self._client_wrapper.httpx_client.request(
+            f"api/v1/settings/decision-models/{encode_path_param(name)}",
+            method="PATCH",
+            json={
+                "is_default": is_default,
+            },
+            headers={
+                "content-type": "application/json",
+            },
+            request_options=request_options,
+            omit=OMIT,
+        )
+        try:
+            if 200 <= _response.status_code < 300:
+                _data = typing.cast(
+                    GetDecisionModelResponse,
+                    construct_type(
+                        type_=GetDecisionModelResponse,  # type: ignore
+                        object_=_response.json(),
+                    ),
+                )
+                return AsyncHttpResponse(response=_response, data=_data)
+            if _response.status_code == 404:
+                raise NotFoundError(
+                    headers=dict(_response.headers),
+                    body=typing.cast(
+                        RequestErrorResponse,
+                        construct_type(
+                            type_=RequestErrorResponse,  # type: ignore
+                            object_=_response.json(),
+                        ),
+                    ),
+                )
+            if _response.status_code == 409:
+                raise ConflictError(
                     headers=dict(_response.headers),
                     body=typing.cast(
                         RequestErrorResponse,

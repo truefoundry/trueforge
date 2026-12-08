@@ -409,10 +409,12 @@ export interface WebSearchProviderTable {
 
 /**
  * Configured decision model — mirrors the Postgres `decision_model` table.
- * PRIMARY KEY (tenant_id)
+ * PRIMARY KEY (tenant_id, name); partial unique (tenant_id) WHERE is_default.
  */
 export interface DecisionModelTable {
   tenant_id: string;
+  name: string;
+  is_default: boolean;
   manifest: JSONColumnType<DecisionModelManifest, DecisionModelManifest, DecisionModelManifest>;
   created_at: Date;
   updated_at: Date;

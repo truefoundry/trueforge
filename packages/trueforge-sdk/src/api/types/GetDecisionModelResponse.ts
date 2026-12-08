@@ -3,5 +3,5 @@
 import type * as TrueForge from "../index.js";
 
 export interface GetDecisionModelResponse {
-    data: TrueForge.DecisionModelManifest;
+    data: TrueForge.ConfiguredDecisionModel;
 }

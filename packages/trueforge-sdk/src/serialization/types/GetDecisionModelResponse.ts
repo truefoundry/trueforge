@@ -3,17 +3,17 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
-import { DecisionModelManifest } from "./DecisionModelManifest.js";
+import { ConfiguredDecisionModel } from "./ConfiguredDecisionModel.js";
 
 export const GetDecisionModelResponse: core.serialization.ObjectSchema<
     serializers.GetDecisionModelResponse.Raw,
     TrueForge.GetDecisionModelResponse
 > = core.serialization.object({
-    data: DecisionModelManifest,
+    data: ConfiguredDecisionModel,
 });
 
 export declare namespace GetDecisionModelResponse {
     export interface Raw {
-        data: DecisionModelManifest.Raw;
+        data: ConfiguredDecisionModel.Raw;
     }
 }

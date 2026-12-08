@@ -8,15 +8,11 @@ export const CatalogDecisionModel: core.serialization.ObjectSchema<
     serializers.CatalogDecisionModel.Raw,
     TrueForge.CatalogDecisionModel
 > = core.serialization.object({
-    baseUrl: core.serialization.property("base_url", core.serialization.string()),
-    logo: core.serialization.string().optional(),
     modelId: core.serialization.property("model_id", core.serialization.string()),
 });
 
 export declare namespace CatalogDecisionModel {
     export interface Raw {
-        base_url: string;
-        logo?: string | null;
         model_id: string;
     }
 }

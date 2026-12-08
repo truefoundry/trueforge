@@ -62,6 +62,9 @@ const ModelSettings = () => {
   // Providers belong to the platform when `manageProviders` is false, so only the Auto mode
   // switch is the caller's to change. Unsettled capabilities withhold the provider calls.
   const canManageProviders = capabilitiesSettled && capabilities?.settings?.modelProviders?.manageProviders !== false;
+  // With nothing of its own to show, the page skips the Models heading rather than leave it over Auto only.
+  const providersOwnedByPlatform =
+    capabilitiesSettled && capabilities?.settings?.modelProviders?.manageProviders === false;
   // The switch writes tenant config, so it follows the caller's settings section like the provider controls.
   const showAutoMode =
     capabilities != null &&
@@ -337,10 +340,14 @@ const ModelSettings = () => {
 
   return (
     <>
-      <h3 className="text-xl font-semibold tracking-tight text-text-primary">Models</h3>
-      {canManageProviders ? (
-        <p className="mt-1 text-sm text-text-secondary">Connect providers and choose which models are available.</p>
-      ) : null}
+      {providersOwnedByPlatform ? null : (
+        <>
+          <h3 className="text-xl font-semibold tracking-tight text-text-primary">Models</h3>
+          {canManageProviders ? (
+            <p className="mt-1 text-sm text-text-secondary">Connect providers and choose which models are available.</p>
+          ) : null}
+        </>
+      )}
 
       {error ? (
         <p className="mt-3 rounded-md border border-failure-bg/30 bg-failure-bg/10 px-3 py-2 text-sm text-failure-bg">
@@ -637,11 +644,7 @@ const ModelSettings = () => {
 
       {decisionModelServer ? <DecisionModelSetting server={decisionModelServer} /> : null}
 
-      {showAutoMode ? (
-        <div className="mt-4">
-          <AutoModeSetting />
-        </div>
-      ) : null}
+      {showAutoMode ? <AutoModeSetting /> : null}
     </>
   );
 };

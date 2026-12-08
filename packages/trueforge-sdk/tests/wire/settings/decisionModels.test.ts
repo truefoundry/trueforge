@@ -5,11 +5,25 @@ import { TrueForge } from "../../../src/Client";
 import { mockServerPool } from "../../mock-server/MockServerPool";
 
 describe("DecisionModelsClient", () => {
-    test("get (1)", async () => {
+    test("list (1)", async () => {
         const server = mockServerPool.createServer();
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
 
-        const rawResponseBody = { data: { auth: { api_key: "api_key" }, base_url: "base_url", model_id: "model_id" } };
+        const rawResponseBody = {
+            data: [
+                {
+                    is_default: true,
+                    manifest: {
+                        auth: { api_key: "api_key" },
+                        base_url: "base_url",
+                        model_id: "model_id",
+                        name: "name",
+                        type: "custom",
+                    },
+                    name: "name",
+                },
+            ],
+        };
 
         server
             .mockEndpoint()
@@ -19,19 +33,27 @@ describe("DecisionModelsClient", () => {
             .jsonBody(rawResponseBody)
             .build();
 
-        const response = await client.settings.decisionModels.get();
+        const response = await client.settings.decisionModels.list();
         expect(response).toEqual({
-            data: {
-                auth: {
-                    apiKey: "api_key",
+            data: [
+                {
+                    isDefault: true,
+                    manifest: {
+                        auth: {
+                            apiKey: "api_key",
+                        },
+                        baseUrl: "base_url",
+                        modelId: "model_id",
+                        name: "name",
+                        type: "custom",
+                    },
+                    name: "name",
                 },
-                baseUrl: "base_url",
-                modelId: "model_id",
-            },
+            ],
         });
     });
 
-    test("get (2)", async () => {
+    test("list (2)", async () => {
         const server = mockServerPool.createServer();
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
 
@@ -46,11 +68,11 @@ describe("DecisionModelsClient", () => {
             .build();
 
         await expect(async () => {
-            return await client.settings.decisionModels.get();
+            return await client.settings.decisionModels.list();
         }).rejects.toThrow(TrueForgeTypes.UnauthorizedError);
     });
 
-    test("get (3)", async () => {
+    test("list (3)", async () => {
         const server = mockServerPool.createServer();
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
 
@@ -65,34 +87,162 @@ describe("DecisionModelsClient", () => {
             .build();
 
         await expect(async () => {
-            return await client.settings.decisionModels.get();
+            return await client.settings.decisionModels.list();
         }).rejects.toThrow(TrueForgeTypes.ForbiddenError);
     });
 
-    test("get (4)", async () => {
+    test("create (1)", async () => {
         const server = mockServerPool.createServer();
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
+        const rawRequestBody = {
+            manifest: {
+                auth: { api_key: "api_key" },
+                base_url: "base_url",
+                model_id: "model_id",
+                name: "name",
+                type: "custom",
+            },
+        };
+        const rawResponseBody = {
+            data: {
+                is_default: true,
+                manifest: {
+                    auth: { api_key: "api_key" },
+                    base_url: "base_url",
+                    model_id: "model_id",
+                    name: "name",
+                    type: "custom",
+                },
+                name: "name",
+            },
+        };
 
+        server
+            .mockEndpoint()
+            .post("/api/v1/settings/decision-models")
+            .jsonBody(rawRequestBody)
+            .respondWith()
+            .statusCode(200)
+            .jsonBody(rawResponseBody)
+            .build();
+
+        const response = await client.settings.decisionModels.create({
+            manifest: {
+                auth: {
+                    apiKey: "api_key",
+                },
+                baseUrl: "base_url",
+                modelId: "model_id",
+                name: "name",
+                type: "custom",
+            },
+        });
+        expect(response).toEqual({
+            data: {
+                isDefault: true,
+                manifest: {
+                    auth: {
+                        apiKey: "api_key",
+                    },
+                    baseUrl: "base_url",
+                    modelId: "model_id",
+                    name: "name",
+                    type: "custom",
+                },
+                name: "name",
+            },
+        });
+    });
+
+    test("create (2)", async () => {
+        const server = mockServerPool.createServer();
+        const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
+        const rawRequestBody = {
+            manifest: { auth: { api_key: "x" }, base_url: "base_url", model_id: "x", name: "xy", type: "custom" },
+        };
         const rawResponseBody = { error: { message: "message" } };
 
         server
             .mockEndpoint()
-            .get("/api/v1/settings/decision-models")
+            .post("/api/v1/settings/decision-models")
+            .jsonBody(rawRequestBody)
             .respondWith()
-            .statusCode(404)
+            .statusCode(400)
             .jsonBody(rawResponseBody)
             .build();
 
         await expect(async () => {
-            return await client.settings.decisionModels.get();
-        }).rejects.toThrow(TrueForgeTypes.NotFoundError);
+            return await client.settings.decisionModels.create({
+                manifest: {
+                    auth: {
+                        apiKey: "x",
+                    },
+                    baseUrl: "base_url",
+                    modelId: "x",
+                    name: "xy",
+                    type: "custom",
+                },
+            });
+        }).rejects.toThrow(TrueForgeTypes.BadRequestError);
+    });
+
+    test("create (3)", async () => {
+        const server = mockServerPool.createServer();
+        const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
+        const rawRequestBody = {
+            manifest: { auth: { api_key: "x" }, base_url: "base_url", model_id: "x", name: "xy", type: "custom" },
+        };
+        const rawResponseBody = { error: { message: "message" } };
+
+        server
+            .mockEndpoint()
+            .post("/api/v1/settings/decision-models")
+            .jsonBody(rawRequestBody)
+            .respondWith()
+            .statusCode(409)
+            .jsonBody(rawResponseBody)
+            .build();
+
+        await expect(async () => {
+            return await client.settings.decisionModels.create({
+                manifest: {
+                    auth: {
+                        apiKey: "x",
+                    },
+                    baseUrl: "base_url",
+                    modelId: "x",
+                    name: "xy",
+                    type: "custom",
+                },
+            });
+        }).rejects.toThrow(TrueForgeTypes.ConflictError);
     });
 
     test("create_or_update (1)", async () => {
         const server = mockServerPool.createServer();
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
-        const rawRequestBody = { auth: { api_key: "api_key" }, base_url: "base_url", model_id: "model_id" };
-        const rawResponseBody = { data: { auth: { api_key: "api_key" }, base_url: "base_url", model_id: "model_id" } };
+        const rawRequestBody = {
+            manifest: {
+                auth: { api_key: "api_key" },
+                base_url: "base_url",
+                model_id: "model_id",
+                name: "name",
+                type: "custom",
+            },
+        };
+        const rawResponseBody = {
+            data: {
+                is_default: true,
+                manifest: {
+                    auth: { api_key: "api_key" },
+                    base_url: "base_url",
+                    model_id: "model_id",
+                    name: "name",
+                    type: "custom",
+                },
+                name: "name",
+            },
+        };
 
         server
             .mockEndpoint()
@@ -104,19 +254,29 @@ describe("DecisionModelsClient", () => {
             .build();
 
         const response = await client.settings.decisionModels.createOrUpdate({
-            auth: {
-                apiKey: "api_key",
-            },
-            baseUrl: "base_url",
-            modelId: "model_id",
-        });
-        expect(response).toEqual({
-            data: {
+            manifest: {
                 auth: {
                     apiKey: "api_key",
                 },
                 baseUrl: "base_url",
                 modelId: "model_id",
+                name: "name",
+                type: "custom",
+            },
+        });
+        expect(response).toEqual({
+            data: {
+                isDefault: true,
+                manifest: {
+                    auth: {
+                        apiKey: "api_key",
+                    },
+                    baseUrl: "base_url",
+                    modelId: "model_id",
+                    name: "name",
+                    type: "custom",
+                },
+                name: "name",
             },
         });
     });
@@ -124,7 +284,9 @@ describe("DecisionModelsClient", () => {
     test("create_or_update (2)", async () => {
         const server = mockServerPool.createServer();
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
-        const rawRequestBody = { auth: { api_key: "x" }, base_url: "base_url", model_id: "x" };
+        const rawRequestBody = {
+            manifest: { auth: { api_key: "x" }, base_url: "base_url", model_id: "x", name: "xy", type: "custom" },
+        };
         const rawResponseBody = { error: { message: "message" } };
 
         server
@@ -138,12 +300,195 @@ describe("DecisionModelsClient", () => {
 
         await expect(async () => {
             return await client.settings.decisionModels.createOrUpdate({
-                auth: {
-                    apiKey: "x",
+                manifest: {
+                    auth: {
+                        apiKey: "x",
+                    },
+                    baseUrl: "base_url",
+                    modelId: "x",
+                    name: "xy",
+                    type: "custom",
                 },
-                baseUrl: "base_url",
-                modelId: "x",
             });
         }).rejects.toThrow(TrueForgeTypes.BadRequestError);
+    });
+
+    test("create_or_update (3)", async () => {
+        const server = mockServerPool.createServer();
+        const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
+        const rawRequestBody = {
+            manifest: { auth: { api_key: "x" }, base_url: "base_url", model_id: "x", name: "xy", type: "custom" },
+        };
+        const rawResponseBody = { error: { message: "message" } };
+
+        server
+            .mockEndpoint()
+            .put("/api/v1/settings/decision-models")
+            .jsonBody(rawRequestBody)
+            .respondWith()
+            .statusCode(409)
+            .jsonBody(rawResponseBody)
+            .build();
+
+        await expect(async () => {
+            return await client.settings.decisionModels.createOrUpdate({
+                manifest: {
+                    auth: {
+                        apiKey: "x",
+                    },
+                    baseUrl: "base_url",
+                    modelId: "x",
+                    name: "xy",
+                    type: "custom",
+                },
+            });
+        }).rejects.toThrow(TrueForgeTypes.ConflictError);
+    });
+
+    test("delete (1)", async () => {
+        const server = mockServerPool.createServer();
+        const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
+
+        const rawResponseBody = {};
+
+        server
+            .mockEndpoint()
+            .delete("/api/v1/settings/decision-models/name")
+            .respondWith()
+            .statusCode(200)
+            .jsonBody(rawResponseBody)
+            .build();
+
+        const response = await client.settings.decisionModels.delete("name");
+        expect(response).toEqual({});
+    });
+
+    test("delete (2)", async () => {
+        const server = mockServerPool.createServer();
+        const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
+
+        const rawResponseBody = { error: { message: "message" } };
+
+        server
+            .mockEndpoint()
+            .delete("/api/v1/settings/decision-models/name")
+            .respondWith()
+            .statusCode(404)
+            .jsonBody(rawResponseBody)
+            .build();
+
+        await expect(async () => {
+            return await client.settings.decisionModels.delete("name");
+        }).rejects.toThrow(TrueForgeTypes.NotFoundError);
+    });
+
+    test("delete (3)", async () => {
+        const server = mockServerPool.createServer();
+        const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
+
+        const rawResponseBody = { error: { message: "message" } };
+
+        server
+            .mockEndpoint()
+            .delete("/api/v1/settings/decision-models/name")
+            .respondWith()
+            .statusCode(409)
+            .jsonBody(rawResponseBody)
+            .build();
+
+        await expect(async () => {
+            return await client.settings.decisionModels.delete("name");
+        }).rejects.toThrow(TrueForgeTypes.ConflictError);
+    });
+
+    test("update (1)", async () => {
+        const server = mockServerPool.createServer();
+        const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
+        const rawRequestBody = { is_default: true };
+        const rawResponseBody = {
+            data: {
+                is_default: true,
+                manifest: {
+                    auth: { api_key: "api_key" },
+                    base_url: "base_url",
+                    model_id: "model_id",
+                    name: "name",
+                    type: "custom",
+                },
+                name: "name",
+            },
+        };
+
+        server
+            .mockEndpoint()
+            .patch("/api/v1/settings/decision-models/name")
+            .jsonBody(rawRequestBody)
+            .respondWith()
+            .statusCode(200)
+            .jsonBody(rawResponseBody)
+            .build();
+
+        const response = await client.settings.decisionModels.update("name", {
+            isDefault: true,
+        });
+        expect(response).toEqual({
+            data: {
+                isDefault: true,
+                manifest: {
+                    auth: {
+                        apiKey: "api_key",
+                    },
+                    baseUrl: "base_url",
+                    modelId: "model_id",
+                    name: "name",
+                    type: "custom",
+                },
+                name: "name",
+            },
+        });
+    });
+
+    test("update (2)", async () => {
+        const server = mockServerPool.createServer();
+        const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
+        const rawRequestBody = { is_default: true };
+        const rawResponseBody = { error: { message: "message" } };
+
+        server
+            .mockEndpoint()
+            .patch("/api/v1/settings/decision-models/name")
+            .jsonBody(rawRequestBody)
+            .respondWith()
+            .statusCode(404)
+            .jsonBody(rawResponseBody)
+            .build();
+
+        await expect(async () => {
+            return await client.settings.decisionModels.update("name", {
+                isDefault: true,
+            });
+        }).rejects.toThrow(TrueForgeTypes.NotFoundError);
+    });
+
+    test("update (3)", async () => {
+        const server = mockServerPool.createServer();
+        const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
+        const rawRequestBody = { is_default: true };
+        const rawResponseBody = { error: { message: "message" } };
+
+        server
+            .mockEndpoint()
+            .patch("/api/v1/settings/decision-models/name")
+            .jsonBody(rawRequestBody)
+            .respondWith()
+            .statusCode(409)
+            .jsonBody(rawResponseBody)
+            .build();
+
+        await expect(async () => {
+            return await client.settings.decisionModels.update("name", {
+                isDefault: true,
+            });
+        }).rejects.toThrow(TrueForgeTypes.ConflictError);
     });
 });

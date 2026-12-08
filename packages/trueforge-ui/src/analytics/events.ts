@@ -61,6 +61,8 @@ export const AnalyticsEvents = {
     AUTO_MODE_CANDIDATE_MODELS_SAVED: 'trueforge.settings.auto_mode_candidate_models_saved',
     MEMORY_PROVIDER_SAVED: 'trueforge.settings.memory_provider_saved',
     DECISION_MODEL_SAVED: 'trueforge.settings.decision_model_saved',
+    DECISION_MODEL_DEFAULT_CHANGED: 'trueforge.settings.decision_model_default_changed',
+    DECISION_MODEL_DELETED: 'trueforge.settings.decision_model_deleted',
     TYPEFACE_CHANGED: 'trueforge.settings.typeface_changed',
     TYPEFACE_RESET: 'trueforge.settings.typeface_reset',
   },

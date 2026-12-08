@@ -1088,31 +1088,56 @@ export interface MemoryCatalogServer<
 // Decision model — the single model Auto uses to classify tasks; public rows omit the key
 // ---------------------------------------------------------------------------
 
-/** Endpoint preset a host offers for the decision model. */
+/** `custom` is any OpenAI-compatible Decisions API endpoint. */
+export type DecisionModelType = 'openai' | 'custom';
+
+/** A well-known type with its preset models, or the `custom` sentinel (no presets) for a user-supplied endpoint. */
 export interface DecisionModelCatalogEntry {
-  modelId: string;
-  baseUrl: string;
+  type: DecisionModelType;
+  name: string;
+  models: { modelId: string }[];
   logo?: string;
 }
 
-/** The configured decision model. No raw `apiKey`. */
+/** A configured decision model. No raw `apiKey`. */
 export interface DecisionModelBase {
+  /** Unique within the tenant; the identity used to edit, make default, and delete. */
+  name: string;
+  type: DecisionModelType;
   modelId: string;
-  baseUrl: string;
+  baseUrl?: string;
+  /** Auto routes with the default decision model; at most one per tenant. */
+  isDefault: boolean;
 }
 
-export interface SaveDecisionModelRequest {
+export interface CreateDecisionModelRequest {
+  name: string;
+  type: DecisionModelType;
   modelId: string;
-  baseUrl: string;
+  /** Required for `custom`; for `openai`, omit to use OpenAI's endpoint. */
+  baseUrl?: string;
+  apiKey: string;
+}
+
+/** Full replace keyed by `name`. */
+export interface UpdateDecisionModelRequest {
+  name: string;
+  type: DecisionModelType;
+  modelId: string;
+  baseUrl?: string;
   /** Omit to keep the existing key; send a value to set/rotate. */
   apiKey?: string;
 }
 
 export interface DecisionModelCatalogServer {
   getDecisionModelCatalog(): Promise<DecisionModelCatalogEntry[]>;
-  /** Null when none is configured. */
-  getDecisionModel(): Promise<DecisionModelBase | null>;
-  createOrUpdateDecisionModel(req: SaveDecisionModelRequest): Promise<DecisionModelBase>;
+  listDecisionModels(): Promise<DecisionModelBase[]>;
+  createDecisionModel(req: CreateDecisionModelRequest): Promise<DecisionModelBase>;
+  updateDecisionModel(req: UpdateDecisionModelRequest): Promise<DecisionModelBase>;
+  /** Moves the tenant's default to this decision model. */
+  setDefaultDecisionModel(req: { name: string }): Promise<DecisionModelBase>;
+  /** The default cannot be deleted; make another the default first. */
+  deleteDecisionModel(req: { name: string }): Promise<void>;
 }
 
 /** Host-facing selector / compose aliases (trueforge-ui public names). */

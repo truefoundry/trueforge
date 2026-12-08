@@ -3,17 +3,17 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
-import { CatalogDecisionModel } from "./CatalogDecisionModel.js";
+import { CatalogDecisionModelProvider } from "./CatalogDecisionModelProvider.js";
 
 export const GetDecisionModelCatalogResponse: core.serialization.ObjectSchema<
     serializers.GetDecisionModelCatalogResponse.Raw,
     TrueForge.GetDecisionModelCatalogResponse
 > = core.serialization.object({
-    data: core.serialization.list(CatalogDecisionModel),
+    data: core.serialization.list(CatalogDecisionModelProvider),
 });
 
 export declare namespace GetDecisionModelCatalogResponse {
     export interface Raw {
-        data: CatalogDecisionModel.Raw[];
+        data: CatalogDecisionModelProvider.Raw[];
     }
 }

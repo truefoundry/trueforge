@@ -3,5 +3,5 @@
 import type * as TrueForge from "../index.js";
 
 export interface GetDecisionModelCatalogResponse {
-    data: TrueForge.CatalogDecisionModel[];
+    data: TrueForge.CatalogDecisionModelProvider[];
 }

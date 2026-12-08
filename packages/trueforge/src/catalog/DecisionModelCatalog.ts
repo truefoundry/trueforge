@@ -1,12 +1,15 @@
-import { DecisionModelCatalogFileSchema, type CatalogDecisionModel } from '../schemas/decisionModelCatalog';
+import {
+  DecisionModelCatalogFileSchema,
+  type CatalogWellKnownDecisionModelProvider,
+} from '../schemas/decisionModelCatalog';
 import { shippedDecisionModelCatalogYaml } from './decisionModelCatalog.gen';
 import { parseYamlString } from './loadYaml';
 
 export class DecisionModelCatalog {
-  private readonly decisionModels: readonly CatalogDecisionModel[];
+  private readonly providers: readonly CatalogWellKnownDecisionModelProvider[];
 
-  constructor(decisionModels: readonly CatalogDecisionModel[]) {
-    this.decisionModels = decisionModels;
+  constructor(providers: readonly CatalogWellKnownDecisionModelProvider[]) {
+    this.providers = providers;
   }
 
   static load(): DecisionModelCatalog {
@@ -15,10 +18,10 @@ export class DecisionModelCatalog {
       DecisionModelCatalogFileSchema,
       'shipped decision-model-catalog',
     );
-    return new DecisionModelCatalog(file.decision_models);
+    return new DecisionModelCatalog(file.providers);
   }
 
-  list(): readonly CatalogDecisionModel[] {
-    return this.decisionModels;
+  list(): readonly CatalogWellKnownDecisionModelProvider[] {
+    return this.providers;
   }
 }

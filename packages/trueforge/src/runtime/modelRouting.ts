@@ -22,18 +22,19 @@ export type ModelRoutingResolution =
 /** Whether Auto can route for a tenant, and with what. Resolved per call so settings changes apply immediately. */
 export type ResolveModelRouting = (tenantId: string) => Promise<ModelRoutingResolution>;
 
-/** Routes with the decision model the tenant configured in settings. */
+/** Routes with the tenant's default decision model. */
 export function createStoredDecisionModelRouting({
   decisionModelStore,
 }: {
   decisionModelStore: IDecisionModelStore;
 }): ResolveModelRouting {
   return async tenantId => {
-    const record = await decisionModelStore.getDecisionModel(tenantId);
+    const record = await decisionModelStore.getDefaultDecisionModel({ tenant_id: tenantId });
     if (record === undefined) {
       return { status: 'unavailable', reason: 'no_decision_model' };
     }
     const { model_id, base_url, auth } = record.manifest;
+    // `custom` endpoints must be OpenAI-compatible, so both types share the OpenAI client.
     const decisionModel: DecisionModel = {
       client: new OpenAIDecisionModel({
         provider: { type: 'openai', name: 'openai' },

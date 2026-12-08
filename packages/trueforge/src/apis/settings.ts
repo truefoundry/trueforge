@@ -101,6 +101,7 @@ export function createSettingsRouter<TTransaction>(deps: SettingsRouterDeps<TTra
     '/decision-models',
     createDecisionModelsRouter({
       decisionModelStore: deps.decisionModelStore,
+      withTransaction: deps.withTransaction,
       resolveRequestContext: deps.resolveRequestContext,
     }),
   );

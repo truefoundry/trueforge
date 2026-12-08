@@ -24,16 +24,14 @@ export function useDecisionModelServer(): DecisionModelCatalogServer | null {
   return open ? (catalog?.decisionModelCatalog ?? null) : null;
 }
 
-/** The configured decision model; data is null while none exists. */
-export function useDecisionModelQuery(
-  server: DecisionModelCatalogServer | null,
-): UseQueryResult<DecisionModelBase | null> {
+/** Every configured decision model; the one with `isDefault` is what Auto uses. */
+export function useDecisionModelsQuery(server: DecisionModelCatalogServer | null): UseQueryResult<DecisionModelBase[]> {
   const queryClient = useServerQueryClient();
   return useQuery(
     {
-      queryKey: queryKeys.settings.decisionModel(),
+      queryKey: queryKeys.settings.decisionModels(),
       queryFn: () =>
-        server === null ? Promise.reject(new Error('Decision model is not configured.')) : server.getDecisionModel(),
+        server === null ? Promise.reject(new Error('Decision model is not configured.')) : server.listDecisionModels(),
       enabled: server !== null,
     },
     queryClient,
