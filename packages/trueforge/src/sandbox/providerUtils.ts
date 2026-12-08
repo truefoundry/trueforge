@@ -2,17 +2,24 @@
 import { Daytona, DaytonaError } from '@daytona/sdk';
 import {
   createDaytonaSandboxEnvironment,
+  createE2BSandboxEnvironment,
   DaytonaSandboxProvider,
+  E2BSandboxProvider,
+  isE2BAuthError,
   TFYSandboxProvider,
+  withTimeout,
   type DaytonaSandboxEnvironment,
+  type E2BSandboxEnvironment,
   type SandboxBuild,
 } from '@truefoundry/trueforge-core/core';
+import { E2B } from 'e2b';
 import type { Logger } from 'winston';
 import configuration from '../config';
 import type { SandboxProviderRecord } from '../db/sandboxProviderStore';
 import type { StoredSandboxEnvironmentManifest } from '../schemas/sandboxEnvironment';
 import {
   toDaytonaSandboxProviderInput,
+  toE2BSandboxProviderInput,
   type SandboxStatus,
   type StoredSandboxProviderManifest,
 } from '../schemas/sandboxProvider';
@@ -25,6 +32,8 @@ export const DAYTONA_RPC_TIMEOUT_MS = 5_000;
  * extend only `executeCommand` / `codeRun` waits to command-timeout + 5s; other calls stay at 60s.
  */
 export const DAYTONA_REQUEST_TIMEOUT_MS = 60_000;
+
+const E2B_AUTH_ERROR_MESSAGE = 'Sandbox provider rejected the API key — check the credentials';
 
 /** Provider rejected the credentials (401 unauthorized); retrying the same key cannot succeed. */
 export function isDaytonaAuthError(error: unknown): boolean {
@@ -72,20 +81,47 @@ export function getDaytonaBuildFailureMessage(error: unknown): string | undefine
   return undefined;
 }
 
-/** Configured tenant sandbox backends (not local fallback). */
-export type ResolvedSandboxProvider = DaytonaSandboxProvider | TFYSandboxProvider;
+/** Bound E2B RPCs the same way as Daytona's so API requests and controller ticks cannot hang. */
+export const E2B_RPC_TIMEOUT_MS = 5_000;
 
-/** Map a ready env (external_ref + stored manifest) onto Daytona create/build input data. */
-export function toSandboxEnvironment({
-  external_ref,
-  manifest,
-  mounted_secrets,
-}: {
+/** Bound E2B HTTP requests so API requests and controller ticks cannot hang indefinitely. */
+export const E2B_REQUEST_TIMEOUT_MS = 60_000;
+
+/** Provider-neutral: the stored credentials were rejected (401) by whichever backend is configured. */
+export function isSandboxProviderAuthError(error: unknown): boolean {
+  return isDaytonaAuthError(error) || isE2BAuthError(error);
+}
+
+/** Message for credential failures from any env-capable provider; undefined for other errors. */
+export function getSandboxProviderAuthorizationErrorMessage(error: unknown): string | undefined {
+  return getDaytonaAuthorizationErrorMessage(error) ?? (isE2BAuthError(error) ? E2B_AUTH_ERROR_MESSAGE : undefined);
+}
+
+/**
+ * Provider failures that should fail a pending env-version build (no retry): authz for both
+ * providers plus Daytona's 4xx client rejects.
+ */
+export function getSandboxBuildFailureMessage(error: unknown): string | undefined {
+  return getDaytonaBuildFailureMessage(error) ?? (isE2BAuthError(error) ? E2B_AUTH_ERROR_MESSAGE : undefined);
+}
+
+/** Configured tenant sandbox backends (not local fallback). */
+export type ResolvedSandboxProvider = DaytonaSandboxProvider | E2BSandboxProvider | TFYSandboxProvider;
+
+/** A ready stored environment version, before it is mapped onto one provider's create/build input. */
+export interface StoredSandboxEnvironmentInput {
   external_ref: string;
   manifest: StoredSandboxEnvironmentManifest;
   /** env var → Daytona org secret name for create mounts. */
   mounted_secrets?: Record<string, string>;
-}): DaytonaSandboxEnvironment {
+}
+
+/** Map a ready env (external_ref + stored manifest) onto Daytona create/build input data. */
+export function toDaytonaSandboxEnvironment({
+  external_ref,
+  manifest,
+  mounted_secrets,
+}: StoredSandboxEnvironmentInput): DaytonaSandboxEnvironment {
   return createDaytonaSandboxEnvironment({
     snapshot_ref: external_ref,
     resources: manifest.resources,
@@ -102,6 +138,46 @@ export function toSandboxEnvironment({
               ? { domain_allow_list: manifest.networking.domain_allow_list }
               : {}),
             ...(manifest.networking.secrets ? { secrets: manifest.networking.secrets } : {}),
+          },
+        }
+      : {}),
+  });
+}
+
+/** Map a ready env onto E2B template build/create input. Secrets become per-host header injections. */
+export function toE2BSandboxEnvironment({
+  external_ref,
+  manifest,
+  mounted_secrets,
+}: StoredSandboxEnvironmentInput): E2BSandboxEnvironment {
+  const secrets = (manifest.networking?.secrets ?? []).flatMap(secret => {
+    const secret_name = mounted_secrets?.[secret.env];
+    return secret_name !== undefined && secret.injection !== undefined
+      ? [
+          {
+            secret_name,
+            hosts: secret.hosts,
+            header: secret.injection.header,
+            ...(secret.injection.prefix !== undefined ? { prefix: secret.injection.prefix } : {}),
+          },
+        ]
+      : [];
+  });
+  return createE2BSandboxEnvironment({
+    template_ref: external_ref,
+    resources: manifest.resources,
+    ...(manifest.image ? { image: manifest.image } : {}),
+    ...(manifest.environment_variables ? { environment_variables: manifest.environment_variables } : {}),
+    ...(manifest.networking
+      ? {
+          networking: {
+            ...(manifest.networking.network_block_all
+              ? { network_block_all: manifest.networking.network_block_all }
+              : {}),
+            ...(manifest.networking.domain_allow_list
+              ? { domain_allow_list: manifest.networking.domain_allow_list }
+              : {}),
+            ...(secrets.length > 0 ? { secrets } : {}),
           },
         }
       : {}),
@@ -136,6 +212,36 @@ export function toDaytonaSandboxProvider({
 }
 
 /**
+ * Builds the E2B runtime provider for a stored E2B manifest. The client carries this tenant's
+ * credentials and domain, so tenants never share a connection. No network I/O until a method is called.
+ */
+export function toE2BSandboxProvider({
+  manifest,
+  tenant_id,
+  logger,
+}: {
+  manifest: StoredSandboxProviderManifest;
+  tenant_id: string;
+  logger: Logger;
+}): E2BSandboxProvider {
+  if (manifest.type !== 'e2b') {
+    throw new Error('E2B sandbox provider required');
+  }
+  const { apiKey, domain, ...settings } = toE2BSandboxProviderInput(manifest);
+  return new E2BSandboxProvider({
+    client: new E2B({
+      apiKey,
+      requestTimeoutMs: E2B_REQUEST_TIMEOUT_MS,
+      ...(domain !== undefined ? { domain } : {}),
+    }),
+    ...settings,
+    tenantName: tenant_id,
+    fileMaxBytesForDownload: configuration.SANDBOX_FILE_MAX_BYTES_FOR_DOWNLOAD,
+    logger,
+  });
+}
+
+/**
  * Builds the runtime SandboxProvider for a store record. One switch on `manifest.type`.
  * No network I/O until a provider method is called.
  */
@@ -151,6 +257,12 @@ export function toSandboxProviderFromRecord({
   switch (record.manifest.type) {
     case 'daytona':
       return toDaytonaSandboxProvider({
+        manifest: record.manifest,
+        tenant_id,
+        logger,
+      });
+    case 'e2b':
+      return toE2BSandboxProvider({
         manifest: record.manifest,
         tenant_id,
         logger,
@@ -183,6 +295,11 @@ export async function validateSandboxProviderAccess({
     case 'daytona': {
       const provider = toDaytonaSandboxProvider({ manifest, tenant_id, logger });
       await provider.validateAccess();
+      return;
+    }
+    case 'e2b': {
+      const provider = toE2BSandboxProvider({ manifest, tenant_id, logger });
+      await withTimeout(provider.validateAccess(), E2B_RPC_TIMEOUT_MS, 'sandbox credentials check');
       return;
     }
     case 'truefoundry':

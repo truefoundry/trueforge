@@ -131,6 +131,7 @@ import {
   resolveSandboxProvider,
 } from '../runtime/sessionResources';
 import { restoreTurnEventLog } from '../runtime/turnEventLogRestore';
+import { toDaytonaSandboxEnvironment, toE2BSandboxEnvironment } from '../sandbox/providerUtils';
 import { MAX_TITLE_LENGTH } from '../schemas/common';
 import type { AutoModelRoutingConfiguration } from '../schemas/configuration';
 import { withDecisionCallMetadata } from '../truefoundry/decisionModel';
@@ -550,16 +551,24 @@ function createTurnResolver(deps: {
         existingSandboxId: carriedSandboxId,
         tracing,
       };
-      // Env-capable providers (Daytona): resolve env. Others skip (no snapshot concept).
+      // Env-capable providers (Daytona, E2B): resolve env. Others skip (no snapshot concept).
       if (provider.envSupported) {
-        const environment = await resolveSandboxEnvironment({
+        const stored = await resolveSandboxEnvironment({
           tenant_id,
           name: spec.config.sandbox.environment_name,
+          provider_type: provider.type,
           sandboxEnvironmentStore,
         });
+        if (provider.type === 'e2b') {
+          return buildTurnSandbox({
+            provider,
+            ...(stored !== undefined ? { environment: toE2BSandboxEnvironment(stored) } : {}),
+            ...turnSandboxBase,
+          });
+        }
         return buildTurnSandbox({
           provider,
-          ...(environment !== undefined ? { environment } : {}),
+          ...(stored !== undefined ? { environment: toDaytonaSandboxEnvironment(stored) } : {}),
           ...turnSandboxBase,
         });
       }

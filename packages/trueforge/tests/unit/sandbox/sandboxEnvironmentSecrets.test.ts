@@ -164,6 +164,7 @@ describe('sandbox environment secrets', () => {
     const environment = await resolveSandboxEnvironment({
       tenant_id: STANDALONE_REQUEST_CONTEXT.tenant_id,
       name: 'secret-env',
+      provider_type: 'daytona',
       sandboxEnvironmentStore,
     });
     expect(environment?.mounted_secrets).toEqual({

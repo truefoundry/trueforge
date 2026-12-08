@@ -8,7 +8,11 @@ import type { WithTransaction } from '../db/transaction';
 import { getSandboxProviderRoute, putSandboxProviderRoute } from '../routes/sandboxProviderRoutes';
 import { ensureReservedSandboxEnvironment } from '../sandbox/environment/reservedEnv';
 import { resolveSandboxEnvironmentIdentity } from '../sandbox/environment/version';
-import { isDaytonaAuthError, isDaytonaPermissionError, validateSandboxProviderAccess } from '../sandbox/providerUtils';
+import {
+  isDaytonaPermissionError,
+  isSandboxProviderAuthError,
+  validateSandboxProviderAccess,
+} from '../sandbox/providerUtils';
 import type { SandboxProviderManifest, UpdateSandboxProviderRequest } from '../schemas/sandboxProvider';
 import { MissingStoredSecretError, resolveStoredSecretValue, toRedactedSecretValue } from '../utils/secretRedaction';
 
@@ -27,13 +31,44 @@ function redactSandboxProvider(manifest: SandboxProviderManifest): SandboxProvid
   };
 }
 
-/** Settings API is Daytona-only; TFY may synthesize a `truefoundry` row without `auth`. */
-function storedApiKey(record: SandboxProviderRecord | undefined): string | undefined {
+/**
+ * Settings API covers Daytona and E2B; TFY may synthesize a `truefoundry` row without `auth`.
+ * A key only carries over within the same provider type, so a redacted stand-in sent while
+ * switching providers is rejected instead of reusing the other provider's credential.
+ */
+function storedApiKey({
+  record,
+  type,
+}: {
+  record: SandboxProviderRecord | undefined;
+  type: SandboxProviderManifest['type'];
+}): string | undefined {
   const manifest = record?.manifest;
-  if (manifest?.type !== 'daytona') {
+  if (manifest === undefined || manifest.type === 'truefoundry' || manifest.type !== type) {
     return undefined;
   }
   return manifest.auth.api_key;
+}
+
+/**
+ * The reserved environment's template/snapshot lives in one provider account, so a different
+ * provider, key or E2B domain needs a fresh build.
+ */
+function backendChanged({
+  previous,
+  next,
+}: {
+  previous: SandboxProviderRecord | undefined;
+  next: SandboxProviderManifest;
+}): boolean {
+  const before = previous?.manifest;
+  if (before === undefined || before.type === 'truefoundry') {
+    return false;
+  }
+  if (before.type !== next.type || before.auth.api_key !== next.auth.api_key) {
+    return true;
+  }
+  return before.type === 'e2b' && next.type === 'e2b' && before.domain !== next.domain;
 }
 
 /** Admin/settings sandbox provider surface (mounted at /api/v1/settings/sandbox-providers). */
@@ -42,13 +77,14 @@ export function createSandboxProvidersRouter<TTransaction>(deps: SandboxProvider
     const requestContext = deps.resolveRequestContext(c);
     const store = deps.sandboxProviderStore;
     const record = await store.getSandboxProvider(requestContext.tenant_id);
-    if (record?.manifest.type !== 'daytona') {
+    const stored = record?.manifest;
+    if (stored === undefined || stored.type === 'truefoundry') {
       return c.json({ error: { message: 'No sandbox provider configured' } }, 404);
     }
     return c.json(
       {
         data: {
-          manifest: redactSandboxProvider(record.manifest),
+          manifest: redactSandboxProvider(stored),
         },
       },
       200,
@@ -65,7 +101,7 @@ export function createSandboxProvidersRouter<TTransaction>(deps: SandboxProvider
       auth: {
         api_key: resolveStoredSecretValue({
           incoming: incoming.auth.api_key,
-          existing: storedApiKey(existing),
+          existing: storedApiKey({ record: existing, type: incoming.type }),
         }),
       },
     });
@@ -81,8 +117,7 @@ export function createSandboxProvidersRouter<TTransaction>(deps: SandboxProvider
       const manifest = await deps.withTransaction(async transaction => {
         const locked = await store.getSandboxProviderForUpdate(requestContext.tenant_id, transaction);
         const lockedResolved = resolveManifest(locked);
-        const previousKey = storedApiKey(locked);
-        const keyChanged = previousKey !== undefined && previousKey !== lockedResolved.auth.api_key;
+        const resetPending = backendChanged({ previous: locked, next: lockedResolved });
 
         await store.upsertSandboxProvider(
           {
@@ -97,7 +132,7 @@ export function createSandboxProvidersRouter<TTransaction>(deps: SandboxProvider
           tenant_id: requestContext.tenant_id,
           created_by_subject: createdBySubjectFromRequestContext(requestContext),
           identity: resolveSandboxEnvironmentIdentity(lockedResolved.type),
-          resetPending: keyChanged,
+          resetPending,
           transaction,
         });
 
@@ -115,7 +150,7 @@ export function createSandboxProvidersRouter<TTransaction>(deps: SandboxProvider
       if (error instanceof MissingStoredSecretError) {
         throw new HTTPException(400, { message: 'API key is required', cause: error });
       }
-      if (isDaytonaAuthError(error)) {
+      if (isSandboxProviderAuthError(error)) {
         throw new HTTPException(422, {
           message: 'Sandbox provider rejected the API key — check the credentials',
           cause: error,

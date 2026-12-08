@@ -1,16 +1,76 @@
 /** Progress pending env version: snapshot build only (secrets sync on PUT). */
-import { DAYTONA_SNAPSHOT_NOT_STARTED_REASON, withTimeout } from '@truefoundry/trueforge-core/core';
+import {
+  DAYTONA_SNAPSHOT_NOT_STARTED_REASON,
+  E2B_TEMPLATE_NOT_STARTED_REASON,
+  withTimeout,
+  type SandboxBuild,
+} from '@truefoundry/trueforge-core/core';
 import { HTTPException } from 'hono/http-exception';
 import type { Logger } from 'winston';
-import type { ISandboxEnvironmentStore } from '../../db/sandboxEnvironmentStore';
-import type { ISandboxProviderStore } from '../../db/sandboxProviderStore';
+import type { ISandboxEnvironmentStore, SandboxEnvironmentVersionForProgress } from '../../db/sandboxEnvironmentStore';
+import type { ISandboxProviderStore, SandboxProviderRecord } from '../../db/sandboxProviderStore';
 import {
   DAYTONA_RPC_TIMEOUT_MS,
-  getDaytonaBuildFailureMessage,
+  E2B_RPC_TIMEOUT_MS,
+  getSandboxBuildFailureMessage,
+  toDaytonaSandboxEnvironment,
   toDaytonaSandboxProvider,
-  toSandboxEnvironment,
+  toE2BSandboxEnvironment,
+  toE2BSandboxProvider,
   toSandboxStatus,
 } from '../providerUtils';
+
+/**
+ * Reads the environment's build state from the configured provider and starts the build only
+ * when it was never registered, so a polling tick never launches a duplicate build.
+ */
+async function getOrStartBuild({
+  providerRecord,
+  pending,
+  logger,
+}: {
+  providerRecord: SandboxProviderRecord;
+  pending: SandboxEnvironmentVersionForProgress;
+  logger: Logger;
+}): Promise<SandboxBuild> {
+  const input = { external_ref: pending.external_ref, manifest: pending.manifest };
+  switch (providerRecord.manifest.type) {
+    case 'daytona': {
+      const provider = toDaytonaSandboxProvider({
+        manifest: providerRecord.manifest,
+        tenant_id: pending.tenant_id,
+        logger,
+      });
+      const environment = toDaytonaSandboxEnvironment(input);
+      const status = await withTimeout(
+        provider.getBuildStatus(environment),
+        DAYTONA_RPC_TIMEOUT_MS,
+        'sandbox environment getBuildStatus',
+      );
+      return status.reason === DAYTONA_SNAPSHOT_NOT_STARTED_REASON
+        ? withTimeout(provider.build(environment), DAYTONA_RPC_TIMEOUT_MS, 'sandbox environment build')
+        : status;
+    }
+    case 'e2b': {
+      const provider = toE2BSandboxProvider({
+        manifest: providerRecord.manifest,
+        tenant_id: pending.tenant_id,
+        logger,
+      });
+      const environment = toE2BSandboxEnvironment(input);
+      const status = await withTimeout(
+        provider.getBuildStatus(environment),
+        E2B_RPC_TIMEOUT_MS,
+        'sandbox environment getBuildStatus',
+      );
+      return status.reason === E2B_TEMPLATE_NOT_STARTED_REASON
+        ? withTimeout(provider.build(environment), E2B_RPC_TIMEOUT_MS, 'sandbox environment build')
+        : status;
+    }
+    case 'truefoundry':
+      throw new Error('Sandbox environment build requires a Daytona or E2B sandbox provider');
+  }
+}
 
 export async function progressSandboxEnvironmentVersion({
   sandboxEnvironmentStore,
@@ -34,30 +94,11 @@ export async function progressSandboxEnvironmentVersion({
 
   const providerRecord = await sandboxProviderStore.getSandboxProvider(pending.tenant_id);
   if (providerRecord === undefined) {
-    throw new Error('Sandbox environment build requires a configured Daytona sandbox provider');
+    throw new Error('Sandbox environment build requires a configured sandbox provider');
   }
 
-  const provider = toDaytonaSandboxProvider({
-    manifest: providerRecord.manifest,
-    tenant_id: pending.tenant_id,
-    logger,
-  });
-  const environment = toSandboxEnvironment({
-    external_ref: pending.external_ref,
-    manifest: pending.manifest,
-  });
-
   try {
-    const status = await withTimeout(
-      provider.getBuildStatus(environment),
-      DAYTONA_RPC_TIMEOUT_MS,
-      'sandbox environment getBuildStatus',
-    );
-    const built = toSandboxStatus(
-      status.reason === DAYTONA_SNAPSHOT_NOT_STARTED_REASON
-        ? await withTimeout(provider.build(environment), DAYTONA_RPC_TIMEOUT_MS, 'sandbox environment build')
-        : status,
-    );
+    const built = toSandboxStatus(await getOrStartBuild({ providerRecord, pending, logger }));
     if (built.status === 'ready') {
       await sandboxEnvironmentStore.markVersionReady({ environment_version_id });
     } else if (built.status === 'failed') {
@@ -68,7 +109,7 @@ export async function progressSandboxEnvironmentVersion({
     }
     // pending / building — leave as pending for the next tick.
   } catch (error) {
-    const status_reason = getDaytonaBuildFailureMessage(error);
+    const status_reason = getSandboxBuildFailureMessage(error);
     if (status_reason !== undefined) {
       await sandboxEnvironmentStore.markVersionFailed({ environment_version_id, status_reason });
       logger.warn('Sandbox environment build failed', {
