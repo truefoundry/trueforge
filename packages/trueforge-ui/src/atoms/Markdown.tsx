@@ -114,10 +114,13 @@ function makeComponents(opts: {
     },
     code({ className, children }) {
       const language = /language-(\w+)/.exec(className ?? '')?.[1];
-      const code = String(children ?? '').replace(/\n$/, '');
+      const raw = String(children ?? '');
+      const code = raw.replace(/\n$/, '');
 
-      // Inline code: no language class
-      if (!className) {
+      // Unlabeled fences share the missing language-* className with inline `code`; fenced
+      // bodies keep a trailing newline in the AST, so use that to keep them as blocks.
+      const isInline = className == null && !raw.includes('\n');
+      if (isInline) {
         return (
           <code
             className={cn('aui-inline-code rounded bg-secondary-bg px-1 py-0.5 font-mono text-sm', inlineCodeClassName)}

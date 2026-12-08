@@ -141,9 +141,12 @@ export function AgentConfigDrawerContainer({ showClose = false }: { showClose?: 
     async (connectorId: string): Promise<ConnectorState | undefined> => {
       const getMcpConnector = server?.getMcpConnector;
       if (server == null || getMcpConnector === undefined) return undefined;
+      // Auth flips after Connect Now; a non-zero staleTime would keep serving
+      // authenticated:false and skip the tools fetch.
       return queryClient.fetchQuery({
         queryKey: queryKeys.catalog.mcpConnector(connectorId),
         queryFn: () => getMcpConnector.call(server, { connectorId }),
+        staleTime: 0,
       });
     },
     [queryClient, server],
