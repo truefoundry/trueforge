@@ -19,7 +19,7 @@ import {
 /** Minimal distributed config slice for resolve tests (unused fields are irrelevant). */
 function distributed(overrides: {
   TRUEFOUNDRY_SANDBOX_ENABLED?: boolean;
-  TRUEFOUNDRY_SANDBOX_PROVIDER?: 'daytona' | 'truefoundry';
+  TRUEFOUNDRY_SANDBOX_PROVIDER?: 'daytona' | 'e2b' | 'truefoundry';
   TRUEFOUNDRY_SANDBOX_API_KEY?: string;
   TRUEFOUNDRY_SANDBOX_SERVER_URL?: string;
   TRUEFOUNDRY_SANDBOX_SETTINGS?: string;
@@ -65,6 +65,48 @@ describe('resolveTrueFoundrySandboxProviderConfig', () => {
         autoDeleteIntervalInMinutes: 43_200,
       },
     });
+  });
+
+  it('returns e2b with parsed settings JSON and defaults', () => {
+    expect(
+      resolveTrueFoundrySandboxProviderConfig(
+        distributed({
+          TRUEFOUNDRY_SANDBOX_ENABLED: true,
+          TRUEFOUNDRY_SANDBOX_PROVIDER: 'e2b',
+          TRUEFOUNDRY_SANDBOX_API_KEY: 'e2b-key',
+          TRUEFOUNDRY_SANDBOX_SETTINGS: JSON.stringify({ templateName: 'tpl-1', domain: 'e2b.example.com' }),
+        }),
+      ),
+    ).toEqual({
+      type: 'e2b',
+      apiKey: 'e2b-key',
+      settings: { templateName: 'tpl-1', domain: 'e2b.example.com', timeoutMs: 60_000, sandboxTimeoutMs: 600_000 },
+    });
+  });
+
+  it('throws when e2b is enabled without API key', () => {
+    expect(() =>
+      resolveTrueFoundrySandboxProviderConfig(
+        distributed({
+          TRUEFOUNDRY_SANDBOX_ENABLED: true,
+          TRUEFOUNDRY_SANDBOX_PROVIDER: 'e2b',
+          TRUEFOUNDRY_SANDBOX_SETTINGS: JSON.stringify({ templateName: 'tpl-1' }),
+        }),
+      ),
+    ).toThrow(/TRUEFOUNDRY_SANDBOX_API_KEY/);
+  });
+
+  it('throws when e2b settings omit the template name', () => {
+    expect(() =>
+      resolveTrueFoundrySandboxProviderConfig(
+        distributed({
+          TRUEFOUNDRY_SANDBOX_ENABLED: true,
+          TRUEFOUNDRY_SANDBOX_PROVIDER: 'e2b',
+          TRUEFOUNDRY_SANDBOX_API_KEY: 'e2b-key',
+          TRUEFOUNDRY_SANDBOX_SETTINGS: JSON.stringify({ domain: 'e2b.example.com' }),
+        }),
+      ),
+    ).toThrow(/templateName/);
   });
 
   it('returns truefoundry with server URL and nats_bridge_url from settings', () => {

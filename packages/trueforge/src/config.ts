@@ -425,16 +425,16 @@ function parseTrueFoundryMemoryProvider(raw: string | undefined): 'zep' | undefi
   throw new Error(`Environment variable TRUEFOUNDRY_MEMORY_PROVIDER must be "zep", got ${JSON.stringify(raw)}`);
 }
 
-function parseTrueFoundrySandboxProvider(raw: string | undefined): 'daytona' | 'truefoundry' | undefined {
+function parseTrueFoundrySandboxProvider(raw: string | undefined): 'daytona' | 'e2b' | 'truefoundry' | undefined {
   if (raw === undefined || raw.trim() === '') {
     return undefined;
   }
   const value = raw.trim();
-  if (value === 'daytona' || value === 'truefoundry') {
+  if (value === 'daytona' || value === 'e2b' || value === 'truefoundry') {
     return value;
   }
   throw new Error(
-    `Environment variable TRUEFOUNDRY_SANDBOX_PROVIDER must be "daytona" or "truefoundry", got ${JSON.stringify(raw)}`,
+    `Environment variable TRUEFOUNDRY_SANDBOX_PROVIDER must be "daytona", "e2b" or "truefoundry", got ${JSON.stringify(raw)}`,
   );
 }
 
@@ -1216,9 +1216,9 @@ export type DistributedServerConfiguration = SharedServerConfiguration & {
   TRUEFOUNDRY_SANDBOX_ENABLED: boolean;
   /**
    * Shared sandbox backend when `TRUEFOUNDRY_SANDBOX_ENABLED` is true.
-   * Env: `TRUEFOUNDRY_SANDBOX_PROVIDER` (`daytona` | `truefoundry`).
+   * Env: `TRUEFOUNDRY_SANDBOX_PROVIDER` (`daytona` | `e2b` | `truefoundry`).
    */
-  TRUEFOUNDRY_SANDBOX_PROVIDER: 'daytona' | 'truefoundry' | undefined;
+  TRUEFOUNDRY_SANDBOX_PROVIDER: 'daytona' | 'e2b' | 'truefoundry' | undefined;
   /**
    * Shared API key (required for Daytona; optional for truefoundry).
    * Env: `TRUEFOUNDRY_SANDBOX_API_KEY`.
@@ -1765,7 +1765,7 @@ if (isTrueFoundryModeEnabled(configuration)) {
     if (configuration.TRUEFOUNDRY_SANDBOX_PROVIDER === undefined) {
       throw new Error(
         'TRUEFOUNDRY_SANDBOX_ENABLED is true but TRUEFOUNDRY_SANDBOX_PROVIDER is not set. ' +
-          'Set TRUEFOUNDRY_SANDBOX_PROVIDER to "daytona" or "truefoundry", or set TRUEFOUNDRY_SANDBOX_ENABLED=false.',
+          'Set TRUEFOUNDRY_SANDBOX_PROVIDER to "daytona", "e2b" or "truefoundry", or set TRUEFOUNDRY_SANDBOX_ENABLED=false.',
       );
     }
     if (configuration.TRUEFOUNDRY_SANDBOX_SETTINGS === undefined) {
@@ -1785,6 +1785,14 @@ if (isTrueFoundryModeEnabled(configuration)) {
     ) {
       throw new Error(
         'TRUEFOUNDRY_SANDBOX_PROVIDER=daytona requires TRUEFOUNDRY_SANDBOX_API_KEY, or set TRUEFOUNDRY_SANDBOX_ENABLED=false.',
+      );
+    }
+    if (
+      configuration.TRUEFOUNDRY_SANDBOX_PROVIDER === 'e2b' &&
+      configuration.TRUEFOUNDRY_SANDBOX_API_KEY === undefined
+    ) {
+      throw new Error(
+        'TRUEFOUNDRY_SANDBOX_PROVIDER=e2b requires TRUEFOUNDRY_SANDBOX_API_KEY, or set TRUEFOUNDRY_SANDBOX_ENABLED=false.',
       );
     }
     if (

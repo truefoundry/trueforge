@@ -244,7 +244,9 @@ function buildSandboxEnvironmentStore(options: {
   if (isTrueFoundryModeEnabled(configuration)) {
     // Discriminator only — full resolve validates secrets/settings used elsewhere.
     return new TrueFoundrySandboxEnvironmentStore(persistenceStore, {
-      envSupported: configuration.TRUEFOUNDRY_SANDBOX_PROVIDER === 'daytona',
+      envSupported:
+        configuration.TRUEFOUNDRY_SANDBOX_PROVIDER === 'daytona' ||
+        configuration.TRUEFOUNDRY_SANDBOX_PROVIDER === 'e2b',
     });
   }
   return persistenceStore;
