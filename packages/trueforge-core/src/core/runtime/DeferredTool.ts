@@ -14,11 +14,11 @@ import {
   type IToolSet,
   type ListToolsResolvedResponse,
   toolResultResponse,
-  TRUEFORGE_MCP_ID,
 } from '../mcp/IMCPServer';
 import { defineTool, LocalToolMCP, type ToolDefinition } from '../mcp/LocalToolMCP';
 import type { AgentTracing } from '../tracing/AgentTracing';
 import { extractErrorLogFields } from '../util/errorLogFields';
+import { toToolCallInfo } from './contextUtils';
 
 export const DEFERRED_TOOLS_SERVER_ID = 'deferred-tools';
 const DEFERRED_TOOLS_INSTRUCTION = 'deferred-tools-instructions';
@@ -109,12 +109,8 @@ export class DeferredTool extends LocalToolMCP {
     return this.tools;
   }
 
-  /**
-   * Label for a streamed `call_tool` once its arguments are complete.
-   * Uses the server already held in memory. `trueforge:mcp` is remote, but its
-   * saved tool info is `truefoundry-system`.
-   */
-  displayToolInfo(args: Record<string, unknown>): ToolInfo | undefined {
+  /** Label for a streamed `call_tool` once its arguments are complete. */
+  async displayToolInfo(args: Record<string, unknown>): Promise<ToolInfo | undefined> {
     const parsed = callToolSchema.safeParse(args);
     if (!parsed.success) {
       return undefined;
@@ -123,18 +119,11 @@ export class DeferredTool extends LocalToolMCP {
     if (server === undefined) {
       return undefined;
     }
-    if (server.serverClass === 'remote' && server.id !== TRUEFORGE_MCP_ID) {
-      return {
-        type: 'mcp',
-        name: parsed.data.tool_name,
-        server_id: server.id,
-        server_name: server.name,
-      };
-    }
-    return {
-      type: 'truefoundry-system',
+    const toolCallInfo = await server.toolCallInfo({
       name: parsed.data.tool_name,
-    };
+      arguments: parsed.data.input,
+    });
+    return toToolCallInfo(toolCallInfo);
   }
 
   override async toolCallInfo(

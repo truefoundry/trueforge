@@ -136,10 +136,23 @@ describe('DeferredTool deferred loading behavior', () => {
       serverClass: 'remote',
     });
     const deferred = new DeferredTool([server], { tracing: NOOP_AGENT_TRACING, logger: silentLogger });
+    jest.mocked(server.toolCallInfo).mockResolvedValue({
+      type: 'truefoundry-system',
+      mcp_server_id: TRUEFORGE_MCP_ID,
+      mcp_server_name: 'trueforge',
+      original_tool_name: 'update_current_session',
+    });
 
-    expect(deferred.displayToolInfo({ mcp_server: TRUEFORGE_MCP_ID, tool_name: 'update_current_session' })).toEqual({
+    await expect(
+      deferred.displayToolInfo({ mcp_server: TRUEFORGE_MCP_ID, tool_name: 'update_current_session' }),
+    ).resolves.toEqual({
       type: 'truefoundry-system',
       name: 'update_current_session',
+      server_name: 'trueforge',
+    });
+    expect(server.toolCallInfo).toHaveBeenCalledWith({
+      name: 'update_current_session',
+      arguments: {},
     });
     expect(server.listTools).not.toHaveBeenCalled();
   });

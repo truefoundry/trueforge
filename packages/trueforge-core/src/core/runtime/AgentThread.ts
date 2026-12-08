@@ -452,6 +452,21 @@ interface StreamedToolCall {
   arguments: string;
 }
 
+function appendStreamedToolCallFragment({
+  streamedToolCalls,
+  fragment,
+}: {
+  streamedToolCalls: Map<number, StreamedToolCall>;
+  fragment: ExtendedDeltaToolCall;
+}): void {
+  const streamed = streamedToolCalls.get(fragment.index) ?? { id: '', name: '', arguments: '' };
+  streamedToolCalls.set(fragment.index, {
+    id: fragment.id ?? streamed.id,
+    name: fragment.function?.name ?? streamed.name,
+    arguments: streamed.arguments + (fragment.function?.arguments ?? ''),
+  });
+}
+
 function isJsonObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -1326,7 +1341,7 @@ export class AgentThread {
   }
 
   /** Adds the in-memory server label of each deferred call to the finish delta, where its arguments are complete. */
-  private withResolvedDeferredToolCalls({
+  private async withResolvedDeferredToolCalls({
     delta,
     streamedToolCalls,
     toolMapping,
@@ -1334,7 +1349,7 @@ export class AgentThread {
     delta: ModelMessageDeltaEvent;
     streamedToolCalls: Map<number, StreamedToolCall>;
     toolMapping: Map<string, MappedMCPTool>;
-  }): ModelMessageDeltaEvent {
+  }): Promise<ModelMessageDeltaEvent> {
     const deferredTool = this.deferredTool;
     if (deferredTool === undefined) {
       return delta;
@@ -1346,7 +1361,7 @@ export class AgentThread {
       if (!isDeferredCall || toolCall.id === '') {
         continue;
       }
-      const toolInfo = deferredTool.displayToolInfo(tryParseToolArgs(toolCall.arguments));
+      const toolInfo = await deferredTool.displayToolInfo(tryParseToolArgs(toolCall.arguments));
       if (toolInfo === undefined) {
         continue;
       }
@@ -1426,16 +1441,14 @@ export class AgentThread {
             deltaEvent = { ...event, created_at: new Date().toISOString() };
           }
           for (const fragment of deltaEvent.tool_calls ?? []) {
-            const streamed = streamedToolCalls.get(fragment.index) ?? { id: '', name: '', arguments: '' };
-            streamedToolCalls.set(fragment.index, {
-              id: fragment.id ?? streamed.id,
-              name: fragment.function?.name ?? streamed.name,
-              arguments: streamed.arguments + (fragment.function?.arguments ?? ''),
+            appendStreamedToolCallFragment({
+              streamedToolCalls,
+              fragment,
             });
           }
           if (deltaEvent.finish_reason != null) {
             finishReasonDeltaEmitted = true;
-            deltaEvent = this.withResolvedDeferredToolCalls({
+            deltaEvent = await this.withResolvedDeferredToolCalls({
               delta: deltaEvent,
               streamedToolCalls,
               toolMapping,
@@ -1458,7 +1471,7 @@ export class AgentThread {
       if (!firstDeltaTimestamped) {
         this.recordLlmTimeToFirstToken(requestStartedMs);
       }
-      yield this.withResolvedDeferredToolCalls({
+      yield await this.withResolvedDeferredToolCalls({
         delta: {
           type: EventType.MODEL_MESSAGE_DELTA,
           id: modelMessageEventId,
