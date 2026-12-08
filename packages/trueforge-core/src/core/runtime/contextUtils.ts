@@ -129,6 +129,7 @@ export function toToolCallInfo(toolInfo: InternalToolCallInfo): ToolInfo {
     };
   }
   return {
+    // Switch to trueforge-system later once we adopt trueforge-system as the type.
     type: 'truefoundry-system',
     name: toolInfo.original_tool_name,
     server_name: toolInfo.mcp_server_name,
