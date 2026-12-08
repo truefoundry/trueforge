@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -39,7 +40,8 @@ describe('artifact_transfer_v1.py', () => {
   let artifactsDir: string;
 
   beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), 'artifact-transfer-'));
+    // Resolved, since the script rejects paths through symlinks such as macOS /var or Windows 8.3 names.
+    root = realpathSync.native(mkdtempSync(join(tmpdir(), 'artifact-transfer-')));
     scriptPath = join(root, 'artifact_transfer_v1.py');
     artifactsDir = join(root, 'artifacts');
     mkdirSync(join(artifactsDir, 'uploads'), { recursive: true });

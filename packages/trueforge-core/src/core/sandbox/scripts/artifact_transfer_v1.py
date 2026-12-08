@@ -9,6 +9,7 @@ Usage:
   artifact_transfer_v1.py metadata <path>
       -> {"success", "exit_code", "error", "base_path", "files": [{relative_path, size_bytes, sha256_b64}]}
       (a file, or every regular file under a dir; symlinks and special files are skipped;
+       a path with a symlinked component is rejected;
        relative_path is relative to base_path: the dir itself, or the file's parent dir)
   artifact_transfer_v1.py upload <file_name>
       request: {"base_path", "files": [{relative_path, url, headers}], "created_at"}
@@ -82,6 +83,11 @@ def _open_nofollow(path: str) -> int:
     return os.open(path, flags)
 
 
+def _has_symlink(path: str) -> bool:
+    # A symlinked parent dir would point a path that looks like an output file at a file elsewhere.
+    return os.path.realpath(path) != os.path.normpath(path)
+
+
 def _relative(path: str, root: str) -> str:
     # Object keys and server checks use '/' separators on every platform.
     return os.path.relpath(path, root).replace(os.sep, "/")
@@ -125,10 +131,13 @@ def _measure(root: str, path: str) -> tuple[dict | None, str | None]:
 def _gather_metadata(path: str) -> tuple[dict, bool]:
     if not os.path.isabs(path):
         raise ValueError("path must be an absolute path")
-    if os.path.isdir(path):
+    is_dir = os.path.isdir(path)
+    base_path = path if is_dir else os.path.dirname(path)
+    if _has_symlink(path):
+        return {"base_path": base_path, "error": f"path must not contain symlinks: {path}", "files": []}, False
+    if is_dir:
         result, ok = _gather_dir(path)
-        return {"base_path": path, **result}, ok
-    base_path = os.path.dirname(path)
+        return {"base_path": base_path, **result}, ok
     file, error = _measure(base_path, path)
     if file is None:
         return {"base_path": base_path, "error": error or f"not a file or directory: {path}", "files": []}, False
@@ -166,8 +175,12 @@ def _s3_error_code(e: urllib.error.HTTPError) -> str:
 def _upload_one(base_path: str, f: dict) -> dict:
     rel = f["relative_path"]
     result = {"path": rel, "status": None, "error": None}
+    path = os.path.join(base_path, rel)
+    if _has_symlink(path):
+        result["error"] = "read_failed: path contains a symlink"
+        return result
     try:
-        with open(os.path.join(base_path, rel), "rb") as fh:
+        with os.fdopen(_open_nofollow(path), "rb") as fh:
             body = fh.read()
     except OSError as e:
         result["error"] = f"read_failed: {e.strerror}"
