@@ -578,7 +578,7 @@ describe('update_artifact', () => {
     [
       "another user's artifact",
       { existing: { name: 'Report', access: undefined, latest_file_metadata: LATEST_FILE_METADATA } },
-      'User does not have access to update this artifact.',
+      'Artifact not found: art-1',
     ],
     [
       'read-only artifact',

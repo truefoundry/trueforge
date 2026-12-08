@@ -379,7 +379,7 @@ class ArtifactTools extends LocalToolMCP {
   private async update(input: UpdateArtifactInput): Promise<CallToolResponse> {
     const { provider, logger } = this.#options;
     const artifact = await provider.getArtifactWithAccess({ artifact_id: input.artifact_id });
-    if (artifact === undefined) {
+    if (artifact?.access === undefined) {
       return failure(`Artifact not found: ${input.artifact_id}`, undefined);
     }
     if (artifact.access !== 'write') {
