@@ -188,7 +188,7 @@ describe('AgentsLibrary', () => {
         {
           name: 'total_sessions',
           aggregateValue: total,
-          createdByMeAggregateValue: total,
+          createdByMeAggregateValue: total ?? 0,
           description: 'Total sessions',
           unit: 'count',
         },
