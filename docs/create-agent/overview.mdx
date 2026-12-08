@@ -18,7 +18,7 @@ Each option below is part of the agent definition. The **Set in** line on each s
   <Accordion title="Model" icon="microchip">
     The LLM that runs the agent loop. Pick any model from the providers you configured under **Settings → Models**; switching later is a one-click change, with no new API keys in the agent definition.
 
-    Or pick **Auto** and let TrueForge route each turn to a model that suits the task, from the models you select. Your selection is a subset of the models enabled for [Auto](/models#auto-model-routing) in **Settings → Models**: 3 to 10 models that cover every tier. If a model is later removed from that list, the agent stops using it and the picker flags it; **Sync with workspace** fixes the selection. Auto is only available in TrueFoundry mode.
+    Or pick **Auto** and let TrueForge route each turn to a model that suits the task, from the models you select. Your selection is a subset of the models enabled for [Auto](/models#auto-model-routing) in **Settings → Models**: 3 to 10 models that cover every tier. If a model is later removed from that list, the agent stops using it and the picker flags it; **Sync with workspace** fixes the selection.
 
     Via the API you can also pass **model parameters** — `temperature`, `max_tokens`, `top_p`, `top_k`, `reasoning_effort`, and more — which are forwarded to the provider as-is.
 
