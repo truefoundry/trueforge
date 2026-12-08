@@ -44,7 +44,7 @@ export function Toast({ title, description, open, onOpenChange, variant = 'error
       <div className="flex items-center gap-3">
         <Icon
           name={variant === 'success' ? 'circle-check' : 'circle-exclamation'}
-          size="1.25em"
+          size="1em"
           className={cn('shrink-0', variant === 'success' ? 'text-success-bg' : 'text-failure-bg')}
         />
         <div
@@ -79,7 +79,7 @@ export function Toast({ title, description, open, onOpenChange, variant = 'error
         </div>
       </div>
       {description ? (
-        <div className="text-text-secondary mt-1 max-h-24 overflow-y-auto ps-[calc(1.25em+0.75rem)] text-sm leading-snug break-words whitespace-pre-wrap">
+        <div className="text-text-secondary mt-1 max-h-24 overflow-y-auto ps-[calc(1em+0.75rem)] text-sm leading-snug break-words whitespace-pre-wrap">
           {description}
         </div>
       ) : null}
