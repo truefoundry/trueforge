@@ -350,12 +350,24 @@ describe('capabilities routers', () => {
       expect(await response.json()).toHaveProperty('data.artifacts', { status: 'not_supported' });
     });
 
-    it('reports artifacts enabled when the tenant flag is on', async () => {
+    it('reports artifacts enabled when the tenant flag is on and a sandbox is available', async () => {
       disableOidcAuth();
+      mockActiveDefaultStatus = 'ready';
       setArtifactsConfig({ tenants: { default: { enabled: 'on' } }, max_files: 25, max_total_bytes: 100 });
       const response = await makeRouter().request('/');
       expect(response.status).toBe(200);
       expect(await response.json()).toHaveProperty('data.artifacts', { status: 'enabled' });
+    });
+
+    it('reports artifacts disabled when the tenant flag is on but no sandbox is available', async () => {
+      disableOidcAuth();
+      setArtifactsConfig({ tenants: { default: { enabled: 'on' } }, max_files: 25, max_total_bytes: 100 });
+      const response = await makeRouter().request('/');
+      expect(response.status).toBe(200);
+      expect(await response.json()).toHaveProperty('data.artifacts', {
+        status: 'disabled',
+        reason: 'Artifacts need a sandbox, which is not configured.',
+      });
     });
   });
 
