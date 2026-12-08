@@ -36,56 +36,53 @@ export function Toast({ title, description, open, onOpenChange, variant = 'error
     <div
       role="alert"
       className={cn(
-        'font-sans-flex bg-primary-bg text-text-primary pointer-events-auto flex w-full items-start gap-3 rounded-xl border border-border px-4 py-4 shadow-md dark:bg-card-bg',
+        'font-sans-flex bg-primary-bg text-text-primary pointer-events-auto flex w-full flex-col rounded-xl border border-border px-4 py-4 shadow-md dark:bg-card-bg',
         'animate-in fade-in-0 slide-in-from-bottom-4',
         className,
       )}
     >
-      <Icon
-        name={variant === 'success' ? 'circle-check' : 'circle-exclamation'}
-        size="1.25em"
-        className={cn('shrink-0', variant === 'success' ? 'text-success-bg' : 'text-failure-bg')}
-      />
-
-      <div className="min-w-0 flex-1">
-        <div className="flex items-start justify-between gap-2">
-          <div
-            className={cn(
-              'text-sm leading-none font-semibold',
-              variant === 'success' ? 'text-success-bg' : 'text-failure-bg',
-            )}
-          >
-            {title}
-          </div>
-          <div className="flex shrink-0 items-center gap-1">
-            {variant === 'error' ? (
-              <button
-                type="button"
-                aria-label="Copy"
-                title="Copy"
-                className={auiButtonClass({ variant: 'ghost', size: 'icon' })}
-                onClick={handleCopy}
-              >
-                <Icon name={copied ? 'check' : 'clone'} />
-              </button>
-            ) : null}
+      <div className="flex items-center gap-3">
+        <Icon
+          name={variant === 'success' ? 'circle-check' : 'circle-exclamation'}
+          size="1.25em"
+          className={cn('shrink-0', variant === 'success' ? 'text-success-bg' : 'text-failure-bg')}
+        />
+        <div
+          className={cn(
+            'min-w-0 flex-1 text-sm leading-none font-semibold',
+            variant === 'success' ? 'text-success-bg' : 'text-failure-bg',
+          )}
+        >
+          {title}
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          {variant === 'error' ? (
             <button
               type="button"
-              aria-label="Close"
-              title="Close"
+              aria-label="Copy"
+              title="Copy"
               className={auiButtonClass({ variant: 'ghost', size: 'icon' })}
-              onClick={() => onOpenChange(false)}
+              onClick={handleCopy}
             >
-              <Icon name="xmark" />
+              <Icon name={copied ? 'check' : 'clone'} />
             </button>
-          </div>
+          ) : null}
+          <button
+            type="button"
+            aria-label="Close"
+            title="Close"
+            className={auiButtonClass({ variant: 'ghost', size: 'icon' })}
+            onClick={() => onOpenChange(false)}
+          >
+            <Icon name="xmark" />
+          </button>
         </div>
-        {description ? (
-          <div className="text-text-secondary mt-1 max-h-24 overflow-y-auto text-sm leading-snug break-words whitespace-pre-wrap">
-            {description}
-          </div>
-        ) : null}
       </div>
+      {description ? (
+        <div className="text-text-secondary mt-1 max-h-24 overflow-y-auto ps-[calc(1.25em+0.75rem)] text-sm leading-snug break-words whitespace-pre-wrap">
+          {description}
+        </div>
+      ) : null}
     </div>
   );
 }
