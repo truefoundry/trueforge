@@ -102,7 +102,7 @@ export function AgentModelEditorContent({
 
   // While capabilities load, an agent already on Auto keeps its view (as `keepsAutoModel` does); others wait to learn.
   const autoAvailable =
-    capabilities == null ? spec.model.type === 'auto' : capabilities.autoModelRouting.status !== 'not_configured';
+    capabilities == null ? spec.model.type === 'auto' : capabilities.autoModelRouting.status !== 'not_supported';
   const autoDisabledHint =
     capabilities != null && capabilities.autoModelRouting.status === 'disabled'
       ? (capabilities.autoModelRouting.reason ?? AUTO_MODEL_UNAVAILABLE_HINT)

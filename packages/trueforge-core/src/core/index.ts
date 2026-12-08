@@ -34,7 +34,7 @@ export type {
 } from './runtime/AgentThread.types';
 export { AgentThreadOrchestrator, DEFAULT_MAX_PARALLEL_SUB_AGENTS } from './runtime/AgentThreadOrchestrator';
 export type { CreateDynamicSubAgentThread } from './runtime/CreateDynamicSubAgentThread';
-export { isAgentUserMessage, isEmptyMessageContent, isFileContentPart } from './runtime/UserInputMessage';
+export { isAgentUserMessage, isEmptyMessageContent } from './runtime/UserInputMessage';
 export type { UserMessage } from './runtime/UserInputMessage';
 
 // Capability contracts
@@ -114,7 +114,14 @@ export {
 export { ToolSet } from './mcp/ToolSet';
 
 // LLM contracts
-export type { AgentMetadata, ILLM, LLMCreateParams, LLMCreateParamsStreaming, LLMRequestOptions } from './llm/ILLM';
+export type {
+  AgentMetadata,
+  ILLM,
+  LLMCreateParams,
+  LLMCreateParamsStreaming,
+  LLMRequestOptions,
+  ModelUsageReason,
+} from './llm/ILLM';
 export { ResponseFormatSchema, toOpenAIResponseFormat } from './llm/responseFormat';
 export type { ResponseFormat } from './llm/responseFormat';
 export { SUPPORTED_REASONING_EFFORTS, VERCEL_AI_PROVIDER_NAMES, VercelAILLM } from './llm/VercelAILLM';

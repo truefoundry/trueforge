@@ -136,4 +136,40 @@ describe('mergeAgentSpec', () => {
     const next = mergeAgentSpec(base, { model: { params: { maxTokens: 10 } } });
     expect(next.model).toEqual(base.model);
   });
+
+  it('merges sandbox fields across sequential config patches', () => {
+    const base: AgentSpec = {
+      model: { type: 'fixed', name: 'openai/gpt-4o' },
+      config: { webSearch: { enabled: true } },
+    };
+    const withEnv = mergeAgentSpec(base, {
+      config: { sandbox: { environmentName: 'team-base' } },
+    });
+    const withEnabled = mergeAgentSpec(withEnv, {
+      config: { sandbox: { enabled: true } },
+    });
+    expect(withEnabled.config).toEqual({
+      sandbox: { environmentName: 'team-base', enabled: true },
+    });
+  });
+
+  it('keeps config when the patch does not mention it', () => {
+    const base: AgentSpec = {
+      model: { type: 'fixed', name: 'openai/gpt-4o' },
+      config: { webSearch: { enabled: true } },
+    };
+    const next = mergeAgentSpec(base, { instructions: 'be brief' });
+    expect(next.config).toEqual({ webSearch: { enabled: true } });
+  });
+
+  it('lets a config patch clear memory by omitting it', () => {
+    const base: AgentSpec = {
+      model: { type: 'fixed', name: 'openai/gpt-4o' },
+      config: { sandbox: { enabled: true }, memory: { enabled: true } },
+    };
+    const next = mergeAgentSpec(base, {
+      config: { sandbox: { enabled: true } },
+    });
+    expect(next.config).toEqual({ sandbox: { enabled: true } });
+  });
 });

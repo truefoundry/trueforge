@@ -856,7 +856,7 @@ describe('ModelSettings Auto mode switch', () => {
 
   it('shows no switch when the server does not set up Auto mode', async () => {
     renderAutoSettings({
-      autoModelRouting: { status: 'not_configured' },
+      autoModelRouting: { status: 'not_supported' },
       configuration: { getConfiguration: async () => autoOn, updateConfiguration: vi.fn() },
     });
 

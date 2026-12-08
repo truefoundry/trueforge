@@ -296,34 +296,34 @@ describe('parseArtifactsConfig', () => {
 });
 
 describe('artifactsCapabilityForTenant', () => {
-  it('reports not_configured in standalone even when ARTIFACTS lists the tenant', () => {
+  it('reports not_supported in standalone even when ARTIFACTS lists the tenant', () => {
     expect(
       artifactsCapabilityForTenant('t1', {
         STANDALONE: true,
         ARTIFACTS: { tenants: { t1: { enabled: 'on' } }, max_files: 25, max_total_bytes: 100 },
       } as never),
-    ).toEqual({ status: 'not_configured' });
+    ).toEqual({ status: 'not_supported' });
   });
 
-  it('reports not_configured when ARTIFACTS is unset or the tenant is missing', () => {
+  it('reports not_supported when ARTIFACTS is unset or the tenant is missing', () => {
     expect(artifactsCapabilityForTenant('t1', { STANDALONE: false, ARTIFACTS: undefined } as never)).toEqual({
-      status: 'not_configured',
+      status: 'not_supported',
     });
     expect(
       artifactsCapabilityForTenant('t1', {
         STANDALONE: false,
         ARTIFACTS: { tenants: { other: { enabled: 'on' } }, max_files: 25, max_total_bytes: 100 },
       } as never),
-    ).toEqual({ status: 'not_configured' });
+    ).toEqual({ status: 'not_supported' });
   });
 
-  it('reports not_configured when the tenant flag is off and enabled when on', () => {
+  it('reports not_supported when the tenant flag is off and enabled when on', () => {
     expect(
       artifactsCapabilityForTenant('t1', {
         STANDALONE: false,
         ARTIFACTS: { tenants: { t1: { enabled: 'off' } }, max_files: 25, max_total_bytes: 100 },
       } as never),
-    ).toEqual({ status: 'not_configured' });
+    ).toEqual({ status: 'not_supported' });
     expect(
       artifactsCapabilityForTenant('t1', {
         STANDALONE: false,
