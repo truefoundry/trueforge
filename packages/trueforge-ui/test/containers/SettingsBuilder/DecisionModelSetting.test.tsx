@@ -259,6 +259,19 @@ describe('ModelSettings decision models', () => {
     expect(screen.getByRole('button', { name: 'Edit jev-1' })).toBeInTheDocument();
   });
 
+  it('lets the only decision model be removed, and says Auto is unavailable without one', async () => {
+    const { deleteDecisionModel } = renderSettings({ models: [stored] });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove jev-1' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Remove decision model?' }));
+    expect(dialog.getByText(/only decision model/)).toBeInTheDocument();
+    fireEvent.click(dialog.getByRole('button', { name: 'Remove' }));
+
+    await waitFor(() => expect(deleteDecisionModel).toHaveBeenCalledWith({ name: 'jev-1' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Edit jev-1' })).toBeNull());
+    expect(screen.getByRole('button', { name: 'Configure openai' })).toBeInTheDocument();
+  });
+
   it('keeps the stored key when editing without typing one, and locks the name', async () => {
     const { updateDecisionModel } = renderSettings({ models: [stored] });
 

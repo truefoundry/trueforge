@@ -23,7 +23,12 @@ import type {
   PatchDecisionModelRequest,
   UpdateDecisionModelRequest,
 } from '../schemas/decisionModel';
-import { MissingStoredSecretError, resolveStoredSecretValue, toRedactedSecretValue } from '../utils/secretRedaction';
+import {
+  isRedactedSecretValue,
+  MissingStoredSecretError,
+  resolveStoredSecretValue,
+  toRedactedSecretValue,
+} from '../utils/secretRedaction';
 
 export interface DecisionModelsRouterDeps<TTransaction> {
   decisionModelStore: IDecisionModelStore<TTransaction>;
@@ -36,6 +41,18 @@ function redactDecisionModel(manifest: DecisionModelManifest): DecisionModelMani
     ...manifest,
     auth: { api_key: toRedactedSecretValue(manifest.auth.api_key) },
   };
+}
+
+/** Thrown inside the save transaction so a kept key never travels to a different endpoint. */
+class EndpointChangedKeyKeptError extends Error {
+  constructor() {
+    super('Endpoint changed with the stored key kept');
+    this.name = 'EndpointChangedKeyKeptError';
+  }
+}
+
+function sameOrigin({ a, b }: { a: string; b: string }): boolean {
+  return new URL(a).origin === new URL(b).origin;
 }
 
 const DEFAULT_CHANGED_MESSAGE = 'Default decision model was changed concurrently; retry';
@@ -106,6 +123,14 @@ export function createDecisionModelsRouter<TTransaction>(deps: DecisionModelsRou
           { tenant_id: requestContext.tenant_id, name: incoming.name },
           transaction,
         );
+        // A kept key is only for the endpoint it was saved with; a new endpoint needs a key typed for it.
+        if (
+          existing !== undefined &&
+          isRedactedSecretValue(incoming.auth.api_key) &&
+          !sameOrigin({ a: existing.manifest.base_url, b: incoming.base_url })
+        ) {
+          throw new EndpointChangedKeyKeptError();
+        }
         const manifest: DecisionModelManifest = {
           ...incoming,
           auth: {
@@ -124,6 +149,9 @@ export function createDecisionModelsRouter<TTransaction>(deps: DecisionModelsRou
     } catch (error) {
       if (error instanceof MissingStoredSecretError) {
         throw new HTTPException(400, { message: 'API key is required', cause: error });
+      }
+      if (error instanceof EndpointChangedKeyKeptError) {
+        throw new HTTPException(400, { message: 'Enter the API key again when changing the endpoint', cause: error });
       }
       if (error instanceof DecisionModelDefaultConflictError) {
         return c.json({ error: { message: DEFAULT_CHANGED_MESSAGE } }, 409);

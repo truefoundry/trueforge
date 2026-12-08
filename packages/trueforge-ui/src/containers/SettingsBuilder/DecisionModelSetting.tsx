@@ -97,8 +97,6 @@ const DecisionModelSetting = ({ server }: { server: DecisionModelCatalogServer }
         toaster?.showSuccess({ title: 'Decision model saved' });
         track(AnalyticsEvents.Settings.DECISION_MODEL_SAVED, {
           type: draft.type,
-          name: draft.name,
-          model_id: draft.modelId,
           mode: isUpdate ? 'update' : 'create',
         });
       },
@@ -112,7 +110,7 @@ const DecisionModelSetting = ({ server }: { server: DecisionModelCatalogServer }
       onSuccess: async saved => {
         await afterChange();
         toaster?.showSuccess({ title: `${saved.name} is now the default decision model` });
-        track(AnalyticsEvents.Settings.DECISION_MODEL_DEFAULT_CHANGED, { name: saved.name });
+        track(AnalyticsEvents.Settings.DECISION_MODEL_DEFAULT_CHANGED, { type: saved.type });
       },
       onError: error => {
         toaster?.showError({ title: getErrorMessage(error, 'Failed to change the default decision model') });
@@ -124,11 +122,11 @@ const DecisionModelSetting = ({ server }: { server: DecisionModelCatalogServer }
   const removeMutation = useMutation(
     {
       mutationFn: (name: string) => server.deleteDecisionModel({ name }),
-      onSuccess: async (_result, name) => {
+      onSuccess: async () => {
         setPendingRemoval(null);
         await afterChange();
         toaster?.showSuccess({ title: 'Decision model removed' });
-        track(AnalyticsEvents.Settings.DECISION_MODEL_DELETED, { name });
+        track(AnalyticsEvents.Settings.DECISION_MODEL_DELETED);
       },
     },
     queryClient,
@@ -230,8 +228,8 @@ const DecisionModelSetting = ({ server }: { server: DecisionModelCatalogServer }
                 <Icon name="pencil" className="size-3.5" />
                 Edit
               </Button.Secondary>
-              {/* The default cannot be removed; another has to take over first. */}
-              {model.isDefault ? null : (
+              {/* The default can only go when it is the last one; otherwise another takes over first. */}
+              {model.isDefault && models.length > 1 ? null : (
                 <button
                   type="button"
                   aria-label={`Remove ${model.name}`}
@@ -294,7 +292,11 @@ const DecisionModelSetting = ({ server }: { server: DecisionModelCatalogServer }
       {pendingRemoval ? (
         <ConfirmDeleteDialog
           title="Remove decision model?"
-          description={`“${pendingRemoval.name}” will no longer be available as a decision model.`}
+          description={
+            pendingRemoval.isDefault
+              ? `“${pendingRemoval.name}” is the only decision model, so Auto model routing is unavailable until you add another.`
+              : `“${pendingRemoval.name}” will no longer be available as a decision model.`
+          }
           busy={removeMutation.isPending}
           error={
             removeMutation.isError ? getErrorMessage(removeMutation.error, 'Failed to remove the decision model') : null

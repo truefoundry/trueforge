@@ -95,6 +95,14 @@ export function createDecisionModelCatalog(client: TrueForge): DecisionModelCata
       return toUiDecisionModel(body.data);
     },
     deleteDecisionModel: async ({ name }) => {
+      const { data } = await client.settings.decisionModels.list();
+      if (data.find(item => item.name === name)?.isDefault === true) {
+        if (data.length > 1) {
+          throw new Error('Make another decision model the default before removing this one.');
+        }
+        // The server refuses to delete a row that still holds the default flag.
+        await client.settings.decisionModels.update(name, { isDefault: false });
+      }
       await client.settings.decisionModels.delete(name);
     },
   };

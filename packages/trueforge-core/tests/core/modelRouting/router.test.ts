@@ -428,12 +428,34 @@ describe('classification', () => {
       { value: 'advanced', probability: 0.7 },
       { value: 'frontier', probability: 0.2 },
     ];
-    expect(readClassification(decision)).toEqual({
+    const categories = ['basic', 'standard', 'advanced', 'frontier'];
+    expect(readClassification({ decision, categories })).toEqual({
       choice: 'advanced',
       confidence: 0.9,
       probabilities: answer.probabilities,
     });
-    expect(readClassification(decisionFor())).toBeUndefined();
+    expect(readClassification({ decision: decisionFor(), categories })).toBeUndefined();
+  });
+
+  it('keeps only offered labels with scores in [0, 1], since the result is persisted in session events', () => {
+    const decision = decisionFor('advanced');
+    const answer = decision.answers[0];
+    if (answer === undefined || answer.type !== 'choice') {
+      throw new Error('expected a choice answer');
+    }
+    answer.probabilities = [
+      { value: 'advanced', probability: 0.7 },
+      { value: 'injected-label', probability: 0.2 },
+      { value: true, probability: 0.1 },
+      { value: 'basic', probability: 7 },
+      { value: 'standard', probability: Number.NaN },
+      { value: 'frontier', probability: -0.5 },
+    ];
+    expect(readClassification({ decision, categories: ['basic', 'standard', 'advanced', 'frontier'] })).toEqual({
+      choice: 'advanced',
+      confidence: 0.9,
+      probabilities: [{ value: 'advanced', probability: 0.7 }],
+    });
   });
 });
 

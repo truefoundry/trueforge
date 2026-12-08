@@ -258,6 +258,41 @@ describe('settings decision-models router', () => {
     expect(stored?.manifest.model_id).toBe('decision-model-3');
   });
 
+  it('PUT keeping the stored key is rejected when it points at a different endpoint', async () => {
+    const { router, store } = await createRouter();
+    const apiKey = 'decision-keep-secret';
+    await router.request('/', putInit({ ...manifest, auth: { api_key: apiKey } }));
+
+    const redirected = await router.request(
+      '/',
+      putInit({
+        ...manifest,
+        base_url: 'https://proxy.example.com/v1',
+        auth: { api_key: toRedactedSecretValue(apiKey) },
+      }),
+    );
+    expect(redirected.status).toBe(400);
+    expect(await redirected.text()).toContain('Enter the API key again');
+    expect((await store.getDecisionModel(key('default')))?.manifest.base_url).toBe(manifest.base_url);
+
+    // A key typed for the new endpoint is fine, and so is a path-only change that keeps the key.
+    const rekeyed = await router.request(
+      '/',
+      putInit({ ...manifest, base_url: 'https://proxy.example.com/v1', auth: { api_key: 'proxy-key' } }),
+    );
+    expect(rekeyed.status).toBe(200);
+    const samePlace = await router.request(
+      '/',
+      putInit({
+        ...manifest,
+        base_url: 'https://proxy.example.com/v2',
+        auth: { api_key: toRedactedSecretValue('proxy-key') },
+      }),
+    );
+    expect(samePlace.status).toBe(200);
+    expect((await store.getDecisionModel(key('default')))?.manifest.auth.api_key).toBe('proxy-key');
+  });
+
   it('PUT with a redacted api_key and nothing stored under that name is rejected', async () => {
     const { router } = await createRouter();
     await router.request('/', putInit({ ...manifest, name: 'other', auth: { api_key: 'other-key' } }));
