@@ -210,6 +210,22 @@ describe('Markdown', () => {
     expect(screen.getByText(/const x = 1/)).toBeInTheDocument();
   });
 
+  it('renders unlabeled code fences as blocks with a copy control', () => {
+    render(<Markdown content={'```\nhello world\n```'} />);
+    const block = screen.getByTestId('aui-syntax-highlighter');
+    expect(block).toHaveTextContent('hello world');
+    expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument();
+    expect(document.querySelector('.aui-inline-code')).not.toBeInTheDocument();
+  });
+
+  it('still renders single-backtick spans as inline code', () => {
+    render(<Markdown content={'Use `inline` here'} />);
+    const inline = screen.getByText('inline');
+    expect(inline.tagName).toBe('CODE');
+    expect(inline).toHaveClass('aui-inline-code');
+    expect(screen.queryByTestId('aui-syntax-highlighter')).not.toBeInTheDocument();
+  });
+
   it('keeps Prism for small streaming fences', () => {
     render(<Markdown content={'```json\n{"a":1}\n```'} isStreaming />);
     expect(screen.queryByTestId('aui-plain-streaming-fence')).not.toBeInTheDocument();
