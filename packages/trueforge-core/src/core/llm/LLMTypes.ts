@@ -38,7 +38,9 @@ export const ThinkingBlockUnionSchema = z.discriminatedUnion('type', [
 ]);
 
 export const InternalToolCallInfoSchema = z.object({
-  type: z.enum(['truefoundry-system', 'mcp']).describe('Whether the tool is a system tool or MCP tool.'),
+  type: z
+    .enum(['truefoundry-system', 'trueforge-system', 'mcp'])
+    .describe('Whether the tool is a system tool or MCP tool.'),
   mcp_server_id: z.string().describe('Internal id of the MCP server that provides the tool.'),
   mcp_server_name: z.string().describe('Name of the MCP server that provides the tool.'),
   original_tool_name: z.string().describe('Original tool name before any remapping.'),
@@ -56,6 +58,12 @@ export const TrueFoundrySystemToolInfoSchema = z
     server_name: z.string().describe('Name of the server that provides this tool.'),
   })
   .openapi('TrueFoundrySystemToolInfo');
+
+export const TrueForgeSystemToolInfoSchema = TrueFoundrySystemToolInfoSchema.omit({ type: true })
+  .extend({
+    type: z.literal('trueforge-system').describe('Built-in harness system tool; alias of `truefoundry-system`.'),
+  })
+  .openapi('TrueForgeSystemToolInfo');
 
 export const MCPToolInfoSchema = z
   .object({
@@ -75,7 +83,7 @@ export const InternalEnrichedToolCallSchema = RawToolCallSchema.extend({
 });
 
 export const ToolInfoSchema = z
-  .discriminatedUnion('type', [TrueFoundrySystemToolInfoSchema, MCPToolInfoSchema])
+  .discriminatedUnion('type', [TrueFoundrySystemToolInfoSchema, TrueForgeSystemToolInfoSchema, MCPToolInfoSchema])
   .openapi('ToolInfo');
 
 export const EnrichedToolCallSchema = RawToolCallSchema.extend({
