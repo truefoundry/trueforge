@@ -39,6 +39,7 @@ import { AgentsLibraryButton } from '../atoms/AgentsLibraryButton.js';
 import { AgentUnsavedChangesStatus } from '../atoms/AgentUnsavedChangesStatus.js';
 import { ApprovalNavBanner } from '../atoms/ApprovalNavBanner.js';
 import type { ArtifactsPageProps } from '../atoms/artifacts/ArtifactsPage.js';
+import { ComposerArtifactsPanel } from '../atoms/artifacts/ComposerArtifactsPanel.js';
 import { SessionArtifactsCard } from '../atoms/artifacts/SessionArtifactsCard.js';
 import { SessionArtifactsToggleButton } from '../atoms/artifacts/SessionArtifactsToggleButton.js';
 import { ArtifactsButton } from '../atoms/ArtifactsButton.js';
@@ -312,6 +313,7 @@ export const defaultSlots = {
   EnvironmentsButton,
   ArtifactsPage,
   ArtifactsButton,
+  ComposerArtifactsPanel,
   SessionArtifactsCard,
   SessionArtifactsToggleButton,
   SaveAgentButton,

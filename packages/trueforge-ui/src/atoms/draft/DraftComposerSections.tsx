@@ -5,6 +5,7 @@ import { AnalyticsEvents } from '../../analytics/events.js';
 import { withSessionProps } from '../../analytics/sessionProps.js';
 import { shellIsCreateAgent, useOptionalShellMode } from '../../server/ShellModeContext.js';
 import { useSlot } from '../../theme/SlotsProvider.js';
+import { useArtifactComposerAction } from '../artifacts/useArtifactComposerAction.js';
 import type { ComposerLeftSectionProps, ComposerRightSectionProps } from '../ComposerSections.js';
 import { useCompactLayout } from '../lib/CompactLayoutContext.js';
 import { useIsMobile } from '../lib/useIsMobile.js';
@@ -12,6 +13,7 @@ import { useIsMobile } from '../lib/useIsMobile.js';
 export function DraftComposerLeftSection({ disabled, onAttach }: ComposerLeftSectionProps) {
   const shell = useOptionalShellMode();
   const track = useTrackAnalytics();
+  const artifactAction = useArtifactComposerAction();
   const DraftCompositeSelector = useSlot('DraftCompositeSelector');
   const DraftAgentConfigTrigger = useSlot('DraftAgentConfigTrigger');
   const DraftComposerActionsMenu = useSlot('DraftComposerActionsMenu');
@@ -51,6 +53,7 @@ export function DraftComposerLeftSection({ disabled, onAttach }: ComposerLeftSec
             onSelect: onAttach,
           },
         ]),
+    ...(artifactAction == null ? [] : [artifactAction]),
   ];
 
   return (

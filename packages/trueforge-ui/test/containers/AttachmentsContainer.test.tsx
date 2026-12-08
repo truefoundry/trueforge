@@ -213,4 +213,40 @@ describe('attachment containers', () => {
       'data:image/png;base64,iVBORw0KGgo=',
     );
   });
+
+  it('renders artifact attachments as named chips without a byte size', () => {
+    render(
+      <RuntimeHarness
+        messages={[
+          {
+            role: 'user',
+            content: 'Use this artifact',
+            attachments: [
+              {
+                id: 'artifact-1',
+                type: 'file',
+                name: 'Q3 report',
+                contentType: 'application/vnd.trueforge.artifact',
+                status: { type: 'complete' },
+                content: [
+                  {
+                    type: 'file',
+                    mimeType: 'application/vnd.trueforge.artifact',
+                    filename: 'Q3 report',
+                    data: 'art-1',
+                  },
+                ],
+              },
+            ],
+          },
+        ]}
+      >
+        <ThreadPrimitive.Messages>{() => <MessageAttachmentsContainer />}</ThreadPrimitive.Messages>
+      </RuntimeHarness>,
+    );
+
+    expect(screen.getByText('Q3 report')).toBeInTheDocument();
+    expect(screen.queryByText(/KB/)).not.toBeInTheDocument();
+    expect(document.querySelector('.lucide-gallery-horizontal-end')).not.toBeNull();
+  });
 });

@@ -1,5 +1,12 @@
 /// <reference types="@assistant-ui/core/react" />
 
+export {
+  ARTIFACT_ATTACHMENT_MIME_TYPE,
+  artifactPartToAttachment,
+  createArtifactAttachment,
+  isArtifactAttachment,
+  parseArtifactAttachment,
+} from './artifactAttachment.js';
 export { ASSISTANT_MESSAGE_STATUS_REASON, ASSISTANT_MESSAGE_STATUS_TYPE } from './assistantMessageStatus.js';
 export { trueForgeAttachmentAdapter } from './attachmentAdapter.js';
 export type { PendingApproval, PendingToolResponse } from './collectPending.js';

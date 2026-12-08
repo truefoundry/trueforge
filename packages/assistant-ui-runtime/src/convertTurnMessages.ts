@@ -29,6 +29,11 @@ import type {
 import { EVENT_TYPE, TURN_STATUS } from './server/index.js';
 import type { AgentChatServer } from './server/types.js';
 
+import {
+  ARTIFACT_ATTACHMENT_MIME_TYPE,
+  artifactPartToAttachment,
+  parseArtifactAttachment,
+} from './artifactAttachment.js';
 import { ROOT_THREAD_ID } from './constants.js';
 import { extractTurnUserText } from './extractTurnUserText.js';
 import {
@@ -955,12 +960,17 @@ export function buildUserMessageFromTurnInput(
         attachments.push(imageUrlToAttachment(imageUrl, `${turnId}-file-${String(attachments.length)}`));
         continue;
       }
-      if (part.type === 'text') {
-        content.push({ type: 'text', text: part.text });
-      } else if (part.type === 'file') {
-        attachments.push(fileContentToAttachment(part, `${turnId}-file-${String(attachments.length)}`));
+      switch (part.type) {
+        case 'text':
+          content.push({ type: 'text', text: part.text });
+          break;
+        case 'file':
+          attachments.push(fileContentToAttachment(part, `${turnId}-file-${String(attachments.length)}`));
+          break;
+        case 'artifact':
+          attachments.push(artifactPartToAttachment(part, `${turnId}-artifact-${String(attachments.length)}`));
+          break;
       }
-      // TODO: render attached artifacts once the composer can attach them.
     }
   }
 
@@ -1993,24 +2003,17 @@ function toFileContent(name: string, data: string, mimeType: string): FileConten
   };
 }
 
+type ArtifactContent = Extract<UserMessageContentItem, { type: 'artifact' }>;
+
 /**
  * Builds the gateway turn input content from a composer message, forwarding
- * attachments as SDK `FileContent` parts. Mirrors how assistant-ui surfaces
- * attachment content on `message.attachments[].content`.
+ * attachments as SDK `FileContent` / artifact parts. Mirrors how assistant-ui
+ * surfaces attachment content on `message.attachments[].content`.
  */
 export function buildUserMessageContent(message: AppendMessage): UserMessageContent {
-  const inputParts = [
-    ...message.content,
-    ...(message.attachments?.flatMap(attachment =>
-      attachment.content.map(part => ({
-        ...part,
-        filename: attachment.name,
-      })),
-    ) ?? []),
-  ];
-
   const items: UserMessageContentItem[] = [];
-  for (const part of inputParts) {
+
+  for (const part of message.content) {
     switch (part.type) {
       case 'text':
         if (part.text.trim().length > 0) {
@@ -2022,15 +2025,48 @@ export function buildUserMessageContent(message: AppendMessage): UserMessageCont
         items.push(toFileContent(part.filename ?? 'image', part.image, 'image/png'));
         break;
       case 'file':
-        items.push(toFileContent(part.filename ?? 'file', part.data, part.mimeType));
+        if (part.mimeType === ARTIFACT_ATTACHMENT_MIME_TYPE) {
+          items.push({
+            type: 'artifact',
+            artifactId: part.data,
+            name: part.filename ?? 'artifact',
+          });
+        } else {
+          items.push(toFileContent(part.filename ?? 'file', part.data, part.mimeType));
+        }
         break;
       default:
         break;
     }
   }
 
-  const hasFile = items.some((item): item is FileContent => item.type === 'file');
-  if (!hasFile) {
+  for (const attachment of message.attachments ?? []) {
+    const artifact = parseArtifactAttachment(attachment);
+    if (artifact != null) {
+      const artifactPart: ArtifactContent = {
+        type: 'artifact',
+        artifactId: artifact.artifactId,
+        name: artifact.name,
+      };
+      items.push(artifactPart);
+      continue;
+    }
+    for (const part of attachment.content) {
+      switch (part.type) {
+        case 'image':
+          items.push(toFileContent(attachment.name, part.image, 'image/png'));
+          break;
+        case 'file':
+          items.push(toFileContent(attachment.name, part.data, part.mimeType));
+          break;
+        default:
+          break;
+      }
+    }
+  }
+
+  const hasAttachment = items.some(item => item.type === 'file' || item.type === 'artifact');
+  if (!hasAttachment) {
     // Text-only: keep the string form and the non-empty invariant.
     return getTurnMessageContent(message);
   }
