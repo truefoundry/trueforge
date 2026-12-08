@@ -6360,6 +6360,10 @@
             "description": "System tool name.",
             "type": "string"
           },
+          "server_name": {
+            "description": "Name of the server that provides this tool.",
+            "type": "string"
+          },
           "type": {
             "description": "Built-in harness system tool.",
             "enum": [
@@ -6370,7 +6374,8 @@
         },
         "required": [
           "type",
-          "name"
+          "name",
+          "server_name"
         ],
         "type": "object"
       },

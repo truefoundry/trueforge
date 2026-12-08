@@ -131,6 +131,7 @@ export function toToolCallInfo(toolInfo: InternalToolCallInfo): ToolInfo {
   return {
     type: toolInfo.type,
     name: toolInfo.original_tool_name,
+    server_name: toolInfo.mcp_server_name,
   };
 }
 
