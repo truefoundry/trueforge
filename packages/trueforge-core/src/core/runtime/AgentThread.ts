@@ -10,6 +10,7 @@ import type {
   PreLLMEphemeralAgentContextProcessor,
   PreSendContextProcessor,
 } from '../capabilities/AgentContextProcessor';
+import { ARTIFACTS_SERVER_ID } from '../capabilities/builtins/Artifacts';
 import { SUB_AGENT_IDENTITY } from '../capabilities/builtins/DynamicSubAgents';
 import type { ToolResponseProcessor } from '../capabilities/ToolResponseProcessor';
 import { AgentHarnessError, InvalidAgentSendInputError, ModelProviderError } from '../errors';
@@ -608,8 +609,9 @@ export class AgentThread {
 
     const contextMessages: LLMUserMessage[] = [];
     const sandboxCreatedEvents: SandboxCreatedEvent[] = [];
+    const artifactToolsMounted = this.systemToolSets.some(toolSet => toolSet.name === ARTIFACTS_SERVER_ID);
     for (const message of messages) {
-      const result = await processAgentUserInput(message, this.sandbox);
+      const result = await processAgentUserInput(message, this.sandbox, artifactToolsMounted);
       contextMessages.push(result.message);
       if (result.sandboxCreated) {
         sandboxCreatedEvents.push(buildSandboxCreatedEvent(result.sandboxCreated));
@@ -1750,9 +1752,12 @@ export class AgentThread {
       // Providers / transports often reject with plain objects; instanceof Error would
       // otherwise collapse those into an opaque "Unknown error occurred" in Agent Steps.
       // Model-provider failures are classified at the LLM call. turn.done only keeps the message.
+      const reportedByModelSelection = error instanceof AgentHarnessError && error.code === 'auto_model_unavailable';
       this.logger.error('Agent thread execution failed', {
         ...extractErrorLogFields(error),
-        ...(error instanceof ModelProviderError || !isReportableError(error) ? {} : { reportable_error: { error } }),
+        ...(error instanceof ModelProviderError || reportedByModelSelection || !isReportableError(error)
+          ? {}
+          : { reportable_error: { error } }),
       });
       yield this.generateErrorEvent(describeUnknownError(error));
     } finally {

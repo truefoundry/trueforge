@@ -365,6 +365,32 @@
         ],
         "type": "object"
       },
+      "ArtifactContent": {
+        "properties": {
+          "artifact_id": {
+            "description": "Id of the attached artifact.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "description": "Stored artifact name, set by the server when the turn is created.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Artifact content part.",
+            "enum": [
+              "artifact"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "name",
+          "artifact_id"
+        ],
+        "type": "object"
+      },
       "ArtifactFile": {
         "additionalProperties": false,
         "properties": {
@@ -439,9 +465,9 @@
             "type": "string"
           },
           "status": {
-            "description": "Whether Artifacts are available. `enabled`: the feature flag is on. `disabled`: turned off via configuration, see `reason`. `not_configured`: not available here (feature flag off or unset).",
+            "description": "Whether Artifacts are available. `enabled`: the feature flag is on and a sandbox is available. `disabled`: the feature flag is on but Artifacts cannot run here (for example, no sandbox), see `reason`. `not_supported`: not available here (feature flag off or unset).",
             "enum": [
-              "not_configured",
+              "not_supported",
               "disabled",
               "enabled"
             ],
@@ -451,6 +477,19 @@
         "required": [
           "status"
         ],
+        "type": "object"
+      },
+      "ArtifactsConfig": {
+        "default": {
+          "enabled": false
+        },
+        "properties": {
+          "enabled": {
+            "default": false,
+            "description": "Allow the agent to push, pull and list artifacts. Requires the sandbox. Default: false.",
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "AskUserQuestionsConfig": {
@@ -466,6 +505,27 @@
         },
         "type": "object"
       },
+      "AttachArtifactContent": {
+        "properties": {
+          "artifact_id": {
+            "description": "Id of the artifact to attach.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": {
+            "description": "Artifact content part.",
+            "enum": [
+              "artifact"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "artifact_id"
+        ],
+        "type": "object"
+      },
       "AutoCapability": {
         "properties": {
           "reason": {
@@ -473,9 +533,9 @@
             "type": "string"
           },
           "status": {
-            "description": "Whether Auto can be selected. `enabled`: it can be used. `disabled`: it is turned off, see `reason`. `not_configured`: it is not available here.",
+            "description": "Whether Auto can be selected. `enabled`: it can be used. `disabled`: it is turned off, see `reason`. `not_supported`: it is not available here.",
             "enum": [
-              "not_configured",
+              "not_supported",
               "disabled",
               "enabled"
             ],
@@ -1588,30 +1648,53 @@
           "input": {
             "description": "User messages for this turn. At least one is required.",
             "items": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/UserMessage"
-                },
-                {
-                  "properties": {
-                    "content": {
-                      "anyOf": [
-                        {
-                          "minLength": 1,
-                          "type": "string"
-                        },
-                        {
-                          "items": {
-                            "$ref": "#/components/schemas/UserMessageContentItem"
+              "properties": {
+                "content": {
+                  "anyOf": [
+                    {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "items": {
+                        "discriminator": {
+                          "mapping": {
+                            "artifact": "#/components/schemas/AttachArtifactContent",
+                            "file": "#/components/schemas/FileContent",
+                            "text": "#/components/schemas/TextContent"
                           },
-                          "type": "array"
-                        }
-                      ]
+                          "propertyName": "type"
+                        },
+                        "oneOf": [
+                          {
+                            "$ref": "#/components/schemas/TextContent"
+                          },
+                          {
+                            "$ref": "#/components/schemas/FileContent"
+                          },
+                          {
+                            "$ref": "#/components/schemas/AttachArtifactContent"
+                          }
+                        ]
+                      },
+                      "type": "array"
                     }
-                  },
-                  "type": "object"
+                  ],
+                  "description": "Plain string or structured text, file, or artifact content parts."
+                },
+                "type": {
+                  "description": "User message input item.",
+                  "enum": [
+                    "user.message"
+                  ],
+                  "type": "string"
                 }
-              ]
+              },
+              "required": [
+                "type",
+                "content"
+              ],
+              "type": "object"
             },
             "minItems": 1,
             "type": "array"
@@ -4150,6 +4233,9 @@
       },
       "RuntimeConfig": {
         "default": {
+          "artifacts": {
+            "enabled": false
+          },
           "ask_user_questions": {
             "enabled": true
           },
@@ -4180,6 +4266,9 @@
           }
         },
         "properties": {
+          "artifacts": {
+            "$ref": "#/components/schemas/ArtifactsConfig"
+          },
           "ask_user_questions": {
             "$ref": "#/components/schemas/AskUserQuestionsConfig"
           },
@@ -7166,6 +7255,7 @@
       "UserMessageContentItem": {
         "discriminator": {
           "mapping": {
+            "artifact": "#/components/schemas/ArtifactContent",
             "file": "#/components/schemas/FileContent",
             "text": "#/components/schemas/TextContent"
           },
@@ -7177,6 +7267,9 @@
           },
           {
             "$ref": "#/components/schemas/FileContent"
+          },
+          {
+            "$ref": "#/components/schemas/ArtifactContent"
           }
         ]
       },

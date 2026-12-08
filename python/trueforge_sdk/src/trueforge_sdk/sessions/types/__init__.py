@@ -7,10 +7,22 @@ from importlib import import_module
 
 if typing.TYPE_CHECKING:
     from .create_turn_sessions_request_input_item import CreateTurnSessionsRequestInputItem
+    from .create_turn_sessions_request_input_item_content import CreateTurnSessionsRequestInputItemContent
+    from .create_turn_sessions_request_input_item_content_one_item import (
+        CreateTurnSessionsRequestInputItemContentOneItem,
+    )
     from .create_turn_sessions_stream_request_input_item import CreateTurnSessionsStreamRequestInputItem
+    from .create_turn_sessions_stream_request_input_item_content import CreateTurnSessionsStreamRequestInputItemContent
+    from .create_turn_sessions_stream_request_input_item_content_one_item import (
+        CreateTurnSessionsStreamRequestInputItemContentOneItem,
+    )
 _dynamic_imports: typing.Dict[str, str] = {
     "CreateTurnSessionsRequestInputItem": ".create_turn_sessions_request_input_item",
+    "CreateTurnSessionsRequestInputItemContent": ".create_turn_sessions_request_input_item_content",
+    "CreateTurnSessionsRequestInputItemContentOneItem": ".create_turn_sessions_request_input_item_content_one_item",
     "CreateTurnSessionsStreamRequestInputItem": ".create_turn_sessions_stream_request_input_item",
+    "CreateTurnSessionsStreamRequestInputItemContent": ".create_turn_sessions_stream_request_input_item_content",
+    "CreateTurnSessionsStreamRequestInputItemContentOneItem": ".create_turn_sessions_stream_request_input_item_content_one_item",
 }
 
 
@@ -35,4 +47,11 @@ def __dir__():
     return sorted(lazy_attrs)
 
 
-__all__ = ["CreateTurnSessionsRequestInputItem", "CreateTurnSessionsStreamRequestInputItem"]
+__all__ = [
+    "CreateTurnSessionsRequestInputItem",
+    "CreateTurnSessionsRequestInputItemContent",
+    "CreateTurnSessionsRequestInputItemContentOneItem",
+    "CreateTurnSessionsStreamRequestInputItem",
+    "CreateTurnSessionsStreamRequestInputItemContent",
+    "CreateTurnSessionsStreamRequestInputItemContentOneItem",
+]

@@ -12,6 +12,7 @@ describe('AgentSpec RuntimeConfig defaults', () => {
     expect(spec.config.context_management.large_tool_response.enabled).toBe(true);
     expect(spec.config.web_search).toEqual({ enabled: false });
     expect(spec.config.memory).toEqual({ enabled: false });
+    expect(spec.config.artifacts).toEqual({ enabled: false });
   });
 
   it('accepts an explicit memory toggle', () => {

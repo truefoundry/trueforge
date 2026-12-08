@@ -125,7 +125,7 @@ describe('ServerProvider', () => {
     const initialCapabilities: AgentBuilderCapabilitiesResponse['data'] = {
       sandbox: { enabled: true, environments: { enabled: true } },
       skill: { enabled: true },
-      autoModelRouting: { status: 'not_configured' },
+      autoModelRouting: { status: 'not_supported' },
       sessionSharing: tenantSessionSharing,
     };
     const getCapabilities = vi

@@ -63,7 +63,7 @@ describe('AutoAvailablePrompt', () => {
     expect(screen.queryByText('Auto model routing is available')).not.toBeInTheDocument();
   });
 
-  it.each<Auto>([{ status: 'enabled' }, { status: 'not_configured' }])(
+  it.each<Auto>([{ status: 'enabled' }, { status: 'not_supported' }])(
     'stays hidden when Auto is $status',
     async auto => {
       renderPrompt({ auto });

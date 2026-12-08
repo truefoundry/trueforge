@@ -17,6 +17,7 @@ import type {
 import { collectPendingApprovals, collectPendingToolResponses, derivePendingMcpAuth } from '../src/collectPending.js';
 import { ROOT_THREAD_ID } from '../src/constants.js';
 import {
+  buildEditedUserMessageContent,
   buildSnapshotFromSessionEvents,
   buildSnapshotThroughTurn,
   buildTurnAssistantContent,
@@ -519,6 +520,18 @@ describe('convertTurnMessages', () => {
         type: 'image',
         image: 'data:image/jpeg;base64,/9j/4AAQ',
       });
+    });
+  });
+
+  describe('buildEditedUserMessageContent', () => {
+    it('keeps file and artifact parts and replaces the text', () => {
+      const file = { type: 'file' as const, name: 'doc.pdf', data: 'data:application/pdf;base64,JVBERi0xLjQK' };
+      const artifact = { type: 'artifact' as const, name: 'Q3 report', artifactId: 'art-1' };
+      const content = buildEditedUserMessageContent('new text', [
+        { type: 'user.message', content: [{ type: 'text', text: 'old text' }, file, artifact] },
+      ]);
+
+      expect(content).toEqual([{ type: 'text', text: 'new text' }, file, artifact]);
     });
   });
 

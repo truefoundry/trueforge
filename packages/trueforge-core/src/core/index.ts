@@ -34,7 +34,7 @@ export type {
 } from './runtime/AgentThread.types';
 export { AgentThreadOrchestrator, DEFAULT_MAX_PARALLEL_SUB_AGENTS } from './runtime/AgentThreadOrchestrator';
 export type { CreateDynamicSubAgentThread } from './runtime/CreateDynamicSubAgentThread';
-export { isAgentUserMessage, isEmptyMessageContent, isFileContentPart } from './runtime/UserInputMessage';
+export { isAgentUserMessage, isEmptyMessageContent } from './runtime/UserInputMessage';
 export type { UserMessage } from './runtime/UserInputMessage';
 
 // Capability contracts

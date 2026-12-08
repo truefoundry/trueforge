@@ -3,13 +3,19 @@
 import type * as TrueForge from "../../../../api/index.js";
 import * as core from "../../../../core/index.js";
 import type * as serializers from "../../../index.js";
-import { UserMessage } from "../../../types/UserMessage.js";
+import { CreateTurnSessionsStreamRequestInputItemContent } from "./CreateTurnSessionsStreamRequestInputItemContent.js";
 
 export const CreateTurnSessionsStreamRequestInputItem: core.serialization.ObjectSchema<
     serializers.CreateTurnSessionsStreamRequestInputItem.Raw,
     TrueForge.CreateTurnSessionsStreamRequestInputItem
-> = core.serialization.object({}).extend(UserMessage);
+> = core.serialization.object({
+    content: CreateTurnSessionsStreamRequestInputItemContent,
+    type: core.serialization.stringLiteral("user.message"),
+});
 
 export declare namespace CreateTurnSessionsStreamRequestInputItem {
-    export interface Raw extends UserMessage.Raw {}
+    export interface Raw {
+        content: CreateTurnSessionsStreamRequestInputItemContent.Raw;
+        type: "user.message";
+    }
 }
