@@ -84,6 +84,7 @@ export const AnalyticsEvents = {
   AgentDetails: {
     OPENED: 'trueforge.agent_details.opened',
     TAB_CHANGED: 'trueforge.agent_details.tab_changed',
+    SESSIONS_REFRESHED: 'trueforge.agent_details.sessions_refreshed',
   },
   SessionsBrowser: {
     OPENED: 'trueforge.sessions_browser.opened',
