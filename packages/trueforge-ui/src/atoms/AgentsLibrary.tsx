@@ -57,6 +57,9 @@ function compareSessionsCount({ a, b }: { a: number | null | undefined; b: numbe
   if (a === undefined && b === undefined) return 0;
   if (a === undefined) return 1;
   if (b === undefined) return -1;
+  if (a === null && b === null) return 0;
+  if (a === null) return -1;
+  if (b === null) return 1;
   if (a === b) return 0;
   return a > b ? 1 : -1;
 }

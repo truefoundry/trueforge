@@ -205,25 +205,30 @@ function ArtifactsPageBody() {
           ) : artifacts.length === 0 ? (
             <ArtifactsEmptyState title={name} />
           ) : (
-            <div className="overflow-hidden rounded-lg border border-border">
-              <ArtifactsTable
-                artifacts={artifacts}
-                selectedKey={preview.target?.turnId}
-                onOpen={openPreview}
-                onDownload={artifact => void downloadArtifact(artifact)}
-                onEdit={setEditing}
-              />
-              {hasPageNav ? (
-                <TableTokenPagination
-                  pageSize={pageSize}
-                  rowCount={artifacts.length}
-                  canPrev={previousPageToken != null}
-                  canNext={nextPageToken != null}
-                  onPrev={() => setPageCursor({ scope: pageScope, token: previousPageToken })}
-                  onNext={handleNextPage}
-                  pageSizeOptions={PAGE_SIZE_OPTIONS}
-                  onPageSizeChange={setPageSize}
+            <div className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-border">
+              {/* Own scrollport so min-w table can move horizontally without clipping; sticky head stays in this box. */}
+              <div className="min-h-0 flex-1 overflow-auto">
+                <ArtifactsTable
+                  artifacts={artifacts}
+                  selectedKey={preview.target?.turnId}
+                  onOpen={openPreview}
+                  onDownload={artifact => void downloadArtifact(artifact)}
+                  onEdit={setEditing}
                 />
+              </div>
+              {hasPageNav ? (
+                <div className="shrink-0 border-t border-border">
+                  <TableTokenPagination
+                    pageSize={pageSize}
+                    rowCount={artifacts.length}
+                    canPrev={previousPageToken != null}
+                    canNext={nextPageToken != null}
+                    onPrev={() => setPageCursor({ scope: pageScope, token: previousPageToken })}
+                    onNext={handleNextPage}
+                    pageSizeOptions={PAGE_SIZE_OPTIONS}
+                    onPageSizeChange={setPageSize}
+                  />
+                </div>
               ) : null}
             </div>
           )}
