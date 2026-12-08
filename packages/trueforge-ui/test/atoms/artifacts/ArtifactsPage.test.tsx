@@ -92,6 +92,31 @@ describe('ArtifactsPage', () => {
     expect(screen.queryByText('v2')).not.toBeInTheDocument();
   });
 
+  it('sorts the loaded page by name and by updated date', async () => {
+    const rows = [
+      artifact({ id: 'a1', name: 'Zulu', updatedAt: '2024-01-02T00:00:00.000Z' }),
+      artifact({ id: 'a2', name: 'Alpha', updatedAt: '2024-01-03T00:00:00.000Z' }),
+      artifact({ id: 'a3', name: 'Mike', updatedAt: '2024-01-01T00:00:00.000Z' }),
+    ];
+    renderWith(createMockArtifactServer({ listArtifacts: vi.fn(async () => ({ data: rows })) }));
+    await screen.findByText('Zulu');
+
+    const rowNames = () =>
+      screen
+        .getAllByRole('row')
+        .slice(1)
+        .map(row => row.querySelector('td')?.textContent ?? '');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Name' }));
+    expect(rowNames()).toEqual(['Alpha', 'Mike', 'Zulu']);
+    expect(screen.getByRole('columnheader', { name: 'Name' })).toHaveAttribute('aria-sort', 'ascending');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Updated' }));
+    expect(rowNames()).toEqual(['Mike', 'Zulu', 'Alpha']);
+    fireEvent.click(screen.getByRole('button', { name: 'Updated' }));
+    expect(rowNames()).toEqual(['Alpha', 'Zulu', 'Mike']);
+  });
+
   it('shows the empty state and a friendly load error', async () => {
     const { unmount } = renderWith(createMockArtifactServer());
     expect(await screen.findByRole('heading', { name: 'No artifacts yet' })).toBeInTheDocument();
