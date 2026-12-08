@@ -289,7 +289,7 @@ class ArtifactTools extends LocalToolMCP {
     if (artifact === undefined) {
       return failure(`Artifact not found: ${input.artifact_id}`, undefined);
     }
-    if (artifact.access === 'none') {
+    if (artifact.access === undefined) {
       return failure('User does not have access to pull this artifact.', undefined);
     }
     const filesMetadata = artifact.latest_file_metadata;

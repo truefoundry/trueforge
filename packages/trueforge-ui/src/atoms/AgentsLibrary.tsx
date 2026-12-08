@@ -1,7 +1,8 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import type { ColumnDef } from '@tanstack/react-table';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../analytics/events.js';
@@ -37,23 +38,31 @@ import { useIsMobile } from './lib/useIsMobile.js';
 import { useSearchAgentsList } from './lib/useSearchAgentsList.js';
 import { PageHeader } from './PageHeader.js';
 import { Button } from './primitives/Button.js';
+import { DataTable } from './primitives/DataTable.js';
 import SearchInput from './primitives/SearchInput.js';
 import { ShellLink } from './primitives/ShellLink.js';
 import { Skeleton } from './primitives/Skeleton.js';
-import {
-  DEFAULT_TABLE_PAGE_SIZE,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  TableTokenPagination,
-} from './primitives/Table.js';
+import { DEFAULT_TABLE_PAGE_SIZE, TableCell, TableRow, TableTokenPagination } from './primitives/Table.js';
 import { Tooltip } from './primitives/Tooltip.js';
 
 /** API max page size for agents list. */
 const AGENTS_PAGE_SIZE_OPTIONS = [10, 25] as const;
+
+type AgentLibraryTableRow = AgentLibraryEntry & {
+  sessionsCount: number | null | undefined;
+};
+
+/** Loading (`undefined`) sorts after known values; `null` stays comparable. */
+function compareSessionsCount({ a, b }: { a: number | null | undefined; b: number | null | undefined }): number {
+  if (a === undefined && b === undefined) return 0;
+  if (a === undefined) return 1;
+  if (b === undefined) return -1;
+  if (a === null && b === null) return 0;
+  if (a === null) return -1;
+  if (b === null) return 1;
+  if (a === b) return 0;
+  return a > b ? 1 : -1;
+}
 
 export type AgentsLibraryProps = {
   onSelectAgent?: (agentName: string) => void;
@@ -203,6 +212,12 @@ function AgentNameContent({
   );
 }
 
+function agentDisplayDescription(agent: AgentLibraryEntry): string | null {
+  const storedDescription = agent.description?.trim() || null;
+  // Create falls back to name when description is missing; don't echo it under the title.
+  return storedDescription != null && storedDescription !== agent.name ? storedDescription : null;
+}
+
 function AgentConfigurationSummary({
   agentName,
   modelLabel,
@@ -271,6 +286,87 @@ function AgentConfigurationSummary({
         </span>
       )}
     </div>
+  );
+}
+
+function AgentConfigurationCell({ agent }: { agent: AgentLibraryEntry }) {
+  const spec = agent.agentSpec;
+  const modelName = spec && modelSelectionKey(spec.model);
+  const skillNames = (spec?.skills ?? []).map(mountName).filter((name: string | null): name is string => name != null);
+  const mcpNames = (spec?.mcpServers ?? [])
+    .map(mountName)
+    .filter((name: string | null): name is string => name != null);
+  const modelLabel = modelName != null ? displayModelLabel(modelName) : null;
+  return (
+    <AgentConfigurationSummary
+      agentName={agent.name}
+      modelLabel={modelLabel}
+      modelTitle={modelName ?? ''}
+      skillNames={skillNames}
+      mcpNames={mcpNames}
+    />
+  );
+}
+
+function AgentTryButton({
+  agentName,
+  canUseAgent,
+  onTry,
+}: {
+  agentName: string;
+  canUseAgent: boolean;
+  onTry: () => void;
+}) {
+  const PermissionGuard = useSlot('PermissionGuard');
+  return (
+    <PermissionGuard allowed={canUseAgent}>
+      <ShellLink
+        place={{ type: 'agent', agentName }}
+        aria-label={`Chat with agent ${agentName}`}
+        className={auiButtonClass({ variant: 'secondary', size: 'large' })}
+        onNavigate={onTry}
+      >
+        <Icon name="message-square-more" className="size-3.5" />
+        Chat
+      </ShellLink>
+    </PermissionGuard>
+  );
+}
+
+function AgentOverflow({
+  agent,
+  canMutate,
+  canUseAgent,
+  canManageAgent,
+  canDeleteAgent,
+  canManageSchedules,
+  onEdit,
+  onManageSchedules,
+}: {
+  agent: AgentLibraryEntry;
+  canMutate: boolean;
+  canUseAgent: boolean;
+  canManageAgent: boolean;
+  canDeleteAgent: boolean;
+  canManageSchedules: boolean;
+  onEdit: () => void;
+  onManageSchedules?: () => void;
+}) {
+  const spec = agent.agentSpec;
+  const storedDescription = agent.description?.trim() || null;
+  return (
+    <AgentOverflowMenu
+      agentName={agent.name}
+      {...(storedDescription != null ? { description: storedDescription } : {})}
+      {...(spec != null ? { agentSpec: spec } : {})}
+      canMutate={canMutate}
+      canUse={canUseAgent}
+      canManage={canManageAgent}
+      canDelete={canDeleteAgent}
+      canManageSchedules={canManageSchedules}
+      onEdit={onEdit}
+      {...(onManageSchedules != null ? { onManageSchedules } : {})}
+    />
   );
 }
 
@@ -395,21 +491,10 @@ export function AgentLibraryRow({
   onManageSchedules,
   variant = 'row',
 }: AgentLibraryRowProps) {
-  const PermissionGuard = useSlot('PermissionGuard');
   const SlottedUsageCells = useSlot('AgentLibraryUsageCells');
-  const spec = agent.agentSpec;
-  const modelName = spec && modelSelectionKey(spec.model);
-  const skillNames = (spec?.skills ?? []).map(mountName).filter((name: string | null): name is string => name != null);
-  const mcpNames = (spec?.mcpServers ?? [])
-    .map(mountName)
-    .filter((name: string | null): name is string => name != null);
-  const modelLabel = modelName != null ? displayModelLabel(modelName) : null;
-  const modelTitle = modelName ?? '';
-  const hasNoSchedules = scheduleSummary != null && scheduleSummary.count === 0;
-  const storedDescription = agent.description?.trim() || null;
-  // Create falls back to name when description is missing; don't echo it under the title.
-  const description = storedDescription != null && storedDescription !== agent.name ? storedDescription : null;
+  const description = agentDisplayDescription(agent);
   const usageLoading = showMetricsColumns && usage == null;
+  const hasNoSchedules = scheduleSummary != null && scheduleSummary.count === 0;
   const usageCells = (
     <SlottedUsageCells
       loading={usageLoading}
@@ -420,43 +505,21 @@ export function AgentLibraryRow({
   );
 
   const overflowMenu = (
-    <AgentOverflowMenu
-      agentName={agent.name}
-      {...(storedDescription != null ? { description: storedDescription } : {})}
-      {...(spec != null ? { agentSpec: spec } : {})}
+    <AgentOverflow
+      agent={agent}
       canMutate={canMutate}
-      canUse={canUseAgent}
-      canManage={canManageAgent}
-      canDelete={canDeleteAgent}
+      canUseAgent={canUseAgent}
+      canManageAgent={canManageAgent}
+      canDeleteAgent={canDeleteAgent}
       canManageSchedules={canManageSchedules}
       onEdit={onEdit}
       {...(onManageSchedules != null ? { onManageSchedules } : {})}
     />
   );
 
-  const tryButton = (
-    <PermissionGuard allowed={canUseAgent}>
-      <ShellLink
-        place={{ type: 'agent', agentName: agent.name }}
-        aria-label={`Chat with agent ${agent.name}`}
-        className={auiButtonClass({ variant: 'secondary', size: 'large' })}
-        onNavigate={onTry}
-      >
-        <Icon name="message-square-more" className="size-3.5" />
-        Chat
-      </ShellLink>
-    </PermissionGuard>
-  );
+  const tryButton = <AgentTryButton agentName={agent.name} canUseAgent={canUseAgent} onTry={onTry} />;
 
-  const configurationSummary = (
-    <AgentConfigurationSummary
-      agentName={agent.name}
-      modelLabel={modelLabel}
-      modelTitle={modelTitle}
-      skillNames={skillNames}
-      mcpNames={mcpNames}
-    />
-  );
+  const configurationSummary = <AgentConfigurationCell agent={agent} />;
 
   const nameContent = (
     <AgentNameContent
@@ -726,17 +789,107 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
     });
   };
 
+  const scheduleSummaryFor = (agent: AgentLibraryEntry): AgentScheduleSummary | null | undefined => {
+    const id = libraryAgentId(agent);
+    return showSchedulesColumn
+      ? (scheduleByAgent?.get(id) ??
+          scheduleByAgent?.get(agent.name) ??
+          (scheduleByAgent == null ? null : { count: 0, pausedCount: 0, activeNames: [], pausedNames: [] }))
+      : undefined;
+  };
+
+  const openAgentDetails = (agent: AgentLibraryEntry) => {
+    const agentId = agent.agentId;
+    if (agentId == null) return;
+    track(AnalyticsEvents.Library.AGENT_DETAILS_OPENED, {
+      agent_id: agentId,
+      agent_name: agent.name,
+    });
+    updateShareSearch({
+      agentId,
+      tab: 'overview',
+      sessionId: null,
+      view: null,
+      timeRange: null,
+      createdByMe: null,
+    });
+    shell.openLibraryAgent(agentId);
+  };
+
+  // Own the Sessions value on each row so TanStack rebuilds sort caches when meters load.
+  const tableData = useMemo(
+    (): AgentLibraryTableRow[] =>
+      agents.map(agent => ({
+        ...agent,
+        sessionsCount: usageByAgentId.get(libraryAgentId(agent))?.totalSessions,
+      })),
+    [agents, usageByAgentId],
+  );
+
   if (!open) return null;
+
+  // Headers + sort only; body cells come from SlottedAgentLibraryRow via renderRow.
+  const columns: ColumnDef<AgentLibraryTableRow>[] = [
+    {
+      accessorKey: 'name',
+      header: 'Agent',
+      sortingFn: 'alphanumeric',
+      sortDescFirst: false,
+      meta: { headerClassName: 'w-[11.7rem] min-w-[11.7rem]' },
+    },
+    {
+      id: 'configuration',
+      header: 'Configuration',
+      enableSorting: false,
+    },
+    ...(showSchedulesColumn
+      ? [
+          {
+            id: 'schedules',
+            header: 'Schedules',
+            enableSorting: false,
+            meta: { headerClassName: 'w-[9.1rem] max-w-[9.1rem]' },
+          } satisfies ColumnDef<AgentLibraryTableRow>,
+        ]
+      : []),
+    ...(showMetricsColumns
+      ? [
+          {
+            accessorKey: 'sessionsCount',
+            header: agentLibraryUsageLabels.sessions,
+            sortingFn: (rowA, rowB) =>
+              compareSessionsCount({
+                a: rowA.original.sessionsCount,
+                b: rowB.original.sessionsCount,
+              }),
+            sortDescFirst: false,
+          } satisfies ColumnDef<AgentLibraryTableRow>,
+          {
+            id: 'spend',
+            header: agentLibraryUsageLabels.spend,
+            enableSorting: false,
+          } satisfies ColumnDef<AgentLibraryTableRow>,
+          {
+            id: 'daily',
+            header: agentLibraryUsageLabels.daily,
+            enableSorting: false,
+            meta: { headerClassName: 'w-28' },
+          } satisfies ColumnDef<AgentLibraryTableRow>,
+        ]
+      : []),
+    {
+      id: 'actions',
+      header: () => <span className="sr-only">Actions</span>,
+      enableSorting: false,
+      meta: { headerClassName: 'w-px' },
+    },
+  ];
 
   const renderAgent = (agent: AgentLibraryEntry, variant: 'row' | 'card') => {
     const agentSpec = agent.agentSpec;
     const agentId = agent.agentId;
     const id = libraryAgentId(agent);
-    const summary = showSchedulesColumn
-      ? (scheduleByAgent?.get(id) ??
-        scheduleByAgent?.get(agent.name) ??
-        (scheduleByAgent == null ? null : { count: 0, pausedCount: 0, activeNames: [], pausedNames: [] }))
-      : undefined;
+    const summary = scheduleSummaryFor(agent);
     const usage = usageByAgentId.get(id);
     return (
       <SlottedAgentLibraryRow
@@ -761,21 +914,7 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
         {...(canOpenAgentDetails && agentId != null
           ? {
               openAgentId: agentId,
-              onOpen: () => {
-                track(AnalyticsEvents.Library.AGENT_DETAILS_OPENED, {
-                  agent_id: agentId,
-                  agent_name: agent.name,
-                });
-                updateShareSearch({
-                  agentId,
-                  tab: 'overview',
-                  sessionId: null,
-                  view: null,
-                  timeRange: null,
-                  createdByMe: null,
-                });
-                shell.openLibraryAgent(agentId);
-              },
+              onOpen: () => openAgentDetails(agent),
             }
           : {})}
         onTry={() => {
@@ -854,26 +993,13 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
               {agents.map(agent => renderAgent(agent, 'card'))}
             </ul>
           ) : (
-            <Table className="bg-card-bg">
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead className="w-[11.7rem] min-w-[11.7rem]">Agent</TableHead>
-                  <TableHead>Configuration</TableHead>
-                  {showSchedulesColumn ? <TableHead className="w-[9.1rem] max-w-[9.1rem]">Schedules</TableHead> : null}
-                  {showMetricsColumns ? (
-                    <>
-                      <TableHead>{agentLibraryUsageLabels.sessions}</TableHead>
-                      <TableHead>{agentLibraryUsageLabels.spend}</TableHead>
-                      <TableHead className="w-28">{agentLibraryUsageLabels.daily}</TableHead>
-                    </>
-                  ) : null}
-                  <TableHead className="w-px">
-                    <span className="sr-only">Actions</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>{agents.map(agent => renderAgent(agent, 'row'))}</TableBody>
-            </Table>
+            <DataTable
+              columns={columns}
+              data={tableData}
+              getRowId={agent => libraryAgentId(agent)}
+              renderRow={agent => renderAgent(agent, 'row')}
+              className="bg-card-bg"
+            />
           )}
         </div>
         {!isInitialLoading && !error && (agents.length > 0 || hasPageNav) ? (

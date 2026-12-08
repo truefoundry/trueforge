@@ -961,9 +961,10 @@ export function buildUserMessageFromTurnInput(
       }
       if (part.type === 'text') {
         content.push({ type: 'text', text: part.text });
-      } else {
+      } else if (part.type === 'file') {
         attachments.push(fileContentToAttachment(part, `${turnId}-file-${String(attachments.length)}`));
       }
+      // TODO: render attached artifacts once the composer can attach them.
     }
   }
 
@@ -2096,13 +2097,13 @@ export function extractTurnUserMessageContent(input: TurnInputItem[] | undefined
 
 /**
  * Builds resubmit content for a text-only edit: replaces text with `editedText`
- * while preserving original file parts from the turn record.
+ * while preserving original file and artifact parts from the turn record.
  */
 export function buildEditedUserMessageContent(
   editedText: string,
   originalInput: TurnInputItem[] | undefined,
 ): UserMessageContent {
-  const fileParts: FileContent[] = [];
+  const attachedParts: UserMessageContentItem[] = [];
   for (const item of originalInput ?? []) {
     if (item.type !== EVENT_TYPE.USER_MESSAGE) {
       continue;
@@ -2112,13 +2113,13 @@ export function buildEditedUserMessageContent(
       continue;
     }
     for (const part of content) {
-      if (part.type === 'file') {
-        fileParts.push(part);
+      if (part.type === 'file' || part.type === 'artifact') {
+        attachedParts.push(part);
       }
     }
   }
 
-  if (fileParts.length === 0) {
+  if (attachedParts.length === 0) {
     return editedText;
   }
 
@@ -2126,7 +2127,7 @@ export function buildEditedUserMessageContent(
   if (editedText.trim().length > 0) {
     items.push({ type: 'text', text: editedText });
   }
-  items.push(...fileParts);
+  items.push(...attachedParts);
   return items;
 }
 

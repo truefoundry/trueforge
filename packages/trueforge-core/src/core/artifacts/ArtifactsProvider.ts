@@ -32,7 +32,7 @@ export type ObjectStoreEntry =
   | ({ is_dir: false; last_modified: string } & Pick<ArtifactFile, 'relative_path' | 'size_bytes'>);
 
 /** The user's access to an artifact; `read` allows pulling and only `write` allows pushing new versions. */
-type ArtifactAccess = 'none' | 'read' | 'write';
+type ArtifactAccess = 'read' | 'write';
 
 /** One `list_artifacts` result item; timestamps are ISO-8601 UTC instants. */
 export interface ListedArtifact {
@@ -49,10 +49,12 @@ export interface IArtifactsProvider {
   tenantId: string;
   objectStore: IObjectStore;
   limits: ArtifactPushLimits;
-  /** Undefined when the artifact is not in the tenant. */
+  /** Undefined when the artifact is not in the tenant; `access` is undefined when the user has no access. */
   getArtifactWithAccess(input: {
     artifact_id: string;
-  }): Promise<{ name: string; access: ArtifactAccess; latest_file_metadata: ArtifactFilesMetadata } | undefined>;
+  }): Promise<
+    { name: string; access: ArtifactAccess | undefined; latest_file_metadata: ArtifactFilesMetadata } | undefined
+  >;
   /**
    * One page of existing artifacts the Agent can pull, most recently updated first; a null `page_token` is the
    * first page. Other failures reject.
