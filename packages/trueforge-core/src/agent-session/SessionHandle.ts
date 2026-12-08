@@ -620,6 +620,7 @@ export class SessionHandle<
   }): AgentThread {
     const { definition, extraCapabilities } = input.resolvedDefinition;
     const isChild = Boolean(input.previousThreadSnapshot?.parent);
+    const lastUsedModel = input.previousThreadSnapshot?.model ?? null;
     const capabilities = [
       ...builtinsFromSpec({
         spec: input.spec,
@@ -657,7 +658,8 @@ export class SessionHandle<
       pendingMCPAuth: input.previousThreadSnapshot?.pending_mcp_auth,
       capabilities,
       capabilityState: input.previousThreadSnapshot?.capability_state ?? undefined,
-      lastUsedModel: input.previousThreadSnapshot?.model ?? null,
+      lastUsedModel,
+      resolveLastUsedModel: this.lastUsedModelResolver({ resolver: input.resolver, spec: input.spec, lastUsedModel }),
       tracing: input.tracing,
       logger: input.resolver.logger,
     });
@@ -724,10 +726,28 @@ export class SessionHandle<
         agentInfo: params.request,
         capabilities,
         lastUsedModel: null,
+        resolveLastUsedModel: this.lastUsedModelResolver({
+          resolver: input.resolver,
+          spec: input.spec,
+          lastUsedModel: null,
+        }),
         tracing: input.tracing,
         logger: input.resolver.logger,
       });
     };
+  }
+
+  /** Returns the callback that rebuilds the model a thread last ran on, pinned: no routing. */
+  private lastUsedModelResolver(input: {
+    resolver: ITurnResourceResolver<TTurnCustom>;
+    spec: AgentSpec;
+    lastUsedModel: ModelSnapshot | null;
+  }): AgentThreadConstructorInput['resolveLastUsedModel'] {
+    const { resolver, spec, lastUsedModel } = input;
+    if (lastUsedModel === null) {
+      return null;
+    }
+    return () => resolver.resolveModel({ spec, carriedModel: lastUsedModel, routingInput: undefined });
   }
 
   /** Returns the callback that resolves the model this thread runs on. */

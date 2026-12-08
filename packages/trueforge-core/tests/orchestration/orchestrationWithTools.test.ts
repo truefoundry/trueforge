@@ -119,6 +119,7 @@ describe('orchestration: dynamic sub-agent', () => {
   it('delegates via create_sub_agent, routes child result to parent, then finishes', async () => {
     let agentThreadInput: AgentThreadConstructorInput = {
       lastUsedModel: null,
+      resolveLastUsedModel: null,
       // AgentDefinition
       definition: {
         instruction: INSTRUCTION,
@@ -184,6 +185,7 @@ describe('orchestration: dynamic sub-agent', () => {
       };
       return new AgentThread({
         lastUsedModel: null,
+        resolveLastUsedModel: null,
         definition: agentDefinition,
         resolveModel: () =>
           Promise.resolve({
