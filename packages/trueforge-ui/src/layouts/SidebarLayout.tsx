@@ -703,14 +703,16 @@ function SidebarLayoutBody({ className }: { className?: string }) {
             shellSurfaceBgClassName,
           )}
         >
-          {showAgentConfig ? (
-            <Group
-              id="agent-config-split"
-              orientation="horizontal"
-              className="min-h-0 min-w-0 flex-1"
-              resizeTargetMinimumSize={{ coarse: 24, fine: 11 }}
-            >
+          {/* Keep chat under one keyed Panel so entering/leaving New Agent does not remount Thread. */}
+          <Group
+            id="agent-config-split"
+            orientation="horizontal"
+            className="min-h-0 min-w-0 flex-1"
+            resizeTargetMinimumSize={{ coarse: 24, fine: 11 }}
+          >
+            {showAgentConfig ? (
               <Panel
+                key="agent-config"
                 id="agent-config"
                 defaultSize="40%"
                 minSize="22%"
@@ -721,21 +723,31 @@ function SidebarLayoutBody({ className }: { className?: string }) {
                   <AgentConfigDrawerContainer />
                 </aside>
               </Panel>
+            ) : null}
+            {showAgentConfig ? (
               <Separator
+                key="agent-config-resizer"
                 id="agent-config-resizer"
                 aria-label="Resize agent config"
-                className="relative z-30 w-0 cursor-col-resize outline-none"
+                className="group/resizer relative z-30 w-0 cursor-col-resize focus-visible:outline-none"
               >
                 <div aria-hidden className="absolute inset-y-0 -left-1.25 w-2.75" />
-                <div aria-hidden className="absolute inset-y-0 left-0 w-px bg-border" />
+                <div
+                  aria-hidden
+                  className="absolute inset-y-0 left-0 w-px bg-border transition-colors group-hover/resizer:bg-primary-button-bg group-focus-visible/resizer:bg-primary-button-bg group-focus-visible/resizer:shadow-[0_0_0_0.0625rem_var(--focus-ring)]"
+                />
               </Separator>
-              <Panel id="agent-builder-chat" defaultSize="60%" minSize="30%" className="min-h-0">
-                {chatColumn}
-              </Panel>
-            </Group>
-          ) : (
-            <div className="flex min-h-0 min-w-0 flex-1">{chatColumn}</div>
-          )}
+            ) : null}
+            <Panel
+              key="agent-builder-chat"
+              id="agent-builder-chat"
+              defaultSize={showAgentConfig ? '60%' : '100%'}
+              minSize="30%"
+              className="min-h-0"
+            >
+              {chatColumn}
+            </Panel>
+          </Group>
         </div>
       </div>
 
