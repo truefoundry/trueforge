@@ -62,6 +62,10 @@ const TRAFFIC_ACCESS_TOKEN_HEADER = 'E2B-Traffic-Access-Token';
  * The TTL is also capped by the idle timeout so a cached handle is never older than the sandbox's pause window.
  */
 const SANDBOX_CACHE_TTL_MS = 60_000;
+/** Bounds the heap held by handles of sandboxes that are never used again. */
+const SANDBOX_CACHE_MAX_ENTRIES = 1000;
+/** A logged download URL stops working shortly after the request that used it. */
+const DOWNLOAD_URL_TTL_SECONDS = 60;
 const MIB_PER_GIB = 1024;
 /** Same entrypoint as sandbox.Dockerfile: E2B does not inherit it from the base image. */
 const SANDBOX_START_CMD = '/usr/bin/supervisord -n';
@@ -436,11 +440,31 @@ export class E2BSandboxProvider implements SandboxProvider<E2BSandboxEnvironment
       sandboxId === undefined
         ? await this.createFreshSandbox(environment)
         : await this.restoreExistingSandbox(sandboxId);
-    E2BSandboxProvider.cachedSandboxes.set(this.cacheKey(sandbox.sandboxId), {
+    this.remember({
       sandbox,
       expiresAt: Date.now() + Math.min(SANDBOX_CACHE_TTL_MS, Math.floor(this.sandboxTimeoutMs / 2)),
     });
     return sandbox;
+  }
+
+  /** Drops expired entries on every insert, then the oldest ones beyond the cap. */
+  private remember(entry: CachedSandbox): void {
+    const cache = E2BSandboxProvider.cachedSandboxes;
+    const now = Date.now();
+    for (const [key, cached] of cache) {
+      if (cached.expiresAt <= now) {
+        cache.delete(key);
+      }
+    }
+    const key = this.cacheKey(entry.sandbox.sandboxId);
+    cache.delete(key);
+    cache.set(key, entry);
+    for (const oldest of cache.keys()) {
+      if (cache.size <= SANDBOX_CACHE_MAX_ENTRIES) {
+        break;
+      }
+      cache.delete(oldest);
+    }
   }
 
   private evict(sandboxId: string): void {
@@ -591,6 +615,18 @@ export class E2BSandboxProvider implements SandboxProvider<E2BSandboxEnvironment
     });
   }
 
+  /** Older self-hosted deployments issue no sandbox access token, and the SDK then refuses an expiry. */
+  private async signedDownloadUrl({ sandbox, path }: { sandbox: E2BSandbox; path: string }): Promise<string> {
+    try {
+      return await sandbox.downloadUrl(path, { user: E2B_USER, useSignatureExpiration: DOWNLOAD_URL_TTL_SECONDS });
+    } catch (error) {
+      if (error instanceof InvalidArgumentError) {
+        return await sandbox.downloadUrl(path, { user: E2B_USER });
+      }
+      throw error;
+    }
+  }
+
   /**
    * Reads through the signed file URL rather than the SDK's `files.read`: the SDK's envd client
    * follows redirects, and sandbox code can make envd answer with one that points at an internal
@@ -603,7 +639,7 @@ export class E2BSandboxProvider implements SandboxProvider<E2BSandboxEnvironment
     sandbox: E2BSandbox;
     path: string;
   }): Promise<ReadableStream<Uint8Array>> {
-    const url = await sandbox.downloadUrl(path, { user: E2B_USER });
+    const url = await this.signedDownloadUrl({ sandbox, path });
     const { trafficAccessToken } = sandbox;
     let response: Response;
     try {

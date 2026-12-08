@@ -61,6 +61,7 @@ interface FakeSandboxCalls {
   getInfo: jest.Mock;
   write: jest.Mock;
   makeDir: jest.Mock;
+  downloadUrl: jest.Mock;
 }
 
 /** Builds a Sandbox whose prototype is the real class so type guards and getters behave. */
@@ -74,11 +75,16 @@ function makeSandbox(params: { sandboxId: string; trafficAccessToken?: string })
     getInfo: jest.fn().mockResolvedValue({ type: FileType.FILE, size: 3 }),
     write: jest.fn().mockResolvedValue(undefined),
     makeDir: jest.fn().mockResolvedValue(true),
+    downloadUrl: jest
+      .fn()
+      .mockImplementation((path: string) =>
+        Promise.resolve(`https://49983-${params.sandboxId}.e2b.test/files?path=${path}`),
+      ),
   };
   const sandbox = Object.assign(Object.create(Sandbox.prototype), {
     sandboxId: params.sandboxId,
     trafficAccessToken: params.trafficAccessToken,
-    downloadUrl: (path: string) => Promise.resolve(`https://49983-${params.sandboxId}.e2b.test/files?path=${path}`),
+    downloadUrl: calls.downloadUrl,
     getHost: (port: number) => `${String(port)}-${params.sandboxId}.e2b.test`,
     setTimeout: calls.setTimeout,
     commands: { run: calls.run },
@@ -386,6 +392,25 @@ describe('E2BSandboxProvider sandbox cache', () => {
   });
 });
 
+describe('E2BSandboxProvider cache bounds', () => {
+  it('caps the number of cached handles, dropping the oldest', async () => {
+    const client = makeClient();
+    const provider = makeProvider(client);
+    const { connect } = wireSandbox(client, 'sbx-first');
+    await provider.createSandbox(ENVIRONMENT);
+    for (let index = 0; index < 1000; index++) {
+      wireSandbox(client, `sbx-fill-${String(index)}`);
+      await provider.createSandbox(ENVIRONMENT);
+    }
+
+    wireSandbox(client, 'sbx-first');
+    await provider.exec({ sandboxId: 'sbx-first', command: 'ls' });
+
+    // Evicted by the cap although unexpired, so it is restored rather than served from memory.
+    expect(connect).toHaveBeenCalledWith('sbx-first', expect.anything());
+  });
+});
+
 describe('E2BSandboxProvider cache scope', () => {
   it('does not serve a cached sandbox to a provider with other credentials', async () => {
     const client = makeClient();
@@ -477,6 +502,33 @@ describe('E2BSandboxProvider files', () => {
       expect.stringContaining('49983-sbx-down.e2b.test/files'),
       expect.objectContaining({ redirect: 'error', headers: { 'E2B-Traffic-Access-Token': 'traffic-token' } }),
     );
+  });
+
+  it('asks for a short-lived signature on the download URL', async () => {
+    const client = makeClient();
+    const { calls } = wireSandbox(client, 'sbx-sig');
+    stubDownload(() => Promise.resolve(fileResponse([1])));
+    const provider = makeProvider(client);
+    await provider.createSandbox(ENVIRONMENT);
+
+    await provider.downloadFile({ sandboxId: 'sbx-sig', path: '/a' });
+
+    expect(calls.downloadUrl).toHaveBeenCalledWith('/a', expect.objectContaining({ useSignatureExpiration: 60 }));
+  });
+
+  it('falls back to an unexpiring URL when the sandbox has no access token', async () => {
+    const client = makeClient();
+    const { calls } = wireSandbox(client, 'sbx-unsecured');
+    stubDownload(() => Promise.resolve(fileResponse([1])));
+    calls.downloadUrl.mockImplementation((path: string, opts: { useSignatureExpiration?: number }) =>
+      opts.useSignatureExpiration === undefined
+        ? Promise.resolve(`https://49983-sbx-unsecured.e2b.test/files?path=${path}`)
+        : Promise.reject(new InvalidArgumentError('Signature expiration can be used only when sandbox is secured.')),
+    );
+    const provider = makeProvider(client);
+    await provider.createSandbox(ENVIRONMENT);
+
+    await expect(provider.downloadFile({ sandboxId: 'sbx-unsecured', path: '/a' })).resolves.toEqual(Buffer.from([1]));
   });
 
   it('does not follow a redirect from the sandbox', async () => {

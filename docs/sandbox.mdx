@@ -133,7 +133,7 @@ Custom environments are owned by the user who created them. You cannot delete an
 
 A sandbox runs code the agent writes, so you may want to limit what it can reach on the network. By default egress is **unrestricted**. Each environment has two controls under **Networking** to tighten that:
 
-- **Domain allow list**: a comma-separated list of hosts the sandbox may reach, for example `api.github.com,api.openai.com`. Requests to any host not on the list are blocked. Use this to scope the sandbox to the services a task actually needs.
+- **Domain allow list**: a comma-separated list of hosts the sandbox may reach, for example `api.github.com,api.openai.com`. Requests to any host not on the list are blocked. Use this to scope the sandbox to the services a task actually needs. The list filters destinations only: with E2B, DNS queries to the sandbox's nameserver (`8.8.8.8` by default) are also allowed, so code in the sandbox can still send small amounts of data out through DNS. Use **Block all network** when that matters.
 - **Block all network**: no outbound access at all. The domain allow list and [secrets](#secrets) are ignored while this is on. Use it for environments that only run local code and file operations.
 
 | Networking | Outbound access |
