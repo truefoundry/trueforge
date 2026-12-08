@@ -173,6 +173,19 @@ export function createOperationMetrics(registry: Registry): OperationMetrics {
     buckets: HTTP_REQUEST_DURATION_BUCKETS_SECONDS,
     registers: [registry],
   });
+  const e2bOperations = new Counter({
+    name: 'tfg_e2b_sandbox_operations_total',
+    help: 'E2B sandbox provider calls',
+    labelNames: ['operation', 'outcome'],
+    registers: [registry],
+  });
+  const e2bOperationDuration = new Histogram({
+    name: 'tfg_e2b_sandbox_operation_duration_seconds',
+    help: 'E2B sandbox provider call duration in seconds',
+    labelNames: ['operation', 'outcome'],
+    buckets: HTTP_REQUEST_DURATION_BUCKETS_SECONDS,
+    registers: [registry],
+  });
 
   return {
     recordOutboundHttpRequest({ module, outcome, statusClass, durationSeconds }): void {
@@ -247,6 +260,10 @@ export function createOperationMetrics(registry: Registry): OperationMetrics {
     },
     recordPostgresQuery({ outcome, durationSeconds }): void {
       postgresQueryDuration.observe({ outcome }, durationSeconds);
+    },
+    recordE2bSandboxOperation({ operation, outcome, durationSeconds }): void {
+      e2bOperations.inc({ operation, outcome });
+      e2bOperationDuration.observe({ operation, outcome }, durationSeconds);
     },
   };
 }

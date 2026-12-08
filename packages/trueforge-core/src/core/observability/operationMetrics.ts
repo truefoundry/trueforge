@@ -96,6 +96,11 @@ export type ServiceFoundryOutcome = 'success' | 'error' | 'timeout';
 /** Postgres query result. SQL text and table names stay off the label. */
 export type PostgresQueryOutcome = 'success' | 'error';
 
+/** E2B provider call. Sandbox ids and file paths stay off the label. */
+export type E2bSandboxOperation = 'create' | 'exec' | 'download' | 'upload' | 'build' | 'build_status';
+
+export type E2bSandboxOutcome = 'success' | 'error';
+
 /**
  * Server-owned operation metrics. Core times work and reports outcomes; it does not
  * import a metrics client. The process installs one recorder with `configureOperationMetrics`.
@@ -157,6 +162,11 @@ export interface OperationMetrics {
     durationSeconds: number;
   }): void;
   recordPostgresQuery(options: { outcome: PostgresQueryOutcome; durationSeconds: number }): void;
+  recordE2bSandboxOperation(options: {
+    operation: E2bSandboxOperation;
+    outcome: E2bSandboxOutcome;
+    durationSeconds: number;
+  }): void;
 }
 
 let currentOperationMetrics: OperationMetrics | undefined;
@@ -206,6 +216,38 @@ export async function observeMcpOperation<T>({
       outcome: outcomeOfError === undefined ? 'error' : outcomeOfError(error),
       durationSeconds: elapsedSeconds(startedMs),
     });
+    throw error;
+  }
+}
+
+/**
+ * Time `run` and record one E2B provider call. Daytona calls are timed by its own SDK, so only E2B needs this.
+ * `outcomeOf` lets a call that reports failure in its result (exec) count as an error without throwing.
+ */
+export async function observeE2bSandboxOperation<T>({
+  operation,
+  run,
+  outcomeOf,
+}: {
+  operation: E2bSandboxOperation;
+  run: () => Promise<T>;
+  outcomeOf?: (result: T) => E2bSandboxOutcome;
+}): Promise<T> {
+  const metrics = getOperationMetrics();
+  if (metrics === undefined) {
+    return run();
+  }
+  const startedMs = performance.now();
+  try {
+    const result = await run();
+    metrics.recordE2bSandboxOperation({
+      operation,
+      outcome: outcomeOf === undefined ? 'success' : outcomeOf(result),
+      durationSeconds: elapsedSeconds(startedMs),
+    });
+    return result;
+  } catch (error) {
+    metrics.recordE2bSandboxOperation({ operation, outcome: 'error', durationSeconds: elapsedSeconds(startedMs) });
     throw error;
   }
 }

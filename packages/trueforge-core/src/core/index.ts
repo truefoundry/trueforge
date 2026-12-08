@@ -206,9 +206,12 @@ export {
   elapsedSeconds,
   getOperationMetrics,
   httpStatusClass,
+  observeE2bSandboxOperation,
   observeMcpOperation,
 } from './observability/operationMetrics';
 export type {
+  E2bSandboxOperation,
+  E2bSandboxOutcome,
   HarnessLimit,
   LlmFinishReason,
   LlmProviderType,

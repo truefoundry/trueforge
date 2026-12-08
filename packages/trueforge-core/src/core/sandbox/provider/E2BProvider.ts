@@ -22,6 +22,7 @@ import {
 } from 'e2b';
 import { dirname, join } from 'node:path/posix';
 import type { Logger } from 'winston';
+import { observeE2bSandboxOperation } from '../../observability/operationMetrics';
 import { extractErrorLogFields } from '../../util/errorLogFields';
 import type { CodeModeTransport } from '../codeMode/CodeModeTransport';
 import { CodeModeNatsTransport, type CodeModeHostConnection } from '../codeMode/nats/CodeModeNatsTransport';
@@ -253,42 +254,52 @@ export class E2BSandboxProvider implements SandboxProvider<E2BSandboxEnvironment
 
   /** Registers this environment's template and returns without waiting for the build. */
   async build(environment: E2BSandboxEnvironment): Promise<SandboxBuild> {
-    const buildScript = environment.image?.type === 'build' ? environment.image.build_script : undefined;
-    const base = this.client.Template().fromImage(environment.image_uri).setUser(E2B_USER);
-    const template = (buildScript !== undefined && buildScript.length > 0 ? base.runCmd(buildScript) : base)
-      .setWorkdir(E2B_WORKSPACE_DIR)
-      .setStartCmd(SANDBOX_START_CMD, waitForTcpPort(this.natsBridgePort));
-    await this.client.Template.buildInBackground(template, environment.template_ref, {
-      cpuCount: Math.ceil(environment.resources.cpu),
-      memoryMB: Math.ceil(environment.resources.memory * MIB_PER_GIB),
+    return observeE2bSandboxOperation({
+      operation: 'build',
+      run: async () => {
+        const buildScript = environment.image?.type === 'build' ? environment.image.build_script : undefined;
+        const base = this.client.Template().fromImage(environment.image_uri).setUser(E2B_USER);
+        const template = (buildScript !== undefined && buildScript.length > 0 ? base.runCmd(buildScript) : base)
+          .setWorkdir(E2B_WORKSPACE_DIR)
+          .setStartCmd(SANDBOX_START_CMD, waitForTcpPort(this.natsBridgePort));
+        await this.client.Template.buildInBackground(template, environment.template_ref, {
+          cpuCount: Math.ceil(environment.resources.cpu),
+          memoryMB: Math.ceil(environment.resources.memory * MIB_PER_GIB),
+        });
+        return {
+          status: 'pending',
+          reason: 'Sandbox image build started.',
+          metadata: this.metadata(environment),
+        };
+      },
     });
-    return {
-      status: 'pending',
-      reason: 'Sandbox image build started.',
-      metadata: this.metadata(environment),
-    };
   }
 
   /** Current build status for this environment. Read-only: never kicks off a build. */
   async getBuildStatus(environment: E2BSandboxEnvironment): Promise<SandboxBuild> {
-    const metadata = this.metadata(environment);
-    let latest: { status: TemplateBuildStatus } | undefined;
-    try {
-      [latest] = await this.client.Template.listBuilds(environment.template_ref, { limit: 1 }).nextItems();
-    } catch (error) {
-      if (!(error instanceof TemplateNotFoundError)) {
-        throw error;
-      }
-    }
-    if (latest === undefined) {
-      return { status: 'pending', reason: E2B_TEMPLATE_NOT_STARTED_REASON, metadata };
-    }
-    const status = toBuildStatus(latest.status);
-    return {
-      status,
-      reason: status === 'ready' ? null : `Sandbox image build in progress (${latest.status}).`,
-      metadata,
-    };
+    return observeE2bSandboxOperation({
+      operation: 'build_status',
+      run: async () => {
+        const metadata = this.metadata(environment);
+        let latest: { status: TemplateBuildStatus } | undefined;
+        try {
+          [latest] = await this.client.Template.listBuilds(environment.template_ref, { limit: 1 }).nextItems();
+        } catch (error) {
+          if (!(error instanceof TemplateNotFoundError)) {
+            throw error;
+          }
+        }
+        if (latest === undefined) {
+          return { status: 'pending', reason: E2B_TEMPLATE_NOT_STARTED_REASON, metadata };
+        }
+        const status = toBuildStatus(latest.status);
+        return {
+          status,
+          reason: status === 'ready' ? null : `Sandbox image build in progress (${latest.status}).`,
+          metadata,
+        };
+      },
+    });
   }
 
   private async restoreExistingSandbox(sandboxId: string): Promise<E2BSandbox> {
@@ -345,63 +356,74 @@ export class E2BSandboxProvider implements SandboxProvider<E2BSandboxEnvironment
   }
 
   async createSandbox(environment?: E2BSandboxEnvironment): Promise<{ sandboxId: string }> {
-    return context.with(suppressTracing(context.active()), async () => {
-      const sandbox = await this.getOrCreateSandbox(undefined, environment);
-      this.logger.debug(`Sandbox created: id=${sandbox.sandboxId}`);
-      return { sandboxId: sandbox.sandboxId };
+    return observeE2bSandboxOperation({
+      operation: 'create',
+      run: async () => {
+        return context.with(suppressTracing(context.active()), async () => {
+          const sandbox = await this.getOrCreateSandbox(undefined, environment);
+          this.logger.debug(`Sandbox created: id=${sandbox.sandboxId}`);
+          return { sandboxId: sandbox.sandboxId };
+        });
+      },
     });
   }
 
   async exec(params: SandboxExecParams): Promise<ExecResult> {
-    return context.with(suppressTracing(context.active()), async (): Promise<ExecResult> => {
-      const output: string[] = [];
-      try {
-        const sandbox = await this.getOrCreateSandbox(params.sandboxId);
-        // Keeps an actively used sandbox from being paused mid-conversation.
-        await sandbox.setTimeout(this.sandboxTimeoutMs);
-        const result = await sandbox.commands.run(params.command, {
-          user: E2B_USER,
-          cwd: params.cwd ?? E2B_WORKSPACE_DIR,
-          envs: params.env ?? {},
-          timeoutMs: (params.timeoutSeconds ?? this.timeoutMs / 1000) * 1000,
-          onStdout: chunk => {
-            output.push(chunk);
-          },
-          onStderr: chunk => {
-            output.push(chunk);
-          },
+    return observeE2bSandboxOperation({
+      operation: 'exec',
+      outcomeOf: result => (result.success ? 'success' : 'error'),
+      run: async () => {
+        return context.with(suppressTracing(context.active()), async (): Promise<ExecResult> => {
+          const output: string[] = [];
+          try {
+            const sandbox = await this.getOrCreateSandbox(params.sandboxId);
+            // Keeps an actively used sandbox from being paused mid-conversation.
+            await sandbox.setTimeout(this.sandboxTimeoutMs);
+            const result = await sandbox.commands.run(params.command, {
+              user: E2B_USER,
+              cwd: params.cwd ?? E2B_WORKSPACE_DIR,
+              envs: params.env ?? {},
+              timeoutMs: (params.timeoutSeconds ?? this.timeoutMs / 1000) * 1000,
+              onStdout: chunk => {
+                output.push(chunk);
+              },
+              onStderr: chunk => {
+                output.push(chunk);
+              },
+            });
+            return {
+              success: true,
+              response: {
+                exitCode: result.exitCode,
+                result: commandOutput({ chunks: output, stdout: result.stdout, stderr: result.stderr }),
+              },
+            };
+          } catch (error) {
+            // A non-zero exit is a command result, not an infrastructure failure.
+            if (error instanceof CommandExitError) {
+              return {
+                success: true,
+                response: {
+                  exitCode: error.exitCode,
+                  result: commandOutput({ chunks: output, stdout: asText(error.stdout), stderr: asText(error.stderr) }),
+                },
+              };
+            }
+            this.evict(params.sandboxId);
+            if (error instanceof SandboxNotAvailableError) {
+              throw error;
+            }
+            if (error instanceof SandboxNotFoundError) {
+              throw new SandboxNotAvailableError(params.sandboxId);
+            }
+            this.logger.error('Sandbox execution error', {
+              ...extractErrorLogFields(error),
+              reportable_error: { error },
+            });
+            return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+          }
         });
-        return {
-          success: true,
-          response: {
-            exitCode: result.exitCode,
-            result: commandOutput({ chunks: output, stdout: result.stdout, stderr: result.stderr }),
-          },
-        };
-      } catch (error) {
-        // A non-zero exit is a command result, not an infrastructure failure.
-        if (error instanceof CommandExitError) {
-          return {
-            success: true,
-            response: {
-              exitCode: error.exitCode,
-              result: commandOutput({ chunks: output, stdout: asText(error.stdout), stderr: asText(error.stderr) }),
-            },
-          };
-        }
-        this.evict(params.sandboxId);
-        if (error instanceof SandboxNotAvailableError) {
-          throw error;
-        }
-        if (error instanceof SandboxNotFoundError) {
-          throw new SandboxNotAvailableError(params.sandboxId);
-        }
-        this.logger.error('Sandbox execution error', {
-          ...extractErrorLogFields(error),
-          reportable_error: { error },
-        });
-        return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
-      }
+      },
     });
   }
 
@@ -419,48 +441,58 @@ export class E2BSandboxProvider implements SandboxProvider<E2BSandboxEnvironment
   }
 
   async downloadFile(params: { sandboxId: string; path: string }): Promise<Buffer> {
-    return context.with(suppressTracing(context.active()), async () => {
-      try {
-        const sandbox = await this.getOrCreateSandbox(params.sandboxId);
-        const info = await this.getFileInfo(sandbox, params.path);
-        if (info === null) {
-          throw new SandboxFileNotFoundError(params.path);
-        }
-        if (info.isDir) {
-          throw new SandboxPathIsDirectoryError(params.path);
-        }
-        if (info.size > this.fileMaxBytesForDownload) {
-          throw new SandboxFileTooLargeError(params.path, info.size, this.fileMaxBytesForDownload);
-        }
-        return Buffer.from(await sandbox.files.read(params.path, { format: 'bytes', user: E2B_USER }));
-      } catch (error) {
-        if (error instanceof FileNotFoundError) {
-          throw new SandboxFileNotFoundError(params.path);
-        }
-        if (error instanceof SandboxNotFoundError) {
-          this.evict(params.sandboxId);
-          throw new SandboxNotAvailableError(params.sandboxId);
-        }
-        throw error;
-      }
+    return observeE2bSandboxOperation({
+      operation: 'download',
+      run: async () => {
+        return context.with(suppressTracing(context.active()), async () => {
+          try {
+            const sandbox = await this.getOrCreateSandbox(params.sandboxId);
+            const info = await this.getFileInfo(sandbox, params.path);
+            if (info === null) {
+              throw new SandboxFileNotFoundError(params.path);
+            }
+            if (info.isDir) {
+              throw new SandboxPathIsDirectoryError(params.path);
+            }
+            if (info.size > this.fileMaxBytesForDownload) {
+              throw new SandboxFileTooLargeError(params.path, info.size, this.fileMaxBytesForDownload);
+            }
+            return Buffer.from(await sandbox.files.read(params.path, { format: 'bytes', user: E2B_USER }));
+          } catch (error) {
+            if (error instanceof FileNotFoundError) {
+              throw new SandboxFileNotFoundError(params.path);
+            }
+            if (error instanceof SandboxNotFoundError) {
+              this.evict(params.sandboxId);
+              throw new SandboxNotAvailableError(params.sandboxId);
+            }
+            throw error;
+          }
+        });
+      },
     });
   }
 
   async uploadFile(params: { sandboxId: string; remotePath: string; content: Buffer }): Promise<void> {
-    return context.with(suppressTracing(context.active()), async () => {
-      try {
-        const sandbox = await this.getOrCreateSandbox(params.sandboxId);
-        await sandbox.files.makeDir(dirname(params.remotePath), { user: E2B_USER });
-        // A pooled Node Buffer shares one ArrayBuffer with unrelated bytes; copying the view into
-        // its own Uint8Array yields an ArrayBuffer holding exactly this file's bytes.
-        await sandbox.files.write(params.remotePath, new Uint8Array(params.content).buffer, { user: E2B_USER });
-      } catch (error) {
-        if (error instanceof SandboxNotFoundError) {
-          this.evict(params.sandboxId);
-          throw new SandboxNotAvailableError(params.sandboxId);
-        }
-        throw error;
-      }
+    return observeE2bSandboxOperation({
+      operation: 'upload',
+      run: async () => {
+        return context.with(suppressTracing(context.active()), async () => {
+          try {
+            const sandbox = await this.getOrCreateSandbox(params.sandboxId);
+            await sandbox.files.makeDir(dirname(params.remotePath), { user: E2B_USER });
+            // A pooled Node Buffer shares one ArrayBuffer with unrelated bytes; copying the view into
+            // its own Uint8Array yields an ArrayBuffer holding exactly this file's bytes.
+            await sandbox.files.write(params.remotePath, new Uint8Array(params.content).buffer, { user: E2B_USER });
+          } catch (error) {
+            if (error instanceof SandboxNotFoundError) {
+              this.evict(params.sandboxId);
+              throw new SandboxNotAvailableError(params.sandboxId);
+            }
+            throw error;
+          }
+        });
+      },
     });
   }
 
