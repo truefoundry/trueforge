@@ -70,29 +70,15 @@ function turnUpdateStatus(event: TimelineEvent): string | undefined {
 }
 
 /**
- * A sub-agent approval_required with no later per-call approval or matching
- * allow-session policy. The turn can already be `running` (a sibling resumed)
- * while this lane is still waiting, so the live clock must keep ticking.
+ * A sub-agent approval_required with no later per-call approval. The turn can
+ * already be `running` (a sibling resumed) while this lane is still waiting,
+ * so the live clock must keep ticking.
  */
 function turnHasOpenSubAgentApprovalWait(turn: SessionTurnView): boolean {
-  const toolCallRequests = new Map<string, SubAgentToolCallRequest>();
   const open = new Set<string>();
   for (const raw of turn.events) {
     const event = asTimelineEvent(raw);
     if (event == null) continue;
-    if (event.type === 'model.message') {
-      const startedAtMs = parseTimestamp(eventCreatedAt(event)) ?? 0;
-      for (const toolCall of toolCallsOf(event)) {
-        if (typeof toolCall.id !== 'string') continue;
-        toolCallRequests.set(toolCall.id, {
-          startedAtMs,
-          threadId: eventThreadId(event),
-          modelEventId: eventId(event),
-          toolCall,
-        });
-      }
-      continue;
-    }
     if (event.type === 'tool.approval_required') {
       if (eventThreadId(event) === MAIN_THREAD_ID) continue;
       for (const toolCall of toolCallsOf(event)) {
@@ -103,12 +89,6 @@ function turnHasOpenSubAgentApprovalWait(turn: SessionTurnView): boolean {
     if (event.type === 'user.tool_approval') {
       const toolCallId = readString(event, 'toolCallId', 'tool_call_id');
       if (toolCallId != null) open.delete(toolCallId);
-      continue;
-    }
-    if (event.type === 'user.tool_approval_policy') {
-      for (const toolCallId of policyCoveredToolCallIds({ event, candidates: open, toolCallRequests })) {
-        open.delete(toolCallId);
-      }
     }
   }
   return open.size > 0;
@@ -294,56 +274,20 @@ function waitHasVisibleCompressedDuration({
 }
 
 /**
- * Pending tool-call ids that a `user.tool_approval_policy` (allow_session /
- * allow for N min) covers. Matches on the `server/tool` label, so one policy
- * resolves every sibling waiting on that same tool.
- */
-function policyCoveredToolCallIds({
-  event,
-  candidates,
-  toolCallRequests,
-}: {
-  event: TimelineEvent;
-  candidates: Iterable<string>;
-  toolCallRequests: Map<string, SubAgentToolCallRequest> | undefined;
-}): string[] {
-  const policies = Array.isArray(event.policies) ? event.policies.filter(isRecord) : [];
-  const labels = new Set(
-    policies
-      .map(policy => {
-        const server = readString(policy, 'serverName', 'server_name') ?? '';
-        const name = typeof policy.name === 'string' ? policy.name : '';
-        return [server, name].filter(part => part.length > 0).join('/');
-      })
-      .filter(label => label.length > 0),
-  );
-  if (labels.size === 0) return [];
-  const covered: string[] = [];
-  for (const toolCallId of candidates) {
-    const label = mcpToolSlashLabel(toolCallRequests?.get(toolCallId)?.toolCall);
-    if (label.length > 0 && labels.has(label)) covered.push(toolCallId);
-  }
-  return covered;
-}
-
-/**
- * Per-sub-agent approval waits (approval_required → user.tool_approval, or a
- * matching user.tool_approval_policy). Independent of turn.update: approving
- * one sibling resumes the turn but other sub-agents stay waiting — those waits
- * must still render as paused.
+ * Per-sub-agent approval waits (approval_required → user.tool_approval).
+ * Independent of turn.update: approving one sibling resumes the turn but
+ * other sub-agents stay waiting — those waits must still render as paused.
  */
 function collectSubAgentApprovalWaits({
   events,
   turnDoneMs,
   nowMs,
   threadDoneMsById,
-  toolCallRequests,
 }: {
   events: TimelineEvent[];
   turnDoneMs: number | null;
   nowMs: number;
   threadDoneMsById: Map<string, number>;
-  toolCallRequests: Map<string, SubAgentToolCallRequest> | undefined;
 }): SubAgentApprovalWait[] {
   const openByToolCallId = new Map<string, { threadId: string; startMs: number; eventId: string }>();
   const waits: SubAgentApprovalWait[] = [];
@@ -381,16 +325,6 @@ function collectSubAgentApprovalWaits({
         if (typeof toolCall.id !== 'string') continue;
         if (openByToolCallId.has(toolCall.id)) continue;
         openByToolCallId.set(toolCall.id, { threadId, startMs: eventMs, eventId: eventId(event) });
-      }
-      continue;
-    }
-    if (event.type === 'user.tool_approval_policy') {
-      for (const toolCallId of policyCoveredToolCallIds({
-        event,
-        candidates: [...openByToolCallId.keys()],
-        toolCallRequests,
-      })) {
-        closeWait(toolCallId, eventMs);
       }
       continue;
     }
@@ -607,21 +541,15 @@ function pauseAnchorFields({
 function collectApprovalToolResumeMs({
   events,
   pauseWindows,
-  toolCallRequests,
 }: {
   events: TimelineEvent[];
   pauseWindows: PauseWindow[];
-  toolCallRequests: Map<string, SubAgentToolCallRequest> | undefined;
 }): Map<string, number> {
   const resumeByToolCallId = new Map<string, number>();
-  const pendingToolCallIds = new Set<string>();
   for (const event of events) {
     if (event.type !== 'tool.approval_required') continue;
     const eventMs = parseTimestamp(eventCreatedAt(event));
     if (eventMs == null) continue;
-    for (const toolCall of toolCallsOf(event)) {
-      if (typeof toolCall.id === 'string') pendingToolCallIds.add(toolCall.id);
-    }
     const window = pauseWindowForMs(pauseWindows, eventMs);
     if (window == null) continue;
     for (const toolCall of toolCallsOf(event)) {
@@ -638,16 +566,6 @@ function collectApprovalToolResumeMs({
   for (const event of events) {
     const eventMs = parseTimestamp(eventCreatedAt(event));
     if (eventMs == null) continue;
-    if (event.type === 'user.tool_approval_policy') {
-      for (const toolCallId of policyCoveredToolCallIds({
-        event,
-        candidates: pendingToolCallIds,
-        toolCallRequests,
-      })) {
-        markResume(toolCallId, eventMs);
-      }
-      continue;
-    }
     if (event.type !== 'user.tool_approval') continue;
     const toolCallId = readString(event, 'toolCallId', 'tool_call_id');
     if (toolCallId != null) markResume(toolCallId, eventMs);
@@ -798,7 +716,6 @@ export function buildSessionTimelineSegments(
       turnDoneMs,
       nowMs,
       threadDoneMsById,
-      toolCallRequests: toolCallRequestsByTurnId.get(turn.turnId),
     });
     // Chip stays compression-only only when the wait span keeps visible width after
     // pause compression (pre-pause and/or post-resume). Pure in-pause waits keep a painted chip.
@@ -857,11 +774,7 @@ export function buildSessionTimelineSegments(
       });
     }
 
-    const approvalToolResumeMs = collectApprovalToolResumeMs({
-      events,
-      pauseWindows,
-      toolCallRequests: toolCallRequestsByTurnId.get(turn.turnId),
-    });
+    const approvalToolResumeMs = collectApprovalToolResumeMs({ events, pauseWindows });
     const compactionEndMsByStartedId = compactionEndTimes(events);
 
     for (const event of events) {
