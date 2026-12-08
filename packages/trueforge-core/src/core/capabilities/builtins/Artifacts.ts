@@ -89,11 +89,11 @@ function buildArtifactsInstruction(builder: InstructionBuilder): void {
   builder.addSection(
     ARTIFACTS_INSTRUCTION_TAG,
     dedent`
-      The Agent has system tools, ${PUSH_ARTIFACT_TOOL_NAME}, ${PULL_ARTIFACT_TOOL_NAME}, ${LIST_ARTIFACTS_TOOL_NAME} and ${UPDATE_ARTIFACT_TOOL_NAME}, for artifacts: named, versioned files or sets of files (e.g. a report, document, web page, dashboard or dataset) that outlive the sandbox, so the user can open, share and come back to them later. ${PUSH_ARTIFACT_TOOL_NAME} saves a sandbox file or directory as an artifact; ${PULL_ARTIFACT_TOOL_NAME} downloads the latest files of an artifact into the sandbox; ${LIST_ARTIFACTS_TOOL_NAME} lists existing artifacts the Agent can pull; ${UPDATE_ARTIFACT_TOOL_NAME} renames an artifact.
+      The Agent has system tools, ${PUSH_ARTIFACT_TOOL_NAME}, ${PULL_ARTIFACT_TOOL_NAME}, ${LIST_ARTIFACTS_TOOL_NAME} and ${UPDATE_ARTIFACT_TOOL_NAME}, for artifacts: named files or sets of files (e.g. a report, document, web page, dashboard or dataset) that outlive the sandbox, so the user can open, share and come back to them later. ${PUSH_ARTIFACT_TOOL_NAME} saves a sandbox file or directory as an artifact; ${PULL_ARTIFACT_TOOL_NAME} downloads the latest files of an artifact into the sandbox; ${LIST_ARTIFACTS_TOOL_NAME} lists existing artifacts the Agent can pull; ${UPDATE_ARTIFACT_TOOL_NAME} renames an artifact.
 
       When to use ${PUSH_ARTIFACT_TOOL_NAME}:
       - The user asks to save, keep, share, publish or export files built in the sandbox, in any words (e.g. "save this report", "share it with my team", "keep a copy"); the user does not need to say "artifact".
-      - The user asks to change an existing artifact: push the updated files to its artifact_id as a new version instead of creating a new artifact.
+      - The user asks to change an existing artifact: push the updated files to its artifact_id instead of creating a new artifact.
       - Not unasked: when the Agent creates files the user may want to keep (e.g. a report or dashboard), it leaves them in the sandbox and offers to save them as an artifact.
       - Not for scratch, intermediate or temporary files.
 
@@ -113,7 +113,7 @@ function buildArtifactsInstruction(builder: InstructionBuilder): void {
 /** What the tool does and its limits — param details live on the Zod schema `.describe`s. */
 function pushArtifactToolDescription(limits: IArtifactsProvider['limits']): string {
   return [
-    'Save a sandbox file or directory as an artifact the user can open and share: a new artifact, or a new version of an existing one. Returns the artifact id and name.',
+    'Save a sandbox file or directory as an artifact the user can open and share: a new artifact, or an update to an existing one. Returns the artifact id and name.',
     'Call it only when the user asks, in any words, to save, keep, share, publish or export files, or to change or rename an existing artifact; the user does not need to say "artifact". Never push new files unasked.',
     '',
     'Rules:',
