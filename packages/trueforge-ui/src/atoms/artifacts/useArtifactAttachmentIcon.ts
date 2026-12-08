@@ -52,12 +52,7 @@ function findCachedArtifact(queryClient: QueryClient, artifactId: string): Artif
  * Resolves a folder/file icon for an artifact attachment chip.
  * Uses encoded composer metadata when present; otherwise list caches or a detail fetch.
  */
-export function useArtifactAttachmentIcon(attachment: {
-  name: string;
-  type?: string | undefined;
-  contentType?: string | undefined;
-  content?: readonly { type: string; mimeType?: string; data?: string; filename?: string }[] | undefined;
-}): string {
+export function useArtifactAttachmentIcon(attachment: Parameters<typeof parseArtifactAttachment>[0]): string {
   const artifactServer = useOptionalArtifactServer();
   const queryClient = useServerQueryClient();
   const parsed = parseArtifactAttachment(attachment);
@@ -68,7 +63,12 @@ export function useArtifactAttachmentIcon(attachment: {
   const detailQuery = useQuery(
     {
       queryKey: queryKeys.artifacts.detail(parsed?.artifactId ?? ''),
-      queryFn: () => artifactServer!.getArtifact({ id: parsed!.artifactId }),
+      queryFn: () => {
+        if (artifactServer == null || parsed == null) {
+          return Promise.reject(new Error('Artifact detail fetch is missing a server or artifact id'));
+        }
+        return artifactServer.getArtifact({ id: parsed.artifactId });
+      },
       enabled: needsFetch,
       staleTime: Infinity,
     },
