@@ -1,5 +1,4 @@
-import type { AgentMetadata } from '../../../src/core/llm/ILLM';
-import { buildOutboundRequestHeaders } from '../../../src/core/llm/VercelAILLM';
+import { type AgentMetadata, buildOutboundRequestHeaders } from '../../../src/core/llm/requestOptions';
 
 const METADATA: AgentMetadata = { 'tfg.thread_id': 'main', 'tfg.usage_reason': 'compaction' };
 
