@@ -17,6 +17,7 @@ import { artifactIdFromRef, artifactRef } from '../../utils/artifactRef.js';
 import { getErrorMessage } from '../../utils/getErrorMessage.js';
 import { triggerBrowserDownload } from '../../utils/triggerBrowserDownload.js';
 import { EmptyScreen } from '../EmptyScreen.js';
+import { cn } from '../lib/cn.js';
 import { PageHeader } from '../PageHeader.js';
 import SearchInput from '../primitives/SearchInput.js';
 import { Skeleton } from '../primitives/Skeleton.js';
@@ -187,7 +188,13 @@ function ArtifactsPageBody() {
         }
       />
       <div data-slot="aui_file-preview-row" className="flex min-h-0 w-full min-w-0 flex-1">
-        <div className="min-h-0 min-w-0 flex-1 overflow-auto px-4 py-4">
+        <div
+          className={cn(
+            'flex min-h-0 min-w-0 flex-1 flex-col px-4 py-4',
+            // Empty / error states scroll on this pane; the table card owns its own overflow.
+            (error != null || showSkeleton || artifacts.length === 0) && 'overflow-auto',
+          )}
+        >
           {error != null ? (
             <div role="alert" className="flex h-full flex-col items-center justify-center">
               <EmptyScreen
@@ -205,25 +212,29 @@ function ArtifactsPageBody() {
           ) : artifacts.length === 0 ? (
             <ArtifactsEmptyState title={name} />
           ) : (
-            <div className="overflow-hidden rounded-lg border border-border">
-              <ArtifactsTable
-                artifacts={artifacts}
-                selectedKey={preview.target?.turnId}
-                onOpen={openPreview}
-                onDownload={artifact => void downloadArtifact(artifact)}
-                onEdit={setEditing}
-              />
-              {hasPageNav ? (
-                <TableTokenPagination
-                  pageSize={pageSize}
-                  rowCount={artifacts.length}
-                  canPrev={previousPageToken != null}
-                  canNext={nextPageToken != null}
-                  onPrev={() => setPageCursor({ scope: pageScope, token: previousPageToken })}
-                  onNext={handleNextPage}
-                  pageSizeOptions={PAGE_SIZE_OPTIONS}
-                  onPageSizeChange={setPageSize}
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border">
+              <div className="min-h-0 flex-1 overflow-auto">
+                <ArtifactsTable
+                  artifacts={artifacts}
+                  selectedKey={preview.target?.turnId}
+                  onOpen={openPreview}
+                  onDownload={artifact => void downloadArtifact(artifact)}
+                  onEdit={setEditing}
                 />
+              </div>
+              {hasPageNav ? (
+                <div className="shrink-0 border-t border-border">
+                  <TableTokenPagination
+                    pageSize={pageSize}
+                    rowCount={artifacts.length}
+                    canPrev={previousPageToken != null}
+                    canNext={nextPageToken != null}
+                    onPrev={() => setPageCursor({ scope: pageScope, token: previousPageToken })}
+                    onNext={handleNextPage}
+                    pageSizeOptions={PAGE_SIZE_OPTIONS}
+                    onPageSizeChange={setPageSize}
+                  />
+                </div>
               ) : null}
             </div>
           )}

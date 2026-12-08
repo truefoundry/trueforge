@@ -137,6 +137,33 @@ describe('SchedulesPage', () => {
     expect(searchAgents).not.toHaveBeenCalled();
   });
 
+  it('sorts the loaded page by schedule name and status', async () => {
+    const base = sampleSchedules[0];
+    if (base == null) throw new Error('expected a sample schedule');
+    const schedules: Schedule[] = [
+      { ...base, id: 's-zulu', name: 'zulu-job', status: 'paused' },
+      { ...base, id: 's-alpha', name: 'alpha-job', status: 'paused' },
+      { ...base, id: 's-mike', name: 'mike-job', status: 'active' },
+    ];
+    renderPage(schedules);
+    await screen.findByText('zulu-job');
+
+    const rowNames = () =>
+      screen
+        .getAllByRole('row')
+        .slice(1)
+        .map(
+          row => schedules.find(schedule => row.querySelector('td')?.textContent?.includes(schedule.name))?.name ?? '',
+        );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Schedule Name' }));
+    expect(rowNames()).toEqual(['alpha-job', 'mike-job', 'zulu-job']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Status' }));
+    expect(rowNames()).toEqual(['mike-job', 'zulu-job', 'alpha-job']);
+    expect(screen.getByRole('columnheader', { name: 'Status' })).toHaveAttribute('aria-sort', 'ascending');
+  });
+
   it('shows a friendly load error instead of raw fetch failures', async () => {
     renderPage(sampleSchedules, {}, async () => {
       throw new TypeError('Failed to fetch');
