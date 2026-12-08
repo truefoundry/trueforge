@@ -121,7 +121,8 @@ export abstract class LocalToolMCP implements IToolSet {
           },
           async span => {
             const response = await this.executeTool(params, approvalDecision);
-            span.setOutput(JSON.stringify(response));
+            // The connection info carries session approvals and expiry times, so keep it out of traces.
+            span.setOutput(JSON.stringify({ ...response, newConnectionInfo: undefined }));
             if (isCallToolResponseResult(response) && response.sandboxInfo) {
               span.setSandboxId(response.sandboxInfo.sandbox_id);
             }
