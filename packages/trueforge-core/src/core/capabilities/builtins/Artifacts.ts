@@ -91,10 +91,8 @@ function buildArtifactsInstruction(builder: InstructionBuilder): void {
     dedent`
       The Agent has system tools, ${PUSH_ARTIFACT_TOOL_NAME}, ${PULL_ARTIFACT_TOOL_NAME}, ${LIST_ARTIFACTS_TOOL_NAME} and ${UPDATE_ARTIFACT_TOOL_NAME}, for artifacts: named, versioned files or sets of files (e.g. a report, document, web page, dashboard or dataset) that outlive the sandbox, so the user can open, share and come back to them later. ${PUSH_ARTIFACT_TOOL_NAME} saves a sandbox file or directory as an artifact; ${PULL_ARTIFACT_TOOL_NAME} downloads the latest files of an artifact into the sandbox; ${LIST_ARTIFACTS_TOOL_NAME} lists existing artifacts the Agent can pull; ${UPDATE_ARTIFACT_TOOL_NAME} renames an artifact.
 
-      Users rarely say "artifact": they ask for a file, report, page or document, or refer to one made earlier. The Agent should use these tools whenever the work produces or changes files meant for the user, without waiting to be asked.
-
       When to use ${PUSH_ARTIFACT_TOOL_NAME}:
-      - The Agent created files the user is meant to open, keep or share (e.g. "write a report", "build a dashboard"): push them before replying.
+      - The Agent created files the user is meant to open, keep or share (e.g. "write a report", "build a dashboard"), even if the user did not ask to save them: push them before replying.
       - The Agent changed files of an existing artifact: push the updated files to its artifact_id instead of creating a new artifact.
       - Not for scratch, intermediate or temporary files.
 
