@@ -17,6 +17,7 @@ import { artifactIdFromRef, artifactRef } from '../../utils/artifactRef.js';
 import { getErrorMessage } from '../../utils/getErrorMessage.js';
 import { triggerBrowserDownload } from '../../utils/triggerBrowserDownload.js';
 import { EmptyScreen } from '../EmptyScreen.js';
+import { cn } from '../lib/cn.js';
 import { PageHeader } from '../PageHeader.js';
 import SearchInput from '../primitives/SearchInput.js';
 import { Skeleton } from '../primitives/Skeleton.js';
@@ -187,7 +188,13 @@ function ArtifactsPageBody() {
         }
       />
       <div data-slot="aui_file-preview-row" className="flex min-h-0 w-full min-w-0 flex-1">
-        <div className="min-h-0 min-w-0 flex-1 overflow-auto px-4 py-4">
+        <div
+          className={cn(
+            'flex min-h-0 min-w-0 flex-1 flex-col px-4 py-4',
+            // Empty / error states scroll on this pane; the table card owns its own overflow.
+            (error != null || showSkeleton || artifacts.length === 0) && 'overflow-auto',
+          )}
+        >
           {error != null ? (
             <div role="alert" className="flex h-full flex-col items-center justify-center">
               <EmptyScreen
@@ -205,8 +212,7 @@ function ArtifactsPageBody() {
           ) : artifacts.length === 0 ? (
             <ArtifactsEmptyState title={name} />
           ) : (
-            <div className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-border">
-              {/* Own scrollport so min-w table can move horizontally without clipping; sticky head stays in this box. */}
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border">
               <div className="min-h-0 flex-1 overflow-auto">
                 <ArtifactsTable
                   artifacts={artifacts}
