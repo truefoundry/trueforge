@@ -6,8 +6,8 @@ const useThreadIsRunning = vi.fn(() => false);
 const useAuiState = vi.fn();
 const generateTitle = vi.fn(async () => undefined);
 const rename = vi.fn(async () => undefined);
-const fetchSessionDetail = vi.fn(async () => undefined);
-const invalidateSessionLists = vi.fn(async () => undefined);
+const fetchSessionDetail = vi.fn(async (_options?: unknown) => undefined);
+const invalidateSessionLists = vi.fn(async (_queryClient?: unknown) => undefined);
 const mockServer = { getSession: vi.fn() };
 const mockQueryClient = {};
 
@@ -31,8 +31,9 @@ vi.mock('@/server/queryClient.js', () => ({
 }));
 
 vi.mock('@/server/sessionQueries.js', () => ({
-  fetchSessionDetail,
-  invalidateSessionLists,
+  // Called after module init, so these close over the vi.fn bindings safely.
+  fetchSessionDetail: (options: unknown) => fetchSessionDetail(options),
+  invalidateSessionLists: (queryClient: unknown) => invalidateSessionLists(queryClient),
 }));
 
 import { useSyncSessionTitle } from '@/hooks/useSyncSessionTitle.js';
