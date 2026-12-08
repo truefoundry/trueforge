@@ -48,17 +48,22 @@ export function createNatsConnectionOptions(
   webSocketCreator: CreateWebSocket = createWebSocket,
 ): WebSocketConnectionOptions {
   const headers = connection.webSocketHeaders;
+  if (headers === undefined) {
+    return { servers: [connection.url], timeout: NATS_CONNECT_TIMEOUT_MS, wsFactory: undefined };
+  }
+  const allowedOrigin = new URL(connection.url).origin;
   return {
     servers: [connection.url],
     timeout: NATS_CONNECT_TIMEOUT_MS,
-    wsFactory:
-      headers === undefined
-        ? undefined
-        : (socketUrl: string) =>
-            Promise.resolve().then(() => ({
-              socket: webSocketCreator({ url: socketUrl, headers }),
-              encrypted: socketUrl.startsWith('wss:'),
-            })),
+    // Code in the sandbox controls the bridge's INFO, so it must not steer the token to another server.
+    ignoreClusterUpdates: true,
+    wsFactory: (socketUrl: string) =>
+      Promise.resolve().then(() => {
+        if (new URL(socketUrl).origin !== allowedOrigin) {
+          throw new Error('Refusing to send sandbox ingress credentials to a different origin');
+        }
+        return { socket: webSocketCreator({ url: socketUrl, headers }), encrypted: socketUrl.startsWith('wss:') };
+      }),
   };
 }
 

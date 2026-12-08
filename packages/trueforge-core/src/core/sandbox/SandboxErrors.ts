@@ -8,6 +8,14 @@ export abstract class SandboxError extends Error {
   abstract readonly statusCode: 400 | 403 | 404 | 410 | 413;
 }
 
+/** The provider deployment has no secrets backend. Not a SandboxError: it is a config problem, not a request fault. */
+export class SandboxSecretsUnavailableError extends Error {
+  constructor(message: string, options?: { cause: unknown }) {
+    super(message, options);
+    this.name = 'SandboxSecretsUnavailableError';
+  }
+}
+
 export class SandboxFileNotFoundError extends SandboxError {
   readonly statusCode = 404;
 

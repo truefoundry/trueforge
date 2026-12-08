@@ -328,6 +328,7 @@ export {
   SandboxFileTooLargeError,
   SandboxNotAvailableError,
   SandboxPathIsDirectoryError,
+  SandboxSecretsUnavailableError,
   validateNoPathTraversal,
   validateSandboxOwnedByTenant,
 } from './sandbox/SandboxErrors';

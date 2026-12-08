@@ -8,12 +8,17 @@ import {
   SandboxNotFoundError,
   SecretError,
   SecretNotFoundError,
+  ServiceBusyError,
   TemplateBase,
   type TemplateClass,
 } from 'e2b';
 import { E2BSandboxProvider, resolveE2BCodeModeHost } from '../../../../src/core/sandbox/provider/E2BProvider';
 import { createE2BSandboxEnvironment } from '../../../../src/core/sandbox/provider/E2BSandboxEnvironment';
-import { SandboxFileNotFoundError, SandboxNotAvailableError } from '../../../../src/core/sandbox/SandboxErrors';
+import {
+  SandboxFileNotFoundError,
+  SandboxNotAvailableError,
+  SandboxSecretsUnavailableError,
+} from '../../../../src/core/sandbox/SandboxErrors';
 import { SANDBOX_IMAGE_URI } from '../../../../src/core/sandbox/sandboxImage';
 import { makeSilentLogger } from '../../harnessMocks';
 
@@ -25,6 +30,30 @@ const ENVIRONMENT = createE2BSandboxEnvironment({
   template_ref: 'trueforge-env-1',
   resources: { cpu: 1, memory: 1, disk: 3 },
 });
+
+function streamOf(...chunks: number[][]): ReadableStream<Uint8Array> {
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of chunks) {
+        controller.enqueue(new Uint8Array(chunk));
+      }
+      controller.close();
+    },
+  });
+}
+
+/** Feeds output through the run callbacks, since the provider keeps no output of its own from the SDK. */
+function emitOutput(
+  run: jest.Mock,
+  { stdout, stderr, exitCode, fail }: { stdout: string; stderr: string; exitCode: number; fail?: Error },
+): void {
+  type Callbacks = { onStdout?: (chunk: string) => void; onStderr?: (chunk: string) => void };
+  run.mockImplementation((_command: string, opts: Callbacks) => {
+    opts.onStdout?.(stdout);
+    opts.onStderr?.(stderr);
+    return fail === undefined ? Promise.resolve({ exitCode }) : Promise.reject(fail);
+  });
+}
 
 interface FakeSandboxCalls {
   run: jest.Mock;
@@ -44,7 +73,7 @@ function makeSandbox(params: { sandboxId: string; trafficAccessToken?: string })
     run: jest.fn().mockResolvedValue({ exitCode: 0, stdout: '', stderr: '' }),
     setTimeout: jest.fn().mockResolvedValue(undefined),
     getInfo: jest.fn().mockResolvedValue({ type: FileType.FILE, size: 3 }),
-    read: jest.fn().mockResolvedValue(new Uint8Array([1, 2, 3])),
+    read: jest.fn().mockImplementation(() => Promise.resolve(streamOf([1, 2, 3]))),
     write: jest.fn().mockResolvedValue(undefined),
     makeDir: jest.fn().mockResolvedValue(true),
   };
@@ -157,6 +186,38 @@ describe('E2BSandboxProvider create', () => {
     });
   });
 
+  it('keeps deny-all when the allow list parses to nothing', async () => {
+    const client = makeClient();
+    const { create } = wireSandbox(client, 'sbx-empty');
+
+    await makeProvider(client).createSandbox(
+      createE2BSandboxEnvironment({
+        template_ref: 't',
+        resources: { cpu: 1, memory: 1, disk: 3 },
+        networking: { domain_allow_list: ' , ,' },
+      }),
+    );
+
+    expect(create.mock.calls[0]?.[1]?.network).toEqual({
+      allowPublicTraffic: false,
+      denyOut: ['0.0.0.0/0'],
+      allowOut: [],
+    });
+  });
+
+  it('gives paused sandboxes a finite retention', async () => {
+    const client = makeClient();
+    const { create } = wireSandbox(client, 'sbx-retain');
+
+    await makeProvider(client).createSandbox(ENVIRONMENT);
+
+    expect(create.mock.calls[0]?.[1]?.lifecycle).toEqual({
+      onTimeout: 'pause',
+      autoResume: true,
+      pausedRetentionMs: 30 * 24 * 60 * 60 * 1000,
+    });
+  });
+
   it('blocks all egress when network_block_all is set', async () => {
     const client = makeClient();
     const { create } = wireSandbox(client, 'sbx-3');
@@ -181,7 +242,7 @@ describe('E2BSandboxProvider exec', () => {
   it('defaults cwd, converts seconds to ms, and refreshes the sandbox timeout', async () => {
     const client = makeClient();
     const { calls } = wireSandbox(client, 'sbx-exec');
-    calls.run.mockResolvedValue({ exitCode: 0, stdout: '1\n', stderr: '' });
+    emitOutput(calls.run, { stdout: '1\n', stderr: '', exitCode: 0 });
     const provider = makeProvider(client);
     await provider.createSandbox(ENVIRONMENT);
     calls.run.mockClear();
@@ -213,11 +274,32 @@ describe('E2BSandboxProvider exec', () => {
     const { calls } = wireSandbox(client, 'sbx-exit');
     const provider = makeProvider(client);
     await provider.createSandbox(ENVIRONMENT);
-    calls.run.mockRejectedValue(new CommandExitError({ exitCode: 2, stdout: 'out', stderr: 'err', error: 'boom' }));
+    emitOutput(calls.run, {
+      stdout: 'out',
+      stderr: 'err',
+      exitCode: 2,
+      fail: new CommandExitError({ exitCode: 2, stdout: undefined, stderr: undefined, error: 'boom' }),
+    });
 
     const result = await provider.exec({ sandboxId: 'sbx-exit', command: 'false' });
 
     expect(result).toEqual({ success: true, response: { exitCode: 2, result: 'outerr' } });
+  });
+
+  it('does not let the SDK retain output and caps what it keeps', async () => {
+    const client = makeClient();
+    const { calls } = wireSandbox(client, 'sbx-chatty');
+    const provider = makeProvider(client);
+    await provider.createSandbox(ENVIRONMENT);
+    emitOutput(calls.run, { stdout: 'a'.repeat(1_048_576), stderr: 'tail', exitCode: 0 });
+
+    const result = await provider.exec({ sandboxId: 'sbx-chatty', command: 'yes' });
+
+    expect(calls.run).toHaveBeenCalledWith('yes', expect.objectContaining({ retainOutput: false }));
+    expect(result).toEqual({
+      success: true,
+      response: { exitCode: 0, result: `${'a'.repeat(1_048_576)}\n[output truncated after 1048576 bytes]` },
+    });
   });
 
   it('maps a vanished sandbox to SandboxNotAvailableError', async () => {
@@ -295,6 +377,19 @@ describe('E2BSandboxProvider files', () => {
     expect(bytes).toEqual(Buffer.from([1, 2, 3]));
   });
 
+  it('stops reading a file that is larger than reported, such as through a symlink', async () => {
+    const client = makeClient();
+    const { calls } = wireSandbox(client, 'sbx-link');
+    const provider = makeProvider(client);
+    await provider.createSandbox(ENVIRONMENT);
+    calls.getInfo.mockResolvedValue({ type: FileType.FILE, size: 3 });
+    calls.read.mockImplementation(() =>
+      Promise.resolve(streamOf(new Array<number>(700).fill(1), new Array<number>(700).fill(1))),
+    );
+
+    await expect(provider.downloadFile({ sandboxId: 'sbx-link', path: '/link' })).rejects.toThrow(/File too large/);
+  });
+
   it('reports a missing file as SandboxFileNotFoundError', async () => {
     const client = makeClient();
     const { calls } = wireSandbox(client, 'sbx-missing');
@@ -345,6 +440,44 @@ describe('E2BSandboxProvider build', () => {
 
     expect(build.status).toBe(expected);
     expect(build.metadata).toEqual({ build_ref: 'trueforge-env-1', image_uri: SANDBOX_IMAGE_URI });
+  });
+
+  it('keeps the in-progress reason for builds that are still running', async () => {
+    const client = makeClient();
+    stubListBuilds(client, [{ buildId: 'b1', status: 'building' }]);
+
+    const build = await makeProvider(client).getBuildStatus(ENVIRONMENT);
+
+    expect(build.reason).toBe('Sandbox image build in progress (building).');
+  });
+
+  it('reports the E2B failure message and step for a failed build', async () => {
+    const client = makeClient();
+    stubListBuilds(client, [{ buildId: 'b1', status: 'error' }]);
+    const getBuildStatus = jest
+      .fn()
+      .mockResolvedValue({ reason: { message: 'pull access denied', step: 'base image' } });
+    Object.defineProperty(client.Template, 'getBuildStatus', { configurable: true, value: getBuildStatus });
+
+    const build = await makeProvider(client).getBuildStatus(ENVIRONMENT);
+
+    expect(build.status).toBe('failed');
+    expect(build.reason).toBe('Sandbox image build failed. pull access denied (base image)');
+    expect(getBuildStatus).toHaveBeenCalledWith({ templateId: 'trueforge-env-1', buildId: 'b1' });
+  });
+
+  it('falls back to a generic failure reason when E2B gives no detail', async () => {
+    const client = makeClient();
+    stubListBuilds(client, [{ buildId: 'b1', status: 'error' }]);
+    Object.defineProperty(client.Template, 'getBuildStatus', {
+      configurable: true,
+      value: jest.fn().mockRejectedValue(new Error('network')),
+    });
+
+    const build = await makeProvider(client).getBuildStatus(ENVIRONMENT);
+
+    expect(build.status).toBe('failed');
+    expect(build.reason).toBe('Sandbox image build failed.');
   });
 });
 
@@ -450,7 +583,17 @@ describe('E2BSandboxProvider secrets', () => {
       }),
     });
 
-    await expect(makeProvider(client).assertSecretsAvailable()).rejects.toThrow(/does not provide secrets/);
+    const probe = makeProvider(client).assertSecretsAvailable();
+    await expect(probe).rejects.toThrow(SandboxSecretsUnavailableError);
+    await expect(probe).rejects.toThrow(/does not provide secrets/);
+  });
+
+  it('lets transient failures through instead of reporting no secrets', async () => {
+    const client = makeClient();
+    const busy = new ServiceBusyError('503: busy');
+    stubSecret(client, { list: jest.fn().mockReturnValue({ nextItems: () => Promise.reject(busy) }) });
+
+    await expect(makeProvider(client).assertSecretsAvailable()).rejects.toBe(busy);
   });
 
   it('passes when the secrets backend answers', async () => {

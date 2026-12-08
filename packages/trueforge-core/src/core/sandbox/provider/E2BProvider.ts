@@ -12,7 +12,6 @@ import {
   Secret,
   SecretError,
   SecretNotFoundError,
-  ServiceBusyError,
   TemplateNotFoundError,
   type E2B,
   type Sandbox as E2BSandbox,
@@ -32,6 +31,7 @@ import {
   SandboxFileTooLargeError,
   SandboxNotAvailableError,
   SandboxPathIsDirectoryError,
+  SandboxSecretsUnavailableError,
   validateSandboxTenantMetadata,
 } from '../SandboxErrors';
 import {
@@ -76,13 +76,64 @@ interface CachedSandbox {
   expiresAt: number;
 }
 
-function commandOutput({ chunks, stdout, stderr }: { chunks: string[]; stdout: string; stderr: string }): string {
-  return chunks.length > 0 ? chunks.join('') : `${stdout}${stderr}`;
+/** Combined stdout and stderr kept per command, so a chatty command cannot exhaust server memory. */
+const EXEC_OUTPUT_MAX_BYTES = 1_048_576;
+const EXEC_OUTPUT_TRUNCATED_MARKER = `\n[output truncated after ${String(EXEC_OUTPUT_MAX_BYTES)} bytes]`;
+/** A paused sandbox that stays unused this long is deleted by E2B (the clock restarts on every pause). */
+const PAUSED_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
+function createOutputCollector(): { push(chunk: string): void; text(): string } {
+  const chunks: string[] = [];
+  let bytes = 0;
+  let truncated = false;
+  return {
+    push(chunk) {
+      if (truncated) {
+        return;
+      }
+      const remaining = EXEC_OUTPUT_MAX_BYTES - bytes;
+      const size = Buffer.byteLength(chunk);
+      if (size <= remaining) {
+        chunks.push(chunk);
+        bytes += size;
+        return;
+      }
+      chunks.push(Buffer.from(chunk).subarray(0, remaining).toString());
+      truncated = true;
+    },
+    text: () => chunks.join('') + (truncated ? EXEC_OUTPUT_TRUNCATED_MARKER : ''),
+  };
 }
 
-/** CommandExitError is generic over its output type; narrow to text without leaking `any`. */
-function asText(value: unknown): string {
-  return typeof value === 'string' ? value : '';
+/** Counts the bytes actually read, since a symlink's reported size is its own, not its target's. */
+async function readBounded({
+  stream,
+  path,
+  maxBytes,
+}: {
+  stream: ReadableStream<Uint8Array>;
+  path: string;
+  maxBytes: number;
+}): Promise<Buffer> {
+  const reader = stream.getReader();
+  const parts: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      total += value.byteLength;
+      if (total > maxBytes) {
+        throw new SandboxFileTooLargeError(path, total, maxBytes);
+      }
+      parts.push(value);
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+  }
+  return Buffer.concat(parts);
 }
 
 function toBuildStatus(status: TemplateBuildStatus): SandboxBuild['status'] {
@@ -121,8 +172,9 @@ export function resolveE2BCodeModeHost({
 /** Block-all and allow-list are mutually exclusive in the environment schema. */
 function toNetworkOpts(environment: E2BSandboxEnvironment): SandboxNetworkOpts {
   const networking = environment.networking;
+  const allowList = networking?.domain_allow_list;
   const allowOut =
-    networking?.domain_allow_list
+    allowList
       ?.split(',')
       .map(domain => domain.trim())
       .filter(domain => domain.length > 0) ?? [];
@@ -131,7 +183,8 @@ function toNetworkOpts(environment: E2BSandboxEnvironment): SandboxNetworkOpts {
     // Public traffic off makes E2B issue the per-sandbox token the Code Mode bridge needs.
     allowPublicTraffic: false,
     ...(networking?.network_block_all ? { denyOut: [ALL_TRAFFIC] } : {}),
-    ...(allowOut.length > 0 ? { denyOut: [ALL_TRAFFIC], allowOut } : {}),
+    // An allow list that parses to nothing still means deny-all, never open egress.
+    ...(allowList !== undefined ? { denyOut: [ALL_TRAFFIC], allowOut } : {}),
     ...(Object.keys(rules).length > 0 ? { rules } : {}),
   };
 }
@@ -214,8 +267,9 @@ export class E2BSandboxProvider implements SandboxProvider<E2BSandboxEnvironment
     try {
       await this.client.Secret.list({ limit: 1 }).nextItems();
     } catch (error) {
-      if (error instanceof SecretError || error instanceof ServiceBusyError) {
-        throw new Error('This E2B deployment does not provide secrets', { cause: error });
+      // A 503 (ServiceBusyError) is transient, so it propagates instead of reading as "no secrets".
+      if (error instanceof SecretError) {
+        throw new SandboxSecretsUnavailableError('This E2B deployment does not provide secrets', { cause: error });
       }
       throw error;
     }
@@ -281,7 +335,7 @@ export class E2BSandboxProvider implements SandboxProvider<E2BSandboxEnvironment
       operation: 'build_status',
       run: async () => {
         const metadata = this.metadata(environment);
-        let latest: { status: TemplateBuildStatus } | undefined;
+        let latest: { status: TemplateBuildStatus; buildId: string } | undefined;
         try {
           [latest] = await this.client.Template.listBuilds(environment.template_ref, { limit: 1 }).nextItems();
         } catch (error) {
@@ -293,13 +347,43 @@ export class E2BSandboxProvider implements SandboxProvider<E2BSandboxEnvironment
           return { status: 'pending', reason: E2B_TEMPLATE_NOT_STARTED_REASON, metadata };
         }
         const status = toBuildStatus(latest.status);
-        return {
-          status,
-          reason: status === 'ready' ? null : `Sandbox image build in progress (${latest.status}).`,
-          metadata,
-        };
+        if (status === 'ready') {
+          return { status, reason: null, metadata };
+        }
+        if (status === 'failed') {
+          return {
+            status,
+            reason: await this.buildFailureReason({ templateRef: environment.template_ref, buildId: latest.buildId }),
+            metadata,
+          };
+        }
+        return { status, reason: `Sandbox image build in progress (${latest.status}).`, metadata };
       },
     });
+  }
+
+  /** Best effort: a failed lookup must not hide the failure, so it falls back to a generic message. */
+  private async buildFailureReason({
+    templateRef,
+    buildId,
+  }: {
+    templateRef: string;
+    buildId: string;
+  }): Promise<string> {
+    const fallback = 'Sandbox image build failed.';
+    try {
+      const detail = await this.client.Template.getBuildStatus({ templateId: templateRef, buildId });
+      const message = detail.reason?.message;
+      if (message === undefined || message === '') {
+        return fallback;
+      }
+      return detail.reason?.step === undefined
+        ? `${fallback} ${message}`
+        : `${fallback} ${message} (${detail.reason.step})`;
+    } catch (error) {
+      this.logger.warn('Could not read E2B build failure reason', extractErrorLogFields(error));
+      return fallback;
+    }
   }
 
   private async restoreExistingSandbox(sandboxId: string): Promise<E2BSandbox> {
@@ -326,7 +410,7 @@ export class E2BSandboxProvider implements SandboxProvider<E2BSandboxEnvironment
       metadata: { [TENANT_METADATA_KEY]: this.tenantName },
       network: toNetworkOpts(env),
       // Paused sandboxes keep the workspace for the next turn instead of being killed on timeout.
-      lifecycle: { onTimeout: 'pause', autoResume: true },
+      lifecycle: { onTimeout: 'pause', autoResume: true, pausedRetentionMs: PAUSED_RETENTION_MS },
       ...(env.environment_variables ? { envs: env.environment_variables } : {}),
     });
     await sandbox.commands.run(`mkdir -p ${E2B_WORKSPACE_DIR}`, { user: E2B_USER });
@@ -374,7 +458,7 @@ export class E2BSandboxProvider implements SandboxProvider<E2BSandboxEnvironment
       outcomeOf: result => (result.success ? 'success' : 'error'),
       run: async () => {
         return context.with(suppressTracing(context.active()), async (): Promise<ExecResult> => {
-          const output: string[] = [];
+          const output = createOutputCollector();
           try {
             const sandbox = await this.getOrCreateSandbox(params.sandboxId);
             // Keeps an actively used sandbox from being paused mid-conversation.
@@ -390,12 +474,13 @@ export class E2BSandboxProvider implements SandboxProvider<E2BSandboxEnvironment
               onStderr: chunk => {
                 output.push(chunk);
               },
+              retainOutput: false,
             });
             return {
               success: true,
               response: {
                 exitCode: result.exitCode,
-                result: commandOutput({ chunks: output, stdout: result.stdout, stderr: result.stderr }),
+                result: output.text(),
               },
             };
           } catch (error) {
@@ -405,7 +490,7 @@ export class E2BSandboxProvider implements SandboxProvider<E2BSandboxEnvironment
                 success: true,
                 response: {
                   exitCode: error.exitCode,
-                  result: commandOutput({ chunks: output, stdout: asText(error.stdout), stderr: asText(error.stderr) }),
+                  result: output.text(),
                 },
               };
             }
@@ -457,7 +542,8 @@ export class E2BSandboxProvider implements SandboxProvider<E2BSandboxEnvironment
             if (info.size > this.fileMaxBytesForDownload) {
               throw new SandboxFileTooLargeError(params.path, info.size, this.fileMaxBytesForDownload);
             }
-            return Buffer.from(await sandbox.files.read(params.path, { format: 'bytes', user: E2B_USER }));
+            const stream = await sandbox.files.read(params.path, { format: 'stream', user: E2B_USER });
+            return await readBounded({ stream, path: params.path, maxBytes: this.fileMaxBytesForDownload });
           } catch (error) {
             if (error instanceof FileNotFoundError) {
               throw new SandboxFileNotFoundError(params.path);
