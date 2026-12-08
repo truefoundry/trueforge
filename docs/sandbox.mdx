@@ -28,9 +28,11 @@ That means:
 
 ## Configuring a provider
 
-**Daytona is the only sandbox provider supported today.** Support for additional providers is planned.
+TrueForge supports [Daytona](https://www.daytona.io) and [E2B](https://e2b.dev) as sandbox providers. A tenant has one active provider at a time; saving a different one replaces it and rebuilds the default environment for the new backend.
 
-Open **Settings → Sandbox providers**, pick the [Daytona](https://www.daytona.io) preset from the catalog, and paste your API key.
+### Daytona
+
+Open **Settings → Sandbox providers**, pick the Daytona preset from the catalog, and paste your API key.
 
 <Note>
   Create the Daytona API key with the **`write:sandboxes`**, **`write:snapshots`**, and **`manage:secrets`** scopes.
@@ -50,6 +52,36 @@ Open **Settings → Sandbox providers**, pick the [Daytona](https://www.daytona.
 </div>
 
 The provider presets come from the shipped sandbox catalog — see [Initial Setup](/harness/initial-setup#what-is-supported-out-of-the-box) for how catalogs work and how to change what the UI offers.
+
+### E2B
+
+E2B is configured through the settings API. Send `PUT /api/v1/settings/sandbox-providers`:
+
+```json
+{
+  "manifest": {
+    "type": "e2b",
+    "auth": { "api_key": "<E2B_API_KEY>" },
+    "exec_timeout_ms": 60000,
+    "sandbox_timeout_ms": 600000
+  }
+}
+```
+
+- `domain` is optional. Set it to point TrueForge at a self-hosted E2B deployment; omit it for E2B cloud.
+- `sandbox_timeout_ms` is how long an idle sandbox stays running before E2B pauses it. A paused sandbox resumes on the next turn with its files intact.
+- TrueForge builds an E2B template from the release sandbox image for each [environment](#environments), so the pre-installed tools are available without extra setup.
+- A disk size has no effect on E2B environments.
+- E2B [secrets](#secrets) are not set as environment variables. Each one names a header (and optional prefix) in an `injection` object, and E2B's egress proxy writes the value into that header on requests to the listed hosts, so the sandbox never holds it. The deployment needs E2B's secrets backend, which self-hosted installations often lack; without it, saving an environment with secrets is rejected. Rotating a value reaches running sandboxes. Changing hosts or the header applies to sandboxes created afterwards.
+
+```json
+{ "env": "GITHUB_TOKEN", "value": "ghp_...", "hosts": ["api.github.com"], "injection": { "header": "Authorization", "prefix": "Bearer " } }
+```
+
+<Note>
+  Environments are built for the provider that was active when they were saved. After switching providers, recreate any
+  custom environments; the default environment is rebuilt automatically.
+</Note>
 
 ## Environments
 
