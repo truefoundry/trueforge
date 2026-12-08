@@ -213,7 +213,8 @@ export function toDaytonaSandboxProvider({
 
 /**
  * Builds the E2B runtime provider for a stored E2B manifest. The client carries this tenant's
- * credentials and domain, so tenants never share a connection. No network I/O until a method is called.
+ * credentials, so tenants never share a connection; the endpoint is the operator's `E2B_DOMAIN`.
+ * No network I/O until a method is called.
  */
 export function toE2BSandboxProvider({
   manifest,
@@ -227,7 +228,8 @@ export function toE2BSandboxProvider({
   if (manifest.type !== 'e2b') {
     throw new Error('E2B sandbox provider required');
   }
-  const { apiKey, domain, ...settings } = toE2BSandboxProviderInput(manifest);
+  const { apiKey, ...settings } = toE2BSandboxProviderInput(manifest);
+  const domain = configuration.E2B_DOMAIN;
   return new E2BSandboxProvider({
     client: new E2B({
       apiKey,

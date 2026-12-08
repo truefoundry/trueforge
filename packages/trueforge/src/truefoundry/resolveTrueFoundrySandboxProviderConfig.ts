@@ -24,7 +24,6 @@ export type DaytonaSandboxSettings = z.infer<typeof DaytonaSandboxSettingsSchema
 /** E2B settings JSON in `TRUEFOUNDRY_SANDBOX_SETTINGS`. `templateName` is the platform-owned, pre-built template. */
 export const E2BSandboxSettingsSchema = z.object({
   templateName: z.string().min(1, 'templateName is required'),
-  domain: z.string().min(1).optional(),
   timeoutMs: z.number().default(SANDBOX_DEFAULT_SETTINGS.timeoutMs),
   sandboxTimeoutMs: z.number().default(SANDBOX_DEFAULT_SETTINGS.sandboxTimeoutMs),
 });

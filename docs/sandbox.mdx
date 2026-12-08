@@ -68,11 +68,11 @@ E2B is configured through the settings API. Send `PUT /api/v1/settings/sandbox-p
 }
 ```
 
-- `domain` is optional. Set it to point TrueForge at a self-hosted E2B deployment; omit it for E2B cloud.
+- The E2B endpoint is set by the operator, not per tenant: leave `E2B_DOMAIN` unset for E2B cloud, or set it to your self-hosted deployment's domain. Changing it means environments must be saved again, because their templates live in the old deployment.
 - `sandbox_timeout_ms` is how long an idle sandbox stays running before E2B pauses it. A paused sandbox resumes on the next turn with its files intact.
 - TrueForge builds an E2B template from the release sandbox image for each [environment](#environments), so the pre-installed tools are available without extra setup.
 - A disk size has no effect on E2B environments.
-- E2B [secrets](#secrets) are not set as environment variables. Each one names a header (and optional prefix) in an `injection` object, and E2B's egress proxy writes the value into that header on requests to the listed hosts, so the sandbox never holds it. The deployment needs E2B's secrets backend, which self-hosted installations often lack; without it, saving an environment with secrets is rejected. Rotating a value reaches running sandboxes. Changing hosts or the header applies to sandboxes created afterwards.
+- E2B [secrets](#secrets) are not set as environment variables. Each one names a header (and optional prefix) in an `injection` object, and E2B's egress proxy writes the value into that header on requests to the listed hosts, so the sandbox never holds it. The deployment needs E2B's secrets backend, which self-hosted installations often lack; without it, saving an environment with secrets is rejected. A `prefix` or `header` cannot contain `${`. Rotating a value reaches running sandboxes. Changing hosts or the header applies to sandboxes created afterwards, so removing a host does not stop a running sandbox from sending the value to it. Revoke a credential at its issuer.
 
 ```json
 { "env": "GITHUB_TOKEN", "value": "ghp_...", "hosts": ["api.github.com"], "injection": { "header": "Authorization", "prefix": "Bearer " } }

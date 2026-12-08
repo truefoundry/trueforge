@@ -3,6 +3,7 @@ import {
   DAYTONA_SNAPSHOT_NOT_STARTED_REASON,
   E2B_TEMPLATE_NOT_STARTED_REASON,
   E2BSandboxProvider,
+  SandboxSecretsUnavailableError,
 } from '@truefoundry/trueforge-core/core';
 import { createLogger } from 'winston';
 import { createSandboxEnvironmentBuildRouter } from '../../../src/apis/sandboxEnvironmentBuild';
@@ -883,9 +884,25 @@ describe('sandbox environments API with an E2B provider', () => {
     });
   });
 
+  it.each([
+    ['prefix', { header: 'Authorization', prefix: 'Bearer ${e2b.secrets.other}' }],
+    ['header', { header: 'X-${e2b.secrets.other}' }],
+  ])('rejects secret placeholder syntax in the injection %s', async (_field, injection) => {
+    const { publicRouter } = await setup();
+
+    const res = await publicRouter.request(
+      '/',
+      putEnvironment({ name: 'secret-env', networking: { secrets: [{ ...githubSecret, injection }] } }),
+    );
+
+    expect(res.status).toBe(400);
+  });
+
   it('rejects secrets when the E2B deployment has no secrets backend', async () => {
     const { publicRouter } = await setup();
-    stubSecretsBackend(jest.fn().mockRejectedValue(new Error('This E2B deployment does not provide secrets')));
+    stubSecretsBackend(
+      jest.fn().mockRejectedValue(new SandboxSecretsUnavailableError('This E2B deployment does not provide secrets')),
+    );
 
     const res = await publicRouter.request(
       '/',
@@ -894,6 +911,18 @@ describe('sandbox environments API with an E2B provider', () => {
 
     expect(res.status).toBe(422);
     expect(await res.json()).toEqual({ error: { message: 'This E2B deployment does not provide secrets' } });
+  });
+
+  it('does not report a transient secrets probe failure as a 422', async () => {
+    const { publicRouter } = await setup();
+    stubSecretsBackend(jest.fn().mockRejectedValue(new Error('503: busy')));
+
+    const res = await publicRouter.request(
+      '/',
+      putEnvironment({ name: 'secret-env', networking: { secrets: [githubSecret] } }),
+    );
+
+    expect(res.status).toBe(500);
   });
 
   it('stores the secret with the provider when the backend is available', async () => {

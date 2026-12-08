@@ -97,6 +97,19 @@ export async function progressSandboxEnvironmentVersion({
     throw new Error('Sandbox environment build requires a configured sandbox provider');
   }
 
+  // The build lives in the provider the version was made for; a switch since then must not poll the new one.
+  const versionProvider = pending.manifest.sandbox_provider;
+  if (versionProvider !== providerRecord.manifest.type) {
+    const status_reason = `Sandbox environment was built for the ${versionProvider} provider, but the tenant now uses ${providerRecord.manifest.type}`;
+    await sandboxEnvironmentStore.markVersionFailed({ environment_version_id, status_reason });
+    logger.warn('Sandbox environment version belongs to another provider', {
+      environment_version_id,
+      version_provider: versionProvider,
+      provider: providerRecord.manifest.type,
+    });
+    return;
+  }
+
   try {
     const built = toSandboxStatus(await getOrStartBuild({ providerRecord, pending, logger }));
     if (built.status === 'ready') {

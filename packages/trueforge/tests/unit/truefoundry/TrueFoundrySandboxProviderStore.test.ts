@@ -57,11 +57,11 @@ describe('TrueFoundrySandboxProviderStore', () => {
     });
   });
 
-  it('get returns an E2B record from static settings, with the optional domain', async () => {
+  it('get returns an E2B record from static settings', async () => {
     mockResolveConfig.mockReturnValue({
       type: 'e2b',
       apiKey: 'e2b-shared-key',
-      settings: { templateName: 'tpl-1', domain: 'e2b.example.com', timeoutMs: 90_000, sandboxTimeoutMs: 120_000 },
+      settings: { templateName: 'tpl-1', timeoutMs: 90_000, sandboxTimeoutMs: 120_000 },
     });
 
     const record = await new TrueFoundrySandboxProviderStore().getSandboxProvider(TENANT);
@@ -69,22 +69,9 @@ describe('TrueFoundrySandboxProviderStore', () => {
     expect(record?.manifest).toEqual({
       type: 'e2b',
       auth: { api_key: 'e2b-shared-key' },
-      domain: 'e2b.example.com',
       exec_timeout_ms: 90_000,
       sandbox_timeout_ms: 120_000,
     });
-  });
-
-  it('omits the domain from an E2B record when none is configured', async () => {
-    mockResolveConfig.mockReturnValue({
-      type: 'e2b',
-      apiKey: 'e2b-shared-key',
-      settings: { templateName: 'tpl-1', timeoutMs: 60_000, sandboxTimeoutMs: 600_000 },
-    });
-
-    const record = await new TrueFoundrySandboxProviderStore().getSandboxProvider(TENANT);
-
-    expect(record?.manifest).not.toHaveProperty('domain');
   });
 
   it('get returns truefoundry record from static settings', async () => {

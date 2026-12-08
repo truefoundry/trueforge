@@ -74,13 +74,13 @@ describe('resolveTrueFoundrySandboxProviderConfig', () => {
           TRUEFOUNDRY_SANDBOX_ENABLED: true,
           TRUEFOUNDRY_SANDBOX_PROVIDER: 'e2b',
           TRUEFOUNDRY_SANDBOX_API_KEY: 'e2b-key',
-          TRUEFOUNDRY_SANDBOX_SETTINGS: JSON.stringify({ templateName: 'tpl-1', domain: 'e2b.example.com' }),
+          TRUEFOUNDRY_SANDBOX_SETTINGS: JSON.stringify({ templateName: 'tpl-1' }),
         }),
       ),
     ).toEqual({
       type: 'e2b',
       apiKey: 'e2b-key',
-      settings: { templateName: 'tpl-1', domain: 'e2b.example.com', timeoutMs: 60_000, sandboxTimeoutMs: 600_000 },
+      settings: { templateName: 'tpl-1', timeoutMs: 60_000, sandboxTimeoutMs: 600_000 },
     });
   });
 
@@ -103,7 +103,7 @@ describe('resolveTrueFoundrySandboxProviderConfig', () => {
           TRUEFOUNDRY_SANDBOX_ENABLED: true,
           TRUEFOUNDRY_SANDBOX_PROVIDER: 'e2b',
           TRUEFOUNDRY_SANDBOX_API_KEY: 'e2b-key',
-          TRUEFOUNDRY_SANDBOX_SETTINGS: JSON.stringify({ domain: 'e2b.example.com' }),
+          TRUEFOUNDRY_SANDBOX_SETTINGS: JSON.stringify({ timeoutMs: 1 }),
         }),
       ),
     ).toThrow(/templateName/);

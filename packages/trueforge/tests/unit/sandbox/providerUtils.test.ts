@@ -20,7 +20,6 @@ const logger = createLogger({ silent: true });
 const e2bManifest: StoredSandboxProviderManifest = {
   type: 'e2b',
   auth: { api_key: 'e2b-test' },
-  domain: 'e2b.example.com',
   exec_timeout_ms: 60_000,
   sandbox_timeout_ms: 600_000,
 };

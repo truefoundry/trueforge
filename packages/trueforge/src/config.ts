@@ -105,6 +105,11 @@ function randomAlphanumeric(length: number): string {
   return Array.from({ length }, () => Math.floor(Math.random() * 36).toString(36)).join('');
 }
 
+function parseOptionalTrimmed(raw: string | undefined): string | undefined {
+  const trimmed = raw?.trim();
+  return trimmed === undefined || trimmed === '' ? undefined : trimmed;
+}
+
 function parsePort(raw: string | undefined): number {
   if (raw === undefined || raw.trim() === '') {
     return DEFAULT_PORT;
@@ -892,6 +897,10 @@ export interface SharedServerConfiguration {
    * Env: `SANDBOX_FILE_MAX_BYTES_FOR_DOWNLOAD`. Default 20 MB (same as gateway).
    */
   SANDBOX_FILE_MAX_BYTES_FOR_DOWNLOAD: number;
+  /**
+   * E2B API domain for a self-hosted deployment, for every tenant. Env: `E2B_DOMAIN`. Unset uses E2B cloud.
+   */
+  E2B_DOMAIN: string | undefined;
   /** Max CPU cores for a sandbox environment. Env: `SANDBOX_ENVIRONMENT_CPU_MAX`. Default 4. */
   SANDBOX_ENVIRONMENT_CPU_MAX: number;
   /** Max memory GiB for a sandbox environment. Env: `SANDBOX_ENVIRONMENT_MEMORY_GIB_MAX`. Default 8. */
@@ -1352,6 +1361,7 @@ const shared: SharedServerConfiguration = {
     raw: getEnv('SANDBOX_FILE_MAX_BYTES_FOR_DOWNLOAD'),
     defaultValue: 20_971_520,
   }),
+  E2B_DOMAIN: parseOptionalTrimmed(getEnv('E2B_DOMAIN', { required: false })),
   SANDBOX_ENVIRONMENT_CPU_MAX: parsePositiveInt({
     envKey: 'SANDBOX_ENVIRONMENT_CPU_MAX',
     raw: getEnv('SANDBOX_ENVIRONMENT_CPU_MAX'),

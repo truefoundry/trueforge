@@ -52,7 +52,7 @@ function storedApiKey({
 
 /**
  * The reserved environment's template/snapshot lives in one provider account, so a different
- * provider, key or E2B domain needs a fresh build.
+ * provider or key needs a fresh build.
  */
 function backendChanged({
   previous,
@@ -65,10 +65,7 @@ function backendChanged({
   if (before === undefined || before.type === 'truefoundry') {
     return false;
   }
-  if (before.type !== next.type || before.auth.api_key !== next.auth.api_key) {
-    return true;
-  }
-  return before.type === 'e2b' && next.type === 'e2b' && before.domain !== next.domain;
+  return before.type !== next.type || before.auth.api_key !== next.auth.api_key;
 }
 
 /** Admin/settings sandbox provider surface (mounted at /api/v1/settings/sandbox-providers). */

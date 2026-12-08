@@ -6,6 +6,7 @@
 import { DaytonaError } from '@daytona/sdk';
 import { OpenAPIHono, type RouteHandler } from '@hono/zod-openapi';
 import { InvalidPageTokenError } from '@truefoundry/trueforge-core/agent-session';
+import { SandboxSecretsUnavailableError } from '@truefoundry/trueforge-core/core';
 import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { Logger } from 'winston';
@@ -204,11 +205,11 @@ export function createSandboxEnvironmentsRouter<TTransaction>(
               logger,
             }).assertSecretsAvailable();
           } catch (error) {
-            return {
-              kind: 'error',
-              status: 422,
-              message: error instanceof Error ? error.message : 'Secrets unavailable',
-            };
+            // Only a missing backend is a client-fixable 422; outages and timeouts surface as server errors.
+            if (error instanceof SandboxSecretsUnavailableError) {
+              return { kind: 'error', status: 422, message: error.message };
+            }
+            throw error;
           }
         }
       } else if (secrets.some(secret => secret.injection !== undefined)) {

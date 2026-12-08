@@ -80,11 +80,16 @@ const SandboxEnvironmentVariableNameSchema = z
 
 const SandboxEnvironmentVariableValueSchema = z.string().min(1).max(SANDBOX_ENVIRONMENT_VARIABLE_VALUE_MAX_LENGTH);
 
+/** E2B resolves `${...}` placeholders in header values, so user text must never carry one. */
+const NoPlaceholderSchema = z.string().refine(value => !value.includes('${'), { message: 'must not contain "${"' });
+
 /** E2B writes the secret into this header on requests to the listed hosts. */
 export const SandboxEnvironmentSecretInjectionSchema = z
   .object({
-    header: z.string().min(1).describe('HTTP header the secret is sent in, for example Authorization.'),
-    prefix: z.string().optional().describe('Text placed before the secret in the header value, for example "Bearer ".'),
+    header: NoPlaceholderSchema.min(1).describe('HTTP header the secret is sent in, for example Authorization.'),
+    prefix: NoPlaceholderSchema.optional().describe(
+      'Text placed before the secret in the header value, for example "Bearer ".',
+    ),
   })
   .strict()
   .openapi('SandboxEnvironmentSecretInjection');

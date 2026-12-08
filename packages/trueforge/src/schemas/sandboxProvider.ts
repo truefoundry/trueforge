@@ -65,17 +65,12 @@ const E2BSandboxProviderAuthSchema = z
 
 /**
  * E2B-backed sandbox provider config. Persisted as `sandbox_provider.manifest`.
- * `domain` points the SDK at a self-hosted E2B deployment; omit it for E2B cloud.
+ * The endpoint is operator-level (`E2B_DOMAIN`), not per tenant.
  */
 export const E2BSandboxProviderSchema = z
   .object({
     type: z.literal('e2b').describe('E2B sandbox provider.'),
     auth: E2BSandboxProviderAuthSchema,
-    domain: z
-      .string()
-      .min(1)
-      .optional()
-      .describe('E2B API domain for a self-hosted deployment (for example e2b.example.com). Defaults to E2B cloud.'),
     exec_timeout_ms: z.number().int().positive().describe('Default sandbox command exec timeout in milliseconds.'),
     sandbox_timeout_ms: z
       .number()
@@ -188,11 +183,9 @@ export function toDaytonaSandboxProviderInput(manifest: DaytonaSandboxProvider):
 /** Wire/persisted snake_case → E2B client credentials + provider settings. */
 export function toE2BSandboxProviderInput(manifest: E2BSandboxProviderManifest): {
   apiKey: string;
-  domain: string | undefined;
 } & Pick<E2BSandboxProviderOptions, 'timeoutMs' | 'sandboxTimeoutMs'> {
   return {
     apiKey: manifest.auth.api_key,
-    domain: manifest.domain,
     timeoutMs: manifest.exec_timeout_ms,
     sandboxTimeoutMs: manifest.sandbox_timeout_ms,
   };

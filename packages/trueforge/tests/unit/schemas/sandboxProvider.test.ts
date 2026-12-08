@@ -64,24 +64,16 @@ describe('E2B sandbox provider schema', () => {
   const e2b = {
     type: 'e2b' as const,
     auth: { api_key: 'e2b-test' },
-    domain: 'e2b.example.com',
     exec_timeout_ms: 60_000,
     sandbox_timeout_ms: 600_000,
   };
 
-  it('maps an E2B manifest to apiKey, domain and provider settings', () => {
+  it('maps an E2B manifest to apiKey and provider settings', () => {
     expect(toE2BSandboxProviderInput(e2b)).toEqual({
       apiKey: 'e2b-test',
-      domain: 'e2b.example.com',
       timeoutMs: 60_000,
       sandboxTimeoutMs: 600_000,
     });
-  });
-
-  it('leaves the domain undefined for E2B cloud', () => {
-    const { domain: _domain, ...cloud } = e2b;
-
-    expect(toE2BSandboxProviderInput(cloud).domain).toBeUndefined();
   });
 
   it('accepts E2B on the settings PUT and in the stored union', () => {
@@ -92,7 +84,7 @@ describe('E2B sandbox provider schema', () => {
   it.each([
     ['unknown field', { ...e2b, auto_stop_interval_in_minutes: 5 }],
     ['non-positive sandbox timeout', { ...e2b, sandbox_timeout_ms: 0 }],
-    ['empty domain', { ...e2b, domain: '' }],
+    ['tenant-supplied domain', { ...e2b, domain: 'e2b.example.com' }],
     ['Daytona-only fields on an E2B type', { type: 'e2b', auth: e2b.auth, exec_timeout_ms: 1 }],
   ])('rejects %s', (_name, manifest) => {
     expect(() => UpdateSandboxProviderRequestSchema.parse({ manifest })).toThrow();

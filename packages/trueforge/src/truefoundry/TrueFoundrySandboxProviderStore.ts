@@ -48,7 +48,6 @@ function synthesizeE2BRecord({
     manifest: {
       type: 'e2b',
       auth: { api_key: providerConfig.apiKey },
-      ...(settings.domain !== undefined ? { domain: settings.domain } : {}),
       exec_timeout_ms: settings.timeoutMs,
       sandbox_timeout_ms: settings.sandboxTimeoutMs,
     },

@@ -154,4 +154,33 @@ describe('progressSandboxEnvironmentVersion', () => {
       status_reason: 'pip blew up',
     });
   });
+
+  it('fails a version built for another provider without polling the current one', async () => {
+    const e2bProvider = {
+      ...PROVIDER_RECORD,
+      manifest: {
+        type: 'e2b' as const,
+        auth: { api_key: 'e2b-test' },
+        exec_timeout_ms: 60_000,
+        sandbox_timeout_ms: 600_000,
+      },
+    };
+    const { sandboxEnvironmentStore, sandboxProviderStore, envStore } = makeStores({ provider: e2bProvider });
+    const getBuildStatus = jest.fn();
+    mockProvider({ getBuildStatus, build: jest.fn() });
+
+    await progressSandboxEnvironmentVersion({
+      sandboxEnvironmentStore,
+      sandboxProviderStore,
+      environment_version_id: 'ver-1',
+      logger,
+    });
+
+    expect(getBuildStatus).not.toHaveBeenCalled();
+    expect(envStore.markVersionReady).not.toHaveBeenCalled();
+    expect(envStore.markVersionFailed).toHaveBeenCalledWith({
+      environment_version_id: 'ver-1',
+      status_reason: 'Sandbox environment was built for the daytona provider, but the tenant now uses e2b',
+    });
+  });
 });

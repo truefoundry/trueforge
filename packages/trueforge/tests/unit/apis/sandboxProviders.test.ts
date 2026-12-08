@@ -157,7 +157,6 @@ describe('sandboxProviders router with E2B', () => {
   const e2bBody = {
     type: 'e2b' as const,
     auth: { api_key: 'e2b-test-secret' },
-    domain: 'e2b.example.com',
     exec_timeout_ms: 60000,
     sandbox_timeout_ms: 600000,
   };
@@ -191,11 +190,12 @@ describe('sandboxProviders router with E2B', () => {
     });
   });
 
-  it('accepts E2B without a domain (E2B cloud)', async () => {
+  it('rejects a tenant-supplied E2B domain, which only the operator may set', async () => {
     const { settingsRouter } = await createRouters();
-    const { domain: _domain, ...cloud } = e2bBody;
 
-    expect((await settingsRouter.request('/', putInit(cloud))).status).toBe(200);
+    const res = await settingsRouter.request('/', putInit({ ...e2bBody, domain: 'e2b.example.com' }));
+
+    expect(res.status).toBe(400);
   });
 
   it('rejects an E2B body missing the sandbox timeout', async () => {
