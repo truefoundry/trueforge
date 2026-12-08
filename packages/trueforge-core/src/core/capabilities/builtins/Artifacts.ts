@@ -92,8 +92,8 @@ function buildArtifactsInstruction(builder: InstructionBuilder): void {
       The Agent has system tools, ${PUSH_ARTIFACT_TOOL_NAME}, ${PULL_ARTIFACT_TOOL_NAME}, ${LIST_ARTIFACTS_TOOL_NAME} and ${UPDATE_ARTIFACT_TOOL_NAME}, for artifacts: named, versioned files or sets of files (e.g. a report, document, web page, dashboard or dataset) that outlive the sandbox, so the user can open, share and come back to them later. ${PUSH_ARTIFACT_TOOL_NAME} saves a sandbox file or directory as an artifact; ${PULL_ARTIFACT_TOOL_NAME} downloads the latest files of an artifact into the sandbox; ${LIST_ARTIFACTS_TOOL_NAME} lists existing artifacts the Agent can pull; ${UPDATE_ARTIFACT_TOOL_NAME} renames an artifact.
 
       When to use ${PUSH_ARTIFACT_TOOL_NAME}:
-      - The user asks to save, keep, publish or share files built in the sandbox, in any words.
-      - The user asks to change an existing artifact: push the updated files to its artifact_id instead of creating a new artifact.
+      - The user asks to save, keep, share, publish or export files built in the sandbox, in any words (e.g. "save this report", "share it with my team", "keep a copy"); the user does not need to say "artifact".
+      - The user asks to change an existing artifact: push the updated files to its artifact_id as a new version instead of creating a new artifact.
       - Not unasked: when the Agent creates files the user may want to keep (e.g. a report or dashboard), it leaves them in the sandbox and offers to save them as an artifact.
       - Not for scratch, intermediate or temporary files.
 
@@ -104,8 +104,8 @@ function buildArtifactsInstruction(builder: InstructionBuilder): void {
       - The Agent needs the artifact_id of an existing artifact it does not have, e.g. the user refers to earlier work by name or description.
 
       When to use ${UPDATE_ARTIFACT_TOOL_NAME}:
-      - The user asks to rename an artifact, e.g. the report, project or site it holds.
-      - It only renames the artifact, not the files in it. To rename a file, the Agent must pull the artifact if its files are not in the sandbox, rename the file in the sandbox, then push the renamed file, or the directory with its updated entry_point, to the same artifact_id.
+      - The user asks to rename an artifact, or the report, project, doc or file it holds, in any words.
+      - It only renames the artifact, not the files in it. On a rename request the Agent does both: it renames the artifact with ${UPDATE_ARTIFACT_TOOL_NAME}, and renames the file the name refers to (e.g. the file of a single-file artifact, or the entry point). To rename the file, the Agent must pull the artifact if its files are not in the sandbox, rename the file in the sandbox, then push the renamed file, or the directory with its updated entry_point, to the same artifact_id.
     `,
   );
 }
@@ -114,7 +114,7 @@ function buildArtifactsInstruction(builder: InstructionBuilder): void {
 function pushArtifactToolDescription(limits: IArtifactsProvider['limits']): string {
   return [
     'Save a sandbox file or directory as an artifact the user can open and share: a new artifact, or a new version of an existing one. Returns the artifact id and name.',
-    'Call it only when the user asks to save, keep or share files, or to change an existing artifact; never push new files unasked.',
+    'Call it only when the user asks, in any words, to save, keep, share, publish or export files, or to change or rename an existing artifact; the user does not need to say "artifact". Never push new files unasked.',
     '',
     'Rules:',
     '- To create an artifact, the Agent must omit artifact_id and set name; to update one, the Agent must set its artifact_id.',
@@ -135,7 +135,7 @@ const LIST_ARTIFACTS_TOOL_DESCRIPTION = [
 ].join('\n');
 
 const UPDATE_ARTIFACT_TOOL_DESCRIPTION =
-  'Rename an artifact; files in it keep their names. Returns data: the updated artifact with its id, name, created_by_subject, files_metadata (is_dir, size_bytes and entry_point), created_at and updated_at.';
+  'Rename an artifact; files in it keep their names. When the user asks for a rename, the Agent also renames the file the name refers to (e.g. the entry point) and pushes it to the same artifact_id. Returns data: the updated artifact with its id, name, created_by_subject, files_metadata (is_dir, size_bytes and entry_point), created_at and updated_at.';
 
 type SandboxMetadata = { sandboxInfo: SandboxInfo; sandboxCreated: boolean } | undefined;
 
