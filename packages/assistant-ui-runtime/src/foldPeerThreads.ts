@@ -237,6 +237,7 @@ function ingestEventIntoBucket(bucket: ThreadBucket, message: TurnStreamingEvent
   if (message.type === EVENT_TYPE.TOOL_RESPONSE) {
     bucket.toolResults.set(message.toolCallId, message.content);
     bucket.pendingResponses.delete(message.toolCallId);
+    bucket.pendingApprovals.delete(message.toolCallId);
     return;
   }
 
@@ -308,10 +309,14 @@ function isContentAffectingEvent(message: TurnStreamingEvent): boolean {
   );
 }
 
+/** A policy changes no thread content: each call it covers arrives as its own `user.tool_approval`. */
 function isFoldNeutralInboundEvent(
   message: TurnStreamingEvent,
-): message is Extract<TurnStreamingEvent, { type: typeof EVENT_TYPE.USER_MCP_AUTH_CONTINUE }> {
-  return message.type === EVENT_TYPE.USER_MCP_AUTH_CONTINUE;
+): message is Extract<
+  TurnStreamingEvent,
+  { type: typeof EVENT_TYPE.USER_MCP_AUTH_CONTINUE | typeof EVENT_TYPE.USER_TOOL_APPROVAL_POLICY }
+> {
+  return message.type === EVENT_TYPE.USER_MCP_AUTH_CONTINUE || message.type === EVENT_TYPE.USER_TOOL_APPROVAL_POLICY;
 }
 
 /**
@@ -631,10 +636,6 @@ export function ingestStreamEvent(state: PeerThreadFoldState, message: TurnStrea
     return false;
   }
 
-  if (message.type === EVENT_TYPE.USER_TOOL_APPROVAL_POLICY) {
-    return applyApprovalPoliciesToFold(state, message.policies);
-  }
-
   if (message.threadId == null) {
     return false;
   }
@@ -667,10 +668,6 @@ export function ingestTurnEvent(state: PeerThreadFoldState, event: TurnEvent, tu
   }
   state.ingestedEventIds.add(event.id);
   if (isFoldNeutralInboundEvent(event)) {
-    return;
-  }
-  if (event.type === EVENT_TYPE.USER_TOOL_APPROVAL_POLICY) {
-    applyApprovalPoliciesToFold(state, event.policies);
     return;
   }
   if (event.threadId == null) {
@@ -773,43 +770,6 @@ export function resolveToolApprovalPolicyTarget({
     return parseDeferredCallToolPolicyTarget(toolCall.function.arguments);
   }
   return undefined;
-}
-
-function samePolicyTarget(left: ToolApprovalPolicyTarget, right: ToolApprovalPolicyTarget): boolean {
-  return left.serverName === right.serverName && left.name === right.name;
-}
-
-/** Pending approval ids whose MCP target matches a session/timed policy. */
-export function collectPendingApprovalIdsMatchingPolicy(
-  state: PeerThreadFoldState,
-  target: ToolApprovalPolicyTarget,
-): string[] {
-  const ids: string[] = [];
-  for (const [threadId, bucket] of state.threads) {
-    for (const toolCallId of bucket.pendingApprovals.keys()) {
-      const resolved = resolveToolApprovalPolicyTarget({ state, threadId, toolCallId });
-      if (resolved != null && samePolicyTarget(resolved, target)) {
-        ids.push(toolCallId);
-      }
-    }
-  }
-  return ids;
-}
-
-/** BE auto-allows matching pending calls; no per-sibling `user.tool_approval` is emitted. */
-export function applyApprovalPoliciesToFold(
-  state: PeerThreadFoldState,
-  policies: readonly ToolApprovalPolicyItem[],
-): boolean {
-  let applied = false;
-  for (const policy of policies) {
-    const target = { serverName: policy.serverName, name: policy.name };
-    for (const toolCallId of collectPendingApprovalIdsMatchingPolicy(state, target)) {
-      recordToolApprovalInFold(state, { toolCallId, approved: true });
-      applied = true;
-    }
-  }
-  return applied;
 }
 
 function isLinkedCreateSubAgentThread(state: PeerThreadFoldState, subThreadId: string): boolean {
