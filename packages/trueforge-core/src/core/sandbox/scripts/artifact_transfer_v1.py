@@ -83,22 +83,36 @@ def _open_nofollow(path: str) -> int:
     return os.open(path, flags)
 
 
+def _is_link(path: str) -> bool:
+    # Windows directory junctions are not S_ISLNK, and os.walk enters them even with followlinks=False.
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    junction = getattr(st, "st_reparse_tag", 0) == getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", -1)
+    return stat.S_ISLNK(st.st_mode) or junction
+
+
 def _has_symlink(path: str) -> bool:
     # A symlinked parent dir would point a path that looks like an output file at a file elsewhere.
-    return os.path.realpath(path) != os.path.normpath(path)
+    # lstat each component rather than comparing to realpath, which on Windows also rewrites case, 8.3 names
+    # and mapped drives. Components are not collapsed, so `link/..` is still caught.
+    drive, rest = os.path.splitdrive(path)
+    if os.altsep:
+        rest = rest.replace(os.altsep, os.sep)
+    current = drive + os.sep if rest.startswith(os.sep) else drive
+    for part in rest.split(os.sep):
+        if part in ("", os.curdir):
+            continue
+        current = os.path.join(current, part)
+        if _is_link(current):
+            return True
+    return False
 
 
 def _relative(path: str, root: str) -> str:
     # Object keys and server checks use '/' separators on every platform.
     return os.path.relpath(path, root).replace(os.sep, "/")
-
-
-def _is_junction(path: str) -> bool:
-    # os.walk enters Windows directory junctions even with followlinks=False.
-    try:
-        return getattr(os.lstat(path), "st_reparse_tag", 0) == getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", -1)
-    except OSError:
-        return False
 
 
 def _measure(root: str, path: str) -> tuple[dict | None, str | None]:
@@ -149,7 +163,7 @@ def _gather_dir(directory: str) -> tuple[dict, bool]:
     walk_errors: list[OSError] = []
     # followlinks=False: symlinked dirs are listed in dirnames but never entered.
     for parent, dirnames, filenames in os.walk(directory, onerror=walk_errors.append, followlinks=False):
-        dirnames[:] = [d for d in dirnames if not _is_junction(os.path.join(parent, d))]
+        dirnames[:] = [d for d in dirnames if not _is_link(os.path.join(parent, d))]
         for name in filenames:
             file, error = _measure(directory, os.path.join(parent, name))
             if error is not None:

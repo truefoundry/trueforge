@@ -40,7 +40,7 @@ describe('artifact_transfer_v1.py', () => {
   let artifactsDir: string;
 
   beforeEach(() => {
-    // Resolved, since the script rejects paths through symlinks such as macOS /var or Windows 8.3 names.
+    // Resolved, since the script rejects paths through symlinks such as macOS /var.
     root = realpathSync.native(mkdtempSync(join(tmpdir(), 'artifact-transfer-')));
     scriptPath = join(root, 'artifact_transfer_v1.py');
     artifactsDir = join(root, 'artifacts');
@@ -192,7 +192,7 @@ describe('artifact_transfer_v1.py', () => {
       requestPath,
       buildArtifactUploadRequestFile({
         base_path: report,
-        files: ['index.html', 'data.unknownext'].map(relative_path => ({
+        files: ['index.html', 'img/chart.png', 'data.unknownext'].map(relative_path => ({
           relative_path,
           url: `http://127.0.0.1:${port}/${relative_path}`,
           headers: {},
@@ -206,6 +206,7 @@ describe('artifact_transfer_v1.py', () => {
       expect(contentTypes).toEqual(
         new Map([
           ['/index.html', 'text/html'],
+          ['/img/chart.png', 'image/png'],
           ['/data.unknownext', 'application/octet-stream'],
         ]),
       );
