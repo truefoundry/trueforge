@@ -31,8 +31,8 @@ vi.mock('@/server/queryClient.js', () => ({
 }));
 
 vi.mock('@/server/sessionQueries.js', () => ({
-  fetchSessionDetail: (...args: unknown[]) => fetchSessionDetail(...args),
-  invalidateSessionLists: (...args: unknown[]) => invalidateSessionLists(...args),
+  fetchSessionDetail,
+  invalidateSessionLists,
 }));
 
 import { useSyncSessionTitle } from '@/hooks/useSyncSessionTitle.js';
