@@ -53,6 +53,17 @@ export interface PreLLMAgentContextProcessor {
   processPreLLM(execution: Readonly<AgentThreadExecutionContext>): AsyncIterable<AgentContextProcessorOutput>;
 }
 
+/**
+ * Runs when routing switches the thread to a different model, before the switch is recorded.
+ * `execution.model` is the incoming model; `resolvePreviousModel` rebuilds the outgoing one on demand.
+ */
+export interface PreModelSwitchContextProcessor {
+  processPreModelSwitch(
+    execution: Readonly<AgentThreadExecutionContext>,
+    resolvePreviousModel: () => Promise<ModelResolution>,
+  ): AsyncIterable<AgentContextProcessorOutput>;
+}
+
 export interface PostToolCallAgentContextProcessor {
   processPostToolCall(execution: Readonly<AgentThreadExecutionContext>): AsyncIterable<AgentContextProcessorOutput>;
 }

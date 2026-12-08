@@ -71,8 +71,9 @@ export interface ITurnResourceResolver<TTurnCustom extends object = Record<strin
     tracing: AgentTracing;
   }): Promise<ResolvedAgentDefinition>;
   /**
-   * The model a thread runs on: the routed model, else `carriedModel`, else the spec's. Throws when an auto spec ends up with
-   * neither.
+   * The model a thread runs on, first match wins: the model the router picks for `routingInput`, else `carriedModel`,
+   * else a fixed spec's own model. Without `routingInput` nothing is routed, so `carriedModel` alone rebuilds exactly
+   * that model. Throws when an auto spec ends up with none.
    */
   resolveModel(input: {
     spec: AgentSpec;
