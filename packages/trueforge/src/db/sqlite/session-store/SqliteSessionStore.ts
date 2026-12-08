@@ -20,6 +20,7 @@ import type {
   InsertTurnInboundEventsInput,
   ISessionStore,
   ListSessionEventsInput,
+  ListSessionSandboxIdsInput,
   ListSessionsInput,
   ListTurnEventsInput,
   ListTurnsInput,
@@ -62,6 +63,7 @@ import {
   getSessionByExternalId as getSessionByExternalIdQuery,
   getSessionById as getSessionByIdQuery,
   getSession as getSessionQuery,
+  listSessionSandboxIds as listSessionSandboxIdsQuery,
   listSessions as listSessionsQuery,
   updateSession as updateSessionQuery,
 } from './queries/sessions';
@@ -119,6 +121,10 @@ export class SqliteSessionStore implements ISessionStore<Transaction<Database>, 
 
   deleteSession(input: DeleteSessionInput): Promise<void> {
     return deleteSessionQuery(this.db, input);
+  }
+
+  listSessionSandboxIds(input: ListSessionSandboxIdsInput): Promise<string[]> {
+    return listSessionSandboxIdsQuery(this.db, input);
   }
 
   getSession(input: GetSessionInput): Promise<SessionRecord<SessionCustom> | undefined> {

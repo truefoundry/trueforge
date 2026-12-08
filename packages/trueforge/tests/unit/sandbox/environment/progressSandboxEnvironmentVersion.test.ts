@@ -2,7 +2,7 @@ import { DAYTONA_SNAPSHOT_NOT_STARTED_REASON } from '@truefoundry/trueforge-core
 import { HTTPException } from 'hono/http-exception';
 import { createLogger } from 'winston';
 import type { ISandboxEnvironmentStore } from '../../../../src/db/sandboxEnvironmentStore';
-import type { ISandboxProviderStore } from '../../../../src/db/sandboxProviderStore';
+import type { ISandboxProviderStore, SandboxProviderRecord } from '../../../../src/db/sandboxProviderStore';
 import { progressSandboxEnvironmentVersion } from '../../../../src/sandbox/environment/progressVersion';
 import * as providerUtils from '../../../../src/sandbox/providerUtils';
 
@@ -46,7 +46,7 @@ const PROVIDER_RECORD = {
   updated_at: '2026-01-01T00:00:00.000Z',
 };
 
-function makeStores(options?: { pending?: typeof PENDING | null; provider?: typeof PROVIDER_RECORD | null }) {
+function makeStores(options?: { pending?: typeof PENDING | null; provider?: SandboxProviderRecord | null }) {
   const pending = options?.pending === null ? undefined : (options?.pending ?? PENDING);
   const provider = options?.provider === null ? undefined : (options?.provider ?? PROVIDER_RECORD);
   const sandboxEnvironmentStore = {

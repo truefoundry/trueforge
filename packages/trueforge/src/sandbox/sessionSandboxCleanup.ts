@@ -1,52 +1,36 @@
 import { extractErrorLogFields, parseSandboxId } from '@truefoundry/trueforge-core/core';
 import type { Logger } from 'winston';
 
-const TURN_PAGE_SIZE = 100;
-
 /** A provider that can delete a sandbox on request; others expire their sandboxes themselves. */
 export interface SandboxDeleter {
   type: string;
   deleteSandbox?: (sandboxId: string) => Promise<void>;
 }
 
-/** The two session-store reads the cleanup needs. */
-export interface SessionTurnReader {
-  listTurns(input: {
-    session_id: string;
-    limit: number;
-    page_token: string | undefined;
-  }): Promise<{ data: { turn_id: string }[]; pagination: { next_page_token?: string | undefined } }>;
-  getTurn(input: {
-    session_id: string;
-    turn_id: string;
-  }): Promise<{ snapshot: { sandbox_info: { sandbox_id: string } | null } } | undefined>;
+/** The one session-store read the cleanup needs. */
+export interface SessionSandboxLister {
+  listSessionSandboxIds(input: { tenant_id: string; session_id: string }): Promise<string[]>;
 }
 
 /**
- * Distinct sandbox ids used by a session's turns. Carried turns and branches repeat one id,
- * while a new root turn starts another, so a session can own several sandboxes.
+ * Sandbox ids to delete with a session: carried turns and branches repeat one id while a new root
+ * turn starts another, so a session can own several. Providers that expire their own sandboxes need no read.
  */
-export async function listSessionSandboxIds({
+export function listSandboxIdsToDelete({
   sessionStore,
+  provider,
+  tenant_id,
   session_id,
 }: {
-  sessionStore: SessionTurnReader;
+  sessionStore: SessionSandboxLister;
+  provider: SandboxDeleter | undefined;
+  tenant_id: string;
   session_id: string;
 }): Promise<string[]> {
-  const ids = new Set<string>();
-  let page_token: string | undefined;
-  do {
-    const page = await sessionStore.listTurns({ session_id, limit: TURN_PAGE_SIZE, page_token });
-    for (const row of page.data) {
-      const turn = await sessionStore.getTurn({ session_id, turn_id: row.turn_id });
-      const sandboxId = turn?.snapshot.sandbox_info?.sandbox_id;
-      if (sandboxId !== undefined) {
-        ids.add(sandboxId);
-      }
-    }
-    page_token = page.pagination.next_page_token;
-  } while (page_token !== undefined);
-  return [...ids];
+  if (provider?.deleteSandbox === undefined) {
+    return Promise.resolve([]);
+  }
+  return sessionStore.listSessionSandboxIds({ tenant_id, session_id });
 }
 
 /**

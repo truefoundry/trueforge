@@ -59,7 +59,6 @@ interface FakeSandboxCalls {
   run: jest.Mock;
   setTimeout: jest.Mock;
   getInfo: jest.Mock;
-  read: jest.Mock;
   write: jest.Mock;
   makeDir: jest.Mock;
 }
@@ -73,17 +72,17 @@ function makeSandbox(params: { sandboxId: string; trafficAccessToken?: string })
     run: jest.fn().mockResolvedValue({ exitCode: 0, stdout: '', stderr: '' }),
     setTimeout: jest.fn().mockResolvedValue(undefined),
     getInfo: jest.fn().mockResolvedValue({ type: FileType.FILE, size: 3 }),
-    read: jest.fn().mockImplementation(() => Promise.resolve(streamOf([1, 2, 3]))),
     write: jest.fn().mockResolvedValue(undefined),
     makeDir: jest.fn().mockResolvedValue(true),
   };
   const sandbox = Object.assign(Object.create(Sandbox.prototype), {
     sandboxId: params.sandboxId,
     trafficAccessToken: params.trafficAccessToken,
+    downloadUrl: (path: string) => Promise.resolve(`https://49983-${params.sandboxId}.e2b.test/files?path=${path}`),
     getHost: (port: number) => `${String(port)}-${params.sandboxId}.e2b.test`,
     setTimeout: calls.setTimeout,
     commands: { run: calls.run },
-    files: { getInfo: calls.getInfo, read: calls.read, write: calls.write, makeDir: calls.makeDir },
+    files: { getInfo: calls.getInfo, write: calls.write, makeDir: calls.makeDir },
   });
   return { sandbox, calls };
 }
@@ -120,6 +119,17 @@ function stubListBuilds(client: E2B, builds: { buildId: string; status: string }
     configurable: true,
     value: () => ({ nextItems: () => Promise.resolve(builds) }),
   });
+}
+
+/** The download goes through our own fetch (redirects refused), not the SDK's envd client. */
+function stubDownload(
+  respond: (url: string, init: RequestInit | undefined) => Promise<Response>,
+): jest.SpiedFunction<typeof fetch> {
+  return jest.spyOn(globalThis, 'fetch').mockImplementation((input, init) => respond(String(input), init));
+}
+
+function fileResponse(...chunks: number[][]): Response {
+  return new Response(streamOf(...chunks), { status: 200 });
 }
 
 afterEach(() => {
@@ -348,6 +358,32 @@ describe('E2BSandboxProvider tenant ownership', () => {
   });
 });
 
+describe('E2BSandboxProvider sandbox cache', () => {
+  it('expires a cached sandbox within half the idle timeout so a paused one is resumed', async () => {
+    const client = makeClient();
+    const { connect } = wireSandbox(client, 'sbx-short');
+    const provider = new E2BSandboxProvider({
+      client,
+      tenantName: TENANT,
+      timeoutMs: 30_000,
+      sandboxTimeoutMs: 20_000,
+      fileMaxBytesForDownload: 1024,
+      logger: makeSilentLogger(),
+    });
+    const now = Date.now();
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(now);
+    await provider.createSandbox(ENVIRONMENT);
+
+    clock.mockReturnValue(now + 5_000);
+    await provider.exec({ sandboxId: 'sbx-short', command: 'ls' });
+    expect(connect).not.toHaveBeenCalled();
+
+    clock.mockReturnValue(now + 11_000);
+    await provider.exec({ sandboxId: 'sbx-short', command: 'ls' });
+    expect(connect).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('E2BSandboxProvider deleteSandbox', () => {
   /** `client.Sandbox` statics are inherited, so they are defined rather than spied on. */
   function stubKill(client: E2B, kill: jest.Mock): void {
@@ -405,12 +441,67 @@ describe('E2BSandboxProvider files', () => {
   it('downloads file bytes', async () => {
     const client = makeClient();
     wireSandbox(client, 'sbx-down');
+    const fetchSpy = stubDownload(() => Promise.resolve(fileResponse([1, 2, 3])));
     const provider = makeProvider(client);
     await provider.createSandbox(ENVIRONMENT);
 
     const bytes = await provider.downloadFile({ sandboxId: 'sbx-down', path: '/home/user/workspace/out.bin' });
 
     expect(bytes).toEqual(Buffer.from([1, 2, 3]));
+    expect(fetchSpy).toHaveBeenCalledWith(
+      expect.stringContaining('49983-sbx-down.e2b.test/files'),
+      expect.objectContaining({ redirect: 'error', headers: { 'E2B-Traffic-Access-Token': 'traffic-token' } }),
+    );
+  });
+
+  it('does not follow a redirect from the sandbox', async () => {
+    const client = makeClient();
+    wireSandbox(client, 'sbx-redirect');
+    stubDownload(() => Promise.reject(new TypeError('fetch failed', { cause: new Error('unexpected redirect') })));
+    const provider = makeProvider(client);
+    await provider.createSandbox(ENVIRONMENT);
+
+    await expect(provider.downloadFile({ sandboxId: 'sbx-redirect', path: '/r' })).rejects.toThrow(
+      /failed or was redirected/,
+    );
+  });
+
+  it('reports a 404 from the file endpoint as SandboxFileNotFoundError', async () => {
+    const client = makeClient();
+    wireSandbox(client, 'sbx-404');
+    stubDownload(() => Promise.resolve(new Response('not found', { status: 404 })));
+    const provider = makeProvider(client);
+    await provider.createSandbox(ENVIRONMENT);
+
+    await expect(provider.downloadFile({ sandboxId: 'sbx-404', path: '/gone' })).rejects.toBeInstanceOf(
+      SandboxFileNotFoundError,
+    );
+  });
+
+  it('drops the cached sandbox after a connection failure so the next call reconnects', async () => {
+    const client = makeClient();
+    const { connect } = wireSandbox(client, 'sbx-evict');
+    stubDownload(() => Promise.reject(new TypeError('fetch failed')));
+    const provider = makeProvider(client);
+    await provider.createSandbox(ENVIRONMENT);
+
+    await expect(provider.downloadFile({ sandboxId: 'sbx-evict', path: '/x' })).rejects.toThrow();
+    await provider.exec({ sandboxId: 'sbx-evict', command: 'ls' });
+
+    expect(connect).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the cached sandbox after a request fault such as a missing file', async () => {
+    const client = makeClient();
+    const { connect, calls } = wireSandbox(client, 'sbx-keep');
+    calls.getInfo.mockRejectedValue(new FileNotFoundError('nope'));
+    const provider = makeProvider(client);
+    await provider.createSandbox(ENVIRONMENT);
+
+    await expect(provider.downloadFile({ sandboxId: 'sbx-keep', path: '/nope' })).rejects.toThrow();
+    await provider.exec({ sandboxId: 'sbx-keep', command: 'ls' });
+
+    expect(connect).not.toHaveBeenCalled();
   });
 
   it('stops reading a file that is larger than reported, such as through a symlink', async () => {
@@ -419,9 +510,7 @@ describe('E2BSandboxProvider files', () => {
     const provider = makeProvider(client);
     await provider.createSandbox(ENVIRONMENT);
     calls.getInfo.mockResolvedValue({ type: FileType.FILE, size: 3 });
-    calls.read.mockImplementation(() =>
-      Promise.resolve(streamOf(new Array<number>(700).fill(1), new Array<number>(700).fill(1))),
-    );
+    stubDownload(() => Promise.resolve(fileResponse(new Array<number>(700).fill(1), new Array<number>(700).fill(1))));
 
     await expect(provider.downloadFile({ sandboxId: 'sbx-link', path: '/link' })).rejects.toThrow(/File too large/);
   });

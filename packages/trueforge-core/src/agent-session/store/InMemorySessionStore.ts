@@ -32,6 +32,7 @@ import type {
   InsertTurnInboundEventsInput,
   ISessionStore,
   ListSessionEventsInput,
+  ListSessionSandboxIdsInput,
   ListSessionsInput,
   ListTurnEventsInput,
   ListTurnsInput,
@@ -272,6 +273,22 @@ export class InMemorySessionStore<
       this.inboundEvents.delete(tKey);
     }
     this.sessions.delete(sKey);
+  }
+
+  async listSessionSandboxIds(input: ListSessionSandboxIdsInput): Promise<string[]> {
+    const stored = this.sessions.get(sessionKey(input.session_id));
+    if (stored?.record.tenant_id !== input.tenant_id) {
+      return [];
+    }
+    const ids = new Set<string>();
+    for (const turnId of stored.turnIds) {
+      const sandboxId = this.turns.get(turnKey({ session_id: input.session_id, turn_id: turnId }))?.snapshot
+        .sandbox_info?.sandbox_id;
+      if (sandboxId !== undefined) {
+        ids.add(sandboxId);
+      }
+    }
+    return [...ids];
   }
 
   async getSession(input: GetSessionInput): Promise<SessionRecord<TSessionCustom> | undefined> {

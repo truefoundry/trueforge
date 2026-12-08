@@ -27,6 +27,7 @@ import type { CodeModeTransport } from '../codeMode/CodeModeTransport';
 import { CodeModeNatsTransport, type CodeModeHostConnection } from '../codeMode/nats/CodeModeNatsTransport';
 import { DEFAULT_SANDBOX_NATS_WS_PORT } from '../constants';
 import {
+  SandboxError,
   SandboxFileNotFoundError,
   SandboxFileTooLargeError,
   SandboxNotAvailableError,
@@ -56,7 +57,10 @@ const E2B_WORKSPACE_DIR = '/home/user/workspace';
 const E2B_USER = 'root';
 const TENANT_METADATA_KEY = 'trueforge_tenant_id';
 const TRAFFIC_ACCESS_TOKEN_HEADER = 'E2B-Traffic-Access-Token';
-/** Connections are reused across the tool calls of a turn; stale entries re-verify ownership. */
+/**
+ * Connections are reused across the tool calls of a turn; stale entries re-verify ownership.
+ * The TTL is also capped by the idle timeout so a cached handle is never older than the sandbox's pause window.
+ */
 const SANDBOX_CACHE_TTL_MS = 60_000;
 const MIB_PER_GIB = 1024;
 /** Same entrypoint as sandbox.Dockerfile: E2B does not inherit it from the base image. */
@@ -430,13 +434,20 @@ export class E2BSandboxProvider implements SandboxProvider<E2BSandboxEnvironment
         : await this.restoreExistingSandbox(sandboxId);
     E2BSandboxProvider.cachedSandboxes.set(this.cacheKey(sandbox.sandboxId), {
       sandbox,
-      expiresAt: Date.now() + SANDBOX_CACHE_TTL_MS,
+      expiresAt: Date.now() + Math.min(SANDBOX_CACHE_TTL_MS, Math.floor(this.sandboxTimeoutMs / 2)),
     });
     return sandbox;
   }
 
   private evict(sandboxId: string): void {
     E2BSandboxProvider.cachedSandboxes.delete(this.cacheKey(sandboxId));
+  }
+
+  /** Request faults (missing or oversized file) say nothing about the connection, so they keep the cache entry. */
+  private evictOnConnectionFault({ sandboxId, error }: { sandboxId: string; error: unknown }): void {
+    if (!(error instanceof SandboxError || error instanceof FileNotFoundError)) {
+      this.evict(sandboxId);
+    }
   }
 
   async createSandbox(environment?: E2BSandboxEnvironment): Promise<{ sandboxId: string }> {
@@ -559,14 +570,14 @@ export class E2BSandboxProvider implements SandboxProvider<E2BSandboxEnvironment
             if (info.size > this.fileMaxBytesForDownload) {
               throw new SandboxFileTooLargeError(params.path, info.size, this.fileMaxBytesForDownload);
             }
-            const stream = await sandbox.files.read(params.path, { format: 'stream', user: E2B_USER });
+            const stream = await this.openDownloadStream({ sandbox, path: params.path });
             return await readBounded({ stream, path: params.path, maxBytes: this.fileMaxBytesForDownload });
           } catch (error) {
+            this.evictOnConnectionFault({ sandboxId: params.sandboxId, error });
             if (error instanceof FileNotFoundError) {
               throw new SandboxFileNotFoundError(params.path);
             }
             if (error instanceof SandboxNotFoundError) {
-              this.evict(params.sandboxId);
               throw new SandboxNotAvailableError(params.sandboxId);
             }
             throw error;
@@ -574,6 +585,41 @@ export class E2BSandboxProvider implements SandboxProvider<E2BSandboxEnvironment
         });
       },
     });
+  }
+
+  /**
+   * Reads through the signed file URL rather than the SDK's `files.read`: the SDK's envd client
+   * follows redirects, and sandbox code can make envd answer with one that points at an internal
+   * address. Refusing redirects here keeps that response from being fetched and returned.
+   */
+  private async openDownloadStream({
+    sandbox,
+    path,
+  }: {
+    sandbox: E2BSandbox;
+    path: string;
+  }): Promise<ReadableStream<Uint8Array>> {
+    const url = await sandbox.downloadUrl(path, { user: E2B_USER });
+    const { trafficAccessToken } = sandbox;
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        redirect: 'error',
+        signal: AbortSignal.timeout(this.timeoutMs),
+        ...(trafficAccessToken === undefined ? {} : { headers: { [TRAFFIC_ACCESS_TOKEN_HEADER]: trafficAccessToken } }),
+      });
+    } catch (error) {
+      throw new Error('Sandbox file download failed or was redirected', { cause: error });
+    }
+    if (response.status === 404) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new SandboxFileNotFoundError(path);
+    }
+    if (!response.ok || response.body === null) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new Error(`Sandbox file download failed with status ${String(response.status)}`);
+    }
+    return response.body;
   }
 
   async uploadFile(params: { sandboxId: string; remotePath: string; content: Buffer }): Promise<void> {
@@ -588,8 +634,8 @@ export class E2BSandboxProvider implements SandboxProvider<E2BSandboxEnvironment
             // its own Uint8Array yields an ArrayBuffer holding exactly this file's bytes.
             await sandbox.files.write(params.remotePath, new Uint8Array(params.content).buffer, { user: E2B_USER });
           } catch (error) {
+            this.evictOnConnectionFault({ sandboxId: params.sandboxId, error });
             if (error instanceof SandboxNotFoundError) {
-              this.evict(params.sandboxId);
               throw new SandboxNotAvailableError(params.sandboxId);
             }
             throw error;

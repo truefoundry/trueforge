@@ -588,6 +588,48 @@ export function runStoreContractSuite<TTransaction>(
     });
   });
 
+  describe('listSessionSandboxIds', () => {
+    it('returns each distinct sandbox id once, ignoring turns without one', async () => {
+      const store = createStore();
+      await seedSession(store);
+      for (const [turnId, sandboxId] of [
+        ['turn-1', 'sbx-1'],
+        ['turn-2', 'sbx-1'],
+        ['turn-3', 'sbx-2'],
+        ['turn-4', undefined],
+      ] as const) {
+        await store.createTurn(makeCreateTurnInput({ sessionId, turnId }));
+        if (sandboxId !== undefined) {
+          await store.patchSandboxInfo({
+            active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
+            session_id: sessionId,
+            turn_id: turnId,
+            sandbox_info: { sandbox_id: sandboxId },
+          });
+        }
+      }
+
+      const ids = await store.listSessionSandboxIds({ tenant_id: tenant, session_id: sessionId });
+
+      expect([...ids].sort()).toEqual(['sbx-1', 'sbx-2']);
+    });
+
+    it('returns nothing for another tenant or a missing session', async () => {
+      const store = createStore();
+      await seedSession(store);
+      await store.createTurn(makeCreateTurnInput({ sessionId, turnId: 'turn-1' }));
+      await store.patchSandboxInfo({
+        active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
+        session_id: sessionId,
+        turn_id: 'turn-1',
+        sandbox_info: { sandbox_id: 'sbx-1' },
+      });
+
+      await expect(store.listSessionSandboxIds({ tenant_id: 'other', session_id: sessionId })).resolves.toEqual([]);
+      await expect(store.listSessionSandboxIds({ tenant_id: tenant, session_id: 'missing' })).resolves.toEqual([]);
+    });
+  });
+
   describe('deleteSession', () => {
     it('removes all session data, is idempotent, and is a no-op when tenant_id does not match', async () => {
       const store = createStore();

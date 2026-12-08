@@ -1,47 +1,43 @@
 import { formatSandboxId } from '@truefoundry/trueforge-core/core';
 import {
   deleteSessionSandboxes,
-  listSessionSandboxIds,
+  listSandboxIdsToDelete,
   type SandboxDeleter,
-  type SessionTurnReader,
 } from '../../../src/sandbox/sessionSandboxCleanup';
-
-type TurnSandbox = { turn_id: string; sandbox_id: string | undefined };
-
-/** Only the two turn reads the helper uses; pages hold one turn each to exercise pagination. */
-function storeWithTurns(turns: TurnSandbox[]): SessionTurnReader {
-  return {
-    listTurns: ({ page_token }) => {
-      const index = page_token === undefined ? 0 : Number(page_token);
-      const row = turns[index];
-      return Promise.resolve({
-        data: row === undefined ? [] : [{ turn_id: row.turn_id }],
-        pagination: { limit: 1, ...(index + 1 < turns.length ? { next_page_token: String(index + 1) } : {}) },
-      });
-    },
-    getTurn: ({ turn_id }) => {
-      const turn = turns.find(candidate => candidate.turn_id === turn_id);
-      return Promise.resolve({
-        snapshot: { sandbox_info: turn?.sandbox_id === undefined ? null : { sandbox_id: turn.sandbox_id } },
-      });
-    },
-  };
-}
 
 const E2B_A = formatSandboxId({ providerType: 'e2b', rawId: 'sbx-a' });
 const E2B_B = formatSandboxId({ providerType: 'e2b', rawId: 'sbx-b' });
 const DAYTONA = formatSandboxId({ providerType: 'daytona', rawId: 'acme.123' });
 
-describe('listSessionSandboxIds', () => {
-  it('returns each distinct sandbox once across pages, ignoring turns without one', async () => {
-    const sessionStore = storeWithTurns([
-      { turn_id: 't1', sandbox_id: E2B_A },
-      { turn_id: 't2', sandbox_id: E2B_A },
-      { turn_id: 't3', sandbox_id: undefined },
-      { turn_id: 't4', sandbox_id: E2B_B },
-    ]);
+describe('listSandboxIdsToDelete', () => {
+  const sessionStore = { listSessionSandboxIds: jest.fn().mockResolvedValue([E2B_A, E2B_B]) };
 
-    await expect(listSessionSandboxIds({ sessionStore, session_id: 's1' })).resolves.toEqual([E2B_A, E2B_B]);
+  beforeEach(() => {
+    sessionStore.listSessionSandboxIds.mockClear();
+  });
+
+  it('reads the session ids, scoped to the tenant, when the provider can delete', async () => {
+    const provider: SandboxDeleter = { type: 'e2b', deleteSandbox: jest.fn() };
+
+    await expect(
+      listSandboxIdsToDelete({ sessionStore, provider, tenant_id: 'acme', session_id: 's1' }),
+    ).resolves.toEqual([E2B_A, E2B_B]);
+    expect(sessionStore.listSessionSandboxIds).toHaveBeenCalledWith({ tenant_id: 'acme', session_id: 's1' });
+  });
+
+  it('skips the read for providers that expire their own sandboxes', async () => {
+    await expect(
+      listSandboxIdsToDelete({
+        sessionStore,
+        provider: { type: 'daytona' },
+        tenant_id: 'acme',
+        session_id: 's1',
+      }),
+    ).resolves.toEqual([]);
+    await expect(
+      listSandboxIdsToDelete({ sessionStore, provider: undefined, tenant_id: 'acme', session_id: 's1' }),
+    ).resolves.toEqual([]);
+    expect(sessionStore.listSessionSandboxIds).not.toHaveBeenCalled();
   });
 });
 
