@@ -12,7 +12,7 @@ Usage:
        a path with a symlinked component is rejected;
        relative_path is relative to base_path: the dir itself, or the file's parent dir)
   artifact_transfer_v1.py upload <file_name>
-      request: {"base_path", "files": [{relative_path, url, headers}], "created_at"}
+      request: {"base_path", "files": [{relative_path, size_bytes, url, headers}], "created_at"}
       -> {"success", "exit_code", "files": [{path, status, error}]}   (never URLs)
   artifact_transfer_v1.py download <file_name> <env_var>
       request: {"base_path", "files": [{relative_path, env_var_index}]}
@@ -195,9 +195,16 @@ def _upload_one(base_path: str, f: dict) -> dict:
         return result
     try:
         with os.fdopen(_open_nofollow(path), "rb") as fh:
-            body = fh.read()
+            if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
+                result["error"] = "read_failed: not a regular file"
+                return result
+            # Bounded so a file grown since metadata cannot exhaust memory.
+            body = fh.read(f["size_bytes"] + 1)
     except OSError as e:
         result["error"] = f"read_failed: {e.strerror}"
+        return result
+    if len(body) != f["size_bytes"]:
+        result["error"] = "read_failed: file changed since metadata"
         return result
     # urllib would otherwise send application/x-www-form-urlencoded, which S3 stores on the object.
     content_type = mimetypes.guess_type(rel)[0] or "application/octet-stream"

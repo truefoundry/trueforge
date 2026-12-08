@@ -157,8 +157,19 @@ describe('artifact_transfer_v1.py', () => {
       buildArtifactUploadRequestFile({
         base_path: report,
         files: [
-          { relative_path: 'index.html', url: 'http://127.0.0.1:1/a', headers: { 'content-length': '5' } },
-          { relative_path: 'missing.txt', url: 'http://127.0.0.1:1/b', headers: { 'Content-Length': '1' } },
+          {
+            relative_path: 'index.html',
+            size_bytes: 5,
+            url: 'http://127.0.0.1:1/a',
+            headers: { 'content-length': '5' },
+          },
+          {
+            relative_path: 'missing.txt',
+            size_bytes: 1,
+            url: 'http://127.0.0.1:1/b',
+            headers: { 'Content-Length': '1' },
+          },
+          { relative_path: 'img/chart.png', size_bytes: 2, url: 'http://127.0.0.1:1/c', headers: {} },
         ],
       }),
     );
@@ -171,6 +182,7 @@ describe('artifact_transfer_v1.py', () => {
       files: [
         { path: 'index.html', status: null, error: expect.stringContaining('network:') },
         { path: 'missing.txt', status: null, error: expect.stringContaining('read_failed:') },
+        { path: 'img/chart.png', status: null, error: 'read_failed: file changed since metadata' },
       ],
     });
   });
@@ -192,8 +204,13 @@ describe('artifact_transfer_v1.py', () => {
       requestPath,
       buildArtifactUploadRequestFile({
         base_path: report,
-        files: ['index.html', 'img/chart.png', 'data.unknownext'].map(relative_path => ({
+        files: [
+          { relative_path: 'index.html', size_bytes: 5 },
+          { relative_path: 'img/chart.png', size_bytes: 3 },
+          { relative_path: 'data.unknownext', size_bytes: 1 },
+        ].map(({ relative_path, size_bytes }) => ({
           relative_path,
+          size_bytes,
           url: `http://127.0.0.1:${port}/${relative_path}`,
           headers: {},
         })),
