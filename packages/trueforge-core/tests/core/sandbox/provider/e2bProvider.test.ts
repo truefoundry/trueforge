@@ -348,6 +348,42 @@ describe('E2BSandboxProvider tenant ownership', () => {
   });
 });
 
+describe('E2BSandboxProvider deleteSandbox', () => {
+  /** `client.Sandbox` statics are inherited, so they are defined rather than spied on. */
+  function stubKill(client: E2B, kill: jest.Mock): void {
+    Object.defineProperty(client.Sandbox, 'kill', { configurable: true, value: kill });
+  }
+
+  it('kills a sandbox that belongs to the tenant', async () => {
+    const client = makeClient();
+    wireSandbox(client, 'sbx-del');
+    const kill = jest.fn().mockResolvedValue(true);
+    stubKill(client, kill);
+
+    await makeProvider(client).deleteSandbox('sbx-del');
+
+    expect(kill).toHaveBeenCalledWith('sbx-del');
+  });
+
+  it('refuses another tenant’s sandbox', async () => {
+    const client = makeClient();
+    wireSandbox(client, 'sbx-theirs', 'other-tenant');
+    const kill = jest.fn();
+    stubKill(client, kill);
+
+    await expect(makeProvider(client).deleteSandbox('sbx-theirs')).rejects.toThrow(/does not belong to tenant acme/);
+    expect(kill).not.toHaveBeenCalled();
+  });
+
+  it('treats an already-gone sandbox as deleted', async () => {
+    const client = makeClient();
+    jest.spyOn(client.Sandbox, 'getInfo').mockRejectedValue(new SandboxNotFoundError('gone'));
+    stubKill(client, jest.fn());
+
+    await expect(makeProvider(client).deleteSandbox('sbx-gone')).resolves.toBeUndefined();
+  });
+});
+
 describe('E2BSandboxProvider files', () => {
   it('uploads exactly the buffer bytes after creating the parent directory', async () => {
     const client = makeClient();

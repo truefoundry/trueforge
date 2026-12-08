@@ -452,6 +452,23 @@ export class E2BSandboxProvider implements SandboxProvider<E2BSandboxEnvironment
     });
   }
 
+  /** Idempotent; refuses a sandbox stamped for another tenant. */
+  async deleteSandbox(sandboxId: string): Promise<void> {
+    this.evict(sandboxId);
+    try {
+      const info = await this.client.Sandbox.getInfo(sandboxId);
+      validateSandboxTenantMetadata({
+        tenantName: this.tenantName,
+        ownerTenantName: info.metadata[TENANT_METADATA_KEY],
+      });
+      await this.client.Sandbox.kill(sandboxId);
+    } catch (error) {
+      if (!(error instanceof SandboxNotFoundError)) {
+        throw error;
+      }
+    }
+  }
+
   async exec(params: SandboxExecParams): Promise<ExecResult> {
     return observeE2bSandboxOperation({
       operation: 'exec',

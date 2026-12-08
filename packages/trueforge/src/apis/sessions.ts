@@ -60,7 +60,8 @@ import {
   updateSessionRoute,
 } from '../routes/sessionRoutes';
 import type { ActiveTurnRegistry } from '../runtime/activeTurns';
-import { validateAgentSpec } from '../runtime/sessionResources';
+import { resolveSandboxProvider, validateAgentSpec } from '../runtime/sessionResources';
+import { deleteSessionSandboxes, listSessionSandboxIds } from '../sandbox/sessionSandboxCleanup';
 import { honoQueriesToRecord } from '../schemas/deepObjectQuery';
 import {
   isSessionAgentSpecBody,
@@ -595,10 +596,35 @@ export function createSessionsRouter<TTransaction>(deps: SessionsRouterDeps<TTra
     ) {
       return c.json({ error: { message: FORBIDDEN_SESSION_ACCESS } }, 403);
     }
+    // Ids are read first because the turn rows go with the session. Cleanup never blocks the delete.
+    const sandboxIds = await listSessionSandboxIds({ sessionStore: deps.sessionStore, session_id: sessionId }).catch(
+      (error: unknown) => {
+        deps.logger.warn('Could not list sandboxes of a session being deleted', {
+          ...extractErrorLogFields(error),
+          session_id: sessionId,
+        });
+        return [];
+      },
+    );
     await deps.sessionStore.deleteSession({
       tenant_id: requestContext.tenant_id,
       session_id: sessionId,
     });
+    if (sandboxIds.length > 0) {
+      await resolveSandboxProvider({
+        tenant_id: requestContext.tenant_id,
+        store: deps.sandboxProviderStore,
+        logger: deps.logger,
+        sessionId,
+      })
+        .then(provider => deleteSessionSandboxes({ sandboxIds, provider, logger: deps.logger }))
+        .catch((error: unknown) => {
+          deps.logger.warn('Could not clean up sandboxes of a deleted session', {
+            ...extractErrorLogFields(error),
+            session_id: sessionId,
+          });
+        });
+    }
     return c.body(null, 204);
   };
 

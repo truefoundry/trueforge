@@ -118,6 +118,8 @@ export interface SandboxProvider<TEnvironment = undefined> {
   validateAccess?(): Promise<void>;
   /** Fresh sandbox; optional environment pins snapshot + create params. */
   createSandbox(environment?: TEnvironment): Promise<{ sandboxId: string }>;
+  /** Deletes a sandbox when its session is deleted. Providers with their own expiry may omit it. */
+  deleteSandbox?(sandboxId: string): Promise<void>;
   /** Env snapshot/image build. Only providers that have environments implement these. */
   build?(environment: TEnvironment): Promise<SandboxBuild>;
   getBuildStatus?(environment: TEnvironment): Promise<SandboxBuild>;
