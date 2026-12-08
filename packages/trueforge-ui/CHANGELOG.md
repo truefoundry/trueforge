@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.189.0-rc.2
+
+### Patch Changes
+
+- 0c6df37: Reload MCP connector auth and tools after Connect Now instead of reusing a cached unauthenticated connector.
+- d702da5: Keep Chat heading and history titles blank until the server-derived first-turn title syncs, instead of filling them with a model-name fallback that blocked the update.
+- Updated dependencies [d702da5]
+  - @truefoundry/trueforge-assistant-ui-runtime@0.189.0-rc.2
+
 ## 0.189.0-rc.1
 
 ### Patch Changes

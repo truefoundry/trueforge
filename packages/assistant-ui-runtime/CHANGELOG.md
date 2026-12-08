@@ -1,5 +1,11 @@
 # @truefoundry/trueforge-assistant-ui-runtime
 
+## 0.189.0-rc.2
+
+### Patch Changes
+
+- d702da5: Keep Chat heading and history titles blank until the server-derived first-turn title syncs, instead of filling them with a model-name fallback that blocked the update.
+
 ## 0.189.0-rc.1
 
 ### Patch Changes
