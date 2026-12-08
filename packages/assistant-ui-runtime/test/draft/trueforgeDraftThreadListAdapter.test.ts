@@ -97,7 +97,7 @@ describe('createTrueForgeDraftThreadListAdapter', () => {
       {
         status: 'regular',
         remoteId: 's2',
-        title: 'untitled-agent',
+        title: undefined,
         lastMessageAt: new Date('2026-06-30T08:00:00.000Z'),
         custom: { isMutable: false, agentName: 'untitled-agent' },
       },
@@ -204,7 +204,7 @@ describe('createTrueForgeDraftThreadListAdapter', () => {
     expect(renameSession).not.toHaveBeenCalled();
   });
 
-  it('falls back to model name for title when draft has no title', async () => {
+  it('leaves untitled drafts without a synthetic title so first-turn sync can fill them', async () => {
     const getSession = vi.fn().mockResolvedValue(mockDraft('d1', undefined, '2026-06-30T10:00:00.000Z'));
     const server = mockServer({
       listSessions: vi.fn(),
@@ -220,6 +220,6 @@ describe('createTrueForgeDraftThreadListAdapter', () => {
     const result = await adapter.fetch('d1');
 
     expect(getSession).toHaveBeenCalledWith({ sessionId: 'd1' });
-    expect(result.title).toBe('anthropic/claude-sonnet-4-6');
+    expect(result.title).toBeUndefined();
   });
 });
