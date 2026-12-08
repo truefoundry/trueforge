@@ -93,7 +93,7 @@ function buildArtifactsInstruction(builder: InstructionBuilder): void {
 
       When to use ${PUSH_ARTIFACT_TOOL_NAME}:
       - The Agent created files the user is meant to open, keep or share (e.g. "write a report", "build a dashboard"), even if the user did not ask to save them: push them before replying.
-      - The Agent changed files of an existing artifact: push the updated files to its artifact_id instead of creating a new artifact.
+      - The Agent changed files of an existing artifact, even if the user did not ask to save them: push the updated files to its artifact_id instead of creating a new artifact.
       - Not for scratch, intermediate or temporary files.
 
       When to use ${PULL_ARTIFACT_TOOL_NAME}:
@@ -103,7 +103,8 @@ function buildArtifactsInstruction(builder: InstructionBuilder): void {
       - The Agent needs the artifact_id of an existing artifact it does not have, e.g. the user refers to earlier work by name or description.
 
       When to use ${UPDATE_ARTIFACT_TOOL_NAME}:
-      - The user asks to rename something an artifact holds, e.g. the file of a single-file artifact, or the report, project or site it contains.
+      - The user asks to rename an artifact, e.g. the report, project or site it holds.
+      - It only renames the artifact, not the files in it. To rename a file, the Agent must pull the artifact, rename the file in the sandbox, then push the renamed file, or the directory with its updated entry_point, to the same artifact_id.
     `,
   );
 }
@@ -133,7 +134,7 @@ const LIST_ARTIFACTS_TOOL_DESCRIPTION = [
 ].join('\n');
 
 const UPDATE_ARTIFACT_TOOL_DESCRIPTION =
-  'Rename an artifact. Returns data: the updated artifact with its id, name, created_by_subject, files_metadata (is_dir, size_bytes and entry_point), created_at and updated_at.';
+  'Rename an artifact; files in it keep their names. Returns data: the updated artifact with its id, name, created_by_subject, files_metadata (is_dir, size_bytes and entry_point), created_at and updated_at.';
 
 type SandboxMetadata = { sandboxInfo: SandboxInfo; sandboxCreated: boolean } | undefined;
 
@@ -233,6 +234,7 @@ class ArtifactTools extends LocalToolMCP {
       const gathered = await sandbox.gatherArtifactDirMetadata(input.path);
       metadata = { sandboxInfo: gathered.sandboxInfo, sandboxCreated: gathered.sandboxCreated };
       const check = checkArtifactPush({
+        path: input.path,
         metadata: gathered.result,
         entry_point: input.entry_point ?? null,
         limits: provider.limits,
@@ -257,7 +259,7 @@ class ArtifactTools extends LocalToolMCP {
       );
       const uploaded = await sandbox.uploadArtifactFiles({
         requestId: pushId,
-        request: { base_path: gathered.result.base_path, files },
+        request: { base_path: check.base_path, files },
       });
       if (!uploaded.result.success) {
         return failure(`Upload failed: ${failedTransfers(uploaded.result.files)}`, metadata);
@@ -378,14 +380,14 @@ class ArtifactTools extends LocalToolMCP {
 
   private async update(input: UpdateArtifactInput): Promise<CallToolResponse> {
     const { provider, logger } = this.#options;
-    const artifact = await provider.getArtifactWithAccess({ artifact_id: input.artifact_id });
-    if (artifact?.access === undefined) {
-      return failure(`Artifact not found: ${input.artifact_id}`, undefined);
-    }
-    if (artifact.access !== 'write') {
-      return failure('User does not have access to update this artifact.', undefined);
-    }
     try {
+      const artifact = await provider.getArtifactWithAccess({ artifact_id: input.artifact_id });
+      if (artifact?.access === undefined) {
+        return failure(`Artifact not found: ${input.artifact_id}`, undefined);
+      }
+      if (artifact.access !== 'write') {
+        return failure('User does not have access to update this artifact.', undefined);
+      }
       const updated = await provider.updateArtifact({ artifact_id: input.artifact_id, name: input.name });
       if (updated === undefined) {
         return failure(`Artifact not found: ${input.artifact_id}`, undefined);

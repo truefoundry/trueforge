@@ -65,6 +65,7 @@ function setup(
     downloaded?: ArtifactDownloadResult;
     stored?: (prefix: string) => StoredObjects;
     existing?: ArtifactWithAccess;
+    existingError?: Error;
     listed?: ListResult;
     listError?: Error;
     updated?: UpdatedArtifact | undefined;
@@ -93,11 +94,13 @@ function setup(
   const provider: IArtifactsProvider = {
     tenantId: 't1',
     getArtifactWithAccess: () =>
-      Promise.resolve(
-        'existing' in options
-          ? options.existing
-          : { name: 'Report', access: 'write', latest_file_metadata: LATEST_FILE_METADATA },
-      ),
+      options.existingError === undefined
+        ? Promise.resolve(
+            'existing' in options
+              ? options.existing
+              : { name: 'Report', access: 'write', latest_file_metadata: LATEST_FILE_METADATA },
+          )
+        : Promise.reject(options.existingError),
     listArtifacts,
     createVersion: input => {
       createdVersions.push(input);
@@ -263,6 +266,16 @@ describe('push_artifact', () => {
     expect(gatherArtifactDirMetadata).toHaveBeenCalledWith('/home/trueforge/report.md');
     expect(uploadRequests[0]?.base_path).toBe('/home/trueforge');
     expect(createdVersions[0]?.files_metadata).toMatchObject({ entry_point: 'report.md', is_dir: false });
+  });
+
+  it('does not upload from a base_path other than the requested path', async () => {
+    const { call, uploadRequests } = setup({
+      metadata: { success: true, exit_code: 0, error: null, base_path: '/etc', files: FILES },
+    });
+    const { isError, body } = await call({ name: 'R', path: '/home/trueforge/report', entry_point: 'index.html' });
+    expect(isError).toBe(true);
+    expect(String(body['error_message'])).toContain('pushed files do not match path /home/trueforge/report');
+    expect(uploadRequests).toHaveLength(0);
   });
 
   it('requires entry_point when pushing more than one file', async () => {
@@ -587,6 +600,7 @@ describe('update_artifact', () => {
     ],
     ['artifact removed before the update', { updated: undefined }, 'Artifact not found: art-1'],
     ['provider failure', { updateError: new Error('db down') }, 'Update failed: db down'],
+    ['lookup failure', { existingError: new Error('db down') }, 'Update failed: db down'],
   ])('fails on %s', async (_name, options, expected) => {
     const { update } = setup(options);
     const { isError, body } = await update({ artifact_id: 'art-1', name: 'Renamed' });
