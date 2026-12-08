@@ -104,7 +104,7 @@ function buildArtifactsInstruction(builder: InstructionBuilder): void {
 
       When to use ${UPDATE_ARTIFACT_TOOL_NAME}:
       - The user asks to rename an artifact, e.g. the report, project or site it holds.
-      - It only renames the artifact, not the files in it. To rename a file, the Agent must pull the artifact, rename the file in the sandbox, then push the renamed file, or the directory with its updated entry_point, to the same artifact_id.
+      - It only renames the artifact, not the files in it. To rename a file, the Agent must pull the artifact if it has not already, rename the file in the sandbox, then push the renamed file, or the directory with its updated entry_point, to the same artifact_id.
     `,
   );
 }
