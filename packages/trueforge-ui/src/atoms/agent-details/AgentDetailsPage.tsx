@@ -190,13 +190,13 @@ export function AgentDetailsPage({ agentId }: AgentDetailsPageProps) {
     tabsEnd = (
       <Button.Secondary
         type="button"
-        size="icon"
         aria-label="Refresh sessions"
         title="Refresh sessions"
         disabled={isRefreshingSessions}
         onClick={handleRefreshSessions}
       >
         <Icon name="refresh-cw" className={cn('size-3.5', isRefreshingSessions && 'animate-spin')} />
+        Refresh
       </Button.Secondary>
     );
   }
