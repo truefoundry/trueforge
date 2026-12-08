@@ -27,9 +27,12 @@ export function PushArtifactSandboxCoverageProvider({
 }) {
   const [byId, setById] = useState<ReadonlyMap<string, PushPreviewStatus>>(() => new Map());
 
+  // Chips call this with loading/ready/unavailable as they resolve, and null on unmount.
+  // Returning the same Map reference when nothing changed avoids re-rendering the message tree.
   const report = useCallback((toolCallId: string, status: PushPreviewStatus | null) => {
     setById(prev => {
       if (status == null) {
+        // Chip left the tree — drop its entry so a prior ready cannot keep sandbox hidden forever.
         if (!prev.has(toolCallId)) return prev;
         const next = new Map(prev);
         next.delete(toolCallId);

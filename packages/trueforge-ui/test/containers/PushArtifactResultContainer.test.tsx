@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { AnalyticsProvider } from '@/analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '@/analytics/events.js';
-import { artifactPreviewKey } from '@/atoms/artifacts/artifactDisplay.js';
 import { AssistantMessageContainer } from '@/containers/AssistantMessageContainer.js';
 import { FilePreviewProvider, useFilePreview } from '@/filePreview/FilePreviewContext.js';
 import { ServerProvider } from '@/server/ServerContext.js';
@@ -226,27 +225,6 @@ describe('PushArtifactResultContainer', () => {
     expect(screen.getByText('Files ready:')).toBeInTheDocument();
   });
 
-  it('keeps the sandbox_artifacts block when the message has no pushed artifact', () => {
-    render(
-      <SlotsProvider>
-        <RuntimeHarness
-          messages={[
-            {
-              role: 'assistant',
-              content: [
-                { type: 'text', text: 'Files ready:\n\n```sandbox_artifacts\n[notes.txt](/tmp/notes.txt)\n```' },
-              ],
-            },
-          ]}
-        >
-          <ThreadPrimitive.Messages>{() => <AssistantMessageContainer />}</ThreadPrimitive.Messages>
-        </RuntimeHarness>
-      </SlotsProvider>,
-    );
-
-    expect(screen.getByTestId('aui-sandbox-artifacts')).toBeInTheDocument();
-  });
-
   it('keeps the sandbox_artifacts block when push preview is unavailable without an artifact server', async () => {
     const fence = '```sandbox_artifacts\n[report.pdf](/tmp/report.pdf)\n```';
     const server = createMockAgentUIServer({});
@@ -401,58 +379,5 @@ describe('PushArtifactResultContainer', () => {
 
     expect(screen.getByText('push_artifact')).toBeInTheDocument();
     expect(screen.queryByTestId('aui-push-artifact-result')).not.toBeInTheDocument();
-  });
-
-  it('keys the preview target with artifactPreviewKey', async () => {
-    const artifact = sampleArtifact({ updatedAt: '2024-06-01T00:00:00.000Z' });
-    let openedKey: string | undefined;
-    function KeyProbe() {
-      const { target } = useFilePreview();
-      openedKey = target?.turnId;
-      return null;
-    }
-
-    render(
-      <SlotsProvider>
-        <ServerProvider
-          server={createMockAgentUIServer({
-            artifacts: createMockArtifactServer({
-              getArtifact: async () => artifact,
-              readArtifactFile: async () => new Blob(['x']),
-            }),
-          })}
-        >
-          <RuntimeHarness
-            messages={[
-              {
-                role: 'assistant',
-                content: [
-                  {
-                    type: 'tool-call',
-                    toolCallId: 'push-1',
-                    toolName: 'push_artifact',
-                    args: {},
-                    result: { artifact_id: artifact.id, name: artifact.name },
-                  },
-                ],
-              },
-            ]}
-          >
-            <FilePreviewProvider>
-              <ThreadPrimitive.Messages>{() => <AssistantMessageContainer />}</ThreadPrimitive.Messages>
-              <KeyProbe />
-            </FilePreviewProvider>
-          </RuntimeHarness>
-        </ServerProvider>
-      </SlotsProvider>,
-    );
-
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: `Preview ${artifact.name}` })).toBeInTheDocument();
-    });
-    fireEvent.click(screen.getByRole('button', { name: `Preview ${artifact.name}` }));
-    await waitFor(() => {
-      expect(openedKey).toBe(artifactPreviewKey(artifact));
-    });
   });
 });

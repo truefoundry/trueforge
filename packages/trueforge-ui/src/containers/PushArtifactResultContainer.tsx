@@ -33,12 +33,15 @@ export function PushArtifactResultContainer({ toolCallId, artifactId, name }: Pu
   const [fetchFailed, setFetchFailed] = useState(false);
   const [downloadBusy, setDownloadBusy] = useState(false);
 
+  // When ArtifactServer is missing or getArtifact failed, report unavailable so the
+  // message can keep its sandbox_artifacts fence instead of hiding it behind a dead chip.
   const status = artifactServer == null || fetchFailed ? 'unavailable' : artifact == null ? 'loading' : 'ready';
 
   useEffect(() => {
     reportCoverage?.(toolCallId, status);
   }, [reportCoverage, toolCallId, status]);
 
+  // Clear this toolCallId on unmount so a remounted/replaced chip cannot leave a stale ready entry.
   useEffect(() => {
     return () => {
       reportCoverage?.(toolCallId, null);
@@ -67,9 +70,11 @@ export function PushArtifactResultContainer({ toolCallId, artifactId, name }: Pu
     return artifactPreviewTarget({ artifact, artifactServer });
   }, [artifact, artifactServer]);
 
+  // Only image/html/pdf entry points get an inline thumbnail; everything else stays a chip.
   const previewable =
     artifact != null && inlinePreviewKind({ name: artifact.name, path: artifact.filesMetadata.entryPoint }) != null;
 
+  // Skip the blob load when not previewable so chip-only artifacts do not fetch for a card we never show.
   const loaded = useLoadedFilePreview(previewable ? target : null, 0);
 
   const handleOpen = useCallback(() => {
