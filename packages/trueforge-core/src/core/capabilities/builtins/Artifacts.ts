@@ -103,7 +103,7 @@ function buildArtifactsInstruction(builder: InstructionBuilder): void {
       - The Agent needs the artifact_id of an existing artifact it does not have, e.g. the user refers to earlier work by name or description.
 
       When to use ${UPDATE_ARTIFACT_TOOL_NAME}:
-      - The user asks to rename an artifact.
+      - The user asks to rename something an artifact holds, e.g. the file of a single-file artifact, or the report, project or site it contains.
     `,
   );
 }
