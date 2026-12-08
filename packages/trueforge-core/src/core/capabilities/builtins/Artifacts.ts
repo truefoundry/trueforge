@@ -8,6 +8,7 @@ import type { ArtifactFilesMetadata } from '../../artifacts/artifactFilesMetadat
 import { ArtifactNameSchema } from '../../artifacts/artifactName';
 import type { IArtifactsProvider } from '../../artifacts/ArtifactsProvider';
 import { checkArtifactPush } from '../../artifacts/pushChecks';
+import { MAX_ATTACHED_ARTIFACTS } from '../../events/schema';
 import type { InstructionBuilder } from '../../InstructionBuilder';
 import { type CallToolResponse, toolResultResponse } from '../../mcp/IMCPServer';
 import { defineTool, LocalToolMCP, type ToolDefinition } from '../../mcp/LocalToolMCP';
@@ -101,8 +102,11 @@ function pushArtifactToolDescription(limits: IArtifactsProvider['limits']): stri
   ].join('\n');
 }
 
-const PULL_ARTIFACT_TOOL_DESCRIPTION =
-  "Pull an artifact's files into a fresh sandbox directory. Returns the downloaded_dir the files were written to and the entry_point, the main file of the artifact given as a path relative to downloaded_dir.";
+const PULL_ARTIFACT_TOOL_DESCRIPTION = [
+  "Pull an artifact's files into its sandbox directory. Returns the downloaded_dir the files were written to and the entry_point, the main file of the artifact given as a path relative to downloaded_dir.",
+  'Pulling again replaces the previously pulled copy, discarding any local edits in downloaded_dir.',
+  `The Agent can pull at most ${String(MAX_ATTACHED_ARTIFACTS)} times per turn.`,
+].join('\n');
 
 /** What the tool does — param details live on the Zod schema `.describe`s. */
 const LIST_ARTIFACTS_TOOL_DESCRIPTION = [
@@ -145,6 +149,8 @@ class ArtifactTools extends LocalToolMCP {
   readonly displayName = 'Artifacts';
   readonly #options: ArtifactsOptions;
   readonly #tools: ToolDefinition[];
+  // Capabilities are built per turn, so this counts the turn's pulls.
+  #pullCount = 0;
 
   constructor(options: ArtifactsOptions) {
     super({ tracing: options.tracing });
@@ -285,6 +291,10 @@ class ArtifactTools extends LocalToolMCP {
 
   private async pull(input: PullArtifactInput): Promise<CallToolResponse> {
     const { provider, sandbox, logger } = this.#options;
+    this.#pullCount += 1;
+    if (this.#pullCount > MAX_ATTACHED_ARTIFACTS) {
+      return failure(`Pull limit reached: at most ${String(MAX_ATTACHED_ARTIFACTS)} pulls per turn.`, undefined);
+    }
     const artifact = await provider.getArtifactWithAccess({ artifact_id: input.artifact_id });
     if (artifact === undefined) {
       return failure(`Artifact not found: ${input.artifact_id}`, undefined);

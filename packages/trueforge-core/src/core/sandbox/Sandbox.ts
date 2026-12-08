@@ -26,6 +26,7 @@ import {
   artifactDownloadsDir,
   artifactDownloadUrlsEnvVar,
   artifactPullDir,
+  artifactPullStagingDir,
   artifactUploadRequestPath,
   ArtifactUploadResultSchema,
   buildArtifactDownloadRequest,
@@ -774,8 +775,8 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
   }
 
   /**
-   * Downloads files from presigned URLs into a fresh `downloads/{artifactId}/{requestId}` folder
-   * under the sandbox's artifacts dir. The URLs are passed only
+   * Downloads files from presigned URLs into `downloads/{artifactId}` under the sandbox's artifacts dir,
+   * replacing any earlier pull of that artifact only once every file has downloaded. The URLs are passed only
    * through the exec's env; the request file is deleted when the script reads it and again after the run.
    */
   async downloadArtifactFiles(input: {
@@ -787,7 +788,8 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     const prepare = ({ artifactsDir }: ArtifactTransferPaths) =>
       buildArtifactDownloadRequest({
         requestId,
-        basePath: artifactPullDir({ artifactsDir, artifactId, requestId }),
+        basePath: artifactPullDir({ artifactsDir, artifactId }),
+        stagingPath: artifactPullStagingDir({ artifactsDir, artifactId, requestId }),
         request,
       });
     return this.runArtifactTransferScript({
@@ -802,7 +804,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
           mode: 'download',
           requestPath: artifactDownloadRequestPath({ artifactsDir, requestId }),
           urlsEnvVar: artifactDownloadUrlsEnvVar(requestId),
-          basePath: artifactPullDir({ artifactsDir, artifactId, requestId }),
+          stagingPath: artifactPullStagingDir({ artifactsDir, artifactId, requestId }),
         }),
       env: paths => prepare(paths).env,
       timeoutSeconds: ARTIFACT_DOWNLOAD_EXEC_TIMEOUT_SECONDS,

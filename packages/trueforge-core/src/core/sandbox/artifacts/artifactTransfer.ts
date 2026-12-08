@@ -4,6 +4,7 @@ import { shellEscape } from '../provider/Provider';
 
 const UPLOAD_REQUESTS_DIR_NAME = 'uploads';
 const DOWNLOADS_DIR_NAME = 'downloads';
+const STAGING_DIR_NAME = '.staging';
 // Above the script's own upload deadline, so the script reports timeouts itself.
 export const ARTIFACT_UPLOAD_EXEC_TIMEOUT_SECONDS = 300;
 // Above the script's own download deadline, so the script reports timeouts itself.
@@ -72,8 +73,17 @@ export function artifactDownloadRequestPath(params: { artifactsDir: string; requ
   return join(artifactDownloadsDir(params.artifactsDir), `downloadFile_${params.requestId}.json`);
 }
 
-export function artifactPullDir(params: { artifactsDir: string; artifactId: string; requestId: string }): string {
-  return join(artifactDownloadsDir(params.artifactsDir), params.artifactId, params.requestId);
+export function artifactPullDir(params: { artifactsDir: string; artifactId: string }): string {
+  return join(artifactDownloadsDir(params.artifactsDir), params.artifactId);
+}
+
+// Beside the pull dir so the script can swap it in with a same-filesystem rename.
+export function artifactPullStagingDir(params: {
+  artifactsDir: string;
+  artifactId: string;
+  requestId: string;
+}): string {
+  return join(artifactDownloadsDir(params.artifactsDir), STAGING_DIR_NAME, `${params.artifactId}.${params.requestId}`);
 }
 
 // Also creates the owner-only folder the upload request is written to.
@@ -96,7 +106,7 @@ export function artifactDownloadUrlsEnvVar(requestId: string): string {
 /** Runs the script on a request file, deleting the file whatever the outcome. */
 export function buildArtifactRequestCommand(
   params: { scriptPath: string; requestPath: string } & (
-    { mode: 'upload' } | { mode: 'download'; urlsEnvVar: string; basePath: string }
+    { mode: 'upload' } | { mode: 'download'; urlsEnvVar: string; stagingPath: string }
   ),
 ): string {
   const request = shellEscape(params.requestPath);
@@ -104,8 +114,9 @@ export function buildArtifactRequestCommand(
   const scriptArgs = urlsEnvVar === null ? request : `${request} ${urlsEnvVar}`;
   // Clears the URLs if the provider reuses a shell session.
   const unsetUrls = urlsEnvVar === null ? '' : ` unset ${urlsEnvVar};`;
-  // Runs after the script exits, so timed-out writers are gone and no truncated file survives.
-  const removePartial = params.mode === 'download' ? ` [ $rc -eq 0 ] || rm -rf ${shellEscape(params.basePath)};` : '';
+  // Runs after the script exits, so timed-out writers are gone; the previously pulled dir is never touched.
+  const removePartial =
+    params.mode === 'download' ? ` [ $rc -eq 0 ] || rm -rf ${shellEscape(params.stagingPath)};` : '';
   return `python3 ${shellEscape(params.scriptPath)} ${params.mode} ${scriptArgs}; rc=$?; rm -f ${request};${unsetUrls}${removePartial} exit $rc`;
 }
 
@@ -117,11 +128,13 @@ export function buildArtifactUploadRequestFile(request: ArtifactUploadRequest): 
 export function buildArtifactDownloadRequest(params: {
   requestId: string;
   basePath: string;
+  stagingPath: string;
   request: ArtifactDownloadRequest;
 }): { content: Buffer; env: Record<string, string> } {
-  const { requestId, basePath, request } = params;
+  const { requestId, basePath, stagingPath, request } = params;
   const file = {
     base_path: basePath,
+    staging_path: stagingPath,
     files: request.files.map((f, index) => ({ relative_path: f.relative_path, env_var_index: index })),
   };
   const urls = Object.fromEntries(request.files.map((f, index) => [String(index), f.url]));

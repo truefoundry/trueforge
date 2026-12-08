@@ -5,6 +5,7 @@ import {
   PULL_ARTIFACT_TOOL_NAME,
   PUSH_ARTIFACT_TOOL_NAME,
 } from '../../../../src/core/capabilities/builtins/Artifacts';
+import { MAX_ATTACHED_ARTIFACTS } from '../../../../src/core/events/schema';
 import { InstructionBuilder } from '../../../../src/core/InstructionBuilder';
 import type {
   ArtifactDirMetadata,
@@ -110,7 +111,7 @@ function setup(
             options.downloaded ?? {
               success: true,
               exit_code: 0,
-              base_path: `artifacts/downloads/${artifactId}/pull-1`,
+              base_path: `artifacts/downloads/${artifactId}`,
               files: [],
             },
           );
@@ -363,6 +364,19 @@ describe('pull_artifact', () => {
     }
     const description = listed.result.tools.find(t => t.name === PULL_ARTIFACT_TOOL_NAME)?.description;
     expect(description).toContain('Returns the downloaded_dir');
+    expect(description).toContain('replaces the previously pulled copy');
+  });
+
+  it('fails once the turn has pulled the maximum number of times', async () => {
+    const { pull, downloadRequests } = setup();
+    for (let i = 0; i < MAX_ATTACHED_ARTIFACTS; i++) {
+      expect((await pull({ artifact_id: 'art-1' })).isError).toBe(false);
+    }
+    expect(await pull({ artifact_id: 'art-1' })).toMatchObject({
+      isError: true,
+      body: { error_message: `Pull limit reached: at most ${String(MAX_ATTACHED_ARTIFACTS)} pulls per turn.` },
+    });
+    expect(downloadRequests).toHaveLength(MAX_ATTACHED_ARTIFACTS);
   });
 
   it('downloads every file of the latest version into the default directory', async () => {
@@ -373,7 +387,7 @@ describe('pull_artifact', () => {
       sandboxInfo: SANDBOX_INFO,
       sandboxCreated: false,
       isError: false,
-      body: { entry_point: 'index.html', downloaded_dir: 'artifacts/downloads/art-1/pull-1' },
+      body: { entry_point: 'index.html', downloaded_dir: 'artifacts/downloads/art-1' },
     });
     expect(listedPrefixes).toEqual([rootPrefix]);
     expect(downloadRequests).toEqual([
@@ -410,7 +424,7 @@ describe('pull_artifact', () => {
         downloaded: {
           success: false,
           exit_code: 1,
-          base_path: 'artifacts/downloads/art-1/pull-1',
+          base_path: 'artifacts/downloads/art-1',
           files: [{ path: 'index.html', status: 403, error: 'AccessDenied' }],
         },
       },
