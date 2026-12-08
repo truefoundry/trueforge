@@ -635,7 +635,8 @@ export interface AgentBuilderCapabilitiesResponse {
     autoModelRouting: { status: 'not_supported' | 'disabled' | 'enabled'; reason?: string };
     /**
      * `not_supported` when the `ARTIFACTS` feature flag is off or unset, which hides Artifacts chrome.
-     * `disabled` when turned off via configuration, with `reason`; `enabled` when the feature flag is on.
+     * `disabled` when the feature flag is on but Artifacts cannot run (e.g. no sandbox), with `reason`;
+     * `enabled` when the feature flag is on and a sandbox is available.
      */
     artifacts?: { status: 'not_supported' | 'disabled' | 'enabled'; reason?: string };
     /** Finest supported sharing scope; `subject` allows invite-by-user as well as tenant-wide sharing. */

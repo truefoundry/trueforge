@@ -7,6 +7,7 @@ import { AnalyticsEvents } from '@/analytics/events.js';
 import type { TrackAnalytics } from '@/analytics/types.js';
 import { DraftCatalogProvider } from '@/atoms/draft/DraftCatalogProvider.js';
 import { DraftCompositeSelector } from '@/atoms/draft/DraftCompositeSelector.js';
+import { ENVIRONMENT_LOCKED_HINT } from '@/atoms/environments/environmentDisplay.js';
 import { CompactLayoutProvider } from '@/atoms/lib/CompactLayoutContext.js';
 import { ServerProvider } from '@/server/ServerContext.js';
 import type {
@@ -611,7 +612,7 @@ describe('DraftCompositeSelector', () => {
     await screen.findByRole('menuitem', { name: /Environment/ });
     openSubmenu(/Environment/);
 
-    expect(await screen.findByText("Can't change the environment after a chat has started")).toBeInTheDocument();
+    expect(await screen.findByText(ENVIRONMENT_LOCKED_HINT)).toBeInTheDocument();
     fireEvent.click(screen.getByText('trueforge-sandbox-env'));
     expect(updateAgentSpec).not.toHaveBeenCalled();
   });
