@@ -32,6 +32,11 @@ export type DataTableProps<TData> = {
   getRowId: (row: TData) => string;
   onRowClick?: (row: TData) => void;
   rowClassName?: string | ((row: TData) => string | undefined);
+  /**
+   * When set, replaces the default per-cell body. Caller owns the `<tr>` (and keys).
+   * Headers and sorting still come from `columns`.
+   */
+  renderRow?: (row: TData) => ReactNode;
   className?: string;
 };
 
@@ -60,6 +65,7 @@ export function DataTable<TData>({
   getRowId,
   onRowClick,
   rowClassName,
+  renderRow,
   className,
 }: DataTableProps<TData>) {
   const [sorting, setSorting] = useState<SortingState>([]);
@@ -115,26 +121,30 @@ export function DataTable<TData>({
         ))}
       </TableHeader>
       <TableBody>
-        {table.getRowModel().rows.map(row => (
-          <TableRow
-            key={row.id}
-            className={cn(
-              onRowClick ? 'cursor-pointer' : undefined,
-              typeof rowClassName === 'function' ? rowClassName(row.original) : rowClassName,
-            )}
-            onClick={onRowClick ? () => onRowClick(row.original) : undefined}
-          >
-            {row.getVisibleCells().map(cell => (
-              <TableCell
-                key={cell.id}
-                className={cell.column.columnDef.meta?.cellClassName}
-                onClick={cell.column.columnDef.meta?.cellStopPropagation ? stopCellClick : undefined}
-              >
-                {renderColumnTemplate({ template: cell.column.columnDef.cell, context: cell.getContext() })}
-              </TableCell>
-            ))}
-          </TableRow>
-        ))}
+        {table.getRowModel().rows.map(row =>
+          renderRow != null ? (
+            renderRow(row.original)
+          ) : (
+            <TableRow
+              key={row.id}
+              className={cn(
+                onRowClick ? 'cursor-pointer' : undefined,
+                typeof rowClassName === 'function' ? rowClassName(row.original) : rowClassName,
+              )}
+              onClick={onRowClick ? () => onRowClick(row.original) : undefined}
+            >
+              {row.getVisibleCells().map(cell => (
+                <TableCell
+                  key={cell.id}
+                  className={cell.column.columnDef.meta?.cellClassName}
+                  onClick={cell.column.columnDef.meta?.cellStopPropagation ? stopCellClick : undefined}
+                >
+                  {renderColumnTemplate({ template: cell.column.columnDef.cell, context: cell.getContext() })}
+                </TableCell>
+              ))}
+            </TableRow>
+          ),
+        )}
       </TableBody>
     </Table>
   );

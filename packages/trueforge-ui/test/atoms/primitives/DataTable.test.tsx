@@ -98,4 +98,30 @@ describe('DataTable', () => {
 
     expect(onRowClick).toHaveBeenCalledWith(data[1]);
   });
+
+  it('uses renderRow for the body while keeping header sorting', () => {
+    render(
+      <DataTable
+        columns={columns}
+        data={data}
+        getRowId={person => person.id}
+        renderRow={person => (
+          <tr key={person.id}>
+            <td>{`custom-${person.name}`}</td>
+          </tr>
+        )}
+      />,
+    );
+
+    expect(screen.getByText('custom-Charlie')).toBeInTheDocument();
+    expect(screen.queryByText('third')).not.toBeInTheDocument();
+
+    fireEvent.click(within(screen.getByRole('columnheader', { name: 'Name' })).getByRole('button', { name: 'Name' }));
+    expect(
+      screen
+        .getAllByRole('row')
+        .slice(1)
+        .map(row => row.textContent),
+    ).toEqual(['custom-Alice', 'custom-Bob', 'custom-Charlie']);
+  });
 });
