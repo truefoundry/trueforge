@@ -24,14 +24,14 @@ function makeServer(params: {
             { name: 'do_thing', description: 'Does a thing', inputSchema: OBJECT_INPUT_SCHEMA, preload: true },
           ],
         },
-        wasInitialized: params.initInfo,
+        newConnectionInfo: params.initInfo,
       }),
     ),
   };
 }
 
 describe('convertMCPServersToTools initialization aggregation', () => {
-  it('aggregates wasInitialized info from each server into initializationInfo', async () => {
+  it('aggregates newConnectionInfo info from each server into initializationInfo', async () => {
     const alphaInit: MCPServerInitInfo = {
       id: 'alpha-id',
       name: 'alpha',

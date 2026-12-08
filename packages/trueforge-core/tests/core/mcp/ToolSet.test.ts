@@ -40,10 +40,10 @@ function makeSource(params: {
     listTools: (): Promise<ListToolsResolvedResponse> =>
       Promise.resolve({
         result: { tools: [{ name: 'fast_time', inputSchema: { type: 'object' as const }, preload: true }] },
-        wasInitialized: params.listInit,
+        newConnectionInfo: params.listInit,
       }),
     callTool: (): Promise<CallToolResponse> =>
-      Promise.resolve({ ...toolResultResponse({ text: 'ok' }), wasInitialized: params.callInit }),
+      Promise.resolve({ ...toolResultResponse({ text: 'ok' }), newConnectionInfo: params.callInit }),
     toolCallInfo: (request: CallToolRequest['params']): Promise<InternalToolCallInfo> =>
       Promise.resolve({
         type: 'mcp',
@@ -67,11 +67,11 @@ function makeToolSet(params: {
 }
 
 function initInfoOf(response: CallToolResponse): MCPServerInitInfo | undefined {
-  return isCallToolResponseResult(response) ? response.wasInitialized : undefined;
+  return isCallToolResponseResult(response) ? response.newConnectionInfo : undefined;
 }
 
 function initInfoOfList(response: ListToolsResponse): MCPServerInitInfo | undefined {
-  return isAuthRequired(response) ? undefined : response.wasInitialized;
+  return isAuthRequired(response) ? undefined : response.newConnectionInfo;
 }
 
 describe('ToolSet init info approval policies', () => {

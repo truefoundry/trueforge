@@ -91,9 +91,9 @@ describe('executeToolCalls', () => {
       listTools: () =>
         Promise.resolve({
           result: { tools: [{ name: 'fast_time', inputSchema: { type: 'object' as const }, preload: false }] },
-          wasInitialized: initInfo,
+          newConnectionInfo: initInfo,
         }),
-      callTool: () => Promise.resolve({ ...toolResultResponse({ text: 'ok' }), wasInitialized: undefined }),
+      callTool: () => Promise.resolve({ ...toolResultResponse({ text: 'ok' }), newConnectionInfo: undefined }),
       toolCallInfo: (request: CallToolRequest['params']) =>
         Promise.resolve({
           type: 'mcp' as const,

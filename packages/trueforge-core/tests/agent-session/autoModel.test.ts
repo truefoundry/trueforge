@@ -181,7 +181,7 @@ function makeAuthCapability() {
         },
       });
     }
-    return Promise.resolve({ result: { tools: [] }, wasInitialized: undefined });
+    return Promise.resolve({ result: { tools: [] }, newConnectionInfo: undefined });
   });
   const toolSet: IToolSet = {
     id: 'oauth-server',

@@ -639,7 +639,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
           content: [{ type: 'text', text: JSON.stringify(result) }],
           isError: !result.success,
         },
-        wasInitialized: undefined,
+        newConnectionInfo: undefined,
         sandboxCreated: sandboxCreatedFlag,
         sandboxInfo,
       };
@@ -673,7 +673,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
           content: [{ type: 'text', text: JSON.stringify(retryResult) }],
           isError: !retryResult.success,
         },
-        wasInitialized: undefined,
+        newConnectionInfo: undefined,
         sandboxCreated: true,
         sandboxInfo: recreated.sandboxInfo,
       };

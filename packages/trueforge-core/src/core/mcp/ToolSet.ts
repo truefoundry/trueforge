@@ -98,18 +98,18 @@ export class ToolSet implements IToolSet {
 
     return {
       result: { tools: this.toolSelectorPolicy.filterAndAnnotate(tools) },
-      wasInitialized: this.withApprovalPolicies(response.wasInitialized),
+      newConnectionInfo: this.withApprovalPolicies(response.newConnectionInfo),
     };
   }
 
   async callTool(params: CallToolRequest['params'], decision?: ApprovalDecision): Promise<CallToolResponse> {
     // Prime the source and surface auth-required before the annotation-based allow/approval checks
     // (which would otherwise see missing annotations and wrongly 403).
-    const listed = await this.source.listTools();
-    if (isAuthRequired(listed)) {
-      return listed;
+    const listResponse = await this.source.listTools();
+    if (isAuthRequired(listResponse)) {
+      return listResponse;
     }
-    const annotations = findAnnotations(listed.result.tools, params.name);
+    const annotations = findAnnotations(listResponse.result.tools, params.name);
 
     await this.assertToolAllowed(params.name, annotations);
 
@@ -127,16 +127,14 @@ export class ToolSet implements IToolSet {
     }
 
     const response = await this.source.callTool(params, decision);
+    // Auth, approval, client-side and sub-agent responses carry no connection record to relay.
     if (!isCallToolResponseResult(response)) {
       return response;
     }
-    // The priming listTools() may have captured the first-connect init; carry it forward since the
-    // subsequent callTool sees an already-open connection and reports none.
-    const wasInitialized = this.withApprovalPolicies(response.wasInitialized ?? listed.wasInitialized);
-    if (!wasInitialized) {
-      return response;
-    }
-    return { ...response, wasInitialized };
+    // The priming listTools() above usually opened the connection, so the first-connect record
+    // sits on `listResponse`; the call itself sees an open connection and reports none.
+    const newConnectionInfo = this.withApprovalPolicies(response.newConnectionInfo ?? listResponse.newConnectionInfo);
+    return { ...response, newConnectionInfo };
   }
 
   async toolCallInfo(
@@ -179,11 +177,11 @@ export class ToolSet implements IToolSet {
   }
 
   private async resolveAnnotations(toolName: string): Promise<ToolAnnotations | undefined> {
-    const listed = await this.source.listTools();
-    if (isAuthRequired(listed)) {
+    const listResponse = await this.source.listTools();
+    if (isAuthRequired(listResponse)) {
       return undefined;
     }
-    return findAnnotations(listed.result.tools, toolName);
+    return findAnnotations(listResponse.result.tools, toolName);
   }
 }
 

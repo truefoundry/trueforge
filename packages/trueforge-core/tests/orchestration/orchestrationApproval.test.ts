@@ -38,7 +38,7 @@ function makeWriteNoteSource(callTool: ToolSource['callTool']): ToolSource {
             },
           ],
         },
-        wasInitialized: undefined,
+        newConnectionInfo: undefined,
       }),
     callTool,
     toolCallInfo: () =>

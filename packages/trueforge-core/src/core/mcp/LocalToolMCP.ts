@@ -101,7 +101,7 @@ export abstract class LocalToolMCP implements IToolSet {
               preload: true,
             })),
           },
-          wasInitialized: undefined,
+          newConnectionInfo: undefined,
         }),
       outcomeOf: () => 'success',
     });
