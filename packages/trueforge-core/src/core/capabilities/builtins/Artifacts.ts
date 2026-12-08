@@ -10,13 +10,21 @@ import type { IArtifactsProvider } from '../../artifacts/ArtifactsProvider';
 import { checkArtifactPush } from '../../artifacts/pushChecks';
 import { MAX_ATTACHED_ARTIFACTS } from '../../events/schema';
 import type { InstructionBuilder } from '../../InstructionBuilder';
+import type { InternalEnrichedToolCall } from '../../llm/LLMTypes';
 import { type CallToolResponse, toolResultResponse } from '../../mcp/IMCPServer';
 import { defineTool, LocalToolMCP, type ToolDefinition } from '../../mcp/LocalToolMCP';
+import { type ContextMessage, InternalEventType } from '../../runtime/AgentThread.types';
+import { isInternalSystemMessage, isLLMContextMessage } from '../../runtime/contextUtils';
 import type { ArtifactTransferFileResult } from '../../sandbox/artifacts/artifactTransfer';
 import { ArtifactTransferError, type HarnessSandbox, type SandboxInfo } from '../../sandbox/Sandbox';
 import type { AgentTracing } from '../../tracing/AgentTracing';
 import { extractErrorLogFields } from '../../util/errorLogFields';
-import type { AgentCapability } from '../AgentCapability';
+import type { AgentCapability, JsonValue } from '../AgentCapability';
+import type {
+  AgentContextProcessorOutput,
+  AgentThreadExecutionContext,
+  PreLLMAgentContextProcessor,
+} from '../AgentContextProcessor';
 
 export const ARTIFACTS_SERVER_ID = 'artifacts';
 export const PUSH_ARTIFACT_TOOL_NAME = 'push_artifact';
@@ -24,6 +32,7 @@ export const PULL_ARTIFACT_TOOL_NAME = 'pull_artifact';
 export const LIST_ARTIFACTS_TOOL_NAME = 'list_artifacts';
 const ARTIFACTS_INSTRUCTION_TAG = 'artifacts';
 const LIST_ARTIFACTS_PAGE_LIMIT = 25;
+const PULL_COUNT_STATE_KEY = 'tfy.artifacts.turn_pull_count';
 
 const pushArtifactInputSchema = z
   .object({
@@ -137,6 +146,32 @@ function sandboxOnError(error: unknown, metadata: SandboxMetadata): SandboxMetad
   );
 }
 
+function isPullArtifactCall(toolCall: InternalEnrichedToolCall): boolean {
+  const info = toolCall.tool_info;
+  return (
+    info.type === 'truefoundry-system' &&
+    info.mcp_server_name === ARTIFACTS_SERVER_ID &&
+    info.original_tool_name === PULL_ARTIFACT_TOOL_NAME
+  );
+}
+
+/** pull_artifact calls since the last user message, i.e. in the current turn. */
+function countTurnPulls(context: readonly ContextMessage[]): number {
+  let count = 0;
+  for (const message of [...context].reverse()) {
+    if (!isLLMContextMessage(message) || isInternalSystemMessage(message)) {
+      continue;
+    }
+    if (message.role === 'user') {
+      break;
+    }
+    if (message.role === 'assistant') {
+      count += message.tool_calls?.filter(isPullArtifactCall).length ?? 0;
+    }
+  }
+  return count;
+}
+
 interface ArtifactsOptions {
   provider: IArtifactsProvider;
   sandbox: Pick<HarnessSandbox, 'gatherArtifactDirMetadata' | 'uploadArtifactFiles' | 'downloadArtifactFiles'>;
@@ -144,13 +179,13 @@ interface ArtifactsOptions {
   logger: Logger;
 }
 
-class ArtifactTools extends LocalToolMCP {
+class ArtifactTools extends LocalToolMCP implements PreLLMAgentContextProcessor {
   readonly name = ARTIFACTS_SERVER_ID;
   readonly displayName = 'Artifacts';
   readonly #options: ArtifactsOptions;
   readonly #tools: ToolDefinition[];
-  // Capabilities are built per turn, so this counts the turn's pulls.
   #pullCount = 0;
+  #persistedPullCount = 0;
 
   constructor(options: ArtifactsOptions) {
     super({ tracing: options.tracing });
@@ -179,6 +214,28 @@ class ArtifactTools extends LocalToolMCP {
 
   protected getTools(): ToolDefinition[] {
     return this.#tools;
+  }
+
+  /**
+   * Before every model call the turn's earlier pulls are all in context. The count is persisted because a
+   * resumed turn runs the pending tool calls before its next model call.
+   */
+  // eslint-disable-next-line @typescript-eslint/require-await -- async *: AsyncIterable contract; body is sync
+  async *processPreLLM(
+    execution: Readonly<AgentThreadExecutionContext>,
+  ): AsyncGenerator<AgentContextProcessorOutput, void, unknown> {
+    this.#pullCount = countTurnPulls(execution.context);
+    if (this.#pullCount !== this.#persistedPullCount) {
+      this.#persistedPullCount = this.#pullCount;
+      yield { type: InternalEventType.CAPABILITY_STATE, key: PULL_COUNT_STATE_KEY, state: this.#pullCount };
+    }
+  }
+
+  loadPullCount(state: JsonValue): void {
+    if (typeof state === 'number') {
+      this.#pullCount = state;
+      this.#persistedPullCount = state;
+    }
   }
 
   private async push(input: PushArtifactInput): Promise<CallToolResponse> {
@@ -364,5 +421,16 @@ class ArtifactTools extends LocalToolMCP {
 
 /** Root-thread artifact tools; mounted only when the turn has a sandbox and the host an artifacts provider. */
 export function artifacts(options: ArtifactsOptions): AgentCapability {
-  return { systemToolSets: [new ArtifactTools(options)], instructionBuilders: [buildArtifactsInstruction] };
+  const tools = new ArtifactTools(options);
+  return {
+    systemToolSets: [tools],
+    preLLMProcessors: [tools],
+    instructionBuilders: [buildArtifactsInstruction],
+    state: {
+      key: PULL_COUNT_STATE_KEY,
+      load: state => {
+        tools.loadPullCount(state);
+      },
+    },
+  };
 }
