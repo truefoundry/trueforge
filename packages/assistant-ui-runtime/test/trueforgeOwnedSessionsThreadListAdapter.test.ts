@@ -84,7 +84,7 @@ describe('createTrueForgeOwnedSessionsThreadListAdapter', () => {
     expect(listSessions).toHaveBeenCalledWith(expect.objectContaining({ agentId: 'agent-x', createdByMe: true }));
   });
 
-  it('falls back to model name for untitled drafts', async () => {
+  it('leaves untitled drafts without a synthetic title so first-turn sync can fill them', async () => {
     const listSessions = vi.fn().mockResolvedValue({
       data: [mockDraftSession('d1', undefined, '2026-06-30T11:00:00.000Z')],
     });
@@ -93,7 +93,7 @@ describe('createTrueForgeOwnedSessionsThreadListAdapter', () => {
     const adapter = createTrueForgeOwnedSessionsThreadListAdapter({ server });
     const result = await adapter.list();
 
-    expect(result.threads[0]?.title).toBe('anthropic/claude-sonnet-4-6');
+    expect(result.threads[0]?.title).toBeUndefined();
   });
 
   it('stamps lastTurnStatus onto thread custom when lastTurnDetails is present', async () => {

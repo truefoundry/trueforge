@@ -1,8 +1,10 @@
 import type { ChatCompletionContentPart } from 'openai/resources/chat';
-import { AgentSandboxRequiredError, InvalidFileInputError } from '../errors';
+import { AgentSandboxRequiredError, InvalidAgentSendInputError, InvalidFileInputError } from '../errors';
 import {
+  type ArtifactContentPart,
   EventType,
   type FileContentPart,
+  MAX_ATTACHED_ARTIFACTS,
   type TextContentPart,
   type UserContentPart,
   type UserMessage,
@@ -17,7 +19,7 @@ export type { FileContentPart, TextContentPart, UserContentPart, UserMessage };
 export type AgentUserMessageContent = UserMessage['content'];
 export type AgentUserContentPart = UserContentPart;
 
-export function isFileContentPart(part: UserContentPart): part is FileContentPart {
+function isFileContentPart(part: UserContentPart): part is FileContentPart {
   return part.type === 'file';
 }
 
@@ -88,6 +90,15 @@ export function buildUploadedFilesAnnouncement(
   return internalSystemTag(`Uploaded files (${String(files.length)}):\n${entries}`);
 }
 
+export function buildAttachedArtifactsAnnouncement(artifacts: ArtifactContentPart[]): string {
+  const entries = artifacts
+    .map(
+      (artifact, i) => `[artifact_${String(i + 1)}]\n  name: ${artifact.name}\n  artifact_id: ${artifact.artifact_id}`,
+    )
+    .join('\n\n');
+  return internalSystemTag(`Attached artifacts (${String(artifacts.length)}):\n${entries}`);
+}
+
 /** Filename and content type of each file named by an uploaded-files announcement. Empty for any other text. */
 export function extractUploadedFilesInAnnouncement(text: string): { filename: string; mime: string }[] {
   const files: { filename: string; mime: string }[] = [];
@@ -109,22 +120,46 @@ export function extractUploadedFilesInAnnouncement(text: string): { filename: st
   return files;
 }
 
+/** Name of each artifact listed by an attached-artifacts announcement. Empty for any other text. */
+export function extractAttachedArtifactNamesInAnnouncement(text: string): string[] {
+  const lines = text.split('\n').map(line => line.trim());
+  const names: string[] = [];
+  // User text can mimic this announcement, so stop at the cap a real announcement never exceeds.
+  for (let i = 1; i < lines.length && names.length < MAX_ATTACHED_ARTIFACTS; i++) {
+    // Each entry is a name line directly followed by its artifact_id line, so the closing internal tag
+    // cannot end up in a name.
+    const nameLine = lines[i - 1];
+    if (lines[i]?.startsWith('artifact_id:') !== true || nameLine?.startsWith('name:') !== true) {
+      continue;
+    }
+    const name = nameLine.slice('name:'.length).trim();
+    if (name.length > 0) {
+      names.push(name);
+    }
+  }
+  return names;
+}
+
 function partitionContent(parts: readonly AgentUserContentPart[]): {
   fileParts: FileContentPart[];
   textParts: TextContentPart[];
+  artifactParts: ArtifactContentPart[];
 } {
   const fileParts: FileContentPart[] = [];
   const textParts: TextContentPart[] = [];
+  const artifactParts: ArtifactContentPart[] = [];
 
   for (const part of parts) {
     if (isFileContentPart(part)) {
       fileParts.push(part);
+    } else if (part.type === 'artifact') {
+      artifactParts.push(part);
     } else {
       textParts.push(part);
     }
   }
 
-  return { fileParts, textParts };
+  return { fileParts, textParts, artifactParts };
 }
 
 export interface ProcessAgentUserInputResult {
@@ -135,15 +170,23 @@ export interface ProcessAgentUserInputResult {
 export async function processAgentUserInput(
   msg: UserMessage,
   sandbox: HarnessSandbox | undefined,
+  artifactToolsMounted: boolean,
 ): Promise<ProcessAgentUserInputResult> {
   if (typeof msg.content === 'string') {
     return { message: { role: 'user', content: msg.content }, sandboxCreated: undefined };
   }
 
-  const { fileParts, textParts } = partitionContent(msg.content);
+  const { fileParts, textParts, artifactParts } = partitionContent(msg.content);
 
-  if (fileParts.length === 0) {
+  if (fileParts.length === 0 && artifactParts.length === 0) {
     return { message: { role: 'user', content: textParts }, sandboxCreated: undefined };
+  }
+
+  // Attached artifacts are only readable through pull_artifact.
+  if (artifactParts.length > 0 && !artifactToolsMounted) {
+    throw new InvalidAgentSendInputError(
+      'Attached artifacts are not supported: artifact tools are not available for this agent',
+    );
   }
 
   const modelParts: ChatCompletionContentPart[] = [];
@@ -214,6 +257,10 @@ export async function processAgentUserInput(
     if (uploadedFiles.length > 0) {
       modelParts.push({ type: 'text', text: buildUploadedFilesAnnouncement(uploadedFiles) });
     }
+  }
+
+  if (artifactParts.length > 0) {
+    modelParts.push({ type: 'text', text: buildAttachedArtifactsAnnouncement(artifactParts) });
   }
 
   modelParts.push(...textParts);

@@ -1702,16 +1702,16 @@ export function artifactsEnabledForTenant(tenantId: string, config: ServerConfig
 /**
  * Artifacts availability from the `ARTIFACTS` env feature flag.
  * `enabled` only when the tenant is listed as on. Anything else (unset, standalone, unlisted, or off)
- * is `not_configured`. `disabled` is reserved for an explicit tenant configuration switch.
+ * is `not_supported`. Never `disabled`; the capabilities API reports that when no sandbox is available.
  */
 export function artifactsCapabilityForTenant(
   tenantId: string,
   config: ServerConfiguration = configuration,
-): { status: 'not_configured' | 'disabled' | 'enabled'; reason?: string } {
+): { status: 'not_supported' | 'disabled' | 'enabled'; reason?: string } {
   if (!config.STANDALONE && config.ARTIFACTS?.tenants[tenantId]?.enabled === 'on') {
     return { status: 'enabled' };
   }
-  return { status: 'not_configured' };
+  return { status: 'not_supported' };
 }
 
 export function enabledTenantModelRouting(routing: TrueFoundryModelRouting | undefined, tenantId: string) {

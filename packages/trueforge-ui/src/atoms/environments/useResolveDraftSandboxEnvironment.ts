@@ -41,12 +41,11 @@ export function useResolveDraftSandboxEnvironment(): UseResolveDraftSandboxEnvir
 
   useEffect(() => {
     if (!resolve) return;
+    // Re-run when agentSpec changes so a later enable patch cannot leave the name unset.
     updateAgentSpec?.({
       config: { ...agentSpec?.config, sandbox: sandboxWithEnvironmentName(sandbox, target) },
     });
-    // Only react to the unresolved-environment transition.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resolve, target]);
+  }, [resolve, target, agentSpec, sandbox, updateAgentSpec]);
 
   const pending = featureOn && draftSessionId == null && (loading || (!loaded && error === null) || resolve);
 

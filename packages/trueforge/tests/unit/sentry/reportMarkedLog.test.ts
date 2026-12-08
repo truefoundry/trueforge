@@ -60,6 +60,26 @@ describe('reportMarkedLogFormat', () => {
     expect(captureCriticalException).not.toHaveBeenCalled();
   });
 
+  it('reports a marked warning at warning level', () => {
+    const failure = new Error('routing fell back');
+    const { logger } = loggedLines();
+    logger.warn('Sub-agent model routing failed; falling back to the root model', {
+      reportable_error: { error: failure, extra: { thread_id: 'child' }, level: 'warning' },
+    });
+
+    expect(captureCriticalException).toHaveBeenCalledWith(expect.any(Error), {
+      extra: { thread_id: 'child' },
+      level: 'warning',
+    });
+    const reported: unknown = jest.mocked(captureCriticalException).mock.calls[0]?.[0];
+    expect(reported).toBeInstanceOf(Error);
+    if (!(reported instanceof Error)) {
+      return;
+    }
+    expect(reported.message).toBe('Sub-agent model routing failed; falling back to the root model');
+    expect(reported.cause).toBe(failure);
+  });
+
   it('reports each repeated marked log', () => {
     const { logger } = loggedLines();
     const failure = new Error('socket closed');

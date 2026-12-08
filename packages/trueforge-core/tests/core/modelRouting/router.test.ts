@@ -10,7 +10,10 @@ import {
 import { createModelRouter, selectModel, type RoutableModel } from '../../../src/core/modelRouting/router';
 import type { ContextMessage } from '../../../src/core/runtime/AgentThread.types';
 import { internalSystemMessage } from '../../../src/core/runtime/contextUtils';
-import { buildUploadedFilesAnnouncement } from '../../../src/core/runtime/UserInputMessage';
+import {
+  buildAttachedArtifactsAnnouncement,
+  buildUploadedFilesAnnouncement,
+} from '../../../src/core/runtime/UserInputMessage';
 
 const logger = createLogger({ silent: true });
 
@@ -102,6 +105,7 @@ describe('selectModel', () => {
 
 describe('createModelRouter', () => {
   const candidateModels = models.map(model => model.name);
+  const noModel = 'Model routing picked no model';
   const routeInput = {
     threadId: 'child',
     input: 'Name: research\n\nTask:\nCompare pricing of three CI tools.',
@@ -136,7 +140,11 @@ describe('createModelRouter', () => {
     expect(create).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
-        metadata: { 'tfg.thread_id': 'child', 'tfg.model_type': 'fixed' },
+        metadata: {
+          'tfg.thread_id': 'child',
+          'tfg.usage_reason': 'auto_selection',
+          'tfg.model_type': 'fixed',
+        },
       }),
     );
   });
@@ -163,27 +171,27 @@ describe('createModelRouter', () => {
     });
   });
 
-  it("picks nothing when the classifier answers a category the task's prompt does not offer", async () => {
-    await expect(route(classifiesAs('frontier'))).resolves.toBeUndefined();
+  it("throws when the classifier answers a category the task's prompt does not offer", async () => {
+    await expect(route(classifiesAs('frontier'))).rejects.toThrow(noModel);
   });
 
-  it('picks nothing for an unknown category', async () => {
-    await expect(route(classifiesAs('unknown'))).resolves.toBeUndefined();
+  it('throws for an unknown category', async () => {
+    await expect(route(classifiesAs('unknown'))).rejects.toThrow(noModel);
   });
 
-  it('picks nothing when the decision has no category', async () => {
-    await expect(route(classifiesAs())).resolves.toBeUndefined();
+  it('throws when the decision has no category', async () => {
+    await expect(route(classifiesAs())).rejects.toThrow(noModel);
   });
 
-  it("picks nothing when the user has none of the cluster's models", async () => {
-    await expect(route(classifiesAs('advanced'), () => Promise.resolve(haikuOnly))).resolves.toBeUndefined();
+  it("throws when the user has none of the cluster's models", async () => {
+    await expect(route(classifiesAs('advanced'), () => Promise.resolve(haikuOnly))).rejects.toThrow(noModel);
   });
 
-  it('picks nothing when the classifier fails', async () => {
-    await expect(route({ create: () => Promise.reject(new Error('HTTP 403')) })).resolves.toBeUndefined();
+  it('throws when the classifier fails', async () => {
+    await expect(route({ create: () => Promise.reject(new Error('HTTP 403')) })).rejects.toThrow(noModel);
   });
 
-  it('picks nothing when listing models fails while the classifier is still starting', async () => {
+  it('throws when listing models fails while the classifier is still starting', async () => {
     const unhandled: unknown[] = [];
     const onUnhandled = (error: unknown) => {
       unhandled.push(error);
@@ -209,7 +217,7 @@ describe('createModelRouter', () => {
         logger,
       )(routeInput);
       releaseClassifier();
-      await expect(pending).resolves.toBeUndefined();
+      await expect(pending).rejects.toThrow(noModel);
       await new Promise<void>(resolve => {
         setImmediate(resolve);
       });
@@ -339,8 +347,8 @@ describe('createModelRouter', () => {
       )({ ...routeInput, candidateModels: routeCandidates });
     }
 
-    it('picks nothing when there are no candidates', async () => {
-      await expect(routeAmong([], classifiesAs('basic'))).resolves.toBeUndefined();
+    it('throws when there are no candidates', async () => {
+      await expect(routeAmong([], classifiesAs('basic'))).rejects.toThrow(noModel);
     });
 
     it('never picks a model outside the candidates, even a cheaper one', async () => {
@@ -355,8 +363,8 @@ describe('createModelRouter', () => {
       });
     });
 
-    it('picks nothing when the classifier answers a category the candidates do not serve', async () => {
-      await expect(routeAmong(['a/claude-haiku-5-5'], classifiesAs('advanced'))).resolves.toBeUndefined();
+    it('throws when the classifier answers a category the candidates do not serve', async () => {
+      await expect(routeAmong(['a/claude-haiku-5-5'], classifiesAs('advanced'))).rejects.toThrow(noModel);
     });
   });
 });
@@ -466,6 +474,13 @@ describe('routingConversation', () => {
               { filename: 'report.csv', path: '/sandbox/report.csv', mime: 'text/csv', size: 4 },
             ]),
           },
+          {
+            type: 'text',
+            text: buildAttachedArtifactsAnnouncement([
+              { type: 'artifact', name: 'Q1 report', artifact_id: 'art-a' },
+              { type: 'artifact', name: 'Q2 report', artifact_id: 'art-b' },
+            ]),
+          },
         ],
       },
     ];
@@ -476,6 +491,7 @@ describe('routingConversation', () => {
           content: [
             { type: 'text', text: 'Fix this' },
             { type: 'file', name: 'notes.txt', data: 'data:text/plain;base64,YQ==' },
+            { type: 'artifact', name: 'Q3 report', artifact_id: 'art-1' },
           ],
         },
       ]),
@@ -483,9 +499,9 @@ describe('routingConversation', () => {
       {
         role: 'user',
         content:
-          'Look at this\n[attached image: image/png]\n[attached file: spec.pdf, application/pdf]\n[attached file: report.csv, text/csv]',
+          'Look at this\n[attached image: image/png]\n[attached file: spec.pdf, application/pdf]\n[attached file: report.csv, text/csv]\n[attached artifact: Q1 report]\n[attached artifact: Q2 report]',
       },
-      { role: 'user', content: 'Fix this\n[attached file: notes.txt, text/plain]' },
+      { role: 'user', content: 'Fix this\n[attached file: notes.txt, text/plain]\n[attached artifact: Q3 report]' },
     ]);
   });
 });

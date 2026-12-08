@@ -146,6 +146,88 @@ describe('CenteredModal', () => {
 });
 
 describe('AgentsLibrary', () => {
+  it('sorts the loaded page by agent name', async () => {
+    const server = mockServer([
+      { name: 'zulu-agent', agentId: 'zulu-agent' },
+      { name: 'alpha-agent', agentId: 'alpha-agent' },
+      { name: 'mike-agent', agentId: 'mike-agent' },
+    ]);
+    renderLibrary(<LibraryHarness />, { server });
+    fireEvent.click(screen.getByRole('button', { name: 'Open library' }));
+    await screen.findByText('zulu-agent');
+
+    const rowNames = () =>
+      screen
+        .getAllByRole('row')
+        .slice(1)
+        .map(row => row.querySelector('td')?.textContent ?? '');
+
+    const agentButton = screen.getByRole('button', { name: 'Agent' });
+    fireEvent.click(agentButton);
+    expect(rowNames()).toEqual(['alpha-agent', 'mike-agent', 'zulu-agent']);
+    expect(screen.getByRole('columnheader', { name: 'Agent' })).toHaveAttribute('aria-sort', 'ascending');
+
+    fireEvent.click(agentButton);
+    expect(rowNames()).toEqual(['zulu-agent', 'mike-agent', 'alpha-agent']);
+  });
+
+  it('keeps loading sessions rows after known counts while sorting', async () => {
+    const totals: Record<string, number | null> = {
+      'high-agent': 30,
+      'low-agent': 5,
+      'null-agent': null,
+    };
+    let releaseSlow!: () => void;
+    const slowGate = new Promise<void>(resolve => {
+      releaseSlow = resolve;
+    });
+    const getMeters = vi.fn(async ({ agentId }: { agentId: string }) => {
+      if (agentId === 'high-agent') await slowGate;
+      const total = totals[agentId] ?? null;
+      return [
+        {
+          name: 'total_sessions',
+          aggregateValue: total,
+          createdByMeAggregateValue: total ?? 0,
+          description: 'Total sessions',
+          unit: 'count',
+        },
+      ];
+    });
+    const server = createMockAgentUIServer({
+      searchAgents: vi.fn(async () => ({
+        data: [
+          { name: 'high-agent', agentId: 'high-agent' },
+          { name: 'low-agent', agentId: 'low-agent' },
+          { name: 'null-agent', agentId: 'null-agent' },
+        ],
+      })),
+      metrics: createMockAgentMetricsServer({ getMeters }),
+    });
+
+    renderLibrary(<LibraryHarness />, { server });
+    fireEvent.click(screen.getByRole('button', { name: 'Open library' }));
+    await screen.findByText('high-agent');
+    expect(await screen.findByLabelText('5 sessions')).toBeInTheDocument();
+
+    const rowNames = () =>
+      screen
+        .getAllByRole('row')
+        .slice(1)
+        .map(row => row.querySelector('td')?.textContent ?? '');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sessions, 30d' }));
+    await waitFor(() => {
+      expect(rowNames()).toEqual(['null-agent', 'low-agent', 'high-agent']);
+    });
+
+    releaseSlow();
+    expect(await screen.findByLabelText('30 sessions')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(rowNames()).toEqual(['null-agent', 'low-agent', 'high-agent']);
+    });
+  });
+
   it('shows a friendly load error instead of raw fetch failures', async () => {
     const server = createMockAgentUIServer({
       searchAgents: vi.fn(async () => {

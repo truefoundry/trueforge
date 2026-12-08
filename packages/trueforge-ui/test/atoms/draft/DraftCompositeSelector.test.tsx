@@ -7,6 +7,7 @@ import { AnalyticsEvents } from '@/analytics/events.js';
 import type { TrackAnalytics } from '@/analytics/types.js';
 import { DraftCatalogProvider } from '@/atoms/draft/DraftCatalogProvider.js';
 import { DraftCompositeSelector } from '@/atoms/draft/DraftCompositeSelector.js';
+import { ENVIRONMENT_LOCKED_HINT } from '@/atoms/environments/environmentDisplay.js';
 import { CompactLayoutProvider } from '@/atoms/lib/CompactLayoutContext.js';
 import { ServerProvider } from '@/server/ServerContext.js';
 import type {
@@ -101,7 +102,7 @@ function renderSelector({
         data: {
           sandbox: { enabled: true, environments: { enabled: true } },
           skill: { enabled: true },
-          autoModelRouting: { status: 'not_configured' },
+          autoModelRouting: { status: 'not_supported' },
           sessionSharing: tenantSessionSharing,
         },
       })),
@@ -368,7 +369,7 @@ describe('DraftCompositeSelector', () => {
         data: {
           sandbox: { enabled: false, environments: { enabled: false } },
           skill: { enabled: false, reason: 'Skills run in a sandbox, which is not configured.' },
-          autoModelRouting: { status: 'not_configured' },
+          autoModelRouting: { status: 'not_supported' },
           sessionSharing: tenantSessionSharing,
         },
       }),
@@ -390,7 +391,7 @@ describe('DraftCompositeSelector', () => {
         data: {
           sandbox: { enabled: true, environments: { enabled: true } },
           skill: { enabled: false, reason: 'Skills are not available.' },
-          autoModelRouting: { status: 'not_configured' },
+          autoModelRouting: { status: 'not_supported' },
           sessionSharing: tenantSessionSharing,
         },
       }),
@@ -419,7 +420,7 @@ describe('DraftCompositeSelector', () => {
         data: {
           sandbox: { enabled: true, environments: { enabled: true } },
           skill: { enabled: true },
-          autoModelRouting: { status: 'not_configured' },
+          autoModelRouting: { status: 'not_supported' },
           sessionSharing: tenantSessionSharing,
           settings: allSettingsSections(false),
         },
@@ -448,7 +449,7 @@ describe('DraftCompositeSelector', () => {
         data: {
           sandbox: { enabled: false, environments: { enabled: false } },
           skill: { enabled: false, reason: 'Skills run in a sandbox, which is not configured.' },
-          autoModelRouting: { status: 'not_configured' },
+          autoModelRouting: { status: 'not_supported' },
           sessionSharing: tenantSessionSharing,
         },
       }),
@@ -611,7 +612,7 @@ describe('DraftCompositeSelector', () => {
     await screen.findByRole('menuitem', { name: /Environment/ });
     openSubmenu(/Environment/);
 
-    expect(await screen.findByText("Can't change the environment after a chat has started")).toBeInTheDocument();
+    expect(await screen.findByText(ENVIRONMENT_LOCKED_HINT)).toBeInTheDocument();
     fireEvent.click(screen.getByText('trueforge-sandbox-env'));
     expect(updateAgentSpec).not.toHaveBeenCalled();
   });
@@ -682,7 +683,7 @@ describe('DraftCompositeSelector', () => {
         data: {
           sandbox: { enabled: true, environments: { enabled: true } },
           skill: { enabled: true },
-          autoModelRouting: { status: 'not_configured' },
+          autoModelRouting: { status: 'not_supported' },
           sessionSharing: tenantSessionSharing,
           webSearch: { enabled: true },
         },
@@ -741,7 +742,7 @@ describe('DraftCompositeSelector', () => {
         data: {
           sandbox: { enabled: true, environments: { enabled: true } },
           skill: { enabled: true },
-          autoModelRouting: { status: 'not_configured' },
+          autoModelRouting: { status: 'not_supported' },
           sessionSharing: tenantSessionSharing,
           webSearch: { enabled: false },
         },
@@ -784,7 +785,7 @@ describe('DraftCompositeSelector', () => {
         data: {
           sandbox: { enabled: true },
           skill: { enabled: true },
-          autoModelRouting: { status: 'not_configured' },
+          autoModelRouting: { status: 'not_supported' },
           sessionSharing: tenantSessionSharing,
           webSearch: { enabled: false, reason: 'Web search is turned off for this tenant.' },
         },
@@ -808,7 +809,7 @@ describe('DraftCompositeSelector', () => {
         data: {
           sandbox: { enabled: true },
           skill: { enabled: true },
-          autoModelRouting: { status: 'not_configured' },
+          autoModelRouting: { status: 'not_supported' },
           sessionSharing: tenantSessionSharing,
           webSearch: { enabled: false },
         },
@@ -840,7 +841,7 @@ describe('DraftCompositeSelector', () => {
         data: {
           sandbox: { enabled: true },
           skill: { enabled: true },
-          autoModelRouting: { status: 'not_configured' },
+          autoModelRouting: { status: 'not_supported' },
           sessionSharing: tenantSessionSharing,
           webSearch: { enabled: true },
         },

@@ -1,4 +1,7 @@
+import type { AgentMetadata } from '../../../src/core/llm/ILLM';
 import { buildOutboundRequestHeaders } from '../../../src/core/llm/VercelAILLM';
+
+const METADATA: AgentMetadata = { 'tfg.thread_id': 'main', 'tfg.usage_reason': 'compaction' };
 
 describe('buildOutboundRequestHeaders', () => {
   it('merges client and per-call headers for non-TrueFoundry providers', () => {
@@ -20,7 +23,7 @@ describe('buildOutboundRequestHeaders', () => {
       buildOutboundRequestHeaders({
         providerType: 'openai',
         clientHeaders: {},
-        options: { metadata: { 'tfg.compaction': 'true' } },
+        options: { metadata: METADATA },
       }),
     ).toEqual({});
   });
@@ -48,12 +51,12 @@ describe('buildOutboundRequestHeaders', () => {
           env: 'prod',
         }),
       },
-      options: { metadata: { 'tfg.compaction': 'true' } },
+      options: { metadata: METADATA },
     });
     expect(JSON.parse(headers['x-tfy-metadata'] ?? '')).toEqual({
       'tfg.session_id': 'sess-1',
       env: 'prod',
-      'tfg.compaction': 'true',
+      ...METADATA,
     });
     expect(headers['x-tfy-forward-pings']).toBe('true');
   });
@@ -62,9 +65,9 @@ describe('buildOutboundRequestHeaders', () => {
     const headers = buildOutboundRequestHeaders({
       providerType: 'truefoundry',
       clientHeaders: {},
-      options: { metadata: { 'tfg.compaction': 'true' } },
+      options: { metadata: METADATA },
     });
-    expect(JSON.parse(headers['x-tfy-metadata'] ?? '')).toEqual({ 'tfg.compaction': 'true' });
+    expect(JSON.parse(headers['x-tfy-metadata'] ?? '')).toEqual(METADATA);
   });
 
   it('folds tfg.model_type into x-tfy-metadata', () => {
@@ -73,13 +76,13 @@ describe('buildOutboundRequestHeaders', () => {
       clientHeaders: {},
       options: {
         metadata: {
-          'tfg.thread_id': 'main',
+          ...METADATA,
           'tfg.model_type': 'auto',
         },
       },
     });
     expect(JSON.parse(headers['x-tfy-metadata'] ?? '')).toEqual({
-      'tfg.thread_id': 'main',
+      ...METADATA,
       'tfg.model_type': 'auto',
     });
   });
