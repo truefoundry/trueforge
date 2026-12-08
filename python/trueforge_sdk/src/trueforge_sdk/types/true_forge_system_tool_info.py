@@ -13,9 +13,9 @@ class TrueForgeSystemToolInfo(UncheckedBaseModel):
     System tool name.
     """
 
-    server_name: typing.Optional[str] = pydantic.Field(default=None)
+    server_name: str = pydantic.Field()
     """
-    Name of the built-in group that provides this tool.
+    Name of the server that provides this tool.
     """
 
     type: typing.Literal["trueforge-system"] = "trueforge-system"

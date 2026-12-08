@@ -9,14 +9,14 @@ export const TrueForgeSystemToolInfo: core.serialization.ObjectSchema<
     TrueForge.TrueForgeSystemToolInfo
 > = core.serialization.object({
     name: core.serialization.string(),
-    serverName: core.serialization.property("server_name", core.serialization.string().optional()),
+    serverName: core.serialization.property("server_name", core.serialization.string()),
     type: core.serialization.stringLiteral("trueforge-system"),
 });
 
 export declare namespace TrueForgeSystemToolInfo {
     export interface Raw {
         name: string;
-        server_name?: string | null;
+        server_name: string;
         type: "trueforge-system";
     }
 }
