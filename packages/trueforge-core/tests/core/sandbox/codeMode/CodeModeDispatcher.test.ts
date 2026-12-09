@@ -94,7 +94,7 @@ function makeAnnotatedServer(annotations: ToolAnnotations): IToolSet {
   });
   jest.mocked(server.callTool).mockResolvedValue({
     result: { content: [{ type: 'text', text: 'ran' }], isError: false },
-    wasInitialized: undefined,
+    newConnectionInfo: undefined,
   } satisfies CallToolResponse);
   return server;
 }
@@ -127,7 +127,7 @@ function approvalRequiredServer(onAllowed?: () => Promise<CallToolResponse>): IT
     }
     return Promise.resolve({
       result: { content: [{ type: 'text', text: 'ran' }], isError: false },
-      wasInitialized: undefined,
+      newConnectionInfo: undefined,
     } satisfies CallToolResponse);
   });
   return server;
@@ -480,7 +480,7 @@ describe('CodeModeDispatcher', () => {
       approvalRequiredServer(() =>
         Promise.resolve({
           result: { content: [{ type: 'text', text }], isError: false },
-          wasInitialized: undefined,
+          newConnectionInfo: undefined,
         } satisfies CallToolResponse),
       ),
     ]);

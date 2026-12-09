@@ -690,6 +690,7 @@ describe('orchestration: a policy that lands while the root is finishing', () =>
     });
     const thread = new AgentThread({
       lastUsedModel: null,
+      resolveLastUsedModel: null,
       definition: {
         instruction: INSTRUCTION,
         messages: undefined,
@@ -1262,6 +1263,7 @@ describe('AgentThreadOrchestrator: Code Mode approval lifecycle & validation', (
   const makeStaticThread = (params: { threadId: string; parent?: { thread_id: string; tool_call_id: string } }) =>
     new AgentThread({
       lastUsedModel: null,
+      resolveLastUsedModel: null,
       definition: {
         instruction: INSTRUCTION,
         messages: undefined,
@@ -1305,6 +1307,7 @@ describe('AgentThreadOrchestrator: Code Mode approval lifecycle & validation', (
     });
     const thread = new AgentThread({
       lastUsedModel: null,
+      resolveLastUsedModel: null,
       definition: {
         instruction: INSTRUCTION,
         messages: undefined,
@@ -1590,6 +1593,7 @@ describe('AgentThreadOrchestrator: Code Mode approval lifecycle & validation', (
     });
     const thread = new AgentThread({
       lastUsedModel: null,
+      resolveLastUsedModel: null,
       definition: {
         instruction: INSTRUCTION,
         messages: undefined,

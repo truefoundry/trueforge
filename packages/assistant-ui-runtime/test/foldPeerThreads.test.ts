@@ -5,6 +5,7 @@ import { EVENT_TYPE, TOOL_APPROVAL_POLICY_ACTION_TYPE } from '../src/server/inde
 import { ROOT_THREAD_ID } from '../src/constants.js';
 import { CONTEXT_COMPACTION_DATA_NAME } from '../src/contextCompaction.js';
 import {
+  applyApprovalPoliciesToFold,
   buildRootAssistantContent,
   buildRootAssistantContentForIds,
   buildRootAssistantFoldForIds,
