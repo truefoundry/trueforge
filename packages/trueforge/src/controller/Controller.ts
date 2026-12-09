@@ -13,6 +13,18 @@ import type { Logger } from 'winston';
 /** Reason passed to {@link AbortController.abort} when {@link Controller.stop} runs. */
 export const CONTROLLER_STOPPED = 'controller-stopped';
 
+const CONNECTION_ERROR_CODES = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN']);
+
+// The server reports the same database outage, so these are logged but not alerted on.
+function isConnectionError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    'code' in error &&
+    typeof error.code === 'string' &&
+    CONNECTION_ERROR_CODES.has(error.code)
+  );
+}
+
 /** One periodic unit of work. */
 export interface ControlLoop {
   /** Stable identifier; appears in logs and keys the controller's per-loop state. */
@@ -122,7 +134,7 @@ export class Controller {
         this.#logger.error('Control loop pass failed', {
           loop: loop.name,
           error,
-          reportable_error: { error, extra: { loop: loop.name } },
+          ...(isConnectionError(error) ? {} : { reportable_error: { error, extra: { loop: loop.name } } }),
         });
       }
     })();
