@@ -3920,6 +3920,16 @@
         },
         "type": "object"
       },
+      "PendingApprovalToolCall": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/ToolCallRef"
+          },
+          {
+            "$ref": "#/components/schemas/ToolCall"
+          }
+        ]
+      },
       "PendingSandboxEnvironmentVersion": {
         "additionalProperties": false,
         "properties": {
@@ -6084,8 +6094,16 @@
             "description": "ISO 8601 event timestamp.",
             "type": "string"
           },
+          "expires_at": {
+            "description": "ISO 8601 deadline shared by every tool call here. Absent when the wait is unbounded.",
+            "type": "string"
+          },
           "id": {
             "description": "Unique identifier for the event (monotonic ULID).",
+            "type": "string"
+          },
+          "sandbox_source_tool_call_id": {
+            "description": "Sandbox tool call whose script made these calls. Absent when the model called the tool directly.",
             "type": "string"
           },
           "thread_id": {
@@ -6095,7 +6113,7 @@
           "tool_calls": {
             "description": "Tool calls waiting for approval.",
             "items": {
-              "$ref": "#/components/schemas/ToolCallRef"
+              "$ref": "#/components/schemas/PendingApprovalToolCall"
             },
             "type": "array"
           },

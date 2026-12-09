@@ -408,6 +408,7 @@ describe('Sandbox artifact transfer', () => {
     const provider: SandboxProvider = {
       type: 'test',
       envSupported: false,
+      defaultExecTimeoutSeconds: 60,
       createSandbox: () => Promise.resolve({ sandboxId: 'raw-1' }),
       createSecret: unsupported,
       updateSecret: unsupported,
@@ -443,7 +444,8 @@ describe('Sandbox artifact transfer', () => {
     };
     const sandbox = new Sandbox({
       provider,
-      blockDestructiveToolsInCodeMode: true,
+      codeModeApprovalsEnabled: false,
+      codeModeApprovalTimeoutMs: 60_000,
       mcpRequestTimeoutMs: 60_000,
       mcpConnectTimeoutMs: 5_000,
       logger: makeSilentLogger(),

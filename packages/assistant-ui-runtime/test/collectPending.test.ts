@@ -9,7 +9,7 @@ import {
   findLatestSessionSpecUpdate,
 } from '../src/collectPending.js';
 import { ROOT_THREAD_ID } from '../src/constants.js';
-import { ingestTurnEvent, PeerThreadFoldState } from '../src/foldPeerThreads.js';
+import { buildRootAssistantContent, ingestTurnEvent, PeerThreadFoldState } from '../src/foldPeerThreads.js';
 import { MESSAGE_CUSTOM_KEY } from '../src/messageCustomMetadata.js';
 
 function assistantMessage(
@@ -171,6 +171,107 @@ describe('current pause collection', () => {
       { approvalId: 'call-1', policyTarget: { serverName: 'linear', name: 'save_comment' } },
     ]);
     expect(collectPendingApprovals([paused])[0]?.policyTarget).toBeUndefined();
+  });
+
+  it('surfaces the approval deadline a Code Mode call was raised with', () => {
+    const expiresAt = '2026-01-01T00:01:30.000Z';
+    const fold = new PeerThreadFoldState();
+    ingestTurnEvent(fold, {
+      type: 'tool.approval_required',
+      id: 'approval-1',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      threadId: ROOT_THREAD_ID,
+      sandboxSourceToolCallId: 'exec-1',
+      expiresAt,
+      toolCalls: [
+        {
+          id: 'call_cm_1',
+          type: 'function',
+          function: { name: 'create_issue', arguments: '{}' },
+          toolInfo: { type: 'mcp', name: 'create_issue', serverId: 'linear-id', serverName: 'linear' },
+        },
+      ],
+    });
+    const paused = assistantMessage('paused-cm', {
+      status: { type: 'requires-action', reason: 'tool-calls' },
+      content: [
+        {
+          type: 'tool-call',
+          toolCallId: 'call_cm_1',
+          toolName: 'create_issue',
+          args: {},
+          argsText: '{}',
+          approval: { id: 'call_cm_1' },
+        },
+      ],
+    });
+
+    expect(collectPendingApprovals([paused], fold)).toMatchObject([{ approvalId: 'call_cm_1', expiresAt }]);
+  });
+
+  it('stops reporting a Code Mode approval once its outcome arrives', () => {
+    const fold = new PeerThreadFoldState();
+    ingestTurnEvent(fold, {
+      type: 'tool.approval_required',
+      id: 'approval-1',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      threadId: ROOT_THREAD_ID,
+      sandboxSourceToolCallId: 'exec-1',
+      expiresAt: '2026-01-01T00:01:30.000Z',
+      toolCalls: [
+        {
+          id: 'call_cm_1',
+          type: 'function',
+          function: { name: 'create_issue', arguments: '{}' },
+          toolInfo: { type: 'mcp', name: 'create_issue', serverId: 'linear-id', serverName: 'linear' },
+        },
+      ],
+    });
+    // Build the message from the fold, as the projection does: the pending list is read off the
+    // rendered parts, so a hand-written part would not react to the fold at all.
+    const pausedFromFold = () =>
+      assistantMessage('paused-cm', {
+        status: { type: 'requires-action', reason: 'tool-calls' },
+        content: buildRootAssistantContent(fold),
+      });
+    expect(collectPendingApprovals([pausedFromFold()], fold)).toHaveLength(1);
+
+    ingestTurnEvent(fold, {
+      type: 'tool.response',
+      id: 'resp-cm',
+      createdAt: '2026-01-01T00:00:10.000Z',
+      threadId: ROOT_THREAD_ID,
+      toolCallId: 'call_cm_1',
+      content: '{"ok":true}',
+    });
+
+    expect(collectPendingApprovals([pausedFromFold()], fold)).toEqual([]);
+  });
+
+  it('leaves the deadline unset for an approval raised without one', () => {
+    const fold = new PeerThreadFoldState();
+    ingestTurnEvent(fold, {
+      type: 'tool.approval_required',
+      id: 'approval-1',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      threadId: ROOT_THREAD_ID,
+      toolCalls: [{ id: 'call-1', sourceEventId: 'model-1' }],
+    });
+    const paused = assistantMessage('paused-plain', {
+      status: { type: 'requires-action', reason: 'tool-calls' },
+      content: [
+        {
+          type: 'tool-call',
+          toolCallId: 'call-1',
+          toolName: 'shell',
+          args: {},
+          argsText: '{}',
+          approval: { id: 'call-1' },
+        },
+      ],
+    });
+
+    expect(collectPendingApprovals([paused], fold)[0]?.expiresAt).toBeUndefined();
   });
 });
 
