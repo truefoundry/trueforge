@@ -48,6 +48,8 @@ export function canSubmitComposer({
   return !disabled && !isBlocked && (hasText || hasAttachments) && (!requiresModel || hasModel);
 }
 
+let pastedTextCount = 0;
+
 function ComposerBody({
   placeholder,
   connectedToBanner = false,
@@ -76,7 +78,6 @@ function ComposerBody({
   const cancel = useTrueForgeCancel();
   const toaster = useToasterOptional();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const pastedCountRef = useRef(0);
   const [isCancelling, setIsCancelling] = useState(false);
   const cancellingRef = useRef(false);
   // Running/pause no longer lock the input — only session permissions do.
@@ -125,8 +126,8 @@ function ComposerBody({
     const text = event.clipboardData.getData('text/plain');
     if (text.length <= PASTE_ATTACHMENT_MIN_CHARS) return;
     event.preventDefault();
-    pastedCountRef.current += 1;
-    const file = new File([text], `${PASTED_TEXT_FILENAME_PREFIX}${String(pastedCountRef.current)}.txt`, {
+    pastedTextCount += 1;
+    const file = new File([text], `${PASTED_TEXT_FILENAME_PREFIX}${String(pastedTextCount)}.txt`, {
       type: 'text/plain',
     });
     void aui

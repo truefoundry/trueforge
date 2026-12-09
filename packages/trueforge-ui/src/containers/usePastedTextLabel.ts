@@ -15,7 +15,8 @@ function toLabel(raw: string): string | undefined {
 
 /** When a sent message is rebuilt, only the data URI remains, so we decode just its leading base64 chunk. */
 function decodeDataUriPrefix(data: string): string | undefined {
-  const payload = data.slice(data.indexOf(',') + 1).slice(0, (READ_BYTES / 3) * 4);
+  const start = data.indexOf(',') + 1;
+  const payload = data.slice(start, start + (READ_BYTES / 3) * 4);
   try {
     return new TextDecoder().decode(Uint8Array.from(atob(payload), char => char.charCodeAt(0)));
   } catch {
