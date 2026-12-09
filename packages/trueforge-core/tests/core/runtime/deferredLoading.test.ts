@@ -311,6 +311,7 @@ describe('AgentThread deferred meta tools', () => {
     const create = jest.fn(() => deferredToolCallStream({ argumentsOnFinishChunk }));
     return new AgentThread({
       lastUsedModel: null,
+      resolveLastUsedModel: null,
       threadId: 'main',
       title: 'Main',
       tracing: NOOP_AGENT_TRACING,
@@ -420,6 +421,7 @@ describe('AgentThread deferred meta tools', () => {
     const create = jest.fn(() => deferredToolCallStream({ argumentsOnFinishChunk: false }));
     const thread = new AgentThread({
       lastUsedModel: null,
+      resolveLastUsedModel: null,
       threadId: 'main',
       title: 'Main',
       tracing: NOOP_AGENT_TRACING,
