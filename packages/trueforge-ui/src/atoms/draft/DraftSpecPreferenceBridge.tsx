@@ -153,15 +153,15 @@ export function reconcileDraftSandbox({
   if (kind === 'chat') {
     if (sandboxEnabled == null) return {};
     const current = readDraftSandboxEnabled(agentSpec);
-    const sandboxOk = sandboxEnabled ? current === true : current !== true;
+    const sandboxInSync = sandboxEnabled ? current === true : current !== true;
     // When a New Chat has a sandbox and the tenant supports artifacts, we turn them on; no user opt-out yet.
     const wantArtifacts = sandboxEnabled && artifactsStatus === 'enabled';
-    const artifactsOk = (agentSpec.config?.artifacts?.enabled === true) === wantArtifacts;
-    if (sandboxOk && artifactsOk) return {};
+    const artifactsInSync = (agentSpec.config?.artifacts?.enabled === true) === wantArtifacts;
+    if (sandboxInSync && artifactsInSync) return {};
     return {
       config: {
         ...agentSpec.config,
-        ...(sandboxOk ? {} : { sandbox: { ...agentSpec.config?.sandbox, enabled: sandboxEnabled } }),
+        ...(sandboxInSync ? {} : { sandbox: { ...agentSpec.config?.sandbox, enabled: sandboxEnabled } }),
         artifacts: { enabled: wantArtifacts },
       },
     };
