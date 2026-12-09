@@ -6,6 +6,7 @@ import {
   LIST_ARTIFACTS_TOOL_NAME,
   PULL_ARTIFACT_TOOL_NAME,
   PUSH_ARTIFACT_TOOL_NAME,
+  UPDATE_ARTIFACT_TOOL_NAME,
 } from '../../src/core/capabilities/builtins/Artifacts';
 import {
   GET_OPENUI_INSTRUCTIONS_TOOL_NAME,
@@ -172,6 +173,7 @@ describe('builtinsFromSpec artifacts', () => {
     getArtifactWithAccess: () => Promise.resolve(undefined),
     listArtifacts: () => Promise.resolve({ ok: true, page: { artifacts: [], next_page_token: null } }),
     createVersion: () => Promise.resolve({ version: 1 }),
+    updateArtifact: () => Promise.resolve(undefined),
     objectStore: {
       presignPut: () => Promise.resolve({ url: 'https://s3.test/a', headers: {} }),
       presignGet: () => Promise.resolve('https://s3.test/a'),
@@ -204,6 +206,7 @@ describe('builtinsFromSpec artifacts', () => {
       PUSH_ARTIFACT_TOOL_NAME,
       PULL_ARTIFACT_TOOL_NAME,
       LIST_ARTIFACTS_TOOL_NAME,
+      UPDATE_ARTIFACT_TOOL_NAME,
     ]);
   });
 });

@@ -3,25 +3,32 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
-import { ToolCallRef } from "./ToolCallRef.js";
+import { PendingApprovalToolCall } from "./PendingApprovalToolCall.js";
 
 export const ToolApprovalRequiredEvent: core.serialization.ObjectSchema<
     serializers.ToolApprovalRequiredEvent.Raw,
     TrueForge.ToolApprovalRequiredEvent
 > = core.serialization.object({
     createdAt: core.serialization.property("created_at", core.serialization.string()),
+    expiresAt: core.serialization.property("expires_at", core.serialization.string().optional()),
     id: core.serialization.string(),
+    sandboxSourceToolCallId: core.serialization.property(
+        "sandbox_source_tool_call_id",
+        core.serialization.string().optional(),
+    ),
     threadId: core.serialization.property("thread_id", core.serialization.string()),
-    toolCalls: core.serialization.property("tool_calls", core.serialization.list(ToolCallRef)),
+    toolCalls: core.serialization.property("tool_calls", core.serialization.list(PendingApprovalToolCall)),
     type: core.serialization.stringLiteral("tool.approval_required"),
 });
 
 export declare namespace ToolApprovalRequiredEvent {
     export interface Raw {
         created_at: string;
+        expires_at?: string | null;
         id: string;
+        sandbox_source_tool_call_id?: string | null;
         thread_id: string;
-        tool_calls: ToolCallRef.Raw[];
+        tool_calls: PendingApprovalToolCall.Raw[];
         type: "tool.approval_required";
     }
 }

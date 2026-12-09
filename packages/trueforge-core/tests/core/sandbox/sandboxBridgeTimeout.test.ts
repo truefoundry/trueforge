@@ -1,3 +1,4 @@
+import { CodeModeApprovalBroker } from '../../../src/core/sandbox/codeMode/CodeModeApprovalBroker';
 import type { CodeModeTransport } from '../../../src/core/sandbox/codeMode/CodeModeTransport';
 import type { ExecResult, SandboxExecParams, SandboxProvider } from '../../../src/core/sandbox/provider/Provider';
 import { Sandbox, SANDBOX_EXEC_TOOL_NAME } from '../../../src/core/sandbox/Sandbox';
@@ -10,6 +11,9 @@ function makeSandbox(options: {
   mcpRequestTimeoutMs: number;
   mcpConnectTimeoutMs: number;
   transport?: CodeModeTransport;
+  codeModeApprovalsEnabled?: boolean;
+  codeModeApprovalTimeoutMs?: number;
+  providerExecTimeoutSeconds?: number;
 }): {
   sandbox: Sandbox;
   execCalls: SandboxExecParams[];
@@ -20,6 +24,7 @@ function makeSandbox(options: {
   const provider: SandboxProvider = {
     type: 'test',
     envSupported: false,
+    defaultExecTimeoutSeconds: options.providerExecTimeoutSeconds ?? 60,
     createSandbox: () => Promise.resolve({ sandboxId: 'test-tenant.sandbox-1' }),
     createSecret: unsupportedOrgSecret,
     updateSecret: unsupportedOrgSecret,
@@ -48,7 +53,8 @@ function makeSandbox(options: {
   return {
     sandbox: new Sandbox({
       provider,
-      blockDestructiveToolsInCodeMode: true,
+      codeModeApprovalsEnabled: options.codeModeApprovalsEnabled ?? false,
+      codeModeApprovalTimeoutMs: options.codeModeApprovalTimeoutMs ?? 60_000,
       mcpRequestTimeoutMs: options.mcpRequestTimeoutMs,
       mcpConnectTimeoutMs: options.mcpConnectTimeoutMs,
       logger: makeSilentLogger(),
@@ -59,10 +65,13 @@ function makeSandbox(options: {
 }
 
 async function execAgentCommand(sandbox: Sandbox, execCalls: SandboxExecParams[]): Promise<SandboxExecParams> {
-  await sandbox.callTool({
-    name: SANDBOX_EXEC_TOOL_NAME,
-    arguments: { intent: 'Run command', command: AGENT_COMMAND },
-  });
+  await sandbox.callTool(
+    {
+      name: SANDBOX_EXEC_TOOL_NAME,
+      arguments: { intent: 'Run command', command: AGENT_COMMAND },
+    },
+    { toolCallId: 'call_test_exec', threadId: 'thread_test' },
+  );
   const call = execCalls.find(item => item.command === AGENT_COMMAND);
   if (!call) throw new Error('Expected agent command');
   return call;
@@ -100,6 +109,7 @@ describe('Code Mode timeouts', () => {
 
     expect(capturedTimeoutSeconds).toBe(150);
     expect(call.env?.['TFY_CM_REQUEST_TIMEOUT_SECONDS']).toBe('150');
+    expect(call.env?.['TFY_CM_SANDBOX_TOOL_CALL_ID']).toBe('call_test_exec');
     expect(call.env?.['PATH']).toBeUndefined();
     expect(call.env?.['PYTHONPATH']).toBe('/opt/tfy/mcp-client');
     const init = execCalls.find(item => item.command.includes('ln -sf'));
@@ -117,5 +127,97 @@ describe('Code Mode timeouts', () => {
 
     expect(call.env?.['TFY_CM_REQUEST_TIMEOUT_SECONDS']).toBeUndefined();
     expect(call.timeoutSeconds).toBeUndefined();
+  });
+
+  it('gives an approval-capable exec longer than the bridge request it waits on', async () => {
+    const { sandbox, execCalls } = makeSandbox({
+      mcpRequestTimeoutMs: 90_000,
+      mcpConnectTimeoutMs: 30_000,
+      codeModeApprovalsEnabled: true,
+      codeModeApprovalTimeoutMs: 90_000,
+      providerExecTimeoutSeconds: 60,
+    });
+
+    const call = await execAgentCommand(sandbox, execCalls);
+
+    expect(call.timeoutSeconds).toBe(240);
+  });
+
+  it('keeps an operator exec timeout that already outlives the bridge request', async () => {
+    const { sandbox, execCalls } = makeSandbox({
+      mcpRequestTimeoutMs: 90_000,
+      mcpConnectTimeoutMs: 30_000,
+      codeModeApprovalsEnabled: true,
+      codeModeApprovalTimeoutMs: 90_000,
+      providerExecTimeoutSeconds: 600,
+    });
+
+    const call = await execAgentCommand(sandbox, execCalls);
+
+    expect(call.timeoutSeconds).toBe(600);
+  });
+
+  it('tracks a widened approval window', async () => {
+    const { sandbox, execCalls } = makeSandbox({
+      mcpRequestTimeoutMs: 90_000,
+      mcpConnectTimeoutMs: 30_000,
+      codeModeApprovalsEnabled: true,
+      codeModeApprovalTimeoutMs: 300_000,
+      providerExecTimeoutSeconds: 60,
+    });
+
+    const call = await execAgentCommand(sandbox, execCalls);
+
+    expect(call.timeoutSeconds).toBe(450);
+  });
+
+  it('creates the approval broker when Code Mode is configured with approvals on', async () => {
+    const transport: CodeModeTransport = {
+      getClientInstall: () => ({
+        content: '#!/usr/bin/env python3\n',
+        remotePath: '/opt/tfy/mcp-client/mcp_client.py',
+      }),
+      start: () => Promise.resolve({ env: {} }),
+      stop: () => Promise.resolve(),
+    };
+    const { sandbox } = makeSandbox({
+      mcpRequestTimeoutMs: 90_000,
+      mcpConnectTimeoutMs: 30_000,
+      transport,
+      codeModeApprovalsEnabled: true,
+      codeModeApprovalTimeoutMs: 60_000,
+    });
+
+    sandbox.configureCodeMode([]);
+    expect(sandbox.isCodeModeConfigured).toBe(false);
+    expect(sandbox.codeModeApprovalBroker).toBeUndefined();
+
+    sandbox.configureCodeMode([makeMockIMCPServer({ name: 'github', preload: true })]);
+    expect(sandbox.isCodeModeConfigured).toBe(true);
+    expect(sandbox.codeModeApprovalBroker).toBeInstanceOf(CodeModeApprovalBroker);
+
+    const broker = sandbox.codeModeApprovalBroker;
+    if (broker === undefined) {
+      throw new Error('expected sandbox-owned broker');
+    }
+    const parked = broker.open({
+      threadId: 'thread_test',
+      toolCallId: 'call_cm_owned_by_sandbox',
+      sandboxSourceToolCallId: 'call_other_exec',
+      toolCall: {
+        id: 'call_cm_owned_by_sandbox',
+        type: 'function',
+        function: { name: 'tool_a', arguments: '{}' },
+        tool_info: {
+          type: 'mcp',
+          server_id: 'github',
+          server_name: 'github',
+          name: 'tool_a',
+        },
+      },
+    });
+    await sandbox.close();
+    expect(sandbox.codeModeApprovalBroker).toBeUndefined();
+    await expect(parked).resolves.toMatchObject({ cause: 'turn_ended' });
   });
 });
