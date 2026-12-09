@@ -19,10 +19,10 @@ const CONNECTION_ERROR_CODES = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT
 // pg-pool rejects with this message and no `code` when the database is unreachable.
 const POOL_CONNECT_TIMEOUT_MESSAGE = 'timeout exceeded when trying to connect';
 
-// The server already reports the same database outage (and any error status it returns),
-// so these are logged but not alerted on.
+// The server already reports the same database outage and its own 500s, so these are logged
+// but not alerted on. Other statuses (auth, proxy 5xx) are not reported by the server.
 function isNotConnectionError(error: unknown): boolean {
-  if (error instanceof TrueForgeError && typeof error.statusCode === 'number') {
+  if (error instanceof TrueForgeError && error.statusCode === 500) {
     return false;
   }
   return !(
