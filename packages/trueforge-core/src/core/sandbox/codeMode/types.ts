@@ -22,14 +22,11 @@ export const CodeModeRequestSchema = z.discriminatedUnion('op', [
 ]);
 export type CodeModeRequest = z.infer<typeof CodeModeRequestSchema>;
 
-/**
- * Why a gated call was not run. `user` is a person's answer; the rest are denials the host
- * synthesized, so a script can tell "no" from "nobody answered in time".
- */
+/** Why a gated call was not run: person (`user`) or host (`expired` / `run_ended` / `turn_ended`). */
 export const CodeModeDenialCauseSchema = z.enum(['user', 'expired', 'run_ended', 'turn_ended']);
 export type CodeModeDenialCause = z.infer<typeof CodeModeDenialCauseSchema>;
 
-/** Stands in when a denial carries no reason, so the script and the card never read blank. */
+/** Fallback when a denial carries no reason. */
 export const NO_DENIAL_REASON = 'no reason provided';
 
 /** A gated Code Mode call registered by the dispatcher for human approval. */
@@ -39,13 +36,13 @@ export interface CodeModeApprovalRequest {
   readonly toolCallId: string;
   /** The sandbox exec whose script made the call. Groups the batch, and closing it closes this. */
   readonly sandboxSourceToolCallId: string;
-  /** Carried on the wire as `function` plus `tool_info`, so the card needs no lookup. */
+  /** Full tool call for the approval card; no host-side lookup needed. */
   readonly toolCall: EnrichedToolCall;
 }
 
 /**
- * How a gated call was settled. The decision alone cannot say whether a denial came from a
- * person or from the host giving up, which is the difference a script needs to react to.
+ * How a gated call was settled. `cause` distinguishes a person's deny from a host-synthesized
+ * one; scripts may ignore it and only check for `ToolCallDenied`.
  */
 export interface CodeModeApprovalOutcome {
   readonly decision: ApprovalDecision;

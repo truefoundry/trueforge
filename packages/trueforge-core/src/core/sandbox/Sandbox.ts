@@ -604,8 +604,8 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
         A refused call is an answer, not a failure: it returns a \`ToolCallDenied\` instead of
         raising, the tool never ran, and the rest of the script still works. The Agent MUST check
         for it before using a result from an approval-gated call, and MUST report what the user
-        declined rather than retrying it or treating it as a broken tool. \`cause\` is "user" when a
-        person said no and "expired" when nobody answered in time.
+        declined rather than retrying it or treating it as a broken tool. \`cause\` may be "user",
+        "expired", "run_ended", or "turn_ended"; scripts can ignore it and only check the type.
 
            Code:  from mcp_client import call_tool, ToolCallDenied
                   result = await call_tool("{server}", "{tool_a}", body={"param1": "value1"})

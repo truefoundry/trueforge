@@ -586,9 +586,8 @@ describe('CodeModeDispatcher', () => {
     });
   });
 
-  // The deleted sandbox-side check blocked exactly this predicate. The flag-off shim reuses the
-  // default selectors instead of restating it, so a change to tag semantics must not widen Code Mode.
-  it('default selectors match the sandbox destructive predicate they replaced', () => {
+  // Flag-off refusal uses DEFAULT_REQUIRE_APPROVAL_FOR_TOOLS; keep that aligned with write/destructive tags.
+  it('default selectors gate write and destructive annotations', () => {
     const hints = [true, false, undefined];
     for (const destructiveHint of hints) {
       for (const readOnlyHint of hints) {

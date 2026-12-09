@@ -158,8 +158,8 @@ class ToolCallDenied:
     """Returned by `call_tool` when a gated call was refused, in place of a tool result.
 
     This is an answer and not a failure: the tool never ran, so nothing was half-done and the
-    script is free to carry on. `cause` is "user" when a person said no, "expired" when nobody
-    answered in time, and "run_ended"/"turn_ended" when the script or turn finished first.
+    script is free to carry on. `cause` is optional signal ("user", "expired", "run_ended",
+    "turn_ended"); most scripts only need `isinstance(..., ToolCallDenied)`.
     """
 
     server: str

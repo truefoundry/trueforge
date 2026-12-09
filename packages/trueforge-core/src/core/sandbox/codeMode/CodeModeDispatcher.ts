@@ -25,7 +25,7 @@ import type {
 } from './types';
 import { NO_DENIAL_REASON } from './types';
 
-/** Minimal logger surface used by Code Mode (avoids a hard winston dep for PoC binders). */
+/** Minimal logger surface used by Code Mode (avoids a hard winston dependency here). */
 export interface CodeModeLogger {
   child(bindings: Record<string, unknown>): CodeModeLogger;
   error(message: string, meta?: unknown): void;
@@ -36,21 +36,10 @@ class InvalidMCPUsageError extends Error {
   override readonly name = 'InvalidMCPUsageError';
 }
 
-/**
- * Cap on gated calls one script may have in flight at once. The broker batches a run's pending
- * calls into one `tool.approval_required` carrying each whole tool call, so fan-out width is
- * event width: without a bound, a loop over a large list becomes a single outsized event to
- * persist and stream, and that many decisions handed to one person at once.
- *
- * The value is a round ceiling rather than a measured limit. Nothing is known to approach it.
- */
+/** Soft cap on in-flight gated calls per script; bounds one approval event and one person's batch. */
 export const MAX_OUTSTANDING_APPROVALS = 32;
 
-/**
- * Cap on the result copied onto the card. The script keeps the whole value; this copy is
- * transcript and UI only, and Code Mode exists so a large payload stays in the sandbox rather
- * than being persisted and streamed to every client.
- */
+/** Cap on the card/transcript copy of a result; the script still keeps the full value. */
 const MAX_REPORTED_RESULT_CHARS = 4_000;
 
 function forCard(content: string): string {
@@ -232,14 +221,14 @@ export class CodeModeDispatcher {
   }
 
   /**
-   * Stands in for the deleted sandbox-side check while approvals are off: refuse whatever the
-   * default selectors would gate, even for an agent that narrowed `require_approval_for_tools`.
-   * Deleted together with the flag.
+   * When Code Mode approvals are off, refuse tools the default `@write` / `@destructive` selectors
+   * would gate. Uses those defaults rather than the agent's `require_approval_for_tools`, so an
+   * agent that narrowed its list cannot run those tools from a script without a person.
    */
   private async assertAllowedWithoutApprovals(toolSet: IToolSet, tool: string): Promise<void> {
     const listed = await toolSet.listTools();
     if (isAuthRequired(listed)) {
-      // The call below reports the OAuth requirement with the message the script expects.
+      // Let the following callTool surface OAuth with the message the script expects.
       return;
     }
     const annotations = listed.result.tools.find(t => t.name === tool)?.annotations;
@@ -252,13 +241,9 @@ export class CodeModeDispatcher {
   }
 
   /**
-   * Hold the reply until the gated call is decided, then answer with what happened.
-   *
-   * The script's own request is the wait, so there is nothing to poll and no outcome parked on
-   * the host for a script that may never ask again. The broker owns the deadline and settles
-   * every call it is given, including when the window lapses or the turn ends, so this resolves
-   * on its own. An allow is replayed through `callTool` rather than short-circuited, keeping
-   * Code Mode on the same path as a direct call.
+   * Park on the script's bridged request until the call is decided. The broker owns the deadline
+   * and settles on expiry / turn end; an allow is replayed through `callTool` so Code Mode stays
+   * on the same path as a direct call.
    */
   private async awaitApproval(params: {
     server: string;
@@ -327,12 +312,6 @@ export class CodeModeDispatcher {
         tool: params.tool,
         response,
       });
-    } catch (e) {
-      this.logger.error('Code Mode approved tool call failed', {
-        ...extractErrorLogFields(e),
-        reportable_error: { error: e },
-      });
-      throw e;
     } finally {
       route.outstandingApprovals -= 1;
     }
