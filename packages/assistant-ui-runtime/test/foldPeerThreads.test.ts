@@ -5,6 +5,7 @@ import { EVENT_TYPE, TOOL_APPROVAL_POLICY_ACTION_TYPE } from '../src/server/inde
 import { ROOT_THREAD_ID } from '../src/constants.js';
 import { CONTEXT_COMPACTION_DATA_NAME } from '../src/contextCompaction.js';
 import {
+  applyApprovalPoliciesToFold,
   buildRootAssistantContent,
   buildRootAssistantContentForIds,
   buildRootAssistantFoldForIds,
@@ -16,6 +17,7 @@ import {
   recordToolApprovalInFold,
   recordToolResponseInFold,
   resolveToolApprovalPolicyTarget,
+  retireHarnessApprovals,
 } from '../src/foldPeerThreads.js';
 
 const createdAt = new Date().toISOString();
@@ -501,6 +503,142 @@ describe('foldPeerThreads', () => {
     });
     return state;
   }
+
+  /** A Code Mode script's call: minted by the harness, so no model message carries it. */
+  function seedCodeModeApproval(): PeerThreadFoldState {
+    const state = new PeerThreadFoldState();
+    ingestTurnEvent(
+      state,
+      modelMessage({
+        id: 'model-1',
+        threadId: ROOT_THREAD_ID,
+        toolCalls: [
+          {
+            id: 'exec-1',
+            type: 'function',
+            function: { name: 'sandbox_exec', arguments: '{"command":"python s.py"}' },
+            toolInfo: { type: 'truefoundry-system', name: 'sandbox_exec' },
+          },
+        ],
+      }),
+    );
+    ingestTurnEvent(state, {
+      type: 'tool.approval_required',
+      id: 'appr-req-cm',
+      createdAt,
+      threadId: ROOT_THREAD_ID,
+      sandboxSourceToolCallId: 'exec-1',
+      expiresAt: new Date(Date.parse(createdAt) + 90_000).toISOString(),
+      toolCalls: [
+        {
+          id: 'call_cm_1',
+          type: 'function',
+          function: { name: 'save_comment', arguments: '{"body":"hi"}' },
+          toolInfo: { type: 'mcp', name: 'save_comment', serverId: 'srv-2', serverName: 'linear' },
+        },
+      ],
+    });
+    return state;
+  }
+
+  it('renders an approval card for a call that only the approval event carries', () => {
+    const state = seedCodeModeApproval();
+
+    const parts = buildRootAssistantContent(state);
+    const codeModeCall = parts.find(part => part.type === 'tool-call' && part.toolCallId === 'call_cm_1');
+
+    expect(codeModeCall).toMatchObject({
+      type: 'tool-call',
+      toolName: 'save_comment',
+      args: { body: 'hi' },
+      approval: { id: 'call_cm_1' },
+    });
+  });
+
+  it('groups a Code Mode call with the sandbox exec that ran it', () => {
+    const state = seedCodeModeApproval();
+
+    const { parallelToolGroups } = buildRootAssistantFoldForIds(state, ['model-1']);
+
+    expect(parallelToolGroups['call_cm_1']).toBe(parallelToolGroups['exec-1']);
+  });
+
+  it('keeps a Code Mode call out of a later turn that did not make it', () => {
+    const state = seedCodeModeApproval();
+    // The turn that ran the exec keeps going, then the user sends another message.
+    ingestTurnEvent(state, modelMessage({ id: 'model-1b', threadId: ROOT_THREAD_ID, content: 'posted it' }));
+    ingestTurnEvent(state, modelMessage({ id: 'model-2', threadId: ROOT_THREAD_ID, content: 'anything else?' }));
+
+    const hasCodeModeCall = (ids: string[]): boolean =>
+      buildRootAssistantContentForIds(state, ids).some(
+        part => part.type === 'tool-call' && part.toolCallId === 'call_cm_1',
+      );
+
+    expect(hasCodeModeCall(['model-1', 'model-1b'])).toBe(true);
+    expect(hasCodeModeCall(['model-2'])).toBe(false);
+  });
+
+  it('a remembered allow finds the server and tool of a Code Mode call', () => {
+    const state = seedCodeModeApproval();
+
+    applyApprovalPoliciesToFold(state, [
+      { serverName: 'linear', name: 'save_comment', policy: { type: TOOL_APPROVAL_POLICY_ACTION_TYPE.ALLOW_SESSION } },
+    ]);
+
+    const bucket = state.threads.get(ROOT_THREAD_ID)!;
+    expect(bucket.pendingApprovals.has('call_cm_1')).toBe(false);
+    expect(bucket.approvalDecisions.get('call_cm_1')?.approved).toBe(true);
+  });
+
+  it('a Code Mode outcome retires the card even with no decision echo', () => {
+    const state = seedCodeModeApproval();
+    const bucket = state.threads.get(ROOT_THREAD_ID)!;
+    expect(bucket.pendingApprovals.has('call_cm_1')).toBe(true);
+
+    // The host settles these itself and never emits `user.tool_approval`, so the outcome has to
+    // clear the pending set or the composer keeps reporting a tool that needs input.
+    ingestTurnEvent(state, {
+      type: 'tool.response',
+      id: 'resp-cm',
+      createdAt,
+      threadId: ROOT_THREAD_ID,
+      toolCallId: 'call_cm_1',
+      content: '{"ok":true}',
+    });
+
+    expect(bucket.pendingApprovals.has('call_cm_1')).toBe(false);
+  });
+
+  it('a finished turn retires a Code Mode card whose outcome never arrived', () => {
+    const state = seedCodeModeApproval();
+    const bucket = state.threads.get(ROOT_THREAD_ID)!;
+    expect(bucket.pendingApprovals.has('call_cm_1')).toBe(true);
+
+    retireHarnessApprovals(state);
+
+    // Nobody can answer it once the turn is over, and a leftover entry would mark every later
+    // turn as needing input.
+    expect(bucket.pendingApprovals.has('call_cm_1')).toBe(false);
+  });
+
+  it('a Code Mode call resolves into a completed tool call once its outcome arrives', () => {
+    const state = seedCodeModeApproval();
+    recordToolApprovalInFold(state, { toolCallId: 'call_cm_1', approved: true });
+
+    ingestTurnEvent(state, {
+      type: 'tool.response',
+      id: 'resp-cm',
+      createdAt,
+      threadId: ROOT_THREAD_ID,
+      toolCallId: 'call_cm_1',
+      content: '{"ok":true}',
+    });
+
+    const codeModeCall = buildRootAssistantContent(state).find(
+      part => part.type === 'tool-call' && part.toolCallId === 'call_cm_1',
+    );
+    expect(codeModeCall).toMatchObject({ result: '{"ok":true}' });
+  });
 
   it('recordToolApprovalInFold resolves a pending approval on allow', () => {
     const state = seedPendingApproval();

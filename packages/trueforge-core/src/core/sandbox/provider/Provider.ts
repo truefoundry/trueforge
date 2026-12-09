@@ -113,6 +113,11 @@ export interface SandboxProvider<TEnvironment = undefined> {
    */
   readonly envSupported: boolean;
   /**
+   * Timeout applied to `exec` when the caller passes no `timeoutSeconds`. Exposed so a caller
+   * that needs a longer floor can raise it without shrinking an operator who configured more.
+   */
+  readonly defaultExecTimeoutSeconds: number;
+  /**
    * Optional credential/access probe. Providers that need none may omit or resolve immediately.
    */
   validateAccess?(): Promise<void>;

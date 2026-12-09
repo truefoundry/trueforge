@@ -2,7 +2,6 @@ import type { CallToolRequest } from '@modelcontextprotocol/sdk/types.js';
 import dedent from 'dedent';
 import type { Logger } from 'winston';
 import { z } from 'zod';
-import type { ApprovalDecision } from '../events/schema';
 import { InstructionBuilder } from '../InstructionBuilder';
 import type { InternalToolCallInfo, ToolInfo } from '../llm/LLMTypes';
 import {
@@ -13,6 +12,7 @@ import {
   isCallToolResponseResult,
   type IToolSet,
   type ListToolsResolvedResponse,
+  type ToolCallContext,
   toolResultResponse,
 } from '../mcp/IMCPServer';
 import { defineTool, LocalToolMCP, type ToolDefinition } from '../mcp/LocalToolMCP';
@@ -326,7 +326,7 @@ export class DeferredTool extends LocalToolMCP {
       schema: callToolSchema,
       handler: async (
         input: { mcp_server: string; tool_name: string; input: Record<string, unknown> },
-        approvalDecision?: ApprovalDecision,
+        context?: ToolCallContext,
       ) => {
         const server = this.resolveServer(input.mcp_server);
         if (!server) {
@@ -337,7 +337,7 @@ export class DeferredTool extends LocalToolMCP {
         }
 
         try {
-          const response = await server.callTool({ name: input.tool_name, arguments: input.input }, approvalDecision);
+          const response = await server.callTool({ name: input.tool_name, arguments: input.input }, context);
 
           if (isAuthRequired(response)) {
             return response;

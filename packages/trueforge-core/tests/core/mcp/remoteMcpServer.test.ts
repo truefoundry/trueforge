@@ -268,7 +268,7 @@ describe('RemoteMCP + ToolSet', () => {
 
     const first = await server.listTools();
     if ('authRequired' in first) throw new Error('unexpected oauth');
-    expect(first.wasInitialized).toEqual({
+    expect(first.newConnectionInfo).toEqual({
       id: 'inline-id-123',
       name: 'my-inline',
       session_id: 'sess-1',
@@ -279,7 +279,7 @@ describe('RemoteMCP + ToolSet', () => {
     const second = await server.listTools();
     if ('authRequired' in second) throw new Error('unexpected oauth');
     // Cached: no re-connect and no duplicate init emission.
-    expect(second.wasInitialized).toBeUndefined();
+    expect(second.newConnectionInfo).toBeUndefined();
     expect(state.connectCalls).toBe(1);
   });
 
@@ -404,7 +404,10 @@ describe('RemoteMCP + ToolSet', () => {
     const server = makeServer({});
     await server.listTools();
 
-    const res = await server.callTool({ name: 'write_thing', arguments: {} }, { status: 'deny', reason: 'nope' });
+    const res = await server.callTool(
+      { name: 'write_thing', arguments: {} },
+      { approvalDecision: { status: 'deny', reason: 'nope' }, toolCallId: 'call_test', threadId: 'thread_test' },
+    );
     if (!isCallToolResponseResult(res)) throw new Error('expected result response');
     expect(res.result.isError).toBe(true);
     expect(state.callToolCalls).toBe(0);
@@ -600,7 +603,7 @@ describe('RemoteMCP + ToolSet', () => {
     const firstTurn = makeServer({});
     const first = await firstTurn.listTools();
     if ('authRequired' in first) throw new Error('unexpected oauth');
-    expect(first.wasInitialized).toEqual({
+    expect(first.newConnectionInfo).toEqual({
       id: 'inline-id-123',
       name: 'my-inline',
       session_id: undefined,
@@ -611,7 +614,7 @@ describe('RemoteMCP + ToolSet', () => {
     const secondTurn = makeServer({ sessionId: undefined });
     const second = await secondTurn.listTools();
     if ('authRequired' in second) throw new Error('unexpected oauth');
-    expect(second.wasInitialized).toMatchObject({ id: 'inline-id-123', name: 'my-inline' });
+    expect(second.newConnectionInfo).toMatchObject({ id: 'inline-id-123', name: 'my-inline' });
   });
 
   it('resolves dynamic headers from the resolver and connects normally', async () => {

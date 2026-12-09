@@ -41,7 +41,7 @@ import {
   resolveReasoningEffort,
 } from './reasoningEffort.js';
 
-type ReasoningEffortTarget = { model: ModelSelection; efforts: string[]; top: number };
+type ReasoningEffortTarget = { model: ModelSelection; efforts: string[] };
 
 export type DraftModelSelectorProps = {
   disabled?: boolean;
@@ -60,7 +60,6 @@ export function DraftModelSelector({ disabled }: DraftModelSelectorProps) {
   const [query, setQuery] = useState('');
   const [effortTarget, setEffortTarget] = useState<ReasoningEffortTarget | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const popoverRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const isMobile = useIsMobile();
   const compactLayout = useCompactLayout();
@@ -197,14 +196,13 @@ export function DraftModelSelector({ disabled }: DraftModelSelectorProps) {
         effortLabel: model =>
           hasReasoningEfforts(model.properties.reasoningEfforts) ? reasoningEffortLabel(effortFor(model)) : undefined,
         editingName: effortTarget?.model.name,
-        onEdit: (model, row) => {
+        onEdit: model => {
           const efforts = model.properties.reasoningEfforts;
           if (effortTarget?.model.name === model.name || !hasReasoningEfforts(efforts)) {
             setEffortTarget(null);
             return;
           }
-          const popoverTop = popoverRef.current?.getBoundingClientRect().top ?? 0;
-          setEffortTarget({ model, efforts, top: Math.max(0, row.getBoundingClientRect().top - popoverTop) });
+          setEffortTarget({ model, efforts });
         },
       }}
       onSelect={model =>
@@ -270,17 +268,11 @@ export function DraftModelSelector({ disabled }: DraftModelSelectorProps) {
           </BottomSheet>
         ) : (
           <div className="absolute right-0 bottom-full z-50 mb-2">
-            <div
-              ref={popoverRef}
-              className="aui-popup-enter bg-card-bg text-text-primary flex max-h-[22rem] w-[18rem] flex-col overflow-hidden rounded-lg border border-border shadow-lg"
-            >
+            <div className="aui-popup-enter bg-card-bg text-text-primary flex max-h-[22rem] w-[18rem] flex-col overflow-hidden rounded-lg border border-border shadow-lg">
               {content}
             </div>
             {effortTarget ? (
-              <div
-                className="aui-popup-enter bg-card-bg text-text-primary absolute right-full mr-2 flex max-h-[22rem] w-[11rem] flex-col overflow-hidden rounded-lg border border-border shadow-lg"
-                style={{ top: effortTarget.top }}
-              >
+              <div className="aui-popup-enter bg-card-bg text-text-primary absolute right-full bottom-0 mr-2 flex max-h-[22rem] w-[11rem] flex-col overflow-hidden rounded-lg border border-border shadow-lg">
                 {effortMenu}
               </div>
             ) : null}

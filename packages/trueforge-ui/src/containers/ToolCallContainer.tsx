@@ -111,8 +111,8 @@ function ToolApprovalSlot({ part }: { part: ToolCallMessagePartProps }) {
   const track = useTrackAnalytics();
   const approval = part.approval;
   if (approval == null) return null;
-  const supportsSessionPolicy =
-    pendingApprovals.find(pending => pending.approvalId === approval.id)?.policyTarget != null;
+  const pendingApproval = pendingApprovals.find(pending => pending.approvalId === approval.id);
+  const supportsSessionPolicy = pendingApproval?.policyTarget != null;
 
   const onRespond = async (response: Parameters<typeof respondToApproval>[0]) => {
     track(AnalyticsEvents.Tool.APPROVAL_RESOLVED, {
@@ -134,6 +134,7 @@ function ToolApprovalSlot({ part }: { part: ToolCallMessagePartProps }) {
       toolName={part.toolName}
       argsText={part.argsText}
       supportsSessionPolicy={supportsSessionPolicy}
+      expiresAt={pendingApproval?.expiresAt}
       onRespond={onRespond}
     />
   );

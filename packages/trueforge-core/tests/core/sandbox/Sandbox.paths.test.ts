@@ -16,6 +16,7 @@ function makeProvider(overrides: Partial<SandboxProvider> = {}): SandboxProvider
   return {
     type: 'test',
     envSupported: false,
+    defaultExecTimeoutSeconds: 60,
     createSandbox: () => Promise.resolve({ sandboxId: 'raw-1' }),
     createSecret: unsupportedOrgSecret,
     updateSecret: unsupportedOrgSecret,
@@ -44,7 +45,8 @@ function makeSandbox(
     provider,
     existingSandboxId: options.existingSandboxId,
     skillMounter: options.skillMounter,
-    blockDestructiveToolsInCodeMode: true,
+    codeModeApprovalsEnabled: false,
+    codeModeApprovalTimeoutMs: 120_000,
     mcpRequestTimeoutMs: 60_000,
     mcpConnectTimeoutMs: 5_000,
     logger: makeSilentLogger(),
@@ -193,10 +195,13 @@ describe('Sandbox provider-owned paths', () => {
       }),
     );
     sandbox.configureCodeMode([makeMockIMCPServer({ name: 'github', preload: true })]);
-    await sandbox.callTool({
-      name: SANDBOX_EXEC_TOOL_NAME,
-      arguments: { intent: 'Run command', command: 'true', env: { PATH: '/usr/bin' } },
-    });
+    await sandbox.callTool(
+      {
+        name: SANDBOX_EXEC_TOOL_NAME,
+        arguments: { intent: 'Run command', command: 'true', env: { PATH: '/usr/bin' } },
+      },
+      { toolCallId: 'call_test_exec', threadId: 'thread_test' },
+    );
     const call = execCalls.find(item => item.command === 'true');
     expect(call?.env?.['PATH']).toBe('/usr/bin');
     expect(call?.env?.['PYTHONPATH']).toBe('mcp-client');

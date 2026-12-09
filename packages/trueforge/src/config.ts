@@ -1080,6 +1080,17 @@ export interface SharedServerConfiguration {
    * timeouts or 409/520/524 — upstream may already have started the tool; honors Retry-After up to 5s, else backoff). Env: `MCP_HTTP_MAX_RETRIES`. Default 2.
    */
   MCP_HTTP_MAX_RETRIES: number;
+  /**
+   * Let a Code Mode script wait for approval on a gated tool instead of being refused.
+   * Env: `CODE_MODE_APPROVALS_ENABLED`. Default false.
+   */
+  CODE_MODE_APPROVALS_ENABLED: boolean;
+  /**
+   * How long a Code Mode approval ticket stays valid before the gated call fails. Must stay
+   * below the sandbox provider's `exec_timeout_ms`, with room left to run the approved call.
+   * Env: `CODE_MODE_APPROVAL_TIMEOUT_MS`. Default 1 minute.
+   */
+  CODE_MODE_APPROVAL_TIMEOUT_MS: number;
   SENTRY_ENABLED: boolean;
   SENTRY_DSN: string | undefined;
   SENTRY_ADDITIONAL_TAGS: Record<string, string>;
@@ -1533,6 +1544,16 @@ const shared: SharedServerConfiguration = {
     envKey: 'MCP_HTTP_MAX_RETRIES',
     raw: getEnv('MCP_HTTP_MAX_RETRIES'),
     defaultValue: 2,
+  }),
+  CODE_MODE_APPROVALS_ENABLED: parseBoolean({
+    envKey: 'CODE_MODE_APPROVALS_ENABLED',
+    raw: getEnv('CODE_MODE_APPROVALS_ENABLED'),
+    defaultValue: false,
+  }),
+  CODE_MODE_APPROVAL_TIMEOUT_MS: parsePositiveInt({
+    envKey: 'CODE_MODE_APPROVAL_TIMEOUT_MS',
+    raw: getEnv('CODE_MODE_APPROVAL_TIMEOUT_MS'),
+    defaultValue: 60_000,
   }),
   SENTRY_ENABLED: parseBoolean({
     envKey: 'SENTRY_ENABLED',

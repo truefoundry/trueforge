@@ -33,14 +33,16 @@ export function isAuthRequired(response: ListToolsResponse | CallToolResponse): 
 
 export interface ListToolsResolvedResponse {
   result: { tools: AgentToolSchema[] };
-  wasInitialized: MCPServerInitInfo | undefined;
+  // Set only when this call opened the connection; undefined when it reused an open one.
+  newConnectionInfo: MCPServerInitInfo | undefined;
 }
 
 export type ListToolsResponse = ListToolsResolvedResponse | AuthRequiredResponse;
 
 export interface CallToolResolvedResponse {
   result: CallToolResult;
-  wasInitialized: MCPServerInitInfo | undefined;
+  // Set only when this call opened the connection; undefined when it reused an open one.
+  newConnectionInfo: MCPServerInitInfo | undefined;
   // Set to true on the call that created the sandbox; emits `sandbox.created` upstream.
   sandboxCreated?: boolean | undefined;
   // Set on every sandbox-backed call; used for tracing.
@@ -87,7 +89,7 @@ export function isCallToolResponseResult(response: CallToolResponse): response i
 
 type CallToolResultMetadata = Omit<CallToolResolvedResponse, 'result'>;
 
-const EMPTY_METADATA: CallToolResultMetadata = { wasInitialized: undefined };
+const EMPTY_METADATA: CallToolResultMetadata = { newConnectionInfo: undefined };
 
 export function toolResultResponse(params: {
   text: string;
@@ -99,6 +101,13 @@ export function toolResultResponse(params: {
     ...EMPTY_METADATA,
     ...params.overrides,
   };
+}
+
+/** Per-call context the agent loop knows and the tool does not. */
+export interface ToolCallContext {
+  approvalDecision?: ApprovalDecision | undefined;
+  toolCallId: string;
+  threadId: string;
 }
 
 /** Narrow public MCP server contract. Private implementations may expose additional members. */
@@ -117,7 +126,7 @@ export interface IToolSet {
 
   listTools(): Promise<ListToolsResponse>;
 
-  callTool(params: CallToolRequest['params'], approvalDecision?: ApprovalDecision): Promise<CallToolResponse>;
+  callTool(params: CallToolRequest['params'], context?: ToolCallContext): Promise<CallToolResponse>;
 
   toolCallInfo(params: CallToolRequest['params'], resolveUnderlyingTool?: boolean): Promise<InternalToolCallInfo>;
 
@@ -145,7 +154,7 @@ export interface ToolSource {
 
   listTools(): Promise<ListToolsResolvedResponse | AuthRequiredResponse>;
 
-  callTool(params: CallToolRequest['params'], approvalDecision?: ApprovalDecision): Promise<CallToolResponse>;
+  callTool(params: CallToolRequest['params'], context?: ToolCallContext): Promise<CallToolResponse>;
 
   toolCallInfo(params: CallToolRequest['params'], resolveUnderlyingTool?: boolean): Promise<InternalToolCallInfo>;
 }
