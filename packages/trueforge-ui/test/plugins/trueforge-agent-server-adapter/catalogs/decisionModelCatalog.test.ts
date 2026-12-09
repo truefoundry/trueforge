@@ -288,42 +288,14 @@ describe('createDecisionModelCatalog', () => {
     );
   });
 
-  it('deletes a non-default model by name', async () => {
-    const { catalog, requests } = createCatalogWithServer({
-      rows: [defaultRow, { name: 'experimental', is_default: false, model_id: 'other' }],
-    });
-
-    await catalog.deleteDecisionModel({ name: 'experimental' });
-
-    assert.deepEqual(
-      requests.filter(request => request.method !== 'GET').map(request => [request.method, request.path]),
-      [['DELETE', '/api/v1/settings/decision-models/experimental']],
-    );
-  });
-
-  it('clears the default flag before deleting the only decision model', async () => {
+  it('deletes by name with a single request', async () => {
     const { catalog, requests } = createCatalogWithServer({ rows: [defaultRow] });
 
     await catalog.deleteDecisionModel({ name: 'primary' });
 
     assert.deepEqual(
-      requests.filter(request => request.method !== 'GET').map(request => [request.method, request.path, request.body]),
-      [
-        ['PATCH', '/api/v1/settings/decision-models/primary', { is_default: false }],
-        ['DELETE', '/api/v1/settings/decision-models/primary', undefined],
-      ],
-    );
-  });
-
-  it('refuses to delete the default while other decision models remain', async () => {
-    const { catalog, requests } = createCatalogWithServer({
-      rows: [defaultRow, { name: 'experimental', is_default: false, model_id: 'other' }],
-    });
-
-    await assert.rejects(catalog.deleteDecisionModel({ name: 'primary' }), /another decision model the default/);
-    assert.equal(
-      requests.some(request => request.method !== 'GET'),
-      false,
+      requests.map(request => [request.method, request.path]),
+      [['DELETE', '/api/v1/settings/decision-models/primary']],
     );
   });
 });

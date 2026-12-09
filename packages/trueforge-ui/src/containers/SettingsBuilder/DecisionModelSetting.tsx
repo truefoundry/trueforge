@@ -9,6 +9,7 @@ import { Button } from '../../atoms/primitives/Button.js';
 import { CatalogLogo } from '../../atoms/primitives/CatalogLogo.js';
 import ConfirmDeleteDialog from '../../atoms/primitives/ConfirmDeleteDialog.js';
 import { Skeleton } from '../../atoms/primitives/Skeleton.js';
+import { Tooltip } from '../../atoms/primitives/Tooltip.js';
 import { Icon } from '../../icons/Icon.js';
 import { useServerQueryClient } from '../../server/queryClient.js';
 import { queryKeys } from '../../server/queryKeys.js';
@@ -55,6 +56,45 @@ function suggestName({ base, taken }: { base: string; taken: ReadonlySet<string>
     const candidate = `${root}-${String(suffix)}`;
     if (!taken.has(candidate)) return candidate;
   }
+}
+
+/** Why a model can't be removed, or undefined when it can. The server refuses to delete the default. */
+function removeBlockedReason({ model, count }: { model: DecisionModelBase; count: number }): string | undefined {
+  if (!model.isDefault) return undefined;
+  return count > 1
+    ? 'This is the default decision model. Make another model the default to remove it.'
+    : 'This is the default decision model. Add another model and make it the default to remove this one.';
+}
+
+function RemoveButton({
+  name,
+  reason,
+  disabled,
+  onClick,
+}: {
+  name: string;
+  reason: string | undefined;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  const button = (
+    <button
+      type="button"
+      aria-label={`Remove ${name}`}
+      disabled={disabled || reason !== undefined}
+      className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-text-secondary hover:bg-ghost-button-hover hover:text-ghost-button-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring disabled:opacity-50"
+      onClick={onClick}
+    >
+      <Icon name="trash" className="size-3.5" />
+    </button>
+  );
+  if (reason === undefined) return button;
+  // A disabled button swallows pointer events, so the tooltip hangs off a wrapper.
+  return (
+    <Tooltip content={reason} side="left" className="max-w-xs whitespace-normal text-left" interactive={false}>
+      <span className="inline-flex cursor-not-allowed">{button}</span>
+    </Tooltip>
+  );
 }
 
 /**
@@ -228,21 +268,15 @@ const DecisionModelSetting = ({ server }: { server: DecisionModelCatalogServer }
                 <Icon name="pencil" className="size-3.5" />
                 Edit
               </Button.Secondary>
-              {/* The default can only go when it is the last one; otherwise another takes over first. */}
-              {model.isDefault && models.length > 1 ? null : (
-                <button
-                  type="button"
-                  aria-label={`Remove ${model.name}`}
-                  disabled={busy}
-                  className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-text-secondary hover:bg-ghost-button-hover hover:text-ghost-button-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring disabled:opacity-50"
-                  onClick={() => {
-                    removeMutation.reset();
-                    setPendingRemoval(model);
-                  }}
-                >
-                  <Icon name="trash" className="size-3.5" />
-                </button>
-              )}
+              <RemoveButton
+                name={model.name}
+                reason={removeBlockedReason({ model, count: models.length })}
+                disabled={busy}
+                onClick={() => {
+                  removeMutation.reset();
+                  setPendingRemoval(model);
+                }}
+              />
             </div>
           ))}
         </div>
@@ -292,11 +326,7 @@ const DecisionModelSetting = ({ server }: { server: DecisionModelCatalogServer }
       {pendingRemoval ? (
         <ConfirmDeleteDialog
           title="Remove decision model?"
-          description={
-            pendingRemoval.isDefault
-              ? `“${pendingRemoval.name}” is the only decision model, so Auto model routing is unavailable until you add another.`
-              : `“${pendingRemoval.name}” will no longer be available as a decision model.`
-          }
+          description={`“${pendingRemoval.name}” will no longer be available as a decision model.`}
           busy={removeMutation.isPending}
           error={
             removeMutation.isError ? getErrorMessage(removeMutation.error, 'Failed to remove the decision model') : null

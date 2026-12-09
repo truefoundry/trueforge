@@ -663,8 +663,8 @@ describe('ModelSettings Auto mode switch', () => {
       renderPicker({ saved: [haiku.name, 'acct/hidden'], updateConfiguration });
 
       const hiddenRow = await waitFor(() => rowOf('acct/hidden'));
-      expect(within(hiddenRow).getByText('Not visible to you')).toBeInTheDocument();
-      expect(within(rowOf('acct/haiku')).queryByText('Not visible to you')).toBeNull();
+      expect(within(hiddenRow).getByText('No longer available')).toBeInTheDocument();
+      expect(within(rowOf('acct/haiku')).queryByText('No longer available')).toBeNull();
 
       await openPicker();
       for (const id of ['sonnet', 'opus', 'gemini']) fireEvent.click(option(id));

@@ -227,9 +227,9 @@ describe('ModelSettings decision models', () => {
     expect(screen.getAllByText('Default')).toHaveLength(1);
     expect(screen.queryByRole('button', { name: 'Make jev-1 the default' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Make backup the default' })).toBeInTheDocument();
-    // The default cannot be removed.
-    expect(screen.queryByRole('button', { name: 'Remove jev-1' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Remove backup' })).toBeInTheDocument();
+    // Remove is offered on every row, but the default's is disabled.
+    expect(screen.getByRole('button', { name: 'Remove jev-1' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Remove backup' })).toBeEnabled();
   });
 
   it('makes another model the default and refreshes capabilities', async () => {
@@ -242,7 +242,8 @@ describe('ModelSettings decision models', () => {
     await waitFor(() => expect(setDefaultDecisionModel).toHaveBeenCalledWith({ name: 'backup' }));
     expect(await screen.findByRole('button', { name: 'Make jev-1 the default' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Make backup the default' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Remove backup' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Remove backup' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Remove jev-1' })).toBeEnabled();
     expect(getCapabilities.mock.calls.length).toBeGreaterThan(callsBefore);
   });
 
@@ -259,17 +260,30 @@ describe('ModelSettings decision models', () => {
     expect(screen.getByRole('button', { name: 'Edit jev-1' })).toBeInTheDocument();
   });
 
-  it('lets the only decision model be removed, and says Auto is unavailable without one', async () => {
-    const { deleteDecisionModel } = renderSettings({ models: [stored] });
+  function tooltipTrigger(button: HTMLElement): HTMLElement {
+    const trigger = button.parentElement;
+    if (trigger === null) throw new Error('Expected the disabled button to sit inside a tooltip trigger.');
+    return trigger;
+  }
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Remove jev-1' }));
-    const dialog = within(screen.getByRole('dialog', { name: 'Remove decision model?' }));
-    expect(dialog.getByText(/only decision model/)).toBeInTheDocument();
-    fireEvent.click(dialog.getByRole('button', { name: 'Remove' }));
+  it('explains why the default cannot be removed on hover', async () => {
+    renderSettings({ models: [stored, secondary] });
 
-    await waitFor(() => expect(deleteDecisionModel).toHaveBeenCalledWith({ name: 'jev-1' }));
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Edit jev-1' })).toBeNull());
-    expect(screen.getByRole('button', { name: 'Configure openai' })).toBeInTheDocument();
+    const remove = await screen.findByRole('button', { name: 'Remove jev-1' });
+    expect(remove).toBeDisabled();
+    fireEvent.mouseEnter(tooltipTrigger(remove));
+
+    expect(await screen.findByText(/Make another model the default to remove it/)).toBeInTheDocument();
+  });
+
+  it('keeps the only decision model from being removed and says to add another first', async () => {
+    renderSettings({ models: [stored] });
+
+    const remove = await screen.findByRole('button', { name: 'Remove jev-1' });
+    expect(remove).toBeDisabled();
+    fireEvent.mouseEnter(tooltipTrigger(remove));
+
+    expect(await screen.findByText(/Add another model and make it the default/)).toBeInTheDocument();
   });
 
   it('keeps the stored key when editing without typing one, and locks the name', async () => {

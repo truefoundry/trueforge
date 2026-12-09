@@ -1136,7 +1136,7 @@ export interface DecisionModelCatalogServer {
   updateDecisionModel(req: UpdateDecisionModelRequest): Promise<DecisionModelBase>;
   /** Moves the tenant's default to this decision model. */
   setDefaultDecisionModel(req: { name: string }): Promise<DecisionModelBase>;
-  /** The default can only be deleted when it is the last decision model. */
+  /** The default decision model cannot be deleted; another must become the default first. */
   deleteDecisionModel(req: { name: string }): Promise<void>;
 }
 
