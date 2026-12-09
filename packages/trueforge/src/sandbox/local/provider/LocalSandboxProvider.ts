@@ -49,8 +49,6 @@ import { XferFileInfoSchema, type XferFileInfo } from '../schemas/xferFileInfo.j
 
 const execFileAsync = promisify(execFile);
 
-// Headroom for a slow exec. A run waiting on a Code Mode approval is given its own longer
-// timeout on top of this.
 const DEFAULT_EXEC_TIMEOUT_SECONDS = 120;
 const DEFAULT_FILE_MAX_BYTES = 10 * 1024 * 1024;
 /** Cap for isSupported shell/Python probes (not general exec). */

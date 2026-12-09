@@ -3,8 +3,6 @@ import { z } from 'zod';
 import configuration, { type ServerConfiguration } from '../config';
 
 export const SANDBOX_DEFAULT_SETTINGS = {
-  // Headroom for a slow exec. A run waiting on a Code Mode approval is given its own longer
-  // timeout on top of this.
   timeoutMs: 120_000,
   autoStopIntervalInMinutes: 5,
   autoArchiveIntervalInMinutes: 60,
