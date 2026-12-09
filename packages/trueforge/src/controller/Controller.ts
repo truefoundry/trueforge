@@ -16,8 +16,8 @@ export const CONTROLLER_STOPPED = 'controller-stopped';
 const CONNECTION_ERROR_CODES = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN']);
 
 // The server reports the same database outage, so these are logged but not alerted on.
-function isConnectionError(error: unknown): boolean {
-  return (
+function isNotConnectionError(error: unknown): boolean {
+  return !(
     error instanceof Error &&
     'code' in error &&
     typeof error.code === 'string' &&
@@ -134,7 +134,7 @@ export class Controller {
         this.#logger.error('Control loop pass failed', {
           loop: loop.name,
           error,
-          ...(isConnectionError(error) ? {} : { reportable_error: { error, extra: { loop: loop.name } } }),
+          ...(isNotConnectionError(error) ? { reportable_error: { error, extra: { loop: loop.name } } } : {}),
         });
       }
     })();
