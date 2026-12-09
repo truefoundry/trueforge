@@ -36,7 +36,7 @@ export function Toast({ title, description, open, onOpenChange, variant = 'error
     <div
       role="alert"
       className={cn(
-        'font-sans-flex bg-primary-bg text-text-primary pointer-events-auto flex w-full flex-col rounded-xl border border-border px-4 py-4 shadow-md dark:bg-card-bg',
+        'font-sans-flex bg-primary-bg text-text-primary pointer-events-auto flex w-full flex-col rounded-xl border border-border px-4 pt-1 pb-4 shadow-md dark:bg-card-bg',
         'animate-in fade-in-0 slide-in-from-bottom-4',
         className,
       )}
