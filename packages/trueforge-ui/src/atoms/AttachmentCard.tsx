@@ -25,6 +25,8 @@ export type AttachmentCardProps = {
   /** When set, constrains image preview and file chip width to this rem size. */
   previewRem?: number;
   onRemove?: () => void;
+  /** Makes a file chip a button that opens the attachment's content in the preview panel. */
+  onOpen?: () => void;
   className?: string;
 };
 
@@ -57,6 +59,7 @@ export function AttachmentCard({
   size = 'chip',
   previewRem,
   onRemove,
+  onOpen,
   className,
 }: AttachmentCardProps) {
   if (size === 'preview' && isImage && previewSrc) {
@@ -85,6 +88,18 @@ export function AttachmentCard({
       ? undefined
       : formatFileSize(sizeBytes);
 
+  const fileContent = (
+    <>
+      <Icon name={fileIcon} size="1.5rem" className="text-text-secondary shrink-0" />
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <Tooltip content={name} side="top" triggerClassName="min-w-0">
+          <span className="text-text-primary min-w-0 truncate text-sm font-medium">{label ?? name}</span>
+        </Tooltip>
+        {metaLabel != null ? <span className="text-text-secondary truncate text-xs">{metaLabel}</span> : null}
+      </div>
+    </>
+  );
+
   return (
     <div
       data-slot="aui_attachment-chip"
@@ -108,16 +123,17 @@ export function AttachmentCard({
             <Icon name="file" size="1.5rem" className="text-text-secondary" />
           </AvatarFallback>
         </Avatar>
+      ) : onOpen != null ? (
+        <button
+          type="button"
+          aria-label={`Preview ${name}`}
+          onClick={onOpen}
+          className="flex h-full min-w-0 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left"
+        >
+          {fileContent}
+        </button>
       ) : (
-        <>
-          <Icon name={fileIcon} size="1.5rem" className="text-text-secondary shrink-0" />
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <Tooltip content={name} side="top" triggerClassName="min-w-0">
-              <span className="text-text-primary min-w-0 truncate text-sm font-medium">{label ?? name}</span>
-            </Tooltip>
-            {metaLabel != null ? <span className="text-text-secondary truncate text-xs">{metaLabel}</span> : null}
-          </div>
-        </>
+        fileContent
       )}
       {onRemove && (
         <button
