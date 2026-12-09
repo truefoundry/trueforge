@@ -24,7 +24,7 @@ export class ConfigurationClient {
     }
 
     /**
-     * Tenant-wide feature switches. Tenants with nothing saved yet get every switch enabled.
+     * Tenant-wide feature switches. Tenants with nothing saved yet get the default switches.
      *
      * @param {ConfigurationClient.RequestOptions} requestOptions - Request-specific configuration.
      *
