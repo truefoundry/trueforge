@@ -86,6 +86,7 @@ export {
   TURN_CANCELLATION_REASON,
   TURN_STATUS,
   isEventDelta,
+  isSystemToolInfoType,
   mergeEventDelta,
   readDraftTrueforgeEnabled,
 } from './server/index.js';

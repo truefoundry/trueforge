@@ -7,6 +7,7 @@ import type {
   DeltaEvents,
   ModelMessageDeltaEvent,
   ModelMessageEvent,
+  SystemToolInfoType,
   ToolCall,
   ToolInfo,
   TurnEvent,
@@ -32,6 +33,11 @@ export function mergeEventDelta(base: TurnEvent, delta: DeltaEvents): void {
   }
 }
 
+/** True for either spelling of the built-in system tool type. */
+export function isSystemToolInfoType(type: string): type is SystemToolInfoType {
+  return type === TOOL_INFO_TYPE.TRUEFORGE_SYSTEM || type === TOOL_INFO_TYPE.TRUEFOUNDRY_SYSTEM;
+}
+
 function asToolInfo(value: unknown): ToolInfo | undefined {
   if (value == null || typeof value !== 'object') {
     return undefined;
@@ -41,8 +47,11 @@ function asToolInfo(value: unknown): ToolInfo | undefined {
     return undefined;
   }
   const name: unknown = Reflect.get(value, 'name');
-  if (type === TOOL_INFO_TYPE.TRUEFORGE_SYSTEM) {
-    return typeof name === 'string' ? { type, name } : undefined;
+  if (isSystemToolInfoType(type)) {
+    const serverName: unknown = Reflect.get(value, 'serverName');
+    return typeof name === 'string'
+      ? { type, name, ...(typeof serverName === 'string' && serverName.length > 0 ? { serverName } : {}) }
+      : undefined;
   }
   if (type === TOOL_INFO_TYPE.MCP) {
     const serverId: unknown = Reflect.get(value, 'serverId');
