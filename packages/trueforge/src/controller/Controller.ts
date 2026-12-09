@@ -8,6 +8,7 @@
  * the server itself; when `STANDALONE=false` it is the dedicated single-replica
  * process. Loops are written assuming this.
  */
+import { TrueForgeError } from '@truefoundry/trueforge-sdk';
 import type { Logger } from 'winston';
 
 /** Reason passed to {@link AbortController.abort} when {@link Controller.stop} runs. */
@@ -15,13 +16,19 @@ export const CONTROLLER_STOPPED = 'controller-stopped';
 
 const CONNECTION_ERROR_CODES = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN']);
 
-// The server reports the same database outage, so these are logged but not alerted on.
+// pg-pool rejects with this message and no `code` when the database is unreachable.
+const POOL_CONNECT_TIMEOUT_MESSAGE = 'timeout exceeded when trying to connect';
+
+// The server already reports the same database outage (and any error status it returns),
+// so these are logged but not alerted on.
 function isNotConnectionError(error: unknown): boolean {
+  if (error instanceof TrueForgeError && typeof error.statusCode === 'number') {
+    return false;
+  }
   return !(
     error instanceof Error &&
-    'code' in error &&
-    typeof error.code === 'string' &&
-    CONNECTION_ERROR_CODES.has(error.code)
+    (error.message === POOL_CONNECT_TIMEOUT_MESSAGE ||
+      ('code' in error && typeof error.code === 'string' && CONNECTION_ERROR_CODES.has(error.code)))
   );
 }
 
