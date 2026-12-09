@@ -55,7 +55,10 @@ export const TrueFoundrySystemToolInfoSchema = z
   .object({
     type: z.literal('truefoundry-system').describe('Built-in harness system tool.'),
     name: z.string().describe('System tool name.'),
-    server_name: z.string().describe('Name of the server that provides this tool.'),
+    server_name: z
+      .string()
+      .optional()
+      .describe('Name of the server that provides this tool. Absent on tool calls saved before this field existed.'),
   })
   .openapi('TrueFoundrySystemToolInfo');
 
