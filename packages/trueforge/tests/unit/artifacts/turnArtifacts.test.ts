@@ -6,7 +6,12 @@ import {
 import type { IObjectStore } from '@truefoundry/trueforge-core/core';
 import { resolveAttachedArtifacts, resolveTurnArtifactsProvider } from '../../../src/artifacts/turnArtifacts';
 import type { ArtifactsConfig } from '../../../src/config';
-import type { ArtifactRecord, ArtifactVersionRecord, ListArtifactsInput } from '../../../src/db/artifactStore';
+import type {
+  ArtifactRecord,
+  ArtifactVersionRecord,
+  ListArtifactsInput,
+  UpdateArtifactInput,
+} from '../../../src/db/artifactStore';
 
 const SUBJECT: Subject = { subject_id: 'u1', subject_type: 'user', subject_display_name: 'User' };
 const OBJECT_STORE: IObjectStore = {
@@ -57,6 +62,9 @@ function setup(
         })
       : Promise.reject(options.listError),
   );
+  const updateArtifact = jest.fn((input: UpdateArtifactInput): Promise<ArtifactRecord | undefined> =>
+    Promise.resolve(options.existing?.id === input.id ? { ...options.existing, name: input.name } : undefined),
+  );
   const provider = resolveTurnArtifactsProvider({
     tenant_id: 't1',
     session_id: 's1',
@@ -66,12 +74,13 @@ function setup(
       getArtifact: ({ id }) => Promise.resolve(options.existing?.id === id ? options.existing : undefined),
       listArtifacts,
       createVersion,
+      updateArtifact,
     },
     resolveObjectStore: () => ('objectStore' in options ? options.objectStore : OBJECT_STORE),
     artifactsConfig: ARTIFACTS_CONFIG,
     ...options.overrides,
   });
-  return { provider, createVersion, listArtifacts };
+  return { provider, createVersion, listArtifacts, updateArtifact };
 }
 
 const CREATED_BY = { created_by_subject: SUBJECT, created_by_session_id: 's1', created_by_agent_id: 'agent-1' };
@@ -185,6 +194,29 @@ describe('resolveTurnArtifactsProvider', () => {
     await expect(
       provider?.createVersion({ artifact_id: 'art-1', name: null, files_metadata: FILES_METADATA }),
     ).resolves.toBeUndefined();
+  });
+
+  it("renames the user's artifact and returns it in the update API's shape", async () => {
+    const { provider, updateArtifact } = setup({ existing: artifactRecord() });
+
+    await expect(provider?.updateArtifact({ artifact_id: 'art-1', name: 'Renamed' })).resolves.toEqual({
+      id: 'art-1',
+      name: 'Renamed',
+      created_by_subject: SUBJECT,
+      files_metadata: { is_dir: false, size_bytes: 5, entry_point: 'index.html' },
+      created_at: '2026-11-26T00:00:00.000Z',
+      updated_at: '2026-11-26T00:00:00.000Z',
+    });
+    expect(updateArtifact).toHaveBeenCalledWith({
+      tenant_id: 't1',
+      id: 'art-1',
+      created_by_subject_id: 'u1',
+      name: 'Renamed',
+    });
+  });
+
+  it('is undefined when the store updates no artifact', async () => {
+    await expect(setup().provider?.updateArtifact({ artifact_id: 'art-1', name: 'Renamed' })).resolves.toBeUndefined();
   });
 });
 
