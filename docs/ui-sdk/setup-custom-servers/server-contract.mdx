@@ -233,7 +233,7 @@ interface UserMcpAuthContinueInputEvent {
 | Event | Sent when the user | Your server should |
 | --- | --- | --- |
 | `user.tool_approval` | Approves once or denies one call. | Settle that call. |
-| `user.tool_approval_policy` | Picks "Approve this tool for next 10 minutes" or "Approve this tool in this session". | Approve every pending call to the same `serverName` + `name`, and later calls to it until `expireAt` (or for the rest of the session when `expireAt` is absent). The UI sends no separate `user.tool_approval` for these calls. |
+| `user.tool_approval_policy` | Picks "Approve this tool for next 10 minutes" or "Approve this tool in this session". | Approve every pending call to the same `serverName` + `name`, and later calls to it until `expireAt` (or for the rest of the session when `expireAt` is absent). The UI sends no separate `user.tool_approval` for these calls, so emit one on the turn's stream for each pending call the policy covers; that event is what clears the call's prompt (see [User events](/ui-sdk/reference/events#user-events)). |
 | `user.tool_response` | Answers a question the agent asked. | Use `content` as that call's result. |
 | `user.mcp_auth_continue` | Presses Continue after signing in to an MCP server. | Re-check the sign-in, then resume, or pause again with a new `mcp.auth_required`. |
 
