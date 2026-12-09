@@ -179,6 +179,7 @@ export interface AgentRuntimeConfig {
   askUserQuestions?: AgentCapabilityConfig;
   webSearch?: AgentCapabilityConfig;
   memory?: AgentCapabilityConfig;
+  artifacts?: AgentCapabilityConfig;
 }
 
 export function readDraftTrueforgeEnabled(config: AgentRuntimeConfig | undefined): boolean | undefined {
