@@ -36,7 +36,7 @@ interface PendingEntry {
 }
 
 /**
- * Orchestrator-owned per-turn registry for Code Mode tool approvals. Owns the pending calls,
+ * Sandbox-owned registry for Code Mode tool approvals. Owns the pending calls,
  * batches them into `tool.approval_required` events per exec, and settles the promise the
  * sandbox dispatcher is blocked on.
  *

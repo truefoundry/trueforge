@@ -103,10 +103,7 @@ describe('Code Mode timeouts', () => {
       mcpConnectTimeoutMs: 30_000,
       transport,
     });
-    sandbox.configureCodeMode({
-      toolSets: [makeMockIMCPServer({ name: 'github', preload: true })],
-      approvalsEnabled: false,
-    });
+    sandbox.configureCodeMode([makeMockIMCPServer({ name: 'github', preload: true })]);
 
     const call = await execAgentCommand(sandbox, execCalls);
 
@@ -174,7 +171,7 @@ describe('Code Mode timeouts', () => {
     expect(call.timeoutSeconds).toBe(450);
   });
 
-  it('reports isCodeModeConfigured false when configured with zero MCP servers and guards approval handle attachment', async () => {
+  it('creates the approval broker when Code Mode is configured with approvals on', async () => {
     const transport: CodeModeTransport = {
       getClientInstall: () => ({
         content: '#!/usr/bin/env python3\n',
@@ -188,28 +185,27 @@ describe('Code Mode timeouts', () => {
       mcpConnectTimeoutMs: 30_000,
       transport,
       codeModeApprovalsEnabled: true,
+      codeModeApprovalTimeoutMs: 60_000,
     });
-    const broker = new CodeModeApprovalBroker({ approvalTimeoutMs: 60_000 });
 
-    sandbox.configureCodeMode({ toolSets: [], approvalsEnabled: true });
+    sandbox.configureCodeMode([]);
     expect(sandbox.isCodeModeConfigured).toBe(false);
-    expect(() => sandbox.setCodeModeApprovalHandle(broker)).toThrow(/Code Mode must be configured/);
+    expect(sandbox.codeModeApprovalBroker).toBeUndefined();
 
-    sandbox.configureCodeMode({
-      toolSets: [makeMockIMCPServer({ name: 'github', preload: true })],
-      approvalsEnabled: true,
-    });
+    sandbox.configureCodeMode([makeMockIMCPServer({ name: 'github', preload: true })]);
     expect(sandbox.isCodeModeConfigured).toBe(true);
-    sandbox.setCodeModeApprovalHandle(broker);
-    expect(() => sandbox.setCodeModeApprovalHandle(broker)).toThrow(/already set/);
+    expect(sandbox.codeModeApprovalBroker).toBeInstanceOf(CodeModeApprovalBroker);
 
-    // Sandbox does not own the broker: closing the sandbox detaches its handle without closing the broker.
+    const broker = sandbox.codeModeApprovalBroker;
+    if (broker === undefined) {
+      throw new Error('expected sandbox-owned broker');
+    }
     const parked = broker.open({
       threadId: 'thread_test',
-      toolCallId: 'call_cm_owned_by_orchestrator',
+      toolCallId: 'call_cm_owned_by_sandbox',
       sandboxSourceToolCallId: 'call_other_exec',
       toolCall: {
-        id: 'call_cm_owned_by_orchestrator',
+        id: 'call_cm_owned_by_sandbox',
         type: 'function',
         function: { name: 'tool_a', arguments: '{}' },
         tool_info: {
@@ -221,8 +217,7 @@ describe('Code Mode timeouts', () => {
       },
     });
     await sandbox.close();
-    expect(broker.owns({ threadId: 'thread_test', toolCallId: 'call_cm_owned_by_orchestrator' })).toBe(true);
-    broker.close();
+    expect(sandbox.codeModeApprovalBroker).toBeUndefined();
     await expect(parked).resolves.toMatchObject({ cause: 'turn_ended' });
   });
 });

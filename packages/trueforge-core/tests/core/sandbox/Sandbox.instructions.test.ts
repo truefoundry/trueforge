@@ -39,10 +39,7 @@ function renderCodeModePrompt(codeModeApprovalsEnabled: boolean): string {
     logger: makeSilentLogger(),
     tracing: NOOP_AGENT_TRACING,
   });
-  sandbox.configureCodeMode({
-    toolSets: [makeMockIMCPServer({ name: 'github', preload: true })],
-    approvalsEnabled: codeModeApprovalsEnabled,
-  });
+  sandbox.configureCodeMode([makeMockIMCPServer({ name: 'github', preload: true })]);
   const builder = new InstructionBuilder('root');
   sandbox.buildInstruction(builder);
   return builder.build();

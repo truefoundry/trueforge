@@ -18,7 +18,6 @@ import {
 import type { LLMToolMessage } from '../llm/LLMTypes';
 import { ToolSet } from '../mcp/ToolSet';
 import { getOperationMetrics } from '../observability/operationMetrics';
-import type { CodeModeApprovalHandle } from '../sandbox/codeMode/types';
 import type { AgentExecutionTrace, AgentTracing } from '../tracing/AgentTracing';
 import { onSignalAbort } from '../util/abort';
 import { mergeAsyncGenerators, signalable, type Signalable } from '../util/promiseUtils';
@@ -33,7 +32,7 @@ import {
   type InternalApprovalPolicyApplyEvent,
   type ThreadContextAppend,
 } from './AgentThread.types';
-import { CodeModeApprovalBroker } from './CodeModeApprovalBroker';
+import type { CodeModeApprovalBroker } from './CodeModeApprovalBroker';
 import {
   assistantMessageContentToStringForSubAgent,
   getThreadId,
@@ -207,8 +206,11 @@ export interface AgentThreadOrchestratorInput {
    * is patched onto these records. This turn often does not emit `mcp.initialize` again.
    */
   mcpServers: MCPServerInitInfo[];
-  /** Present when the turn's sandbox runs Code Mode with approvals on. */
-  codeModeApprovals?: { approvalTimeoutMs: number } | undefined;
+  /**
+   * Sandbox-owned broker for Code Mode approvals. The orchestrator drains, settles, and cancels
+   * through this reference; it does not construct or own the broker.
+   */
+  codeModeApprovalBroker?: CodeModeApprovalBroker | undefined;
 }
 
 export class AgentThreadOrchestrator {
@@ -232,21 +234,10 @@ export class AgentThreadOrchestrator {
     this.tracing = params.tracing;
     this.logger = params.logger.child({ module: 'AgentThreadOrchestrator' });
     this.pendingTurnEvents = [...params.pendingTurnEvents];
-    this.codeModeApprovalBroker =
-      params.codeModeApprovals === undefined
-        ? undefined
-        : new CodeModeApprovalBroker({ approvalTimeoutMs: params.codeModeApprovals.approvalTimeoutMs });
+    this.codeModeApprovalBroker = params.codeModeApprovalBroker;
     for (const server of params.mcpServers) {
       this.mcpServerInitInfoById.set(server.id, server);
     }
-  }
-
-  /**
-   * Narrow callback handle passed to `Sandbox` so bridged Code Mode calls can park on the
-   * orchestrator's broker without `Sandbox` owning the broker lifecycle.
-   */
-  public getCodeModeApprovalHandle(): CodeModeApprovalHandle | undefined {
-    return this.codeModeApprovalBroker;
   }
 
   public wake(): void {

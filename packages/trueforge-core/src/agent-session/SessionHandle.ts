@@ -495,13 +495,8 @@ export class SessionHandle<
     if (!mainDefinition) {
       throw new Error('Unreachable: missing resolved agent definition for main thread');
     }
-    // SessionHandle owns the turn enable decision and pushes it into Sandbox + orchestrator.
-    const codeModeApprovalsEnabled = sandbox?.codeModeApprovalsEnabled === true;
     if (sandbox) {
-      sandbox.configureCodeMode({
-        toolSets: mainDefinition.definition.toolSets ?? [],
-        approvalsEnabled: codeModeApprovalsEnabled,
-      });
+      sandbox.configureCodeMode(mainDefinition.definition.toolSets ?? []);
     }
 
     const agentThreads = this.buildThreads({
@@ -532,7 +527,6 @@ export class SessionHandle<
 
     const previousMcpServers = input.previous?.snapshot.mcp_servers;
     const maxParallelSubAgents = input.resolver.maxParallelSubAgents;
-    const enableCodeModeApprovals = sandbox !== undefined && sandbox.isCodeModeConfigured && codeModeApprovalsEnabled;
     const orchestrator = new AgentThreadOrchestrator({
       agentThreads,
       ...(maxParallelSubAgents !== undefined ? { maxParallelSubAgents } : {}),
@@ -542,12 +536,8 @@ export class SessionHandle<
       pendingTurnEvents: input.pendingTurnEvents,
       mcpServers:
         previousMcpServers !== null && previousMcpServers !== undefined ? Object.values(previousMcpServers) : [],
-      codeModeApprovals: enableCodeModeApprovals ? { approvalTimeoutMs: sandbox.codeModeApprovalTimeoutMs } : undefined,
+      codeModeApprovalBroker: sandbox?.codeModeApprovalBroker,
     });
-    const codeModeApprovalHandle = orchestrator.getCodeModeApprovalHandle();
-    if (sandbox !== undefined && codeModeApprovalHandle !== undefined) {
-      sandbox.setCodeModeApprovalHandle(codeModeApprovalHandle);
-    }
 
     const mainThreadModel: ModelSnapshot | null =
       spec.model.type === AUTO_MODEL
