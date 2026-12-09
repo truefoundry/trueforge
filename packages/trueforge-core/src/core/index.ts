@@ -206,9 +206,12 @@ export {
   elapsedSeconds,
   getOperationMetrics,
   httpStatusClass,
+  observeE2bSandboxOperation,
   observeMcpOperation,
 } from './observability/operationMetrics';
 export type {
+  E2bSandboxOperation,
+  E2bSandboxOutcome,
   HarnessLimit,
   LlmFinishReason,
   LlmProviderType,
@@ -300,6 +303,14 @@ export type {
   DaytonaSandboxEnvironment,
   DaytonaSandboxEnvironmentOptions,
 } from './sandbox/provider/DaytonaSandboxEnvironment';
+export { E2BSandboxProvider, isE2BAuthError } from './sandbox/provider/E2BProvider';
+export type { E2BSandboxProviderOptions } from './sandbox/provider/E2BProvider';
+export { E2B_TEMPLATE_NOT_STARTED_REASON, createE2BSandboxEnvironment } from './sandbox/provider/E2BSandboxEnvironment';
+export type {
+  E2BSandboxEnvironment,
+  E2BSandboxEnvironmentOptions,
+  E2BSandboxSecretInjection,
+} from './sandbox/provider/E2BSandboxEnvironment';
 export { absolutizeRelativeExecEnv } from './sandbox/provider/execEnv';
 export { ensureExecSuccess, shellEscape } from './sandbox/provider/Provider';
 export type {
@@ -320,11 +331,13 @@ export { TFYSandboxProvider } from './sandbox/provider/TFYSandboxProvider';
 export { SKILL_DOWNLOAD_TIMEOUT_SECONDS, Sandbox, buildWriteAndRunScriptCommand } from './sandbox/Sandbox';
 export type { HarnessSandbox, SandboxInfo } from './sandbox/Sandbox';
 export {
+  SandboxCapacityError,
   SandboxError,
   SandboxFileNotFoundError,
   SandboxFileTooLargeError,
   SandboxNotAvailableError,
   SandboxPathIsDirectoryError,
+  SandboxSecretsUnavailableError,
   validateNoPathTraversal,
   validateSandboxOwnedByTenant,
 } from './sandbox/SandboxErrors';

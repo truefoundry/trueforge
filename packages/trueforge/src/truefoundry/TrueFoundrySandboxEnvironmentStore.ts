@@ -64,10 +64,11 @@ export class TrueFoundrySandboxEnvironmentStore<
       return;
     }
     const provider = resolveTrueFoundrySandboxProviderConfig();
-    if (provider?.type !== 'daytona') {
-      throw new Error('TrueFoundry Daytona sandbox provider is not configured');
+    if (provider?.type !== 'daytona' && provider?.type !== 'e2b') {
+      throw new Error('TrueFoundry Daytona or E2B sandbox provider is not configured');
     }
-    const external_ref = provider.settings.snapshotName;
+    // The platform owns this ref: a Daytona snapshot or a pre-built E2B template.
+    const external_ref = provider.type === 'daytona' ? provider.settings.snapshotName : provider.settings.templateName;
     const identity = resolveSandboxEnvironmentIdentity(provider.type);
     const store = this.#persistence;
 

@@ -7,7 +7,6 @@ import {
   SkillMounter,
   type AgentModel,
   type AgentTracing,
-  type DaytonaSandboxEnvironment,
   type McpConnection,
   type ModelParams,
   type SandboxProvider,
@@ -37,9 +36,9 @@ import { sandboxEnvironmentsEnabled } from '../sandbox/environment/support';
 import { LocalSandboxProvider } from '../sandbox/local/provider/LocalSandboxProvider';
 import { getCachedLocalSandboxSupport, isLocalSandboxFallbackEnabled } from '../sandbox/localRuntime';
 import {
-  toSandboxEnvironment,
   toSandboxProviderFromRecord,
   type ResolvedSandboxProvider,
+  type StoredSandboxEnvironmentInput,
 } from '../sandbox/providerUtils';
 import type { ReasoningEffort } from '../schemas/modelProvider';
 import { hasConfiguredWebSearchProvider } from '../websearch/providers';
@@ -187,8 +186,23 @@ export async function resolveSandboxProvider({
   });
 }
 
-function toReadySandboxEnvironment(loaded: SandboxEnvironmentWithVersion): DaytonaSandboxEnvironment {
+/**
+ * A stored environment is built for the provider that was configured when it was saved; after the
+ * tenant switches provider its template/snapshot does not exist on the new backend.
+ */
+function toReadySandboxEnvironment({
+  loaded,
+  provider_type,
+}: {
+  loaded: SandboxEnvironmentWithVersion;
+  provider_type: string;
+}): StoredSandboxEnvironmentInput {
   const name = loaded.environment.name;
+  if (loaded.version.manifest.sandbox_provider !== provider_type) {
+    throw new HTTPException(422, {
+      message: `Sandbox environment "${name}" was created for the ${loaded.version.manifest.sandbox_provider} provider — recreate it for ${provider_type}`,
+    });
+  }
   if (loaded.version.status !== 'ready') {
     throw new HTTPException(422, {
       message:
@@ -197,11 +211,11 @@ function toReadySandboxEnvironment(loaded: SandboxEnvironmentWithVersion): Dayto
           : `Sandbox environment "${name}" is not ready (status: ${loaded.version.status}) — retry shortly`,
     });
   }
-  return toSandboxEnvironment({
+  return {
     external_ref: loaded.version.external_ref,
     manifest: loaded.version.manifest,
     ...(loaded.mounted_secrets ? { mounted_secrets: loaded.mounted_secrets } : {}),
-  });
+  };
 }
 
 /**
@@ -212,18 +226,20 @@ function toReadySandboxEnvironment(loaded: SandboxEnvironmentWithVersion): Dayto
 export async function resolveSandboxEnvironment({
   tenant_id,
   name,
+  provider_type,
   sandboxEnvironmentStore,
 }: {
   tenant_id: string;
   name: string | undefined;
+  provider_type: string;
   sandboxEnvironmentStore: ISandboxEnvironmentStore;
-}): Promise<DaytonaSandboxEnvironment | undefined> {
+}): Promise<StoredSandboxEnvironmentInput | undefined> {
   if (name === undefined) {
     const fallback = await sandboxEnvironmentStore.getDefaultEnvironment({ tenant_id });
     if (fallback?.environment.enabled !== true) {
       return undefined;
     }
-    return toReadySandboxEnvironment(fallback);
+    return toReadySandboxEnvironment({ loaded: fallback, provider_type });
   }
   const loaded = await sandboxEnvironmentStore.getActiveEnvironment({
     tenant_id,
@@ -234,7 +250,7 @@ export async function resolveSandboxEnvironment({
       message: `Unknown sandbox environment "${name}" — not configured`,
     });
   }
-  return toReadySandboxEnvironment(loaded);
+  return toReadySandboxEnvironment({ loaded, provider_type });
 }
 
 /**
@@ -400,9 +416,11 @@ export async function validateAgentSpec({
   }
 
   const environmentName = spec.config.sandbox.environment_name;
-  // Daytona is the only env-capable provider; local fallback and TFY on-prem skip this.
+  // Daytona and E2B are the env-capable providers; local fallback and TFY on-prem skip this.
   const environmentsRequired =
-    wantsSandbox && sandboxEnvironmentsEnabled() && sandboxProvider?.manifest.type === 'daytona';
+    wantsSandbox &&
+    sandboxEnvironmentsEnabled() &&
+    (sandboxProvider?.manifest.type === 'daytona' || sandboxProvider?.manifest.type === 'e2b');
   if (environmentsRequired && environmentName === undefined) {
     throw new HTTPException(422, {
       message: 'sandbox.environment_name is required when sandbox is enabled',

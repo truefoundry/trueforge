@@ -8,11 +8,27 @@ export abstract class SandboxError extends Error {
   abstract readonly statusCode: 400 | 403 | 404 | 410 | 413;
 }
 
+/** The provider deployment has no secrets backend. Not a SandboxError: it is a config problem, not a request fault. */
+export class SandboxSecretsUnavailableError extends Error {
+  constructor(message: string, options?: { cause: unknown }) {
+    super(message, options);
+    this.name = 'SandboxSecretsUnavailableError';
+  }
+}
+
+/** The provider refuses to start another sandbox for the tenant. Not a SandboxError: it is a quota, not a request fault. */
+export class SandboxCapacityError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'SandboxCapacityError';
+  }
+}
+
 export class SandboxFileNotFoundError extends SandboxError {
   readonly statusCode = 404;
 
-  constructor(path: string) {
-    super(`File not found: ${path}`);
+  constructor(path: string, options?: { cause: unknown }) {
+    super(`File not found: ${path}`, options);
     this.name = 'SandboxFileNotFoundError';
   }
 }
@@ -20,8 +36,8 @@ export class SandboxFileNotFoundError extends SandboxError {
 export class SandboxNotAvailableError extends SandboxError {
   readonly statusCode = 410;
 
-  constructor(sandboxId: string) {
-    super(`Sandbox '${sandboxId}' no longer exists — it may have been auto-deleted`);
+  constructor(sandboxId: string, options?: { cause: unknown }) {
+    super(`Sandbox '${sandboxId}' no longer exists — it may have been auto-deleted`, options);
     this.name = 'SandboxNotAvailableError';
   }
 }
@@ -61,6 +77,19 @@ class SandboxTenantMismatchError extends SandboxError {
 export function validateSandboxOwnedByTenant(params: { sandboxId: string; tenantName: string }): void {
   const dotIndex = params.sandboxId.indexOf('.');
   if (dotIndex === -1 || params.sandboxId.slice(0, dotIndex) !== params.tenantName) {
+    throw new SandboxTenantMismatchError(params.tenantName);
+  }
+}
+
+/**
+ * E2B sandbox ids are opaque, so ownership is proven by the tenant id stamped into the sandbox
+ * metadata at create time. A sandbox without that stamp (or with another tenant's) is rejected.
+ */
+export function validateSandboxTenantMetadata(params: {
+  tenantName: string;
+  ownerTenantName: string | undefined;
+}): void {
+  if (params.ownerTenantName !== params.tenantName) {
     throw new SandboxTenantMismatchError(params.tenantName);
   }
 }

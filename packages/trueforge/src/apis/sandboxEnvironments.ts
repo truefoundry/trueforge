@@ -6,6 +6,7 @@
 import { DaytonaError } from '@daytona/sdk';
 import { OpenAPIHono, type RouteHandler } from '@hono/zod-openapi';
 import { InvalidPageTokenError } from '@truefoundry/trueforge-core/agent-session';
+import { SandboxSecretsUnavailableError } from '@truefoundry/trueforge-core/core';
 import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { Logger } from 'winston';
@@ -43,7 +44,11 @@ import {
   redactManifestSecrets,
   resolveSandboxEnvironmentIdentity,
 } from '../sandbox/environment/version';
-import { getDaytonaAuthorizationErrorMessage, toSandboxProviderFromRecord } from '../sandbox/providerUtils';
+import {
+  getSandboxProviderAuthorizationErrorMessage,
+  toE2BSandboxProvider,
+  toSandboxProviderFromRecord,
+} from '../sandbox/providerUtils';
 import {
   RESERVED_SANDBOX_ENVIRONMENT_NAME,
   type CreateSandboxEnvironmentRequest,
@@ -109,7 +114,7 @@ function sandboxEnvironmentSecretHttpError(error: unknown): { status: 422 | 502;
   if (!(error instanceof SandboxEnvironmentSecretSyncError)) {
     return undefined;
   }
-  const authorizationMessage = getDaytonaAuthorizationErrorMessage(error.cause);
+  const authorizationMessage = getSandboxProviderAuthorizationErrorMessage(error.cause);
   if (authorizationMessage !== undefined) {
     return { status: 422, message: authorizationMessage };
   }
@@ -182,6 +187,37 @@ export function createSandboxEnvironmentsRouter<TTransaction>(
       const provider = await resolveSandboxProviderRecord(deps.sandboxProviderStore, requestContext.tenant_id);
       if (provider === undefined) {
         return { kind: 'error', status: 422, message: 'No sandbox provider configured' };
+      }
+      const secrets = manifest.networking?.secrets ?? [];
+      if (provider.manifest.type === 'e2b') {
+        if (secrets.some(secret => secret.injection === undefined)) {
+          return {
+            kind: 'error',
+            status: 422,
+            message: 'networking.secrets[].injection is required by the E2B sandbox provider',
+          };
+        }
+        if (secrets.length > 0) {
+          try {
+            await toE2BSandboxProvider({
+              manifest: provider.manifest,
+              tenant_id: requestContext.tenant_id,
+              logger,
+            }).assertSecretsAvailable();
+          } catch (error) {
+            // Only a missing backend is a client-fixable 422; outages and timeouts surface as server errors.
+            if (error instanceof SandboxSecretsUnavailableError) {
+              return { kind: 'error', status: 422, message: error.message };
+            }
+            throw error;
+          }
+        }
+      } else if (secrets.some(secret => secret.injection !== undefined)) {
+        return {
+          kind: 'error',
+          status: 422,
+          message: 'networking.secrets[].injection is only supported by the E2B sandbox provider',
+        };
       }
       const existingSecrets = existing
         ? await store.listSecretsByEnvironment({ environment_id: existing.environment.id })

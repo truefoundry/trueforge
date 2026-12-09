@@ -71,6 +71,11 @@ export interface DeleteSessionInput {
   session_id: string;
 }
 
+export interface ListSessionSandboxIdsInput {
+  tenant_id: string;
+  session_id: string;
+}
+
 export interface ListSessionsInput {
   tenant_id: string;
   limit: number;
@@ -301,6 +306,9 @@ export interface ISessionStore<
 
   /** Permanently removes a session and all related data; missing sessions are a no-op. */
   deleteSession(input: DeleteSessionInput): Promise<void>;
+
+  /** Distinct sandbox ids recorded on the session's turns; empty for a missing session or another tenant's. */
+  listSessionSandboxIds(input: ListSessionSandboxIdsInput): Promise<string[]>;
 
   /**
    * Returns the session as stored (ref agents are not hydrated to a value).

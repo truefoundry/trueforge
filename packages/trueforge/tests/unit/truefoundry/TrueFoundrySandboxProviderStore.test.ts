@@ -60,6 +60,23 @@ describe('TrueFoundrySandboxProviderStore', () => {
     });
   });
 
+  it('get returns an E2B record from static settings', async () => {
+    mockResolveConfig.mockReturnValue({
+      type: 'e2b',
+      apiKey: 'e2b-shared-key',
+      settings: { templateName: 'tpl-1', timeoutMs: 90_000, sandboxTimeoutMs: 120_000 },
+    });
+
+    const record = await new TrueFoundrySandboxProviderStore().getSandboxProvider(TENANT);
+
+    expect(record?.manifest).toEqual({
+      type: 'e2b',
+      auth: { api_key: 'e2b-shared-key' },
+      exec_timeout_ms: 90_000,
+      sandbox_timeout_ms: 120_000,
+    });
+  });
+
   it('get returns truefoundry record from static settings', async () => {
     mockResolveConfig.mockReturnValue({
       type: 'truefoundry',

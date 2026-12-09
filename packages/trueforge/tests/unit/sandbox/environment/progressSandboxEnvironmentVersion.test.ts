@@ -2,7 +2,7 @@ import { DAYTONA_SNAPSHOT_NOT_STARTED_REASON } from '@truefoundry/trueforge-core
 import { HTTPException } from 'hono/http-exception';
 import { createLogger } from 'winston';
 import type { ISandboxEnvironmentStore } from '../../../../src/db/sandboxEnvironmentStore';
-import type { ISandboxProviderStore } from '../../../../src/db/sandboxProviderStore';
+import type { ISandboxProviderStore, SandboxProviderRecord } from '../../../../src/db/sandboxProviderStore';
 import { progressSandboxEnvironmentVersion } from '../../../../src/sandbox/environment/progressVersion';
 import * as providerUtils from '../../../../src/sandbox/providerUtils';
 
@@ -46,7 +46,7 @@ const PROVIDER_RECORD = {
   updated_at: '2026-01-01T00:00:00.000Z',
 };
 
-function makeStores(options?: { pending?: typeof PENDING | null; provider?: typeof PROVIDER_RECORD | null }) {
+function makeStores(options?: { pending?: typeof PENDING | null; provider?: SandboxProviderRecord | null }) {
   const pending = options?.pending === null ? undefined : (options?.pending ?? PENDING);
   const provider = options?.provider === null ? undefined : (options?.provider ?? PROVIDER_RECORD);
   const sandboxEnvironmentStore = {
@@ -152,6 +152,35 @@ describe('progressSandboxEnvironmentVersion', () => {
     expect(envStore.markVersionFailed).toHaveBeenCalledWith({
       environment_version_id: 'ver-1',
       status_reason: 'pip blew up',
+    });
+  });
+
+  it('fails a version built for another provider without polling the current one', async () => {
+    const e2bProvider = {
+      ...PROVIDER_RECORD,
+      manifest: {
+        type: 'e2b' as const,
+        auth: { api_key: 'e2b-test' },
+        exec_timeout_ms: 60_000,
+        sandbox_timeout_ms: 600_000,
+      },
+    };
+    const { sandboxEnvironmentStore, sandboxProviderStore, envStore } = makeStores({ provider: e2bProvider });
+    const getBuildStatus = jest.fn();
+    mockProvider({ getBuildStatus, build: jest.fn() });
+
+    await progressSandboxEnvironmentVersion({
+      sandboxEnvironmentStore,
+      sandboxProviderStore,
+      environment_version_id: 'ver-1',
+      logger,
+    });
+
+    expect(getBuildStatus).not.toHaveBeenCalled();
+    expect(envStore.markVersionReady).not.toHaveBeenCalled();
+    expect(envStore.markVersionFailed).toHaveBeenCalledWith({
+      environment_version_id: 'ver-1',
+      status_reason: 'Sandbox environment was built for the daytona provider, but the tenant now uses e2b',
     });
   });
 });

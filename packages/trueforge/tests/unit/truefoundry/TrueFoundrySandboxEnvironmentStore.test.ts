@@ -105,6 +105,21 @@ describe('TrueFoundrySandboxEnvironmentStore', () => {
     expect(persisted?.environment.id).toBe(loaded?.environment.id);
   });
 
+  it('materializes a ready default pinned to the platform-owned E2B template', async () => {
+    mockResolveConfig.mockReturnValue({
+      type: 'e2b',
+      apiKey: 'e2b-shared',
+      settings: { templateName: 'platform-template', timeoutMs: 60_000, sandboxTimeoutMs: 600_000 },
+    });
+    const { store } = await createStores(true);
+
+    const loaded = await store.getEnvironment({ tenant_id: TENANT, name: RESERVED_SANDBOX_ENVIRONMENT_NAME });
+
+    expect(loaded?.version.status).toBe('ready');
+    expect(loaded?.version.external_ref).toBe('platform-template');
+    expect(loaded?.version.manifest).toMatchObject({ type: 'truefoundry', sandbox_provider: 'e2b' });
+  });
+
   it('is idempotent when the tip is current and advances it when snapshotName changes', async () => {
     const { store, persistence } = await createStores(true);
     const upsert = jest.spyOn(persistence, 'upsertEnvironment');

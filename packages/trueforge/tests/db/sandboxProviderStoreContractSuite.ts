@@ -3,11 +3,11 @@
  * Runs under jest against a fresh store per test (see backend test files).
  */
 import type { ISandboxProviderStore, UpsertSandboxProviderInput } from '../../src/db/sandboxProviderStore';
-import type { SandboxProviderManifest } from '../../src/schemas/sandboxProvider';
+import type { DaytonaSandboxProvider, E2BSandboxProviderManifest } from '../../src/schemas/sandboxProvider';
 
 const TENANT = 'default';
 
-function manifest(overrides: Partial<SandboxProviderManifest> = {}): SandboxProviderManifest {
+function manifest(overrides: Partial<DaytonaSandboxProvider> = {}): DaytonaSandboxProvider {
   return {
     type: 'daytona',
     auth: { api_key: 'dtn-test' },
@@ -15,6 +15,16 @@ function manifest(overrides: Partial<SandboxProviderManifest> = {}): SandboxProv
     auto_stop_interval_in_minutes: 5,
     auto_archive_interval_in_minutes: 60,
     auto_delete_interval_in_minutes: 7200,
+    ...overrides,
+  };
+}
+
+function e2bManifest(overrides: Partial<E2BSandboxProviderManifest> = {}): E2BSandboxProviderManifest {
+  return {
+    type: 'e2b',
+    auth: { api_key: 'e2b-test' },
+    exec_timeout_ms: 60000,
+    sandbox_timeout_ms: 600000,
     ...overrides,
   };
 }
@@ -30,6 +40,12 @@ function upsertInput(overrides: Partial<UpsertSandboxProviderInput> = {}): Upser
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 export function runSandboxProviderStoreContractSuite(getStore: () => ISandboxProviderStore): void {
+  it('round-trips an E2B manifest', async () => {
+    const store = getStore();
+    await store.upsertSandboxProvider(upsertInput({ manifest: e2bManifest() }));
+    expect((await store.getSandboxProvider(TENANT))?.manifest).toEqual(e2bManifest());
+  });
+
   it('upsert creates a provider and round-trips the manifest', async () => {
     const store = getStore();
     const created = await store.upsertSandboxProvider(upsertInput());

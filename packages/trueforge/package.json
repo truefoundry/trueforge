@@ -79,6 +79,7 @@
     "async-mutex": "^0.5.0",
     "better-sqlite3": "^13.0.3",
     "cron-parser": "^5.10.1",
+    "e2b": "^2.67.1",
     "env-paths": "^4.0.0",
     "hono": "^4.13.11",
     "jose": "^6.2.12",

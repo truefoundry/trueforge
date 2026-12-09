@@ -105,6 +105,11 @@ function randomAlphanumeric(length: number): string {
   return Array.from({ length }, () => Math.floor(Math.random() * 36).toString(36)).join('');
 }
 
+function parseOptionalTrimmed(raw: string | undefined): string | undefined {
+  const trimmed = raw?.trim();
+  return trimmed === undefined || trimmed === '' ? undefined : trimmed;
+}
+
 function parsePort(raw: string | undefined): number {
   if (raw === undefined || raw.trim() === '') {
     return DEFAULT_PORT;
@@ -425,16 +430,16 @@ function parseTrueFoundryMemoryProvider(raw: string | undefined): 'zep' | undefi
   throw new Error(`Environment variable TRUEFOUNDRY_MEMORY_PROVIDER must be "zep", got ${JSON.stringify(raw)}`);
 }
 
-function parseTrueFoundrySandboxProvider(raw: string | undefined): 'daytona' | 'truefoundry' | undefined {
+function parseTrueFoundrySandboxProvider(raw: string | undefined): 'daytona' | 'e2b' | 'truefoundry' | undefined {
   if (raw === undefined || raw.trim() === '') {
     return undefined;
   }
   const value = raw.trim();
-  if (value === 'daytona' || value === 'truefoundry') {
+  if (value === 'daytona' || value === 'e2b' || value === 'truefoundry') {
     return value;
   }
   throw new Error(
-    `Environment variable TRUEFOUNDRY_SANDBOX_PROVIDER must be "daytona" or "truefoundry", got ${JSON.stringify(raw)}`,
+    `Environment variable TRUEFOUNDRY_SANDBOX_PROVIDER must be "daytona", "e2b" or "truefoundry", got ${JSON.stringify(raw)}`,
   );
 }
 
@@ -892,6 +897,12 @@ export interface SharedServerConfiguration {
    * Env: `SANDBOX_FILE_MAX_BYTES_FOR_DOWNLOAD`. Default 20 MB (same as gateway).
    */
   SANDBOX_FILE_MAX_BYTES_FOR_DOWNLOAD: number;
+  /**
+   * E2B API domain for a self-hosted deployment, for every tenant. Env: `E2B_DOMAIN`. Unset uses E2B cloud.
+   */
+  E2B_DOMAIN: string | undefined;
+  /** Running E2B sandboxes one tenant may hold at once, so tenants sharing a project cannot exhaust its quota. Env: `E2B_MAX_SANDBOXES_PER_TENANT`. Default 0 (no limit). */
+  E2B_MAX_SANDBOXES_PER_TENANT: number;
   /** Max CPU cores for a sandbox environment. Env: `SANDBOX_ENVIRONMENT_CPU_MAX`. Default 4. */
   SANDBOX_ENVIRONMENT_CPU_MAX: number;
   /** Max memory GiB for a sandbox environment. Env: `SANDBOX_ENVIRONMENT_MEMORY_GIB_MAX`. Default 8. */
@@ -1227,9 +1238,9 @@ export type DistributedServerConfiguration = SharedServerConfiguration & {
   TRUEFOUNDRY_SANDBOX_ENABLED: boolean;
   /**
    * Shared sandbox backend when `TRUEFOUNDRY_SANDBOX_ENABLED` is true.
-   * Env: `TRUEFOUNDRY_SANDBOX_PROVIDER` (`daytona` | `truefoundry`).
+   * Env: `TRUEFOUNDRY_SANDBOX_PROVIDER` (`daytona` | `e2b` | `truefoundry`).
    */
-  TRUEFOUNDRY_SANDBOX_PROVIDER: 'daytona' | 'truefoundry' | undefined;
+  TRUEFOUNDRY_SANDBOX_PROVIDER: 'daytona' | 'e2b' | 'truefoundry' | undefined;
   /**
    * Shared API key (required for Daytona; optional for truefoundry).
    * Env: `TRUEFOUNDRY_SANDBOX_API_KEY`.
@@ -1362,6 +1373,12 @@ const shared: SharedServerConfiguration = {
     envKey: 'SANDBOX_FILE_MAX_BYTES_FOR_DOWNLOAD',
     raw: getEnv('SANDBOX_FILE_MAX_BYTES_FOR_DOWNLOAD'),
     defaultValue: 20_971_520,
+  }),
+  E2B_DOMAIN: parseOptionalTrimmed(getEnv('E2B_DOMAIN', { required: false })),
+  E2B_MAX_SANDBOXES_PER_TENANT: parseNonNegativeInt({
+    envKey: 'E2B_MAX_SANDBOXES_PER_TENANT',
+    raw: getEnv('E2B_MAX_SANDBOXES_PER_TENANT'),
+    defaultValue: 0,
   }),
   SANDBOX_ENVIRONMENT_CPU_MAX: parsePositiveInt({
     envKey: 'SANDBOX_ENVIRONMENT_CPU_MAX',
@@ -1786,7 +1803,7 @@ if (isTrueFoundryModeEnabled(configuration)) {
     if (configuration.TRUEFOUNDRY_SANDBOX_PROVIDER === undefined) {
       throw new Error(
         'TRUEFOUNDRY_SANDBOX_ENABLED is true but TRUEFOUNDRY_SANDBOX_PROVIDER is not set. ' +
-          'Set TRUEFOUNDRY_SANDBOX_PROVIDER to "daytona" or "truefoundry", or set TRUEFOUNDRY_SANDBOX_ENABLED=false.',
+          'Set TRUEFOUNDRY_SANDBOX_PROVIDER to "daytona", "e2b" or "truefoundry", or set TRUEFOUNDRY_SANDBOX_ENABLED=false.',
       );
     }
     if (configuration.TRUEFOUNDRY_SANDBOX_SETTINGS === undefined) {
@@ -1806,6 +1823,14 @@ if (isTrueFoundryModeEnabled(configuration)) {
     ) {
       throw new Error(
         'TRUEFOUNDRY_SANDBOX_PROVIDER=daytona requires TRUEFOUNDRY_SANDBOX_API_KEY, or set TRUEFOUNDRY_SANDBOX_ENABLED=false.',
+      );
+    }
+    if (
+      configuration.TRUEFOUNDRY_SANDBOX_PROVIDER === 'e2b' &&
+      configuration.TRUEFOUNDRY_SANDBOX_API_KEY === undefined
+    ) {
+      throw new Error(
+        'TRUEFOUNDRY_SANDBOX_PROVIDER=e2b requires TRUEFOUNDRY_SANDBOX_API_KEY, or set TRUEFOUNDRY_SANDBOX_ENABLED=false.',
       );
     }
     if (

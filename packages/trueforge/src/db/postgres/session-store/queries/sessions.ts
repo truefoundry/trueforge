@@ -18,6 +18,7 @@ import type {
   GetSessionByExternalIdInput,
   GetSessionByIdInput,
   GetSessionInput,
+  ListSessionSandboxIdsInput,
   ListSessionsInput,
   UpdateSessionInput,
 } from '@truefoundry/trueforge-core/agent-session/store/ISessionStore';
@@ -145,6 +146,22 @@ export async function deleteSession(db: Kysely<Database>, input: DeleteSessionIn
     .where('tenant_id', '=', input.tenant_id)
     .where('session_id', '=', input.session_id)
     .execute();
+}
+
+/** Reads only the sandbox id of each turn's checkpoint, never the assembled snapshots. */
+export async function listSessionSandboxIds(
+  db: Kysely<Database>,
+  input: ListSessionSandboxIdsInput,
+): Promise<string[]> {
+  const rows = await db
+    .selectFrom('turn')
+    .innerJoin('session', 'session.session_id', 'turn.session_id')
+    .select(sql<string | null>`turn.checkpoint->'sandbox_info'->>'sandbox_id'`.as('sandbox_id'))
+    .where('session.tenant_id', '=', input.tenant_id)
+    .where('turn.session_id', '=', input.session_id)
+    .distinct()
+    .execute();
+  return rows.flatMap(row => (row.sandbox_id === null ? [] : [row.sandbox_id]));
 }
 
 export async function getSession(

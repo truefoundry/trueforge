@@ -25,6 +25,8 @@ async function withSecretSyncError<T>(operation: Promise<T>): Promise<T> {
   }
 }
 
+// Provider secrets hold the value; each provider mounts them its own way (Daytona by env var, E2B as a
+// per-host header rule). Sync only creates, rotates and deletes the provider-side secret.
 export async function deleteSandboxEnvironmentSecrets({
   secrets,
   provider,

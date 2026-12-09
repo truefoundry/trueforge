@@ -34,6 +34,28 @@ function synthesizeDaytonaRecord({
   };
 }
 
+function synthesizeE2BRecord({
+  tenantId,
+  providerConfig,
+}: {
+  tenantId: string;
+  providerConfig: Extract<TrueFoundrySandboxProviderConfig, { type: 'e2b' }>;
+}): SandboxProviderRecord {
+  const { settings } = providerConfig;
+  const now = new Date().toISOString();
+  return {
+    tenant_id: tenantId,
+    manifest: {
+      type: 'e2b',
+      auth: { api_key: providerConfig.apiKey },
+      exec_timeout_ms: settings.timeoutMs,
+      sandbox_timeout_ms: settings.sandboxTimeoutMs,
+    },
+    created_at: now,
+    updated_at: now,
+  };
+}
+
 function synthesizeTrueFoundryRecord({
   tenantId,
   providerConfig,
@@ -66,6 +88,8 @@ export class TrueFoundrySandboxProviderStore<TTransaction = never> implements IS
     switch (providerConfig.type) {
       case 'daytona':
         return Promise.resolve(synthesizeDaytonaRecord({ tenantId, providerConfig }));
+      case 'e2b':
+        return Promise.resolve(synthesizeE2BRecord({ tenantId, providerConfig }));
       case 'truefoundry':
         return Promise.resolve(synthesizeTrueFoundryRecord({ tenantId, providerConfig }));
     }

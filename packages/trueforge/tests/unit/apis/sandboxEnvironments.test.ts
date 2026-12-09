@@ -1,4 +1,10 @@
-import { DAYTONA_SNAPSHOT_NOT_STARTED_REASON } from '@truefoundry/trueforge-core/core';
+import { z } from '@hono/zod-openapi';
+import {
+  DAYTONA_SNAPSHOT_NOT_STARTED_REASON,
+  E2B_TEMPLATE_NOT_STARTED_REASON,
+  E2BSandboxProvider,
+  SandboxSecretsUnavailableError,
+} from '@truefoundry/trueforge-core/core';
 import { createLogger } from 'winston';
 import { createSandboxEnvironmentBuildRouter } from '../../../src/apis/sandboxEnvironmentBuild';
 import { createSandboxEnvironmentsRouter } from '../../../src/apis/sandboxEnvironments';
@@ -19,6 +25,7 @@ jest.mock('../../../src/sandbox/providerUtils', () => {
     ...actual,
     toSandboxProviderFromRecord: jest.fn(),
     toDaytonaSandboxProvider: jest.fn(),
+    toE2BSandboxProvider: jest.fn(),
   };
 });
 
@@ -767,5 +774,229 @@ describe('sandbox environments API → build controller path', () => {
     expect((await patchFlags(publicRouter, 'missing-env', { enabled: true })).status).toBe(404);
     expect((await patchFlags(publicRouter, 'missing-env', { enabled: false })).status).toBe(404);
     expect((await patchFlags(publicRouter, 'missing-env', { is_default: true })).status).toBe(404);
+  });
+
+  it('rejects an injection because only E2B uses it', async () => {
+    const { publicRouter } = await setup();
+
+    const res = await publicRouter.request('/', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        manifest: {
+          name: 'inject-env',
+          networking: {
+            secrets: [
+              { env: 'API_TOKEN', value: 'v', hosts: ['api.example.com'], injection: { header: 'Authorization' } },
+            ],
+          },
+        },
+      }),
+    });
+
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({
+      error: { message: 'networking.secrets[].injection is only supported by the E2B sandbox provider' },
+    });
+  });
+});
+
+describe('sandbox environments API with an E2B provider', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  async function setup() {
+    const db = createSqliteDb(':memory:');
+    await migrateSqliteToLatest(db);
+    const sandboxEnvironmentStore = new SqliteSandboxEnvironmentStore(db);
+    const sandboxProviderStore = new SqliteSandboxProviderStore(db);
+    await sandboxProviderStore.upsertSandboxProvider({
+      tenant_id: STANDALONE_REQUEST_CONTEXT.tenant_id,
+      manifest: {
+        type: 'e2b',
+        auth: { api_key: 'e2b-test-secret' },
+        exec_timeout_ms: 60_000,
+        sandbox_timeout_ms: 600_000,
+      },
+    });
+    jest.mocked(providerUtils.toSandboxProviderFromRecord).mockReturnValue(
+      e2bProviderStub({
+        envSupported: true,
+        createSecret: jest.fn(),
+        updateSecret: jest.fn(),
+        deleteSecret: jest.fn(),
+      }),
+    );
+    return {
+      publicRouter: createSandboxEnvironmentsRouter({
+        sandboxEnvironmentStore,
+        resolveAgentStore: () =>
+          Object.assign(Object.create(null), { listAgentNamesUsingSandboxEnvironment: jest.fn(async () => []) }),
+        sandboxProviderStore,
+        resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
+        logger,
+      }),
+      buildRouter: createSandboxEnvironmentBuildRouter({ sandboxEnvironmentStore, sandboxProviderStore, logger }),
+    };
+  }
+
+  function putEnvironment(manifest: Record<string, unknown>): RequestInit {
+    return {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ manifest }),
+    };
+  }
+
+  const pendingVersions = z.object({ data: z.array(z.object({ environment_version_id: z.string() })) });
+
+  /** A real E2B provider prototype with only the methods a test cares about replaced. */
+  function e2bProviderStub(overrides: Record<string, unknown>): E2BSandboxProvider {
+    return Object.assign(Object.create(E2BSandboxProvider.prototype), overrides);
+  }
+
+  const githubSecret = {
+    env: 'GITHUB_TOKEN',
+    value: 'ghp_x',
+    hosts: ['api.github.com'],
+    injection: { header: 'Authorization', prefix: 'Bearer ' },
+  };
+
+  function stubSecretsBackend(assertSecretsAvailable: jest.Mock): void {
+    jest.mocked(providerUtils.toE2BSandboxProvider).mockReturnValue(e2bProviderStub({ assertSecretsAvailable }));
+  }
+
+  it('requires an injection for each secret', async () => {
+    const { publicRouter } = await setup();
+
+    const res = await publicRouter.request(
+      '/',
+      putEnvironment({
+        name: 'secret-env',
+        networking: { secrets: [{ env: 'GITHUB_TOKEN', value: 'ghp_x', hosts: ['api.github.com'] }] },
+      }),
+    );
+
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({
+      error: { message: 'networking.secrets[].injection is required by the E2B sandbox provider' },
+    });
+  });
+
+  it.each([
+    ['prefix', { header: 'Authorization', prefix: 'Bearer ${e2b.secrets.other}' }],
+    ['header', { header: 'X-${e2b.secrets.other}' }],
+  ])('rejects secret placeholder syntax in the injection %s', async (_field, injection) => {
+    const { publicRouter } = await setup();
+
+    const res = await publicRouter.request(
+      '/',
+      putEnvironment({ name: 'secret-env', networking: { secrets: [{ ...githubSecret, injection }] } }),
+    );
+
+    expect(res.status).toBe(400);
+  });
+
+  it('rejects secrets when the E2B deployment has no secrets backend', async () => {
+    const { publicRouter } = await setup();
+    stubSecretsBackend(
+      jest.fn().mockRejectedValue(new SandboxSecretsUnavailableError('This E2B deployment does not provide secrets')),
+    );
+
+    const res = await publicRouter.request(
+      '/',
+      putEnvironment({ name: 'secret-env', networking: { secrets: [githubSecret] } }),
+    );
+
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({ error: { message: 'This E2B deployment does not provide secrets' } });
+  });
+
+  it('does not report a transient secrets probe failure as a 422', async () => {
+    const { publicRouter } = await setup();
+    stubSecretsBackend(jest.fn().mockRejectedValue(new Error('503: busy')));
+
+    const res = await publicRouter.request(
+      '/',
+      putEnvironment({ name: 'secret-env', networking: { secrets: [githubSecret] } }),
+    );
+
+    expect(res.status).toBe(500);
+  });
+
+  it('stores the secret with the provider when the backend is available', async () => {
+    const { publicRouter } = await setup();
+    stubSecretsBackend(jest.fn().mockResolvedValue(undefined));
+    const createSecret = jest.fn().mockResolvedValue({ id: 'sec_1', name: 'trueforge-x' });
+    jest
+      .mocked(providerUtils.toSandboxProviderFromRecord)
+      .mockReturnValue(
+        e2bProviderStub({ envSupported: true, createSecret, updateSecret: jest.fn(), deleteSecret: jest.fn() }),
+      );
+
+    const res = await publicRouter.request(
+      '/',
+      putEnvironment({ name: 'secret-env', networking: { secrets: [githubSecret] } }),
+    );
+
+    expect(res.status).toBe(200);
+    expect(createSecret).toHaveBeenCalledWith(expect.objectContaining({ value: 'ghp_x', hosts: ['api.github.com'] }));
+  });
+
+  it('PUT env lands pending, then the build controller builds the E2B template and marks it ready', async () => {
+    const { publicRouter, buildRouter } = await setup();
+    const build = jest.fn().mockResolvedValue({ status: 'ready', reason: null, metadata: null });
+    jest.mocked(providerUtils.toE2BSandboxProvider).mockReturnValue(
+      e2bProviderStub({
+        getBuildStatus: jest
+          .fn()
+          .mockResolvedValue({ status: 'pending', reason: E2B_TEMPLATE_NOT_STARTED_REASON, metadata: null }),
+        build,
+      }),
+    );
+
+    const put = await publicRouter.request(
+      '/',
+      putEnvironment({ name: 'pyjokes-env', image: { type: 'build', build_script: 'pip install pyjokes' } }),
+    );
+    expect(put.status).toBe(200);
+
+    const pending = pendingVersions.parse(await (await buildRouter.request('/pending')).json());
+    const versionId = pending.data.find(() => true)?.environment_version_id;
+    const progress = await buildRouter.request('/progress', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ environment_version_id: versionId }),
+    });
+    expect(progress.status).toBe(204);
+
+    expect(build).toHaveBeenCalledWith(
+      expect.objectContaining({ image: { type: 'build', build_script: 'pip install pyjokes' } }),
+    );
+    expect(await (await publicRouter.request('/pyjokes-env')).json()).toMatchObject({ data: { status: 'ready' } });
+  });
+
+  it('marks the version failed when E2B rejects the credentials during a build', async () => {
+    const { publicRouter, buildRouter } = await setup();
+    const { AuthenticationError } = await import('e2b');
+    jest.mocked(providerUtils.toE2BSandboxProvider).mockReturnValue(
+      e2bProviderStub({
+        getBuildStatus: jest.fn().mockRejectedValue(new AuthenticationError('bad key')),
+        build: jest.fn(),
+      }),
+    );
+
+    await publicRouter.request('/', putEnvironment({ name: 'doomed-env' }));
+    const pending = pendingVersions.parse(await (await buildRouter.request('/pending')).json());
+    await buildRouter.request('/progress', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ environment_version_id: pending.data.find(() => true)?.environment_version_id }),
+    });
+
+    expect(await (await publicRouter.request('/doomed-env')).json()).toMatchObject({
+      data: { status: 'failed', status_reason: expect.stringMatching(/rejected the API key/) },
+    });
   });
 });

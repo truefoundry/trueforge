@@ -80,11 +80,26 @@ const SandboxEnvironmentVariableNameSchema = z
 
 const SandboxEnvironmentVariableValueSchema = z.string().min(1).max(SANDBOX_ENVIRONMENT_VARIABLE_VALUE_MAX_LENGTH);
 
+/** E2B resolves `${...}` placeholders in header values, so user text must never carry one. */
+const NoPlaceholderSchema = z.string().refine(value => !value.includes('${'), { message: 'must not contain "${"' });
+
+/** E2B writes the secret into this header on requests to the listed hosts. */
+export const SandboxEnvironmentSecretInjectionSchema = z
+  .object({
+    header: NoPlaceholderSchema.min(1).describe('HTTP header the secret is sent in, for example Authorization.'),
+    prefix: NoPlaceholderSchema.optional().describe(
+      'Text placed before the secret in the header value, for example "Bearer ".',
+    ),
+  })
+  .strict()
+  .openapi('SandboxEnvironmentSecretInjection');
+
 export const SandboxEnvironmentSecretSchema = z
   .object({
     env: SandboxEnvironmentVariableNameSchema.describe('Environment variable name injected into the sandbox.'),
     value: z.string().min(1).describe('Secret value; GET responses use a redacted stand-in.'),
     hosts: z.array(z.string().min(1)).describe('Hosts this secret may be sent to.'),
+    injection: SandboxEnvironmentSecretInjectionSchema.optional(),
   })
   .strict()
   .openapi('SandboxEnvironmentSecret');
@@ -163,8 +178,8 @@ export const SandboxEnvironmentManifestRequestSchema = SandboxEnvironmentManifes
  */
 export const SandboxEnvironmentIdentitySchema = z
   .object({
-    type: z.enum(['daytona', 'truefoundry']),
-    sandbox_provider: z.enum(['daytona', 'truefoundry']),
+    type: z.enum(['daytona', 'e2b', 'truefoundry']),
+    sandbox_provider: z.enum(['daytona', 'e2b', 'truefoundry']),
   })
   .strict();
 
