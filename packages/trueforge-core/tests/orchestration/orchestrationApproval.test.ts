@@ -6,7 +6,10 @@ import { ToolSet } from '../../src/core/mcp/ToolSet';
 import { AgentThread } from '../../src/core/runtime/AgentThread';
 import { InternalEventType, type AgentThreadConstructorInput } from '../../src/core/runtime/AgentThread.types';
 import { AgentThreadOrchestrator } from '../../src/core/runtime/AgentThreadOrchestrator';
-import { CodeModeApprovalBroker, TURN_CLOSED_DENIAL_REASON } from '../../src/core/runtime/CodeModeApprovalBroker';
+import {
+  CodeModeApprovalBroker,
+  TURN_CLOSED_DENIAL_REASON,
+} from '../../src/core/sandbox/codeMode/CodeModeApprovalBroker';
 import { NOOP_AGENT_TRACING } from '../../src/core/tracing/NoopAgentTracing';
 import { makeMockIMCPServer, makeSilentLogger, TEST_MODEL_NAME } from '../core/harnessMocks';
 import {

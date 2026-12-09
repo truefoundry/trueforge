@@ -1,17 +1,17 @@
-import { EventType } from '../../../src/core/events/schema';
-import type { EnrichedToolCall } from '../../../src/core/llm/LLMTypes';
+import { EventType } from '../../../../src/core/events/schema';
+import type { EnrichedToolCall } from '../../../../src/core/llm/LLMTypes';
 import {
   CodeModeApprovalBroker,
   EXEC_CLOSED_DENIAL_REASON,
   EXPIRED_DENIAL_REASON,
   TURN_CLOSED_DENIAL_REASON,
   type CodeModeApprovalEvent,
-} from '../../../src/core/runtime/CodeModeApprovalBroker';
+} from '../../../../src/core/sandbox/codeMode/CodeModeApprovalBroker';
 import type {
   CodeModeApprovalOutcome,
   CodeModeApprovalRequest,
   CodeModeDenialCause,
-} from '../../../src/core/sandbox/codeMode/types';
+} from '../../../../src/core/sandbox/codeMode/types';
 
 const ALLOWED: CodeModeApprovalOutcome = { decision: { status: 'allow' }, cause: 'user' };
 

@@ -8,7 +8,7 @@ import {
   EXEC_CLOSED_DENIAL_REASON,
   EXPIRED_DENIAL_REASON,
   TURN_CLOSED_DENIAL_REASON,
-} from '../../../../src/core/runtime/CodeModeApprovalBroker';
+} from '../../../../src/core/sandbox/codeMode/CodeModeApprovalBroker';
 import {
   CodeModeDispatcher,
   MAX_OUTSTANDING_APPROVALS,

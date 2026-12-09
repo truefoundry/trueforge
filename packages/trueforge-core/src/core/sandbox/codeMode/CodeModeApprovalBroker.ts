@@ -4,16 +4,16 @@ import {
   type ApprovalDecision,
   type ToolApprovalRequiredEvent,
   type ToolResponseEvent,
-} from '../events/schema';
-import type { EnrichedToolCall } from '../llm/LLMTypes';
+} from '../../events/schema';
+import type { EnrichedToolCall } from '../../llm/LLMTypes';
+import { signalable, type Signalable } from '../../util/promiseUtils';
 import {
   NO_DENIAL_REASON,
   type CodeModeApprovalHandle,
   type CodeModeApprovalOutcome,
   type CodeModeApprovalRequest,
   type CodeModeDenialCause,
-} from '../sandbox/codeMode/types';
-import { signalable, type Signalable } from '../util/promiseUtils';
+} from './types';
 
 /**
  * Both kinds of event the broker produces, so one orchestrator loop covers them: a batch of

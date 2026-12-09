@@ -1,4 +1,4 @@
-import { CodeModeApprovalBroker } from '../../../src/core/runtime/CodeModeApprovalBroker';
+import { CodeModeApprovalBroker } from '../../../src/core/sandbox/codeMode/CodeModeApprovalBroker';
 import type { CodeModeTransport } from '../../../src/core/sandbox/codeMode/CodeModeTransport';
 import type { ExecResult, SandboxExecParams, SandboxProvider } from '../../../src/core/sandbox/provider/Provider';
 import { Sandbox, SANDBOX_EXEC_TOOL_NAME } from '../../../src/core/sandbox/Sandbox';

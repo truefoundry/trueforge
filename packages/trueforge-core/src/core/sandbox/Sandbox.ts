@@ -7,7 +7,6 @@ import { estimateTokensForString } from '../llm/usage';
 import type { MappedMCPTool } from '../mcp/convertMCPServers';
 import { toolResultResponse, type CallToolResponse, type IToolSet, type ToolCallContext } from '../mcp/IMCPServer';
 import { defineTool, LocalToolMCP } from '../mcp/LocalToolMCP';
-import { CodeModeApprovalBroker } from '../runtime/CodeModeApprovalBroker';
 import {
   DEFERRED_TOOLS_SERVER_ID,
   GET_TOOL_INFO_NAME,
@@ -39,6 +38,7 @@ import {
   type ArtifactUploadRequest,
   type ArtifactUploadResult,
 } from './artifacts/artifactTransfer';
+import { CodeModeApprovalBroker } from './codeMode/CodeModeApprovalBroker';
 import { CodeModeDispatcher } from './codeMode/CodeModeDispatcher';
 import { type CodeModeClientInstall, type CodeModeTransport } from './codeMode/CodeModeTransport';
 import { ensureExecSuccess, shellEscape, type SandboxProvider } from './provider/Provider';

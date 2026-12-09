@@ -18,6 +18,7 @@ import {
 import type { LLMToolMessage } from '../llm/LLMTypes';
 import { ToolSet } from '../mcp/ToolSet';
 import { getOperationMetrics } from '../observability/operationMetrics';
+import type { CodeModeApprovalBroker } from '../sandbox/codeMode/CodeModeApprovalBroker';
 import type { AgentExecutionTrace, AgentTracing } from '../tracing/AgentTracing';
 import { onSignalAbort } from '../util/abort';
 import { mergeAsyncGenerators, signalable, type Signalable } from '../util/promiseUtils';
@@ -32,7 +33,6 @@ import {
   type InternalApprovalPolicyApplyEvent,
   type ThreadContextAppend,
 } from './AgentThread.types';
-import type { CodeModeApprovalBroker } from './CodeModeApprovalBroker';
 import {
   assistantMessageContentToStringForSubAgent,
   getThreadId,
