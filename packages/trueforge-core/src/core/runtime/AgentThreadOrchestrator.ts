@@ -639,8 +639,8 @@ export class AgentThreadOrchestrator {
     );
   }
 
-  /** Reports completion so the Code Mode drain can stop with the batch it was merged into. */
-  private async *countingThread(
+  /** Yields thread events, then runs `onSettled` so the Code Mode drain can leave with the batch. */
+  private async *withOnSettled(
     events: AsyncGenerator<AgentThreadEvent>,
     onSettled: () => void,
   ): AsyncGenerator<AgentThreadEvent> {
@@ -906,7 +906,7 @@ export class AgentThreadOrchestrator {
             const threadEvents = thread.parent
               ? wrapWithSubAgentSpan(rootSpan.trace, thread, signal)
               : rootSpan.wrapThreadWithContext(thread, signal);
-            return this.countingThread(threadEvents, () => {
+            return this.withOnSettled(threadEvents, () => {
               liveThreads -= 1;
               if (liveThreads === 0) {
                 batchSettled.notify();
