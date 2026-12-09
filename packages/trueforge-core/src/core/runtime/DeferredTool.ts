@@ -119,7 +119,7 @@ export class DeferredTool extends LocalToolMCP {
     if (server === undefined) {
       return undefined;
     }
-    const toolCallInfo = await server.toolCallInfo({
+    const toolCallInfo = await server.identifyToolCall({
       name: parsed.data.tool_name,
       arguments: parsed.data.input,
     });

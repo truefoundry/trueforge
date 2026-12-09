@@ -63,6 +63,7 @@ export function makeMockIMCPServer(params: {
     ),
     callTool: jest.fn(),
     toolCallInfo: jest.fn(),
+    identifyToolCall: jest.fn(),
     setApprovalPolicy: jest.fn(),
     getApprovalPolicies: jest.fn(() => ({})),
     supportsApprovals: false,

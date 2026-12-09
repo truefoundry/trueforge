@@ -37,10 +37,8 @@ const silentLogger = makeSilentLogger();
 // eslint-disable-next-line @typescript-eslint/require-await -- async generator fixture yields stream chunks.
 async function* deferredToolCallStream({
   argumentsOnFinishChunk,
-  includeFinishChunk = true,
 }: {
   argumentsOnFinishChunk: boolean;
-  includeFinishChunk?: boolean;
 }): AsyncGenerator<ExtendedChatCompletionChunk, RawAssistantMessageWithUsage, unknown> {
   const arguments_ = JSON.stringify({ mcp_server: 'lazy-server', tool_name: 'actual_tool', input: { value: 1 } });
   // Splitting mid-object leaves neither half parseable on its own.
@@ -69,25 +67,23 @@ async function* deferredToolCallStream({
       },
     ],
   };
-  if (includeFinishChunk) {
-    yield {
-      id: 'chunk-finish',
-      object: 'chat.completion.chunk',
-      created: 0,
-      model: 'test-model',
-      choices: [
-        {
-          index: 0,
-          delta:
-            finishChunkArguments.length > 0
-              ? { tool_calls: [{ index: 0, function: { arguments: finishChunkArguments } }] }
-              : {},
-          finish_reason: 'tool_calls',
-        },
-      ],
-      usage: getEmptyUsage(),
-    };
-  }
+  yield {
+    id: 'chunk-finish',
+    object: 'chat.completion.chunk',
+    created: 0,
+    model: 'test-model',
+    choices: [
+      {
+        index: 0,
+        delta:
+          finishChunkArguments.length > 0
+            ? { tool_calls: [{ index: 0, function: { arguments: finishChunkArguments } }] }
+            : {},
+        finish_reason: 'tool_calls',
+      },
+    ],
+    usage: getEmptyUsage(),
+  };
   return {
     output: {
       role: 'assistant',
@@ -136,7 +132,7 @@ describe('DeferredTool deferred loading behavior', () => {
       serverClass: 'remote',
     });
     const deferred = new DeferredTool([server], { tracing: NOOP_AGENT_TRACING, logger: silentLogger });
-    jest.mocked(server.toolCallInfo).mockResolvedValue({
+    jest.mocked(server.identifyToolCall).mockResolvedValue({
       type: 'truefoundry-system',
       mcp_server_id: TRUEFORGE_MCP_ID,
       mcp_server_name: 'trueforge',
@@ -150,10 +146,11 @@ describe('DeferredTool deferred loading behavior', () => {
       name: 'update_current_session',
       server_name: 'trueforge',
     });
-    expect(server.toolCallInfo).toHaveBeenCalledWith({
+    expect(server.identifyToolCall).toHaveBeenCalledWith({
       name: 'update_current_session',
       arguments: {},
     });
+    expect(server.toolCallInfo).not.toHaveBeenCalled();
     expect(server.listTools).not.toHaveBeenCalled();
   });
 
@@ -301,10 +298,7 @@ describe('AgentThread deferred meta tools', () => {
   /** A thread whose model calls `actual_tool` on the deferred `lazy-server` through `call_tool`. */
   function deferredCallThread(
     toolCallInfo: IToolSet['toolCallInfo'],
-    {
-      argumentsOnFinishChunk,
-      includeFinishChunk = true,
-    }: { argumentsOnFinishChunk: boolean; includeFinishChunk?: boolean } = { argumentsOnFinishChunk: false },
+    { argumentsOnFinishChunk }: { argumentsOnFinishChunk: boolean } = { argumentsOnFinishChunk: false },
   ): AgentThread {
     const server = makeMockIMCPServer({
       name: 'lazy-server',
@@ -313,7 +307,8 @@ describe('AgentThread deferred meta tools', () => {
       tools: [{ name: 'actual_tool', description: 'Actual tool', inputSchema: OBJECT_INPUT_SCHEMA, preload: false }],
     });
     server.toolCallInfo = toolCallInfo;
-    const create = jest.fn(() => deferredToolCallStream({ argumentsOnFinishChunk, includeFinishChunk }));
+    server.identifyToolCall = actualToolCallInfo;
+    const create = jest.fn(() => deferredToolCallStream({ argumentsOnFinishChunk }));
     return new AgentThread({
       lastUsedModel: null,
       threadId: 'main',
@@ -400,62 +395,6 @@ describe('AgentThread deferred meta tools', () => {
       },
     ]);
     expect(toolCallInfo).toHaveBeenCalledTimes(1);
-  });
-
-  it('emits a finish delta with resolved tool info when only the stream result has a finish reason', async () => {
-    const thread = deferredCallThread(actualToolCallInfo, {
-      argumentsOnFinishChunk: false,
-      includeFinishChunk: false,
-    });
-    const modelDeltas: ModelMessageDeltaEvent[] = [];
-
-    for await (const event of thread.execute({ signal: new AbortController().signal })) {
-      if (event.type === EventType.MODEL_MESSAGE_DELTA) {
-        modelDeltas.push(event);
-      } else if (event.type === InternalEventType.AGENT_CONTEXT_APPEND) {
-        break;
-      }
-    }
-
-    expect(modelDeltas).toHaveLength(2);
-    expect(modelDeltas[0]?.finish_reason).toBeUndefined();
-    expect(modelDeltas[0]?.created_at).toBeDefined();
-    expect(modelDeltas[1]).not.toHaveProperty('created_at');
-    expect(modelDeltas[1]).toMatchObject({
-      finish_reason: 'tool_calls',
-      tool_calls: [
-        {
-          index: 0,
-          id: 'call-deferred',
-          tool_info: {
-            type: 'mcp',
-            server_id: 'lazy-server',
-            server_name: 'lazy-server',
-            name: 'actual_tool',
-          },
-        },
-      ],
-    });
-  });
-
-  it('skips deferred tool enrichment when cancelled during the synthetic finish delta', async () => {
-    const toolCallInfo = jest.fn(actualToolCallInfo);
-    const thread = deferredCallThread(toolCallInfo, {
-      argumentsOnFinishChunk: false,
-      includeFinishChunk: false,
-    });
-    const controller = new AbortController();
-
-    for await (const event of thread.execute({ signal: controller.signal })) {
-      if (event.type === EventType.MODEL_MESSAGE_DELTA && event.finish_reason === 'tool_calls') {
-        controller.abort();
-      } else if (event.type === InternalEventType.AGENT_CONTEXT_APPEND) {
-        break;
-      }
-    }
-
-    expect(controller.signal.aborted).toBe(true);
-    expect(toolCallInfo).not.toHaveBeenCalled();
   });
 
   it('does not relabel a direct call_tool that claimed the name before the deferred wrapper', async () => {

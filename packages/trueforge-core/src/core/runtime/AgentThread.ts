@@ -1410,7 +1410,6 @@ export class AgentThread {
     } satisfies ModelMessageEvent;
 
     let firstDeltaTimestamped = false;
-    let finishReasonDeltaEmitted = false;
     let modelMessageUsage: ModelMessageUsage | undefined = undefined;
     const streamedToolCalls = new Map<number, StreamedToolCall>();
     let result: Awaited<ReturnType<typeof llmStream.next>>;
@@ -1447,7 +1446,6 @@ export class AgentThread {
             });
           }
           if (deltaEvent.finish_reason != null) {
-            finishReasonDeltaEmitted = true;
             deltaEvent = await this.withResolvedDeferredToolCalls({
               delta: deltaEvent,
               streamedToolCalls,
@@ -1467,24 +1465,7 @@ export class AgentThread {
       throw error;
     }
 
-    if (!signal?.aborted && !finishReasonDeltaEmitted && result.value.finish_reason != null) {
-      if (!firstDeltaTimestamped) {
-        this.recordLlmTimeToFirstToken(requestStartedMs);
-      }
-      yield await this.withResolvedDeferredToolCalls({
-        delta: {
-          type: EventType.MODEL_MESSAGE_DELTA,
-          id: modelMessageEventId,
-          thread_id: this.threadId,
-          ...(!firstDeltaTimestamped && { created_at: new Date().toISOString() }),
-          finish_reason: result.value.finish_reason,
-        },
-        streamedToolCalls,
-        toolMapping,
-      });
-    }
-
-    // The consumer can cancel while handling the synthetic finish delta.
+    // The consumer can cancel while handling a streamed delta.
     if (signal?.aborted) {
       this.recordLlmCall({
         startedMs: requestStartedMs,

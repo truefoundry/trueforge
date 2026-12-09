@@ -161,6 +161,10 @@ export abstract class LocalToolMCP implements IToolSet {
     });
   }
 
+  identifyToolCall(params: CallToolRequest['params']): Promise<InternalToolCallInfo> {
+    return this.toolCallInfo(params, false);
+  }
+
   private async executeTool(
     params: CallToolRequest['params'],
     approvalDecision?: ApprovalDecision,

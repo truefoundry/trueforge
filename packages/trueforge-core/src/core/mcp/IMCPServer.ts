@@ -121,6 +121,9 @@ export interface IToolSet {
 
   toolCallInfo(params: CallToolRequest['params'], resolveUnderlyingTool?: boolean): Promise<InternalToolCallInfo>;
 
+  /** In-memory tool call info without triggering `listTools()` or approval/auth lookups. */
+  identifyToolCall(params: CallToolRequest['params']): Promise<InternalToolCallInfo>;
+
   // Existing synchronous Code Mode allow-list. Optional implementations fall
   // back to the current unrestricted envelope; callTool still enforces policy.
   getAllowedToolNamesForSandbox?(): string[] | undefined;
