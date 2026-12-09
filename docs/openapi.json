@@ -6274,7 +6274,7 @@
             "type": "string"
           },
           "server_name": {
-            "description": "Name of the server that provides this tool.",
+            "description": "Name of the server that provides this tool. Absent on tool calls saved before this field existed.",
             "type": "string"
           },
           "type": {
@@ -6287,7 +6287,6 @@
         },
         "required": [
           "name",
-          "server_name",
           "type"
         ],
         "type": "object"
@@ -6408,7 +6407,7 @@
             "type": "string"
           },
           "server_name": {
-            "description": "Name of the server that provides this tool.",
+            "description": "Name of the server that provides this tool. Absent on tool calls saved before this field existed.",
             "type": "string"
           },
           "type": {
@@ -6421,8 +6420,7 @@
         },
         "required": [
           "type",
-          "name",
-          "server_name"
+          "name"
         ],
         "type": "object"
       },

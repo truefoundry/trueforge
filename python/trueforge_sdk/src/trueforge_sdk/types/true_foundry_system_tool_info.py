@@ -13,9 +13,9 @@ class TrueFoundrySystemToolInfo(UncheckedBaseModel):
     System tool name.
     """
 
-    server_name: str = pydantic.Field()
+    server_name: typing.Optional[str] = pydantic.Field(default=None)
     """
-    Name of the server that provides this tool.
+    Name of the server that provides this tool. Absent on tool calls saved before this field existed.
     """
 
     type: typing.Literal["truefoundry-system"] = "truefoundry-system"
