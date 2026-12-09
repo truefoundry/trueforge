@@ -15,12 +15,15 @@ Usage:
       request: {"base_path", "files": [{relative_path, url, headers}], "created_at"}
       -> {"success", "exit_code", "files": [{path, status, error}]}   (never URLs)
   artifact_transfer_v1.py download <file_name> <env_var>
-      request: {"base_path", "files": [{relative_path, env_var_index}]}
+      request: {"base_path", "staging_path", "files": [{relative_path, env_var_index}]}
       env: <env_var> = {"<env_var_index>": url}
       -> {"success", "exit_code", "base_path", "files": [{path, status, error}]}   (never URLs)
 
 The upload request holds presigned URLs, so it is deleted as soon as it is read. Request files
 in the same folder whose `created_at` is older than the URL lifetime are deleted on every upload.
+
+A download writes into staging_path and, once every file succeeded, replaces base_path with it.
+Entries in staging_path's parent left by killed downloads are deleted on every download.
 
 Exit codes: 0 success, 1 reading the dir or a transfer failed, 2 malformed input (stderr only).
 """
@@ -31,6 +34,7 @@ import http.client
 import json
 import mimetypes
 import os
+import shutil
 import stat
 import sys
 import time
@@ -38,6 +42,11 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import datetime
+
+try:
+    import fcntl
+except ImportError:  # Windows: swaps of one artifact are not serialized.
+    fcntl = None
 
 # Slightly above the 5 minute presigned URL lifetime, so older request files are useless.
 STALE_REQUEST_SECONDS = 320
@@ -74,6 +83,37 @@ def _remove_stale_request_files(requests_dir: str) -> None:
                 os.remove(entry.path)
             except OSError:
                 pass
+
+
+def _remove_stale_staging_dirs(staging_root: str) -> None:
+    """Delete staging and replaced dirs that killed downloads left behind."""
+    # Also above the download exec timeout, so no live download still writes into an older dir.
+    cutoff = time.time() - STALE_REQUEST_SECONDS
+    try:
+        entries = list(os.scandir(staging_root))
+    except OSError:
+        return
+    for entry in entries:
+        try:
+            if entry.stat(follow_symlinks=False).st_mtime < cutoff:
+                shutil.rmtree(entry.path, ignore_errors=True)
+        except OSError:
+            pass
+
+
+def _replace_dir(staging_path: str, base_path: str) -> None:
+    old_path = f"{staging_path}.old"
+    lock_path = os.path.join(os.path.dirname(base_path), f".{os.path.basename(base_path)}.lock")
+    with open(lock_path, "a") as lock:
+        # Only the swap is locked, so parallel pulls of one artifact download concurrently and the last one wins.
+        if fcntl is not None:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            os.rename(base_path, old_path)
+        except FileNotFoundError:
+            pass
+        os.rename(staging_path, base_path)
+    shutil.rmtree(old_path, ignore_errors=True)
 
 
 def _open_nofollow(path: str) -> int:
@@ -237,10 +277,8 @@ def _download_one(base_path: str, url: str, f: dict) -> dict:
         result["error"] = "invalid_path"
         return result
     try:
-        # A relative base_path leaves top-level targets without a parent dir.
-        if parent := os.path.dirname(target):
-            os.makedirs(parent, exist_ok=True)
-        # The destination is a fresh dir that the caller removes when any download fails, so write in place.
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        # The destination is a staging dir that the caller removes when any download fails, so write in place.
         with urllib.request.urlopen(url, timeout=REQUEST_TIMEOUT_SECONDS) as resp, open(target, "wb") as fh:
             result["status"] = resp.status
             while chunk := resp.read(READ_CHUNK):
@@ -293,11 +331,14 @@ def _upload(request_path: str) -> tuple[dict, bool]:
 
 def _download(request_path: str, env_var: str) -> tuple[dict, bool]:
     req = _read_request(request_path)
-    base_path = req["base_path"]
+    base_path, staging_path = req["base_path"], req["staging_path"]
+    _remove_stale_staging_dirs(os.path.dirname(os.path.abspath(staging_path)))
     urls = json.loads(os.environ[env_var])
     results, ok = _transfer_all(
-        req, lambda f: _download_one(base_path, urls[str(f["env_var_index"])], f), DOWNLOAD_TIMEOUT_SECONDS
+        req, lambda f: _download_one(staging_path, urls[str(f["env_var_index"])], f), DOWNLOAD_TIMEOUT_SECONDS
     )
+    if ok:
+        _replace_dir(staging_path, base_path)
     return {"base_path": base_path, "files": results}, ok
 
 
