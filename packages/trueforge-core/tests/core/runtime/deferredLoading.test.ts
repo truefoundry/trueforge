@@ -128,7 +128,7 @@ describe('DeferredTool deferred loading behavior', () => {
     expect(text).not.toContain(`<${DEFERRED_TOOLS_INSTRUCTION}>`);
   });
 
-  it('labels the built-in remote MCP as a system tool without listing its tools', () => {
+  it('labels the built-in remote MCP as a system tool without listing its tools', async () => {
     const server = makeMockIMCPServer({
       id: TRUEFORGE_MCP_ID,
       name: 'trueforge',
@@ -460,15 +460,15 @@ describe('AgentThread deferred meta tools', () => {
 
   it('does not relabel a direct call_tool that claimed the name before the deferred wrapper', async () => {
     const direct = makeMockIMCPServer({
-      name: 'aaa',
+      name: 'built-in',
       preload: true,
       tools: [{ name: CALL_TOOL_NAME, description: 'Direct tool', inputSchema: OBJECT_INPUT_SCHEMA, preload: true }],
     });
     direct.toolCallInfo = () =>
       Promise.resolve({
         type: 'truefoundry-system',
-        mcp_server_id: 'aaa',
-        mcp_server_name: 'aaa',
+        mcp_server_id: 'built-in',
+        mcp_server_name: 'built-in',
         original_tool_name: CALL_TOOL_NAME,
         is_approval_required: false,
       });
@@ -508,6 +508,7 @@ describe('AgentThread deferred meta tools', () => {
     expect(modelDeltas[0]?.tool_calls?.[0]?.tool_info).toEqual({
       type: 'truefoundry-system',
       name: CALL_TOOL_NAME,
+      server_name: 'built-in',
     });
     const finishDelta = modelDeltas[modelDeltas.length - 1];
     expect(finishDelta?.finish_reason).toBe('tool_calls');
