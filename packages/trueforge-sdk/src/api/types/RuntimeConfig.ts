@@ -3,6 +3,7 @@
 import type * as TrueForge from "../index.js";
 
 export interface RuntimeConfig {
+    artifacts?: TrueForge.ArtifactsConfig;
     askUserQuestions?: TrueForge.AskUserQuestionsConfig;
     contextManagement?: TrueForge.ContextManagementConfig;
     dynamicSubAgents?: TrueForge.DynamicSubAgentsConfig;

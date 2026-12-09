@@ -261,7 +261,7 @@ function makeDemoToolSet(params: { onRequest?: () => void; onToolRun?: (tool: st
             },
           ],
         },
-        wasInitialized: undefined,
+        newConnectionInfo: undefined,
       });
     },
     callTool: async request => {
@@ -289,7 +289,7 @@ function makeDemoToolSet(params: { onRequest?: () => void; onToolRun?: (tool: st
           content: [{ type: 'text' as const, text: JSON.stringify({ echo: args }) }],
           isError: false,
         },
-        wasInitialized: undefined,
+        newConnectionInfo: undefined,
       };
     },
     toolCallInfo: () => undefined,

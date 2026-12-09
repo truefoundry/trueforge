@@ -25,6 +25,7 @@ if typing.TYPE_CHECKING:
     from .artifact_files_metadata import ArtifactFilesMetadata
     from .artifacts_capability import ArtifactsCapability
     from .artifacts_capability_status import ArtifactsCapabilityStatus
+    from .artifacts_config import ArtifactsConfig
     from .ask_user_questions_config import AskUserQuestionsConfig
     from .attach_artifact_content import AttachArtifactContent
     from .auto_capability import AutoCapability
@@ -292,6 +293,7 @@ if typing.TYPE_CHECKING:
     from .tool_info import ToolInfo
     from .tool_response_event import ToolResponseEvent
     from .tool_response_required_event import ToolResponseRequiredEvent
+    from .true_forge_system_tool_info import TrueForgeSystemToolInfo
     from .true_foundry_mcp_server_manifest import TrueFoundryMcpServerManifest
     from .true_foundry_model_provider import TrueFoundryModelProvider
     from .true_foundry_registry_skill import TrueFoundryRegistrySkill
@@ -354,6 +356,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ArtifactFilesMetadata": ".artifact_files_metadata",
     "ArtifactsCapability": ".artifacts_capability",
     "ArtifactsCapabilityStatus": ".artifacts_capability_status",
+    "ArtifactsConfig": ".artifacts_config",
     "AskUserQuestionsConfig": ".ask_user_questions_config",
     "AttachArtifactContent": ".attach_artifact_content",
     "AutoCapability": ".auto_capability",
@@ -621,6 +624,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ToolInfo": ".tool_info",
     "ToolResponseEvent": ".tool_response_event",
     "ToolResponseRequiredEvent": ".tool_response_required_event",
+    "TrueForgeSystemToolInfo": ".true_forge_system_tool_info",
     "TrueFoundryMcpServerManifest": ".true_foundry_mcp_server_manifest",
     "TrueFoundryModelProvider": ".true_foundry_model_provider",
     "TrueFoundryRegistrySkill": ".true_foundry_registry_skill",
@@ -707,6 +711,7 @@ __all__ = [
     "ArtifactFilesMetadata",
     "ArtifactsCapability",
     "ArtifactsCapabilityStatus",
+    "ArtifactsConfig",
     "AskUserQuestionsConfig",
     "AttachArtifactContent",
     "AutoCapability",
@@ -974,6 +979,7 @@ __all__ = [
     "ToolInfo",
     "ToolResponseEvent",
     "ToolResponseRequiredEvent",
+    "TrueForgeSystemToolInfo",
     "TrueFoundryMcpServerManifest",
     "TrueFoundryModelProvider",
     "TrueFoundryRegistrySkill",

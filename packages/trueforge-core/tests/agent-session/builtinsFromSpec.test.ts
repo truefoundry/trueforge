@@ -1,7 +1,12 @@
 import { builtinsFromSpec } from '../../src/agent-session/builtinsFromSpec';
 import { AgentSpecSchema } from '../../src/agent-session/schemas/agentSpec';
 import type { IArtifactsProvider } from '../../src/core/artifacts/ArtifactsProvider';
-import { ARTIFACTS_SERVER_ID } from '../../src/core/capabilities/builtins/Artifacts';
+import {
+  ARTIFACTS_SERVER_ID,
+  LIST_ARTIFACTS_TOOL_NAME,
+  PULL_ARTIFACT_TOOL_NAME,
+  PUSH_ARTIFACT_TOOL_NAME,
+} from '../../src/core/capabilities/builtins/Artifacts';
 import {
   GET_OPENUI_INSTRUCTIONS_TOOL_NAME,
   OPENUI_SERVER_NAME,
@@ -156,7 +161,12 @@ describe('builtinsFromSpec web_search', () => {
 });
 
 describe('builtinsFromSpec artifacts', () => {
-  const spec = AgentSpecSchema.parse({ model: { name: 'provider/model' } });
+  const parseSpec = (enabled: boolean) =>
+    AgentSpecSchema.parse({
+      model: { name: 'provider/model' },
+      config: { sandbox: { enabled: true }, artifacts: { enabled } },
+    });
+  const spec = parseSpec(true);
   const provider: IArtifactsProvider = {
     tenantId: 't1',
     getArtifactWithAccess: () => Promise.resolve(undefined),
@@ -178,5 +188,22 @@ describe('builtinsFromSpec artifacts', () => {
     expect(hasArtifacts(runBuiltins({ spec, sandbox, artifactsProvider: provider, isChild: true }))).toBe(false);
     expect(hasArtifacts(runBuiltins({ spec, artifactsProvider: provider }))).toBe(false);
     expect(hasArtifacts(runBuiltins({ spec, sandbox }))).toBe(false);
+  });
+
+  it('mounts all artifact tools only when config.artifacts.enabled', async () => {
+    const sandbox = makeStubPublicSandbox();
+    expect(hasArtifacts(runBuiltins({ spec: parseSpec(false), sandbox, artifactsProvider: provider }))).toBe(false);
+    const toolSet = runBuiltins({ spec, sandbox, artifactsProvider: provider })
+      .flatMap(cap => [...(cap.systemToolSets ?? [])])
+      .find(ts => ts.name === ARTIFACTS_SERVER_ID);
+    const listed = await toolSet?.listTools();
+    if (!listed || 'authRequired' in listed) {
+      throw new Error('expected listTools result');
+    }
+    expect(listed.result.tools.map(t => t.name)).toEqual([
+      PUSH_ARTIFACT_TOOL_NAME,
+      PULL_ARTIFACT_TOOL_NAME,
+      LIST_ARTIFACTS_TOOL_NAME,
+    ]);
   });
 });

@@ -8,6 +8,7 @@ import type { DecisionModelCreateParams } from '../../src/core/decision/IDecisio
 import { AgentHarnessError } from '../../src/core/errors';
 import { newEventId } from '../../src/core/events/schema';
 import type { LLMCreateParamsStreaming } from '../../src/core/llm/ILLM';
+import { getEmptyUsage } from '../../src/core/llm/LLMTypes';
 import type { ModelDefinition } from '../../src/core/llm/model';
 import type { IToolSet, ListToolsResponse } from '../../src/core/mcp/IMCPServer';
 import { DEFAULT_MOVE_DOWN_CONFIDENCE, DEFAULT_ROUTING_QUESTION } from '../../src/core/modelRouting/question';
@@ -17,7 +18,9 @@ import { createEmptyAgentThreadMetrics } from '../../src/core/runtime/metrics';
 import { withTimeout } from '../../src/core/util/promiseUtils';
 import { createSubAgentStream, textReplyStream } from '../orchestration/helpers/helpers';
 import {
+  emptyLlmStream,
   makeAgentSpec,
+  makeMockILLM,
   makePausedTurnState,
   makeTestResolver,
   makeTurnUpdateEvent,
@@ -99,7 +102,10 @@ function routing(category?: (input: DecisionModelCreateParams['input']) => strin
   return { deps, calls };
 }
 
-async function createSession(model: ModelDefinition, subAgents = false) {
+async function createSession(
+  model: ModelDefinition,
+  { subAgents = false, compaction = false }: { subAgents?: boolean; compaction?: boolean } = {},
+) {
   const store = new InMemorySessionStore();
   const sessions = new Sessions({ sessionStore: store });
   const session = await sessions.create({
@@ -110,7 +116,10 @@ async function createSession(model: ModelDefinition, subAgents = false) {
       type: 'inline',
       spec: makeAgentSpec({
         model,
-        ...(subAgents ? { config: { dynamic_sub_agents: { enabled: true } } } : {}),
+        config: {
+          ...(subAgents ? { dynamic_sub_agents: { enabled: true } } : {}),
+          ...(compaction ? { context_management: { compaction: { enabled: true } } } : {}),
+        },
       }),
     },
     external_id: null,
@@ -186,7 +195,7 @@ function makeAuthCapability() {
         },
       });
     }
-    return Promise.resolve({ result: { tools: [] }, wasInitialized: undefined });
+    return Promise.resolve({ result: { tools: [] }, newConnectionInfo: undefined });
   });
   const toolSet: IToolSet = {
     id: 'oauth-server',
@@ -422,6 +431,75 @@ describe('auto model selection', () => {
     ]);
     const finished = await store.getTurn({ session_id: 's1', turn_id: next.id });
     expect(finished?.snapshot.threads[MAIN_THREAD_ID]?.model).toEqual({ name: FRONTIER, effort: 'medium' });
+  });
+
+  describe('switching to a model with a smaller context window', () => {
+    /** A model that logs what it is asked to do, and reports `contextTokens` of context once it has replied. */
+    function loggedModel({ label, log, contextTokens }: { label: string; log: string[]; contextTokens: number }) {
+      return makeMockILLM({
+        create: jest.fn().mockImplementation(() => {
+          log.push(`${label} reply`);
+          return emptyLlmStream({ ...getEmptyUsage(), input_tokens: contextTokens });
+        }),
+        createNonStream: jest.fn().mockImplementation(() => {
+          log.push(`${label} summary`);
+          // A summary call reads the whole context and writes a short summary.
+          return Promise.resolve({
+            output: { role: 'assistant', content: 'summary' },
+            usage: { ...getEmptyUsage(), input_tokens: contextTokens, output_tokens: 2_000 },
+          });
+        }),
+      });
+    }
+
+    /** Runs a turn on the frontier model, then a turn that routes down to haiku; resolves with the second turn. */
+    async function routeDownAfterContextOf(contextTokens: number) {
+      const { store, session } = await createSession(autoSpec, { compaction: true });
+      const log: string[] = [];
+      const models = new Map([
+        [FRONTIER, { client: loggedModel({ label: 'frontier', log, contextTokens }), contextLength: 1_000_000 }],
+        [HAIKU, { client: loggedModel({ label: 'haiku', log, contextTokens: 1_000 }), contextLength: 250_000 }],
+      ]);
+      const first = await session.createTurn({
+        ...turnInput(mintTestTurnId(), 'migrate the production database'),
+        resolver: makeTestResolver({
+          modelRouting: routing(() => 'frontier').deps,
+          modelFor: name => models.get(name),
+        }),
+      });
+      for await (const event of first.stream()) void event;
+      log.length = 0;
+
+      const next = await session.createTurn({
+        ...turnInput(mintTestTurnId(), 'thanks'),
+        previous_turn_id: 'auto',
+        resolver: makeTestResolver({ modelRouting: routing().deps, modelFor: name => models.get(name) }),
+      });
+      const types: string[] = [];
+      for await (const event of next.stream()) types.push(event.type);
+      const finished = await store.getTurn({ session_id: 's1', turn_id: next.id });
+      return { log, types, model: finished?.snapshot.threads[MAIN_THREAD_ID]?.model };
+    }
+
+    it('compacts on the model the context was built on, before the switch', async () => {
+      const { log, types, model } = await routeDownAfterContextOf(400_000);
+
+      expect(log).toEqual(['frontier summary', 'haiku reply']);
+      expect(types.indexOf(EventType.THREAD_CONTEXT_COMPACTION_FINISHED)).toBeGreaterThan(-1);
+      expect(types.indexOf(EventType.THREAD_CONTEXT_COMPACTION_FINISHED)).toBeLessThan(
+        types.indexOf(EventType.THREAD_SWITCH_MODEL),
+      );
+      expect(model).toEqual({ name: HAIKU, effort: 'low' });
+    });
+
+    it('switches without compacting when the new model can hold the context', async () => {
+      const { log, types, model } = await routeDownAfterContextOf(100_000);
+
+      expect(log).toEqual(['haiku reply']);
+      expect(types).not.toContain(EventType.THREAD_CONTEXT_COMPACTION_STARTED);
+      expect(types).toContain(EventType.THREAD_SWITCH_MODEL);
+      expect(model).toEqual({ name: HAIKU, effort: 'low' });
+    });
   });
 
   it('runs a named model without routing, recording or saving it', async () => {
@@ -718,7 +796,7 @@ describe('auto model selection', () => {
   });
 
   it('runs a routed subagent on its own model and effort, dropping the spec params', async () => {
-    const { session } = await createSession(autoSpec, true);
+    const { session } = await createSession(autoSpec, { subAgents: true });
     const bodies: LLMCreateParamsStreaming[] = [];
     const turn = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),
@@ -737,7 +815,7 @@ describe('auto model selection', () => {
   });
 
   it("records a subagent's model after it is created, before its first model call", async () => {
-    const { session } = await createSession(autoSpec, true);
+    const { session } = await createSession(autoSpec, { subAgents: true });
     const turn = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({ modelRouting: routing().deps, llmCreate: subAgentReplies([]) }),
@@ -764,7 +842,7 @@ describe('auto model selection', () => {
   });
 
   it('does not route a carried subagent that has no saved model', async () => {
-    const { store, session } = await createSession({ type: 'fixed', name: SPEC_MODEL }, true);
+    const { store, session } = await createSession({ type: 'fixed', name: SPEC_MODEL }, { subAgents: true });
     const route = routing();
     const resolver = () => makeTestResolver({ modelRouting: route.deps, llmCreate: () => textReplyStream('ok') });
     const turn1 = await session.createTurn({ ...turnInput(mintTestTurnId(), 'hello'), resolver: resolver() });
@@ -801,7 +879,7 @@ describe('auto model selection', () => {
   });
 
   it('runs an unplaced subagent of an auto root on the root model and effort', async () => {
-    const { session } = await createSession(autoSpec, true);
+    const { session } = await createSession(autoSpec, { subAgents: true });
     const bodies: LLMCreateParamsStreaming[] = [];
     const selections: string[] = [];
     const metadatas: Array<Record<string, string> | undefined> = [];
@@ -828,7 +906,7 @@ describe('auto model selection', () => {
   });
 
   it('offers frontier to the root conversation but never to a subagent task', async () => {
-    const { session } = await createSession(autoSpec, true);
+    const { session } = await createSession(autoSpec, { subAgents: true });
     const route = routing();
     const turn = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),
@@ -863,7 +941,7 @@ describe('auto model selection', () => {
   });
 
   it('does not route a subagent task classified as frontier, whatever the classifier answers', async () => {
-    const { session } = await createSession(autoSpec, true);
+    const { session } = await createSession(autoSpec, { subAgents: true });
     const bodies: LLMCreateParamsStreaming[] = [];
     const names: string[] = [];
     const turn = await session.createTurn({
@@ -883,7 +961,7 @@ describe('auto model selection', () => {
   });
 
   it("routes a named model's subagents only among the tenant's candidate models", async () => {
-    const { session } = await createSession({ type: 'fixed', name: SPEC_MODEL }, true);
+    const { session } = await createSession({ type: 'fixed', name: SPEC_MODEL }, { subAgents: true });
     const names: string[] = [];
     const turn = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),
@@ -901,7 +979,7 @@ describe('auto model selection', () => {
   });
 
   it("does not route a named model's subagents when the tenant has no candidate models", async () => {
-    const { session } = await createSession({ type: 'fixed', name: SPEC_MODEL }, true);
+    const { session } = await createSession({ type: 'fixed', name: SPEC_MODEL }, { subAgents: true });
     const names: string[] = [];
     const turn = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),
@@ -917,7 +995,10 @@ describe('auto model selection', () => {
   });
 
   it('keeps an unplaced subagent of a named model on the spec params', async () => {
-    const { session } = await createSession({ type: 'fixed', name: SPEC_MODEL, params: { temperature: 0.2 } }, true);
+    const { session } = await createSession(
+      { type: 'fixed', name: SPEC_MODEL, params: { temperature: 0.2 } },
+      { subAgents: true },
+    );
     const bodies: LLMCreateParamsStreaming[] = [];
     const selections: string[] = [];
     const turn = await session.createTurn({
@@ -936,7 +1017,7 @@ describe('auto model selection', () => {
   });
 
   it('tags no call when a named model runs without routing', async () => {
-    const { session } = await createSession({ type: 'fixed', name: SPEC_MODEL }, true);
+    const { session } = await createSession({ type: 'fixed', name: SPEC_MODEL }, { subAgents: true });
     const selections: string[] = [];
     const turn = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),

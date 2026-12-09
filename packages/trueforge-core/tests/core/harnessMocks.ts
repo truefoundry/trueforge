@@ -56,7 +56,7 @@ export function makeMockIMCPServer(params: {
             { name: 'tool_a', description: 'A', inputSchema: OBJECT_INPUT_SCHEMA, preload: params.preload },
           ],
         },
-        wasInitialized: undefined,
+        newConnectionInfo: undefined,
       }),
     ),
     callTool: jest.fn(),

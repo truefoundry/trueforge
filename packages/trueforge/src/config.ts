@@ -1723,7 +1723,7 @@ export function artifactsEnabledForTenant(tenantId: string, config: ServerConfig
 /**
  * Artifacts availability from the `ARTIFACTS` env feature flag.
  * `enabled` only when the tenant is listed as on. Anything else (unset, standalone, unlisted, or off)
- * is `not_supported`. `disabled` is reserved for an explicit tenant configuration switch.
+ * is `not_supported`. Never `disabled`; the capabilities API reports that when no sandbox is available.
  */
 export function artifactsCapabilityForTenant(
   tenantId: string,

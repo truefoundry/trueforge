@@ -155,7 +155,7 @@ describe('CodeModeDispatcher', () => {
     const server = makeMockIMCPServer({ name: 'github', preload: true });
     jest.mocked(server.callTool).mockResolvedValue({
       result: { content: [{ type: 'text', text: 'ok' }], isError: false },
-      wasInitialized: undefined,
+      newConnectionInfo: undefined,
     } satisfies CallToolResponse);
 
     const dispatcher = makeDispatcher([server]);

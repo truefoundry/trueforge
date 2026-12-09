@@ -40,7 +40,7 @@ function makeWriteNoteSource(callTool: ToolSource['callTool']): ToolSource {
             },
           ],
         },
-        wasInitialized: undefined,
+        newConnectionInfo: undefined,
       }),
     callTool,
     toolCallInfo: () =>
@@ -783,6 +783,7 @@ describe('AgentThreadOrchestrator.send: approval policy validation', () => {
   ): AgentThreadOrchestrator => {
     const thread = new AgentThread({
       lastUsedModel: null,
+      resolveLastUsedModel: null,
       definition: {
         instruction: INSTRUCTION,
         messages: undefined,
@@ -1113,6 +1114,7 @@ function makeApprovalHarness(
   const { toolSet, callTool } = makeApprovalGatedWriteNoteToolSet();
   const agentThreadInput: AgentThreadConstructorInput = {
     lastUsedModel: null,
+    resolveLastUsedModel: null,
     definition: {
       instruction: INSTRUCTION,
       messages: undefined,
@@ -1184,6 +1186,7 @@ function makeApprovalHarnessWithUserToolSet(
   const { toolSet, callTool } = makeApprovalGatedWriteNoteToolSet();
   const agentThreadInput: AgentThreadConstructorInput = {
     lastUsedModel: null,
+    resolveLastUsedModel: null,
     definition: {
       instruction: INSTRUCTION,
       messages: undefined,

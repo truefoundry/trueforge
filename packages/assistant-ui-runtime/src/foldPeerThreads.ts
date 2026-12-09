@@ -341,10 +341,14 @@ function isContentAffectingEvent(message: TurnStreamingEvent): boolean {
   );
 }
 
+/** A policy changes no thread content: each call it covers arrives as its own `user.tool_approval`. */
 function isFoldNeutralInboundEvent(
   message: TurnStreamingEvent,
-): message is Extract<TurnStreamingEvent, { type: typeof EVENT_TYPE.USER_MCP_AUTH_CONTINUE }> {
-  return message.type === EVENT_TYPE.USER_MCP_AUTH_CONTINUE;
+): message is Extract<
+  TurnStreamingEvent,
+  { type: typeof EVENT_TYPE.USER_MCP_AUTH_CONTINUE | typeof EVENT_TYPE.USER_TOOL_APPROVAL_POLICY }
+> {
+  return message.type === EVENT_TYPE.USER_MCP_AUTH_CONTINUE || message.type === EVENT_TYPE.USER_TOOL_APPROVAL_POLICY;
 }
 
 /**
@@ -664,10 +668,6 @@ export function ingestStreamEvent(state: PeerThreadFoldState, message: TurnStrea
     return false;
   }
 
-  if (message.type === EVENT_TYPE.USER_TOOL_APPROVAL_POLICY) {
-    return applyApprovalPoliciesToFold(state, message.policies);
-  }
-
   if (message.threadId == null) {
     return false;
   }
@@ -700,10 +700,6 @@ export function ingestTurnEvent(state: PeerThreadFoldState, event: TurnEvent, tu
   }
   state.ingestedEventIds.add(event.id);
   if (isFoldNeutralInboundEvent(event)) {
-    return;
-  }
-  if (event.type === EVENT_TYPE.USER_TOOL_APPROVAL_POLICY) {
-    applyApprovalPoliciesToFold(state, event.policies);
     return;
   }
   if (event.threadId == null) {

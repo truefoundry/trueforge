@@ -1,6 +1,6 @@
 import type { CallToolRequest, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { McpConnectionError } from '../errors';
-import type { ToolApprovalPolicy } from '../events/schema';
+import type { MCPServerInitInfo, ToolApprovalPolicy } from '../events/schema';
 import type { InternalToolCallInfo } from '../llm/LLMTypes';
 import {
   isAuthRequired,
@@ -99,7 +99,7 @@ export class ToolSet implements IToolSet {
 
     return {
       result: { tools: this.toolSelectorPolicy.filterAndAnnotate(tools) },
-      wasInitialized: response.wasInitialized,
+      newConnectionInfo: this.withApprovalPolicies(response.newConnectionInfo),
     };
   }
 
@@ -107,11 +107,11 @@ export class ToolSet implements IToolSet {
     const decision = context?.approvalDecision;
     // Prime the source and surface auth-required before the annotation-based allow/approval checks
     // (which would otherwise see missing annotations and wrongly 403).
-    const listed = await this.source.listTools();
-    if (isAuthRequired(listed)) {
-      return listed;
+    const listResponse = await this.source.listTools();
+    if (isAuthRequired(listResponse)) {
+      return listResponse;
     }
-    const annotations = findAnnotations(listed.result.tools, params.name);
+    const annotations = findAnnotations(listResponse.result.tools, params.name);
 
     await this.assertToolAllowed(params.name, annotations);
 
@@ -129,12 +129,14 @@ export class ToolSet implements IToolSet {
     }
 
     const response = await this.source.callTool(params, context);
-    // The priming listTools() may have captured the first-connect init; carry it forward since the
-    // subsequent callTool sees an already-open connection and reports none.
-    if (listed.wasInitialized && isCallToolResponseResult(response) && !response.wasInitialized) {
-      return { ...response, wasInitialized: listed.wasInitialized };
+    // Auth, approval, client-side and sub-agent responses carry no connection record to relay.
+    if (!isCallToolResponseResult(response)) {
+      return response;
     }
-    return response;
+    // The priming listTools() above usually opened the connection, so the first-connect record
+    // sits on `listResponse`; the call itself sees an open connection and reports none.
+    const newConnectionInfo = this.withApprovalPolicies(response.newConnectionInfo ?? listResponse.newConnectionInfo);
+    return { ...response, newConnectionInfo };
   }
 
   async toolCallInfo(
@@ -165,12 +167,23 @@ export class ToolSet implements IToolSet {
     };
   }
 
-  private async resolveAnnotations(toolName: string): Promise<ToolAnnotations | undefined> {
-    const listed = await this.source.listTools();
-    if (isAuthRequired(listed)) {
+  // Durable writes replace an mcp_servers entry wholesale, so an init record that omits the
+  // policies erases them. Attach them here, at the only place that owns both, so the record stays
+  // correct however many tool sets relay it.
+  private withApprovalPolicies(init: MCPServerInitInfo | undefined): MCPServerInitInfo | undefined {
+    if (!init) {
       return undefined;
     }
-    return findAnnotations(listed.result.tools, toolName);
+    const approvalPolicies = this.getApprovalPolicies();
+    return Object.keys(approvalPolicies).length > 0 ? { ...init, approval_policies: approvalPolicies } : init;
+  }
+
+  private async resolveAnnotations(toolName: string): Promise<ToolAnnotations | undefined> {
+    const listResponse = await this.source.listTools();
+    if (isAuthRequired(listResponse)) {
+      return undefined;
+    }
+    return findAnnotations(listResponse.result.tools, toolName);
   }
 }
 
