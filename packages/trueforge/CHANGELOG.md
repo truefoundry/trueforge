@@ -1,5 +1,160 @@
 # @truefoundry/trueforge
 
+## 0.189.0
+
+### Patch Changes
+
+- 28abc85: Animate the Agent Config pane narrower while the session artifacts column is open.
+- 28abc85: Open folder artifacts on their entry file, with the file list beside it, and expand a folder in the session card to preview its entry file. Show an access message when an artifact or its files are refused (403) and a not-found message on 404, instead of a generic failure. Show artifact size in the Artifacts table, drop its Created by column, and show file modified times in the folder tree. Renaming an artifact keeps its cached file listings. `Artifact.filesMetadata.sizeBytes` and `entryPoint` are no longer nullable, `ArtifactFile` gains `lastModified`, and `ArtifactServer` drops the unsupported `deleteArtifact` and `readArtifactFile` `version`.
+- 28abc85: `Artifact` carries `filesMetadata` (`isDir`, `sizeBytes`, `entryPoint`) from the get, list and session list responses, replacing `isDir` and `ArtifactDetail`. `ArtifactServer.getArtifact` resolves an `Artifact`, and `ArtifactServer` gains `listArtifactFiles`. The harness adapter wires get, list files and `readArtifactFile` (by path, defaulting to the entry file). A single-file artifact previews its entry file by extension. A folder artifact previews with its file list beside the open file (hidden when maximized), shows folder and file icons, and has no Download action. The session artifacts card shows a loading skeleton and lists a folder's files as an expandable tree; picking a file previews just that file. Folder listings are cached per artifact version.
+- 2e60e78: `push_artifact` records whether an artifact version is a directory (`is_dir`) in its files metadata.
+- 0ac38fc: Expose `artifacts` on get-capabilities with the same `status` field as auto model routing. The `ARTIFACTS` env flag reports `enabled` or `not_configured`; `disabled` is reserved for an explicit configuration switch. The UI shows Artifacts chrome when that status is `enabled`.
+- 0ac38fc: Remove the `artifactsEnabled` server option. The Artifacts page now shows from `capabilities.artifacts.status`, like Environments.
+- eec623d: Hide Share and Delete from the artifact row menu until the API supports them, and rename artifacts through a React Query mutation. The artifact preview URL now derives from `routes.paths.artifacts`, so the separate `paths.artifact` option is removed.
+- eec623d: Add an Artifacts page after Environments. The standalone app shows it when `VITE_ENABLE_ARTIFACTS=true`. The list reads `GET /api/v1/artifacts` with name search, and rename calls the update route. Preview, delete, share, and file read stay unwired until those routes exist.
+- 65fd8c1: Attach up to 10 existing artifacts to a turn with an `artifact` content part that carries only `artifact_id`. The server checks access and stores the artifact's name; the agent pulls the files with `pull_artifact`.
+- 2fe8e55: Tenant admins now see an "Auto is available" prompt when Auto is switched off, with a shortcut to the Models settings where it can be configured.
+- 4897a60: Auto model routing can only be turned on with a valid candidate model list. New tenants start with it off, the server refuses to turn it on without a valid list, and the settings switch now reveals the list with a Save button that turns Auto on together with the models.
+- c58ea9c: Address Auto routing UI feedback: drop the Auto catalog tooltip and agent-config candidates row, show full model names via native title on truncate, keep plain Auto in agent config, and scroll Models from the settings content pane.
+- dde5601: Auto mode moves the root thread to a lower category only when the decision model is confident. Routing prompts are configurable through `TRUEFOUNDRY_MODEL_ROUTING`.
+- 9df2f4f: Decision-model calls now carry the server-generated `tfg.session_id`, `tfg.turn_id`, and `tfg.agent_id`. Names and caller request metadata stay off those calls, because the classifier is shared across tenants.
+- a881926: `pnpm dev` no longer applies Postgres migrations on startup; run `pnpm migrate` explicitly. Production startup continues to apply Postgres migrations automatically.
+- fc563ab: Fix New Chat staying stuck on "Loading environment…" after switching from a session, so pasted or typed messages can submit again.
+- c2bc46b: Add `GET /api/v1/artifacts/{artifact_id}`, which returns the artifact, and `GET /api/v1/artifacts/{artifact_id}/files?path=`, which lists one directory of the latest version with `path`, `is_dir`, `s3_url` (short-lived download URL), `size_bytes` and `last_modified` (the last two null for directories). The list, session list, get and update artifact APIs now all return the same `Artifact` with `files_metadata` (`is_dir`, `size_bytes`, `entry_point`) from the latest version; the update API no longer returns `UpdatedArtifact`. Artifacts now store their latest version's files metadata (replacing `latest_entry_point`, backfilled by a migration), and `is_dir` defaults to false when missing. `S3_CONFIG` credentials now also need `s3:GetObject`.
+- d70b058: Opening a saved chat no longer rewrites its model when that model has left the catalog. Send stays disabled until another model is chosen.
+- 7b47961: Add the `list_artifacts` tool: lists artifacts the Agent can pull, most recently updated first, one page at a time, with their files metadata.
+- 6ccb30d: Render closed `mermaid` code blocks in chat markdown as diagrams with light/dark themes, zoom (25%–600%) from the bottom-right corner, source/preview toggle, copy, SVG download, and maximize. While a mermaid block is still streaming it stays as highlighted code. In dark mode, diagrams use a single grey (`#343439`) for every entity across all chart types (flowchart, Gantt, pie, gitGraph, sequence, state, and others), inline `classDef`/`style`/`linkStyle` colours from model output are rewritten to that grey, and diagrams are centred in the markdown preview.
+- 1c9023f: Add copy (Markdown, CSV, TSV) and CSV download controls to tables in agent chat output.
+- b2ca283: MCP servers still expose a way to turn off tool approvals in the editor when the tool list fails to load.
+- 0c6df37: Reload MCP connector auth and tools after Connect Now instead of reusing a cached unauthenticated connector.
+- cd82304: Enable model routing for every tenant with `all_tenants: "on"` in `TRUEFOUNDRY_MODEL_ROUTING`. A tenant entry of `enabled: "off"` still excludes that tenant. Omitting `all_tenants` keeps the per-tenant allowlist. Optional `decision_model.base_url` calls that endpoint with `api_key` and does not contact ServiceFoundry.
+- aeec044: Pin onboarding step footers while the body scrolls, keep the card scrollbar on the right edge, and scroll Advanced custom endpoint into view when it opens.
+- 75fcf50: Make the MCP tool-approval denial reason optional so Deny can be submitted without entering text, while still allowing an optional reason to steer the agent. Show composer send blocked reasons (for example Preparing sandbox) with the shared Tooltip component instead of the native title tooltip.
+- 213e9ae: Replace the composer's attach button and Tools pill with a single plus (+) menu offering Add Files or photos, Connectors (with the built-in TrueForge and Web search toggles), Skills, and Environment, and show selected connectors, skills, and enabled built-in tools as chips beside it. The New Agent composer uses the same plus button. When Add Files is the only action, the build-agent composer shows a paperclip that opens the file picker directly instead of a menu. Compact layouts open the menu as a bottom sheet with drill-down sections. Arrow keys stay inside the nested composer panels, and the environment picker refetches each time it opens.
+- d73e56e: Add the `pull_artifact` tool: downloads the latest files of an artifact into the sandbox from S3 with presigned URLs passed only through the exec env, into a fresh `artifacts/downloads/{artifact_id}/{pull_id}` directory.
+- aa8caec: Add the `push_artifact` tool (per-tenant `ARTIFACTS` setting; needs `S3_CONFIG`, non-standalone only): checks a sandbox directory against the limits, uploads it to S3 from the sandbox with presigned URLs, verifies it and records a new artifact version.
+- c8c0e54: Add the `push_artifact` tool (per-tenant `ARTIFACTS` setting; needs `S3_CONFIG`, non-standalone only): checks a sandbox directory against the limits, uploads it to S3 from the sandbox with presigned URLs, verifies it and records a new artifact version.
+- 7bd6886: Start the 0.189.0 release candidate line.
+- e15b095: Rename the `not_configured` status to `not_supported` for `artifacts` and `auto_model_routing` in the get-capabilities response.
+- df9c848: Restore the simplified Auto hover tooltip in the model catalog picker.
+- d3aff18: Auto routing clusters cover more models (16 to 47) and place them consistently. Each pair of model and effort is in one category, models of a family are listed alike, premium models only serve the categories their price fits, and Sonnet is no longer offered `frontier`. Opus 4.x, GPT-5.x, `gpt-6-sol` and older Sonnet and Gemini Flash models now route.
+  Auto needs at least 3 candidate models instead of 4, for saved agents (`model.candidate_models`) and for the tenant's Auto settings (`auto_model_routing.candidate_models`).
+- de6dbd4: Auto routing failures are now reported to Sentry: a root thread where routing picked no model, a failed decision-model call, a sub-agent that falls back to the root's model (as a warning), and a resumed auto thread with no saved model.
+- 28abc85: Show a session Artifacts card in the chat with type labels, "Show N more", and expandable folder rows for files that share a directory. `ArtifactServer` gains `listSessionArtifacts`. Add an Artifacts button before Share in the chat header, shown once the session has artifacts, to hide or show the session artifacts card. Use the Lucide `image` icon for image artifacts in the session tree and file preview header.
+- d75ebc1: Session lists, details, and history are cached through the server query client and never leak across a server swap. Send stays blocked for an unavailable model while skills and connectors load.
+- d75ebc1: The share dialog reads access grants through the server query cache. Invite, remove, and permission changes show immediately and roll back if the server rejects them.
+- 636ba80: Allow right-click / open-in-new-tab on sidebar links and table entries via real anchors.
+- a4befd5: Close the subscribe SSE stream after 5 minutes instead of 10. The turn keeps running.
+- 32eba14: Record the decision model's chosen tier, confidence, and tier probabilities on `thread.switch_model` when routing chooses a model, so a switch can be debugged from the event itself. The New Chat Auto control's hover hint now shows only the last-used model name.
+- d702da5: Keep Chat heading and history titles blank until the server-derived first-turn title syncs, instead of filling them with a model-name fallback that blocked the update.
+- 9dc078a: Tag gateway model calls with `tfg.model_type` (`auto` or `fixed`), the same values as the agent spec's `model.type`. Routing ownership is `autoRouted`.
+
+  Store request and response bodies for global model calls only when `TRUEFOUNDRY_GLOBAL_MODEL_LOGGING_ENABLED` is true.
+
+- e88faf3: Model call metadata carries `tfg.usage_reason` (`session`, `compaction` or `auto_selection`) alongside `tfg.thread_id`; when `metadata` is set it must include both. Replaces the `tfg.compaction` tag. The auto-routing classifier call now keeps `tfg.model_type`, which the decision-call wrapper used to drop.
+- ba3fea5: Pin the selected agent at the top of the sidebar history filter after remount, preload the composer Agents list, rename Agent Details Try to Chat, use solid indigo-500 primary buttons in light (gradient only in dark), color Agents Registry sparklines indigo-500, match Agents table row font weight to Schedules, lighten the composer Assistant picker check (indigo-400) with stronger menu elevation, use the chart icon on Agent Details metric cards, set dark sidebar nav active fill to #343439 with zinc-500 border, keep sidebar history unfiltered during Try Agent, and truncate the filtered history heading with a full-name tooltip.
+- ea7c43a: Tag UI Sentry events with `service` and `priority` so UI errors are tracked as P1.
+- Updated dependencies [2e60e78]
+- Updated dependencies [0ac38fc]
+- Updated dependencies [65fd8c1]
+- Updated dependencies [4897a60]
+- Updated dependencies [dde5601]
+- Updated dependencies [c2bc46b]
+- Updated dependencies [7b47961]
+- Updated dependencies [948405d]
+- Updated dependencies [d73e56e]
+- Updated dependencies [aa8caec]
+- Updated dependencies [c8c0e54]
+- Updated dependencies [7bd6886]
+- Updated dependencies [e15b095]
+- Updated dependencies [d3aff18]
+- Updated dependencies [de6dbd4]
+- Updated dependencies [32eba14]
+- Updated dependencies [9dc078a]
+- Updated dependencies [e88faf3]
+  - @truefoundry/trueforge-core@0.189.0
+  - @truefoundry/trueforge-sdk@0.189.0
+
+## 0.189.0-rc.2
+
+### Patch Changes
+
+- 0c6df37: Reload MCP connector auth and tools after Connect Now instead of reusing a cached unauthenticated connector.
+- d702da5: Keep Chat heading and history titles blank until the server-derived first-turn title syncs, instead of filling them with a model-name fallback that blocked the update.
+
+## 0.189.0-rc.1
+
+### Patch Changes
+
+- 28abc85: Animate the Agent Config pane narrower while the session artifacts column is open.
+- 28abc85: Open folder artifacts on their entry file, with the file list beside it, and expand a folder in the session card to preview its entry file. Show an access message when an artifact or its files are refused (403) and a not-found message on 404, instead of a generic failure. Show artifact size in the Artifacts table, drop its Created by column, and show file modified times in the folder tree. Renaming an artifact keeps its cached file listings. `Artifact.filesMetadata.sizeBytes` and `entryPoint` are no longer nullable, `ArtifactFile` gains `lastModified`, and `ArtifactServer` drops the unsupported `deleteArtifact` and `readArtifactFile` `version`.
+- 28abc85: `Artifact` carries `filesMetadata` (`isDir`, `sizeBytes`, `entryPoint`) from the get, list and session list responses, replacing `isDir` and `ArtifactDetail`. `ArtifactServer.getArtifact` resolves an `Artifact`, and `ArtifactServer` gains `listArtifactFiles`. The harness adapter wires get, list files and `readArtifactFile` (by path, defaulting to the entry file). A single-file artifact previews its entry file by extension. A folder artifact previews with its file list beside the open file (hidden when maximized), shows folder and file icons, and has no Download action. The session artifacts card shows a loading skeleton and lists a folder's files as an expandable tree; picking a file previews just that file. Folder listings are cached per artifact version.
+- 2e60e78: `push_artifact` records whether an artifact version is a directory (`is_dir`) in its files metadata.
+- 0ac38fc: Expose `artifacts` on get-capabilities with the same `status` field as auto model routing. The `ARTIFACTS` env flag reports `enabled` or `not_configured`; `disabled` is reserved for an explicit configuration switch. The UI shows Artifacts chrome when that status is `enabled`.
+- 0ac38fc: Remove the `artifactsEnabled` server option. The Artifacts page now shows from `capabilities.artifacts.status`, like Environments.
+- eec623d: Hide Share and Delete from the artifact row menu until the API supports them, and rename artifacts through a React Query mutation. The artifact preview URL now derives from `routes.paths.artifacts`, so the separate `paths.artifact` option is removed.
+- eec623d: Add an Artifacts page after Environments. The standalone app shows it when `VITE_ENABLE_ARTIFACTS=true`. The list reads `GET /api/v1/artifacts` with name search, and rename calls the update route. Preview, delete, share, and file read stay unwired until those routes exist.
+- 65fd8c1: Attach up to 10 existing artifacts to a turn with an `artifact` content part that carries only `artifact_id`. The server checks access and stores the artifact's name; the agent pulls the files with `pull_artifact`.
+- 2fe8e55: Tenant admins now see an "Auto is available" prompt when Auto is switched off, with a shortcut to the Models settings where it can be configured.
+- 4897a60: Auto model routing can only be turned on with a valid candidate model list. New tenants start with it off, the server refuses to turn it on without a valid list, and the settings switch now reveals the list with a Save button that turns Auto on together with the models.
+- c58ea9c: Address Auto routing UI feedback: drop the Auto catalog tooltip and agent-config candidates row, show full model names via native title on truncate, keep plain Auto in agent config, and scroll Models from the settings content pane.
+- dde5601: Auto mode moves the root thread to a lower category only when the decision model is confident. Routing prompts are configurable through `TRUEFOUNDRY_MODEL_ROUTING`.
+- 9df2f4f: Decision-model calls now carry the server-generated `tfg.session_id`, `tfg.turn_id`, and `tfg.agent_id`. Names and caller request metadata stay off those calls, because the classifier is shared across tenants.
+- a881926: `pnpm dev` no longer applies Postgres migrations on startup; run `pnpm migrate` explicitly. Production startup continues to apply Postgres migrations automatically.
+- fc563ab: Fix New Chat staying stuck on "Loading environment…" after switching from a session, so pasted or typed messages can submit again.
+- c2bc46b: Add `GET /api/v1/artifacts/{artifact_id}`, which returns the artifact, and `GET /api/v1/artifacts/{artifact_id}/files?path=`, which lists one directory of the latest version with `path`, `is_dir`, `s3_url` (short-lived download URL), `size_bytes` and `last_modified` (the last two null for directories). The list, session list, get and update artifact APIs now all return the same `Artifact` with `files_metadata` (`is_dir`, `size_bytes`, `entry_point`) from the latest version; the update API no longer returns `UpdatedArtifact`. Artifacts now store their latest version's files metadata (replacing `latest_entry_point`, backfilled by a migration), and `is_dir` defaults to false when missing. `S3_CONFIG` credentials now also need `s3:GetObject`.
+- d70b058: Opening a saved chat no longer rewrites its model when that model has left the catalog. Send stays disabled until another model is chosen.
+- 7b47961: Add the `list_artifacts` tool: lists artifacts the Agent can pull, most recently updated first, one page at a time, with their files metadata.
+- 6ccb30d: Render closed `mermaid` code blocks in chat markdown as diagrams with light/dark themes, zoom (25%–600%) from the bottom-right corner, source/preview toggle, copy, SVG download, and maximize. While a mermaid block is still streaming it stays as highlighted code. In dark mode, diagrams use a single grey (`#343439`) for every entity across all chart types (flowchart, Gantt, pie, gitGraph, sequence, state, and others), inline `classDef`/`style`/`linkStyle` colours from model output are rewritten to that grey, and diagrams are centred in the markdown preview.
+- 1c9023f: Add copy (Markdown, CSV, TSV) and CSV download controls to tables in agent chat output.
+- b2ca283: MCP servers still expose a way to turn off tool approvals in the editor when the tool list fails to load.
+- cd82304: Enable model routing for every tenant with `all_tenants: "on"` in `TRUEFOUNDRY_MODEL_ROUTING`. A tenant entry of `enabled: "off"` still excludes that tenant. Omitting `all_tenants` keeps the per-tenant allowlist. Optional `decision_model.base_url` calls that endpoint with `api_key` and does not contact ServiceFoundry.
+- aeec044: Pin onboarding step footers while the body scrolls, keep the card scrollbar on the right edge, and scroll Advanced custom endpoint into view when it opens.
+- 75fcf50: Make the MCP tool-approval denial reason optional so Deny can be submitted without entering text, while still allowing an optional reason to steer the agent. Show composer send blocked reasons (for example Preparing sandbox) with the shared Tooltip component instead of the native title tooltip.
+- 213e9ae: Replace the composer's attach button and Tools pill with a single plus (+) menu offering Add Files or photos, Connectors (with the built-in TrueForge and Web search toggles), Skills, and Environment, and show selected connectors, skills, and enabled built-in tools as chips beside it. The New Agent composer uses the same plus button. When Add Files is the only action, the build-agent composer shows a paperclip that opens the file picker directly instead of a menu. Compact layouts open the menu as a bottom sheet with drill-down sections. Arrow keys stay inside the nested composer panels, and the environment picker refetches each time it opens.
+- d73e56e: Add the `pull_artifact` tool: downloads the latest files of an artifact into the sandbox from S3 with presigned URLs passed only through the exec env, into a fresh `artifacts/downloads/{artifact_id}/{pull_id}` directory.
+- aa8caec: Add the `push_artifact` tool (per-tenant `ARTIFACTS` setting; needs `S3_CONFIG`, non-standalone only): checks a sandbox directory against the limits, uploads it to S3 from the sandbox with presigned URLs, verifies it and records a new artifact version.
+- c8c0e54: Add the `push_artifact` tool (per-tenant `ARTIFACTS` setting; needs `S3_CONFIG`, non-standalone only): checks a sandbox directory against the limits, uploads it to S3 from the sandbox with presigned URLs, verifies it and records a new artifact version.
+- Start the 0.189.0 release candidate line.
+- e15b095: Rename the `not_configured` status to `not_supported` for `artifacts` and `auto_model_routing` in the get-capabilities response.
+- df9c848: Restore the simplified Auto hover tooltip in the model catalog picker.
+- d3aff18: Auto routing clusters cover more models (16 to 47) and place them consistently. Each pair of model and effort is in one category, models of a family are listed alike, premium models only serve the categories their price fits, and Sonnet is no longer offered `frontier`. Opus 4.x, GPT-5.x, `gpt-6-sol` and older Sonnet and Gemini Flash models now route.
+  Auto needs at least 3 candidate models instead of 4, for saved agents (`model.candidate_models`) and for the tenant's Auto settings (`auto_model_routing.candidate_models`).
+- de6dbd4: Auto routing failures are now reported to Sentry: a root thread where routing picked no model, a failed decision-model call, a sub-agent that falls back to the root's model (as a warning), and a resumed auto thread with no saved model.
+- 28abc85: Show a session Artifacts card in the chat with type labels, "Show N more", and expandable folder rows for files that share a directory. `ArtifactServer` gains `listSessionArtifacts`. Add an Artifacts button before Share in the chat header, shown once the session has artifacts, to hide or show the session artifacts card. Use the Lucide `image` icon for image artifacts in the session tree and file preview header.
+- d75ebc1: Session lists, details, and history are cached through the server query client and never leak across a server swap. Send stays blocked for an unavailable model while skills and connectors load.
+- d75ebc1: The share dialog reads access grants through the server query cache. Invite, remove, and permission changes show immediately and roll back if the server rejects them.
+- 636ba80: Allow right-click / open-in-new-tab on sidebar links and table entries via real anchors.
+- a4befd5: Close the subscribe SSE stream after 5 minutes instead of 10. The turn keeps running.
+- 32eba14: Record the decision model's chosen tier, confidence, and tier probabilities on `thread.switch_model` when routing chooses a model, so a switch can be debugged from the event itself. The New Chat Auto control's hover hint now shows only the last-used model name.
+- 9dc078a: Tag gateway model calls with `tfg.model_type` (`auto` or `fixed`), the same values as the agent spec's `model.type`. Routing ownership is `autoRouted`.
+
+  Store request and response bodies for global model calls only when `TRUEFOUNDRY_GLOBAL_MODEL_LOGGING_ENABLED` is true.
+
+- e88faf3: Model call metadata carries `tfg.usage_reason` (`session`, `compaction` or `auto_selection`) alongside `tfg.thread_id`; when `metadata` is set it must include both. Replaces the `tfg.compaction` tag. The auto-routing classifier call now keeps `tfg.model_type`, which the decision-call wrapper used to drop.
+- ba3fea5: Pin the selected agent at the top of the sidebar history filter after remount, preload the composer Agents list, rename Agent Details Try to Chat, use solid indigo-500 primary buttons in light (gradient only in dark), color Agents Registry sparklines indigo-500, match Agents table row font weight to Schedules, lighten the composer Assistant picker check (indigo-400) with stronger menu elevation, use the chart icon on Agent Details metric cards, set dark sidebar nav active fill to #343439 with zinc-500 border, keep sidebar history unfiltered during Try Agent, and truncate the filtered history heading with a full-name tooltip.
+- ea7c43a: Tag UI Sentry events with `service` and `priority` so UI errors are tracked as P1.
+- Updated dependencies [2e60e78]
+- Updated dependencies [0ac38fc]
+- Updated dependencies [65fd8c1]
+- Updated dependencies [4897a60]
+- Updated dependencies [dde5601]
+- Updated dependencies [c2bc46b]
+- Updated dependencies [7b47961]
+- Updated dependencies [948405d]
+- Updated dependencies [d73e56e]
+- Updated dependencies [aa8caec]
+- Updated dependencies [c8c0e54]
+- Updated dependencies
+- Updated dependencies [e15b095]
+- Updated dependencies [d3aff18]
+- Updated dependencies [de6dbd4]
+- Updated dependencies [32eba14]
+- Updated dependencies [9dc078a]
+- Updated dependencies [e88faf3]
+  - @truefoundry/trueforge-core@0.189.0-rc.1
+  - @truefoundry/trueforge-sdk@0.189.0-rc.1
+
 ## 0.187.0
 
 ### Patch Changes
