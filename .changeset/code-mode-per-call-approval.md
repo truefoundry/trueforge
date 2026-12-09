@@ -10,7 +10,8 @@ Tool calls made from inside a Code Mode script now ask for approval instead of b
 call parks the script, raises an approval card naming the sandbox run that made it, and resumes with
 the user's answer. The decision is made only on the host: the sandbox MCP client no longer runs its
 own destructive-tool check, and the new `CODE_MODE_APPROVALS_ENABLED` flag (default off) turns the
-wait on.
+wait on. The Sandbox owns the approval broker and enable flag; the orchestrator drains, settles, and
+cancels through that shared reference.
 
 A refused call is an answer rather than a failure, so `call_tool` returns a `ToolCallDenied` instead
 of raising: its `cause` separates a person's "no" from a wait that timed out, and a tool that ran and
