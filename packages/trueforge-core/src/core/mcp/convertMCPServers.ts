@@ -59,14 +59,9 @@ export async function convertMCPServersToTools(params: {
       throw new Error(`Unreachable: missing tool set at index ${String(i)}`);
     }
 
-    const { result: mcpTools, wasInitialized } = listResponse;
-    if (wasInitialized) {
-      const approvalPolicies = toolSet.getApprovalPolicies();
-      initializationInfo.push(
-        Object.keys(approvalPolicies).length > 0
-          ? { ...wasInitialized, approval_policies: approvalPolicies }
-          : wasInitialized,
-      );
+    const { result: mcpTools, newConnectionInfo } = listResponse;
+    if (newConnectionInfo) {
+      initializationInfo.push(newConnectionInfo);
     }
     const sortedTools = [...mcpTools.tools].sort((a, b) => (a.name > b.name ? 1 : -1));
     for (const mcpTool of sortedTools) {

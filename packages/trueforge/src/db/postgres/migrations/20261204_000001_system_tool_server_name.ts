@@ -10,6 +10,9 @@ const DEFERRED_TOOLS_SERVER_NAME = 'deferred-tools';
  */
 export async function up<TDatabase>(db: Kysely<TDatabase>): Promise<void> {
   await sql`SET LOCAL lock_timeout = '5s'`.execute(db);
+  // The shared pool aborts any statement after 60s. Each backfill below rewrites stored
+  // messages, so this transaction allows 10 minutes per statement.
+  await sql`SET LOCAL statement_timeout = '10min'`.execute(db);
 
   await sql`
     WITH tool_sources AS (
