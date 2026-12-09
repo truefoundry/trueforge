@@ -193,15 +193,15 @@ describe('Code Mode timeouts', () => {
 
     sandbox.configureCodeMode({ toolSets: [], approvalsEnabled: true });
     expect(sandbox.isCodeModeConfigured).toBe(false);
-    expect(() => sandbox.setCodeModeApprovalLookup(() => broker)).toThrow(/Code Mode must be configured/);
+    expect(() => sandbox.setCodeModeApprovalHandle(broker)).toThrow(/Code Mode must be configured/);
 
     sandbox.configureCodeMode({
       toolSets: [makeMockIMCPServer({ name: 'github', preload: true })],
       approvalsEnabled: true,
     });
     expect(sandbox.isCodeModeConfigured).toBe(true);
-    sandbox.setCodeModeApprovalLookup(() => broker);
-    expect(() => sandbox.setCodeModeApprovalLookup(() => broker)).toThrow(/already set/);
+    sandbox.setCodeModeApprovalHandle(broker);
+    expect(() => sandbox.setCodeModeApprovalHandle(broker)).toThrow(/already set/);
 
     // Sandbox does not own the broker: closing the sandbox detaches its handle without closing the broker.
     const parked = broker.open({

@@ -286,10 +286,10 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
   // Pre-resolved credential-store file content (null = clear / no git auth).
   private readonly resolvedGitCredentialsContent: string | null;
   private codeModeDispatcher: CodeModeDispatcher | undefined;
-  /** Turn enable from `configureCodeMode`; drives dispatcher, lookup attach, and prompt text. */
+  /** Turn enable from `configureCodeMode`; drives dispatcher, handle attach, and prompt text. */
   private codeModeApprovalsActive = false;
-  /** Resolves the exec's thread to that thread's broker. Sandbox does not own the brokers. */
-  private codeModeApprovalLookup: ((threadId: string) => CodeModeApprovalHandle | null) | null = null;
+  /** Callback into the orchestrator's approval broker, forwarded per exec via `beginExec`. */
+  private codeModeApprovalHandle: CodeModeApprovalHandle | null = null;
   private codeModeTransport: CodeModeTransport | undefined;
   /** Cached from transport.getClientInstall after sandbox init (when Code Mode is configured). */
   private mcpClientInstall: CodeModeClientInstall | undefined;
@@ -386,20 +386,20 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
   }
 
   /**
-   * Registers how an exec finds its thread's approval broker. Called once per turn by
-   * SessionHandle. The sandbox does not own broker lifecycle.
+   * Registers the turn orchestrator's approval callback handle so each exec can route gated
+   * calls to the orchestrator without the sandbox owning the broker.
    */
-  setCodeModeApprovalLookup(lookup: (threadId: string) => CodeModeApprovalHandle | null): void {
+  setCodeModeApprovalHandle(handle: CodeModeApprovalHandle): void {
     if (this.codeModeDispatcher === undefined) {
       throw new Error('Code Mode must be configured before setting an approval handle');
     }
     if (!this.codeModeApprovalsActive) {
       throw new Error('Cannot set Code Mode approval handle when approvals are disabled');
     }
-    if (this.codeModeApprovalLookup !== null) {
+    if (this.codeModeApprovalHandle !== null) {
       throw new Error('Code Mode approval handle is already set for this Sandbox');
     }
-    this.codeModeApprovalLookup = lookup;
+    this.codeModeApprovalHandle = handle;
   }
 
   estimateSkillsTokens(): number {
@@ -713,7 +713,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     this.codeModeDispatcher?.beginExec({
       sandboxToolCallId,
       threadId,
-      approvals: this.codeModeApprovalLookup?.(threadId) ?? null,
+      approvals: this.codeModeApprovalHandle,
     });
     try {
       return await this.handleExec(input, sandboxToolCallId);
@@ -1152,7 +1152,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
   // Tears down per-Sandbox Code Mode resources. Dispatcher close first (in-flight requests get
   // source: transport), then transport.stop() — always safe whether start succeeded, failed, or never ran.
   async close(): Promise<void> {
-    this.codeModeApprovalLookup = null;
+    this.codeModeApprovalHandle = null;
     this.codeModeApprovalsActive = false;
     this.codeModeDispatcher?.close();
     this.codeModeDispatcher = undefined;
