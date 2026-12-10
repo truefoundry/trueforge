@@ -95,11 +95,13 @@ export function AccordionRoot({
   children,
 }: {
   type?: 'single' | 'multiple';
-  defaultValue?: string;
+  defaultValue?: string | readonly string[];
   className?: string;
   children?: ReactNode;
 }) {
-  const [openItems, setOpenItems] = useState<Set<string>>(() => new Set(defaultValue ? [defaultValue] : []));
+  const [openItems, setOpenItems] = useState<Set<string>>(
+    () => new Set(defaultValue === undefined ? [] : Array.isArray(defaultValue) ? defaultValue : [defaultValue]),
+  );
   const toggle = (id: string) => {
     setOpenItems(prev => {
       const next = new Set(type === 'single' ? [] : prev);

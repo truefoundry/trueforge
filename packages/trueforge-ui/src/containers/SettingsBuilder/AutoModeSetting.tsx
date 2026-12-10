@@ -1,12 +1,15 @@
 'use client';
 
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { useTrackAnalytics } from '@/analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '@/analytics/events.js';
+import { cn } from '../../atoms/lib/cn.js';
+import { Button } from '../../atoms/primitives/Button.js';
 import { Skeleton } from '../../atoms/primitives/Skeleton.js';
 import { Switch } from '../../atoms/primitives/Switch.js';
+import { Icon } from '../../icons/Icon.js';
 import { useServerQueryClient } from '../../server/queryClient.js';
 import { queryKeys } from '../../server/queryKeys.js';
 import { useOptionalConfigurationServer, useOptionalRefreshServerCapabilities } from '../../server/ServerContext.js';
@@ -14,9 +17,6 @@ import type { UpdateTenantConfigurationRequest } from '../../server/types.js';
 import { getErrorMessage } from '../../utils/getErrorMessage.js';
 import { useToasterOptional } from '../ToasterContainer.js';
 import AutoModelCandidateList from './AutoModelCandidateList.js';
-import { AUTO_ROUTING_TIERS, tierLabel } from './autoRoutingTiers.js';
-
-const TIER_LIST = new Intl.ListFormat('en', { type: 'disjunction' }).format(AUTO_ROUTING_TIERS.map(tierLabel));
 
 type AutoModelRoutingChange = NonNullable<UpdateTenantConfigurationRequest['autoModelRouting']>;
 
@@ -33,6 +33,9 @@ const AutoModeSetting = () => {
   const track = useTrackAnalytics();
   // The switch was flipped on but not saved yet: it waits for a valid list.
   const [turningOn, setTurningOn] = useState(false);
+  // The picker is opened by the switch flip or the Add Models button, and closed by Save or dismissal.
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const addButtonRef = useRef<HTMLButtonElement>(null);
 
   const configurationQuery = useQuery(
     {
@@ -87,9 +90,11 @@ const AutoModeSetting = () => {
 
   const handleToggle = (next: boolean) => {
     if (next) {
+      // Turning on reveals the list and Add Models button; the picker's Save is what actually enables Auto.
       setTurningOn(true);
     } else if (turningOn) {
       setTurningOn(false);
+      setPickerOpen(false);
       saveMutation.reset();
     } else {
       saveMutation.mutate({ enabled: false });
@@ -97,6 +102,17 @@ const AutoModeSetting = () => {
   };
   const handleSaveModels = (candidateModels: string[]) => {
     saveMutation.mutate(turningOn ? { enabled: true, candidateModels } : { candidateModels });
+    setPickerOpen(false);
+  };
+  // Closing without saving returns focus to the button and, while turning on, puts the switch back.
+  const handlePickerOpenChange = (open: boolean) => {
+    setPickerOpen(open);
+    if (open) return;
+    addButtonRef.current?.focus();
+    if (turningOn) {
+      setTurningOn(false);
+      saveMutation.reset();
+    }
   };
 
   return (
@@ -110,38 +126,60 @@ const AutoModeSetting = () => {
         <Skeleton data-testid="auto-mode-setting-skeleton" className="mt-4 h-16 w-full rounded-xl" />
       ) : null}
       {enabled !== undefined ? (
-        <div className="mt-4">
-          <div className="rounded-xl border border-border bg-card-bg">
-            <div className="flex items-start justify-between gap-6 p-6">
-              <div className="flex min-w-0 max-w-[42.5rem] flex-col gap-1.5">
-                <h4 className="text-lg font-semibold text-text-primary">Auto model routing</h4>
-                <p className="text-pretty text-sm leading-[1.375rem] text-text-secondary">
-                  {switchedOn
-                    ? `Each task is matched to a tier: ${TIER_LIST}. Auto picks a suitable model from the ones you select, so include at least one for every tier.`
-                    : 'Intelligently picks a suitable model for each task.'}
-                </p>
+        <div className="mt-4 rounded-xl border border-border bg-card-bg">
+          <div
+            className={cn(
+              'flex items-start justify-between gap-4 px-4 py-3.5',
+              switchedOn ? 'border-b border-border' : '',
+            )}
+          >
+            <div className="flex min-w-0 flex-col gap-1">
+              <div className="flex items-center gap-2.5">
+                <span className="text-md font-semibold text-text-primary">Auto model routing</span>
+                <Switch
+                  size="md"
+                  checked={switchedOn}
+                  disabled={saveMutation.isPending}
+                  // Held while saving without dimming, so the switch doesn't flash.
+                  className="disabled:opacity-100"
+                  aria-label="Auto model routing"
+                  onCheckedChange={handleToggle}
+                />
               </div>
-              <Switch
-                size="md"
-                checked={switchedOn}
-                disabled={saveMutation.isPending}
-                // Held while saving without dimming, so the switch doesn't flash.
-                className="disabled:opacity-100"
-                aria-label="Auto model routing"
-                onCheckedChange={handleToggle}
-              />
+              {switchedOn ? (
+                <p className="text-xs text-text-secondary">
+                  Each task is matched to a tier. Auto picks a model from the ones checked for that tier, so keep at
+                  least one model in every tier.
+                </p>
+              ) : null}
             </div>
-            {switchedOn && routing ? (
+            {switchedOn ? (
+              <Button.Primary
+                ref={addButtonRef}
+                type="button"
+                aria-haspopup="dialog"
+                disabled={saveMutation.isPending}
+                onClick={() => setPickerOpen(true)}
+              >
+                <Icon name="plus" />
+                Add Models
+              </Button.Primary>
+            ) : null}
+          </div>
+          {switchedOn && routing ? (
+            <div className="p-4">
               <AutoModelCandidateList
-                // Restarts the draft when the saved list changes.
+                // Remounts the list so it reflects the newly saved candidates.
                 key={JSON.stringify(routing.candidateModels)}
                 candidateModels={routing.candidateModels}
                 turningOn={turningOn}
                 saving={saveMutation.isPending}
+                pickerOpen={pickerOpen}
+                onPickerOpenChange={handlePickerOpenChange}
                 onSave={handleSaveModels}
               />
-            ) : null}
-          </div>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </>

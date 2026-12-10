@@ -2,7 +2,7 @@
 
 import { memo, useCallback, useMemo, useState, type ChangeEvent } from 'react';
 
-import { MAX_AUTO_CANDIDATE_MODELS } from '../../atoms/draft/autoModel.js';
+import { MAX_AUTO_CANDIDATE_MODELS, MIN_AUTO_CANDIDATE_MODELS } from '../../atoms/draft/autoModel.js';
 import { groupModelsByProvider, ProviderMark, type ProviderSection } from '../../atoms/draft/DraftModelCatalogPanel.js';
 import { modelMatchesQuery, normalizeModelSearchText } from '../../atoms/draft/modelSearch.js';
 import { cn } from '../../atoms/lib/cn.js';
@@ -11,12 +11,49 @@ import { Button } from '../../atoms/primitives/Button.js';
 import { CenteredModal } from '../../atoms/primitives/CenteredModal.js';
 import { Checkbox } from '../../atoms/primitives/Checkbox.js';
 import { Tooltip } from '../../atoms/primitives/Tooltip.js';
-import type { ModelSelection } from '../../server/types.js';
-import { AUTO_ROUTING_TIERS } from './autoRoutingTiers.js';
+import type { AutoRoutingCategory, ModelSelection } from '../../server/types.js';
+import { AUTO_ROUTING_TIERS, tierCoverageCounts, tierLabel, uncoveredTiers } from './autoRoutingTiers.js';
 import { TierCells, TierColumnHeaders } from './TierCells.js';
 
 /** Why a model can't be ticked right now, shown in a tooltip on the row. */
 export type PickerBlock = { title: string; text: string };
+
+function formatTierList(tiers: readonly AutoRoutingCategory[]): string {
+  return tiers.map(tierLabel).join(', ');
+}
+
+/** The validation line in the footer: what blocks Save, or empty when the selection is ready to save. */
+function describeSelection({
+  selectedCount,
+  gaps,
+  hasProblem,
+  belowMinimum,
+  action,
+}: {
+  selectedCount: number;
+  gaps: readonly AutoRoutingCategory[];
+  hasProblem: boolean;
+  belowMinimum: boolean;
+  /** What Save does, named in the hints about what blocks it. */
+  action: string;
+}): { text: string; warning: boolean } {
+  if (selectedCount === 0) {
+    return {
+      text: `No models selected. Pick at least ${String(MIN_AUTO_CANDIDATE_MODELS)} to ${action}.`,
+      warning: false,
+    };
+  }
+  if (gaps.length > 0) {
+    const many = gaps.length > 1;
+    return {
+      text: `${formatTierList(gaps)} ${many ? 'have' : 'has'} no model. Add a model that covers ${many ? 'them' : 'it'}.`,
+      warning: true,
+    };
+  }
+  if (hasProblem) return { text: `Remove the flagged models to ${action}.`, warning: false };
+  if (belowMinimum) return { text: `Pick at least ${String(MIN_AUTO_CANDIDATE_MODELS)} to ${action}.`, warning: false };
+  return { text: '', warning: false };
+}
 
 /** Model name, then one column per tier, shared by the header and every row so the columns line up. */
 const GRID_STYLE = {
@@ -28,8 +65,11 @@ type AutoModelPickerModalProps = {
   onOpenChange: (open: boolean) => void;
   listboxId: string;
   models: readonly ModelSelection[];
-  /** The card's current picks; the modal edits a copy and only reports it back when Save is pressed. */
+  /** The saved picks; the modal edits a copy and reports it back only when Save is pressed. */
   initialSelected: ReadonlySet<string>;
+  /** The Auto switch is being turned on, so Save enables Auto together with the list; wording reflects that. */
+  turningOn: boolean;
+  /** Commits the chosen list via the API. The parent closes the modal; closing any other way discards the edits. */
   onApply: (candidateModels: string[]) => void;
 };
 
@@ -138,8 +178,9 @@ type ProviderPaneSection = ProviderSection & { selectedCount: number };
 /**
  * Two-pane picker for the models Auto may route to: providers on the left, that provider's models on the right laid
  * out against the four tiers. Supported models lead; models without Auto routing support stay listed but locked with
- * the reason on hover or focus. Ticks edit a local draft; the card is only updated when Save is pressed, so closing
- * any other way discards the edits. The modal is mounted only while open, so the draft resets from the card each time.
+ * the reason on hover or focus. Ticks edit a local draft; Save commits the draft via the API (the parent closes the
+ * modal), so closing any other way discards the edits. The modal is mounted only while open, so the draft resets from
+ * the saved list each time.
  */
 const AutoModelPickerModal = ({
   open,
@@ -147,6 +188,7 @@ const AutoModelPickerModal = ({
   listboxId,
   models,
   initialSelected,
+  turningOn,
   onApply,
 }: AutoModelPickerModalProps) => {
   const [query, setQuery] = useState('');
@@ -175,8 +217,29 @@ const AutoModelPickerModal = ({
 
   const handleSave = useCallback(() => {
     onApply([...selected]);
-    onOpenChange(false);
-  }, [onApply, selected, onOpenChange]);
+  }, [onApply, selected]);
+
+  const modelsByName = useMemo(() => new Map(models.map(model => [model.name, model])), [models]);
+  const categoriesList = useMemo(
+    () =>
+      [...selected].map(name => {
+        const routing = modelsByName.get(name)?.properties.autoRouting;
+        return routing?.supported === true ? routing.categories : [];
+      }),
+    [selected, modelsByName],
+  );
+  const gaps = uncoveredTiers(tierCoverageCounts(categoriesList));
+  // A ticked name the admin can't see, or one that no longer supports Auto routing, would be refused by the server.
+  const hasProblem = [...selected].some(name => modelsByName.get(name)?.properties.autoRouting?.supported !== true);
+  const belowMinimum = selected.size < MIN_AUTO_CANDIDATE_MODELS;
+  const status = describeSelection({
+    selectedCount: selected.size,
+    gaps,
+    hasProblem,
+    belowMinimum,
+    action: turningOn ? 'turn on Auto' : 'update',
+  });
+  const canSave = !belowMinimum && !hasProblem && gaps.length === 0;
 
   const needle = normalizeModelSearchText(query);
 
@@ -213,10 +276,17 @@ const AutoModelPickerModal = ({
       contentSized
       footer={
         <div className="flex items-center justify-between gap-3">
-          <p className="text-text-secondary text-xs">
-            {totalSelected} of {MAX_AUTO_CANDIDATE_MODELS} selected
-          </p>
-          <Button.Primary type="button" onClick={handleSave}>
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <p className="text-text-secondary text-xs">
+              {totalSelected} of {MAX_AUTO_CANDIDATE_MODELS} selected
+            </p>
+            {status.text ? (
+              <p role="status" className={cn('text-xs', status.warning ? 'text-warning-bg' : 'text-text-secondary')}>
+                {status.text}
+              </p>
+            ) : null}
+          </div>
+          <Button.Primary type="button" disabled={!canSave} onClick={handleSave}>
             Save
           </Button.Primary>
         </div>

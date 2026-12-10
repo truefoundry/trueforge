@@ -1,12 +1,11 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useId, useMemo } from 'react';
 
-import { MIN_AUTO_CANDIDATE_MODELS } from '../../atoms/draft/autoModel.js';
-import { displayModelLabel } from '../../atoms/draft/DraftModelCatalogPanel.js';
+import { displayModelLabel, formatTokens, ProviderMark } from '../../atoms/draft/DraftModelCatalogPanel.js';
 import { cn } from '../../atoms/lib/cn.js';
-import { Button } from '../../atoms/primitives/Button.js';
+import { AccordionContent, AccordionItem, AccordionRoot, AccordionTrigger } from '../../atoms/primitives/Accordion.js';
 import { Skeleton } from '../../atoms/primitives/Skeleton.js';
 import { Icon } from '../../icons/Icon.js';
 import { useServerQueryClient } from '../../server/queryClient.js';
@@ -15,35 +14,43 @@ import { useOptionalServer } from '../../server/ServerContext.js';
 import type { AutoRoutingCategory, ModelSelection } from '../../server/types.js';
 import { getErrorMessage } from '../../utils/getErrorMessage.js';
 import AutoModelPickerModal from './AutoModelPickerModal.js';
-import { AUTO_ROUTING_TIERS, tierCoverageCounts, tierLabel, uncoveredTiers } from './autoRoutingTiers.js';
+import { AUTO_ROUTING_TIERS } from './autoRoutingTiers.js';
 import { TierCells, TierColumnHeaders } from './TierCells.js';
 
-/** Model name, one column per tier, then the remove button. Every row shares it so the tier columns line up. */
-const GRID_CLASS = 'grid items-center px-6';
+/** Model name, one column per tier, then the remove button. Every row and the header share it so tiers line up. */
+const GRID_CLASS = 'grid items-center px-4';
 const GRID_STYLE = {
-  gridTemplateColumns: `minmax(0,1fr) repeat(${AUTO_ROUTING_TIERS.length},minmax(0,7rem)) 2.5rem`,
+  gridTemplateColumns: `minmax(0,1fr) repeat(${AUTO_ROUTING_TIERS.length},minmax(0,6rem)) 2.5rem`,
 };
 
 type AutoModelCandidateListProps = {
   /** The saved full model names (account/model); empty until models are chosen. */
   candidateModels: string[];
-  /** The Auto switch is flipped on but not saved: Save is always offered and turns Auto on with the list. */
+  /** The Auto switch is being turned on, so the picker's Save enables Auto together with the list; wording reflects it. */
   turningOn: boolean;
   saving: boolean;
+  /** Whether the picker is open; the parent owns it so its "Add Models" button and the switch can open it. */
+  pickerOpen: boolean;
+  /** Closing the picker any way other than Save (Escape, backdrop, cancel). */
+  onPickerOpenChange: (open: boolean) => void;
+  /** Commits a model list via the API (and enables Auto while turning on). */
   onSave: (candidateModels: string[]) => void;
 };
 
 type CandidateRow = {
   name: string;
   label: string;
+  /** Provider display name, grouped under one accordion; account prefix when the model is hidden from the listing. */
+  provider: string;
+  logo?: string;
   categories: readonly AutoRoutingCategory[];
+  contextLength?: number;
+  maxOutputTokens?: number;
   /** Why the saved model can't be used; the server refuses a list that holds one. */
   problem: string | null;
 };
 
-function sameSelection({ left, right }: { left: readonly string[]; right: readonly string[] }): boolean {
-  return left.length === right.length && left.every(name => right.includes(name));
-}
+type ProviderGroup = { provider: string; logo?: string; rows: CandidateRow[] };
 
 function toCandidateRow({
   name,
@@ -55,10 +62,12 @@ function toCandidateRow({
   listingKnown: boolean;
 }): CandidateRow {
   if (model === undefined) {
-    // Nothing is flagged until the listing loads, since every saved name would look hidden.
+    // Nothing is flagged until the listing loads, since every saved name would look hidden. Group by account prefix.
+    const slash = name.indexOf('/');
     return {
       name,
       label: displayModelLabel(name),
+      provider: slash > 0 ? name.slice(0, slash) : 'Other',
       categories: [],
       problem: listingKnown ? 'Not visible to you' : null,
     };
@@ -67,64 +76,57 @@ function toCandidateRow({
   return {
     name,
     label: model.id,
+    provider: model.provider.name.trim() || 'Other',
+    logo: model.provider.logo,
     categories: routing?.supported === true ? routing.categories : [],
+    contextLength: model.properties.contextLength,
+    maxOutputTokens: model.properties.maxOutputTokens,
     problem: routing?.supported === true ? null : 'Not available for auto routing',
   };
 }
 
-function formatTierList(tiers: readonly AutoRoutingCategory[]): string {
-  return tiers.map(tierLabel).join(', ');
+/** Group rows under their provider, preserving first-seen order so the accordion is stable across searches. */
+function groupByProvider(rows: readonly CandidateRow[]): ProviderGroup[] {
+  const groups: ProviderGroup[] = [];
+  const byProvider = new Map<string, ProviderGroup>();
+  for (const row of rows) {
+    const existing = byProvider.get(row.provider);
+    if (existing) {
+      existing.rows.push(row);
+      if (existing.logo === undefined && row.logo !== undefined) existing.logo = row.logo;
+    } else {
+      const group: ProviderGroup = { provider: row.provider, logo: row.logo, rows: [row] };
+      byProvider.set(row.provider, group);
+      groups.push(group);
+    }
+  }
+  return groups;
 }
 
-/** The line beside the footer buttons: what is missing or blocks saving; empty when there is nothing to act on. */
-function describeSelection({
-  selectedCount,
-  gaps,
-  hasProblem,
-  dirty,
-  belowMinimum,
-  action,
-}: {
-  selectedCount: number;
-  gaps: readonly AutoRoutingCategory[];
-  hasProblem: boolean;
-  dirty: boolean;
-  belowMinimum: boolean;
-  /** What the footer button does, named in the hints about what blocks it. */
-  action: string;
-}): { text: string; warning: boolean } {
-  if (selectedCount === 0) {
-    return {
-      text: `No models selected.${dirty ? ` Pick at least ${String(MIN_AUTO_CANDIDATE_MODELS)} to ${action}.` : ' With none selected, Auto stays unavailable.'}`,
-      warning: false,
-    };
-  }
-  if (gaps.length > 0) {
-    const many = gaps.length > 1;
-    return {
-      text: `${formatTierList(gaps)} ${many ? 'have' : 'has'} no model. Add a model that covers ${many ? 'them' : 'it'}.`,
-      warning: true,
-    };
-  }
-  if (hasProblem && dirty) return { text: `Remove the flagged models to ${action}.`, warning: false };
-  if (belowMinimum && dirty)
-    return { text: `Pick at least ${String(MIN_AUTO_CANDIDATE_MODELS)} to ${action}.`, warning: false };
-  return { text: '', warning: false };
+/** The capacity/limit sublabel under a model name; omitted when the host reports neither. */
+function contextSublabel({ contextLength, maxOutputTokens }: CandidateRow): string | null {
+  const parts: string[] = [];
+  if (contextLength !== undefined) parts.push(`${formatTokens(contextLength)} context`);
+  if (maxOutputTokens !== undefined) parts.push(`${formatTokens(maxOutputTokens)} output`);
+  return parts.length > 0 ? parts.join(' · ') : null;
 }
 
 /**
- * The models Auto may route to, laid out against the four tiers so gaps are visible. Each model's tiers come from
- * the server and are read-only. The draft stays local until saved; remount with a new `key` to reset it from the
- * saved list.
+ * The saved models Auto may route to, grouped by provider against the four tiers. Editing and validation happen in
+ * the picker, whose Save commits the list via the API; a row's trash removes that model with its own save. The list
+ * reflects the saved state, so a new `key` remounts it whenever the saved list changes.
  */
-const AutoModelCandidateList = ({ candidateModels, turningOn, saving, onSave }: AutoModelCandidateListProps) => {
+const AutoModelCandidateList = ({
+  candidateModels,
+  turningOn,
+  saving,
+  pickerOpen,
+  onPickerOpenChange,
+  onSave,
+}: AutoModelCandidateListProps) => {
   const server = useOptionalServer();
   const queryClient = useServerQueryClient();
   const listboxId = useId();
-  const addButtonRef = useRef<HTMLButtonElement>(null);
-
-  const [selected, setSelected] = useState<string[]>(candidateModels);
-  const [open, setOpen] = useState(false);
 
   const modelsQuery = useQuery(
     {
@@ -140,150 +142,112 @@ const AutoModelCandidateList = ({ candidateModels, turningOn, saving, onSave }: 
   const listingKnown = modelsQuery.isSuccess;
 
   const rows = useMemo(
-    () => selected.map(name => toCandidateRow({ name, model: modelsByName.get(name), listingKnown })),
-    [selected, modelsByName, listingKnown],
+    () => candidateModels.map(name => toCandidateRow({ name, model: modelsByName.get(name), listingKnown })),
+    [candidateModels, modelsByName, listingKnown],
   );
-  const counts = useMemo(() => tierCoverageCounts(rows.map(row => row.categories)), [rows]);
-  const gaps = listingKnown ? uncoveredTiers(counts) : [];
-  const hasProblem = rows.some(row => row.problem !== null);
+  const groups = useMemo(() => groupByProvider(rows), [rows]);
+  // Read once by the accordion; every provider starts expanded.
+  const allProviders = useMemo(() => [...new Set(rows.map(row => row.provider))], [rows]);
 
-  const selectedSet = useMemo(() => new Set(selected), [selected]);
-  // While turning Auto on, even an unchanged list has to be saved to switch it on.
-  const dirty = useMemo(
-    () => turningOn || !sameSelection({ left: selected, right: candidateModels }),
-    [turningOn, selected, candidateModels],
-  );
-  const belowMinimum = selected.length < MIN_AUTO_CANDIDATE_MODELS;
-  const status = describeSelection({
-    selectedCount: selected.length,
-    gaps,
-    hasProblem,
-    dirty,
-    belowMinimum,
-    action: turningOn ? 'turn on Auto' : 'update',
-  });
-  // The server refuses a list with a tier no model serves, so Update waits for every tier to be covered.
-  const canSave = !saving && !belowMinimum && !hasProblem && gaps.length === 0;
+  const candidateSet = useMemo(() => new Set(candidateModels), [candidateModels]);
 
-  const toggle = useCallback(
-    (name: string) =>
-      setSelected(current => (current.includes(name) ? current.filter(item => item !== name) : [...current, name])),
-    [],
+  const handleRemove = useCallback(
+    (name: string) => onSave(candidateModels.filter(item => item !== name)),
+    [onSave, candidateModels],
   );
-  const handleSave = useCallback(() => onSave(selected), [onSave, selected]);
-  // When the picker closes (Done, Escape, or backdrop), return focus to the button that opened it.
-  const handlePickerOpenChange = useCallback((next: boolean) => {
-    setOpen(next);
-    if (!next) addButtonRef.current?.focus();
-  }, []);
 
   if (modelsQuery.isPending) {
-    return (
-      <div className="border-t border-border p-6">
-        <Skeleton data-testid="auto-model-candidate-list-skeleton" className="h-24 w-full rounded-md" />
-      </div>
-    );
+    return <Skeleton data-testid="auto-model-candidate-list-skeleton" className="h-40 w-full rounded-xl" />;
   }
 
   return (
-    <div className="border-t border-border">
-      <div className={cn(GRID_CLASS, 'pb-2 pt-4 text-xs uppercase tracking-[0.08em]')} style={GRID_STYLE}>
-        <div className="text-text-secondary">Model</div>
-        <TierColumnHeaders />
-        <div />
-      </div>
-      {rows.length === 0 ? (
-        <p className="border-t border-border px-6 py-5 text-[0.8125rem] text-text-secondary">
-          Add the models Auto may route to.
-        </p>
-      ) : null}
-      {rows.map(row => {
-        return (
-          <div key={row.name} className={cn(GRID_CLASS, 'min-h-16 border-t border-border')} style={GRID_STYLE}>
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <div className="truncate text-[0.9375rem] font-medium text-text-primary" title={row.name}>
-                {row.label}
-              </div>
-              {row.problem !== null ? (
-                <div className="truncate text-[0.8125rem] text-failure-bg">{row.problem}</div>
-              ) : null}
-            </div>
-            <TierCells categories={row.categories} className="h-16" />
-            <button
-              type="button"
-              aria-label={`Remove ${row.name}`}
-              disabled={saving}
-              className="inline-flex size-7 items-center justify-center justify-self-end rounded-md text-text-secondary hover:bg-ghost-button-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring disabled:opacity-50"
-              onClick={() => toggle(row.name)}
-            >
-              <Icon name="xmark" size="0.75rem" />
-            </button>
-          </div>
-        );
-      })}
-
-      {listingKnown ? (
-        <div
-          className={cn(GRID_CLASS, 'min-h-12 border-t border-border bg-black/10 text-[0.8125rem]')}
-          style={GRID_STYLE}
-        >
-          <div className="text-xs uppercase tracking-[0.08em] text-text-secondary">Coverage</div>
-          {AUTO_ROUTING_TIERS.map((tier, index) => {
-            const count = counts[index] ?? 0;
-            return (
-              <div key={tier} className={cn('text-center', count > 0 ? 'text-text-secondary' : 'text-warning-bg')}>
-                {count > 0 ? `${String(count)} model${count > 1 ? 's' : ''}` : 'No model'}
-              </div>
-            );
-          })}
-          <div />
-        </div>
+    <div className="flex flex-col gap-3">
+      {pickerOpen ? (
+        <AutoModelPickerModal
+          open
+          onOpenChange={onPickerOpenChange}
+          listboxId={listboxId}
+          models={models}
+          initialSelected={candidateSet}
+          turningOn={turningOn}
+          onApply={onSave}
+        />
       ) : null}
 
       {modelsQuery.isError ? (
-        <p className="border-t border-border px-6 py-3 text-xs text-failure-bg">
-          {getErrorMessage(modelsQuery.error, 'Failed to load models')}
-        </p>
+        <p className="text-xs text-failure-bg">{getErrorMessage(modelsQuery.error, 'Failed to load models')}</p>
       ) : null}
 
-      <div className="flex items-center justify-between gap-4 border-t border-border px-6 py-3.5">
-        <div>
-          <Button.Secondary
-            ref={addButtonRef}
-            size="small"
-            type="button"
-            aria-haspopup="dialog"
-            disabled={saving}
-            onClick={() => setOpen(true)}
-          >
-            <Icon name="plus" />
-            Add models
-          </Button.Secondary>
-          {open ? (
-            <AutoModelPickerModal
-              open
-              onOpenChange={handlePickerOpenChange}
-              listboxId={listboxId}
-              models={models}
-              initialSelected={selectedSet}
-              onApply={setSelected}
-            />
-          ) : null}
+      {rows.length === 0 ? (
+        <div className="rounded-xl border border-border bg-card-bg px-4 py-5 text-[0.8125rem] text-text-secondary">
+          Add the models Auto may route to.
         </div>
-        <div className="flex min-w-0 items-center justify-end gap-3">
-          <p
-            role="status"
-            className={cn('text-right text-[0.8125rem]', status.warning ? 'text-warning-bg' : 'text-text-secondary')}
-          >
-            {status.text}
-          </p>
-          {dirty ? (
-            <Button.Primary size="small" type="button" disabled={!canSave} onClick={handleSave}>
-              {turningOn ? 'Save' : 'Update'}
-            </Button.Primary>
-          ) : null}
-        </div>
-      </div>
+      ) : (
+        <AccordionRoot type="multiple" defaultValue={allProviders} className="flex flex-col gap-3">
+          {groups.map(group => (
+            <AccordionItem
+              key={group.provider}
+              value={group.provider}
+              className="group overflow-hidden rounded-xl border border-border bg-card-bg"
+            >
+              <AccordionTrigger className="gap-2 px-4">
+                <span className="flex min-w-0 items-center gap-2">
+                  <Icon
+                    name="chevron-down"
+                    size="0.875rem"
+                    aria-hidden
+                    className="shrink-0 -rotate-90 text-text-secondary transition-transform group-data-[open]:rotate-0"
+                  />
+                  <ProviderMark logo={group.logo} label={group.provider} className="size-5" />
+                  <span className="truncate text-sm font-medium text-text-primary">{group.provider}</span>
+                  <span className="text-xs text-text-secondary">{group.rows.length}</span>
+                </span>
+              </AccordionTrigger>
+              <AccordionContent className="border-t border-border px-0 pb-0 pt-0">
+                <div
+                  className={cn(GRID_CLASS, 'pb-2 pt-2 text-xs uppercase tracking-[0.08em] text-text-secondary')}
+                  style={GRID_STYLE}
+                >
+                  <div>Model</div>
+                  <TierColumnHeaders />
+                  <div />
+                </div>
+                {group.rows.map(row => {
+                  const sublabel = contextSublabel(row);
+                  return (
+                    <div
+                      key={row.name}
+                      className={cn(GRID_CLASS, 'min-h-14 border-t border-border')}
+                      style={GRID_STYLE}
+                    >
+                      <div className="flex min-w-0 flex-col gap-0.5">
+                        <div className="truncate text-sm font-medium text-text-primary" title={row.name}>
+                          {row.label}
+                        </div>
+                        {row.problem !== null ? (
+                          <div className="truncate text-xs text-failure-bg">{row.problem}</div>
+                        ) : sublabel !== null ? (
+                          <div className="truncate text-xs text-text-secondary">{sublabel}</div>
+                        ) : null}
+                      </div>
+                      <TierCells categories={row.categories} className="h-14" />
+                      <button
+                        type="button"
+                        aria-label={`Remove ${row.name}`}
+                        disabled={saving}
+                        className="inline-flex size-7 items-center justify-center justify-self-end rounded-md text-text-secondary hover:bg-ghost-button-hover hover:text-failure-bg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring disabled:opacity-50"
+                        onClick={() => handleRemove(row.name)}
+                      >
+                        <Icon name="trash" size="0.8125rem" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </AccordionContent>
+            </AccordionItem>
+          ))}
+        </AccordionRoot>
+      )}
     </div>
   );
 };
