@@ -255,8 +255,7 @@ export interface WebSearchProviderTable {
 
 /**
  * Configured decision model — mirrors the Postgres `decision_model` table.
- * PRIMARY KEY (tenant_id, name); partial unique (tenant_id) WHERE is_default = 1.
- * `is_default` is INTEGER 0/1 (STRICT has no boolean).
+ * PRIMARY KEY (tenant_id, name)
  */
 export interface DecisionModelTable {
   tenant_id: string;

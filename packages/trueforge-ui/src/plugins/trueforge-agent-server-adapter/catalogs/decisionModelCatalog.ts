@@ -1,6 +1,6 @@
 /**
  * Maps trueforge-ui decision-model calls onto Harness `/api/v1/settings/decision-models`
- * (one model per tenant, upsert only) and `/api/v1/catalogs/decision-models`.
+ * and `/api/v1/catalogs/decision-models`.
  */
 import type { TrueForge, TrueForgeApi } from '@truefoundry/trueforge-sdk';
 import type {

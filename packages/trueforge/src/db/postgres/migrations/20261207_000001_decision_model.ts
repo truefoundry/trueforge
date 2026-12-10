@@ -2,10 +2,8 @@ import { sql, type Kysely } from 'kysely';
 import { DECISION_MODEL_TENANT_DEFAULT_UQ } from '../../indexes';
 
 /**
- * Configured decision model (canonical DDL owner).
- *
- * One row per `(tenant_id, name)`; at most one per tenant is the default Auto uses. Manifest (model id, base URL, auth) is one jsonb document
- * validated by Zod on every write.
+ * Configured decision models (canonical DDL owner): identity columns plus one
+ * Zod-validated jsonb manifest. At most one row per tenant is the default.
  */
 export async function up(db: Kysely<unknown>): Promise<void> {
   await sql`SET LOCAL lock_timeout = '5s'`.execute(db);

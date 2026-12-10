@@ -1,8 +1,6 @@
-# Shipped decision-model catalog: presets offered by
+# Shipped decision-model catalog: provider/model presets offered by
 # GET /api/v1/catalogs/decision-models for the UI to copy into
 # PUT /api/v1/settings/decision-models bodies. Discovery-only — never executed against.
-# Only well-known types are listed; the API adds the `custom` sentinel.
-# Endpoints must serve the OpenAI Decisions API (`POST {base_url}/decisions`).
 providers:
   - type: openai
     logo: https://assets.production.truefoundry.com/openai.svg

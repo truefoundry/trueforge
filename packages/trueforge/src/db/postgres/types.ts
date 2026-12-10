@@ -408,8 +408,9 @@ export interface WebSearchProviderTable {
 }
 
 /**
- * Configured decision model — mirrors the Postgres `decision_model` table.
- * PRIMARY KEY (tenant_id, name); partial unique (tenant_id) WHERE is_default.
+ * Configured decision models — manifest pattern: identity as columns,
+ * everything else in one Zod-validated jsonb document.
+ * PRIMARY KEY (tenant_id, name)
  */
 export interface DecisionModelTable {
   tenant_id: string;

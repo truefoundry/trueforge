@@ -1085,7 +1085,7 @@ export interface MemoryCatalogServer<
 }
 
 // ---------------------------------------------------------------------------
-// Decision model — the single model Auto uses to classify tasks; public rows omit the key
+// Decision model — classifies tasks for Auto; public rows omit the key
 // ---------------------------------------------------------------------------
 
 /** `custom` is any OpenAI-compatible Decisions API endpoint. */

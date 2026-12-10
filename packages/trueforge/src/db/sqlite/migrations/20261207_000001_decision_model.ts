@@ -2,9 +2,8 @@ import { sql, type Kysely } from 'kysely';
 import { DECISION_MODEL_TENANT_DEFAULT_UQ } from '../../indexes';
 
 /**
- * Configured decision model — mirrors Postgres `decision_model`.
- * One row per `(tenant_id, name)`; at most one per tenant is the default Auto uses.
- * STRICT has no boolean, so `is_default` is INTEGER 0/1.
+ * Configured decision models for SQLite. Mirrors the Postgres `decision_model` table:
+ * manifest is BLOB SQLite JSONB, timestamps are ISO-8601 TEXT, `is_default` is INTEGER 0/1.
  */
 export async function up(db: Kysely<unknown>): Promise<void> {
   await db.transaction().execute(async trx => {
