@@ -150,7 +150,7 @@ export function reconcileDraftSandbox({
   agentSpec: AgentSpec;
   sandboxEnabled: boolean | null | undefined;
   artifactsStatus?: NonNullable<AgentBuilderCapabilitiesResponse['data']['artifacts']>['status'] | undefined;
-  /** Stored New Chat off — a user choice, never the off forced while artifacts were unavailable. */
+  /** User turned Artifacts off in New Chat. Not set when Artifacts were off only because no sandbox was available. */
   artifactsExplicitOff?: boolean;
   kind?: DraftPreferenceKind;
 }): Partial<AgentSpec> {
