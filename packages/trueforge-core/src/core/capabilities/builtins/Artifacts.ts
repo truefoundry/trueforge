@@ -118,6 +118,7 @@ function pushArtifactToolDescription(limits: IArtifactsProvider['limits']): stri
     'Call it only when the user asks, in any words, to save, keep, share, publish or export files, or to change or rename an existing artifact; the user does not need to say "artifact". Never push new files unasked.',
     '',
     'Rules:',
+    '- The Agent must call this tool only after creating or updating the files in the sandbox has finished; never call it in parallel with sandbox commands that create or modify those files.',
     '- To create an artifact, the Agent must omit artifact_id and set name; to update one, the Agent must set its artifact_id.',
     `- The Agent must push at most ${String(limits.max_files)} files and ${String(limits.max_total_bytes)} bytes in total; empty files are rejected.`,
     '- Symlinks and special files are skipped; a path containing a symlink is rejected.',
