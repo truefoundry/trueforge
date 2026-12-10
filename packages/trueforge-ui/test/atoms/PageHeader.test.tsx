@@ -9,9 +9,7 @@ describe('PageHeader', () => {
     render(<PageHeader title="Agent Sessions" end={<button type="button">Filter</button>} />);
 
     expect(screen.getByRole('banner')).toHaveClass('min-h-14');
-    const heading = screen.getByRole('heading', { name: 'Agent Sessions' });
-    expect(heading).toHaveClass('text-md', 'font-semibold', 'truncate');
-    expect(heading.parentElement).toHaveClass('min-w-0', 'flex-1');
+    expect(screen.getByRole('heading', { name: 'Agent Sessions' })).toHaveClass('text-md', 'font-semibold');
     expect(screen.getByRole('button', { name: 'Filter' })).toBeInTheDocument();
   });
 

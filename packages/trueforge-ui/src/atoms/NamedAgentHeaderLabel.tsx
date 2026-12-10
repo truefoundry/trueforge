@@ -26,7 +26,6 @@ export function NamedAgentHeaderLabel({ className }: { className?: string }) {
     (shell.mode.isMutable === false || (shell.mode.isMutable && shell.mode.agentId != null));
 
   return (
-    // Flex + truncate on the same node does not ellipsize; constrain the text span instead.
     <h1 className={cn('flex min-w-0 w-full items-center gap-1.5 text-md font-semibold text-text-primary', className)}>
       {showBackToAgents ? (
         <button
