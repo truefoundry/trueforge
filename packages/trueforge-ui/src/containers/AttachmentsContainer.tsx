@@ -7,6 +7,8 @@ import { useArtifactAttachmentIcon } from '../atoms/artifacts/useArtifactAttachm
 import { USER_MESSAGE_ATTACHMENT_PREVIEW_REM } from '../constants/attachments.js';
 import { useSlot } from '../theme/SlotsProvider.js';
 import { isImageAttachment, useAttachmentPreviewSrc } from './useAttachmentPreviewSrc.js';
+import { usePastedTextLabel } from './usePastedTextLabel.js';
+import { usePastedTextPreview } from './usePastedTextPreview.js';
 
 function base64DataUriByteSize(data: string): number | undefined {
   const commaIndex = data.indexOf(',');
@@ -42,17 +44,21 @@ function ComposerAttachmentItem() {
   const isImage = !isArtifact && isImageAttachment(type, contentType);
   const previewSrc = useAttachmentPreviewSrc();
   const sizeBytes = useAttachmentSizeBytes();
+  const label = usePastedTextLabel();
+  const onOpen = usePastedTextPreview();
 
   return (
     <AttachmentPreviewDialog previewSrc={previewSrc}>
       <AttachmentCard
         name={name}
+        label={label}
         contentType={contentType}
         sizeBytes={sizeBytes}
         previewSrc={previewSrc}
         isImage={isImage}
         iconName={isArtifact ? artifactIconName : undefined}
         size="chip"
+        {...(onOpen && { onOpen })}
         onRemove={() => void aui.attachment().remove()}
       />
     </AttachmentPreviewDialog>
@@ -71,6 +77,8 @@ function MessageAttachmentItem({ kind }: { kind: 'image' | 'file' }) {
   const isImage = !isArtifact && isImageAttachment(type, contentType);
   const previewSrc = useAttachmentPreviewSrc();
   const sizeBytes = useAttachmentSizeBytes();
+  const label = usePastedTextLabel();
+  const onOpen = usePastedTextPreview();
   const isPreview = isImage && previewSrc != null;
 
   if ((kind === 'image') !== isPreview) return null;
@@ -78,6 +86,7 @@ function MessageAttachmentItem({ kind }: { kind: 'image' | 'file' }) {
   const card = (
     <AttachmentCard
       name={name}
+      label={label}
       contentType={contentType}
       sizeBytes={sizeBytes}
       previewSrc={previewSrc}
@@ -85,6 +94,7 @@ function MessageAttachmentItem({ kind }: { kind: 'image' | 'file' }) {
       iconName={isArtifact ? artifactIconName : undefined}
       size={isImage ? 'preview' : 'chip'}
       previewRem={USER_MESSAGE_ATTACHMENT_PREVIEW_REM}
+      {...(onOpen && { onOpen })}
     />
   );
 

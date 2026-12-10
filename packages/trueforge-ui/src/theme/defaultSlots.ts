@@ -41,6 +41,7 @@ import { ApprovalNavBanner } from '../atoms/ApprovalNavBanner.js';
 import type { ArtifactsPageProps } from '../atoms/artifacts/ArtifactsPage.js';
 import { ComposerArtifactsPanel } from '../atoms/artifacts/ComposerArtifactsPanel.js';
 import { SessionArtifactsCard } from '../atoms/artifacts/SessionArtifactsCard.js';
+import { SessionArtifactsDrawer } from '../atoms/artifacts/SessionArtifactsDrawer.js';
 import { SessionArtifactsToggleButton } from '../atoms/artifacts/SessionArtifactsToggleButton.js';
 import { ArtifactsButton } from '../atoms/ArtifactsButton.js';
 import { AssistantMessageBubble } from '../atoms/AssistantMessageBubble.js';
@@ -141,6 +142,7 @@ import { WelcomeScreen } from '../atoms/WelcomeScreen.js';
 import { AgentMetricsContainer } from '../containers/AgentMetricsContainer.js';
 import { AgentSessionTimelineContainer } from '../containers/AgentSessionTimelineContainer.js';
 import { OnboardingContainer } from '../containers/Onboarding/OnboardingContainer.js';
+import { SessionArtifactsDrawerContainer } from '../containers/SessionArtifactsDrawerContainer.js';
 import { BrandLogo } from './brand.js';
 import type { AtomSlots } from './SlotsProvider.js';
 
@@ -315,6 +317,8 @@ export const defaultSlots = {
   ArtifactsButton,
   ComposerArtifactsPanel,
   SessionArtifactsCard,
+  SessionArtifactsDrawer,
+  SessionArtifactsDrawerContainer,
   SessionArtifactsToggleButton,
   SaveAgentButton,
   AgentUnsavedChangesStatus,
