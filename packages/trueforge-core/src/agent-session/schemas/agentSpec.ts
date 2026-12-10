@@ -309,48 +309,70 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-interface ZodDefLike {
-  type?: string;
-  innerType?: z.ZodType;
-  in?: z.ZodType;
-  element?: z.ZodType;
-  catchall?: { def?: { type?: string } };
-}
-
-function stripUnknownStrictKeys(value: unknown, schema: z.ZodType): unknown {
-  const def = schema.def as unknown as ZodDefLike;
-  const type = def.type;
-
-  if ((type === 'optional' || type === 'nullable' || type === 'default') && def.innerType) {
+function stripUnknownStrictKeys(value: unknown, schema: unknown): unknown {
+  if (schema instanceof z.ZodOptional || schema instanceof z.ZodNullable || schema instanceof z.ZodDefault) {
     if (value === undefined || value === null) {
       return value;
     }
-    return stripUnknownStrictKeys(value, def.innerType);
+    return stripUnknownStrictKeys(value, schema.unwrap());
   }
 
-  if (type === 'pipe' && def.in) {
-    return stripUnknownStrictKeys(value, def.in);
+  if (schema instanceof z.ZodPipe) {
+    return stripUnknownStrictKeys(value, schema.in);
   }
 
-  if (type === 'array' && def.element) {
+  if (schema instanceof z.ZodArray) {
     if (!Array.isArray(value)) {
       return value;
     }
-    const element = def.element;
+    const element = schema.element;
     return value.map(item => stripUnknownStrictKeys(item, element));
   }
 
-  if (type === 'object') {
+  if (schema instanceof z.ZodUnion) {
+    for (const option of schema.options) {
+      if (option instanceof z.ZodType && option.safeParse(value).success) {
+        return value;
+      }
+    }
+    const literalKeys = new Set<string>();
+    for (const option of schema.options) {
+      if (option instanceof z.ZodObject) {
+        for (const [key, field] of Object.entries(option.shape)) {
+          if (field instanceof z.ZodLiteral) {
+            literalKeys.add(key);
+          }
+        }
+      }
+    }
+    for (const option of schema.options) {
+      if (!(option instanceof z.ZodType)) {
+        continue;
+      }
+      if (
+        option instanceof z.ZodObject &&
+        isPlainObject(value) &&
+        [...literalKeys].some(key => value[key] !== undefined && !Object.hasOwn(option.shape, key))
+      ) {
+        continue;
+      }
+      const candidate = stripUnknownStrictKeys(value, option);
+      if (option.safeParse(candidate).success) {
+        return candidate;
+      }
+    }
+    return value;
+  }
+
+  if (schema instanceof z.ZodObject) {
     if (!isPlainObject(value)) {
       return value;
     }
-    const shape = (schema as z.ZodObject).shape as Record<string, z.ZodType | undefined>;
-    const isStrict = def.catchall?.def?.type === 'never';
+    const isStrict = schema.def.catchall instanceof z.ZodNever;
     const result: Record<string, unknown> = {};
     for (const [key, val] of Object.entries(value)) {
-      const fieldSchema = shape[key];
-      if (fieldSchema !== undefined) {
-        result[key] = stripUnknownStrictKeys(val, fieldSchema);
+      if (Object.hasOwn(schema.shape, key)) {
+        result[key] = stripUnknownStrictKeys(val, schema.shape[key]);
       } else if (!isStrict) {
         result[key] = val;
       }

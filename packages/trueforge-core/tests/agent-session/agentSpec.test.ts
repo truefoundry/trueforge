@@ -119,11 +119,64 @@ describe('parseStoredAgentSpec', () => {
     expect('legacy_flag' in parsed.config).toBe(false);
   });
 
+  it('strips leftover keys inside union model schemas while keeping loose params and response_format extensions', () => {
+    const fixed = parseStoredAgentSpec({
+      model: {
+        type: 'fixed',
+        name: 'openai/gpt-4o',
+        removed_model_key: true,
+        params: { temperature: 0.3, custom_provider_param: 'keep-me' },
+      },
+      response_format: {
+        type: 'json_schema',
+        provider_ext: 'keep',
+        json_schema: { name: 'out', extra_schema_key: 1 },
+      },
+    });
+
+    expect(fixed.model).toEqual({
+      type: 'fixed',
+      name: 'openai/gpt-4o',
+      params: { temperature: 0.3, custom_provider_param: 'keep-me' },
+    });
+    expect(fixed.response_format).toEqual({
+      type: 'json_schema',
+      provider_ext: 'keep',
+      json_schema: { name: 'out', extra_schema_key: 1 },
+    });
+
+    const auto = parseStoredAgentSpec({
+      model: {
+        type: 'auto',
+        candidate_models: ['openai/gpt-4o', 'openai/gpt-4o-mini', 'openai/o3-mini'],
+        removed_auto_key: 42,
+      },
+    });
+    expect(auto.model).toEqual({
+      type: 'auto',
+      candidate_models: ['openai/gpt-4o', 'openai/gpt-4o-mini', 'openai/o3-mini'],
+    });
+
+    const legacy = parseStoredAgentSpec({
+      model: {
+        name: 'openai/gpt-4o',
+        removed_legacy_key: 'drop-me',
+      },
+    });
+    expect(legacy.model).toEqual({ type: 'fixed', name: 'openai/gpt-4o' });
+  });
+
   it('still rejects invalid known field types on persisted manifests', () => {
     expect(() =>
       parseStoredAgentSpec({
         ...validManifest,
         config: { iteration_limit: -5 },
+      }),
+    ).toThrow();
+
+    expect(() =>
+      parseStoredAgentSpec({
+        model: { type: 'bogus', name: 'openai/gpt-4o' },
       }),
     ).toThrow();
   });
