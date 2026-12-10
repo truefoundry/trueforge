@@ -8,7 +8,7 @@ import { Icon } from '../icons/Icon.js';
 import { useOptionalShellMode } from '../server/ShellModeContext.js';
 import { auiButtonClass } from './lib/buttonClasses.js';
 import { cn } from './lib/cn.js';
-import { pageHeaderTitleClassName } from './PageHeader.js';
+
 /** Dynamic chat title for named agents and New Chat / New Agent drafts. */
 export function NamedAgentHeaderLabel({ className }: { className?: string }) {
   const shell = useOptionalShellMode();
@@ -26,7 +26,8 @@ export function NamedAgentHeaderLabel({ className }: { className?: string }) {
     (shell.mode.isMutable === false || (shell.mode.isMutable && shell.mode.agentId != null));
 
   return (
-    <h1 className={cn('flex min-w-0 items-center gap-1.5', pageHeaderTitleClassName, className)}>
+    // Flex + truncate on the same node does not ellipsize; constrain the text span instead.
+    <h1 className={cn('flex min-w-0 w-full items-center gap-1.5 text-md font-semibold text-text-primary', className)}>
       {showBackToAgents ? (
         <button
           type="button"
@@ -42,7 +43,7 @@ export function NamedAgentHeaderLabel({ className }: { className?: string }) {
         </button>
       ) : null}
       {showAgentIcon ? <Icon name="agent-2" className="text-text-secondary size-4 shrink-0" aria-hidden /> : null}
-      <span className="truncate" title={displayName}>
+      <span className="min-w-0 flex-1 truncate" title={displayName}>
         {displayName}
       </span>
     </h1>
