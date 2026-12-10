@@ -183,7 +183,7 @@ function ArtifactsPageBody() {
   };
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col bg-primary-bg">
+    <div className="relative flex h-full min-h-0 flex-col bg-card-bg">
       <PageHeader
         title="Artifacts"
         end={
@@ -192,61 +192,54 @@ function ArtifactsPageBody() {
           </div>
         }
       />
-      <div
-        className={cn(
-          'flex min-h-0 min-w-0 flex-1 flex-col px-4 py-4',
-          // Empty / error states scroll on this pane; the table card owns its own overflow.
-          (error != null || showSkeleton || artifacts.length === 0) && 'overflow-auto',
-        )}
-      >
-        {error != null ? (
-          <div role="alert" className="flex h-full flex-col items-center justify-center">
-            <EmptyScreen
-              title="Couldn't load artifacts"
-              description={error}
-              className="h-auto min-h-0 flex-none py-0"
-            />
-          </div>
-        ) : showSkeleton ? (
-          <div className="flex flex-col gap-2" role="status" aria-label="Loading artifacts">
-            {Array.from({ length: 5 }, (_, i) => (
-              <Skeleton key={i} className="h-12 w-full rounded-md" />
-            ))}
-          </div>
-        ) : artifacts.length === 0 ? (
-          <ArtifactsEmptyState title={name} />
-        ) : (
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border">
-            <div className="min-h-0 flex-1 overflow-auto">
-              <ArtifactsTable
-                artifacts={artifacts}
-                selectedKey={preview.target?.turnId}
-                onOpen={openPreview}
-                onDownload={artifact => void downloadArtifact(artifact)}
-                onEdit={setEditing}
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className={cn('min-h-0 flex-1 overflow-auto', error != null ? 'flex flex-col' : undefined)}>
+          {error != null ? (
+            <div role="alert" className="flex flex-1 flex-col items-center justify-center">
+              <EmptyScreen
+                title="Couldn't load artifacts"
+                description={error}
+                className="h-auto min-h-0 flex-none py-0"
               />
             </div>
-            {hasPageNav ? (
-              <div className="shrink-0 border-t border-border">
-                <TableTokenPagination
-                  pageSize={pageSize}
-                  rowCount={artifacts.length}
-                  canPrev={previousPageToken != null}
-                  canNext={nextPageToken != null}
-                  onPrev={() => setPageCursor({ scope: pageScope, token: previousPageToken })}
-                  onNext={handleNextPage}
-                  pageSizeOptions={PAGE_SIZE_OPTIONS}
-                  onPageSizeChange={setPageSize}
-                />
-              </div>
-            ) : null}
+          ) : showSkeleton ? (
+            <div className="flex flex-col gap-2 py-1" role="status" aria-label="Loading artifacts">
+              {Array.from({ length: 5 }, (_, i) => (
+                <Skeleton key={i} className="h-12 w-full rounded-md" />
+              ))}
+            </div>
+          ) : artifacts.length === 0 ? (
+            <ArtifactsEmptyState title={name} />
+          ) : (
+            <ArtifactsTable
+              artifacts={artifacts}
+              selectedKey={preview.target?.turnId}
+              onOpen={openPreview}
+              onDownload={artifact => void downloadArtifact(artifact)}
+              onEdit={setEditing}
+            />
+          )}
+        </div>
+        {!showSkeleton && error == null && (artifacts.length > 0 || hasPageNav) ? (
+          <div className="shrink-0 border-t border-border">
+            <TableTokenPagination
+              pageSize={pageSize}
+              rowCount={artifacts.length}
+              canPrev={previousPageToken != null}
+              canNext={nextPageToken != null}
+              onPrev={() => setPageCursor({ scope: pageScope, token: previousPageToken })}
+              onNext={handleNextPage}
+              pageSizeOptions={PAGE_SIZE_OPTIONS}
+              onPageSizeChange={setPageSize}
+            />
           </div>
-        )}
+        ) : null}
       </div>
       <SideDrawer
         open={previewOpen}
         onOpenChange={handlePreviewDrawerOpenChange}
         title={preview.target?.name ?? 'Preview'}
+        hideHeader
         size="2xl"
         bodyClassName="overflow-hidden"
       >

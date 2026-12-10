@@ -100,7 +100,7 @@ export function ArtifactsTable({ artifacts, selectedKey, onOpen, onDownload, onE
       rowClassName={artifact =>
         artifactPreviewKey(artifact) === selectedKey ? 'bg-secondary-button-hover' : undefined
       }
-      className="min-w-160"
+      className="min-w-160 bg-card-bg"
     />
   );
 }

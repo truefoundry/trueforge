@@ -313,7 +313,9 @@ export function FilePreviewPanel({
       onKeyDown={onPanelKeyDown}
       style={placement === 'side' && widthPx != null ? { width: `${widthPx}px` } : undefined}
       className={cn(
-        'aui-file-preview relative flex min-h-0 min-w-0 flex-col bg-primary-bg outline-none',
+        'aui-file-preview relative flex min-h-0 min-w-0 flex-col outline-none',
+        // Drawer fill matches SideDrawer (`card-bg`, same as Save agent); other placements keep page surface.
+        placement === 'fill' ? 'bg-card-bg' : 'bg-primary-bg',
         placement === 'overlay' && 'absolute inset-0 z-30',
         // Fills the chat pane only. The app sidebar and top bar stay visible.
         placement === 'full' && 'absolute inset-0 z-30 overflow-hidden rounded-xl',

@@ -152,7 +152,11 @@ describe('ArtifactsPage', () => {
     renderWith(createMockArtifactServer({ listArtifacts: async () => ({ data: sample }), readArtifactFile }));
     fireEvent.click(await screen.findByText('Q4 brief'));
     await waitFor(() => expect(readArtifactFile).toHaveBeenCalledWith({ id: 'a1' }));
-    expect(await screen.findByRole('dialog', { name: 'Q4 brief' })).toBeInTheDocument();
+    const drawer = await screen.findByRole('dialog', { name: 'Q4 brief' });
+    expect(drawer).toBeInTheDocument();
+    // Drawer already fills the pane; expand/compress would be a no-op, so they stay hidden.
+    expect(within(drawer).queryByRole('button', { name: 'Full page' })).not.toBeInTheDocument();
+    expect(within(drawer).queryByRole('button', { name: 'Exit full page' })).not.toBeInTheDocument();
   });
 
   it('puts the artifact in the URL on open, and deep-links by id', async () => {

@@ -114,6 +114,8 @@ export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }:
   };
 
   const { folder } = target;
+  // Fill without a portal target is already the whole drawer; expand would not change the layout.
+  const canExpandFullPage = !fillContainer || fullPagePortalTarget != null;
   return (
     <FilePreviewPanel
       name={folder == null || selectedPath == null ? target.name : filenameFromPath(selectedPath)}
@@ -122,9 +124,13 @@ export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }:
       onClose={preview.close}
       onDownload={handleDownload}
       onReload={reload}
-      onEnterFullPage={() => preview.setPresentation('full')}
-      onExitFullPage={() => preview.setPresentation('panel')}
       downloadBusy={downloadBusy}
+      {...(canExpandFullPage
+        ? {
+            onEnterFullPage: () => preview.setPresentation('full'),
+            onExitFullPage: () => preview.setPresentation('panel'),
+          }
+        : {})}
       {...(fullPagePortalTarget !== undefined ? { fullPagePortalTarget } : {})}
       {...(folder == null
         ? {}
