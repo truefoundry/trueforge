@@ -1,9 +1,9 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useId, useMemo, useRef, useState } from 'react';
 
-import { MAX_AUTO_CANDIDATE_MODELS, MIN_AUTO_CANDIDATE_MODELS } from '../../atoms/draft/autoModel.js';
+import { MIN_AUTO_CANDIDATE_MODELS } from '../../atoms/draft/autoModel.js';
 import { displayModelLabel } from '../../atoms/draft/DraftModelCatalogPanel.js';
 import { cn } from '../../atoms/lib/cn.js';
 import { Button } from '../../atoms/primitives/Button.js';
@@ -14,7 +14,7 @@ import { queryKeys } from '../../server/queryKeys.js';
 import { useOptionalServer } from '../../server/ServerContext.js';
 import type { AutoRoutingCategory, ModelSelection } from '../../server/types.js';
 import { getErrorMessage } from '../../utils/getErrorMessage.js';
-import AutoModelPickerPopover, { type PickerBlock } from './AutoModelPickerPopover.js';
+import AutoModelPickerModal from './AutoModelPickerModal.js';
 import { AUTO_ROUTING_TIERS, tierCoverageCounts, tierLabel, uncoveredTiers } from './autoRoutingTiers.js';
 import { TierCells, TierColumnHeaders } from './TierCells.js';
 
@@ -122,7 +122,6 @@ const AutoModelCandidateList = ({ candidateModels, turningOn, saving, onSave }: 
   const queryClient = useServerQueryClient();
   const listboxId = useId();
   const addButtonRef = useRef<HTMLButtonElement>(null);
-  const pickerRef = useRef<HTMLDivElement>(null);
 
   const [selected, setSelected] = useState<string[]>(candidateModels);
   const [open, setOpen] = useState(false);
@@ -154,7 +153,6 @@ const AutoModelCandidateList = ({ candidateModels, turningOn, saving, onSave }: 
     () => turningOn || !sameSelection({ left: selected, right: candidateModels }),
     [turningOn, selected, candidateModels],
   );
-  const atLimit = selected.length >= MAX_AUTO_CANDIDATE_MODELS;
   const belowMinimum = selected.length < MIN_AUTO_CANDIDATE_MODELS;
   const status = describeSelection({
     selectedCount: selected.length,
@@ -167,45 +165,17 @@ const AutoModelCandidateList = ({ candidateModels, turningOn, saving, onSave }: 
   // The server refuses a list with a tier no model serves, so Update waits for every tier to be covered.
   const canSave = !saving && !belowMinimum && !hasProblem && gaps.length === 0;
 
-  const limitBlock = useMemo<PickerBlock | null>(
-    () =>
-      atLimit
-        ? {
-            title: 'Model limit reached',
-            text: `Auto can use at most ${String(MAX_AUTO_CANDIDATE_MODELS)} models. Remove one to add another.`,
-          }
-        : null,
-    [atLimit],
-  );
-
   const toggle = useCallback(
     (name: string) =>
       setSelected(current => (current.includes(name) ? current.filter(item => item !== name) : [...current, name])),
     [],
   );
-  const close = useCallback(() => setOpen(false), []);
-
-  useEffect(() => {
-    if (!open) return;
-    const handleOutsidePress = (event: MouseEvent) => {
-      if (event.target instanceof Node && pickerRef.current?.contains(event.target)) return;
-      close();
-    };
-    document.addEventListener('mousedown', handleOutsidePress);
-    return () => document.removeEventListener('mousedown', handleOutsidePress);
-  }, [open, close]);
-
-  const handleKeyDown = useCallback(
-    (event: KeyboardEvent<HTMLDivElement>) => {
-      if (event.key !== 'Escape' || !open) return;
-      // Closes only the picker; without this the settings dialog would close with it.
-      event.stopPropagation();
-      close();
-      addButtonRef.current?.focus();
-    },
-    [open, close],
-  );
   const handleSave = useCallback(() => onSave(selected), [onSave, selected]);
+  // When the picker closes (Done, Escape, or backdrop), return focus to the button that opened it.
+  const handlePickerOpenChange = useCallback((next: boolean) => {
+    setOpen(next);
+    if (!next) addButtonRef.current?.focus();
+  }, []);
 
   if (modelsQuery.isPending) {
     return (
@@ -216,7 +186,7 @@ const AutoModelCandidateList = ({ candidateModels, turningOn, saving, onSave }: 
   }
 
   return (
-    <div className="border-t border-border" onKeyDown={handleKeyDown}>
+    <div className="border-t border-border">
       <div className={cn(GRID_CLASS, 'pb-2 pt-4 text-xs uppercase tracking-[0.08em]')} style={GRID_STYLE}>
         <div className="text-text-secondary">Model</div>
         <TierColumnHeaders />
@@ -277,27 +247,26 @@ const AutoModelCandidateList = ({ candidateModels, turningOn, saving, onSave }: 
       ) : null}
 
       <div className="flex items-center justify-between gap-4 border-t border-border px-6 py-3.5">
-        <div ref={pickerRef} className="relative">
+        <div>
           <Button.Secondary
             ref={addButtonRef}
             size="small"
             type="button"
-            aria-haspopup="listbox"
-            aria-expanded={open}
-            aria-controls={open ? listboxId : undefined}
+            aria-haspopup="dialog"
             disabled={saving}
-            onClick={() => setOpen(current => !current)}
+            onClick={() => setOpen(true)}
           >
             <Icon name="plus" />
             Add models
           </Button.Secondary>
           {open ? (
-            <AutoModelPickerPopover
+            <AutoModelPickerModal
+              open
+              onOpenChange={handlePickerOpenChange}
               listboxId={listboxId}
               models={models}
-              selected={selectedSet}
-              limitBlock={limitBlock}
-              onToggle={toggle}
+              initialSelected={selectedSet}
+              onApply={setSelected}
             />
           ) : null}
         </div>

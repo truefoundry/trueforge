@@ -10,26 +10,6 @@ export function tierLabel(category: AutoRoutingCategory): string {
   return category.charAt(0).toUpperCase() + category.slice(1);
 }
 
-export type TierCell = {
-  category: AutoRoutingCategory;
-  covered: boolean;
-  /** First or last tier of a covered stretch; a lone tier is both. */
-  isEnd: boolean;
-  /** The covered stretch continues into the next tier. */
-  joinsNext: boolean;
-};
-
-/** One cell per tier. Covered tiers are normally one stretch, but a gap in the list is drawn as a gap. */
-export function tierCells(categories: readonly AutoRoutingCategory[]): TierCell[] {
-  const covered = AUTO_ROUTING_TIERS.map(tier => categories.includes(tier));
-  return AUTO_ROUTING_TIERS.map((category, index) => {
-    const isCovered = covered[index] === true;
-    const previous = index > 0 && covered[index - 1] === true;
-    const next = covered[index + 1] === true;
-    return { category, covered: isCovered, isEnd: isCovered && !(previous && next), joinsNext: isCovered && next };
-  });
-}
-
 /** How many of the given models serve each tier, in tier order. */
 export function tierCoverageCounts(models: readonly (readonly AutoRoutingCategory[])[]): number[] {
   return AUTO_ROUTING_TIERS.map(tier => models.filter(categories => categories.includes(tier)).length);

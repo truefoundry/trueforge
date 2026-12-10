@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 
-import type { PickerBlock } from '../../containers/SettingsBuilder/AutoModelPickerPopover.js';
+import type { PickerBlock } from '../../containers/SettingsBuilder/AutoModelPickerModal.js';
 import { AUTO_ROUTING_TIERS } from '../../containers/SettingsBuilder/autoRoutingTiers.js';
 import { TierCells, TierColumnHeaders } from '../../containers/SettingsBuilder/TierCells.js';
 import { Icon } from '../../icons/Icon.js';

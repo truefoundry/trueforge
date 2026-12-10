@@ -398,6 +398,9 @@ describe('ModelSettings Auto mode switch', () => {
       return row;
     };
     const update = () => screen.getByRole('button', { name: 'Update' });
+    // The modal's own Save, which applies the draft to the card. Here the card's button reads "Update", so it is
+    // unambiguous; in the turning-on flow below the card also says "Save", so that block scopes to the dialog.
+    const save = () => screen.getByRole('button', { name: 'Save' });
 
     it('draws each saved model against the tiers it covers, with a coverage count per tier', async () => {
       renderPicker({ saved: covering });
@@ -437,7 +440,7 @@ describe('ModelSettings Auto mode switch', () => {
       expect(screen.queryByRole('button', { name: 'Update' })).toBeNull();
     });
 
-    it('lists supported models by provider, then unsupported ones by provider, alphabetically', async () => {
+    it('lists providers alphabetically in the left pane and orders a provider’s models supported-first', async () => {
       const unsupported = (name: string) => ({ name, unsupportedReason: 'No tools.' });
       const supported = (name: string) => ({ name, categories: ['basic'] satisfies AutoRoutingCategory[] });
       renderPicker({
@@ -452,12 +455,26 @@ describe('ModelSettings Auto mode switch', () => {
       });
 
       const list = await openPicker();
-      expect(within(list).getAllByRole('group')).toHaveLength(4);
+      // One tab per provider, alphabetical, with the first provider active by default.
+      const tabs = screen.getAllByRole('tab');
+      expect(tabs).toHaveLength(3);
+      expect(tabs[0]).toHaveAccessibleName('aaa');
+      expect(tabs[1]).toHaveAccessibleName('bbb');
+      expect(tabs[2]).toHaveAccessibleName('ccc');
+      expect(screen.getByRole('tab', { name: 'aaa' })).toHaveAttribute('aria-selected', 'true');
       expect(
         within(list)
           .getAllByRole('option')
           .map(item => item.getAttribute('aria-label')),
-      ).toEqual(['b1', 'c2', 'c3', 'a1', 'a2', 'c1']);
+      ).toEqual(['a1', 'a2']);
+
+      // Switching provider shows its models, supported ones first, then by id.
+      fireEvent.click(screen.getByRole('tab', { name: 'ccc' }));
+      expect(
+        within(list)
+          .getAllByRole('option')
+          .map(item => item.getAttribute('aria-label')),
+      ).toEqual(['c2', 'c3', 'c1']);
     });
 
     it('lists every model by provider with its tiers, and shows unsupported ones as not supported', async () => {
@@ -475,8 +492,12 @@ describe('ModelSettings Auto mode switch', () => {
       expect(within(option('fable')).getByText('Not supported')).toBeInTheDocument();
       expect(option('fable')).toHaveAttribute('aria-disabled', 'true');
       expect(option('grok')).not.toHaveAttribute('aria-disabled');
-      // A provider with both kinds of model is listed once per block.
-      expect(screen.getAllByRole('group', { name: 'acct' })).toHaveLength(2);
+      // The only provider shows as a single tab (with its selected-count badge), holding both its supported and
+      // unsupported models.
+      const tabs = screen.getAllByRole('tab');
+      expect(tabs).toHaveLength(1);
+      expect(tabs[0]).toHaveAccessibleName(/acct/);
+      expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
     });
 
     it('treats a model whose Auto routing support is not reported as unsupported', async () => {
@@ -514,15 +535,21 @@ describe('ModelSettings Auto mode switch', () => {
       expect(screen.getByText('No models match.')).toBeInTheDocument();
     });
 
-    it('keeps the list open while models are ticked, and shows the new row at once', async () => {
+    it('applies the ticked models to the card only once Save is pressed', async () => {
       renderPicker();
 
       await openPicker();
       fireEvent.click(option('haiku'));
       fireEvent.click(option('opus'));
 
+      // Still a draft: the modal stays open and the card has gained no rows yet.
       expect(screen.getByRole('listbox', { name: 'Models Auto can choose from' })).toBeInTheDocument();
       expect(option('haiku')).toHaveAttribute('aria-selected', 'true');
+      expect(screen.queryByRole('button', { name: 'Remove acct/haiku' })).toBeNull();
+
+      fireEvent.click(save());
+      expect(screen.queryByRole('listbox')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Remove acct/haiku' })).toBeInTheDocument();
       // Two models already cover every tier, but Auto needs at least three to be saved.
       expect(screen.getByRole('status')).toHaveTextContent('Pick at least 3 to update.');
     });
@@ -533,6 +560,7 @@ describe('ModelSettings Auto mode switch', () => {
 
       await openPicker();
       for (const model of [haiku, sonnet, opus, gemini]) fireEvent.click(option(model.name.replace('acct/', '')));
+      fireEvent.click(save());
       expect(screen.getByRole('button', { name: 'Remove acct/sonnet' })).toBeInTheDocument();
       await waitFor(() => expect(getCapabilities).toHaveBeenCalled());
       const callsBeforeSave = getCapabilities.mock.calls.length;
@@ -552,10 +580,13 @@ describe('ModelSettings Auto mode switch', () => {
       await openPicker();
       // Two models already cover every tier, so only the minimum count is missing.
       for (const id of ['haiku', 'opus']) fireEvent.click(option(id));
+      fireEvent.click(save());
       expect(update()).toBeDisabled();
       expect(screen.getByRole('status')).toHaveTextContent('Pick at least 3 to update.');
 
+      await openPicker();
       fireEvent.click(option('sonnet'));
+      fireEvent.click(save());
       expect(update()).toBeEnabled();
       expect(screen.getByRole('status')).not.toHaveTextContent('Pick at least 3');
     });
@@ -569,15 +600,18 @@ describe('ModelSettings Auto mode switch', () => {
       expect(screen.getByRole('status')).toHaveTextContent('Frontier has no model. Add a model that covers it.');
       expect(update()).toBeDisabled();
 
-      // With enough models, the missing tier is all that holds Update back.
+      // A Basic-only model does not fill the Frontier gap, so Update stays held back.
       await openPicker();
       fireEvent.click(option('grok'));
+      fireEvent.click(save());
       expect(screen.getByRole('status')).toHaveTextContent('Frontier has no model');
       expect(update()).toBeDisabled();
-      fireEvent.click(option('grok'));
 
-      // Returning opus restores the saved set, so there is nothing left to update.
+      // Dropping grok again and putting opus back restores the saved set, so there is nothing left to update.
+      await openPicker();
+      fireEvent.click(option('grok'));
       fireEvent.click(option('opus'));
+      fireEvent.click(save());
       expect(screen.queryByText('No model')).toBeNull();
       expect(screen.queryByRole('button', { name: 'Update' })).toBeNull();
     });
@@ -630,14 +664,15 @@ describe('ModelSettings Auto mode switch', () => {
       expect(option('model-10')).toHaveAttribute('aria-disabled', 'true');
       expect(option('model-11')).toHaveAttribute('aria-disabled', 'true');
       expect(option('model-00')).not.toHaveAttribute('aria-disabled');
-      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+      expect(screen.getByText('10 of 10 selected')).toBeInTheDocument();
       fireEvent.focus(option('model-10'));
       expect(await screen.findByRole('tooltip')).toHaveTextContent('Auto can use at most 10 models.');
 
       fireEvent.click(option('model-10'));
       expect(option('model-10')).toHaveAttribute('aria-selected', 'false');
 
-      fireEvent.click(screen.getByRole('button', { name: 'Remove acct/model-00' }));
+      // Unticking a chosen model frees a slot in the draft.
+      fireEvent.click(option('model-00'));
       expect(option('model-10')).not.toHaveAttribute('aria-disabled');
     });
 
@@ -661,6 +696,7 @@ describe('ModelSettings Auto mode switch', () => {
 
       await openPicker();
       for (const id of ['sonnet', 'opus', 'gemini']) fireEvent.click(option(id));
+      fireEvent.click(save());
       // Five picks covering every tier, but the server would refuse the one the admin cannot use.
       expect(update()).toBeDisabled();
       expect(screen.getByRole('status')).toHaveTextContent('Remove the flagged models to update.');
@@ -681,40 +717,42 @@ describe('ModelSettings Auto mode switch', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Add models' }));
       expect(option('fable')).toHaveAttribute('aria-selected', 'true');
       fireEvent.click(option('fable'));
+      expect(option('fable')).toHaveAttribute('aria-selected', 'false');
+      fireEvent.click(save());
 
       expect(screen.queryByRole('button', { name: 'Remove acct/fable' })).toBeNull();
     });
 
-    it('opens as an overlay beside the button, adding no room of its own to the card', async () => {
+    it('opens the picker inside a centered dialog', async () => {
       renderPicker();
 
       const list = await openPicker();
-      const popover = list.parentElement;
-      expect(popover).toHaveClass('absolute');
-      expect(screen.getByRole('button', { name: 'Add models' }).parentElement).toContainElement(popover);
+      expect(screen.getByRole('dialog', { name: 'Add models' })).toContainElement(list);
     });
 
-    it('closes the list on Escape and returns focus to the button', async () => {
+    it('discards the draft and returns focus when the picker is closed on Escape', async () => {
       renderPicker();
 
       await openPicker();
-      fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Search models' }), { key: 'Escape' });
+      fireEvent.click(option('haiku'));
+      const cancel = new Event('cancel', { bubbles: true, cancelable: true });
+      fireEvent(screen.getByRole('dialog', { name: 'Add models' }), cancel);
       expect(screen.queryByRole('listbox')).toBeNull();
+      // The tick was never applied, so the card gained no row.
+      expect(screen.queryByRole('button', { name: 'Remove acct/haiku' })).toBeNull();
       expect(screen.getByRole('button', { name: 'Add models' })).toHaveFocus();
     });
 
-    it('closes the list on an outside click or by pressing the button again, not on a click inside', async () => {
+    it('applies the draft and returns focus when Save is pressed', async () => {
       renderPicker();
 
       await openPicker();
-      fireEvent.mouseDown(option('haiku'));
+      fireEvent.click(option('haiku'));
       expect(screen.getByRole('listbox', { name: 'Models Auto can choose from' })).toBeInTheDocument();
-      fireEvent.mouseDown(document.body);
+      fireEvent.click(save());
       expect(screen.queryByRole('listbox')).toBeNull();
-
-      await openPicker();
-      fireEvent.click(screen.getByRole('button', { name: 'Add models' }));
-      expect(screen.queryByRole('listbox')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Remove acct/haiku' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Add models' })).toHaveFocus();
     });
 
     it('hides the list while the tenant has Auto turned off', async () => {
@@ -746,7 +784,11 @@ describe('ModelSettings Auto mode switch', () => {
           configuration: { getConfiguration: async () => withAutoOff(saved), updateConfiguration },
         });
       const autoSwitch = () => screen.findByRole('switch', { name: 'Auto model routing' });
+      // The card's Save (turning Auto on). While the picker is open the card is hidden behind it and the dialog has
+      // its own Save, so apply the draft with `modalSave` first, then use `save` once the dialog has closed.
       const save = () => screen.getByRole('button', { name: 'Save' });
+      const modalSave = () =>
+        within(screen.getByRole('dialog', { name: 'Add models' })).getByRole('button', { name: 'Save' });
 
       it('shows the list with a Save that waits for a valid list, saving nothing on the flip itself', async () => {
         const updateConfiguration = vi.fn(async () => withModels(covering));
@@ -762,6 +804,7 @@ describe('ModelSettings Auto mode switch', () => {
 
         await openPicker();
         for (const model of [haiku, sonnet, opus]) fireEvent.click(option(model.name.replace('acct/', '')));
+        fireEvent.click(modalSave());
         expect(save()).toBeEnabled();
       });
 
@@ -774,6 +817,7 @@ describe('ModelSettings Auto mode switch', () => {
 
         await openPicker();
         for (const model of [haiku, sonnet, opus, gemini]) fireEvent.click(option(model.name.replace('acct/', '')));
+        fireEvent.click(modalSave());
         fireEvent.click(save());
 
         await waitFor(() =>
