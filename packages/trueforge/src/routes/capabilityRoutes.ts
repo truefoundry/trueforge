@@ -44,6 +44,7 @@ const SettingsCapabilitySchema = z
     web_search: SettingsCapabilitySectionSchema,
     memory_providers: SettingsCapabilitySectionSchema,
     auto_model_routing: SettingsCapabilitySectionSchema,
+    decision_models: SettingsCapabilitySectionSchema,
   })
   .openapi('SettingsCapability');
 

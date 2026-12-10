@@ -101,6 +101,7 @@ import { TrueForgeAuthorizer, type Authorizer } from './auth/authorizer';
 import { createAuthenticator } from './auth/createAuthenticator';
 import type { RequestContext } from './auth/identity';
 import { initOidc } from './auth/oidc';
+import { DecisionModelCatalog } from './catalog/DecisionModelCatalog';
 import { McpCatalog } from './catalog/McpCatalog';
 import { MemoryCatalog } from './catalog/MemoryCatalog';
 import { ModelCatalog } from './catalog/ModelCatalog';
@@ -114,6 +115,7 @@ import type { IAccessControlStore } from './db/accessControlStore';
 import type { IAgentStore } from './db/agentStore';
 import type { IArtifactStore } from './db/artifactStore';
 import type { IConfigurationStore } from './db/configurationStore';
+import type { IDecisionModelStore } from './db/decisionModelStore';
 import type { IMcpServerWithAuthStore } from './db/mcpServerStore';
 import { McpServerWithAuthStore } from './db/McpServerWithAuthStore';
 import type { IMemoryIngestStore } from './db/memoryIngestStore';
@@ -153,9 +155,10 @@ import {
 import { ActiveTurnRegistry } from './runtime/activeTurns';
 import { EventSubscriptionRegistry } from './runtime/event-subscription';
 import { enableRedisOpenTelemetry, type ConnectedRedis } from './runtime/redis';
+import { createStoredDecisionModelRouting } from './runtime/storedDecisionModelRouting';
 import { initSentry } from './sentry';
 import { printStandaloneStartupBanner } from './startupBanner';
-import { loadDecisionModel } from './truefoundry/decisionModel';
+import { createTrueFoundryModelRouting } from './truefoundry/decisionModel';
 import { TrueFoundryAuthorizer } from './truefoundry/TrueFoundryAuthorizer';
 import { TrueFoundryMemoryProviderStore } from './truefoundry/TrueFoundryMemoryProviderStore';
 import { TrueFoundrySandboxEnvironmentStore } from './truefoundry/TrueFoundrySandboxEnvironmentStore';
@@ -193,6 +196,7 @@ interface ServerPersistence<TTransaction> {
   tokenStore: IOAuthTokenStore<TTransaction>;
   webSearchProviderStore: IWebSearchProviderStore<TTransaction>;
   memoryProviderStore: IMemoryProviderStore<TTransaction>;
+  decisionModelStore: IDecisionModelStore<TTransaction>;
   /** Stores the in-process memory-ingest loop reads; undefined where the dedicated controller owns it. */
   memoryIngest: (Omit<TenantMemoryDeps, 'providers'> & { store: IMemoryIngestStore }) | undefined;
   /** Tenant-wide feature switches; DB-backed in every mode. */
@@ -292,6 +296,7 @@ async function createStandalonePersistence(options: {
       import('./db/sqlite/sandbox-provider-store/SqliteSandboxProviderStore'),
       import('./db/sqlite/web-search-provider-store/SqliteWebSearchProviderStore'),
       import('./db/sqlite/memory-provider-store/SqliteMemoryProviderStore'),
+      import('./db/sqlite/decision-model-store/SqliteDecisionModelStore'),
       import('./db/sqlite/memory-ingest-store/SqliteMemoryIngestStore'),
       import('./db/sqlite/configuration-store/SqliteConfigurationStore'),
       import('./db/sqlite/agent-store/SqliteAgentStore'),
@@ -311,6 +316,7 @@ async function createStandalonePersistence(options: {
     { SqliteSandboxProviderStore },
     { SqliteWebSearchProviderStore },
     { SqliteMemoryProviderStore },
+    { SqliteDecisionModelStore },
     { SqliteMemoryIngestStore },
     { SqliteConfigurationStore },
     { SqliteAgentStore },
@@ -347,6 +353,7 @@ async function createStandalonePersistence(options: {
   const memoryProviderStore = buildMemoryProviderStore({
     persistenceStore: new SqliteMemoryProviderStore(db),
   });
+  const decisionModelStore = new SqliteDecisionModelStore(db);
   const configurationStore = new SqliteConfigurationStore(db);
   return {
     accessControlStore: new SqliteAccessControlStore(db),
@@ -379,6 +386,7 @@ async function createStandalonePersistence(options: {
     tokenStore,
     webSearchProviderStore,
     memoryProviderStore,
+    decisionModelStore,
     memoryIngest: { store: new SqliteMemoryIngestStore(db), memoryProviderStore, configurationStore },
     configurationStore,
     withTransaction: callback => db.transaction().execute(callback),
@@ -424,6 +432,7 @@ async function createDistributedPersistence(options: {
       import('./db/postgres/sandbox-provider-store/PostgresSandboxProviderStore'),
       import('./db/postgres/web-search-provider-store/PostgresWebSearchProviderStore'),
       import('./db/postgres/memory-provider-store/PostgresMemoryProviderStore'),
+      import('./db/postgres/decision-model-store/PostgresDecisionModelStore'),
       import('./db/postgres/configuration-store/PostgresConfigurationStore'),
       import('./db/postgres/agent-store/PostgresAgentStore'),
       import('./db/postgres/schedule-store/PostgresScheduleStore'),
@@ -442,6 +451,7 @@ async function createDistributedPersistence(options: {
     { PostgresSandboxProviderStore },
     { PostgresWebSearchProviderStore },
     { PostgresMemoryProviderStore },
+    { PostgresDecisionModelStore },
     { PostgresConfigurationStore },
     { PostgresAgentStore },
     { PostgresScheduleStore },
@@ -499,6 +509,7 @@ async function createDistributedPersistence(options: {
   const memoryProviderStore = buildMemoryProviderStore({
     persistenceStore: new PostgresMemoryProviderStore(db),
   });
+  const decisionModelStore = new PostgresDecisionModelStore(db);
   const configurationStore = new PostgresConfigurationStore(db);
   const resolveModelProviderStore = buildResolveModelProviderStore({
     persistenceStore: modelProviderStore,
@@ -561,6 +572,7 @@ async function createDistributedPersistence(options: {
     tokenStore,
     webSearchProviderStore,
     memoryProviderStore,
+    decisionModelStore,
     // Dedicated controller owns ingest when not standalone.
     memoryIngest: undefined,
     configurationStore,
@@ -586,13 +598,16 @@ async function createServerRuntime<TTransaction>(persistence: ServerPersistence<
     tokenStore,
     webSearchProviderStore,
     memoryProviderStore,
+    decisionModelStore,
     memoryIngest,
     configurationStore,
     withTransaction,
   } = persistence;
 
   const memoryProviders = new MemoryProviderCache({ logger });
-  const decisionModel = await loadDecisionModel({ client: serviceFoundryClient });
+  const resolveModelRouting = isTrueFoundryModeEnabled(configuration)
+    ? await createTrueFoundryModelRouting({ client: serviceFoundryClient })
+    : createStoredDecisionModelRouting({ decisionModelStore });
 
   const activeTurns = new ActiveTurnRegistry<TTransaction>({
     pausedKeepaliveMs: configuration.TURN_PAUSED_KEEPALIVE_SECONDS * 1000,
@@ -680,7 +695,7 @@ async function createServerRuntime<TTransaction>(persistence: ServerPersistence<
     artifactStore,
     authenticator,
     authorizer,
-    decisionModel,
+    resolveModelRouting,
     eventSubscriptions,
     logger,
     mcpCatalog: McpCatalog.load(),
@@ -708,6 +723,8 @@ async function createServerRuntime<TTransaction>(persistence: ServerPersistence<
     webSearchCatalog: WebSearchCatalog.load(),
     webSearchProviderStore,
     memoryCatalog: MemoryCatalog.load(),
+    decisionModelCatalog: DecisionModelCatalog.load(),
+    decisionModelStore,
     memoryProviderStore,
     memoryProviders,
     configurationStore,

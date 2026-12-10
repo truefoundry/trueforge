@@ -611,6 +611,7 @@ export interface SettingsCapability {
   webSearch?: SettingsCapabilitySection;
   memoryProviders?: SettingsCapabilitySection;
   autoModelRouting?: SettingsCapabilitySection;
+  decisionModels?: SettingsCapabilitySection;
 }
 
 /**
@@ -1090,6 +1091,62 @@ export interface MemoryCatalogServer<
   updateMemoryProvider(req: TUpdate): Promise<TProvider>;
 }
 
+// ---------------------------------------------------------------------------
+// Decision model — classifies tasks for Auto; public rows omit the key
+// ---------------------------------------------------------------------------
+
+/** `custom` is any OpenAI-compatible Decisions API endpoint. */
+export type DecisionModelType = 'openai' | 'custom';
+
+/** A well-known type with its preset models, or the `custom` sentinel (no presets) for a user-supplied endpoint. */
+export interface DecisionModelCatalogEntry {
+  type: DecisionModelType;
+  name: string;
+  models: { modelId: string }[];
+  logo?: string;
+}
+
+/** A configured decision model. No raw `apiKey`. */
+export interface DecisionModelBase {
+  /** Unique within the tenant; the identity used to edit, make default, and delete. */
+  name: string;
+  type: DecisionModelType;
+  modelId: string;
+  baseUrl?: string;
+  /** Auto routes with the default decision model; at most one per tenant. */
+  isDefault: boolean;
+}
+
+export interface CreateDecisionModelRequest {
+  name: string;
+  type: DecisionModelType;
+  modelId: string;
+  /** Required for `custom`; for `openai`, omit to use OpenAI's endpoint. */
+  baseUrl?: string;
+  apiKey: string;
+}
+
+/** Full replace keyed by `name`. */
+export interface UpdateDecisionModelRequest {
+  name: string;
+  type: DecisionModelType;
+  modelId: string;
+  baseUrl?: string;
+  /** Omit to keep the existing key; send a value to set/rotate. */
+  apiKey?: string;
+}
+
+export interface DecisionModelCatalogServer {
+  getDecisionModelCatalog(): Promise<DecisionModelCatalogEntry[]>;
+  listDecisionModels(): Promise<DecisionModelBase[]>;
+  createDecisionModel(req: CreateDecisionModelRequest): Promise<DecisionModelBase>;
+  updateDecisionModel(req: UpdateDecisionModelRequest): Promise<DecisionModelBase>;
+  /** Moves the tenant's default to this decision model. */
+  setDefaultDecisionModel(req: { name: string }): Promise<DecisionModelBase>;
+  /** The default decision model cannot be deleted; another must become the default first. */
+  deleteDecisionModel(req: { name: string }): Promise<void>;
+}
+
 /** Host-facing selector / compose aliases (trueforge-ui public names). */
 export type ModelSelection = ModelSelectorEntry;
 export type AgentSkill = SkillSelectorEntry;
@@ -1109,6 +1166,7 @@ export interface CatalogServer<
   TSandboxCatalog extends SandboxCatalogServer = SandboxCatalogServer,
   TWebSearchCatalog extends WebSearchCatalogServer = WebSearchCatalogServer,
   TMemoryCatalog extends MemoryCatalogServer = MemoryCatalogServer,
+  TDecisionModelCatalog extends DecisionModelCatalogServer = DecisionModelCatalogServer,
 > {
   modelCatalog: TModelCatalog;
   connectorCatalog: TConnectorCatalog;
@@ -1120,6 +1178,8 @@ export interface CatalogServer<
   webSearchCatalog?: TWebSearchCatalog;
   /** Optional — omit when the host has no memory provider settings surface. */
   memoryCatalog?: TMemoryCatalog;
+  /** Optional — omit when the host has no decision model settings surface. */
+  decisionModelCatalog?: TDecisionModelCatalog;
 }
 
 /** One tenant-wide switch. */

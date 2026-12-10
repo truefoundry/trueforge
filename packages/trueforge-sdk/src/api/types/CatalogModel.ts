@@ -3,6 +3,8 @@
 import type * as TrueForge from "../index.js";
 
 export interface CatalogModel {
+    /** Provider-neutral model id, e.g. "openai/gpt-5-4-mini". */
+    canonicalModel?: string;
     /** Upstream, provider-specific identifier sent to the provider API. */
     modelId: string;
     name: TrueForge.ResourceName;

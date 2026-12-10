@@ -136,7 +136,7 @@ export function createModelRouter(
           'tfg.model_type': 'fixed',
         },
       });
-      const classification = readClassification(decision);
+      const classification = readClassification({ decision, categories: Object.keys(prompt.categories) });
       if (classification === undefined) {
         return { reason: 'decision_error', result: undefined, fields: { answers: decision.answers } };
       }

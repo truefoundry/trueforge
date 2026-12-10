@@ -5,6 +5,7 @@ import { createCatalogRouter } from '../../../src/apis/catalog';
 import { createModelsRouter } from '../../../src/apis/models';
 import { createSettingsRouter } from '../../../src/apis/settings';
 import { createdBySubjectFromRequestContext, STANDALONE_REQUEST_CONTEXT } from '../../../src/auth/identity';
+import { DecisionModelCatalog } from '../../../src/catalog/DecisionModelCatalog';
 import { McpCatalog } from '../../../src/catalog/McpCatalog';
 import { MemoryCatalog } from '../../../src/catalog/MemoryCatalog';
 import { ModelCatalog } from '../../../src/catalog/ModelCatalog';
@@ -18,6 +19,7 @@ import type { IModelProviderStore } from '../../../src/db/modelProviderStore';
 import { SqliteAgentStore } from '../../../src/db/sqlite/agent-store/SqliteAgentStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
 import { SqliteConfigurationStore } from '../../../src/db/sqlite/configuration-store/SqliteConfigurationStore';
+import { SqliteDecisionModelStore } from '../../../src/db/sqlite/decision-model-store/SqliteDecisionModelStore';
 import { SqliteMcpServerStore } from '../../../src/db/sqlite/mcp-server-store/SqliteMcpServerStore';
 import { SqliteMemoryProviderStore } from '../../../src/db/sqlite/memory-provider-store/SqliteMemoryProviderStore';
 import { SqliteModelProviderStore } from '../../../src/db/sqlite/model-provider-store/SqliteModelProviderStore';
@@ -145,6 +147,7 @@ async function createRouters(): Promise<{
         sandboxEnvironmentStore: new SqliteSandboxEnvironmentStore(db),
         webSearchProviderStore: new SqliteWebSearchProviderStore(db),
         memoryProviderStore: new SqliteMemoryProviderStore(db),
+        decisionModelStore: new SqliteDecisionModelStore(db),
         resolveAgentStore: () => agentStore,
         withTransaction: callback => db.transaction().execute(callback),
         logger: winston.createLogger({ silent: true }),
@@ -158,6 +161,7 @@ async function createRouters(): Promise<{
       sandboxCatalog: SandboxCatalog.load(),
       webSearchCatalog: WebSearchCatalog.load(),
       memoryCatalog: MemoryCatalog.load(),
+      decisionModelCatalog: DecisionModelCatalog.load(),
     }),
     modelsRouter: createModelsRouter({
       resolveModelProviderStore: () => modelProviderStore,
@@ -333,6 +337,42 @@ describe('settings model-providers and models routers', () => {
         },
       ],
     });
+  });
+});
+
+describe('canonical_model on configured models', () => {
+  const routableModel = { ...model, name: 'claude-sonnet-5-5', canonical_model: 'anthropic/claude-sonnet-5-5' };
+
+  it('is stored and returned by the settings API', async () => {
+    const { settingsRouter } = await createRouters();
+    const response = await settingsRouter.request(
+      '/model-providers',
+      putInit({ ...anthropicBody, models: [routableModel] }),
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      data: configured('anthropic', { ...anthropicProviderWire, models: [routableModel] }),
+    });
+  });
+
+  it('lets GET /models report the model as supported for Auto routing', async () => {
+    const { settingsRouter, modelsRouter } = await createRouters();
+    await settingsRouter.request('/model-providers', putInit({ ...anthropicBody, models: [routableModel] }));
+    const body = (await (await modelsRouter.request('/')).json()) as {
+      data: { canonical_model: string | null; properties: { auto_routing: { supported: boolean } } }[];
+    };
+    expect(body.data).toHaveLength(1);
+    expect(body.data[0]?.canonical_model).toBe('anthropic/claude-sonnet-5-5');
+    expect(body.data[0]?.properties.auto_routing.supported).toBe(true);
+  });
+
+  it('rejects an empty value', async () => {
+    const { settingsRouter } = await createRouters();
+    const response = await settingsRouter.request(
+      '/model-providers',
+      putInit({ ...anthropicBody, models: [{ ...model, canonical_model: '' }] }),
+    );
+    expect(response.status).toBe(400);
   });
 });
 

@@ -21,7 +21,7 @@ export interface ListModelProvidersInput {
   tenant_id: string;
 }
 
-/** Store model. `canonical_model` is null and `cost` is undefined when the provider has no integration metadata. */
+/** Store model. `canonical_model` is null when unknown; `cost` is undefined without integration metadata. */
 export interface ModelInfo extends Omit<AvailableModel, 'properties'> {
   /** Configured properties only; `auto_routing` is computed per request. */
   properties: ModelProperties;
@@ -86,7 +86,7 @@ export interface IModelProviderStore<TTransaction = never> {
   upsertProvider(input: UpsertModelProviderInput, transaction?: TTransaction): Promise<ModelProviderRecord>;
   /** Removes one provider and every model it declares. Resolves `false` when no row matched. */
   deleteProvider(input: DeleteModelProviderInput, transaction?: TTransaction): Promise<boolean>;
-  /** Flattens manifests into the FQN read view. Integration metadata fills canonical_model and cost when the store has it. */
+  /** Flattens manifests into the FQN read view. Integration metadata overrides canonical_model and cost when the store has it. */
   listModels(input: ListModelProvidersInput, transaction?: TTransaction): Promise<ModelInfo[]>;
   /** Extra headers for a model invoke. */
   resolveInvokeHeaders(input: {
@@ -120,7 +120,7 @@ export function flattenProviderModels(records: ModelProviderRecord[]): ModelInfo
         model_id: model.model_id,
         provider: { name: record.name },
         properties: model.properties,
-        canonical_model: null,
+        canonical_model: model.canonical_model ?? null,
         ...(warning === undefined ? {} : { warning }),
         cost: undefined,
       };
