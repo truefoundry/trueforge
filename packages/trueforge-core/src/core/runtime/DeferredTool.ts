@@ -3,7 +3,7 @@ import dedent from 'dedent';
 import type { Logger } from 'winston';
 import { z } from 'zod';
 import { InstructionBuilder } from '../InstructionBuilder';
-import type { InternalToolCallInfo } from '../llm/LLMTypes';
+import type { InternalToolCallInfo, ToolInfo } from '../llm/LLMTypes';
 import {
   type AgentToolSchema,
   type CallToolResponse,
@@ -18,6 +18,7 @@ import {
 import { defineTool, LocalToolMCP, type ToolDefinition } from '../mcp/LocalToolMCP';
 import type { AgentTracing } from '../tracing/AgentTracing';
 import { extractErrorLogFields } from '../util/errorLogFields';
+import { toToolCallInfo } from './contextUtils';
 
 export const DEFERRED_TOOLS_SERVER_ID = 'deferred-tools';
 const DEFERRED_TOOLS_INSTRUCTION = 'deferred-tools-instructions';
@@ -106,6 +107,23 @@ export class DeferredTool extends LocalToolMCP {
 
   protected getTools(): ToolDefinition[] {
     return this.tools;
+  }
+
+  /** Label for a streamed `call_tool` once its arguments are complete. */
+  async displayToolInfo(args: Record<string, unknown>): Promise<ToolInfo | undefined> {
+    const parsed = callToolSchema.safeParse(args);
+    if (!parsed.success) {
+      return undefined;
+    }
+    const server = this.resolveServer(parsed.data.mcp_server);
+    if (server === undefined) {
+      return undefined;
+    }
+    const toolCallInfo = await server.identifyToolCall({
+      name: parsed.data.tool_name,
+      arguments: parsed.data.input,
+    });
+    return toToolCallInfo(toolCallInfo);
   }
 
   override async toolCallInfo(
