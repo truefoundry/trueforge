@@ -4,10 +4,18 @@ const MAX_PREVIEW_RATIO = 0.75;
 const DEFAULT_PREVIEW_RATIO = 0.5;
 const MIN_CHAT_PX = 28 * 16;
 const MIN_CHAT_WITH_LIST_PX = 24 * 16;
+/** Matches `w-[20rem]` on the open session-artifacts column. */
+const ARTIFACTS_LIST_PX = 20 * 16;
 
-/** Measured width of `[data-slot="aui_session-artifacts"]` in the preview row (0 if absent / below lg). */
+/**
+ * End-state width for the session-artifacts sibling (not the mid-transition box).
+ * Absent column, closed `data-state`, or `hidden` below lg → 0.
+ */
 export function sessionArtifactsReservedPx(row: Element | null | undefined): number {
-  return row?.querySelector('[data-slot="aui_session-artifacts"]')?.getBoundingClientRect().width ?? 0;
+  const col = row?.querySelector('[data-slot="aui_session-artifacts"]');
+  if (col == null || col.getAttribute('data-state') !== 'open') return 0;
+  if (typeof getComputedStyle === 'function' && getComputedStyle(col).display === 'none') return 0;
+  return ARTIFACTS_LIST_PX;
 }
 
 export function clampPreviewWidth({
