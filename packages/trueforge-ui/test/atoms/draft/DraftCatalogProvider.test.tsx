@@ -111,6 +111,20 @@ describe('DraftCatalogProvider', () => {
     ).toEqual({ config: { sandbox: { enabled: false }, artifacts: { enabled: false } } });
   });
 
+  it('turns artifacts back on when the sandbox returns after a forced off', () => {
+    expect(
+      reconcileDraftSandbox({
+        agentSpec: {
+          model: { type: 'fixed' as const, name: 'model' },
+          config: { sandbox: { enabled: false }, artifacts: { enabled: false } },
+        },
+        sandboxEnabled: true,
+        artifactsStatus: 'enabled',
+        kind: 'chat',
+      }),
+    ).toEqual({ config: { sandbox: { enabled: true }, artifacts: { enabled: true } } });
+  });
+
   it('keeps artifacts off on New Chat after the user opts out', () => {
     expect(
       reconcileDraftSandbox({
@@ -120,7 +134,7 @@ describe('DraftCatalogProvider', () => {
         },
         sandboxEnabled: true,
         artifactsStatus: 'enabled',
-        artifactsOff: true,
+        artifactsExplicitOff: true,
         kind: 'chat',
       }),
     ).toEqual({});
@@ -132,7 +146,7 @@ describe('DraftCatalogProvider', () => {
         },
         sandboxEnabled: true,
         artifactsStatus: 'enabled',
-        artifactsOff: true,
+        artifactsExplicitOff: true,
         kind: 'chat',
       }),
     ).toEqual({ config: { sandbox: { enabled: true }, artifacts: { enabled: false } } });

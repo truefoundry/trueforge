@@ -16,11 +16,6 @@ type StoredDraftSpecPreferences = {
   spec: AgentSpec;
   /** Set once New Chat has been switched to Auto when the capability first became enabled. */
   autoModelDefaulted?: true;
-  /**
-   * Set when the user turned artifacts off for New Chat. Kept beside the spec because the live
-   * draft also holds `artifacts: false` whenever there is no sandbox, which is not a choice.
-   */
-  artifactsOff?: true;
 };
 
 function isObject(value: unknown): value is object {
@@ -131,16 +126,23 @@ function readWebSearchEnabled(spec: AgentSpec): boolean | undefined {
   return typeof enabled === 'boolean' ? enabled : undefined;
 }
 
+function readArtifactsEnabled(spec: AgentSpec): boolean | undefined {
+  const enabled = spec.config?.artifacts?.enabled;
+  return typeof enabled === 'boolean' ? enabled : undefined;
+}
+
 /**
- * New Chat: model (+ reasoning params), skills, MCP, and the web-search / TrueForge toggles.
+ * New Chat: model (+ reasoning params), skills, MCP, and the web-search / TrueForge / artifacts toggles.
  * Other runtime config (sandbox, ask-user, …) is not persisted for chat.
  */
 export function selectChatDraftSpecPreferences(spec: AgentSpec): AgentSpec {
   const webSearchEnabled = readWebSearchEnabled(spec);
   const trueforgeEnabled = readDraftTrueforgeEnabled(spec.config);
+  const artifactsEnabled = readArtifactsEnabled(spec);
   const config = {
     ...(webSearchEnabled !== undefined ? { webSearch: { enabled: webSearchEnabled } } : {}),
     ...(trueforgeEnabled !== undefined ? { trueforge: { enabled: trueforgeEnabled } } : {}),
+    ...(artifactsEnabled !== undefined ? { artifacts: { enabled: artifactsEnabled } } : {}),
   };
   return {
     model: spec.model,
@@ -405,6 +407,37 @@ export function memoryPreferenceToStore({
   });
 }
 
+/** Artifacts is a New Chat toggle, so only chat preferences store it. */
+export function persistedArtifactsEnabled(): boolean | undefined {
+  const stored = readDraftSpecPreferences('chat');
+  return stored == null ? undefined : readArtifactsEnabled(stored);
+}
+
+/** Replace the draft's artifacts value with the stored choice, if any. */
+function withStoredArtifactsPreference(spec: AgentSpec): AgentSpec {
+  const persistedEnabled = persistedArtifactsEnabled();
+  const { artifacts: _ignored, ...restConfig } = spec.config ?? {};
+  const config =
+    persistedEnabled === undefined ? restConfig : { ...restConfig, artifacts: { enabled: persistedEnabled } };
+  if (Object.keys(config).length > 0) return { ...spec, config };
+  const { config: _config, ...rest } = spec;
+  return rest;
+}
+
+/**
+ * Remember a New Chat artifacts choice. Without a sandbox or the capability, the draft holds a
+ * forced off that is not a choice, so the stored one (if any) is kept instead.
+ */
+export function artifactsPreferenceToStore({
+  spec,
+  artifactsAvailable,
+}: {
+  spec: AgentSpec;
+  artifactsAvailable: boolean;
+}): AgentSpec {
+  return artifactsAvailable ? spec : withStoredArtifactsPreference(spec);
+}
+
 function readStoredEntry(key: string): StoredDraftSpecPreferences | null {
   if (typeof window === 'undefined') return null;
   try {
@@ -427,7 +460,6 @@ function writeStoredSpec(key: string, spec: AgentSpec): boolean {
       version: 1,
       spec,
       ...(existing?.autoModelDefaulted === true ? { autoModelDefaulted: true as const } : {}),
-      ...(existing?.artifactsOff === true ? { artifactsOff: true as const } : {}),
     };
     window.localStorage.setItem(key, JSON.stringify(stored));
     return true;
@@ -451,34 +483,12 @@ export function markChatAutoModelDefaulted(spec: AgentSpec): void {
     const stored: StoredDraftSpecPreferences = {
       version: 1,
       autoModelDefaulted: true,
-      spec: selectChatDraftSpecPreferences({ ...spec, model: AUTO_MODEL_PATCH }),
-      ...(chatArtifactsOff() ? { artifactsOff: true as const } : {}),
+      // The live draft's artifacts may be a forced off, so keep the stored choice.
+      spec: withStoredArtifactsPreference(selectChatDraftSpecPreferences({ ...spec, model: AUTO_MODEL_PATCH })),
     };
     window.localStorage.setItem(CHAT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY, JSON.stringify(stored));
   } catch {
     // Storage can be unavailable or full; in-memory carry-over still works.
-  }
-}
-
-/** True when the user turned artifacts off for New Chat. */
-export function chatArtifactsOff(): boolean {
-  return readStoredEntry(CHAT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY)?.artifactsOff === true;
-}
-
-/** Remember the New Chat artifacts toggle; only an off is stored, so on stays the default. */
-export function rememberChatArtifactsEnabled({ spec, enabled }: { spec: AgentSpec; enabled: boolean }): void {
-  if (typeof window === 'undefined') return;
-  try {
-    const existing = readStoredEntry(CHAT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY);
-    const stored: StoredDraftSpecPreferences = {
-      version: 1,
-      spec: existing?.spec ?? selectChatDraftSpecPreferences(spec),
-      ...(existing?.autoModelDefaulted === true ? { autoModelDefaulted: true as const } : {}),
-      ...(enabled ? {} : { artifactsOff: true as const }),
-    };
-    window.localStorage.setItem(CHAT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY, JSON.stringify(stored));
-  } catch {
-    // Storage can be unavailable or full; the live draft still keeps the choice.
   }
 }
 

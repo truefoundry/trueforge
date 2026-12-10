@@ -3,7 +3,6 @@
 import { useTrueForgeAgentSpec, useTrueForgeUpdateAgentSpec } from '@truefoundry/trueforge-assistant-ui-runtime';
 import { useEffect, useMemo, useState } from 'react';
 
-import { rememberChatArtifactsEnabled } from '../../server/draftSpecPreferences.js';
 import { isSettingsSectionEnabled } from '../../server/serverChrome.js';
 import { useOptionalCatalogServer, useServerCapabilities } from '../../server/ServerContext.js';
 import { useOptionalShellMode } from '../../server/ShellModeContext.js';
@@ -87,10 +86,13 @@ export function DraftConnectorsPanel({ selected, onToggleConnector, onClose }: D
   const artifactsEnabled = agentSpec?.config?.artifacts?.enabled === true;
   const toggleArtifacts = () => {
     if (agentSpec == null) return;
-    const enabled = !artifactsEnabled;
-    // Store the choice before the draft changes so the sandbox reconcile does not turn it back on.
-    rememberChatArtifactsEnabled({ spec: agentSpec, enabled });
-    updateAgentSpec?.({ config: { ...agentSpec.config, artifacts: { enabled } } });
+    const nextSpec = {
+      ...agentSpec,
+      config: { ...agentSpec.config, artifacts: { enabled: !artifactsEnabled } },
+    };
+    updateAgentSpec?.({ config: nextSpec.config });
+    // Flush seed immediately — the sandbox reconcile reads the stored choice and would undo the toggle.
+    shell?.rememberDraftSpec(nextSpec, 'chat');
   };
 
   const toggleTrueforge = () => {

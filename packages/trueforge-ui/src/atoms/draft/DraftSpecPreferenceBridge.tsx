@@ -9,10 +9,10 @@ import {
 import { useEffect, useRef } from 'react';
 
 import {
-  chatArtifactsOff,
   chatAutoModelDefaultPending,
   type DraftPreferenceKind,
   markChatAutoModelDefaulted,
+  persistedArtifactsEnabled,
   persistedMemoryEnabled,
   persistedWebSearchEnabled,
   recoverMemoryAfterCapabilityAvailable,
@@ -144,14 +144,14 @@ export function reconcileDraftSandbox({
   agentSpec,
   sandboxEnabled,
   artifactsStatus,
-  artifactsOff = false,
+  artifactsExplicitOff = false,
   kind = 'agent',
 }: {
   agentSpec: AgentSpec;
   sandboxEnabled: boolean | null | undefined;
   artifactsStatus?: NonNullable<AgentBuilderCapabilitiesResponse['data']['artifacts']>['status'] | undefined;
-  /** The user turned artifacts off for New Chat. */
-  artifactsOff?: boolean;
+  /** Stored New Chat off — a user choice, never the off forced while artifacts were unavailable. */
+  artifactsExplicitOff?: boolean;
   kind?: DraftPreferenceKind;
 }): Partial<AgentSpec> {
   if (kind === 'chat') {
@@ -159,7 +159,7 @@ export function reconcileDraftSandbox({
     const current = readDraftSandboxEnabled(agentSpec);
     const sandboxInSync = sandboxEnabled ? current === true : current !== true;
     // When a New Chat has a sandbox and the tenant supports artifacts, we turn them on unless the user opted out.
-    const wantArtifacts = sandboxEnabled && artifactsStatus === 'enabled' && !artifactsOff;
+    const wantArtifacts = sandboxEnabled && artifactsStatus === 'enabled' && !artifactsExplicitOff;
     const artifactsInSync = (agentSpec.config?.artifacts?.enabled === true) === wantArtifacts;
     if (sandboxInSync && artifactsInSync) return {};
     return {
@@ -234,8 +234,8 @@ export function reconcileDraftMemory({
 /**
  * Mirrors plain-draft composer choices into the shell seed and removes catalog
  * entries that disappeared since those choices were stored.
- * New Chat and New Agent keep separate seeds; chat persists web-search only
- * among runtime config fields.
+ * New Chat and New Agent keep separate seeds; chat persists only the web-search,
+ * TrueForge, and artifacts toggles among runtime config fields.
  */
 export function DraftSpecPreferenceBridge() {
   const { mode, pendingSessionId, rememberDraftSpec } = useShellMode();
@@ -305,7 +305,7 @@ export function DraftSpecPreferenceBridge() {
       agentSpec,
       sandboxEnabled,
       artifactsStatus,
-      artifactsOff: chatArtifactsOff(),
+      artifactsExplicitOff: persistedArtifactsEnabled() === false,
       kind: preferenceKind,
     });
     if (Object.keys(update).length > 0) {
