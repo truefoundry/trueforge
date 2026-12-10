@@ -2,7 +2,7 @@ import { OpenAPIHono } from '@hono/zod-openapi';
 import type { Context } from 'hono';
 import type { Logger } from 'winston';
 import { areCatalogSettingsAvailable, hasAdminRole, type ResolveRequestContext } from '../auth/identity';
-import { artifactsCapabilityForTenant, enabledTenantModelRouting, trueFoundryModelRouting } from '../config';
+import { artifactsCapabilityForTenant } from '../config';
 import {
   getAutoModelRoutingForTenant,
   isMemoryEnabledForTenant,
@@ -23,6 +23,7 @@ import {
   type SessionSharingCapability,
 } from '../routes/capabilityRoutes';
 import { canRouteEveryCategory, listAutoCandidateModels } from '../runtime/autoModelRouting';
+import type { ResolveModelRouting } from '../runtime/modelRouting';
 import { sandboxEnvironmentsEnabled } from '../sandbox/environment/support';
 import { isLocalSandboxFallbackEnabled } from '../sandbox/localRuntime';
 import type { SandboxEnvironmentVersionStatus } from '../schemas/sandboxEnvironment';
@@ -47,8 +48,9 @@ function skillDisabledReason(status: SandboxEnvironmentVersionStatus | undefined
  * (web search, memory, auto model routing) only need the admin role, so a TrueFoundry tenant
  * admin reaches them while provider editing stays with the platform. In TrueFoundry mode the
  * memory section also needs the platform's provider, which the env offers per tenant. Auto
- * model routing is closed when routing is not set up for this deployment; `manage_providers`
- * there means editing the candidate-model list (there is no separate provider catalog).
+ * model routing is closed only where the platform has not enabled it for the tenant (a deployment
+ * without a decision model keeps it open so one can be configured); `manage_providers` there
+ * means editing the candidate-model list (there is no separate provider catalog).
  */
 function settingsCapability({
   isAdmin,
@@ -61,7 +63,7 @@ function settingsCapability({
   ownsCatalogs: boolean;
   /** In TrueFoundry mode, true when the platform's env offers memory to the tenant. */
   hasMemoryProvider: boolean;
-  /** True when model routing is set up for this tenant (Auto settings can be shown). */
+  /** True unless the platform has not enabled model routing for this tenant (Auto settings can be shown). */
   autoConfigured: boolean;
 }) {
   const canManageProviders = ownsCatalogs && isAdmin;
@@ -78,10 +80,12 @@ function settingsCapability({
     web_search: { enabled: isAdmin, manage_providers: canManageProviders },
     memory_providers: { enabled: isAdmin && (ownsCatalogs || hasMemoryProvider), manage_providers: canManageProviders },
     auto_model_routing: autoModelRoutingSection,
+    decision_models: catalogSection,
   };
 }
 
 const AUTO_TURNED_OFF_REASON = 'Auto mode is turned off for this tenant - it can be turned back on in settings.';
+const AUTO_NEEDS_DECISION_MODEL_REASON = 'Auto mode needs a decision model - one can be configured in settings.';
 const AUTO_UNAVAILABLE_REASON = 'Auto mode is not available for now';
 const AUTO_MODELS_RESTRICTED_REASON =
   'Auto mode has no usable models - models need to be added to the global list of candidate models in settings.';
@@ -95,13 +99,18 @@ async function autoCapability({
   tenant_id,
   modelProviderStore,
   configurationStore,
+  resolveModelRouting,
 }: {
   tenant_id: string;
   modelProviderStore: IModelProviderStore;
   configurationStore: IConfigurationStore;
+  resolveModelRouting: ResolveModelRouting;
 }): Promise<AutoCapability> {
-  if (enabledTenantModelRouting(trueFoundryModelRouting(), tenant_id) === undefined) {
-    return { status: 'not_supported' };
+  const routing = await resolveModelRouting(tenant_id);
+  if (routing.status === 'unavailable') {
+    return routing.reason === 'no_decision_model'
+      ? { status: 'disabled', reason: AUTO_NEEDS_DECISION_MODEL_REASON }
+      : { status: 'not_supported' };
   }
   const autoModelRouting = await getAutoModelRoutingForTenant({ tenant_id, store: configurationStore });
   if (!autoModelRouting.enabled) {
@@ -130,6 +139,7 @@ export function createCapabilitiesRouter<TTransaction>(deps: {
   configurationStore: IConfigurationStore;
   memoryProviderStore: IMemoryProviderStore<TTransaction>;
   resolveModelProviderStore: (c: Context) => IModelProviderStore<TTransaction>;
+  resolveModelRouting: ResolveModelRouting;
   userStore: IUserStore;
   withTransaction: WithTransaction<TTransaction>;
   logger: Logger;
@@ -173,6 +183,7 @@ export function createCapabilitiesRouter<TTransaction>(deps: {
         tenant_id: requestContext.tenant_id,
         modelProviderStore: deps.resolveModelProviderStore(c),
         configurationStore: deps.configurationStore,
+        resolveModelRouting: deps.resolveModelRouting,
       }),
     ]);
 
@@ -200,7 +211,11 @@ export function createCapabilitiesRouter<TTransaction>(deps: {
     const sessionSharing: SessionSharingCapability = {
       granularity: deps.userStore.supportsUserLookup ? 'subject' : 'tenant',
     };
-    const artifacts: ArtifactsCapability = artifactsCapabilityForTenant(requestContext.tenant_id);
+    const tenantArtifacts = artifactsCapabilityForTenant(requestContext.tenant_id);
+    const artifacts: ArtifactsCapability =
+      tenantArtifacts.status === 'enabled' && !sandboxEnabled
+        ? { status: 'disabled', reason: 'Artifacts need a sandbox, which is not configured.' }
+        : tenantArtifacts;
     return c.json(
       {
         data: {

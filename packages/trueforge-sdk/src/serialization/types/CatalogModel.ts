@@ -8,6 +8,7 @@ import { ResourceName } from "./ResourceName.js";
 
 export const CatalogModel: core.serialization.ObjectSchema<serializers.CatalogModel.Raw, TrueForge.CatalogModel> =
     core.serialization.object({
+        canonicalModel: core.serialization.property("canonical_model", core.serialization.string().optional()),
         modelId: core.serialization.property("model_id", core.serialization.string()),
         name: ResourceName,
         properties: ModelProperties,
@@ -15,6 +16,7 @@ export const CatalogModel: core.serialization.ObjectSchema<serializers.CatalogMo
 
 export declare namespace CatalogModel {
     export interface Raw {
+        canonical_model?: string | null;
         model_id: string;
         name: ResourceName.Raw;
         properties: ModelProperties.Raw;

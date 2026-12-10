@@ -775,7 +775,7 @@ For a tool on an MCP server, you can approve every call to it until an expiry in
 Where you read the server and tool name depends on how the agent loads tools:
 
 - **Preloaded tools** arrive as the tool itself. `toolInfo` / `tool_info` has `type: "mcp"` with `serverName` / `server_name` and `name`.
-- **Deferred tools** (the default, see [Deferred tool loading](/key-features/deferred-tool-loading)) arrive as a `call_tool` call whose `toolInfo` / `tool_info` is `type: "truefoundry-system"`. The real server and tool are in its arguments as `mcp_server` and `tool_name`.
+- **Deferred tools** (the default, see [Deferred tool loading](/key-features/deferred-tool-loading)) arrive as a `call_tool` call whose `toolInfo` / `tool_info` is a system type (`"truefoundry-system"`, or its alias `"trueforge-system"`). The real server and tool are in its arguments as `mcp_server` and `tool_name`.
 
 In the recipe above, replace the `user.tool_approval` push with the following. A call that isn't an MCP tool falls back to a normal one-off approval.
 
@@ -925,9 +925,9 @@ for (const pending of pendingQuestions) {
     if (msg?.type !== 'model.message') continue;
     const call = msg.toolCalls?.find(tc => tc.id === ref.id);
     // tool.response_required covers any client-side tool.
-    // Handle ask_user_question here.
+    // Handle ask_user_question here. System tools use `truefoundry-system` or its alias `trueforge-system`.
     if (
-      call?.toolInfo.type !== 'truefoundry-system' ||
+      (call?.toolInfo.type !== 'truefoundry-system' && call?.toolInfo.type !== 'trueforge-system') ||
       call.toolInfo.name !== 'ask_user_question'
     )
       continue;
@@ -1012,9 +1012,9 @@ for pending in pending_questions:
         if call is None:
             continue
         # tool.response_required covers any client-side tool.
-        # Handle ask_user_question here.
+        # Handle ask_user_question here. System tools use "truefoundry-system" or its alias "trueforge-system".
         if (
-            call.tool_info.type != "truefoundry-system"
+            call.tool_info.type not in ("truefoundry-system", "trueforge-system")
             or call.tool_info.name != "ask_user_question"
         ):
             continue
@@ -1668,7 +1668,7 @@ An assistant message — text content and/or tool calls. On a live stream the ba
 | Field           | Description                                                                                                                                                                                    |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `content`       | Assistant text (may be empty when the message is only tool calls).                                                                                                                             |
-| `tool_calls`    | Tool invocations, each with an `id`, `function` (`name`, `arguments`), and `tool_info` (`{ type: "mcp", server_name, name }` or `{ type: "truefoundry-system", name }`).                      |
+| `tool_calls`    | Tool invocations, each with an `id`, `function` (`name`, `arguments`), and `tool_info` (`{ type: "mcp", server_name, name }` or `{ type: "truefoundry-system" \| "trueforge-system", name }`). |
 | `finish_reason` | Why generation stopped (`stop`, `tool_calls`, ...), `null` mid-stream.                                                                                                                         |
 | `usage`         | Token usage for this model call: `input_tokens`, `output_tokens`, optional cache counters, and `input_tokens_breakdown` (`harness`, `skills`, `instructions`, `tool_definitions`, `messages`). |
 

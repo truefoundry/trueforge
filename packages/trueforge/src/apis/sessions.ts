@@ -31,7 +31,7 @@ import type { Logger } from 'winston';
 import { z } from 'zod';
 import type { Authorizer } from '../auth/authorizer';
 import { createdBySubjectFromRequestContext, type RequestContext, type ResolveRequestContext } from '../auth/identity';
-import configuration, { trueFoundryModelRouting } from '../config';
+import configuration from '../config';
 import type { AccessGrantRecord, IAccessControlStore } from '../db/accessControlStore';
 import type { AgentRecord, IAgentStore } from '../db/agentStore';
 import type { IArtifactStore } from '../db/artifactStore';
@@ -60,6 +60,7 @@ import {
   updateSessionRoute,
 } from '../routes/sessionRoutes';
 import type { ActiveTurnRegistry } from '../runtime/activeTurns';
+import type { ResolveModelRouting } from '../runtime/modelRouting';
 import { validateAgentSpec } from '../runtime/sessionResources';
 import { honoQueriesToRecord } from '../schemas/deepObjectQuery';
 import {
@@ -138,6 +139,7 @@ export interface SessionsRouterDeps<TTransaction = never> {
   webSearchProviderStore: IWebSearchProviderStore;
   memoryProviderStore: IMemoryProviderStore;
   configurationStore: IConfigurationStore;
+  resolveModelRouting: ResolveModelRouting;
   withTransaction: WithTransaction<TTransaction>;
 }
 
@@ -339,6 +341,7 @@ type ValidateSessionSpecDeps<TTransaction = never> = Pick<
   | 'webSearchProviderStore'
   | 'memoryProviderStore'
   | 'configurationStore'
+  | 'resolveModelRouting'
 >;
 
 /**
@@ -385,7 +388,7 @@ function validateSessionSpec<TTransaction>({
     configurationStore: deps.configurationStore,
     previousSpec,
     agentId: runAsAgent?.id,
-    modelRouting: trueFoundryModelRouting(),
+    resolveModelRouting: deps.resolveModelRouting,
     allowDefaultCandidates: allowInlineResources,
   });
 }
@@ -463,6 +466,7 @@ type InternalSessionsRouterDeps<TTransaction> = Pick<
   | 'webSearchProviderStore'
   | 'memoryProviderStore'
   | 'configurationStore'
+  | 'resolveModelRouting'
   | 'resolveRequestContext'
   | 'authorizer'
 >;

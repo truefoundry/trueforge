@@ -30,7 +30,7 @@ export function askCall({ toolCallId, question }: { toolCallId: string; question
         id: toolCallId,
         type: 'function',
         function: { name: ASK_USER_QUESTION_TOOL_NAME, arguments: JSON.stringify({ question, options: [] }) },
-        tool_info: { type: 'truefoundry-system', name: ASK_USER_QUESTION_TOOL_NAME },
+        tool_info: { type: 'truefoundry-system', name: ASK_USER_QUESTION_TOOL_NAME, server_name: 'ask-user-question' },
       },
     ],
   });

@@ -46,6 +46,7 @@ import type { Database } from '../../../src/db/sqlite/types';
 import { SqliteWebSearchProviderStore } from '../../../src/db/sqlite/web-search-provider-store/SqliteWebSearchProviderStore';
 import { ActiveTurnRegistry } from '../../../src/runtime/activeTurns';
 import { EventSubscriptionRegistry } from '../../../src/runtime/event-subscription/index.js';
+import { noModelRouting } from '../modelRoutingHelpers';
 
 jest.mock('@truefoundry/trueforge-core/request-reply', () => {
   const actual = jest.requireActual<typeof import('@truefoundry/trueforge-core/request-reply')>(
@@ -135,7 +136,7 @@ async function createHarness(initial: { executorId: string; state: 'paused' | 'r
   app.route(
     '/',
     createTurnsRouter({
-      decisionModel: undefined,
+      resolveModelRouting: noModelRouting,
       accessControlStore: new SqliteAccessControlStore(db),
       activeTurns: new ActiveTurnRegistry({ logger: createLogger({ silent: true }) }),
       authorizer: new TrueForgeAuthorizer(),

@@ -44,6 +44,7 @@ const SettingsCapabilitySchema = z
     web_search: SettingsCapabilitySectionSchema,
     memory_providers: SettingsCapabilitySectionSchema,
     auto_model_routing: SettingsCapabilitySectionSchema,
+    decision_models: SettingsCapabilitySectionSchema,
   })
   .openapi('SettingsCapability');
 
@@ -80,7 +81,7 @@ const ArtifactsCapabilitySchema = z
     status: z
       .enum(['not_supported', 'disabled', 'enabled'])
       .describe(
-        'Whether Artifacts are available. `enabled`: the feature flag is on. `disabled`: turned off via configuration, see `reason`. `not_supported`: not available here (feature flag off or unset).',
+        'Whether Artifacts are available. `enabled`: the feature flag is on and a sandbox is available. `disabled`: the feature flag is on but Artifacts cannot run here (for example, no sandbox), see `reason`. `not_supported`: not available here (feature flag off or unset).',
       ),
     reason: z.string().optional().describe('Present when status is disabled. Explains why.'),
   })

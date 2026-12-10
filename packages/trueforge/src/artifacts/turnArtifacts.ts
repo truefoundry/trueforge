@@ -6,6 +6,7 @@ import {
 } from '@truefoundry/trueforge-core/agent-session';
 import type { IArtifactsProvider } from '@truefoundry/trueforge-core/core';
 import { HTTPException } from 'hono/http-exception';
+import { toWireArtifact } from '../apis/artifacts';
 import type { ArtifactsConfig } from '../config';
 import type { IArtifactStore } from '../db/artifactStore';
 import type { ResolveObjectStore } from '../resolvers';
@@ -57,7 +58,7 @@ export function resolveTurnArtifactsProvider(input: {
   /** The session's registry agent; null for inline-spec sessions. */
   agent_id: string | null;
   subject: Subject;
-  artifactStore: Pick<IArtifactStore, 'getArtifact' | 'listArtifacts' | 'createVersion'> | undefined;
+  artifactStore: Pick<IArtifactStore, 'getArtifact' | 'listArtifacts' | 'createVersion' | 'updateArtifact'> | undefined;
   resolveObjectStore: ResolveObjectStore | undefined;
   artifactsConfig: ArtifactsConfig | undefined;
 }): IArtifactsProvider | undefined {
@@ -129,6 +130,15 @@ export function resolveTurnArtifactsProvider(input: {
         created_by_agent_id: agent_id,
       });
       return created === undefined ? undefined : { version: created.version };
+    },
+    updateArtifact: async ({ artifact_id, name }) => {
+      const updated = await artifactStore.updateArtifact({
+        tenant_id,
+        id: artifact_id,
+        created_by_subject_id: subject.subject_id,
+        name,
+      });
+      return updated === undefined ? undefined : toWireArtifact(updated);
     },
   };
 }

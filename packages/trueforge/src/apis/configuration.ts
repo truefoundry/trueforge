@@ -2,11 +2,11 @@ import { OpenAPIHono, type RouteHandler } from '@hono/zod-openapi';
 import { MIN_AUTO_CANDIDATE_MODELS } from '@truefoundry/trueforge-core/core';
 import type { Context } from 'hono';
 import type { ResolveRequestContext } from '../auth/identity';
-import { enabledTenantModelRouting, trueFoundryModelRouting } from '../config';
 import type { ConfigurationRecord, IConfigurationStore } from '../db/configurationStore';
 import type { IModelProviderStore } from '../db/modelProviderStore';
 import { getConfigurationRoute, patchConfigurationRoute } from '../routes/configurationRoutes';
 import { validateAutoCandidateModels } from '../runtime/autoModelRouting';
+import type { ResolveModelRouting } from '../runtime/modelRouting';
 import {
   DEFAULT_CONFIGURATION_MANIFEST,
   type AutoModelRoutingConfiguration,
@@ -23,6 +23,7 @@ export interface ConfigurationRouterDeps {
   resolveConfigurationStore: (c: Context) => IConfigurationStore;
   /** The caller's models: an admin can only make Auto pick models they have access to. */
   resolveModelProviderStore: (c: Context) => IModelProviderStore;
+  resolveModelRouting: ResolveModelRouting;
   resolveRequestContext: ResolveRequestContext;
 }
 
@@ -88,8 +89,13 @@ export function createConfigurationRouter(deps: ConfigurationRouterDeps) {
     // Auto is never on without a valid list; turning it off or patching other switches skips this check.
     const autoPatch = body.manifest.auto_model_routing;
     if (autoPatch?.candidate_models !== undefined || autoPatch?.enabled === true) {
-      if (enabledTenantModelRouting(trueFoundryModelRouting(), requestContext.tenant_id) === undefined) {
-        return c.json({ error: { message: 'Model routing is not enabled for this tenant.' } }, 400);
+      const routing = await deps.resolveModelRouting(requestContext.tenant_id);
+      if (routing.status === 'unavailable') {
+        const message =
+          routing.reason === 'no_decision_model'
+            ? 'Configure a decision model before changing auto model routing.'
+            : 'Model routing is not enabled for this tenant.';
+        return c.json({ error: { message } }, 400);
       }
       const { candidate_models } = manifest.auto_model_routing;
       if (candidate_models.length < MIN_AUTO_CANDIDATE_MODELS) {

@@ -2,6 +2,7 @@
 
 import type { BaseClientOptions } from "../../../../BaseClient.js";
 import { type NormalizedClientOptionsWithAuth, normalizeClientOptionsWithAuth } from "../../../../BaseClient.js";
+import { DecisionModelsClient } from "../resources/decisionModels/client/Client.js";
 import { McpServersClient } from "../resources/mcpServers/client/Client.js";
 import { MemoryProvidersClient } from "../resources/memoryProviders/client/Client.js";
 import { ModelProvidersClient } from "../resources/modelProviders/client/Client.js";
@@ -15,6 +16,7 @@ export declare namespace CatalogsClient {
 
 export class CatalogsClient {
     protected readonly _options: NormalizedClientOptionsWithAuth<CatalogsClient.Options>;
+    protected _decisionModels: DecisionModelsClient | undefined;
     protected _mcpServers: McpServersClient | undefined;
     protected _memoryProviders: MemoryProvidersClient | undefined;
     protected _modelProviders: ModelProvidersClient | undefined;
@@ -24,6 +26,10 @@ export class CatalogsClient {
 
     constructor(options: CatalogsClient.Options) {
         this._options = normalizeClientOptionsWithAuth(options);
+    }
+
+    public get decisionModels(): DecisionModelsClient {
+        return (this._decisionModels ??= new DecisionModelsClient(this._options));
     }
 
     public get mcpServers(): McpServersClient {

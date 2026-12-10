@@ -42,7 +42,7 @@ function makeWriteNoteSource(callTool: ToolSource['callTool']): ToolSource {
             },
           ],
         },
-        wasInitialized: undefined,
+        newConnectionInfo: undefined,
       }),
     callTool,
     toolCallInfo: () =>
@@ -82,7 +82,7 @@ function makeAuthCapability() {
         },
       });
     }
-    return Promise.resolve({ result: { tools: [] }, wasInitialized: undefined });
+    return Promise.resolve({ result: { tools: [] }, newConnectionInfo: undefined });
   });
   const toolSet: IToolSet = {
     id: 'oauth-server',
@@ -120,7 +120,7 @@ function makeToolExecutionAuthCapability() {
           },
         ],
       },
-      wasInitialized: undefined,
+      newConnectionInfo: undefined,
     } satisfies ListToolsResponse),
   );
   const callTool = jest.fn(() =>

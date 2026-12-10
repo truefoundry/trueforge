@@ -3,7 +3,7 @@ import { z } from 'zod';
 import configuration, { type ServerConfiguration } from '../config';
 
 export const SANDBOX_DEFAULT_SETTINGS = {
-  timeoutMs: 60_000,
+  timeoutMs: 120_000,
   autoStopIntervalInMinutes: 5,
   autoArchiveIntervalInMinutes: 60,
   autoDeleteIntervalInMinutes: 43_200,

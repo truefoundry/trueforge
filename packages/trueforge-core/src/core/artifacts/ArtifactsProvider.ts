@@ -44,6 +44,16 @@ export interface ListedArtifact {
   updated_at: string;
 }
 
+/** `update_artifact` result, shaped like the update artifact API's artifact; timestamps are ISO-8601 UTC instants. */
+export interface UpdatedArtifact {
+  id: string;
+  name: string;
+  created_by_subject: { subject_id: string; subject_type: string; subject_display_name: string };
+  files_metadata: { is_dir: boolean; size_bytes: number; entry_point: string };
+  created_at: string;
+  updated_at: string;
+}
+
 /** What the artifact tools need from the host for one turn, bound to the session's tenant, user and agent. */
 export interface IArtifactsProvider {
   tenantId: string;
@@ -75,4 +85,6 @@ export interface IArtifactsProvider {
     name: string | null;
     files_metadata: ArtifactFilesMetadata;
   }): Promise<{ version: number } | undefined>;
+  /** Renames the artifact (`name` already validated by `ArtifactNameSchema`); undefined when it is missing. */
+  updateArtifact(input: { artifact_id: string; name: string }): Promise<UpdatedArtifact | undefined>;
 }
