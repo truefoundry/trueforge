@@ -20,13 +20,10 @@ import { useSlot } from '../theme/SlotsProvider.js';
 import { FilePreviewFolderBrowserContainer } from './FilePreviewFolderBrowserContainer.js';
 import { useOptionalSessionArtifactsPanel } from './SessionArtifactsPanelContext.js';
 
-/** Width of the card column (card plus its padding). The composer uses the same inset so it sits under the chat. */
-export const SESSION_ARTIFACTS_COLUMN_INSET_CLASS = 'lg:pr-[20rem]';
-
 /** The backend writes artifacts mid-run and the stream has no artifact event, so the list is polled while a run is active. */
 export const SESSION_ARTIFACTS_RUN_POLL_MS = 5000;
 
-/** Shared by the card column and the composer inset so both move in step when the card is toggled. */
+/** Width collapse/expand when the header toggle opens or closes the column. */
 export const SESSION_ARTIFACTS_TRANSITION_CLASS = 'duration-200 ease-out motion-reduce:transition-none';
 
 function useStoredSessionId(): string | null {
@@ -137,17 +134,16 @@ export function SessionArtifactsContainer() {
     );
   };
 
-  // Rendered inside the thread scroll root, beside the messages: the messages shift left and the
-  // card stays pinned while the chat scrolls, with the scrollbar after it.
-  // Hiding collapses the column width instead of unmounting, so the centered messages and the composer
-  // inset glide together; `invisible` drops the collapsed card from focus once the transition ends.
+  // Sibling of the chat column (not inside the scroll root) so the left border runs the full pane
+  // height. Hiding collapses width in place rather than unmounting so the chat can widen smoothly;
+  // `invisible` drops the collapsed card from focus once the transition ends.
   return (
     <div
       data-state={open ? 'open' : 'closed'}
       className={cn(
         SESSION_ARTIFACTS_TRANSITION_CLASS,
-        'sticky top-0 hidden shrink-0 self-start overflow-hidden transition-[width,opacity,visibility] lg:block',
-        open ? 'w-[20rem] opacity-100' : 'invisible h-0 w-0 opacity-0',
+        'hidden min-h-0 shrink-0 self-stretch transition-[width,opacity,visibility] lg:block',
+        open ? 'w-[20rem] border-l border-border opacity-100' : 'invisible h-0 w-0 overflow-hidden opacity-0',
       )}
     >
       <div className="w-[20rem] p-4">
