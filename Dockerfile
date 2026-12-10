@@ -133,7 +133,7 @@ WORKDIR /app/packages/trueforge
 
 # Chart pods run as uid 10001. Mount BusyBox inline so shell-less/distroless
 # runtime bases work without leaving a shell in the final image.
-RUN --mount=type=bind,from=public.ecr.aws/docker/library/busybox:1.38.0-uclibc,source=/bin,target=/busybox \
+RUN --mount=type=bind,from=public.ecr.aws/docker/library/busybox:1.38.0-uclibc@sha256:b2e35951f72501f6a99f1bf45bcfe6d4795be08c518c2f97d0ed2fe776958a3b,source=/bin,target=/busybox \
     ["/busybox/sh", "-c", "/busybox/addgroup -g 10001 trueforge && /busybox/adduser -D -H -u 10001 -G trueforge trueforge"]
 
 EXPOSE 8790
