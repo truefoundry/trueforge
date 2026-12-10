@@ -1,16 +1,31 @@
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { context, defaultTextMapGetter } from '@opentelemetry/api';
 import { unsuppressTracing, W3CTraceContextPropagator } from '@opentelemetry/core';
+import { randomUUID } from 'node:crypto';
 import { McpConnectionError } from '../../errors';
+import type { InternalToolCallInfo } from '../../llm/LLMTypes';
 import {
+  type CallToolResponse,
+  isApprovalRequiredResponse,
   isAuthRequired,
   isCallToolResponseCreateSubAgent,
   isCallToolResponseResult,
   type IToolSet,
 } from '../../mcp/IMCPServer';
+import { DEFAULT_REQUIRE_APPROVAL_FOR_TOOLS, toolRequiresApproval } from '../../mcp/toolSelectors';
+import { toToolCallInfo } from '../../runtime/contextUtils';
 import { extractErrorLogFields } from '../../util/errorLogFields';
-import type { CodeModeErrorSource, CodeModeReply, CodeModeRequest } from './types';
+import type {
+  CodeModeApprovalDenied,
+  CodeModeApprovalHandle,
+  CodeModeDenialCause,
+  CodeModeErrorSource,
+  CodeModeReply,
+  CodeModeRequest,
+} from './types';
+import { NO_DENIAL_REASON } from './types';
 
-/** Minimal logger surface used by Code Mode (avoids a hard winston dep for PoC binders). */
+/** Minimal logger surface used by Code Mode (avoids a hard winston dependency here). */
 export interface CodeModeLogger {
   child(bindings: Record<string, unknown>): CodeModeLogger;
   error(message: string, meta?: unknown): void;
@@ -19,6 +34,19 @@ export interface CodeModeLogger {
 // Caller-caused failure: retrying won't help.
 class InvalidMCPUsageError extends Error {
   override readonly name = 'InvalidMCPUsageError';
+}
+
+/** Soft cap on in-flight gated calls per script; bounds one approval event and one person's batch. */
+export const MAX_OUTSTANDING_APPROVALS = 32;
+
+/** Cap on the card/transcript copy of a result; the script still keeps the full value. */
+const MAX_REPORTED_RESULT_CHARS = 4_000;
+
+function forCard(content: string): string {
+  if (content.length <= MAX_REPORTED_RESULT_CHARS) {
+    return content;
+  }
+  return `${content.slice(0, MAX_REPORTED_RESULT_CHARS)} [truncated, ${String(content.length)} chars total]`;
 }
 
 function isHttpClientError(error: unknown): error is { status: number } {
@@ -48,23 +76,56 @@ function classifyErrorSource(e: unknown): CodeModeErrorSource {
 const _w3cExtractor = new W3CTraceContextPropagator();
 
 /**
+ * Per-exec routing entry registered around `sandbox_exec`. Carries the originating thread, the
+ * orchestrator's approval callback handle, and this exec's own in-flight approval count so one
+ * script hitting the ceiling cannot starve another thread's script.
+ */
+interface ExecRoute {
+  readonly threadId: string;
+  readonly approvals: CodeModeApprovalHandle | null;
+  outstandingApprovals: number;
+}
+
+/**
  * Shared Code Mode policy leaf: tool routing, authz, error `source`. No NATS/UDS.
  */
 export class CodeModeDispatcher {
   private readonly toolSets: Map<string, IToolSet>;
+  private readonly approvalsEnabled: boolean;
+  // One dispatcher serves every concurrent exec, so each script's thread and approval handle
+  // are looked up by the exec id it reports rather than held as a single current value.
+  private readonly execRoutes = new Map<string, ExecRoute>();
   private readonly logger: CodeModeLogger;
   private closed = false;
 
-  constructor(params: { toolSets: readonly IToolSet[]; logger: CodeModeLogger }) {
+  constructor(params: { toolSets: readonly IToolSet[]; approvalsEnabled: boolean; logger: CodeModeLogger }) {
     this.toolSets = new Map();
     for (const server of params.toolSets) {
       this.toolSets.set(server.name, server);
     }
+    this.approvalsEnabled = params.approvalsEnabled;
     this.logger = params.logger.child({ module: 'CodeModeDispatcher' });
+  }
+
+  /** Called by Sandbox around each exec so bridged calls can reach their originating thread. */
+  beginExec(params: { sandboxToolCallId: string; threadId: string; approvals: CodeModeApprovalHandle | null }): void {
+    this.execRoutes.set(params.sandboxToolCallId, {
+      threadId: params.threadId,
+      approvals: params.approvals,
+      outstandingApprovals: 0,
+    });
+  }
+
+  /** The script is gone once its exec returns, so anything it left waiting is abandoned. */
+  endExec(sandboxToolCallId: string): void {
+    const route = this.execRoutes.get(sandboxToolCallId);
+    this.execRoutes.delete(sandboxToolCallId);
+    route?.approvals?.closeExec(sandboxToolCallId);
   }
 
   close(): void {
     this.closed = true;
+    this.execRoutes.clear();
   }
 
   async dispatch(params: {
@@ -128,14 +189,28 @@ export class CodeModeDispatcher {
     server: string;
     tool: string;
     arguments?: Record<string, unknown> | undefined;
+    sandbox_tool_call_id?: string | undefined;
   }): Promise<unknown> {
     const { server, tool, arguments: args } = req;
-    const response = await this.getToolSet(server).callTool({ name: tool, arguments: args ?? {} });
+    const toolSet = this.getToolSet(server);
+    if (!this.approvalsEnabled) {
+      await this.assertAllowedWithoutApprovals(toolSet, tool);
+    }
+    const response = await toolSet.callTool({ name: tool, arguments: args ?? {} });
     if (isAuthRequired(response)) {
       throw new InvalidMCPUsageError(`MCP server '${server}' requires OAuth; cannot call tool from sandbox`);
     }
     if (isCallToolResponseCreateSubAgent(response)) {
       throw new InvalidMCPUsageError(`Tool '${server}/${tool}' creates a sub-agent and is not callable from sandbox`);
+    }
+    if (this.approvalsEnabled && isApprovalRequiredResponse(response)) {
+      return this.awaitApproval({
+        server,
+        tool,
+        args: args ?? {},
+        toolInfo: response.approvalRequired.tool_info,
+        sandboxToolCallId: req.sandbox_tool_call_id,
+      });
     }
     if (!isCallToolResponseResult(response)) {
       throw new InvalidMCPUsageError(
@@ -143,5 +218,141 @@ export class CodeModeDispatcher {
       );
     }
     return response.result;
+  }
+
+  /**
+   * When Code Mode approvals are off, refuse tools the default `@write` / `@destructive` selectors
+   * would gate. Uses those defaults rather than the agent's `require_approval_for_tools`, so an
+   * agent that narrowed its list cannot run those tools from a script without a person.
+   */
+  private async assertAllowedWithoutApprovals(toolSet: IToolSet, tool: string): Promise<void> {
+    const listed = await toolSet.listTools();
+    if (isAuthRequired(listed)) {
+      // Let the following callTool surface OAuth with the message the script expects.
+      return;
+    }
+    const annotations = listed.result.tools.find(t => t.name === tool)?.annotations;
+    if (toolRequiresApproval(tool, annotations, DEFAULT_REQUIRE_APPROVAL_FOR_TOOLS)) {
+      throw new InvalidMCPUsageError(
+        `Tool '${tool}' on MCP server '${toolSet.name}' is destructive and cannot be called in Code Mode; ` +
+          `call it directly so it can go through the user approval flow`,
+      );
+    }
+  }
+
+  /**
+   * Park on the script's bridged request until the call is decided. The broker owns the deadline
+   * and settles on expiry / turn end; an allow is replayed through `callTool` so Code Mode stays
+   * on the same path as a direct call.
+   */
+  private async awaitApproval(params: {
+    server: string;
+    tool: string;
+    args: Record<string, unknown>;
+    toolInfo: InternalToolCallInfo;
+    sandboxToolCallId: string | undefined;
+  }): Promise<unknown> {
+    const route = params.sandboxToolCallId === undefined ? undefined : this.execRoutes.get(params.sandboxToolCallId);
+    const approvals = route?.approvals ?? null;
+    if (route === undefined || approvals === null || params.sandboxToolCallId === undefined) {
+      throw new InvalidMCPUsageError(
+        `Tool '${params.server}/${params.tool}' needs approval, which cannot be collected for this run; ` +
+          `call it directly instead`,
+      );
+    }
+    if (route.outstandingApprovals >= MAX_OUTSTANDING_APPROVALS) {
+      throw new InvalidMCPUsageError(
+        `Too many Code Mode tool calls are awaiting approval (limit ${String(MAX_OUTSTANDING_APPROVALS)}); ` +
+          `await the outstanding ones before calling '${params.server}/${params.tool}'`,
+      );
+    }
+
+    const { threadId } = route;
+    const toolCallId = `call_cm_${randomUUID()}`;
+    const toolSet = this.getToolSet(params.server);
+    route.outstandingApprovals += 1;
+    try {
+      const { decision, cause } = await approvals.open({
+        threadId,
+        toolCallId,
+        sandboxSourceToolCallId: params.sandboxToolCallId,
+        toolCall: {
+          id: toolCallId,
+          type: 'function',
+          function: { name: params.tool, arguments: JSON.stringify(params.args) },
+          tool_info: toToolCallInfo(params.toolInfo),
+        },
+      });
+      if (decision.status === 'deny') {
+        // A denial never reaches the MCP server: there is nothing for the tool to do, and the
+        // broker closes the card itself, so this only tells the script why it was refused.
+        return this.deniedReply({ cause, reason: decision.reason ?? NO_DENIAL_REASON });
+      }
+      let response: CallToolResponse;
+      try {
+        response = await toolSet.callTool(
+          { name: params.tool, arguments: params.args },
+          { approvalDecision: decision, toolCallId, threadId },
+        );
+      } catch (e) {
+        // Only a denial retires its own card in the broker, so an allow whose call then throws
+        // would leave an answered card pending for the rest of the turn.
+        approvals.reportOutcome({
+          toolCallId,
+          threadId,
+          content: e instanceof Error ? e.message : 'Approved tool call failed',
+        });
+        throw e;
+      }
+      return this.reportApproved({
+        approvals,
+        toolCallId,
+        threadId,
+        server: params.server,
+        tool: params.tool,
+        response,
+      });
+    } finally {
+      route.outstandingApprovals -= 1;
+    }
+  }
+
+  /**
+   * Reports what an approved call produced, so the card closes with exactly what the script saw.
+   */
+  private reportApproved(params: {
+    approvals: CodeModeApprovalHandle;
+    toolCallId: string;
+    threadId: string;
+    server: string;
+    tool: string;
+    response: CallToolResponse;
+  }): CallToolResult {
+    if (isCallToolResponseResult(params.response)) {
+      params.approvals.reportOutcome({
+        toolCallId: params.toolCallId,
+        threadId: params.threadId,
+        content: forCard(JSON.stringify(params.response.result)),
+      });
+      return params.response.result;
+    }
+    const error = new InvalidMCPUsageError(
+      `Tool '${params.server}/${params.tool}' requires interactive handling and is not callable from sandbox`,
+    );
+    params.approvals.reportOutcome({
+      toolCallId: params.toolCallId,
+      threadId: params.threadId,
+      content: error.message,
+    });
+    throw error;
+  }
+
+  private deniedReply(params: { cause: CodeModeDenialCause; reason: string }): CodeModeApprovalDenied {
+    return {
+      approval_denied: {
+        cause: params.cause,
+        reason: params.reason,
+      },
+    };
   }
 }

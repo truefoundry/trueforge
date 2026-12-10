@@ -24,15 +24,14 @@ import {
   TurnOwnershipLostError,
   TurnResourceResolver,
   TurnUserEventSchema,
+  type CreateTurnUserMessage,
   type SessionHandle,
   type TurnHandle,
   type TurnRecordWithoutSnapshot,
   type TurnUserEvent,
-  type UserMessage,
 } from '@truefoundry/trueforge-core/agent-session';
 import type {
   AgentCapability,
-  DecisionModel,
   IArtifactsProvider,
   IWebSearchProvider,
   McpConnection,
@@ -44,7 +43,6 @@ import {
   existingSandboxIdForProvider,
   extractErrorLogFields,
   getOperationMetrics,
-  isFileContentPart,
   McpConnectionError,
   newEventId,
   PromiseTimeoutError,
@@ -69,7 +67,7 @@ import { HTTPException } from 'hono/http-exception';
 import { streamSSE } from 'hono/streaming';
 import type { Logger } from 'winston';
 import { z } from 'zod';
-import { resolveTurnArtifactsProvider } from '../artifacts/turnArtifacts';
+import { resolveAttachedArtifacts, resolveTurnArtifactsProvider } from '../artifacts/turnArtifacts';
 import { applyAssumeUserToContext, ASSUME_USER_HEADER } from '../auth/assumeUser';
 import type { Authorizer } from '../auth/authorizer';
 import {
@@ -78,12 +76,7 @@ import {
   type RequestContext,
   type ResolveRequestContext,
 } from '../auth/identity';
-import configuration, {
-  enabledTenantModelRouting,
-  globalModelLoggingEnabled,
-  trueFoundryModelRouting,
-  type TrueFoundryModelRouting,
-} from '../config';
+import configuration from '../config';
 import type { IAccessControlStore } from '../db/accessControlStore';
 import type { AgentRecord, IAgentStore } from '../db/agentStore';
 import type { IArtifactStore } from '../db/artifactStore';
@@ -122,6 +115,7 @@ import {
   type EventSubscriptionPollOptions,
   type EventSubscriptionRegistry,
 } from '../runtime/event-subscription';
+import type { ResolveModelRouting } from '../runtime/modelRouting';
 import { X_TFG_MCP_HEADERS } from '../runtime/perServerMcpHeaders';
 import { validateSandboxFilePath } from '../runtime/sandboxFilePath';
 import {
@@ -134,7 +128,6 @@ import {
 import { restoreTurnEventLog } from '../runtime/turnEventLogRestore';
 import { MAX_TITLE_LENGTH } from '../schemas/common';
 import type { AutoModelRoutingConfiguration } from '../schemas/configuration';
-import { withDecisionCallMetadata } from '../truefoundry/decisionModel';
 import { assertGatewayMetadataRequestHeaders, X_TFY_METADATA } from '../truefoundry/gatewayMetadata';
 import { X_TFG_MCP, X_TFG_MODELS, X_TFG_SKILLS, X_TFG_TOOLS } from '../truefoundry/inlineResources';
 import { newId } from '../utils/id';
@@ -217,7 +210,7 @@ export interface TurnsRouterDeps<TTransaction = never> {
   accessControlStore: IAccessControlStore<TTransaction>;
   activeTurns: ActiveTurnRegistry<TTransaction>;
   authorizer: Authorizer;
-  decisionModel: DecisionModel | undefined;
+  resolveModelRouting: ResolveModelRouting;
   /** Resumable live turn-event transport: create-turn writes, subscribe polls. */
   eventSubscriptions: EventSubscriptionRegistry<TurnStreamingEvent>;
   logger: Logger;
@@ -252,7 +245,8 @@ export interface TurnsRouterDeps<TTransaction = never> {
   sessions: Sessions<TTransaction>;
   sessionStore: ISessionStore<TTransaction>;
   /** `push_artifact` records; omitted where turns never push artifacts. */
-  artifactStore?: Pick<IArtifactStore, 'getArtifact' | 'listArtifacts' | 'createVersion'> | undefined;
+  artifactStore?:
+    Pick<IArtifactStore, 'getArtifact' | 'listArtifacts' | 'createVersion' | 'updateArtifact'> | undefined;
   /** Object store for a tenant's artifacts; omitted where turns never push artifacts. */
   resolveObjectStore?: ResolveObjectStore | undefined;
 }
@@ -266,7 +260,7 @@ export type BeginTurnExecutionDeps<TTransaction> = Pick<
   TurnsRouterDeps<TTransaction>,
   | 'activeTurns'
   | 'artifactStore'
-  | 'decisionModel'
+  | 'resolveModelRouting'
   | 'eventSubscriptions'
   | 'logger'
   | 'resolveObjectStore'
@@ -369,7 +363,7 @@ async function executionDepsForCaller<TTransaction>(input: {
   return {
     activeTurns: input.deps.activeTurns,
     artifactStore: input.deps.artifactStore,
-    decisionModel: input.deps.decisionModel,
+    resolveModelRouting: input.deps.resolveModelRouting,
     eventSubscriptions: input.deps.eventSubscriptions,
     logger: input.deps.logger,
     resolveObjectStore: input.deps.resolveObjectStore,
@@ -384,7 +378,7 @@ async function executionDepsForCaller<TTransaction>(input: {
 
 interface BeginTurnExecutionParams<TTransaction> {
   session: SessionHandle<TTransaction>;
-  input: UserMessage[] | undefined;
+  input: CreateTurnUserMessage[] | undefined;
   previous_turn_id: string | undefined;
   userRef: string;
   /** Raw inbound request headers. Absent for a schedule run. */
@@ -392,38 +386,28 @@ interface BeginTurnExecutionParams<TTransaction> {
   deps: BeginTurnExecutionDeps<TTransaction>;
 }
 
-/** This turn's model routing inputs, or undefined when routing is off for the tenant or its Auto mode switch is off. */
-function turnModelRouting(input: {
-  routing: TrueFoundryModelRouting | undefined;
+/** This turn's model routing inputs, or undefined when routing is unavailable for the tenant or its Auto mode switch is off. */
+async function turnModelRouting(input: {
+  resolveModelRouting: ResolveModelRouting;
   autoModelRouting: AutoModelRoutingConfiguration;
   tenant_id: string;
   modelProviderStore: IModelProviderStore;
-  decisionModel: DecisionModel | undefined;
   turnMetadata: TurnMetadata;
-}): ModelRouterDeps | undefined {
-  const { routing, tenant_id, modelProviderStore, decisionModel, turnMetadata } = input;
-  if (routing === undefined || decisionModel === undefined) {
-    return undefined;
-  }
+}): Promise<ModelRouterDeps | undefined> {
+  const { tenant_id, modelProviderStore, turnMetadata } = input;
   const { enabled, candidate_models } = input.autoModelRouting;
-  const hasCandidates = candidate_models.length > 0;
-  if (!enabled || !hasCandidates) {
+  if (!enabled || candidate_models.length === 0) {
     return undefined;
   }
-  if (enabledTenantModelRouting(routing, tenant_id) === undefined) {
+  const resolution = await input.resolveModelRouting(tenant_id);
+  if (resolution.status === 'unavailable') {
     return undefined;
   }
+  const { routing } = resolution;
   return {
-    classifier: () =>
-      Promise.resolve(
-        withDecisionCallMetadata({
-          decisionModel,
-          turnMetadata,
-          logBodies: globalModelLoggingEnabled(),
-        }),
-      ),
-    question: { conversation: routing.conversation, task: routing.task },
-    moveDownConfidence: routing.move_down_confidence,
+    classifier: () => Promise.resolve(routing.decisionModelForTurn(turnMetadata)),
+    question: routing.question,
+    moveDownConfidence: routing.moveDownConfidence,
     listModels: () =>
       listAutoCandidateModels({ tenant_id, modelProviderStore, autoModelRouting: input.autoModelRouting }),
     candidateModels: candidate_models,
@@ -613,7 +597,7 @@ function truncateSessionTitle(title: string): string {
  * trimmed text (capped at {@link MAX_TITLE_LENGTH}) or `undefined` when no usable
  * text is present (for example, a file-only message).
  */
-export function deriveSessionTitle(input: UserMessage[] | undefined): string | undefined {
+export function deriveSessionTitle(input: CreateTurnUserMessage[] | undefined): string | undefined {
   const firstUserMessage = input?.[0];
   if (!firstUserMessage) {
     return undefined;
@@ -623,7 +607,7 @@ export function deriveSessionTitle(input: UserMessage[] | undefined): string | u
     typeof firstUserMessage.content === 'string'
       ? firstUserMessage.content
       : firstUserMessage.content
-          .filter(part => !isFileContentPart(part))
+          .filter(part => part.type === 'text')
           .map(part => part.text)
           .join(' ');
 
@@ -806,6 +790,7 @@ async function prepareTurnExecution<TTransaction>(input: {
   abortController: AbortController;
   resolver: TurnResourceResolver;
   executionTimeout: TurnExecutionTimeout;
+  artifactsProvider: IArtifactsProvider | undefined;
 }> {
   assertGatewayMetadataRequestHeaders(input.requestHeaders);
   const abortController = new AbortController();
@@ -839,6 +824,18 @@ async function prepareTurnExecution<TTransaction>(input: {
     ...(sessionAgent.type === 'reference' ? { agent: { id: sessionAgent.id, name: sessionAgent.name } } : {}),
     ...(input.requestHeaders === undefined ? {} : { requestHeaders: input.requestHeaders }),
   };
+  const artifactsProvider =
+    input.deps.requestContext === undefined
+      ? undefined
+      : resolveTurnArtifactsProvider({
+          tenant_id: input.session.tenant_id,
+          session_id: input.session.session_id,
+          agent_id: sessionAgent.type === 'reference' ? sessionAgent.id : null,
+          subject: createdBySubjectFromRequestContext(input.deps.requestContext),
+          artifactStore: input.deps.artifactStore,
+          resolveObjectStore: input.deps.resolveObjectStore,
+          artifactsConfig: configuration.STANDALONE ? undefined : configuration.ARTIFACTS,
+        });
   const resolver = createTurnResolver({
     mcpServerStore: input.deps.mcpServerStore,
     skillStore: input.deps.skillStore,
@@ -846,12 +843,11 @@ async function prepareTurnExecution<TTransaction>(input: {
     sandboxEnvironmentStore: input.deps.sandboxEnvironmentStore,
     agentStore: input.deps.agentStore,
     modelProviderStore: input.deps.modelProviderStore,
-    modelRouting: turnModelRouting({
-      routing: trueFoundryModelRouting(),
+    modelRouting: await turnModelRouting({
+      resolveModelRouting: input.deps.resolveModelRouting,
       autoModelRouting,
       tenant_id: input.session.tenant_id,
       modelProviderStore: input.deps.modelProviderStore,
-      decisionModel: input.deps.decisionModel,
       turnMetadata,
     }),
     webSearchProvider,
@@ -863,18 +859,7 @@ async function prepareTurnExecution<TTransaction>(input: {
     turnMetadata,
     capabilitiesStore: input.deps.capabilitiesStore,
     trueforgeMcp,
-    artifactsProvider:
-      input.deps.requestContext === undefined
-        ? undefined
-        : resolveTurnArtifactsProvider({
-            tenant_id: input.session.tenant_id,
-            session_id: input.session.session_id,
-            agent_id: sessionAgent.type === 'reference' ? sessionAgent.id : null,
-            subject: createdBySubjectFromRequestContext(input.deps.requestContext),
-            artifactStore: input.deps.artifactStore,
-            resolveObjectStore: input.deps.resolveObjectStore,
-            artifactsConfig: configuration.STANDALONE ? undefined : configuration.ARTIFACTS,
-          }),
+    artifactsProvider,
   });
   let executionTimer: NodeJS.Timeout | undefined;
   const executionTimeout: TurnExecutionTimeout = {
@@ -903,6 +888,7 @@ async function prepareTurnExecution<TTransaction>(input: {
     abortController,
     resolver,
     executionTimeout,
+    artifactsProvider,
   };
 }
 
@@ -955,7 +941,7 @@ export async function beginTurnExecution<TTransaction>(
     session_id: sessionId,
     turn_id: turnId,
   });
-  const { abortController, resolver, executionTimeout } = await prepareTurnExecution({
+  const { abortController, resolver, executionTimeout, artifactsProvider } = await prepareTurnExecution({
     session,
     turnId,
     userRef,
@@ -963,10 +949,10 @@ export async function beginTurnExecution<TTransaction>(
     isSessionStart: resolvePreviousTurnId(previousTurnId, session.record.last_turn_details?.id) === null,
     deps,
   });
-
   // First turn only: derive the title from the first user message. The store
   // never overwrites an existing title.
   const title = session.record.last_turn_details ? undefined : deriveSessionTitle(input);
+  const resolvedInput = await resolveAttachedArtifacts({ messages: input, artifactsProvider });
 
   // Freeze the predecessor in the store and leave its generator parked. A paused previous
   // turn stays in memory until the keepalive timer offloads it. That is deliberate.
@@ -976,7 +962,7 @@ export async function beginTurnExecution<TTransaction>(
     resolver,
     abortController,
     previous_turn_id: previousTurnId,
-    input,
+    input: resolvedInput,
     update_session_title_if_not_exist: title,
   });
 

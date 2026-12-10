@@ -132,6 +132,14 @@ function extractText(message: ModelMessageEvent): string {
     .join('');
 }
 
+/**
+ * A Code Mode script's call is minted by the harness, so no model message carries it and it has
+ * to be turned into a part on its own to get an approval card on screen.
+ */
+export function buildHarnessToolCallPart(toolCall: SdkToolCall, context?: ToolCallContext): AssistantContentPart {
+  return toolCallToPart(toolCall, context);
+}
+
 export function buildAssistantContent(message: ModelMessageEvent, context?: ToolCallContext): AssistantContentPart[] {
   const parts: AssistantContentPart[] = [];
   if (message.reasoningContent) {

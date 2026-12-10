@@ -10,7 +10,10 @@ import {
 import { createModelRouter, selectModel, type RoutableModel } from '../../../src/core/modelRouting/router';
 import type { ContextMessage } from '../../../src/core/runtime/AgentThread.types';
 import { internalSystemMessage } from '../../../src/core/runtime/contextUtils';
-import { buildUploadedFilesAnnouncement } from '../../../src/core/runtime/UserInputMessage';
+import {
+  buildAttachedArtifactsAnnouncement,
+  buildUploadedFilesAnnouncement,
+} from '../../../src/core/runtime/UserInputMessage';
 
 const logger = createLogger({ silent: true });
 
@@ -428,12 +431,34 @@ describe('classification', () => {
       { value: 'advanced', probability: 0.7 },
       { value: 'frontier', probability: 0.2 },
     ];
-    expect(readClassification(decision)).toEqual({
+    const categories = ['basic', 'standard', 'advanced', 'frontier'];
+    expect(readClassification({ decision, categories })).toEqual({
       choice: 'advanced',
       confidence: 0.9,
       probabilities: answer.probabilities,
     });
-    expect(readClassification(decisionFor())).toBeUndefined();
+    expect(readClassification({ decision: decisionFor(), categories })).toBeUndefined();
+  });
+
+  it('keeps only offered labels with scores in [0, 1], since the result is persisted in session events', () => {
+    const decision = decisionFor('advanced');
+    const answer = decision.answers[0];
+    if (answer === undefined || answer.type !== 'choice') {
+      throw new Error('expected a choice answer');
+    }
+    answer.probabilities = [
+      { value: 'advanced', probability: 0.7 },
+      { value: 'injected-label', probability: 0.2 },
+      { value: true, probability: 0.1 },
+      { value: 'basic', probability: 7 },
+      { value: 'standard', probability: Number.NaN },
+      { value: 'frontier', probability: -0.5 },
+    ];
+    expect(readClassification({ decision, categories: ['basic', 'standard', 'advanced', 'frontier'] })).toEqual({
+      choice: 'advanced',
+      confidence: 0.9,
+      probabilities: [{ value: 'advanced', probability: 0.7 }],
+    });
   });
 });
 
@@ -471,6 +496,13 @@ describe('routingConversation', () => {
               { filename: 'report.csv', path: '/sandbox/report.csv', mime: 'text/csv', size: 4 },
             ]),
           },
+          {
+            type: 'text',
+            text: buildAttachedArtifactsAnnouncement([
+              { type: 'artifact', name: 'Q1 report', artifact_id: 'art-a' },
+              { type: 'artifact', name: 'Q2 report', artifact_id: 'art-b' },
+            ]),
+          },
         ],
       },
     ];
@@ -481,6 +513,7 @@ describe('routingConversation', () => {
           content: [
             { type: 'text', text: 'Fix this' },
             { type: 'file', name: 'notes.txt', data: 'data:text/plain;base64,YQ==' },
+            { type: 'artifact', name: 'Q3 report', artifact_id: 'art-1' },
           ],
         },
       ]),
@@ -488,9 +521,9 @@ describe('routingConversation', () => {
       {
         role: 'user',
         content:
-          'Look at this\n[attached image: image/png]\n[attached file: spec.pdf, application/pdf]\n[attached file: report.csv, text/csv]',
+          'Look at this\n[attached image: image/png]\n[attached file: spec.pdf, application/pdf]\n[attached file: report.csv, text/csv]\n[attached artifact: Q1 report]\n[attached artifact: Q2 report]',
       },
-      { role: 'user', content: 'Fix this\n[attached file: notes.txt, text/plain]' },
+      { role: 'user', content: 'Fix this\n[attached file: notes.txt, text/plain]\n[attached artifact: Q3 report]' },
     ]);
   });
 });

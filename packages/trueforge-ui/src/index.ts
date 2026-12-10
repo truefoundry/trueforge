@@ -50,6 +50,8 @@ export { Button } from './atoms/primitives/Button.js';
 export type { ButtonProps, ButtonSize, ButtonVariant, FixedVariantButtonProps } from './atoms/primitives/Button.js';
 export { CenteredModal } from './atoms/primitives/CenteredModal.js';
 export type { CenteredModalProps } from './atoms/primitives/CenteredModal.js';
+export { DataTable } from './atoms/primitives/DataTable.js';
+export type { DataTableProps } from './atoms/primitives/DataTable.js';
 export { DropdownSubmenu } from './atoms/primitives/DropdownSubmenu.js';
 export type { DropdownSubmenuProps } from './atoms/primitives/DropdownSubmenu.js';
 export type { IconButtonProps } from './atoms/primitives/IconButton.js';
@@ -419,6 +421,7 @@ export type {
   ConnectorConfigBase,
   ConnectorState,
   CreateConnectorRequest,
+  CreateDecisionModelRequest,
   CreateMemoryProviderRequest,
   CreateModelProviderRequest,
   CreateSandboxProviderRequest,
@@ -426,6 +429,10 @@ export type {
   CreateSkillRequest,
   CreateSkillRequestBase,
   CreateWebSearchProviderRequest,
+  DecisionModelBase,
+  DecisionModelCatalogEntry,
+  DecisionModelCatalogServer,
+  DecisionModelType,
   DefinedSkill,
   FixedModel,
   GithubSkill,
@@ -485,6 +492,7 @@ export type {
   TurnStreamData,
   TurnStreamingEvent,
   UpdateConnectorRequest,
+  UpdateDecisionModelRequest,
   UpdateMemoryProviderRequest,
   UpdateModelProviderRequest,
   UpdateSandboxProviderRequest,

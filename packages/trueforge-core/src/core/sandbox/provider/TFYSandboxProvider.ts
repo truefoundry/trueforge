@@ -23,7 +23,9 @@ import {
   type SandboxProvider,
 } from './Provider';
 
-const DEFAULT_TIMEOUT_SECONDS = 60;
+// Must outlive a Code Mode approval window, so a script waiting on a person is still alive to
+// run the call once they answer.
+const DEFAULT_TIMEOUT_SECONDS = 120;
 // Buffer for network latency + response processing on top of the server-side timeout.
 const CLIENT_TIMEOUT_BUFFER_SECONDS = 5;
 
@@ -68,7 +70,7 @@ export class TFYSandboxProvider implements SandboxProvider {
   private readonly natsBridgeUrl: string;
   private readonly tenantName: string;
   private readonly fileMaxBytesForDownload: number;
-  private readonly defaultExecTimeoutSeconds: number;
+  readonly defaultExecTimeoutSeconds: number;
   private readonly logger: Logger;
   /** Discovered via `pwd` + `$PATH` — never a hardcoded host layout. */
   private readonly sandboxLayouts = new Map<string, { root: string; inheritedPath: string }>();

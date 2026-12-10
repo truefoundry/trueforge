@@ -6,10 +6,21 @@ import typing
 from importlib import import_module
 
 if typing.TYPE_CHECKING:
-    from .types import CreateTurnSessionsRequestInputItem, CreateTurnSessionsStreamRequestInputItem
+    from .types import (
+        CreateTurnSessionsRequestInputItem,
+        CreateTurnSessionsRequestInputItemContent,
+        CreateTurnSessionsRequestInputItemContentOneItem,
+        CreateTurnSessionsStreamRequestInputItem,
+        CreateTurnSessionsStreamRequestInputItemContent,
+        CreateTurnSessionsStreamRequestInputItemContentOneItem,
+    )
 _dynamic_imports: typing.Dict[str, str] = {
     "CreateTurnSessionsRequestInputItem": ".types",
+    "CreateTurnSessionsRequestInputItemContent": ".types",
+    "CreateTurnSessionsRequestInputItemContentOneItem": ".types",
     "CreateTurnSessionsStreamRequestInputItem": ".types",
+    "CreateTurnSessionsStreamRequestInputItemContent": ".types",
+    "CreateTurnSessionsStreamRequestInputItemContentOneItem": ".types",
 }
 
 
@@ -34,4 +45,11 @@ def __dir__():
     return sorted(lazy_attrs)
 
 
-__all__ = ["CreateTurnSessionsRequestInputItem", "CreateTurnSessionsStreamRequestInputItem"]
+__all__ = [
+    "CreateTurnSessionsRequestInputItem",
+    "CreateTurnSessionsRequestInputItemContent",
+    "CreateTurnSessionsRequestInputItemContentOneItem",
+    "CreateTurnSessionsStreamRequestInputItem",
+    "CreateTurnSessionsStreamRequestInputItemContent",
+    "CreateTurnSessionsStreamRequestInputItemContentOneItem",
+]

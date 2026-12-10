@@ -34,7 +34,7 @@ export type {
 } from './runtime/AgentThread.types';
 export { AgentThreadOrchestrator, DEFAULT_MAX_PARALLEL_SUB_AGENTS } from './runtime/AgentThreadOrchestrator';
 export type { CreateDynamicSubAgentThread } from './runtime/CreateDynamicSubAgentThread';
-export { isAgentUserMessage, isEmptyMessageContent, isFileContentPart } from './runtime/UserInputMessage';
+export { isAgentUserMessage, isEmptyMessageContent } from './runtime/UserInputMessage';
 export type { UserMessage } from './runtime/UserInputMessage';
 
 // Capability contracts
@@ -114,14 +114,8 @@ export {
 export { ToolSet } from './mcp/ToolSet';
 
 // LLM contracts
-export type {
-  AgentMetadata,
-  ILLM,
-  LLMCreateParams,
-  LLMCreateParamsStreaming,
-  LLMRequestOptions,
-  ModelUsageReason,
-} from './llm/ILLM';
+export type { ILLM, LLMCreateParams, LLMCreateParamsStreaming } from './llm/ILLM';
+export type { AgentMetadata, LLMRequestOptions, ModelUsageReason } from './llm/requestOptions';
 export { ResponseFormatSchema, toOpenAIResponseFormat } from './llm/responseFormat';
 export type { ResponseFormat } from './llm/responseFormat';
 export { SUPPORTED_REASONING_EFFORTS, VERCEL_AI_PROVIDER_NAMES, VercelAILLM } from './llm/VercelAILLM';
@@ -287,7 +281,15 @@ export { CodeModeDispatcher } from './sandbox/codeMode/CodeModeDispatcher';
 export type { CodeModeLogger } from './sandbox/codeMode/CodeModeDispatcher';
 export type { CodeModeClientInstall, CodeModeTransport } from './sandbox/codeMode/CodeModeTransport';
 export { CodeModeErrorSourceSchema, CodeModeReplySchema, CodeModeRequestSchema } from './sandbox/codeMode/types';
-export type { CodeModeErrorSource, CodeModeReply, CodeModeRequest } from './sandbox/codeMode/types';
+export type {
+  CodeModeApprovalHandle,
+  CodeModeApprovalOutcome,
+  CodeModeApprovalRequest,
+  CodeModeDenialCause,
+  CodeModeErrorSource,
+  CodeModeReply,
+  CodeModeRequest,
+} from './sandbox/codeMode/types';
 export { DaytonaSandboxProvider } from './sandbox/provider/DaytonaProvider';
 export type { DaytonaSandboxProviderOptions } from './sandbox/provider/DaytonaProvider';
 export {

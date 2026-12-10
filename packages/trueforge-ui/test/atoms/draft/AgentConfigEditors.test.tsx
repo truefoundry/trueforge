@@ -984,6 +984,51 @@ describe('AgentConfigEditors', () => {
     expect(loadMcpTools).toHaveBeenCalledWith('private');
   });
 
+  it('loads tools after Connect Now when live connector detail was previously unauthenticated', async () => {
+    oauthMock.handleAuthorize.mockImplementation(async (_id: string, callback: (isSuccess: boolean) => void) => {
+      callback(true);
+    });
+    let authenticated = false;
+    const loadMcpConnector = vi.fn(async () => ({
+      id: 'private',
+      name: 'Private',
+      authenticated,
+    }));
+    const loadMcpTools = vi.fn(async () => [{ id: 'secret.read', name: 'secret.read' }]);
+    const onRefreshConnectors = vi.fn(async () => {
+      authenticated = true;
+    });
+
+    render(
+      <SlotsProvider>
+        <AgentConfigEditors
+          editor="mcp"
+          spec={{ model: { type: 'fixed', name: 'openai/gpt' } }}
+          models={[]}
+          connectors={[{ id: 'private', name: 'Private', authenticated: false }]}
+          skills={[]}
+          loading={false}
+          error={null}
+          loadMcpConnector={loadMcpConnector}
+          loadMcpTools={loadMcpTools}
+          onRefreshConnectors={onRefreshConnectors}
+          onChange={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </SlotsProvider>,
+    );
+
+    expect(await screen.findByText("You're not connected to this MCP Server")).toBeInTheDocument();
+    expect(loadMcpTools).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Connect Now' }));
+
+    expect(await screen.findByRole('menuitemcheckbox', { name: 'secret.read' })).toBeInTheDocument();
+    expect(onRefreshConnectors).toHaveBeenCalled();
+    expect(loadMcpConnector).toHaveBeenCalledTimes(2);
+    expect(loadMcpTools).toHaveBeenCalledWith('private');
+  });
+
   it('checks live auth before loading tools and overrides stale listing auth', async () => {
     const calls: string[] = [];
     const loadMcpConnector = vi.fn(async () => {

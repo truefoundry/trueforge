@@ -1,0 +1,8 @@
+# Shipped decision-model catalog: provider/model presets offered by
+# GET /api/v1/catalogs/decision-models for the UI to copy into
+# PUT /api/v1/settings/decision-models bodies. Discovery-only — never executed against.
+providers:
+  - type: openai
+    logo: https://assets.production.truefoundry.com/openai.svg
+    models:
+      - model_id: gpt-6-luna
