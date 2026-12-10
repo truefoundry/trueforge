@@ -266,7 +266,7 @@ export function AgentRuntimeConfigFields({
     ? null
     : {
         label: 'Artifacts',
-        description: 'Allow the agent to save, list and open artifacts.',
+        description: 'Allow the agent to save, list, open and update artifacts.',
         checked: artifactsChecked,
         disabled: artifactsLocked || !sandboxAvailable || !sandboxEnabled,
         disabledTooltip: artifactsLocked
