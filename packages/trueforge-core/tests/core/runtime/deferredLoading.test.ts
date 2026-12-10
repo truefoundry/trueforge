@@ -1,3 +1,4 @@
+import { TRUEFORGE_MCP_ID } from '../../../src/agent-session/TurnResourceResolver';
 import type { AgentCapability } from '../../../src/core/capabilities/AgentCapability';
 import { currentDateTime } from '../../../src/core/capabilities/builtins/CurrentDateTime';
 import { EventType, type ModelMessageDeltaEvent, type ModelMessageEvent } from '../../../src/core/events/schema';
@@ -8,7 +9,7 @@ import {
   type ExtendedChatCompletionChunk,
   type RawAssistantMessageWithUsage,
 } from '../../../src/core/llm/LLMTypes';
-import { isCallToolResponseResult, TRUEFORGE_MCP_ID, type IToolSet } from '../../../src/core/mcp/IMCPServer';
+import { isCallToolResponseResult, type IToolSet } from '../../../src/core/mcp/IMCPServer';
 import { AgentThread } from '../../../src/core/runtime/AgentThread';
 import { InternalEventType } from '../../../src/core/runtime/AgentThread.types';
 import {

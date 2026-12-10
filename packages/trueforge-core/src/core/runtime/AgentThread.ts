@@ -1465,7 +1465,9 @@ export class AgentThread {
       throw error;
     }
 
-    // The consumer can cancel while handling a streamed delta.
+    // If the stream was aborted mid-way, result.value.output is only a partial
+    // accumulation of the deltas — not the true complete response. Skip the
+    // final model.message event to avoid emitting an inconsistent assembled message.
     if (signal?.aborted) {
       this.recordLlmCall({
         startedMs: requestStartedMs,

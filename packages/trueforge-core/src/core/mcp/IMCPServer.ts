@@ -11,8 +11,6 @@ import type { InternalToolCallInfo } from '../llm/LLMTypes';
 import type { McpServerClass } from '../observability/operationMetrics';
 import type { SandboxInfo } from '../sandbox/Sandbox';
 
-export const TRUEFORGE_MCP_ID = 'trueforge:mcp';
-
 export interface MCPAuthRequired {
   servers: MCPServerAuthInfo[];
 }
