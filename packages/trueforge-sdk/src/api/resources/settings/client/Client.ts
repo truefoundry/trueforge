@@ -3,6 +3,7 @@
 import type { BaseClientOptions } from "../../../../BaseClient.js";
 import { type NormalizedClientOptionsWithAuth, normalizeClientOptionsWithAuth } from "../../../../BaseClient.js";
 import { ConfigurationClient } from "../resources/configuration/client/Client.js";
+import { DecisionModelsClient } from "../resources/decisionModels/client/Client.js";
 import { McpServersClient } from "../resources/mcpServers/client/Client.js";
 import { MemoryProvidersClient } from "../resources/memoryProviders/client/Client.js";
 import { ModelProvidersClient } from "../resources/modelProviders/client/Client.js";
@@ -17,6 +18,7 @@ export declare namespace SettingsClient {
 export class SettingsClient {
     protected readonly _options: NormalizedClientOptionsWithAuth<SettingsClient.Options>;
     protected _configuration: ConfigurationClient | undefined;
+    protected _decisionModels: DecisionModelsClient | undefined;
     protected _mcpServers: McpServersClient | undefined;
     protected _memoryProviders: MemoryProvidersClient | undefined;
     protected _modelProviders: ModelProvidersClient | undefined;
@@ -30,6 +32,10 @@ export class SettingsClient {
 
     public get configuration(): ConfigurationClient {
         return (this._configuration ??= new ConfigurationClient(this._options));
+    }
+
+    public get decisionModels(): DecisionModelsClient {
+        return (this._decisionModels ??= new DecisionModelsClient(this._options));
     }
 
     public get mcpServers(): McpServersClient {

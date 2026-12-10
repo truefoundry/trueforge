@@ -16,6 +16,7 @@ import winston from 'winston';
 import { buildOpenApiDocument, createServerApp } from '../src/app';
 import { TrueForgeAuthorizer } from '../src/auth/authorizer';
 import { StandaloneAuthenticator } from '../src/auth/standaloneAuthenticator';
+import { DecisionModelCatalog } from '../src/catalog/DecisionModelCatalog';
 import { McpCatalog } from '../src/catalog/McpCatalog';
 import { MemoryCatalog } from '../src/catalog/MemoryCatalog';
 import { ModelCatalog } from '../src/catalog/ModelCatalog';
@@ -29,6 +30,7 @@ import { SqliteAgentStore } from '../src/db/sqlite/agent-store/SqliteAgentStore'
 import { SqliteArtifactStore } from '../src/db/sqlite/artifact-store/SqliteArtifactStore';
 import { createSqliteDb } from '../src/db/sqlite/client';
 import { SqliteConfigurationStore } from '../src/db/sqlite/configuration-store/SqliteConfigurationStore';
+import { SqliteDecisionModelStore } from '../src/db/sqlite/decision-model-store/SqliteDecisionModelStore';
 import { SqliteMcpServerStore } from '../src/db/sqlite/mcp-server-store/SqliteMcpServerStore';
 import { SqliteMemoryProviderStore } from '../src/db/sqlite/memory-provider-store/SqliteMemoryProviderStore';
 import { SqliteModelProviderStore } from '../src/db/sqlite/model-provider-store/SqliteModelProviderStore';
@@ -45,6 +47,7 @@ import { createHttpMetrics } from '../src/http/prometheus';
 import { MemoryProviderCache } from '../src/memory/providers';
 import { ActiveTurnRegistry } from '../src/runtime/activeTurns';
 import { EventSubscriptionRegistry } from '../src/runtime/event-subscription';
+import { createStoredDecisionModelRouting } from '../src/runtime/storedDecisionModelRouting';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -79,6 +82,7 @@ const skillStore = new SqliteSkillStore(db);
 const sandboxProviderStore = new SqliteSandboxProviderStore(db);
 const webSearchProviderStore = new SqliteWebSearchProviderStore(db);
 const memoryProviderStore = new SqliteMemoryProviderStore(db);
+const decisionModelStore = new SqliteDecisionModelStore(db);
 const configurationStore = new SqliteConfigurationStore(db);
 // HTTP middleware needs a registry. Document generation does not scrape it.
 const httpMetrics = createHttpMetrics();
@@ -89,7 +93,8 @@ const app = createServerApp({
   sandboxCatalog: SandboxCatalog.load(),
   webSearchCatalog: WebSearchCatalog.load(),
   memoryCatalog: MemoryCatalog.load(),
-  decisionModel: undefined,
+  decisionModelCatalog: DecisionModelCatalog.load(),
+  resolveModelRouting: createStoredDecisionModelRouting({ decisionModelStore }),
   resolveModelProviderStore: () => new SqliteModelProviderStore(db),
   resolveObjectStore: () => undefined,
   resolveMcpServerStore: () =>
@@ -105,6 +110,7 @@ const app = createServerApp({
   sandboxEnvironmentStore,
   sandboxProviderStore,
   webSearchProviderStore,
+  decisionModelStore,
   memoryProviderStore,
   memoryProviders: new MemoryProviderCache({ logger: winston.createLogger({ silent: true }) }),
   configurationStore,

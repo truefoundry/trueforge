@@ -14,6 +14,7 @@ import { SqliteSandboxProviderStore } from '../../../src/db/sqlite/sandbox-provi
 import { SqliteSkillStore } from '../../../src/db/sqlite/skill-store/SqliteSkillStore';
 import { SqliteWebSearchProviderStore } from '../../../src/db/sqlite/web-search-provider-store/SqliteWebSearchProviderStore';
 import { ListAgentsResponseSchema } from '../../../src/schemas/agent';
+import { noModelRouting } from '../modelRoutingHelpers';
 
 const modelProvider = {
   type: 'anthropic' as const,
@@ -113,6 +114,7 @@ describe('agents router', () => {
     await modelProviderStore.upsertProvider({ tenant_id: 'default', name: 'anthropic', manifest: modelProvider });
     const agentStore = new SqliteAgentStore(db);
     router = createAgentsRouter({
+      resolveModelRouting: noModelRouting,
       resolveAgentStore: () => agentStore,
       resolveModelProviderStore: () => modelProviderStore,
       resolveMcpServerStore: () => new SqliteMcpServerStore(db),
@@ -127,6 +129,7 @@ describe('agents router', () => {
       authorizer: new TrueForgeAuthorizer(),
     });
     deniedRouter = createAgentsRouter({
+      resolveModelRouting: noModelRouting,
       resolveAgentStore: () => agentStore,
       resolveModelProviderStore: () => modelProviderStore,
       resolveMcpServerStore: () => new SqliteMcpServerStore(db),

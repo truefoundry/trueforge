@@ -32,7 +32,7 @@ export type ObjectStoreEntry =
   | ({ is_dir: false; last_modified: string } & Pick<ArtifactFile, 'relative_path' | 'size_bytes'>);
 
 /** The user's access to an artifact; `read` allows pulling and only `write` allows pushing new versions. */
-type ArtifactAccess = 'none' | 'read' | 'write';
+type ArtifactAccess = 'read' | 'write';
 
 /** One `list_artifacts` result item; timestamps are ISO-8601 UTC instants. */
 export interface ListedArtifact {
@@ -44,15 +44,27 @@ export interface ListedArtifact {
   updated_at: string;
 }
 
+/** `update_artifact` result, shaped like the update artifact API's artifact; timestamps are ISO-8601 UTC instants. */
+export interface UpdatedArtifact {
+  id: string;
+  name: string;
+  created_by_subject: { subject_id: string; subject_type: string; subject_display_name: string };
+  files_metadata: { is_dir: boolean; size_bytes: number; entry_point: string };
+  created_at: string;
+  updated_at: string;
+}
+
 /** What the artifact tools need from the host for one turn, bound to the session's tenant, user and agent. */
 export interface IArtifactsProvider {
   tenantId: string;
   objectStore: IObjectStore;
   limits: ArtifactPushLimits;
-  /** Undefined when the artifact is not in the tenant. */
+  /** Undefined when the artifact is not in the tenant; `access` is undefined when the user has no access. */
   getArtifactWithAccess(input: {
     artifact_id: string;
-  }): Promise<{ name: string; access: ArtifactAccess; latest_file_metadata: ArtifactFilesMetadata } | undefined>;
+  }): Promise<
+    { name: string; access: ArtifactAccess | undefined; latest_file_metadata: ArtifactFilesMetadata } | undefined
+  >;
   /**
    * One page of existing artifacts the Agent can pull, most recently updated first; a null `page_token` is the
    * first page. Other failures reject.
@@ -73,4 +85,6 @@ export interface IArtifactsProvider {
     name: string | null;
     files_metadata: ArtifactFilesMetadata;
   }): Promise<{ version: number } | undefined>;
+  /** Renames the artifact (`name` already validated by `ArtifactNameSchema`); undefined when it is missing. */
+  updateArtifact(input: { artifact_id: string; name: string }): Promise<UpdatedArtifact | undefined>;
 }

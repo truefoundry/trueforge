@@ -28,6 +28,7 @@ import { EmptyUserStore } from '../../../src/db/userStore';
 import { ActiveTurnRegistry } from '../../../src/runtime/activeTurns';
 import { EventSubscriptionRegistry } from '../../../src/runtime/event-subscription/index.js';
 import { ListSessionsResponseSchema } from '../../../src/schemas/session';
+import { noModelRouting } from '../modelRoutingHelpers';
 
 describe('public CRUD after session deletion', () => {
   it('returns not found for session and turn operations', async () => {
@@ -55,6 +56,7 @@ describe('public CRUD after session deletion', () => {
     app.route(
       '/',
       createSessionsRouter({
+        resolveModelRouting: noModelRouting,
         accessControlStore: new SqliteAccessControlStore(db),
         activeTurns,
         artifactStore: new SqliteArtifactStore(db),
@@ -81,7 +83,7 @@ describe('public CRUD after session deletion', () => {
     app.route(
       '/',
       createTurnsRouter({
-        decisionModel: undefined,
+        resolveModelRouting: noModelRouting,
         activeTurns,
         authorizer: new TrueForgeAuthorizer(),
         eventSubscriptions: new EventSubscriptionRegistry(undefined),

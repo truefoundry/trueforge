@@ -55,8 +55,24 @@ sequenceDiagram
 Code Mode is available whenever the agent's [sandbox](/sandbox) is enabled. The agent decides at runtime whether a task is worth running in code or whether a single direct tool call is enough. Before writing a script, it can call [`get_tool_output_schema`](/key-features/deferred-tool-loading#how-it-works) so it knows the exact shape of a tool's response instead of guessing keys from raw JSON.
 
 <Note>
-  [Approval policies](/create-agent/overview#what’s-in-an-agent) still apply in Code Mode — a script that calls a tool matching
-  `require_approval_for_tools` pauses for user approval just like a direct tool call.
+  [Approval policies](/create-agent/overview#what’s-in-an-agent) still apply in Code Mode: a script that calls a tool
+  matching `require_approval_for_tools` waits for user approval just like a direct tool call, and the script stays
+  parked on that call until it is answered. Approving a tool "for this session" also clears any other calls already
+  waiting on the same tool. If nobody answers within a minute the wait ends on its own; the run itself keeps going.
+
+  A refused call is an answer rather than a failure, so `call_tool` returns a `ToolCallDenied` instead of raising -
+  the tool never ran, and the rest of the script still works. Its `cause` is `user` when a person said no and
+  `expired` when nobody answered in time, which a tool that ran and genuinely failed is kept distinct from.
+
+  ```python
+  from mcp_client import call_tool, ToolCallDenied
+
+  result = await call_tool("linear", "create_issue", body={"title": "..."})
+  if isinstance(result, ToolCallDenied):
+      print(f"not filed: {result.reason}")
+  else:
+      print(result["id"])
+  ```
 </Note>
 
 ## When the agent uses Code Mode

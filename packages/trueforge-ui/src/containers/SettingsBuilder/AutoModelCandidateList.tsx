@@ -38,7 +38,17 @@ type CandidateRow = {
   label: string;
   categories: readonly AutoRoutingCategory[];
   /** Why the saved model can't be used; the server refuses a list that holds one. */
-  problem: string | null;
+  problem: { summary: string; detail: string } | null;
+};
+
+const MISSING_MODEL_PROBLEM = {
+  summary: 'No longer available',
+  detail: 'This model was removed, or you no longer have access to it. Remove it to update Auto.',
+};
+
+const UNSUPPORTED_MODEL_PROBLEM = {
+  summary: 'Not available for auto routing',
+  detail: "Auto can't route to this model. Remove it to update Auto.",
 };
 
 function sameSelection({ left, right }: { left: readonly string[]; right: readonly string[] }): boolean {
@@ -60,7 +70,7 @@ function toCandidateRow({
       name,
       label: displayModelLabel(name),
       categories: [],
-      problem: listingKnown ? 'Not visible to you' : null,
+      problem: listingKnown ? MISSING_MODEL_PROBLEM : null,
     };
   }
   const routing = model.properties.autoRouting;
@@ -68,7 +78,7 @@ function toCandidateRow({
     name,
     label: model.id,
     categories: routing?.supported === true ? routing.categories : [],
-    problem: routing?.supported === true ? null : 'Not available for auto routing',
+    problem: routing?.supported === true ? null : UNSUPPORTED_MODEL_PROBLEM,
   };
 }
 
@@ -235,10 +245,19 @@ const AutoModelCandidateList = ({ candidateModels, turningOn, saving, onSave }: 
                 {row.label}
               </div>
               {row.problem !== null ? (
-                <div className="truncate text-[0.8125rem] text-failure-bg">{row.problem}</div>
+                <div className="truncate text-[0.8125rem] text-failure-bg">{row.problem.summary}</div>
               ) : null}
             </div>
-            <TierCells categories={row.categories} className="h-16" />
+            {row.problem !== null ? (
+              <p
+                className="text-[0.8125rem] text-text-secondary"
+                style={{ gridColumn: `span ${String(AUTO_ROUTING_TIERS.length)}` }}
+              >
+                {row.problem.detail}
+              </p>
+            ) : (
+              <TierCells categories={row.categories} className="h-16" />
+            )}
             <button
               type="button"
               aria-label={`Remove ${row.name}`}

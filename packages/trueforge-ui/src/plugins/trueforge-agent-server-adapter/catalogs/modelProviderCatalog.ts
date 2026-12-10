@@ -15,9 +15,10 @@ import type {
   UpdateModelProviderRequest,
 } from '../../../server/types.js';
 
-/** Custom-form rows omit properties; catalog rows round-trip them. */
+/** Custom-form rows omit properties and canonicalModel; catalog rows round-trip them. */
 export type UiModelEntry = ModelEntry & {
   properties?: TrueForgeApi.ModelProperties;
+  canonicalModel?: string;
 };
 
 export type UiModelProvider = ModelProviderBase<UiModelEntry>;
@@ -27,6 +28,7 @@ export function toUiModelEntry(model: TrueForgeApi.ConfiguredModel): UiModelEntr
   return {
     id: model.modelId,
     name: model.name,
+    ...(model.canonicalModel === undefined ? {} : { canonicalModel: model.canonicalModel }),
     properties: model.properties,
   };
 }
@@ -35,6 +37,7 @@ export function toHarnessModelEntry(model: UiModelEntry): TrueForgeApi.Configure
   return {
     modelId: model.id,
     name: model.name,
+    ...(model.canonicalModel === undefined ? {} : { canonicalModel: model.canonicalModel }),
     properties: model.properties ?? {},
   };
 }

@@ -84,6 +84,7 @@ const expectedRuntimeExports: Array<keyof typeof sdk> = [
   'DraftAgentConfigTrigger',
   'DraftCapabilitiesPanel',
   'DEFAULT_TABLE_PAGE_SIZE',
+  'DataTable',
   'DraftCatalogProvider',
   'DraftComposerActionsMenu',
   'DraftComposerLeftSection',

@@ -17,7 +17,7 @@ import {
 import { HTTPException } from 'hono/http-exception';
 import { join } from 'node:path';
 import type { Logger } from 'winston';
-import configuration, { enabledTenantModelRouting, type TrueFoundryModelRouting } from '../config';
+import configuration from '../config';
 import {
   getAutoModelRoutingForTenant,
   isMemoryEnabledForTenant,
@@ -44,6 +44,7 @@ import {
 import type { ReasoningEffort } from '../schemas/modelProvider';
 import { hasConfiguredWebSearchProvider } from '../websearch/providers';
 import { validateAutoCandidateModels } from './autoModelRouting';
+import type { ResolveModelRouting } from './modelRouting';
 
 export const AUTO_MODE_TURNED_OFF_MESSAGE = 'Auto mode is turned off for this tenant';
 
@@ -255,7 +256,8 @@ export function buildTurnSandbox<TEnvironment = undefined>(input: {
     ...(input.environment !== undefined ? { environment: input.environment } : {}),
     existingSandboxId: input.existingSandboxId,
     fileDownloadEnabled: input.fileDownloadEnabled,
-    blockDestructiveToolsInCodeMode: true,
+    codeModeApprovalsEnabled: configuration.CODE_MODE_APPROVALS_ENABLED,
+    codeModeApprovalTimeoutMs: configuration.CODE_MODE_APPROVAL_TIMEOUT_MS,
     mcpRequestTimeoutMs: configuration.MCP_REQUEST_TIMEOUT_MS,
     mcpConnectTimeoutMs: configuration.MCP_CONNECT_TIMEOUT_MS,
     skillMounter: new SkillMounter({ skills: input.skills ?? [] }),
@@ -284,7 +286,7 @@ export async function validateAgentSpec({
   configurationStore,
   previousSpec,
   agentId,
-  modelRouting,
+  resolveModelRouting,
   allowDefaultCandidates = false,
 }: {
   spec: AgentSpec;
@@ -300,16 +302,20 @@ export async function validateAgentSpec({
   configurationStore: IConfigurationStore;
   previousSpec: AgentSpec | undefined;
   agentId: string | undefined;
-  /** This process's model routing config. `auto` is rejected when this tenant's routing is off. */
-  modelRouting: TrueFoundryModelRouting | undefined;
+  /** `auto` is rejected when routing is unavailable for this tenant. */
+  resolveModelRouting: ResolveModelRouting;
   allowDefaultCandidates?: boolean;
 }): Promise<void> {
   // An auto model is only valid when this tenant routes models and allows Auto mode, and its candidates can route
   // every category.
   if (spec.model.type === AUTO_MODEL) {
-    if (enabledTenantModelRouting(modelRouting, tenant_id) === undefined) {
+    const routing = await resolveModelRouting(tenant_id);
+    if (routing.status === 'unavailable') {
       throw new HTTPException(422, {
-        message: 'Model "auto" requires model routing to be enabled for this tenant',
+        message:
+          routing.reason === 'no_decision_model'
+            ? 'Model "auto" requires a decision model, which is not configured'
+            : 'Model "auto" requires model routing to be enabled for this tenant',
       });
     }
     const autoModelRouting = await getAutoModelRoutingForTenant({ tenant_id, store: configurationStore });

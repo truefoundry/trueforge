@@ -8,6 +8,7 @@ from importlib import import_module
 if typing.TYPE_CHECKING:
     from . import (
         configuration,
+        decision_models,
         mcp_servers,
         memory_providers,
         model_providers,
@@ -17,6 +18,7 @@ if typing.TYPE_CHECKING:
     )
 _dynamic_imports: typing.Dict[str, str] = {
     "configuration": ".configuration",
+    "decision_models": ".decision_models",
     "mcp_servers": ".mcp_servers",
     "memory_providers": ".memory_providers",
     "model_providers": ".model_providers",
@@ -49,6 +51,7 @@ def __dir__():
 
 __all__ = [
     "configuration",
+    "decision_models",
     "mcp_servers",
     "memory_providers",
     "model_providers",

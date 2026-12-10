@@ -59,7 +59,7 @@ export interface McpConnection {
   fetchFn?: RemoteMcpFetch;
 }
 
-type ExecuteResult<T> = { result: T; wasInitialized: MCPServerInitInfo | undefined } | AuthRequiredResponse;
+type ExecuteResult<T> = { result: T; newConnectionInfo: MCPServerInitInfo | undefined } | AuthRequiredResponse;
 
 /**
  * Connection/session half of a remote MCP server: owns the transport (connects itself from `url` +
@@ -266,7 +266,7 @@ export class RemoteMCP implements ToolSource {
       }
       used = connection;
       this.inflight += 1;
-      return { result: await operation(connection), wasInitialized: initInfo };
+      return { result: await operation(connection), newConnectionInfo: initInfo };
     } catch (error) {
       if (!(canRetry && isSessionExpiredError(error))) {
         throw error;
@@ -311,7 +311,7 @@ export class RemoteMCP implements ToolSource {
   /** Unfiltered tool list (no policy). The per-agent wrapper applies selectors on top. */
   async listTools(): Promise<ListToolsResolvedResponse | AuthRequiredResponse> {
     if (this.cachedTools) {
-      return { result: { tools: this.cachedTools }, wasInitialized: undefined };
+      return { result: { tools: this.cachedTools }, newConnectionInfo: undefined };
     }
     const response = await this.observe('tools/list', () =>
       this.executeWithSessionRetry(connection => this.loadTools(connection)),
@@ -319,7 +319,7 @@ export class RemoteMCP implements ToolSource {
     if ('authRequired' in response) {
       return response;
     }
-    return { result: { tools: response.result.tools }, wasInitialized: response.wasInitialized };
+    return { result: { tools: response.result.tools }, newConnectionInfo: response.newConnectionInfo };
   }
 
   async callTool(params: CallToolRequest['params']): Promise<CallToolResolvedResponse | AuthRequiredResponse> {
@@ -346,7 +346,7 @@ export class RemoteMCP implements ToolSource {
     if ('authRequired' in response) {
       return response;
     }
-    return { result: response.result, wasInitialized: response.wasInitialized };
+    return { result: response.result, newConnectionInfo: response.newConnectionInfo };
   }
 
   toolCallInfo(params: CallToolRequest['params'], _resolveUnderlyingTool?: boolean): Promise<InternalToolCallInfo> {

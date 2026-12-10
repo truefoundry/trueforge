@@ -90,6 +90,7 @@ describe('AgentThread unknown tool logging', () => {
 
     const thread = new AgentThread({
       lastUsedModel: null,
+      resolveLastUsedModel: null,
       threadId: 'main',
       title: 'Main',
       tracing: NOOP_AGENT_TRACING,

@@ -365,6 +365,32 @@
         ],
         "type": "object"
       },
+      "ArtifactContent": {
+        "properties": {
+          "artifact_id": {
+            "description": "Id of the attached artifact.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "description": "Stored artifact name, set by the server when the turn is created.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Artifact content part.",
+            "enum": [
+              "artifact"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "name",
+          "artifact_id"
+        ],
+        "type": "object"
+      },
       "ArtifactFile": {
         "additionalProperties": false,
         "properties": {
@@ -439,7 +465,7 @@
             "type": "string"
           },
           "status": {
-            "description": "Whether Artifacts are available. `enabled`: the feature flag is on. `disabled`: turned off via configuration, see `reason`. `not_supported`: not available here (feature flag off or unset).",
+            "description": "Whether Artifacts are available. `enabled`: the feature flag is on and a sandbox is available. `disabled`: the feature flag is on but Artifacts cannot run here (for example, no sandbox), see `reason`. `not_supported`: not available here (feature flag off or unset).",
             "enum": [
               "not_supported",
               "disabled",
@@ -453,6 +479,19 @@
         ],
         "type": "object"
       },
+      "ArtifactsConfig": {
+        "default": {
+          "enabled": false
+        },
+        "properties": {
+          "enabled": {
+            "default": false,
+            "description": "Allow the agent to push, pull and list artifacts. Requires the sandbox. Default: false.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "AskUserQuestionsConfig": {
         "default": {
           "enabled": true
@@ -464,6 +503,27 @@
             "type": "boolean"
           }
         },
+        "type": "object"
+      },
+      "AttachArtifactContent": {
+        "properties": {
+          "artifact_id": {
+            "description": "Id of the artifact to attach.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": {
+            "description": "Artifact content part.",
+            "enum": [
+              "artifact"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "artifact_id"
+        ],
         "type": "object"
       },
       "AutoCapability": {
@@ -757,6 +817,21 @@
         ],
         "type": "object"
       },
+      "CatalogCustomDecisionModelProvider": {
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "enum": [
+              "custom"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
       "CatalogCustomModelProvider": {
         "additionalProperties": false,
         "properties": {
@@ -779,6 +854,30 @@
           "supported_reasoning_efforts"
         ],
         "type": "object"
+      },
+      "CatalogDecisionModel": {
+        "additionalProperties": false,
+        "properties": {
+          "model_id": {
+            "description": "Upstream model identifier sent to the Decisions API.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "model_id"
+        ],
+        "type": "object"
+      },
+      "CatalogDecisionModelProvider": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/CatalogWellKnownDecisionModelProvider"
+          },
+          {
+            "$ref": "#/components/schemas/CatalogCustomDecisionModelProvider"
+          }
+        ]
       },
       "CatalogMCPServer": {
         "additionalProperties": false,
@@ -841,6 +940,11 @@
       "CatalogModel": {
         "additionalProperties": false,
         "properties": {
+          "canonical_model": {
+            "description": "Provider-neutral model id, e.g. \"openai/gpt-5-4-mini\".",
+            "minLength": 1,
+            "type": "string"
+          },
           "model_id": {
             "description": "Upstream, provider-specific identifier sent to the provider API.",
             "minLength": 1,
@@ -973,6 +1077,37 @@
           "type"
         ],
         "type": "object"
+      },
+      "CatalogWellKnownDecisionModelProvider": {
+        "additionalProperties": false,
+        "properties": {
+          "logo": {
+            "description": "URL of the provider logo asset.",
+            "format": "uri",
+            "type": "string"
+          },
+          "models": {
+            "description": "Preset decision models.",
+            "items": {
+              "$ref": "#/components/schemas/CatalogDecisionModel"
+            },
+            "type": "array"
+          },
+          "type": {
+            "$ref": "#/components/schemas/CatalogWellKnownDecisionModelType"
+          }
+        },
+        "required": [
+          "type",
+          "models"
+        ],
+        "type": "object"
+      },
+      "CatalogWellKnownDecisionModelType": {
+        "enum": [
+          "openai"
+        ],
+        "type": "string"
       },
       "CatalogWellKnownModelProvider": {
         "additionalProperties": false,
@@ -1272,6 +1407,27 @@
         },
         "type": "object"
       },
+      "ConfiguredDecisionModel": {
+        "additionalProperties": false,
+        "properties": {
+          "is_default": {
+            "description": "If true, Auto routes with this decision model. At most one per tenant.",
+            "type": "boolean"
+          },
+          "manifest": {
+            "$ref": "#/components/schemas/DecisionModelManifest"
+          },
+          "name": {
+            "$ref": "#/components/schemas/ResourceName"
+          }
+        },
+        "required": [
+          "name",
+          "is_default",
+          "manifest"
+        ],
+        "type": "object"
+      },
       "ConfiguredMCPServer": {
         "additionalProperties": false,
         "properties": {
@@ -1311,6 +1467,11 @@
       "ConfiguredModel": {
         "additionalProperties": false,
         "properties": {
+          "canonical_model": {
+            "description": "Provider-neutral model id, e.g. \"openai/gpt-5-4-mini\".",
+            "minLength": 1,
+            "type": "string"
+          },
           "model_id": {
             "description": "Upstream, provider-specific identifier sent to the provider API.",
             "minLength": 1,
@@ -1428,6 +1589,18 @@
         "required": [
           "name",
           "description",
+          "manifest"
+        ],
+        "type": "object"
+      },
+      "CreateDecisionModelRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "manifest": {
+            "$ref": "#/components/schemas/DecisionModelManifest"
+          }
+        },
+        "required": [
           "manifest"
         ],
         "type": "object"
@@ -1588,30 +1761,53 @@
           "input": {
             "description": "User messages for this turn. At least one is required.",
             "items": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/UserMessage"
-                },
-                {
-                  "properties": {
-                    "content": {
-                      "anyOf": [
-                        {
-                          "minLength": 1,
-                          "type": "string"
-                        },
-                        {
-                          "items": {
-                            "$ref": "#/components/schemas/UserMessageContentItem"
+              "properties": {
+                "content": {
+                  "anyOf": [
+                    {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "items": {
+                        "discriminator": {
+                          "mapping": {
+                            "artifact": "#/components/schemas/AttachArtifactContent",
+                            "file": "#/components/schemas/FileContent",
+                            "text": "#/components/schemas/TextContent"
                           },
-                          "type": "array"
-                        }
-                      ]
+                          "propertyName": "type"
+                        },
+                        "oneOf": [
+                          {
+                            "$ref": "#/components/schemas/TextContent"
+                          },
+                          {
+                            "$ref": "#/components/schemas/FileContent"
+                          },
+                          {
+                            "$ref": "#/components/schemas/AttachArtifactContent"
+                          }
+                        ]
+                      },
+                      "type": "array"
                     }
-                  },
-                  "type": "object"
+                  ],
+                  "description": "Plain string or structured text, file, or artifact content parts."
+                },
+                "type": {
+                  "description": "User message input item.",
+                  "enum": [
+                    "user.message"
+                  ],
+                  "type": "string"
                 }
-              ]
+              },
+              "required": [
+                "type",
+                "content"
+              ],
+              "type": "object"
             },
             "minItems": 1,
             "type": "array"
@@ -1634,6 +1830,48 @@
         "description": "Standard 5-field cron expression, evaluated in `timezone`.",
         "pattern": "^[\\d*,\\-/]+(?:\\s+[\\d*,\\-/]+){4}$",
         "type": "string"
+      },
+      "CustomDecisionModel": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "$ref": "#/components/schemas/DecisionModelAuth"
+          },
+          "base_url": {
+            "description": "Base URL of an OpenAI-compatible Decisions API endpoint.",
+            "format": "uri",
+            "type": "string"
+          },
+          "model_id": {
+            "description": "Upstream model identifier sent to the Decisions API.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ResourceName"
+              },
+              {
+                "description": "Unique within the tenant."
+              }
+            ]
+          },
+          "type": {
+            "enum": [
+              "custom"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "model_id",
+          "auth",
+          "type",
+          "base_url"
+        ],
+        "type": "object"
       },
       "CustomModelProvider": {
         "additionalProperties": false,
@@ -1678,6 +1916,20 @@
         "properties": {
           "api_key": {
             "description": "Daytona API key. Responses are redacted; on PUT, a real value sets/rotates and a redacted value keeps the stored key.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "api_key"
+        ],
+        "type": "object"
+      },
+      "DecisionModelAuth": {
+        "additionalProperties": false,
+        "properties": {
+          "api_key": {
+            "description": "Decision model API key. Responses are redacted; on PUT, a real value sets/rotates and a redacted value keeps the stored key.",
             "minLength": 1,
             "type": "string"
           }
@@ -1744,7 +1996,28 @@
         ],
         "type": "object"
       },
+      "DecisionModelManifest": {
+        "discriminator": {
+          "mapping": {
+            "custom": "#/components/schemas/CustomDecisionModel",
+            "openai": "#/components/schemas/OpenAIDecisionModel"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/OpenAIDecisionModel"
+          },
+          {
+            "$ref": "#/components/schemas/CustomDecisionModel"
+          }
+        ]
+      },
       "DeleteAgentResponse": {
+        "properties": {},
+        "type": "object"
+      },
+      "DeleteDecisionModelResponse": {
         "properties": {},
         "type": "object"
       },
@@ -1982,6 +2255,31 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/Configuration"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "GetDecisionModelCatalogResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogDecisionModelProvider"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "GetDecisionModelResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ConfiguredDecisionModel"
           }
         },
         "required": [
@@ -2529,6 +2827,20 @@
           "data": {
             "items": {
               "$ref": "#/components/schemas/AvailableSkill"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "ListDecisionModelsResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ConfiguredDecisionModel"
             },
             "type": "array"
           }
@@ -3774,6 +4086,48 @@
         ],
         "type": "object"
       },
+      "OpenAIDecisionModel": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "$ref": "#/components/schemas/DecisionModelAuth"
+          },
+          "base_url": {
+            "default": "https://api.openai.com/v1",
+            "description": "Override of OpenAI's default API base URL.",
+            "format": "uri",
+            "type": "string"
+          },
+          "model_id": {
+            "description": "Upstream model identifier sent to the Decisions API.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ResourceName"
+              },
+              {
+                "description": "Unique within the tenant."
+              }
+            ]
+          },
+          "type": {
+            "enum": [
+              "openai"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "model_id",
+          "auth",
+          "type"
+        ],
+        "type": "object"
+      },
       "OpenAIModelProvider": {
         "additionalProperties": false,
         "properties": {
@@ -3823,6 +4177,22 @@
         ],
         "type": "object"
       },
+      "PatchDecisionModelRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "is_default": {
+            "description": "Makes this the decision model Auto uses, replacing the current default.",
+            "enum": [
+              true
+            ],
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "is_default"
+        ],
+        "type": "object"
+      },
       "PatchSandboxEnvironmentRequest": {
         "additionalProperties": false,
         "properties": {
@@ -3836,6 +4206,16 @@
           }
         },
         "type": "object"
+      },
+      "PendingApprovalToolCall": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/ToolCallRef"
+          },
+          {
+            "$ref": "#/components/schemas/ToolCall"
+          }
+        ]
       },
       "PendingSandboxEnvironmentVersion": {
         "additionalProperties": false,
@@ -4150,6 +4530,9 @@
       },
       "RuntimeConfig": {
         "default": {
+          "artifacts": {
+            "enabled": false
+          },
           "ask_user_questions": {
             "enabled": true
           },
@@ -4180,6 +4563,9 @@
           }
         },
         "properties": {
+          "artifacts": {
+            "$ref": "#/components/schemas/ArtifactsConfig"
+          },
           "ask_user_questions": {
             "$ref": "#/components/schemas/AskUserQuestionsConfig"
           },
@@ -5407,6 +5793,9 @@
           "auto_model_routing": {
             "$ref": "#/components/schemas/SettingsCapabilitySection"
           },
+          "decision_models": {
+            "$ref": "#/components/schemas/SettingsCapabilitySection"
+          },
           "mcp_servers": {
             "$ref": "#/components/schemas/SettingsCapabilitySection"
           },
@@ -5433,7 +5822,8 @@
           "sandbox_providers",
           "web_search",
           "memory_providers",
-          "auto_model_routing"
+          "auto_model_routing",
+          "decision_models"
         ],
         "type": "object"
       },
@@ -5995,8 +6385,16 @@
             "description": "ISO 8601 event timestamp.",
             "type": "string"
           },
+          "expires_at": {
+            "description": "ISO 8601 deadline shared by every tool call here. Absent when the wait is unbounded.",
+            "type": "string"
+          },
           "id": {
             "description": "Unique identifier for the event (monotonic ULID).",
+            "type": "string"
+          },
+          "sandbox_source_tool_call_id": {
+            "description": "Sandbox tool call whose script made these calls. Absent when the model called the tool directly.",
             "type": "string"
           },
           "thread_id": {
@@ -6006,7 +6404,7 @@
           "tool_calls": {
             "description": "Tool calls waiting for approval.",
             "items": {
-              "$ref": "#/components/schemas/ToolCallRef"
+              "$ref": "#/components/schemas/PendingApprovalToolCall"
             },
             "type": "array"
           },
@@ -6066,6 +6464,7 @@
         "discriminator": {
           "mapping": {
             "mcp": "#/components/schemas/MCPToolInfo",
+            "trueforge-system": "#/components/schemas/TrueForgeSystemToolInfo",
             "truefoundry-system": "#/components/schemas/TrueFoundrySystemToolInfo"
           },
           "propertyName": "type"
@@ -6073,6 +6472,9 @@
         "oneOf": [
           {
             "$ref": "#/components/schemas/TrueFoundrySystemToolInfo"
+          },
+          {
+            "$ref": "#/components/schemas/TrueForgeSystemToolInfo"
           },
           {
             "$ref": "#/components/schemas/MCPToolInfo"
@@ -6153,6 +6555,30 @@
           "created_at",
           "thread_id",
           "tool_calls"
+        ],
+        "type": "object"
+      },
+      "TrueForgeSystemToolInfo": {
+        "properties": {
+          "name": {
+            "description": "System tool name.",
+            "type": "string"
+          },
+          "server_name": {
+            "description": "Name of the server that provides this tool. Absent on tool calls saved before this field existed.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Built-in harness system tool; alias of `truefoundry-system`.",
+            "enum": [
+              "trueforge-system"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type"
         ],
         "type": "object"
       },
@@ -6269,6 +6695,10 @@
         "properties": {
           "name": {
             "description": "System tool name.",
+            "type": "string"
+          },
+          "server_name": {
+            "description": "Name of the server that provides this tool. Absent on tool calls saved before this field existed.",
             "type": "string"
           },
           "type": {
@@ -6929,6 +7359,18 @@
         ],
         "type": "object"
       },
+      "UpdateDecisionModelRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "manifest": {
+            "$ref": "#/components/schemas/DecisionModelManifest"
+          }
+        },
+        "required": [
+          "manifest"
+        ],
+        "type": "object"
+      },
       "UpdateMCPServerRequest": {
         "additionalProperties": false,
         "properties": {
@@ -7166,6 +7608,7 @@
       "UserMessageContentItem": {
         "discriminator": {
           "mapping": {
+            "artifact": "#/components/schemas/ArtifactContent",
             "file": "#/components/schemas/FileContent",
             "text": "#/components/schemas/TextContent"
           },
@@ -7177,6 +7620,9 @@
           },
           {
             "$ref": "#/components/schemas/FileContent"
+          },
+          {
+            "$ref": "#/components/schemas/ArtifactContent"
           }
         ]
       },
@@ -8920,6 +9366,42 @@
           "server"
         ],
         "x-fern-sdk-method-name": "get_capabilities"
+      }
+    },
+    "/api/v1/catalogs/decision-models": {
+      "get": {
+        "description": "Shipped decision-model presets for Auto routing (discovery-only).",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetDecisionModelCatalogResponse"
+                }
+              }
+            },
+            "description": "Shipped decision-model presets."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Not authenticated."
+          }
+        },
+        "summary": "Get the decision model catalog",
+        "tags": [
+          "Models"
+        ],
+        "x-fern-sdk-group-name": [
+          "catalogs",
+          "decisionModels"
+        ],
+        "x-fern-sdk-method-name": "list"
       }
     },
     "/api/v1/catalogs/mcp-servers": {
@@ -12466,6 +12948,286 @@
           "configuration"
         ],
         "x-fern-sdk-method-name": "update"
+      }
+    },
+    "/api/v1/settings/decision-models": {
+      "get": {
+        "description": "All configured decision models. `auth.api_key` is redacted.",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListDecisionModelsResponse"
+                }
+              }
+            },
+            "description": "All configured decision models."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid Bearer token or auth cookie."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Authenticated but not an admin."
+          }
+        },
+        "summary": "List decision models",
+        "tags": [
+          "Models"
+        ],
+        "x-fern-sdk-group-name": [
+          "settings",
+          "decisionModels"
+        ],
+        "x-fern-sdk-method-name": "list"
+      },
+      "post": {
+        "description": "Fails if `name` is already taken. The first decision model becomes the default Auto uses. `auth.api_key`: a real value is required; redacted with no stored secret returns 400.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDecisionModelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetDecisionModelResponse"
+                }
+              }
+            },
+            "description": "The created decision model."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid request body, blocked base URL, or redacted API key with no stored secret to keep."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "A decision model with this name already exists, or the default changed concurrently."
+          }
+        },
+        "summary": "Create a decision model",
+        "tags": [
+          "Models"
+        ],
+        "x-fern-sdk-group-name": [
+          "settings",
+          "decisionModels"
+        ],
+        "x-fern-sdk-method-name": "create"
+      },
+      "put": {
+        "description": "Upserts by `name`. The first decision model becomes the default Auto uses; replacing never moves it. `auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none).",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDecisionModelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetDecisionModelResponse"
+                }
+              }
+            },
+            "description": "The saved decision model."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid request body, blocked base URL, or redacted API key with no stored secret to keep."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "The default changed concurrently."
+          }
+        },
+        "summary": "Create or replace a decision model",
+        "tags": [
+          "Models"
+        ],
+        "x-fern-sdk-group-name": [
+          "settings",
+          "decisionModels"
+        ],
+        "x-fern-sdk-method-name": "create_or_update"
+      }
+    },
+    "/api/v1/settings/decision-models/{name}": {
+      "delete": {
+        "description": "Rejected for the default decision model; make another the default first.",
+        "parameters": [
+          {
+            "description": "Decision model name.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "Decision model name.",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteDecisionModelResponse"
+                }
+              }
+            },
+            "description": "Decision model deleted."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Decision model not found."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "The decision model is the default."
+          }
+        },
+        "summary": "Delete a decision model",
+        "tags": [
+          "Models"
+        ],
+        "x-fern-sdk-group-name": [
+          "settings",
+          "decisionModels"
+        ],
+        "x-fern-sdk-method-name": "delete"
+      },
+      "patch": {
+        "description": "Make a decision model the one Auto uses, replacing the current default.",
+        "parameters": [
+          {
+            "description": "Decision model name.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "Decision model name.",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchDecisionModelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetDecisionModelResponse"
+                }
+              }
+            },
+            "description": "The updated decision model."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Decision model not found."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "The default changed concurrently."
+          }
+        },
+        "summary": "Set the default decision model",
+        "tags": [
+          "Models"
+        ],
+        "x-fern-sdk-group-name": [
+          "settings",
+          "decisionModels"
+        ],
+        "x-fern-sdk-method-name": "setDefault"
       }
     },
     "/api/v1/settings/mcp-servers": {

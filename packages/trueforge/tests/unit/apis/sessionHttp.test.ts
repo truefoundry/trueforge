@@ -45,6 +45,7 @@ import {
   GetSessionMetricsMeterResponseSchema,
 } from '../../../src/schemas/sessionMetrics';
 import { newId } from '../../../src/utils/id';
+import { noModelRouting } from '../modelRoutingHelpers';
 
 const inlineSpec = AgentSpecSchema.parse({
   model: { type: 'fixed', name: 'anthropic/claude-sonnet-4-6' },
@@ -134,6 +135,7 @@ describe('sessions HTTP agent binding', () => {
     resolveMcpServerStore = jest.fn(() => mcpServerStore);
     resolveSkillStore = jest.fn(() => skillStore);
     const deps: SessionsRouterDeps<Transaction<Database>> = {
+      resolveModelRouting: noModelRouting,
       accessControlStore: new SqliteAccessControlStore(db),
       activeTurns: new ActiveTurnRegistry({ logger: createLogger({ silent: true }) }),
       artifactStore,
@@ -163,7 +165,7 @@ describe('sessions HTTP agent binding', () => {
     app.route(
       '/',
       createTurnsRouter({
-        decisionModel: undefined,
+        resolveModelRouting: noModelRouting,
         activeTurns: deps.activeTurns,
         authorizer: deps.authorizer,
         eventSubscriptions: new EventSubscriptionRegistry(undefined),

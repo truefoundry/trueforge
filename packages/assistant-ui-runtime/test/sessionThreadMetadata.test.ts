@@ -46,4 +46,17 @@ describe('sessionDisplayTitle', () => {
       'Hello',
     );
   });
+
+  it('does not invent a title for untitled drafts or named sessions', () => {
+    expect(
+      sessionDisplayTitle(
+        session({
+          id: 'd1',
+          isMutable: true,
+          agentSpec: { model: { type: 'fixed', name: 'anthropic/claude-sonnet-4-6' } },
+        }),
+      ),
+    ).toBeUndefined();
+    expect(sessionDisplayTitle(session({ id: 's1', isMutable: false, agentName: 'writer' }))).toBeUndefined();
+  });
 });

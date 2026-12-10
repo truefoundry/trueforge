@@ -3,6 +3,7 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
+import { ArtifactsConfig } from "./ArtifactsConfig.js";
 import { AskUserQuestionsConfig } from "./AskUserQuestionsConfig.js";
 import { ContextManagementConfig } from "./ContextManagementConfig.js";
 import { DynamicSubAgentsConfig } from "./DynamicSubAgentsConfig.js";
@@ -13,6 +14,7 @@ import { WebSearchConfig } from "./WebSearchConfig.js";
 
 export const RuntimeConfig: core.serialization.ObjectSchema<serializers.RuntimeConfig.Raw, TrueForge.RuntimeConfig> =
     core.serialization.object({
+        artifacts: ArtifactsConfig.optional(),
         askUserQuestions: core.serialization.property("ask_user_questions", AskUserQuestionsConfig.optional()),
         contextManagement: core.serialization.property("context_management", ContextManagementConfig.optional()),
         dynamicSubAgents: core.serialization.property("dynamic_sub_agents", DynamicSubAgentsConfig.optional()),
@@ -25,6 +27,7 @@ export const RuntimeConfig: core.serialization.ObjectSchema<serializers.RuntimeC
 
 export declare namespace RuntimeConfig {
     export interface Raw {
+        artifacts?: ArtifactsConfig.Raw | null;
         ask_user_questions?: AskUserQuestionsConfig.Raw | null;
         context_management?: ContextManagementConfig.Raw | null;
         dynamic_sub_agents?: DynamicSubAgentsConfig.Raw | null;

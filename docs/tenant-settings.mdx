@@ -14,11 +14,13 @@ In **TrueFoundry mode**, these settings are **per tenant**. Each tenant admin op
 | --- | --- | --- | --- |
 | **Allow web search** | **Settings → Web search** | On | Whether new chats and agents may turn on [web search](/web-search). Chats that already use it keep it. |
 | **Allow memory** | **Settings → Memory** | On | Whether agents may use [memory](/memory). Turning it off also stops memory in existing chats. |
+| **Auto model routing** | **Settings → Models** | Off | Whether agents may use [Auto](/models#auto-model-routing), which picks a model for each task. It can only be turned on with a list of 3 to 10 models that cover every tier. Turning it off blocks Auto agents and runs subagents on their parent's model. |
 
-Only admins can change these switches. In TrueFoundry mode, a tenant admin can open the Web search and Memory sections for the switches even when they cannot edit providers.
+Only admins can change these switches. In TrueFoundry mode, a tenant admin can open the Web search, Memory, and Models sections for the switches even when they cannot edit providers.
 
 ## Manage through the API
 
 - `GET /api/v1/settings/configuration` reads the tenant switches.
-- `PATCH /api/v1/settings/configuration` updates one or both, for example `{ "manifest": { "web_search": { "enabled": false }, "memory": { "enabled": true } } }`.
-- `GET /api/v1/capabilities` reports whether web search and memory are available to agents, including when a tenant switch is off.
+- `PATCH /api/v1/settings/configuration` updates any of them, for example `{ "manifest": { "web_search": { "enabled": false }, "memory": { "enabled": true } } }`. Fields you leave out keep their value.
+- `auto_model_routing` takes `enabled` and `candidate_models`. See [Manage Auto through the API](/models#manage-auto-through-the-api).
+- `GET /api/v1/capabilities` reports whether web search, memory, and Auto are available to agents, including when a tenant switch is off.

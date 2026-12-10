@@ -38,6 +38,7 @@ import {
   parseSandboxResult,
   resolveSubAgentMeta,
   toStatus,
+  toolResultIndicatesError,
 } from '../utils/toolCallParsing.js';
 import { useRegisterApprovalExpand } from './approvalFocus.js';
 import { AssistantLeafPartContainer } from './AssistantLeafPartContainer.js';
@@ -111,8 +112,8 @@ function ToolApprovalSlot({ part }: { part: ToolCallMessagePartProps }) {
   const track = useTrackAnalytics();
   const approval = part.approval;
   if (approval == null) return null;
-  const supportsSessionPolicy =
-    pendingApprovals.find(pending => pending.approvalId === approval.id)?.policyTarget != null;
+  const pendingApproval = pendingApprovals.find(pending => pending.approvalId === approval.id);
+  const supportsSessionPolicy = pendingApproval?.policyTarget != null;
 
   const onRespond = async (response: Parameters<typeof respondToApproval>[0]) => {
     track(AnalyticsEvents.Tool.APPROVAL_RESOLVED, {
@@ -134,6 +135,7 @@ function ToolApprovalSlot({ part }: { part: ToolCallMessagePartProps }) {
       toolName={part.toolName}
       argsText={part.argsText}
       supportsSessionPolicy={supportsSessionPolicy}
+      expiresAt={pendingApproval?.expiresAt}
       onRespond={onRespond}
     />
   );
@@ -182,7 +184,7 @@ export const ToolCallContainer: ToolCallMessagePartComponent = part => {
   const showApproval = isRequiresAction && hasPendingToolApproval(part.approval);
 
   const durationText = elapsedMs === undefined ? undefined : formatDuration(elapsedMs);
-  const status = toStatus(part.status?.type);
+  const status = part.isError === true || toolResultIndicatesError(part.result) ? 'error' : toStatus(part.status?.type);
   const onToggle = () => setExpanded(prev => !prev);
   const expandSubAgent = useCallback(() => setExpanded(true), []);
   useRegisterApprovalExpand(isSubAgent ? part.toolCallId : '', expandSubAgent);
@@ -307,6 +309,7 @@ export const ToolCallContainer: ToolCallMessagePartComponent = part => {
           icon="mcp-server"
           expanded={expanded}
           onToggle={onToggle}
+          status={status}
           awaiting={status === 'running'}
           awaitingText={durationText ?? 'Awaiting Response…'}
           showResponseLine={status !== 'running' && !!resultDisplay.data}
@@ -330,6 +333,7 @@ export const ToolCallContainer: ToolCallMessagePartComponent = part => {
         icon="mcp-server"
         expanded={expanded}
         onToggle={onToggle}
+        status={status}
         awaiting={status === 'running'}
         awaitingText={durationText ?? 'Awaiting Response…'}
         showResponseLine={status !== 'running' && resultDisplay.data !== undefined}
@@ -353,6 +357,7 @@ export const ToolCallContainer: ToolCallMessagePartComponent = part => {
       toolName={part.toolName}
       expanded={expanded}
       onToggle={onToggle}
+      status={status}
       awaiting={status === 'running'}
       awaitingText={durationText ?? 'Awaiting Response…'}
       showResponseLine={status !== 'running' && resultDisplay.data !== undefined}

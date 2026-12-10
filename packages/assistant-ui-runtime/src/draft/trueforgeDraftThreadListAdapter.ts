@@ -27,9 +27,7 @@ export function createTrueForgeDraftThreadListAdapter(options: {
         ...(after == null ? {} : { pageToken: after }),
         startTimestamp: sessionListStartTimestamp(),
       });
-      const threads = page.data.map(session =>
-        sessionToThreadMetadata(session, sessionDisplayTitle(session, defaultAgentSpec)),
-      );
+      const threads = page.data.map(session => sessionToThreadMetadata(session, sessionDisplayTitle(session)));
       return {
         threads,
         nextCursor: page.nextPageToken ?? undefined,
@@ -45,7 +43,7 @@ export function createTrueForgeDraftThreadListAdapter(options: {
 
     async fetch(remoteId) {
       const draft = await server.getSession({ sessionId: remoteId });
-      return sessionToThreadMetadata(draft, sessionDisplayTitle(draft, defaultAgentSpec));
+      return sessionToThreadMetadata(draft, sessionDisplayTitle(draft));
     },
 
     async rename(remoteId, newTitle) {
