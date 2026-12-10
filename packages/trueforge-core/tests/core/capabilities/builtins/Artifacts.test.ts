@@ -183,7 +183,9 @@ describe('push_artifact', () => {
     if (!listed || 'authRequired' in listed) {
       throw new Error('expected listTools result');
     }
-    expect(listed.result.tools[0]?.description).toContain('at most 25 files and 1000 bytes in total');
+    const description = listed.result.tools[0]?.description;
+    expect(description).toContain('at most 25 files and 1000 bytes in total');
+    expect(description).toContain('never call it in parallel with sandbox commands that create or modify those files');
   });
 
   it('adds an artifacts instruction', () => {
