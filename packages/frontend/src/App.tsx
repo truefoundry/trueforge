@@ -54,7 +54,14 @@ function initAnalytics(): void {
     api_host: POSTHOG_HOST,
     autocapture: false,
     capture_pageview: false,
-    disable_session_recording: true,
+    // Network timings are only attached to session recordings, so recording is on for them. Whether a
+    // session is recorded (and the sample rate) is governed by the PostHog project's replay settings.
+    capture_performance: { web_vitals: true, network_timing: true },
+    session_recording: {
+      // Chat content is sensitive: record layout and timings, never text or input values.
+      maskAllInputs: true,
+      maskTextSelector: '*',
+    },
   });
 }
 
