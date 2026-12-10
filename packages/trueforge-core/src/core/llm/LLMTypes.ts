@@ -38,9 +38,11 @@ export const ThinkingBlockUnionSchema = z.discriminatedUnion('type', [
 ]);
 
 export const InternalToolCallInfoSchema = z.object({
-  type: z.enum(['truefoundry-system', 'mcp']).describe('Whether the tool is a system tool or MCP tool.'),
-  mcp_server_id: z.string().describe('Internal MCP server id (empty for system tools).'),
-  mcp_server_name: z.string().describe('Configured MCP server name (empty for system tools).'),
+  type: z
+    .enum(['truefoundry-system', 'trueforge-system', 'mcp'])
+    .describe('Whether the tool is a system tool or MCP tool.'),
+  mcp_server_id: z.string().describe('Internal id of the MCP server that provides the tool.'),
+  mcp_server_name: z.string().describe('Name of the MCP server that provides the tool.'),
   original_tool_name: z.string().describe('Original tool name before any remapping.'),
   is_approval_required: z.boolean().optional().describe('Whether this tool call requires human approval.'),
   is_deferred: z.boolean().optional().describe('Whether the tool was loaded via deferred discovery.'),
@@ -53,8 +55,18 @@ export const TrueFoundrySystemToolInfoSchema = z
   .object({
     type: z.literal('truefoundry-system').describe('Built-in harness system tool.'),
     name: z.string().describe('System tool name.'),
+    server_name: z
+      .string()
+      .optional()
+      .describe('Name of the server that provides this tool. Absent on tool calls saved before this field existed.'),
   })
   .openapi('TrueFoundrySystemToolInfo');
+
+export const TrueForgeSystemToolInfoSchema = TrueFoundrySystemToolInfoSchema.omit({ type: true })
+  .extend({
+    type: z.literal('trueforge-system').describe('Built-in harness system tool; alias of `truefoundry-system`.'),
+  })
+  .openapi('TrueForgeSystemToolInfo');
 
 export const MCPToolInfoSchema = z
   .object({
@@ -74,7 +86,7 @@ export const InternalEnrichedToolCallSchema = RawToolCallSchema.extend({
 });
 
 export const ToolInfoSchema = z
-  .discriminatedUnion('type', [TrueFoundrySystemToolInfoSchema, MCPToolInfoSchema])
+  .discriminatedUnion('type', [TrueFoundrySystemToolInfoSchema, TrueForgeSystemToolInfoSchema, MCPToolInfoSchema])
   .openapi('ToolInfo');
 
 export const EnrichedToolCallSchema = RawToolCallSchema.extend({

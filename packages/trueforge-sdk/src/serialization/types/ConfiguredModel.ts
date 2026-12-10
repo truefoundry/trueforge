@@ -10,6 +10,7 @@ export const ConfiguredModel: core.serialization.ObjectSchema<
     serializers.ConfiguredModel.Raw,
     TrueForge.ConfiguredModel
 > = core.serialization.object({
+    canonicalModel: core.serialization.property("canonical_model", core.serialization.string().optional()),
     modelId: core.serialization.property("model_id", core.serialization.string()),
     name: ResourceName,
     properties: ModelProperties,
@@ -17,6 +18,7 @@ export const ConfiguredModel: core.serialization.ObjectSchema<
 
 export declare namespace ConfiguredModel {
     export interface Raw {
+        canonical_model?: string | null;
         model_id: string;
         name: ResourceName.Raw;
         properties: ModelProperties.Raw;

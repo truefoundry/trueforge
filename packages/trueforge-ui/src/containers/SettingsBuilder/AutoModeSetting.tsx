@@ -15,6 +15,7 @@ import { getErrorMessage } from '../../utils/getErrorMessage.js';
 import { useToasterOptional } from '../ToasterContainer.js';
 import AutoModelCandidateList from './AutoModelCandidateList.js';
 import { AUTO_ROUTING_TIERS, tierLabel } from './autoRoutingTiers.js';
+import { useDecisionModelServer, useDecisionModelsQuery } from './useDecisionModel.js';
 
 const TIER_LIST = new Intl.ListFormat('en', { type: 'disjunction' }).format(AUTO_ROUTING_TIERS.map(tierLabel));
 
@@ -31,6 +32,11 @@ const AutoModeSetting = () => {
   const queryClient = useServerQueryClient();
   const toaster = useToasterOptional();
   const track = useTrackAnalytics();
+  const decisionModelServer = useDecisionModelServer();
+  const decisionModelsQuery = useDecisionModelsQuery(decisionModelServer);
+  // Without a default decision model the server refuses to turn Auto on, so the switch waits for one.
+  const missingDecisionModel =
+    decisionModelServer !== null && decisionModelsQuery.data?.some(model => model.isDefault) === false;
   // The switch was flipped on but not saved yet: it waits for a valid list.
   const [turningOn, setTurningOn] = useState(false);
 
@@ -84,6 +90,8 @@ const AutoModeSetting = () => {
   const pendingEnabled = saveMutation.isPending ? saveMutation.variables.enabled : undefined;
   const enabled = pendingEnabled ?? routing?.enabled;
   const switchedOn = enabled === true || turningOn;
+  // A switch that is already on stays usable so it can be turned off.
+  const switchLocked = missingDecisionModel && !switchedOn;
 
   const handleToggle = (next: boolean) => {
     if (next) {
@@ -100,7 +108,11 @@ const AutoModeSetting = () => {
   };
 
   return (
-    <>
+    <section aria-labelledby="auto-model-routing-heading" className="mt-8 first:mt-0">
+      <h3 id="auto-model-routing-heading" className="text-xl font-semibold tracking-tight text-text-primary">
+        Auto model routing
+      </h3>
+      <p className="mt-1 text-sm text-text-secondary">Choose which models Auto can route tasks to.</p>
       {errorMessage ? (
         <p className="mt-3 rounded-md border border-failure-bg/30 bg-failure-bg/10 px-3 py-2 text-sm text-failure-bg">
           {errorMessage}
@@ -110,41 +122,40 @@ const AutoModeSetting = () => {
         <Skeleton data-testid="auto-mode-setting-skeleton" className="mt-4 h-16 w-full rounded-xl" />
       ) : null}
       {enabled !== undefined ? (
-        <div className="mt-4">
-          <div className="rounded-xl border border-border bg-card-bg">
-            <div className="flex items-start justify-between gap-6 p-6">
-              <div className="flex min-w-0 max-w-[42.5rem] flex-col gap-1.5">
-                <h4 className="text-lg font-semibold text-text-primary">Auto model routing</h4>
-                <p className="text-pretty text-sm leading-[1.375rem] text-text-secondary">
-                  {switchedOn
+        <div className="my-4 rounded-xl border border-border bg-card-bg">
+          <div className="flex items-center justify-between gap-4 p-3">
+            <div className="min-w-0">
+              <h5 className="text-sm font-medium text-text-primary">Allow auto model routing</h5>
+              <p className="mt-0.5 text-pretty text-xs text-text-secondary">
+                {switchLocked
+                  ? 'Set up a decision model above to turn on Auto.'
+                  : switchedOn
                     ? `Each task is matched to a tier: ${TIER_LIST}. Auto picks a suitable model from the ones you select, so include at least one for every tier.`
                     : 'Intelligently picks a suitable model for each task.'}
-                </p>
-              </div>
-              <Switch
-                size="md"
-                checked={switchedOn}
-                disabled={saveMutation.isPending}
-                // Held while saving without dimming, so the switch doesn't flash.
-                className="disabled:opacity-100"
-                aria-label="Auto model routing"
-                onCheckedChange={handleToggle}
-              />
+              </p>
             </div>
-            {switchedOn && routing ? (
-              <AutoModelCandidateList
-                // Restarts the draft when the saved list changes.
-                key={JSON.stringify(routing.candidateModels)}
-                candidateModels={routing.candidateModels}
-                turningOn={turningOn}
-                saving={saveMutation.isPending}
-                onSave={handleSaveModels}
-              />
-            ) : null}
+            <Switch
+              checked={switchedOn}
+              disabled={saveMutation.isPending || switchLocked}
+              // Held while saving without dimming, so the switch doesn't flash.
+              className={saveMutation.isPending ? 'disabled:opacity-100' : undefined}
+              aria-label="Allow auto model routing"
+              onCheckedChange={handleToggle}
+            />
           </div>
+          {switchedOn && routing ? (
+            <AutoModelCandidateList
+              // Restarts the draft when the saved list changes.
+              key={JSON.stringify(routing.candidateModels)}
+              candidateModels={routing.candidateModels}
+              turningOn={turningOn}
+              saving={saveMutation.isPending}
+              onSave={handleSaveModels}
+            />
+          ) : null}
         </div>
       ) : null}
-    </>
+    </section>
   );
 };
 

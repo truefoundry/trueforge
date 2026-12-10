@@ -46,12 +46,12 @@ function makeDemoToolSet(): IToolSet {
             },
           ],
         },
-        wasInitialized: undefined,
+        newConnectionInfo: undefined,
       }),
     callTool: () =>
       Promise.resolve({
         result: { content: [{ type: 'text' as const, text: 'ok' }], isError: false },
-        wasInitialized: undefined,
+        newConnectionInfo: undefined,
       }),
     toolCallInfo: () => undefined,
   };
@@ -133,6 +133,8 @@ runCodeModeTransportContractSuite(async (): Promise<CodeModeTransportContractFix
   });
   const dispatcher = new CodeModeDispatcher({
     toolSets: [makeDemoToolSet()],
+    approvalsEnabled: false,
+    approvalTimeoutMs: 120_000,
     logger: makeSilentLogger(),
   });
 

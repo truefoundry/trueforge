@@ -1,5 +1,8 @@
 import { TRUEFOUNDRY_MANAGED_MESSAGE, TRUEFOUNDRY_MANAGED_STATUS } from '../../../src/truefoundry/errors';
-import { resolveTrueFoundrySandboxProviderConfig } from '../../../src/truefoundry/resolveTrueFoundrySandboxProviderConfig';
+import {
+  resolveTrueFoundrySandboxProviderConfig,
+  SANDBOX_DEFAULT_SETTINGS,
+} from '../../../src/truefoundry/resolveTrueFoundrySandboxProviderConfig';
 import { TrueFoundrySandboxProviderStore } from '../../../src/truefoundry/TrueFoundrySandboxProviderStore';
 
 jest.mock('../../../src/truefoundry/resolveTrueFoundrySandboxProviderConfig', () => {
@@ -73,7 +76,7 @@ describe('TrueFoundrySandboxProviderStore', () => {
         type: 'truefoundry',
         server_url: 'http://sandbox-server',
         nats_bridge_url: 'ws://nats-bridge',
-        exec_timeout_ms: 60_000,
+        exec_timeout_ms: SANDBOX_DEFAULT_SETTINGS.timeoutMs,
       },
     });
   });

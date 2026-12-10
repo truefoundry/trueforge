@@ -5,7 +5,8 @@ import type {
   LLMRequestOptions,
 } from '@truefoundry/trueforge-core/core';
 import configuration, { parseTrueFoundryModelRouting } from '../../../src/config';
-import { loadDecisionModel, withDecisionCallMetadata } from '../../../src/truefoundry/decisionModel';
+import type { ResolveModelRouting } from '../../../src/runtime/modelRouting';
+import { createTrueFoundryModelRouting, withDecisionCallMetadata } from '../../../src/truefoundry/decisionModel';
 import type { TrueFoundryServiceFoundryServerClient } from '../../../src/truefoundry/TrueFoundryServiceFoundryServerClient';
 
 const mockOpenAiConfigs: Array<{ baseURL?: string }> = [];
@@ -43,7 +44,21 @@ function clientWith(overrides: Record<string, unknown>): TrueFoundryServiceFound
   } as unknown as TrueFoundryServiceFoundryServerClient;
 }
 
-describe('loadDecisionModel', () => {
+async function decisionModelFor({
+  resolve,
+  tenantId,
+}: {
+  resolve: ResolveModelRouting;
+  tenantId: string;
+}): Promise<DecisionModel> {
+  const resolution = await resolve(tenantId);
+  if (resolution.status !== 'available') {
+    throw new Error(`Expected routing for ${tenantId}, got ${resolution.reason}`);
+  }
+  return resolution.routing.decisionModelForTurn({ sessionId: 'sess-1', turnId: 'turn-1', requestHeaders: {} });
+}
+
+describe('createTrueFoundryModelRouting', () => {
   const keys = ['STANDALONE', 'TRUEFOUNDRY_SERVICEFOUNDRY_SERVER_URL', 'TRUEFOUNDRY_MODEL_ROUTING'] as const;
   const previous = new Map(keys.map(key => [key, Reflect.get(configuration, key)]));
 
@@ -60,11 +75,13 @@ describe('loadDecisionModel', () => {
     }
   });
 
-  it('is undefined when model routing is not configured', async () => {
+  it('is not enabled when model routing is not configured', async () => {
     Reflect.set(configuration, 'TRUEFOUNDRY_MODEL_ROUTING', undefined);
     const client = clientWith({});
 
-    await expect(loadDecisionModel({ client })).resolves.toBeUndefined();
+    const resolve = await createTrueFoundryModelRouting({ client });
+
+    await expect(resolve('acme')).resolves.toEqual({ status: 'unavailable', reason: 'not_enabled' });
     expect(client.listProviderIntegrations).not.toHaveBeenCalled();
     expect(client.listGatewayInstallations).not.toHaveBeenCalled();
   });
@@ -73,7 +90,7 @@ describe('loadDecisionModel', () => {
     const rejection = new Error('unauthorized');
     const client = clientWith({ listProviderIntegrations: jest.fn().mockRejectedValue(rejection) });
 
-    const failure: unknown = await loadDecisionModel({ client }).catch((error: unknown) => error);
+    const failure: unknown = await createTrueFoundryModelRouting({ client }).catch((error: unknown) => error);
 
     expect(failure).toEqual(expect.objectContaining({ message: expect.stringContaining('typesafe/jev-1.13.0') }));
     expect(failure).toHaveProperty('cause', rejection);
@@ -82,21 +99,29 @@ describe('loadDecisionModel', () => {
   it('fails at startup when the named model is not available to the key', async () => {
     const client = clientWith({ listProviderIntegrations: jest.fn().mockResolvedValue([]) });
 
-    await expect(loadDecisionModel({ client })).rejects.toThrow('typesafe/jev-1.13.0');
+    await expect(createTrueFoundryModelRouting({ client })).rejects.toThrow('typesafe/jev-1.13.0');
   });
 
   it('loads the decision model once, with the key', async () => {
     const client = clientWith({});
 
-    const decisionModel = await loadDecisionModel({ client });
+    const resolve = await createTrueFoundryModelRouting({ client });
+    const decisionModel = await decisionModelFor({ resolve, tenantId: 'acme' });
 
     expect(client.listProviderIntegrations).toHaveBeenCalledWith({
       accessToken: API_KEY,
       filter: { provider_account_name: 'typesafe', name: 'jev-1.13.0' },
     });
     expect(client.listGatewayInstallations).toHaveBeenCalledWith(API_KEY);
-    expect(decisionModel?.properties).toEqual({ contextLength: 32000 });
+    expect(decisionModel.properties).toEqual({ contextLength: 32000 });
     expect(mockOpenAiConfigs.at(-1)?.baseURL).toBe('https://gateway.example');
+  });
+
+  it('is available only for tenants the env enables', async () => {
+    const resolve = await createTrueFoundryModelRouting({ client: clientWith({}) });
+
+    await expect(resolve('acme')).resolves.toMatchObject({ status: 'available' });
+    await expect(resolve('other')).resolves.toEqual({ status: 'unavailable', reason: 'not_enabled' });
   });
 
   it('uses decision_model.base_url and does not look up the gateway', async () => {
@@ -113,11 +138,12 @@ describe('loadDecisionModel', () => {
     );
     const client = clientWith({});
 
-    const decisionModel = await loadDecisionModel({ client });
+    const resolve = await createTrueFoundryModelRouting({ client });
+    const decisionModel = await decisionModelFor({ resolve, tenantId: 'acme' });
 
     expect(client.listProviderIntegrations).not.toHaveBeenCalled();
     expect(client.listGatewayInstallations).not.toHaveBeenCalled();
-    expect(decisionModel?.properties).toEqual({ contextLength: undefined });
+    expect(decisionModel.properties).toEqual({ contextLength: undefined });
     expect(mockOpenAiConfigs.at(-1)?.baseURL).toBe(endpoint);
   });
 });

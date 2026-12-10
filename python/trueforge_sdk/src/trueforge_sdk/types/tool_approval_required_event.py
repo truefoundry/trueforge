@@ -5,7 +5,7 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
-from .tool_call_ref import ToolCallRef
+from .pending_approval_tool_call import PendingApprovalToolCall
 
 
 class ToolApprovalRequiredEvent(UncheckedBaseModel):
@@ -14,9 +14,19 @@ class ToolApprovalRequiredEvent(UncheckedBaseModel):
     ISO 8601 event timestamp.
     """
 
+    expires_at: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    ISO 8601 deadline shared by every tool call here. Absent when the wait is unbounded.
+    """
+
     id: str = pydantic.Field()
     """
     Unique identifier for the event (monotonic ULID).
+    """
+
+    sandbox_source_tool_call_id: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    Sandbox tool call whose script made these calls. Absent when the model called the tool directly.
     """
 
     thread_id: str = pydantic.Field()
@@ -24,7 +34,7 @@ class ToolApprovalRequiredEvent(UncheckedBaseModel):
     Thread that owns the pending tool calls.
     """
 
-    tool_calls: typing.List[ToolCallRef] = pydantic.Field()
+    tool_calls: typing.List[PendingApprovalToolCall] = pydantic.Field()
     """
     Tool calls waiting for approval.
     """

@@ -5,13 +5,14 @@ import { useState, type PropsWithChildren, type ReactNode } from 'react';
 
 import type { AgentStepStatus } from '../atoms/agent-chat/AgentStepRow.js';
 import { useSlot } from '../theme/SlotsProvider.js';
+import { toolResultIndicatesError } from '../utils/toolCallParsing.js';
 
 export type ThreadGroupPart = MessagePrimitive.GroupedParts.GroupPart;
 
 // One group row stands for several calls, so we show the most urgent state: running (incl. waiting on approval)
 // beats error, and error beats success, so a failure is not hidden behind a green check.
 function aggregateToolGroupStatus(
-  parts: readonly { status?: { type?: string }; isError?: boolean }[],
+  parts: readonly { status?: { type?: string }; isError?: boolean; result?: unknown }[],
 ): AgentStepStatus {
   let hasRunning = false;
   let hasError = false;
@@ -22,7 +23,7 @@ function aggregateToolGroupStatus(
       hasRunning = true;
       continue;
     }
-    if (part.isError === true || statusType === 'incomplete') {
+    if (part.isError === true || statusType === 'incomplete' || toolResultIndicatesError(part.result)) {
       hasError = true;
       continue;
     }

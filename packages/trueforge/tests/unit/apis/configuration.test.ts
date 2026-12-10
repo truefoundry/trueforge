@@ -9,6 +9,8 @@ import { createSqliteDb } from '../../../src/db/sqlite/client';
 import { SqliteConfigurationStore } from '../../../src/db/sqlite/configuration-store/SqliteConfigurationStore';
 import { SqliteModelProviderStore } from '../../../src/db/sqlite/model-provider-store/SqliteModelProviderStore';
 import type { Database } from '../../../src/db/sqlite/types';
+import type { ResolveModelRouting } from '../../../src/runtime/modelRouting';
+import { availableModelRouting, platformModelRouting } from '../modelRoutingHelpers';
 
 function patchInit(manifest: unknown): RequestInit {
   return {
@@ -95,13 +97,19 @@ class ListedModelsStore extends SqliteModelProviderStore {
 async function createRouter({
   accessibleModels = modelNames(10),
   canonicalModels = defaultCanonicalModels,
-}: { accessibleModels?: string[]; canonicalModels?: Record<string, string> } = {}) {
+  resolveModelRouting = platformModelRouting,
+}: {
+  accessibleModels?: string[];
+  canonicalModels?: Record<string, string>;
+  resolveModelRouting?: ResolveModelRouting;
+} = {}) {
   const db = createSqliteDb(':memory:');
   await migrateSqliteToLatest(db);
   const store = new SqliteConfigurationStore(db);
   const router = createConfigurationRouter({
     resolveConfigurationStore: () => store,
     resolveModelProviderStore: () => new ListedModelsStore({ db, names: accessibleModels, canonicalModels }),
+    resolveModelRouting,
     resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
   });
   return { router, store, db };
@@ -180,6 +188,34 @@ describe('settings configuration router', () => {
 
     await expect(store.getConfiguration(STANDALONE_REQUEST_CONTEXT.tenant_id)).resolves.toMatchObject({
       manifest: { web_search: { enabled: true }, memory: { enabled: false } },
+    });
+  });
+
+  describe('Auto mode without TrueFoundry routing', () => {
+    const tenantId = STANDALONE_REQUEST_CONTEXT.tenant_id;
+    const four = modelNames(4);
+
+    it('rejects setting the list until a decision model is configured, and saves nothing', async () => {
+      const { router, store } = await createRouter({
+        resolveModelRouting: () => Promise.resolve({ status: 'unavailable', reason: 'no_decision_model' }),
+      });
+
+      const patched = await router.request('/', patchInit({ auto_model_routing: { candidate_models: four } }));
+
+      expect(patched.status).toBe(400);
+      expect(await patched.json()).toEqual({
+        error: { message: 'Configure a decision model before changing auto model routing.' },
+      });
+      expect(await store.getConfiguration(tenantId)).toBeUndefined();
+    });
+
+    it('saves the list once a decision model is configured', async () => {
+      const { router, store } = await createRouter({ resolveModelRouting: availableModelRouting });
+
+      const patched = await router.request('/', patchInit({ auto_model_routing: { candidate_models: four } }));
+
+      expect(patched.status).toBe(200);
+      expect((await store.getConfiguration(tenantId))?.manifest.auto_model_routing.candidate_models).toEqual(four);
     });
   });
 
@@ -271,6 +307,7 @@ describe('settings configuration router', () => {
         const withNoModels = createConfigurationRouter({
           resolveConfigurationStore: () => store,
           resolveModelProviderStore: () => new ListedModelsStore({ db, names: [] }),
+          resolveModelRouting: platformModelRouting,
           resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
         });
 
@@ -297,6 +334,7 @@ describe('settings configuration router', () => {
         const withNoModels = createConfigurationRouter({
           resolveConfigurationStore: () => store,
           resolveModelProviderStore: () => new ListedModelsStore({ db, names: [] }),
+          resolveModelRouting: platformModelRouting,
           resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
         });
 
@@ -328,6 +366,7 @@ describe('settings configuration router', () => {
         const withNoModels = createConfigurationRouter({
           resolveConfigurationStore: () => store,
           resolveModelProviderStore: () => new ListedModelsStore({ db, names: [] }),
+          resolveModelRouting: platformModelRouting,
           resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
         });
 
@@ -472,6 +511,7 @@ describe('settings configuration router', () => {
     const router = createConfigurationRouter({
       resolveConfigurationStore: () => racingStore,
       resolveModelProviderStore: () => new ListedModelsStore({ db, names: [] }),
+      resolveModelRouting: platformModelRouting,
       resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
     });
 

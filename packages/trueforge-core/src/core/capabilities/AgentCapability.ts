@@ -4,6 +4,7 @@ import type {
   PostToolCallAgentContextProcessor,
   PreLLMAgentContextProcessor,
   PreLLMEphemeralAgentContextProcessor,
+  PreModelSwitchContextProcessor,
   PreSendContextProcessor,
 } from './AgentContextProcessor';
 import type { ToolResponseProcessor } from './ToolResponseProcessor';
@@ -22,6 +23,7 @@ export interface AgentCapability {
   readonly preSendProcessors?: readonly PreSendContextProcessor[] | undefined;
   readonly preLLMProcessors?: readonly PreLLMAgentContextProcessor[] | undefined;
   readonly preLLMEphemeralProcessors?: readonly PreLLMEphemeralAgentContextProcessor[] | undefined;
+  readonly preModelSwitchProcessors?: readonly PreModelSwitchContextProcessor[] | undefined;
   readonly postToolCallProcessors?: readonly PostToolCallAgentContextProcessor[] | undefined;
   readonly toolResponseProcessors?: readonly ToolResponseProcessor[] | undefined;
   readonly instructionBuilders?: readonly ((builder: InstructionBuilder) => void)[] | undefined;

@@ -22,7 +22,7 @@ function makeAuthBlockedThread(threadId: string): AgentThread {
           servers: [{ id: `oauth-${threadId}`, name: `oauth-${threadId}`, auth_url: 'https://auth.example' }],
         },
       })
-      .mockResolvedValue({ result: { tools: [] }, wasInitialized: undefined }),
+      .mockResolvedValue({ result: { tools: [] }, newConnectionInfo: undefined }),
     callTool: jest.fn(),
     toolCallInfo: jest.fn(),
     setApprovalPolicy: jest.fn(),
@@ -32,6 +32,7 @@ function makeAuthBlockedThread(threadId: string): AgentThread {
   };
   const input: AgentThreadConstructorInput = {
     lastUsedModel: null,
+    resolveLastUsedModel: null,
     definition: {
       instruction: undefined,
       messages: [{ role: 'user', content: 'continue' }],

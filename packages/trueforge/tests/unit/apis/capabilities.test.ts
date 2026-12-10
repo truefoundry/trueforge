@@ -21,9 +21,11 @@ import { SqliteModelProviderStore } from '../../../src/db/sqlite/model-provider-
 import type { Database } from '../../../src/db/sqlite/types';
 import { EmptyUserStore, type IUserStore } from '../../../src/db/userStore';
 import type { IWebSearchProviderStore } from '../../../src/db/webSearchProviderStore';
+import type { ResolveModelRouting } from '../../../src/runtime/modelRouting';
 import { setCachedLocalSandboxSupport } from '../../../src/sandbox/localRuntime';
 import type { SandboxEnvironmentVersionStatus } from '../../../src/schemas/sandboxEnvironment';
 import { TrueFoundryUserStore } from '../../../src/truefoundry/TrueFoundryUserStore';
+import { availableModelRouting, platformModelRouting } from '../modelRoutingHelpers';
 
 const silentLogger = createLogger({ silent: true });
 
@@ -36,6 +38,7 @@ const ALL_SETTINGS_ON = {
   memory_providers: { enabled: true, manage_providers: true },
   // Closed until model routing is set up for the tenant — see the `auto` describe block.
   auto_model_routing: { enabled: false, manage_providers: false },
+  decision_models: { enabled: true, manage_providers: true },
 };
 
 const ALL_SETTINGS_OFF = {
@@ -46,11 +49,13 @@ const ALL_SETTINGS_OFF = {
   web_search: { enabled: false, manage_providers: false },
   memory_providers: { enabled: false, manage_providers: false },
   auto_model_routing: { enabled: false, manage_providers: false },
+  decision_models: { enabled: false, manage_providers: false },
 };
 
 const NO_PROVIDER_REASON = 'Web search needs a provider, which is not configured.';
 const TENANT_OFF_REASON = 'Web search is turned off for this tenant - an admin can turn it back on in settings.';
 const MEMORY_TENANT_OFF_REASON = 'Memory is turned off for this tenant - an admin can turn it back on in settings.';
+const AUTO_NEEDS_DECISION_MODEL_REASON = 'Auto mode needs a decision model - one can be configured in settings.';
 const AUTO_TENANT_OFF_REASON = 'Auto mode is turned off for this tenant - it can be turned back on in settings.';
 const AUTO_MODELS_RESTRICTED_REASON =
   'Auto mode has no usable models - models need to be added to the global list of candidate models in settings.';
@@ -144,6 +149,7 @@ describe('capabilities routers', () => {
     hasMemoryProvider = true,
     userStore = new EmptyUserStore(),
     modelProviderStore,
+    resolveModelRouting = platformModelRouting,
   }: {
     authenticator?: Authenticator;
     webSearchStore?: IWebSearchProviderStore;
@@ -154,6 +160,7 @@ describe('capabilities routers', () => {
     hasMemoryProvider?: boolean;
     userStore?: IUserStore;
     modelProviderStore?: IModelProviderStore;
+    resolveModelRouting?: ResolveModelRouting;
   } = {}): OpenAPIHono {
     const db = createSqliteDb(':memory:');
     const emptyWebSearchStore: IWebSearchProviderStore = {
@@ -196,6 +203,7 @@ describe('capabilities routers', () => {
         configurationStore,
         memoryProviderStore: memoryStore,
         resolveModelProviderStore: () => modelProviderStore ?? new SqliteModelProviderStore(db),
+        resolveModelRouting,
         userStore,
         withTransaction: (() => {
           const run = <T>(callback: (trx: never) => Promise<T>): Promise<T> =>
@@ -425,6 +433,44 @@ describe('capabilities routers', () => {
       expect(response.status).toBe(200);
       expect(await response.json()).toMatchObject({
         data: { auto_model_routing: { status: 'disabled', reason: 'Auto mode is not available for now' } },
+      });
+    });
+
+    describe('without a platform decision model', () => {
+      const needsDecisionModel: ResolveModelRouting = () =>
+        Promise.resolve({ status: 'unavailable', reason: 'no_decision_model' });
+
+      it('reports auto disabled with a reason, and keeps its settings open to admins', async () => {
+        disableOidcAuth();
+        const response = await makeRouter({ resolveModelRouting: needsDecisionModel }).request('/');
+        expect(response.status).toBe(200);
+        expect(await response.json()).toMatchObject({
+          data: {
+            auto_model_routing: { status: 'disabled', reason: AUTO_NEEDS_DECISION_MODEL_REASON },
+            settings: {
+              auto_model_routing: { enabled: true, manage_providers: true },
+              decision_models: { enabled: true, manage_providers: true },
+            },
+          },
+        });
+      });
+
+      it('enables auto once a decision model is configured', async () => {
+        disableOidcAuth();
+        const db = createSqliteDb(':memory:');
+        const response = await makeRouter({
+          resolveModelRouting: availableModelRouting,
+          tenantAutoCandidateModels: ['acct/haiku', 'acct/sol'],
+          modelProviderStore: new ListedModelsStore({
+            db,
+            models: [
+              routableModel({ name: 'acct/sol', canonical_model: 'openai/gpt-6-1-sol' }),
+              routableModel({ name: 'acct/haiku', canonical_model: 'anthropic/claude-haiku-5-5' }),
+            ],
+          }),
+        }).request('/');
+        expect(response.status).toBe(200);
+        expect(await response.json()).toMatchObject({ data: { auto_model_routing: { status: 'enabled' } } });
       });
     });
 
@@ -814,6 +860,7 @@ describe('capabilities routers', () => {
           configurationStore: allOnConfigurationStore,
           memoryProviderStore: zepMemoryStore,
           resolveModelProviderStore: () => new SqliteModelProviderStore(db),
+          resolveModelRouting: platformModelRouting,
           userStore: new EmptyUserStore(),
           withTransaction: (() => {
             const run = <T>(callback: (trx: never) => Promise<T>): Promise<T> =>

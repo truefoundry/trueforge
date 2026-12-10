@@ -44,7 +44,7 @@ function makeServer(name: string, tools: AgentToolSchema[]): IToolSet {
     listTools: jest.fn((): Promise<ListToolsResponse> =>
       Promise.resolve({
         result: { tools },
-        wasInitialized: undefined,
+        newConnectionInfo: undefined,
       }),
     ),
   };

@@ -15,7 +15,9 @@ import ConfigureModelProviderForm, {
 import CustomModelProviderForm, {
   type CustomProviderDraft,
 } from '@/containers/SettingsBuilder/CustomModelProviderForm.js';
+import DecisionModelSetting from '@/containers/SettingsBuilder/DecisionModelSetting.js';
 import { buildCreateModelProviderRequest } from '@/containers/SettingsBuilder/modelProviderRequest.js';
+import { useDecisionModelServer } from '@/containers/SettingsBuilder/useDecisionModel.js';
 import { useToasterOptional } from '@/containers/ToasterContainer.js';
 import { Icon } from '@/icons/Icon.js';
 import { isSettingsSectionEnabled } from '@/server/serverChrome.js';
@@ -55,10 +57,14 @@ const ModelSettings = () => {
   const capabilitiesSettled = useServerCapabilitiesSettled();
   const toaster = useToasterOptional();
   const track = useTrackAnalytics();
+  const decisionModelServer = useDecisionModelServer();
 
   // Providers belong to the platform when `manageProviders` is false, so only the Auto mode
   // switch is the caller's to change. Unsettled capabilities withhold the provider calls.
   const canManageProviders = capabilitiesSettled && capabilities?.settings?.modelProviders?.manageProviders !== false;
+  // With nothing of its own to show, the page skips the Models heading rather than leave it over Auto only.
+  const providersOwnedByPlatform =
+    capabilitiesSettled && capabilities?.settings?.modelProviders?.manageProviders === false;
   // The switch writes tenant config, so it follows the caller's settings section like the provider controls.
   const showAutoMode =
     capabilities != null &&
@@ -334,18 +340,20 @@ const ModelSettings = () => {
 
   return (
     <>
-      <h3 className="text-xl font-semibold tracking-tight text-text-primary">Models</h3>
-      {canManageProviders ? (
-        <p className="mt-1 text-sm text-text-secondary">Connect providers and choose which models are available.</p>
-      ) : null}
+      {providersOwnedByPlatform ? null : (
+        <>
+          <h3 className="text-xl font-semibold tracking-tight text-text-primary">Models</h3>
+          {canManageProviders ? (
+            <p className="mt-1 text-sm text-text-secondary">Connect providers and choose which models are available.</p>
+          ) : null}
+        </>
+      )}
 
       {error ? (
         <p className="mt-3 rounded-md border border-failure-bg/30 bg-failure-bg/10 px-3 py-2 text-sm text-failure-bg">
           {error}
         </p>
       ) : null}
-
-      {showAutoMode ? <AutoModeSetting /> : null}
 
       {canManageProviders ? (
         <div className="mt-4 min-w-0">
@@ -633,6 +641,10 @@ const ModelSettings = () => {
           </div>
         </div>
       ) : null}
+
+      {decisionModelServer ? <DecisionModelSetting server={decisionModelServer} /> : null}
+
+      {showAutoMode ? <AutoModeSetting /> : null}
     </>
   );
 };

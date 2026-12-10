@@ -1,7 +1,7 @@
 import OpenAI from 'openai';
 import type { Decision } from 'openai/resources/decisions';
-import type { LLMRequestOptions } from '../llm/ILLM';
-import { buildOutboundRequestHeaders, type VercelAIProviderConfig } from '../llm/VercelAILLM';
+import { buildOutboundRequestHeaders, type LLMRequestOptions } from '../llm/requestOptions';
+import type { VercelAIProviderConfig } from '../llm/VercelAILLM';
 import { modelSsrfFetch } from '../util/outboundFetch';
 import type { DecisionModelCreateParams, IDecisionModel } from './IDecisionModel';
 

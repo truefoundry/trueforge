@@ -14,6 +14,7 @@ import {
   type Ref,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { Group, Panel, Separator } from 'react-resizable-panels';
 
 import { useAui, useAuiState } from '../assistant-ui.js';
 import { DesktopOnlyNotice } from '../atoms/DesktopOnlyNotice.js';
@@ -35,10 +36,7 @@ import { Spinner } from '../atoms/primitives/Spinner.js';
 import { RailTooltip } from '../atoms/primitives/Tooltip.js';
 import { ShellActions } from '../atoms/ShellActions.js';
 import { AgentConfigDrawerContainer } from '../containers/AgentConfigDrawerContainer.js';
-import {
-  SESSION_ARTIFACTS_TRANSITION_CLASS,
-  useSessionArtifactsVisible,
-} from '../containers/SessionArtifactsContainer.js';
+import { useSessionArtifactsVisible } from '../containers/SessionArtifactsContainer.js';
 import { Thread } from '../containers/Thread.js';
 import { ThreadListContainer } from '../containers/ThreadListContainer.js';
 import { FilePreviewProvider, useFilePreview } from '../filePreview/FilePreviewContext.js';
@@ -570,6 +568,124 @@ function SidebarLayoutBody({ className }: { className?: string }) {
     }
   }, [mobileNavOpen]);
 
+  const chatColumn = (
+    <div className={cn('flex h-full min-h-0 min-w-0 flex-1 flex-col', shellSurfaceBgClassName)}>
+      {inlineMobileNav ? null : (
+        <PageHeader
+          className={cn(
+            shellSurfaceBgClassName,
+            // Desktop: hide when settings/idle or the thread header has nothing to show
+            // (empty untitled draft). Mobile still needs the menu button.
+            // Builder mode keeps New Agent and its actions beside the persistent config.
+            (overlayOpen || isIdle || !hasChatHeaderContent || showDesktopOnlyNotice) && 'md:hidden',
+          )}
+          start={mobileNavButton}
+          title={!overlayOpen && !showDesktopOnlyNotice ? <NamedAgentHeaderLabel /> : null}
+          end={
+            !overlayOpen && !showDesktopOnlyNotice ? (
+              <>
+                <AgentUnsavedChangesStatus />
+                <ResetAgentBuilderButton />
+                <SessionArtifactsToggleButton />
+                <ShareChatButton />
+                <ClearChatButton />
+                <SaveAgentButton />
+              </>
+            ) : null
+          }
+        />
+      )}
+
+      <div ref={mainRef} className="min-h-0 min-w-0 flex-1">
+        <div
+          key={
+            settingsOpen
+              ? 'settings'
+              : showDesktopOnlyNotice
+                ? 'desktop-only'
+                : sessionsOpen
+                  ? 'sessions'
+                  : libraryOpen && shell?.libraryAgentId != null
+                    ? `agent:${shell.libraryAgentId}`
+                    : libraryOpen
+                      ? 'library'
+                      : schedulesOpen
+                        ? 'schedules'
+                        : isIdle
+                          ? 'idle'
+                          : 'thread'
+          }
+          className="h-full min-h-0 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150 motion-reduce:animate-none"
+        >
+          {settingsOpen ? (
+            <Suspense
+              fallback={
+                <div
+                  className="flex h-full items-center justify-center"
+                  role="status"
+                  aria-live="polite"
+                  aria-busy="true"
+                >
+                  <Spinner size={28} className="text-text-primary" />
+                  <span className="sr-only">Loading</span>
+                </div>
+              }
+            >
+              <TruefoundrySettingsBuilder {...(inlineMobileNav ? { headerStart: mobileNavButton } : {})} />
+            </Suspense>
+          ) : showDesktopOnlyNotice ? (
+            <DesktopOnlyNotice />
+          ) : sessionsOpen ? (
+            <SessionsPage />
+          ) : libraryOpen && shell?.libraryAgentId != null ? (
+            <AgentDetailsPage key={shell.libraryAgentId} agentId={shell.libraryAgentId} />
+          ) : libraryOpen ? (
+            <AgentsLibrary
+              onSelectAgent={closeMobileNav}
+              {...(inlineMobileNav ? { headerStart: mobileNavButton } : {})}
+            />
+          ) : schedulesOpen ? (
+            <Suspense
+              fallback={
+                <div
+                  className="flex h-full items-center justify-center"
+                  role="status"
+                  aria-live="polite"
+                  aria-busy="true"
+                >
+                  <Spinner size={28} className="text-text-primary" />
+                  <span className="sr-only">Loading</span>
+                </div>
+              }
+            >
+              <SchedulesPage />
+            </Suspense>
+          ) : artifactsOpen ? (
+            <Suspense
+              fallback={
+                <div
+                  className="flex h-full items-center justify-center"
+                  role="status"
+                  aria-live="polite"
+                  aria-busy="true"
+                >
+                  <Spinner size={28} className="text-text-primary" />
+                  <span className="sr-only">Loading</span>
+                </div>
+              }
+            >
+              <ArtifactsPage />
+            </Suspense>
+          ) : isIdle ? (
+            <SelectAgentEmptyState />
+          ) : (
+            <Thread />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+
   return (
     <div className={cn('relative flex h-full min-h-0 w-full min-w-0', shellChromeBgClassName, className)}>
       <SidebarRail
@@ -587,138 +703,51 @@ function SidebarLayoutBody({ className }: { className?: string }) {
             shellSurfaceBgClassName,
           )}
         >
-          <div className="flex min-h-0 min-w-0 flex-1">
-            {/* New Agent config sits inside the shell beside the chat column (same card as New Agent). */}
+          {/* Keep chat under one keyed Panel so entering/leaving New Agent does not remount Thread. */}
+          <Group
+            id="agent-config-split"
+            orientation="horizontal"
+            className="min-h-0 min-w-0 flex-1"
+            resizeTargetMinimumSize={{ coarse: 24, fine: 11 }}
+          >
             {showAgentConfig ? (
-              <aside
-                role="dialog"
-                aria-label="Agent Config"
-                className={cn(
-                  'flex min-h-0 w-full max-w-sm shrink-0 flex-col border-r border-border transition-[max-width] md:flex-1',
-                  SESSION_ARTIFACTS_TRANSITION_CLASS,
-                  chatSideColumnOpen ? 'md:max-w-100 2xl:max-w-100' : 'md:max-w-140 2xl:max-w-150',
-                )}
+              <Panel
+                key="agent-config"
+                id="agent-config"
+                defaultSize="40%"
+                minSize="22%"
+                maxSize={chatSideColumnOpen ? '35%' : '50%'}
+                className="min-h-0"
               >
-                <AgentConfigDrawerContainer />
-              </aside>
+                <aside role="dialog" aria-label="Agent Config" className="flex h-full min-h-0 w-full flex-col">
+                  <AgentConfigDrawerContainer />
+                </aside>
+              </Panel>
             ) : null}
-
-            <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col', shellSurfaceBgClassName)}>
-              {inlineMobileNav ? null : (
-                <PageHeader
-                  className={cn(
-                    shellSurfaceBgClassName,
-                    // Desktop: hide when settings/idle or the thread header has nothing to show
-                    // (empty untitled draft). Mobile still needs the menu button.
-                    // Builder mode keeps New Agent and its actions beside the persistent config.
-                    (overlayOpen || isIdle || !hasChatHeaderContent || showDesktopOnlyNotice) && 'md:hidden',
-                  )}
-                  start={mobileNavButton}
-                  title={!overlayOpen && !showDesktopOnlyNotice ? <NamedAgentHeaderLabel /> : null}
-                  end={
-                    !overlayOpen && !showDesktopOnlyNotice ? (
-                      <>
-                        <AgentUnsavedChangesStatus />
-                        <ResetAgentBuilderButton />
-                        <SessionArtifactsToggleButton />
-                        <ShareChatButton />
-                        <ClearChatButton />
-                        <SaveAgentButton />
-                      </>
-                    ) : null
-                  }
-                />
-              )}
-
-              <div ref={mainRef} data-slot="aui_main-pane" className="relative min-h-0 min-w-0 flex-1">
+            {showAgentConfig ? (
+              <Separator
+                key="agent-config-resizer"
+                id="agent-config-resizer"
+                aria-label="Resize agent config"
+                className="group/resizer relative z-30 w-0 cursor-col-resize focus-visible:outline-none"
+              >
+                <div aria-hidden className="absolute inset-y-0 -left-1.25 w-2.75" />
                 <div
-                  key={
-                    settingsOpen
-                      ? 'settings'
-                      : showDesktopOnlyNotice
-                        ? 'desktop-only'
-                        : sessionsOpen
-                          ? 'sessions'
-                          : libraryOpen && shell?.libraryAgentId != null
-                            ? `agent:${shell.libraryAgentId}`
-                            : libraryOpen
-                              ? 'library'
-                              : schedulesOpen
-                                ? 'schedules'
-                                : isIdle
-                                  ? 'idle'
-                                  : 'thread'
-                  }
-                  className="h-full min-h-0 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150 motion-reduce:animate-none"
-                >
-                  {settingsOpen ? (
-                    <Suspense
-                      fallback={
-                        <div
-                          className="flex h-full items-center justify-center"
-                          role="status"
-                          aria-live="polite"
-                          aria-busy="true"
-                        >
-                          <Spinner size={28} className="text-text-primary" />
-                          <span className="sr-only">Loading</span>
-                        </div>
-                      }
-                    >
-                      <TruefoundrySettingsBuilder {...(inlineMobileNav ? { headerStart: mobileNavButton } : {})} />
-                    </Suspense>
-                  ) : showDesktopOnlyNotice ? (
-                    <DesktopOnlyNotice />
-                  ) : sessionsOpen ? (
-                    <SessionsPage />
-                  ) : libraryOpen && shell?.libraryAgentId != null ? (
-                    <AgentDetailsPage key={shell.libraryAgentId} agentId={shell.libraryAgentId} />
-                  ) : libraryOpen ? (
-                    <AgentsLibrary
-                      onSelectAgent={closeMobileNav}
-                      {...(inlineMobileNav ? { headerStart: mobileNavButton } : {})}
-                    />
-                  ) : schedulesOpen ? (
-                    <Suspense
-                      fallback={
-                        <div
-                          className="flex h-full items-center justify-center"
-                          role="status"
-                          aria-live="polite"
-                          aria-busy="true"
-                        >
-                          <Spinner size={28} className="text-text-primary" />
-                          <span className="sr-only">Loading</span>
-                        </div>
-                      }
-                    >
-                      <SchedulesPage />
-                    </Suspense>
-                  ) : artifactsOpen ? (
-                    <Suspense
-                      fallback={
-                        <div
-                          className="flex h-full items-center justify-center"
-                          role="status"
-                          aria-live="polite"
-                          aria-busy="true"
-                        >
-                          <Spinner size={28} className="text-text-primary" />
-                          <span className="sr-only">Loading</span>
-                        </div>
-                      }
-                    >
-                      <ArtifactsPage />
-                    </Suspense>
-                  ) : isIdle ? (
-                    <SelectAgentEmptyState />
-                  ) : (
-                    <Thread />
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
+                  aria-hidden
+                  className="absolute inset-y-0 left-0 w-px bg-border transition-colors group-hover/resizer:bg-primary-button-bg group-focus-visible/resizer:bg-primary-button-bg group-focus-visible/resizer:shadow-[0_0_0_0.0625rem_var(--focus-ring)]"
+                />
+              </Separator>
+            ) : null}
+            <Panel
+              key="agent-builder-chat"
+              id="agent-builder-chat"
+              defaultSize={showAgentConfig ? '60%' : '100%'}
+              minSize="30%"
+              className="min-h-0"
+            >
+              {chatColumn}
+            </Panel>
+          </Group>
         </div>
       </div>
 

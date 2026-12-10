@@ -11,5 +11,6 @@ export function allSettingsSections(enabled: boolean): SettingsCapability {
     webSearch: section,
     memoryProviders: section,
     autoModelRouting: section,
+    decisionModels: section,
   };
 }

@@ -76,7 +76,7 @@ describe('DraftCatalogProvider', () => {
     });
 
     expect(update).toEqual({
-      config: { sandbox: { enabled: true } },
+      config: { sandbox: { enabled: true }, artifacts: { enabled: false } },
     });
   });
 
@@ -88,8 +88,49 @@ describe('DraftCatalogProvider', () => {
     });
 
     expect(update).toEqual({
-      config: { sandbox: { enabled: false } },
+      config: { sandbox: { enabled: false }, artifacts: { enabled: false } },
     });
+  });
+
+  it('enables artifacts on New Chat only with a sandbox and artifacts enabled for the tenant', () => {
+    const agentSpec = { model: { type: 'fixed' as const, name: 'model' } };
+
+    expect(
+      reconcileDraftSandbox({ agentSpec, sandboxEnabled: true, artifactsStatus: 'enabled', kind: 'chat' }),
+    ).toEqual({ config: { sandbox: { enabled: true }, artifacts: { enabled: true } } });
+    expect(
+      reconcileDraftSandbox({ agentSpec, sandboxEnabled: true, artifactsStatus: 'disabled', kind: 'chat' }),
+    ).toEqual({ config: { sandbox: { enabled: true }, artifacts: { enabled: false } } });
+    expect(
+      reconcileDraftSandbox({
+        agentSpec: { ...agentSpec, config: { sandbox: { enabled: true }, artifacts: { enabled: true } } },
+        sandboxEnabled: false,
+        artifactsStatus: 'enabled',
+        kind: 'chat',
+      }),
+    ).toEqual({ config: { sandbox: { enabled: false }, artifacts: { enabled: false } } });
+  });
+
+  it('does not update New Chat or New Agent when artifacts already match', () => {
+    expect(
+      reconcileDraftSandbox({
+        agentSpec: {
+          model: { type: 'fixed' as const, name: 'model' },
+          config: { sandbox: { enabled: true }, artifacts: { enabled: true } },
+        },
+        sandboxEnabled: true,
+        artifactsStatus: 'enabled',
+        kind: 'chat',
+      }),
+    ).toEqual({});
+    expect(
+      reconcileDraftSandbox({
+        agentSpec: { model: { type: 'fixed' as const, name: 'model' }, config: { sandbox: { enabled: true } } },
+        sandboxEnabled: true,
+        artifactsStatus: 'enabled',
+        kind: 'agent',
+      }),
+    ).toEqual({});
   });
 
   it('does not update an active draft whose sandbox already matches capabilities', () => {

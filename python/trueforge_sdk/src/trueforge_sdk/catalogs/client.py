@@ -8,6 +8,7 @@ from ..core.client_wrapper import AsyncClientWrapper, SyncClientWrapper
 from .raw_client import AsyncRawCatalogsClient, RawCatalogsClient
 
 if typing.TYPE_CHECKING:
+    from .decision_models.client import AsyncDecisionModelsClient, DecisionModelsClient
     from .mcp_servers.client import AsyncMcpServersClient, McpServersClient
     from .memory_providers.client import AsyncMemoryProvidersClient, MemoryProvidersClient
     from .model_providers.client import AsyncModelProvidersClient, ModelProvidersClient
@@ -20,6 +21,7 @@ class CatalogsClient:
     def __init__(self, *, client_wrapper: SyncClientWrapper):
         self._raw_client = RawCatalogsClient(client_wrapper=client_wrapper)
         self._client_wrapper = client_wrapper
+        self._decision_models: typing.Optional[DecisionModelsClient] = None
         self._mcp_servers: typing.Optional[McpServersClient] = None
         self._memory_providers: typing.Optional[MemoryProvidersClient] = None
         self._model_providers: typing.Optional[ModelProvidersClient] = None
@@ -37,6 +39,14 @@ class CatalogsClient:
         RawCatalogsClient
         """
         return self._raw_client
+
+    @property
+    def decision_models(self):
+        if self._decision_models is None:
+            from .decision_models.client import DecisionModelsClient  # noqa: E402
+
+            self._decision_models = DecisionModelsClient(client_wrapper=self._client_wrapper)
+        return self._decision_models
 
     @property
     def mcp_servers(self):
@@ -91,6 +101,7 @@ class AsyncCatalogsClient:
     def __init__(self, *, client_wrapper: AsyncClientWrapper):
         self._raw_client = AsyncRawCatalogsClient(client_wrapper=client_wrapper)
         self._client_wrapper = client_wrapper
+        self._decision_models: typing.Optional[AsyncDecisionModelsClient] = None
         self._mcp_servers: typing.Optional[AsyncMcpServersClient] = None
         self._memory_providers: typing.Optional[AsyncMemoryProvidersClient] = None
         self._model_providers: typing.Optional[AsyncModelProvidersClient] = None
@@ -108,6 +119,14 @@ class AsyncCatalogsClient:
         AsyncRawCatalogsClient
         """
         return self._raw_client
+
+    @property
+    def decision_models(self):
+        if self._decision_models is None:
+            from .decision_models.client import AsyncDecisionModelsClient  # noqa: E402
+
+            self._decision_models = AsyncDecisionModelsClient(client_wrapper=self._client_wrapper)
+        return self._decision_models
 
     @property
     def mcp_servers(self):
