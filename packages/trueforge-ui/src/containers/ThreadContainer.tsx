@@ -2,7 +2,6 @@
 
 import { ThreadPrimitive, useAuiState } from '@assistant-ui/react';
 import { useEffect, type ReactNode } from 'react';
-import { cn } from '../atoms/lib/cn.js';
 import { preloadMarkdownOpenUI } from '../atoms/Markdown.js';
 import { FilePreviewBoundary } from '../filePreview/FilePreviewContext.js';
 import { ComposerBusyProvider } from '../hooks/useComposerBusyState.js';
@@ -16,12 +15,7 @@ import { AssistantMessageContainer } from './AssistantMessageContainer.js';
 import { FilePreviewHost } from './FilePreviewHost.js';
 import { HistoryLoaderContainer } from './HistoryLoaderContainer.js';
 import { ResumeUnavailableContainer } from './ResumeUnavailableContainer.js';
-import {
-  SESSION_ARTIFACTS_COLUMN_INSET_CLASS,
-  SESSION_ARTIFACTS_TRANSITION_CLASS,
-  SessionArtifactsContainer,
-  useSessionArtifactsVisible,
-} from './SessionArtifactsContainer.js';
+import { SessionArtifactsContainer } from './SessionArtifactsContainer.js';
 import { UserEditComposerContainer } from './UserEditComposerContainer.js';
 import { UserMessageContainer } from './UserMessageContainer.js';
 
@@ -61,7 +55,6 @@ export function ThreadContainer({ composer }: ThreadContainerProps) {
   const ScrollToBottomButton = useSlot('ScrollToBottomButton');
   const MessageGroup = useSlot('MessageGroup');
   const ThreadComposerAreaShell = useSlot('ThreadComposerAreaShell');
-  const artifactsVisible = useSessionArtifactsVisible();
   const ThreadRootShell = useSlot('ThreadRootShell');
   const ThreadViewportShell = useSlot('ThreadViewportShell');
 
@@ -89,7 +82,7 @@ export function ThreadContainer({ composer }: ThreadContainerProps) {
               <div data-slot="aui_file-preview-row" className="relative flex min-h-0 w-full min-w-0 flex-1">
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                   <ThreadPrimitive.Viewport asChild autoScroll>
-                    <ThreadViewportShell isEmpty={isEmpty} aside={<SessionArtifactsContainer />}>
+                    <ThreadViewportShell isEmpty={isEmpty}>
                       {isEmpty && <WelcomeScreen heading={welcomeHeading} />}
                       {isEmpty && !showMessageSkeleton && composer}
                       {showMessageSkeleton ? (
@@ -116,13 +109,7 @@ export function ThreadContainer({ composer }: ThreadContainerProps) {
 
                   {/* Startup has no remote id yet. An open session keeps the composer while history loads. */}
                   {!isEmpty && (remoteId != null || !showMessageSkeleton) && (
-                    <div
-                      className={cn(
-                        'flex shrink-0 flex-col transition-[padding]',
-                        SESSION_ARTIFACTS_TRANSITION_CLASS,
-                        artifactsVisible && SESSION_ARTIFACTS_COLUMN_INSET_CLASS,
-                      )}
-                    >
+                    <div className="flex shrink-0 flex-col">
                       <ThreadComposerAreaShell isEmpty={isEmpty}>
                         <ThreadPrimitive.ScrollToBottom asChild>
                           <ScrollToBottomButton />
@@ -132,6 +119,7 @@ export function ThreadContainer({ composer }: ThreadContainerProps) {
                     </div>
                   )}
                 </div>
+                <SessionArtifactsContainer />
                 <FilePreviewHost />
               </div>
             </ThreadRootShell>
