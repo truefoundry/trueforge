@@ -41,6 +41,7 @@ import { SqliteSessionMetricsStore } from '../src/db/sqlite/session-metrics/Sqli
 import { SqliteSessionStore } from '../src/db/sqlite/session-store/SqliteSessionStore';
 import { SqliteSkillStore } from '../src/db/sqlite/skill-store/SqliteSkillStore';
 import { SqliteOAuthTokenStore } from '../src/db/sqlite/token-store/SqliteOAuthTokenStore';
+import { SqliteTriggerStore } from '../src/db/sqlite/trigger-store/SqliteTriggerStore';
 import { SqliteWebSearchProviderStore } from '../src/db/sqlite/web-search-provider-store/SqliteWebSearchProviderStore';
 import { EmptyUserStore } from '../src/db/userStore';
 import { createHttpMetrics } from '../src/http/prometheus';
@@ -116,6 +117,8 @@ const app = createServerApp({
   configurationStore,
   withTransaction: callback => db.transaction().execute(callback),
   scheduleStore: new SqliteScheduleStore(db),
+  triggerStore: new SqliteTriggerStore(db),
+  verifySlackBotToken: () => Promise.reject(new Error('Not used while writing OpenAPI')),
   artifactStore: new SqliteArtifactStore(db),
   tokenStore,
   sessionStore,

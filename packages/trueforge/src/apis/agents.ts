@@ -21,6 +21,7 @@ import type { IModelProviderStore } from '../db/modelProviderStore';
 import type { ISandboxEnvironmentStore } from '../db/sandboxEnvironmentStore';
 import type { ISandboxProviderStore } from '../db/sandboxProviderStore';
 import type { WithTransaction } from '../db/transaction';
+import type { ITriggerStore } from '../db/triggerStore';
 import type { IWebSearchProviderStore } from '../db/webSearchProviderStore';
 import {
   createAgentRoute,
@@ -51,6 +52,7 @@ export interface AgentsRouterDeps<TTransaction> {
   withTransaction: WithTransaction<TTransaction>;
   resolveRequestContext: ResolveRequestContext;
   authorizer: Authorizer;
+  triggerStore: ITriggerStore<TTransaction>;
 }
 
 /** Wire view: identity columns plus nested manifest. */
@@ -184,6 +186,15 @@ export function createAgentsRouter<TTransaction>(deps: AgentsRouterDeps<TTransac
     });
     if (existing === undefined) {
       return c.json({ error: { message: `Agent not found: ${agentId}` } }, 404);
+    }
+    // Deleting would silently take a live bot offline; paused triggers cascade with the agent.
+    const activeTriggers = await deps.triggerStore.listActiveTriggersByAgent({
+      tenant_id: requestContext.tenant_id,
+      agent_id: agentId,
+    });
+    if (activeTriggers.length > 0) {
+      const names = activeTriggers.map(trigger => trigger.name).join(', ');
+      return c.json({ error: { message: `Agent has active triggers (${names}); pause or delete them first` } }, 409);
     }
     await deps.resolveAgentStore(c).deleteAgent({ tenant_id: requestContext.tenant_id, id: agentId });
     return c.json({}, 200);

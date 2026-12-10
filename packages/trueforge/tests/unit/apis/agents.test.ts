@@ -12,6 +12,7 @@ import { SqliteModelProviderStore } from '../../../src/db/sqlite/model-provider-
 import { SqliteSandboxEnvironmentStore } from '../../../src/db/sqlite/sandbox-environment-store/SqliteSandboxEnvironmentStore';
 import { SqliteSandboxProviderStore } from '../../../src/db/sqlite/sandbox-provider-store/SqliteSandboxProviderStore';
 import { SqliteSkillStore } from '../../../src/db/sqlite/skill-store/SqliteSkillStore';
+import { SqliteTriggerStore } from '../../../src/db/sqlite/trigger-store/SqliteTriggerStore';
 import { SqliteWebSearchProviderStore } from '../../../src/db/sqlite/web-search-provider-store/SqliteWebSearchProviderStore';
 import { ListAgentsResponseSchema } from '../../../src/schemas/agent';
 import { noModelRouting } from '../modelRoutingHelpers';
@@ -101,6 +102,7 @@ describe('agents router', () => {
   let webSearchProviderStore: SqliteWebSearchProviderStore;
   let memoryProviderStore: SqliteMemoryProviderStore;
   let configurationStore: SqliteConfigurationStore;
+  let triggerStore: SqliteTriggerStore;
 
   beforeAll(async () => {
     const db = createSqliteDb(':memory:');
@@ -113,6 +115,7 @@ describe('agents router', () => {
     const modelProviderStore = new SqliteModelProviderStore(db);
     await modelProviderStore.upsertProvider({ tenant_id: 'default', name: 'anthropic', manifest: modelProvider });
     const agentStore = new SqliteAgentStore(db);
+    triggerStore = new SqliteTriggerStore(db);
     router = createAgentsRouter({
       resolveModelRouting: noModelRouting,
       resolveAgentStore: () => agentStore,
@@ -127,6 +130,7 @@ describe('agents router', () => {
       withTransaction: callback => db.transaction().execute(callback),
       resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
       authorizer: new TrueForgeAuthorizer(),
+      triggerStore,
     });
     deniedRouter = createAgentsRouter({
       resolveModelRouting: noModelRouting,
@@ -142,6 +146,7 @@ describe('agents router', () => {
       withTransaction: callback => db.transaction().execute(callback),
       resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
       authorizer: denyAllAuthorizer,
+      triggerStore,
     });
   });
 
@@ -263,6 +268,48 @@ describe('agents router', () => {
     expect((await router.request(`/${data.id}`)).status).toBe(404);
     const deletedAgain = await router.request(`/${data.id}`, { method: 'DELETE' });
     expect(deletedAgain.status).toBe(404);
+  });
+
+  it('DELETE is rejected while the agent has an active trigger; paused triggers go with the agent', async () => {
+    const created = await router.request('/', jsonInit('POST', { ...writeBody, name: 'slack-bound' }));
+    expect(created.status).toBe(201);
+    const { data } = (await created.json()) as { data: { id: string; name: string } };
+    const triggerManifest = {
+      type: 'slack' as const,
+      app_id: 'A0SLACKBOUND',
+      signing_secret: 'signing-secret',
+      bot_token: 'xoxb-bot-token',
+      respond_to: 'mention_and_dm' as const,
+      status: 'active' as const,
+      bot_user_id: 'U0BOT',
+      team_id: 'T0TEAM',
+    };
+    const trigger = await triggerStore.createTrigger({
+      tenant_id: 'default',
+      agent_id: data.id,
+      agent_name: data.name,
+      name: 'slack',
+      manifest: triggerManifest,
+      created_by_subject: createdBySubjectFromRequestContext(STANDALONE_REQUEST_CONTEXT),
+    });
+
+    const blocked = await router.request(`/${data.id}`, { method: 'DELETE' });
+    expect(blocked.status).toBe(409);
+    expect(await blocked.json()).toEqual({
+      error: { message: 'Agent has active triggers (slack); pause or delete them first' },
+    });
+
+    await triggerStore.updateTrigger({
+      tenant_id: 'default',
+      id: trigger.id,
+      agent_id: data.id,
+      agent_name: data.name,
+      name: 'slack',
+      manifest: { ...triggerManifest, status: 'paused' },
+    });
+    const deleted = await router.request(`/${data.id}`, { method: 'DELETE' });
+    expect(deleted.status).toBe(200);
+    expect(await triggerStore.getTrigger({ tenant_id: 'default', id: trigger.id })).toBeUndefined();
   });
 
   it('POST rejects invalid bodies, unknown models, and duplicate names', async () => {

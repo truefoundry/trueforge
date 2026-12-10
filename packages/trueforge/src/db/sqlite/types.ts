@@ -46,6 +46,7 @@ import type { StoredSandboxProviderManifest } from '../../schemas/sandboxProvide
 import type { ScheduleManifest, ScheduleRunStatus, ScheduleStatus } from '../../schemas/schedule';
 import type { SessionGrantSubjectType } from '../../schemas/sessionGrant';
 import type { SkillManifest } from '../../schemas/skill';
+import type { StoredTriggerManifest, TriggerStatus, TriggerType } from '../../schemas/trigger';
 import type { WebSearchProviderManifest } from '../../schemas/webSearchProvider';
 import type { OAuthClient, OAuthPendingAuthorizationData, OAuthServer, OAuthToken } from '../mcpServerStore';
 
@@ -434,6 +435,25 @@ export interface ScheduleRunTable {
 }
 
 /**
+ * Agent-bound inbound triggers — mirrors the Postgres `agent_trigger` table.
+ * UNIQUE (tenant_id, agent_id, name); UNIQUE (type, external_ref) WHERE external_ref IS NOT NULL
+ */
+export interface AgentTriggerTable {
+  id: string;
+  tenant_id: string;
+  type: TriggerType;
+  agent_id: string;
+  agent_name: string;
+  name: string;
+  external_ref: string | null;
+  manifest: JsonbColumn<StoredTriggerManifest>;
+  status: TriggerStatus;
+  created_by_subject: JsonbColumn<Subject>;
+  created_at: string;
+  updated_at: string;
+}
+
+/**
  * PRIMARY KEY (id)
  * UNIQUE (tenant_id, name) — the natural lookup key;
  */
@@ -536,6 +556,7 @@ export interface Database {
   sandbox_environment_secret: SandboxEnvironmentSecretTable;
   schedule: ScheduleTable;
   schedule_run: ScheduleRunTable;
+  agent_trigger: AgentTriggerTable;
   mcp_server: McpServerTable;
   oauth_token: OAuthTokenTable;
   oauth_pending_authorization: OAuthPendingAuthorizationTable;

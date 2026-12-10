@@ -27,6 +27,8 @@ import { createInternalMetricsRouter } from './apis/sessionMetrics';
 import { createInternalSessionsRouter, createSessionsRouter } from './apis/sessions';
 import { createSettingsRouter } from './apis/settings';
 import { createAvailableSkillsRouter } from './apis/skills';
+import { createSlackWebhookRouter, SLACK_WEBHOOK_MOUNT_PATH } from './apis/slackWebhook';
+import { createTriggersRouter } from './apis/triggers';
 import { createTurnsRouter, type ResolveTurnExecutionStoresInput, type TurnExecutionStores } from './apis/turns';
 import { createUsersRouter } from './apis/users';
 import type { Authenticator } from './auth/authenticator';
@@ -46,6 +48,7 @@ import type { ModelCatalog } from './catalog/ModelCatalog';
 import type { SandboxCatalog } from './catalog/SandboxCatalog';
 import type { SkillCatalog } from './catalog/SkillCatalog';
 import type { WebSearchCatalog } from './catalog/WebSearchCatalog';
+import type { VerifySlackBotToken } from './channels/slack/slackApi';
 import configuration, { getPublicUiBasePath, getTrueForgeAuthMode, TrueForgeAuthMode } from './config';
 import type { IAccessControlStore } from './db/accessControlStore';
 import type { AgentRecord, IAgentStore } from './db/agentStore';
@@ -61,6 +64,7 @@ import type { IScheduleStore } from './db/scheduleStore';
 import type { ISessionMetricsStore } from './db/sessionMetricsStore';
 import type { ISkillStore } from './db/skillStore';
 import type { WithTransaction } from './db/transaction';
+import type { ITriggerStore } from './db/triggerStore';
 import type { IUserStore } from './db/userStore';
 import type { IWebSearchProviderStore } from './db/webSearchProviderStore';
 import type { HttpMetrics } from './http/prometheus';
@@ -347,6 +351,9 @@ export interface ServerDeps<TTransaction> {
   /** DB singleton, or the env-backed shared store in TrueFoundry mode. */
   sandboxProviderStore: ISandboxProviderStore<TTransaction>;
   scheduleStore: IScheduleStore<TTransaction>;
+  triggerStore: ITriggerStore<TTransaction>;
+  /** Asks Slack who a bot token belongs to; stubbed in tests. */
+  verifySlackBotToken: VerifySlackBotToken;
   artifactStore: IArtifactStore;
   sessionMetricsStore: ISessionMetricsStore;
   sessions: Sessions<TTransaction>;
@@ -510,6 +517,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
         withTransaction: deps.withTransaction,
         resolveRequestContext,
         authorizer: deps.authorizer,
+        triggerStore: deps.triggerStore,
       }),
       authMiddleware,
     ),
@@ -571,6 +579,25 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
       }),
       authMiddleware,
     ),
+  );
+  app.route(
+    '/api/v1/triggers',
+    withAuth(
+      createTriggersRouter({
+        triggerStore: deps.triggerStore,
+        resolveAgentStore: resolveHttpAgentStore,
+        verifySlackBotToken: deps.verifySlackBotToken,
+        withTransaction: deps.withTransaction,
+        resolveRequestContext,
+        authorizer: deps.authorizer,
+      }),
+      authMiddleware,
+    ),
+  );
+  // Signature-authenticated by Slack; must stay outside withAuth.
+  app.route(
+    SLACK_WEBHOOK_MOUNT_PATH,
+    createSlackWebhookRouter({ triggerStore: deps.triggerStore, logger: deps.logger }),
   );
   app.route(
     '/api/v1/artifacts',
