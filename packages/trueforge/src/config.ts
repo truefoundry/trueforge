@@ -33,6 +33,8 @@ const DEFAULT_PORT = 8790;
 const DEFAULT_HOST = 'localhost';
 /** Default HTTP request body ceiling: 30 MB. */
 const DEFAULT_MAX_REQUEST_BODY_BYTES = 30 * 1024 * 1024;
+/** Default HTTP request header ceiling: 16 KB (Node.js default). */
+const DEFAULT_MAX_HTTP_HEADER_SIZE_BYTES = 16 * 1024;
 /**
  * Package root whether this module runs as `src/config.ts` (tsx) or is bundled
  * into `dist/main.js` / `dist/cli.js` (`import.meta` → `dist/` → parent).
@@ -907,6 +909,10 @@ export interface SharedServerConfiguration {
    */
   MAX_REQUEST_BODY_BYTES: number;
   /**
+   * Max bytes for incoming HTTP request headers. Env: `MAX_HTTP_HEADER_SIZE_BYTES`. Default 16 KB.
+   */
+  MAX_HTTP_HEADER_SIZE_BYTES: number;
+  /**
    * Max seconds to wait for turn cancellation + connection drain on SIGTERM/SIGINT.
    * Env: `GRACEFUL_TIMEOUT_SECONDS`. Default 30.
    */
@@ -1392,6 +1398,11 @@ const shared: SharedServerConfiguration = {
     envKey: 'MAX_REQUEST_BODY_BYTES',
     raw: getEnv('MAX_REQUEST_BODY_BYTES'),
     defaultValue: DEFAULT_MAX_REQUEST_BODY_BYTES,
+  }),
+  MAX_HTTP_HEADER_SIZE_BYTES: parsePositiveInt({
+    envKey: 'MAX_HTTP_HEADER_SIZE_BYTES',
+    raw: getEnv('MAX_HTTP_HEADER_SIZE_BYTES'),
+    defaultValue: DEFAULT_MAX_HTTP_HEADER_SIZE_BYTES,
   }),
   GRACEFUL_TIMEOUT_SECONDS: parsePositiveInt({
     envKey: 'GRACEFUL_TIMEOUT_SECONDS',
