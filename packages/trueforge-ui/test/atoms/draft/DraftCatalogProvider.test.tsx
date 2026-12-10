@@ -111,6 +111,33 @@ describe('DraftCatalogProvider', () => {
     ).toEqual({ config: { sandbox: { enabled: false }, artifacts: { enabled: false } } });
   });
 
+  it('keeps artifacts off on New Chat after the user opts out', () => {
+    expect(
+      reconcileDraftSandbox({
+        agentSpec: {
+          model: { type: 'fixed' as const, name: 'model' },
+          config: { sandbox: { enabled: true }, artifacts: { enabled: false } },
+        },
+        sandboxEnabled: true,
+        artifactsStatus: 'enabled',
+        artifactsOff: true,
+        kind: 'chat',
+      }),
+    ).toEqual({});
+    expect(
+      reconcileDraftSandbox({
+        agentSpec: {
+          model: { type: 'fixed' as const, name: 'model' },
+          config: { sandbox: { enabled: true }, artifacts: { enabled: true } },
+        },
+        sandboxEnabled: true,
+        artifactsStatus: 'enabled',
+        artifactsOff: true,
+        kind: 'chat',
+      }),
+    ).toEqual({ config: { sandbox: { enabled: true }, artifacts: { enabled: false } } });
+  });
+
   it('does not update New Chat or New Agent when artifacts already match', () => {
     expect(
       reconcileDraftSandbox({

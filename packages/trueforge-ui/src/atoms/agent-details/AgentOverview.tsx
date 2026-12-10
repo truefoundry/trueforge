@@ -64,6 +64,9 @@ export default function AgentOverview({ detail }: AgentOverviewProps) {
     ...(capabilitiesAvailable?.webSearch?.enabled === true
       ? ([['Web search', spec.config?.webSearch?.enabled]] as const)
       : []),
+    ...(capabilitiesAvailable?.artifacts != null && capabilitiesAvailable.artifacts.status !== 'not_supported'
+      ? ([['Artifacts', spec.config?.artifacts?.enabled]] as const)
+      : []),
   ].filter((entry): entry is [string, boolean] => typeof entry[1] === 'boolean');
   const toggleLabel = instructionsView === 'markdown' ? 'Raw' : 'Markdown';
 

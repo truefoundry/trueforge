@@ -79,6 +79,7 @@ function renderRuntimeFields({
   webSearch,
   environments = sampleEnvironments,
   memory,
+  artifacts,
   onChange = vi.fn(),
 }: {
   value?: AgentRuntimeConfig;
@@ -88,6 +89,7 @@ function renderRuntimeFields({
   webSearch?: { enabled: boolean; reason?: string };
   environments?: SandboxEnvironment[];
   memory?: { enabled: boolean; reason?: string };
+  artifacts?: { status: 'not_supported' | 'disabled' | 'enabled'; reason?: string };
   onChange?: (val: AgentRuntimeConfig) => void;
 } = {}) {
   const environmentServer = createMockSandboxEnvironmentServer({
@@ -104,6 +106,7 @@ function renderRuntimeFields({
         sessionSharing: tenantSessionSharing,
         ...(webSearch === undefined ? {} : { webSearch }),
         ...(memory === undefined ? {} : { memory }),
+        ...(artifacts === undefined ? {} : { artifacts }),
       },
     }),
   });
@@ -371,6 +374,43 @@ describe('AgentRuntimeConfigFields', () => {
 
     fireEvent.click(memorySwitch);
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ memory: { enabled: false } }));
+  });
+
+  it('hides artifacts when the host does not support them', async () => {
+    renderRuntimeFields({ webSearch: { enabled: true }, artifacts: { status: 'not_supported' } });
+
+    expect(await screen.findByRole('switch', { name: 'Web search' })).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'Artifacts' })).not.toBeInTheDocument();
+  });
+
+  it('toggles artifacts when the host supports them', async () => {
+    const onChange = vi.fn();
+    renderRuntimeFields({ artifacts: { status: 'enabled' }, onChange });
+
+    const artifactsSwitch = await screen.findByRole('switch', { name: 'Artifacts' });
+    expect(artifactsSwitch).toBeEnabled();
+    expect(artifactsSwitch).not.toBeChecked();
+
+    fireEvent.click(artifactsSwitch);
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ artifacts: { enabled: true } }));
+  });
+
+  it('disables artifacts while the agent has no sandbox', async () => {
+    renderRuntimeFields({ value: { sandbox: { enabled: false } }, artifacts: { status: 'enabled' } });
+
+    const artifactsSwitch = await screen.findByRole('switch', { name: 'Artifacts' });
+    expect(artifactsSwitch).toBeDisabled();
+    fireEvent.mouseEnter(artifactsSwitch.parentElement ?? artifactsSwitch);
+    expect(document.querySelector('[role="tooltip"]')).toHaveTextContent('Artifacts need a sandbox.');
+  });
+
+  it('locks artifacts with the host reason when they are disabled', async () => {
+    renderRuntimeFields({ artifacts: { status: 'disabled', reason: 'No sandbox provider is configured.' } });
+
+    const artifactsSwitch = await screen.findByRole('switch', { name: 'Artifacts' });
+    expect(artifactsSwitch).toBeDisabled();
+    fireEvent.mouseEnter(artifactsSwitch.parentElement ?? artifactsSwitch);
+    expect(document.querySelector('[role="tooltip"]')).toHaveTextContent('No sandbox provider is configured.');
   });
 
   it('shows a wire-only sandbox environment name and drops the wire key on select', async () => {

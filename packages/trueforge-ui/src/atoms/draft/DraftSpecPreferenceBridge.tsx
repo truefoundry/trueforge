@@ -9,6 +9,7 @@ import {
 import { useEffect, useRef } from 'react';
 
 import {
+  chatArtifactsOff,
   chatAutoModelDefaultPending,
   type DraftPreferenceKind,
   markChatAutoModelDefaulted,
@@ -143,19 +144,22 @@ export function reconcileDraftSandbox({
   agentSpec,
   sandboxEnabled,
   artifactsStatus,
+  artifactsOff = false,
   kind = 'agent',
 }: {
   agentSpec: AgentSpec;
   sandboxEnabled: boolean | null | undefined;
   artifactsStatus?: NonNullable<AgentBuilderCapabilitiesResponse['data']['artifacts']>['status'] | undefined;
+  /** The user turned artifacts off for New Chat. */
+  artifactsOff?: boolean;
   kind?: DraftPreferenceKind;
 }): Partial<AgentSpec> {
   if (kind === 'chat') {
     if (sandboxEnabled == null) return {};
     const current = readDraftSandboxEnabled(agentSpec);
     const sandboxInSync = sandboxEnabled ? current === true : current !== true;
-    // When a New Chat has a sandbox and the tenant supports artifacts, we turn them on; no user opt-out yet.
-    const wantArtifacts = sandboxEnabled && artifactsStatus === 'enabled';
+    // When a New Chat has a sandbox and the tenant supports artifacts, we turn them on unless the user opted out.
+    const wantArtifacts = sandboxEnabled && artifactsStatus === 'enabled' && !artifactsOff;
     const artifactsInSync = (agentSpec.config?.artifacts?.enabled === true) === wantArtifacts;
     if (sandboxInSync && artifactsInSync) return {};
     return {
@@ -297,7 +301,13 @@ export function DraftSpecPreferenceBridge() {
   useEffect(() => {
     // New Chat mirrors capabilities onto the live draft; New Agent only disables when unavailable.
     if (!isPlainDraft || !canReconcileLiveSpec || agentSpec == null || updateAgentSpec == null) return;
-    const update = reconcileDraftSandbox({ agentSpec, sandboxEnabled, artifactsStatus, kind: preferenceKind });
+    const update = reconcileDraftSandbox({
+      agentSpec,
+      sandboxEnabled,
+      artifactsStatus,
+      artifactsOff: chatArtifactsOff(),
+      kind: preferenceKind,
+    });
     if (Object.keys(update).length > 0) {
       updateAgentSpec(update);
     }

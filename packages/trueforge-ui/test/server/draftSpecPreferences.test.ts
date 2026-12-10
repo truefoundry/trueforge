@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AGENT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY,
   CHAT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY,
+  chatArtifactsOff,
   chatAutoModelDefaultPending,
   DRAFT_SPEC_PREFERENCES_STORAGE_KEY,
   freshAgentBuilderSeed,
@@ -12,6 +13,7 @@ import {
   readDraftSpecPreferences,
   recoverMemoryAfterCapabilityAvailable,
   recoverWebSearchAfterCapabilityAvailable,
+  rememberChatArtifactsEnabled,
   selectAgentDraftSpecPreferences,
   selectChatDraftSpecPreferences,
   webSearchPreferenceToStore,
@@ -291,6 +293,20 @@ describe('draft preference storage', () => {
       autoModelDefaulted: true,
       spec: { model: { type: 'fixed', name: 'gpt' } },
     });
+  });
+
+  it('keeps a New Chat artifacts opt-out across later writes until turned back on', () => {
+    const spec = { model: { type: 'fixed' as const, name: 'chat/model' } };
+    expect(chatArtifactsOff()).toBe(false);
+
+    rememberChatArtifactsEnabled({ spec, enabled: false });
+    writeDraftSpecPreferences('chat', { model: { type: 'fixed' as const, name: 'gpt' } });
+    markChatAutoModelDefaulted(spec);
+    expect(chatArtifactsOff()).toBe(true);
+
+    rememberChatArtifactsEnabled({ spec, enabled: true });
+    expect(chatArtifactsOff()).toBe(false);
+    expect(readDraftSpecPreferences('chat')).toEqual({ model: { type: 'auto', candidateModels: [] } });
   });
 });
 

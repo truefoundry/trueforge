@@ -16,6 +16,11 @@ type StoredDraftSpecPreferences = {
   spec: AgentSpec;
   /** Set once New Chat has been switched to Auto when the capability first became enabled. */
   autoModelDefaulted?: true;
+  /**
+   * Set when the user turned artifacts off for New Chat. Kept beside the spec because the live
+   * draft also holds `artifacts: false` whenever there is no sandbox, which is not a choice.
+   */
+  artifactsOff?: true;
 };
 
 function isObject(value: unknown): value is object {
@@ -422,6 +427,7 @@ function writeStoredSpec(key: string, spec: AgentSpec): boolean {
       version: 1,
       spec,
       ...(existing?.autoModelDefaulted === true ? { autoModelDefaulted: true as const } : {}),
+      ...(existing?.artifactsOff === true ? { artifactsOff: true as const } : {}),
     };
     window.localStorage.setItem(key, JSON.stringify(stored));
     return true;
@@ -446,10 +452,33 @@ export function markChatAutoModelDefaulted(spec: AgentSpec): void {
       version: 1,
       autoModelDefaulted: true,
       spec: selectChatDraftSpecPreferences({ ...spec, model: AUTO_MODEL_PATCH }),
+      ...(chatArtifactsOff() ? { artifactsOff: true as const } : {}),
     };
     window.localStorage.setItem(CHAT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY, JSON.stringify(stored));
   } catch {
     // Storage can be unavailable or full; in-memory carry-over still works.
+  }
+}
+
+/** True when the user turned artifacts off for New Chat. */
+export function chatArtifactsOff(): boolean {
+  return readStoredEntry(CHAT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY)?.artifactsOff === true;
+}
+
+/** Remember the New Chat artifacts toggle; only an off is stored, so on stays the default. */
+export function rememberChatArtifactsEnabled({ spec, enabled }: { spec: AgentSpec; enabled: boolean }): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const existing = readStoredEntry(CHAT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY);
+    const stored: StoredDraftSpecPreferences = {
+      version: 1,
+      spec: existing?.spec ?? selectChatDraftSpecPreferences(spec),
+      ...(existing?.autoModelDefaulted === true ? { autoModelDefaulted: true as const } : {}),
+      ...(enabled ? {} : { artifactsOff: true as const }),
+    };
+    window.localStorage.setItem(CHAT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY, JSON.stringify(stored));
+  } catch {
+    // Storage can be unavailable or full; the live draft still keeps the choice.
   }
 }
 
