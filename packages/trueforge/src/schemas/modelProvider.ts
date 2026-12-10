@@ -70,6 +70,7 @@ export const ConfiguredModelSchema = z
   .object({
     model_id: z.string().min(1).describe('Upstream, provider-specific identifier sent to the provider API.'),
     name: NameSchema,
+    canonical_model: z.string().min(1).optional().describe('Provider-neutral model id, e.g. "openai/gpt-5-4-mini".'),
     properties: ModelPropertiesSchema,
   })
   .strict()

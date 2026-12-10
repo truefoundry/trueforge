@@ -56,7 +56,7 @@ export function makeMockIMCPServer(params: {
             { name: 'tool_a', description: 'A', inputSchema: OBJECT_INPUT_SCHEMA, preload: params.preload },
           ],
         },
-        wasInitialized: undefined,
+        newConnectionInfo: undefined,
       }),
     ),
     callTool: jest.fn(),
@@ -73,6 +73,7 @@ export function makeStubPublicSandbox(): Sandbox {
   const provider: SandboxProvider = {
     type: 'test',
     envSupported: false,
+    defaultExecTimeoutSeconds: 60,
     createSandbox: jest.fn(),
     createSecret: unsupportedOrgSecret,
     updateSecret: unsupportedOrgSecret,
@@ -92,7 +93,8 @@ export function makeStubPublicSandbox(): Sandbox {
   };
   return new Sandbox({
     provider,
-    blockDestructiveToolsInCodeMode: true,
+    codeModeApprovalsEnabled: false,
+    codeModeApprovalTimeoutMs: 120_000,
     mcpRequestTimeoutMs: 60_000,
     mcpConnectTimeoutMs: 5_000,
     logger: makeSilentLogger(),

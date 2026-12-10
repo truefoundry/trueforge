@@ -86,6 +86,8 @@ export const queryKeys = {
     webSearchProviderCatalog: () => key('settings', 'web-search-provider-catalog'),
     webSearchProviders: (query?: string) => key('settings', 'web-search-providers', query ?? ''),
     memoryProviders: () => key('settings', 'memory-providers'),
+    decisionModelCatalog: () => key('settings', 'decision-model-catalog'),
+    decisionModels: () => key('settings', 'decision-models'),
   },
   agentDetails: {
     all: () => key('agent-details'),

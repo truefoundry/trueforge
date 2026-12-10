@@ -1,6 +1,5 @@
 import { AgentSpecSchema } from '@truefoundry/trueforge-core/agent-session';
 import { HTTPException } from 'hono/http-exception';
-import { parseTrueFoundryModelRouting } from '../../../src/config';
 import type { IConfigurationStore } from '../../../src/db/configurationStore';
 import { validateGitAgentSkills } from '../../../src/db/gitSkillMounts';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
@@ -21,6 +20,7 @@ import { NameSchema } from '../../../src/schemas/common';
 import type { ReasoningEffort } from '../../../src/schemas/modelProvider';
 import { StoredSandboxEnvironmentManifestSchema } from '../../../src/schemas/sandboxEnvironment';
 import { hasConfiguredWebSearchProvider } from '../../../src/websearch/providers';
+import { availableModelRouting, noModelRouting } from '../modelRoutingHelpers';
 
 const SUBJECT = {
   subject_id: 'test-subject',
@@ -139,7 +139,7 @@ describe('validateAgentSpec', () => {
       configurationStore: new SqliteConfigurationStore(db),
       previousSpec: undefined,
       agentId: undefined,
-      modelRouting: undefined,
+      resolveModelRouting: noModelRouting,
     };
   }
 
@@ -206,12 +206,6 @@ describe('validateAgentSpec', () => {
     const stores = await setup();
     await turnAutoOn(stores);
     jest.spyOn(stores.modelProviderStore, 'listModels').mockResolvedValue(COVERING);
-    const modelRouting = parseTrueFoundryModelRouting(
-      JSON.stringify({
-        decision_model: { name: 'typesafe/jev-1.13.0', api_key: 'test-routing-key' },
-        tenants: { default: { enabled: 'on' } },
-      }),
-    );
     const rejection = validateAgentSpec({
       spec: AgentSpecSchema.parse({
         model: { type: 'auto', candidate_models: [...autoModel.candidate_models, 'acct/secret'] },
@@ -220,7 +214,7 @@ describe('validateAgentSpec', () => {
       tenant_id: 'default',
       created_by_subject_id: 'test-subject',
       ...stores,
-      modelRouting,
+      resolveModelRouting: availableModelRouting,
     });
 
     await expect(rejection).rejects.toMatchObject({
@@ -238,12 +232,6 @@ describe('validateAgentSpec', () => {
     await turnAutoOn(stores);
     const custom = routableModel('acct/custom-llm', canonical_model);
     jest.spyOn(stores.modelProviderStore, 'listModels').mockResolvedValue([...COVERING, custom]);
-    const modelRouting = parseTrueFoundryModelRouting(
-      JSON.stringify({
-        decision_model: { name: 'typesafe/jev-1.13.0', api_key: 'test-routing-key' },
-        tenants: { default: { enabled: 'on' } },
-      }),
-    );
     const rejection = validateAgentSpec({
       spec: AgentSpecSchema.parse({
         model: { type: 'auto', candidate_models: [...autoModel.candidate_models, custom.name] },
@@ -252,7 +240,7 @@ describe('validateAgentSpec', () => {
       tenant_id: 'default',
       created_by_subject_id: 'test-subject',
       ...stores,
-      modelRouting,
+      resolveModelRouting: availableModelRouting,
     });
 
     await expect(rejection).rejects.toMatchObject({
@@ -267,12 +255,6 @@ describe('validateAgentSpec', () => {
     await turnAutoOn(stores);
     const extras = [1, 2].map(index => routableModel(`acct/extra-${String(index)}`, 'google/gemini-3-8-flash'));
     jest.spyOn(stores.modelProviderStore, 'listModels').mockResolvedValue([...COVERING, ...extras]);
-    const modelRouting = parseTrueFoundryModelRouting(
-      JSON.stringify({
-        decision_model: { name: 'typesafe/jev-1.13.0', api_key: 'test-routing-key' },
-        tenants: { default: { enabled: 'on' } },
-      }),
-    );
     await expect(
       validateAgentSpec({
         spec: AgentSpecSchema.parse({
@@ -283,11 +265,28 @@ describe('validateAgentSpec', () => {
         tenant_id: 'default',
         created_by_subject_id: 'test-subject',
         ...stores,
-        modelRouting,
+        resolveModelRouting: availableModelRouting,
       }),
     ).rejects.toMatchObject({
       status: 422,
       message: expect.stringContaining("don't cover every tier"),
+    } satisfies Partial<HTTPException>);
+  });
+
+  it('rejects auto until a decision model is configured', async () => {
+    const stores = await setup();
+    await turnAutoOn(stores);
+    await expect(
+      validateAgentSpec({
+        spec: AgentSpecSchema.parse({ model: autoModel, instructions: 'test' }),
+        tenant_id: 'default',
+        created_by_subject_id: 'test-subject',
+        ...stores,
+        resolveModelRouting: () => Promise.resolve({ status: 'unavailable', reason: 'no_decision_model' }),
+      }),
+    ).rejects.toMatchObject({
+      status: 422,
+      message: 'Model "auto" requires a decision model, which is not configured',
     } satisfies Partial<HTTPException>);
   });
 
@@ -296,13 +295,6 @@ describe('validateAgentSpec', () => {
       model: { type: 'auto', candidate_models: [] },
       instructions: 'test',
     });
-    const routingOn = () =>
-      parseTrueFoundryModelRouting(
-        JSON.stringify({
-          decision_model: { name: 'typesafe/jev-1.13.0', api_key: 'test-routing-key' },
-          tenants: { default: { enabled: 'on' } },
-        }),
-      );
 
     async function setupTenantList(tenantModels: ModelInfo[], accessibleModels = tenantModels) {
       const stores = await setup();
@@ -326,7 +318,7 @@ describe('validateAgentSpec', () => {
           tenant_id: 'default',
           created_by_subject_id: 'test-subject',
           ...stores,
-          modelRouting: routingOn(),
+          resolveModelRouting: availableModelRouting,
         }),
       ).resolves.toBeUndefined();
     });
@@ -342,7 +334,7 @@ describe('validateAgentSpec', () => {
         tenant_id: 'default',
         created_by_subject_id: 'test-subject',
         ...stores,
-        modelRouting: routingOn(),
+        resolveModelRouting: availableModelRouting,
       });
 
       await expect(rejection).rejects.toMatchObject({
@@ -366,7 +358,7 @@ describe('validateAgentSpec', () => {
           created_by_subject_id: 'test-subject',
           ...stores,
           previousSpec: spec,
-          modelRouting: routingOn(),
+          resolveModelRouting: availableModelRouting,
         }),
       ).resolves.toBeUndefined();
     });
@@ -379,7 +371,7 @@ describe('validateAgentSpec', () => {
           tenant_id: 'default',
           created_by_subject_id: 'test-subject',
           ...stores,
-          modelRouting: routingOn(),
+          resolveModelRouting: availableModelRouting,
           allowDefaultCandidates: true,
         }),
       ).resolves.toBeUndefined();
@@ -393,7 +385,7 @@ describe('validateAgentSpec', () => {
           tenant_id: 'default',
           created_by_subject_id: 'test-subject',
           ...stores,
-          modelRouting: routingOn(),
+          resolveModelRouting: availableModelRouting,
         }),
       ).rejects.toMatchObject({
         status: 422,
@@ -412,12 +404,6 @@ describe('validateAgentSpec', () => {
         auto_model_routing: { enabled: false, candidate_models: [] },
       },
     });
-    const modelRouting = parseTrueFoundryModelRouting(
-      JSON.stringify({
-        decision_model: { name: 'typesafe/jev-1.13.0', api_key: 'test-routing-key' },
-        tenants: { default: { enabled: 'on' } },
-      }),
-    );
     await expect(
       validateAgentSpec({
         spec: AgentSpecSchema.parse({
@@ -427,7 +413,7 @@ describe('validateAgentSpec', () => {
         tenant_id: 'default',
         created_by_subject_id: 'test-subject',
         ...stores,
-        modelRouting,
+        resolveModelRouting: availableModelRouting,
       }),
     ).rejects.toMatchObject({
       status: 422,

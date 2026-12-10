@@ -89,6 +89,33 @@ export function toStatus(statusType: string | undefined): ToolCallStatus {
   return 'running';
 }
 
+function hasMeaningfulToolError(error: unknown): boolean {
+  if (error == null) return false;
+  if (typeof error === 'string') return error.trim().length > 0;
+  if (Array.isArray(error)) return error.length > 0;
+  return typeof error === 'object';
+}
+
+/** MCP wraps tool failures as `{ error: ... }`; sandbox infra failures use `success: false`. Nonzero exitCode alone is not a tool error. */
+export function toolResultIndicatesError(result: unknown): boolean {
+  if (result === undefined || result === null) return false;
+
+  let value: unknown = result;
+  if (typeof result === 'string') {
+    // Status only needs complete JSON; leave malformed/partial text as non-error.
+    try {
+      value = JSON.parse(result);
+    } catch {
+      return false;
+    }
+  }
+
+  if (!isUnknownRecord(value)) return false;
+  if (value.success === false) return true;
+  if (value.success === true) return false;
+  return hasMeaningfulToolError(value.error);
+}
+
 export function parseSandboxArgs(argsText: string | undefined): {
   command?: string;
   intent?: string;

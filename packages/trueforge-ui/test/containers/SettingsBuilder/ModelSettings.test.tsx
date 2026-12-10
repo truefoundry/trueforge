@@ -251,7 +251,7 @@ describe('ModelSettings Auto mode switch', () => {
       configuration: { getConfiguration: async () => autoOn, updateConfiguration },
     });
 
-    const toggle = await screen.findByRole('switch', { name: 'Auto model routing' });
+    const toggle = await screen.findByRole('switch', { name: 'Allow auto model routing' });
     expect(toggle).toHaveAttribute('aria-checked', 'true');
     await waitFor(() => expect(getCapabilities).toHaveBeenCalled());
     const callsBeforeSave = getCapabilities.mock.calls.length;
@@ -259,7 +259,7 @@ describe('ModelSettings Auto mode switch', () => {
 
     await waitFor(() => expect(updateConfiguration).toHaveBeenCalledWith({ autoModelRouting: { enabled: false } }));
     await waitFor(() =>
-      expect(screen.getByRole('switch', { name: 'Auto model routing' })).toHaveAttribute('aria-checked', 'false'),
+      expect(screen.getByRole('switch', { name: 'Allow auto model routing' })).toHaveAttribute('aria-checked', 'false'),
     );
     expect(getCapabilities.mock.calls.length).toBeGreaterThan(callsBeforeSave);
   });
@@ -278,7 +278,7 @@ describe('ModelSettings Auto mode switch', () => {
       configuration: { getConfiguration: async () => autoOn, updateConfiguration },
     });
 
-    const toggle = await screen.findByRole('switch', { name: 'Auto model routing' });
+    const toggle = await screen.findByRole('switch', { name: 'Allow auto model routing' });
     await screen.findByRole('button', { name: 'Add models' });
     expect(screen.getByText(/Each task is matched to a tier/)).toBeInTheDocument();
     expect(screen.queryByText(/Intelligently picks a suitable model/)).toBeNull();
@@ -286,10 +286,10 @@ describe('ModelSettings Auto mode switch', () => {
 
     // The save has not returned, yet the card already shows the new state, and the switch isn't dimmed.
     await waitFor(() =>
-      expect(screen.getByRole('switch', { name: 'Auto model routing' })).toHaveAttribute('aria-checked', 'false'),
+      expect(screen.getByRole('switch', { name: 'Allow auto model routing' })).toHaveAttribute('aria-checked', 'false'),
     );
     expect(screen.queryByRole('button', { name: 'Add models' })).toBeNull();
-    expect(screen.getByRole('switch', { name: 'Auto model routing' })).toHaveClass('disabled:opacity-100');
+    expect(screen.getByRole('switch', { name: 'Allow auto model routing' })).toHaveClass('disabled:opacity-100');
 
     finishSave({ ...autoOn, autoModelRouting: { enabled: false, candidateModels: [] } });
     await waitFor(() => expect(screen.getByText(/Intelligently picks a suitable model/)).toBeInTheDocument());
@@ -304,11 +304,11 @@ describe('ModelSettings Auto mode switch', () => {
       configuration: { getConfiguration: async () => autoOn, updateConfiguration },
     });
 
-    const toggle = await screen.findByRole('switch', { name: 'Auto model routing' });
+    const toggle = await screen.findByRole('switch', { name: 'Allow auto model routing' });
     toggle.click();
 
     expect(await screen.findByText('Save failed')).toBeInTheDocument();
-    expect(screen.getByRole('switch', { name: 'Auto model routing' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('switch', { name: 'Allow auto model routing' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('button', { name: 'Add models' })).toBeInTheDocument();
   });
 
@@ -326,22 +326,23 @@ describe('ModelSettings Auto mode switch', () => {
     });
 
     expect(await screen.findByTestId('auto-mode-setting-skeleton')).toBeInTheDocument();
-    expect(screen.queryByRole('switch', { name: 'Auto model routing' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Allow auto model routing' })).toBeNull();
 
     resolveConfiguration(autoOn);
-    expect(await screen.findByRole('switch', { name: 'Auto model routing' })).toBeInTheDocument();
+    expect(await screen.findByRole('switch', { name: 'Allow auto model routing' })).toBeInTheDocument();
     expect(screen.queryByTestId('auto-mode-setting-skeleton')).toBeNull();
   });
 
-  it('shows only the switch when the platform owns the providers', async () => {
+  it('shows only Auto model routing, without a Models heading, when the platform owns the providers', async () => {
     const { listModelProviders } = renderAutoSettings({
       autoModelRouting: { status: 'enabled' },
       manageProviders: false,
       configuration: { getConfiguration: async () => autoOn, updateConfiguration: vi.fn() },
     });
 
-    await screen.findByRole('switch', { name: 'Auto model routing' });
+    await screen.findByRole('switch', { name: 'Allow auto model routing' });
     expect(screen.queryByRole('button', { name: /Add Custom Provider/ })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Models' })).toBeNull();
     expect(listModelProviders).not.toHaveBeenCalled();
   });
 
@@ -354,7 +355,10 @@ describe('ModelSettings Auto mode switch', () => {
       },
     });
 
-    expect(await screen.findByRole('switch', { name: 'Auto model routing' })).toHaveAttribute('aria-checked', 'false');
+    expect(await screen.findByRole('switch', { name: 'Allow auto model routing' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
   });
 
   describe('model candidate list', () => {
@@ -490,15 +494,18 @@ describe('ModelSettings Auto mode switch', () => {
       );
     });
 
-    it('puts the picker in the same card as the Auto switch, with no heading of its own', async () => {
+    it('keeps the switch and the picker in one card under an Auto model routing heading', async () => {
       renderPicker();
 
-      const toggle = await screen.findByRole('switch', { name: 'Auto model routing' });
+      const toggle = await screen.findByRole('switch', { name: 'Allow auto model routing' });
       const add = await screen.findByRole('button', { name: 'Add models' });
 
       const card = toggle.closest('.rounded-xl');
       expect(card).not.toBeNull();
       expect(card).toContainElement(add);
+      const heading = screen.getByRole('heading', { name: 'Auto model routing' });
+      expect(card).not.toContainElement(heading);
+      expect(card).toContainElement(screen.getByRole('heading', { name: 'Allow auto model routing' }));
       expect(screen.queryByRole('heading', { name: 'Models Auto can choose from' })).toBeNull();
     });
 
@@ -656,8 +663,8 @@ describe('ModelSettings Auto mode switch', () => {
       renderPicker({ saved: [haiku.name, 'acct/hidden'], updateConfiguration });
 
       const hiddenRow = await waitFor(() => rowOf('acct/hidden'));
-      expect(within(hiddenRow).getByText('Not visible to you')).toBeInTheDocument();
-      expect(within(rowOf('acct/haiku')).queryByText('Not visible to you')).toBeNull();
+      expect(within(hiddenRow).getByText('No longer available')).toBeInTheDocument();
+      expect(within(rowOf('acct/haiku')).queryByText('No longer available')).toBeNull();
 
       await openPicker();
       for (const id of ['sonnet', 'opus', 'gemini']) fireEvent.click(option(id));
@@ -727,7 +734,7 @@ describe('ModelSettings Auto mode switch', () => {
         },
       });
 
-      await screen.findByRole('switch', { name: 'Auto model routing' });
+      await screen.findByRole('switch', { name: 'Allow auto model routing' });
       expect(screen.queryByRole('button', { name: 'Add models' })).toBeNull();
     });
 
@@ -745,7 +752,7 @@ describe('ModelSettings Auto mode switch', () => {
           models: catalog,
           configuration: { getConfiguration: async () => withAutoOff(saved), updateConfiguration },
         });
-      const autoSwitch = () => screen.findByRole('switch', { name: 'Auto model routing' });
+      const autoSwitch = () => screen.findByRole('switch', { name: 'Allow auto model routing' });
       const save = () => screen.getByRole('button', { name: 'Save' });
 
       it('shows the list with a Save that waits for a valid list, saving nothing on the flip itself', async () => {
@@ -755,7 +762,10 @@ describe('ModelSettings Auto mode switch', () => {
         (await autoSwitch()).click();
 
         await screen.findByRole('button', { name: 'Add models' });
-        expect(screen.getByRole('switch', { name: 'Auto model routing' })).toHaveAttribute('aria-checked', 'true');
+        expect(screen.getByRole('switch', { name: 'Allow auto model routing' })).toHaveAttribute(
+          'aria-checked',
+          'true',
+        );
         expect(save()).toBeDisabled();
         expect(screen.getByRole('status')).toHaveTextContent('Pick at least 3 to turn on Auto.');
         expect(updateConfiguration).not.toHaveBeenCalled();
@@ -783,7 +793,10 @@ describe('ModelSettings Auto mode switch', () => {
         );
         await waitFor(() => expect(getCapabilities.mock.calls.length).toBeGreaterThan(callsBeforeSave));
         await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).toBeNull());
-        expect(screen.getByRole('switch', { name: 'Auto model routing' })).toHaveAttribute('aria-checked', 'true');
+        expect(screen.getByRole('switch', { name: 'Allow auto model routing' })).toHaveAttribute(
+          'aria-checked',
+          'true',
+        );
       });
 
       it('offers Save at once when a valid list was kept from before', async () => {
@@ -807,10 +820,13 @@ describe('ModelSettings Auto mode switch', () => {
         (await autoSwitch()).click();
         await screen.findByRole('button', { name: 'Add models' });
 
-        screen.getByRole('switch', { name: 'Auto model routing' }).click();
+        screen.getByRole('switch', { name: 'Allow auto model routing' }).click();
 
         await waitFor(() => expect(screen.queryByRole('button', { name: 'Add models' })).toBeNull());
-        expect(screen.getByRole('switch', { name: 'Auto model routing' })).toHaveAttribute('aria-checked', 'false');
+        expect(screen.getByRole('switch', { name: 'Allow auto model routing' })).toHaveAttribute(
+          'aria-checked',
+          'false',
+        );
         expect(updateConfiguration).not.toHaveBeenCalled();
       });
 
@@ -823,7 +839,10 @@ describe('ModelSettings Auto mode switch', () => {
         fireEvent.click(save());
 
         expect(await screen.findByText('Models are not available')).toBeInTheDocument();
-        expect(screen.getByRole('switch', { name: 'Auto model routing' })).toHaveAttribute('aria-checked', 'true');
+        expect(screen.getByRole('switch', { name: 'Allow auto model routing' })).toHaveAttribute(
+          'aria-checked',
+          'true',
+        );
         expect(save()).toBeEnabled();
       });
 
@@ -835,7 +854,7 @@ describe('ModelSettings Auto mode switch', () => {
         fireEvent.click(save());
         await screen.findByText('Models are not available');
 
-        screen.getByRole('switch', { name: 'Auto model routing' }).click();
+        screen.getByRole('switch', { name: 'Allow auto model routing' }).click();
 
         await waitFor(() => expect(screen.queryByText('Models are not available')).toBeNull());
       });
@@ -850,7 +869,7 @@ describe('ModelSettings Auto mode switch', () => {
     });
 
     await screen.findByText('gpt-4-1');
-    expect(screen.queryByRole('switch', { name: 'Auto model routing' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Allow auto model routing' })).toBeNull();
     expect(screen.queryByTestId('auto-mode-setting-skeleton')).toBeNull();
   });
 
@@ -861,7 +880,7 @@ describe('ModelSettings Auto mode switch', () => {
     });
 
     await screen.findByText('gpt-4-1');
-    expect(screen.queryByRole('switch', { name: 'Auto model routing' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Allow auto model routing' })).toBeNull();
     expect(screen.queryByTestId('auto-mode-setting-skeleton')).toBeNull();
   });
 });

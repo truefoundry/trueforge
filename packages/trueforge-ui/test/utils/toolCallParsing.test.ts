@@ -11,6 +11,7 @@ import {
   parseSandboxArgs,
   parseSandboxResult,
   toStatus,
+  toolResultIndicatesError,
 } from '@/utils/toolCallParsing.js';
 
 describe('toolCallParsing', () => {
@@ -39,6 +40,32 @@ describe('toolCallParsing', () => {
     expect(toStatus('complete')).toBe('success');
     expect(toStatus('incomplete')).toBe('error');
     expect(toStatus('running')).toBe('running');
+  });
+
+  it('detects tool result errors without treating nonzero exit as failure', () => {
+    expect(
+      toolResultIndicatesError({
+        error: [{ type: 'text', text: 'Sandbox initialization failed: Invalid credentials' }],
+      }),
+    ).toBe(true);
+    expect(
+      toolResultIndicatesError(
+        JSON.stringify({
+          error: [{ type: 'text', text: 'Sandbox exec timed out after 300s' }],
+        }),
+      ),
+    ).toBe(true);
+    expect(toolResultIndicatesError({ success: false, error: 'Sandbox exec timed out after 300s' })).toBe(true);
+    expect(toolResultIndicatesError(JSON.stringify({ success: false, error: 'timed out' }))).toBe(true);
+    expect(toolResultIndicatesError({ success: true, response: { exitCode: 1, result: 'fail' } })).toBe(false);
+    expect(toolResultIndicatesError({ success: true, error: null })).toBe(false);
+    expect(toolResultIndicatesError({ response: { exitCode: 1, result: 'fail' } })).toBe(false);
+    expect(toolResultIndicatesError({ error: null })).toBe(false);
+    expect(toolResultIndicatesError({ error: '' })).toBe(false);
+    expect(toolResultIndicatesError({ error: [] })).toBe(false);
+    expect(toolResultIndicatesError(undefined)).toBe(false);
+    expect(toolResultIndicatesError('plain text')).toBe(false);
+    expect(toolResultIndicatesError('{"error":')).toBe(false);
   });
 
   it('parses sandbox args and results', () => {

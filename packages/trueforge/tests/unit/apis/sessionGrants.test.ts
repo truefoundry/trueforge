@@ -33,6 +33,7 @@ import { ActiveTurnRegistry } from '../../../src/runtime/activeTurns';
 import { EventSubscriptionRegistry } from '../../../src/runtime/event-subscription';
 import { ListSessionGrantsResponseSchema } from '../../../src/schemas/sessionGrant';
 import type { User } from '../../../src/schemas/user';
+import { noModelRouting } from '../modelRoutingHelpers';
 
 const TENANT = 'default';
 const SESSION_ID = 'shared-session';
@@ -103,7 +104,7 @@ function buildApp(input: { db: Kysely<Database>; sessionStore: SqliteSessionStor
   app.route(
     '/',
     createTurnsRouter({
-      decisionModel: undefined,
+      resolveModelRouting: noModelRouting,
       accessControlStore,
       activeTurns: new ActiveTurnRegistry({ logger }),
       authorizer: new TrueForgeAuthorizer(),
@@ -137,6 +138,7 @@ function buildApp(input: { db: Kysely<Database>; sessionStore: SqliteSessionStor
   app.route(
     '/',
     createSessionsRouter({
+      resolveModelRouting: noModelRouting,
       accessControlStore,
       activeTurns: new ActiveTurnRegistry({ logger }),
       artifactStore: new SqliteArtifactStore(db),

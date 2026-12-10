@@ -42,7 +42,10 @@ if typing.TYPE_CHECKING:
     from .base_mcp_auth_required_event import BaseMcpAuthRequiredEvent
     from .cancel_session_response import CancelSessionResponse
     from .capabilities_data import CapabilitiesData
+    from .catalog_custom_decision_model_provider import CatalogCustomDecisionModelProvider
     from .catalog_custom_model_provider import CatalogCustomModelProvider
+    from .catalog_decision_model import CatalogDecisionModel
+    from .catalog_decision_model_provider import CatalogDecisionModelProvider
     from .catalog_mcp_server import CatalogMcpServer
     from .catalog_mcp_server_type import CatalogMcpServerType
     from .catalog_memory_provider import CatalogMemoryProvider
@@ -52,6 +55,8 @@ if typing.TYPE_CHECKING:
     from .catalog_skill import CatalogSkill
     from .catalog_skill_type import CatalogSkillType
     from .catalog_web_search_provider import CatalogWebSearchProvider
+    from .catalog_well_known_decision_model_provider import CatalogWellKnownDecisionModelProvider
+    from .catalog_well_known_decision_model_type import CatalogWellKnownDecisionModelType
     from .catalog_well_known_model_provider import CatalogWellKnownModelProvider
     from .catalog_well_known_model_provider_type import CatalogWellKnownModelProviderType
     from .chat_completion_chunk_delta_tool_call import ChatCompletionChunkDeltaToolCall
@@ -67,6 +72,7 @@ if typing.TYPE_CHECKING:
     from .configuration import Configuration
     from .configuration_manifest import ConfigurationManifest
     from .configuration_manifest_patch import ConfigurationManifestPatch
+    from .configured_decision_model import ConfiguredDecisionModel
     from .configured_mcp_server import ConfiguredMcpServer
     from .configured_memory_provider import ConfiguredMemoryProvider
     from .configured_model import ConfiguredModel
@@ -79,13 +85,17 @@ if typing.TYPE_CHECKING:
     from .create_session_agent import CreateSessionAgent
     from .create_turn_event_response import CreateTurnEventResponse
     from .cron_expression import CronExpression
+    from .custom_decision_model import CustomDecisionModel
     from .custom_model_provider import CustomModelProvider
     from .daytona_sandbox_provider_auth import DaytonaSandboxProviderAuth
+    from .decision_model_auth import DecisionModelAuth
     from .decision_model_choice import DecisionModelChoice
     from .decision_model_choice_choice import DecisionModelChoiceChoice
     from .decision_model_choice_probability import DecisionModelChoiceProbability
     from .decision_model_choice_probability_value import DecisionModelChoiceProbabilityValue
+    from .decision_model_manifest import DecisionModelManifest
     from .delete_agent_response import DeleteAgentResponse
+    from .delete_decision_model_response import DeleteDecisionModelResponse
     from .delete_mcp_server_response import DeleteMcpServerResponse
     from .delete_model_provider_response import DeleteModelProviderResponse
     from .delete_sandbox_environment_response import DeleteSandboxEnvironmentResponse
@@ -104,6 +114,8 @@ if typing.TYPE_CHECKING:
     from .get_available_mcp_server_response import GetAvailableMcpServerResponse
     from .get_capabilities_response import GetCapabilitiesResponse
     from .get_configuration_response import GetConfigurationResponse
+    from .get_decision_model_catalog_response import GetDecisionModelCatalogResponse
+    from .get_decision_model_response import GetDecisionModelResponse
     from .get_mcp_server_catalog_response import GetMcpServerCatalogResponse
     from .get_mcp_server_response import GetMcpServerResponse
     from .get_me_response import GetMeResponse
@@ -138,6 +150,7 @@ if typing.TYPE_CHECKING:
     from .list_available_mcp_servers_response import ListAvailableMcpServersResponse
     from .list_available_models_response import ListAvailableModelsResponse
     from .list_available_skills_response import ListAvailableSkillsResponse
+    from .list_decision_models_response import ListDecisionModelsResponse
     from .list_mcp_server_tools_response import ListMcpServerToolsResponse
     from .list_mcp_servers_response import ListMcpServersResponse
     from .list_model_providers_response import ListModelProvidersResponse
@@ -196,8 +209,10 @@ if typing.TYPE_CHECKING:
     from .model_provider_auth import ModelProviderAuth
     from .model_provider_manifest import ModelProviderManifest
     from .moonshot_model_provider import MoonshotModelProvider
+    from .open_ai_decision_model import OpenAiDecisionModel
     from .open_ai_model_provider import OpenAiModelProvider
     from .parallel_web_search_provider_auth import ParallelWebSearchProviderAuth
+    from .pending_approval_tool_call import PendingApprovalToolCall
     from .pending_sandbox_environment_version import PendingSandboxEnvironmentVersion
     from .permission_resource_type import PermissionResourceType
     from .previous_turn_id_input import PreviousTurnIdInput
@@ -292,6 +307,7 @@ if typing.TYPE_CHECKING:
     from .tool_info import ToolInfo
     from .tool_response_event import ToolResponseEvent
     from .tool_response_required_event import ToolResponseRequiredEvent
+    from .true_forge_system_tool_info import TrueForgeSystemToolInfo
     from .true_foundry_mcp_server_manifest import TrueFoundryMcpServerManifest
     from .true_foundry_model_provider import TrueFoundryModelProvider
     from .true_foundry_registry_skill import TrueFoundryRegistrySkill
@@ -371,7 +387,10 @@ _dynamic_imports: typing.Dict[str, str] = {
     "BaseMcpAuthRequiredEvent": ".base_mcp_auth_required_event",
     "CancelSessionResponse": ".cancel_session_response",
     "CapabilitiesData": ".capabilities_data",
+    "CatalogCustomDecisionModelProvider": ".catalog_custom_decision_model_provider",
     "CatalogCustomModelProvider": ".catalog_custom_model_provider",
+    "CatalogDecisionModel": ".catalog_decision_model",
+    "CatalogDecisionModelProvider": ".catalog_decision_model_provider",
     "CatalogMcpServer": ".catalog_mcp_server",
     "CatalogMcpServerType": ".catalog_mcp_server_type",
     "CatalogMemoryProvider": ".catalog_memory_provider",
@@ -381,6 +400,8 @@ _dynamic_imports: typing.Dict[str, str] = {
     "CatalogSkill": ".catalog_skill",
     "CatalogSkillType": ".catalog_skill_type",
     "CatalogWebSearchProvider": ".catalog_web_search_provider",
+    "CatalogWellKnownDecisionModelProvider": ".catalog_well_known_decision_model_provider",
+    "CatalogWellKnownDecisionModelType": ".catalog_well_known_decision_model_type",
     "CatalogWellKnownModelProvider": ".catalog_well_known_model_provider",
     "CatalogWellKnownModelProviderType": ".catalog_well_known_model_provider_type",
     "ChatCompletionChunkDeltaToolCall": ".chat_completion_chunk_delta_tool_call",
@@ -396,6 +417,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "Configuration": ".configuration",
     "ConfigurationManifest": ".configuration_manifest",
     "ConfigurationManifestPatch": ".configuration_manifest_patch",
+    "ConfiguredDecisionModel": ".configured_decision_model",
     "ConfiguredMcpServer": ".configured_mcp_server",
     "ConfiguredMemoryProvider": ".configured_memory_provider",
     "ConfiguredModel": ".configured_model",
@@ -408,13 +430,17 @@ _dynamic_imports: typing.Dict[str, str] = {
     "CreateSessionAgent": ".create_session_agent",
     "CreateTurnEventResponse": ".create_turn_event_response",
     "CronExpression": ".cron_expression",
+    "CustomDecisionModel": ".custom_decision_model",
     "CustomModelProvider": ".custom_model_provider",
     "DaytonaSandboxProviderAuth": ".daytona_sandbox_provider_auth",
+    "DecisionModelAuth": ".decision_model_auth",
     "DecisionModelChoice": ".decision_model_choice",
     "DecisionModelChoiceChoice": ".decision_model_choice_choice",
     "DecisionModelChoiceProbability": ".decision_model_choice_probability",
     "DecisionModelChoiceProbabilityValue": ".decision_model_choice_probability_value",
+    "DecisionModelManifest": ".decision_model_manifest",
     "DeleteAgentResponse": ".delete_agent_response",
+    "DeleteDecisionModelResponse": ".delete_decision_model_response",
     "DeleteMcpServerResponse": ".delete_mcp_server_response",
     "DeleteModelProviderResponse": ".delete_model_provider_response",
     "DeleteSandboxEnvironmentResponse": ".delete_sandbox_environment_response",
@@ -433,6 +459,8 @@ _dynamic_imports: typing.Dict[str, str] = {
     "GetAvailableMcpServerResponse": ".get_available_mcp_server_response",
     "GetCapabilitiesResponse": ".get_capabilities_response",
     "GetConfigurationResponse": ".get_configuration_response",
+    "GetDecisionModelCatalogResponse": ".get_decision_model_catalog_response",
+    "GetDecisionModelResponse": ".get_decision_model_response",
     "GetMcpServerCatalogResponse": ".get_mcp_server_catalog_response",
     "GetMcpServerResponse": ".get_mcp_server_response",
     "GetMeResponse": ".get_me_response",
@@ -467,6 +495,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ListAvailableMcpServersResponse": ".list_available_mcp_servers_response",
     "ListAvailableModelsResponse": ".list_available_models_response",
     "ListAvailableSkillsResponse": ".list_available_skills_response",
+    "ListDecisionModelsResponse": ".list_decision_models_response",
     "ListMcpServerToolsResponse": ".list_mcp_server_tools_response",
     "ListMcpServersResponse": ".list_mcp_servers_response",
     "ListModelProvidersResponse": ".list_model_providers_response",
@@ -525,8 +554,10 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ModelProviderAuth": ".model_provider_auth",
     "ModelProviderManifest": ".model_provider_manifest",
     "MoonshotModelProvider": ".moonshot_model_provider",
+    "OpenAiDecisionModel": ".open_ai_decision_model",
     "OpenAiModelProvider": ".open_ai_model_provider",
     "ParallelWebSearchProviderAuth": ".parallel_web_search_provider_auth",
+    "PendingApprovalToolCall": ".pending_approval_tool_call",
     "PendingSandboxEnvironmentVersion": ".pending_sandbox_environment_version",
     "PermissionResourceType": ".permission_resource_type",
     "PreviousTurnIdInput": ".previous_turn_id_input",
@@ -621,6 +652,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ToolInfo": ".tool_info",
     "ToolResponseEvent": ".tool_response_event",
     "ToolResponseRequiredEvent": ".tool_response_required_event",
+    "TrueForgeSystemToolInfo": ".true_forge_system_tool_info",
     "TrueFoundryMcpServerManifest": ".true_foundry_mcp_server_manifest",
     "TrueFoundryModelProvider": ".true_foundry_model_provider",
     "TrueFoundryRegistrySkill": ".true_foundry_registry_skill",
@@ -724,7 +756,10 @@ __all__ = [
     "BaseMcpAuthRequiredEvent",
     "CancelSessionResponse",
     "CapabilitiesData",
+    "CatalogCustomDecisionModelProvider",
     "CatalogCustomModelProvider",
+    "CatalogDecisionModel",
+    "CatalogDecisionModelProvider",
     "CatalogMcpServer",
     "CatalogMcpServerType",
     "CatalogMemoryProvider",
@@ -734,6 +769,8 @@ __all__ = [
     "CatalogSkill",
     "CatalogSkillType",
     "CatalogWebSearchProvider",
+    "CatalogWellKnownDecisionModelProvider",
+    "CatalogWellKnownDecisionModelType",
     "CatalogWellKnownModelProvider",
     "CatalogWellKnownModelProviderType",
     "ChatCompletionChunkDeltaToolCall",
@@ -749,6 +786,7 @@ __all__ = [
     "Configuration",
     "ConfigurationManifest",
     "ConfigurationManifestPatch",
+    "ConfiguredDecisionModel",
     "ConfiguredMcpServer",
     "ConfiguredMemoryProvider",
     "ConfiguredModel",
@@ -761,13 +799,17 @@ __all__ = [
     "CreateSessionAgent",
     "CreateTurnEventResponse",
     "CronExpression",
+    "CustomDecisionModel",
     "CustomModelProvider",
     "DaytonaSandboxProviderAuth",
+    "DecisionModelAuth",
     "DecisionModelChoice",
     "DecisionModelChoiceChoice",
     "DecisionModelChoiceProbability",
     "DecisionModelChoiceProbabilityValue",
+    "DecisionModelManifest",
     "DeleteAgentResponse",
+    "DeleteDecisionModelResponse",
     "DeleteMcpServerResponse",
     "DeleteModelProviderResponse",
     "DeleteSandboxEnvironmentResponse",
@@ -786,6 +828,8 @@ __all__ = [
     "GetAvailableMcpServerResponse",
     "GetCapabilitiesResponse",
     "GetConfigurationResponse",
+    "GetDecisionModelCatalogResponse",
+    "GetDecisionModelResponse",
     "GetMcpServerCatalogResponse",
     "GetMcpServerResponse",
     "GetMeResponse",
@@ -820,6 +864,7 @@ __all__ = [
     "ListAvailableMcpServersResponse",
     "ListAvailableModelsResponse",
     "ListAvailableSkillsResponse",
+    "ListDecisionModelsResponse",
     "ListMcpServerToolsResponse",
     "ListMcpServersResponse",
     "ListModelProvidersResponse",
@@ -878,8 +923,10 @@ __all__ = [
     "ModelProviderAuth",
     "ModelProviderManifest",
     "MoonshotModelProvider",
+    "OpenAiDecisionModel",
     "OpenAiModelProvider",
     "ParallelWebSearchProviderAuth",
+    "PendingApprovalToolCall",
     "PendingSandboxEnvironmentVersion",
     "PermissionResourceType",
     "PreviousTurnIdInput",
@@ -974,6 +1021,7 @@ __all__ = [
     "ToolInfo",
     "ToolResponseEvent",
     "ToolResponseRequiredEvent",
+    "TrueForgeSystemToolInfo",
     "TrueFoundryMcpServerManifest",
     "TrueFoundryModelProvider",
     "TrueFoundryRegistrySkill",

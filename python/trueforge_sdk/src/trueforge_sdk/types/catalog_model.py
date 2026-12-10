@@ -10,6 +10,11 @@ from .resource_name import ResourceName
 
 
 class CatalogModel(UncheckedBaseModel):
+    canonical_model: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    Provider-neutral model id, e.g. "openai/gpt-5-4-mini".
+    """
+
     model_id: str = pydantic.Field()
     """
     Upstream, provider-specific identifier sent to the provider API.

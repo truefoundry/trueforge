@@ -70,8 +70,18 @@ export function classificationRequest({
   return { body: { input: fitted, questions }, isTruncated: fitted !== input };
 }
 
-/** The routing question's picked option and its probabilities; undefined when the decision model gave no string choice. */
-export function readClassification(decision: Decision): DecisionModelChoice | undefined {
+/**
+ * The routing question's picked option and its probabilities; undefined when the decision model gave no
+ * string choice. The endpoint may be user-configured, so only offered labels with scores in [0, 1] are kept:
+ * the result is persisted in session events.
+ */
+export function readClassification({
+  decision,
+  categories,
+}: {
+  decision: Decision;
+  categories: readonly string[];
+}): DecisionModelChoice | undefined {
   const answer = decision.answers.find(candidate => candidate.name === 'category');
   if (answer?.type !== 'choice' || typeof answer.choice !== 'string') {
     return undefined;
@@ -79,6 +89,13 @@ export function readClassification(decision: Decision): DecisionModelChoice | un
   return {
     choice: answer.choice,
     confidence: answer.confidence,
-    probabilities: answer.probabilities,
+    probabilities: answer.probabilities.filter(
+      ({ value, probability }) =>
+        typeof value === 'string' &&
+        categories.includes(value) &&
+        Number.isFinite(probability) &&
+        probability >= 0 &&
+        probability <= 1,
+    ),
   };
 }

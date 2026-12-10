@@ -6,6 +6,7 @@ import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useTrackAnalytics } from '../../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../../analytics/events.js';
 import { useSessionShareSearch } from '../../hooks/useSessionShareSearch.js';
+import { Icon } from '../../icons/Icon.js';
 import { useServerQueryClient } from '../../server/queryClient.js';
 import { queryKeys } from '../../server/queryKeys.js';
 import { isMetricsChromeEnabled, isSchedulesChromeEnabled } from '../../server/serverChrome.js';
@@ -19,8 +20,10 @@ import type { AgentSessionsServer } from '../../server/types.js';
 import { useSlot } from '../../theme/SlotsProvider.js';
 import { defaultMetricsTimeRange, libraryAgentTabFromSearch } from '../../utils/sessionShareUrl.js';
 import { DesktopOnlyNotice } from '../DesktopOnlyNotice.js';
+import { cn } from '../lib/cn.js';
 import { isMobileNavDrawerOpen } from '../lib/isMobileNavDrawerOpen.js';
 import { useIsMobile } from '../lib/useIsMobile.js';
+import { Button } from '../primitives/Button.js';
 import { Skeleton } from '../primitives/Skeleton.js';
 import type { AgentDetailsPageProps } from './types.js';
 
@@ -56,6 +59,19 @@ export function AgentDetailsPage({ agentId }: AgentDetailsPageProps) {
   const AgentMetricsTimeRangeFilter = useSlot('AgentMetricsTimeRangeFilter');
   const AgentCodeSnippets = useSlot('AgentCodeSnippets');
   const [metricsTimeRange, setMetricsTimeRange] = useState(defaultMetricsTimeRange);
+  const [sessionsRefreshKey, setSessionsRefreshKey] = useState(0);
+  const [isRefreshingSessions, setIsRefreshingSessions] = useState(false);
+
+  const handleRefreshSessions = useCallback(() => {
+    track(AnalyticsEvents.AgentDetails.SESSIONS_REFRESHED, { agent_id: agentId });
+    setIsRefreshingSessions(true);
+    setSessionsRefreshKey(key => key + 1);
+  }, [agentId, track]);
+
+  // The spinner stays on until the refetch triggered by the refresh key finishes loading.
+  const handleSessionsLoadingChange = useCallback((loading: boolean) => {
+    if (!loading) setIsRefreshingSessions(false);
+  }, []);
 
   const goBack = useCallback(() => {
     updateShareSearch({
@@ -138,7 +154,11 @@ export function AgentDetailsPage({ agentId }: AgentDetailsPageProps) {
   } else if (activeTab === 'overview') {
     content = <AgentOverview detail={detail} />;
   } else if (activeTab === 'sessions') {
-    content = isMobile ? <DesktopOnlyNotice /> : <AgentSessions agentId={agentId} />;
+    content = isMobile ? (
+      <DesktopOnlyNotice />
+    ) : (
+      <AgentSessions agentId={agentId} refreshKey={sessionsRefreshKey} onLoadingChange={handleSessionsLoadingChange} />
+    );
   } else if (activeTab === 'schedules') {
     content = isMobile ? <DesktopOnlyNotice /> : <SchedulesPage agentId={agentId} />;
   } else if (activeTab === 'metrics') {
@@ -163,6 +183,24 @@ export function AgentDetailsPage({ agentId }: AgentDetailsPageProps) {
     content = <AgentCodeSnippets snippets={snippets} />;
   }
 
+  let tabsEnd = null;
+  if (activeTab === 'metrics') {
+    tabsEnd = <AgentMetricsTimeRangeFilter timeRange={metricsTimeRange} onTimeRangeChange={setMetricsTimeRange} />;
+  } else if (activeTab === 'sessions' && !isMobile && detail != null) {
+    tabsEnd = (
+      <Button.Secondary
+        type="button"
+        aria-label="Refresh sessions"
+        title="Refresh sessions"
+        disabled={isRefreshingSessions}
+        onClick={handleRefreshSessions}
+      >
+        <Icon name="refresh-cw" className={cn('size-3.5', isRefreshingSessions && 'animate-spin')} />
+        Refresh
+      </Button.Secondary>
+    );
+  }
+
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-card-bg">
       <AgentDetailsHeader agentId={agentId} detail={detail} onBack={goBack} />
@@ -171,11 +209,7 @@ export function AgentDetailsPage({ agentId }: AgentDetailsPageProps) {
           activeTab={activeTab}
           showMetrics={showMetrics}
           showSchedules={showSchedules}
-          end={
-            activeTab === 'metrics' ? (
-              <AgentMetricsTimeRangeFilter timeRange={metricsTimeRange} onTimeRangeChange={setMetricsTimeRange} />
-            ) : null
-          }
+          end={tabsEnd}
           onTabChange={tab => {
             track(AnalyticsEvents.AgentDetails.TAB_CHANGED, { agent_id: agentId, tab });
             updateShareSearch({

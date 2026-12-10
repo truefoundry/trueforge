@@ -26,7 +26,7 @@ import type {
   TurnUpdateEvent,
   UserMessageContent,
 } from './server/index.js';
-import { EVENT_TYPE, TURN_STATUS } from './server/index.js';
+import { EVENT_TYPE, isPendingApprovalToolCallRef, TURN_STATUS } from './server/index.js';
 import type { AgentChatServer } from './server/types.js';
 
 import {
@@ -44,6 +44,7 @@ import {
   ingestStreamEvent,
   ingestTurnEvent,
   PeerThreadFoldState,
+  retireHarnessApprovals,
   type ThreadBucket,
 } from './foldPeerThreads.js';
 import { drainListPages } from './listPages.js';
@@ -354,6 +355,7 @@ function cloneThreadBucket(bucket: ThreadBucket): ThreadBucket {
     pendingApprovals: new Map(bucket.pendingApprovals),
     approvalDecisions: new Map(bucket.approvalDecisions),
     pendingResponses: new Map(bucket.pendingResponses),
+    harnessToolCalls: new Map(bucket.harnessToolCalls),
     done: bucket.done,
     // Keep sub-agent failure text so a cloned bucket still shows as failed.
     ...(bucket.error != null ? { error: bucket.error } : {}),
@@ -387,6 +389,7 @@ export function prependFoldState(older: PeerThreadFoldState, newer: PeerThreadFo
       pendingApprovals: new Map([...olderBucket.pendingApprovals, ...newerBucket.pendingApprovals]),
       approvalDecisions: new Map([...olderBucket.approvalDecisions, ...newerBucket.approvalDecisions]),
       pendingResponses: new Map([...olderBucket.pendingResponses, ...newerBucket.pendingResponses]),
+      harnessToolCalls: new Map([...olderBucket.harnessToolCalls, ...newerBucket.harnessToolCalls]),
       done: newerBucket.done || olderBucket.done,
       // Prefer the newer failure text; if only the older turn failed, keep that.
       ...(newerBucket.error != null || olderBucket.error != null
@@ -450,6 +453,7 @@ function ingestSessionEventsIntoSnapshot(
       currentContentEvents = [];
       beforeCount = snapshot.fold.threads.get(ROOT_THREAD_ID)?.modelMessageIds.length ?? 0;
     } else if (event.type === EVENT_TYPE.TURN_DONE) {
+      retireHarnessApprovals(snapshot.fold);
       if (currentTurnId == null || currentCreatedEvent == null) {
         continue;
       }
@@ -1707,7 +1711,16 @@ function rootEventBelongsToDroppedTurn(
   droppedToolCallIds: ReadonlySet<string>,
 ): boolean {
   if (event.type === EVENT_TYPE.TOOL_APPROVAL_REQUIRED || event.type === EVENT_TYPE.TOOL_RESPONSE_REQUIRED) {
-    return event.toolCalls.some(call => droppedMessageIds.has(call.sourceEventId) || droppedToolCallIds.has(call.id));
+    // A Code Mode card has no source model message, so it lives and dies with the sandbox exec
+    // whose script raised it rather than with a message of its own.
+    if (event.type === EVENT_TYPE.TOOL_APPROVAL_REQUIRED && event.sandboxSourceToolCallId != null) {
+      return droppedToolCallIds.has(event.sandboxSourceToolCallId);
+    }
+    return event.toolCalls.some(
+      call =>
+        (isPendingApprovalToolCallRef(call) && droppedMessageIds.has(call.sourceEventId)) ||
+        droppedToolCallIds.has(call.id),
+    );
   }
   if (
     event.type === EVENT_TYPE.TOOL_RESPONSE ||
@@ -1740,8 +1753,12 @@ function stripDroppedTurnsFromFold(fold: PeerThreadFoldState, droppedMessageIds:
       if (event.type !== EVENT_TYPE.TOOL_APPROVAL_REQUIRED && event.type !== EVENT_TYPE.TOOL_RESPONSE_REQUIRED) {
         continue;
       }
+      const execDropped =
+        event.type === EVENT_TYPE.TOOL_APPROVAL_REQUIRED &&
+        event.sandboxSourceToolCallId != null &&
+        droppedToolCallIds.has(event.sandboxSourceToolCallId);
       for (const call of event.toolCalls) {
-        if (droppedMessageIds.has(call.sourceEventId)) {
+        if (execDropped || (isPendingApprovalToolCallRef(call) && droppedMessageIds.has(call.sourceEventId))) {
           droppedToolCallIds.add(call.id);
         }
       }
@@ -2352,6 +2369,7 @@ export async function* streamTurnEvents(
     }
 
     if (event.type === EVENT_TYPE.TURN_DONE) {
+      retireHarnessApprovals(foldState);
       // Live cancel: stash wire reason for UI banner and mark open sub-agents cancelled.
       if (event.state.status === TURN_STATUS.CANCELLED) {
         const previousParentTerminal = foldState.parentTerminalStatus;
