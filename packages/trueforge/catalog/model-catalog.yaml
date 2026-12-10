@@ -583,7 +583,6 @@ providers:
           context_length: 1048576
       - model_id: accounts/fireworks/models/minimax-m3
         name: minimax-m3
-        canonical_model: minimax/minimax-m3
         properties:
           context_length: 512000
           reasoning_efforts:
@@ -595,7 +594,6 @@ providers:
             - max
       - model_id: accounts/fireworks/models/minimax-m3p1-flash
         name: minimax-m3p1-flash
-        canonical_model: minimax/minimax-m3-1-flash
         properties:
           context_length: 1048576
           reasoning_efforts:
@@ -605,7 +603,6 @@ providers:
             - max
       - model_id: accounts/fireworks/models/muse-spark-open
         name: muse-spark-open
-        canonical_model: meta/muse-spark-open
         properties:
           context_length: 1048576
   - type: zai
@@ -844,22 +841,18 @@ providers:
           context_length: 131072
       - model_id: meta-models/Muse-Spark-Open-816B-A42B
         name: muse-spark-open-816b-a42b
-        canonical_model: meta-models/muse-spark-open-816b-a42b
         properties:
           context_length: 1048576
       - model_id: MiniMaxAI/MiniMax-M2.7
         name: minimax-m2-7
-        canonical_model: minimaxai/minimax-m2-7
         properties:
           context_length: 228700
       - model_id: MiniMaxAI/MiniMax-M3
         name: minimax-m3
-        canonical_model: minimaxai/minimax-m3
         properties:
           context_length: 524288
       - model_id: MiniMaxAI/MiniMax-M3.1-Flash
         name: minimax-m3-1-flash
-        canonical_model: minimax/minimax-m3-1-flash
         properties:
           context_length: 1048576
           max_output_tokens: 524288
