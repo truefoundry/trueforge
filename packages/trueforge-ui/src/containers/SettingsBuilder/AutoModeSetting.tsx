@@ -122,7 +122,7 @@ const AutoModeSetting = () => {
         <Skeleton data-testid="auto-mode-setting-skeleton" className="mt-4 h-16 w-full rounded-xl" />
       ) : null}
       {enabled !== undefined ? (
-        <div className="mt-4 rounded-xl border border-border bg-card-bg">
+        <div className="my-4 rounded-xl border border-border bg-card-bg">
           <div className="flex items-center justify-between gap-4 p-3">
             <div className="min-w-0">
               <h5 className="text-sm font-medium text-text-primary">Allow auto model routing</h5>

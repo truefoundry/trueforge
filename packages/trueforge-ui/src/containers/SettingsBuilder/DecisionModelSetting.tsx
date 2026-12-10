@@ -62,8 +62,8 @@ function suggestName({ base, taken }: { base: string; taken: ReadonlySet<string>
 function removeBlockedReason({ model, count }: { model: DecisionModelBase; count: number }): string | undefined {
   if (!model.isDefault) return undefined;
   return count > 1
-    ? 'This is the default decision model. Make another model the default to remove it.'
-    : 'This is the default decision model. Add another model and make it the default to remove this one.';
+    ? 'This is the default decision model. Set another default first.'
+    : 'This is the default decision model. Add and set another default first.';
 }
 
 function RemoveButton({
@@ -251,7 +251,6 @@ const DecisionModelSetting = ({ server }: { server: DecisionModelCatalogServer }
                   size="small"
                   type="button"
                   aria-label={`Make ${model.name} the default`}
-                  className="text-[0.8125rem]"
                   disabled={busy}
                   onClick={() => defaultMutation.mutate(model.name)}
                 >
@@ -262,7 +261,6 @@ const DecisionModelSetting = ({ server }: { server: DecisionModelCatalogServer }
                 size="small"
                 type="button"
                 aria-label={`Edit ${model.name}`}
-                className="text-[0.8125rem]"
                 onClick={() => handleEdit(model)}
               >
                 <Icon name="pencil" className="size-3.5" />

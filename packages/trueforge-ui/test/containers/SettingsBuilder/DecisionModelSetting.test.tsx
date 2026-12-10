@@ -273,7 +273,7 @@ describe('ModelSettings decision models', () => {
     expect(remove).toBeDisabled();
     fireEvent.mouseEnter(tooltipTrigger(remove));
 
-    expect(await screen.findByText(/Make another model the default to remove it/)).toBeInTheDocument();
+    expect(await screen.findByText(/Set another default first/)).toBeInTheDocument();
   });
 
   it('keeps the only decision model from being removed and says to add another first', async () => {
@@ -283,7 +283,7 @@ describe('ModelSettings decision models', () => {
     expect(remove).toBeDisabled();
     fireEvent.mouseEnter(tooltipTrigger(remove));
 
-    expect(await screen.findByText(/Add another model and make it the default/)).toBeInTheDocument();
+    expect(await screen.findByText(/Add and set another default first/)).toBeInTheDocument();
   });
 
   it('keeps the stored key when editing without typing one, and locks the name', async () => {
