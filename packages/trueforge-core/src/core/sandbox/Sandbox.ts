@@ -1013,6 +1013,19 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     }
   }
 
+  /**
+   * Stops the sandbox itself, killing anything it is still running. Unlike close(), which
+   * only releases this process's Code Mode handle, this reaches the backend. No-op when no
+   * sandbox was ever created or the provider has no stop capability.
+   */
+  async stop(): Promise<void> {
+    const sandboxId = this.existingSandboxInfo?.sandbox_id;
+    if (sandboxId === undefined || this.provider.stop === undefined) {
+      return;
+    }
+    await this.provider.stop(this.providerSandboxId(sandboxId));
+  }
+
   // Tears down per-Sandbox Code Mode resources. Dispatcher close first (in-flight requests get
   // source: transport), then transport.stop() — always safe whether start succeeded, failed, or never ran.
   async close(): Promise<void> {

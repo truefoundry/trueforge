@@ -324,10 +324,14 @@ export class TurnHandle<TTransaction = never, TTurnCustom extends object = Recor
     let ownershipLost = input.caughtError instanceof TurnOwnershipLostError ? input.caughtError : undefined;
     let turnDone: TurnDoneEvent | undefined;
     let closeError: Error | undefined;
+    let stopSandbox = false;
+    let sandboxStopped: Promise<void> = Promise.resolve();
     try {
       // Offload leaves the row paused. A lost owner must not write the other replica's row.
       if (ownershipLost === undefined && !isTurnOffloadReason(input.signal.reason)) {
-        turnDone = await this.turnDoneForClose(input);
+        const closed = await this.turnDoneForClose(input);
+        turnDone = closed.turnDone;
+        stopSandbox = closed.ownsEnd;
       }
     } catch (error) {
       // updateTurnTerminalState lost active_executor_id. Another replica claimed this
@@ -338,46 +342,61 @@ export class TurnHandle<TTransaction = never, TTurnCustom extends object = Recor
         closeError = error instanceof Error ? error : new Error(String(error), { cause: error });
       }
     } finally {
+      if (stopSandbox) {
+        // Started now but awaited after turn.done is emitted: the backend stop can take seconds.
+        sandboxStopped = input.resolver.stopSandbox().catch((error: unknown) => {
+          input.resolver.logger.warn('TurnResourceResolver.stopSandbox() failed', {
+            reportable_error: { error, level: 'warning' },
+          });
+        });
+      }
       await this.closeResolver(input.resolver);
     }
-    if (closeError !== undefined) {
-      throw closeError;
-    }
-    if (isTurnOffloadReason(input.signal.reason)) {
-      input.resolver.logger.info('Offloaded paused turn without a terminal write');
-    } else if (ownershipLost !== undefined) {
-      input.resolver.logger.info('Lost turn ownership; skipped the terminal write');
-    }
-    const recordedStatus = turnDone?.state.status ?? terminalStatusFromState(this.turn.state);
-    if (recordedStatus !== undefined) {
-      getOperationMetrics()?.recordTurnDuration({
-        terminalStatus: recordedStatus,
-        durationSeconds: elapsedSeconds(input.startedMs),
-      });
-    }
-    if (turnDone !== undefined) {
-      yield turnDone;
-    }
-    if (ownershipLost !== undefined) {
-      throw ownershipLost;
+    try {
+      if (closeError !== undefined) {
+        throw closeError;
+      }
+      if (isTurnOffloadReason(input.signal.reason)) {
+        input.resolver.logger.info('Offloaded paused turn without a terminal write');
+      } else if (ownershipLost !== undefined) {
+        input.resolver.logger.info('Lost turn ownership; skipped the terminal write');
+      }
+      const recordedStatus = turnDone?.state.status ?? terminalStatusFromState(this.turn.state);
+      if (recordedStatus !== undefined) {
+        getOperationMetrics()?.recordTurnDuration({
+          terminalStatus: recordedStatus,
+          durationSeconds: elapsedSeconds(input.startedMs),
+        });
+      }
+      if (turnDone !== undefined) {
+        yield turnDone;
+      }
+      if (ownershipLost !== undefined) {
+        throw ownershipLost;
+      }
+    } finally {
+      await sandboxStopped;
     }
   }
 
-  /** Write this run's terminal state. If the row is already terminal, emit the stored state. */
+  /**
+   * Write this run's terminal state. If the row is already terminal, emit the stored state.
+   * `ownsEnd` is false in that case: another writer ended the turn and may have started the next one.
+   */
   private async turnDoneForClose(input: {
     signal: AbortSignal;
     caughtError: Error | undefined;
     executeResult: AgentThreadExecutionResult | undefined;
     orchestrator: AgentThreadOrchestrator;
-  }): Promise<TurnDoneEvent> {
+  }): Promise<{ turnDone: TurnDoneEvent; ownsEnd: boolean }> {
     if (input.caughtError instanceof TurnNotRunningError) {
-      return this.turnDoneFromStoredState(input.caughtError, input.orchestrator);
+      return { turnDone: this.turnDoneFromStoredState(input.caughtError, input.orchestrator), ownsEnd: false };
     }
     try {
-      return await this.persistTurnTerminal(input);
+      return { turnDone: await this.persistTurnTerminal(input), ownsEnd: true };
     } catch (error) {
       if (error instanceof TurnNotRunningError) {
-        return this.turnDoneFromStoredState(error, input.orchestrator);
+        return { turnDone: this.turnDoneFromStoredState(error, input.orchestrator), ownsEnd: false };
       }
       throw error;
     }

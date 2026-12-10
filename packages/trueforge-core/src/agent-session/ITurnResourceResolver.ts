@@ -83,6 +83,12 @@ export interface ITurnResourceResolver<TTurnCustom extends object = Record<strin
     routingInput: RouteInput | undefined;
   }): Promise<ModelResolution>;
   /**
+   * Stop the sandbox VM (kill what it runs, keep its files) when this run ends the turn.
+   * Called by TurnHandle.stream() before close(), but not on offload, lost ownership, or when
+   * another writer already ended the turn. Best-effort and idempotent; never throws.
+   */
+  stopSandbox(): Promise<void>;
+  /**
    * Release per-run resources. Called by the harness at the end of the run:
    * by TurnHandle.stream() in its finally (AFTER the terminal state write), or by
    * SessionHandle.createTurn() when it throws before a TurnHandle exists — so resources acquired

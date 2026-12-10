@@ -7,6 +7,21 @@ export interface SandboxProviderContractFixture {
   dispose: () => Promise<void>;
 }
 
+/** Well under the stopped command's own runtime, so only a real stop can beat it. */
+const STOP_DEADLINE_MS = 30_000;
+
+function withDeadline<T>(promise: Promise<T>, ms: number): Promise<T | 'deadline-exceeded'> {
+  let timer: ReturnType<typeof setTimeout>;
+  const deadline = new Promise<'deadline-exceeded'>(resolve => {
+    timer = setTimeout(() => {
+      resolve('deadline-exceeded');
+    }, ms);
+  });
+  return Promise.race([promise, deadline]).finally(() => {
+    clearTimeout(timer);
+  });
+}
+
 /**
  * SandboxProvider contract suite — factory-injected so backends can reuse it.
  * Does not exercise `createCodeModeTransport` (NATS vs UDS is covered by the Code Mode transport suite).
@@ -134,6 +149,33 @@ export function runSandboxProviderContractSuite(
         expect(leaked.response.exitCode).not.toBe(0);
       }
     });
+
+    it('stop kills a running command but keeps the filesystem', async () => {
+      // stop is optional on the contract; backends that cannot stop have nothing to assert here.
+      const stop = fixture.provider.stop?.bind(fixture.provider);
+      if (stop === undefined) {
+        return;
+      }
+      const { sandboxId } = await fixture.provider.createSandbox();
+      const write = await fixture.provider.exec({ sandboxId, command: "printf 'survives\\n' > kept.txt" });
+      ensureExecSuccess(write);
+
+      const running = fixture.provider.exec({ sandboxId, command: 'sleep 120' });
+      // Give the command time to actually be running before pulling the sandbox out from under it.
+      await new Promise(resolve => setTimeout(resolve, 2_000));
+      await stop(sandboxId);
+
+      // The point of the contract: this settles because of the stop, long before `sleep 120`.
+      const stopped = await withDeadline(running, STOP_DEADLINE_MS);
+      expect(stopped).not.toBe('deadline-exceeded');
+
+      const read = await fixture.provider.exec({ sandboxId, command: 'cat kept.txt' });
+      ensureExecSuccess(read);
+      if (!read.success) {
+        throw new Error('unreachable');
+      }
+      expect(read.response.result).toContain('survives');
+    }, 180_000);
 
     it('upload then download round-trips bytes', async () => {
       const { sandboxId } = await fixture.provider.createSandbox();

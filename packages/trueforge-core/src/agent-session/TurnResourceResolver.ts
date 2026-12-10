@@ -27,10 +27,13 @@ import type { AgentInfo, ModelResolution, ModelSnapshot } from '../core/runtime/
 import type { HarnessSandbox, SandboxInfo } from '../core/sandbox/Sandbox';
 import type { AgentTracing } from '../core/tracing/AgentTracing';
 import { NOOP_AGENT_TRACING } from '../core/tracing/NoopAgentTracing';
+import { onSignalAbort } from '../core/util/abort';
 import type { IWebSearchProvider } from '../core/web-search/WebSearchProvider';
 import type { ITurnResourceResolver, ResolvedAgentDefinition } from './ITurnResourceResolver';
 import { MAIN_THREAD_ID, type TurnRecord } from './models/TurnRecord';
 import type { AgentSpec } from './schemas/agentSpec';
+import { CancellationReason } from './schemas/turn';
+import { isTurnOffloadReason } from './TurnHandle';
 
 /**
  * Factory that creates a Sandbox handle for a run (reattach via
@@ -105,6 +108,7 @@ export class TurnResourceResolver<
   readonly #sources = new Map<string, Promise<ToolSource>>();
   readonly #models = new Map<string, Promise<ResolvedModel>>();
   #sandbox?: HarnessSandbox | undefined;
+  #stopPromise?: Promise<void> | undefined;
   readonly maxParallelSubAgents?: number;
   readonly autoModelRouterAvailable: boolean;
   readonly #routeModel: ((route: RouteInput) => Promise<RoutingResult>) | undefined;
@@ -190,7 +194,8 @@ export class TurnResourceResolver<
    * Default: creates a sandbox iff a provider is configured AND the spec wants
    * one; reattaches to the previous turn's VM via `existing.sandbox_id` when
    * present. Overrides that resolve their own sandbox must assign it so
-   * close() can release it (or override close() too).
+   * close() can release it (or override close() too), and must arrange their own
+   * cancellation stop - the abort listener only wraps the default path.
    */
   async resolveSandbox(input: {
     spec: AgentSpec;
@@ -202,13 +207,47 @@ export class TurnResourceResolver<
     if (!this.deps.sandboxProvider || !specWantsSandbox(input.spec)) {
       return undefined;
     }
-    this.#sandbox = await this.deps.sandboxProvider({
+    const sandbox = await this.deps.sandboxProvider({
       spec: input.spec,
       existingSandboxId: input.existing?.sandbox_id,
       signal: input.signal,
       tracing: input.tracing,
     });
-    return this.#sandbox;
+    this.#sandbox = sandbox;
+    this.stopSandboxWhenCancelled(input.signal);
+    return sandbox;
+  }
+
+  /**
+   * A cancelled turn must reach the sandbox straight from the signal: close() only runs once the
+   * run has drained, and that drain is itself waiting on the exec the cancel is meant to kill.
+   * Offload is excluded - it hands the turn to another replica that keeps using this sandbox.
+   * A turn frozen for the next one is excluded too: that turn may already have reattached.
+   */
+  private stopSandboxWhenCancelled(signal: AbortSignal): void {
+    onSignalAbort(signal, () => {
+      if (isTurnOffloadReason(signal.reason) || signal.reason === CancellationReason.CancelledForNextTurn) {
+        return;
+      }
+      void this.stopSandbox();
+    });
+  }
+
+  /**
+   * Stops the sandbox VM, keeping its files for the next turn. Single-flight, so a cancel and the
+   * end-of-turn stop share one backend call. Best-effort: failures are logged, never thrown.
+   */
+  stopSandbox(): Promise<void> {
+    const sandbox = this.#sandbox;
+    if (sandbox === undefined) {
+      return Promise.resolve();
+    }
+    this.#stopPromise ??= sandbox.stop().catch((error: unknown) => {
+      this.deps.logger.warn('Could not stop the sandbox when the turn ended', {
+        reportable_error: { error, level: 'warning' },
+      });
+    });
+    return this.#stopPromise;
   }
 
   /**
