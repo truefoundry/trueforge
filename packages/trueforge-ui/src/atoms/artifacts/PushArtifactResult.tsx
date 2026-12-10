@@ -7,10 +7,16 @@ import { cn } from '../lib/cn.js';
 import { Spinner } from '../primitives/Spinner.js';
 import { Tooltip } from '../primitives/Tooltip.js';
 
+/** Metadata fetch in flight, ready to open, or no ArtifactServer / fetch failed. */
+export enum PushArtifactStatus {
+  Loading = 'loading',
+  Ready = 'ready',
+  Unavailable = 'unavailable',
+}
+
 export type PushArtifactResultProps = {
   name: string;
-  /** Metadata fetch in flight, ready to open, or no ArtifactServer / fetch failed. */
-  status: 'loading' | 'ready' | 'unavailable';
+  status: PushArtifactStatus;
   /** When set, render a thumbnail card instead of a chip (image / html / pdf entry files). */
   previewView?: FilePreviewView;
   enlarged?: boolean;
@@ -28,18 +34,18 @@ function ArtifactChip({
   downloadBusy,
 }: {
   name: string;
-  status: 'loading' | 'ready' | 'unavailable';
+  status: PushArtifactStatus;
   enlarged: boolean;
   onOpen?: () => void;
   onDownload?: () => void;
   downloadBusy: boolean;
 }) {
-  const canInteract = status === 'ready' && onOpen != null;
+  const canInteract = status === PushArtifactStatus.Ready && onOpen != null;
 
-  if (status === 'unavailable' || !canInteract) {
+  if (status === PushArtifactStatus.Unavailable || !canInteract) {
     const label = (
       <span className="inline-flex items-center gap-1.5">
-        {status === 'loading' ? (
+        {status === PushArtifactStatus.Loading ? (
           <Spinner size={14} className="shrink-0" />
         ) : (
           <Icon name="file" size={14} className="shrink-0" />
@@ -47,7 +53,7 @@ function ArtifactChip({
         <span className="leading-none">{name}</span>
       </span>
     );
-    if (status === 'unavailable') {
+    if (status === PushArtifactStatus.Unavailable) {
       return (
         <Tooltip
           content="Artifact preview is unavailable"
@@ -112,7 +118,7 @@ export function PushArtifactResult({
   onDownload,
   downloadBusy = false,
 }: PushArtifactResultProps) {
-  if (previewView != null && status === 'ready' && onOpen != null) {
+  if (previewView != null && status === PushArtifactStatus.Ready && onOpen != null) {
     return (
       <div className="my-2" data-testid="aui-push-artifact-result">
         <InlineFilePreviewCard

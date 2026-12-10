@@ -32,7 +32,7 @@ export type {
 
 export { ArtifactsPage } from './atoms/artifacts/ArtifactsPage.js';
 export type { ArtifactsPageProps } from './atoms/artifacts/ArtifactsPage.js';
-export { PushArtifactResult } from './atoms/artifacts/PushArtifactResult.js';
+export { PushArtifactResult, PushArtifactStatus } from './atoms/artifacts/PushArtifactResult.js';
 export type { PushArtifactResultProps } from './atoms/artifacts/PushArtifactResult.js';
 export { ArtifactsButton } from './atoms/ArtifactsButton.js';
 export type { ArtifactsButtonProps } from './atoms/ArtifactsButton.js';

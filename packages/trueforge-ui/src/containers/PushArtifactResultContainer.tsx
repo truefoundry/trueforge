@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../analytics/events.js';
 import { artifactPreviewTarget } from '../atoms/artifacts/artifactDisplay.js';
+import { PushArtifactStatus } from '../atoms/artifacts/PushArtifactResult.js';
 import { useOptionalFilePreview, type SandboxFilePreviewTarget } from '../filePreview/FilePreviewContext.js';
 import { inlinePreviewKind } from '../filePreview/readFilePreview.js';
 import { useLoadedFilePreview } from '../filePreview/useLoadedFilePreview.js';
@@ -35,7 +36,12 @@ export function PushArtifactResultContainer({ toolCallId, artifactId, name }: Pu
 
   // When ArtifactServer is missing or getArtifact failed, report unavailable so the
   // message can keep its sandbox_artifacts fence instead of hiding it behind a dead chip.
-  const status = artifactServer == null || fetchFailed ? 'unavailable' : artifact == null ? 'loading' : 'ready';
+  const status =
+    artifactServer == null || fetchFailed
+      ? PushArtifactStatus.Unavailable
+      : artifact == null
+        ? PushArtifactStatus.Loading
+        : PushArtifactStatus.Ready;
 
   useEffect(() => {
     reportCoverage?.(toolCallId, status);
@@ -106,15 +112,15 @@ export function PushArtifactResultContainer({ toolCallId, artifactId, name }: Pu
   }, [artifactServer, artifact, downloadBusy, toaster, track]);
 
   if (artifactServer == null) {
-    return <PushArtifactResult name={name} status="unavailable" />;
+    return <PushArtifactResult name={name} status={PushArtifactStatus.Unavailable} />;
   }
 
   if (fetchFailed) {
-    return <PushArtifactResult name={name} status="unavailable" />;
+    return <PushArtifactResult name={name} status={PushArtifactStatus.Unavailable} />;
   }
 
   if (artifact == null || target == null) {
-    return <PushArtifactResult name={name} status="loading" />;
+    return <PushArtifactResult name={name} status={PushArtifactStatus.Loading} />;
   }
 
   const enlarged = preview?.target?.turnId === target.turnId && preview.target.path === target.path;
@@ -124,7 +130,7 @@ export function PushArtifactResultContainer({ toolCallId, artifactId, name }: Pu
   return (
     <PushArtifactResult
       name={artifact.name}
-      status="ready"
+      status={PushArtifactStatus.Ready}
       enlarged={enlarged}
       onOpen={handleOpen}
       downloadBusy={downloadBusy}
