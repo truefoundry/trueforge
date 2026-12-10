@@ -1,15 +1,20 @@
 'use client';
 
 import { skipToken, useQuery } from '@tanstack/react-query';
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../analytics/events.js';
 import { useAuiState } from '../assistant-ui.js';
-import { artifactPreviewKey, artifactPreviewTarget } from '../atoms/artifacts/artifactDisplay.js';
+import {
+  artifactPreviewKey,
+  artifactPreviewTarget,
+  folderIdsWithOpenFile,
+  selectedArtifactKey,
+} from '../atoms/artifacts/artifactDisplay.js';
 import { cn } from '../atoms/lib/cn.js';
 import { useCompactLayout } from '../atoms/lib/CompactLayoutContext.js';
-import { useFilePreview, type SandboxFilePreviewTarget } from '../filePreview/FilePreviewContext.js';
+import { useFilePreview } from '../filePreview/FilePreviewContext.js';
 import { openFolderFilePath } from '../filePreview/folderFileTarget.js';
 import { useServerQueryClient } from '../server/queryClient.js';
 import { queryKeys } from '../server/queryKeys.js';
@@ -67,20 +72,6 @@ function useSessionArtifactsQuery() {
   return { artifactServer, sessionId, artifacts: query.data, loading: query.isPending };
 }
 
-/** The open file's row is selected; a file inside a folder is selected in the tree, so its folder row stays plain. */
-function selectedArtifactKey({
-  target,
-  artifacts,
-}: {
-  target: SandboxFilePreviewTarget | null;
-  artifacts: Artifact[];
-}): string | undefined {
-  const insideFolder = artifacts.some(
-    artifact => openFolderFilePath({ target, folderTurnId: artifactPreviewKey(artifact) }) !== null,
-  );
-  return insideFolder ? undefined : target?.turnId;
-}
-
 /** True when the card column is on screen, so the composer leaves room for it. */
 export function useSessionArtifactsVisible(): boolean {
   const supported = useSessionArtifactsSupported();
@@ -108,6 +99,11 @@ export function SessionArtifactsContainer() {
     }
     wasRunning.current = isRunning;
   }, [isRunning, queryClient, sessionId]);
+
+  const foldersWithOpenFile = useMemo(
+    () => folderIdsWithOpenFile({ target: preview.target, artifacts: artifacts ?? [] }),
+    [preview.target, artifacts],
+  );
 
   if (!supported || artifactServer == null || sessionId == null) return null;
 
@@ -155,6 +151,7 @@ export function SessionArtifactsContainer() {
           artifacts={artifacts ?? []}
           loading={loading}
           selectedKey={selectedArtifactKey({ target: preview.target, artifacts: artifacts ?? [] })}
+          foldersWithOpenFile={foldersWithOpenFile}
           onOpen={artifact => openArtifact(artifact)}
           onShowMore={() => track(AnalyticsEvents.Artifact.SESSION_CARD_SHOW_MORE)}
           renderFolderFiles={renderFolderFiles}

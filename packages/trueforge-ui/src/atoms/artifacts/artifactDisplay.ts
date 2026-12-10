@@ -1,11 +1,42 @@
 import type { SandboxFilePreviewTarget } from '../../filePreview/FilePreviewContext.js';
-import { folderFileTarget } from '../../filePreview/folderFileTarget.js';
+import { folderFileTarget, openFolderFilePath } from '../../filePreview/folderFileTarget.js';
 import { inlinePreviewKind } from '../../filePreview/readFilePreview.js';
 import type { Artifact, ArtifactServer } from '../../server/types.js';
 
 /** Preview cache identity; `updatedAt` advances on every new version, so stale bytes are not reused. */
 export function artifactPreviewKey({ id, updatedAt }: Pick<Artifact, 'id' | 'updatedAt'>): string {
   return `${id}@${updatedAt}`;
+}
+
+/** The open file's row is selected; a file inside a folder is selected in the tree, so its folder row stays plain. */
+export function selectedArtifactKey({
+  target,
+  artifacts,
+}: {
+  target: SandboxFilePreviewTarget | null;
+  artifacts: Artifact[];
+}): string | undefined {
+  const insideFolder = artifacts.some(
+    artifact => openFolderFilePath({ target, folderTurnId: artifactPreviewKey(artifact) }) !== null,
+  );
+  return insideFolder ? undefined : target?.turnId;
+}
+
+/** Folder rows that currently preview a nested file, so the list can expand and show that selection. */
+export function folderIdsWithOpenFile({
+  target,
+  artifacts,
+}: {
+  target: SandboxFilePreviewTarget | null;
+  artifacts: Artifact[];
+}): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const artifact of artifacts) {
+    if (openFolderFilePath({ target, folderTurnId: artifactPreviewKey(artifact) }) !== null) {
+      ids.add(artifact.id);
+    }
+  }
+  return ids;
 }
 
 /** Shared by the Artifacts page and the session card so both open the same preview. */

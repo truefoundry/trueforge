@@ -46,8 +46,15 @@ function activeFileTarget(
   return folderFileTarget({ target, folder: target.folder, path: selectedPath });
 }
 
+export type FilePreviewHostProps = {
+  /** Fill the parent container instead of rendering as a resizable side pane. */
+  fillContainer?: boolean;
+  /** Portal target when expanded to full page (e.g. the layout main pane next to the sidebar). */
+  fullPagePortalTarget?: HTMLElement | null;
+};
+
 /** Side pane, or a preview that fills the chat column without covering the app sidebar. */
-export function FilePreviewHost() {
+export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }: FilePreviewHostProps = {}) {
   const preview = useFilePreview();
   const FilePreviewPanel = useSlot('FilePreviewPanel');
   const compact = useCompactLayout();
@@ -67,7 +74,8 @@ export function FilePreviewHost() {
   const selectedPath = picked ?? target?.folder?.entryPoint ?? null;
   const activeTarget = useMemo(() => activeFileTarget(target, selectedPath), [target, selectedPath]);
   const loaded = useLoadedFilePreview(activeTarget, reloadToken);
-  const placement = preview.presentation === 'full' ? 'full' : compact || isMobile ? 'overlay' : 'side';
+  const placement =
+    preview.presentation === 'full' ? 'full' : fillContainer ? 'fill' : compact || isMobile ? 'overlay' : 'side';
 
   useLayoutEffect(() => {
     if (target == null || placement !== 'side') return;
@@ -117,6 +125,7 @@ export function FilePreviewHost() {
       onEnterFullPage={() => preview.setPresentation('full')}
       onExitFullPage={() => preview.setPresentation('panel')}
       downloadBusy={downloadBusy}
+      {...(fullPagePortalTarget !== undefined ? { fullPagePortalTarget } : {})}
       {...(folder == null
         ? {}
         : {

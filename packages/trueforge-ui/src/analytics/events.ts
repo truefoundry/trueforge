@@ -117,6 +117,10 @@ export const AnalyticsEvents = {
     SESSION_CARD_PREVIEW_OPENED: 'trueforge.artifact.session_card_preview_opened',
     SESSION_CARD_SHOW_MORE: 'trueforge.artifact.session_card_show_more',
     SESSION_CARD_TOGGLED: 'trueforge.artifact.session_card_toggled',
+    SESSIONS_DRAWER_OPENED: 'trueforge.artifact.sessions_drawer_opened',
+    SESSIONS_DRAWER_PREVIEW_OPENED: 'trueforge.artifact.sessions_drawer_preview_opened',
+    SESSIONS_DRAWER_SHOW_MORE: 'trueforge.artifact.sessions_drawer_show_more',
+    SESSIONS_DRAWER_FOLDER_TOGGLED: 'trueforge.artifact.sessions_drawer_folder_toggled',
   },
   FilePreview: {
     RELOADED: 'trueforge.file_preview.reloaded',

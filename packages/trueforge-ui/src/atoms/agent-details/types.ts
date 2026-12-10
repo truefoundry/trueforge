@@ -82,6 +82,10 @@ export type AgentSessionDetailHeaderProps = {
   canResume?: boolean;
   /** Whether the current user may share this session. Defaults to true. */
   canShare?: boolean;
+  /** When true with `onOpenArtifacts`, shows the Artifacts header control. */
+  artifactsSupported?: boolean;
+  /** Opens the session artifacts drawer. */
+  onOpenArtifacts?: () => void;
 };
 
 export type AgentSessionTurnHeaderProps = {
