@@ -53,18 +53,46 @@ function artifact(id: string, name: string): Artifact {
   };
 }
 
+const folderMetadata: Artifact['filesMetadata'] = { isDir: true, sizeBytes: 10, entryPoint: 'index.html' };
+
+function siteFolder(): Artifact {
+  return { ...artifact('f1', 'Dummy site'), filesMetadata: folderMetadata };
+}
+
+async function listSiteFiles({ path = '' }: { id: string; path?: string }) {
+  return Promise.resolve(
+    path === ''
+      ? [
+          { path: 'assets/', isDir: true, size: null, lastModified: null },
+          { path: 'index.html', isDir: false, size: 10, lastModified: null },
+        ]
+      : [{ path: 'assets/app.js', isDir: false, size: 5, lastModified: null }],
+  );
+}
+
 function renderDrawer({
   listSessionArtifacts,
+  listArtifactFiles,
+  readArtifactFile,
   open = true,
   onOpenChange = () => undefined,
   track,
 }: {
   listSessionArtifacts: () => Promise<Artifact[]>;
+  listArtifactFiles?: (args: {
+    id: string;
+    path?: string;
+  }) => Promise<Array<{ path: string; isDir: boolean; size: number | null; lastModified: string | null }>>;
+  readArtifactFile?: (args: { id: string; path?: string }) => Promise<Blob>;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   track?: (eventName: string, data?: Record<string, string | number | boolean | undefined>) => void;
 }) {
-  const artifacts = createMockArtifactServer({ listSessionArtifacts });
+  const artifacts = createMockArtifactServer({
+    listSessionArtifacts,
+    ...(listArtifactFiles === undefined ? {} : { listArtifactFiles }),
+    ...(readArtifactFile === undefined ? {} : { readArtifactFile }),
+  });
   const server = createMockAgentUIServer({
     catalog: createMockCatalog(),
     artifacts,
@@ -124,6 +152,22 @@ describe('SessionArtifactsDrawerContainer', () => {
     await waitFor(() => expect(listSessionArtifacts).toHaveBeenCalled());
     expect(await screen.findByText('No artifacts yet')).toBeInTheDocument();
     expect(screen.getByText('Select an artifact to preview')).toBeInTheDocument();
+  });
+
+  it('auto-previews a folder entry file and expands the folder so the file is selected', async () => {
+    const listSessionArtifacts = vi.fn(async () => [siteFolder()]);
+    renderDrawer({
+      listSessionArtifacts,
+      listArtifactFiles: listSiteFiles,
+      readArtifactFile: async () => new Blob(['<p>hi</p>'], { type: 'text/html' }),
+    });
+
+    const folderRow = await screen.findByRole('button', { name: /Dummy site/ });
+    await waitFor(() => expect(folderRow).toHaveAttribute('aria-expanded', 'true'));
+    expect(folderRow).not.toHaveClass('bg-secondary-button-hover');
+    // Avoid the preview chrome "Download index.html" control; the tree row's name starts with the path.
+    const entry = await screen.findByRole('button', { name: /^index\.html/ });
+    expect(entry).toHaveAttribute('aria-current', 'true');
   });
 
   it('fills the drawer preview pane by default and portals full-page expand into aui_main-pane', async () => {

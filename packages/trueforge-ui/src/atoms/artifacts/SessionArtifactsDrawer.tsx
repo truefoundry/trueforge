@@ -17,6 +17,7 @@ export type SessionArtifactsDrawerProps = {
   onShowMore?: () => void;
   renderFolderFiles?: (artifact: Artifact) => ReactNode;
   onToggleFolder?: (artifact: Artifact) => void;
+  foldersWithOpenFile?: ReadonlySet<string>;
   /** Right-pane preview (FilePreviewHost) or empty-state placeholder. */
   preview: ReactNode;
 };
@@ -32,6 +33,7 @@ export function SessionArtifactsDrawer({
   onShowMore,
   renderFolderFiles,
   onToggleFolder,
+  foldersWithOpenFile,
   preview,
 }: SessionArtifactsDrawerProps) {
   const SessionArtifactsCard = useSlot('SessionArtifactsCard');
@@ -55,6 +57,7 @@ export function SessionArtifactsDrawer({
             {...(onShowMore === undefined ? {} : { onShowMore })}
             {...(renderFolderFiles === undefined ? {} : { renderFolderFiles })}
             {...(onToggleFolder === undefined ? {} : { onToggleFolder })}
+            {...(foldersWithOpenFile === undefined ? {} : { foldersWithOpenFile })}
             className="max-h-none w-full rounded-none border-0 p-0 shadow-none"
           />
         </div>

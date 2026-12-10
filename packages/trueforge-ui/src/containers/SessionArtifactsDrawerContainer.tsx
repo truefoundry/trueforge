@@ -5,12 +5,13 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../analytics/events.js';
-import { artifactPreviewKey, artifactPreviewTarget } from '../atoms/artifacts/artifactDisplay.js';
 import {
-  FilePreviewProvider,
-  useFilePreview,
-  type SandboxFilePreviewTarget,
-} from '../filePreview/FilePreviewContext.js';
+  artifactPreviewKey,
+  artifactPreviewTarget,
+  folderIdsWithOpenFile,
+  selectedArtifactKey,
+} from '../atoms/artifacts/artifactDisplay.js';
+import { FilePreviewProvider, useFilePreview } from '../filePreview/FilePreviewContext.js';
 import { openFolderFilePath } from '../filePreview/folderFileTarget.js';
 import { useServerQueryClient } from '../server/queryClient.js';
 import { queryKeys } from '../server/queryKeys.js';
@@ -25,20 +26,6 @@ export type SessionArtifactsDrawerContainerProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 };
-
-/** The open file's row is selected; a file inside a folder is selected in the tree, so its folder row stays plain. */
-function selectedArtifactKey({
-  target,
-  artifacts,
-}: {
-  target: SandboxFilePreviewTarget | null;
-  artifacts: Artifact[];
-}): string | undefined {
-  const insideFolder = artifacts.some(
-    artifact => openFolderFilePath({ target, folderTurnId: artifactPreviewKey(artifact) }) !== null,
-  );
-  return insideFolder ? undefined : target?.turnId;
-}
 
 function SessionArtifactsDrawerBody({ sessionId, open, onOpenChange }: SessionArtifactsDrawerContainerProps) {
   const SessionArtifactsDrawer = useSlot('SessionArtifactsDrawer');
@@ -69,6 +56,7 @@ function SessionArtifactsDrawerBody({ sessionId, open, onOpenChange }: SessionAr
   );
 
   const artifacts = useMemo(() => listQuery.data ?? [], [listQuery.data]);
+  const foldersWithOpenFile = useMemo(() => folderIdsWithOpenFile({ target, artifacts }), [target, artifacts]);
   const loading = listQuery.isPending;
 
   // Listing is not fetched while closed, so opening marks it stale and the reopened query refetches.
@@ -157,6 +145,7 @@ function SessionArtifactsDrawerBody({ sessionId, open, onOpenChange }: SessionAr
         artifacts={artifacts}
         loading={loading}
         selectedKey={selectedArtifactKey({ target, artifacts })}
+        foldersWithOpenFile={foldersWithOpenFile}
         onOpenArtifact={artifact => openArtifact(artifact)}
         onShowMore={() => track(AnalyticsEvents.Artifact.SESSIONS_DRAWER_SHOW_MORE)}
         renderFolderFiles={renderFolderFiles}
