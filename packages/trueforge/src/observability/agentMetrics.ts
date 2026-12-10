@@ -1,5 +1,5 @@
+import { Counter, Gauge, Histogram, type Registry } from '@prometheus-io/client';
 import type { OperationMetrics } from '@truefoundry/trueforge-core/core';
-import { Counter, Gauge, Histogram, type Registry } from 'prom-client';
 import { HTTP_REQUEST_DURATION_BUCKETS_SECONDS } from '../http/prometheus';
 
 /** Registers operation series on the registry `GET /metrics` already serves. */
