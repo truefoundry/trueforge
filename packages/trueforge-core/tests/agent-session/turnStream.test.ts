@@ -286,6 +286,25 @@ describe('TurnHandle.stream()', () => {
     expect(stored?.state.status).toBe('cancelled');
   });
 
+  it('return() finishes the stream so wrapping generators reach their finally', async () => {
+    const { session } = await createSession();
+    const turn = await session.createTurn({
+      turn_id: mintTestTurnId(),
+      active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
+      input: [{ type: EventType.USER_MESSAGE, content: 'hello' }],
+      previous_turn_id: 'none',
+      abortController: new AbortController(),
+      resolver: makeTestResolver(),
+    });
+    const iterator = turn.stream();
+    await iterator.next();
+
+    const result = await iterator.return(undefined);
+
+    expect(result.done).toBe(true);
+    expect(turn.state.status).toBe('cancelled');
+  });
+
   it('abort mid-drain writes terminal cancelled', async () => {
     const { store, session } = await createSession();
     const controller = new AbortController();
