@@ -9,7 +9,7 @@ export const WEB_SEARCH_BUILTIN_DESCRIPTION = 'Search the web for up-to-date ans
 export const TRUEFORGE_BUILTIN_TITLE = 'TrueForge';
 export const TRUEFORGE_BUILTIN_DESCRIPTION = 'Create and update agents, schedules, and sandbox environments';
 export const ARTIFACTS_BUILTIN_TITLE = 'Artifacts';
-export const ARTIFACTS_BUILTIN_DESCRIPTION = 'Save, list and open artifacts';
+export const ARTIFACTS_BUILTIN_DESCRIPTION = 'Save, list, open and update artifacts';
 
 export type DraftBuiltInTool = {
   id: 'trueforge' | 'web-search';
