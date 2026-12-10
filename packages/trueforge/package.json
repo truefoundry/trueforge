@@ -63,7 +63,7 @@
     "@anthropic-ai/sandbox-runtime": "0.0.77",
     "@aws-sdk/client-s3": "3.1184.0",
     "@aws-sdk/s3-request-presigner": "3.1184.0",
-    "@daytona/sdk": "^0.234.3",
+    "@daytona/sdk": "^0.240.0",
     "@getzep/zep-cloud": "^4.1.0",
     "@hono/node-server": "^2.1.6",
     "@hono/prometheus": "^1.0.3",

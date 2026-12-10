@@ -107,7 +107,7 @@
     "@ai-sdk/openai-compatible": "^3.0.57",
     "@ai-sdk/provider": "^4.0.18",
     "@ai-sdk/provider-utils": "^5.0.49",
-    "@daytona/sdk": "^0.234.3",
+    "@daytona/sdk": "^0.240.0",
     "@hono/zod-openapi": "^1.6.3",
     "@modelcontextprotocol/sdk": "^1.32.0",
     "@nats-io/nats-core": "3.4.0",
