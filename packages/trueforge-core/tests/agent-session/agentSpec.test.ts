@@ -1,4 +1,4 @@
-import { AgentSpecSchema, RuntimeConfigSchema } from '../../src/agent-session/schemas/agentSpec';
+import { AgentSpecSchema, parseStoredAgentSpec, RuntimeConfigSchema } from '../../src/agent-session/schemas/agentSpec';
 
 const validManifest = {
   model: { type: 'fixed' as const, name: 'openai/gpt-4o' },
@@ -83,5 +83,48 @@ describe('AgentSpecSchema strict validation', () => {
         messages: [{ type: 'user.message', content: 'hello', extra: 1 }],
       }).success,
     ).toBe(false);
+  });
+});
+
+describe('parseStoredAgentSpec', () => {
+  it('strips leftover unknown keys from persisted manifests while materializing defaults', () => {
+    const parsed = parseStoredAgentSpec({
+      model: {
+        type: 'fixed',
+        name: 'openai/gpt-4o',
+        params: { temperature: 0.2, custom_provider_param: 'keep-me' },
+      },
+      instructions: 'hi',
+      removed_top_level: true,
+      config: {
+        iteration_limit: 10,
+        legacy_flag: 'old',
+        sandbox: { enabled: true, removed_sandbox_key: 1 },
+      },
+      mcp_servers: [{ name: 'docs', removed_mcp_key: true }],
+      skills: [{ name: 'my-skill', removed_skill_key: 2 }],
+      response_format: { type: 'text', provider_ext: 'keep' },
+    });
+
+    expect(parsed.config.iteration_limit).toBe(10);
+    expect(parsed.config.sandbox).toEqual({ enabled: true, file_downloads: true });
+    expect(parsed.mcp_servers?.[0]?.name).toBe('docs');
+    expect(parsed.skills?.[0]).toEqual({ name: 'my-skill', preload: false });
+    expect(parsed.model.type === 'fixed' && parsed.model.params).toEqual({
+      temperature: 0.2,
+      custom_provider_param: 'keep-me',
+    });
+    expect(parsed.response_format).toEqual({ type: 'text', provider_ext: 'keep' });
+    expect('removed_top_level' in parsed).toBe(false);
+    expect('legacy_flag' in parsed.config).toBe(false);
+  });
+
+  it('still rejects invalid known field types on persisted manifests', () => {
+    expect(() =>
+      parseStoredAgentSpec({
+        ...validManifest,
+        config: { iteration_limit: -5 },
+      }),
+    ).toThrow();
   });
 });

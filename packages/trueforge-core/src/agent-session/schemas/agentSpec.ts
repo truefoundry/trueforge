@@ -99,36 +99,38 @@ const CompactionSettingsSchema = z
   .describe('Uses 80% of the model context length when the explicit trigger is omitted, or 50000 tokens if unknown.')
   .openapi('CompactionConfig');
 
-const LargeToolResponseSettingsSchema = z.object({
-  enabled: z.boolean().default(true).describe('Offload oversized tool responses to a sandbox file. Default: true.'),
-  individual_tool_response_token_threshold: z
-    .number()
-    .int()
-    .positive()
-    .optional()
-    .default(DEFAULT_INDIVIDUAL_TOOL_TOKEN_THRESHOLD)
-    .describe(
-      `Token threshold for a single tool response before offloading. Default: ${String(DEFAULT_INDIVIDUAL_TOOL_TOKEN_THRESHOLD)}.`,
-    ),
-  total_tool_response_token_threshold: z
-    .number()
-    .int()
-    .positive()
-    .optional()
-    .default(DEFAULT_TOTAL_TOOL_TOKEN_THRESHOLD)
-    .describe(
-      `Combined tool-response token threshold before offloading. Default: ${String(DEFAULT_TOTAL_TOOL_TOKEN_THRESHOLD)}.`,
-    ),
-  preview_number_of_characters: z
-    .number()
-    .int()
-    .positive()
-    .optional()
-    .default(DEFAULT_PREVIEW_NUMBER_OF_CHARACTERS)
-    .describe(
-      `Characters of preview kept in context after offloading. Default: ${String(DEFAULT_PREVIEW_NUMBER_OF_CHARACTERS)}.`,
-    ),
-}).strict();
+const LargeToolResponseSettingsSchema = z
+  .object({
+    enabled: z.boolean().default(true).describe('Offload oversized tool responses to a sandbox file. Default: true.'),
+    individual_tool_response_token_threshold: z
+      .number()
+      .int()
+      .positive()
+      .optional()
+      .default(DEFAULT_INDIVIDUAL_TOOL_TOKEN_THRESHOLD)
+      .describe(
+        `Token threshold for a single tool response before offloading. Default: ${String(DEFAULT_INDIVIDUAL_TOOL_TOKEN_THRESHOLD)}.`,
+      ),
+    total_tool_response_token_threshold: z
+      .number()
+      .int()
+      .positive()
+      .optional()
+      .default(DEFAULT_TOTAL_TOOL_TOKEN_THRESHOLD)
+      .describe(
+        `Combined tool-response token threshold before offloading. Default: ${String(DEFAULT_TOTAL_TOOL_TOKEN_THRESHOLD)}.`,
+      ),
+    preview_number_of_characters: z
+      .number()
+      .int()
+      .positive()
+      .optional()
+      .default(DEFAULT_PREVIEW_NUMBER_OF_CHARACTERS)
+      .describe(
+        `Characters of preview kept in context after offloading. Default: ${String(DEFAULT_PREVIEW_NUMBER_OF_CHARACTERS)}.`,
+      ),
+  })
+  .strict();
 
 const SandboxConfigSchema = z
   .object({
@@ -302,3 +304,67 @@ export const AgentSpecSchema = z
 export type AgentSpec = z.infer<typeof AgentSpecSchema>;
 export type Skill = z.infer<typeof SkillSchema>;
 export type InitialUserMessage = z.infer<typeof InitialUserMessageSchema>;
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+interface ZodDefLike {
+  type?: string;
+  innerType?: z.ZodType;
+  in?: z.ZodType;
+  element?: z.ZodType;
+  catchall?: { def?: { type?: string } };
+}
+
+function stripUnknownStrictKeys(value: unknown, schema: z.ZodType): unknown {
+  const def = schema.def as unknown as ZodDefLike;
+  const type = def.type;
+
+  if ((type === 'optional' || type === 'nullable' || type === 'default') && def.innerType) {
+    if (value === undefined || value === null) {
+      return value;
+    }
+    return stripUnknownStrictKeys(value, def.innerType);
+  }
+
+  if (type === 'pipe' && def.in) {
+    return stripUnknownStrictKeys(value, def.in);
+  }
+
+  if (type === 'array' && def.element) {
+    if (!Array.isArray(value)) {
+      return value;
+    }
+    const element = def.element;
+    return value.map(item => stripUnknownStrictKeys(item, element));
+  }
+
+  if (type === 'object') {
+    if (!isPlainObject(value)) {
+      return value;
+    }
+    const shape = (schema as z.ZodObject).shape as Record<string, z.ZodType | undefined>;
+    const isStrict = def.catchall?.def?.type === 'never';
+    const result: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(value)) {
+      const fieldSchema = shape[key];
+      if (fieldSchema !== undefined) {
+        result[key] = stripUnknownStrictKeys(val, fieldSchema);
+      } else if (!isStrict) {
+        result[key] = val;
+      }
+    }
+    return result;
+  }
+
+  return value;
+}
+
+/**
+ * Parse a persisted AgentSpec from storage: strips leftover unknown keys that
+ * predate strict validation while still enforcing known-field types and defaults.
+ */
+export function parseStoredAgentSpec(manifest: unknown): AgentSpec {
+  return AgentSpecSchema.parse(stripUnknownStrictKeys(manifest, AgentSpecSchema));
+}
