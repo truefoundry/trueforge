@@ -8,11 +8,12 @@ import { useCompactLayout } from '../atoms/lib/CompactLayoutContext.js';
 import { useIsMobile } from '../atoms/lib/useIsMobile.js';
 import { useFilePreview, type SandboxFilePreviewTarget } from '../filePreview/FilePreviewContext.js';
 import { folderFileTarget } from '../filePreview/folderFileTarget.js';
-import { clampPreviewWidth, defaultPreviewWidth } from '../filePreview/previewPaneWidth.js';
+import { clampPreviewWidth, defaultPreviewWidth, sessionArtifactsReservedPx } from '../filePreview/previewPaneWidth.js';
 import { useLoadedFilePreview } from '../filePreview/useLoadedFilePreview.js';
 import { useSlot } from '../theme/SlotsProvider.js';
 import { filenameFromPath, triggerBrowserDownload } from '../utils/triggerBrowserDownload.js';
 import { FilePreviewFolderBrowserContainer } from './FilePreviewFolderBrowserContainer.js';
+import { useSessionArtifactsVisible } from './SessionArtifactsContainer.js';
 import { useToasterOptional } from './ToasterContainer.js';
 
 const PREVIEW_WIDTH_KEY = 'trueforge.file-preview-width';
@@ -61,6 +62,7 @@ export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }:
   const isMobile = useIsMobile();
   const toaster = useToasterOptional();
   const track = useTrackAnalytics();
+  const artifactsListOpen = useSessionArtifactsVisible();
   const [reloadToken, setReloadToken] = useState(0);
   const [downloadBusy, setDownloadBusy] = useState(false);
   const [widthPx, setWidthPx] = useState<number | null>(readStoredPreviewWidth);
@@ -79,11 +81,17 @@ export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }:
 
   useLayoutEffect(() => {
     if (target == null || placement !== 'side') return;
-    const rowWidth = document.querySelector('[data-slot="aui_file-preview-row"]')?.getBoundingClientRect().width ?? 0;
+    const row = document.querySelector('[data-slot="aui_file-preview-row"]');
+    const rowWidth = row?.getBoundingClientRect().width ?? 0;
     if (rowWidth <= 0) return;
-    const next = widthPx == null ? defaultPreviewWidth(rowWidth) : clampPreviewWidth({ requested: widthPx, rowWidth });
+    const reservedPx = sessionArtifactsReservedPx(row);
+    const next = clampPreviewWidth({
+      requested: widthPx ?? defaultPreviewWidth(rowWidth),
+      rowWidth,
+      reservedPx,
+    });
     if (widthPx == null || Math.abs(next - widthPx) > 1) setWidthPx(next);
-  }, [placement, target, widthPx]);
+  }, [artifactsListOpen, placement, target, widthPx]);
 
   if (target == null) return null;
   const reload = () => {

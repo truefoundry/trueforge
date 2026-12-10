@@ -11,7 +11,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 
-import { clampPreviewWidth } from '../filePreview/previewPaneWidth.js';
+import { clampPreviewWidth, sessionArtifactsReservedPx } from '../filePreview/previewPaneWidth.js';
 import { FILE_PREVIEW_HIGHLIGHT_CHAR_LIMIT, type ReadFilePreviewResult } from '../filePreview/readFilePreview.js';
 import { Icon } from '../icons/Icon.js';
 import { useSlot } from '../theme/SlotsProvider.js';
@@ -172,8 +172,9 @@ function FullPagePreviewDialog({
 }
 
 function resizePreview(aside: HTMLElement, requested: number, onWidthChange: (widthPx: number) => void) {
-  const rowWidth = aside.parentElement?.getBoundingClientRect().width ?? 0;
-  onWidthChange(clampPreviewWidth({ requested, rowWidth }));
+  const row = aside.parentElement;
+  const rowWidth = row?.getBoundingClientRect().width ?? 0;
+  onWidthChange(clampPreviewWidth({ requested, rowWidth, reservedPx: sessionArtifactsReservedPx(row) }));
 }
 
 export function FilePreviewPanel({
