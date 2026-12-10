@@ -147,11 +147,12 @@ describe('ArtifactsPage', () => {
     await waitFor(() => expect(listArtifacts).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'brief' })));
   });
 
-  it('opens the preview from a row click by reading the artifact file', async () => {
+  it('opens the preview in a drawer from a row click by reading the artifact file', async () => {
     const readArtifactFile = vi.fn(async () => new Blob(['# Hello'], { type: 'text/markdown' }));
     renderWith(createMockArtifactServer({ listArtifacts: async () => ({ data: sample }), readArtifactFile }));
     fireEvent.click(await screen.findByText('Q4 brief'));
     await waitFor(() => expect(readArtifactFile).toHaveBeenCalledWith({ id: 'a1' }));
+    expect(await screen.findByRole('dialog', { name: 'Q4 brief' })).toBeInTheDocument();
   });
 
   it('puts the artifact in the URL on open, and deep-links by id', async () => {

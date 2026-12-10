@@ -20,6 +20,7 @@ import { EmptyScreen } from '../EmptyScreen.js';
 import { cn } from '../lib/cn.js';
 import { PageHeader } from '../PageHeader.js';
 import SearchInput from '../primitives/SearchInput.js';
+import { SideDrawer } from '../primitives/SideDrawer.js';
 import { Skeleton } from '../primitives/Skeleton.js';
 import { DEFAULT_TABLE_PAGE_SIZE, TableTokenPagination } from '../primitives/Table.js';
 import { artifactPreviewTarget } from './artifactDisplay.js';
@@ -68,6 +69,7 @@ function ArtifactsPageBody() {
     token: undefined,
   });
   const pageToken = pageCursor.scope === pageScope ? pageCursor.token : undefined;
+  const previewOpen = preview.target != null;
 
   // The preview target outlives this page in a shared provider, so clear it on both ends.
   useEffect(() => {
@@ -145,8 +147,7 @@ function ArtifactsPageBody() {
     };
   }, [urlArtifactRef, artifactServer, openPreview, closePreview, setArtifactRef, toaster]);
 
-  // Preview -> URL: closing the panel returns to the list URL.
-  const previewOpen = preview.target != null;
+  // Preview -> URL: closing the drawer returns to the list URL.
   useEffect(() => {
     if (!previewOpen && openedRefRef.current != null) {
       openedRefRef.current = null;
@@ -177,6 +178,10 @@ function ArtifactsPageBody() {
     renameArtifact.mutate({ artifact: editing, name: nextName }, { onSuccess: () => setEditing(null) });
   };
 
+  const handlePreviewDrawerOpenChange = (open: boolean) => {
+    if (!open) closePreview();
+  };
+
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-primary-bg">
       <PageHeader
@@ -187,60 +192,66 @@ function ArtifactsPageBody() {
           </div>
         }
       />
-      <div data-slot="aui_file-preview-row" className="flex min-h-0 w-full min-w-0 flex-1">
-        <div
-          className={cn(
-            'flex min-h-0 min-w-0 flex-1 flex-col px-4 py-4',
-            // Empty / error states scroll on this pane; the table card owns its own overflow.
-            (error != null || showSkeleton || artifacts.length === 0) && 'overflow-auto',
-          )}
-        >
-          {error != null ? (
-            <div role="alert" className="flex h-full flex-col items-center justify-center">
-              <EmptyScreen
-                title="Couldn't load artifacts"
-                description={error}
-                className="h-auto min-h-0 flex-none py-0"
+      <div
+        className={cn(
+          'flex min-h-0 min-w-0 flex-1 flex-col px-4 py-4',
+          // Empty / error states scroll on this pane; the table card owns its own overflow.
+          (error != null || showSkeleton || artifacts.length === 0) && 'overflow-auto',
+        )}
+      >
+        {error != null ? (
+          <div role="alert" className="flex h-full flex-col items-center justify-center">
+            <EmptyScreen
+              title="Couldn't load artifacts"
+              description={error}
+              className="h-auto min-h-0 flex-none py-0"
+            />
+          </div>
+        ) : showSkeleton ? (
+          <div className="flex flex-col gap-2" role="status" aria-label="Loading artifacts">
+            {Array.from({ length: 5 }, (_, i) => (
+              <Skeleton key={i} className="h-12 w-full rounded-md" />
+            ))}
+          </div>
+        ) : artifacts.length === 0 ? (
+          <ArtifactsEmptyState title={name} />
+        ) : (
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border">
+            <div className="min-h-0 flex-1 overflow-auto">
+              <ArtifactsTable
+                artifacts={artifacts}
+                selectedKey={preview.target?.turnId}
+                onOpen={openPreview}
+                onDownload={artifact => void downloadArtifact(artifact)}
+                onEdit={setEditing}
               />
             </div>
-          ) : showSkeleton ? (
-            <div className="flex flex-col gap-2" role="status" aria-label="Loading artifacts">
-              {Array.from({ length: 5 }, (_, i) => (
-                <Skeleton key={i} className="h-12 w-full rounded-md" />
-              ))}
-            </div>
-          ) : artifacts.length === 0 ? (
-            <ArtifactsEmptyState title={name} />
-          ) : (
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border">
-              <div className="min-h-0 flex-1 overflow-auto">
-                <ArtifactsTable
-                  artifacts={artifacts}
-                  selectedKey={preview.target?.turnId}
-                  onOpen={openPreview}
-                  onDownload={artifact => void downloadArtifact(artifact)}
-                  onEdit={setEditing}
+            {hasPageNav ? (
+              <div className="shrink-0 border-t border-border">
+                <TableTokenPagination
+                  pageSize={pageSize}
+                  rowCount={artifacts.length}
+                  canPrev={previousPageToken != null}
+                  canNext={nextPageToken != null}
+                  onPrev={() => setPageCursor({ scope: pageScope, token: previousPageToken })}
+                  onNext={handleNextPage}
+                  pageSizeOptions={PAGE_SIZE_OPTIONS}
+                  onPageSizeChange={setPageSize}
                 />
               </div>
-              {hasPageNav ? (
-                <div className="shrink-0 border-t border-border">
-                  <TableTokenPagination
-                    pageSize={pageSize}
-                    rowCount={artifacts.length}
-                    canPrev={previousPageToken != null}
-                    canNext={nextPageToken != null}
-                    onPrev={() => setPageCursor({ scope: pageScope, token: previousPageToken })}
-                    onNext={handleNextPage}
-                    pageSizeOptions={PAGE_SIZE_OPTIONS}
-                    onPageSizeChange={setPageSize}
-                  />
-                </div>
-              ) : null}
-            </div>
-          )}
-        </div>
-        <FilePreviewHost />
+            ) : null}
+          </div>
+        )}
       </div>
+      <SideDrawer
+        open={previewOpen}
+        onOpenChange={handlePreviewDrawerOpenChange}
+        title={preview.target?.name ?? 'Preview'}
+        size="2xl"
+        bodyClassName="overflow-hidden"
+      >
+        <FilePreviewHost fillContainer />
+      </SideDrawer>
       {editing != null ? (
         <ArtifactEditDialog
           artifact={editing}
