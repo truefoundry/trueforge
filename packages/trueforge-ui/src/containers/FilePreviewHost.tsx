@@ -81,15 +81,15 @@ export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }:
 
   useLayoutEffect(() => {
     if (target == null || placement !== 'side') return;
-    // Re-run when the session list toggles; measure width so artifacts-page / below-lg do not reserve 20rem.
     const row = document.querySelector('[data-slot="aui_file-preview-row"]');
     const rowWidth = row?.getBoundingClientRect().width ?? 0;
     if (rowWidth <= 0) return;
     const reservedPx = sessionArtifactsReservedPx(row);
-    const next =
-      widthPx == null
-        ? defaultPreviewWidth({ rowWidth, reservedPx })
-        : clampPreviewWidth({ requested: widthPx, rowWidth, reservedPx });
+    const next = clampPreviewWidth({
+      requested: widthPx ?? defaultPreviewWidth(rowWidth),
+      rowWidth,
+      reservedPx,
+    });
     if (widthPx == null || Math.abs(next - widthPx) > 1) setWidthPx(next);
   }, [artifactsListOpen, placement, target, widthPx]);
 
