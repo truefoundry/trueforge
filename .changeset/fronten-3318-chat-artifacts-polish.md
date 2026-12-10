@@ -3,4 +3,4 @@
 '@truefoundry/trueforge': patch
 ---
 
-Polish chat history and session artifacts: drop title hover scroll, keep chat usable when the preview is wide, and draw a full-height artifacts column edge.
+Drop chat history title hover scroll, and give the session artifacts column a full-height left edge.
