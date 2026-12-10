@@ -37,7 +37,7 @@ export function PageHeader({ title, start, end, children, className }: PageHeade
         </div>
       ) : null}
       {children}
-      {end != null ? <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">{end}</div> : null}
+      {end != null ? <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center gap-2">{end}</div> : null}
     </header>
   );
 }
