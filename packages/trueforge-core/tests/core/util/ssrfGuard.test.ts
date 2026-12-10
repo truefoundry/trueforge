@@ -390,7 +390,7 @@ describe('mcpSsrfFetch', () => {
       res.end(String(status));
     });
     try {
-      for (const status of [408, 429, 503, 522]) {
+      for (const status of [408, 429, 503, 522, 529]) {
         firstStatus = status;
         hits = 0;
         const retried = await mcpSsrfFetch(`${origin}/`);

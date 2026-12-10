@@ -15,7 +15,7 @@ export type OutboundHttpStatusClass = '2xx' | '3xx' | '4xx' | '5xx' | 'none';
  * Body timeouts are not retried.
  */
 /** HTTP statuses that the retry policy may replay. */
-export type OutboundHttpRetryStatus = 408 | 409 | 429 | 502 | 503 | 520 | 521 | 522 | 523 | 524 | 530;
+export type OutboundHttpRetryStatus = 408 | 409 | 429 | 502 | 503 | 520 | 521 | 522 | 523 | 524 | 529 | 530;
 
 export type OutboundHttpRetryReason = 'connect_timeout' | 'headers_timeout' | OutboundHttpRetryStatus;
 
