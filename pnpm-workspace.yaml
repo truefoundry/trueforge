@@ -26,3 +26,6 @@ overrides:
   resolve: '1.22.11'
   # Rollup 4.63.0 OOMs the frontend Vite build (Monaco + compression plugin); stay on 4.62.x.
   rollup: '4.62.2'
+  # engine.io-client@6.6.8 (latest, via socket.io-client <- @daytona/sdk) pins ws ~8.21.x, which has a High advisory
+  # fixed in 8.23.0. No newer parent exists; drop once engine.io-client allows ws >=8.23. See AGE-3137.
+  'engine.io-client>ws': '^8.23.0'
