@@ -44,6 +44,7 @@ export type FilePreviewPanelProps = {
   onWidthChange?: (widthPx: number) => void;
   /** When expanded to `full`, portal into this container (e.g. main pane next to the sidebar) instead of staying inside a drawer. */
   fullPagePortalTarget?: HTMLElement | null;
+  artifactsListOpen?: boolean;
 };
 
 function PreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
@@ -171,9 +172,14 @@ function FullPagePreviewDialog({
   );
 }
 
-function resizePreview(aside: HTMLElement, requested: number, onWidthChange: (widthPx: number) => void) {
+function resizePreview(
+  aside: HTMLElement,
+  requested: number,
+  artifactsListOpen: boolean,
+  onWidthChange: (widthPx: number) => void,
+) {
   const rowWidth = aside.parentElement?.getBoundingClientRect().width ?? 0;
-  onWidthChange(clampPreviewWidth({ requested, rowWidth }));
+  onWidthChange(clampPreviewWidth({ requested, rowWidth, artifactsListOpen }));
 }
 
 export function FilePreviewPanel({
@@ -190,6 +196,7 @@ export function FilePreviewPanel({
   widthPx,
   onWidthChange,
   fullPagePortalTarget,
+  artifactsListOpen = false,
 }: FilePreviewPanelProps) {
   const panelRef = useRef<HTMLElement>(null);
   // A folder has nothing to reload or download until one of its files is open.
@@ -235,7 +242,7 @@ export function FilePreviewPanel({
     const originWidth = aside.getBoundingClientRect().width;
 
     const move = (ev: PointerEvent) => {
-      resizePreview(aside, originWidth + (originX - ev.clientX), onWidthChange);
+      resizePreview(aside, originWidth + (originX - ev.clientX), artifactsListOpen, onWidthChange);
     };
     const end = (ev: PointerEvent) => {
       if (typeof handle.hasPointerCapture === 'function' && handle.hasPointerCapture(ev.pointerId)) {
@@ -293,7 +300,7 @@ export function FilePreviewPanel({
     event.stopPropagation();
     const origin = panelRef.current.getBoundingClientRect().width;
     const delta = event.key === 'ArrowLeft' ? step : -step;
-    resizePreview(panelRef.current, origin + delta, onWidthChange);
+    resizePreview(panelRef.current, origin + delta, artifactsListOpen, onWidthChange);
   };
 
   const handleEnterFullPage = () => {
