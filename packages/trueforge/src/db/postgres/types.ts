@@ -625,6 +625,19 @@ export interface AgentTriggerTable {
 }
 
 /**
+ * External thread → session map, per trigger.
+ * PRIMARY KEY (trigger_id, thread_ref); FKs cascade from agent_trigger and session.
+ */
+export interface ChannelThreadTable {
+  trigger_id: string;
+  /** Opaque, platform-built thread key, e.g. `slack:{team}:{channel}:{thread_ts}`. */
+  thread_ref: string;
+  session_id: string;
+  created_at: Date;
+  last_activity_at: Date;
+}
+
+/**
  * PRIMARY KEY (id)
  * UNIQUE (tenant_id, name) — the natural lookup key.
  */
@@ -754,6 +767,7 @@ export interface Database {
   schedule: ScheduleTable;
   schedule_run: ScheduleRunTable;
   agent_trigger: AgentTriggerTable;
+  channel_thread: ChannelThreadTable;
   mcp_server: McpServerTable;
   oauth_token: OAuthTokenTable;
   oauth_pending_authorization: OAuthPendingAuthorizationTable;

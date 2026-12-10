@@ -454,6 +454,18 @@ export interface AgentTriggerTable {
 }
 
 /**
+ * External thread → session map, per trigger — mirrors the Postgres `channel_thread` table.
+ * PRIMARY KEY (trigger_id, thread_ref)
+ */
+export interface ChannelThreadTable {
+  trigger_id: string;
+  thread_ref: string;
+  session_id: string;
+  created_at: string;
+  last_activity_at: string;
+}
+
+/**
  * PRIMARY KEY (id)
  * UNIQUE (tenant_id, name) — the natural lookup key;
  */
@@ -557,6 +569,7 @@ export interface Database {
   schedule: ScheduleTable;
   schedule_run: ScheduleRunTable;
   agent_trigger: AgentTriggerTable;
+  channel_thread: ChannelThreadTable;
   mcp_server: McpServerTable;
   oauth_token: OAuthTokenTable;
   oauth_pending_authorization: OAuthPendingAuthorizationTable;

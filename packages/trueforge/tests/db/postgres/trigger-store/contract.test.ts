@@ -1,6 +1,7 @@
 import { sql } from 'kysely';
 
 import { PostgresAgentStore } from '../../../../src/db/postgres/agent-store/PostgresAgentStore';
+import { PostgresSessionStore } from '../../../../src/db/postgres/session-store/PostgresSessionStore';
 import { PostgresTriggerStore } from '../../../../src/db/postgres/trigger-store/PostgresTriggerStore';
 import { runTriggerStoreContractSuite } from '../../triggerStoreContractSuite';
 import { createPostgresTestDatabase, type PostgresTestDatabase } from '../testDatabase';
@@ -39,6 +40,12 @@ describePg('PostgresTriggerStore (contract)', () => {
         throw new Error('Postgres test environment not initialized');
       }
       return new PostgresTriggerStore(env.db);
+    },
+    getSessionStore: () => {
+      if (env === undefined) {
+        throw new Error('Postgres test environment not initialized');
+      }
+      return new PostgresSessionStore(env.db);
     },
   });
 });

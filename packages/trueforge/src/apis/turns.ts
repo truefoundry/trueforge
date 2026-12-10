@@ -1001,7 +1001,10 @@ export async function beginTurnExecution<TTransaction>(
  * dual-written so immediate subscribe cannot 412. Same as `stream: false`.
  */
 export async function startTurnInProcess<TTransaction>(
-  params: BeginTurnExecutionParams<TTransaction>,
+  params: BeginTurnExecutionParams<TTransaction> & {
+    /** Sees every event after it is dual-written. Must not throw: a throw ends the drain and stalls the turn. */
+    onEvent?: (event: TurnStreamingEvent) => Promise<void>;
+  },
 ): Promise<TurnHandle<TTransaction>> {
   const { turn, drainInput } = await beginTurnExecution(params);
 
@@ -1009,9 +1012,9 @@ export async function startTurnInProcess<TTransaction>(
   const { promise: firstEventDualWritten, resolve: markFirstEventDualWritten } = Promise.withResolvers<undefined>();
   void drainTurnEvents({
     ...drainInput,
-    onEvent: () => {
+    onEvent: async event => {
       markFirstEventDualWritten(undefined);
-      return Promise.resolve();
+      await params.onEvent?.(event);
     },
   }).finally(() => {
     markFirstEventDualWritten(undefined);

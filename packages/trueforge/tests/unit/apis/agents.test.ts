@@ -280,6 +280,7 @@ describe('agents router', () => {
       signing_secret: 'signing-secret',
       bot_token: 'xoxb-bot-token',
       respond_to: 'mention_and_dm' as const,
+      continue_threads: true,
       status: 'active' as const,
       bot_user_id: 'U0BOT',
       team_id: 'T0TEAM',

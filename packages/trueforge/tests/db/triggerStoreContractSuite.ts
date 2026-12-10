@@ -1,4 +1,4 @@
-import { AgentSpecSchema, type Subject } from '@truefoundry/trueforge-core/agent-session';
+import { AgentSpecSchema, type ISessionStore, type Subject } from '@truefoundry/trueforge-core/agent-session';
 import type { IAgentStore } from '../../src/db/agentStore';
 import {
   TriggerExternalRefConflictError,
@@ -17,6 +17,7 @@ function manifest(overrides: Partial<StoredTriggerManifest> = {}): StoredTrigger
     signing_secret: 'signing-secret',
     bot_token: 'xoxb-token',
     respond_to: 'mention_and_dm',
+    continue_threads: true,
     status: 'active',
     bot_user_id: 'U0BOT',
     team_id: 'T0TEAM',
@@ -24,9 +25,10 @@ function manifest(overrides: Partial<StoredTriggerManifest> = {}): StoredTrigger
   };
 }
 
-export function runTriggerStoreContractSuite(deps: {
-  getAgentStore: () => IAgentStore;
-  getTriggerStore: () => ITriggerStore;
+export function runTriggerStoreContractSuite<TTransaction>(deps: {
+  getAgentStore: () => IAgentStore<TTransaction>;
+  getTriggerStore: () => ITriggerStore<TTransaction>;
+  getSessionStore: () => Pick<ISessionStore<TTransaction>, 'createSession'>;
 }): void {
   async function seedAgent(): Promise<{ id: string; name: string }> {
     const agent = await deps.getAgentStore().createAgent({
@@ -117,6 +119,43 @@ export function runTriggerStoreContractSuite(deps: {
       page_token: undefined,
     });
     expect(data.map(t => t.id)).toEqual([created.id]);
+  });
+
+  it('maps a thread to a session once, and later upserts only refresh activity', async () => {
+    const store = deps.getTriggerStore();
+    const agent = await seedAgent();
+    const trigger = await store.createTrigger({
+      tenant_id: TENANT,
+      agent_id: agent.id,
+      agent_name: agent.name,
+      name: 'slack',
+      manifest: manifest(),
+      created_by_subject: USER_SUBJECT,
+    });
+    for (const session_id of ['session-a', 'session-b']) {
+      await deps.getSessionStore().createSession({
+        tenant_id: TENANT,
+        session_id,
+        external_id: null,
+        agent: { type: 'reference', id: agent.id, name: agent.name },
+        created_by_subject: USER_SUBJECT,
+        custom: null,
+        metadata: {},
+        source: null,
+      });
+    }
+    const key = { trigger_id: trigger.id, thread_ref: 'slack:T0TEAM:C0ENG:1.1' };
+    expect(await store.getChannelThread(key)).toBeUndefined();
+
+    const mapped = await store.upsertChannelThread({ ...key, session_id: 'session-a' });
+    expect(mapped).toMatchObject({ ...key, session_id: 'session-a' });
+
+    const again = await store.upsertChannelThread({ ...key, session_id: 'session-b' });
+    expect(again.session_id).toBe('session-a');
+    expect(await store.getChannelThread(key)).toMatchObject({ session_id: 'session-a' });
+
+    await store.deleteTrigger({ tenant_id: TENANT, id: trigger.id });
+    expect(await store.getChannelThread(key)).toBeUndefined();
   });
 
   it('deletes a trigger, and deleting the agent removes its triggers', async () => {

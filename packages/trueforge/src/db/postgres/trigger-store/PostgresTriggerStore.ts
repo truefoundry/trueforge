@@ -12,8 +12,10 @@ import {
   triggerExternalRef,
   TriggerExternalRefConflictError,
   TriggerNameConflictError,
+  type ChannelThreadRecord,
   type CreateTriggerInput,
   type DeleteTriggerInput,
+  type GetChannelThreadInput,
   type GetTriggerByExternalRefInput,
   type GetTriggerInput,
   type ITriggerStore,
@@ -21,10 +23,11 @@ import {
   type ListTriggersInput,
   type TriggerRecord,
   type UpdateTriggerInput,
+  type UpsertChannelThreadInput,
 } from '../../triggerStore';
 import { isPgConstraint, isUniqueViolation } from '../client';
 import { json, now } from '../sqlExpressions';
-import type { AgentTriggerTable, Database } from '../types';
+import type { AgentTriggerTable, ChannelThreadTable, Database } from '../types';
 
 function toRecord(row: Selectable<AgentTriggerTable>): TriggerRecord {
   return {
@@ -40,6 +43,16 @@ function toRecord(row: Selectable<AgentTriggerTable>): TriggerRecord {
     created_by_subject: SubjectSchema.parse(row.created_by_subject),
     created_at: row.created_at.toISOString(),
     updated_at: row.updated_at.toISOString(),
+  };
+}
+
+function toThreadRecord(row: Selectable<ChannelThreadTable>): ChannelThreadRecord {
+  return {
+    trigger_id: row.trigger_id,
+    thread_ref: row.thread_ref,
+    session_id: row.session_id,
+    created_at: row.created_at.toISOString(),
+    last_activity_at: row.last_activity_at.toISOString(),
   };
 }
 
@@ -207,5 +220,39 @@ export class PostgresTriggerStore implements ITriggerStore<Transaction<Database>
       .where('id', '=', input.id)
       .executeTakeFirst();
     return result.numDeletedRows > 0n;
+  }
+
+  async getChannelThread(
+    input: GetChannelThreadInput,
+    transaction?: Transaction<Database>,
+  ): Promise<ChannelThreadRecord | undefined> {
+    const db = transaction ?? this.#db;
+    const row = await db
+      .selectFrom('channel_thread')
+      .selectAll()
+      .where('trigger_id', '=', input.trigger_id)
+      .where('thread_ref', '=', input.thread_ref)
+      .executeTakeFirst();
+    return row === undefined ? undefined : toThreadRecord(row);
+  }
+
+  async upsertChannelThread(
+    input: UpsertChannelThreadInput,
+    transaction?: Transaction<Database>,
+  ): Promise<ChannelThreadRecord> {
+    const db = transaction ?? this.#db;
+    const row = await db
+      .insertInto('channel_thread')
+      .values({
+        trigger_id: input.trigger_id,
+        thread_ref: input.thread_ref,
+        session_id: input.session_id,
+        created_at: now(),
+        last_activity_at: now(),
+      })
+      .onConflict(oc => oc.columns(['trigger_id', 'thread_ref']).doUpdateSet({ last_activity_at: now() }))
+      .returningAll()
+      .executeTakeFirstOrThrow();
+    return toThreadRecord(row);
   }
 }

@@ -11,8 +11,10 @@ import {
   triggerExternalRef,
   TriggerExternalRefConflictError,
   TriggerNameConflictError,
+  type ChannelThreadRecord,
   type CreateTriggerInput,
   type DeleteTriggerInput,
+  type GetChannelThreadInput,
   type GetTriggerByExternalRefInput,
   type GetTriggerInput,
   type ITriggerStore,
@@ -20,6 +22,7 @@ import {
   type ListTriggersInput,
   type TriggerRecord,
   type UpdateTriggerInput,
+  type UpsertChannelThreadInput,
 } from '../../triggerStore';
 import { isUniqueViolation } from '../client';
 import { jsonbBind, jsonText, nowIso } from '../sqlExpressions';
@@ -230,5 +233,38 @@ export class SqliteTriggerStore implements ITriggerStore<Transaction<Database>> 
       .where('id', '=', input.id)
       .executeTakeFirst();
     return result.numDeletedRows > 0n;
+  }
+
+  async getChannelThread(
+    input: GetChannelThreadInput,
+    transaction?: Transaction<Database>,
+  ): Promise<ChannelThreadRecord | undefined> {
+    const db = transaction ?? this.#db;
+    return await db
+      .selectFrom('channel_thread')
+      .selectAll()
+      .where('trigger_id', '=', input.trigger_id)
+      .where('thread_ref', '=', input.thread_ref)
+      .executeTakeFirst();
+  }
+
+  async upsertChannelThread(
+    input: UpsertChannelThreadInput,
+    transaction?: Transaction<Database>,
+  ): Promise<ChannelThreadRecord> {
+    const db = transaction ?? this.#db;
+    const timestamp = nowIso();
+    return await db
+      .insertInto('channel_thread')
+      .values({
+        trigger_id: input.trigger_id,
+        thread_ref: input.thread_ref,
+        session_id: input.session_id,
+        created_at: timestamp,
+        last_activity_at: timestamp,
+      })
+      .onConflict(oc => oc.columns(['trigger_id', 'thread_ref']).doUpdateSet({ last_activity_at: timestamp }))
+      .returningAll()
+      .executeTakeFirstOrThrow();
   }
 }

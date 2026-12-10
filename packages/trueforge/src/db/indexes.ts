@@ -40,6 +40,9 @@ export const AGENT_TRIGGER_EXTERNAL_REF_UQ = 'agent_trigger_external_ref_uq';
 /** `(tenant_id, agent_id)` on agent_trigger — an agent's triggers. */
 export const AGENT_TRIGGER_AGENT_ID_IDX = 'agent_trigger_agent_id_idx';
 
+/** `(session_id)` on channel_thread — backs the `ON DELETE CASCADE` FK to session. */
+export const CHANNEL_THREAD_SESSION_ID_IDX = 'channel_thread_session_id_idx';
+
 /** `(tenant_id, created_by_subject.subject_id)` on schedule_run. */
 export const SCHEDULE_RUN_CREATED_BY_SUBJECT_ID_IDX = 'schedule_run_created_by_subject_id_idx';
 

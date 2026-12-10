@@ -597,7 +597,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
   // Signature-authenticated by Slack; must stay outside withAuth.
   app.route(
     SLACK_WEBHOOK_MOUNT_PATH,
-    createSlackWebhookRouter({ triggerStore: deps.triggerStore, logger: deps.logger }),
+    createSlackWebhookRouter({ ...scheduleTurnExecutionRouterDeps, triggerStore: deps.triggerStore }),
   );
   app.route(
     '/api/v1/artifacts',

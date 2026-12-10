@@ -91,6 +91,28 @@ export interface DeleteTriggerInput {
   id: string;
 }
 
+/** An external thread the trigger's bot is subscribed to, and the session answering in it. */
+export interface ChannelThreadRecord {
+  trigger_id: string;
+  thread_ref: string;
+  session_id: string;
+  /** ISO-8601 UTC instant. */
+  created_at: string;
+  /** ISO-8601 UTC instant. */
+  last_activity_at: string;
+}
+
+export interface GetChannelThreadInput {
+  trigger_id: string;
+  thread_ref: string;
+}
+
+export interface UpsertChannelThreadInput {
+  trigger_id: string;
+  thread_ref: string;
+  session_id: string;
+}
+
 /** Trigger name already taken for this agent. */
 export class TriggerNameConflictError extends Error {
   readonly tenant_id: string;
@@ -142,4 +164,11 @@ export interface ITriggerStore<TTransaction = never> {
   updateTrigger(input: UpdateTriggerInput, transaction?: TTransaction): Promise<TriggerRecord | undefined>;
   /** Returns whether a row was removed. */
   deleteTrigger(input: DeleteTriggerInput, transaction?: TTransaction): Promise<boolean>;
+
+  getChannelThread(input: GetChannelThreadInput, transaction?: TTransaction): Promise<ChannelThreadRecord | undefined>;
+  /**
+   * Maps the thread to the session, or refreshes `last_activity_at` when it is already mapped.
+   * An existing mapping keeps its session: one session per trigger per thread.
+   */
+  upsertChannelThread(input: UpsertChannelThreadInput, transaction?: TTransaction): Promise<ChannelThreadRecord>;
 }

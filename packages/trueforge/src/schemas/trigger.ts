@@ -24,6 +24,10 @@ const TriggerManifestObjectSchema = z
     signing_secret: z.string().min(1).describe(`Slack signing secret. ${SecretFieldDescription}`),
     bot_token: z.string().min(1).describe(`Slack bot token (xoxb-…). ${SecretFieldDescription}`),
     respond_to: TriggerRespondToSchema.default('mention_and_dm'),
+    continue_threads: z
+      .boolean()
+      .default(true)
+      .describe('Replies in a thread the bot is already in continue its session without a new @mention.'),
     status: TriggerStatusSchema.default('active'),
   })
   .strict();

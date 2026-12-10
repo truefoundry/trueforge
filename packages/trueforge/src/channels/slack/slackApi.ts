@@ -1,4 +1,4 @@
-import { assertSlackOk, callSlackApi, type SlackApiOptions } from '@chat-adapter/slack/api';
+import { assertSlackOk, callSlackApi, postSlackMessage, type SlackApiOptions } from '@chat-adapter/slack/api';
 import { z } from 'zod';
 
 const SLACK_API_TIMEOUT_MS = 10_000;
@@ -43,3 +43,18 @@ export const verifySlackBotToken: VerifySlackBotToken = async botToken => {
   const bot = SlackBotsInfoResponseSchema.parse(botResponse);
   return { app_id: bot.bot.app_id, bot_user_id: auth.user_id, team_id: auth.team_id };
 };
+
+/** Posts plain text as the bot into a thread. */
+export async function postSlackThreadMessage({
+  botToken,
+  channel,
+  threadTs,
+  text,
+}: {
+  botToken: string;
+  channel: string;
+  threadTs: string;
+  text: string;
+}): Promise<void> {
+  await postSlackMessage({ ...slackApiOptions(botToken), channel, threadTs, text });
+}
