@@ -37,7 +37,6 @@ describe('AgentSessionDetailHeader', () => {
     expect(heading.parentElement).toHaveTextContent('sess-1');
     const share = screen.getByRole('button', { name: 'Share' });
     expect(share).toBeInTheDocument();
-    expect(share).toHaveAttribute('title', 'Share');
     expect(share).not.toHaveTextContent('Share');
     expect(screen.queryByRole('button', { name: 'Copy session link' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Artifacts' })).not.toBeInTheDocument();

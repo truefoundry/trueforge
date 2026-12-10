@@ -6,6 +6,7 @@ import { auiButtonClass } from '../lib/buttonClasses.js';
 import { cn } from '../lib/cn.js';
 import { IS_CREATE_AGENT_METADATA_KEY } from '../lib/sessionCreateAgent.js';
 import { Button } from '../primitives/Button.js';
+import { IconButton } from '../primitives/IconButton.js';
 import type { AgentSessionDetailHeaderProps } from './types.js';
 
 export { buildAgentSessionShareUrl } from '../../utils/sessionShareUrl.js';
@@ -14,15 +15,9 @@ const HIDDEN_METADATA_KEYS = new Set(['is_create_agent', IS_CREATE_AGENT_METADAT
 
 function SessionsShareTrigger({ disabled }: { disabled?: boolean }) {
   return (
-    <button
-      type="button"
-      disabled={disabled}
-      aria-label="Share"
-      title="Share"
-      className={auiButtonClass({ variant: 'secondary', size: 'icon' })}
-    >
+    <IconButton type="button" disabled={disabled} aria-label="Share" tooltip="Share" variant="secondary">
       <Icon name="share" />
-    </button>
+    </IconButton>
   );
 }
 
@@ -55,10 +50,15 @@ export function AgentSessionDetailHeader({
           <code className="min-w-0 truncate font-mono text-xs leading-none text-text-secondary">{sessionId}</code>
         </div>
         {showArtifacts ? (
-          <Button.Secondary type="button" size="large" title="Artifacts" onClick={onOpenArtifacts}>
+          <IconButton
+            type="button"
+            variant="secondary"
+            aria-label="Artifacts"
+            tooltip="Artifacts"
+            onClick={onOpenArtifacts}
+          >
             <Icon name="gallery-horizontal-end" />
-            Artifacts
-          </Button.Secondary>
+          </IconButton>
         ) : null}
         {canShare ? (
           <ShareSessionDialog sessionId={sessionId} trigger={<SessionsShareTrigger />} />
