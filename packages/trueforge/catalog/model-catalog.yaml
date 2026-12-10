@@ -7,7 +7,6 @@ providers:
     models:
       - model_id: chat-latest
         name: chat-latest
-        canonical_model: openai/chat
         properties:
           context_length: 400000
           max_output_tokens: 128000
@@ -459,7 +458,6 @@ providers:
             - xhigh
       - model_id: gemini-flash-latest
         name: gemini-flash-latest
-        canonical_model: google/gemini-flash
         properties:
           context_length: 1048576
           max_output_tokens: 65536
@@ -469,7 +467,6 @@ providers:
             - high
       - model_id: gemini-flash-lite-latest
         name: gemini-flash-lite-latest
-        canonical_model: google/gemini-flash-lite
         properties:
           context_length: 1048576
           max_output_tokens: 65536
