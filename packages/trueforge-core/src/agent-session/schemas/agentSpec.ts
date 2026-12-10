@@ -77,6 +77,7 @@ const MCPServerRequestSchema = z
       .default(false)
       .describe('When true, load all tool schemas upfront. Default: false (deferred discovery).'),
   })
+  .strict()
   .openapi('MCPServer');
 
 // --- Runtime config ---
@@ -127,7 +128,7 @@ const LargeToolResponseSettingsSchema = z.object({
     .describe(
       `Characters of preview kept in context after offloading. Default: ${String(DEFAULT_PREVIEW_NUMBER_OF_CHARACTERS)}.`,
     ),
-});
+}).strict();
 
 const SandboxConfigSchema = z
   .object({
@@ -144,35 +145,42 @@ const SandboxConfigSchema = z
         'Name of a configured sandbox environment to use. Required when sandbox is enabled and the provider supports environments.',
       ),
   })
+  .strict()
   .openapi('SandboxConfig');
 
 const DynamicSubAgentsConfigSchema = z
   .object({
     enabled: z.boolean().default(true).describe('Allow the agent to spawn dynamic subagents. Default: true.'),
   })
+  .strict()
   .openapi('DynamicSubAgentsConfig');
 
 const LargeToolResponseConfigSchema = LargeToolResponseSettingsSchema.pick({
   enabled: true,
-}).openapi('LargeToolResponseConfig');
+})
+  .strict()
+  .openapi('LargeToolResponseConfig');
 
 const ContextManagementConfigSchema = z
   .object({
     compaction: CompactionSettingsSchema.default(() => ({ enabled: true })),
     large_tool_response: LargeToolResponseConfigSchema.default(() => ({ enabled: true })),
   })
+  .strict()
   .openapi('ContextManagementConfig');
 
 const GenerativeUIConfigSchema = z
   .object({
     enabled: z.boolean().default(true).describe('Enable Generative UI (OpenUI blocks). Default: true.'),
   })
+  .strict()
   .openapi('GenerativeUIConfig');
 
 const AskUserQuestionsConfigSchema = z
   .object({
     enabled: z.boolean().default(true).describe('Enable the `ask_user_question` tool. Default: true.'),
   })
+  .strict()
   .openapi('AskUserQuestionsConfig');
 
 const WebSearchConfigSchema = z
@@ -182,12 +190,14 @@ const WebSearchConfigSchema = z
       .default(false)
       .describe('Enable built-in web search and fetch tools. Default: false (host must configure a provider).'),
   })
+  .strict()
   .openapi('WebSearchConfig');
 
 const MemoryConfigSchema = z
   .object({
     enabled: z.boolean().default(false).describe('Enable long-term memory for this agent. Default: false.'),
   })
+  .strict()
   .openapi('MemoryConfig');
 
 const ArtifactsConfigSchema = z
@@ -197,6 +207,7 @@ const ArtifactsConfigSchema = z
       .default(false)
       .describe('Allow the agent to push, pull and list artifacts. Requires the sandbox. Default: false.'),
   })
+  .strict()
   .openapi('ArtifactsConfig');
 
 export const RuntimeConfigSchema = z
@@ -222,6 +233,7 @@ export const RuntimeConfigSchema = z
     memory: MemoryConfigSchema.default(() => ({ enabled: false })),
     artifacts: ArtifactsConfigSchema.default(() => ({ enabled: false })),
   })
+  .strict()
   .openapi('RuntimeConfig');
 
 // --- Skills ---
@@ -258,6 +270,7 @@ const InitialUserMessageSchema = z
       .refine(content => content.trim().length > 0, 'User message content must not be empty')
       .describe('Initial user message content injected at the start of every session.'),
   })
+  .strict()
   .openapi('InitialUserMessage');
 
 // --- Agent spec ---
@@ -282,6 +295,7 @@ export const AgentSpecSchema = z
     // Factory must parse so nested RuntimeConfig field defaults materialize.
     config: RuntimeConfigSchema.default(() => RuntimeConfigSchema.parse({})),
   })
+  .strict()
   .describe('Complete agent definition used inline on a session or saved as a named agent.')
   .openapi('AgentSpec');
 
