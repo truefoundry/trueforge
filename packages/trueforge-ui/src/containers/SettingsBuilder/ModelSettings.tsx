@@ -478,6 +478,10 @@ const ModelSettings = () => {
         </p>
       ) : null}
 
+      {/* Hosted mode hides the provider controls but still needs the decision model picker, since AutoModeSetting's
+          switch stays locked until a default decision model exists. */}
+      {providersOwnedByPlatform && decisionModelServer ? <DecisionModelSetting server={decisionModelServer} /> : null}
+
       {/* TrueFoundry mode keeps the header + picker; standalone gets the switch under Search and a floating turn-on bar. */}
       {!canManageProviders && showAutoMode ? <AutoModeSetting /> : null}
 

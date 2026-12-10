@@ -10,6 +10,7 @@ import type {
   AgentBuilderCapabilitiesResponse,
   AutoRoutingCategory,
   ConfigurationServer,
+  DecisionModelCatalogServer,
   ModelProviderBase,
   ModelSelection,
   UpdateModelProviderRequest,
@@ -205,6 +206,7 @@ describe('ModelSettings Auto mode switch', () => {
     configuration,
     models = [],
     providers = [builtInProvider],
+    decisionModelCatalog,
   }: {
     autoModelRouting: AgentBuilderCapabilitiesResponse['data']['autoModelRouting'];
     manageProviders?: boolean;
@@ -214,6 +216,8 @@ describe('ModelSettings Auto mode switch', () => {
     models?: TestModel[];
     /** Configured providers the standalone list renders; ignored when `manageProviders` is false. */
     providers?: ModelProviderBase[];
+    /** When set, the host exposes a decision-model port so its controls render. */
+    decisionModelCatalog?: DecisionModelCatalogServer;
   }) {
     const listModelProviders = vi.fn(async () => providers);
     const getCapabilities = vi.fn(async () => ({
@@ -237,6 +241,7 @@ describe('ModelSettings Auto mode switch', () => {
           createModelProvider: vi.fn(),
           updateModelProvider: vi.fn(),
         },
+        ...(decisionModelCatalog === undefined ? {} : { decisionModelCatalog }),
       }),
       configuration,
       getCapabilities,
@@ -369,6 +374,28 @@ describe('ModelSettings Auto mode switch', () => {
     await screen.findByRole('switch', { name: 'Auto model routing' });
     expect(screen.queryByRole('button', { name: /Add Custom Provider/ })).toBeNull();
     expect(listModelProviders).not.toHaveBeenCalled();
+  });
+
+  it('still renders the decision model controls above Auto when the platform owns the providers', async () => {
+    const decisionModelCatalog: DecisionModelCatalogServer = {
+      getDecisionModelCatalog: async () => [],
+      listDecisionModels: async () => [],
+      createDecisionModel: vi.fn(),
+      updateDecisionModel: vi.fn(),
+      setDefaultDecisionModel: vi.fn(),
+      deleteDecisionModel: vi.fn(),
+    };
+    renderAutoSettings({
+      autoModelRouting: { status: 'enabled' },
+      manageProviders: false,
+      decisionModelCatalog,
+      configuration: { getConfiguration: async () => autoOn, updateConfiguration: vi.fn() },
+    });
+
+    const decisionHeading = await screen.findByRole('heading', { name: 'Decision models' });
+    const autoSwitch = screen.getByRole('switch', { name: 'Auto model routing' });
+    // The decision model picker must stay on the page, since its default is what unlocks the Auto switch.
+    expect(decisionHeading.compareDocumentPosition(autoSwitch) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('keeps the switch available while the tenant has Auto turned off', async () => {
@@ -717,41 +744,59 @@ describe('ModelSettings Auto mode switch', () => {
       expect(option('model-10')).not.toHaveAttribute('aria-disabled');
     });
 
-    it('removes a saved model directly through its trash button', async () => {
+    it('removes a saved model directly through its trash button when the rest stays valid', async () => {
       const updateConfiguration = saveEchoing();
-      renderPicker({ saved: covering, updateConfiguration });
+      // grok is redundant (basic is also covered by haiku), so removing it keeps every tier covered.
+      renderPicker({ saved: [...covering, grok.name], updateConfiguration });
 
-      fireEvent.click(await screen.findByRole('button', { name: 'Remove acct/haiku' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Remove acct/grok' }));
 
       await waitFor(() =>
         expect(updateConfiguration).toHaveBeenCalledWith({
-          autoModelRouting: { candidateModels: ['acct/sonnet', 'acct/opus', 'acct/gemini'] },
+          autoModelRouting: { candidateModels: covering },
         }),
       );
-      await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove acct/haiku' })).toBeNull());
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove acct/grok' })).toBeNull());
+    });
+
+    it('holds a row trash whose removal would drop the list below the minimum', async () => {
+      // Exactly the minimum, so removing any one would fall under it.
+      renderPicker({ saved: [haiku.name, sonnet.name, opus.name] });
+
+      const trash = await screen.findByRole('button', { name: 'Remove acct/haiku' });
+      expect(trash).toBeDisabled();
+      expect(trash).toHaveAttribute('title', expect.stringContaining('at least 3'));
+    });
+
+    it('holds a row trash that would uncover a tier but keeps a redundant one removable', async () => {
+      renderPicker({ saved: covering });
+
+      // haiku is the only basic model, so removing it would leave that tier uncovered.
+      expect(await screen.findByRole('button', { name: 'Remove acct/haiku' })).toBeDisabled();
+      // gemini's tiers are also served by the others, so it can still be removed.
+      expect(screen.getByRole('button', { name: 'Remove acct/gemini' })).toBeEnabled();
     });
 
     it('flags a saved model the admin cannot see and holds the picker Save until it is removed', async () => {
       const updateConfiguration = saveEchoing();
-      renderPicker({ saved: [haiku.name, 'acct/hidden'], updateConfiguration });
+      renderPicker({ saved: [...covering, 'acct/hidden'], updateConfiguration });
 
       const hiddenRow = await waitFor(() => rowOf('acct/hidden'));
       expect(within(hiddenRow).getByText('Not visible to you')).toBeInTheDocument();
       expect(within(rowOf('acct/haiku')).queryByText('Not visible to you')).toBeNull();
 
-      // The picker flags the pick it cannot show and holds Save until the list is fixed.
+      // The picker can't untick a model it can't show, so its Save stays held on the flag.
       await openPicker();
-      for (const id of ['sonnet', 'opus', 'gemini']) fireEvent.click(option(id));
       expect(save()).toBeDisabled();
       expect(modalStatus()).toHaveTextContent('Remove the flagged models to update.');
 
-      // The hidden model is removed from the main list, which saves directly.
+      // Removing the hidden model from the card leaves a valid list, so its trash saves directly.
       const cancel = new Event('cancel', { bubbles: true, cancelable: true });
       fireEvent(dialog(), cancel);
       fireEvent.click(screen.getByRole('button', { name: 'Remove acct/hidden' }));
 
       await waitFor(() =>
-        expect(updateConfiguration).toHaveBeenCalledWith({ autoModelRouting: { candidateModels: ['acct/haiku'] } }),
+        expect(updateConfiguration).toHaveBeenCalledWith({ autoModelRouting: { candidateModels: covering } }),
       );
     });
 

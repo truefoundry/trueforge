@@ -34,19 +34,29 @@ const AutoModeSetting = () => {
   // The picker is opened by the switch flip or the Add Models button, and closed by Save or dismissal.
   const [pickerOpen, setPickerOpen] = useState(false);
   const addButtonRef = useRef<HTMLButtonElement>(null);
+  // Save unmounts the open dialog, which fires its close event like a dismissal; this flag tells the two apart so a
+  // committed save isn't rolled back by cancelTurnOn. A ref because the close event arrives before a re-render.
+  const savedRef = useRef(false);
 
   if (!auto.available) return null;
 
   const handleSaveModels = (candidateModels: string[]) => {
+    savedRef.current = true;
     auto.saveCandidates(candidateModels);
     setPickerOpen(false);
   };
-  // Closing without saving returns focus to the button and, while turning on, puts the switch back.
+  const handleOpenPicker = () => {
+    savedRef.current = false;
+    setPickerOpen(true);
+  };
+  // Closing returns focus to the button; a dismissal (not a Save) while turning on also puts the switch back.
   const handlePickerOpenChange = (open: boolean) => {
     setPickerOpen(open);
     if (open) return;
     addButtonRef.current?.focus();
-    if (auto.turningOn) auto.cancelTurnOn();
+    const saved = savedRef.current;
+    savedRef.current = false;
+    if (!saved && auto.turningOn) auto.cancelTurnOn();
   };
 
   return (
@@ -104,7 +114,7 @@ const AutoModeSetting = () => {
                 type="button"
                 aria-haspopup="dialog"
                 disabled={auto.saving}
-                onClick={() => setPickerOpen(true)}
+                onClick={handleOpenPicker}
               >
                 <Icon name="plus" />
                 Add Models

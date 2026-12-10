@@ -14,7 +14,7 @@ import { useOptionalServer } from '../../server/ServerContext.js';
 import type { AutoRoutingCategory, ModelSelection } from '../../server/types.js';
 import { getErrorMessage } from '../../utils/getErrorMessage.js';
 import AutoModelPickerModal from './AutoModelPickerModal.js';
-import { AUTO_ROUTING_TIERS } from './autoRoutingTiers.js';
+import { AUTO_ROUTING_TIERS, canSaveSelection, tierCoverageCounts, uncoveredTiers } from './autoRoutingTiers.js';
 import { TierCells, TierColumnHeaders } from './TierCells.js';
 
 /** Model name, one column per tier, then the remove button. Every row and the header share it so tiers line up. */
@@ -143,6 +143,27 @@ const AutoModelCandidateList = ({
 
   const candidateSet = useMemo(() => new Set(candidateModels), [candidateModels]);
 
+  // The trash saves the list without that model, so it must pass the same checks as the picker's Save; the server
+  // refuses a list under the minimum or with an uncovered tier. A removal that would be refused is blocked here so
+  // the admin fixes the list in the picker first. Until the listing loads we can't judge tiers, so allow it.
+  const removableNames = useMemo(() => {
+    const names = new Set<string>();
+    if (!listingKnown) {
+      for (const row of rows) names.add(row.name);
+      return names;
+    }
+    for (const row of rows) {
+      const remaining = rows.filter(item => item.name !== row.name);
+      const ok = canSaveSelection({
+        selectedCount: remaining.length,
+        gaps: uncoveredTiers(tierCoverageCounts(remaining.map(item => item.categories))),
+        hasProblem: remaining.some(item => item.problem !== null),
+      });
+      if (ok) names.add(row.name);
+    }
+    return names;
+  }, [rows, listingKnown]);
+
   const handleRemove = useCallback(
     (name: string) => onSave(candidateModels.filter(item => item !== name)),
     [onSave, candidateModels],
@@ -206,6 +227,7 @@ const AutoModelCandidateList = ({
                 </div>
                 {group.rows.map(row => {
                   const sublabel = contextSublabel(row);
+                  const removable = removableNames.has(row.name);
                   return (
                     <div
                       key={row.name}
@@ -226,7 +248,12 @@ const AutoModelCandidateList = ({
                       <button
                         type="button"
                         aria-label={`Remove ${row.name}`}
-                        disabled={saving}
+                        disabled={saving || !removable}
+                        title={
+                          removable
+                            ? undefined
+                            : 'Auto needs at least 3 models covering every tier. Edit the list in Add Models.'
+                        }
                         className="inline-flex size-7 items-center justify-center justify-self-end rounded-md text-text-secondary hover:bg-ghost-button-hover hover:text-failure-bg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring disabled:opacity-50"
                         onClick={() => handleRemove(row.name)}
                       >
