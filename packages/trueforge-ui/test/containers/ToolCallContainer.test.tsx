@@ -157,6 +157,141 @@ describe('ToolCallContainer', () => {
     );
   });
 
+  it('marks sandbox calls with MCP error payloads as failed', () => {
+    const SandboxToolCallCard = createSandboxToolCallCardProbe();
+    const result = {
+      error: [{ type: 'text', text: 'Sandbox initialization failed: Invalid credentials' }],
+    };
+
+    renderToolCallMessage(
+      [
+        {
+          type: 'tool-call',
+          toolCallId: 'sandbox-error',
+          toolName: 'sandbox_exec',
+          args: {},
+          argsText: JSON.stringify({ command: 'pwd', intent: 'Check sandbox' }),
+          result,
+        },
+      ],
+      { SandboxToolCallCard },
+    );
+
+    expect(SandboxToolCallCard.mock.calls[0]?.[0]).toEqual(
+      expect.objectContaining({
+        status: 'error',
+      }),
+    );
+  });
+
+  it('marks sandbox timeouts with success:false as failed', () => {
+    const SandboxToolCallCard = createSandboxToolCallCardProbe();
+
+    renderToolCallMessage(
+      [
+        {
+          type: 'tool-call',
+          toolCallId: 'sandbox-timeout',
+          toolName: 'exec',
+          args: {},
+          argsText: JSON.stringify({ command: 'sleep 600', intent: 'Long command' }),
+          result: { success: false, error: 'Sandbox exec timed out after 300s' },
+        },
+      ],
+      { SandboxToolCallCard },
+    );
+
+    expect(SandboxToolCallCard.mock.calls[0]?.[0]).toEqual(
+      expect.objectContaining({
+        status: 'error',
+      }),
+    );
+  });
+
+  it('keeps nonzero sandbox exit codes as success for the step icon', () => {
+    const SandboxToolCallCard = createSandboxToolCallCardProbe();
+    const result = {
+      success: true,
+      response: {
+        exitCode: 1,
+        result: 'command failed',
+      },
+    };
+
+    renderToolCallMessage(
+      [
+        {
+          type: 'tool-call',
+          toolCallId: 'sandbox-exit-1',
+          toolName: 'sandbox_exec',
+          args: {},
+          argsText: JSON.stringify({ command: 'false', intent: 'Expect nonzero' }),
+          result,
+        },
+      ],
+      { SandboxToolCallCard },
+    );
+
+    expect(SandboxToolCallCard.mock.calls[0]?.[0]).toEqual(
+      expect.objectContaining({
+        status: 'success',
+        exitCode: 1,
+      }),
+    );
+  });
+
+  it('passes error status to MCP and generic tool cards when result has top-level error', () => {
+    const ToolCallCard = createToolCallCardProbe();
+    const result = {
+      error: [{ type: 'text', text: 'Tool failed' }],
+    };
+
+    renderToolCallMessage(
+      [
+        {
+          type: 'tool-call',
+          toolCallId: 'mcp-error',
+          toolName: 'call_tool',
+          args: {},
+          argsText: JSON.stringify({
+            mcp_server: 'github',
+            tool_name: 'search',
+            input: { q: 'x' },
+          }),
+          result,
+        },
+      ],
+      { ToolCallCard },
+    );
+
+    expect(ToolCallCard.mock.calls[0]?.[0]).toEqual(
+      expect.objectContaining({
+        status: 'error',
+      }),
+    );
+
+    ToolCallCard.mockClear();
+    renderToolCallMessage(
+      [
+        {
+          type: 'tool-call',
+          toolCallId: 'generic-error',
+          toolName: 'search_docs',
+          args: {},
+          argsText: '{"query":"example"}',
+          result,
+        },
+      ],
+      { ToolCallCard },
+    );
+
+    expect(ToolCallCard.mock.calls[0]?.[0]).toEqual(
+      expect.objectContaining({
+        status: 'error',
+      }),
+    );
+  });
+
   it('replays a completed ask-user call with a custom answer', () => {
     const AskUserPrompt = createAskUserPromptProbe();
 

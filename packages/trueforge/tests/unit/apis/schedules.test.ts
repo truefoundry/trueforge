@@ -17,6 +17,7 @@ import {
   ListScheduleRunsResponseSchema,
   ListSchedulesResponseSchema,
 } from '../../../src/schemas/schedule';
+import { noModelRouting } from '../modelRoutingHelpers';
 
 jest.mock('../../../src/controller/scheduleDispatch', () => {
   const actual = jest.requireActual<typeof import('../../../src/controller/scheduleDispatch')>(
@@ -63,7 +64,7 @@ function stubTurnExecutionDeps(
   return {
     activeTurns: new ActiveTurnRegistry({ logger: winston.createLogger({ silent: true }) }),
     agentStore,
-    decisionModel: undefined,
+    resolveModelRouting: noModelRouting,
     eventSubscriptions: new EventSubscriptionRegistry<TurnStreamingEvent>(undefined),
     logger: winston.createLogger({ silent: true }),
     resolveMcpServerStore: () => ({}) as never,

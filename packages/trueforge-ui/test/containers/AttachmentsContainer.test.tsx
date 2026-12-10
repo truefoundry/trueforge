@@ -8,7 +8,7 @@ import {
   type ThreadMessageLike,
 } from '@assistant-ui/react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { AttachmentPickerButtonProps } from '@/atoms/AttachmentPickerButton.js';
@@ -18,6 +18,7 @@ import {
   ComposerAttachmentsContainer,
   MessageAttachmentsContainer,
 } from '@/containers/AttachmentsContainer.js';
+import { FilePreviewProvider, useFilePreview } from '@/filePreview/FilePreviewContext.js';
 import { SlotsProvider } from '@/theme/SlotsProvider.js';
 import { RuntimeHarness } from './RuntimeHarness.js';
 
@@ -90,6 +91,31 @@ function PreviewOverride({ previewSrc, children }: AttachmentPreviewDialogProps)
     <div data-testid="attachment-preview-slot" data-preview-src={previewSrc}>
       {children}
     </div>
+  );
+}
+
+/** Stands in for FilePreviewHost: reads the opened target's bytes the way the panel loader does. */
+function PreviewProbe() {
+  const { target } = useFilePreview();
+  const [text, setText] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    setText(undefined);
+    void target?.load().then(blob => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') setText(reader.result);
+      };
+      reader.readAsText(blob);
+    });
+  }, [target]);
+
+  if (target == null) return null;
+  return (
+    <>
+      <span data-testid="preview-name">{target.name}</span>
+      {text != null ? <span data-testid="preview-text">{text}</span> : null}
+    </>
   );
 }
 
@@ -171,6 +197,145 @@ describe('attachment containers', () => {
       'overflow-y-hidden',
       'aui-scrollbar-hidden',
     );
+  });
+
+  it('labels a staged pasted-text attachment with the start of its content', async () => {
+    const adapter: AttachmentAdapter = { ...createAttachmentAdapter(async () => {}), accept: '*' };
+
+    render(
+      <AttachmentRuntimeHarness adapter={adapter}>
+        <ComposerAttachmentPickerContainer />
+        <ComposerAttachmentsContainer />
+      </AttachmentRuntimeHarness>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add Attachment' }));
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+    if (input === null) {
+      throw new Error('Expected attachment file input');
+    }
+
+    const file = new File(['abcdefghijklmnopqrstuvwxyz'], 'pasted-text-1.txt', { type: 'text/plain' });
+    fireEvent.change(input, { target: { files: [file] } });
+
+    expect(await screen.findByText('abcdefghij…')).toBeInTheDocument();
+    expect(screen.getByText('Pasted')).toBeInTheDocument();
+    expect(screen.queryByText('pasted-text-1.txt')).not.toBeInTheDocument();
+  });
+
+  it('labels a sent pasted-text attachment from its data URI', () => {
+    const data = `data:text/plain;base64,${Buffer.from('  \n abcdefghijklmnopqrstuvwxyz').toString('base64')}`;
+
+    render(
+      <RuntimeHarness
+        messages={[
+          {
+            role: 'user',
+            content: 'see attached',
+            attachments: [
+              {
+                id: 'paste-1',
+                type: 'file',
+                name: 'pasted-text-1.txt',
+                contentType: 'text/plain',
+                status: { type: 'complete' },
+                content: [{ type: 'file', mimeType: 'text/plain', filename: 'pasted-text-1.txt', data }],
+              },
+            ],
+          },
+        ]}
+      >
+        <ThreadPrimitive.Messages>{() => <MessageAttachmentsContainer />}</ThreadPrimitive.Messages>
+      </RuntimeHarness>,
+    );
+
+    expect(screen.getByText('abcdefghij…')).toBeInTheDocument();
+    expect(screen.queryByText('pasted-text-1.txt')).not.toBeInTheDocument();
+  });
+
+  it('opens a staged pasted-text attachment in the file preview panel', async () => {
+    const adapter: AttachmentAdapter = { ...createAttachmentAdapter(async () => {}), accept: '*' };
+
+    render(
+      <AttachmentRuntimeHarness adapter={adapter}>
+        <FilePreviewProvider>
+          <ComposerAttachmentPickerContainer />
+          <ComposerAttachmentsContainer />
+          <PreviewProbe />
+        </FilePreviewProvider>
+      </AttachmentRuntimeHarness>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add Attachment' }));
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+    if (input === null) {
+      throw new Error('Expected attachment file input');
+    }
+    fireEvent.change(input, {
+      target: { files: [new File(['pasted body'], 'pasted-text-1.txt', { type: 'text/plain' })] },
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview pasted-text-1.txt' }));
+
+    expect(await screen.findByTestId('preview-text')).toHaveTextContent('pasted body');
+    expect(screen.getByTestId('preview-name')).toHaveTextContent('Pasted text');
+  });
+
+  it('opens a sent pasted-text attachment from its data URI', async () => {
+    const data = `data:text/plain;base64,${Buffer.from('sent pasted body').toString('base64')}`;
+
+    render(
+      <RuntimeHarness
+        messages={[
+          {
+            role: 'user',
+            content: 'see attached',
+            attachments: [
+              {
+                id: 'paste-1',
+                type: 'file',
+                name: 'pasted-text-1.txt',
+                contentType: 'text/plain',
+                status: { type: 'complete' },
+                content: [{ type: 'file', mimeType: 'text/plain', filename: 'pasted-text-1.txt', data }],
+              },
+            ],
+          },
+        ]}
+      >
+        <FilePreviewProvider>
+          <ThreadPrimitive.Messages>{() => <MessageAttachmentsContainer />}</ThreadPrimitive.Messages>
+          <PreviewProbe />
+        </FilePreviewProvider>
+      </RuntimeHarness>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Preview pasted-text-1.txt' }));
+
+    expect(await screen.findByTestId('preview-text')).toHaveTextContent('sent pasted body');
+  });
+
+  it('keeps regular file chips non-interactive', async () => {
+    const adapter = createAttachmentAdapter(async () => {});
+
+    render(
+      <AttachmentRuntimeHarness adapter={adapter}>
+        <FilePreviewProvider>
+          <ComposerAttachmentPickerContainer />
+          <ComposerAttachmentsContainer />
+        </FilePreviewProvider>
+      </AttachmentRuntimeHarness>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add Attachment' }));
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+    if (input === null) {
+      throw new Error('Expected attachment file input');
+    }
+    fireEvent.change(input, { target: { files: [new File(['x'], 'report.pdf', { type: 'application/pdf' })] } });
+
+    expect(await screen.findByText('report.pdf')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Preview report.pdf' })).not.toBeInTheDocument();
   });
 
   it('opens a full-size preview for a sent image attachment', () => {

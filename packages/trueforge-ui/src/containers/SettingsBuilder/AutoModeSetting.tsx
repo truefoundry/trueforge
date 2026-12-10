@@ -9,7 +9,13 @@ import { Spinner } from '../../atoms/primitives/Spinner.js';
 import { Switch } from '../../atoms/primitives/Switch.js';
 import { Icon } from '../../icons/Icon.js';
 import AutoModelCandidateList from './AutoModelCandidateList.js';
+import { AUTO_ROUTING_TIERS, tierLabel } from './autoRoutingTiers.js';
 import { useAutoModelRouting } from './useAutoModelRouting.js';
+import { useDecisionModelServer, useDecisionModelsQuery } from './useDecisionModel.js';
+
+const AUTO_ROUTING_DOCS_URL = 'https://trueforge.dev/models#auto-model-routing';
+
+const TIER_LIST = new Intl.ListFormat('en', { type: 'disjunction' }).format(AUTO_ROUTING_TIERS.map(tierLabel));
 
 /**
  * The tenant's Auto mode switch and candidate models (TrueFoundry mode). Auto can only be on with a valid list, so
@@ -18,6 +24,13 @@ import { useAutoModelRouting } from './useAutoModelRouting.js';
  */
 const AutoModeSetting = () => {
   const auto = useAutoModelRouting();
+  const decisionModelServer = useDecisionModelServer();
+  const decisionModelsQuery = useDecisionModelsQuery(decisionModelServer);
+  // Without a default decision model the server refuses to turn Auto on, so the switch waits for one.
+  const missingDecisionModel =
+    decisionModelServer !== null && decisionModelsQuery.data?.some(model => model.isDefault) === false;
+  // A switch that is already on stays usable so it can be turned off.
+  const switchLocked = missingDecisionModel && !auto.switchedOn;
   // The picker is opened by the switch flip or the Add Models button, and closed by Save or dismissal.
   const [pickerOpen, setPickerOpen] = useState(false);
   const addButtonRef = useRef<HTMLButtonElement>(null);
@@ -60,7 +73,7 @@ const AutoModeSetting = () => {
                 <Switch
                   size="md"
                   checked={auto.switchedOn}
-                  disabled={auto.saving}
+                  disabled={auto.saving || switchLocked}
                   // Held while saving without dimming, so the switch doesn't flash.
                   className="disabled:opacity-100"
                   aria-label="Auto model routing"
@@ -68,12 +81,22 @@ const AutoModeSetting = () => {
                 />
                 {auto.saving ? <Spinner size={16} className="text-text-secondary" /> : null}
               </div>
-              {auto.switchedOn ? (
-                <p className="text-xs text-text-secondary">
-                  Each task is matched to a tier. Auto picks a model from the ones checked for that tier, so keep at
-                  least one model in every tier.
-                </p>
-              ) : null}
+              <p className="text-xs text-text-secondary">
+                {switchLocked
+                  ? 'Set up a decision model above to turn on Auto.'
+                  : auto.switchedOn
+                    ? `Each task is matched to a tier: ${TIER_LIST}. Auto picks a model from the ones checked for that tier, so keep at least one model in every tier.`
+                    : 'Intelligently picks a suitable model for each task.'}{' '}
+                <a
+                  href={AUTO_ROUTING_DOCS_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 whitespace-nowrap text-primary-button-bg hover:underline"
+                >
+                  Learn more
+                  <Icon name="external-link" className="size-3" />
+                </a>
+              </p>
             </div>
             {auto.switchedOn ? (
               <Button.Primary

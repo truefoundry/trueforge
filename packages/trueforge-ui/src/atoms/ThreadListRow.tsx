@@ -1,6 +1,6 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 import { Icon } from '../icons/Icon.js';
 import type { TurnStatus } from '../server/types.js';
@@ -68,54 +68,6 @@ function ThreadListRowHoverTip({ title, age }: { title: string; age?: string }) 
   );
 }
 
-/** Ellipsis at rest; on row hover/focus, scrolls left to reveal the full title when clipped. */
-function ThreadListScrollTitle({ title, className }: { title: string; className?: string }) {
-  const outerRef = useRef<HTMLSpanElement>(null);
-  const innerRef = useRef<HTMLSpanElement>(null);
-  const [overflowPx, setOverflowPx] = useState(0);
-
-  useLayoutEffect(() => {
-    const outer = outerRef.current;
-    const inner = innerRef.current;
-    if (outer == null || inner == null) return;
-
-    const update = () => {
-      // Drop the ellipsis clamp briefly so scrollWidth is the full title width.
-      const previousMaxWidth = inner.style.maxWidth;
-      inner.style.maxWidth = 'none';
-      const fullWidth = inner.scrollWidth;
-      inner.style.maxWidth = previousMaxWidth;
-      setOverflowPx(Math.max(0, fullWidth - outer.clientWidth));
-    };
-    update();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(update);
-    observer.observe(outer);
-    return () => observer.disconnect();
-  }, [title]);
-
-  useLayoutEffect(() => {
-    const inner = innerRef.current;
-    if (inner == null) return;
-    const durationMs = overflowPx <= 0 ? 0 : Math.min(6000, Math.max(500, Math.round(overflowPx * 20)));
-    inner.style.setProperty('--aui-title-overflow', `${overflowPx}px`);
-    inner.style.setProperty('--aui-title-scroll-duration', `${durationMs}ms`);
-  }, [overflowPx]);
-
-  return (
-    <span ref={outerRef} className="min-w-0 flex-1 overflow-hidden">
-      <span
-        ref={innerRef}
-        data-slot="aui_thread-list-item-title"
-        data-overflow={overflowPx > 0 ? 'true' : undefined}
-        className={cn('aui-thread-list-title-scroll', className)}
-      >
-        {title}
-      </span>
-    </span>
-  );
-}
-
 export function ThreadListRow({
   title,
   active,
@@ -149,14 +101,16 @@ export function ThreadListRow({
   const titleContent = (
     <span className="min-w-0 flex-1 overflow-hidden">
       <span className="flex min-w-0 items-center gap-1.5 overflow-hidden">
-        <ThreadListScrollTitle
-          title={title}
+        <span
+          data-slot="aui_thread-list-item-title"
           className={cn(
-            'text-sm font-normal',
+            'min-w-0 flex-1 truncate text-sm font-normal',
             active ? 'text-inherit' : 'text-text-primary',
             running && 'aui-text-shimmer',
           )}
-        />
+        >
+          {title}
+        </span>
         {/* Mobile: keep the paused dot next to the title when actions own the trailing slot. */}
         {statusDotClass != null && actions != null ? (
           <span data-slot="session-status-dot" className="shrink-0 md:hidden">

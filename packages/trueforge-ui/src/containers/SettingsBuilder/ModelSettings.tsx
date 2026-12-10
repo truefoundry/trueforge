@@ -30,8 +30,10 @@ import ConfigureModelProviderForm, {
 import CustomModelProviderForm, {
   type CustomProviderDraft,
 } from '@/containers/SettingsBuilder/CustomModelProviderForm.js';
+import DecisionModelSetting from '@/containers/SettingsBuilder/DecisionModelSetting.js';
 import { buildCreateModelProviderRequest } from '@/containers/SettingsBuilder/modelProviderRequest.js';
 import { useAutoModelRouting } from '@/containers/SettingsBuilder/useAutoModelRouting.js';
+import { useDecisionModelServer, useDecisionModelsQuery } from '@/containers/SettingsBuilder/useDecisionModel.js';
 import { useToasterOptional } from '@/containers/ToasterContainer.js';
 import { Icon } from '@/icons/Icon.js';
 import { useServerQueryClient } from '@/server/queryClient.js';
@@ -83,10 +85,18 @@ const ModelSettings = () => {
   const toaster = useToasterOptional();
   const track = useTrackAnalytics();
   const auto = useAutoModelRouting();
+  const decisionModelServer = useDecisionModelServer();
+  const decisionModelsQuery = useDecisionModelsQuery(decisionModelServer);
+  // Without a default decision model the server refuses to turn Auto on, so the switch waits for one.
+  const missingDecisionModel =
+    decisionModelServer !== null && decisionModelsQuery.data?.some(model => model.isDefault) === false;
 
   // Providers belong to the platform when `manageProviders` is false, so only the Auto mode
   // switch is the caller's to change. Unsettled capabilities withhold the provider calls.
   const canManageProviders = capabilitiesSettled && capabilities?.settings?.modelProviders?.manageProviders !== false;
+  // With nothing of its own to show, the page skips the Models heading rather than leave it over Auto only.
+  const providersOwnedByPlatform =
+    capabilitiesSettled && capabilities?.settings?.modelProviders?.manageProviders === false;
   // The switch writes tenant config, so it follows the caller's settings section like the provider controls.
   const showAutoMode =
     capabilities != null &&
@@ -448,80 +458,24 @@ const ModelSettings = () => {
     editingCatalogType != null ? (catalog.find(item => item.type === editingCatalogType) ?? null) : null;
   const keyModalOpen = editingProvider != null || editingCatalogEntry != null;
 
+  // A switch that is already on stays usable so it can be turned off.
+  const switchLocked = missingDecisionModel && !auto.switchedOn;
+
   return (
     <>
-      <h3 className="text-xl font-semibold tracking-tight text-text-primary">Models</h3>
-      {canManageProviders ? (
-        <p className="mt-1 text-sm text-text-secondary">Connect providers and choose which models are available.</p>
-      ) : null}
+      {providersOwnedByPlatform ? null : (
+        <>
+          <h3 className="text-xl font-semibold tracking-tight text-text-primary">Models</h3>
+          {canManageProviders ? (
+            <p className="mt-1 text-sm text-text-secondary">Connect providers and choose which models are available.</p>
+          ) : null}
+        </>
+      )}
 
       {error ? (
         <p className="mt-3 rounded-md border border-failure-bg/30 bg-failure-bg/10 px-3 py-2 text-sm text-failure-bg">
           {error}
         </p>
-      ) : null}
-
-      {/* TrueFoundry mode keeps the header + picker; standalone gets the inline header below and per-model columns. */}
-      {!canManageProviders && showAutoMode ? <AutoModeSetting /> : null}
-
-      {canManageProviders && showAutoMode && auto.available ? (
-        <div className="mt-4 flex flex-col gap-3">
-          {auto.errorMessage ? (
-            <p className="rounded-md border border-failure-bg/30 bg-failure-bg/10 px-3 py-2 text-sm text-failure-bg">
-              {auto.errorMessage}
-            </p>
-          ) : null}
-          {auto.loading ? (
-            <Skeleton data-testid="auto-mode-setting-skeleton" className="h-16 w-full rounded-xl" />
-          ) : null}
-          {auto.enabled !== undefined ? (
-            <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card-bg px-4 py-3.5">
-              <div className="flex min-w-0 items-center gap-2.5">
-                <Icon name="shuffle" size="1rem" className="shrink-0 text-text-secondary" aria-hidden />
-                <span className="text-md font-semibold text-text-primary">Auto model routing</span>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <span className="text-xs text-text-secondary">
-                  {auto.switchedOn ? 'Auto routing enabled' : 'Auto routing disabled'}
-                </span>
-                <Switch
-                  size="md"
-                  checked={auto.switchedOn}
-                  disabled={auto.saving}
-                  // Held while saving without dimming, so the switch doesn't flash.
-                  className="disabled:opacity-100"
-                  aria-label="Auto model routing"
-                  onCheckedChange={auto.toggle}
-                />
-                {auto.saving ? <Spinner size={16} className="text-text-secondary" /> : null}
-              </div>
-            </div>
-          ) : null}
-          {auto.turningOn ? (
-            <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card-bg px-4 py-3">
-              <div className="flex min-w-0 flex-col gap-0.5">
-                <p className="text-xs text-text-secondary">
-                  {autoSelectedNames.length} of {MAX_AUTO_CANDIDATE_MODELS} selected
-                </p>
-                {draftStatus.text ? (
-                  <p
-                    role="status"
-                    className={cn('text-xs', draftStatus.warning ? 'text-warning-bg' : 'text-text-secondary')}
-                  >
-                    {draftStatus.text}
-                  </p>
-                ) : null}
-              </div>
-              <Button.Primary
-                type="button"
-                disabled={!draftCanTurnOn}
-                onClick={() => auto.saveCandidates([...autoSelectedNames])}
-              >
-                Turn on Auto
-              </Button.Primary>
-            </div>
-          ) : null}
-        </div>
       ) : null}
 
       {canManageProviders ? (
@@ -700,6 +654,75 @@ const ModelSettings = () => {
               error={formError}
             />
           </div>
+        </div>
+      ) : null}
+
+      {decisionModelServer ? <DecisionModelSetting server={decisionModelServer} /> : null}
+
+      {/* TrueFoundry mode keeps the header + picker; standalone gets the inline header and per-model columns. */}
+      {!canManageProviders && showAutoMode ? <AutoModeSetting /> : null}
+
+      {canManageProviders && showAutoMode && auto.available ? (
+        <div className="mt-4 flex flex-col gap-3">
+          {auto.errorMessage ? (
+            <p className="rounded-md border border-failure-bg/30 bg-failure-bg/10 px-3 py-2 text-sm text-failure-bg">
+              {auto.errorMessage}
+            </p>
+          ) : null}
+          {auto.loading ? (
+            <Skeleton data-testid="auto-mode-setting-skeleton" className="h-16 w-full rounded-xl" />
+          ) : null}
+          {auto.enabled !== undefined ? (
+            <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card-bg px-4 py-3.5">
+              <div className="flex min-w-0 flex-col gap-1">
+                <div className="flex items-center gap-2.5">
+                  <Icon name="shuffle" size="1rem" className="shrink-0 text-text-secondary" aria-hidden />
+                  <span className="text-md font-semibold text-text-primary">Auto model routing</span>
+                  <Switch
+                    size="md"
+                    checked={auto.switchedOn}
+                    disabled={auto.saving || switchLocked}
+                    // Held while saving without dimming, so the switch doesn't flash.
+                    className="disabled:opacity-100"
+                    aria-label="Auto model routing"
+                    onCheckedChange={auto.toggle}
+                  />
+                  {auto.saving ? <Spinner size={16} className="text-text-secondary" /> : null}
+                </div>
+                {switchLocked ? (
+                  <p className="text-xs text-text-secondary">Set up a decision model above to turn on Auto.</p>
+                ) : (
+                  <p className="text-xs text-text-secondary">
+                    {auto.switchedOn ? 'Auto routing enabled' : 'Auto routing disabled'}
+                  </p>
+                )}
+              </div>
+            </div>
+          ) : null}
+          {auto.turningOn ? (
+            <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card-bg px-4 py-3">
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <p className="text-xs text-text-secondary">
+                  {autoSelectedNames.length} of {MAX_AUTO_CANDIDATE_MODELS} selected
+                </p>
+                {draftStatus.text ? (
+                  <p
+                    role="status"
+                    className={cn('text-xs', draftStatus.warning ? 'text-warning-bg' : 'text-text-secondary')}
+                  >
+                    {draftStatus.text}
+                  </p>
+                ) : null}
+              </div>
+              <Button.Primary
+                type="button"
+                disabled={!draftCanTurnOn}
+                onClick={() => auto.saveCandidates([...autoSelectedNames])}
+              >
+                Turn on Auto
+              </Button.Primary>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </>
