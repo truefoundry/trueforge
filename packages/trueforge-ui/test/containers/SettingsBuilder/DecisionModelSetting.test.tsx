@@ -145,15 +145,15 @@ function renderSettings({
 const decisionModelForm = (title: string) => within(screen.getByRole('dialog', { name: title }));
 
 describe('ModelSettings decision models', () => {
-  it('shows the model providers, then the decision models, then Auto model routing', async () => {
+  it('shows Auto model routing, then the model providers, then the decision models', async () => {
     renderSettings({});
 
+    const autoSwitch = await screen.findByRole('switch', { name: 'Auto model routing' });
     const provider = await screen.findByRole('button', { name: 'Edit OpenAI' });
     const decisionHeading = await screen.findByRole('heading', { name: 'Decision models' });
-    const autoSwitch = await screen.findByRole('switch', { name: 'Auto model routing' });
 
+    expect(autoSwitch.compareDocumentPosition(provider) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(provider.compareDocumentPosition(decisionHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(decisionHeading.compareDocumentPosition(autoSwitch) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Auto routing' })).toBeNull();
   });
 
@@ -163,7 +163,7 @@ describe('ModelSettings decision models', () => {
     expect(await screen.findByRole('button', { name: 'Configure openai' })).toBeInTheDocument();
     const toggle = await screen.findByRole('switch', { name: 'Auto model routing' });
     expect(toggle).toBeDisabled();
-    expect(screen.getByText('Set up a decision model above to turn on Auto.')).toBeInTheDocument();
+    expect(screen.getByText('Set up a decision model below to turn on Auto.')).toBeInTheDocument();
   });
 
   it('creates a preset with a suggested name and the typed key, then frees the switch', async () => {

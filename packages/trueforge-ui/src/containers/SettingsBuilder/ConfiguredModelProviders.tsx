@@ -50,7 +50,7 @@ type ConfiguredModelProvidersProps = {
   auto: AutoColumnState | null;
 };
 
-const GUARD_TOOLTIP = 'Stop using it in Auto first';
+const GUARD_TOOLTIP = 'Disable Auto first to remove this model';
 const LIMIT_TOOLTIP = `Auto can use at most ${String(MAX_AUTO_CANDIDATE_MODELS)} models. Remove one to add another.`;
 
 /** Model name, Use-in-Auto switch, one cell per tier, then the trash button. Header and rows share it so columns line up. */
@@ -85,17 +85,23 @@ function TrashButton({
       type="button"
       aria-label={label}
       disabled={disabled}
-      className="inline-flex size-7 shrink-0 items-center justify-center justify-self-end rounded-md text-text-secondary hover:bg-ghost-button-hover hover:text-failure-bg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring disabled:opacity-50"
+      className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-text-secondary hover:bg-ghost-button-hover hover:text-failure-bg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring disabled:opacity-50"
       onClick={onClick}
     >
       <Icon name="trash" className="size-3.5" />
     </button>
   );
-  if (tooltip === undefined) return button;
+  // Stretch to the row height so a Tooltip wrapper cannot pull the icon off the vertical center.
   return (
-    <Tooltip content={tooltip} side="left" className="max-w-xs whitespace-normal">
-      <span className="inline-flex justify-self-end">{button}</span>
-    </Tooltip>
+    <div className="flex items-center justify-end self-stretch">
+      {tooltip === undefined ? (
+        button
+      ) : (
+        <Tooltip content={tooltip} side="right" className="max-w-xs whitespace-normal">
+          <span className="inline-flex">{button}</span>
+        </Tooltip>
+      )}
+    </div>
   );
 }
 

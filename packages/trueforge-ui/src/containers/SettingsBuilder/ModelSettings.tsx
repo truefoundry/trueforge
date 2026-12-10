@@ -478,8 +478,11 @@ const ModelSettings = () => {
         </p>
       ) : null}
 
+      {/* TrueFoundry mode keeps the header + picker; standalone gets the switch under Search and a floating turn-on bar. */}
+      {!canManageProviders && showAutoMode ? <AutoModeSetting /> : null}
+
       {canManageProviders ? (
-        <div className="mt-4 min-w-0">
+        <div className="mt-4 flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="flex min-w-0 flex-col gap-3">
             <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
               <div className="min-w-0 flex-1">
@@ -498,6 +501,46 @@ const ModelSettings = () => {
                 Add Custom Provider
               </Button.Secondary>
             </div>
+
+            {showAutoMode && auto.available ? (
+              <div className="flex flex-col gap-3">
+                {auto.errorMessage ? (
+                  <p className="rounded-md border border-failure-bg/30 bg-failure-bg/10 px-3 py-2 text-sm text-failure-bg">
+                    {auto.errorMessage}
+                  </p>
+                ) : null}
+                {auto.loading ? (
+                  <Skeleton data-testid="auto-mode-setting-skeleton" className="h-16 w-full rounded-xl" />
+                ) : null}
+                {auto.enabled !== undefined ? (
+                  <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card-bg px-4 py-3.5">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <Icon name="shuffle" size="1rem" className="shrink-0 text-text-secondary" aria-hidden />
+                      <span className="text-md font-semibold text-text-primary">Auto model routing</span>
+                    </div>
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-xs text-text-secondary">
+                        {switchLocked
+                          ? 'Set up a decision model below to turn on Auto.'
+                          : auto.switchedOn
+                            ? 'Auto routing enabled'
+                            : 'Auto routing disabled'}
+                      </span>
+                      <Switch
+                        size="md"
+                        checked={auto.switchedOn}
+                        disabled={auto.saving || switchLocked}
+                        // Held while saving without dimming, so the switch doesn't flash.
+                        className="disabled:opacity-100"
+                        aria-label="Auto model routing"
+                        onCheckedChange={auto.toggle}
+                      />
+                      {auto.saving ? <Spinner size={16} className="text-text-secondary" /> : null}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
 
             <div className="flex flex-col gap-2">
               {loading ? <p className="py-8 text-center text-sm text-text-secondary">Loading…</p> : null}
@@ -596,6 +639,8 @@ const ModelSettings = () => {
               ) : null}
             </div>
 
+            {decisionModelServer ? <DecisionModelSetting server={decisionModelServer} /> : null}
+
             {pendingRemoval ? (
               <ConfirmDeleteDialog
                 title={
@@ -654,53 +699,9 @@ const ModelSettings = () => {
               error={formError}
             />
           </div>
-        </div>
-      ) : null}
 
-      {decisionModelServer ? <DecisionModelSetting server={decisionModelServer} /> : null}
-
-      {/* TrueFoundry mode keeps the header + picker; standalone gets the inline header and per-model columns. */}
-      {!canManageProviders && showAutoMode ? <AutoModeSetting /> : null}
-
-      {canManageProviders && showAutoMode && auto.available ? (
-        <div className="mt-4 flex flex-col gap-3">
-          {auto.errorMessage ? (
-            <p className="rounded-md border border-failure-bg/30 bg-failure-bg/10 px-3 py-2 text-sm text-failure-bg">
-              {auto.errorMessage}
-            </p>
-          ) : null}
-          {auto.loading ? (
-            <Skeleton data-testid="auto-mode-setting-skeleton" className="h-16 w-full rounded-xl" />
-          ) : null}
-          {auto.enabled !== undefined ? (
-            <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card-bg px-4 py-3.5">
-              <div className="flex min-w-0 flex-col gap-1">
-                <div className="flex items-center gap-2.5">
-                  <Icon name="shuffle" size="1rem" className="shrink-0 text-text-secondary" aria-hidden />
-                  <span className="text-md font-semibold text-text-primary">Auto model routing</span>
-                  <Switch
-                    size="md"
-                    checked={auto.switchedOn}
-                    disabled={auto.saving || switchLocked}
-                    // Held while saving without dimming, so the switch doesn't flash.
-                    className="disabled:opacity-100"
-                    aria-label="Auto model routing"
-                    onCheckedChange={auto.toggle}
-                  />
-                  {auto.saving ? <Spinner size={16} className="text-text-secondary" /> : null}
-                </div>
-                {switchLocked ? (
-                  <p className="text-xs text-text-secondary">Set up a decision model above to turn on Auto.</p>
-                ) : (
-                  <p className="text-xs text-text-secondary">
-                    {auto.switchedOn ? 'Auto routing enabled' : 'Auto routing disabled'}
-                  </p>
-                )}
-              </div>
-            </div>
-          ) : null}
-          {auto.turningOn ? (
-            <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card-bg px-4 py-3">
+          {showAutoMode && auto.available && auto.turningOn ? (
+            <div className="sticky bottom-0 z-10 mt-auto flex items-center justify-between gap-4 rounded-xl border border-border bg-card-bg px-4 py-3 shadow-md">
               <div className="flex min-w-0 flex-col gap-0.5">
                 <p className="text-xs text-text-secondary">
                   {autoSelectedNames.length} of {MAX_AUTO_CANDIDATE_MODELS} selected
