@@ -45,7 +45,7 @@ export function UserEditComposerContainer() {
               disabled={isRunning || !canManageSession}
               submitMode="enter"
               aria-label="Edit message"
-              className="mt-1 min-h-10 w-full resize-y rounded border border-border bg-secondary-bg p-2 text-base leading-[1.34] text-text-primary outline-none focus:shadow-none"
+              className="mt-1 min-h-10 w-full resize-y rounded border border-border bg-secondary-bg p-3 text-base leading-[1.34] text-text-primary outline-none focus:shadow-none"
             >
               <textarea />
             </ComposerPrimitive.Input>
