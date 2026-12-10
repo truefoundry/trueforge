@@ -214,9 +214,24 @@ describe('ModelSettings decision models', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Configure openai' }));
     const form = decisionModelForm('Configure decision model');
     fireEvent.change(form.getByLabelText('API key'), { target: { value: 'sk-new' } });
-    fireEvent.change(form.getByLabelText('Name'), { target: { value: 'Bad Name' } });
+    fireEvent.change(form.getByLabelText('Name'), { target: { value: 'tfy-ai/model.v1' } });
 
-    expect(form.getByRole('button', { name: 'Save' })).toBeDisabled();
+    const save = form.getByRole('button', { name: 'Save' });
+    expect(save).toBeDisabled();
+    expect(form.getByText(/Use 2–64 lowercase letters, numbers or hyphens/)).toBeInTheDocument();
+    fireEvent.mouseEnter(tooltipTrigger(save));
+    expect(await screen.findByText(/The name is not valid/)).toBeInTheDocument();
+  });
+
+  it('says why Save is disabled when the API key is missing', async () => {
+    renderSettings({});
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Configure openai' }));
+    const save = decisionModelForm('Configure decision model').getByRole('button', { name: 'Save' });
+    expect(save).toBeDisabled();
+    fireEvent.mouseEnter(tooltipTrigger(save));
+
+    expect(await screen.findByText('Enter the API key.')).toBeInTheDocument();
   });
 
   it('lists several models, marking the default and offering Make default on the others', async () => {
