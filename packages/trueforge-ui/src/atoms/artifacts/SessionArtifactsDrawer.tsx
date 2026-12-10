@@ -9,6 +9,8 @@ import { SideDrawer } from '../primitives/SideDrawer.js';
 export type SessionArtifactsDrawerProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Remounts list UI ("Show more", open folders) when the viewed session changes. */
+  sessionId: string;
   artifacts: Artifact[];
   /** True until the first list arrives. */
   loading?: boolean;
@@ -25,6 +27,7 @@ export type SessionArtifactsDrawerProps = {
 export function SessionArtifactsDrawer({
   open,
   onOpenChange,
+  sessionId,
   artifacts,
   loading = false,
   selectedKey,
@@ -48,6 +51,7 @@ export function SessionArtifactsDrawer({
       <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row">
         <div className="max-h-[40%] min-h-0 w-full shrink-0 overflow-y-auto border-b border-border p-3 md:max-h-none md:w-72 md:border-b-0 md:border-r">
           <SessionArtifactsCard
+            key={sessionId}
             artifacts={artifacts}
             loading={loading}
             selectedKey={selectedKey}

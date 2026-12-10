@@ -391,6 +391,7 @@ export function AgentSessions({
               sessionId={selectedSessionId}
               open={artifactsDrawerOpen}
               onOpenChange={setArtifactsDrawerOpen}
+              sessionRunning={isLastTurnRunning(detailSession) || isLastTurnRunning(selectedEntry)}
             />
           ) : null}
         </>

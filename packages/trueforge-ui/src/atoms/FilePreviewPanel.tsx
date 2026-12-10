@@ -278,7 +278,8 @@ export function FilePreviewPanel({
 
   const onPanelKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.key !== 'Escape') return;
-    // Keep Escape from also dismissing the widget or mobile nav behind the preview.
+    // preventDefault so a parent modal <dialog> does not also cancel (drawer close) on the same Escape.
+    event.preventDefault();
     event.stopPropagation();
     if (placement === 'full' && onExitFullPage != null) handleExitFullPage();
     else onClose();

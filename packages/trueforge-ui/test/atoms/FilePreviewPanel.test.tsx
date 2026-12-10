@@ -148,7 +148,9 @@ describe('FilePreviewPanel', () => {
     expect(panel).not.toHaveClass('fixed');
     expect(screen.queryByRole('separator', { name: 'Resize preview' })).not.toBeInTheDocument();
 
-    fireEvent.keyDown(panel, { key: 'Escape' });
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    panel.dispatchEvent(escape);
+    expect(escape.defaultPrevented).toBe(true);
     expect(onExitFullPage).toHaveBeenCalledOnce();
     expect(onClose).not.toHaveBeenCalled();
 

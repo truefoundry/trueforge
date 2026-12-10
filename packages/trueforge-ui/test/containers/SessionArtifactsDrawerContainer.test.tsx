@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { AnalyticsProvider } from '@/analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '@/analytics/events.js';
+import { SESSION_ARTIFACTS_VISIBLE_COUNT } from '@/atoms/artifacts/SessionArtifactsCard.js';
+import { SESSION_ARTIFACTS_RUN_POLL_MS } from '@/containers/SessionArtifactsContainer.js';
 import { SessionArtifactsDrawerContainer } from '@/containers/SessionArtifactsDrawerContainer.js';
 import { ServerProvider } from '@/server/ServerContext.js';
 import type { AgentBuilderCapabilitiesResponse, Artifact } from '@/server/types.js';
@@ -57,11 +59,15 @@ function renderDrawer({
   listSessionArtifacts,
   open = true,
   onOpenChange = () => undefined,
+  sessionId = 'sess-1',
+  sessionRunning = false,
   track,
 }: {
-  listSessionArtifacts: () => Promise<Artifact[]>;
+  listSessionArtifacts: (args: { sessionId: string }) => Promise<Artifact[]>;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  sessionId?: string;
+  sessionRunning?: boolean;
   track?: (eventName: string, data?: Record<string, string | number | boolean | undefined>) => void;
 }) {
   const artifacts = createMockArtifactServer({ listSessionArtifacts });
@@ -73,7 +79,12 @@ function renderDrawer({
     <SlotsProvider>
       <AnalyticsProvider {...(track === undefined ? {} : { track })}>
         <ServerProvider server={server} capabilities={artifactsCapabilities()}>
-          <SessionArtifactsDrawerContainer sessionId="sess-1" open={open} onOpenChange={onOpenChange} />
+          <SessionArtifactsDrawerContainer
+            sessionId={sessionId}
+            open={open}
+            onOpenChange={onOpenChange}
+            sessionRunning={sessionRunning}
+          />
         </ServerProvider>
       </AnalyticsProvider>
     </SlotsProvider>,
@@ -81,6 +92,10 @@ function renderDrawer({
 }
 
 describe('SessionArtifactsDrawerContainer', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('does not fetch while closed', () => {
     const listSessionArtifacts = vi.fn(async () => [artifact('a1', 'report.html')]);
     renderDrawer({ listSessionArtifacts, open: false });
@@ -172,5 +187,81 @@ describe('SessionArtifactsDrawerContainer', () => {
       expect(restored).not.toBeNull();
       expect(restored).toHaveAttribute('data-placement', 'fill');
     });
+  });
+
+  it('polls the session list while the viewed session is running', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const listSessionArtifacts = vi.fn(async () => [artifact('a1', 'report.html')]);
+    renderDrawer({ listSessionArtifacts, sessionRunning: true });
+
+    await waitFor(() => expect(listSessionArtifacts).toHaveBeenCalledTimes(1));
+    await act(() => vi.advanceTimersByTimeAsync(SESSION_ARTIFACTS_RUN_POLL_MS));
+    expect(listSessionArtifacts.mock.calls.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('does not poll once the viewed session is idle', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const listSessionArtifacts = vi.fn(async () => [artifact('a1', 'report.html')]);
+    renderDrawer({ listSessionArtifacts, sessionRunning: false });
+
+    await waitFor(() => expect(listSessionArtifacts).toHaveBeenCalledTimes(1));
+    await act(() => vi.advanceTimersByTimeAsync(SESSION_ARTIFACTS_RUN_POLL_MS * 2));
+    expect(listSessionArtifacts).toHaveBeenCalledTimes(1);
+  });
+
+  it('resets show-more expansion when the session changes while open', async () => {
+    const many = Array.from({ length: SESSION_ARTIFACTS_VISIBLE_COUNT + 2 }, (_, index) =>
+      artifact(`a${String(index)}`, `file-${String(index)}.txt`),
+    );
+    const listSessionArtifacts = vi.fn(async ({ sessionId }: { sessionId: string }) =>
+      sessionId === 'sess-1' ? many : [artifact('b1', 'other.txt'), ...many.slice(1)],
+    );
+    const artifacts = createMockArtifactServer({ listSessionArtifacts });
+    const server = createMockAgentUIServer({
+      catalog: createMockCatalog(),
+      artifacts,
+    });
+    const { rerender } = render(
+      <SlotsProvider>
+        <ServerProvider server={server} capabilities={artifactsCapabilities()}>
+          <SessionArtifactsDrawerContainer sessionId="sess-1" open onOpenChange={() => undefined} />
+        </ServerProvider>
+      </SlotsProvider>,
+    );
+
+    await screen.findByRole('button', { name: 'file-0.txt' });
+    fireEvent.click(screen.getByRole('button', { name: 'Show 2 more' }));
+    expect(screen.getByRole('button', { name: 'Show less' })).toBeInTheDocument();
+
+    rerender(
+      <SlotsProvider>
+        <ServerProvider server={server} capabilities={artifactsCapabilities()}>
+          <SessionArtifactsDrawerContainer sessionId="sess-2" open onOpenChange={() => undefined} />
+        </ServerProvider>
+      </SlotsProvider>,
+    );
+
+    await screen.findByRole('button', { name: 'other.txt' });
+    expect(screen.getByRole('button', { name: 'Show 2 more' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Show less' })).not.toBeInTheDocument();
+  });
+
+  it('Escape on the preview closes only the preview, not the drawer', async () => {
+    const listSessionArtifacts = vi.fn(async () => [artifact('a1', 'report.html')]);
+    const onOpenChange = vi.fn();
+    renderDrawer({ listSessionArtifacts, onOpenChange });
+
+    const preview = await screen.findByRole('complementary', { name: 'Preview of report.html' });
+    expect(screen.getByRole('dialog', { name: 'Artifacts' })).toHaveAttribute('open');
+
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    preview.dispatchEvent(escape);
+    expect(escape.defaultPrevented).toBe(true);
+
+    await waitFor(() => {
+      expect(screen.getByText('Select an artifact to preview')).toBeInTheDocument();
+    });
+    expect(screen.getByRole('dialog', { name: 'Artifacts' })).toHaveAttribute('open');
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
 });
