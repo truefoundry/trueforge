@@ -10,12 +10,12 @@ describe('clampPreviewWidth', () => {
     expect(clampPreviewWidth({ requested: 420, rowWidth: 1000 })).toBe(420);
   });
 
-  it('reserves chat plus artifacts list when the list is open', () => {
+  it('reserves chat plus measured sibling width when the list is present', () => {
     // 24rem chat + 20rem list → 1000 - 704 = 296
-    expect(clampPreviewWidth({ requested: 900, rowWidth: 1000, artifactsListOpen: true })).toBe(296);
+    expect(clampPreviewWidth({ requested: 900, rowWidth: 1000, reservedPx: 20 * 16 })).toBe(296);
   });
 
   it('defaults to half of the row', () => {
-    expect(defaultPreviewWidth(2000)).toBe(1000);
+    expect(defaultPreviewWidth({ rowWidth: 2000 })).toBe(1000);
   });
 });

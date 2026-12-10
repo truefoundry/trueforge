@@ -8,7 +8,7 @@ import { useCompactLayout } from '../atoms/lib/CompactLayoutContext.js';
 import { useIsMobile } from '../atoms/lib/useIsMobile.js';
 import { useFilePreview, type SandboxFilePreviewTarget } from '../filePreview/FilePreviewContext.js';
 import { folderFileTarget } from '../filePreview/folderFileTarget.js';
-import { clampPreviewWidth, defaultPreviewWidth } from '../filePreview/previewPaneWidth.js';
+import { clampPreviewWidth, defaultPreviewWidth, sessionArtifactsReservedPx } from '../filePreview/previewPaneWidth.js';
 import { useLoadedFilePreview } from '../filePreview/useLoadedFilePreview.js';
 import { useSlot } from '../theme/SlotsProvider.js';
 import { filenameFromPath, triggerBrowserDownload } from '../utils/triggerBrowserDownload.js';
@@ -81,12 +81,15 @@ export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }:
 
   useLayoutEffect(() => {
     if (target == null || placement !== 'side') return;
-    const rowWidth = document.querySelector('[data-slot="aui_file-preview-row"]')?.getBoundingClientRect().width ?? 0;
+    // Re-run when the session list toggles; measure width so artifacts-page / below-lg do not reserve 20rem.
+    const row = document.querySelector('[data-slot="aui_file-preview-row"]');
+    const rowWidth = row?.getBoundingClientRect().width ?? 0;
     if (rowWidth <= 0) return;
+    const reservedPx = sessionArtifactsReservedPx(row);
     const next =
       widthPx == null
-        ? defaultPreviewWidth(rowWidth, artifactsListOpen)
-        : clampPreviewWidth({ requested: widthPx, rowWidth, artifactsListOpen });
+        ? defaultPreviewWidth({ rowWidth, reservedPx })
+        : clampPreviewWidth({ requested: widthPx, rowWidth, reservedPx });
     if (widthPx == null || Math.abs(next - widthPx) > 1) setWidthPx(next);
   }, [artifactsListOpen, placement, target, widthPx]);
 
@@ -149,7 +152,6 @@ export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }:
       {...(placement === 'side' && widthPx != null ? { widthPx } : {})}
       {...(placement === 'side'
         ? {
-            artifactsListOpen,
             onWidthChange: (next: number) => {
               setWidthPx(next);
               storePreviewWidth(next);

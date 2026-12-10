@@ -11,7 +11,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 
-import { clampPreviewWidth } from '../filePreview/previewPaneWidth.js';
+import { clampPreviewWidth, sessionArtifactsReservedPx } from '../filePreview/previewPaneWidth.js';
 import { FILE_PREVIEW_HIGHLIGHT_CHAR_LIMIT, type ReadFilePreviewResult } from '../filePreview/readFilePreview.js';
 import { Icon } from '../icons/Icon.js';
 import { useSlot } from '../theme/SlotsProvider.js';
@@ -44,7 +44,6 @@ export type FilePreviewPanelProps = {
   onWidthChange?: (widthPx: number) => void;
   /** When expanded to `full`, portal into this container (e.g. main pane next to the sidebar) instead of staying inside a drawer. */
   fullPagePortalTarget?: HTMLElement | null;
-  artifactsListOpen?: boolean;
 };
 
 function PreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
@@ -172,14 +171,10 @@ function FullPagePreviewDialog({
   );
 }
 
-function resizePreview(
-  aside: HTMLElement,
-  requested: number,
-  artifactsListOpen: boolean,
-  onWidthChange: (widthPx: number) => void,
-) {
-  const rowWidth = aside.parentElement?.getBoundingClientRect().width ?? 0;
-  onWidthChange(clampPreviewWidth({ requested, rowWidth, artifactsListOpen }));
+function resizePreview(aside: HTMLElement, requested: number, onWidthChange: (widthPx: number) => void) {
+  const row = aside.parentElement;
+  const rowWidth = row?.getBoundingClientRect().width ?? 0;
+  onWidthChange(clampPreviewWidth({ requested, rowWidth, reservedPx: sessionArtifactsReservedPx(row) }));
 }
 
 export function FilePreviewPanel({
@@ -196,7 +191,6 @@ export function FilePreviewPanel({
   widthPx,
   onWidthChange,
   fullPagePortalTarget,
-  artifactsListOpen = false,
 }: FilePreviewPanelProps) {
   const panelRef = useRef<HTMLElement>(null);
   // A folder has nothing to reload or download until one of its files is open.
@@ -242,7 +236,7 @@ export function FilePreviewPanel({
     const originWidth = aside.getBoundingClientRect().width;
 
     const move = (ev: PointerEvent) => {
-      resizePreview(aside, originWidth + (originX - ev.clientX), artifactsListOpen, onWidthChange);
+      resizePreview(aside, originWidth + (originX - ev.clientX), onWidthChange);
     };
     const end = (ev: PointerEvent) => {
       if (typeof handle.hasPointerCapture === 'function' && handle.hasPointerCapture(ev.pointerId)) {
@@ -300,7 +294,7 @@ export function FilePreviewPanel({
     event.stopPropagation();
     const origin = panelRef.current.getBoundingClientRect().width;
     const delta = event.key === 'ArrowLeft' ? step : -step;
-    resizePreview(panelRef.current, origin + delta, artifactsListOpen, onWidthChange);
+    resizePreview(panelRef.current, origin + delta, onWidthChange);
   };
 
   const handleEnterFullPage = () => {
