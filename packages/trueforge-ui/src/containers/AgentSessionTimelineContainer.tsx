@@ -9,11 +9,14 @@ import {
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 
 import { AssistantMessageBubble, type AssistantMessageBubbleProps } from '../atoms/AssistantMessageBubble.js';
+import { cn } from '../atoms/lib/cn.js';
 import { Markdown, type MarkdownProps } from '../atoms/Markdown.js';
 import { MessageActionBar } from '../atoms/MessageActionBar.js';
+import { Button } from '../atoms/primitives/Button.js';
 import { ToolApprovalBar, type ToolApprovalBarProps } from '../atoms/ToolApprovalBar.js';
 import { ToolCallCard, type ToolCallCardProps } from '../atoms/ToolCallCard.js';
 import type { UserMessageActionBarProps } from '../atoms/UserMessageActionBar.js';
+import { Icon } from '../icons/Icon.js';
 import { useServer } from '../server/ServerContext.js';
 import type { AgentChatServer, SessionEventItem } from '../server/types.js';
 import type { SlotOverrides } from '../theme/SlotsProvider.js';
@@ -232,6 +235,8 @@ export type AgentSessionTimelineContainerProps = {
     totalCostInUsd?: number;
     totalDurationMs: number;
   };
+  onReload?: () => void;
+  isReloading?: boolean;
 };
 
 export function AgentSessionTimelineContainer({
@@ -239,6 +244,8 @@ export function AgentSessionTimelineContainer({
   events,
   contentMaxWidth,
   sessionMetrics: sessionMetricsHint,
+  onReload,
+  isReloading = false,
 }: AgentSessionTimelineContainerProps) {
   const server = useServer();
   const AgentSessionTurnHeader = useSlot('AgentSessionTurnHeader');
@@ -352,6 +359,8 @@ export function AgentSessionTimelineContainer({
               turn={aggregateSessionTurnBand(allTurnViews, turn.turnNumber) ?? turn}
               messages={messagesForTurn(messages, turn)}
               AgentSessionTurnHeader={AgentSessionTurnHeader}
+              onReload={onReload}
+              isReloading={isReloading}
               onMount={node => {
                 if (node == null) sectionRefs.current.delete(turn.turnNumber - 1);
                 else sectionRefs.current.set(turn.turnNumber - 1, node);
@@ -368,6 +377,8 @@ function SessionTurnSection({
   turn,
   messages,
   AgentSessionTurnHeader,
+  onReload,
+  isReloading,
   onMount,
 }: {
   turn: SessionTurnView;
@@ -385,6 +396,8 @@ function SessionTurnSection({
     totalCostInUsd?: number;
     modelName?: string;
   }>;
+  onReload?: () => void;
+  isReloading: boolean;
   onMount: (node: HTMLElement | null) => void;
 }) {
   const isRunning = turn.done == null;
@@ -426,6 +439,18 @@ function SessionTurnSection({
           className="border-warning-bg bg-warning-bg/10 text-warning-bg inline-flex w-fit max-w-full items-center gap-3 rounded-xl border px-3 py-1.5 text-sm font-medium leading-[1.4]"
         >
           Turn is still in running, all events might not be visible
+          {onReload != null ? (
+            <Button.Secondary
+              type="button"
+              size="icon"
+              aria-label="Reload"
+              title="Reload"
+              disabled={isReloading}
+              onClick={onReload}
+            >
+              <Icon name="refresh-cw" className={cn('size-3.5', isReloading && 'animate-spin')} />
+            </Button.Secondary>
+          ) : null}
         </div>
       ) : null}
     </section>

@@ -229,7 +229,17 @@ export function AgentSessions({
     void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all() });
   }, [queryClient, refreshKey]);
 
-  const loading = listQuery.isFetching || (hasSelection && (detailQuery.isFetching || eventsQuery.isFetching));
+  const detailReloading = hasSelection && (detailQuery.isFetching || eventsQuery.isFetching);
+  const handleReloadSessionDetail = useCallback(() => {
+    if (selectedSessionId == null || selectedSessionId.length === 0) return;
+    track(
+      AnalyticsEvents.AgentDetails.SESSION_DETAIL_REFRESHED,
+      withSessionProps(undefined, { sessionId: selectedSessionId, agentId }),
+    );
+    void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all() });
+  }, [agentId, queryClient, selectedSessionId, track]);
+
+  const loading = listQuery.isFetching || detailReloading;
   useEffect(() => {
     onLoadingChange?.(loading);
   }, [loading, onLoadingChange]);
@@ -383,6 +393,8 @@ export function AgentSessions({
               sessionId={selectedSessionId}
               events={detailEvents}
               sessionMetrics={detailSession?.metrics}
+              onReload={handleReloadSessionDetail}
+              isReloading={detailReloading}
               {...(detailOnly ? { contentMaxWidth: '60rem' } : {})}
             />
           )}
