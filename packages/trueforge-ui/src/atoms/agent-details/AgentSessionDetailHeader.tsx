@@ -6,6 +6,7 @@ import { auiButtonClass } from '../lib/buttonClasses.js';
 import { cn } from '../lib/cn.js';
 import { IS_CREATE_AGENT_METADATA_KEY } from '../lib/sessionCreateAgent.js';
 import { Button } from '../primitives/Button.js';
+import { IconButton } from '../primitives/IconButton.js';
 import type { AgentSessionDetailHeaderProps } from './types.js';
 
 export { buildAgentSessionShareUrl } from '../../utils/sessionShareUrl.js';
@@ -14,10 +15,9 @@ const HIDDEN_METADATA_KEYS = new Set(['is_create_agent', IS_CREATE_AGENT_METADAT
 
 function SessionsShareTrigger({ disabled }: { disabled?: boolean }) {
   return (
-    <button type="button" disabled={disabled} className={auiButtonClass({ variant: 'secondary', size: 'large' })}>
+    <IconButton type="button" disabled={disabled} aria-label="Share" tooltip="Share" variant="secondary">
       <Icon name="share" />
-      Share
-    </button>
+    </IconButton>
   );
 }
 
@@ -31,6 +31,8 @@ export function AgentSessionDetailHeader({
   resumeLabel,
   canResume = true,
   canShare = true,
+  artifactsSupported = false,
+  onOpenArtifacts,
 }: AgentSessionDetailHeaderProps) {
   const PermissionGuard = useSlot('PermissionGuard');
   const ShareSessionDialog = useSlot('ShareSessionDialog');
@@ -38,6 +40,7 @@ export function AgentSessionDetailHeader({
     Object.entries(metadata ?? {}).filter(([key]) => !HIDDEN_METADATA_KEYS.has(key)),
   );
   const hasMetadata = Object.keys(visibleMetadata).length > 0;
+  const showArtifacts = artifactsSupported && onOpenArtifacts != null;
 
   return (
     <div className="flex shrink-0 flex-col border-b border-border">
@@ -46,6 +49,17 @@ export function AgentSessionDetailHeader({
           <h2 className="min-w-0 truncate text-sm font-semibold leading-none text-text-primary">{title}</h2>
           <code className="min-w-0 truncate font-mono text-xs leading-none text-text-secondary">{sessionId}</code>
         </div>
+        {showArtifacts ? (
+          <IconButton
+            type="button"
+            variant="secondary"
+            aria-label="Artifacts"
+            tooltip="Artifacts"
+            onClick={onOpenArtifacts}
+          >
+            <Icon name="gallery-horizontal-end" />
+          </IconButton>
+        ) : null}
         {canShare ? (
           <ShareSessionDialog sessionId={sessionId} trigger={<SessionsShareTrigger />} />
         ) : (
