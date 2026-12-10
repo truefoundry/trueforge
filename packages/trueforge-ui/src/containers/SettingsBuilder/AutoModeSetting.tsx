@@ -8,6 +8,7 @@ import { AnalyticsEvents } from '@/analytics/events.js';
 import { cn } from '../../atoms/lib/cn.js';
 import { Button } from '../../atoms/primitives/Button.js';
 import { Skeleton } from '../../atoms/primitives/Skeleton.js';
+import { Spinner } from '../../atoms/primitives/Spinner.js';
 import { Switch } from '../../atoms/primitives/Switch.js';
 import { Icon } from '../../icons/Icon.js';
 import { useServerQueryClient } from '../../server/queryClient.js';
@@ -90,8 +91,12 @@ const AutoModeSetting = () => {
 
   const handleToggle = (next: boolean) => {
     if (next) {
-      // Turning on reveals the list and Add Models button; the picker's Save is what actually enables Auto.
-      setTurningOn(true);
+      // Re-enable directly when a candidate list was kept from before; otherwise reveal the list to pick one.
+      if (routing != null && routing.candidateModels.length > 0) {
+        saveMutation.mutate({ enabled: true });
+      } else {
+        setTurningOn(true);
+      }
     } else if (turningOn) {
       setTurningOn(false);
       setPickerOpen(false);
@@ -145,6 +150,7 @@ const AutoModeSetting = () => {
                   aria-label="Auto model routing"
                   onCheckedChange={handleToggle}
                 />
+                {saveMutation.isPending ? <Spinner size={16} className="text-text-secondary" /> : null}
               </div>
               {switchedOn ? (
                 <p className="text-xs text-text-secondary">
