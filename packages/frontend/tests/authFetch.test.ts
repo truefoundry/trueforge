@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { AUTH_LOGIN_HREF, AUTH_LOGOUT_HREF, buildLoginHref, createAuthAwareFetch } from '../src/authFetch';
+import { AUTH_REFRESH_HREF } from '../src/authRefresh';
 import { parseAuthErrorReason } from '../src/authStatusSearch';
 
 describe('buildLoginHref', () => {
@@ -71,6 +72,79 @@ describe('createAuthAwareFetch', () => {
   it('exports browser auth entry paths', () => {
     assert.equal(AUTH_LOGIN_HREF, '/api/v1/auth/login');
     assert.equal(AUTH_LOGOUT_HREF, '/api/v1/auth/logout');
+  });
+});
+
+/** Fake API: every request 401s until `/auth/refresh` succeeds; refresh can be held open. */
+function createFakeApi(params: { refreshStatus: number; holdRefresh?: Promise<void> }) {
+  let sessionValid = false;
+  const calls: string[] = [];
+  const baseFetch: typeof fetch = async input => {
+    const url = String(input);
+    calls.push(url);
+    if (url === AUTH_REFRESH_HREF) {
+      await params.holdRefresh;
+      sessionValid = params.refreshStatus === 204;
+      return new Response(null, { status: params.refreshStatus });
+    }
+    return new Response(url, { status: sessionValid ? 200 : 401 });
+  };
+  return { baseFetch, calls };
+}
+
+describe('createAuthAwareFetch session refresh', () => {
+  it('refreshes once for concurrent 401s and retries each failed request', async () => {
+    const api = createFakeApi({ refreshStatus: 204 });
+    const wrapped = createAuthAwareFetch(api.baseFetch);
+
+    const [first, second] = await Promise.all([wrapped('/api/v1/models'), wrapped('/api/v1/agents')]);
+
+    assert.equal(first.status, 200);
+    assert.equal(second.status, 200);
+    assert.equal(api.calls.filter(url => url === AUTH_REFRESH_HREF).length, 1);
+  });
+
+  it('holds new requests until the in-flight refresh settles', async () => {
+    let releaseRefresh = () => {};
+    const holdRefresh = new Promise<void>(resolve => {
+      releaseRefresh = resolve;
+    });
+    const api = createFakeApi({ refreshStatus: 204, holdRefresh });
+    const wrapped = createAuthAwareFetch(api.baseFetch);
+
+    const failing = wrapped('/api/v1/models');
+    await new Promise(resolve => setTimeout(resolve, 10));
+    const queued = wrapped('/api/v1/agents');
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(api.calls.includes('/api/v1/agents'), false);
+
+    releaseRefresh();
+    assert.equal((await failing).status, 200);
+    assert.equal((await queued).status, 200);
+    assert.equal(api.calls.indexOf('/api/v1/agents') > api.calls.indexOf(AUTH_REFRESH_HREF), true);
+  });
+
+  it('returns a 401 from the retried request without refreshing again', async () => {
+    const calls: string[] = [];
+    const wrapped = createAuthAwareFetch(async input => {
+      calls.push(String(input));
+      return new Response(null, { status: String(input) === AUTH_REFRESH_HREF ? 204 : 401 });
+    });
+
+    const response = await wrapped('/api/v1/models');
+
+    assert.equal(response.status, 401);
+    assert.deepEqual(calls, ['/api/v1/models', AUTH_REFRESH_HREF, '/api/v1/models']);
+  });
+
+  it('hands the original 401 to onRefreshFailed when refresh fails', async () => {
+    const api = createFakeApi({ refreshStatus: 401 });
+    const wrapped = createAuthAwareFetch(api.baseFetch, { onRefreshFailed: response => Promise.resolve(response) });
+
+    const response = await wrapped('/api/v1/auth/me');
+
+    assert.equal(response.status, 401);
+    assert.deepEqual(api.calls, ['/api/v1/auth/me', AUTH_REFRESH_HREF]);
   });
 });
 
