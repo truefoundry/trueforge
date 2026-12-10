@@ -106,10 +106,10 @@ export const patchDecisionModelRoute = createRoute({
   method: 'patch',
   path: '/{name}',
   tags: [OpenApiTag.MODELS],
-  summary: 'Update decision model flags',
-  description: 'Make a decision model the one Auto uses, or clear it. At most one per tenant is the default.',
+  summary: 'Set the default decision model',
+  description: 'Make a decision model the one Auto uses, replacing the current default.',
   'x-fern-sdk-group-name': ['settings', 'decisionModels'],
-  'x-fern-sdk-method-name': 'update',
+  'x-fern-sdk-method-name': 'setDefault',
   request: {
     params: DecisionModelNameParamsSchema,
     body: {
@@ -138,7 +138,7 @@ export const deleteDecisionModelRoute = createRoute({
   path: '/{name}',
   tags: [OpenApiTag.MODELS],
   summary: 'Delete a decision model',
-  description: 'Rejected for the default decision model; make another the default or clear the flag first.',
+  description: 'Rejected for the default decision model; make another the default first.',
   'x-fern-sdk-group-name': ['settings', 'decisionModels'],
   'x-fern-sdk-method-name': 'delete',
   request: {

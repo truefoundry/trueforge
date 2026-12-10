@@ -363,7 +363,7 @@ export class DecisionModelsClient {
     }
 
     /**
-     * Rejected for the default decision model; make another the default or clear the flag first.
+     * Rejected for the default decision model; make another the default first.
      *
      * @param {string} name - Decision model name.
      * @param {DecisionModelsClient.RequestOptions} requestOptions - Request-specific configuration.
@@ -463,7 +463,7 @@ export class DecisionModelsClient {
     }
 
     /**
-     * Make a decision model the one Auto uses, or clear it. At most one per tenant is the default.
+     * Make a decision model the one Auto uses, replacing the current default.
      *
      * @param {string} name - Decision model name.
      * @param {TrueForge.settings.PatchDecisionModelRequest} request
@@ -475,19 +475,17 @@ export class DecisionModelsClient {
      * @throws {@link errors.TrueForgeTimeoutError}
      *
      * @example
-     *     await client.settings.decisionModels.update("name", {
-     *         isDefault: true
-     *     })
+     *     await client.settings.decisionModels.setDefault("name", {})
      */
-    public update(
+    public setDefault(
         name: string,
         request: TrueForge.settings.PatchDecisionModelRequest,
         requestOptions?: DecisionModelsClient.RequestOptions,
     ): core.HttpResponsePromise<TrueForge.GetDecisionModelResponse> {
-        return core.HttpResponsePromise.fromPromise(this.__update(name, request, requestOptions));
+        return core.HttpResponsePromise.fromPromise(this.__setDefault(name, request, requestOptions));
     }
 
-    private async __update(
+    private async __setDefault(
         name: string,
         request: TrueForge.settings.PatchDecisionModelRequest,
         requestOptions?: DecisionModelsClient.RequestOptions,
@@ -510,12 +508,15 @@ export class DecisionModelsClient {
             queryString: core.url.queryBuilder().mergeAdditional(requestOptions?.queryParams).build(),
             requestType: "json",
             body: mergeAdditionalBodyParameters(
-                serializers.settings.PatchDecisionModelRequest.jsonOrThrow(request, {
-                    unrecognizedObjectKeys: "passthrough",
-                    allowUnrecognizedUnionMembers: true,
-                    allowUnrecognizedEnumValues: true,
-                    omitUndefined: true,
-                }),
+                {
+                    ...serializers.settings.PatchDecisionModelRequest.jsonOrThrow(request, {
+                        unrecognizedObjectKeys: "passthrough",
+                        allowUnrecognizedUnionMembers: true,
+                        allowUnrecognizedEnumValues: true,
+                        omitUndefined: true,
+                    }),
+                    is_default: true,
+                },
                 requestOptions?.additionalBodyParameters,
             ),
             timeoutMs: (requestOptions?.timeoutInSeconds ?? this._options?.timeoutInSeconds ?? 60) * 1000,

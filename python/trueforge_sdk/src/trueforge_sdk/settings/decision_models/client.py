@@ -140,7 +140,7 @@ class DecisionModelsClient:
         self, *, name: str, request_options: typing.Optional[RequestOptions] = None
     ) -> DeleteDecisionModelResponse:
         """
-        Rejected for the default decision model; make another the default or clear the flag first.
+        Rejected for the default decision model; make another the default first.
 
         Parameters
         ----------
@@ -170,19 +170,16 @@ class DecisionModelsClient:
         _response = self._raw_client.delete(name=name, request_options=request_options)
         return _response.data
 
-    def update(
-        self, *, name: str, is_default: bool, request_options: typing.Optional[RequestOptions] = None
+    def set_default(
+        self, *, name: str, request_options: typing.Optional[RequestOptions] = None
     ) -> GetDecisionModelResponse:
         """
-        Make a decision model the one Auto uses, or clear it. At most one per tenant is the default.
+        Make a decision model the one Auto uses, replacing the current default.
 
         Parameters
         ----------
         name : str
             Decision model name.
-
-        is_default : bool
-            True makes this the decision model Auto uses, replacing any other; false clears it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -200,12 +197,11 @@ class DecisionModelsClient:
             token="YOUR_TOKEN",
             base_url="https://yourhost.com/path/to/api",
         )
-        client.settings.decision_models.update(
+        client.settings.decision_models.set_default(
             name="name",
-            is_default=True,
         )
         """
-        _response = self._raw_client.update(name=name, is_default=is_default, request_options=request_options)
+        _response = self._raw_client.set_default(name=name, request_options=request_options)
         return _response.data
 
 
@@ -359,7 +355,7 @@ class AsyncDecisionModelsClient:
         self, *, name: str, request_options: typing.Optional[RequestOptions] = None
     ) -> DeleteDecisionModelResponse:
         """
-        Rejected for the default decision model; make another the default or clear the flag first.
+        Rejected for the default decision model; make another the default first.
 
         Parameters
         ----------
@@ -397,19 +393,16 @@ class AsyncDecisionModelsClient:
         _response = await self._raw_client.delete(name=name, request_options=request_options)
         return _response.data
 
-    async def update(
-        self, *, name: str, is_default: bool, request_options: typing.Optional[RequestOptions] = None
+    async def set_default(
+        self, *, name: str, request_options: typing.Optional[RequestOptions] = None
     ) -> GetDecisionModelResponse:
         """
-        Make a decision model the one Auto uses, or clear it. At most one per tenant is the default.
+        Make a decision model the one Auto uses, replacing the current default.
 
         Parameters
         ----------
         name : str
             Decision model name.
-
-        is_default : bool
-            True makes this the decision model Auto uses, replacing any other; false clears it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -432,13 +425,12 @@ class AsyncDecisionModelsClient:
 
 
         async def main() -> None:
-            await client.settings.decision_models.update(
+            await client.settings.decision_models.set_default(
                 name="name",
-                is_default=True,
             )
 
 
         asyncio.run(main())
         """
-        _response = await self._raw_client.update(name=name, is_default=is_default, request_options=request_options)
+        _response = await self._raw_client.set_default(name=name, request_options=request_options)
         return _response.data

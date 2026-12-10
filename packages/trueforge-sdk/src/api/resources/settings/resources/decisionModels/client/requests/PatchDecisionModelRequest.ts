@@ -2,11 +2,6 @@
 
 /**
  * @example
- *     {
- *         isDefault: true
- *     }
+ *     {}
  */
-export interface PatchDecisionModelRequest {
-    /** True makes this the decision model Auto uses, replacing any other; false clears it. */
-    isDefault: boolean;
-}
+export type PatchDecisionModelRequest = {};

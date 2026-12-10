@@ -20,7 +20,6 @@ import type {
   ConfiguredDecisionModel,
   CreateDecisionModelRequest,
   DecisionModelManifest,
-  PatchDecisionModelRequest,
   UpdateDecisionModelRequest,
 } from '../schemas/decisionModel';
 import {
@@ -163,15 +162,10 @@ export function createDecisionModelsRouter<TTransaction>(deps: DecisionModelsRou
   const patchHandler: RouteHandler<typeof patchDecisionModelRoute> = async c => {
     const store = deps.decisionModelStore;
     const { name } = c.req.valid('param');
-    const body: PatchDecisionModelRequest = c.req.valid('json');
     const requestContext = deps.resolveRequestContext(c);
     const key = { tenant_id: requestContext.tenant_id, name };
     try {
-      const record = await deps.withTransaction(transaction =>
-        body.is_default
-          ? store.setDefaultDecisionModel(key, transaction)
-          : store.clearDefaultDecisionModel(key, transaction),
-      );
+      const record = await deps.withTransaction(transaction => store.setDefaultDecisionModel(key, transaction));
       if (record === undefined) {
         return c.json({ error: { message: `Decision model not found: ${name}` } }, 404);
       }
@@ -205,7 +199,7 @@ export function createDecisionModelsRouter<TTransaction>(deps: DecisionModelsRou
     }
     if (outcome === 'is_default') {
       return c.json(
-        { error: { message: `Decision model "${name}" is the default; make another the default or clear it first` } },
+        { error: { message: `Decision model "${name}" is the default; make another the default first` } },
         409,
       );
     }

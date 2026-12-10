@@ -91,11 +91,6 @@ export interface IDecisionModelStore<TTransaction = never> {
     input: SetDefaultDecisionModelInput,
     transaction?: TTransaction,
   ): Promise<DecisionModelRecord | undefined>;
-  /** Clears the flag on the row. Undefined when it does not exist. */
-  clearDefaultDecisionModel(
-    input: SetDefaultDecisionModelInput,
-    transaction?: TTransaction,
-  ): Promise<DecisionModelRecord | undefined>;
   /** Returns whether a row was removed. */
   deleteDecisionModel(input: DeleteDecisionModelInput, transaction?: TTransaction): Promise<boolean>;
 }

@@ -7,12 +7,8 @@ import type * as serializers from "../../../../../../index.js";
 export const PatchDecisionModelRequest: core.serialization.Schema<
     serializers.settings.PatchDecisionModelRequest.Raw,
     TrueForge.settings.PatchDecisionModelRequest
-> = core.serialization.object({
-    isDefault: core.serialization.property("is_default", core.serialization.boolean()),
-});
+> = core.serialization.object({});
 
 export declare namespace PatchDecisionModelRequest {
-    export interface Raw {
-        is_default: boolean;
-    }
+    export type Raw = {};
 }

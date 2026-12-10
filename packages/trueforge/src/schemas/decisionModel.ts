@@ -68,9 +68,7 @@ export const UpdateDecisionModelRequestSchema = z
 
 export const PatchDecisionModelRequestSchema = z
   .object({
-    is_default: z
-      .boolean()
-      .describe('True makes this the decision model Auto uses, replacing any other; false clears it.'),
+    is_default: z.literal(true).describe('Makes this the decision model Auto uses, replacing the current default.'),
   })
   .strict()
   .openapi('PatchDecisionModelRequest');
@@ -88,5 +86,4 @@ export const DeleteDecisionModelResponseSchema = z.object({}).openapi('DeleteDec
 export type DecisionModelManifest = z.infer<typeof DecisionModelManifestSchema>;
 export type ConfiguredDecisionModel = z.infer<typeof ConfiguredDecisionModelSchema>;
 export type CreateDecisionModelRequest = z.infer<typeof CreateDecisionModelRequestSchema>;
-export type PatchDecisionModelRequest = z.infer<typeof PatchDecisionModelRequestSchema>;
 export type UpdateDecisionModelRequest = z.infer<typeof UpdateDecisionModelRequestSchema>;

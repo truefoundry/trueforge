@@ -91,7 +91,7 @@ export function createDecisionModelCatalog(client: TrueForge): DecisionModelCata
       return toUiDecisionModel(body.data);
     },
     setDefaultDecisionModel: async ({ name }) => {
-      const body = await client.settings.decisionModels.update(name, { isDefault: true });
+      const body = await client.settings.decisionModels.setDefault(name, {});
       return toUiDecisionModel(body.data);
     },
     deleteDecisionModel: async ({ name }) => {

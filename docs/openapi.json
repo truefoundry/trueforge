@@ -4098,7 +4098,10 @@
         "additionalProperties": false,
         "properties": {
           "is_default": {
-            "description": "True makes this the decision model Auto uses, replacing any other; false clears it.",
+            "description": "Makes this the decision model Auto uses, replacing the current default.",
+            "enum": [
+              true
+            ],
             "type": "boolean"
           }
         },
@@ -12960,7 +12963,7 @@
     },
     "/api/v1/settings/decision-models/{name}": {
       "delete": {
-        "description": "Rejected for the default decision model; make another the default or clear the flag first.",
+        "description": "Rejected for the default decision model; make another the default first.",
         "parameters": [
           {
             "description": "Decision model name.",
@@ -13017,7 +13020,7 @@
         "x-fern-sdk-method-name": "delete"
       },
       "patch": {
-        "description": "Make a decision model the one Auto uses, or clear it. At most one per tenant is the default.",
+        "description": "Make a decision model the one Auto uses, replacing the current default.",
         "parameters": [
           {
             "description": "Decision model name.",
@@ -13073,7 +13076,7 @@
             "description": "The default changed concurrently."
           }
         },
-        "summary": "Update decision model flags",
+        "summary": "Set the default decision model",
         "tags": [
           "Models"
         ],
@@ -13081,7 +13084,7 @@
           "settings",
           "decisionModels"
         ],
-        "x-fern-sdk-method-name": "update"
+        "x-fern-sdk-method-name": "setDefault"
       }
     },
     "/api/v1/settings/mcp-servers": {

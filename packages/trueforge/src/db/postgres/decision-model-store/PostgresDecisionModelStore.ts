@@ -197,27 +197,6 @@ export class PostgresDecisionModelStore implements IDecisionModelStore<Transacti
     return transaction ? await write(transaction) : await this.#db.transaction().execute(write);
   }
 
-  async clearDefaultDecisionModel(
-    input: SetDefaultDecisionModelInput,
-    transaction?: Transaction<Database>,
-  ): Promise<DecisionModelRecord | undefined> {
-    const write = async (db: Transaction<Database>) => {
-      const target = await this.getDecisionModelForUpdate(input, db);
-      if (target === undefined) {
-        return undefined;
-      }
-      // `updated_at` tracks edits to the manifest, which a flag change is not.
-      await db
-        .updateTable('decision_model')
-        .set({ is_default: false })
-        .where('tenant_id', '=', input.tenant_id)
-        .where('name', '=', input.name)
-        .execute();
-      return await this.getDecisionModel(input, db);
-    };
-    return transaction ? await write(transaction) : await this.#db.transaction().execute(write);
-  }
-
   async deleteDecisionModel(input: DeleteDecisionModelInput, transaction?: Transaction<Database>): Promise<boolean> {
     const db = transaction ?? this.#db;
     const result = await db

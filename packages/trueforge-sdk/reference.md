@@ -4863,7 +4863,7 @@ await client.settings.decisionModels.createOrUpdate({
 <dl>
 <dd>
 
-Rejected for the default decision model; make another the default or clear the flag first.
+Rejected for the default decision model; make another the default first.
 </dd>
 </dl>
 </dd>
@@ -4914,7 +4914,7 @@ await client.settings.decisionModels.delete("name");
 </dl>
 </details>
 
-<details><summary><code>client.settings.decisionModels.<a href="/src/api/resources/settings/resources/decisionModels/client/Client.ts">update</a>(name, { ...params }) -> TrueForge.GetDecisionModelResponse</code></summary>
+<details><summary><code>client.settings.decisionModels.<a href="/src/api/resources/settings/resources/decisionModels/client/Client.ts">setDefault</a>(name, { ...params }) -> TrueForge.GetDecisionModelResponse</code></summary>
 <dl>
 <dd>
 
@@ -4926,7 +4926,7 @@ await client.settings.decisionModels.delete("name");
 <dl>
 <dd>
 
-Make a decision model the one Auto uses, or clear it. At most one per tenant is the default.
+Make a decision model the one Auto uses, replacing the current default.
 </dd>
 </dl>
 </dd>
@@ -4941,9 +4941,7 @@ Make a decision model the one Auto uses, or clear it. At most one per tenant is 
 <dd>
 
 ```typescript
-await client.settings.decisionModels.update("name", {
-    isDefault: true
-});
+await client.settings.decisionModels.setDefault("name", {});
 
 ```
 </dd>

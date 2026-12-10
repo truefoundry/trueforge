@@ -401,7 +401,7 @@ describe("DecisionModelsClient", () => {
         }).rejects.toThrow(TrueForgeTypes.ConflictError);
     });
 
-    test("update (1)", async () => {
+    test("setDefault (1)", async () => {
         const server = mockServerPool.createServer();
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
         const rawRequestBody = { is_default: true };
@@ -428,9 +428,7 @@ describe("DecisionModelsClient", () => {
             .jsonBody(rawResponseBody)
             .build();
 
-        const response = await client.settings.decisionModels.update("name", {
-            isDefault: true,
-        });
+        const response = await client.settings.decisionModels.setDefault("name", {});
         expect(response).toEqual({
             data: {
                 isDefault: true,
@@ -448,7 +446,7 @@ describe("DecisionModelsClient", () => {
         });
     });
 
-    test("update (2)", async () => {
+    test("setDefault (2)", async () => {
         const server = mockServerPool.createServer();
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
         const rawRequestBody = { is_default: true };
@@ -464,13 +462,11 @@ describe("DecisionModelsClient", () => {
             .build();
 
         await expect(async () => {
-            return await client.settings.decisionModels.update("name", {
-                isDefault: true,
-            });
+            return await client.settings.decisionModels.setDefault("name", {});
         }).rejects.toThrow(TrueForgeTypes.NotFoundError);
     });
 
-    test("update (3)", async () => {
+    test("setDefault (3)", async () => {
         const server = mockServerPool.createServer();
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
         const rawRequestBody = { is_default: true };
@@ -486,9 +482,7 @@ describe("DecisionModelsClient", () => {
             .build();
 
         await expect(async () => {
-            return await client.settings.decisionModels.update("name", {
-                isDefault: true,
-            });
+            return await client.settings.decisionModels.setDefault("name", {});
         }).rejects.toThrow(TrueForgeTypes.ConflictError);
     });
 });

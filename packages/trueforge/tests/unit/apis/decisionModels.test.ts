@@ -336,7 +336,7 @@ describe('settings decision-models router', () => {
     expect((await store.getDefaultDecisionModel({ tenant_id: 'default' }))?.name).toBe('first');
   });
 
-  it('PATCH moves the default, and clears it', async () => {
+  it('PATCH moves the default but cannot clear it', async () => {
     const { router, store } = await createRouter();
     await router.request('/', putInit({ ...manifest, name: 'first', auth: { api_key: 'key-1' } }));
     await router.request('/', putInit({ ...manifest, name: 'second', auth: { api_key: 'key-2' } }));
@@ -348,8 +348,8 @@ describe('settings decision-models router', () => {
     expect((await store.getDefaultDecisionModel({ tenant_id: 'default' }))?.name).toBe('second');
 
     const cleared = await router.request('/second', patchInit({ is_default: false }));
-    expect(cleared.status).toBe(200);
-    expect(await store.getDefaultDecisionModel({ tenant_id: 'default' })).toBeUndefined();
+    expect(cleared.status).toBe(400);
+    expect((await store.getDefaultDecisionModel({ tenant_id: 'default' }))?.name).toBe('second');
   });
 
   it('PATCH 404s for an unknown name and rejects a missing flag', async () => {
@@ -374,8 +374,13 @@ describe('settings decision-models router', () => {
 
     const missing = await router.request('/other', { method: 'DELETE' });
     expect(missing.status).toBe(404);
+  });
 
-    await router.request('/default', patchInit({ is_default: false }));
-    expect((await router.request('/default', { method: 'DELETE' })).status).toBe(200);
+  it('DELETE refuses the default even when it is the only decision model', async () => {
+    const { router, store } = await createRouter();
+    await router.request('/', putInit({ ...manifest, auth: { api_key: 'secret-key' } }));
+
+    expect((await router.request('/default', { method: 'DELETE' })).status).toBe(409);
+    expect(await store.getDecisionModel(key('default'))).toBeDefined();
   });
 });

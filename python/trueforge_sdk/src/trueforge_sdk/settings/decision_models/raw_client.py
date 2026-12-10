@@ -243,7 +243,7 @@ class RawDecisionModelsClient:
         self, *, name: str, request_options: typing.Optional[RequestOptions] = None
     ) -> HttpResponse[DeleteDecisionModelResponse]:
         """
-        Rejected for the default decision model; make another the default or clear the flag first.
+        Rejected for the default decision model; make another the default first.
 
         Parameters
         ----------
@@ -304,19 +304,16 @@ class RawDecisionModelsClient:
             )
         raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response_json)
 
-    def update(
-        self, *, name: str, is_default: bool, request_options: typing.Optional[RequestOptions] = None
+    def set_default(
+        self, *, name: str, request_options: typing.Optional[RequestOptions] = None
     ) -> HttpResponse[GetDecisionModelResponse]:
         """
-        Make a decision model the one Auto uses, or clear it. At most one per tenant is the default.
+        Make a decision model the one Auto uses, replacing the current default.
 
         Parameters
         ----------
         name : str
             Decision model name.
-
-        is_default : bool
-            True makes this the decision model Auto uses, replacing any other; false clears it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -330,7 +327,7 @@ class RawDecisionModelsClient:
             f"api/v1/settings/decision-models/{encode_path_param(name)}",
             method="PATCH",
             json={
-                "is_default": is_default,
+                "is_default": True,
             },
             headers={
                 "content-type": "application/json",
@@ -596,7 +593,7 @@ class AsyncRawDecisionModelsClient:
         self, *, name: str, request_options: typing.Optional[RequestOptions] = None
     ) -> AsyncHttpResponse[DeleteDecisionModelResponse]:
         """
-        Rejected for the default decision model; make another the default or clear the flag first.
+        Rejected for the default decision model; make another the default first.
 
         Parameters
         ----------
@@ -657,19 +654,16 @@ class AsyncRawDecisionModelsClient:
             )
         raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response_json)
 
-    async def update(
-        self, *, name: str, is_default: bool, request_options: typing.Optional[RequestOptions] = None
+    async def set_default(
+        self, *, name: str, request_options: typing.Optional[RequestOptions] = None
     ) -> AsyncHttpResponse[GetDecisionModelResponse]:
         """
-        Make a decision model the one Auto uses, or clear it. At most one per tenant is the default.
+        Make a decision model the one Auto uses, replacing the current default.
 
         Parameters
         ----------
         name : str
             Decision model name.
-
-        is_default : bool
-            True makes this the decision model Auto uses, replacing any other; false clears it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -683,7 +677,7 @@ class AsyncRawDecisionModelsClient:
             f"api/v1/settings/decision-models/{encode_path_param(name)}",
             method="PATCH",
             json={
-                "is_default": is_default,
+                "is_default": True,
             },
             headers={
                 "content-type": "application/json",

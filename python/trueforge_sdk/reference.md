@@ -5743,7 +5743,7 @@ client.settings.decision_models.create_or_update(
 <dl>
 <dd>
 
-Rejected for the default decision model; make another the default or clear the flag first.
+Rejected for the default decision model; make another the default first.
 </dd>
 </dl>
 </dd>
@@ -5803,7 +5803,7 @@ client.settings.decision_models.delete(
 </dl>
 </details>
 
-<details><summary><code>client.settings.decision_models.<a href="src/trueforge_sdk/settings/decision_models/client.py#L173-L209">update</a>(...) -> GetDecisionModelResponse</code></summary>
+<details><summary><code>client.settings.decision_models.<a href="src/trueforge_sdk/settings/decision_models/client.py#L173-L205">set_default</a>(...) -> GetDecisionModelResponse</code></summary>
 <dl>
 <dd>
 
@@ -5815,7 +5815,7 @@ client.settings.decision_models.delete(
 <dl>
 <dd>
 
-Make a decision model the one Auto uses, or clear it. At most one per tenant is the default.
+Make a decision model the one Auto uses, replacing the current default.
 </dd>
 </dl>
 </dd>
@@ -5837,9 +5837,8 @@ client = TrueForge(
     base_url="https://yourhost.com/path/to/api",
 )
 
-client.settings.decision_models.update(
+client.settings.decision_models.set_default(
     name="name",
-    is_default=True,
 )
 
 ```
@@ -5864,7 +5863,7 @@ client.settings.decision_models.update(
 <dl>
 <dd>
 
-**is_default:** `bool` — True makes this the decision model Auto uses, replacing any other; false clears it.
+**is_default:** `typing.Literal` — Makes this the decision model Auto uses, replacing the current default.
     
 </dd>
 </dl>

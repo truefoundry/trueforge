@@ -56,7 +56,7 @@ describe('createStoredDecisionModelRouting', () => {
     // The first model created claims the default; the second does not.
     await expect(resolve('default')).resolves.toMatchObject({ status: 'available' });
 
-    await decisionModelStore.clearDefaultDecisionModel({ tenant_id: 'default', name: 'first' });
+    await decisionModelStore.deleteDecisionModel({ tenant_id: 'default', name: 'first' });
     await expect(resolve('default')).resolves.toEqual({ status: 'unavailable', reason: 'no_decision_model' });
 
     await decisionModelStore.setDefaultDecisionModel({ tenant_id: 'default', name: 'second' });
