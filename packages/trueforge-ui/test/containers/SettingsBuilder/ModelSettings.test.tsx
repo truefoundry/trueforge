@@ -167,8 +167,9 @@ describe('ModelSettings removal', () => {
 });
 
 /** A model as `getModels` lists it: tiers when Auto can route to it, a reason when it can't, nothing when unreported. */
-type TestModel =
-  { name: string; categories: AutoRoutingCategory[] } | { name: string; unsupportedReason: string } | { name: string };
+type TestModel = (
+  { name: string; categories: AutoRoutingCategory[] } | { name: string; unsupportedReason: string } | { name: string }
+) & { contextLength?: number; maxOutputTokens?: number };
 
 function toModelSelection(model: TestModel): ModelSelection {
   const [account = 'acct', id = model.name] = model.name.split('/');
@@ -182,7 +183,11 @@ function toModelSelection(model: TestModel): ModelSelection {
     id,
     name: model.name,
     provider: { name: account },
-    properties: autoRouting === undefined ? {} : { autoRouting },
+    properties: {
+      ...(autoRouting === undefined ? {} : { autoRouting }),
+      ...(model.contextLength === undefined ? {} : { contextLength: model.contextLength }),
+      ...(model.maxOutputTokens === undefined ? {} : { maxOutputTokens: model.maxOutputTokens }),
+    },
   };
 }
 
@@ -195,10 +200,11 @@ describe('ModelSettings Auto mode switch', () => {
 
   function renderAutoSettings({
     autoModelRouting,
-    manageProviders = true,
+    manageProviders = false,
     autoSettingsEnabled = true,
     configuration,
     models = [],
+    providers = [builtInProvider],
   }: {
     autoModelRouting: AgentBuilderCapabilitiesResponse['data']['autoModelRouting'];
     manageProviders?: boolean;
@@ -206,8 +212,10 @@ describe('ModelSettings Auto mode switch', () => {
     autoSettingsEnabled?: boolean;
     configuration: ConfigurationServer;
     models?: TestModel[];
+    /** Configured providers the standalone list renders; ignored when `manageProviders` is false. */
+    providers?: ModelProviderBase[];
   }) {
-    const listModelProviders = vi.fn(async () => [builtInProvider]);
+    const listModelProviders = vi.fn(async () => providers);
     const getCapabilities = vi.fn(async () => ({
       data: {
         sandbox: { enabled: true },
@@ -939,6 +947,7 @@ describe('ModelSettings Auto mode switch', () => {
   it('shows no switch when the caller may not open the Auto settings', async () => {
     renderAutoSettings({
       autoModelRouting: { status: 'enabled' },
+      manageProviders: true,
       autoSettingsEnabled: false,
       configuration: { getConfiguration: async () => autoOn, updateConfiguration: vi.fn() },
     });
@@ -951,11 +960,222 @@ describe('ModelSettings Auto mode switch', () => {
   it('shows no switch when the server does not set up Auto mode', async () => {
     renderAutoSettings({
       autoModelRouting: { status: 'not_supported' },
+      manageProviders: true,
       configuration: { getConfiguration: async () => autoOn, updateConfiguration: vi.fn() },
     });
 
     await screen.findByText('gpt-4-1');
     expect(screen.queryByRole('switch', { name: 'Auto model routing' })).toBeNull();
     expect(screen.queryByTestId('auto-mode-setting-skeleton')).toBeNull();
+  });
+
+  describe('standalone Auto routing', () => {
+    const haiku = { name: 'acct/haiku', categories: ['basic', 'standard'] } satisfies TestModel;
+    const sonnet = { name: 'acct/sonnet', categories: ['standard', 'advanced'] } satisfies TestModel;
+    const opus = { name: 'acct/opus', categories: ['advanced', 'frontier'] } satisfies TestModel;
+    const gemini = { name: 'acct/gemini', categories: ['standard'] } satisfies TestModel;
+    const fable = {
+      name: 'acct/fable',
+      unsupportedReason: 'This model does not support tool calling.',
+    } satisfies TestModel;
+    const catalog: TestModel[] = [haiku, sonnet, opus, gemini, fable];
+    // Together haiku, sonnet, opus and gemini cover every tier.
+    const covering = [haiku, sonnet, opus, gemini].map(model => model.name);
+
+    const stdProvider: ModelProviderBase = {
+      id: 'acct',
+      type: 'openai',
+      name: 'acct',
+      models: [
+        { id: 'haiku', name: 'haiku' },
+        { id: 'sonnet', name: 'sonnet' },
+        { id: 'opus', name: 'opus' },
+        { id: 'gemini', name: 'gemini' },
+        { id: 'fable', name: 'fable' },
+      ],
+    };
+
+    const withModels = (candidateModels: string[], enabled = true) => ({
+      ...autoOn,
+      autoModelRouting: { enabled, candidateModels },
+    });
+
+    const renderStandalone = ({
+      autoModelRouting = { status: 'enabled' },
+      configuration,
+      models = catalog,
+    }: {
+      autoModelRouting?: AgentBuilderCapabilitiesResponse['data']['autoModelRouting'];
+      configuration: ConfigurationServer;
+      models?: TestModel[];
+    }) =>
+      renderAutoSettings({ autoModelRouting, manageProviders: true, models, providers: [stdProvider], configuration });
+
+    const findAutoSwitch = (fqn: string) => screen.findByRole('switch', { name: `Use ${fqn} in Auto` });
+
+    it('shows no Auto header or columns when routing is not supported', async () => {
+      renderStandalone({
+        autoModelRouting: { status: 'not_supported' },
+        configuration: { getConfiguration: async () => withModels(covering), updateConfiguration: vi.fn() },
+      });
+
+      await screen.findByRole('button', { name: 'Edit acct' });
+      expect(screen.queryByRole('switch', { name: 'Auto model routing' })).toBeNull();
+      expect(screen.queryByText('Use in Auto')).toBeNull();
+      expect(screen.queryByRole('switch', { name: 'Use acct/haiku in Auto' })).toBeNull();
+    });
+
+    it('shows plain rows with a sublabel and trash while Auto is off', async () => {
+      renderStandalone({
+        autoModelRouting: { status: 'disabled', reason: 'Auto mode is turned off for this tenant.' },
+        models: [{ name: 'acct/haiku', categories: ['basic'], contextLength: 128000 }],
+        configuration: { getConfiguration: async () => withModels(covering, false), updateConfiguration: vi.fn() },
+      });
+
+      expect(await screen.findByText('128K context')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Remove haiku' })).toBeInTheDocument();
+      expect(screen.queryByText('Use in Auto')).toBeNull();
+      expect(screen.queryByRole('switch', { name: 'Use acct/haiku in Auto' })).toBeNull();
+    });
+
+    it('saves the candidate list immediately when a Use-in-Auto toggle flips', async () => {
+      const updateConfiguration = vi.fn(async (request: UpdateTenantConfigurationRequest) =>
+        withModels(request.autoModelRouting?.candidateModels ?? []),
+      );
+      renderStandalone({ configuration: { getConfiguration: async () => withModels(covering), updateConfiguration } });
+
+      const toggle = await findAutoSwitch('acct/gemini');
+      expect(toggle).toHaveAttribute('aria-checked', 'true');
+      toggle.click();
+
+      await waitFor(() =>
+        expect(updateConfiguration).toHaveBeenCalledWith({
+          autoModelRouting: { candidateModels: ['acct/haiku', 'acct/sonnet', 'acct/opus'] },
+        }),
+      );
+    });
+
+    it('reverts the toggle and shows the error when the save is refused', async () => {
+      const updateConfiguration = vi.fn(() => Promise.reject(new Error('Models are not available')));
+      renderStandalone({ configuration: { getConfiguration: async () => withModels(covering), updateConfiguration } });
+
+      (await findAutoSwitch('acct/gemini')).click();
+
+      expect(await screen.findByText('Models are not available')).toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.getByRole('switch', { name: 'Use acct/gemini in Auto' })).toHaveAttribute('aria-checked', 'true'),
+      );
+    });
+
+    it('disables the toggle for an unsupported model and shows its reason', async () => {
+      renderStandalone({
+        configuration: { getConfiguration: async () => withModels(covering), updateConfiguration: vi.fn() },
+      });
+
+      expect(await findAutoSwitch('acct/fable')).toBeDisabled();
+      expect(screen.getByText('This model does not support tool calling.')).toBeInTheDocument();
+    });
+
+    it('builds the first list as a draft and turns Auto on with it', async () => {
+      const updateConfiguration = vi.fn(async (request: UpdateTenantConfigurationRequest) =>
+        withModels(request.autoModelRouting?.candidateModels ?? []),
+      );
+      renderStandalone({
+        autoModelRouting: { status: 'disabled', reason: 'Auto mode is turned off for this tenant.' },
+        configuration: { getConfiguration: async () => withModels([], false), updateConfiguration },
+      });
+
+      const headerSwitch = await screen.findByRole('switch', { name: 'Auto model routing' });
+      expect(headerSwitch).toHaveAttribute('aria-checked', 'false');
+      headerSwitch.click();
+
+      const turnOn = await screen.findByRole('button', { name: 'Turn on Auto' });
+      expect(turnOn).toBeDisabled();
+      expect(screen.getByRole('status')).toHaveTextContent('No models selected. Pick at least 3 to turn on Auto.');
+      expect(updateConfiguration).not.toHaveBeenCalled();
+
+      // A partial list is still held back (here a tier is left uncovered).
+      (await findAutoSwitch('acct/haiku')).click();
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Turn on Auto' })).toBeDisabled());
+
+      (await findAutoSwitch('acct/sonnet')).click();
+      (await findAutoSwitch('acct/opus')).click();
+      (await findAutoSwitch('acct/gemini')).click();
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Turn on Auto' })).toBeEnabled());
+
+      fireEvent.click(screen.getByRole('button', { name: 'Turn on Auto' }));
+      await waitFor(() =>
+        expect(updateConfiguration).toHaveBeenCalledWith({
+          autoModelRouting: { enabled: true, candidateModels: covering },
+        }),
+      );
+      // The save turns Auto on, settling the switch.
+      await waitFor(() =>
+        expect(screen.getByRole('switch', { name: 'Auto model routing' })).toHaveAttribute('aria-checked', 'true'),
+      );
+    });
+
+    it('discards the draft when the switch is flipped back off', async () => {
+      const updateConfiguration = vi.fn(async () => withModels([]));
+      renderStandalone({
+        autoModelRouting: { status: 'disabled', reason: 'Auto mode is turned off for this tenant.' },
+        configuration: { getConfiguration: async () => withModels([], false), updateConfiguration },
+      });
+
+      const headerSwitch = await screen.findByRole('switch', { name: 'Auto model routing' });
+      headerSwitch.click();
+      (await findAutoSwitch('acct/haiku')).click();
+
+      screen.getByRole('switch', { name: 'Auto model routing' }).click();
+
+      await waitFor(() =>
+        expect(screen.getByRole('switch', { name: 'Auto model routing' })).toHaveAttribute('aria-checked', 'false'),
+      );
+      expect(screen.queryByRole('button', { name: 'Turn on Auto' })).toBeNull();
+      expect(updateConfiguration).not.toHaveBeenCalled();
+    });
+
+    it('re-enables directly via the API when a list was kept from before', async () => {
+      const updateConfiguration = vi.fn(async () => withModels(covering));
+      renderStandalone({
+        autoModelRouting: { status: 'disabled', reason: 'Auto mode is turned off for this tenant.' },
+        configuration: { getConfiguration: async () => withModels(covering, false), updateConfiguration },
+      });
+
+      (await screen.findByRole('switch', { name: 'Auto model routing' })).click();
+
+      await waitFor(() => expect(updateConfiguration).toHaveBeenCalledWith({ autoModelRouting: { enabled: true } }));
+      await waitFor(() =>
+        expect(screen.getByRole('switch', { name: 'Auto model routing' })).toHaveAttribute('aria-checked', 'true'),
+      );
+    });
+
+    it('opens a seeded draft when a direct re-enable is refused', async () => {
+      const updateConfiguration = vi.fn(() => Promise.reject(new Error('Models are not available')));
+      renderStandalone({
+        autoModelRouting: { status: 'disabled', reason: 'Auto mode is turned off for this tenant.' },
+        configuration: { getConfiguration: async () => withModels(covering, false), updateConfiguration },
+      });
+
+      (await screen.findByRole('switch', { name: 'Auto model routing' })).click();
+
+      await waitFor(() => expect(updateConfiguration).toHaveBeenCalledWith({ autoModelRouting: { enabled: true } }));
+      // The refusal drops into draft mode seeded with the saved list, every model ticked.
+      await screen.findByRole('button', { name: 'Turn on Auto' });
+      for (const name of covering) {
+        expect(await findAutoSwitch(name)).toHaveAttribute('aria-checked', 'true');
+      }
+      expect(screen.getByText('Models are not available')).toBeInTheDocument();
+    });
+
+    it('blocks removing a model that Auto still uses', async () => {
+      renderStandalone({
+        configuration: { getConfiguration: async () => withModels(covering), updateConfiguration: vi.fn() },
+      });
+
+      // haiku is in the saved Auto list, so its trash is held back; fable isn't, so it stays removable.
+      expect(await screen.findByRole('button', { name: 'Remove haiku' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Remove fable' })).toBeEnabled();
+    });
   });
 });

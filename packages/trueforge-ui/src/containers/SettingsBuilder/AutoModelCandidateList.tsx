@@ -3,7 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useId, useMemo } from 'react';
 
-import { displayModelLabel, formatTokens, ProviderMark } from '../../atoms/draft/DraftModelCatalogPanel.js';
+import { contextSublabel, displayModelLabel, ProviderMark } from '../../atoms/draft/DraftModelCatalogPanel.js';
 import { cn } from '../../atoms/lib/cn.js';
 import { AccordionContent, AccordionItem, AccordionRoot, AccordionTrigger } from '../../atoms/primitives/Accordion.js';
 import { Skeleton } from '../../atoms/primitives/Skeleton.js';
@@ -101,14 +101,6 @@ function groupByProvider(rows: readonly CandidateRow[]): ProviderGroup[] {
     }
   }
   return groups;
-}
-
-/** The capacity/limit sublabel under a model name; omitted when the host reports neither. */
-function contextSublabel({ contextLength, maxOutputTokens }: CandidateRow): string | null {
-  const parts: string[] = [];
-  if (contextLength !== undefined) parts.push(`${formatTokens(contextLength)} context`);
-  if (maxOutputTokens !== undefined) parts.push(`${formatTokens(maxOutputTokens)} output`);
-  return parts.length > 0 ? parts.join(' · ') : null;
 }
 
 /**

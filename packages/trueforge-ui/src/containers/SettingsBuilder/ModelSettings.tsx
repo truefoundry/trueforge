@@ -1,14 +1,29 @@
 'use client';
 
+import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useTrackAnalytics } from '@/analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '@/analytics/events.js';
+import { MAX_AUTO_CANDIDATE_MODELS, MIN_AUTO_CANDIDATE_MODELS } from '@/atoms/draft/autoModel.js';
+import { cn } from '@/atoms/lib/cn.js';
 import { Button } from '@/atoms/primitives/Button.js';
 import { CatalogLogo } from '@/atoms/primitives/CatalogLogo.js';
 import ConfirmDeleteDialog from '@/atoms/primitives/ConfirmDeleteDialog.js';
 import SearchInput from '@/atoms/primitives/SearchInput.js';
+import { Skeleton } from '@/atoms/primitives/Skeleton.js';
+import { Spinner } from '@/atoms/primitives/Spinner.js';
+import { Switch } from '@/atoms/primitives/Switch.js';
 import AutoModeSetting from '@/containers/SettingsBuilder/AutoModeSetting.js';
+import {
+  canSaveSelection,
+  describeSelection,
+  tierCoverageCounts,
+  uncoveredTiers,
+} from '@/containers/SettingsBuilder/autoRoutingTiers.js';
+import ConfiguredModelProviders, {
+  type AutoColumnState,
+} from '@/containers/SettingsBuilder/ConfiguredModelProviders.js';
 import ConfigureModelProviderForm, {
   type ModelProviderKeyDraft,
 } from '@/containers/SettingsBuilder/ConfigureModelProviderForm.js';
@@ -16,10 +31,19 @@ import CustomModelProviderForm, {
   type CustomProviderDraft,
 } from '@/containers/SettingsBuilder/CustomModelProviderForm.js';
 import { buildCreateModelProviderRequest } from '@/containers/SettingsBuilder/modelProviderRequest.js';
+import { useAutoModelRouting } from '@/containers/SettingsBuilder/useAutoModelRouting.js';
 import { useToasterOptional } from '@/containers/ToasterContainer.js';
 import { Icon } from '@/icons/Icon.js';
+import { useServerQueryClient } from '@/server/queryClient.js';
+import { queryKeys } from '@/server/queryKeys.js';
 import { isSettingsSectionEnabled } from '@/server/serverChrome.js';
-import { useCatalogServer, useServerCapabilities, useServerCapabilitiesSettled } from '@/server/ServerContext.js';
+import {
+  useCatalogServer,
+  useOptionalRefreshServerCapabilities,
+  useOptionalServer,
+  useServerCapabilities,
+  useServerCapabilitiesSettled,
+} from '@/server/ServerContext.js';
 import type { ModelEntry, ModelProviderBase, ModelProviderCatalogEntry } from '@/server/types.js';
 import { getErrorMessage } from '@/utils/getErrorMessage.js';
 
@@ -51,10 +75,14 @@ function catalogBaseUrl(provider: ModelProviderCatalogEntry): string {
 
 const ModelSettings = () => {
   const { modelCatalog } = useCatalogServer();
+  const server = useOptionalServer();
   const capabilities = useServerCapabilities();
   const capabilitiesSettled = useServerCapabilitiesSettled();
+  const refreshCapabilities = useOptionalRefreshServerCapabilities();
+  const queryClient = useServerQueryClient();
   const toaster = useToasterOptional();
   const track = useTrackAnalytics();
+  const auto = useAutoModelRouting();
 
   // Providers belong to the platform when `manageProviders` is false, so only the Auto mode
   // switch is the caller's to change. Unsettled capabilities withhold the provider calls.
@@ -64,6 +92,78 @@ const ModelSettings = () => {
     capabilities != null &&
     capabilities.autoModelRouting.status !== 'not_supported' &&
     isSettingsSectionEnabled({ settings: capabilities.settings, section: 'autoModelRouting' });
+
+  // The model catalog drives the standalone Auto columns (tiers) and the context sublabels on every row.
+  const modelsQuery = useQuery(
+    {
+      queryKey: queryKeys.catalog.models(),
+      queryFn: () => (server == null ? Promise.reject(new Error('Server is not configured.')) : server.getModels()),
+      enabled: server != null && canManageProviders,
+    },
+    queryClient,
+  );
+  const models = useMemo(() => modelsQuery.data ?? [], [modelsQuery.data]);
+  const modelsByFullName = useMemo(() => new Map(models.map(model => [model.name, model])), [models]);
+
+  // While turning Auto on with no saved list, the chosen models live in a local draft until "Turn on Auto" saves them.
+  const [draft, setDraft] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (auto.turningOn) setDraft(prev => prev ?? [...(auto.routing?.candidateModels ?? [])]);
+    else setDraft(null);
+  }, [auto.turningOn, auto.routing]);
+
+  // The names shown as "in Auto": the draft while turning on, the in-flight list while saving, else the saved list.
+  const autoSelectedNames = auto.turningOn
+    ? (draft ?? [])
+    : (auto.pendingCandidateModels ?? auto.routing?.candidateModels ?? []);
+
+  const handleToggleAutoModel = (fullName: string) => {
+    if (auto.turningOn) {
+      setDraft(prev => {
+        const base = prev ?? [];
+        return base.includes(fullName) ? base.filter(name => name !== fullName) : [...base, fullName];
+      });
+    } else {
+      const current = auto.routing?.candidateModels ?? [];
+      const next = current.includes(fullName) ? current.filter(name => name !== fullName) : [...current, fullName];
+      auto.saveCandidates(next);
+    }
+  };
+
+  // Standalone Auto columns are shown only once the capability is on and the switch is on (or being turned on).
+  const autoColumns: AutoColumnState | null =
+    showAutoMode && auto.switchedOn
+      ? {
+          selected: new Set(autoSelectedNames),
+          turningOn: auto.turningOn,
+          saving: auto.saving,
+          atLimit: autoSelectedNames.length >= MAX_AUTO_CANDIDATE_MODELS,
+          onToggle: handleToggleAutoModel,
+        }
+      : null;
+
+  // The draft's validity: enough models, no flagged ones, and every tier covered.
+  const draftCategories = autoSelectedNames.map(name => {
+    const routing = modelsByFullName.get(name)?.properties.autoRouting;
+    return routing?.supported === true ? routing.categories : [];
+  });
+  const draftGaps = uncoveredTiers(tierCoverageCounts(draftCategories));
+  const draftHasProblem = autoSelectedNames.some(
+    name => modelsByFullName.get(name)?.properties.autoRouting?.supported !== true,
+  );
+  const draftStatus = describeSelection({
+    selectedCount: autoSelectedNames.length,
+    gaps: draftGaps,
+    hasProblem: draftHasProblem,
+    belowMinimum: autoSelectedNames.length < MIN_AUTO_CANDIDATE_MODELS,
+    action: 'turn on Auto',
+  });
+  const draftCanTurnOn = canSaveSelection({
+    selectedCount: autoSelectedNames.length,
+    gaps: draftGaps,
+    hasProblem: draftHasProblem,
+  });
+
   const [query, setQuery] = useState('');
   const [configured, setConfigured] = useState<ModelProviderBase[]>([]);
   const [catalog, setCatalog] = useState<ModelProviderCatalogEntry[]>([]);
@@ -167,12 +267,28 @@ const ModelSettings = () => {
     setKeyError(null);
   };
 
+  const handleEditProvider = (provider: ModelProviderBase) => {
+    if (provider.type === 'custom') {
+      closeKeyEditor();
+      setFormError(null);
+      setCustomProviderToEdit(provider);
+      setCustomProviderOpen(true);
+    } else {
+      setKeyError(null);
+      setEditingCatalogType(null);
+      setEditingProviderId(provider.id);
+    }
+  };
+
   const runMutation = async (fn: () => Promise<void>, onError?: (error: unknown) => void) => {
     setBusy(true);
     setError(null);
     try {
       await fn();
       await refresh();
+      // Tiers and Auto availability depend on the model list, so pull it and the capabilities fresh.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.catalog.models() });
+      refreshCapabilities?.();
       closeKeyEditor();
     } catch (err) {
       if (onError) {
@@ -345,7 +461,68 @@ const ModelSettings = () => {
         </p>
       ) : null}
 
-      {showAutoMode ? <AutoModeSetting /> : null}
+      {/* TrueFoundry mode keeps the header + picker; standalone gets the inline header below and per-model columns. */}
+      {!canManageProviders && showAutoMode ? <AutoModeSetting /> : null}
+
+      {canManageProviders && showAutoMode && auto.available ? (
+        <div className="mt-4 flex flex-col gap-3">
+          {auto.errorMessage ? (
+            <p className="rounded-md border border-failure-bg/30 bg-failure-bg/10 px-3 py-2 text-sm text-failure-bg">
+              {auto.errorMessage}
+            </p>
+          ) : null}
+          {auto.loading ? (
+            <Skeleton data-testid="auto-mode-setting-skeleton" className="h-16 w-full rounded-xl" />
+          ) : null}
+          {auto.enabled !== undefined ? (
+            <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card-bg px-4 py-3.5">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <Icon name="shuffle" size="1rem" className="shrink-0 text-text-secondary" aria-hidden />
+                <span className="text-md font-semibold text-text-primary">Auto model routing</span>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <span className="text-xs text-text-secondary">
+                  {auto.switchedOn ? 'Auto routing enabled' : 'Auto routing disabled'}
+                </span>
+                <Switch
+                  size="md"
+                  checked={auto.switchedOn}
+                  disabled={auto.saving}
+                  // Held while saving without dimming, so the switch doesn't flash.
+                  className="disabled:opacity-100"
+                  aria-label="Auto model routing"
+                  onCheckedChange={auto.toggle}
+                />
+                {auto.saving ? <Spinner size={16} className="text-text-secondary" /> : null}
+              </div>
+            </div>
+          ) : null}
+          {auto.turningOn ? (
+            <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card-bg px-4 py-3">
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <p className="text-xs text-text-secondary">
+                  {autoSelectedNames.length} of {MAX_AUTO_CANDIDATE_MODELS} selected
+                </p>
+                {draftStatus.text ? (
+                  <p
+                    role="status"
+                    className={cn('text-xs', draftStatus.warning ? 'text-warning-bg' : 'text-text-secondary')}
+                  >
+                    {draftStatus.text}
+                  </p>
+                ) : null}
+              </div>
+              <Button.Primary
+                type="button"
+                disabled={!draftCanTurnOn}
+                onClick={() => auto.saveCandidates([...autoSelectedNames])}
+              >
+                Turn on Auto
+              </Button.Primary>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {canManageProviders ? (
         <div className="mt-4 min-w-0">
@@ -380,136 +557,28 @@ const ModelSettings = () => {
                     Configured
                   </div>
 
-                  <div className="overflow-hidden rounded-xl border border-border bg-card-bg">
-                    {matchingConfigured.map(provider => {
-                      const catalogModels = catalogModelsByType.get(provider.type) ?? [];
-                      const configuredIds = new Set(provider.models.map(model => model.id));
-                      const availableModels = catalogModels.filter(model => !configuredIds.has(model.id));
-                      const logoSrc = modelProviderIconMap[provider.name];
-
-                      return (
-                        <article key={provider.id} className="border-b border-border p-3 last:border-b-0">
-                          <header className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                            <div className="flex min-w-0 flex-1 items-center gap-3">
-                              <div
-                                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-secondary-bg text-text-primary"
-                                aria-hidden
-                              >
-                                {logoSrc ? (
-                                  <CatalogLogo src={logoSrc} alt={provider.name} className="size-4.5" />
-                                ) : (
-                                  <Icon name="cpu" className="size-4.5" />
-                                )}
-                              </div>
-                              <h5 className="truncate text-base font-medium text-text-primary">{provider.name}</h5>
-                            </div>
-
-                            <div className="flex flex-wrap items-center gap-2.5 sm:justify-end">
-                              <span className="flex items-center gap-1.5 rounded-full border border-border bg-secondary-bg/40 px-2 py-0.5 text-xs font-medium text-success-bg">
-                                <span className="h-1.5 w-1.5 rounded-full bg-success-bg"></span>
-                                Connected
-                              </span>
-                              <Button.Secondary
-                                size="small"
-                                className="text-[0.8125rem]"
-                                type="button"
-                                aria-label={`Edit ${provider.name}`}
-                                title={`Edit ${provider.name}`}
-                                disabled={busy}
-                                onClick={() => {
-                                  if (provider.type === 'custom') {
-                                    closeKeyEditor();
-                                    setFormError(null);
-                                    setCustomProviderToEdit(provider);
-                                    setCustomProviderOpen(true);
-                                  } else {
-                                    setKeyError(null);
-                                    setEditingCatalogType(null);
-                                    setEditingProviderId(provider.id);
-                                  }
-                                }}
-                              >
-                                <Icon name="pencil" className="size-3.5" />
-                                Edit
-                              </Button.Secondary>
-                              {modelCatalog.deleteModelProvider ? (
-                                <Button.Secondary
-                                  size="small"
-                                  className="transition-colors hover:bg-failure-bg/10 hover:text-failure-bg"
-                                  type="button"
-                                  disabled={busy}
-                                  onClick={() => {
-                                    setRemoveError(null);
-                                    setPendingRemoval({ kind: 'provider', provider });
-                                  }}
-                                >
-                                  Remove
-                                </Button.Secondary>
-                              ) : null}
-                            </div>
-                          </header>
-
-                          <div className="mt-3 overflow-hidden rounded-lg border border-border bg-secondary-bg/30">
-                            {provider.models.map(model => (
-                              <div
-                                key={model.id}
-                                className="flex min-h-10 items-center gap-3 border-b border-border px-3 py-2 text-sm text-text-primary last:border-b-0"
-                              >
-                                <span className="min-w-0 flex-1 truncate" title={model.name}>
-                                  {model.name}
-                                </span>
-                                {/* The last model can only go by removing the provider with it. */}
-                                {provider.models.length > 1 || modelCatalog.deleteModelProvider ? (
-                                  <button
-                                    type="button"
-                                    aria-label={`Remove ${model.name}`}
-                                    disabled={busy}
-                                    className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-text-secondary hover:bg-ghost-button-hover hover:text-ghost-button-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring disabled:opacity-50"
-                                    onClick={() => {
-                                      setRemoveError(null);
-                                      setPendingRemoval({ kind: 'model', provider, model });
-                                    }}
-                                  >
-                                    <Icon name="trash" className="size-3.5" />
-                                  </button>
-                                ) : null}
-                              </div>
-                            ))}
-
-                            {availableModels.length > 0 ? (
-                              <section>
-                                <div className="border-b border-border bg-secondary-bg/40 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-text-secondary">
-                                  Available to add · {availableModels.length}
-                                </div>
-                                {availableModels.map(model => (
-                                  <div
-                                    key={model.id}
-                                    className="flex min-h-12 items-center gap-3 border-b border-border px-3 py-2 text-sm text-text-primary last:border-b-0"
-                                  >
-                                    <span className="min-w-0 flex-1 truncate" title={model.name}>
-                                      {model.name}
-                                    </span>
-                                    <Button.Secondary
-                                      size="small"
-                                      type="button"
-                                      disabled={busy}
-                                      onClick={() => {
-                                        void updateModels({ provider, models: [...provider.models, model] }).catch(
-                                          () => {},
-                                        );
-                                      }}
-                                    >
-                                      Add
-                                    </Button.Secondary>
-                                  </div>
-                                ))}
-                              </section>
-                            ) : null}
-                          </div>
-                        </article>
-                      );
-                    })}
-                  </div>
+                  <ConfiguredModelProviders
+                    providers={matchingConfigured}
+                    models={models}
+                    modelsLoading={modelsQuery.isPending}
+                    logos={modelProviderIconMap}
+                    catalogModelsByType={catalogModelsByType}
+                    canDeleteProvider={modelCatalog.deleteModelProvider != null}
+                    busy={busy}
+                    onEditProvider={handleEditProvider}
+                    onRemoveProvider={provider => {
+                      setRemoveError(null);
+                      setPendingRemoval({ kind: 'provider', provider });
+                    }}
+                    onRemoveModel={({ provider, model }) => {
+                      setRemoveError(null);
+                      setPendingRemoval({ kind: 'model', provider, model });
+                    }}
+                    onAddModel={({ provider, model }) => {
+                      void updateModels({ provider, models: [...provider.models, model] }).catch(() => {});
+                    }}
+                    auto={autoColumns}
+                  />
                 </section>
               ) : null}
 

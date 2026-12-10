@@ -127,13 +127,16 @@ export function AccordionItem({
   children?: ReactNode;
 }) {
   const { openItems } = useContext(Ctx);
+  const isOpen = openItems.has(value);
   return (
-    <div className={className} data-open={openItems.has(value) || undefined}>
+    <div className={className} data-open={isOpen || undefined}>
       {React.Children.map(children, child =>
-        React.isValidElement(child)
+        // Only the trigger and content take these props; other children (e.g. action buttons) stay untouched so they
+        // don't receive unknown DOM props.
+        React.isValidElement(child) && (child.type === AccordionTrigger || child.type === AccordionContent)
           ? React.cloneElement(child as React.ReactElement<{ itemId?: string; isOpen?: boolean }>, {
               itemId: value,
-              isOpen: openItems.has(value),
+              isOpen,
             })
           : child,
       )}

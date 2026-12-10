@@ -11,49 +11,12 @@ import { Button } from '../../atoms/primitives/Button.js';
 import { CenteredModal } from '../../atoms/primitives/CenteredModal.js';
 import { Checkbox } from '../../atoms/primitives/Checkbox.js';
 import { Tooltip } from '../../atoms/primitives/Tooltip.js';
-import type { AutoRoutingCategory, ModelSelection } from '../../server/types.js';
-import { AUTO_ROUTING_TIERS, tierCoverageCounts, tierLabel, uncoveredTiers } from './autoRoutingTiers.js';
+import type { ModelSelection } from '../../server/types.js';
+import { AUTO_ROUTING_TIERS, describeSelection, tierCoverageCounts, uncoveredTiers } from './autoRoutingTiers.js';
 import { TierCells, TierColumnHeaders } from './TierCells.js';
 
 /** Why a model can't be ticked right now, shown in a tooltip on the row. */
 export type PickerBlock = { title: string; text: string };
-
-function formatTierList(tiers: readonly AutoRoutingCategory[]): string {
-  return tiers.map(tierLabel).join(', ');
-}
-
-/** The validation line in the footer: what blocks Save, or empty when the selection is ready to save. */
-function describeSelection({
-  selectedCount,
-  gaps,
-  hasProblem,
-  belowMinimum,
-  action,
-}: {
-  selectedCount: number;
-  gaps: readonly AutoRoutingCategory[];
-  hasProblem: boolean;
-  belowMinimum: boolean;
-  /** What Save does, named in the hints about what blocks it. */
-  action: string;
-}): { text: string; warning: boolean } {
-  if (selectedCount === 0) {
-    return {
-      text: `No models selected. Pick at least ${String(MIN_AUTO_CANDIDATE_MODELS)} to ${action}.`,
-      warning: false,
-    };
-  }
-  if (gaps.length > 0) {
-    const many = gaps.length > 1;
-    return {
-      text: `${formatTierList(gaps)} ${many ? 'have' : 'has'} no model. Add a model that covers ${many ? 'them' : 'it'}.`,
-      warning: true,
-    };
-  }
-  if (hasProblem) return { text: `Remove the flagged models to ${action}.`, warning: false };
-  if (belowMinimum) return { text: `Pick at least ${String(MIN_AUTO_CANDIDATE_MODELS)} to ${action}.`, warning: false };
-  return { text: '', warning: false };
-}
 
 /** Model name, then one column per tier, shared by the header and every row so the columns line up. */
 const GRID_STYLE = {
