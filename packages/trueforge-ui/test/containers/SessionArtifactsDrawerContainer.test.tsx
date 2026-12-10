@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { AnalyticsProvider } from '@/analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '@/analytics/events.js';
 import { SESSION_ARTIFACTS_VISIBLE_COUNT } from '@/atoms/artifacts/SessionArtifactsCard.js';
-import { SESSION_ARTIFACTS_RUN_POLL_MS } from '@/containers/SessionArtifactsContainer.js';
 import { SessionArtifactsDrawerContainer } from '@/containers/SessionArtifactsDrawerContainer.js';
 import { ServerProvider } from '@/server/ServerContext.js';
 import type { AgentBuilderCapabilitiesResponse, Artifact } from '@/server/types.js';
@@ -79,7 +78,6 @@ function renderDrawer({
   open = true,
   onOpenChange = () => undefined,
   sessionId = 'sess-1',
-  sessionRunning = false,
   track,
 }: {
   listSessionArtifacts: (args: { sessionId: string }) => Promise<Artifact[]>;
@@ -91,7 +89,6 @@ function renderDrawer({
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   sessionId?: string;
-  sessionRunning?: boolean;
   track?: (eventName: string, data?: Record<string, string | number | boolean | undefined>) => void;
 }) {
   const artifacts = createMockArtifactServer({
@@ -107,12 +104,7 @@ function renderDrawer({
     <SlotsProvider>
       <AnalyticsProvider {...(track === undefined ? {} : { track })}>
         <ServerProvider server={server} capabilities={artifactsCapabilities()}>
-          <SessionArtifactsDrawerContainer
-            sessionId={sessionId}
-            open={open}
-            onOpenChange={onOpenChange}
-            sessionRunning={sessionRunning}
-          />
+          <SessionArtifactsDrawerContainer sessionId={sessionId} open={open} onOpenChange={onOpenChange} />
         </ServerProvider>
       </AnalyticsProvider>
     </SlotsProvider>,
@@ -120,10 +112,6 @@ function renderDrawer({
 }
 
 describe('SessionArtifactsDrawerContainer', () => {
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
   it('does not fetch while closed', () => {
     const listSessionArtifacts = vi.fn(async () => [artifact('a1', 'report.html')]);
     renderDrawer({ listSessionArtifacts, open: false });
@@ -231,26 +219,6 @@ describe('SessionArtifactsDrawerContainer', () => {
       expect(restored).not.toBeNull();
       expect(restored).toHaveAttribute('data-placement', 'fill');
     });
-  });
-
-  it('polls the session list while the viewed session is running', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    const listSessionArtifacts = vi.fn(async () => [artifact('a1', 'report.html')]);
-    renderDrawer({ listSessionArtifacts, sessionRunning: true });
-
-    await waitFor(() => expect(listSessionArtifacts).toHaveBeenCalledTimes(1));
-    await act(() => vi.advanceTimersByTimeAsync(SESSION_ARTIFACTS_RUN_POLL_MS));
-    expect(listSessionArtifacts.mock.calls.length).toBeGreaterThanOrEqual(2);
-  });
-
-  it('does not poll once the viewed session is idle', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    const listSessionArtifacts = vi.fn(async () => [artifact('a1', 'report.html')]);
-    renderDrawer({ listSessionArtifacts, sessionRunning: false });
-
-    await waitFor(() => expect(listSessionArtifacts).toHaveBeenCalledTimes(1));
-    await act(() => vi.advanceTimersByTimeAsync(SESSION_ARTIFACTS_RUN_POLL_MS * 2));
-    expect(listSessionArtifacts).toHaveBeenCalledTimes(1);
   });
 
   it('resets show-more expansion when the session changes while open', async () => {

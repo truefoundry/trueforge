@@ -20,22 +20,14 @@ import type { Artifact } from '../server/types.js';
 import { useSlot } from '../theme/SlotsProvider.js';
 import { FilePreviewFolderBrowserContainer } from './FilePreviewFolderBrowserContainer.js';
 import { FilePreviewHost } from './FilePreviewHost.js';
-import { SESSION_ARTIFACTS_RUN_POLL_MS } from './SessionArtifactsContainer.js';
 
 export type SessionArtifactsDrawerContainerProps = {
   sessionId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** When true, poll the list while open — same gap as the chat card (no stream artifact event). */
-  sessionRunning?: boolean;
 };
 
-function SessionArtifactsDrawerBody({
-  sessionId,
-  open,
-  onOpenChange,
-  sessionRunning = false,
-}: SessionArtifactsDrawerContainerProps) {
+function SessionArtifactsDrawerBody({ sessionId, open, onOpenChange }: SessionArtifactsDrawerContainerProps) {
   const SessionArtifactsDrawer = useSlot('SessionArtifactsDrawer');
   const artifactServer = useOptionalArtifactServer();
   const queryClient = useServerQueryClient();
@@ -43,7 +35,6 @@ function SessionArtifactsDrawerBody({
   const preview = useFilePreview();
   const { open: openFilePreview, close: closePreview, target } = preview;
   const previousOpen = useRef(open);
-  const wasRunning = useRef(sessionRunning);
   const hasAutoSelectedRef = useRef(false);
   const anchorRef = useRef<HTMLSpanElement>(null);
   const [fullPagePortalTarget, setFullPagePortalTarget] = useState<HTMLElement | null>(null);
@@ -60,7 +51,6 @@ function SessionArtifactsDrawerBody({
       queryKey: queryKeys.artifacts.session(sessionId),
       queryFn: artifactServer == null ? skipToken : () => artifactServer.listSessionArtifacts({ sessionId }),
       enabled: open && artifactServer != null,
-      refetchInterval: open && sessionRunning ? SESSION_ARTIFACTS_RUN_POLL_MS : false,
     },
     queryClient,
   );
@@ -77,14 +67,6 @@ function SessionArtifactsDrawerBody({
     }
     previousOpen.current = open;
   }, [open, queryClient, sessionId, track]);
-
-  // A turn can create artifacts, so refresh once when the run ends rather than waiting for the next open.
-  useEffect(() => {
-    if (wasRunning.current && !sessionRunning && open) {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.artifacts.session(sessionId) });
-    }
-    wasRunning.current = sessionRunning;
-  }, [sessionRunning, open, queryClient, sessionId]);
 
   // Preview state is owned by this drawer; drop it when the drawer closes or the session changes.
   useEffect(() => {

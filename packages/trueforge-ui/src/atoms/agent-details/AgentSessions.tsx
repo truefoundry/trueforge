@@ -39,11 +39,7 @@ import { buildAgentSessionShareHref, sessionTimeRangeFromCreatedAt } from '../..
 import { EmptyScreen } from '../EmptyScreen.js';
 import { cn } from '../lib/cn.js';
 import { sessionIsCreateAgent } from '../lib/sessionCreateAgent.js';
-import {
-  SESSION_LIST_FIRST_PAGE_LIMIT,
-  SESSION_LIST_POLL_INTERVAL_MS,
-  sessionListPollIntervalMs,
-} from '../lib/sessionListPoll.js';
+import { SESSION_LIST_FIRST_PAGE_LIMIT, sessionListPollIntervalMs } from '../lib/sessionListPoll.js';
 import { Button } from '../primitives/Button.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../primitives/Dialog.js';
 import { Skeleton } from '../primitives/Skeleton.js';
@@ -155,8 +151,6 @@ export function AgentSessions({
     {
       ...sessionDetailQuery({ server: chatServer, sessionId: selectedSessionId ?? '' }),
       enabled: hasSelection,
-      // detailOnly has no list poll; keep detail fresh so a finished turn clears sessionRunning.
-      refetchInterval: query => (isLastTurnRunning(query.state.data) ? SESSION_LIST_POLL_INTERVAL_MS : false),
     },
     queryClient,
   );
@@ -397,10 +391,6 @@ export function AgentSessions({
               sessionId={selectedSessionId}
               open={artifactsDrawerOpen}
               onOpenChange={setArtifactsDrawerOpen}
-              // Prefer the list row when present so a stale running detail cannot keep artifact polling on.
-              sessionRunning={
-                selectedEntry != null ? isLastTurnRunning(selectedEntry) : isLastTurnRunning(detailSession)
-              }
             />
           ) : null}
         </>
