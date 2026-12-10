@@ -31,6 +31,8 @@ import type {
 
 const SANDBOX_NOT_FOUND_STATUS = 404;
 const SANDBOX_STATE_STARTED = 'started';
+const SANDBOX_STATE_ERROR = 'error';
+const SANDBOX_STATE_BUILD_FAILED = 'build_failed';
 /** Another replica already registered this build name; its create is the one that counts. */
 const SNAPSHOT_CONFLICT_STATUS = 409;
 
@@ -400,20 +402,43 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
     };
   }
 
+  private async deleteUnrecoverableSandbox(sandbox: Sandbox): Promise<void> {
+    try {
+      await this.daytona.delete(sandbox);
+    } catch (deleteError) {
+      this.logger.warn('Failed to delete unrecoverable sandbox before recreating', {
+        sandboxName: sandbox.name,
+        ...extractErrorLogFields(deleteError),
+      });
+    }
+  }
+
   /**
-   * Resume a non-started sandbox. Recoverable error → recover() (Daytona restores from backup);
-   * otherwise start() (stopped/archived). Throws on unrecoverable error/destroyed.
+   * Resume a non-started sandbox:
+   * - `error` + `recoverable: true` → `recover()` (Daytona rejects `recover()` in any other state).
+   * - `error` + `recoverable: false` → delete and throw `SandboxNotAvailableError` so callers recreate.
+   * - `build_failed` → fail immediately without calling `recover()` or `start()`.
+   * - Other non-started states (`stopped`, `paused`, `archived`, etc.) → `start()`.
    */
-  private static async resumeSandbox(sandbox: Sandbox): Promise<void> {
-    if (sandbox.recoverable === true) {
-      await sandbox.recover();
-      return;
+  private async resumeSandbox(sandbox: Sandbox): Promise<void> {
+    if (sandbox.state === SANDBOX_STATE_ERROR) {
+      if (sandbox.recoverable === true) {
+        await sandbox.recover();
+        return;
+      }
+      DaytonaSandboxProvider.cachedSandboxes.delete(sandbox.name);
+      await this.deleteUnrecoverableSandbox(sandbox);
+      throw new SandboxNotAvailableError(sandbox.name);
+    }
+    if (sandbox.state === SANDBOX_STATE_BUILD_FAILED) {
+      DaytonaSandboxProvider.cachedSandboxes.delete(sandbox.name);
+      throw new Error(`Sandbox '${sandbox.name}' is in state '${SANDBOX_STATE_BUILD_FAILED}' and cannot be resumed.`);
     }
     await sandbox.start();
   }
 
   // Returns true iff the caller should retry: either we resumed the sandbox, or the cache entry is missing and the retry will rebuild it via the cold path.
-  private static recoverSandboxIfStopped(sandboxId: string): Promise<boolean> {
+  private recoverSandboxIfStopped(sandboxId: string): Promise<boolean> {
     const existing = DaytonaSandboxProvider.inFlightRecoveries.get(sandboxId);
     if (existing) {
       return existing;
@@ -430,7 +455,7 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
       if (cached.sandbox.state === SANDBOX_STATE_STARTED) {
         return false;
       }
-      await DaytonaSandboxProvider.resumeSandbox(cached.sandbox);
+      await this.resumeSandbox(cached.sandbox);
       return true;
     })().finally(() => {
       DaytonaSandboxProvider.inFlightRecoveries.delete(sandboxId);
@@ -451,8 +476,11 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
 
       let recovered: boolean;
       try {
-        recovered = await DaytonaSandboxProvider.recoverSandboxIfStopped(sandboxId);
+        recovered = await this.recoverSandboxIfStopped(sandboxId);
       } catch (recoveryError) {
+        if (recoveryError instanceof SandboxNotAvailableError) {
+          throw recoveryError;
+        }
         this.logger.error('Sandbox recovery failed', {
           ...extractErrorLogFields(recoveryError),
           originalError: extractErrorLogFields(originalError),
@@ -483,7 +511,7 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
     try {
       const sandbox = await this.daytona.get(sandboxId);
       if (sandbox.state !== SANDBOX_STATE_STARTED) {
-        await DaytonaSandboxProvider.resumeSandbox(sandbox);
+        await this.resumeSandbox(sandbox);
       }
       return sandbox;
     } catch (ex) {
