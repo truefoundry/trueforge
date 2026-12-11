@@ -162,4 +162,63 @@ export function runAccessControlStoreContractSuite(getEnv: () => AccessControlSt
       expect(await store.listAccessGrants({ tenant_id: TENANT, session_ids: ['s1'], subjects: [] })).toEqual([]);
     });
   });
+
+  describe('role grants', () => {
+    beforeEach(async () => {
+      const { seedSession } = getEnv();
+      for (const session_id of ['s1', 's2']) {
+        await seedSession({ tenant_id: TENANT, session_id });
+      }
+      await grant('s1', [user('alice')]);
+      await grant('s1', [user('bob')]);
+      await grant('s1', [tenant(TENANT)]);
+      await grant('s2', [user('alice')]);
+    });
+
+    it('lists the roles the given subjects hold on the given resources', async () => {
+      const grants = await getEnv().store.listSubjectRoleGrants({
+        tenant_id: TENANT,
+        resource_type: 'session',
+        resource_ids: ['s1', 's2'],
+        subjects: [user('alice'), { subject_type: 'team', subject_id: 'alice' }],
+      });
+
+      expect(
+        grants.map(record => [record.resource_id, record.subject_type, record.subject_id, record.role]).sort(),
+      ).toEqual([
+        ['s1', 'user', 'alice', 'session-viewer'],
+        ['s2', 'user', 'alice', 'session-viewer'],
+      ]);
+      for (const record of grants) {
+        expect(record.created_at).toMatch(ISO_UTC);
+      }
+    });
+
+    it('scopes role grants by tenant and resource type, and returns nothing for no resources or subjects', async () => {
+      const { store } = getEnv();
+      const input = { tenant_id: TENANT, resource_type: 'session', resource_ids: ['s1'], subjects: [user('alice')] };
+
+      expect(await store.listSubjectRoleGrants({ ...input, tenant_id: OTHER_TENANT })).toEqual([]);
+      expect(await store.listSubjectRoleGrants({ ...input, resource_type: 'artifact' })).toEqual([]);
+      expect(await store.listSubjectRoleGrants({ ...input, resource_ids: [] })).toEqual([]);
+      expect(await store.listSubjectRoleGrants({ ...input, subjects: [] })).toEqual([]);
+    });
+
+    it('pages every grant on one resource, oldest first', async () => {
+      const { store } = getEnv();
+      const input = { tenant_id: TENANT, resource_type: 'session', resource_id: 's1', limit: 2 };
+
+      const first = await store.listResourceRoleGrants({ ...input, page_token: undefined });
+      expect(first.data).toHaveLength(2);
+      expect(first.pagination.next_page_token).toBeDefined();
+
+      const second = await store.listResourceRoleGrants({ ...input, page_token: first.pagination.next_page_token });
+      expect(second.data).toHaveLength(1);
+      expect(second.pagination.next_page_token).toBeUndefined();
+
+      const all = [...first.data, ...second.data];
+      expect(all.map(record => record.subject_id).sort()).toEqual(['*', 'alice', 'bob']);
+      expect(all.map(record => record.created_at)).toEqual(all.map(record => record.created_at).sort());
+    });
+  });
 }

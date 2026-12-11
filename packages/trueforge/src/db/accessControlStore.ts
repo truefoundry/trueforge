@@ -1,4 +1,5 @@
-/** Access grants on sessions. Rows are removed with their session. */
+/** Role grants on resources. Session grants are removed with their session. */
+import type { TokenPagination } from '@truefoundry/trueforge-core/agent-session';
 import type { SessionGrantSubject, SessionGrantSubjectType } from '../schemas/sessionGrant';
 
 export const SESSION_RESOURCE_TYPE = 'session';
@@ -70,7 +71,35 @@ export interface DeleteAccessGrantsInput {
   subjects: SessionGrantSubject[];
 }
 
+export interface RoleGrantRecord extends StoredGrantSubject {
+  resource_id: string;
+  role: string;
+  /** ISO-8601 UTC instant. */
+  created_at: string;
+}
+
+export interface ListSubjectRoleGrantsInput {
+  tenant_id: string;
+  resource_type: string;
+  resource_ids: readonly string[];
+  subjects: readonly StoredGrantSubject[];
+}
+
+export interface ListResourceRoleGrantsInput {
+  tenant_id: string;
+  resource_type: string;
+  resource_id: string;
+  limit: number;
+  page_token: string | undefined;
+}
+
 export interface IAccessControlStore<TTransaction = never> {
+  /** Grants any of `subjects` holds on `resource_ids`. */
+  listSubjectRoleGrants(input: ListSubjectRoleGrantsInput): Promise<RoleGrantRecord[]>;
+  /** Grants on one resource, oldest first. */
+  listResourceRoleGrants(
+    input: ListResourceRoleGrantsInput,
+  ): Promise<{ data: RoleGrantRecord[]; pagination: TokenPagination }>;
   /**
    * Inserts the grants in one statement, so either all land or none do; existing grants are left
    * untouched. Callers check the session exists.
