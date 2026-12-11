@@ -13,6 +13,7 @@ import {
   type IToolSet,
 } from '../../mcp/IMCPServer';
 import { DEFAULT_REQUIRE_APPROVAL_FOR_TOOLS, toolRequiresApproval } from '../../mcp/toolSelectors';
+import { getOperationMetrics } from '../../observability/operationMetrics';
 import { toToolCallInfo } from '../../runtime/contextUtils';
 import { extractErrorLogFields } from '../../util/errorLogFields';
 import type {
@@ -133,6 +134,7 @@ export class CodeModeDispatcher {
     traceCarrier: Readonly<Record<string, string>>;
   }): Promise<CodeModeReply> {
     if (this.closed) {
+      getOperationMetrics()?.recordCodeModeDispatchFailure({ operation: params.request.op, source: 'transport' });
       return { ok: false, error: 'Code Mode dispatcher is closed', source: 'transport' };
     }
 
@@ -147,6 +149,7 @@ export class CodeModeDispatcher {
       return { ok: true, result };
     } catch (e) {
       const source = classifyErrorSource(e);
+      getOperationMetrics()?.recordCodeModeDispatchFailure({ operation: params.request.op, source });
       const errorMessage = e instanceof Error ? e.message : 'Unknown Code Mode dispatch error';
       this.logger.error(`Code Mode dispatch failed (source=${source})`, {
         ...extractErrorLogFields(e),
@@ -255,12 +258,14 @@ export class CodeModeDispatcher {
     const route = params.sandboxToolCallId === undefined ? undefined : this.execRoutes.get(params.sandboxToolCallId);
     const approvals = route?.approvals ?? null;
     if (route === undefined || approvals === null || params.sandboxToolCallId === undefined) {
+      getOperationMetrics()?.recordCodeModeApprovalRejection({ reason: 'no_route' });
       throw new InvalidMCPUsageError(
         `Tool '${params.server}/${params.tool}' needs approval, which cannot be collected for this run; ` +
           `call it directly instead`,
       );
     }
     if (route.outstandingApprovals >= MAX_OUTSTANDING_APPROVALS) {
+      getOperationMetrics()?.recordCodeModeApprovalRejection({ reason: 'outstanding_limit' });
       throw new InvalidMCPUsageError(
         `Too many Code Mode tool calls are awaiting approval (limit ${String(MAX_OUTSTANDING_APPROVALS)}); ` +
           `await the outstanding ones before calling '${params.server}/${params.tool}'`,

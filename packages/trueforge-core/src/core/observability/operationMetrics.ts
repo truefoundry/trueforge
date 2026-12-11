@@ -1,5 +1,6 @@
 import type { FinishReason } from '../llm/LLMTypes';
 import type { VercelAIProviderName } from '../llm/VercelAILLM';
+import type { CodeModeErrorSource, CodeModeRequest } from '../sandbox/codeMode/types';
 
 /** Which outbound undici pool served the call. The Prometheus label is `module`. */
 export type OutboundHttpModule = 'generic' | 'model' | 'mcp';
@@ -77,6 +78,12 @@ export type TurnPersistPhase = 'append' | 'terminal';
 export type ParallelWebOperation = 'search' | 'extract';
 
 export type ParallelWebOutcome = 'success' | 'error';
+
+/** How a Code Mode approval ended. `denied_by_user` is a person's deny; the rest are host-side. */
+export type CodeModeApprovalWaitOutcome = 'allowed' | 'denied_by_user' | 'expired' | 'run_ended' | 'turn_ended';
+
+/** Why a Code Mode call was refused before it reached an approval card. */
+export type CodeModeApprovalRejectionReason = 'outstanding_limit' | 'no_route';
 
 /** Fixed ServiceFoundry caller. The request URL is not a label. */
 export type ServiceFoundryOperation =
@@ -157,6 +164,11 @@ export interface OperationMetrics {
     durationSeconds: number;
   }): void;
   recordPostgresQuery(options: { outcome: PostgresQueryOutcome; durationSeconds: number }): void;
+  recordCodeModeApprovalWait(options: { outcome: CodeModeApprovalWaitOutcome; durationSeconds: number }): void;
+  /** `1` when a gated call is parked, `-1` when it settles. */
+  recordCodeModePendingApprovals(options: { delta: 1 | -1 }): void;
+  recordCodeModeApprovalRejection(options: { reason: CodeModeApprovalRejectionReason }): void;
+  recordCodeModeDispatchFailure(options: { operation: CodeModeRequest['op']; source: CodeModeErrorSource }): void;
 }
 
 let currentOperationMetrics: OperationMetrics | undefined;

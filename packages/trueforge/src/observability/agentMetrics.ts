@@ -173,6 +173,30 @@ export function createOperationMetrics(registry: Registry): OperationMetrics {
     buckets: HTTP_REQUEST_DURATION_BUCKETS_SECONDS,
     registers: [registry],
   });
+  const codeModeApprovalWait = new Histogram({
+    name: 'tfg_agent_code_mode_approval_wait_seconds',
+    help: 'Seconds a Code Mode call waited for an approval decision',
+    labelNames: ['outcome'],
+    buckets: HTTP_REQUEST_DURATION_BUCKETS_SECONDS,
+    registers: [registry],
+  });
+  const codeModePendingApprovals = new Gauge({
+    name: 'tfg_agent_code_mode_pending_approvals',
+    help: 'Code Mode calls awaiting an approval decision in this process',
+    registers: [registry],
+  });
+  const codeModeApprovalRejections = new Counter({
+    name: 'tfg_agent_code_mode_approval_rejections_total',
+    help: 'Code Mode calls refused before reaching an approval card',
+    labelNames: ['reason'],
+    registers: [registry],
+  });
+  const codeModeDispatchFailures = new Counter({
+    name: 'tfg_agent_code_mode_dispatch_failures_total',
+    help: 'Code Mode bridged calls that failed in the host dispatcher',
+    labelNames: ['operation', 'source'],
+    registers: [registry],
+  });
 
   return {
     recordOutboundHttpRequest({ module, outcome, statusClass, durationSeconds }): void {
@@ -247,6 +271,22 @@ export function createOperationMetrics(registry: Registry): OperationMetrics {
     },
     recordPostgresQuery({ outcome, durationSeconds }): void {
       postgresQueryDuration.observe({ outcome }, durationSeconds);
+    },
+    recordCodeModeApprovalWait({ outcome, durationSeconds }): void {
+      codeModeApprovalWait.observe({ outcome }, durationSeconds);
+    },
+    recordCodeModePendingApprovals({ delta }): void {
+      if (delta === 1) {
+        codeModePendingApprovals.inc();
+        return;
+      }
+      codeModePendingApprovals.dec();
+    },
+    recordCodeModeApprovalRejection({ reason }): void {
+      codeModeApprovalRejections.inc({ reason });
+    },
+    recordCodeModeDispatchFailure({ operation, source }): void {
+      codeModeDispatchFailures.inc({ operation, source });
     },
   };
 }

@@ -15,6 +15,18 @@ import {
 } from '../../../../src/core/sandbox/codeMode/CodeModeDispatcher';
 import { makeMockIMCPServer, makeSilentLogger, OBJECT_INPUT_SCHEMA } from '../../harnessMocks';
 
+const mockMetrics = {
+  recordCodeModeApprovalWait: jest.fn(),
+  recordCodeModePendingApprovals: jest.fn(),
+  recordCodeModeApprovalRejection: jest.fn(),
+  recordCodeModeDispatchFailure: jest.fn(),
+};
+
+jest.mock('../../../../src/core/observability/operationMetrics', () => ({
+  ...jest.requireActual('../../../../src/core/observability/operationMetrics'),
+  getOperationMetrics: () => mockMetrics,
+}));
+
 const APPROVAL_TIMEOUT_MS = 90_000;
 const EXEC_ID = 'call_exec_1';
 const THREAD_ID = 'thread_main';
@@ -600,6 +612,71 @@ describe('CodeModeDispatcher', () => {
         );
       }
     }
+  });
+
+  describe('metrics', () => {
+    beforeEach(() => {
+      jest.clearAllMocks();
+    });
+
+    it('counts a gated call refused for want of a route as no_route', async () => {
+      const dispatcher = makeDispatcher([approvalRequiredServer()], true);
+
+      await gatedCall(dispatcher);
+
+      expect(mockMetrics.recordCodeModeApprovalRejection).toHaveBeenCalledWith({ reason: 'no_route' });
+      expect(mockMetrics.recordCodeModeDispatchFailure).toHaveBeenCalledWith({
+        operation: 'call_tool',
+        source: 'caller',
+      });
+    });
+
+    it('counts a gated call refused over the per-exec limit as outstanding_limit', async () => {
+      const { dispatcher } = makeApprovingDispatcher([approvalRequiredServer()]);
+      for (let i = 0; i < MAX_OUTSTANDING_APPROVALS; i++) {
+        void gatedCall(dispatcher);
+      }
+      await flushMicrotasks();
+
+      await gatedCall(dispatcher);
+
+      expect(mockMetrics.recordCodeModeApprovalRejection).toHaveBeenCalledTimes(1);
+      expect(mockMetrics.recordCodeModeApprovalRejection).toHaveBeenCalledWith({ reason: 'outstanding_limit' });
+    });
+
+    it('counts a host-side failure as an internal dispatch failure', async () => {
+      const server = makeMockIMCPServer({ name: 'github', preload: true });
+      jest.mocked(server.listTools).mockRejectedValue(new Error('upstream exploded'));
+      const dispatcher = makeDispatcher([server]);
+
+      await dispatcher.dispatch({ request: { op: 'list_tools', server: 'github' }, traceCarrier: {} });
+
+      expect(mockMetrics.recordCodeModeDispatchFailure).toHaveBeenCalledWith({
+        operation: 'list_tools',
+        source: 'internal',
+      });
+    });
+
+    it('counts a call to a closed dispatcher as a transport failure', async () => {
+      const dispatcher = makeDispatcher([makeMockIMCPServer({ name: 'github', preload: true })]);
+      dispatcher.close();
+
+      await dispatcher.dispatch({ request: { op: 'list_tools', server: 'github' }, traceCarrier: {} });
+
+      expect(mockMetrics.recordCodeModeDispatchFailure).toHaveBeenCalledWith({
+        operation: 'list_tools',
+        source: 'transport',
+      });
+    });
+
+    it('does not count a successful call as a failure', async () => {
+      const server = makeMockIMCPServer({ name: 'github', preload: true });
+      const dispatcher = makeDispatcher([server]);
+
+      await dispatcher.dispatch({ request: { op: 'list_tools', server: 'github' }, traceCarrier: {} });
+
+      expect(mockMetrics.recordCodeModeDispatchFailure).not.toHaveBeenCalled();
+    });
   });
 
   it('closed dispatcher returns transport source without calling tools', async () => {

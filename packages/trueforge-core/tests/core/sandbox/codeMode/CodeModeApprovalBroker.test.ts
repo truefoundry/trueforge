@@ -13,6 +13,16 @@ import type {
   CodeModeDenialCause,
 } from '../../../../src/core/sandbox/codeMode/types';
 
+const mockMetrics = {
+  recordCodeModeApprovalWait: jest.fn(),
+  recordCodeModePendingApprovals: jest.fn(),
+};
+
+jest.mock('../../../../src/core/observability/operationMetrics', () => ({
+  ...jest.requireActual('../../../../src/core/observability/operationMetrics'),
+  getOperationMetrics: () => mockMetrics,
+}));
+
 const ALLOWED: CodeModeApprovalOutcome = { decision: { status: 'allow' }, cause: 'user' };
 
 function denied(reason: string, cause: CodeModeDenialCause = 'user'): CodeModeApprovalOutcome {
@@ -241,6 +251,93 @@ describe('CodeModeApprovalBroker', () => {
     void broker.open(request({ toolCallId: 'call_cm_1' }));
 
     await expect(parked).resolves.toBeUndefined();
+  });
+
+  describe('metrics', () => {
+    beforeEach(() => {
+      jest.clearAllMocks();
+    });
+
+    it('counts a parked call up while it waits and back down once it is allowed', async () => {
+      const broker = makeBroker();
+      const pending = broker.open(request({ toolCallId: 'call_cm_1' }));
+      expect(mockMetrics.recordCodeModePendingApprovals).toHaveBeenLastCalledWith({ delta: 1 });
+
+      broker.resolve({ toolCallIds: ['call_cm_1'], decision: { status: 'allow' } });
+      await pending;
+
+      expect(mockMetrics.recordCodeModePendingApprovals).toHaveBeenLastCalledWith({ delta: -1 });
+      expect(mockMetrics.recordCodeModeApprovalWait).toHaveBeenCalledWith({
+        outcome: 'allowed',
+        durationSeconds: expect.any(Number),
+      });
+    });
+
+    it('reports a person denying as denied_by_user', async () => {
+      const broker = makeBroker();
+      const pending = broker.open(request({ toolCallId: 'call_cm_1' }));
+
+      broker.resolve({ toolCallIds: ['call_cm_1'], decision: { status: 'deny', reason: 'no' } });
+      await pending;
+
+      expect(mockMetrics.recordCodeModeApprovalWait).toHaveBeenCalledWith({
+        outcome: 'denied_by_user',
+        durationSeconds: expect.any(Number),
+      });
+    });
+
+    it('reports a run that ended before the decision as run_ended', async () => {
+      const broker = makeBroker();
+      const pending = broker.open(request({ toolCallId: 'call_cm_1' }));
+
+      broker.closeExec(EXEC);
+      await pending;
+
+      expect(mockMetrics.recordCodeModeApprovalWait).toHaveBeenCalledWith({
+        outcome: 'run_ended',
+        durationSeconds: expect.any(Number),
+      });
+      expect(mockMetrics.recordCodeModePendingApprovals).toHaveBeenLastCalledWith({ delta: -1 });
+    });
+
+    it('reports a turn that ended before the decision as turn_ended', async () => {
+      const broker = makeBroker();
+      const pending = broker.open(request({ toolCallId: 'call_cm_1' }));
+
+      broker.close();
+      await pending;
+
+      expect(mockMetrics.recordCodeModeApprovalWait).toHaveBeenCalledWith({
+        outcome: 'turn_ended',
+        durationSeconds: expect.any(Number),
+      });
+      expect(mockMetrics.recordCodeModePendingApprovals).toHaveBeenLastCalledWith({ delta: -1 });
+    });
+
+    describe('expiry', () => {
+      beforeEach(() => {
+        jest.useFakeTimers();
+      });
+
+      afterEach(() => {
+        jest.useRealTimers();
+      });
+
+      it('reports a call whose deadline passed as expired', async () => {
+        const broker = makeBroker();
+        const pending = broker.open(request({ toolCallId: 'call_cm_1' }));
+        broker.drain();
+
+        jest.advanceTimersByTime(APPROVAL_TIMEOUT_MS);
+        await pending;
+
+        expect(mockMetrics.recordCodeModeApprovalWait).toHaveBeenCalledWith({
+          outcome: 'expired',
+          durationSeconds: expect.any(Number),
+        });
+        expect(mockMetrics.recordCodeModePendingApprovals).toHaveBeenLastCalledWith({ delta: -1 });
+      });
+    });
   });
 
   describe('expiry', () => {
