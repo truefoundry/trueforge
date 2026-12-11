@@ -9,7 +9,7 @@ describe("InternalClient", () => {
         const server = mockServerPool.createServer();
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
         const rawRequestBody = { resource_ids: ["resource_ids"], resource_type: "agent" };
-        const rawResponseBody = { data: { permissions: { key: ["USE"] }, type: "agent" } };
+        const rawResponseBody = { data: { permissions: { key: ["READ"] }, type: "agent" } };
 
         server
             .mockEndpoint()
@@ -27,7 +27,7 @@ describe("InternalClient", () => {
         expect(response).toEqual({
             data: {
                 permissions: {
-                    key: ["USE"],
+                    key: ["READ"],
                 },
                 type: "agent",
             },

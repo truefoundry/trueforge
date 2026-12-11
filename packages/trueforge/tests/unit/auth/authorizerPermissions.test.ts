@@ -206,6 +206,99 @@ describe('TrueForgeAuthorizer.getPermissions', () => {
     });
   });
 
+  it('grants every session action to the creator and READ through own or tenant-wide grants', async () => {
+    const store = { getOwnedIds: jest.fn(async () => ['s-own']) };
+    const accessControlStore = {
+      listSubjectRoleGrants: jest.fn(async () => [
+        {
+          resource_id: 's-own',
+          subject_type: 'user' as const,
+          subject_id: 'alice',
+          role: 'session-viewer',
+          created_at: '',
+        },
+        {
+          resource_id: 's-user',
+          subject_type: 'user' as const,
+          subject_id: 'alice',
+          role: 'session-viewer',
+          created_at: '',
+        },
+        {
+          resource_id: 's-tenant',
+          subject_type: 'user' as const,
+          subject_id: '*',
+          role: 'session-viewer',
+          created_at: '',
+        },
+      ]),
+    };
+
+    expect(
+      await authorizer.getPermissions({
+        resourceType: 'session',
+        requestContext: ALICE,
+        resourceIds: ['s-own', 's-user', 's-tenant', 's-none'],
+        store,
+        accessControlStore,
+      }),
+    ).toEqual({
+      type: 'session',
+      permissions: {
+        's-own': ['READ', 'MANAGE', 'DELETE'],
+        's-user': ['READ'],
+        's-tenant': ['READ'],
+        's-none': [],
+      },
+    });
+    expect(accessControlStore.listSubjectRoleGrants).toHaveBeenCalledWith({
+      tenant_id: 'default',
+      resource_type: 'session',
+      resource_ids: ['s-own', 's-user', 's-tenant', 's-none'],
+      subjects: [
+        { subject_type: 'user', subject_id: '*' },
+        { subject_type: 'user', subject_id: 'alice' },
+      ],
+    });
+  });
+
+  it('merges artifact role actions and ignores unknown roles', async () => {
+    const store = { getOwnedIds: jest.fn(async () => ['a-own']) };
+    const grant = (resource_id: string, role: string) => ({
+      resource_id,
+      subject_type: 'user' as const,
+      subject_id: 'alice',
+      role,
+      created_at: '',
+    });
+    const accessControlStore = {
+      listSubjectRoleGrants: jest.fn(async () => [
+        grant('a-shared', 'artifact-viewer'),
+        grant('a-shared', 'artifact-editor'),
+        grant('a-managed', 'artifact-manager'),
+        grant('a-unknown', 'admin'),
+      ]),
+    };
+
+    expect(
+      await authorizer.getPermissions({
+        resourceType: 'artifact',
+        requestContext: ALICE,
+        resourceIds: ['a-own', 'a-shared', 'a-managed', 'a-unknown'],
+        store,
+        accessControlStore,
+      }),
+    ).toEqual({
+      type: 'artifact',
+      permissions: {
+        'a-own': ['READ', 'WRITE', 'MANAGE', 'DELETE'],
+        'a-shared': ['READ', 'WRITE'],
+        'a-managed': ['READ', 'WRITE', 'MANAGE'],
+        'a-unknown': [],
+      },
+    });
+  });
+
   // Reserved: patch (MANAGE) yes, delete no — enable / set-default stay available to admins.
   it('grants MANAGE but not DELETE on the platform-provisioned environment for admins', async () => {
     const sandboxEnvironmentStore = {
