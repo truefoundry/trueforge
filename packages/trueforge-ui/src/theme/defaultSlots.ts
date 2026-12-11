@@ -40,6 +40,7 @@ import { AgentUnsavedChangesStatus } from '../atoms/AgentUnsavedChangesStatus.js
 import { ApprovalNavBanner } from '../atoms/ApprovalNavBanner.js';
 import type { ArtifactsPageProps } from '../atoms/artifacts/ArtifactsPage.js';
 import { ComposerArtifactsPanel } from '../atoms/artifacts/ComposerArtifactsPanel.js';
+import { PushArtifactResult } from '../atoms/artifacts/PushArtifactResult.js';
 import { SessionArtifactsCard } from '../atoms/artifacts/SessionArtifactsCard.js';
 import { SessionArtifactsDrawer } from '../atoms/artifacts/SessionArtifactsDrawer.js';
 import { SessionArtifactsToggleButton } from '../atoms/artifacts/SessionArtifactsToggleButton.js';
@@ -245,6 +246,7 @@ export const defaultSlots = {
   SyntaxHighlighter,
   OpenUiFenceBlock,
   SandboxArtifactDownload,
+  PushArtifactResult,
   ChatFileDownload,
   FilePreviewPanel,
   FilePreviewFolderBrowser,
