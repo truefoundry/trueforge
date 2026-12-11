@@ -1,3 +1,8 @@
+import type { TokenPagination } from '@truefoundry/trueforge-core/agent-session';
+import {
+  decodeOffsetPageToken,
+  paginateOffsetRows,
+} from '@truefoundry/trueforge-core/agent-session/store/OffsetPageToken';
 import type { Kysely, Transaction } from 'kysely';
 import { newId } from '../../../utils/id';
 import {
@@ -10,15 +15,58 @@ import {
   type DeleteAccessGrantsInput,
   type IAccessControlStore,
   type ListAccessGrantsInput,
+  type ListResourceRoleGrantsInput,
+  type ListSubjectRoleGrantsInput,
+  type RoleGrantRecord,
 } from '../../accessControlStore';
 import { nowIso } from '../sqlExpressions';
 import type { Database } from '../types';
+
+const ROLE_GRANT_COLUMNS = ['resource_id', 'subject_type', 'subject_id', 'role', 'created_at'] as const;
 
 export class SqliteAccessControlStore implements IAccessControlStore<Transaction<Database>> {
   readonly #db: Kysely<Database>;
 
   constructor(db: Kysely<Database>) {
     this.#db = db;
+  }
+
+  async listSubjectRoleGrants(input: ListSubjectRoleGrantsInput): Promise<RoleGrantRecord[]> {
+    if (input.resource_ids.length === 0 || input.subjects.length === 0) {
+      return [];
+    }
+    return this.#db
+      .selectFrom('access_control')
+      .select(ROLE_GRANT_COLUMNS)
+      .where('tenant_id', '=', input.tenant_id)
+      .where('resource_type', '=', input.resource_type)
+      .where('resource_id', 'in', [...input.resource_ids])
+      .where(eb =>
+        eb.or(
+          input.subjects.map(subject =>
+            eb.and([eb('subject_type', '=', subject.subject_type), eb('subject_id', '=', subject.subject_id)]),
+          ),
+        ),
+      )
+      .execute();
+  }
+
+  async listResourceRoleGrants(
+    input: ListResourceRoleGrantsInput,
+  ): Promise<{ data: RoleGrantRecord[]; pagination: TokenPagination }> {
+    const offset = decodeOffsetPageToken(input.page_token);
+    const rows = await this.#db
+      .selectFrom('access_control')
+      .select(ROLE_GRANT_COLUMNS)
+      .where('tenant_id', '=', input.tenant_id)
+      .where('resource_type', '=', input.resource_type)
+      .where('resource_id', '=', input.resource_id)
+      .orderBy('created_at')
+      .orderBy('id')
+      .limit(input.limit + 1)
+      .offset(offset)
+      .execute();
+    return paginateOffsetRows(rows, input.limit, offset);
   }
 
   async createAccessGrants(input: CreateAccessGrantsInput, transaction?: Transaction<Database>): Promise<void> {

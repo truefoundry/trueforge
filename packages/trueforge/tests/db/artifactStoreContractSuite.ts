@@ -165,6 +165,21 @@ export function runArtifactStoreContractSuite(
     expect(await listNames({ name: 'missing' })).toEqual([]);
   });
 
+  it('returns only the ids the subject created in the tenant', async () => {
+    const owned = await createArtifact();
+    const otherSubject = await createArtifact({ subject: OTHER_SUBJECT, sessionId: 'session-2' });
+    const otherTenant = await createArtifact({ tenantId: OTHER_TENANT });
+
+    expect(
+      await getStore().getOwnedIds({
+        tenant_id: TENANT,
+        ids: [owned.id, otherSubject.id, otherTenant.id, 'missing'],
+        subject_id: SUBJECT.subject_id,
+      }),
+    ).toEqual([owned.id]);
+    expect(await getStore().getOwnedIds({ tenant_id: TENANT, ids: [], subject_id: SUBJECT.subject_id })).toEqual([]);
+  });
+
   it('gets an artifact only within its tenant', async () => {
     const store = getStore();
     const artifact = await createArtifact();
