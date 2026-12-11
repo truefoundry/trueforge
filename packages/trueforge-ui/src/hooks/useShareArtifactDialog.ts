@@ -19,12 +19,12 @@ import type {
 } from '../server/types.js';
 import {
   isUserGrantFor,
-  mergeInvitedGrants,
   ownerFromSubject,
   resolveArtifactAccess,
   toUserSubjects,
   type ArtifactShareOwner,
 } from './shareArtifactDialogHelpers.js';
+import { useResourcePermissions } from './useResourcePermissions.js';
 
 export const ARTIFACT_SHARE_PRIVATE = 'private' as const;
 export const ARTIFACT_SHARE_TENANT = 'tenant' as const;
@@ -58,23 +58,21 @@ export function useShareArtifactDialog(artifact: Artifact | null | undefined): {
   const queryClient = useServerQueryClient();
   const toaster = useToasterOptional();
   const routes = useOptionalResolvedRoutes();
-  const currentUser = useOptionalCurrentUser();
   const artifactId = artifact?.id;
   const hasArtifact = artifactId != null && artifactId.length > 0;
   const serverAccess = server?.artifactAccess;
   const usingMock = serverAccess == null;
-  const artifactAccess = useMemo(
-    () =>
-      resolveArtifactAccess({
-        serverAccess,
-        sessionSearchUsers: server?.sessionAccess?.searchUsers,
-      }),
-    [server?.sessionAccess?.searchUsers, serverAccess],
-  );
+  const artifactAccess = useMemo(() => resolveArtifactAccess({ serverAccess }), [serverAccess]);
   const owner = ownerFromSubject(artifact?.createdBySubject);
-  // Artifact is not on PermissionResourceType until the BE/SDK catch up; mock is open, real port is owner-only.
-  const canManage =
-    usingMock || (owner != null && currentUser?.subjectId != null && currentUser.subjectId === owner.id);
+  const currentUser = useOptionalCurrentUser();
+  const isOwner = owner != null && currentUser?.subjectId != null && currentUser.subjectId === owner.id;
+  const permissionResourceIds = useMemo(
+    () => (!usingMock && artifactId != null && artifactId.length > 0 ? [artifactId] : []),
+    [artifactId, usingMock],
+  );
+  const { allows } = useResourcePermissions({ resourceType: 'artifact', resourceIds: permissionResourceIds });
+  // Creators and managers can update permissions; mock stays open until BE/SDK catch up.
+  const canManage = usingMock || isOwner || allows(artifactId, 'MANAGE');
   const [tenantId, setTenantId] = useState<string | undefined>();
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -84,7 +82,7 @@ export function useShareArtifactDialog(artifact: Artifact | null | undefined): {
   const grantsQuery = useQuery(
     {
       queryKey: grantsKey,
-      queryFn: grantsEnabled ? () => artifactAccess.listAccess({ artifactId }) : skipToken,
+      queryFn: grantsEnabled ? () => artifactAccess.listAccess({ artifactId }).then(result => result.data) : skipToken,
     },
     queryClient,
   );
@@ -93,7 +91,8 @@ export function useShareArtifactDialog(artifact: Artifact | null | undefined): {
   const collaborators = (grants ?? []).filter(grant => grant.subjectType === 'user');
   const tenantGrant = grants?.find(grant => grant.subjectType === 'tenant');
   const serverPermission = tenantGrant != null ? ARTIFACT_SHARE_TENANT : ARTIFACT_SHARE_PRIVATE;
-  const serverTenantRole: ArtifactAccessRole = tenantGrant?.role ?? 'viewer';
+  const serverTenantRole: ArtifactAccessRole =
+    tenantGrant?.role === 'artifact-editor' ? 'artifact-editor' : 'artifact-viewer';
 
   const grantsError = grantsQuery.error;
   useEffect(() => {
@@ -118,12 +117,12 @@ export function useShareArtifactDialog(artifact: Artifact | null | undefined): {
       mutationFn: async (next: ArtifactSharePermission) => {
         if (!hasArtifact || tenantId == null) throw new Error('Artifact sharing is unavailable.');
         if (next === ARTIFACT_SHARE_TENANT) {
-          await artifactAccess.grantAccess({
+          await artifactAccess.updateAccess({
             artifactId,
-            subjects: [{ subjectType: 'tenant', subjectId: tenantId, role: 'viewer' }],
+            grant: [{ subjectType: 'tenant', subjectId: tenantId, role: 'artifact-viewer' }],
           });
         } else {
-          await artifactAccess.revokeAccess({ artifactId, subjectType: 'tenant', subjectId: tenantId });
+          await artifactAccess.updateAccess({ artifactId, revoke: [{ subjectId: tenantId }] });
         }
       },
       onSettled: () => queryClient.invalidateQueries({ queryKey: grantsKey }),
@@ -143,11 +142,11 @@ export function useShareArtifactDialog(artifact: Artifact | null | undefined): {
       mutationKey: grantsKey,
       mutationFn: async (next: ArtifactAccessRole) => {
         if (!hasArtifact || tenantId == null) throw new Error('Artifact sharing is unavailable.');
+        if (next === 'artifact-manager') throw new Error('Tenant manager access is unavailable.');
         return artifactAccess.updateAccess({
           artifactId,
-          subjectType: 'tenant',
-          subjectId: tenantId,
-          role: next,
+          revoke: [{ subjectId: tenantId }],
+          grant: [{ subjectType: 'tenant', subjectId: tenantId, role: next }],
         });
       },
       onMutate: async next => {
@@ -180,19 +179,13 @@ export function useShareArtifactDialog(artifact: Artifact | null | undefined): {
       mutationKey: grantsKey,
       mutationFn: async ({ users, role }: { users: DirectoryUser[]; role: ArtifactAccessRole }) => {
         if (!hasArtifact) throw new Error('Artifact sharing is unavailable.');
-        return artifactAccess.grantAccess({
+        return artifactAccess.updateAccess({
           artifactId,
-          subjects: toUserSubjects({ users, role }),
+          grant: toUserSubjects({ users, role }),
         });
       },
       onMutate: async () => {
         await queryClient.cancelQueries({ queryKey: grantsKey });
-      },
-      onSuccess: (granted, { users }) => {
-        const invitedIds = new Set(users.map(user => user.id));
-        queryClient.setQueryData<ArtifactAccessGrant[]>(grantsKey, current =>
-          current == null ? undefined : mergeInvitedGrants({ current, granted, invitedIds }),
-        );
       },
       onSettled: () => revalidateGrantsWhenIdle(),
       onError: caught => toaster?.showError(caught),
@@ -206,7 +199,11 @@ export function useShareArtifactDialog(artifact: Artifact | null | undefined): {
       mutationKey: grantsKey,
       mutationFn: async ({ subjectId, role }: { subjectId: string; role: ArtifactAccessRole }) => {
         if (!hasArtifact) throw new Error('Artifact sharing is unavailable.');
-        return artifactAccess.updateAccess({ artifactId, subjectType: 'user', subjectId, role });
+        return artifactAccess.updateAccess({
+          artifactId,
+          revoke: [{ subjectId }],
+          grant: [{ subjectType: 'user', subjectId, role }],
+        });
       },
       onMutate: async ({ subjectId, role }) => {
         await queryClient.cancelQueries({ queryKey: grantsKey });
@@ -236,7 +233,7 @@ export function useShareArtifactDialog(artifact: Artifact | null | undefined): {
       mutationKey: grantsKey,
       mutationFn: async (subjectId: string) => {
         if (!hasArtifact) throw new Error('Artifact sharing is unavailable.');
-        await artifactAccess.revokeAccess({ artifactId, subjectType: 'user', subjectId });
+        await artifactAccess.updateAccess({ artifactId, revoke: [{ subjectId }] });
       },
       onMutate: async subjectId => {
         await queryClient.cancelQueries({ queryKey: grantsKey });
@@ -297,7 +294,14 @@ export function useShareArtifactDialog(artifact: Artifact | null | undefined): {
 
   const changeTenantRole = useCallback(
     async (next: ArtifactAccessRole) => {
-      if (!canChangePermission || next === tenantRole || !hasArtifact || tenantId == null) return;
+      if (
+        !canChangePermission ||
+        next === 'artifact-manager' ||
+        next === tenantRole ||
+        !hasArtifact ||
+        tenantId == null
+      )
+        return;
       await changeTenantRoleAsync(next).catch(() => undefined);
     },
     [canChangePermission, changeTenantRoleAsync, hasArtifact, tenantId, tenantRole],

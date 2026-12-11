@@ -360,6 +360,7 @@ export {
   useOptionalCustomActionRenderers,
 } from './server/CustomActionRenderersContext.js';
 export type { CustomActionRendererProps, CustomActionRenderers } from './server/CustomActionRenderersContext.js';
+export { createMockArtifactAccessServer, resetMockArtifactAccessGrants } from './server/mockArtifactAccessServer.js';
 export {
   ServerProvider,
   useAgentMetricsServer,

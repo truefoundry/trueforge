@@ -23,6 +23,20 @@ describe('createHarnessPermissionsServer', () => {
     });
     expect(fetchMock).toHaveBeenCalledOnce();
   });
+
+  it('returns no artifact permissions without calling the pre-regeneration SDK', async () => {
+    const fetchMock: typeof fetch = vi.fn();
+    const server = createHarnessPermissionsServer({
+      baseUrl: 'https://trueforge.test',
+      token: 'test-token',
+      fetch: fetchMock,
+    });
+
+    await expect(server.listPermissions({ resourceType: 'artifact', resourceIds: ['artifact-1'] })).resolves.toEqual({
+      data: { type: 'artifact', permissions: {} },
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });
 
 describe('createTrueForgeAgentUIServer permissions', () => {

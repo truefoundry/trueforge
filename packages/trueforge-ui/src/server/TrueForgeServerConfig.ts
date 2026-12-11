@@ -1,6 +1,7 @@
 import type {
   AgentBuilderCapabilitiesResponse,
   AgentUIServer,
+  ArtifactAccessServer,
   ArtifactServer,
   CatalogServer,
   PermissionsServer,
@@ -22,6 +23,8 @@ export type TrueForgeBuiltInServerConfig = {
   permissions?: PermissionsServer;
   /** Custom artifacts port. When set, it replaces the built-in list client. */
   artifacts?: ArtifactServer;
+  /** Artifact sharing (invite + roles). Host can pass a mock until the BE port ships. */
+  artifactAccess?: ArtifactAccessServer;
   /**
    * Capabilities the host already loaded (for example at boot). The shell uses this as the
    * capabilities query's initial data so it does not fetch the same flags again on mount.

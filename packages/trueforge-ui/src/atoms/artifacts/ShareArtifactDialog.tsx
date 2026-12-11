@@ -25,12 +25,18 @@ export type ShareArtifactDialogProps = {
 };
 
 const ARTIFACT_ROLE_OPTIONS: readonly ShareRoleOption[] = [
-  { value: 'viewer', label: 'Can view' },
-  { value: 'editor', label: 'Can edit' },
+  { value: 'artifact-viewer', label: 'Can view' },
+  { value: 'artifact-editor', label: 'Can edit' },
+  { value: 'artifact-manager', label: 'Can manage' },
+];
+
+const ARTIFACT_TENANT_ROLE_OPTIONS: readonly ShareRoleOption[] = [
+  { value: 'artifact-viewer', label: 'Can view' },
+  { value: 'artifact-editor', label: 'Can edit' },
 ];
 
 function isArtifactAccessRole(value: string): value is ArtifactAccessRole {
-  return value === 'viewer' || value === 'editor';
+  return value === 'artifact-viewer' || value === 'artifact-editor' || value === 'artifact-manager';
 }
 
 export function ShareArtifactDialog({ artifact, trigger, open, onOpenChange }: ShareArtifactDialogProps) {
@@ -93,7 +99,7 @@ export function ShareArtifactDialog({ artifact, trigger, open, onOpenChange }: S
   };
 
   const handleTenantRoleChange = async (next: string) => {
-    if (!isArtifactAccessRole(next)) return;
+    if (!isArtifactAccessRole(next) || next === 'artifact-manager') return;
     track(AnalyticsEvents.Artifact.SHARE_ROLE_CHANGED, {
       artifact_id: artifact.id,
       subject_type: 'tenant',
@@ -103,7 +109,7 @@ export function ShareArtifactDialog({ artifact, trigger, open, onOpenChange }: S
   };
 
   const handleInvite = async (users: DirectoryUser[], role: string | undefined) => {
-    const inviteRole = role != null && isArtifactAccessRole(role) ? role : 'viewer';
+    const inviteRole = role != null && isArtifactAccessRole(role) ? role : 'artifact-viewer';
     const ok = await invite(users, inviteRole);
     if (ok) {
       track(AnalyticsEvents.Artifact.SHARE_COLLABORATORS_INVITED, {
@@ -154,8 +160,9 @@ export function ShareArtifactDialog({ artifact, trigger, open, onOpenChange }: S
       copied={copied}
       showShareUrl={permission === ARTIFACT_SHARE_TENANT || collaborators.length > 0}
       roleOptions={ARTIFACT_ROLE_OPTIONS}
+      tenantRoleOptions={ARTIFACT_TENANT_ROLE_OPTIONS}
       tenantRole={tenantRole}
-      inviteDefaultRole="viewer"
+      inviteDefaultRole="artifact-viewer"
       {...(updatingSubjectId === undefined ? {} : { updatingSubjectId })}
       searchUsers={searchUsers}
       accessAriaLabel="Artifact sharing"

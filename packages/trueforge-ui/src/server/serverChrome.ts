@@ -145,5 +145,6 @@ export function toEffectiveRoutes({
     environments: isEnvironmentsChromeEnabled({ sandboxEnvironments, capabilities }) ? routes.environments : null,
     artifacts: isArtifactsChromeEnabled({ artifacts, capabilities }) ? routes.artifacts : null,
     artifact: isArtifactsChromeEnabled({ artifacts, capabilities }) ? routes.artifact : null,
+    sharedArtifact: isArtifactsChromeEnabled({ artifacts, capabilities }) ? routes.sharedArtifact : null,
   };
 }

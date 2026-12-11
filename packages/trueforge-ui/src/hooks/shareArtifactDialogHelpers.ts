@@ -18,33 +18,15 @@ export function ownerFromSubject(subject: Subject | undefined): ArtifactShareOwn
   return { id: subject.subjectId, displayName: subject.subjectDisplayName || subject.subjectId };
 }
 
-/** Takes only the invited users from an invite response, so the response cannot undo newer tenant or removal changes. */
-export function mergeInvitedGrants({
-  current,
-  granted,
-  invitedIds,
-}: {
-  current: ArtifactAccessGrant[];
-  granted: ArtifactAccessGrant[];
-  invitedIds: ReadonlySet<string>;
-}): ArtifactAccessGrant[] {
-  const isInvited = (grant: ArtifactAccessGrant) => grant.subjectType === 'user' && invitedIds.has(grant.subjectId);
-  return [...current.filter(grant => !isInvited(grant)), ...granted.filter(isInvited)];
-}
-
 export function resolveArtifactAccess({
   serverAccess,
-  sessionSearchUsers,
 }: {
   serverAccess: ArtifactAccessServer | undefined;
-  sessionSearchUsers: ArtifactAccessServer['searchUsers'] | undefined;
 }): ArtifactAccessServer {
-  if (serverAccess != null) return serverAccess;
-  if (sessionSearchUsers == null) return fallbackArtifactAccess;
-  return {
-    ...fallbackArtifactAccess,
-    searchUsers: sessionSearchUsers,
-  };
+  // Until the host wires a real artifactAccess port, keep the full mock (including directory
+  // search). Session user search must not replace it — that left invite results empty while
+  // grants still used the mock.
+  return serverAccess ?? fallbackArtifactAccess;
 }
 
 export function toUserSubjects({

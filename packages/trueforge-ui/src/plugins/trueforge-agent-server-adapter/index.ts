@@ -2,7 +2,7 @@
  * Built-in Harness → AgentUIServer factory for `<TrueForgeUI server={{ type: "trueforge", … }} />`.
  */
 import { createTrueForgeServer } from '../../server/createTrueForgeServer.js';
-import type { ArtifactServer, CatalogServer, PermissionsServer } from '../../server/types.js';
+import type { ArtifactAccessServer, ArtifactServer, CatalogServer, PermissionsServer } from '../../server/types.js';
 import { createHarnessAgentMetricsServer } from './agentMetricsServer.js';
 import { createHarnessAgentSessionsServer } from './agentSessionsServer.js';
 import { createArtifactServer } from './artifactServer.js';
@@ -109,13 +109,15 @@ export type CreateTrueForgeAgentUIServerOptions = CreateTrueForgeClientOptions &
   permissions?: PermissionsServer;
   /** Override the list-backed artifacts port. */
   artifacts?: ArtifactServer;
+  /** Artifact sharing (invite + roles). Optional until the backend is ready. */
+  artifactAccess?: ArtifactAccessServer;
 };
 
 /**
  * Compose chat + builder + agent sessions + default settings catalogs into an `AgentUIServer`.
  */
 export function createTrueForgeAgentUIServer(options: CreateTrueForgeAgentUIServerOptions = {}) {
-  const { catalog: catalogOverride, permissions, artifacts, ...clientOptions } = options;
+  const { catalog: catalogOverride, permissions, artifacts, artifactAccess, ...clientOptions } = options;
   const client = createTrueForgeClient(clientOptions);
   const catalog =
     catalogOverride ??
@@ -141,6 +143,7 @@ export function createTrueForgeAgentUIServer(options: CreateTrueForgeAgentUIServ
     artifacts: artifacts ?? createArtifactServer(client),
     permissions: permissions ?? createHarnessPermissionsServer({ client }),
     sessionAccess: createHarnessSessionAccessServer({ client }),
+    ...(artifactAccess != null ? { artifactAccess } : {}),
     getMe: async () => {
       const { data } = await client.auth.me();
       return { tenantId: data.tenantId };

@@ -4,7 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createServerQueryClient, ServerQueryClientContext } from '@/server/queryClient.js';
 import { queryKeys } from '@/server/queryKeys.js';
-import type { Artifact, ArtifactAccessGrant, ArtifactAccessServer } from '@/server/types.js';
+import type {
+  Artifact,
+  ArtifactAccessGrant,
+  ArtifactAccessServer,
+  ListPermissionsResponse,
+  PermissionsServer,
+} from '@/server/types.js';
 
 type ServerHookValue = {
   getMe: () => Promise<{ tenantId: string }>;
@@ -13,15 +19,14 @@ type ServerHookValue = {
 };
 
 const useOptionalServer = vi.hoisted(() => vi.fn<() => ServerHookValue | null>());
-const useOptionalCurrentUser = vi.hoisted(() => vi.fn<() => { displayName: string; subjectId?: string } | undefined>());
+const useOptionalPermissionsServer = vi.hoisted(() => vi.fn<() => PermissionsServer | undefined>());
 const showError = vi.hoisted(() => vi.fn());
 const showSuccess = vi.hoisted(() => vi.fn());
 
-vi.mock('@/server/ServerContext.js', () => ({ useOptionalServer }));
+vi.mock('@/server/ServerContext.js', () => ({ useOptionalPermissionsServer, useOptionalServer }));
 vi.mock('@/containers/ToasterContainer.js', () => ({
   useToasterOptional: () => ({ showError, showSuccess }),
 }));
-vi.mock('@/contexts/CurrentUserContext.js', () => ({ useOptionalCurrentUser }));
 vi.mock('@/routing/ResolvedRoutesContext.js', () => ({ useOptionalResolvedRoutes: () => undefined }));
 vi.mock('@/routing/paths.js', () => ({
   buildArtifactShareHref: () => 'https://app.test/artifacts/dummy--art1',
@@ -43,7 +48,7 @@ function grant(overrides: Partial<ArtifactAccessGrant>): ArtifactAccessGrant {
   return {
     subjectType: 'user',
     subjectId: 'u1',
-    role: 'viewer',
+    role: 'artifact-viewer',
     displayName: 'Alice',
     email: 'alice@example.com',
     createdAt: '2026-10-22T00:00:00Z',
@@ -57,87 +62,106 @@ function flushNotifications() {
 
 describe('useShareArtifactDialog', () => {
   const listAccess = vi.fn<ArtifactAccessServer['listAccess']>();
-  const grantAccess = vi.fn<ArtifactAccessServer['grantAccess']>();
   const updateAccess = vi.fn<ArtifactAccessServer['updateAccess']>();
-  const revokeAccess = vi.fn<ArtifactAccessServer['revokeAccess']>();
   const searchUsers = vi.fn<ArtifactAccessServer['searchUsers']>();
 
   beforeEach(() => {
     vi.clearAllMocks();
     resetMockArtifactAccessGrants();
-    useOptionalCurrentUser.mockReturnValue({ displayName: 'Owner', subjectId: 'owner' });
-    listAccess.mockResolvedValue([grant({})]);
-    grantAccess.mockImplementation(async ({ subjects }) => subjects.map(subject => grant(subject)));
-    updateAccess.mockImplementation(async req => grant(req));
-    revokeAccess.mockResolvedValue(undefined);
+    useOptionalPermissionsServer.mockReturnValue(undefined);
+    listAccess.mockResolvedValue({ data: [grant({})] });
+    updateAccess.mockResolvedValue(undefined);
     searchUsers.mockResolvedValue({ data: [] });
     useOptionalServer.mockReturnValue({
       getMe: () => Promise.resolve({ tenantId: 't1' }),
-      artifactAccess: { listAccess, grantAccess, updateAccess, revokeAccess, searchUsers },
+      artifactAccess: { listAccess, updateAccess, searchUsers },
     });
   });
 
   afterEach(cleanup);
 
   it('loads owner, collaborators, and permission from access grants', async () => {
-    listAccess.mockResolvedValue([
-      grant({}),
-      grant({ subjectType: 'tenant', subjectId: 't1', role: 'editor', displayName: null, email: null }),
-    ]);
+    listAccess.mockResolvedValue({
+      data: [
+        grant({}),
+        grant({
+          subjectType: 'tenant',
+          subjectId: 't1',
+          role: 'artifact-editor',
+          displayName: null,
+          email: null,
+        }),
+      ],
+    });
     const { result } = renderHook(() => useShareArtifactDialog(artifact));
     await act(() => result.current.load());
 
     expect(result.current.owner).toEqual({ id: 'owner', displayName: 'Owner' });
     expect(result.current.collaborators.map(item => item.subjectId)).toEqual(['u1']);
     expect(result.current.permission).toBe('tenant');
-    expect(result.current.tenantRole).toBe('editor');
+    expect(result.current.tenantRole).toBe('artifact-editor');
     expect(result.current.tenantId).toBe('t1');
   });
 
   it('grants tenant access as viewer by default and updates the tenant role', async () => {
-    listAccess.mockResolvedValue([]);
+    listAccess.mockResolvedValue({ data: [] });
     const { result } = renderHook(() => useShareArtifactDialog(artifact));
     await act(() => result.current.load());
 
     await act(() => result.current.changePermission('tenant'));
-    expect(grantAccess).toHaveBeenCalledWith({
-      artifactId: 'art1',
-      subjects: [{ subjectType: 'tenant', subjectId: 't1', role: 'viewer' }],
-    });
-
-    listAccess.mockResolvedValue([
-      grant({ subjectType: 'tenant', subjectId: 't1', role: 'viewer', displayName: null, email: null }),
-    ]);
-    await act(() => result.current.load());
-    await act(() => result.current.changeTenantRole('editor'));
     expect(updateAccess).toHaveBeenCalledWith({
       artifactId: 'art1',
-      subjectType: 'tenant',
-      subjectId: 't1',
-      role: 'editor',
+      grant: [{ subjectType: 'tenant', subjectId: 't1', role: 'artifact-viewer' }],
     });
+
+    listAccess.mockResolvedValue({
+      data: [
+        grant({
+          subjectType: 'tenant',
+          subjectId: 't1',
+          role: 'artifact-viewer',
+          displayName: null,
+          email: null,
+        }),
+      ],
+    });
+    await act(() => result.current.load());
+    await act(() => result.current.changeTenantRole('artifact-editor'));
+    expect(updateAccess).toHaveBeenCalledWith({
+      artifactId: 'art1',
+      revoke: [{ subjectId: 't1' }],
+      grant: [{ subjectType: 'tenant', subjectId: 't1', role: 'artifact-editor' }],
+    });
+
+    updateAccess.mockClear();
+    await act(() => result.current.changeTenantRole('artifact-manager'));
+    expect(updateAccess).not.toHaveBeenCalled();
   });
 
   it('invites collaborators with a role and removes them', async () => {
-    listAccess.mockResolvedValue([]);
+    listAccess.mockResolvedValue({ data: [] });
     const { result } = renderHook(() => useShareArtifactDialog(artifact));
     await act(() => result.current.load());
 
-    await act(() => result.current.invite([{ id: 'u2', displayName: 'Bob', email: 'bob@example.com' }], 'editor'));
-    expect(grantAccess).toHaveBeenCalledWith({
+    await act(() =>
+      result.current.invite([{ id: 'u2', displayName: 'Bob', email: 'bob@example.com' }], 'artifact-editor'),
+    );
+    expect(updateAccess).toHaveBeenCalledWith({
       artifactId: 'art1',
-      subjects: [{ subjectType: 'user', subjectId: 'u2', role: 'editor' }],
+      grant: [{ subjectType: 'user', subjectId: 'u2', role: 'artifact-editor' }],
     });
 
-    listAccess.mockResolvedValue([grant({ subjectId: 'u2', displayName: 'Bob', role: 'editor' })]);
+    listAccess.mockResolvedValue({
+      data: [grant({ subjectId: 'u2', displayName: 'Bob', role: 'artifact-editor' })],
+    });
     await act(() => result.current.load());
     await act(() => result.current.removeCollaborator('u2'));
-    expect(revokeAccess).toHaveBeenCalledWith({ artifactId: 'art1', subjectType: 'user', subjectId: 'u2' });
+    expect(updateAccess).toHaveBeenCalledWith({ artifactId: 'art1', revoke: [{ subjectId: 'u2' }] });
   });
 
   it('optimistically updates a collaborator role and rolls back on failure', async () => {
     const queryClient = createServerQueryClient();
-    queryClient.setQueryData(queryKeys.artifacts.grants('art1'), [grant({ role: 'viewer' })]);
+    queryClient.setQueryData(queryKeys.artifacts.grants('art1'), [grant({ role: 'artifact-viewer' })]);
     updateAccess.mockRejectedValueOnce(new Error('boom'));
     const { result } = renderHook(() => useShareArtifactDialog(artifact), {
       wrapper: ({ children }) => (
@@ -147,12 +171,12 @@ describe('useShareArtifactDialog', () => {
     await act(() => result.current.load());
     await flushNotifications();
 
-    await act(() => result.current.changeCollaboratorRole('u1', 'editor'));
+    await act(() => result.current.changeCollaboratorRole('u1', 'artifact-editor'));
     await flushNotifications();
     await waitFor(() => {
       expect(showError).toHaveBeenCalled();
     });
-    expect(result.current.collaborators[0]?.role).toBe('viewer');
+    expect(result.current.collaborators[0]?.role).toBe('artifact-viewer');
   });
 
   it('copies the share URL and toasts success', async () => {
@@ -161,7 +185,7 @@ describe('useShareArtifactDialog', () => {
       configurable: true,
       value: { writeText },
     });
-    listAccess.mockResolvedValue([grant({})]);
+    listAccess.mockResolvedValue({ data: [grant({})] });
     const { result } = renderHook(() => useShareArtifactDialog(artifact));
     await act(() => result.current.load());
     await act(() => result.current.copySharedArtifactLink());
@@ -180,10 +204,28 @@ describe('useShareArtifactDialog', () => {
     expect(result.current.canManage).toBe(true);
     expect(result.current.canShare).toBe(true);
     await act(() =>
-      result.current.invite([{ id: 'user-alice', displayName: 'Alice Chen', email: 'alice@example.com' }], 'viewer'),
+      result.current.invite(
+        [{ id: 'user-alice', displayName: 'Alice Chen', email: 'alice@example.com' }],
+        'artifact-viewer',
+      ),
     );
     await waitFor(() => {
       expect(result.current.collaborators.some(grant => grant.subjectId === 'user-alice')).toBe(true);
     });
+  });
+
+  it('requires MANAGE permission when a real artifact access port is present', async () => {
+    useOptionalPermissionsServer.mockReturnValue({
+      listPermissions: vi.fn(async (): Promise<ListPermissionsResponse> => ({
+        data: { type: 'artifact', permissions: { art1: ['READ'] } },
+      })),
+    });
+
+    const { result } = renderHook(() => useShareArtifactDialog(artifact));
+
+    await waitFor(() => {
+      expect(result.current.canManage).toBe(false);
+    });
+    expect(result.current.canShare).toBe(false);
   });
 });

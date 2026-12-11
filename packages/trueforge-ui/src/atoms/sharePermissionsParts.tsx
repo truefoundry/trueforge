@@ -131,10 +131,8 @@ export function AccessSelector({
         >
           <span className="flex min-w-0 items-center gap-2">
             <Icon name="check" size="1rem" className="text-text-primary shrink-0" />
-            <span className="flex min-w-0 items-baseline gap-2 text-sm">
-              <span className="text-text-primary font-semibold">{selected.title}</span>
-              <span className="text-text-secondary truncate">{selected.description}</span>
-            </span>
+            {/* Selected trigger stays one line; description lives in the menu options only. */}
+            <span className="text-text-primary min-w-0 truncate text-sm font-semibold">{selected.title}</span>
           </span>
           <Icon name="chevron-down" size="1rem" className="text-text-secondary shrink-0" />
         </button>
@@ -152,7 +150,7 @@ export function AccessSelector({
             className={auiSelectOptionClass()}
             onClick={() => onChange(value)}
           >
-            <span aria-hidden className="flex min-w-0 flex-1 items-baseline gap-2">
+            <span aria-hidden className="flex min-w-0 flex-1 flex-col items-start gap-0.5 text-left">
               <span className="font-semibold">{copy.title}</span>
               <span className="text-text-secondary truncate">{copy.description}</span>
             </span>

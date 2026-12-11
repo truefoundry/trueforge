@@ -44,6 +44,7 @@ export type SharePermissionsContentProps = {
   /** Static collaborator role label when role dropdowns are not used (e.g. sessions today). */
   collaboratorRoleLabel?: string;
   roleOptions?: readonly ShareRoleOption[];
+  tenantRoleOptions?: readonly ShareRoleOption[];
   tenantRole?: string;
   inviteDefaultRole?: string;
   updatingSubjectId?: string;
@@ -72,6 +73,7 @@ export function SharePermissionsContent({
   showShareUrl,
   collaboratorRoleLabel = 'Can access',
   roleOptions,
+  tenantRoleOptions,
   tenantRole,
   inviteDefaultRole,
   updatingSubjectId,
@@ -85,8 +87,9 @@ export function SharePermissionsContent({
   onCopyLink,
 }: SharePermissionsContentProps) {
   const excludedIds = new Set([...collaborators.map(grant => grant.subjectId), ...(owner == null ? [] : [owner.id])]);
+  const resolvedTenantRoleOptions = tenantRoleOptions ?? roleOptions;
   const showTenantRole =
-    permission === 'tenant' && roleOptions != null && tenantRole != null && onTenantRoleChange != null;
+    permission === 'tenant' && resolvedTenantRoleOptions != null && tenantRole != null && onTenantRoleChange != null;
 
   return (
     <>
@@ -107,7 +110,7 @@ export function SharePermissionsContent({
         {showTenantRole ? (
           <RoleSelect
             value={tenantRole}
-            options={roleOptions}
+            options={resolvedTenantRoleOptions}
             disabled={!canChangePermission || loading}
             ariaLabel="Tenant access role"
             size="field"

@@ -1531,9 +1531,9 @@ export interface ArtifactServer<TArtifact extends Artifact = Artifact> {
 // Permissions — optional resource mutation grants
 // ---------------------------------------------------------------------------
 
-export type PermissionResourceType = 'agent' | 'schedule' | 'session' | 'tenant' | 'sandbox_environment';
+export type PermissionResourceType = 'agent' | 'schedule' | 'session' | 'tenant' | 'sandbox_environment' | 'artifact';
 
-export type ResourcePermission = 'USE' | 'MANAGE' | 'DELETE' | 'CREATE';
+export type ResourcePermission = 'USE' | 'MANAGE' | 'DELETE' | 'CREATE' | 'READ' | 'WRITE';
 
 export interface ListPermissionsRequest {
   resourceType: PermissionResourceType;
@@ -1591,7 +1591,7 @@ export interface SessionAccessServer {
 // Artifact access — share an artifact with subjects and per-subject roles
 // ---------------------------------------------------------------------------
 
-export type ArtifactAccessRole = 'viewer' | 'editor';
+export type ArtifactAccessRole = 'artifact-viewer' | 'artifact-editor' | 'artifact-manager';
 
 export type ArtifactAccessSubjectType = 'user' | 'tenant';
 
@@ -1608,12 +1608,15 @@ export interface ArtifactAccessGrant extends ArtifactAccessSubject {
   createdAt: string;
 }
 
-/** Only the artifact owner may call these; others are rejected with a permission error. */
+/** Callers need artifact MANAGE permission. */
 export interface ArtifactAccessServer {
-  listAccess(req: { artifactId: string }): Promise<ArtifactAccessGrant[]>;
-  grantAccess(req: { artifactId: string; subjects: ArtifactAccessSubject[] }): Promise<ArtifactAccessGrant[]>;
-  updateAccess(req: { artifactId: string } & ArtifactAccessSubject): Promise<ArtifactAccessGrant>;
-  revokeAccess(req: { artifactId: string; subjectType: ArtifactAccessSubjectType; subjectId: string }): Promise<void>;
+  listAccess(req: { artifactId: string; limit?: number; pageToken?: string }): Promise<ListResult<ArtifactAccessGrant>>;
+  /** Combined grant/revoke matching POST /api/v1/role/grant. Role changes must revoke then grant. */
+  updateAccess(req: {
+    artifactId: string;
+    grant?: ArtifactAccessSubject[];
+    revoke?: { subjectId: string }[];
+  }): Promise<void>;
   /** Directory search for the invite input. Resolves empty when the host has no user directory. */
   searchUsers(req: { query?: string; limit?: number; pageToken?: string }): Promise<ListResult<DirectoryUser>>;
 }

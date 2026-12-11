@@ -133,6 +133,9 @@ type ShellModeContextValue = {
   /** Artifact whose preview is open (`name-id` URL segment); null on the list. */
   artifactRef: string | null;
   setArtifactRef: (ref: string | null) => void;
+  /** Artifact shown in the detail-only sharing surface. */
+  sharedArtifactRef: string | null;
+  setSharedArtifactRef: (ref: string | null) => void;
   /**
    * Bind from Agents (Try = immutable, Edit = mutable + agentSpec).
    * Prefer this over `selectAgent` / `openDraft` when both fields are available.
@@ -298,7 +301,16 @@ export function ShellModeProvider({
   const [libraryAgentId, setLibraryAgentId] = useState<string | null>(null);
   const [schedulesOpenState, setSchedulesOpenState] = useState(false);
   const [artifactsOpenState, setArtifactsOpenState] = useState(false);
-  const [artifactRefState, setArtifactRef] = useState<string | null>(null);
+  const [artifactRefState, setArtifactRefState] = useState<string | null>(null);
+  const [sharedArtifactRefState, setSharedArtifactRefState] = useState<string | null>(null);
+  const setArtifactRef = useCallback((ref: string | null) => {
+    setSharedArtifactRefState(null);
+    setArtifactRefState(ref);
+  }, []);
+  const setSharedArtifactRef = useCallback((ref: string | null) => {
+    setArtifactRefState(null);
+    setSharedArtifactRefState(ref);
+  }, []);
   const [historyAgentFilter, setHistoryAgentFilterState] = useState<HistoryAgentFilter | null>(null);
   // Keep in sync for stash logic — never mutate refs inside a setState updater (Strict Mode may retry).
   const historyAgentFilterRef = useRef<HistoryAgentFilter | null>(null);
@@ -346,6 +358,7 @@ export function ShellModeProvider({
   const artifactsEnabled = isArtifactsChromeEnabled({ artifacts: artifactServer, capabilities });
   const artifactsOpen = artifactsEnabled && artifactsOpenState;
   const artifactRef = artifactsOpen ? artifactRefState : null;
+  const sharedArtifactRef = artifactsOpen ? sharedArtifactRefState : null;
   const libraryOpen = isLibraryEnabled && libraryOpenState;
   const sessionsOpen = sessionsEnabled && sessionsOpenState;
   const setSessionsOpen = useCallback(
@@ -357,6 +370,8 @@ export function ShellModeProvider({
         setLibraryAgentId(null);
         setSchedulesOpenState(false);
         setArtifactsOpenState(false);
+        setArtifactRefState(null);
+        setSharedArtifactRefState(null);
       } else {
         replaceSessionShareSearch({
           view: null,
@@ -377,6 +392,8 @@ export function ShellModeProvider({
       setLibraryAgentId(null);
       setSchedulesOpenState(false);
       setArtifactsOpenState(false);
+      setArtifactRefState(null);
+      setSharedArtifactRefState(null);
       setSharedSessionId(sessionId);
       setSessionsOpenState(true);
     },
@@ -395,6 +412,8 @@ export function ShellModeProvider({
         setSessionsOpen(false);
         setSchedulesOpenState(false);
         setArtifactsOpenState(false);
+        setArtifactRefState(null);
+        setSharedArtifactRefState(null);
       }
       setLibraryAgentId(null);
       setLibraryOpenState(open);
@@ -409,6 +428,8 @@ export function ShellModeProvider({
       setSessionsOpen(false);
       setSchedulesOpenState(false);
       setArtifactsOpenState(false);
+      setArtifactRefState(null);
+      setSharedArtifactRefState(null);
       setLibraryOpenState(true);
       setLibraryAgentId(agentId);
     },
@@ -429,6 +450,8 @@ export function ShellModeProvider({
         setSessionsOpen(false);
         setSchedulesOpenState(false);
         setArtifactsOpenState(false);
+        setArtifactRefState(null);
+        setSharedArtifactRefState(null);
       }
       setSettingsOpenState(settingsEnabled && open);
     },
@@ -443,6 +466,8 @@ export function ShellModeProvider({
         setSessionsOpen(false);
         setSchedulesOpenState(false);
         setArtifactsOpenState(false);
+        setArtifactRefState(null);
+        setSharedArtifactRefState(null);
       }
       setAgentConfigOpenState(open);
     },
@@ -457,6 +482,8 @@ export function ShellModeProvider({
         setLibraryAgentId(null);
         setSessionsOpen(false);
         setArtifactsOpenState(false);
+        setArtifactRefState(null);
+        setSharedArtifactRefState(null);
       }
       setSchedulesOpenState(schedulesEnabled && open);
     },
@@ -486,7 +513,8 @@ export function ShellModeProvider({
         setSchedulesOpenState(false);
       }
       // Opening or closing the page always leaves any open preview.
-      setArtifactRef(null);
+      setArtifactRefState(null);
+      setSharedArtifactRefState(null);
       setArtifactsOpenState(artifactsEnabled && open);
     },
     [artifactsEnabled, setSessionsOpen],
@@ -521,6 +549,8 @@ export function ShellModeProvider({
   useEffect(() => {
     if (!artifactsEnabled) {
       setArtifactsOpenState(false);
+      setArtifactRefState(null);
+      setSharedArtifactRefState(null);
     }
   }, [artifactsEnabled]);
 
@@ -1021,6 +1051,8 @@ export function ShellModeProvider({
       setArtifactsOpen,
       artifactRef,
       setArtifactRef,
+      sharedArtifactRef,
+      setSharedArtifactRef,
       selectLibraryAgent,
       bindMutableAgent,
       selectAgent,
@@ -1073,6 +1105,8 @@ export function ShellModeProvider({
       setArtifactsOpen,
       artifactRef,
       setArtifactRef,
+      sharedArtifactRef,
+      setSharedArtifactRef,
       selectLibraryAgent,
       bindMutableAgent,
       selectAgent,

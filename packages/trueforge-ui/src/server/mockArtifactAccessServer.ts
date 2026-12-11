@@ -103,37 +103,37 @@ export function createMockArtifactAccessServer(options?: {
   };
 
   return {
-    async listAccess({ artifactId }) {
-      return cloneGrants(grantsByArtifact.get(artifactId) ?? []);
+    async listAccess({ artifactId, limit = 25, pageToken }) {
+      const grants = grantsByArtifact.get(artifactId) ?? [];
+      const offset = pageToken == null || pageToken === '' ? 0 : Number.parseInt(pageToken, 10) || 0;
+      const page = cloneGrants(grants.slice(offset, offset + limit));
+      const nextOffset = offset + page.length;
+      return {
+        data: page,
+        ...(nextOffset < grants.length ? { nextPageToken: String(nextOffset) } : {}),
+      };
     },
-    async grantAccess({ artifactId, subjects }) {
+    async updateAccess({ artifactId, grant = [], revoke = [] }) {
       const current = grantsByArtifact.get(artifactId) ?? [];
-      const next = upsertSubjects({ current, subjects });
-      grantsByArtifact.set(artifactId, next);
-      return cloneGrants(next);
-    },
-    async updateAccess({ artifactId, subjectType, subjectId, role }) {
-      const current = grantsByArtifact.get(artifactId) ?? [];
-      const index = current.findIndex(grant => grant.subjectType === subjectType && grant.subjectId === subjectId);
-      if (index < 0) {
-        throw new Error('Access grant not found.');
+      const revokeIds = new Set(revoke.map(subject => subject.subjectId));
+      const pendingGrants = [...grant];
+      // Role changes send revoke+grant for the same subject; keep that row's position.
+      const next: ArtifactAccessGrant[] = [];
+      for (const existing of current) {
+        if (!revokeIds.has(existing.subjectId)) {
+          next.push(existing);
+          continue;
+        }
+        const replacementIndex = pendingGrants.findIndex(
+          subject => subject.subjectType === existing.subjectType && subject.subjectId === existing.subjectId,
+        );
+        if (replacementIndex < 0) continue;
+        const replacement = pendingGrants[replacementIndex];
+        if (replacement == null) continue;
+        pendingGrants.splice(replacementIndex, 1);
+        next.push({ ...toGrant(replacement), createdAt: existing.createdAt });
       }
-      const existing = current[index];
-      if (existing == null) {
-        throw new Error('Access grant not found.');
-      }
-      const updated: ArtifactAccessGrant = { ...existing, role };
-      const next = [...current];
-      next[index] = updated;
-      grantsByArtifact.set(artifactId, next);
-      return { ...updated };
-    },
-    async revokeAccess({ artifactId, subjectType, subjectId }) {
-      const current = grantsByArtifact.get(artifactId) ?? [];
-      grantsByArtifact.set(
-        artifactId,
-        current.filter(grant => !(grant.subjectType === subjectType && grant.subjectId === subjectId)),
-      );
+      grantsByArtifact.set(artifactId, upsertSubjects({ current: next, subjects: pendingGrants }));
     },
     searchUsers,
   };

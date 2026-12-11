@@ -9,7 +9,7 @@ import { resolveRoutesConfig } from '@/routing/paths.js';
 import { ResolvedRoutesProvider } from '@/routing/ResolvedRoutesContext.js';
 import { createMockArtifactAccessServer, resetMockArtifactAccessGrants } from '@/server/mockArtifactAccessServer.js';
 import { ServerProvider } from '@/server/ServerContext.js';
-import type { Artifact, ArtifactAccessGrant, ArtifactAccessSubject } from '@/server/types.js';
+import type { Artifact, ArtifactAccessGrant, ArtifactAccessServer } from '@/server/types.js';
 import { SlotsProvider } from '@/theme/SlotsProvider.js';
 import { createMockAgentUIServer } from '../../server/mockServer.js';
 import { allSettingsSections } from '../../server/settingsCapabilityFixture.js';
@@ -73,7 +73,7 @@ const artifact: Artifact = {
 const aliceGrant: ArtifactAccessGrant = {
   subjectType: 'user',
   subjectId: 'u1',
-  role: 'viewer',
+  role: 'artifact-viewer',
   displayName: 'Alice',
   email: 'alice@example.com',
   createdAt: '2026-01-01T00:00:00Z',
@@ -87,35 +87,23 @@ function renderDialog({
   currentUser?: CurrentUser;
 } = {}) {
   let serverGrants = grants;
-  const listAccess = vi.fn(async () => serverGrants);
-  const grantAccess = vi.fn(async (req: { artifactId: string; subjects: ArtifactAccessSubject[] }) => {
+  const listAccess = vi.fn(async () => ({ data: serverGrants }));
+  const updateAccess = vi.fn<ArtifactAccessServer['updateAccess']>(async req => {
+    const revokedIds = new Set((req.revoke ?? []).map(subject => subject.subjectId));
+    const retained = serverGrants.filter(grant => !revokedIds.has(grant.subjectId));
+    const granted = (req.grant ?? []).map((subject): ArtifactAccessGrant => ({
+      ...subject,
+      displayName: subject.subjectType === 'user' ? (subject.subjectId === 'u1' ? 'Alice' : 'Bob') : null,
+      email: null,
+      createdAt: '2026-01-02T00:00:00Z',
+    }));
     serverGrants = [
-      ...serverGrants.filter(
+      ...retained.filter(
         grant =>
-          !req.subjects.some(
-            subject => subject.subjectType === grant.subjectType && subject.subjectId === grant.subjectId,
-          ),
+          !granted.some(subject => subject.subjectType === grant.subjectType && subject.subjectId === grant.subjectId),
       ),
-      ...req.subjects.map((subject): ArtifactAccessGrant => ({
-        ...subject,
-        displayName: subject.subjectType === 'user' ? 'Bob' : null,
-        email: null,
-        createdAt: '2026-01-02T00:00:00Z',
-      })),
+      ...granted,
     ];
-    return serverGrants;
-  });
-  const updateAccess = vi.fn(async (req: { artifactId: string } & ArtifactAccessSubject) => {
-    const next = { ...req, displayName: 'Alice', email: 'alice@example.com', createdAt: '2026-01-01T00:00:00Z' };
-    serverGrants = serverGrants.map(grant =>
-      grant.subjectType === req.subjectType && grant.subjectId === req.subjectId ? next : grant,
-    );
-    return next;
-  });
-  const revokeAccess = vi.fn(async (req: { artifactId: string; subjectType: string; subjectId: string }) => {
-    serverGrants = serverGrants.filter(
-      grant => !(grant.subjectType === req.subjectType && grant.subjectId === req.subjectId),
-    );
   });
   const searchUsers = vi.fn(async () => ({
     data: [
@@ -125,9 +113,7 @@ function renderDialog({
   }));
   const artifactAccess = {
     listAccess,
-    grantAccess,
     updateAccess,
-    revokeAccess,
     searchUsers,
   };
   const server = createMockAgentUIServer({
@@ -157,7 +143,7 @@ function renderDialog({
       </ToasterProvider>
     </SlotsProvider>,
   );
-  return { listAccess, grantAccess, updateAccess, revokeAccess, searchUsers };
+  return { listAccess, updateAccess, searchUsers };
 }
 
 describe('ShareArtifactDialog', () => {
@@ -179,20 +165,43 @@ describe('ShareArtifactDialog', () => {
     expect(await screen.findByText('Alice')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Access role for Alice' }));
-    fireEvent.click(await screen.findByRole('option', { name: 'Can edit' }));
+    expect(screen.getByRole('option', { name: 'Can view' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Can edit' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Can manage' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('option', { name: 'Can edit' }));
 
     await waitFor(() => {
       expect(updateAccess).toHaveBeenCalledWith({
         artifactId: 'art1',
-        subjectType: 'user',
-        subjectId: 'u1',
-        role: 'editor',
+        revoke: [{ subjectId: 'u1' }],
+        grant: [{ subjectType: 'user', subjectId: 'u1', role: 'artifact-editor' }],
       });
     });
   });
 
+  it('offers view and edit only for tenant-wide access, not manage', async () => {
+    renderDialog({
+      grants: [
+        {
+          subjectType: 'tenant',
+          subjectId: 'acme',
+          role: 'artifact-viewer',
+          displayName: null,
+          email: null,
+          createdAt: '2026-01-01T00:00:00Z',
+        },
+      ],
+    });
+    await screen.findByText('Share "Dummy File"');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tenant access role' }));
+    expect(screen.getByRole('option', { name: 'Can view' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Can edit' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Can manage' })).not.toBeInTheDocument();
+  });
+
   it('invites a user with a selected role and excludes people who already have access', async () => {
-    const { grantAccess, searchUsers } = renderDialog({ grants: [aliceGrant] });
+    const { updateAccess, searchUsers } = renderDialog({ grants: [aliceGrant] });
     await screen.findByText('Alice');
 
     fireEvent.change(screen.getByLabelText('Search users'), { target: { value: 'b' } });
@@ -209,18 +218,18 @@ describe('ShareArtifactDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
 
     await waitFor(() => {
-      expect(grantAccess).toHaveBeenCalledWith({
+      expect(updateAccess).toHaveBeenCalledWith({
         artifactId: 'art1',
-        subjects: [{ subjectType: 'user', subjectId: 'u2', role: 'editor' }],
+        grant: [{ subjectType: 'user', subjectId: 'u2', role: 'artifact-editor' }],
       });
     });
   });
 
   it('removes a collaborator', async () => {
-    const { revokeAccess } = renderDialog({ grants: [aliceGrant] });
+    const { updateAccess } = renderDialog({ grants: [aliceGrant] });
     fireEvent.click(await screen.findByRole('button', { name: 'Remove Alice' }));
     await waitFor(() => {
-      expect(revokeAccess).toHaveBeenCalledWith({ artifactId: 'art1', subjectType: 'user', subjectId: 'u1' });
+      expect(updateAccess).toHaveBeenCalledWith({ artifactId: 'art1', revoke: [{ subjectId: 'u1' }] });
     });
   });
 
@@ -231,7 +240,7 @@ describe('ShareArtifactDialog', () => {
     await waitFor(() => {
       expect(writeText).toHaveBeenCalledOnce();
     });
-    expect(String(writeText.mock.calls[0]?.[0])).toContain('/artifacts/');
+    expect(String(writeText.mock.calls[0]?.[0])).toContain('/artifacts/share/');
   });
 
   it('works with the mock artifact access server when no port is wired', async () => {

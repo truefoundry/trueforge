@@ -12,13 +12,12 @@ import {
   useFilePreview,
   type FilePreviewPresentation,
 } from '../../filePreview/FilePreviewContext.js';
+import { useArtifactRoutePreview } from '../../hooks/useArtifactRoutePreview.js';
 import { useServerQueryClient } from '../../server/queryClient.js';
 import { queryKeys } from '../../server/queryKeys.js';
 import { useArtifactServer } from '../../server/ServerContext.js';
-import { useOptionalShellMode } from '../../server/ShellModeContext.js';
 import type { Artifact, ListArtifactsParams } from '../../server/types.js';
 import { useSlot } from '../../theme/SlotsProvider.js';
-import { artifactIdFromRef, artifactRef } from '../../utils/artifactRef.js';
 import { getErrorMessage } from '../../utils/getErrorMessage.js';
 import { triggerBrowserDownload } from '../../utils/triggerBrowserDownload.js';
 import { EmptyScreen } from '../EmptyScreen.js';
@@ -58,12 +57,7 @@ function ArtifactsPageBody() {
   const track = useTrackAnalytics();
   const preview = useFilePreview();
   const { close: closePreview, open: openFilePreview } = preview;
-  const shell = useOptionalShellMode();
-  const setArtifactRef = shell?.setArtifactRef;
-  const urlArtifactRef = shell?.artifactRef ?? null;
   const ShareArtifactDialog = useSlot('ShareArtifactDialog');
-  // Ref of the artifact whose preview this page opened; keeps URL and preview in step.
-  const openedRefRef = useRef<string | null>(null);
   const portalAnchorRef = useRef<HTMLSpanElement>(null);
   const [fullPagePortalTarget, setFullPagePortalTarget] = useState<HTMLElement | null>(null);
 
@@ -125,53 +119,22 @@ function ArtifactsPageBody() {
       : null;
 
   const openPreview = useCallback(
-    (artifact: Artifact, options?: { presentation?: FilePreviewPresentation }) => {
+    (artifact: Artifact, { presentation }: { presentation: FilePreviewPresentation }) => {
       const { id } = artifact;
       track(AnalyticsEvents.Artifact.PREVIEW_OPENED, { artifact_id: id });
-      const ref = artifactRef(artifact);
-      openedRefRef.current = ref;
-      setArtifactRef?.(ref);
       openFilePreview(artifactPreviewTarget({ artifact, artifactServer }), {
-        presentation: options?.presentation ?? 'panel',
+        presentation,
       });
     },
-    [artifactServer, openFilePreview, setArtifactRef, track],
+    [artifactServer, openFilePreview, track],
   );
 
-  // URL -> preview: share deep links open maximized; closing clears the list URL.
-  useEffect(() => {
-    if (urlArtifactRef == null) {
-      if (openedRefRef.current != null) {
-        openedRefRef.current = null;
-        closePreview();
-      }
-      return;
-    }
-    if (urlArtifactRef === openedRefRef.current) return;
-    let cancelled = false;
-    const loadSharedArtifactPreview = async () => {
-      try {
-        const artifact = await artifactServer.getArtifact({ id: artifactIdFromRef(urlArtifactRef) });
-        if (!cancelled) openPreview(artifact, { presentation: 'full' });
-      } catch (caught) {
-        if (cancelled) return;
-        toaster?.showError(caught);
-        setArtifactRef?.(null);
-      }
-    };
-    loadSharedArtifactPreview().catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [urlArtifactRef, artifactServer, openPreview, closePreview, setArtifactRef, toaster]);
-
-  // Preview -> URL: closing the drawer returns to the list URL.
-  useEffect(() => {
-    if (!previewOpen && openedRefRef.current != null) {
-      openedRefRef.current = null;
-      setArtifactRef?.(null);
-    }
-  }, [previewOpen, setArtifactRef]);
+  const handleOpenPreview = useArtifactRoutePreview({
+    artifactServer,
+    closePreview,
+    openPreview,
+    previewOpen,
+  });
 
   const renameArtifact = useRenameArtifact();
 
@@ -237,7 +200,7 @@ function ArtifactsPageBody() {
             <ArtifactsTable
               artifacts={artifacts}
               selectedKey={preview.target?.turnId}
-              onOpen={openPreview}
+              onOpen={handleOpenPreview}
               onDownload={downloadArtifact}
               onEdit={setEditing}
               onShare={setSharing}
