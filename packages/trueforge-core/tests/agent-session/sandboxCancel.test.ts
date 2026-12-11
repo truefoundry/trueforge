@@ -49,6 +49,7 @@ function makeProcessSandbox(options: { supportsStop: boolean }) {
   const provider: SandboxProvider = {
     type: 'test',
     envSupported: false,
+    defaultExecTimeoutSeconds: 30,
     createSandbox: () => Promise.resolve({ sandboxId: 'sb-1' }),
     ...(options.supportsStop ? { stop } : {}),
     createSecret: unsupported,
@@ -85,7 +86,8 @@ function makeProcessSandbox(options: { supportsStop: boolean }) {
 
   const sandbox = new Sandbox({
     provider,
-    blockDestructiveToolsInCodeMode: true,
+    codeModeApprovalsEnabled: false,
+    codeModeApprovalTimeoutMs: 60_000,
     mcpRequestTimeoutMs: 60_000,
     mcpConnectTimeoutMs: 5_000,
     logger: makeSilentLogger(),

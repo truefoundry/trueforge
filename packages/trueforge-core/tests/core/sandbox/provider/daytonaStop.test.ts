@@ -111,6 +111,31 @@ describe('DaytonaSandboxProvider.stop during exec', () => {
     expect({ starts: double.starts(), executeCalls: double.executeCalls() }).toEqual({ starts: 0, executeCalls: 1 });
   });
 
+  it('does not restart the sandbox when several in-flight calls are interrupted', async () => {
+    const id = `${TENANT}.stop-interrupts-many`;
+    const double = makeSandboxDouble(id);
+    double.setExecute(
+      call =>
+        new Promise((_resolve, reject) => {
+          setTimeout(() => {
+            reject(new DaytonaError('sandbox is not running', 409));
+          }, 30 * call);
+        }),
+    );
+    const provider = makeProvider(double);
+
+    const execs = [
+      provider.exec({ sandboxId: id, command: 'sleep 360' }),
+      provider.exec({ sandboxId: id, command: 'sleep 361' }),
+    ];
+    await new Promise(resolve => setTimeout(resolve, 10));
+    await provider.stop(id);
+    const results = await Promise.all(execs);
+
+    expect(results.map(result => result.success)).toEqual([false, false]);
+    expect({ starts: double.starts(), executeCalls: double.executeCalls() }).toEqual({ starts: 0, executeCalls: 2 });
+  });
+
   it('restores the stopped sandbox for the next exec', async () => {
     const id = `${TENANT}.next-turn`;
     const double = makeSandboxDouble(id);

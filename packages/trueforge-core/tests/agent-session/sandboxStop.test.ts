@@ -21,12 +21,13 @@ import {
 
 type LlmStream = AsyncGenerator<ExtendedChatCompletionChunk, RawAssistantMessageWithUsage, unknown>;
 
-function makeSandbox() {
+function makeSandbox(existingSandboxId: string | null = 'sb-1') {
   const stop = jest.fn<Promise<void>, [string]>(() => Promise.resolve());
   const unsupported = () => Promise.reject(new Error('unsupported'));
   const provider: SandboxProvider = {
     type: 'test',
     envSupported: false,
+    defaultExecTimeoutSeconds: 30,
     createSandbox: () => Promise.resolve({ sandboxId: 'sb-1' }),
     stop,
     createSecret: unsupported,
@@ -49,8 +50,9 @@ function makeSandbox() {
   };
   const sandbox = new Sandbox({
     provider,
-    existingSandboxId: 'sb-1',
-    blockDestructiveToolsInCodeMode: true,
+    existingSandboxId: existingSandboxId ?? undefined,
+    codeModeApprovalsEnabled: false,
+    codeModeApprovalTimeoutMs: 60_000,
     mcpRequestTimeoutMs: 60_000,
     mcpConnectTimeoutMs: 5_000,
     logger: makeSilentLogger(),
@@ -173,5 +175,25 @@ describe('stopping the sandbox when a turn ends', () => {
     await drained;
 
     expect(stop).not.toHaveBeenCalled();
+  });
+});
+
+describe('a stopped sandbox handle', () => {
+  it('refuses work started after the stop, even when no sandbox existed yet', async () => {
+    const { sandbox, stop } = makeSandbox(null);
+
+    await sandbox.stop();
+
+    await expect(sandbox.getToolResultDumpDir()).rejects.toThrow('Sandbox was stopped');
+    expect(stop).not.toHaveBeenCalled();
+  });
+
+  it('refuses work started after the stop of an existing sandbox', async () => {
+    const { sandbox, stop } = makeSandbox();
+
+    await sandbox.stop();
+
+    await expect(sandbox.getToolResultDumpDir()).rejects.toThrow('Sandbox was stopped');
+    expect(stop).toHaveBeenCalledWith('sb-1');
   });
 });

@@ -34,7 +34,7 @@ import {
   createSandbox,
   initSrt,
   isSrtInitialized,
-  killExecGroup,
+  killExecPid,
   removeSandbox,
   resetSrt,
   resolveCommandOnHost,
@@ -647,7 +647,7 @@ export class LocalSandboxProvider implements SandboxProvider {
     const pids = this.liveExecPids.get(sandboxId);
     this.liveExecPids.delete(sandboxId);
     for (const pid of pids ?? []) {
-      killExecGroup(pid);
+      killExecPid(pid);
     }
     return Promise.resolve();
   }

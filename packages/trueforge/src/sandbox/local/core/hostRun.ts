@@ -453,7 +453,7 @@ export function isSrtInitialized(): boolean {
  * SIGKILL the process group led by `pid`. False when the group could not be signalled
  * (already gone, or Windows, which has no process groups to signal).
  */
-export function killExecGroup(pid: number): boolean {
+function killExecGroup(pid: number): boolean {
   if (process.platform === 'win32') {
     return false;
   }
@@ -462,6 +462,18 @@ export function killExecGroup(pid: number): boolean {
     return true;
   } catch {
     return false;
+  }
+}
+
+/** Kills the group, or just the process when it is not a group leader (stdin runs, Windows). */
+export function killExecPid(pid: number): void {
+  if (killExecGroup(pid)) {
+    return;
+  }
+  try {
+    process.kill(pid, 'SIGKILL');
+  } catch {
+    // Already gone.
   }
 }
 

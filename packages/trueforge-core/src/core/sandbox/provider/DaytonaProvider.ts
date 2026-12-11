@@ -496,7 +496,7 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
       return sandbox;
     } catch (ex) {
       if (ex instanceof DaytonaError && ex.statusCode === SANDBOX_NOT_FOUND_STATUS) {
-        throw new SandboxNotAvailableError(sandboxId);
+        throw new SandboxNotAvailableError(sandboxId, { cause: ex });
       }
       throw ex;
     }
@@ -529,11 +529,18 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
         }
       } catch (error) {
         if (error instanceof DaytonaError && error.statusCode === SANDBOX_NOT_FOUND_STATUS) {
-          throw new SandboxNotAvailableError(sandboxId);
+          throw new SandboxNotAvailableError(sandboxId, { cause: error });
         }
         throw error;
       }
     });
+  }
+
+  // A stopped entry stays: a missing entry makes recoverSandboxIfStopped retry, which would restart the sandbox.
+  private static evictCachedSandbox(sandboxId: string): void {
+    if (DaytonaSandboxProvider.cachedSandboxes.get(sandboxId)?.stopped !== true) {
+      DaytonaSandboxProvider.cachedSandboxes.delete(sandboxId);
+    }
   }
 
   async exec(params: SandboxExecParams): Promise<ExecResult> {
@@ -553,7 +560,7 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
           };
         });
       } catch (e: unknown) {
-        DaytonaSandboxProvider.cachedSandboxes.delete(params.sandboxId);
+        DaytonaSandboxProvider.evictCachedSandbox(params.sandboxId);
         if (e instanceof SandboxNotAvailableError) {
           throw e;
         }
@@ -595,7 +602,7 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
         if (e instanceof DaytonaError && e.statusCode === SANDBOX_NOT_FOUND_STATUS) {
           throw new SandboxFileNotFoundError(params.path);
         }
-        DaytonaSandboxProvider.cachedSandboxes.delete(params.sandboxId);
+        DaytonaSandboxProvider.evictCachedSandbox(params.sandboxId);
         throw e;
       }
     });
@@ -609,7 +616,7 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
           await sandbox.fs.uploadFile(params.content, params.remotePath);
         });
       } catch (e: unknown) {
-        DaytonaSandboxProvider.cachedSandboxes.delete(params.sandboxId);
+        DaytonaSandboxProvider.evictCachedSandbox(params.sandboxId);
         throw e;
       }
     });
@@ -625,7 +632,7 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
           return signed.url;
         });
       } catch (e: unknown) {
-        DaytonaSandboxProvider.cachedSandboxes.delete(params.sandboxId);
+        DaytonaSandboxProvider.evictCachedSandbox(params.sandboxId);
         this.logger.error('Failed to create signed preview URL', {
           ...extractErrorLogFields(e),
           reportable_error: { error: e },
