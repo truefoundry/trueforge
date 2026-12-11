@@ -172,6 +172,12 @@ export function AgentSessions({
         return [...itemsNewestFirst].reverse();
       },
       enabled: detailSession != null,
+      // When a running turn bumps `updatedAt`, the key changes, so we keep the old events as placeholder
+      // for the same session until the new ones load.
+      placeholderData: (previous, previousQuery) =>
+        selectedSessionId != null && previousQuery?.queryKey.includes(selectedSessionId) === true
+          ? previous
+          : undefined,
       // A running turn appends events without bumping `updatedAt`, so that timeline must not be reused.
       staleTime: isLastTurnRunning(detailSession) ? 0 : Infinity,
     },
