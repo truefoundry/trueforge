@@ -43,8 +43,38 @@ export const ResourcePermissionSchema = z
   .describe('Granted action on a resource id or tenant entity kind.')
   .openapi('ResourcePermission');
 
+interface RoleDefinition {
+  name: string;
+  resource_type: PermissionResourceType;
+  permissions: readonly { resource_type: PermissionResourceType; actions: readonly ResourcePermission[] }[];
+}
+
+/** Roles grantable on sessions and artifacts. */
+export const RESOURCE_ROLES = [
+  {
+    name: 'session-viewer',
+    resource_type: 'session',
+    permissions: [{ resource_type: 'session', actions: ['READ'] }],
+  },
+  {
+    name: 'artifact-viewer',
+    resource_type: 'artifact',
+    permissions: [{ resource_type: 'artifact', actions: ['READ'] }],
+  },
+  {
+    name: 'artifact-editor',
+    resource_type: 'artifact',
+    permissions: [{ resource_type: 'artifact', actions: ['READ', 'WRITE'] }],
+  },
+  {
+    name: 'artifact-manager',
+    resource_type: 'artifact',
+    permissions: [{ resource_type: 'artifact', actions: ['READ', 'WRITE', 'MANAGE'] }],
+  },
+] as const satisfies readonly RoleDefinition[];
+
 export const ResourceRoleSchema = z
-  .enum(['session-viewer', 'artifact-viewer', 'artifact-editor', 'artifact-manager'])
+  .enum(RESOURCE_ROLES.map(role => role.name))
   .describe('Role granted to a subject on a resource.')
   .openapi('ResourceRole');
 
@@ -78,6 +108,7 @@ export type SessionResourcePermission = z.infer<typeof SessionResourcePermission
 export type TenantScopedResourcePermission = z.infer<typeof TenantScopedResourcePermissionSchema>;
 export type ResourcePermission = z.infer<typeof ResourcePermissionSchema>;
 export type ResourceRole = z.infer<typeof ResourceRoleSchema>;
+export type RoleResourceType = (typeof RESOURCE_ROLES)[number]['resource_type'];
 export type ListPermissionsRequest = z.infer<typeof ListPermissionsRequestSchema>;
 export type ListPermissionsData = z.infer<typeof ListPermissionsDataSchema>;
 export type ListPermissionsResponse = z.infer<typeof ListPermissionsResponseSchema>;
@@ -88,16 +119,17 @@ export const SCHEDULE_OWNER_PERMISSIONS = ScheduleResourcePermissionSchema.optio
 export const SANDBOX_ENVIRONMENT_OWNER_PERMISSIONS = SandboxEnvironmentResourcePermissionSchema.options;
 export const SESSION_OWNER_PERMISSIONS = SessionResourcePermissionSchema.options;
 export const ARTIFACT_OWNER_PERMISSIONS = ArtifactResourcePermissionSchema.options;
-export const ROLE_PERMISSIONS = {
-  'session-viewer': ['READ'],
-  'artifact-viewer': ['READ'],
-  'artifact-editor': ['READ', 'WRITE'],
-  'artifact-manager': ['READ', 'WRITE', 'MANAGE'],
-} as const satisfies Record<ResourceRole, readonly ResourcePermission[]>;
 export const TENANT_CREATE_AGENT_PERMISSIONS = [TenantScopedResourcePermissionSchema.enum.CREATE] as const;
 export const TENANT_CREATE_SANDBOX_ENVIRONMENT_PERMISSIONS = [
   TenantScopedResourcePermissionSchema.enum.CREATE,
 ] as const;
+
+/** Actions `role` grants on `resource_type`; none for unknown roles. */
+export function roleActions(input: { role: string; resource_type: PermissionResourceType }): ResourcePermission[] {
+  return RESOURCE_ROLES.filter(role => role.name === input.role)
+    .flatMap((role): RoleDefinition['permissions'] => role.permissions)
+    .flatMap(permission => (permission.resource_type === input.resource_type ? permission.actions : []));
+}
 
 /** Response scaffold: every requested id starts with no grants. */
 export function emptyPermissionsByResourceId(resourceIds: readonly string[]): Record<string, ResourcePermission[]> {

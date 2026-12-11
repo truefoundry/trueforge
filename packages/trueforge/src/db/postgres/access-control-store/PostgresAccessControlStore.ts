@@ -4,12 +4,12 @@ import {
   paginateOffsetRows,
 } from '@truefoundry/trueforge-core/agent-session/store/OffsetPageToken';
 import type { Kysely, Selectable, Transaction } from 'kysely';
+import { ResourceRoleSchema } from '../../../schemas/permissions';
 import { newId } from '../../../utils/id';
 import {
   fromStoredGrantSubject,
   fromStoredRoleGrantSubject,
   SESSION_RESOURCE_TYPE,
-  SESSION_VIEWER_ROLE,
   toStoredGrantSubjects,
   toStoredSubjectId,
   type AccessGrantRecord,
@@ -154,7 +154,7 @@ export class PostgresAccessControlStore implements IAccessControlStore<Transacti
           resource_id: input.session_id,
           subject_type: subject.subject_type,
           subject_id: subject.subject_id,
-          role: SESSION_VIEWER_ROLE,
+          role: ResourceRoleSchema.enum['session-viewer'],
           created_at: now(),
         })),
       )
