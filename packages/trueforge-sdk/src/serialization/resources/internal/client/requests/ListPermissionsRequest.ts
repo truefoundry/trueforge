@@ -3,19 +3,17 @@
 import type * as TrueForge from "../../../../../api/index.js";
 import * as core from "../../../../../core/index.js";
 import type * as serializers from "../../../../index.js";
-import { PermissionResourceType } from "../../../../types/PermissionResourceType.js";
+import { ListPermissionsResources } from "../../../../types/ListPermissionsResources.js";
 
 export const ListPermissionsRequest: core.serialization.Schema<
     serializers.ListPermissionsRequest.Raw,
     TrueForge.ListPermissionsRequest
 > = core.serialization.object({
-    resourceIds: core.serialization.property("resource_ids", core.serialization.list(core.serialization.string())),
-    resourceType: core.serialization.property("resource_type", PermissionResourceType),
+    resources: core.serialization.list(ListPermissionsResources),
 });
 
 export declare namespace ListPermissionsRequest {
     export interface Raw {
-        resource_ids: string[];
-        resource_type: PermissionResourceType.Raw;
+        resources: ListPermissionsResources.Raw[];
     }
 }

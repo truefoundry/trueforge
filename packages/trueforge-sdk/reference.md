@@ -28,8 +28,10 @@ Return granted actions for the requested resources.
 
 ```typescript
 await client.internal.listPermissions({
-    resourceIds: ["resource_ids"],
-    resourceType: "agent"
+    resources: [{
+            resourceIds: ["resource_ids"],
+            resourceType: "agent"
+        }]
 });
 
 ```
@@ -1174,6 +1176,151 @@ await client.models.list();
 <dd>
 
 **requestOptions:** `ModelsClient.RequestOptions` 
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+## RoleAssignments
+<details><summary><code>client.roleAssignments.<a href="/src/api/resources/roleAssignments/client/Client.ts">list</a>({ ...params }) -> core.Page&lt;TrueForge.RoleAssignment, TrueForge.ListRoleAssignmentsResponse&gt;</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+List the subjects granted a role on a resource, oldest grant first. Requires read access to the resource.
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```typescript
+const pageableResponse = await client.roleAssignments.list({
+    resourceType: "session",
+    resourceId: "resource_id"
+});
+for await (const item of pageableResponse) {
+    console.log(item);
+}
+
+// Or you can manually iterate page-by-page
+let page = await client.roleAssignments.list({
+    resourceType: "session",
+    resourceId: "resource_id"
+});
+while (page.hasNextPage()) {
+    page = await page.getNextPage();
+}
+
+// You can also access the underlying response
+const response = page.response;
+
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**request:** `TrueForge.ListRoleAssignmentsRequest` 
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**requestOptions:** `RoleAssignmentsClient.RequestOptions` 
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.roleAssignments.<a href="/src/api/resources/roleAssignments/client/Client.ts">update</a>({ ...params }) -> TrueForge.UpdateRoleAssignmentsResponse</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Grant and revoke session and artifact roles in one atomic request; revokes apply first. Requires manage access to every resource. Changing a role needs a revoke of the existing role.
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```typescript
+await client.roleAssignments.update();
+
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**request:** `TrueForge.UpdateRoleAssignmentsRequest` 
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**requestOptions:** `RoleAssignmentsClient.RequestOptions` 
     
 </dd>
 </dl>

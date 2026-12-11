@@ -9,11 +9,11 @@ export const ListPermissionsResponse: core.serialization.ObjectSchema<
     serializers.ListPermissionsResponse.Raw,
     TrueForge.ListPermissionsResponse
 > = core.serialization.object({
-    data: ListPermissionsData,
+    data: core.serialization.list(ListPermissionsData),
 });
 
 export declare namespace ListPermissionsResponse {
     export interface Raw {
-        data: ListPermissionsData.Raw;
+        data: ListPermissionsData.Raw[];
     }
 }

@@ -78,10 +78,20 @@ export const ResourceRoleSchema = z
   .describe('Role granted to a subject on a resource.')
   .openapi('ResourceRole');
 
-export const ListPermissionsRequestSchema = z
+export const ListPermissionsResourcesSchema = z
   .object({
     resource_type: PermissionResourceTypeSchema,
     resource_ids: z.array(z.string().min(1)).max(100).describe('Resource ids of `resource_type` to evaluate.'),
+  })
+  .openapi('ListPermissionsResources');
+
+export const ListPermissionsRequestSchema = z
+  .object({
+    resources: z
+      .array(ListPermissionsResourcesSchema)
+      .min(1)
+      .max(PermissionResourceTypeSchema.options.length)
+      .describe('Resources to evaluate, grouped by resource type.'),
   })
   .openapi('ListPermissionsRequest');
 
@@ -96,7 +106,7 @@ export const ListPermissionsDataSchema = z
 
 export const ListPermissionsResponseSchema = z
   .object({
-    data: ListPermissionsDataSchema,
+    data: z.array(ListPermissionsDataSchema),
   })
   .openapi('ListPermissionsResponse');
 
@@ -109,6 +119,7 @@ export type TenantScopedResourcePermission = z.infer<typeof TenantScopedResource
 export type ResourcePermission = z.infer<typeof ResourcePermissionSchema>;
 export type ResourceRole = z.infer<typeof ResourceRoleSchema>;
 export type RoleResourceType = (typeof RESOURCE_ROLES)[number]['resource_type'];
+export type ListPermissionsResources = z.infer<typeof ListPermissionsResourcesSchema>;
 export type ListPermissionsRequest = z.infer<typeof ListPermissionsRequestSchema>;
 export type ListPermissionsData = z.infer<typeof ListPermissionsDataSchema>;
 export type ListPermissionsResponse = z.infer<typeof ListPermissionsResponseSchema>;

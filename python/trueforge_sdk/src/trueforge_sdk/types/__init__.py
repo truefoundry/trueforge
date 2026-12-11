@@ -156,7 +156,9 @@ if typing.TYPE_CHECKING:
     from .list_model_providers_response import ListModelProvidersResponse
     from .list_pending_sandbox_environment_versions_response import ListPendingSandboxEnvironmentVersionsResponse
     from .list_permissions_data import ListPermissionsData
+    from .list_permissions_resources import ListPermissionsResources
     from .list_permissions_response import ListPermissionsResponse
+    from .list_role_assignments_response import ListRoleAssignmentsResponse
     from .list_sandbox_environments_response import ListSandboxEnvironmentsResponse
     from .list_schedule_runs_response import ListScheduleRunsResponse
     from .list_schedules_response import ListSchedulesResponse
@@ -224,11 +226,20 @@ if typing.TYPE_CHECKING:
     from .resolved_model_properties import ResolvedModelProperties
     from .resource_name import ResourceName
     from .resource_permission import ResourcePermission
+    from .resource_role import ResourceRole
     from .response_format import ResponseFormat
     from .response_format_json_object import ResponseFormatJsonObject
     from .response_format_json_schema import ResponseFormatJsonSchema
     from .response_format_json_schema_json_schema import ResponseFormatJsonSchemaJsonSchema
     from .response_format_text import ResponseFormatText
+    from .role_assignment import RoleAssignment
+    from .role_assignment_grant import RoleAssignmentGrant
+    from .role_assignment_grant_subject import RoleAssignmentGrantSubject
+    from .role_assignment_resource import RoleAssignmentResource
+    from .role_assignment_resource_type import RoleAssignmentResourceType
+    from .role_assignment_revocation import RoleAssignmentRevocation
+    from .role_assignment_subject import RoleAssignmentSubject
+    from .role_assignment_subject_type import RoleAssignmentSubjectType
     from .runtime_config import RuntimeConfig
     from .sandbox_capability import SandboxCapability
     from .sandbox_config import SandboxConfig
@@ -332,6 +343,7 @@ if typing.TYPE_CHECKING:
     from .turn_user_event_message import TurnUserEventMessage
     from .unsupported_auto_routing import UnsupportedAutoRouting
     from .update_artifact_response import UpdateArtifactResponse
+    from .update_role_assignments_response import UpdateRoleAssignmentsResponse
     from .user import User
     from .user_mcp_auth_continue_event import UserMcpAuthContinueEvent
     from .user_mcp_auth_continue_input_event import UserMcpAuthContinueInputEvent
@@ -501,7 +513,9 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ListModelProvidersResponse": ".list_model_providers_response",
     "ListPendingSandboxEnvironmentVersionsResponse": ".list_pending_sandbox_environment_versions_response",
     "ListPermissionsData": ".list_permissions_data",
+    "ListPermissionsResources": ".list_permissions_resources",
     "ListPermissionsResponse": ".list_permissions_response",
+    "ListRoleAssignmentsResponse": ".list_role_assignments_response",
     "ListSandboxEnvironmentsResponse": ".list_sandbox_environments_response",
     "ListScheduleRunsResponse": ".list_schedule_runs_response",
     "ListSchedulesResponse": ".list_schedules_response",
@@ -569,11 +583,20 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ResolvedModelProperties": ".resolved_model_properties",
     "ResourceName": ".resource_name",
     "ResourcePermission": ".resource_permission",
+    "ResourceRole": ".resource_role",
     "ResponseFormat": ".response_format",
     "ResponseFormatJsonObject": ".response_format_json_object",
     "ResponseFormatJsonSchema": ".response_format_json_schema",
     "ResponseFormatJsonSchemaJsonSchema": ".response_format_json_schema_json_schema",
     "ResponseFormatText": ".response_format_text",
+    "RoleAssignment": ".role_assignment",
+    "RoleAssignmentGrant": ".role_assignment_grant",
+    "RoleAssignmentGrantSubject": ".role_assignment_grant_subject",
+    "RoleAssignmentResource": ".role_assignment_resource",
+    "RoleAssignmentResourceType": ".role_assignment_resource_type",
+    "RoleAssignmentRevocation": ".role_assignment_revocation",
+    "RoleAssignmentSubject": ".role_assignment_subject",
+    "RoleAssignmentSubjectType": ".role_assignment_subject_type",
     "RuntimeConfig": ".runtime_config",
     "SandboxCapability": ".sandbox_capability",
     "SandboxConfig": ".sandbox_config",
@@ -677,6 +700,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "TurnUserEventMessage": ".turn_user_event_message",
     "UnsupportedAutoRouting": ".unsupported_auto_routing",
     "UpdateArtifactResponse": ".update_artifact_response",
+    "UpdateRoleAssignmentsResponse": ".update_role_assignments_response",
     "User": ".user",
     "UserMcpAuthContinueEvent": ".user_mcp_auth_continue_event",
     "UserMcpAuthContinueInputEvent": ".user_mcp_auth_continue_input_event",
@@ -870,7 +894,9 @@ __all__ = [
     "ListModelProvidersResponse",
     "ListPendingSandboxEnvironmentVersionsResponse",
     "ListPermissionsData",
+    "ListPermissionsResources",
     "ListPermissionsResponse",
+    "ListRoleAssignmentsResponse",
     "ListSandboxEnvironmentsResponse",
     "ListScheduleRunsResponse",
     "ListSchedulesResponse",
@@ -938,11 +964,20 @@ __all__ = [
     "ResolvedModelProperties",
     "ResourceName",
     "ResourcePermission",
+    "ResourceRole",
     "ResponseFormat",
     "ResponseFormatJsonObject",
     "ResponseFormatJsonSchema",
     "ResponseFormatJsonSchemaJsonSchema",
     "ResponseFormatText",
+    "RoleAssignment",
+    "RoleAssignmentGrant",
+    "RoleAssignmentGrantSubject",
+    "RoleAssignmentResource",
+    "RoleAssignmentResourceType",
+    "RoleAssignmentRevocation",
+    "RoleAssignmentSubject",
+    "RoleAssignmentSubjectType",
     "RuntimeConfig",
     "SandboxCapability",
     "SandboxConfig",
@@ -1046,6 +1081,7 @@ __all__ = [
     "TurnUserEventMessage",
     "UnsupportedAutoRouting",
     "UpdateArtifactResponse",
+    "UpdateRoleAssignmentsResponse",
     "User",
     "UserMcpAuthContinueEvent",
     "UserMcpAuthContinueInputEvent",
