@@ -22,6 +22,11 @@ export async function up<TDatabase>(db: Kysely<TDatabase>): Promise<void> {
       ALTER COLUMN resource_type DROP DEFAULT,
       ALTER COLUMN role DROP DEFAULT
   `.execute(db);
+  // Neither shape ever granted access, and both would collide with the rewritten tenant rows.
+  await sql`
+    DELETE FROM access_control
+    WHERE (subject_type = 'tenant' AND subject_id <> tenant_id) OR (subject_type = 'user' AND subject_id = '*')
+  `.execute(db);
   await sql`UPDATE access_control SET subject_type = 'user', subject_id = '*' WHERE subject_type = 'tenant'`.execute(
     db,
   );

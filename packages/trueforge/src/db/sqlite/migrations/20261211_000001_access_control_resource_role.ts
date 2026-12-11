@@ -33,6 +33,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
         'session-viewer',
         created_at
       FROM access_control
+      WHERE NOT ((subject_type = 'tenant' AND subject_id <> tenant_id) OR (subject_type = 'user' AND subject_id = '*'))
     `.execute(trx);
     await sql`DROP TABLE access_control`.execute(trx);
     await sql`ALTER TABLE access_control_new RENAME TO access_control`.execute(trx);
