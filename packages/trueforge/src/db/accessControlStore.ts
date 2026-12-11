@@ -3,7 +3,6 @@ import type { TokenPagination } from '@truefoundry/trueforge-core/agent-session'
 import type { SessionGrantSubject, SessionGrantSubjectType } from '../schemas/sessionGrant';
 
 export const SESSION_RESOURCE_TYPE = 'session';
-export const SESSION_VIEWER_ROLE = 'session-viewer';
 /** `subject_id` of a `user` row that grants everyone in the tenant. */
 const ALL_USERS_SUBJECT_ID = '*';
 

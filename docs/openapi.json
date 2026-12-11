@@ -4238,7 +4238,8 @@
           "schedule",
           "session",
           "tenant",
-          "sandbox_environment"
+          "sandbox_environment",
+          "artifact"
         ],
         "type": "string"
       },
@@ -4418,6 +4419,8 @@
       "ResourcePermission": {
         "description": "Granted action on a resource id or tenant entity kind.",
         "enum": [
+          "READ",
+          "WRITE",
           "USE",
           "MANAGE",
           "DELETE",

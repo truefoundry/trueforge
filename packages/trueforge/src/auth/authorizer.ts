@@ -1,12 +1,16 @@
 import type { ISessionStore } from '@truefoundry/trueforge-core/agent-session';
+import type { IAccessControlStore } from '../db/accessControlStore';
 import type { AgentRecord, IAgentStore } from '../db/agentStore';
+import type { IArtifactStore } from '../db/artifactStore';
 import type { ISandboxEnvironmentStore } from '../db/sandboxEnvironmentStore';
 import type { IScheduleStore } from '../db/scheduleStore';
 import {
   AGENT_OWNER_PERMISSIONS,
   AGENT_USE_PERMISSIONS,
+  ARTIFACT_OWNER_PERMISSIONS,
   emptyPermissionsByResourceId,
   listPermissionsData,
+  roleActions,
   SCHEDULE_OWNER_PERMISSIONS,
   SESSION_OWNER_PERMISSIONS,
   TENANT_CREATE_AGENT_PERMISSIONS,
@@ -14,6 +18,7 @@ import {
   type ListPermissionsData,
   type ResourcePermission,
 } from '../schemas/permissions';
+import type { SessionGrantSubject } from '../schemas/sessionGrant';
 import { canEditSchedule, canManageOrDeleteEnvironment, type RequestContext } from './identity';
 
 export type AgentAction = 'read' | 'use' | 'manage' | 'delete';
@@ -29,7 +34,16 @@ export type GetPermissionsInput =
   | (GetPermissionsBase & { resourceType: 'agent'; store: IAgentStore })
   | (GetPermissionsBase & { resourceType: 'schedule'; store: IScheduleStore })
   | (GetPermissionsBase & { resourceType: 'sandbox_environment'; store: ISandboxEnvironmentStore })
-  | (GetPermissionsBase & { resourceType: 'session'; store: Pick<ISessionStore, 'getOwnedIds'> })
+  | (GetPermissionsBase & {
+      resourceType: 'session';
+      store: Pick<ISessionStore, 'getOwnedIds'>;
+      accessControlStore: Pick<IAccessControlStore, 'listSubjectRoleGrants'>;
+    })
+  | (GetPermissionsBase & {
+      resourceType: 'artifact';
+      store: Pick<IArtifactStore, 'getOwnedIds'>;
+      accessControlStore: Pick<IAccessControlStore, 'listSubjectRoleGrants'>;
+    })
   | (GetPermissionsBase & { resourceType: 'tenant' });
 
 export interface Authorizer {
@@ -84,6 +98,42 @@ export async function resolveSandboxEnvironmentPermissions(input: {
   return listPermissionsData('sandbox_environment', data);
 }
 
+const OWNER_PERMISSIONS = {
+  session: SESSION_OWNER_PERMISSIONS,
+  artifact: ARTIFACT_OWNER_PERMISSIONS,
+} as const;
+
+/** Union of owner actions for creators and the actions of roles granted to the caller or the whole tenant. */
+export async function resolveSharedResourcePermissions(
+  input: Extract<GetPermissionsInput, { resourceType: keyof typeof OWNER_PERMISSIONS }>,
+): Promise<ListPermissionsData> {
+  const { requestContext, resourceIds } = input;
+  const { tenant_id } = requestContext;
+  // A `user` grant only matches user callers; service accounts and agents read through `tenant` grants.
+  const subjects: SessionGrantSubject[] = [{ subject_type: 'tenant', subject_id: tenant_id }];
+  if (requestContext.subject.type === 'user') {
+    subjects.push({ subject_type: 'user', subject_id: requestContext.subject.id });
+  }
+  const [ownedIds, grants] = await Promise.all([
+    input.store.getOwnedIds({ tenant_id, ids: resourceIds, subject_id: requestContext.subject.id }),
+    input.accessControlStore.listSubjectRoleGrants({
+      tenant_id,
+      resource_type: input.resourceType,
+      resource_ids: resourceIds,
+      subjects,
+    }),
+  ]);
+  const data = emptyPermissionsByResourceId(resourceIds);
+  for (const grant of grants) {
+    const actions = roleActions({ role: grant.role, resource_type: input.resourceType });
+    data[grant.resource_id] = [...new Set([...(data[grant.resource_id] ?? []), ...actions])];
+  }
+  for (const id of ownedIds) {
+    data[id] = [...new Set([...(data[id] ?? []), ...OWNER_PERMISSIONS[input.resourceType]])];
+  }
+  return listPermissionsData(input.resourceType, data);
+}
+
 function tenantCreatePermissions(requestContext: RequestContext): ListPermissionsData {
   return listPermissionsData('tenant', {
     agent: [...TENANT_CREATE_AGENT_PERMISSIONS],
@@ -110,9 +160,8 @@ export class TrueForgeAuthorizer implements Authorizer {
       return tenantCreatePermissions(input.requestContext);
     }
 
-    const data = emptyPermissionsByResourceId(input.resourceIds);
-
     if (input.resourceType === 'agent') {
+      const data = emptyPermissionsByResourceId(input.resourceIds);
       const ownedIds = await input.store.getOwnedIds({
         tenant_id: input.requestContext.tenant_id,
         ids: input.resourceIds,
@@ -133,14 +182,6 @@ export class TrueForgeAuthorizer implements Authorizer {
       return resolveSandboxEnvironmentPermissions(input);
     }
 
-    const ownedIds = await input.store.getOwnedIds({
-      tenant_id: input.requestContext.tenant_id,
-      ids: input.resourceIds,
-      subject_id: input.requestContext.subject.id,
-    });
-    for (const id of ownedIds) {
-      data[id] = [...SESSION_OWNER_PERMISSIONS];
-    }
-    return listPermissionsData('session', data);
+    return resolveSharedResourcePermissions(input);
   }
 }

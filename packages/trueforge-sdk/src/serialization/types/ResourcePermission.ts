@@ -7,8 +7,8 @@ import type * as serializers from "../index.js";
 export const ResourcePermission: core.serialization.Schema<
     serializers.ResourcePermission.Raw,
     TrueForge.ResourcePermission
-> = core.serialization.enum_(["USE", "MANAGE", "DELETE", "CREATE"]);
+> = core.serialization.enum_(["READ", "WRITE", "USE", "MANAGE", "DELETE", "CREATE"]);
 
 export declare namespace ResourcePermission {
-    export type Raw = "USE" | "MANAGE" | "DELETE" | "CREATE";
+    export type Raw = "READ" | "WRITE" | "USE" | "MANAGE" | "DELETE" | "CREATE";
 }
