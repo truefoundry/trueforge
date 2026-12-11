@@ -49,6 +49,7 @@ import type { SandboxCatalog } from './catalog/SandboxCatalog';
 import type { SkillCatalog } from './catalog/SkillCatalog';
 import type { WebSearchCatalog } from './catalog/WebSearchCatalog';
 import type { VerifySlackBotToken } from './channels/slack/slackApi';
+import { createAgentSlackCapabilities } from './channels/slack/slackTools';
 import configuration, { getPublicUiBasePath, getTrueForgeAuthMode, TrueForgeAuthMode } from './config';
 import type { IAccessControlStore } from './db/accessControlStore';
 import type { AgentRecord, IAgentStore } from './db/agentStore';
@@ -535,7 +536,12 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
       authMiddleware,
     ),
   );
+  const resolveAgentCapabilities = createAgentSlackCapabilities({
+    triggerStore: deps.triggerStore,
+    logger: deps.logger,
+  });
   const scheduleTurnExecutionRouterDeps = {
+    resolveAgentCapabilities,
     activeTurns: deps.activeTurns,
     agentStore: deps.agentStore,
     resolveModelRouting: deps.resolveModelRouting,
@@ -718,6 +724,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
       requestReplyRouter: deps.requestReplyRouter,
       resolveAgentStore: deps.resolveAgentStore,
       resolveObjectStore: deps.resolveObjectStore,
+      resolveAgentCapabilities,
       resolveRequestContext,
       resolveTurnExecutionStores: deps.resolveTurnExecutionStores,
       sandboxEnvironmentStore: deps.sandboxEnvironmentStore,

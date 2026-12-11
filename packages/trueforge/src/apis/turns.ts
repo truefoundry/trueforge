@@ -80,7 +80,12 @@ import configuration from '../config';
 import type { IAccessControlStore } from '../db/accessControlStore';
 import type { AgentRecord, IAgentStore } from '../db/agentStore';
 import type { IArtifactStore } from '../db/artifactStore';
-import type { ICapabilitiesStore } from '../db/capabilitiesStore';
+import {
+  combineCapabilitiesStores,
+  EmptyCapabilitiesStore,
+  type ICapabilitiesStore,
+  type ResolveAgentCapabilities,
+} from '../db/capabilitiesStore';
 import { getAutoModelRoutingForTenant, type IConfigurationStore } from '../db/configurationStore';
 import type { IMcpServerWithAuthStore } from '../db/mcpServerStore';
 import type { IModelProviderStore } from '../db/modelProviderStore';
@@ -249,6 +254,8 @@ export interface TurnsRouterDeps<TTransaction = never> {
     Pick<IArtifactStore, 'getArtifact' | 'listArtifacts' | 'createVersion' | 'updateArtifact'> | undefined;
   /** Object store for a tenant's artifacts; omitted where turns never push artifacts. */
   resolveObjectStore?: ResolveObjectStore | undefined;
+  /** Tools a saved agent carries into every session, such as posting as its Slack bot. */
+  resolveAgentCapabilities?: ResolveAgentCapabilities | undefined;
 }
 
 /**
@@ -265,6 +272,7 @@ export type BeginTurnExecutionDeps<TTransaction> = Pick<
   | 'logger'
   | 'resolveObjectStore'
   | 'sandboxEnvironmentStore'
+  | 'resolveAgentCapabilities'
 > & {
   agentStore: IAgentStore;
   capabilitiesStore: ICapabilitiesStore;
@@ -367,6 +375,7 @@ async function executionDepsForCaller<TTransaction>(input: {
     eventSubscriptions: input.deps.eventSubscriptions,
     logger: input.deps.logger,
     resolveObjectStore: input.deps.resolveObjectStore,
+    resolveAgentCapabilities: input.deps.resolveAgentCapabilities,
     sandboxEnvironmentStore: input.deps.sandboxEnvironmentStore,
     sessionStore: input.deps.sessionStore,
     redis: input.deps.redis,
@@ -794,7 +803,8 @@ async function prepareTurnExecution<TTransaction>(input: {
 }> {
   assertGatewayMetadataRequestHeaders(input.requestHeaders);
   const abortController = new AbortController();
-  const [webSearchProvider, memoryCapability, autoModelRouting] = await Promise.all([
+  const sessionAgent = input.session.record.agent;
+  const [webSearchProvider, memoryCapability, autoModelRouting, agentCapabilities] = await Promise.all([
     resolveWebSearchProvider({
       tenant_id: input.session.tenant_id,
       store: input.deps.webSearchProviderStore,
@@ -809,8 +819,14 @@ async function prepareTurnExecution<TTransaction>(input: {
       logger: input.deps.logger,
     }),
     getAutoModelRoutingForTenant({ tenant_id: input.session.tenant_id, store: input.deps.configurationStore }),
+    input.deps.resolveAgentCapabilities === undefined || sessionAgent.type !== 'reference'
+      ? new EmptyCapabilitiesStore()
+      : input.deps.resolveAgentCapabilities({
+          tenant_id: input.session.tenant_id,
+          agent_id: sessionAgent.id,
+          session_id: input.session.session_id,
+        }),
   ]);
-  const sessionAgent = input.session.record.agent;
 
   // TrueForge MCP is a draft-chat tool. The UI sends the header while the Built-in switch is on.
   const trueforgeMcp = buildTrueForgeMcpConnection({
@@ -857,7 +873,7 @@ async function prepareTurnExecution<TTransaction>(input: {
     userRef: input.userRef,
     session: input.session,
     turnMetadata,
-    capabilitiesStore: input.deps.capabilitiesStore,
+    capabilitiesStore: combineCapabilitiesStores([input.deps.capabilitiesStore, agentCapabilities]),
     trueforgeMcp,
     artifactsProvider,
   });

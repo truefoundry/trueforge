@@ -113,6 +113,7 @@ async function setup({
   const logger = createLogger({ silent: true });
   const info = jest.spyOn(logger, 'info');
   const router = createSlackWebhookRouter({
+    resolveAgentCapabilities: undefined,
     activeTurns: new ActiveTurnRegistry({ logger }),
     agentStore,
     resolveModelRouting: noModelRouting,

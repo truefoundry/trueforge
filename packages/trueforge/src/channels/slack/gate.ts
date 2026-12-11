@@ -44,6 +44,7 @@ export interface SlackThreadReplyPayload {
   teamId: string;
   channelId: string;
   threadTs: string;
+  ts: string;
   userId: string | undefined;
   botId: string | undefined;
   subtype: string | undefined;
@@ -55,8 +56,11 @@ export interface SlackThreadReplyPayload {
 /** Messages that can address the bot: SDK-classified mentions and DMs, plus thread replies. */
 export type SlackInboundMessage = SlackAppMentionPayload | SlackDirectMessagePayload | SlackThreadReplyPayload;
 
+/** Why a message starts a turn: the bot was mentioned, messaged directly, or a followed thread got a reply. */
+export type RespondReason = 'mention' | 'dm' | 'thread_reply';
+
 export type InboundDecision =
-  | { action: 'respond'; reason: 'mention' | 'dm' | 'thread_reply'; thread_ref: string }
+  | { action: 'respond'; reason: RespondReason; thread_ref: string }
   | {
       action: 'ignore';
       reason:
@@ -86,6 +90,7 @@ export function parseSlackThreadReply(payload: SlackUnsupportedPayload): SlackTh
     teamId: data.team_id,
     channelId: data.event.channel,
     threadTs: data.event.thread_ts,
+    ts: data.event.ts,
     userId: data.event.user,
     botId: data.event.bot_id,
     subtype: data.event.subtype,
@@ -94,13 +99,27 @@ export function parseSlackThreadReply(payload: SlackUnsupportedPayload): SlackTh
   };
 }
 
-/** One Slack thread: replies share the root message's `ts`; a top-level message is its own root. */
-export function slackThreadRef(message: SlackInboundMessage): string {
+/** A Slack thread's identity: replies share the root message's `ts`; a top-level message is its own root. */
+export interface SlackThread {
+  teamId: string;
+  channelId: string;
+  threadTs: string;
+}
+
+export function slackThreadOf(message: SlackInboundMessage): SlackThread {
   if (message.kind === 'thread_reply') {
-    return `slack:${message.teamId}:${message.channelId}:${message.threadTs}`;
+    return { teamId: message.teamId, channelId: message.channelId, threadTs: message.threadTs };
   }
   const { teamId, channelId, threadTs } = message.continuation;
-  return `slack:${teamId ?? ''}:${channelId}:${threadTs}`;
+  return { teamId: teamId ?? '', channelId, threadTs };
+}
+
+export function buildSlackThreadRef({ teamId, channelId, threadTs }: SlackThread): string {
+  return `slack:${teamId}:${channelId}:${threadTs}`;
+}
+
+export function slackThreadRef(message: SlackInboundMessage): string {
+  return buildSlackThreadRef(slackThreadOf(message));
 }
 
 function sentByBot(message: SlackInboundMessage): boolean {

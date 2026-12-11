@@ -7,7 +7,7 @@ import type { Context } from 'hono';
 import type { Logger } from 'winston';
 import type { ResolveTurnSkillsStoreInput } from '../app';
 import type { AgentRecord, IAgentStore } from '../db/agentStore';
-import { EmptyCapabilitiesStore } from '../db/capabilitiesStore';
+import { EmptyCapabilitiesStore, type ResolveAgentCapabilities } from '../db/capabilitiesStore';
 import type { IConfigurationStore } from '../db/configurationStore';
 import type { IMcpServerWithAuthStore } from '../db/mcpServerStore';
 import type { IModelProviderStore } from '../db/modelProviderStore';
@@ -40,6 +40,8 @@ export interface ServerTurnExecutionDeps<TTransaction> {
   sessionStore: Pick<ISessionStore<TTransaction>, 'getTurn' | 'listTurnEvents'>;
   webSearchProviderStore: IWebSearchProviderStore<TTransaction>;
   configurationStore: IConfigurationStore;
+  /** Tools a saved agent carries into every session, such as posting as its Slack bot. */
+  resolveAgentCapabilities: ResolveAgentCapabilities | undefined;
 }
 
 /**
@@ -70,6 +72,7 @@ export function serverTurnExecutionDeps<TTransaction>({
     skillStore: deps.resolveTurnSkillsStore({}),
     // No caller to send `x-tfg-tools`.
     capabilitiesStore: new EmptyCapabilitiesStore(),
+    resolveAgentCapabilities: deps.resolveAgentCapabilities,
     // Server-started sessions never read or write memory.
     memory: undefined,
     logger: deps.logger,

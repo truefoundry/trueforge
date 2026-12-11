@@ -12,7 +12,6 @@ import {
 import { Hono } from 'hono';
 import { requestContextFromCreatedBySubject } from '../auth/identity';
 import { channelAgentViolations } from '../channels/agentValidation';
-import { KeyedMutex } from '../channels/keyedMutex';
 import { decideInbound, parseSlackThreadReply, slackThreadRef, type SlackInboundMessage } from '../channels/slack/gate';
 import {
   AGENT_UNAVAILABLE_NOTICE,
@@ -54,7 +53,6 @@ function inboundMessage(payload: SlackWebhookPayload): SlackInboundMessage | und
  */
 export function createSlackWebhookRouter<TTransaction>(deps: SlackWebhookRouterDeps<TTransaction>) {
   const { logger, triggerStore } = deps;
-  const threadLocks = new KeyedMutex();
   const router = new Hono();
   router.post(SLACK_EVENTS_ROUTE, async c => {
     // Read raw: the signature covers the exact bytes Slack sent.
@@ -146,9 +144,9 @@ export function createSlackWebhookRouter<TTransaction>(deps: SlackWebhookRouterD
     // Resolved before responding so the turn never reads this request after it ends.
     const execution = serverTurnExecutionDeps({ c, agent, deps });
     void startChannelTurn({
-      request: { trigger, agent, message, threadRef: decision.thread_ref },
+      request: { trigger, agent, message, threadRef: decision.thread_ref, reason: decision.reason },
       execution,
-      deps: { sessions: deps.sessions, triggerStore, logger, threadLocks },
+      deps: { sessions: deps.sessions, triggerStore, logger },
     });
     return c.body(null, 200);
   });
