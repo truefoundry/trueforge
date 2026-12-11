@@ -836,27 +836,20 @@ try {
     enabled: !configuration.STANDALONE && configuration.MTLS_ENABLED,
     dir: configuration.MTLS_CERTS_DIR,
   });
-  const baseServeOptions = {
-    fetch: app.fetch,
-    port: configuration.PORT,
-    hostname: configuration.HOST,
+  const serverConfig = {
+    ...(tlsServe !== undefined ? { createServer: tlsServe.createServer } : {}),
+    serverOptions: {
+      ...tlsServe?.serverOptions,
+      maxHeaderSize: configuration.MAX_HTTP_HEADER_SIZE_BYTES,
+    },
   };
   const server = serve(
-    tlsServe !== undefined
-      ? {
-          ...baseServeOptions,
-          createServer: tlsServe.createServer,
-          serverOptions: {
-            ...tlsServe.serverOptions,
-            maxHeaderSize: configuration.MAX_HTTP_HEADER_SIZE_BYTES,
-          },
-        }
-      : {
-          ...baseServeOptions,
-          serverOptions: {
-            maxHeaderSize: configuration.MAX_HTTP_HEADER_SIZE_BYTES,
-          },
-        },
+    {
+      fetch: app.fetch,
+      port: configuration.PORT,
+      hostname: configuration.HOST,
+      ...serverConfig,
+    },
     info => {
       const scheme = tlsServe !== undefined ? 'https' : 'http';
       logger.info(
