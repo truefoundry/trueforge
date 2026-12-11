@@ -17,6 +17,7 @@ import { mountWithErrorHandler } from '../mountWithErrorHandler';
 
 const TENANT = 'default';
 const SESSION_ID = 'shared-session';
+const ARTIFACT_ID = 'shared-artifact';
 const CALLER_HEADER = 'x-test-caller';
 
 function contextFor(caller: string): RequestContext {
@@ -28,10 +29,15 @@ function contextFor(caller: string): RequestContext {
   };
 }
 
+const USERS = [
+  { id: 'alice', display_name: 'Alice', email: 'alice@example.com' },
+  { id: 'bob', display_name: 'Bob', email: 'bob@example.com' },
+];
+
 const userStore: IUserStore = {
   supportsUserLookup: true,
   listUsers: () => Promise.resolve({ data: [], total: 0 }),
-  getUsersByIds: () => Promise.resolve([{ id: 'alice', display_name: 'Alice', email: 'alice@example.com' }]),
+  getUsersByIds: ({ ids }) => Promise.resolve(USERS.filter(user => ids.includes(user.id))),
 };
 
 describe('role assignments API', () => {
@@ -43,18 +49,49 @@ describe('role assignments API', () => {
     return Promise.resolve(app.request(`/?${query}`, { headers: { [CALLER_HEADER]: caller } }));
   }
 
+  function update(caller: string, body: unknown): Promise<Response> {
+    return Promise.resolve(
+      app.request('/', {
+        method: 'POST',
+        headers: { [CALLER_HEADER]: caller, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    );
+  }
+
+  async function artifactRoles(): Promise<string[][]> {
+    const { data } = await accessControlStore.listResourceRoleGrants({
+      tenant_id: TENANT,
+      resource_type: 'artifact',
+      resource_id: ARTIFACT_ID,
+      limit: 50,
+      page_token: undefined,
+    });
+    return data.map(grant => [grant.subject_type, grant.subject_id, grant.role]).sort();
+  }
+
+  function artifactGrant(subject_id: string, role: string, subject_type = 'user') {
+    return {
+      subject: { subject_type, subject_id },
+      role,
+      resource: { resource_type: 'artifact', resource_id: ARTIFACT_ID },
+    };
+  }
+
   beforeEach(async () => {
     db = createSqliteDb(':memory:');
     await migrateSqliteToLatest(db);
     const sessionStore = new SqliteSessionStore(db);
     accessControlStore = new SqliteAccessControlStore(db);
+    const artifactStore = new SqliteArtifactStore(db);
     app = mountWithErrorHandler(
       createRoleAssignmentsRouter({
         authorizer: new TrueForgeAuthorizer(),
         accessControlStore,
-        artifactStore: new SqliteArtifactStore(db),
+        artifactStore,
         sessionStore,
         userStore,
+        withTransaction: callback => db.transaction().execute(callback),
         resolveRequestContext: (c: Context) => contextFor(c.req.header(CALLER_HEADER) ?? 'owner'),
       }),
     );
@@ -78,6 +115,15 @@ describe('role assignments API', () => {
         { subject_type: 'user', subject_id: 'alice' },
         { subject_type: 'tenant', subject_id: TENANT },
       ],
+    });
+    await artifactStore.createVersion({
+      tenant_id: TENANT,
+      artifact_id: ARTIFACT_ID,
+      name: 'Report',
+      files_metadata: { entry_point: 'index.html', total_bytes: 1, root_path: `uploads/${ARTIFACT_ID}` },
+      created_by_subject: { subject_id: 'owner', subject_type: 'user', subject_display_name: 'Owner' },
+      created_by_session_id: SESSION_ID,
+      created_by_agent_id: null,
     });
   });
 
@@ -115,5 +161,34 @@ describe('role assignments API', () => {
   it('rejects an invalid page token', async () => {
     const response = await list('owner', `resource_type=session&resource_id=${SESSION_ID}&page_token=bogus`);
     expect(response.status).toBe(400);
+  });
+
+  describe('update', () => {
+    it('grants and revokes roles in one request', async () => {
+      const response = await update('owner', {
+        grant: [artifactGrant('alice', 'artifact-editor'), artifactGrant(TENANT, 'artifact-viewer', 'tenant')],
+        revoke: [{ subject_id: TENANT, resource_id: SESSION_ID }],
+      });
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({});
+      expect(await artifactRoles()).toEqual([
+        ['tenant', TENANT, 'artifact-viewer'],
+        ['user', 'alice', 'artifact-editor'],
+      ]);
+      const sessionGrants = await accessControlStore.listAccessGrants({ tenant_id: TENANT, session_ids: [SESSION_ID] });
+      expect(sessionGrants.map(grant => grant.subject_id)).toEqual(['alice']);
+    });
+
+    it('answers with the status of a rejected change', async () => {
+      await update('owner', { grant: [artifactGrant('alice', 'artifact-viewer')] });
+
+      expect((await update('owner', { grant: [artifactGrant('alice', 'artifact-editor')] })).status).toBe(409);
+      expect((await update('alice', { grant: [artifactGrant('bob', 'artifact-viewer')] })).status).toBe(403);
+      expect((await update('owner', { grant: [artifactGrant('nobody', 'artifact-viewer')] })).status).toBe(422);
+      expect((await update('owner', { grant: [artifactGrant('bob', 'site-admin')] })).status).toBe(400);
+      expect((await update('owner', {})).status).toBe(400);
+      expect(await artifactRoles()).toEqual([['user', 'alice', 'artifact-viewer']]);
+    });
   });
 });

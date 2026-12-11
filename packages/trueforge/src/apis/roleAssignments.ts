@@ -2,33 +2,21 @@
  * Role assignments API (mounted at /api/v1/role-assignments).
  */
 import { OpenAPIHono, type RouteHandler } from '@hono/zod-openapi';
-import {
-  InvalidPageTokenError,
-  type ISessionStore,
-  type TokenPagination,
-} from '@truefoundry/trueforge-core/agent-session';
+import { InvalidPageTokenError, type TokenPagination } from '@truefoundry/trueforge-core/agent-session';
 import { HTTPException } from 'hono/http-exception';
-import type { Authorizer } from '../auth/authorizer';
 import type { RequestContext, ResolveRequestContext } from '../auth/identity';
-import type { IAccessControlStore } from '../db/accessControlStore';
-import type { IArtifactStore } from '../db/artifactStore';
-import type { IUserStore } from '../db/userStore';
-import { listRoleAssignmentsRoute } from '../routes/roleAssignmentRoutes';
+import { resourcePermissions, updateRoleGrants, type RoleGrantDeps } from '../auth/roleGrants';
+import { listRoleAssignmentsRoute, updateRoleAssignmentsRoute } from '../routes/roleAssignmentRoutes';
 import { ResourceRoleSchema } from '../schemas/permissions';
 import type { RoleAssignment, RoleAssignmentResourceType } from '../schemas/roleAssignment';
 
-export interface RoleAssignmentsRouterDeps<TTransaction> {
-  authorizer: Authorizer;
-  accessControlStore: IAccessControlStore<TTransaction>;
-  artifactStore: IArtifactStore;
-  sessionStore: ISessionStore<TTransaction>;
-  userStore: IUserStore;
+export interface RoleAssignmentsRouterDeps<TTransaction> extends RoleGrantDeps<TTransaction> {
   resolveRequestContext: ResolveRequestContext;
 }
 
 /** Subjects granted a role on the resource; 404 unless the caller may read it. */
 export async function listResourceAccess<TTransaction>(input: {
-  deps: Omit<RoleAssignmentsRouterDeps<TTransaction>, 'resolveRequestContext'>;
+  deps: RoleGrantDeps<TTransaction>;
   context: RequestContext;
   resource_type: RoleAssignmentResourceType;
   resource_id: string;
@@ -37,16 +25,7 @@ export async function listResourceAccess<TTransaction>(input: {
 }): Promise<{ data: RoleAssignment[]; pagination: TokenPagination }> {
   const { deps, context, resource_type, resource_id } = input;
   const { tenant_id } = context;
-  const permissionsInput = {
-    requestContext: context,
-    resourceIds: [resource_id],
-    accessControlStore: deps.accessControlStore,
-  };
-  const { permissions } = await deps.authorizer.getPermissions(
-    resource_type === 'session'
-      ? { ...permissionsInput, resourceType: 'session', store: deps.sessionStore }
-      : { ...permissionsInput, resourceType: 'artifact', store: deps.artifactStore },
-  );
+  const permissions = await resourcePermissions({ deps, context, resource_type, resource_ids: [resource_id] });
   // Session owners hold MANAGE/DELETE without READ, so any action counts as access.
   if ((permissions[resource_id] ?? []).length === 0) {
     throw new HTTPException(404, { message: `Resource not found: ${resource_id}` });
@@ -107,7 +86,14 @@ export function createRoleAssignmentsRouter<TTransaction>(deps: RoleAssignmentsR
     }
   };
 
+  const updateHandler: RouteHandler<typeof updateRoleAssignmentsRoute> = async c => {
+    const { grant, revoke } = c.req.valid('json');
+    await updateRoleGrants({ deps, context: deps.resolveRequestContext(c), grants: grant, revocations: revoke });
+    return c.json({}, 200);
+  };
+
   const router = new OpenAPIHono();
   router.openapi(listRoleAssignmentsRoute, listHandler);
+  router.openapi(updateRoleAssignmentsRoute, updateHandler);
   return router;
 }
