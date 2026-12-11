@@ -682,43 +682,69 @@ jobs:
           gh auth setup-git
           git config user.name "${APP_SLUG}[bot]"
           git config user.email "${APP_SLUG}[bot]@users.noreply.github.com"
-          git commit -m "Back-merge changelogs for ${TFY_CHART_VERSION}"
-          git push --force origin "HEAD:refs/heads/${BACK_MERGE_BRANCH}"
 
+          # Squash --admin merges immediately (no approval, no merge queue).
+          # Soft-reset onto tip-of-main each attempt so the drain commit stays
+          # on top; retry races where main moved between push and merge.
           find_pr() {
             gh pr list --repo "$GITHUB_REPOSITORY" --head "$BACK_MERGE_BRANCH" \
               --base main --state open --json number --jq '.[0].number // empty'
           }
-          PR="$(find_pr)"
-          if [ -z "$PR" ]; then
-            gh pr create \
-              --repo "$GITHUB_REPOSITORY" \
-              --base main \
-              --head "$BACK_MERGE_BRANCH" \
-              --title "Back-merge changelogs for ${TFY_CHART_VERSION}" \
-              --body "Drains the changesets consumed by release-v${TFY_CHART_VERSION} and carries that line's packages/*/CHANGELOG.md back to main. No version field moves: main stays at 0.0.0."
-            PR="$(find_pr)"
-          fi
-          if [ -z "$PR" ]; then
-            echo "::error::could not open or find the back-merge PR"
-            exit 1
-          fi
+          pr_state() {
+            gh pr view "$1" --repo "$GITHUB_REPOSITORY" --json state --jq .state
+          }
 
-          gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --squash --auto
-          # Ready PRs enter the merge queue directly; autoMergeRequest stays null.
-          # Pending-check PRs get autoMergeRequest. Detect both via GraphQL.
-          OWNER="${GITHUB_REPOSITORY%/*}"
-          NAME="${GITHUB_REPOSITORY#*/}"
-          read -r STATE IN_QUEUE AUTO < <(gh api graphql \
-            -f query='query($o:String!,$n:String!,$p:Int!){repository(owner:$o,name:$n){pullRequest(number:$p){state isInMergeQueue autoMergeRequest{enabledAt}}}}' \
-            -F o="$OWNER" -F n="$NAME" -F p="$PR" \
-            --jq '[.data.repository.pullRequest.state, (.data.repository.pullRequest.isInMergeQueue | tostring), (.data.repository.pullRequest.autoMergeRequest != null | tostring)] | @tsv')
-          if [ "$STATE" = "MERGED" ] || [ "$IN_QUEUE" = "true" ] || [ "$AUTO" = "true" ]; then
-            echo "Back-merge PR #${PR} state=${STATE} queue=${IN_QUEUE} auto=${AUTO}"
-          else
-            echo "::error::back-merge PR #${PR} did not merge or queue (state=${STATE})"
-            exit 1
-          fi
+          MSG="Back-merge changelogs for ${TFY_CHART_VERSION}"
+          MAX_ATTEMPTS=5
+          for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
+            echo "Back-merge attempt ${attempt}/${MAX_ATTEMPTS}"
+            git fetch --no-tags origin main
+            # Keep the staged drain tree; move HEAD to tip-of-main so the next
+            # commit is always a single commit on top of current main.
+            git reset --soft origin/main
+            if git diff --cached --quiet; then
+              echo "main already carries this line's changesets and changelogs"
+              exit 0
+            fi
+            git commit -m "$MSG"
+            git push --force origin "HEAD:refs/heads/${BACK_MERGE_BRANCH}"
+            HEAD_SHA="$(git rev-parse HEAD)"
+
+            PR="$(find_pr)"
+            if [ -z "$PR" ]; then
+              gh pr create \
+                --repo "$GITHUB_REPOSITORY" \
+                --base main \
+                --head "$BACK_MERGE_BRANCH" \
+                --title "$MSG" \
+                --body "Drains the changesets consumed by release-v${TFY_CHART_VERSION} and carries that line's packages/*/CHANGELOG.md back to main. No version field moves: main stays at 0.0.0."
+              PR="$(find_pr)"
+            fi
+            if [ -z "$PR" ]; then
+              echo "::error::could not open or find the back-merge PR"
+              exit 1
+            fi
+
+            if gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --squash --admin \
+              --match-head-commit "$HEAD_SHA"; then
+              STATE="$(pr_state "$PR")"
+              if [ "$STATE" = "MERGED" ]; then
+                echo "Back-merge PR #${PR} merged (attempt ${attempt}, head=${HEAD_SHA})"
+                exit 0
+              fi
+            fi
+
+            STATE="$(pr_state "$PR" || echo unknown)"
+            if [ "$STATE" = "MERGED" ]; then
+              echo "Back-merge PR #${PR} already merged"
+              exit 0
+            fi
+            echo "Back-merge attempt ${attempt} did not land (state=${STATE}); retrying"
+            sleep 2
+          done
+
+          echo "::error::back-merge PR did not merge after ${MAX_ATTEMPTS} attempts"
+          exit 1
 
       # The steps above annotate their own known failures, but a step dying
       # under `set -euo pipefail` does not. The release is already published at
