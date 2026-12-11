@@ -128,6 +128,18 @@ export function runAccessControlStoreContractSuite(getEnv: () => AccessControlSt
     expect(await subjectIds('s1')).toEqual(['alice']);
   });
 
+  it('round-trips and revokes a tenant grant, ignoring another tenant as subject', async () => {
+    const { store, seedSession } = getEnv();
+    await seedSession({ tenant_id: TENANT, session_id: 's1' });
+    await grant('s1', [tenant(TENANT), tenant(OTHER_TENANT)]);
+
+    const listed = await store.listAccessGrants({ tenant_id: TENANT, session_ids: ['s1'] });
+    expect(listed.map(record => [record.subject_type, record.subject_id])).toEqual([['tenant', TENANT]]);
+
+    await store.deleteAccessGrants({ tenant_id: TENANT, session_id: 's1', subjects: [tenant(TENANT)] });
+    expect(await subjectIds('s1')).toEqual([]);
+  });
+
   it('rejects grants on a session that does not exist', async () => {
     await expect(grant('missing', [user('alice')])).rejects.toThrow();
   });
@@ -147,8 +159,8 @@ export function runAccessControlStoreContractSuite(getEnv: () => AccessControlSt
       const grants = await getEnv().store.listAccessGrants({ tenant_id: TENANT, session_ids: ['s2', 's1'] });
 
       expect(grants.map(record => [record.session_id, record.subject_type, record.subject_id])).toEqual([
-        ['s1', 'user', 'alice'],
         ['s1', 'tenant', TENANT],
+        ['s1', 'user', 'alice'],
         ['s2', 'user', 'bob'],
       ]);
     });

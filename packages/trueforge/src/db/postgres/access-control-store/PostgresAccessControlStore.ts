@@ -1,10 +1,15 @@
 import type { Kysely, Transaction } from 'kysely';
-import type {
-  AccessGrantRecord,
-  CreateAccessGrantsInput,
-  DeleteAccessGrantsInput,
-  IAccessControlStore,
-  ListAccessGrantsInput,
+import { newId } from '../../../utils/id';
+import {
+  fromStoredGrantSubject,
+  SESSION_RESOURCE_TYPE,
+  SESSION_VIEWER_ROLE,
+  toStoredGrantSubjects,
+  type AccessGrantRecord,
+  type CreateAccessGrantsInput,
+  type DeleteAccessGrantsInput,
+  type IAccessControlStore,
+  type ListAccessGrantsInput,
 } from '../../accessControlStore';
 import { json, now } from '../sqlExpressions';
 import type { Database } from '../types';
@@ -17,20 +22,29 @@ export class PostgresAccessControlStore implements IAccessControlStore<Transacti
   }
 
   async createAccessGrants(input: CreateAccessGrantsInput, transaction?: Transaction<Database>): Promise<void> {
+    const subjects = toStoredGrantSubjects(input);
+    if (subjects.length === 0) {
+      return;
+    }
     const db = transaction ?? this.#db;
     await db
       .insertInto('access_control')
       .values(
-        input.subjects.map(subject => ({
+        subjects.map(subject => ({
+          id: newId(),
           tenant_id: input.tenant_id,
-          session_id: input.session_id,
+          resource_type: SESSION_RESOURCE_TYPE,
+          resource_id: input.session_id,
           subject_type: subject.subject_type,
           subject_id: subject.subject_id,
+          role: SESSION_VIEWER_ROLE,
           granted_by_subject: json(input.granted_by_subject),
           created_at: now(),
         })),
       )
-      .onConflict(oc => oc.columns(['tenant_id', 'session_id', 'subject_type', 'subject_id']).doNothing())
+      .onConflict(oc =>
+        oc.columns(['tenant_id', 'resource_type', 'resource_id', 'subject_type', 'subject_id', 'role']).doNothing(),
+      )
       .execute();
   }
 
@@ -38,7 +52,10 @@ export class PostgresAccessControlStore implements IAccessControlStore<Transacti
     input: ListAccessGrantsInput,
     transaction?: Transaction<Database>,
   ): Promise<AccessGrantRecord[]> {
-    const { subjects } = input;
+    const subjects =
+      input.subjects === undefined
+        ? undefined
+        : toStoredGrantSubjects({ tenant_id: input.tenant_id, subjects: input.subjects });
     if (input.session_ids.length === 0 || subjects?.length === 0) {
       return [];
     }
@@ -47,7 +64,8 @@ export class PostgresAccessControlStore implements IAccessControlStore<Transacti
       .selectFrom('access_control')
       .selectAll()
       .where('tenant_id', '=', input.tenant_id)
-      .where('session_id', 'in', [...input.session_ids]);
+      .where('resource_type', '=', SESSION_RESOURCE_TYPE)
+      .where('resource_id', 'in', [...input.session_ids]);
     if (subjects !== undefined) {
       query = query.where(eb =>
         eb.or(
@@ -57,26 +75,30 @@ export class PostgresAccessControlStore implements IAccessControlStore<Transacti
         ),
       );
     }
-    const rows = await query.orderBy('session_id').orderBy('created_at').orderBy('subject_id').execute();
+    const rows = await query.orderBy('resource_id').orderBy('created_at').orderBy('subject_id').execute();
     return rows.map(row => ({
       tenant_id: row.tenant_id,
-      session_id: row.session_id,
-      subject_type: row.subject_type,
-      subject_id: row.subject_id,
+      session_id: row.resource_id,
+      ...fromStoredGrantSubject(row),
       granted_by_subject: row.granted_by_subject,
       created_at: row.created_at.toISOString(),
     }));
   }
 
   async deleteAccessGrants(input: DeleteAccessGrantsInput, transaction?: Transaction<Database>): Promise<void> {
+    const subjects = toStoredGrantSubjects(input);
+    if (subjects.length === 0) {
+      return;
+    }
     const db = transaction ?? this.#db;
     await db
       .deleteFrom('access_control')
       .where('tenant_id', '=', input.tenant_id)
-      .where('session_id', '=', input.session_id)
+      .where('resource_type', '=', SESSION_RESOURCE_TYPE)
+      .where('resource_id', '=', input.session_id)
       .where(eb =>
         eb.or(
-          input.subjects.map(subject =>
+          subjects.map(subject =>
             eb.and([eb('subject_type', '=', subject.subject_type), eb('subject_id', '=', subject.subject_id)]),
           ),
         ),

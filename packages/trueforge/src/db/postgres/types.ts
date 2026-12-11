@@ -41,7 +41,6 @@ import type {
 } from '../../schemas/sandboxEnvironment';
 import type { StoredSandboxProviderManifest } from '../../schemas/sandboxProvider';
 import type { ScheduleManifest, ScheduleRunStatus, ScheduleStatus } from '../../schemas/schedule';
-import type { SessionGrantSubjectType } from '../../schemas/sessionGrant';
 import type { SkillManifest } from '../../schemas/skill';
 import type { WebSearchProviderManifest } from '../../schemas/webSearchProvider';
 import type { OAuthClient, OAuthPendingAuthorizationData, OAuthServer, OAuthToken } from '../mcpServerStore';
@@ -125,15 +124,20 @@ export interface SessionTable {
 }
 
 /**
- * Explicit read grants on a session. Rows are insert-only; revoke deletes the row.
- * PRIMARY KEY (tenant_id, session_id, subject_type, subject_id)
- * FK (session_id) → session(session_id) ON DELETE CASCADE
+ * Role grants on a resource. Rows are insert-only; revoke deletes the row.
+ * PRIMARY KEY (id)
+ * UNIQUE (tenant_id, resource_type, resource_id, subject_type, subject_id, role)
+ * FK (resource_id) → session(session_id) ON DELETE CASCADE, while sessions are the only resource
  */
 export interface AccessControlTable {
+  id: string;
   tenant_id: string;
-  session_id: string;
-  subject_type: SessionGrantSubjectType;
+  resource_type: string;
+  resource_id: string;
+  /** `user` with `subject_id = '*'` grants everyone in the tenant. */
+  subject_type: string;
   subject_id: string;
+  role: string;
   granted_by_subject: JSONColumnType<Subject, Subject, Subject>;
   created_at: Date;
 }

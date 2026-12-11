@@ -2,6 +2,35 @@
 import type { Subject } from '@truefoundry/trueforge-core/agent-session';
 import type { SessionGrantSubject, SessionGrantSubjectType } from '../schemas/sessionGrant';
 
+export const SESSION_RESOURCE_TYPE = 'session';
+export const SESSION_VIEWER_ROLE = 'session-viewer';
+/** `subject_id` of a `user` row that grants everyone in the tenant. */
+const ALL_USERS_SUBJECT_ID = '*';
+
+export interface StoredGrantSubject {
+  subject_type: 'user';
+  subject_id: string;
+}
+
+/** Tenant subjects are stored as `user` / `*`; another tenant's subject matches nothing and is dropped. */
+export function toStoredGrantSubjects(input: {
+  tenant_id: string;
+  subjects: readonly SessionGrantSubject[];
+}): StoredGrantSubject[] {
+  return input.subjects.flatMap((subject): StoredGrantSubject[] => {
+    if (subject.subject_type === 'user') {
+      return [{ subject_type: 'user', subject_id: subject.subject_id }];
+    }
+    return subject.subject_id === input.tenant_id ? [{ subject_type: 'user', subject_id: ALL_USERS_SUBJECT_ID }] : [];
+  });
+}
+
+export function fromStoredGrantSubject(input: { tenant_id: string; subject_id: string }): SessionGrantSubject {
+  return input.subject_id === ALL_USERS_SUBJECT_ID
+    ? { subject_type: 'tenant', subject_id: input.tenant_id }
+    : { subject_type: 'user', subject_id: input.subject_id };
+}
+
 export interface AccessGrantRecord {
   tenant_id: string;
   session_id: string;
