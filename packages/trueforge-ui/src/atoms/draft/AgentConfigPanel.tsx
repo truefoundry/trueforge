@@ -45,6 +45,8 @@ export type AgentConfigPanelProps = {
   webSearchAvailable?: boolean;
   /** False hides memory from the runtime summary. */
   memoryOffered?: boolean;
+  /** False hides artifacts from the runtime summary. */
+  artifactsOffered?: boolean;
   instructions: string;
   onOpenEditor: (editor: AgentConfigEditor) => void;
   onChange?: (spec: AgentSpec) => void;
@@ -296,6 +298,7 @@ export function AgentConfigPanel({
   skillsAvailable,
   webSearchAvailable = false,
   memoryOffered = false,
+  artifactsOffered = false,
   instructions,
   onOpenEditor,
   onChange,
@@ -324,7 +327,7 @@ export function AgentConfigPanel({
       ? undefined
       : `Can't sync: workspace models aren't enough (${syncProblem}).`;
   const canEditModel = onChange !== undefined && !disabled;
-  const runtimeConfig = runtimeConfigSummary(spec.config, { webSearchAvailable, memoryOffered });
+  const runtimeConfig = runtimeConfigSummary(spec.config, { webSearchAvailable, memoryOffered, artifactsOffered });
   const instructionPreview = instructions.trim();
   const userMessageCount = initialUserMessagesFromSpec(spec).length;
   const modelInfo = [

@@ -9,6 +9,8 @@ import { useOptionalShellMode } from '../../server/ShellModeContext.js';
 import type { ConnectorState } from '../../server/types.js';
 import { WEB_SEARCH_ONE_WAY_OFF_HINT, WEB_SEARCH_UNAVAILABLE_HINT, webSearchGate } from './agentCapabilities.js';
 import {
+  ARTIFACTS_BUILTIN_DESCRIPTION,
+  ARTIFACTS_BUILTIN_TITLE,
   isTrueforgeEnabled,
   isWebSearchEnabled,
   TRUEFORGE_BUILTIN_DESCRIPTION,
@@ -78,6 +80,21 @@ export function DraftConnectorsPanel({ selected, onToggleConnector, onClose }: D
     shell?.rememberDraftSpec(nextSpec, 'chat');
   };
 
+  // Artifacts live in the sandbox, so a chat without one has nothing to toggle.
+  const artifactsAvailable =
+    capabilities?.artifacts?.status === 'enabled' && agentSpec?.config?.sandbox?.enabled === true;
+  const artifactsEnabled = agentSpec?.config?.artifacts?.enabled === true;
+  const toggleArtifacts = () => {
+    if (agentSpec == null) return;
+    const nextSpec = {
+      ...agentSpec,
+      config: { ...agentSpec.config, artifacts: { enabled: !artifactsEnabled } },
+    };
+    updateAgentSpec?.({ config: nextSpec.config });
+    // Flush seed immediately — the sandbox reconcile reads the stored choice and would undo the toggle.
+    shell?.rememberDraftSpec(nextSpec, 'chat');
+  };
+
   const toggleTrueforge = () => {
     if (agentSpec == null) return;
     const nextSpec = {
@@ -94,6 +111,8 @@ export function DraftConnectorsPanel({ selected, onToggleConnector, onClose }: D
     !needle || title.toLowerCase().includes(needle) || description.toLowerCase().includes(needle);
   const showWebSearchBuiltin = matchesBuiltinQuery(WEB_SEARCH_BUILTIN_TITLE, WEB_SEARCH_BUILTIN_DESCRIPTION);
   const showTrueforgeBuiltin = matchesBuiltinQuery(TRUEFORGE_BUILTIN_TITLE, TRUEFORGE_BUILTIN_DESCRIPTION);
+  const showArtifactsBuiltin =
+    artifactsAvailable && matchesBuiltinQuery(ARTIFACTS_BUILTIN_TITLE, ARTIFACTS_BUILTIN_DESCRIPTION);
 
   const catalogConnectors = useMemo(
     () => connectorsWithSelectedStubs({ connectors, selected }),
@@ -137,7 +156,7 @@ export function DraftConnectorsPanel({ selected, onToggleConnector, onClose }: D
     <div className="flex min-h-0 flex-1 flex-col px-3 py-4">
       <CatalogSearchField value={query} onChange={setQuery} placeholder="Search connectors..." />
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {showTrueforgeBuiltin || showWebSearchBuiltin ? (
+        {showTrueforgeBuiltin || showWebSearchBuiltin || showArtifactsBuiltin ? (
           <>
             <SectionHeading label="Built-in" />
             {showTrueforgeBuiltin ? (
@@ -163,6 +182,15 @@ export function DraftConnectorsPanel({ selected, onToggleConnector, onClose }: D
                 {canToggleWebSearch ? null : <RowNote>{webSearchDisabledReason}</RowNote>}
                 {webSearchOffIsFinal ? <RowNote icon="info">{WEB_SEARCH_ONE_WAY_OFF_HINT}</RowNote> : null}
               </>
+            ) : null}
+            {showArtifactsBuiltin ? (
+              <CatalogRow
+                title={ARTIFACTS_BUILTIN_TITLE}
+                description={ARTIFACTS_BUILTIN_DESCRIPTION}
+                fallbackIcon="gallery-horizontal-end"
+                checked={artifactsEnabled}
+                onToggle={toggleArtifacts}
+              />
             ) : null}
           </>
         ) : null}
