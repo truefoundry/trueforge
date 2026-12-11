@@ -230,13 +230,18 @@ export function AgentSessions({
   }, [queryClient, refreshKey]);
 
   const detailReloading = hasSelection && (detailQuery.isFetching || eventsQuery.isFetching);
-  const handleReloadSessionDetail = useCallback(() => {
+  const handleReloadSessionDetail = useCallback(async () => {
     if (selectedSessionId == null || selectedSessionId.length === 0) return;
     track(
       AnalyticsEvents.AgentDetails.SESSION_DETAIL_REFRESHED,
       withSessionProps(undefined, { sessionId: selectedSessionId, agentId }),
     );
-    void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all() });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.sessions.detail(selectedSessionId) }),
+      queryClient.invalidateQueries({
+        queryKey: [...queryKeys.sessions.all(), 'events', selectedSessionId],
+      }),
+    ]);
   }, [agentId, queryClient, selectedSessionId, track]);
 
   const loading = listQuery.isFetching || detailReloading;

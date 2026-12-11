@@ -675,9 +675,9 @@ describe('SessionsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reload session' }));
 
     await waitFor(() => {
-      expect(listSessions).toHaveBeenCalledTimes(2);
       expect(getSession).toHaveBeenCalledTimes(2);
       expect(listSessionEvents).toHaveBeenCalledTimes(2);
     });
+    expect(listSessions).toHaveBeenCalledTimes(1);
   });
 });
