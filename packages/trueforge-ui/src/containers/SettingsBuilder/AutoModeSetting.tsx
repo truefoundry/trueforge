@@ -1,139 +1,101 @@
 'use client';
 
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
-import { useTrackAnalytics } from '@/analytics/AnalyticsProvider.js';
-import { AnalyticsEvents } from '@/analytics/events.js';
+import { cn } from '../../atoms/lib/cn.js';
+import { Button } from '../../atoms/primitives/Button.js';
 import { Skeleton } from '../../atoms/primitives/Skeleton.js';
+import { Spinner } from '../../atoms/primitives/Spinner.js';
 import { Switch } from '../../atoms/primitives/Switch.js';
 import { Icon } from '../../icons/Icon.js';
-import { useServerQueryClient } from '../../server/queryClient.js';
-import { queryKeys } from '../../server/queryKeys.js';
-import { useOptionalConfigurationServer, useOptionalRefreshServerCapabilities } from '../../server/ServerContext.js';
-import type { UpdateTenantConfigurationRequest } from '../../server/types.js';
-import { getErrorMessage } from '../../utils/getErrorMessage.js';
-import { useToasterOptional } from '../ToasterContainer.js';
 import AutoModelCandidateList from './AutoModelCandidateList.js';
 import { AUTO_ROUTING_TIERS, tierLabel } from './autoRoutingTiers.js';
+import { useAutoModelRouting } from './useAutoModelRouting.js';
 import { useDecisionModelServer, useDecisionModelsQuery } from './useDecisionModel.js';
 
 const AUTO_ROUTING_DOCS_URL = 'https://trueforge.dev/models#auto-model-routing';
 
 const TIER_LIST = new Intl.ListFormat('en', { type: 'disjunction' }).format(AUTO_ROUTING_TIERS.map(tierLabel));
 
-type AutoModelRoutingChange = NonNullable<UpdateTenantConfigurationRequest['autoModelRouting']>;
-
 /**
- * The tenant's Auto mode switch and candidate models. Auto can only be on with a valid list, so switching it on
- * only reveals the list; the switch is saved together with the list by Save. Renders nothing without a
- * configuration port.
+ * The tenant's Auto mode switch and candidate models (TrueFoundry mode). Auto can only be on with a valid list, so
+ * switching it on only reveals the list; the switch is saved together with the list by the picker's Save. Renders
+ * nothing without a configuration port.
  */
 const AutoModeSetting = () => {
-  const configuration = useOptionalConfigurationServer();
-  const refreshCapabilities = useOptionalRefreshServerCapabilities();
-  const queryClient = useServerQueryClient();
-  const toaster = useToasterOptional();
-  const track = useTrackAnalytics();
+  const auto = useAutoModelRouting();
   const decisionModelServer = useDecisionModelServer();
   const decisionModelsQuery = useDecisionModelsQuery(decisionModelServer);
   // Without a default decision model the server refuses to turn Auto on, so the switch waits for one.
   const missingDecisionModel =
     decisionModelServer !== null && decisionModelsQuery.data?.some(model => model.isDefault) === false;
-  // The switch was flipped on but not saved yet: it waits for a valid list.
-  const [turningOn, setTurningOn] = useState(false);
-
-  const configurationQuery = useQuery(
-    {
-      queryKey: queryKeys.settings.configuration(),
-      queryFn: () =>
-        configuration == null
-          ? Promise.reject(new Error('Configuration server is not configured.'))
-          : configuration.getConfiguration(),
-      enabled: configuration != null,
-    },
-    queryClient,
-  );
-
-  const saveMutation = useMutation(
-    {
-      mutationFn: (change: AutoModelRoutingChange) =>
-        configuration == null
-          ? Promise.reject(new Error('Configuration server is not configured.'))
-          : configuration.updateConfiguration({ autoModelRouting: change }),
-      onSuccess: (saved, change) => {
-        queryClient.setQueryData(queryKeys.settings.configuration(), saved);
-        // Auto's availability depends on this setting.
-        refreshCapabilities?.();
-        const { enabled, candidateModels } = saved.autoModelRouting;
-        if (change.enabled !== undefined) {
-          setTurningOn(false);
-          toaster?.showSuccess({ title: enabled ? 'Auto model routing turned on' : 'Auto model routing turned off' });
-          track(AnalyticsEvents.Settings.AUTO_MODE_TENANT_TOGGLED, { enabled });
-        } else {
-          toaster?.showSuccess({ title: 'Models updated' });
-        }
-        if (change.candidateModels !== undefined) {
-          track(AnalyticsEvents.Settings.AUTO_MODE_CANDIDATE_MODELS_SAVED, { model_count: candidateModels.length });
-        }
-      },
-    },
-    queryClient,
-  );
-
-  if (!configuration) return null;
-
-  const errorMessage = saveMutation.isError
-    ? getErrorMessage(saveMutation.error, 'Failed to save the Auto mode setting')
-    : configurationQuery.isError
-      ? getErrorMessage(configurationQuery.error, 'Failed to load the Auto mode setting')
-      : null;
-  const routing = configurationQuery.data?.autoModelRouting;
-  // The UI follows the click immediately; a failed save reverts to the saved value.
-  const pendingEnabled = saveMutation.isPending ? saveMutation.variables.enabled : undefined;
-  const enabled = pendingEnabled ?? routing?.enabled;
-  const switchedOn = enabled === true || turningOn;
   // A switch that is already on stays usable so it can be turned off.
-  const switchLocked = missingDecisionModel && !switchedOn;
+  const switchLocked = missingDecisionModel && !auto.switchedOn;
+  // The picker is opened by the switch flip or the Add Models button, and closed by Save or dismissal.
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const addButtonRef = useRef<HTMLButtonElement>(null);
+  // Save unmounts the open dialog, which fires its close event like a dismissal; this flag tells the two apart so a
+  // committed save isn't rolled back by cancelTurnOn. A ref because the close event arrives before a re-render.
+  const savedRef = useRef(false);
 
-  const handleToggle = (next: boolean) => {
-    if (next) {
-      setTurningOn(true);
-    } else if (turningOn) {
-      setTurningOn(false);
-      saveMutation.reset();
-    } else {
-      saveMutation.mutate({ enabled: false });
-    }
-  };
+  if (!auto.available) return null;
+
   const handleSaveModels = (candidateModels: string[]) => {
-    saveMutation.mutate(turningOn ? { enabled: true, candidateModels } : { candidateModels });
+    savedRef.current = true;
+    auto.saveCandidates(candidateModels);
+    setPickerOpen(false);
+  };
+  const handleOpenPicker = () => {
+    savedRef.current = false;
+    setPickerOpen(true);
+  };
+  // Closing returns focus to the button; a dismissal (not a Save) while turning on also puts the switch back.
+  const handlePickerOpenChange = (open: boolean) => {
+    setPickerOpen(open);
+    if (open) return;
+    addButtonRef.current?.focus();
+    const saved = savedRef.current;
+    savedRef.current = false;
+    if (!saved && auto.turningOn) auto.cancelTurnOn();
   };
 
   return (
-    <section aria-labelledby="auto-model-routing-heading" className="mt-8 first:mt-0">
-      <h3 id="auto-model-routing-heading" className="text-xl font-semibold tracking-tight text-text-primary">
-        Auto model routing
-      </h3>
-      <p className="mt-1 text-sm text-text-secondary">Choose which models Auto can route tasks to.</p>
-      {errorMessage ? (
+    <>
+      {auto.errorMessage ? (
         <p className="mt-3 rounded-md border border-failure-bg/30 bg-failure-bg/10 px-3 py-2 text-sm text-failure-bg">
-          {errorMessage}
+          {auto.errorMessage}
         </p>
       ) : null}
-      {configurationQuery.isPending ? (
+      {auto.loading ? (
         <Skeleton data-testid="auto-mode-setting-skeleton" className="mt-4 h-16 w-full rounded-xl" />
       ) : null}
-      {enabled !== undefined ? (
-        <div className="my-4 rounded-xl border border-border bg-card-bg">
-          <div className="flex items-center justify-between gap-4 p-3">
-            <div className="min-w-0">
-              <h5 className="text-sm font-medium text-text-primary">Allow auto model routing</h5>
-              <p className="mt-0.5 text-pretty text-xs text-text-secondary">
+      {auto.enabled !== undefined ? (
+        <div className="mt-4 rounded-xl border border-border bg-card-bg">
+          <div
+            className={cn(
+              'flex items-start justify-between gap-4 px-4 py-3.5',
+              auto.switchedOn ? 'border-b border-border' : '',
+            )}
+          >
+            <div className="flex min-w-0 flex-col gap-1">
+              <div className="flex items-center gap-2.5">
+                <span className="text-md font-semibold text-text-primary">Auto model routing</span>
+                <Switch
+                  size="md"
+                  checked={auto.switchedOn}
+                  disabled={auto.saving || switchLocked}
+                  // Held while saving without dimming, so the switch doesn't flash.
+                  className="disabled:opacity-100"
+                  aria-label="Auto model routing"
+                  onCheckedChange={auto.toggle}
+                />
+                {auto.saving ? <Spinner size={16} className="text-text-secondary" /> : null}
+              </div>
+              <p className="text-xs text-text-secondary">
                 {switchLocked
                   ? 'Set up a decision model above to turn on Auto.'
-                  : switchedOn
-                    ? `Each task is matched to a tier: ${TIER_LIST}. Auto picks a suitable model from the ones you select, so include at least one for every tier.`
+                  : auto.switchedOn
+                    ? `Each task is matched to a tier: ${TIER_LIST}. Auto picks a model from the ones checked for that tier, so keep at least one model in every tier.`
                     : 'Intelligently picks a suitable model for each task.'}{' '}
                 <a
                   href={AUTO_ROUTING_DOCS_URL}
@@ -146,28 +108,36 @@ const AutoModeSetting = () => {
                 </a>
               </p>
             </div>
-            <Switch
-              checked={switchedOn}
-              disabled={saveMutation.isPending || switchLocked}
-              // Held while saving without dimming, so the switch doesn't flash.
-              className={saveMutation.isPending ? 'disabled:opacity-100' : undefined}
-              aria-label="Allow auto model routing"
-              onCheckedChange={handleToggle}
-            />
+            {auto.switchedOn ? (
+              <Button.Primary
+                ref={addButtonRef}
+                type="button"
+                aria-haspopup="dialog"
+                disabled={auto.saving}
+                onClick={handleOpenPicker}
+              >
+                <Icon name="plus" />
+                Add Models
+              </Button.Primary>
+            ) : null}
           </div>
-          {switchedOn && routing ? (
-            <AutoModelCandidateList
-              // Restarts the draft when the saved list changes.
-              key={JSON.stringify(routing.candidateModels)}
-              candidateModels={routing.candidateModels}
-              turningOn={turningOn}
-              saving={saveMutation.isPending}
-              onSave={handleSaveModels}
-            />
+          {auto.switchedOn && auto.routing ? (
+            <div className="p-4">
+              <AutoModelCandidateList
+                // Remounts the list so it reflects the newly saved candidates.
+                key={JSON.stringify(auto.routing.candidateModels)}
+                candidateModels={auto.routing.candidateModels}
+                turningOn={auto.turningOn}
+                saving={auto.saving}
+                pickerOpen={pickerOpen}
+                onPickerOpenChange={handlePickerOpenChange}
+                onSave={handleSaveModels}
+              />
+            </div>
           ) : null}
         </div>
       ) : null}
-    </section>
+    </>
   );
 };
 
