@@ -233,7 +233,11 @@ if typing.TYPE_CHECKING:
     from .response_format_json_schema_json_schema import ResponseFormatJsonSchemaJsonSchema
     from .response_format_text import ResponseFormatText
     from .role_assignment import RoleAssignment
+    from .role_assignment_grant import RoleAssignmentGrant
+    from .role_assignment_grant_subject import RoleAssignmentGrantSubject
+    from .role_assignment_resource import RoleAssignmentResource
     from .role_assignment_resource_type import RoleAssignmentResourceType
+    from .role_assignment_revocation import RoleAssignmentRevocation
     from .role_assignment_subject import RoleAssignmentSubject
     from .role_assignment_subject_type import RoleAssignmentSubjectType
     from .runtime_config import RuntimeConfig
@@ -339,6 +343,7 @@ if typing.TYPE_CHECKING:
     from .turn_user_event_message import TurnUserEventMessage
     from .unsupported_auto_routing import UnsupportedAutoRouting
     from .update_artifact_response import UpdateArtifactResponse
+    from .update_role_assignments_response import UpdateRoleAssignmentsResponse
     from .user import User
     from .user_mcp_auth_continue_event import UserMcpAuthContinueEvent
     from .user_mcp_auth_continue_input_event import UserMcpAuthContinueInputEvent
@@ -585,7 +590,11 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ResponseFormatJsonSchemaJsonSchema": ".response_format_json_schema_json_schema",
     "ResponseFormatText": ".response_format_text",
     "RoleAssignment": ".role_assignment",
+    "RoleAssignmentGrant": ".role_assignment_grant",
+    "RoleAssignmentGrantSubject": ".role_assignment_grant_subject",
+    "RoleAssignmentResource": ".role_assignment_resource",
     "RoleAssignmentResourceType": ".role_assignment_resource_type",
+    "RoleAssignmentRevocation": ".role_assignment_revocation",
     "RoleAssignmentSubject": ".role_assignment_subject",
     "RoleAssignmentSubjectType": ".role_assignment_subject_type",
     "RuntimeConfig": ".runtime_config",
@@ -691,6 +700,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "TurnUserEventMessage": ".turn_user_event_message",
     "UnsupportedAutoRouting": ".unsupported_auto_routing",
     "UpdateArtifactResponse": ".update_artifact_response",
+    "UpdateRoleAssignmentsResponse": ".update_role_assignments_response",
     "User": ".user",
     "UserMcpAuthContinueEvent": ".user_mcp_auth_continue_event",
     "UserMcpAuthContinueInputEvent": ".user_mcp_auth_continue_input_event",
@@ -961,7 +971,11 @@ __all__ = [
     "ResponseFormatJsonSchemaJsonSchema",
     "ResponseFormatText",
     "RoleAssignment",
+    "RoleAssignmentGrant",
+    "RoleAssignmentGrantSubject",
+    "RoleAssignmentResource",
     "RoleAssignmentResourceType",
+    "RoleAssignmentRevocation",
     "RoleAssignmentSubject",
     "RoleAssignmentSubjectType",
     "RuntimeConfig",
@@ -1067,6 +1081,7 @@ __all__ = [
     "TurnUserEventMessage",
     "UnsupportedAutoRouting",
     "UpdateArtifactResponse",
+    "UpdateRoleAssignmentsResponse",
     "User",
     "UserMcpAuthContinueEvent",
     "UserMcpAuthContinueInputEvent",

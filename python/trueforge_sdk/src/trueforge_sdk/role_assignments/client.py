@@ -7,8 +7,14 @@ from ..core.pagination import AsyncPager, SyncPager
 from ..core.request_options import RequestOptions
 from ..types.list_role_assignments_response import ListRoleAssignmentsResponse
 from ..types.role_assignment import RoleAssignment
+from ..types.role_assignment_grant import RoleAssignmentGrant
 from ..types.role_assignment_resource_type import RoleAssignmentResourceType
+from ..types.role_assignment_revocation import RoleAssignmentRevocation
+from ..types.update_role_assignments_response import UpdateRoleAssignmentsResponse
 from .raw_client import AsyncRawRoleAssignmentsClient, RawRoleAssignmentsClient
+
+# this is used as the default value for optional parameters
+OMIT = typing.cast(typing.Any, ...)
 
 
 class RoleAssignmentsClient:
@@ -85,6 +91,45 @@ class RoleAssignmentsClient:
             page_token=page_token,
             request_options=request_options,
         )
+
+    def update(
+        self,
+        *,
+        grant: typing.Optional[typing.Sequence[RoleAssignmentGrant]] = OMIT,
+        revoke: typing.Optional[typing.Sequence[RoleAssignmentRevocation]] = OMIT,
+        request_options: typing.Optional[RequestOptions] = None,
+    ) -> UpdateRoleAssignmentsResponse:
+        """
+        Grant and revoke session and artifact roles in one atomic request; revokes apply first. Requires manage access to every resource. Changing a role needs a revoke of the existing role.
+
+        Parameters
+        ----------
+        grant : typing.Optional[typing.Sequence[RoleAssignmentGrant]]
+            Roles to grant (up to 50).
+
+        revoke : typing.Optional[typing.Sequence[RoleAssignmentRevocation]]
+            Subjects whose roles on a resource are removed (up to 50).
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
+
+        Returns
+        -------
+        UpdateRoleAssignmentsResponse
+            Roles updated.
+
+        Examples
+        --------
+        from trueforge_sdk import TrueForge
+
+        client = TrueForge(
+            token="YOUR_TOKEN",
+            base_url="https://yourhost.com/path/to/api",
+        )
+        client.role_assignments.update()
+        """
+        _response = self._raw_client.update(grant=grant, revoke=revoke, request_options=request_options)
+        return _response.data
 
 
 class AsyncRoleAssignmentsClient:
@@ -170,3 +215,50 @@ class AsyncRoleAssignmentsClient:
             page_token=page_token,
             request_options=request_options,
         )
+
+    async def update(
+        self,
+        *,
+        grant: typing.Optional[typing.Sequence[RoleAssignmentGrant]] = OMIT,
+        revoke: typing.Optional[typing.Sequence[RoleAssignmentRevocation]] = OMIT,
+        request_options: typing.Optional[RequestOptions] = None,
+    ) -> UpdateRoleAssignmentsResponse:
+        """
+        Grant and revoke session and artifact roles in one atomic request; revokes apply first. Requires manage access to every resource. Changing a role needs a revoke of the existing role.
+
+        Parameters
+        ----------
+        grant : typing.Optional[typing.Sequence[RoleAssignmentGrant]]
+            Roles to grant (up to 50).
+
+        revoke : typing.Optional[typing.Sequence[RoleAssignmentRevocation]]
+            Subjects whose roles on a resource are removed (up to 50).
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
+
+        Returns
+        -------
+        UpdateRoleAssignmentsResponse
+            Roles updated.
+
+        Examples
+        --------
+        import asyncio
+
+        from trueforge_sdk import AsyncTrueForge
+
+        client = AsyncTrueForge(
+            token="YOUR_TOKEN",
+            base_url="https://yourhost.com/path/to/api",
+        )
+
+
+        async def main() -> None:
+            await client.role_assignments.update()
+
+
+        asyncio.run(main())
+        """
+        _response = await self._raw_client.update(grant=grant, revoke=revoke, request_options=request_options)
+        return _response.data

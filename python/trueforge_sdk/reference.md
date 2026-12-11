@@ -1368,7 +1368,7 @@ client.models.list()
 </details>
 
 ## RoleAssignments
-<details><summary><code>client.role_assignments.<a href="src/trueforge_sdk/role_assignments/client.py#L29-L87">list</a>(...) -> ListRoleAssignmentsResponse</code></summary>
+<details><summary><code>client.role_assignments.<a href="src/trueforge_sdk/role_assignments/client.py#L35-L93">list</a>(...) -> ListRoleAssignmentsResponse</code></summary>
 <dl>
 <dd>
 
@@ -1446,6 +1446,84 @@ client.role_assignments.list(
 <dd>
 
 **page_token:** `typing.Optional[str]` — Opaque token from a previous response `next_page_token`.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**request_options:** `typing.Optional[RequestOptions]` — Request-specific configuration.
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.role_assignments.<a href="src/trueforge_sdk/role_assignments/client.py#L95-L132">update</a>(...) -> UpdateRoleAssignmentsResponse</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Grant and revoke session and artifact roles in one atomic request; revokes apply first. Requires manage access to every resource. Changing a role needs a revoke of the existing role.
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```python
+from trueforge_sdk import TrueForge
+
+client = TrueForge(
+    token="<token>",
+    base_url="https://yourhost.com/path/to/api",
+)
+
+client.role_assignments.update()
+
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**grant:** `typing.Optional[typing.List[RoleAssignmentGrant]]` — Roles to grant (up to 50).
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**revoke:** `typing.Optional[typing.List[RoleAssignmentRevocation]]` — Subjects whose roles on a resource are removed (up to 50).
     
 </dd>
 </dl>

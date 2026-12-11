@@ -4601,6 +4601,63 @@
         ],
         "type": "object"
       },
+      "RoleAssignmentGrant": {
+        "additionalProperties": false,
+        "properties": {
+          "resource": {
+            "$ref": "#/components/schemas/RoleAssignmentResource"
+          },
+          "role": {
+            "$ref": "#/components/schemas/ResourceRole"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/RoleAssignmentGrantSubject"
+          }
+        },
+        "required": [
+          "subject",
+          "role",
+          "resource"
+        ],
+        "type": "object"
+      },
+      "RoleAssignmentGrantSubject": {
+        "additionalProperties": false,
+        "properties": {
+          "subject_id": {
+            "description": "ID of the subject; your tenant ID for a `tenant` subject.",
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "subject_type": {
+            "$ref": "#/components/schemas/RoleAssignmentSubjectType"
+          }
+        },
+        "required": [
+          "subject_type",
+          "subject_id"
+        ],
+        "type": "object"
+      },
+      "RoleAssignmentResource": {
+        "additionalProperties": false,
+        "properties": {
+          "resource_id": {
+            "description": "ID of the resource.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "resource_type": {
+            "$ref": "#/components/schemas/RoleAssignmentResourceType"
+          }
+        },
+        "required": [
+          "resource_type",
+          "resource_id"
+        ],
+        "type": "object"
+      },
       "RoleAssignmentResourceType": {
         "description": "Kind of resource the roles are granted on.",
         "enum": [
@@ -4608,6 +4665,26 @@
           "artifact"
         ],
         "type": "string"
+      },
+      "RoleAssignmentRevocation": {
+        "additionalProperties": false,
+        "properties": {
+          "resource_id": {
+            "description": "ID of the session or artifact.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "subject_id": {
+            "description": "ID of the subject; your tenant ID for everyone in the tenant.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject_id",
+          "resource_id"
+        ],
+        "type": "object"
       },
       "RoleAssignmentSubject": {
         "additionalProperties": false,
@@ -7516,6 +7593,34 @@
         ],
         "type": "object"
       },
+      "UpdateRoleAssignmentsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "grant": {
+            "default": [],
+            "description": "Roles to grant (up to 50).",
+            "items": {
+              "$ref": "#/components/schemas/RoleAssignmentGrant"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "revoke": {
+            "default": [],
+            "description": "Subjects whose roles on a resource are removed (up to 50).",
+            "items": {
+              "$ref": "#/components/schemas/RoleAssignmentRevocation"
+            },
+            "maxItems": 50,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateRoleAssignmentsResponse": {
+        "properties": {},
+        "type": "object"
+      },
       "UpdateSandboxEnvironmentRequest": {
         "additionalProperties": false,
         "properties": {
@@ -10306,6 +10411,99 @@
           "role_assignments"
         ],
         "x-fern-sdk-method-name": "list"
+      },
+      "post": {
+        "description": "Grant and revoke session and artifact roles in one atomic request; revokes apply first. Requires manage access to every resource. Changing a role needs a revoke of the existing role.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRoleAssignmentsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateRoleAssignmentsResponse"
+                }
+              }
+            },
+            "description": "Roles updated."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid request body."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthenticated."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Caller cannot manage a resource."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Resource not found or not accessible to the caller."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "A subject already holds another role on the resource."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid role, subject or user."
+          }
+        },
+        "summary": "Update role assignments",
+        "tags": [
+          "Users"
+        ],
+        "x-fern-sdk-group-name": [
+          "role_assignments"
+        ],
+        "x-fern-sdk-method-name": "update"
       }
     },
     "/api/v1/sandbox-environments": {
