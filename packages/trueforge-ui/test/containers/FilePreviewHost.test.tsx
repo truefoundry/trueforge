@@ -142,11 +142,14 @@ describe('sandbox file preview', () => {
     expect(fullPage).toHaveAttribute('data-placement', 'full');
     expect(fullPage.parentElement).toHaveAttribute('data-slot', 'aui_file-preview-row');
     expect(fullPage).not.toHaveClass('fixed');
+    // Side width stays reserved so chat does not expand under the overlay (minimize would otherwise jump).
+    expect(document.querySelector('[data-slot="aui_file-preview-slot"]')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Exit full page' }));
     const side = screen.getByRole('complementary', { name: 'Preview of Metrics redesign' });
     expect(side).toHaveAttribute('data-placement', 'side');
     expect(side.parentElement).not.toBe(document.body);
+    expect(document.querySelector('[data-slot="aui_file-preview-slot"]')).not.toBeInTheDocument();
 
     fireEvent.click(within(side).getByRole('button', { name: 'Download Metrics redesign' }));
     await waitFor(() => {
