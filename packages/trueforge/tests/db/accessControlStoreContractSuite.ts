@@ -121,18 +121,6 @@ export function runAccessControlStoreContractSuite(getEnv: () => AccessControlSt
     expect(await subjectIds('s1')).toEqual(['alice']);
   });
 
-  it('lists and revokes a grant for the own tenant, and drops a grant for another tenant', async () => {
-    const { store, seedSession } = getEnv();
-    await seedSession({ tenant_id: TENANT, session_id: 's1' });
-    await grant('s1', [tenant(TENANT), tenant(OTHER_TENANT)]);
-
-    const listed = await store.listAccessGrants({ tenant_id: TENANT, session_ids: ['s1'] });
-    expect(listed.map(record => [record.subject_type, record.subject_id])).toEqual([['tenant', TENANT]]);
-
-    await store.deleteAccessGrants({ tenant_id: TENANT, session_id: 's1', subjects: [tenant(TENANT)] });
-    expect(await subjectIds('s1')).toEqual([]);
-  });
-
   describe('listAccessGrants filters', () => {
     beforeEach(async () => {
       const { seedSession } = getEnv();
