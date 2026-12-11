@@ -19,13 +19,13 @@ const CONNECTION_ERROR_CODES = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT
 // pg-pool rejects with this message and no `code` when the database is unreachable.
 const POOL_CONNECT_TIMEOUT_MESSAGE = 'timeout exceeded when trying to connect';
 
-// The server already reports the same database outage and its own 500s, so these are logged
-// but not alerted on. Other statuses (auth, proxy 5xx) are not reported by the server.
-function isNotConnectionError(error: unknown): boolean {
-  if (error instanceof TrueForgeError && error.statusCode === 500) {
-    return false;
+// The server alerts on its own 5xx responses and on the same database outage, so those are only
+// logged here. Anything the server cannot see, such as 4xx or a call with no response, is alerted.
+function isReportedByServer(error: unknown): boolean {
+  if (error instanceof TrueForgeError) {
+    return error.statusCode !== undefined && error.statusCode >= 500;
   }
-  return !(
+  return (
     error instanceof Error &&
     (error.message === POOL_CONNECT_TIMEOUT_MESSAGE ||
       ('code' in error && typeof error.code === 'string' && CONNECTION_ERROR_CODES.has(error.code)))
@@ -141,7 +141,7 @@ export class Controller {
         this.#logger.error('Control loop pass failed', {
           loop: loop.name,
           error,
-          ...(isNotConnectionError(error) ? { reportable_error: { error, extra: { loop: loop.name } } } : {}),
+          ...(isReportedByServer(error) ? {} : { reportable_error: { error, extra: { loop: loop.name } } }),
         });
       }
     })();
