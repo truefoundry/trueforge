@@ -5,4 +5,4 @@
 '@truefoundry/trueforge-ui': patch
 ---
 
-Add access-control store reads for role grants and `getOwnedIds` on the artifact store. `POST /api/internal/list-permissions` now takes `resources` and returns one `{ type, permissions }` per type, adds `artifact` resources and `READ`/`WRITE` actions, and resolves access shared through role grants. Add `GET /api/v1/role-assignments` to list who holds a role on a session or artifact.
+Add access-control store reads and writes for role grants and `getOwnedIds` on the artifact store. `POST /api/internal/list-permissions` now takes `resources` and returns one `{ type, permissions }` per type, adds `artifact` resources and `READ`/`WRITE` actions, and resolves access shared through role grants. Add `GET /api/v1/role-assignments` to list who holds a role on a session or artifact, and `POST /api/v1/role-assignments` to grant and revoke those roles.

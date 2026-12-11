@@ -33,6 +33,14 @@ export function toStoredGrantSubjects(input: {
   });
 }
 
+/** A tenant ID stands for the tenant-wide grant; a raw `*` matches nothing. */
+export function toStoredSubjectId(input: { tenant_id: string; subject_id: string }): string | undefined {
+  if (input.subject_id === ALL_USERS_SUBJECT_ID) {
+    return undefined;
+  }
+  return input.subject_id === input.tenant_id ? ALL_USERS_SUBJECT_ID : input.subject_id;
+}
+
 export function fromStoredRoleGrantSubject(input: { tenant_id: string } & StoredGrantSubject): RoleGrantSubject {
   return input.subject_type === 'user' && input.subject_id === ALL_USERS_SUBJECT_ID
     ? { subject_type: 'tenant', subject_id: input.tenant_id }
@@ -101,6 +109,17 @@ export interface ListResourceRoleGrantsInput {
   page_token: string | undefined;
 }
 
+export interface CreateRoleGrantsInput {
+  tenant_id: string;
+  grants: readonly { resource_type: string; resource_id: string; subject: RoleGrantSubject; role: string }[];
+}
+
+export interface DeleteRoleGrantsInput {
+  tenant_id: string;
+  /** Every role `subject_id` holds on the resource is removed. */
+  revocations: readonly { resource_type: string; resource_id: string; subject_id: string }[];
+}
+
 export interface IAccessControlStore<TTransaction = never> {
   /** Grants any of `subjects` holds on `resource_ids`. */
   listSubjectRoleGrants(input: ListSubjectRoleGrantsInput): Promise<RoleGrantRecord[]>;
@@ -108,6 +127,10 @@ export interface IAccessControlStore<TTransaction = never> {
   listResourceRoleGrants(
     input: ListResourceRoleGrantsInput,
   ): Promise<{ data: RoleGrantRecord[]; pagination: TokenPagination }>;
+  /** Inserts the grants in one statement; existing grants are left untouched. Callers check the resources exist. */
+  createRoleGrants(input: CreateRoleGrantsInput, transaction?: TTransaction): Promise<void>;
+  /** Deletes the revoked grants in one statement; revocations without a grant are ignored. */
+  deleteRoleGrants(input: DeleteRoleGrantsInput, transaction?: TTransaction): Promise<void>;
   /**
    * Inserts the grants in one statement, so either all land or none do; existing grants are left
    * untouched. Callers check the session exists.
