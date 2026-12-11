@@ -586,7 +586,7 @@ describe('SidebarLayout', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Settings' }));
       const settingsHeading = await screen.findByRole('heading', { name: 'Settings' });
       const settingsNav = screen.getByRole('button', { name: 'Navigation' });
-      expect(settingsHeading.previousElementSibling).toBe(settingsNav);
+      expect(settingsHeading.parentElement?.previousElementSibling).toBe(settingsNav);
       expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument();
 
       fireEvent.click(settingsNav);
@@ -594,7 +594,9 @@ describe('SidebarLayout', () => {
         within(screen.getByRole('dialog', { name: 'Navigation' })).getByRole('button', { name: /^Agents/ }),
       );
       const agentsHeading = await screen.findByRole('heading', { name: 'Agents Registry' });
-      expect(agentsHeading.previousElementSibling).toBe(screen.getByRole('button', { name: 'Navigation' }));
+      expect(agentsHeading.parentElement?.previousElementSibling).toBe(
+        screen.getByRole('button', { name: 'Navigation' }),
+      );
     } finally {
       Object.defineProperty(window, 'matchMedia', { configurable: true, value: originalMatchMedia });
     }

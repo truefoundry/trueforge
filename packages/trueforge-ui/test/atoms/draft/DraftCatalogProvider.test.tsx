@@ -111,6 +111,84 @@ describe('DraftCatalogProvider', () => {
     ).toEqual({ config: { sandbox: { enabled: false }, artifacts: { enabled: false } } });
   });
 
+  it('turns artifacts back on when the sandbox returns after a forced off', () => {
+    expect(
+      reconcileDraftSandbox({
+        agentSpec: {
+          model: { type: 'fixed' as const, name: 'model' },
+          config: { sandbox: { enabled: false }, artifacts: { enabled: false } },
+        },
+        sandboxEnabled: true,
+        artifactsStatus: 'enabled',
+        kind: 'chat',
+      }),
+    ).toEqual({ config: { sandbox: { enabled: true }, artifacts: { enabled: true } } });
+  });
+
+  it('keeps artifacts off on New Chat after the user opts out', () => {
+    expect(
+      reconcileDraftSandbox({
+        agentSpec: {
+          model: { type: 'fixed' as const, name: 'model' },
+          config: { sandbox: { enabled: true }, artifacts: { enabled: false } },
+        },
+        sandboxEnabled: true,
+        artifactsStatus: 'enabled',
+        artifactsExplicitOff: true,
+        kind: 'chat',
+      }),
+    ).toEqual({});
+    expect(
+      reconcileDraftSandbox({
+        agentSpec: {
+          model: { type: 'fixed' as const, name: 'model' },
+          config: { sandbox: { enabled: true }, artifacts: { enabled: true } },
+        },
+        sandboxEnabled: true,
+        artifactsStatus: 'enabled',
+        artifactsExplicitOff: true,
+        kind: 'chat',
+      }),
+    ).toEqual({ config: { sandbox: { enabled: true }, artifacts: { enabled: false } } });
+  });
+
+  it('keeps an existing chat artifacts choice instead of the New Chat opt-out', () => {
+    const model = { type: 'fixed' as const, name: 'model' };
+    for (const enabled of [true, false]) {
+      expect(
+        reconcileDraftSandbox({
+          agentSpec: { model, config: { sandbox: { enabled: true }, artifacts: { enabled } } },
+          sandboxEnabled: true,
+          artifactsStatus: 'enabled',
+          artifactsExplicitOff: enabled,
+          editsStoredSpec: true,
+          kind: 'chat',
+        }),
+      ).toEqual({});
+    }
+  });
+
+  it('keeps an existing chat artifacts on through a sandbox outage', () => {
+    const model = { type: 'fixed' as const, name: 'model' };
+    const outage = reconcileDraftSandbox({
+      agentSpec: { model, config: { sandbox: { enabled: true }, artifacts: { enabled: true } } },
+      sandboxEnabled: false,
+      artifactsStatus: 'enabled',
+      editsStoredSpec: true,
+      kind: 'chat',
+    });
+    expect(outage).toEqual({ config: { sandbox: { enabled: false }, artifacts: { enabled: true } } });
+
+    const recovered = reconcileDraftSandbox({
+      agentSpec: { model, ...outage },
+      sandboxEnabled: true,
+      artifactsStatus: 'enabled',
+      editsStoredSpec: true,
+      kind: 'chat',
+    });
+    expect(recovered).toEqual({ config: { sandbox: { enabled: true }, artifacts: { enabled: true } } });
+  });
+
   it('does not update New Chat or New Agent when artifacts already match', () => {
     expect(
       reconcileDraftSandbox({
