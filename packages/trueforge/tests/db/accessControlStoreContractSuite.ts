@@ -121,7 +121,7 @@ export function runAccessControlStoreContractSuite(getEnv: () => AccessControlSt
     expect(await subjectIds('s1')).toEqual(['alice']);
   });
 
-  it('round-trips and revokes a tenant grant, ignoring another tenant as subject', async () => {
+  it('lists and revokes a grant for the own tenant, and drops a grant for another tenant', async () => {
     const { store, seedSession } = getEnv();
     await seedSession({ tenant_id: TENANT, session_id: 's1' });
     await grant('s1', [tenant(TENANT), tenant(OTHER_TENANT)]);
