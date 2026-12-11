@@ -382,6 +382,8 @@ export function AgentSessions({
             canShare={canResume}
             artifactsSupported={artifactsSupported}
             onOpenArtifacts={handleOpenArtifacts}
+            onReload={handleReloadSessionDetail}
+            isReloading={detailReloading}
             {...resumeProps}
           />
           {detailEvents === undefined ? (
@@ -393,8 +395,6 @@ export function AgentSessions({
               sessionId={selectedSessionId}
               events={detailEvents}
               sessionMetrics={detailSession?.metrics}
-              onReload={handleReloadSessionDetail}
-              isReloading={detailReloading}
               {...(detailOnly ? { contentMaxWidth: '60rem' } : {})}
             />
           )}

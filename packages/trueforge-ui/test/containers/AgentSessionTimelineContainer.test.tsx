@@ -250,72 +250,9 @@ describe('AgentSessionTimelineContainer', () => {
     );
 
     expect(await screen.findByText('Turn is still in running, all events might not be visible')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Reload' })).not.toBeInTheDocument();
     expect(screen.getByText('in flight')).toBeInTheDocument();
     expect(screen.getByText('partial assistant text')).toBeInTheDocument();
     expect(screen.queryByText('This session has no messages yet.')).not.toBeInTheDocument();
-  });
-
-  it('calls onReload from the running-turn banner reload button', async () => {
-    const onReload = vi.fn();
-    const runningEvents: SessionEventItem[] = [
-      {
-        turnId: 'turn-running',
-        event: {
-          type: 'turn.created',
-          id: 'c-running',
-          turnId: 'turn-running',
-          previousTurnId: null,
-          input: [{ type: 'user.message', content: 'in flight' }],
-          state: { status: 'running' },
-          createdAt: '2026-01-01T00:00:00.000Z',
-          threadId: null,
-        },
-      },
-      {
-        turnId: 'turn-running',
-        event: {
-          type: 'model.message',
-          id: 'm1',
-          threadId: 'main',
-          content: 'partial assistant text',
-          createdAt: '2026-01-01T00:00:01.000Z',
-        },
-      },
-    ];
-
-    render(
-      <SlotsProvider overrides={{ AgentSessionEventTimeline: () => null }}>
-        <ServerProvider
-          server={createMockAgentUIServer({
-            getTurn: async () => ({
-              id: 'turn-running',
-              sessionId: 'sess-1',
-              state: { status: 'running' as const },
-              createdAt: '2026-01-01T00:00:00.000Z',
-              input: [{ type: 'user.message' as const, content: 'in flight' }],
-            }),
-            listTurnEvents: async () => ({
-              data: [
-                {
-                  type: 'model.message' as const,
-                  id: 'm1',
-                  threadId: 'main',
-                  content: 'partial assistant text',
-                  createdAt: '2026-01-01T00:00:01.000Z',
-                },
-              ],
-            }),
-          })}
-        >
-          <AgentSessionTimelineContainer sessionId="sess-1" events={runningEvents} onReload={onReload} />
-        </ServerProvider>
-      </SlotsProvider>,
-    );
-
-    const reloadButton = await screen.findByRole('button', { name: 'Reload' });
-    fireEvent.click(reloadButton);
-    expect(onReload).toHaveBeenCalledTimes(1);
   });
 
   it('keeps responses in their backend turns and renders terminal failures', async () => {

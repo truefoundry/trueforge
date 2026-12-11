@@ -617,7 +617,7 @@ describe('SessionsPage', () => {
     });
   });
 
-  it('refetches session detail and events from the running-turn banner reload', async () => {
+  it('refetches session detail and events from the detail header reload', async () => {
     window.history.replaceState(null, '', '/?view=sessions&sessionId=sess-1');
     const runningRow: SessionListEntry = {
       ...namedRow,
@@ -672,7 +672,7 @@ describe('SessionsPage', () => {
     expect(getSession).toHaveBeenCalledTimes(1);
     expect(listSessionEvents).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reload session' }));
 
     await waitFor(() => {
       expect(listSessions).toHaveBeenCalledTimes(2);
