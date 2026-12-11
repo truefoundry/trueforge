@@ -1,5 +1,53 @@
 # @truefoundry/trueforge-core
 
+## 0.189.0
+
+### Patch Changes
+
+- 2e60e78: `push_artifact` records whether an artifact version is a directory (`is_dir`) in its files metadata.
+- 65fd8c1: Attach up to 10 existing artifacts to a turn with an `artifact` content part that carries only `artifact_id`. The server checks access and stores the artifact's name; the agent pulls the files with `pull_artifact`.
+- dde5601: Auto mode moves the root thread to a lower category only when the decision model is confident. Routing prompts are configurable through `TRUEFOUNDRY_MODEL_ROUTING`.
+- c2bc46b: Add `GET /api/v1/artifacts/{artifact_id}`, which returns the artifact, and `GET /api/v1/artifacts/{artifact_id}/files?path=`, which lists one directory of the latest version with `path`, `is_dir`, `s3_url` (short-lived download URL), `size_bytes` and `last_modified` (the last two null for directories). The list, session list, get and update artifact APIs now all return the same `Artifact` with `files_metadata` (`is_dir`, `size_bytes`, `entry_point`) from the latest version; the update API no longer returns `UpdatedArtifact`. Artifacts now store their latest version's files metadata (replacing `latest_entry_point`, backfilled by a migration), and `is_dir` defaults to false when missing. `S3_CONFIG` credentials now also need `s3:GetObject`.
+- 7b47961: Add the `list_artifacts` tool: lists artifacts the Agent can pull, most recently updated first, one page at a time, with their files metadata.
+- 948405d: Approving a tool for 10 minutes, or for the session, now records a user.tool_approval for each call already waiting. Later calls allowed by that policy do not record another one.
+- d73e56e: Add the `pull_artifact` tool: downloads the latest files of an artifact into the sandbox from S3 with presigned URLs passed only through the exec env, into a fresh `artifacts/downloads/{artifact_id}/{pull_id}` directory.
+- aa8caec: Add the `push_artifact` tool (per-tenant `ARTIFACTS` setting; needs `S3_CONFIG`, non-standalone only): checks a sandbox directory against the limits, uploads it to S3 from the sandbox with presigned URLs, verifies it and records a new artifact version.
+- c8c0e54: Add the `push_artifact` tool (per-tenant `ARTIFACTS` setting; needs `S3_CONFIG`, non-standalone only): checks a sandbox directory against the limits, uploads it to S3 from the sandbox with presigned URLs, verifies it and records a new artifact version.
+- 7bd6886: Start the 0.189.0 release candidate line.
+- d3aff18: Auto routing clusters cover more models (16 to 47) and place them consistently. Each pair of model and effort is in one category, models of a family are listed alike, premium models only serve the categories their price fits, and Sonnet is no longer offered `frontier`. Opus 4.x, GPT-5.x, `gpt-6-sol` and older Sonnet and Gemini Flash models now route.
+  Auto needs at least 3 candidate models instead of 4, for saved agents (`model.candidate_models`) and for the tenant's Auto settings (`auto_model_routing.candidate_models`).
+- de6dbd4: Auto routing failures are now reported to Sentry: a root thread where routing picked no model, a failed decision-model call, a sub-agent that falls back to the root's model (as a warning), and a resumed auto thread with no saved model.
+- 32eba14: Record the decision model's chosen tier, confidence, and tier probabilities on `thread.switch_model` when routing chooses a model, so a switch can be debugged from the event itself. The New Chat Auto control's hover hint now shows only the last-used model name.
+- 9dc078a: Tag gateway model calls with `tfg.model_type` (`auto` or `fixed`), the same values as the agent spec's `model.type`. Routing ownership is `autoRouted`.
+
+  Store request and response bodies for global model calls only when `TRUEFOUNDRY_GLOBAL_MODEL_LOGGING_ENABLED` is true.
+
+- e88faf3: Model call metadata carries `tfg.usage_reason` (`session`, `compaction` or `auto_selection`) alongside `tfg.thread_id`; when `metadata` is set it must include both. Replaces the `tfg.compaction` tag. The auto-routing classifier call now keeps `tfg.model_type`, which the decision-call wrapper used to drop.
+
+## 0.189.0-rc.1
+
+### Patch Changes
+
+- 2e60e78: `push_artifact` records whether an artifact version is a directory (`is_dir`) in its files metadata.
+- 65fd8c1: Attach up to 10 existing artifacts to a turn with an `artifact` content part that carries only `artifact_id`. The server checks access and stores the artifact's name; the agent pulls the files with `pull_artifact`.
+- dde5601: Auto mode moves the root thread to a lower category only when the decision model is confident. Routing prompts are configurable through `TRUEFOUNDRY_MODEL_ROUTING`.
+- c2bc46b: Add `GET /api/v1/artifacts/{artifact_id}`, which returns the artifact, and `GET /api/v1/artifacts/{artifact_id}/files?path=`, which lists one directory of the latest version with `path`, `is_dir`, `s3_url` (short-lived download URL), `size_bytes` and `last_modified` (the last two null for directories). The list, session list, get and update artifact APIs now all return the same `Artifact` with `files_metadata` (`is_dir`, `size_bytes`, `entry_point`) from the latest version; the update API no longer returns `UpdatedArtifact`. Artifacts now store their latest version's files metadata (replacing `latest_entry_point`, backfilled by a migration), and `is_dir` defaults to false when missing. `S3_CONFIG` credentials now also need `s3:GetObject`.
+- 7b47961: Add the `list_artifacts` tool: lists artifacts the Agent can pull, most recently updated first, one page at a time, with their files metadata.
+- 948405d: Approving a tool for 10 minutes, or for the session, now records a user.tool_approval for each call already waiting. Later calls allowed by that policy do not record another one.
+- d73e56e: Add the `pull_artifact` tool: downloads the latest files of an artifact into the sandbox from S3 with presigned URLs passed only through the exec env, into a fresh `artifacts/downloads/{artifact_id}/{pull_id}` directory.
+- aa8caec: Add the `push_artifact` tool (per-tenant `ARTIFACTS` setting; needs `S3_CONFIG`, non-standalone only): checks a sandbox directory against the limits, uploads it to S3 from the sandbox with presigned URLs, verifies it and records a new artifact version.
+- c8c0e54: Add the `push_artifact` tool (per-tenant `ARTIFACTS` setting; needs `S3_CONFIG`, non-standalone only): checks a sandbox directory against the limits, uploads it to S3 from the sandbox with presigned URLs, verifies it and records a new artifact version.
+- Start the 0.189.0 release candidate line.
+- d3aff18: Auto routing clusters cover more models (16 to 47) and place them consistently. Each pair of model and effort is in one category, models of a family are listed alike, premium models only serve the categories their price fits, and Sonnet is no longer offered `frontier`. Opus 4.x, GPT-5.x, `gpt-6-sol` and older Sonnet and Gemini Flash models now route.
+  Auto needs at least 3 candidate models instead of 4, for saved agents (`model.candidate_models`) and for the tenant's Auto settings (`auto_model_routing.candidate_models`).
+- de6dbd4: Auto routing failures are now reported to Sentry: a root thread where routing picked no model, a failed decision-model call, a sub-agent that falls back to the root's model (as a warning), and a resumed auto thread with no saved model.
+- 32eba14: Record the decision model's chosen tier, confidence, and tier probabilities on `thread.switch_model` when routing chooses a model, so a switch can be debugged from the event itself. The New Chat Auto control's hover hint now shows only the last-used model name.
+- 9dc078a: Tag gateway model calls with `tfg.model_type` (`auto` or `fixed`), the same values as the agent spec's `model.type`. Routing ownership is `autoRouted`.
+
+  Store request and response bodies for global model calls only when `TRUEFOUNDRY_GLOBAL_MODEL_LOGGING_ENABLED` is true.
+
+- e88faf3: Model call metadata carries `tfg.usage_reason` (`session`, `compaction` or `auto_selection`) alongside `tfg.thread_id`; when `metadata` is set it must include both. Replaces the `tfg.compaction` tag. The auto-routing classifier call now keeps `tfg.model_type`, which the decision-call wrapper used to drop.
+
 ## 0.187.0
 
 ### Patch Changes

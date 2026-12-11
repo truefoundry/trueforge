@@ -101,6 +101,13 @@ export function toolResultResponse(params: {
   };
 }
 
+/** Per-call context the agent loop knows and the tool does not. */
+export interface ToolCallContext {
+  approvalDecision?: ApprovalDecision | undefined;
+  toolCallId: string;
+  threadId: string;
+}
+
 /** Narrow public MCP server contract. Private implementations may expose additional members. */
 export interface IToolSet {
   readonly name: string;
@@ -117,9 +124,12 @@ export interface IToolSet {
 
   listTools(): Promise<ListToolsResponse>;
 
-  callTool(params: CallToolRequest['params'], approvalDecision?: ApprovalDecision): Promise<CallToolResponse>;
+  callTool(params: CallToolRequest['params'], context?: ToolCallContext): Promise<CallToolResponse>;
 
   toolCallInfo(params: CallToolRequest['params'], resolveUnderlyingTool?: boolean): Promise<InternalToolCallInfo>;
+
+  /** In-memory tool call info without triggering `listTools()` or approval/auth lookups. */
+  identifyToolCall(params: CallToolRequest['params']): Promise<InternalToolCallInfo>;
 
   // Existing synchronous Code Mode allow-list. Optional implementations fall
   // back to the current unrestricted envelope; callTool still enforces policy.
@@ -142,7 +152,7 @@ export interface ToolSource {
 
   listTools(): Promise<ListToolsResolvedResponse | AuthRequiredResponse>;
 
-  callTool(params: CallToolRequest['params'], approvalDecision?: ApprovalDecision): Promise<CallToolResponse>;
+  callTool(params: CallToolRequest['params'], context?: ToolCallContext): Promise<CallToolResponse>;
 
   toolCallInfo(params: CallToolRequest['params'], resolveUnderlyingTool?: boolean): Promise<InternalToolCallInfo>;
 }

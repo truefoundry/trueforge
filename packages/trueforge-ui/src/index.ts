@@ -32,6 +32,8 @@ export type {
 
 export { ArtifactsPage } from './atoms/artifacts/ArtifactsPage.js';
 export type { ArtifactsPageProps } from './atoms/artifacts/ArtifactsPage.js';
+export { PushArtifactResult, PushArtifactStatus } from './atoms/artifacts/PushArtifactResult.js';
+export type { PushArtifactResultProps } from './atoms/artifacts/PushArtifactResult.js';
 export { ArtifactsButton } from './atoms/ArtifactsButton.js';
 export type { ArtifactsButtonProps } from './atoms/ArtifactsButton.js';
 export { EnvironmentsPage } from './atoms/environments/EnvironmentsPage.js';
@@ -419,6 +421,7 @@ export type {
   ConnectorConfigBase,
   ConnectorState,
   CreateConnectorRequest,
+  CreateDecisionModelRequest,
   CreateMemoryProviderRequest,
   CreateModelProviderRequest,
   CreateSandboxProviderRequest,
@@ -426,6 +429,10 @@ export type {
   CreateSkillRequest,
   CreateSkillRequestBase,
   CreateWebSearchProviderRequest,
+  DecisionModelBase,
+  DecisionModelCatalogEntry,
+  DecisionModelCatalogServer,
+  DecisionModelType,
   DefinedSkill,
   FixedModel,
   GithubSkill,
@@ -485,6 +492,7 @@ export type {
   TurnStreamData,
   TurnStreamingEvent,
   UpdateConnectorRequest,
+  UpdateDecisionModelRequest,
   UpdateMemoryProviderRequest,
   UpdateModelProviderRequest,
   UpdateSandboxProviderRequest,

@@ -12,6 +12,7 @@ import {
   chatAutoModelDefaultPending,
   type DraftPreferenceKind,
   markChatAutoModelDefaulted,
+  persistedArtifactsEnabled,
   persistedMemoryEnabled,
   persistedWebSearchEnabled,
   recoverMemoryAfterCapabilityAvailable,
@@ -21,7 +22,13 @@ import {
 } from '../../server/draftSpecPreferences.js';
 import { useServerCapabilities } from '../../server/ServerContext.js';
 import { useShellMode } from '../../server/ShellModeContext.js';
-import type { AgentSkill, AgentSpec, ConnectorState, ModelSelection } from '../../server/types.js';
+import type {
+  AgentBuilderCapabilitiesResponse,
+  AgentSkill,
+  AgentSpec,
+  ConnectorState,
+  ModelSelection,
+} from '../../server/types.js';
 import { mountName } from '../lib/mountName.js';
 import { AUTO_MODEL, AUTO_MODEL_PATCH, keepsAutoModel, modelSelectionKey } from './autoModel.js';
 import { useDraftCatalog } from './DraftCatalogProvider.js';
@@ -136,32 +143,35 @@ export function reconcileDraftSpecPreferences({
 export function reconcileDraftSandbox({
   agentSpec,
   sandboxEnabled,
+  artifactsStatus,
+  artifactsExplicitOff = false,
+  editsStoredSpec = false,
   kind = 'agent',
 }: {
   agentSpec: AgentSpec;
   sandboxEnabled: boolean | null | undefined;
+  artifactsStatus?: NonNullable<AgentBuilderCapabilitiesResponse['data']['artifacts']>['status'] | undefined;
+  /** User turned Artifacts off in New Chat. Not set when Artifacts were off only because no sandbox was available. */
+  artifactsExplicitOff?: boolean;
+  /** An existing chat keeps its stored artifacts value as-is; only its sandbox follows capabilities. */
+  editsStoredSpec?: boolean;
   kind?: DraftPreferenceKind;
 }): Partial<AgentSpec> {
   if (kind === 'chat') {
     if (sandboxEnabled == null) return {};
     const current = readDraftSandboxEnabled(agentSpec);
-    if (sandboxEnabled === true && current !== true) {
-      return {
-        config: {
-          ...agentSpec.config,
-          sandbox: { ...agentSpec.config?.sandbox, enabled: true },
-        },
-      };
-    }
-    if (sandboxEnabled === false && current === true) {
-      return {
-        config: {
-          ...agentSpec.config,
-          sandbox: { ...agentSpec.config?.sandbox, enabled: false },
-        },
-      };
-    }
-    return {};
+    const sandboxInSync = sandboxEnabled ? current === true : current !== true;
+    // When a New Chat has a sandbox and the tenant supports artifacts, we turn them on unless the user opted out.
+    const wantArtifacts = sandboxEnabled && artifactsStatus === 'enabled' && !artifactsExplicitOff;
+    const artifactsInSync = editsStoredSpec || (agentSpec.config?.artifacts?.enabled === true) === wantArtifacts;
+    if (sandboxInSync && artifactsInSync) return {};
+    return {
+      config: {
+        ...agentSpec.config,
+        ...(sandboxInSync ? {} : { sandbox: { ...agentSpec.config?.sandbox, enabled: sandboxEnabled } }),
+        ...(editsStoredSpec ? {} : { artifacts: { enabled: wantArtifacts } }),
+      },
+    };
   }
 
   const nextSpec = withCapabilitiesSandbox(agentSpec, sandboxEnabled);
@@ -227,8 +237,8 @@ export function reconcileDraftMemory({
 /**
  * Mirrors plain-draft composer choices into the shell seed and removes catalog
  * entries that disappeared since those choices were stored.
- * New Chat and New Agent keep separate seeds; chat persists web-search only
- * among runtime config fields.
+ * New Chat and New Agent keep separate seeds; chat persists only the web-search,
+ * TrueForge, and artifacts toggles among runtime config fields.
  */
 export function DraftSpecPreferenceBridge() {
   const { mode, pendingSessionId, rememberDraftSpec } = useShellMode();
@@ -236,6 +246,7 @@ export function DraftSpecPreferenceBridge() {
   const updateAgentSpec = useTrueForgeUpdateAgentSpec();
   const capabilities = useServerCapabilities();
   const sandboxEnabled = capabilities?.sandbox.enabled;
+  const artifactsStatus = capabilities?.artifacts?.status;
   const webSearchEnabled = capabilities?.webSearch?.enabled;
   // Capabilities omit memory when no provider is configured, which means unavailable.
   const memoryEnabled = capabilities == null ? undefined : (capabilities.memory?.enabled ?? false);
@@ -286,18 +297,34 @@ export function DraftSpecPreferenceBridge() {
 
   useEffect(() => {
     if (isPlainDraft && canReconcileLiveSpec && agentSpec != null) {
-      rememberDraftSpec(agentSpec, preferenceKind);
+      rememberDraftSpec(agentSpec, preferenceKind, { editsStoredSpec });
     }
-  }, [agentSpec, canReconcileLiveSpec, isPlainDraft, preferenceKind, rememberDraftSpec]);
+  }, [agentSpec, canReconcileLiveSpec, editsStoredSpec, isPlainDraft, preferenceKind, rememberDraftSpec]);
 
   useEffect(() => {
     // New Chat mirrors capabilities onto the live draft; New Agent only disables when unavailable.
     if (!isPlainDraft || !canReconcileLiveSpec || agentSpec == null || updateAgentSpec == null) return;
-    const update = reconcileDraftSandbox({ agentSpec, sandboxEnabled, kind: preferenceKind });
+    const update = reconcileDraftSandbox({
+      agentSpec,
+      sandboxEnabled,
+      artifactsStatus,
+      artifactsExplicitOff: persistedArtifactsEnabled() === false,
+      editsStoredSpec,
+      kind: preferenceKind,
+    });
     if (Object.keys(update).length > 0) {
       updateAgentSpec(update);
     }
-  }, [agentSpec, canReconcileLiveSpec, isPlainDraft, preferenceKind, sandboxEnabled, updateAgentSpec]);
+  }, [
+    agentSpec,
+    artifactsStatus,
+    canReconcileLiveSpec,
+    editsStoredSpec,
+    isPlainDraft,
+    preferenceKind,
+    sandboxEnabled,
+    updateAgentSpec,
+  ]);
 
   useEffect(() => {
     const previousMemoryEnabled = prevMemoryEnabledRef.current;

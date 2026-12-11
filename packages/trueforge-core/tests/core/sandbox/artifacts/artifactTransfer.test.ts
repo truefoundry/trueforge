@@ -4,18 +4,23 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { createServer as createHttpServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
   ARTIFACT_TRANSFER_MAX_OUTPUT_BYTES,
   artifactDownloadRequestPath,
   artifactDownloadUrlsEnvVar,
+  artifactPullDir,
+  artifactPullStagingDir,
   artifactUploadRequestPath,
   buildArtifactDownloadRequest,
   buildArtifactRequestCommand,
@@ -39,7 +44,8 @@ describe('artifact_transfer_v1.py', () => {
   let artifactsDir: string;
 
   beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), 'artifact-transfer-'));
+    // Resolved, since the script rejects paths through symlinks such as macOS /var.
+    root = realpathSync.native(mkdtempSync(join(tmpdir(), 'artifact-transfer-')));
     scriptPath = join(root, 'artifact_transfer_v1.py');
     artifactsDir = join(root, 'artifacts');
     mkdirSync(join(artifactsDir, 'uploads'), { recursive: true });
@@ -67,12 +73,14 @@ describe('artifact_transfer_v1.py', () => {
   }
 
   it('metadata returns size and sha256 for every file under the dir', () => {
-    const { status, output } = run('metadata', makeReport());
+    const report = makeReport();
+    const { status, output } = run('metadata', report);
     expect(status).toBe(0);
     expect(output).toEqual({
       success: true,
       exit_code: 0,
       error: null,
+      base_path: report,
       files: [
         { relative_path: 'img/chart.png', size_bytes: 3, sha256_b64: expect.any(String) },
         {
@@ -121,6 +129,7 @@ describe('artifact_transfer_v1.py', () => {
         success: false,
         exit_code: 1,
         error: 'cannot read img: Permission denied',
+        base_path: report,
         files: [],
       });
     } finally {
@@ -128,9 +137,20 @@ describe('artifact_transfer_v1.py', () => {
     }
   });
 
-  it('metadata rejects a missing dir', () => {
+  it('metadata returns a single file relative to its parent dir', () => {
+    const report = makeReport();
+    const { status, output } = run('metadata', join(report, 'index.html'));
+    expect(status).toBe(0);
+    expect(output).toMatchObject({
+      success: true,
+      base_path: report,
+      files: [{ relative_path: 'index.html', size_bytes: 5 }],
+    });
+  });
+
+  it('metadata rejects a missing path', () => {
     const { output } = run('metadata', join(root, 'nope'));
-    expect(output).toMatchObject({ success: false, exit_code: 1, error: expect.stringContaining('not a directory') });
+    expect(output).toMatchObject({ success: false, exit_code: 1, error: expect.stringContaining('cannot read nope') });
   });
 
   it('upload deletes its request file and reports per-file status', () => {
@@ -143,6 +163,7 @@ describe('artifact_transfer_v1.py', () => {
         files: [
           { relative_path: 'index.html', url: 'http://127.0.0.1:1/a', headers: { 'content-length': '5' } },
           { relative_path: 'missing.txt', url: 'http://127.0.0.1:1/b', headers: { 'Content-Length': '1' } },
+          { relative_path: 'img/chart.png', url: 'http://127.0.0.1:1/c', headers: { 'content-length': '2' } },
         ],
       }),
     );
@@ -155,6 +176,7 @@ describe('artifact_transfer_v1.py', () => {
       files: [
         { path: 'index.html', status: null, error: expect.stringContaining('network:') },
         { path: 'missing.txt', status: null, error: expect.stringContaining('read_failed:') },
+        { path: 'img/chart.png', status: null, error: 'read_failed: file changed since metadata' },
       ],
     });
   });
@@ -176,10 +198,14 @@ describe('artifact_transfer_v1.py', () => {
       requestPath,
       buildArtifactUploadRequestFile({
         base_path: report,
-        files: ['index.html', 'data.unknownext'].map(relative_path => ({
+        files: [
+          { relative_path: 'index.html', size_bytes: 5 },
+          { relative_path: 'img/chart.png', size_bytes: 3 },
+          { relative_path: 'data.unknownext', size_bytes: 1 },
+        ].map(({ relative_path, size_bytes }) => ({
           relative_path,
           url: `http://127.0.0.1:${port}/${relative_path}`,
-          headers: {},
+          headers: { 'content-length': String(size_bytes) },
         })),
       }),
     );
@@ -190,6 +216,7 @@ describe('artifact_transfer_v1.py', () => {
       expect(contentTypes).toEqual(
         new Map([
           ['/index.html', 'text/html'],
+          ['/img/chart.png', 'image/png'],
           ['/data.unknownext', 'application/octet-stream'],
         ]),
       );
@@ -226,23 +253,32 @@ describe('artifact_transfer_v1.py', () => {
     expect(run('upload', requestPath)).toEqual({ status: 2, output: undefined });
   });
 
-  async function download(params: {
-    files: { relative_path: string; url: string }[];
-    basePath: string;
-    env?: (env: Record<string, string>) => Record<string, string>;
-    cwd?: string;
-  }): Promise<{ status: number | null; output: Record<string, unknown> | undefined; requestPath: string }> {
+  const pullDir = () => artifactPullDir({ artifactsDir, artifactId: 'art-1' });
+  const stagingDir = () => artifactPullStagingDir({ artifactsDir, artifactId: 'art-1', requestId: 'r1' });
+
+  function writeDownloadRequest(files: { relative_path: string; url: string }[]): {
+    requestPath: string;
+    env: Record<string, string>;
+  } {
     const requestPath = artifactDownloadRequestPath({ artifactsDir, requestId: 'r1' });
     mkdirSync(join(artifactsDir, 'downloads'), { recursive: true });
     const { content, env } = buildArtifactDownloadRequest({
       requestId: 'r1',
-      basePath: params.basePath,
-      request: { files: params.files },
+      basePath: pullDir(),
+      stagingPath: stagingDir(),
+      request: { files },
     });
     writeFileSync(requestPath, content);
+    return { requestPath, env };
+  }
+
+  async function download(params: {
+    files: { relative_path: string; url: string }[];
+    env?: (env: Record<string, string>) => Record<string, string>;
+  }): Promise<{ status: number | null; output: Record<string, unknown> | undefined; requestPath: string }> {
+    const { requestPath, env } = writeDownloadRequest(params.files);
     const child = spawn(PYTHON, [scriptPath, 'download', requestPath, artifactDownloadUrlsEnvVar('r1')], {
       env: { ...process.env, ...(params.env ?? (e => e))(env) },
-      cwd: params.cwd,
     });
     let stdout = '';
     child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString()));
@@ -273,11 +309,15 @@ describe('artifact_transfer_v1.py', () => {
     }
   }
 
-  it('download writes every file under base_path and deletes its request file', async () => {
-    const dest = join(root, 'pulled');
+  function writePreviousPull(): void {
+    mkdirSync(pullDir(), { recursive: true });
+    writeFileSync(join(pullDir(), 'old.txt'), 'old');
+  }
+
+  it('download replaces the previous pull with every file and deletes its request file', async () => {
+    writePreviousPull();
     const { status, output, requestPath } = await withFileServer(url =>
       download({
-        basePath: dest,
         files: [
           { relative_path: 'index.html', url: `${url}/a` },
           { relative_path: 'img/chart.png', url: `${url}/b` },
@@ -289,32 +329,35 @@ describe('artifact_transfer_v1.py', () => {
     expect(output).toEqual({
       success: true,
       exit_code: 0,
-      base_path: dest,
+      base_path: pullDir(),
       files: [
         { path: 'index.html', status: 200, error: null },
         { path: 'img/chart.png', status: 200, error: null },
       ],
     });
-    expect(readFileSync(join(dest, 'index.html'), 'utf-8')).toBe('body of /a');
-    expect(readFileSync(join(dest, 'img', 'chart.png'), 'utf-8')).toBe('body of /b');
+    expect(readdirSync(pullDir()).sort()).toEqual(['img', 'index.html']);
+    expect(readFileSync(join(pullDir(), 'index.html'), 'utf-8')).toBe('body of /a');
+    expect(readFileSync(join(pullDir(), 'img', 'chart.png'), 'utf-8')).toBe('body of /b');
+    expect(readdirSync(dirname(stagingDir()))).toEqual([]);
   });
 
-  it('download writes top-level files when base_path is relative', async () => {
-    const dest = join(root, 'pulled');
-    mkdirSync(dest);
-    const { status, output } = await withFileServer(url =>
-      download({ basePath: '.', cwd: dest, files: [{ relative_path: 'index.html', url: `${url}/a` }] }),
-    );
+  it('download removes staging entries older than the URL lifetime and keeps recent ones', async () => {
+    const stale = join(dirname(stagingDir()), 'art-1.old-request');
+    const recent = join(dirname(stagingDir()), 'art-1.live-request');
+    mkdirSync(stale, { recursive: true });
+    mkdirSync(recent);
+    const sixMinutesAgo = new Date(Date.now() - 6 * 60_000);
+    utimesSync(stale, sixMinutesAgo, sixMinutesAgo);
+    const { status } = await withFileServer(url => download({ files: [{ relative_path: 'a.txt', url: `${url}/a` }] }));
     expect(status).toBe(0);
-    expect(output).toMatchObject({ success: true, files: [{ path: 'index.html', status: 200, error: null }] });
-    expect(readFileSync(join(dest, 'index.html'), 'utf-8')).toBe('body of /a');
+    expect(existsSync(stale)).toBe(false);
+    expect(existsSync(recent)).toBe(true);
   });
 
-  it('download reports HTTP errors and paths escaping base_path per file', async () => {
-    const dest = join(root, 'pulled');
+  it('download reports HTTP errors and paths escaping base_path per file, keeping the previous pull', async () => {
+    writePreviousPull();
     const { status, output } = await withFileServer(url =>
       download({
-        basePath: dest,
         files: [
           { relative_path: 'gone.txt', url: `${url}/missing` },
           { relative_path: '../escape.txt', url: `${url}/a` },
@@ -329,13 +372,12 @@ describe('artifact_transfer_v1.py', () => {
         { path: '../escape.txt', status: null, error: 'invalid_path' },
       ],
     });
-    expect(existsSync(join(dest, 'gone.txt'))).toBe(false);
-    expect(existsSync(join(root, 'escape.txt'))).toBe(false);
+    expect(readdirSync(pullDir())).toEqual(['old.txt']);
+    expect(existsSync(join(dirname(stagingDir()), 'escape.txt'))).toBe(false);
   });
 
   it('download exits 2 when the URLs env var is missing', async () => {
     const { status, output } = await download({
-      basePath: join(root, 'pulled'),
       files: [{ relative_path: 'index.html', url: 'http://127.0.0.1:1/a' }],
       env: () => ({}),
     });
@@ -344,7 +386,7 @@ describe('artifact_transfer_v1.py', () => {
   });
 
   // The cleanup lives in the POSIX shell wrapper the sandbox runs.
-  itUnix('a timed-out download leaves no pull dir once the wrapper command exits', async () => {
+  itUnix('a timed-out download leaves no staging dir and keeps the previous pull once the wrapper exits', async () => {
     writeFileSync(
       scriptPath,
       sandboxScripts.artifactTransfer.replace('DOWNLOAD_TIMEOUT_SECONDS = 240', 'DOWNLOAD_TIMEOUT_SECONDS = 1'),
@@ -357,21 +399,16 @@ describe('artifact_transfer_v1.py', () => {
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
     const address = server.address();
     const port = typeof address === 'object' && address !== null ? address.port : 0;
-    const dest = join(root, 'pulled');
-    const requestPath = artifactDownloadRequestPath({ artifactsDir, requestId: 'r1' });
-    mkdirSync(join(artifactsDir, 'downloads'), { recursive: true });
-    const { content, env } = buildArtifactDownloadRequest({
-      requestId: 'r1',
-      basePath: dest,
-      request: { files: [{ relative_path: 'index.html', url: `http://127.0.0.1:${String(port)}/a` }] },
-    });
-    writeFileSync(requestPath, content);
+    writePreviousPull();
+    const { requestPath, env } = writeDownloadRequest([
+      { relative_path: 'index.html', url: `http://127.0.0.1:${String(port)}/a` },
+    ]);
     const command = buildArtifactRequestCommand({
       scriptPath,
       mode: 'download',
       requestPath,
       urlsEnvVar: artifactDownloadUrlsEnvVar('r1'),
-      basePath: dest,
+      stagingPath: stagingDir(),
     });
     try {
       const child = spawn('sh', ['-c', command], { env: { ...process.env, ...env } });
@@ -380,7 +417,8 @@ describe('artifact_transfer_v1.py', () => {
       const status = await new Promise<number | null>(resolve => child.on('close', resolve));
       expect(status).toBe(1);
       expect(JSON.parse(stdout)).toMatchObject({ success: false, files: [{ path: 'index.html', error: 'timeout' }] });
-      expect(existsSync(dest)).toBe(false);
+      expect(existsSync(stagingDir())).toBe(false);
+      expect(readdirSync(pullDir())).toEqual(['old.txt']);
     } finally {
       server.closeAllConnections();
       server.close();
@@ -391,7 +429,7 @@ describe('artifact_transfer_v1.py', () => {
 describe('Sandbox artifact transfer', () => {
   const ARTIFACTS_DIR = '/prov/artifacts';
   const SCRIPT = '/prov/artifact_transfer_v1.py';
-  const METADATA_OUTPUT = { success: true, exit_code: 0, error: null, files: [] };
+  const METADATA_OUTPUT = { success: true, exit_code: 0, error: null, base_path: '/home/trueforge/report', files: [] };
   const UPLOAD_OUTPUT = { success: true, exit_code: 0, files: [] };
   const DOWNLOAD_OUTPUT = { success: true, exit_code: 0, base_path: 'ignored', files: [] };
 
@@ -408,6 +446,7 @@ describe('Sandbox artifact transfer', () => {
     const provider: SandboxProvider = {
       type: 'test',
       envSupported: false,
+      defaultExecTimeoutSeconds: 60,
       createSandbox: () => Promise.resolve({ sandboxId: 'raw-1' }),
       createSecret: unsupported,
       updateSecret: unsupported,
@@ -443,7 +482,8 @@ describe('Sandbox artifact transfer', () => {
     };
     const sandbox = new Sandbox({
       provider,
-      blockDestructiveToolsInCodeMode: true,
+      codeModeApprovalsEnabled: false,
+      codeModeApprovalTimeoutMs: 60_000,
       mcpRequestTimeoutMs: 60_000,
       mcpConnectTimeoutMs: 5_000,
       logger: makeSilentLogger(),
@@ -525,12 +565,13 @@ describe('Sandbox artifact transfer', () => {
     expect(uploads).toEqual([SCRIPT, requestPath]);
     const last = execs.at(-1);
     expect(last?.command).toBe(
-      `python3 '${SCRIPT}' download '${requestPath}' 'TFG_ARTIFACTS_URLS_p1'; rc=$?; rm -f '${requestPath}'; unset 'TFG_ARTIFACTS_URLS_p1'; [ $rc -eq 0 ] || rm -rf '${ARTIFACTS_DIR}/downloads/art-1/p1'; exit $rc`,
+      `python3 '${SCRIPT}' download '${requestPath}' 'TFG_ARTIFACTS_URLS_p1'; rc=$?; rm -f '${requestPath}'; unset 'TFG_ARTIFACTS_URLS_p1'; [ $rc -eq 0 ] || rm -rf '${ARTIFACTS_DIR}/downloads/.staging/art-1.p1'; exit $rc`,
     );
     expect(last?.timeoutSeconds).toBe(300);
     expect(last?.env).toEqual({ TFG_ARTIFACTS_URLS_p1: JSON.stringify({ '0': 'https://s3.test/secret' }) });
     expect(JSON.parse(uploadedContent.get(requestPath)?.toString('utf-8') ?? '')).toEqual({
-      base_path: `${ARTIFACTS_DIR}/downloads/art-1/p1`,
+      base_path: `${ARTIFACTS_DIR}/downloads/art-1`,
+      staging_path: `${ARTIFACTS_DIR}/downloads/.staging/art-1.p1`,
       files: [{ relative_path: 'index.html', env_var_index: 0 }],
     });
   });

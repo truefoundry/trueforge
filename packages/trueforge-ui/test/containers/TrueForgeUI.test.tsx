@@ -586,7 +586,7 @@ describe('SidebarLayout', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Settings' }));
       const settingsHeading = await screen.findByRole('heading', { name: 'Settings' });
       const settingsNav = screen.getByRole('button', { name: 'Navigation' });
-      expect(settingsHeading.previousElementSibling).toBe(settingsNav);
+      expect(settingsHeading.parentElement?.previousElementSibling).toBe(settingsNav);
       expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument();
 
       fireEvent.click(settingsNav);
@@ -594,7 +594,9 @@ describe('SidebarLayout', () => {
         within(screen.getByRole('dialog', { name: 'Navigation' })).getByRole('button', { name: /^Agents/ }),
       );
       const agentsHeading = await screen.findByRole('heading', { name: 'Agents Registry' });
-      expect(agentsHeading.previousElementSibling).toBe(screen.getByRole('button', { name: 'Navigation' }));
+      expect(agentsHeading.parentElement?.previousElementSibling).toBe(
+        screen.getByRole('button', { name: 'Navigation' }),
+      );
     } finally {
       Object.defineProperty(window, 'matchMedia', { configurable: true, value: originalMatchMedia });
     }
@@ -785,11 +787,9 @@ describe('SidebarLayout', () => {
     expect(selectedNewAgent).toHaveAttribute('aria-current', 'page');
     expect(deselectedNewChat).not.toHaveAttribute('aria-current');
     const config = await screen.findByRole('dialog', { name: 'Agent Config' });
-    const chatColumn = config.nextElementSibling;
-    expect(config).toHaveClass('md:max-w-140', 'md:flex-1', '2xl:max-w-150', 'border-r');
-    expect(chatColumn).not.toBeNull();
+    expect(screen.getByRole('separator', { name: 'Resize agent config' })).toBeInTheDocument();
     expect(config.querySelector('header')).toHaveClass('min-h-14');
-    expect(chatColumn?.querySelector('header')).toHaveClass('min-h-14');
+    expect(screen.getByRole('button', { name: 'Save Agent' }).closest('header')).toHaveClass('min-h-14');
     expect(screen.queryByRole('button', { name: 'Agent config' })).not.toBeInTheDocument();
 
     const [settingsButton] = await screen.findAllByRole('button', { name: 'Settings' });

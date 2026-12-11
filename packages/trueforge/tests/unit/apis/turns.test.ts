@@ -48,6 +48,7 @@ import { SqliteWebSearchProviderStore } from '../../../src/db/sqlite/web-search-
 import { runWithLogContext } from '../../../src/logger';
 import { ActiveTurnRegistry } from '../../../src/runtime/activeTurns';
 import { EventSubscriptionRegistry } from '../../../src/runtime/event-subscription/index.js';
+import { noModelRouting } from '../modelRoutingHelpers';
 
 function mcpServerStoreWithAuth(db: Kysely<Database>, tokenStore: SqliteOAuthTokenStore) {
   return new McpServerWithAuthStore({
@@ -182,7 +183,7 @@ describe('turns', () => {
       app.route(
         '/',
         createTurnsRouter({
-          decisionModel: undefined,
+          resolveModelRouting: noModelRouting,
           activeTurns: new ActiveTurnRegistry({ logger: createLogger({ silent: true }) }),
           authorizer: new TrueForgeAuthorizer(),
           eventSubscriptions: new EventSubscriptionRegistry(undefined),
@@ -278,7 +279,7 @@ describe('turns', () => {
       app.route(
         '/',
         createTurnsRouter({
-          decisionModel: undefined,
+          resolveModelRouting: noModelRouting,
           accessControlStore: new SqliteAccessControlStore(db),
           activeTurns: new ActiveTurnRegistry({ logger: createLogger({ silent: true }) }),
           authorizer: {
@@ -378,7 +379,7 @@ describe('turns', () => {
       app.route(
         '/',
         createTurnsRouter({
-          decisionModel: undefined,
+          resolveModelRouting: noModelRouting,
           activeTurns: new ActiveTurnRegistry({ logger: createLogger({ silent: true }) }),
           authorizer: new TrueForgeAuthorizer(),
           eventSubscriptions: new EventSubscriptionRegistry(undefined),
@@ -449,7 +450,7 @@ describe('turns', () => {
       app.route(
         '/',
         createTurnsRouter({
-          decisionModel: undefined,
+          resolveModelRouting: noModelRouting,
           activeTurns: new ActiveTurnRegistry({ logger: createLogger({ silent: true }) }),
           authorizer: new TrueForgeAuthorizer(),
           eventSubscriptions: new EventSubscriptionRegistry(undefined),
@@ -557,7 +558,7 @@ describe('turns', () => {
       app.route(
         '/',
         createTurnsRouter({
-          decisionModel: undefined,
+          resolveModelRouting: noModelRouting,
           activeTurns: new ActiveTurnRegistry({ logger: createLogger({ silent: true }) }),
           authorizer: new TrueForgeAuthorizer(),
           eventSubscriptions,
@@ -688,7 +689,7 @@ describe('turns', () => {
       app.route(
         '/',
         createTurnsRouter({
-          decisionModel: undefined,
+          resolveModelRouting: noModelRouting,
           activeTurns: new ActiveTurnRegistry({ logger: createLogger({ silent: true }) }),
           authorizer: new TrueForgeAuthorizer(),
           eventSubscriptions: new EventSubscriptionRegistry<TurnStreamingEvent>(undefined),
@@ -807,7 +808,7 @@ describe('turns', () => {
       app.route(
         '/',
         createTurnsRouter({
-          decisionModel: undefined,
+          resolveModelRouting: noModelRouting,
           activeTurns: new ActiveTurnRegistry({ logger: createLogger({ silent: true }) }),
           authorizer: new TrueForgeAuthorizer(),
           eventSubscriptions: new EventSubscriptionRegistry(undefined),
@@ -909,7 +910,7 @@ describe('turns', () => {
       app.route(
         '/',
         createTurnsRouter({
-          decisionModel: undefined,
+          resolveModelRouting: noModelRouting,
           activeTurns: new ActiveTurnRegistry({ logger: createLogger({ silent: true }) }),
           authorizer,
           eventSubscriptions: new EventSubscriptionRegistry(undefined),
@@ -1027,7 +1028,7 @@ describe('turns', () => {
       app.route(
         '/',
         createTurnsRouter({
-          decisionModel: undefined,
+          resolveModelRouting: noModelRouting,
           activeTurns,
           authorizer: new TrueForgeAuthorizer(),
           eventSubscriptions,

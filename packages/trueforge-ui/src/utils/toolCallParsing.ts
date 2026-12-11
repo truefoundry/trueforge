@@ -1,3 +1,4 @@
+import type { PartState } from '@assistant-ui/core/react';
 import type { ToolCallMessagePartProps } from '@assistant-ui/react';
 import { parse as parsePartialJson } from 'partial-json';
 
@@ -5,6 +6,7 @@ import type { ToolCallStatus } from '../atoms/ToolCallCard.js';
 
 export const SUB_AGENT_TOOL_NAME = 'create_sub_agent';
 export const ASK_USER_TOOL_NAME = 'ask_user_question';
+export const PUSH_ARTIFACT_TOOL_NAME = 'push_artifact';
 
 /** Tool names that should be rendered as a sandbox execution card. */
 export const SANDBOX_TOOL_NAMES = new Set(['exec', 'sandbox_exec']);
@@ -69,6 +71,56 @@ export function getAskUserAnswerResult(result: unknown): string | undefined {
   return undefined;
 }
 
+/** Success payload from `push_artifact`; null when the result is missing, an error, or unparseable. */
+export function parsePushArtifactResult(result: unknown): { artifactId: string; name: string } | null {
+  if (result == null) return null;
+
+  let value: unknown = result;
+  if (typeof result === 'string') {
+    const trimmed = result.trim();
+    if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return null;
+    try {
+      value = JSON.parse(trimmed);
+    } catch {
+      return null;
+    }
+  }
+
+  if (isUnknownRecord(value) && Array.isArray(value.content)) {
+    const text = value.content[0];
+    if (isUnknownRecord(text) && typeof text.text === 'string') {
+      try {
+        value = JSON.parse(text.text);
+      } catch {
+        return null;
+      }
+    }
+  }
+
+  if (!isUnknownRecord(value)) return null;
+  if (typeof value.error_message === 'string') return null;
+  const artifactId = value.artifact_id;
+  const name = value.name;
+  if (typeof artifactId !== 'string' || artifactId.length === 0) return null;
+  if (typeof name !== 'string' || name.length === 0) return null;
+  return { artifactId, name };
+}
+
+/** Successful `push_artifact` calls in a message, in call order; failed or unparseable pushes are skipped. */
+export function savedPushArtifacts(
+  parts: readonly PartState[],
+): Array<{ toolCallId: string; artifactId: string; name: string }> {
+  const saved: Array<{ toolCallId: string; artifactId: string; name: string }> = [];
+  for (const part of parts) {
+    if (part.type !== 'tool-call' || part.toolName !== PUSH_ARTIFACT_TOOL_NAME) continue;
+    if (toStatus(part.status?.type) !== 'success') continue;
+    const parsed = parsePushArtifactResult(part.result);
+    if (parsed == null) continue;
+    saved.push({ toolCallId: part.toolCallId, artifactId: parsed.artifactId, name: parsed.name });
+  }
+  return saved;
+}
+
 export function hasPendingToolApproval(
   approval: { approved?: boolean; resolution?: 'cancelled' | 'expired' } | undefined,
 ) {
@@ -87,6 +139,33 @@ export function toStatus(statusType: string | undefined): ToolCallStatus {
   if (statusType === 'complete') return 'success';
   if (statusType === 'incomplete') return 'error';
   return 'running';
+}
+
+function hasMeaningfulToolError(error: unknown): boolean {
+  if (error == null) return false;
+  if (typeof error === 'string') return error.trim().length > 0;
+  if (Array.isArray(error)) return error.length > 0;
+  return typeof error === 'object';
+}
+
+/** MCP wraps tool failures as `{ error: ... }`; sandbox infra failures use `success: false`. Nonzero exitCode alone is not a tool error. */
+export function toolResultIndicatesError(result: unknown): boolean {
+  if (result === undefined || result === null) return false;
+
+  let value: unknown = result;
+  if (typeof result === 'string') {
+    // Status only needs complete JSON; leave malformed/partial text as non-error.
+    try {
+      value = JSON.parse(result);
+    } catch {
+      return false;
+    }
+  }
+
+  if (!isUnknownRecord(value)) return false;
+  if (value.success === false) return true;
+  if (value.success === true) return false;
+  return hasMeaningfulToolError(value.error);
 }
 
 export function parseSandboxArgs(argsText: string | undefined): {

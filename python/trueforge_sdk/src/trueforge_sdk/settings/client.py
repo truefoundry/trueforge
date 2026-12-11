@@ -9,6 +9,7 @@ from .raw_client import AsyncRawSettingsClient, RawSettingsClient
 
 if typing.TYPE_CHECKING:
     from .configuration.client import AsyncConfigurationClient, ConfigurationClient
+    from .decision_models.client import AsyncDecisionModelsClient, DecisionModelsClient
     from .mcp_servers.client import AsyncMcpServersClient, McpServersClient
     from .memory_providers.client import AsyncMemoryProvidersClient, MemoryProvidersClient
     from .model_providers.client import AsyncModelProvidersClient, ModelProvidersClient
@@ -22,6 +23,7 @@ class SettingsClient:
         self._raw_client = RawSettingsClient(client_wrapper=client_wrapper)
         self._client_wrapper = client_wrapper
         self._configuration: typing.Optional[ConfigurationClient] = None
+        self._decision_models: typing.Optional[DecisionModelsClient] = None
         self._mcp_servers: typing.Optional[McpServersClient] = None
         self._memory_providers: typing.Optional[MemoryProvidersClient] = None
         self._model_providers: typing.Optional[ModelProvidersClient] = None
@@ -47,6 +49,14 @@ class SettingsClient:
 
             self._configuration = ConfigurationClient(client_wrapper=self._client_wrapper)
         return self._configuration
+
+    @property
+    def decision_models(self):
+        if self._decision_models is None:
+            from .decision_models.client import DecisionModelsClient  # noqa: E402
+
+            self._decision_models = DecisionModelsClient(client_wrapper=self._client_wrapper)
+        return self._decision_models
 
     @property
     def mcp_servers(self):
@@ -102,6 +112,7 @@ class AsyncSettingsClient:
         self._raw_client = AsyncRawSettingsClient(client_wrapper=client_wrapper)
         self._client_wrapper = client_wrapper
         self._configuration: typing.Optional[AsyncConfigurationClient] = None
+        self._decision_models: typing.Optional[AsyncDecisionModelsClient] = None
         self._mcp_servers: typing.Optional[AsyncMcpServersClient] = None
         self._memory_providers: typing.Optional[AsyncMemoryProvidersClient] = None
         self._model_providers: typing.Optional[AsyncModelProvidersClient] = None
@@ -127,6 +138,14 @@ class AsyncSettingsClient:
 
             self._configuration = AsyncConfigurationClient(client_wrapper=self._client_wrapper)
         return self._configuration
+
+    @property
+    def decision_models(self):
+        if self._decision_models is None:
+            from .decision_models.client import AsyncDecisionModelsClient  # noqa: E402
+
+            self._decision_models = AsyncDecisionModelsClient(client_wrapper=self._client_wrapper)
+        return self._decision_models
 
     @property
     def mcp_servers(self):

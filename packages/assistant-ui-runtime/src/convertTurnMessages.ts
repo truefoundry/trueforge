@@ -26,9 +26,14 @@ import type {
   TurnUpdateEvent,
   UserMessageContent,
 } from './server/index.js';
-import { EVENT_TYPE, TURN_STATUS } from './server/index.js';
+import { EVENT_TYPE, isPendingApprovalToolCallRef, TURN_STATUS } from './server/index.js';
 import type { AgentChatServer } from './server/types.js';
 
+import {
+  ARTIFACT_ATTACHMENT_MIME_TYPE,
+  artifactPartToAttachment,
+  parseArtifactAttachment,
+} from './artifactAttachment.js';
 import { ROOT_THREAD_ID } from './constants.js';
 import { extractTurnUserText } from './extractTurnUserText.js';
 import {
@@ -39,6 +44,7 @@ import {
   ingestStreamEvent,
   ingestTurnEvent,
   PeerThreadFoldState,
+  retireHarnessApprovals,
   type ThreadBucket,
 } from './foldPeerThreads.js';
 import { drainListPages } from './listPages.js';
@@ -349,6 +355,7 @@ function cloneThreadBucket(bucket: ThreadBucket): ThreadBucket {
     pendingApprovals: new Map(bucket.pendingApprovals),
     approvalDecisions: new Map(bucket.approvalDecisions),
     pendingResponses: new Map(bucket.pendingResponses),
+    harnessToolCalls: new Map(bucket.harnessToolCalls),
     done: bucket.done,
     // Keep sub-agent failure text so a cloned bucket still shows as failed.
     ...(bucket.error != null ? { error: bucket.error } : {}),
@@ -382,6 +389,7 @@ export function prependFoldState(older: PeerThreadFoldState, newer: PeerThreadFo
       pendingApprovals: new Map([...olderBucket.pendingApprovals, ...newerBucket.pendingApprovals]),
       approvalDecisions: new Map([...olderBucket.approvalDecisions, ...newerBucket.approvalDecisions]),
       pendingResponses: new Map([...olderBucket.pendingResponses, ...newerBucket.pendingResponses]),
+      harnessToolCalls: new Map([...olderBucket.harnessToolCalls, ...newerBucket.harnessToolCalls]),
       done: newerBucket.done || olderBucket.done,
       // Prefer the newer failure text; if only the older turn failed, keep that.
       ...(newerBucket.error != null || olderBucket.error != null
@@ -445,6 +453,7 @@ function ingestSessionEventsIntoSnapshot(
       currentContentEvents = [];
       beforeCount = snapshot.fold.threads.get(ROOT_THREAD_ID)?.modelMessageIds.length ?? 0;
     } else if (event.type === EVENT_TYPE.TURN_DONE) {
+      retireHarnessApprovals(snapshot.fold);
       if (currentTurnId == null || currentCreatedEvent == null) {
         continue;
       }
@@ -955,12 +964,17 @@ export function buildUserMessageFromTurnInput(
         attachments.push(imageUrlToAttachment(imageUrl, `${turnId}-file-${String(attachments.length)}`));
         continue;
       }
-      if (part.type === 'text') {
-        content.push({ type: 'text', text: part.text });
-      } else if (part.type === 'file') {
-        attachments.push(fileContentToAttachment(part, `${turnId}-file-${String(attachments.length)}`));
+      switch (part.type) {
+        case 'text':
+          content.push({ type: 'text', text: part.text });
+          break;
+        case 'file':
+          attachments.push(fileContentToAttachment(part, `${turnId}-file-${String(attachments.length)}`));
+          break;
+        case 'artifact':
+          attachments.push(artifactPartToAttachment(part, `${turnId}-artifact-${String(attachments.length)}`));
+          break;
       }
-      // TODO: render attached artifacts once the composer can attach them.
     }
   }
 
@@ -1697,7 +1711,16 @@ function rootEventBelongsToDroppedTurn(
   droppedToolCallIds: ReadonlySet<string>,
 ): boolean {
   if (event.type === EVENT_TYPE.TOOL_APPROVAL_REQUIRED || event.type === EVENT_TYPE.TOOL_RESPONSE_REQUIRED) {
-    return event.toolCalls.some(call => droppedMessageIds.has(call.sourceEventId) || droppedToolCallIds.has(call.id));
+    // A Code Mode card has no source model message, so it lives and dies with the sandbox exec
+    // whose script raised it rather than with a message of its own.
+    if (event.type === EVENT_TYPE.TOOL_APPROVAL_REQUIRED && event.sandboxSourceToolCallId != null) {
+      return droppedToolCallIds.has(event.sandboxSourceToolCallId);
+    }
+    return event.toolCalls.some(
+      call =>
+        (isPendingApprovalToolCallRef(call) && droppedMessageIds.has(call.sourceEventId)) ||
+        droppedToolCallIds.has(call.id),
+    );
   }
   if (
     event.type === EVENT_TYPE.TOOL_RESPONSE ||
@@ -1730,8 +1753,12 @@ function stripDroppedTurnsFromFold(fold: PeerThreadFoldState, droppedMessageIds:
       if (event.type !== EVENT_TYPE.TOOL_APPROVAL_REQUIRED && event.type !== EVENT_TYPE.TOOL_RESPONSE_REQUIRED) {
         continue;
       }
+      const execDropped =
+        event.type === EVENT_TYPE.TOOL_APPROVAL_REQUIRED &&
+        event.sandboxSourceToolCallId != null &&
+        droppedToolCallIds.has(event.sandboxSourceToolCallId);
       for (const call of event.toolCalls) {
-        if (droppedMessageIds.has(call.sourceEventId)) {
+        if (execDropped || (isPendingApprovalToolCallRef(call) && droppedMessageIds.has(call.sourceEventId))) {
           droppedToolCallIds.add(call.id);
         }
       }
@@ -1993,24 +2020,17 @@ function toFileContent(name: string, data: string, mimeType: string): FileConten
   };
 }
 
+type ArtifactContent = Extract<UserMessageContentItem, { type: 'artifact' }>;
+
 /**
  * Builds the gateway turn input content from a composer message, forwarding
- * attachments as SDK `FileContent` parts. Mirrors how assistant-ui surfaces
- * attachment content on `message.attachments[].content`.
+ * attachments as SDK `FileContent` / artifact parts. Mirrors how assistant-ui
+ * surfaces attachment content on `message.attachments[].content`.
  */
 export function buildUserMessageContent(message: AppendMessage): UserMessageContent {
-  const inputParts = [
-    ...message.content,
-    ...(message.attachments?.flatMap(attachment =>
-      attachment.content.map(part => ({
-        ...part,
-        filename: attachment.name,
-      })),
-    ) ?? []),
-  ];
-
   const items: UserMessageContentItem[] = [];
-  for (const part of inputParts) {
+
+  for (const part of message.content) {
     switch (part.type) {
       case 'text':
         if (part.text.trim().length > 0) {
@@ -2022,15 +2042,48 @@ export function buildUserMessageContent(message: AppendMessage): UserMessageCont
         items.push(toFileContent(part.filename ?? 'image', part.image, 'image/png'));
         break;
       case 'file':
-        items.push(toFileContent(part.filename ?? 'file', part.data, part.mimeType));
+        if (part.mimeType === ARTIFACT_ATTACHMENT_MIME_TYPE) {
+          items.push({
+            type: 'artifact',
+            artifactId: part.data,
+            name: part.filename ?? 'artifact',
+          });
+        } else {
+          items.push(toFileContent(part.filename ?? 'file', part.data, part.mimeType));
+        }
         break;
       default:
         break;
     }
   }
 
-  const hasFile = items.some((item): item is FileContent => item.type === 'file');
-  if (!hasFile) {
+  for (const attachment of message.attachments ?? []) {
+    const artifact = parseArtifactAttachment(attachment);
+    if (artifact != null) {
+      const artifactPart: ArtifactContent = {
+        type: 'artifact',
+        artifactId: artifact.artifactId,
+        name: artifact.name,
+      };
+      items.push(artifactPart);
+      continue;
+    }
+    for (const part of attachment.content) {
+      switch (part.type) {
+        case 'image':
+          items.push(toFileContent(attachment.name, part.image, 'image/png'));
+          break;
+        case 'file':
+          items.push(toFileContent(attachment.name, part.data, part.mimeType));
+          break;
+        default:
+          break;
+      }
+    }
+  }
+
+  const hasAttachment = items.some(item => item.type === 'file' || item.type === 'artifact');
+  if (!hasAttachment) {
     // Text-only: keep the string form and the non-empty invariant.
     return getTurnMessageContent(message);
   }
@@ -2316,6 +2369,7 @@ export async function* streamTurnEvents(
     }
 
     if (event.type === EVENT_TYPE.TURN_DONE) {
+      retireHarnessApprovals(foldState);
       // Live cancel: stash wire reason for UI banner and mark open sub-agents cancelled.
       if (event.state.status === TURN_STATUS.CANCELLED) {
         const previousParentTerminal = foldState.parentTerminalStatus;

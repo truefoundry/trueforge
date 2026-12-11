@@ -2,9 +2,8 @@ import type { CallToolRequest } from '@modelcontextprotocol/sdk/types.js';
 import dedent from 'dedent';
 import type { Logger } from 'winston';
 import { z } from 'zod';
-import type { ApprovalDecision } from '../events/schema';
 import { InstructionBuilder } from '../InstructionBuilder';
-import type { InternalToolCallInfo } from '../llm/LLMTypes';
+import type { InternalToolCallInfo, ToolInfo } from '../llm/LLMTypes';
 import {
   type AgentToolSchema,
   type CallToolResponse,
@@ -13,11 +12,13 @@ import {
   isCallToolResponseResult,
   type IToolSet,
   type ListToolsResolvedResponse,
+  type ToolCallContext,
   toolResultResponse,
 } from '../mcp/IMCPServer';
 import { defineTool, LocalToolMCP, type ToolDefinition } from '../mcp/LocalToolMCP';
 import type { AgentTracing } from '../tracing/AgentTracing';
 import { extractErrorLogFields } from '../util/errorLogFields';
+import { toToolCallInfo } from './contextUtils';
 
 export const DEFERRED_TOOLS_SERVER_ID = 'deferred-tools';
 const DEFERRED_TOOLS_INSTRUCTION = 'deferred-tools-instructions';
@@ -106,6 +107,23 @@ export class DeferredTool extends LocalToolMCP {
 
   protected getTools(): ToolDefinition[] {
     return this.tools;
+  }
+
+  /** Label for a streamed `call_tool` once its arguments are complete. */
+  async displayToolInfo(args: Record<string, unknown>): Promise<ToolInfo | undefined> {
+    const parsed = callToolSchema.safeParse(args);
+    if (!parsed.success) {
+      return undefined;
+    }
+    const server = this.resolveServer(parsed.data.mcp_server);
+    if (server === undefined) {
+      return undefined;
+    }
+    const toolCallInfo = await server.identifyToolCall({
+      name: parsed.data.tool_name,
+      arguments: parsed.data.input,
+    });
+    return toToolCallInfo(toolCallInfo);
   }
 
   override async toolCallInfo(
@@ -308,7 +326,7 @@ export class DeferredTool extends LocalToolMCP {
       schema: callToolSchema,
       handler: async (
         input: { mcp_server: string; tool_name: string; input: Record<string, unknown> },
-        approvalDecision?: ApprovalDecision,
+        context?: ToolCallContext,
       ) => {
         const server = this.resolveServer(input.mcp_server);
         if (!server) {
@@ -319,7 +337,7 @@ export class DeferredTool extends LocalToolMCP {
         }
 
         try {
-          const response = await server.callTool({ name: input.tool_name, arguments: input.input }, approvalDecision);
+          const response = await server.callTool({ name: input.tool_name, arguments: input.input }, context);
 
           if (isAuthRequired(response)) {
             return response;

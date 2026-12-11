@@ -33,6 +33,8 @@ type ToolApprovalContainerProps = {
   argsText?: string;
   /** Offer "for 10 minutes" / "in this session"; true when the runtime resolved a policy target. */
   supportsSessionPolicy?: boolean;
+  /** Deadline the answer stops being accepted; only Code Mode approvals carry one. */
+  expiresAt?: string;
   onRespond: (response: RespondToToolApprovalOptions) => Promise<void>;
 };
 
@@ -41,6 +43,7 @@ export function ToolApprovalContainer({
   toolName = '',
   argsText,
   supportsSessionPolicy = false,
+  expiresAt,
   onRespond,
 }: ToolApprovalContainerProps) {
   const ToolApprovalBar = useSlot('ToolApprovalBar');
@@ -124,6 +127,7 @@ export function ToolApprovalContainer({
   return (
     <ToolApprovalBar
       toolName={displayToolName}
+      expiresAt={expiresAt}
       approveOptions={approveOptions.length > 0 ? approveOptions : undefined}
       denyOptions={denyOptions.length > 0 ? denyOptions : undefined}
       selectedDenyOption={selectedDenyOption}

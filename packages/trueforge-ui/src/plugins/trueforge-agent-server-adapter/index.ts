@@ -8,6 +8,7 @@ import { createHarnessAgentSessionsServer } from './agentSessionsServer.js';
 import { createArtifactServer } from './artifactServer.js';
 import { createHarnessBuilderServer } from './builderServer.js';
 import { createConnectorCatalog } from './catalogs/connectorCatalog.js';
+import { createDecisionModelCatalog } from './catalogs/decisionModelCatalog.js';
 import { createMemoryProviderCatalog } from './catalogs/memoryProviderCatalog.js';
 import { createModelProviderCatalog } from './catalogs/modelProviderCatalog.js';
 import { createSandboxProviderCatalog } from './catalogs/sandboxProviderCatalog.js';
@@ -41,6 +42,12 @@ export {
   toUiConnector,
   toUiConnectorFromReadEntry,
 } from './catalogs/connectorCatalog.js';
+export {
+  createDecisionModelCatalog,
+  toHarnessManifest as toHarnessDecisionModelManifest,
+  toUiDecisionModel,
+  toUiCatalogEntry as toUiDecisionModelCatalogEntry,
+} from './catalogs/decisionModelCatalog.js';
 export {
   createMemoryProviderCatalog,
   toHarnessMemoryManifest,
@@ -119,6 +126,7 @@ export function createTrueForgeAgentUIServer(options: CreateTrueForgeAgentUIServ
       sandboxCatalog: createSandboxProviderCatalog(client),
       webSearchCatalog: createWebSearchProviderCatalog(client),
       memoryCatalog: createMemoryProviderCatalog(client),
+      decisionModelCatalog: createDecisionModelCatalog(client),
     } satisfies CatalogServer);
 
   return createTrueForgeServer<HarnessAgentSpec>({

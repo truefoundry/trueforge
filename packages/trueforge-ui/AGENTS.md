@@ -9,6 +9,7 @@
 - Before adding inline markup, check `src/atoms/primitives/` and the `src/atoms/lib/` class helpers; extend an existing primitive rather than forking it.
 - UI lengths use `rem` (1rem = 16px); prefer Tailwind scale utilities.
 - JSX event handlers and callback props MUST NOT be multi-statement inline arrow functions; define a named handler (e.g. `handleToggleExpanded`) and pass it. Single-call forwards like `onClick={() => onOpen(item)}` are fine.
+- Prefer `async`/`await` over `void promise` when a named handler can wait on work (e.g. `await queryClient.invalidateQueries(...)`). Use `void` only when the call site cannot be async (effects, sync callbacks) or intentionally fire-and-forget.
 
 ## Analytics
 

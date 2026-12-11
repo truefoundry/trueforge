@@ -8,9 +8,11 @@ import {
   mcpDisplayName,
   parseAskUserQuestionArgs,
   parseMcpToolArgs,
+  parsePushArtifactResult,
   parseSandboxArgs,
   parseSandboxResult,
   toStatus,
+  toolResultIndicatesError,
 } from '@/utils/toolCallParsing.js';
 
 describe('toolCallParsing', () => {
@@ -41,6 +43,32 @@ describe('toolCallParsing', () => {
     expect(toStatus('running')).toBe('running');
   });
 
+  it('detects tool result errors without treating nonzero exit as failure', () => {
+    expect(
+      toolResultIndicatesError({
+        error: [{ type: 'text', text: 'Sandbox initialization failed: Invalid credentials' }],
+      }),
+    ).toBe(true);
+    expect(
+      toolResultIndicatesError(
+        JSON.stringify({
+          error: [{ type: 'text', text: 'Sandbox exec timed out after 300s' }],
+        }),
+      ),
+    ).toBe(true);
+    expect(toolResultIndicatesError({ success: false, error: 'Sandbox exec timed out after 300s' })).toBe(true);
+    expect(toolResultIndicatesError(JSON.stringify({ success: false, error: 'timed out' }))).toBe(true);
+    expect(toolResultIndicatesError({ success: true, response: { exitCode: 1, result: 'fail' } })).toBe(false);
+    expect(toolResultIndicatesError({ success: true, error: null })).toBe(false);
+    expect(toolResultIndicatesError({ response: { exitCode: 1, result: 'fail' } })).toBe(false);
+    expect(toolResultIndicatesError({ error: null })).toBe(false);
+    expect(toolResultIndicatesError({ error: '' })).toBe(false);
+    expect(toolResultIndicatesError({ error: [] })).toBe(false);
+    expect(toolResultIndicatesError(undefined)).toBe(false);
+    expect(toolResultIndicatesError('plain text')).toBe(false);
+    expect(toolResultIndicatesError('{"error":')).toBe(false);
+  });
+
   it('parses sandbox args and results', () => {
     expect(parseSandboxArgs(JSON.stringify({ command: 'ls', intent: 'list' }))).toMatchObject({
       command: 'ls',
@@ -61,6 +89,25 @@ describe('toolCallParsing', () => {
       resultJson: '{"response":{"exitCode":0,"result":"streamed output"',
     });
     expect(parseSandboxResult('plain')).toEqual({ resultText: 'plain' });
+  });
+
+  it('parses push_artifact success results and rejects errors', () => {
+    expect(parsePushArtifactResult({ artifact_id: 'a1', name: 'Report', url: '/artifacts/a1' })).toEqual({
+      artifactId: 'a1',
+      name: 'Report',
+    });
+    expect(parsePushArtifactResult(JSON.stringify({ artifact_id: 'a1', name: 'Report' }))).toEqual({
+      artifactId: 'a1',
+      name: 'Report',
+    });
+    expect(
+      parsePushArtifactResult({
+        content: [{ type: 'text', text: JSON.stringify({ artifact_id: 'a1', name: 'Report' }) }],
+      }),
+    ).toEqual({ artifactId: 'a1', name: 'Report' });
+    expect(parsePushArtifactResult({ error_message: 'Push failed' })).toBeNull();
+    expect(parsePushArtifactResult({ artifact_id: '', name: 'Report' })).toBeNull();
+    expect(parsePushArtifactResult('plain')).toBeNull();
   });
 
   it('parses mcp tool args and display names', () => {

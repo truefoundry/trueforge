@@ -17,6 +17,17 @@ describe('system tool info type', () => {
   });
 
   it.each(['truefoundry-system', 'trueforge-system'] as const)(
+    'accepts %s tool info saved before server names existed',
+    type => {
+      expect(ToolInfoSchema.parse({ type, name: 'ask_user_question' })).toEqual({ type, name: 'ask_user_question' });
+    },
+  );
+
+  it('still requires a server name on MCP tool info', () => {
+    expect(ToolInfoSchema.safeParse({ type: 'mcp', server_id: 'srv_1', name: 'create_issue' }).success).toBe(false);
+  });
+
+  it.each(['truefoundry-system', 'trueforge-system'] as const)(
     'maps internal %s tool info to the canonical system tool type',
     type => {
       const internal = InternalToolCallInfoSchema.parse({

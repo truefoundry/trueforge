@@ -11,6 +11,7 @@ export const AnalyticsEvents = {
   },
   Attachment: {
     PICKED: 'trueforge.agent.attachment_picked',
+    ARTIFACT_ATTACHED: 'trueforge.agent.attachment_artifact_attached',
   },
   Composer: {
     ASSISTANT_SELECTED: 'trueforge.composer.assistant_selected',
@@ -60,6 +61,9 @@ export const AnalyticsEvents = {
     AUTO_MODE_TENANT_TOGGLED: 'trueforge.settings.auto_mode_tenant_toggled',
     AUTO_MODE_CANDIDATE_MODELS_SAVED: 'trueforge.settings.auto_mode_candidate_models_saved',
     MEMORY_PROVIDER_SAVED: 'trueforge.settings.memory_provider_saved',
+    DECISION_MODEL_SAVED: 'trueforge.settings.decision_model_saved',
+    DECISION_MODEL_DEFAULT_CHANGED: 'trueforge.settings.decision_model_default_changed',
+    DECISION_MODEL_DELETED: 'trueforge.settings.decision_model_deleted',
     TYPEFACE_CHANGED: 'trueforge.settings.typeface_changed',
     TYPEFACE_RESET: 'trueforge.settings.typeface_reset',
   },
@@ -85,6 +89,7 @@ export const AnalyticsEvents = {
     OPENED: 'trueforge.agent_details.opened',
     TAB_CHANGED: 'trueforge.agent_details.tab_changed',
     SESSIONS_REFRESHED: 'trueforge.agent_details.sessions_refreshed',
+    SESSION_DETAIL_REFRESHED: 'trueforge.agent_details.session_detail_refreshed',
   },
   SessionsBrowser: {
     OPENED: 'trueforge.sessions_browser.opened',
@@ -110,10 +115,15 @@ export const AnalyticsEvents = {
     PREVIEW_OPENED: 'trueforge.artifact.preview_opened',
     DOWNLOADED: 'trueforge.artifact.downloaded',
     EDITED: 'trueforge.artifact.edited',
+    CHAT_PREVIEW_OPENED: 'trueforge.artifact.chat_preview_opened',
     SESSION_CARD_FOLDER_TOGGLED: 'trueforge.artifact.session_card_folder_toggled',
     SESSION_CARD_PREVIEW_OPENED: 'trueforge.artifact.session_card_preview_opened',
     SESSION_CARD_SHOW_MORE: 'trueforge.artifact.session_card_show_more',
     SESSION_CARD_TOGGLED: 'trueforge.artifact.session_card_toggled',
+    SESSIONS_DRAWER_OPENED: 'trueforge.artifact.sessions_drawer_opened',
+    SESSIONS_DRAWER_PREVIEW_OPENED: 'trueforge.artifact.sessions_drawer_preview_opened',
+    SESSIONS_DRAWER_SHOW_MORE: 'trueforge.artifact.sessions_drawer_show_more',
+    SESSIONS_DRAWER_FOLDER_TOGGLED: 'trueforge.artifact.sessions_drawer_folder_toggled',
   },
   FilePreview: {
     RELOADED: 'trueforge.file_preview.reloaded',

@@ -19,12 +19,14 @@ import { useServerCapabilities } from "@truefoundry/trueforge-ui";
 
 const capabilities = useServerCapabilities();
 // { sandbox: { enabled }, skill: { enabled, reason? },
+//   autoModelRouting: { status: "not_supported" | "disabled" | "enabled", reason? },
 //   settings?: { modelProviders?, mcpServers?, skills?, sandboxProviders?, webSearch?, memoryProviders? } } | null
 ```
 
 Returns the resolved value from your server's `getCapabilities()`, or `null` while it is still
 loading or if the call failed. Use it to gate your own chrome the same way the SDK gates its
-sandbox, skill, and settings affordances. See
+sandbox, skill, Auto model, and settings affordances. `autoModelRouting.status` is `"enabled"` when the user
+can pick [Auto](/models#auto-model-routing); otherwise `reason` says why it is unavailable. See
 [Server contract](/ui-sdk/setup-custom-servers/server-contract#capabilities).
 
 ## MCP auth

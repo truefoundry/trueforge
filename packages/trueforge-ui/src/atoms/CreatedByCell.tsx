@@ -18,7 +18,7 @@ export function CreatedByCell({ subject }: CreatedByCellProps) {
   const label = createdByLabel(subject);
   const initials = getUserInitials(label) || '?';
   return (
-    <Tooltip content={label}>
+    <Tooltip content={label} side="bottom">
       <span className="flex min-w-0 max-w-[14rem] items-center gap-2">
         <Avatar size="sm" aria-hidden>
           <AvatarFallback>{initials}</AvatarFallback>

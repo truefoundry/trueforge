@@ -1,6 +1,6 @@
 import type { CallToolRequest, ListToolsResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
-import type { ApprovalDecision, ToolApprovalPolicy } from '../events/schema';
+import type { ToolApprovalPolicy } from '../events/schema';
 import type { InternalToolCallInfo } from '../llm/LLMTypes';
 import { type McpServerClass, observeMcpOperation } from '../observability/operationMetrics';
 import type { AgentTracing } from '../tracing/AgentTracing';
@@ -9,14 +9,15 @@ import {
   isCallToolResponseResult,
   type IToolSet,
   type ListToolsResolvedResponse,
+  type ToolCallContext,
   toolResultResponse,
 } from './IMCPServer';
 
 function withValidatedInput<T extends z.ZodType>(
   schema: T,
-  fn: (input: z.infer<T>, approvalDecision?: ApprovalDecision) => Promise<CallToolResponse>,
+  fn: (input: z.infer<T>, context?: ToolCallContext) => Promise<CallToolResponse>,
 ) {
-  return async (raw: unknown, approvalDecision?: ApprovalDecision): Promise<CallToolResponse> => {
+  return async (raw: unknown, context?: ToolCallContext): Promise<CallToolResponse> => {
     const parsed = schema.safeParse(raw);
     if (!parsed.success) {
       return toolResultResponse({
@@ -24,12 +25,12 @@ function withValidatedInput<T extends z.ZodType>(
         isError: true,
       });
     }
-    return fn(parsed.data, approvalDecision);
+    return fn(parsed.data, context);
   };
 }
 
 export type ToolDefinition = ListToolsResult['tools'][number] & {
-  execute: (raw: unknown, approvalDecision?: ApprovalDecision) => Promise<CallToolResponse>;
+  execute: (raw: unknown, context?: ToolCallContext) => Promise<CallToolResponse>;
 };
 
 type ToolInputSchema = ListToolsResult['tools'][number]['inputSchema'];
@@ -38,9 +39,9 @@ export function defineTool<T extends z.ZodType>(config: {
   name: string;
   description: string;
   schema: T;
-  // Handlers may opt into the approvalDecision (forwarded by the agent loop after the
-  // user approves an approval-gated tool). Handlers that don't declare it ignore it.
-  handler: (input: z.infer<T>, approvalDecision?: ApprovalDecision) => Promise<CallToolResponse>;
+  // Handlers may opt into the call context (the approval decision the agent loop carries, and
+  // the id of the call being served). Handlers that don't declare it ignore it.
+  handler: (input: z.infer<T>, context?: ToolCallContext) => Promise<CallToolResponse>;
 }): ToolDefinition {
   // Advertise the *input* shape: fields with `.default()` are optional to callers
   // (Zod 4's default `io: "output"` would mark them required after defaults apply).
@@ -107,7 +108,7 @@ export abstract class LocalToolMCP implements IToolSet {
     });
   }
 
-  async callTool(params: CallToolRequest['params'], approvalDecision?: ApprovalDecision): Promise<CallToolResponse> {
+  async callTool(params: CallToolRequest['params'], context?: ToolCallContext): Promise<CallToolResponse> {
     return observeMcpOperation({
       method: 'tools/call',
       serverClass: this.serverClass,
@@ -120,7 +121,7 @@ export abstract class LocalToolMCP implements IToolSet {
             enabled: this.tracingEnabled,
           },
           async span => {
-            const response = await this.executeTool(params, approvalDecision);
+            const response = await this.executeTool(params, context);
             // The connection info carries session approvals and expiry times, so keep it out of traces.
             span.setOutput(JSON.stringify({ ...response, newConnectionInfo: undefined }));
             if (isCallToolResponseResult(response) && response.sandboxInfo) {
@@ -162,14 +163,15 @@ export abstract class LocalToolMCP implements IToolSet {
     });
   }
 
-  private async executeTool(
-    params: CallToolRequest['params'],
-    approvalDecision?: ApprovalDecision,
-  ): Promise<CallToolResponse> {
+  identifyToolCall(params: CallToolRequest['params']): Promise<InternalToolCallInfo> {
+    return this.toolCallInfo(params, false);
+  }
+
+  private async executeTool(params: CallToolRequest['params'], context?: ToolCallContext): Promise<CallToolResponse> {
     const tool = this.getTools().find(t => t.name === params.name);
     if (!tool) {
       return toolResultResponse({ text: JSON.stringify({ error: `Unknown tool: ${params.name}` }), isError: true });
     }
-    return tool.execute(params.arguments, approvalDecision);
+    return tool.execute(params.arguments, context);
   }
 }

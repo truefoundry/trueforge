@@ -1,6 +1,6 @@
 import type { CallToolRequest, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { McpConnectionError } from '../errors';
-import type { ApprovalDecision, MCPServerInitInfo, ToolApprovalPolicy } from '../events/schema';
+import type { MCPServerInitInfo, ToolApprovalPolicy } from '../events/schema';
 import type { InternalToolCallInfo } from '../llm/LLMTypes';
 import {
   isAuthRequired,
@@ -10,6 +10,7 @@ import {
   type CallToolResponse,
   type IToolSet,
   type ListToolsResponse,
+  type ToolCallContext,
   type ToolSource,
 } from './IMCPServer';
 import { ToolSelectorPolicy, type ToolSelectorConfig } from './ToolSelectorPolicy';
@@ -102,7 +103,8 @@ export class ToolSet implements IToolSet {
     };
   }
 
-  async callTool(params: CallToolRequest['params'], decision?: ApprovalDecision): Promise<CallToolResponse> {
+  async callTool(params: CallToolRequest['params'], context?: ToolCallContext): Promise<CallToolResponse> {
+    const decision = context?.approvalDecision;
     // Prime the source and surface auth-required before the annotation-based allow/approval checks
     // (which would otherwise see missing annotations and wrongly 403).
     const listResponse = await this.source.listTools();
@@ -126,7 +128,7 @@ export class ToolSet implements IToolSet {
       });
     }
 
-    const response = await this.source.callTool(params, decision);
+    const response = await this.source.callTool(params, context);
     // Auth, approval, client-side and sub-agent responses carry no connection record to relay.
     if (!isCallToolResponseResult(response)) {
       return response;
@@ -143,6 +145,10 @@ export class ToolSet implements IToolSet {
   ): Promise<InternalToolCallInfo> {
     const annotations = await this.resolveAnnotations(params.name);
     return this.buildToolCallInfo(params, annotations, resolveUnderlyingTool);
+  }
+
+  identifyToolCall(params: CallToolRequest['params']): Promise<InternalToolCallInfo> {
+    return this.source.toolCallInfo(params);
   }
 
   private async assertToolAllowed(toolName: string, annotations: ToolAnnotations | undefined): Promise<void> {
