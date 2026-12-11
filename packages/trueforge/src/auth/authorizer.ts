@@ -104,7 +104,7 @@ const OWNER_PERMISSIONS = {
   artifact: ARTIFACT_OWNER_PERMISSIONS,
 } as const;
 
-/** Creators get the owner actions; others get the actions of roles granted to them or to the whole tenant. */
+/** Union of owner actions for creators and the actions of roles granted to the caller or the whole tenant. */
 export async function resolveSharedResourcePermissions(
   input: Extract<GetPermissionsInput, { resourceType: keyof typeof OWNER_PERMISSIONS }>,
 ): Promise<ListPermissionsData> {
@@ -132,7 +132,7 @@ export async function resolveSharedResourcePermissions(
     }
   }
   for (const id of ownedIds) {
-    data[id] = [...OWNER_PERMISSIONS[input.resourceType]];
+    data[id] = [...new Set([...(data[id] ?? []), ...OWNER_PERMISSIONS[input.resourceType]])];
   }
   return listPermissionsData(input.resourceType, data);
 }
