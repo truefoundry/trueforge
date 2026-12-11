@@ -10,7 +10,7 @@ import {
 import { HTTPException } from 'hono/http-exception';
 import type { Authorizer } from '../auth/authorizer';
 import type { RequestContext, ResolveRequestContext } from '../auth/identity';
-import { fromStoredGrantSubject, type IAccessControlStore } from '../db/accessControlStore';
+import type { IAccessControlStore } from '../db/accessControlStore';
 import type { IArtifactStore } from '../db/artifactStore';
 import type { IUserStore } from '../db/userStore';
 import { listRoleAssignmentsRoute } from '../routes/roleAssignmentRoutes';
@@ -47,7 +47,8 @@ export async function listResourceAccess<TTransaction>(input: {
       ? { ...permissionsInput, resourceType: 'session', store: deps.sessionStore }
       : { ...permissionsInput, resourceType: 'artifact', store: deps.artifactStore },
   );
-  if (!(permissions[resource_id] ?? []).includes('READ')) {
+  // Session owners hold MANAGE/DELETE without READ, so any action counts as access.
+  if ((permissions[resource_id] ?? []).length === 0) {
     throw new HTTPException(404, { message: `Resource not found: ${resource_id}` });
   }
 
@@ -63,7 +64,7 @@ export async function listResourceAccess<TTransaction>(input: {
     if (!role.success) {
       return [];
     }
-    const { subject_type, subject_id } = fromStoredGrantSubject({ tenant_id, ...grant }) ?? grant;
+    const { subject_type, subject_id } = grant;
     return [
       {
         subject: { subject_type, subject_id, subject_display_name: subject_id },
