@@ -326,7 +326,6 @@ function uniqueSubjects(subjects: readonly SessionGrantSubject[]): SessionGrantS
 function toWireSessionGrant(record: AccessGrantRecord): SessionGrant {
   return {
     subject: { subject_type: record.subject_type, subject_id: record.subject_id },
-    granted_by_subject: record.granted_by_subject,
     created_at: record.created_at,
   };
 }
@@ -835,12 +834,7 @@ export function createSessionsRouter<TTransaction>(deps: SessionsRouterDeps<TTra
     await deps.withTransaction(async transaction => {
       if (toGrant.length > 0) {
         await deps.accessControlStore.createAccessGrants(
-          {
-            tenant_id: requestContext.tenant_id,
-            session_id: sessionId,
-            subjects: toGrant,
-            granted_by_subject: createdBySubjectFromRequestContext(requestContext),
-          },
+          { tenant_id: requestContext.tenant_id, session_id: sessionId, subjects: toGrant },
           transaction,
         );
       }

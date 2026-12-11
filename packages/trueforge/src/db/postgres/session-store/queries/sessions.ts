@@ -32,6 +32,7 @@ import {
   SessionStoreInvariantError,
 } from '@truefoundry/trueforge-core/agent-session/store/SessionStoreErrors';
 import { sql, type Kysely } from 'kysely';
+import { SESSION_RESOURCE_TYPE } from '../../../accessControlStore';
 import { SESSION_EXTERNAL_ID_UQ } from '../../../indexes';
 import { sessionAgentFromColumns, sessionAgentToColumns } from '../../../sessionAgentColumns';
 import { isPgConstraint, isUniqueViolation } from '../../client';
@@ -140,11 +141,19 @@ export async function createSession(db: Kysely<Database>, input: CreateSessionIn
 }
 
 export async function deleteSession(db: Kysely<Database>, input: DeleteSessionInput): Promise<void> {
-  await db
-    .deleteFrom('session')
-    .where('tenant_id', '=', input.tenant_id)
-    .where('session_id', '=', input.session_id)
-    .execute();
+  await db.transaction().execute(async trx => {
+    await trx
+      .deleteFrom('access_control')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('resource_type', '=', SESSION_RESOURCE_TYPE)
+      .where('resource_id', '=', input.session_id)
+      .execute();
+    await trx
+      .deleteFrom('session')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('session_id', '=', input.session_id)
+      .execute();
+  });
 }
 
 export async function getSession(
