@@ -11,9 +11,12 @@ import {
   SESSION_RESOURCE_TYPE,
   SESSION_VIEWER_ROLE,
   toStoredGrantSubjects,
+  toStoredSubjectId,
   type AccessGrantRecord,
   type CreateAccessGrantsInput,
+  type CreateRoleGrantsInput,
   type DeleteAccessGrantsInput,
+  type DeleteRoleGrantsInput,
   type IAccessControlStore,
   type ListAccessGrantsInput,
   type ListResourceRoleGrantsInput,
@@ -81,6 +84,57 @@ export class SqliteAccessControlStore implements IAccessControlStore<Transaction
       data: data.map(row => toRoleGrantRecord({ tenant_id: input.tenant_id, row })),
       pagination,
     };
+  }
+
+  async createRoleGrants(input: CreateRoleGrantsInput, transaction?: Transaction<Database>): Promise<void> {
+    const timestamp = nowIso();
+    const rows = input.grants.flatMap(grant =>
+      toStoredGrantSubjects({ tenant_id: input.tenant_id, subjects: [grant.subject] }).map(subject => ({
+        id: newId(),
+        tenant_id: input.tenant_id,
+        resource_type: grant.resource_type,
+        resource_id: grant.resource_id,
+        subject_type: subject.subject_type,
+        subject_id: subject.subject_id,
+        role: grant.role,
+        created_at: timestamp,
+      })),
+    );
+    if (rows.length === 0) {
+      return;
+    }
+    await (transaction ?? this.#db)
+      .insertInto('access_control')
+      .values(rows)
+      .onConflict(oc =>
+        oc.columns(['tenant_id', 'resource_type', 'resource_id', 'subject_type', 'subject_id', 'role']).doNothing(),
+      )
+      .execute();
+  }
+
+  async deleteRoleGrants(input: DeleteRoleGrantsInput, transaction?: Transaction<Database>): Promise<void> {
+    const revocations = input.revocations.flatMap(revocation => {
+      const subject_id = toStoredSubjectId({ tenant_id: input.tenant_id, subject_id: revocation.subject_id });
+      return subject_id === undefined ? [] : [{ ...revocation, subject_id }];
+    });
+    if (revocations.length === 0) {
+      return;
+    }
+    await (transaction ?? this.#db)
+      .deleteFrom('access_control')
+      .where('tenant_id', '=', input.tenant_id)
+      .where(eb =>
+        eb.or(
+          revocations.map(revocation =>
+            eb.and([
+              eb('resource_type', '=', revocation.resource_type),
+              eb('resource_id', '=', revocation.resource_id),
+              eb('subject_id', '=', revocation.subject_id),
+            ]),
+          ),
+        ),
+      )
+      .execute();
   }
 
   async createAccessGrants(input: CreateAccessGrantsInput, transaction?: Transaction<Database>): Promise<void> {
