@@ -616,4 +616,68 @@ describe('SessionsPage', () => {
       expect(getSession).toHaveBeenCalledTimes(2);
     });
   });
+
+  it('refetches session detail and events from the detail header reload', async () => {
+    window.history.replaceState(null, '', '/?view=sessions&sessionId=sess-1');
+    const runningRow: SessionListEntry = {
+      ...namedRow,
+      lastTurnDetails: { id: 'turn-running', state: { status: 'running' } },
+    };
+    const runningEvents: SessionEventItem[] = [
+      {
+        turnId: 'turn-running',
+        event: {
+          type: 'turn.created',
+          id: 'c-running',
+          turnId: 'turn-running',
+          previousTurnId: null,
+          input: [{ type: 'user.message', content: 'in flight' }],
+          state: { status: 'running' },
+          createdAt: '2026-01-01T00:00:00.000Z',
+          threadId: null,
+        },
+      },
+      {
+        turnId: 'turn-running',
+        event: {
+          type: 'model.message',
+          id: 'm1',
+          threadId: 'main',
+          content: 'partial assistant text',
+          createdAt: '2026-01-01T00:00:01.000Z',
+        },
+      },
+    ];
+    const listSessions = vi.fn(async () => ({ data: [runningRow] }));
+    const listSessionEvents = vi.fn(async () => ({ data: runningEvents }));
+    const getSession = vi.fn(async (): Promise<Session> => ({
+      id: 'sess-1',
+      title: 'Named session',
+      isMutable: false,
+      createdAt: namedRow.createdAt,
+      updatedAt: namedRow.updatedAt,
+      lastTurnDetails: { id: 'turn-running', state: { status: 'running' } },
+    }));
+
+    renderPage({
+      listSessions,
+      listSessionEvents,
+      getSession,
+    });
+
+    await screen.findByRole('heading', { name: 'Named session' });
+    expect(await screen.findByText('Turn is still in running, all events might not be visible')).toBeInTheDocument();
+
+    expect(listSessions).toHaveBeenCalledTimes(1);
+    expect(getSession).toHaveBeenCalledTimes(1);
+    expect(listSessionEvents).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reload session' }));
+
+    await waitFor(() => {
+      expect(getSession).toHaveBeenCalledTimes(2);
+      expect(listSessionEvents).toHaveBeenCalledTimes(2);
+    });
+    expect(listSessions).toHaveBeenCalledTimes(1);
+  });
 });
