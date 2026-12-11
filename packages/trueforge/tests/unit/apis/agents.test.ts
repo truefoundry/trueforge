@@ -481,6 +481,7 @@ describe('agents router', () => {
         web_search: { enabled: true },
         memory: { enabled: false },
         auto_model_routing: { enabled: true, candidate_models: [] },
+        models: { model_names: [] },
       },
     });
     const webSearchManifest = {
@@ -500,6 +501,7 @@ describe('agents router', () => {
         web_search: { enabled: false },
         memory: { enabled: false },
         auto_model_routing: { enabled: true, candidate_models: [] },
+        models: { model_names: [] },
       },
     });
 
@@ -522,6 +524,7 @@ describe('agents router', () => {
         web_search: { enabled: false },
         memory: { enabled: true },
         auto_model_routing: { enabled: true, candidate_models: [] },
+        models: { model_names: [] },
       },
     });
     const memoryManifest = {
@@ -541,6 +544,7 @@ describe('agents router', () => {
         web_search: { enabled: false },
         memory: { enabled: false },
         auto_model_routing: { enabled: true, candidate_models: [] },
+        models: { model_names: [] },
       },
     });
 

@@ -127,6 +127,7 @@ describe('settings configuration router', () => {
           web_search: { enabled: true },
           memory: { enabled: true },
           auto_model_routing: { enabled: false, candidate_models: [] },
+          models: { model_names: [] },
         },
         updated_at: expect.any(String),
       },
@@ -137,6 +138,7 @@ describe('settings configuration router', () => {
         web_search: { enabled: true },
         memory: { enabled: true },
         auto_model_routing: { enabled: false, candidate_models: [] },
+        models: { model_names: [] },
       },
       updated_at: expect.any(String),
     });
@@ -502,6 +504,7 @@ describe('settings configuration router', () => {
             web_search: { enabled: false },
             memory: { enabled: false },
             auto_model_routing: { enabled: true, candidate_models: [] },
+            models: { model_names: [] },
           },
         });
         return await store.getOrCreateConfiguration(input);
