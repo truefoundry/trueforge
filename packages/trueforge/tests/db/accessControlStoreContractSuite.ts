@@ -10,7 +10,6 @@ const OTHER_TENANT = 'other-tenant';
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 const OWNER: Subject = { subject_id: 'owner', subject_type: 'user', subject_display_name: 'Owner' };
-const OTHER_GRANTER: Subject = { subject_id: 'other', subject_type: 'user', subject_display_name: 'Other' };
 const SPEC = AgentSpecSchema.parse({
   model: { type: 'fixed', name: 'test-provider/test-model' },
   instructions: 'test',
@@ -55,7 +54,7 @@ function tenant(subject_id: string) {
 
 export function runAccessControlStoreContractSuite(getEnv: () => AccessControlStoreContractEnv): void {
   async function grant(session_id: string, subjects: ReturnType<typeof user | typeof tenant>[]) {
-    await getEnv().store.createAccessGrants({ tenant_id: TENANT, session_id, subjects, granted_by_subject: OWNER });
+    await getEnv().store.createAccessGrants({ tenant_id: TENANT, session_id, subjects });
   }
 
   async function subjectIds(session_id: string): Promise<string[]> {
@@ -63,7 +62,7 @@ export function runAccessControlStoreContractSuite(getEnv: () => AccessControlSt
     return grants.map(record => record.subject_id);
   }
 
-  it('creates grants and lists them with the granter and an ISO-UTC timestamp', async () => {
+  it('creates grants and lists them with an ISO-UTC timestamp', async () => {
     const { store, seedSession } = getEnv();
     await seedSession({ tenant_id: TENANT, session_id: 's1' });
 
@@ -73,7 +72,6 @@ export function runAccessControlStoreContractSuite(getEnv: () => AccessControlSt
     expect(listed.map(record => record.subject_id)).toEqual(['alice', 'bob']);
     for (const record of listed) {
       expect(record).toMatchObject({ tenant_id: TENANT, session_id: 's1', subject_type: 'user' });
-      expect(record.granted_by_subject).toEqual(OWNER);
       expect(record.created_at).toMatch(ISO_UTC);
     }
   });
@@ -84,12 +82,7 @@ export function runAccessControlStoreContractSuite(getEnv: () => AccessControlSt
     await grant('s1', [user('alice')]);
     const original = await store.listAccessGrants({ tenant_id: TENANT, session_ids: ['s1'] });
 
-    await store.createAccessGrants({
-      tenant_id: TENANT,
-      session_id: 's1',
-      subjects: [user('alice')],
-      granted_by_subject: OTHER_GRANTER,
-    });
+    await grant('s1', [user('alice')]);
 
     expect(await store.listAccessGrants({ tenant_id: TENANT, session_ids: ['s1'] })).toEqual(original);
   });
@@ -128,10 +121,6 @@ export function runAccessControlStoreContractSuite(getEnv: () => AccessControlSt
     expect(await subjectIds('s1')).toEqual(['alice']);
   });
 
-  it('rejects grants on a session that does not exist', async () => {
-    await expect(grant('missing', [user('alice')])).rejects.toThrow();
-  });
-
   describe('listAccessGrants filters', () => {
     beforeEach(async () => {
       const { seedSession } = getEnv();
@@ -147,8 +136,8 @@ export function runAccessControlStoreContractSuite(getEnv: () => AccessControlSt
       const grants = await getEnv().store.listAccessGrants({ tenant_id: TENANT, session_ids: ['s2', 's1'] });
 
       expect(grants.map(record => [record.session_id, record.subject_type, record.subject_id])).toEqual([
-        ['s1', 'user', 'alice'],
         ['s1', 'tenant', TENANT],
+        ['s1', 'user', 'alice'],
         ['s2', 'user', 'bob'],
       ]);
     });

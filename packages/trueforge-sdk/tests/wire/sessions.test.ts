@@ -849,17 +849,7 @@ describe("SessionsClient", () => {
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
 
         const rawResponseBody = {
-            data: [
-                {
-                    created_at: "created_at",
-                    granted_by_subject: {
-                        subject_display_name: "subject_display_name",
-                        subject_id: "subject_id",
-                        subject_type: "subject_type",
-                    },
-                    subject: { subject_id: "subject_id", subject_type: "user" },
-                },
-            ],
+            data: [{ created_at: "created_at", subject: { subject_id: "subject_id", subject_type: "user" } }],
         };
 
         server
@@ -875,11 +865,6 @@ describe("SessionsClient", () => {
             data: [
                 {
                     createdAt: "created_at",
-                    grantedBySubject: {
-                        subjectDisplayName: "subject_display_name",
-                        subjectId: "subject_id",
-                        subjectType: "subject_type",
-                    },
                     subject: {
                         subjectId: "subject_id",
                         subjectType: "user",
@@ -932,17 +917,7 @@ describe("SessionsClient", () => {
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
         const rawRequestBody = {};
         const rawResponseBody = {
-            data: [
-                {
-                    created_at: "created_at",
-                    granted_by_subject: {
-                        subject_display_name: "subject_display_name",
-                        subject_id: "subject_id",
-                        subject_type: "subject_type",
-                    },
-                    subject: { subject_id: "subject_id", subject_type: "user" },
-                },
-            ],
+            data: [{ created_at: "created_at", subject: { subject_id: "subject_id", subject_type: "user" } }],
         };
 
         server
@@ -959,11 +934,6 @@ describe("SessionsClient", () => {
             data: [
                 {
                     createdAt: "created_at",
-                    grantedBySubject: {
-                        subjectDisplayName: "subject_display_name",
-                        subjectId: "subject_id",
-                        subjectType: "subject_type",
-                    },
                     subject: {
                         subjectId: "subject_id",
                         subjectType: "user",
