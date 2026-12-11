@@ -4,15 +4,12 @@ import { useState } from 'react';
 
 import { useToasterOptional } from '../containers/ToasterContainer.js';
 import { useCanCreateAgent } from '../hooks/useCanCreateAgent.js';
-import { useSessionShareSearch } from '../hooks/useSessionShareSearch.js';
 import { Icon } from '../icons/Icon.js';
-import { useOptionalResolvedRoutes } from '../routing/ResolvedRoutesContext.js';
 import { useOptionalServer } from '../server/ServerContext.js';
 import { useOptionalShellMode } from '../server/ShellModeContext.js';
 import type { AgentSpec } from '../server/types.js';
 import { useSlot } from '../theme/SlotsProvider.js';
 import { getErrorMessage } from '../utils/getErrorMessage.js';
-import { replaceScheduleShareSearch } from '../utils/scheduleShareUrl.js';
 import { modelSelectionKey } from './draft/autoModel.js';
 import { auiButtonClass } from './lib/buttonClasses.js';
 import { cloneAgentSpec } from './lib/cloneAgentSpec.js';
@@ -60,8 +57,6 @@ export function AgentOverflowMenu({
   const builder = useOptionalServer();
   const shell = useOptionalShellMode();
   const toaster = useToasterOptional();
-  const routes = useOptionalResolvedRoutes();
-  const { updateShareSearch } = useSessionShareSearch();
   const PermissionGuard = useSlot('PermissionGuard');
   const SaveAgentForm = useSlot('SaveAgentForm');
   const { canCreateAgent, loading: createAgentPermissionLoading } = useCanCreateAgent();
@@ -121,27 +116,7 @@ export function AgentOverflowMenu({
       });
       setCloneOpen(false);
       setCloneSpec(null);
-      const clonedAgentId = result.agentId ?? normalizedName;
-      // withRouter: let ShellRouteSync push a new entry; replaceState here would rewrite the source Back target.
-      // Without router: rewrite share query so reload boots the clone.
-      if (routes == null) {
-        replaceScheduleShareSearch({
-          agent: null,
-          status: null,
-          q: null,
-          isNew: null,
-          scheduleId: null,
-        });
-        updateShareSearch({
-          agentId: clonedAgentId,
-          tab: 'overview',
-          sessionId: null,
-          view: null,
-          timeRange: null,
-          createdByMe: null,
-        });
-      }
-      shell?.openLibraryAgent(clonedAgentId);
+      shell?.openLibraryAgent(result.agentId ?? normalizedName);
     } catch (caught) {
       setCloneError(getErrorMessage(caught, 'Could not clone agent'));
     } finally {
