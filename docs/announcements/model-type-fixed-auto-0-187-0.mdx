@@ -1,0 +1,92 @@
+---
+title: "Introducing auto mode for agents"
+sidebarTitle: "0.187.0: Auto mode for agents"
+description: "TrueForge 0.187.0 adds a `type` to an agent's model to support Auto model routing. Existing requests keep working; code that reads `model.name` needs a check."
+---
+
+<Info>
+  **Released in TrueForge 0.187.0 — December 2026.** Existing requests keep working. Update code that reads an agent's `model.name`.
+</Info>
+
+To support [Auto model routing](/models#auto-model-routing), an agent's `model` now has a `type`:
+
+| `type` | Shape | Runs |
+| --- | --- | --- |
+| `fixed` | `{ type: "fixed", name, params? }` | Every turn on the model in `name`. |
+| `auto` | `{ type: "auto", candidate_models }` | Each turn on a model Auto picks from `candidate_models` (3 to 10). |
+
+This applies to the `model` of a saved agent and of an inline session `spec`, in requests and responses.
+
+## What changed
+
+- **Requests:** `{ name, params? }` without `type` is still accepted and read as `fixed`. It is deprecated, so send `type: "fixed"`.
+- **Responses:** `model` always carries `type`. An `auto` model has no `name`, so `model.name` is only set on `fixed`.
+- **Existing data:** a migration rewrote saved agents and inline sessions. Every model with a name became `fixed`. An inline session that used the name `auto` became `{ type: "auto", candidate_models: [] }`, which uses all the models enabled for Auto.
+- **SDK types:** `AgentSpec.model` is a union of `FixedModel` and `AutoModel` (`LegacyModel` for the deprecated shape).
+
+## Who is affected
+
+| You use | What to do |
+| --- | --- |
+| The built-in TrueForge chat UI | Nothing. |
+| `@truefoundry/trueforge-sdk` or `trueforge-sdk` that only creates agents and sessions with a named model | Nothing now. Add `type: "fixed"` when convenient. |
+| Code that reads `model.name` from an agent or session | Upgrade the SDK and check for `auto` first. |
+| Code that sends `model: { name: "auto" }` | Send `{ type: "auto", candidate_models }` instead. |
+
+## Migrate
+
+Upgrade to the latest SDK:
+
+```bash
+npm install @truefoundry/trueforge-sdk@latest
+```
+
+```bash
+pip install --upgrade trueforge-sdk
+```
+
+Send a typed model:
+
+```ts TypeScript wrap
+// Fixed: always this model.
+const fixed = { type: 'fixed', name: 'anthropic/claude-sonnet-4-6' };
+
+// Auto: the router picks among these models each turn.
+const auto = {
+  type: 'auto',
+  candidateModels: ['openai/gpt-5-mini', 'anthropic/claude-haiku-5-5', 'anthropic/claude-sonnet-5-5'],
+};
+```
+
+```python Python wrap
+# Fixed: always this model.
+fixed = {"type": "fixed", "name": "anthropic/claude-sonnet-4-6"}
+
+# Auto: the router picks among these models each turn.
+auto = {
+    "type": "auto",
+    "candidate_models": ["openai/gpt-5-mini", "anthropic/claude-haiku-5-5", "anthropic/claude-sonnet-5-5"],
+}
+```
+
+Check for `auto` before you read `name`:
+
+```ts TypeScript wrap
+const { data: agent } = await client.agents.get(agentId);
+const { model } = agent.manifest;
+if ('type' in model && model.type === 'auto') {
+  console.log(model.candidateModels); // empty: all models enabled for Auto
+} else {
+  console.log(model.name);
+}
+```
+
+```python Python wrap
+model = client.agents.get(agent_id=agent_id).data.manifest.model
+if getattr(model, "type", None) == "auto":
+    print(model.candidate_models)  # empty: all models enabled for Auto
+else:
+    print(model.name)
+```
+
+An `auto` model needs [Auto turned on](/models#manage-auto-through-the-api) for the tenant, and each candidate must be enabled for it. A saved agent needs 3 to 10 candidates. An inline session `spec` may leave the list empty.
