@@ -13,7 +13,7 @@ import { useSessionShareSearch } from '../../hooks/useSessionShareSearch.js';
 import { Icon } from '../../icons/Icon.js';
 import { buildSessionResumeHref } from '../../routing/paths.js';
 import { useOptionalResolvedRoutes } from '../../routing/ResolvedRoutesContext.js';
-import { useServerQueryClient } from '../../server/queryClient.js';
+import { serverQueryScope, useServerQueryClient } from '../../server/queryClient.js';
 import { queryKeys } from '../../server/queryKeys.js';
 import { isArtifactsChromeEnabled } from '../../server/serverChrome.js';
 import {
@@ -30,7 +30,7 @@ import {
   sessionDetailQuery,
 } from '../../server/sessionQueries.js';
 import { useOptionalShellMode } from '../../server/ShellModeContext.js';
-import type { ListResult, SessionListEntry } from '../../server/types.js';
+import type { ListResult, SessionEventItem, SessionListEntry } from '../../server/types.js';
 import { useSlot } from '../../theme/SlotsProvider.js';
 import { drainListPages } from '../../utils/drainListPages.js';
 import { getErrorMessage } from '../../utils/getErrorMessage.js';
@@ -172,18 +172,27 @@ export function AgentSessions({
         return [...itemsNewestFirst].reverse();
       },
       enabled: detailSession != null,
-      // When a running turn bumps `updatedAt`, the key changes, so we keep the old events as placeholder
-      // for the same session until the new ones load.
-      placeholderData: (previous, previousQuery) =>
-        selectedSessionId != null && previousQuery?.queryKey.includes(selectedSessionId) === true
-          ? previous
-          : undefined,
       // A running turn appends events without bumping `updatedAt`, so that timeline must not be reused.
       staleTime: isLastTurnRunning(detailSession) ? 0 : Infinity,
     },
     queryClient,
   );
-  const detailEvents = detailSession == null ? undefined : eventsQuery.data;
+  // When a running turn bumps `updatedAt`, the events key changes and the cache is empty (or the refetch fails),
+  // so we keep the last loaded events for the same session and server until fresh ones arrive.
+  const serverScope = serverQueryScope(queryClient);
+  const [lastEvents, setLastEvents] = useState<{
+    sessionId: string;
+    serverScope: number;
+    events: SessionEventItem[];
+  } | null>(null);
+  if (selectedSessionId != null && eventsQuery.data != null && lastEvents?.events !== eventsQuery.data) {
+    setLastEvents({ sessionId: selectedSessionId, serverScope, events: eventsQuery.data });
+  }
+  const retainedEvents =
+    lastEvents?.sessionId === selectedSessionId && lastEvents.serverScope === serverScope
+      ? lastEvents.events
+      : undefined;
+  const detailEvents = detailSession == null ? undefined : (eventsQuery.data ?? retainedEvents);
   // An error only blocks the panel when nothing is cached; a failed background refetch keeps the last view.
   const detailLoadError = !hasSelection
     ? null
