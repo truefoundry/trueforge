@@ -12,6 +12,8 @@ class ResourcePermission(enum.StrEnum):
     Granted action on a resource id or tenant entity kind.
     """
 
+    READ = "READ"
+    WRITE = "WRITE"
     USE = "USE"
     MANAGE = "MANAGE"
     DELETE = "DELETE"
@@ -29,12 +31,18 @@ class ResourcePermission(enum.StrEnum):
 
     def visit(
         self,
+        read: typing.Callable[[], T_Result],
+        write: typing.Callable[[], T_Result],
         use: typing.Callable[[], T_Result],
         manage: typing.Callable[[], T_Result],
         delete: typing.Callable[[], T_Result],
         create: typing.Callable[[], T_Result],
         _unknown_member: typing.Callable[[str], T_Result],
     ) -> T_Result:
+        if self is ResourcePermission.READ:
+            return read()
+        if self is ResourcePermission.WRITE:
+            return write()
         if self is ResourcePermission.USE:
             return use()
         if self is ResourcePermission.MANAGE:

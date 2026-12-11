@@ -2,7 +2,7 @@
 import { z } from '@hono/zod-openapi';
 
 export const PermissionResourceTypeSchema = z
-  .enum(['agent', 'schedule', 'session', 'tenant', 'sandbox_environment'])
+  .enum(['agent', 'schedule', 'session', 'tenant', 'sandbox_environment', 'artifact'])
   .describe('Resource type to evaluate permissions for.')
   .openapi('PermissionResourceType');
 
@@ -22,9 +22,14 @@ export const SandboxEnvironmentResourcePermissionSchema = z
   .openapi('SandboxEnvironmentResourcePermission');
 
 export const SessionResourcePermissionSchema = z
-  .enum(['MANAGE', 'DELETE'])
+  .enum(['READ', 'MANAGE', 'DELETE'])
   .describe('Granted action on a session.')
   .openapi('SessionResourcePermission');
+
+export const ArtifactResourcePermissionSchema = z
+  .enum(['READ', 'WRITE', 'MANAGE', 'DELETE'])
+  .describe('Granted action on an artifact.')
+  .openapi('ArtifactResourcePermission');
 
 /** Tenant-scoped create actions (keys are entity kinds, e.g. `agent`, `sandbox_environment`). */
 export const TenantScopedResourcePermissionSchema = z
@@ -34,7 +39,7 @@ export const TenantScopedResourcePermissionSchema = z
 
 /** Any permission that may appear in a list-permissions response. */
 export const ResourcePermissionSchema = z
-  .enum(['USE', 'MANAGE', 'DELETE', 'CREATE'])
+  .enum(['READ', 'WRITE', 'USE', 'MANAGE', 'DELETE', 'CREATE'])
   .describe('Granted action on a resource id or tenant entity kind.')
   .openapi('ResourcePermission');
 
@@ -76,6 +81,13 @@ export const AGENT_OWNER_PERMISSIONS = AgentResourcePermissionSchema.options;
 export const SCHEDULE_OWNER_PERMISSIONS = ScheduleResourcePermissionSchema.options;
 export const SANDBOX_ENVIRONMENT_OWNER_PERMISSIONS = SandboxEnvironmentResourcePermissionSchema.options;
 export const SESSION_OWNER_PERMISSIONS = SessionResourcePermissionSchema.options;
+export const ARTIFACT_OWNER_PERMISSIONS = ArtifactResourcePermissionSchema.options;
+export const ROLE_PERMISSIONS = {
+  'session-viewer': ['READ'],
+  'artifact-viewer': ['READ'],
+  'artifact-editor': ['READ', 'WRITE'],
+  'artifact-manager': ['READ', 'WRITE', 'MANAGE'],
+} as const satisfies Record<ResourceRole, readonly ResourcePermission[]>;
 export const TENANT_CREATE_AGENT_PERMISSIONS = [TenantScopedResourcePermissionSchema.enum.CREATE] as const;
 export const TENANT_CREATE_SANDBOX_ENVIRONMENT_PERMISSIONS = [
   TenantScopedResourcePermissionSchema.enum.CREATE,

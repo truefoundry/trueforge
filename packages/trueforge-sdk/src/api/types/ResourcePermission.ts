@@ -2,6 +2,8 @@
 
 /** Granted action on a resource id or tenant entity kind. */
 export const ResourcePermission = {
+    Read: "READ",
+    Write: "WRITE",
     Use: "USE",
     Manage: "MANAGE",
     Delete: "DELETE",

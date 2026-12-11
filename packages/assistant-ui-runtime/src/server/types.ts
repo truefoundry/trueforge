@@ -1531,9 +1531,9 @@ export interface ArtifactServer<TArtifact extends Artifact = Artifact> {
 // Permissions — optional resource mutation grants
 // ---------------------------------------------------------------------------
 
-export type PermissionResourceType = 'agent' | 'schedule' | 'session' | 'tenant' | 'sandbox_environment';
+export type PermissionResourceType = 'agent' | 'schedule' | 'session' | 'tenant' | 'sandbox_environment' | 'artifact';
 
-export type ResourcePermission = 'USE' | 'MANAGE' | 'DELETE' | 'CREATE';
+export type ResourcePermission = 'READ' | 'WRITE' | 'USE' | 'MANAGE' | 'DELETE' | 'CREATE';
 
 export interface ListPermissionsRequest {
   resourceType: PermissionResourceType;
