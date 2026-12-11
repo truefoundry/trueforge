@@ -6,8 +6,10 @@ export const SESSION_VIEWER_ROLE = 'session-viewer';
 /** `subject_id` of a `user` row that grants everyone in the tenant. */
 const ALL_USERS_SUBJECT_ID = '*';
 
+export type AccessControlSubjectType = 'user' | 'team' | 'virtual_account';
+
 export interface StoredGrantSubject {
-  subject_type: 'user';
+  subject_type: AccessControlSubjectType;
   subject_id: string;
 }
 
@@ -24,7 +26,15 @@ export function toStoredGrantSubjects(input: {
   });
 }
 
-export function fromStoredGrantSubject(input: { tenant_id: string; subject_id: string }): SessionGrantSubject {
+/** Session grants only expose user and tenant subjects, so other subject types are skipped. */
+export function fromStoredGrantSubject(input: {
+  tenant_id: string;
+  subject_type: AccessControlSubjectType;
+  subject_id: string;
+}): SessionGrantSubject | undefined {
+  if (input.subject_type !== 'user') {
+    return undefined;
+  }
   return input.subject_id === ALL_USERS_SUBJECT_ID
     ? { subject_type: 'tenant', subject_id: input.tenant_id }
     : { subject_type: 'user', subject_id: input.subject_id };

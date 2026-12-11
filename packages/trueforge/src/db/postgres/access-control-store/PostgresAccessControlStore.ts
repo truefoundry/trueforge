@@ -75,12 +75,15 @@ export class PostgresAccessControlStore implements IAccessControlStore<Transacti
       );
     }
     const rows = await query.orderBy('resource_id').orderBy('created_at').orderBy('subject_id').execute();
-    return rows.map(row => ({
-      tenant_id: row.tenant_id,
-      session_id: row.resource_id,
-      ...fromStoredGrantSubject(row),
-      created_at: row.created_at.toISOString(),
-    }));
+    return rows.flatMap(row => {
+      const subject = fromStoredGrantSubject(row);
+      if (subject === undefined) {
+        return [];
+      }
+      return [
+        { tenant_id: row.tenant_id, session_id: row.resource_id, ...subject, created_at: row.created_at.toISOString() },
+      ];
+    });
   }
 
   async deleteAccessGrants(input: DeleteAccessGrantsInput, transaction?: Transaction<Database>): Promise<void> {

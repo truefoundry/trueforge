@@ -43,6 +43,7 @@ import type { StoredSandboxProviderManifest } from '../../schemas/sandboxProvide
 import type { ScheduleManifest, ScheduleRunStatus, ScheduleStatus } from '../../schemas/schedule';
 import type { SkillManifest } from '../../schemas/skill';
 import type { WebSearchProviderManifest } from '../../schemas/webSearchProvider';
+import type { AccessControlSubjectType } from '../accessControlStore';
 import type { OAuthClient, OAuthPendingAuthorizationData, OAuthServer, OAuthToken } from '../mcpServerStore';
 
 /**
@@ -135,7 +136,7 @@ export interface AccessControlTable {
   resource_type: string;
   resource_id: string;
   /** `user` with `subject_id = '*'` grants everyone in the tenant. */
-  subject_type: string;
+  subject_type: AccessControlSubjectType;
   subject_id: string;
   role: string;
   created_at: Date;
