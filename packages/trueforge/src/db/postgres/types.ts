@@ -138,7 +138,6 @@ export interface AccessControlTable {
   subject_type: string;
   subject_id: string;
   role: string;
-  granted_by_subject: JSONColumnType<Subject, Subject, Subject>;
   created_at: Date;
 }
 

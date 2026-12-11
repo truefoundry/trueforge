@@ -69,14 +69,20 @@ describePg('Postgres access_control resource role migration', () => {
     for (const row of migrated.rows) {
       expect(row).toMatchObject({ role: 'session-viewer', id: expect.any(String) });
     }
+    const grantedBy = await sql`
+      SELECT 1 FROM information_schema.columns
+      WHERE table_name = 'access_control' AND column_name = 'granted_by_subject'
+    `.execute(env.db);
+    expect(grantedBy.rows).toEqual([]);
 
     await migrate('down');
-    const reverted = await sql<Record<string, string>>`
-      SELECT session_id, subject_type, subject_id FROM access_control ORDER BY subject_id
+    const reverted = await sql<Record<string, unknown>>`
+      SELECT session_id, subject_type, subject_id, granted_by_subject FROM access_control ORDER BY subject_id
     `.execute(env.db);
+    const owner: unknown = JSON.parse(SUBJECT);
     expect(reverted.rows).toEqual([
-      { session_id: 's1', subject_type: 'user', subject_id: 'alice' },
-      { session_id: 's1', subject_type: 'tenant', subject_id: 't1' },
+      { session_id: 's1', subject_type: 'user', subject_id: 'alice', granted_by_subject: owner },
+      { session_id: 's1', subject_type: 'tenant', subject_id: 't1', granted_by_subject: owner },
     ]);
   });
 });

@@ -115,7 +115,6 @@ export interface AccessControlTable {
   subject_type: string;
   subject_id: string;
   role: string;
-  granted_by_subject: JsonbColumn<Subject>;
   created_at: string;
 }
 

@@ -2,8 +2,9 @@ import { sql, type Kysely } from 'kysely';
 
 /**
  * Session grants become resource role grants: `session_id` → `resource_id` with `resource_type = 'session'`
- * and `role = 'session-viewer'`; tenant grants become `user` grants on `*`. The session FK stays while
- * sessions are the only resource.
+ * and `role = 'session-viewer'`; tenant grants become `user` grants on `*`; `granted_by_subject` is dropped.
+ * The session FK stays while sessions are the only resource. Down restores the granter as the session owner,
+ * the only subject allowed to grant.
  */
 export async function up<TDatabase>(db: Kysely<TDatabase>): Promise<void> {
   await sql`SET LOCAL lock_timeout = '5s'`.execute(db);
@@ -12,7 +13,8 @@ export async function up<TDatabase>(db: Kysely<TDatabase>): Promise<void> {
     ALTER TABLE access_control
       ADD COLUMN id text NOT NULL DEFAULT gen_random_uuid()::text,
       ADD COLUMN resource_type text NOT NULL DEFAULT 'session',
-      ADD COLUMN role text NOT NULL DEFAULT 'session-viewer'
+      ADD COLUMN role text NOT NULL DEFAULT 'session-viewer',
+      DROP COLUMN granted_by_subject
   `.execute(db);
   await sql`
     ALTER TABLE access_control
@@ -52,9 +54,16 @@ export async function down<TDatabase>(db: Kysely<TDatabase>): Promise<void> {
       DROP CONSTRAINT access_control_pkey,
       DROP COLUMN id,
       DROP COLUMN resource_type,
-      DROP COLUMN role
+      DROP COLUMN role,
+      ADD COLUMN granted_by_subject jsonb
   `.execute(db);
   await sql`ALTER TABLE access_control RENAME COLUMN resource_id TO session_id`.execute(db);
+  await sql`
+    UPDATE access_control AS a SET granted_by_subject = s.created_by_subject
+    FROM session AS s
+    WHERE s.session_id = a.session_id
+  `.execute(db);
+  await sql`ALTER TABLE access_control ALTER COLUMN granted_by_subject SET NOT NULL`.execute(db);
   await sql`
     ALTER TABLE access_control
       ADD CONSTRAINT access_control_pkey PRIMARY KEY (tenant_id, session_id, subject_type, subject_id)

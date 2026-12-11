@@ -15,14 +15,13 @@ export async function up(db: Kysely<unknown>): Promise<void> {
         subject_type TEXT NOT NULL,
         subject_id TEXT NOT NULL,
         role TEXT NOT NULL,
-        granted_by_subject BLOB NOT NULL,
         created_at TEXT NOT NULL,
         PRIMARY KEY (id)
       ) STRICT
     `.execute(trx);
     await sql`
       INSERT INTO access_control_new (
-        id, tenant_id, resource_type, resource_id, subject_type, subject_id, role, granted_by_subject, created_at
+        id, tenant_id, resource_type, resource_id, subject_type, subject_id, role, created_at
       )
       SELECT
         lower(hex(randomblob(16))),
@@ -32,7 +31,6 @@ export async function up(db: Kysely<unknown>): Promise<void> {
         'user',
         CASE WHEN subject_type = 'tenant' THEN '*' ELSE subject_id END,
         'session-viewer',
-        granted_by_subject,
         created_at
       FROM access_control
     `.execute(trx);
@@ -65,14 +63,15 @@ export async function down(db: Kysely<unknown>): Promise<void> {
     await sql`
       INSERT INTO access_control_old (tenant_id, session_id, subject_type, subject_id, granted_by_subject, created_at)
       SELECT
-        tenant_id,
-        resource_id,
-        CASE WHEN subject_id = '*' THEN 'tenant' ELSE subject_type END,
-        CASE WHEN subject_id = '*' THEN tenant_id ELSE subject_id END,
-        granted_by_subject,
-        created_at
-      FROM access_control
-      WHERE resource_type = 'session' AND role = 'session-viewer'
+        a.tenant_id,
+        a.resource_id,
+        CASE WHEN a.subject_id = '*' THEN 'tenant' ELSE a.subject_type END,
+        CASE WHEN a.subject_id = '*' THEN a.tenant_id ELSE a.subject_id END,
+        s.created_by_subject,
+        a.created_at
+      FROM access_control AS a
+      JOIN session AS s ON s.session_id = a.resource_id
+      WHERE a.resource_type = 'session' AND a.role = 'session-viewer'
     `.execute(trx);
     await sql`DROP TABLE access_control`.execute(trx);
     await sql`ALTER TABLE access_control_old RENAME TO access_control`.execute(trx);

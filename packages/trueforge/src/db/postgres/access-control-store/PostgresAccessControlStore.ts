@@ -11,7 +11,7 @@ import {
   type IAccessControlStore,
   type ListAccessGrantsInput,
 } from '../../accessControlStore';
-import { json, now } from '../sqlExpressions';
+import { now } from '../sqlExpressions';
 import type { Database } from '../types';
 
 export class PostgresAccessControlStore implements IAccessControlStore<Transaction<Database>> {
@@ -38,7 +38,6 @@ export class PostgresAccessControlStore implements IAccessControlStore<Transacti
           subject_type: subject.subject_type,
           subject_id: subject.subject_id,
           role: SESSION_VIEWER_ROLE,
-          granted_by_subject: json(input.granted_by_subject),
           created_at: now(),
         })),
       )
@@ -80,7 +79,6 @@ export class PostgresAccessControlStore implements IAccessControlStore<Transacti
       tenant_id: row.tenant_id,
       session_id: row.resource_id,
       ...fromStoredGrantSubject(row),
-      granted_by_subject: row.granted_by_subject,
       created_at: row.created_at.toISOString(),
     }));
   }

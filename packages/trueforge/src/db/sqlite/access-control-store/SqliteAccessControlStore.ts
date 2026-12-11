@@ -1,5 +1,4 @@
-import type { Subject } from '@truefoundry/trueforge-core/agent-session';
-import type { ExpressionBuilder, Kysely, Transaction } from 'kysely';
+import type { Kysely, Transaction } from 'kysely';
 import { newId } from '../../../utils/id';
 import {
   fromStoredGrantSubject,
@@ -12,19 +11,8 @@ import {
   type IAccessControlStore,
   type ListAccessGrantsInput,
 } from '../../accessControlStore';
-import { jsonbBind, jsonText, nowIso } from '../sqlExpressions';
+import { nowIso } from '../sqlExpressions';
 import type { Database } from '../types';
-
-/** Column list projecting the JSONB subject as parsed JSON (see JSON_RESULT_COLUMNS). */
-function recordColumns(eb: ExpressionBuilder<Database, 'access_control'>) {
-  return [
-    'tenant_id' as const,
-    'resource_id' as const,
-    'subject_id' as const,
-    jsonText<Subject>(eb.ref('granted_by_subject')).as('granted_by_subject'),
-    'created_at' as const,
-  ];
-}
 
 export class SqliteAccessControlStore implements IAccessControlStore<Transaction<Database>> {
   readonly #db: Kysely<Database>;
@@ -51,7 +39,6 @@ export class SqliteAccessControlStore implements IAccessControlStore<Transaction
           subject_type: subject.subject_type,
           subject_id: subject.subject_id,
           role: SESSION_VIEWER_ROLE,
-          granted_by_subject: jsonbBind(input.granted_by_subject),
           created_at: timestamp,
         })),
       )
@@ -75,7 +62,7 @@ export class SqliteAccessControlStore implements IAccessControlStore<Transaction
     const db = transaction ?? this.#db;
     let query = db
       .selectFrom('access_control')
-      .select(recordColumns)
+      .select(['tenant_id', 'resource_id', 'subject_id', 'created_at'])
       .where('tenant_id', '=', input.tenant_id)
       .where('resource_type', '=', SESSION_RESOURCE_TYPE)
       .where('resource_id', 'in', [...input.session_ids]);
@@ -93,7 +80,6 @@ export class SqliteAccessControlStore implements IAccessControlStore<Transaction
       tenant_id: row.tenant_id,
       session_id: row.resource_id,
       ...fromStoredGrantSubject(row),
-      granted_by_subject: row.granted_by_subject,
       created_at: row.created_at,
     }));
   }
