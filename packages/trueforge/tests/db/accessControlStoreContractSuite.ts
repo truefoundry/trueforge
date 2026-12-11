@@ -3,7 +3,7 @@
  * Runs under jest against a fresh store per test (see backend test files).
  */
 import { AgentSpecSchema, type ISessionStore, type Subject } from '@truefoundry/trueforge-core/agent-session';
-import type { IAccessControlStore } from '../../src/db/accessControlStore';
+import type { IAccessControlStore, StoredGrantSubject } from '../../src/db/accessControlStore';
 
 const TENANT = 'default';
 const OTHER_TENANT = 'other-tenant';
@@ -19,6 +19,10 @@ export interface AccessControlStoreContractEnv {
   store: IAccessControlStore;
   seedSession: (input: { tenant_id: string; session_id: string }) => Promise<void>;
   deleteSession: (input: { tenant_id: string; session_id: string }) => Promise<void>;
+  /** Inserts a raw `access_control` row, for resources without a grant writer. */
+  seedRoleGrant: (
+    input: { tenant_id: string; resource_type: string; resource_id: string; role: string } & StoredGrantSubject,
+  ) => Promise<void>;
 }
 
 /** Session seeding through the backend's real session store. */
@@ -194,6 +198,41 @@ export function runAccessControlStoreContractSuite(getEnv: () => AccessControlSt
       }
     });
 
+    it('matches a tenant-wide grant through the tenant subject and returns it as that subject', async () => {
+      const { store } = getEnv();
+      const input = { tenant_id: TENANT, resource_type: 'session', resource_ids: ['s1', 's2'] };
+
+      const grants = await store.listSubjectRoleGrants({ ...input, subjects: [tenant(TENANT)] });
+      expect(grants.map(record => [record.resource_id, record.subject_type, record.subject_id, record.role])).toEqual([
+        ['s1', 'tenant', TENANT, 'session-viewer'],
+      ]);
+      expect(await store.listSubjectRoleGrants({ ...input, subjects: [tenant(OTHER_TENANT)] })).toEqual([]);
+    });
+
+    it('reads tenant-wide and other subjects on artifacts', async () => {
+      const { store, seedRoleGrant } = getEnv();
+      const artifactGrant = { tenant_id: TENANT, resource_type: 'artifact', resource_id: 'a1' };
+      // Tenant-wide grants are stored as `user` / `*`.
+      await seedRoleGrant({ ...artifactGrant, subject_type: 'user', subject_id: '*', role: 'artifact-viewer' });
+      await seedRoleGrant({ ...artifactGrant, subject_type: 'team', subject_id: 'eng', role: 'artifact-editor' });
+
+      const shared = await store.listSubjectRoleGrants({
+        tenant_id: TENANT,
+        resource_type: 'artifact',
+        resource_ids: ['a1'],
+        subjects: [tenant(TENANT), user('alice')],
+      });
+      expect(shared.map(record => [record.subject_type, record.subject_id, record.role])).toEqual([
+        ['tenant', TENANT, 'artifact-viewer'],
+      ]);
+
+      const { data } = await store.listResourceRoleGrants({ ...artifactGrant, limit: 10, page_token: undefined });
+      expect(data.map(record => [record.subject_type, record.subject_id, record.role]).sort()).toEqual([
+        ['team', 'eng', 'artifact-editor'],
+        ['tenant', TENANT, 'artifact-viewer'],
+      ]);
+    });
+
     it('scopes role grants by tenant and resource type, and returns nothing for no resources or subjects', async () => {
       const { store } = getEnv();
       const input = { tenant_id: TENANT, resource_type: 'session', resource_ids: ['s1'], subjects: [user('alice')] };
@@ -217,7 +256,11 @@ export function runAccessControlStoreContractSuite(getEnv: () => AccessControlSt
       expect(second.pagination.next_page_token).toBeUndefined();
 
       const all = [...first.data, ...second.data];
-      expect(all.map(record => record.subject_id).sort()).toEqual(['*', 'alice', 'bob']);
+      expect(all.map(record => [record.subject_type, record.subject_id]).sort()).toEqual([
+        ['tenant', TENANT],
+        ['user', 'alice'],
+        ['user', 'bob'],
+      ]);
       expect(all.map(record => record.created_at)).toEqual(all.map(record => record.created_at).sort());
     });
   });

@@ -7,6 +7,7 @@ import type { Kysely, Selectable, Transaction } from 'kysely';
 import { newId } from '../../../utils/id';
 import {
   fromStoredGrantSubject,
+  fromStoredRoleGrantSubject,
   SESSION_RESOURCE_TYPE,
   SESSION_VIEWER_ROLE,
   toStoredGrantSubjects,
@@ -24,10 +25,16 @@ import type { AccessControlTable, Database } from '../types';
 
 const ROLE_GRANT_COLUMNS = ['resource_id', 'subject_type', 'subject_id', 'role', 'created_at'] as const;
 
-function toRoleGrantRecord(
-  row: Pick<Selectable<AccessControlTable>, (typeof ROLE_GRANT_COLUMNS)[number]>,
-): RoleGrantRecord {
-  return { ...row, created_at: row.created_at.toISOString() };
+function toRoleGrantRecord(input: {
+  tenant_id: string;
+  row: Pick<Selectable<AccessControlTable>, (typeof ROLE_GRANT_COLUMNS)[number]>;
+}): RoleGrantRecord {
+  const { row } = input;
+  return {
+    ...row,
+    ...fromStoredRoleGrantSubject({ tenant_id: input.tenant_id, ...row }),
+    created_at: row.created_at.toISOString(),
+  };
 }
 
 export class PostgresAccessControlStore implements IAccessControlStore<Transaction<Database>> {
@@ -38,7 +45,8 @@ export class PostgresAccessControlStore implements IAccessControlStore<Transacti
   }
 
   async listSubjectRoleGrants(input: ListSubjectRoleGrantsInput): Promise<RoleGrantRecord[]> {
-    if (input.resource_ids.length === 0 || input.subjects.length === 0) {
+    const subjects = toStoredGrantSubjects(input);
+    if (input.resource_ids.length === 0 || subjects.length === 0) {
       return [];
     }
     const rows = await this.#db
@@ -49,13 +57,13 @@ export class PostgresAccessControlStore implements IAccessControlStore<Transacti
       .where('resource_id', 'in', [...input.resource_ids])
       .where(eb =>
         eb.or(
-          input.subjects.map(subject =>
+          subjects.map(subject =>
             eb.and([eb('subject_type', '=', subject.subject_type), eb('subject_id', '=', subject.subject_id)]),
           ),
         ),
       )
       .execute();
-    return rows.map(toRoleGrantRecord);
+    return rows.map(row => toRoleGrantRecord({ tenant_id: input.tenant_id, row }));
   }
 
   async listResourceRoleGrants(
@@ -74,7 +82,7 @@ export class PostgresAccessControlStore implements IAccessControlStore<Transacti
       .offset(offset)
       .execute();
     const { data, pagination } = paginateOffsetRows(rows, input.limit, offset);
-    return { data: data.map(toRoleGrantRecord), pagination };
+    return { data: data.map(row => toRoleGrantRecord({ tenant_id: input.tenant_id, row })), pagination };
   }
 
   async createAccessGrants(input: CreateAccessGrantsInput, transaction?: Transaction<Database>): Promise<void> {
