@@ -107,6 +107,7 @@ export class TurnResourceResolver<
   readonly #sources = new Map<string, Promise<ToolSource>>();
   readonly #models = new Map<string, Promise<ResolvedModel>>();
   #sandbox?: HarnessSandbox | undefined;
+  #signal?: AbortSignal | undefined;
   #stopPromise?: Promise<void> | undefined;
   readonly maxParallelSubAgents?: number;
   readonly autoModelRouterAvailable: boolean;
@@ -213,32 +214,25 @@ export class TurnResourceResolver<
       tracing: input.tracing,
     });
     this.#sandbox = sandbox;
-    this.stopSandboxWhenCancelled(input.signal);
-    return sandbox;
-  }
-
-  /**
-   * A cancelled turn must reach the sandbox straight from the signal: close() only runs once the
-   * run has drained, and that drain is itself waiting on the exec the cancel is meant to kill.
-   * Offload is excluded - it hands the turn to another replica that keeps using this sandbox.
-   * A turn frozen for the next one is excluded too: that turn may already have reattached.
-   */
-  private stopSandboxWhenCancelled(signal: AbortSignal): void {
-    onSignalAbort(signal, () => {
-      if (isTurnOffloadReason(signal.reason) || signal.reason === CancellationReason.CancelledForNextTurn) {
-        return;
-      }
+    this.#signal = input.signal;
+    // A cancel must stop the sandbox straight away: close() only runs once the run has drained,
+    // and that drain is waiting on the exec the cancel is meant to kill.
+    onSignalAbort(input.signal, () => {
       void this.stopSandbox();
     });
+    return sandbox;
   }
 
   /**
    * Stops the sandbox VM, keeping its files for the next turn. Single-flight, so a cancel and the
    * end-of-turn stop share one backend call. Best-effort: failures are logged, never thrown.
+   * Does nothing when the turn was handed on: offload goes to another replica that keeps using
+   * this sandbox, and a turn frozen for the next one may already have reattached.
    */
   stopSandbox(): Promise<void> {
     const sandbox = this.#sandbox;
-    if (sandbox === undefined) {
+    const reason: unknown = this.#signal?.reason;
+    if (sandbox === undefined || isTurnOffloadReason(reason) || reason === CancellationReason.CancelledForNextTurn) {
       return Promise.resolve();
     }
     this.#stopPromise ??= sandbox.stop().catch((error: unknown) => {

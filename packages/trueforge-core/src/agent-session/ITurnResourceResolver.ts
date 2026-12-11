@@ -83,9 +83,9 @@ export interface ITurnResourceResolver<TTurnCustom extends object = Record<strin
     routingInput: RouteInput | undefined;
   }): Promise<ModelResolution>;
   /**
-   * Stop the sandbox VM (kill what it runs, keep its files) when this run ends the turn.
-   * Called by TurnHandle.stream() before close(), but not on offload, lost ownership, or when
-   * another writer already ended the turn. Best-effort and idempotent; never throws.
+   * Stop the sandbox VM (kill what it runs, keep its files) when the turn ends or is cancelled.
+   * Does nothing when the turn was offloaded or frozen for the next turn.
+   * Best-effort and idempotent; never throws.
    */
   stopSandbox(): Promise<void>;
   /**
