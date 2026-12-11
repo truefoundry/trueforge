@@ -22,7 +22,7 @@ export const SandboxEnvironmentResourcePermissionSchema = z
   .openapi('SandboxEnvironmentResourcePermission');
 
 export const SessionResourcePermissionSchema = z
-  .enum(['READ', 'MANAGE', 'DELETE'])
+  .enum(['MANAGE', 'DELETE'])
   .describe('Granted action on a session.')
   .openapi('SessionResourcePermission');
 

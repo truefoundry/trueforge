@@ -1,5 +1,5 @@
 import type { ISessionStore } from '@truefoundry/trueforge-core/agent-session';
-import { toStoredGrantSubjects, type IAccessControlStore } from '../db/accessControlStore';
+import type { IAccessControlStore } from '../db/accessControlStore';
 import type { AgentRecord, IAgentStore } from '../db/agentStore';
 import type { IArtifactStore } from '../db/artifactStore';
 import type { ISandboxEnvironmentStore } from '../db/sandboxEnvironmentStore';
@@ -104,7 +104,7 @@ const OWNER_PERMISSIONS = {
   artifact: ARTIFACT_OWNER_PERMISSIONS,
 } as const;
 
-/** Creators get every action; others get the actions of roles granted to them or to the whole tenant. */
+/** Creators get the owner actions; others get the actions of roles granted to them or to the whole tenant. */
 export async function resolveSharedResourcePermissions(
   input: Extract<GetPermissionsInput, { resourceType: keyof typeof OWNER_PERMISSIONS }>,
 ): Promise<ListPermissionsData> {
@@ -121,7 +121,7 @@ export async function resolveSharedResourcePermissions(
       tenant_id,
       resource_type: input.resourceType,
       resource_ids: resourceIds,
-      subjects: toStoredGrantSubjects({ tenant_id, subjects }),
+      subjects,
     }),
   ]);
   const data = emptyPermissionsByResourceId(resourceIds);

@@ -206,7 +206,7 @@ describe('TrueForgeAuthorizer.getPermissions', () => {
     });
   });
 
-  it('grants every session action to the creator and READ through own or tenant-wide grants', async () => {
+  it('keeps MANAGE/DELETE for session creators and grants READ through own or tenant-wide grants', async () => {
     const store = { getOwnedIds: jest.fn(async () => ['s-own']) };
     const accessControlStore = {
       listSubjectRoleGrants: jest.fn(async () => [
@@ -226,8 +226,8 @@ describe('TrueForgeAuthorizer.getPermissions', () => {
         },
         {
           resource_id: 's-tenant',
-          subject_type: 'user' as const,
-          subject_id: '*',
+          subject_type: 'tenant' as const,
+          subject_id: 'default',
           role: 'session-viewer',
           created_at: '',
         },
@@ -245,7 +245,7 @@ describe('TrueForgeAuthorizer.getPermissions', () => {
     ).toEqual({
       type: 'session',
       permissions: {
-        's-own': ['READ', 'MANAGE', 'DELETE'],
+        's-own': ['MANAGE', 'DELETE'],
         's-user': ['READ'],
         's-tenant': ['READ'],
         's-none': [],
@@ -256,13 +256,13 @@ describe('TrueForgeAuthorizer.getPermissions', () => {
       resource_type: 'session',
       resource_ids: ['s-own', 's-user', 's-tenant', 's-none'],
       subjects: [
-        { subject_type: 'user', subject_id: '*' },
+        { subject_type: 'tenant', subject_id: 'default' },
         { subject_type: 'user', subject_id: 'alice' },
       ],
     });
   });
 
-  it('merges artifact role actions and ignores unknown roles', async () => {
+  it('merges artifact role actions from own and tenant-wide grants and ignores unknown roles', async () => {
     const store = { getOwnedIds: jest.fn(async () => ['a-own']) };
     const grant = (resource_id: string, role: string) => ({
       resource_id,
@@ -277,6 +277,13 @@ describe('TrueForgeAuthorizer.getPermissions', () => {
         grant('a-shared', 'artifact-editor'),
         grant('a-managed', 'artifact-manager'),
         grant('a-unknown', 'admin'),
+        {
+          resource_id: 'a-tenant',
+          subject_type: 'tenant' as const,
+          subject_id: 'default',
+          role: 'artifact-editor',
+          created_at: '',
+        },
       ]),
     };
 
@@ -284,7 +291,7 @@ describe('TrueForgeAuthorizer.getPermissions', () => {
       await authorizer.getPermissions({
         resourceType: 'artifact',
         requestContext: ALICE,
-        resourceIds: ['a-own', 'a-shared', 'a-managed', 'a-unknown'],
+        resourceIds: ['a-own', 'a-shared', 'a-managed', 'a-unknown', 'a-tenant'],
         store,
         accessControlStore,
       }),
@@ -295,6 +302,7 @@ describe('TrueForgeAuthorizer.getPermissions', () => {
         'a-shared': ['READ', 'WRITE'],
         'a-managed': ['READ', 'WRITE', 'MANAGE'],
         'a-unknown': [],
+        'a-tenant': ['READ', 'WRITE'],
       },
     });
   });
