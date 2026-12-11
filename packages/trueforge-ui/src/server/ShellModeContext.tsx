@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { HistoryAgentIntent } from '../utils/historyAgentSearch.js';
 import { replaceSessionShareSearch } from '../utils/sessionShareUrl.js';
 import {
+  artifactsPreferenceToStore,
   freshAgentBuilderSeed,
   memoryPreferenceToStore,
   readDraftSpecPreferences,
@@ -156,7 +157,12 @@ type ShellModeContextValue = {
    */
   resetAgentBuilder: (liveSpec?: AgentSpec) => void;
   /** Remember plain-draft composer choices as the seed for future New Chat / New Agent. */
-  rememberDraftSpec: (agentSpec: AgentSpec, kind?: DraftPreferenceKind) => void;
+  rememberDraftSpec: (
+    agentSpec: AgentSpec,
+    kind?: DraftPreferenceKind,
+    /** Set while an existing chat is open: its artifacts value must not replace the New Chat choice. */
+    options?: { editsStoredSpec?: boolean },
+  ) => void;
   /**
    * Open a history session without remounting the runtime.
    * Prefer explicit `isMutable`; otherwise agentName means immutable.
@@ -686,6 +692,7 @@ export function ShellModeProvider({
   const webSearchEnabled = capabilities?.webSearch?.enabled;
   // Capabilities omit memory when no provider is configured, which means unavailable.
   const memoryEnabled = capabilities == null ? undefined : (capabilities.memory?.enabled ?? false);
+  const artifactsCapable = sandboxEnabled === true && capabilities?.artifacts?.status === 'enabled';
 
   const openDraft = useCallback(() => {
     if (!isComposerEnabled) return;
@@ -770,10 +777,22 @@ export function ShellModeProvider({
   useEffect(() => {
     prevMemoryEnabledRef.current = memoryEnabled;
   }, [memoryEnabled]);
+  const prevArtifactsCapableRef = useRef(artifactsCapable);
+  useEffect(() => {
+    prevArtifactsCapableRef.current = artifactsCapable;
+  }, [artifactsCapable]);
   const rememberDraftSpec = useCallback(
-    (agentSpec: AgentSpec, kind: DraftPreferenceKind = 'chat') => {
+    (agentSpec: AgentSpec, kind: DraftPreferenceKind = 'chat', { editsStoredSpec = false } = {}) => {
       const previousWebSearchEnabled = prevWebSearchEnabledRef.current;
       const previousMemoryEnabled = prevMemoryEnabledRef.current;
+      // When the sandbox or capability just came back, the draft still holds the forced off until
+      // the bridge reconciles it, so only a draft that already had artifacts available is a choice.
+      const artifactsAvailable =
+        !editsStoredSpec &&
+        artifactsCapable &&
+        prevArtifactsCapableRef.current &&
+        !capabilitiesPending &&
+        agentSpec.config?.sandbox?.enabled === true;
       const selected = selectDraftSpecPreferences(agentSpec, kind);
       const withSandbox = kind === 'agent' ? withCapabilitiesSandbox(selected, sandboxEnabled) : selected;
       const aligned = withCapabilitiesWebSearch({
@@ -796,7 +815,7 @@ export function ShellModeProvider({
               previousMemoryEnabled,
               capabilitiesPending,
             })
-          : webSearchPreferences;
+          : artifactsPreferenceToStore({ spec: webSearchPreferences, artifactsAvailable });
       if (kind === 'chat') {
         chatSeedRef.current = preferences;
       } else {
@@ -821,7 +840,7 @@ export function ShellModeProvider({
       }
       writeDraftSpecPreferences(kind, preferences);
     },
-    [sandboxEnabled, webSearchEnabled, memoryEnabled, capabilitiesPending],
+    [sandboxEnabled, webSearchEnabled, memoryEnabled, artifactsCapable, capabilitiesPending],
   );
 
   const openHistorySession = useCallback(
