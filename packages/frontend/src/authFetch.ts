@@ -53,7 +53,10 @@ export function createAuthAwareFetch(
       return response;
     }
 
-    if (!(await refreshSession({ sentAt, baseFetch }))) {
+    const refreshed = refreshSession({ sentAt, baseFetch });
+    await waitUntilUnlocked(init?.signal);
+    init?.signal?.throwIfAborted();
+    if (!(await refreshed)) {
       return onRefreshFailed(response);
     }
     return baseFetch(retryInput, init);

@@ -124,6 +124,28 @@ describe('createAuthAwareFetch session refresh', () => {
     assert.equal(api.calls.indexOf('/api/v1/agents') > api.calls.indexOf(AUTH_REFRESH_HREF), true);
   });
 
+  it('settles an aborted request without waiting for the refresh or retrying', async () => {
+    let releaseRefresh = () => {};
+    const holdRefresh = new Promise<void>(resolve => {
+      releaseRefresh = resolve;
+    });
+    const api = createFakeApi({ refreshStatus: 204, holdRefresh });
+    const wrapped = createAuthAwareFetch(api.baseFetch);
+    const controller = new AbortController();
+    const reason = 'timeout';
+
+    const aborted = wrapped('/api/v1/models', { signal: controller.signal });
+    const sibling = wrapped('/api/v1/agents');
+    await new Promise(resolve => setTimeout(resolve, 10));
+    controller.abort(reason);
+
+    await assert.rejects(aborted, error => error === reason);
+    releaseRefresh();
+    assert.equal((await sibling).status, 200);
+    assert.equal(api.calls.filter(url => url === '/api/v1/models').length, 1);
+    assert.equal(api.calls.filter(url => url === AUTH_REFRESH_HREF).length, 1);
+  });
+
   it('returns a 401 from the retried request without refreshing again', async () => {
     const calls: string[] = [];
     const wrapped = createAuthAwareFetch(async input => {

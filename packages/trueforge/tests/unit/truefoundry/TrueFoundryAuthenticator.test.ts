@@ -83,6 +83,18 @@ describe('TrueFoundryAuthenticator', () => {
     });
   });
 
+  it('refresh returns 401 when ServiceFoundry succeeds without issuing any cookies', async () => {
+    const refreshSession = jest.fn().mockResolvedValue([]);
+    const app = refreshApp(
+      createAuthenticator({ getTenantNameForHost: jest.fn().mockResolvedValue('acme'), refreshSession }),
+    );
+
+    const res = await app.request('/refresh', { method: 'POST', headers: { Cookie: 'refreshToken=r1' } });
+
+    expect(res.status).toBe(401);
+    expect(res.headers.getSetCookie()).toEqual([]);
+  });
+
   it('refresh returns 401 without calling ServiceFoundry when the refresh cookie is missing', async () => {
     const refreshSession = jest.fn();
     const app = refreshApp(createAuthenticator({ refreshSession }));

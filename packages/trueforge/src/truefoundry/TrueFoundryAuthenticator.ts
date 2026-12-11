@@ -61,6 +61,10 @@ export class TrueFoundryAuthenticator implements Authenticator {
       tenantName,
       forwardedHeaders: clientIp === undefined ? {} : { [this.#clientIpHeader]: clientIp },
     });
+    // A 2xx without cookies would report renewal while the browser keeps the stale session.
+    if (setCookies.length === 0) {
+      throw new HTTPException(401, { message: 'Session refresh failed' });
+    }
     // ServiceFoundry stays the owner of cookie attributes, directly sets using http cookies.
     for (const setCookie of setCookies) {
       c.header('Set-Cookie', setCookie, { append: true });
