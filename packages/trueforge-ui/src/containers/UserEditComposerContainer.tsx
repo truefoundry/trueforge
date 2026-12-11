@@ -39,15 +39,16 @@ export function UserEditComposerContainer() {
           timestamp={<MessageTimestamp createdAt={createdAt} />}
           attachments={<ReadOnlyMessageAttachments />}
           input={
-            <div className="mt-1 rounded border border-border bg-secondary-bg p-2 text-text-primary">
-              <ComposerPrimitive.Input
-                data-slot="aui_user-edit-input"
-                disabled={isRunning || !canManageSession}
-                submitMode="enter"
-                aria-label="Edit message"
-                className="max-h-32 min-h-10 w-full resize-none border-none bg-transparent p-0 text-base leading-[1.34] outline-none focus:shadow-none"
-              />
-            </div>
+            <ComposerPrimitive.Input
+              asChild
+              data-slot="aui_user-edit-input"
+              disabled={isRunning || !canManageSession}
+              submitMode="enter"
+              aria-label="Edit message"
+              className="mt-1 min-h-10 w-full resize-y rounded border border-border bg-secondary-bg p-3 text-base leading-[1.34] text-text-primary outline-none focus:shadow-none"
+            >
+              <textarea />
+            </ComposerPrimitive.Input>
           }
           footer={
             <div className="flex items-center justify-end gap-2">

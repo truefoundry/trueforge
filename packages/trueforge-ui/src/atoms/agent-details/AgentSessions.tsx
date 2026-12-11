@@ -229,10 +229,25 @@ export function AgentSessions({
     void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all() });
   }, [queryClient, refreshKey]);
 
-  const loading = listQuery.isFetching || (hasSelection && (detailQuery.isFetching || eventsQuery.isFetching));
+  const isDetailReloading = hasSelection && (detailQuery.isFetching || eventsQuery.isFetching);
+  const handleReloadSessionDetail = useCallback(async () => {
+    if (selectedSessionId == null || selectedSessionId.length === 0) return;
+    track(
+      AnalyticsEvents.AgentDetails.SESSION_DETAIL_REFRESHED,
+      withSessionProps(undefined, { sessionId: selectedSessionId, agentId }),
+    );
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.sessions.detail(selectedSessionId) }),
+      queryClient.invalidateQueries({
+        queryKey: [...queryKeys.sessions.all(), 'events', selectedSessionId],
+      }),
+    ]);
+  }, [agentId, queryClient, selectedSessionId, track]);
+
+  const isLoading = listQuery.isFetching || isDetailReloading;
   useEffect(() => {
-    onLoadingChange?.(loading);
-  }, [loading, onLoadingChange]);
+    onLoadingChange?.(isLoading);
+  }, [isLoading, onLoadingChange]);
 
   const selectSession = (entry: SessionListEntry) => {
     const pinned = shareView === 'sessions' ? sessionTimeRangeFromCreatedAt(entry.createdAt) : null;
@@ -372,6 +387,8 @@ export function AgentSessions({
             canShare={canResume}
             artifactsSupported={artifactsSupported}
             onOpenArtifacts={handleOpenArtifacts}
+            onReload={handleReloadSessionDetail}
+            isReloading={isDetailReloading}
             {...resumeProps}
           />
           {detailEvents === undefined ? (

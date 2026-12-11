@@ -740,6 +740,49 @@ describe('foldPeerThreads', () => {
     ).toEqual({ serverName: 'linear', name: 'save_comment' });
   });
 
+  it('uses resolved tool info from a deferred call final delta', () => {
+    const state = new PeerThreadFoldState();
+    const toolCallId = 'toolu_deferred';
+    const args = JSON.stringify({ mcp_server: 'linear', tool_name: 'save_comment' });
+    ingestStreamEvent(
+      state,
+      modelMessage({
+        id: 'deferred-stream',
+        threadId: ROOT_THREAD_ID,
+        toolCalls: [
+          {
+            id: toolCallId,
+            type: 'function',
+            function: { name: 'call_tool', arguments: args },
+            toolInfo: { type: 'truefoundry-system', name: 'call_tool' },
+          },
+        ],
+      }),
+    );
+    ingestStreamEvent(state, {
+      type: 'model.message.delta',
+      id: 'deferred-stream',
+      createdAt,
+      threadId: ROOT_THREAD_ID,
+      finishReason: 'tool_calls',
+      toolCalls: [
+        {
+          index: 0,
+          id: toolCallId,
+          toolInfo: { type: 'mcp', serverId: 'linear-id', serverName: 'linear', name: 'save_comment' },
+        },
+      ],
+    });
+
+    expect(
+      resolveToolApprovalPolicyTarget({
+        state,
+        threadId: ROOT_THREAD_ID,
+        toolCallId,
+      }),
+    ).toEqual({ serverName: 'linear', name: 'save_comment' });
+  });
+
   it('does not append subscribe deltas onto a finished history model.message', () => {
     const args = JSON.stringify({
       mcp_server: 'linear',

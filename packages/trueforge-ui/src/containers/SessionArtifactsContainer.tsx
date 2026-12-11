@@ -135,6 +135,7 @@ export function SessionArtifactsContainer() {
   // `invisible` drops the collapsed card from focus once the transition ends.
   return (
     <div
+      data-slot="aui_session-artifacts"
       data-state={open ? 'open' : 'closed'}
       className={cn(
         SESSION_ARTIFACTS_TRANSITION_CLASS,

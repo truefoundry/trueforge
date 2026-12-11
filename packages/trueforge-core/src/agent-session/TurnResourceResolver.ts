@@ -62,7 +62,6 @@ function applySavedEffort(baseParams: ModelParams, effort: string | null | undef
   return { ...baseParams, reasoning_effort: effort };
 }
 
-/** Runtime id and display name of the built-in TrueForge management MCP. */
 export const TRUEFORGE_MCP_ID = 'trueforge:mcp';
 
 const TRUEFORGE_MCP_SELECTORS: ToolSelectorConfig = {
