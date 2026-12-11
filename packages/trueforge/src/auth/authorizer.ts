@@ -10,8 +10,7 @@ import {
   ARTIFACT_OWNER_PERMISSIONS,
   emptyPermissionsByResourceId,
   listPermissionsData,
-  ResourceRoleSchema,
-  ROLE_PERMISSIONS,
+  roleActions,
   SCHEDULE_OWNER_PERMISSIONS,
   SESSION_OWNER_PERMISSIONS,
   TENANT_CREATE_AGENT_PERMISSIONS,
@@ -126,10 +125,8 @@ export async function resolveSharedResourcePermissions(
   ]);
   const data = emptyPermissionsByResourceId(resourceIds);
   for (const grant of grants) {
-    const role = ResourceRoleSchema.safeParse(grant.role);
-    if (role.success) {
-      data[grant.resource_id] = [...new Set([...(data[grant.resource_id] ?? []), ...ROLE_PERMISSIONS[role.data]])];
-    }
+    const actions = roleActions({ role: grant.role, resource_type: input.resourceType });
+    data[grant.resource_id] = [...new Set([...(data[grant.resource_id] ?? []), ...actions])];
   }
   for (const id of ownedIds) {
     data[id] = [...new Set([...(data[id] ?? []), ...OWNER_PERMISSIONS[input.resourceType]])];
