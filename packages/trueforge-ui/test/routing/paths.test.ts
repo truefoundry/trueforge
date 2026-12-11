@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  buildArtifactShareHref,
   buildPath,
   buildPlaceHref,
   buildSessionResumeHref,
@@ -145,6 +146,24 @@ describe('buildPath', () => {
         href: 'https://app.example/embed?view=sessions&agentId=agent-1&s_tw=30&theme=dark&createdByMe=true',
       }),
     ).toBe('https://app.example/embed?view=shared-session&theme=dark&sessionId=sess-1');
+  });
+
+  it('builds routed and fallback artifact share hrefs', () => {
+    const withBasename = resolveRoutesConfig({ basename: '/trueforge' });
+    expect(
+      buildArtifactShareHref({
+        artifact: { id: '01abc', name: 'Dummy File' },
+        routes: withBasename,
+        href: 'https://app.example/trueforge/artifacts?theme=dark',
+      }),
+    ).toBe('https://app.example/trueforge/artifacts/dummy-file--01abc?theme=dark');
+    expect(
+      buildArtifactShareHref({
+        artifact: { id: '01abc', name: 'Dummy File' },
+        routes: null,
+        href: 'https://app.example/embed?theme=dark',
+      }),
+    ).toBe('https://app.example/artifacts/dummy-file--01abc');
   });
 });
 

@@ -7,6 +7,7 @@ import type {
   AgentSessionsServer,
   AgentSkill,
   AgentSpec,
+  ArtifactAccessServer,
   ArtifactServer,
   CatalogServer,
   ConfigurationServer,
@@ -67,6 +68,8 @@ export type CreateTrueForgeServerOptions<
   configuration?: ConfigurationServer;
   /** Session sharing (collaborator invite + list). Optional. */
   sessionAccess?: SessionAccessServer;
+  /** Artifact sharing (collaborator invite + roles). Optional until the backend is ready. */
+  artifactAccess?: ArtifactAccessServer;
   /** Authenticated caller identity. Used for tenant-scoped share copy. */
   getMe?: () => Promise<{ tenantId: string }>;
 };
@@ -97,6 +100,7 @@ export type TrueForgeServer<
     permissions?: TPermissions;
     configuration?: ConfigurationServer;
     sessionAccess?: SessionAccessServer;
+    artifactAccess?: ArtifactAccessServer;
     getMe?: () => Promise<{ tenantId: string }>;
   };
 
@@ -198,6 +202,7 @@ export function createTrueForgeServer<
     ...(opts.permissions != null ? { permissions: opts.permissions } : {}),
     ...(opts.configuration != null ? { configuration: opts.configuration } : {}),
     ...(opts.sessionAccess != null ? { sessionAccess: opts.sessionAccess } : {}),
+    ...(opts.artifactAccess != null ? { artifactAccess: opts.artifactAccess } : {}),
     ...(opts.getMe != null ? { getMe: opts.getMe } : {}),
   };
   return server;

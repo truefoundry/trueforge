@@ -58,6 +58,7 @@ export function artifactPreviewTarget({
     turnId: artifactPreviewKey(artifact),
     // A folder has no single file to read, so it reads its entry file.
     load: () => artifactServer.readArtifactFile({ id: artifact.id, ...(isDir ? { path: entryPoint } : {}) }),
+    artifact,
     // A folder opens on its entry file with the file list beside it, so the rest of its contents stay reachable.
     ...(isDir
       ? {

@@ -14,12 +14,13 @@ import { createPortal } from 'react-dom';
 import { clampPreviewWidth, sessionArtifactsReservedPx } from '../filePreview/previewPaneWidth.js';
 import { FILE_PREVIEW_HIGHLIGHT_CHAR_LIMIT, type ReadFilePreviewResult } from '../filePreview/readFilePreview.js';
 import { Icon } from '../icons/Icon.js';
-import { useSlot } from '../theme/SlotsProvider.js';
+import { useSlot, useThemeMode } from '../theme/SlotsProvider.js';
 import { artifactType } from './artifacts/artifactDisplay.js';
 import { auiButtonClass } from './lib/buttonClasses.js';
 import { cn } from './lib/cn.js';
 import { Button } from './primitives/Button.js';
 import { Spinner } from './primitives/Spinner.js';
+import { LightTooltip } from './primitives/Tooltip.js';
 
 export type FilePreviewView =
   | { status: 'loading' }
@@ -36,6 +37,8 @@ export type FilePreviewPanelProps = {
   onEnterFullPage?: () => void;
   onExitFullPage?: () => void;
   onReload?: () => void;
+  /** Host-owned share control (e.g. anchored ShareArtifactDialog trigger). */
+  shareControl?: ReactNode;
   downloadBusy?: boolean;
   /** Folder artifacts show `browser` beside the preview; maximized with a file open, the list is hidden. */
   folder?: { browser: ReactNode; fileOpen: boolean };
@@ -49,6 +52,7 @@ export type FilePreviewPanelProps = {
 function PreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
   const SyntaxHighlighter = useSlot('SyntaxHighlighter');
   const Markdown = useSlot('Markdown');
+  const darkTheme = useThemeMode() === 'dark';
 
   if (view.status === 'loading') {
     return (
@@ -110,7 +114,9 @@ function PreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
         code={view.text}
         language={view.language}
         showLineNumbers
-        className="my-0 h-full rounded-none"
+        darkTheme={darkTheme}
+        // Stretch the highlighted `pre` past the code so its theme background fills the panel.
+        className="my-0 flex h-full min-h-full flex-col rounded-none [&>pre]:flex-1"
       />
     );
   }
@@ -186,6 +192,7 @@ export function FilePreviewPanel({
   onEnterFullPage,
   onExitFullPage,
   onReload,
+  shareControl,
   downloadBusy = false,
   folder,
   widthPx,
@@ -314,9 +321,7 @@ export function FilePreviewPanel({
       onKeyDown={onPanelKeyDown}
       style={placement === 'side' && widthPx != null ? { width: `${widthPx}px` } : undefined}
       className={cn(
-        'aui-file-preview relative flex min-h-0 min-w-0 flex-col outline-none',
-        // Drawer fill matches SideDrawer (`card-bg`, same as Save agent); other placements keep page surface.
-        placement === 'fill' ? 'bg-card-bg' : 'bg-primary-bg',
+        'aui-file-preview relative flex min-h-0 min-w-0 flex-col bg-primary-bg outline-none',
         placement === 'overlay' && 'absolute inset-0 z-30',
         // Fills the chat pane only. The app sidebar and top bar stay visible.
         placement === 'full' && 'absolute inset-0 z-30 overflow-hidden rounded-xl',
@@ -354,7 +359,7 @@ export function FilePreviewPanel({
           </div>
         </div>
       ) : null}
-      <header className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-3">
+      <header className="flex h-11 shrink-0 items-center gap-1.5 border-b border-border py-0 pl-3 pr-2.5">
         <Icon
           name={previewing ? artifactType({ name, isDir: false }).icon : 'folder'}
           size={16}
@@ -362,62 +367,68 @@ export function FilePreviewPanel({
         />
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-text-primary">{name}</span>
         {onReload != null && previewing ? (
-          <Button.Ghost
-            type="button"
-            size="icon"
-            className="h-7 w-7"
-            onClick={onReload}
-            disabled={view.status === 'loading'}
-            aria-label="Reload preview"
-            title="Reload preview"
-          >
-            <Icon name="refresh-cw" size={14} className={cn(view.status === 'loading' && 'animate-spin')} />
-          </Button.Ghost>
+          <LightTooltip title="Reload" side="bottom">
+            <Button.Ghost
+              type="button"
+              size="icon"
+              className="h-7 w-7"
+              onClick={onReload}
+              disabled={view.status === 'loading'}
+              aria-label="Reload preview"
+            >
+              <Icon name="refresh-cw" size={14} className={cn(view.status === 'loading' && 'animate-spin')} />
+            </Button.Ghost>
+          </LightTooltip>
         ) : null}
         {placement === 'full' && onExitFullPage != null ? (
-          <button
-            type="button"
-            onClick={handleExitFullPage}
-            aria-label="Exit full page"
-            title="Exit full page"
-            className={auiButtonClass({ variant: 'ghost', size: 'icon', className: 'h-7 w-7' })}
-          >
-            <Icon name="compress" size={14} />
-          </button>
+          <LightTooltip title="Exit full page" side="bottom">
+            <button
+              type="button"
+              onClick={handleExitFullPage}
+              aria-label="Exit full page"
+              className={auiButtonClass({ variant: 'ghost', size: 'icon', className: 'h-7 w-7' })}
+            >
+              <Icon name="compress" size={14} />
+            </button>
+          </LightTooltip>
         ) : null}
         {placement !== 'full' && onEnterFullPage != null ? (
-          <button
-            type="button"
-            onClick={handleEnterFullPage}
-            aria-label="Full page"
-            title="Full page"
-            className={auiButtonClass({ variant: 'ghost', size: 'icon', className: 'h-7 w-7' })}
-          >
-            <Icon name="expand" size={14} />
-          </button>
+          <LightTooltip title="Full page" side="bottom">
+            <button
+              type="button"
+              onClick={handleEnterFullPage}
+              aria-label="Full page"
+              className={auiButtonClass({ variant: 'ghost', size: 'icon', className: 'h-7 w-7' })}
+            >
+              <Icon name="expand" size={14} />
+            </button>
+          </LightTooltip>
         ) : null}
+        {shareControl}
         {previewing ? (
+          <LightTooltip title="Download" side="bottom">
+            <button
+              type="button"
+              onClick={onDownload}
+              disabled={downloadBusy}
+              aria-busy={downloadBusy || undefined}
+              aria-label={downloadBusy ? `Downloading ${name}` : `Download ${name}`}
+              className={auiButtonClass({ variant: 'ghost', size: 'icon', className: 'h-7 w-7' })}
+            >
+              {downloadBusy ? <Spinner size={14} /> : <Icon name="download" size={14} />}
+            </button>
+          </LightTooltip>
+        ) : null}
+        <LightTooltip title="Close" side="bottom">
           <button
             type="button"
-            onClick={onDownload}
-            disabled={downloadBusy}
-            aria-busy={downloadBusy || undefined}
-            aria-label={downloadBusy ? `Downloading ${name}` : `Download ${name}`}
-            title="Download"
+            onClick={onClose}
+            aria-label="Close preview"
             className={auiButtonClass({ variant: 'ghost', size: 'icon', className: 'h-7 w-7' })}
           >
-            {downloadBusy ? <Spinner size={14} /> : <Icon name="download" size={14} />}
+            <Icon name="xmark" size={14} />
           </button>
-        ) : null}
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close preview"
-          title="Close preview"
-          className={auiButtonClass({ variant: 'ghost', size: 'icon', className: 'h-7 w-7' })}
-        >
-          <Icon name="xmark" size={14} />
-        </button>
+        </LightTooltip>
       </header>
       <div className="flex min-h-0 flex-1">
         {/* Stays mounted when hidden so expanded folders survive a maximize/restore. */}

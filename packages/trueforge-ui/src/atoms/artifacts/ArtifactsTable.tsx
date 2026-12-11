@@ -18,9 +18,10 @@ export type ArtifactsTableProps = {
   onOpen: (artifact: Artifact) => void;
   onDownload: (artifact: Artifact) => void;
   onEdit: (artifact: Artifact) => void;
+  onShare: (artifact: Artifact) => void;
 };
 
-export function ArtifactsTable({ artifacts, selectedKey, onOpen, onDownload, onEdit }: ArtifactsTableProps) {
+export function ArtifactsTable({ artifacts, selectedKey, onOpen, onDownload, onEdit, onShare }: ArtifactsTableProps) {
   const columns: ColumnDef<Artifact>[] = [
     {
       accessorKey: 'name',
@@ -80,10 +81,11 @@ export function ArtifactsTable({ artifacts, selectedKey, onOpen, onDownload, onE
               </button>
             }
           >
-            <RowActionItem label="Edit" icon="pencil" reason={undefined} onClick={() => onEdit(artifact)} />
+            <RowActionItem label="Share" icon="share" onClick={() => onShare(artifact)} />
+            <RowActionItem label="Edit" icon="pencil" onClick={() => onEdit(artifact)} />
             {/* The API serves files one by one and has no archive route, so a folder has nothing to download. */}
             {artifact.filesMetadata.isDir ? null : (
-              <RowActionItem label="Download" icon="download" reason={undefined} onClick={() => onDownload(artifact)} />
+              <RowActionItem label="Download" icon="download" onClick={() => onDownload(artifact)} />
             )}
           </DropdownMenu>
         );

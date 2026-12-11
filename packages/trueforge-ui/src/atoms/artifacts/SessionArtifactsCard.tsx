@@ -4,8 +4,10 @@ import { useEffect, useState, type ReactNode } from 'react';
 
 import { Icon } from '../../icons/Icon.js';
 import type { Artifact } from '../../server/types.js';
+import { useSlot } from '../../theme/SlotsProvider.js';
 import { cn } from '../lib/cn.js';
 import { Skeleton } from '../primitives/Skeleton.js';
+import { LightTooltip } from '../primitives/Tooltip.js';
 import { artifactPreviewKey, artifactType } from './artifactDisplay.js';
 
 /** Rows shown before "Show N more", so a long session does not cover the chat. */
@@ -23,6 +25,8 @@ export type SessionArtifactsCardProps = {
   onToggleFolder?: (artifact: Artifact) => void;
   /** When a nested file is previewed (including auto-open), expand those folders so the tree can highlight it. */
   foldersWithOpenFile?: ReadonlySet<string>;
+  /** When false, hides the hover share control. Defaults to true. */
+  shareEnabled?: boolean;
   className?: string;
 };
 
@@ -48,8 +52,10 @@ export function SessionArtifactsCard({
   renderFolderFiles,
   onToggleFolder,
   foldersWithOpenFile,
+  shareEnabled = true,
   className,
 }: SessionArtifactsCardProps) {
+  const ShareArtifactDialog = useSlot('ShareArtifactDialog');
   const [expanded, setExpanded] = useState(false);
   const [openFolders, setOpenFolders] = useState<ReadonlySet<string>>(new Set());
   const hiddenCount = Math.max(artifacts.length - SESSION_ARTIFACTS_VISIBLE_COUNT, 0);
@@ -92,24 +98,41 @@ export function SessionArtifactsCard({
     const type = artifactType({ name: artifact.name, isDir });
     const asTree = isDir && renderFolderFiles != null;
     const folderOpen = asTree && openFolders.has(artifact.id);
-    return (
-      <>
+    const selected = artifactPreviewKey(artifact) === selectedKey;
+    const shareTrigger = (
+      <LightTooltip title="Share" side="bottom">
         <button
           type="button"
-          title={artifact.name}
-          {...(asTree ? { 'aria-expanded': folderOpen } : {})}
-          onClick={() => (asTree ? toggleFolder(artifact) : onOpen(artifact))}
+          aria-label={`Share ${artifact.name}`}
+          className="text-text-secondary hover:text-text-primary flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+        >
+          <Icon name="share" size={14} />
+        </button>
+      </LightTooltip>
+    );
+    return (
+      <>
+        <div
           className={cn(
-            'flex w-full cursor-pointer items-center gap-2 rounded-md px-1 py-1.5 text-left text-xs text-text-primary hover:bg-secondary-button-hover',
-            artifactPreviewKey(artifact) === selectedKey && 'bg-secondary-button-hover',
+            'group flex w-full items-center gap-1 rounded-md py-1.5 pl-1 pr-2 hover:bg-secondary-button-hover',
+            selected && 'bg-secondary-button-hover',
           )}
         >
-          {asTree ? (
-            <Icon name={folderOpen ? 'chevron-down' : 'chevron-right'} size={14} className="text-text-secondary" />
-          ) : null}
-          <Icon name={type.icon} size={14} className="text-primary-button-bg" />
-          <span className="min-w-0 flex-1 truncate">{artifact.name}</span>
-        </button>
+          <button
+            type="button"
+            title={artifact.name}
+            {...(asTree ? { 'aria-expanded': folderOpen } : {})}
+            onClick={() => (asTree ? toggleFolder(artifact) : onOpen(artifact))}
+            className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left text-xs text-text-primary"
+          >
+            {asTree ? (
+              <Icon name={folderOpen ? 'chevron-down' : 'chevron-right'} size={14} className="text-text-secondary" />
+            ) : null}
+            <Icon name={type.icon} size={14} className="text-primary-button-bg" />
+            <span className="min-w-0 flex-1 truncate">{artifact.name}</span>
+          </button>
+          {shareEnabled ? <ShareArtifactDialog artifact={artifact} trigger={shareTrigger} /> : null}
+        </div>
         {folderOpen ? <div className="pl-3">{renderFolderFiles(artifact)}</div> : null}
       </>
     );

@@ -1,3 +1,4 @@
+import { artifactRef } from '../utils/artifactRef.js';
 import { clearEnvironmentShareSearch } from '../utils/environmentShareUrl.js';
 import { clearLibraryShareSearch } from '../utils/libraryShareUrl.js';
 import {
@@ -179,6 +180,33 @@ export function buildSharedSessionHref({
     timeRange: null,
     createdByMe: null,
   });
+  return url.toString();
+}
+
+/** Absolute artifact preview URL for the share dialog copy action. */
+export function buildArtifactShareHref({
+  artifact,
+  routes,
+  href = typeof window === 'undefined' ? 'http://localhost/' : window.location.href,
+}: {
+  artifact: { name: string; id: string };
+  routes: ResolvedRoutes | null;
+  href?: string;
+}): string {
+  const ref = artifactRef(artifact);
+  const place: RoutePlace = { type: 'artifact', artifactRef: ref };
+  const url = new URL(href);
+  const artifactPath = routes == null ? null : buildPath(place, routes);
+  if (routes != null && artifactPath != null) {
+    const basename = routes.basename.endsWith('/') ? routes.basename.slice(0, -1) : routes.basename;
+    url.pathname = `${basename}${artifactPath}` || '/';
+    url.search = sanitizeSearchForPlace(place, url.search);
+    url.hash = '';
+    return url.toString();
+  }
+  url.pathname = `/artifacts/${encodeURIComponent(ref)}`;
+  url.search = '';
+  url.hash = '';
   return url.toString();
 }
 

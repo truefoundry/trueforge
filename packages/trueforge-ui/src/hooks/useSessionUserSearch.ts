@@ -4,13 +4,26 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useToasterOptional } from '../containers/ToasterContainer.js';
 import { useOptionalServer } from '../server/ServerContext.js';
-import type { DirectoryUser } from '../server/types.js';
+import type { DirectoryUser, ListResult } from '../server/types.js';
 
 const SEARCH_DEBOUNCE_MS = 250;
 const SEARCH_PAGE_SIZE = 25;
 
+export type SearchUsersFn = (req: {
+  query?: string;
+  limit?: number;
+  pageToken?: string;
+}) => Promise<ListResult<DirectoryUser>>;
+
 /** Debounced directory search for the invite input; an empty query lists nothing. */
-export function useSessionUserSearch({ enabled }: { enabled: boolean }): {
+export function useSessionUserSearch({
+  enabled,
+  searchUsers: searchUsersOverride,
+}: {
+  enabled: boolean;
+  /** When set, replaces the default `sessionAccess.searchUsers` lookup. */
+  searchUsers?: SearchUsersFn;
+}): {
   query: string;
   setQuery: (query: string) => void;
   users: DirectoryUser[];
@@ -19,6 +32,7 @@ export function useSessionUserSearch({ enabled }: { enabled: boolean }): {
   loadMore: () => void;
 } {
   const sessionAccess = useOptionalServer()?.sessionAccess;
+  const searchUsers = searchUsersOverride ?? sessionAccess?.searchUsers;
   const toaster = useToasterOptional();
   const [query, setQueryState] = useState('');
   const [users, setUsers] = useState<DirectoryUser[]>([]);
@@ -35,11 +49,11 @@ export function useSessionUserSearch({ enabled }: { enabled: boolean }): {
 
   const fetchPage = useCallback(
     async ({ term, pageToken }: { term: string; pageToken?: string }) => {
-      if (sessionAccess == null) return;
+      if (searchUsers == null) return;
       const requestId = ++requestIdRef.current;
       setLoading(true);
       try {
-        const page = await sessionAccess.searchUsers({
+        const page = await searchUsers({
           query: term,
           limit: SEARCH_PAGE_SIZE,
           ...(pageToken === undefined ? {} : { pageToken }),
@@ -57,7 +71,7 @@ export function useSessionUserSearch({ enabled }: { enabled: boolean }): {
         if (requestId === requestIdRef.current) setLoading(false);
       }
     },
-    [sessionAccess, toaster],
+    [searchUsers, toaster],
   );
 
   useEffect(() => {
@@ -67,7 +81,7 @@ export function useSessionUserSearch({ enabled }: { enabled: boolean }): {
     setUsers([]);
     setNextPageToken(undefined);
 
-    if (!enabled || sessionAccess == null || term.length === 0) {
+    if (!enabled || searchUsers == null || term.length === 0) {
       setLoading(false);
       return undefined;
     }
@@ -77,7 +91,7 @@ export function useSessionUserSearch({ enabled }: { enabled: boolean }): {
       void fetchPage({ term });
     }, SEARCH_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-  }, [enabled, fetchPage, query, sessionAccess]);
+  }, [enabled, fetchPage, query, searchUsers]);
 
   const loadMore = useCallback(() => {
     if (nextPageToken == null || loading) return;

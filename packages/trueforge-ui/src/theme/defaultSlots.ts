@@ -43,6 +43,7 @@ import { PushArtifactResult } from '../atoms/artifacts/PushArtifactResult.js';
 import { SessionArtifactsCard } from '../atoms/artifacts/SessionArtifactsCard.js';
 import { SessionArtifactsDrawer } from '../atoms/artifacts/SessionArtifactsDrawer.js';
 import { SessionArtifactsToggleButton } from '../atoms/artifacts/SessionArtifactsToggleButton.js';
+import { ShareArtifactDialog } from '../atoms/artifacts/ShareArtifactDialog.js';
 import { ArtifactsButton } from '../atoms/ArtifactsButton.js';
 import { AssistantMessageBubble } from '../atoms/AssistantMessageBubble.js';
 import { AttachmentCard } from '../atoms/AttachmentCard.js';
@@ -320,6 +321,7 @@ export const defaultSlots = {
   SessionArtifactsDrawer,
   SessionArtifactsDrawerContainer,
   SessionArtifactsToggleButton,
+  ShareArtifactDialog,
   SaveAgentButton,
   AgentUnsavedChangesStatus,
   SaveAgentForm,

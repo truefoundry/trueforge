@@ -79,7 +79,7 @@ describe('SessionArtifactsCard', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: /Site/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Site' })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('folder files')).toBeInTheDocument();
     expect(renderFolderFiles).toHaveBeenCalledWith(folder);
   });
@@ -99,7 +99,7 @@ describe('SessionArtifactsCard', () => {
       />,
     );
 
-    const row = screen.getByRole('button', { name: /Site/ });
+    const row = screen.getByRole('button', { name: 'Site' });
     expect(row).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText('folder files')).not.toBeInTheDocument();
 
@@ -123,7 +123,7 @@ describe('SessionArtifactsCard', () => {
     const onOpen = vi.fn();
     render(<SessionArtifactsCard artifacts={[folder]} selectedKey={undefined} onOpen={onOpen} />);
 
-    const row = screen.getByRole('button', { name: /Site/ });
+    const row = screen.getByRole('button', { name: 'Site' });
     expect(row).not.toHaveAttribute('aria-expanded');
     fireEvent.click(row);
     expect(onOpen).toHaveBeenCalledWith(folder);
@@ -145,8 +145,25 @@ describe('SessionArtifactsCard', () => {
     if (selected === undefined) throw new Error('missing fixture');
     render(<SessionArtifactsCard artifacts={artifacts} selectedKey={artifactPreviewKey(selected)} onOpen={onOpen} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /a\.png/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'a.png' }));
     expect(onOpen).toHaveBeenCalledWith(artifacts[0]);
-    expect(screen.getByRole('button', { name: /b\.html/ })).toHaveClass('bg-secondary-button-hover');
+    expect(screen.getByRole('button', { name: 'b.html' }).parentElement).toHaveClass('bg-secondary-button-hover');
+  });
+
+  it('shows a hover-only share button that opens the share popup', async () => {
+    const first = artifacts[0];
+    if (first === undefined) throw new Error('missing fixture');
+    render(<SessionArtifactsCard artifacts={[first]} selectedKey={undefined} onOpen={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: `Share ${first.name}` }));
+    expect(await screen.findByText(`Share "${first.name}"`)).toBeInTheDocument();
+  });
+
+  it('hides the share control when shareEnabled is false', () => {
+    const first = artifacts[0];
+    if (first === undefined) throw new Error('missing fixture');
+    render(<SessionArtifactsCard artifacts={[first]} selectedKey={undefined} onOpen={vi.fn()} shareEnabled={false} />);
+
+    expect(screen.queryByRole('button', { name: `Share ${first.name}` })).not.toBeInTheDocument();
   });
 });
