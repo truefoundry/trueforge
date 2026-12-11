@@ -110,6 +110,17 @@
             },
             "default": "./dist/esm/api/resources/models/exports.mjs"
         },
+        "./roleAssignments": {
+            "import": {
+                "types": "./dist/esm/api/resources/roleAssignments/exports.d.mts",
+                "default": "./dist/esm/api/resources/roleAssignments/exports.mjs"
+            },
+            "require": {
+                "types": "./dist/cjs/api/resources/roleAssignments/exports.d.ts",
+                "default": "./dist/cjs/api/resources/roleAssignments/exports.js"
+            },
+            "default": "./dist/esm/api/resources/roleAssignments/exports.mjs"
+        },
         "./sandboxEnvironments": {
             "import": {
                 "types": "./dist/esm/api/resources/sandboxEnvironments/exports.d.mts",

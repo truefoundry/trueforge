@@ -9,8 +9,8 @@ describe('createHarnessPermissionsServer', () => {
     const fetchMock: typeof fetch = vi.fn(async (input, init) => {
       expect(String(input)).toBe('https://trueforge.test/api/internal/list-permissions');
       expect(init?.method).toBe('POST');
-      expect(init?.body).toBe(JSON.stringify({ resource_type: 'agent', resource_ids: ['agent-1'] }));
-      return Response.json({ data: { type: 'agent', permissions: { 'agent-1': ['USE'] } } });
+      expect(init?.body).toBe(JSON.stringify({ resources: [{ resource_type: 'agent', resource_ids: ['agent-1'] }] }));
+      return Response.json({ data: [{ type: 'agent', permissions: { 'agent-1': ['USE'] } }] });
     });
     const server = createHarnessPermissionsServer({
       baseUrl: 'https://trueforge.test',
