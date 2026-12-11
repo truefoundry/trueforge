@@ -3,6 +3,7 @@ import { AgentHarnessError, InvalidAgentSendInputError } from '../errors';
 import {
   EventType,
   newEventId,
+  ToolApprovalPolicyExpireAtSchema,
   type MCPServerInitInfo,
   type ModelMessageEvent,
   type ToolApprovalPolicy,
@@ -289,8 +290,9 @@ export class AgentThreadOrchestrator {
     yield* thread.send(messages);
   }
 
-  // Pure: every `server_name` must match an approval tool set on some thread. Returns one
-  // error string per unknown name (empty when all valid). Applies nothing.
+  // Pure: every `server_name` must match an approval tool set on some thread, and every `expire_at`
+  // must be an ISO 8601 timestamp with a timezone. Returns one error string per problem (empty
+  // when all valid). Applies nothing.
   private validateApprovalPolicies(policies: ToolApprovalPolicyItem[]): string[] {
     const knownServerNames = new Set<string>();
     for (const thread of this.agentThreads.values()) {
@@ -303,6 +305,12 @@ export class AgentThreadOrchestrator {
     policies.forEach((policy, index) => {
       if (!knownServerNames.has(policy.server_name)) {
         errors.push(`policies[${String(index)}]: unknown server_name '${policy.server_name}'`);
+      }
+      const expireAt = policy.policy.expire_at;
+      if (expireAt !== undefined && !ToolApprovalPolicyExpireAtSchema.safeParse(expireAt).success) {
+        errors.push(
+          `policies[${String(index)}]: expire_at '${expireAt}' must be an ISO 8601 timestamp with a timezone, such as '2026-01-01T00:00:00Z'`,
+        );
       }
     });
     return errors;

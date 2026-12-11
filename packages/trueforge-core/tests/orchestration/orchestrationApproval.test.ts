@@ -660,6 +660,59 @@ describe('orchestration: a policy that lands mid-pause resolves an existing pend
     ).rejects.toThrow(/unknown server_name/);
     expect(toolSet.getApprovalPolicies()).toEqual({});
   });
+
+  it.each(['10m', 'tomorrow', '2099-01-01T00:00:00'])(
+    'send() rejects a policy whose expire_at %p is not an ISO 8601 timestamp with a timezone',
+    async expireAt => {
+      const { orchestrator, toolSet } = makeApprovalHarnessWithUserToolSet(ROOT_FINAL);
+
+      await expect(
+        (async () => {
+          for await (const _batch of orchestrator.send([
+            {
+              type: EventType.USER_TOOL_APPROVAL_POLICY,
+              id: newEventId(),
+              created_at: new Date().toISOString(),
+              policies: [
+                {
+                  server_name: POLICY_SERVER_NAME,
+                  name: WRITE_NOTE_TOOL_NAME,
+                  policy: { type: 'allow_session', expire_at: expireAt },
+                },
+              ],
+            },
+          ])) {
+            void _batch;
+          }
+        })(),
+      ).rejects.toThrow(`policies[0]: expire_at '${expireAt}' must be an ISO 8601 timestamp with a timezone`);
+      expect(toolSet.getApprovalPolicies()).toEqual({});
+    },
+  );
+
+  it.each(['2099-01-01T00:00:00Z', '2099-01-01T05:30:00+05:30', '2000-01-01T00:00:00.000Z'])(
+    'send() accepts expire_at %p, including one already in the past',
+    async expireAt => {
+      const { orchestrator } = makeApprovalHarnessWithUserToolSet(ROOT_FINAL);
+
+      for await (const _batch of orchestrator.send([
+        {
+          type: EventType.USER_TOOL_APPROVAL_POLICY,
+          id: newEventId(),
+          created_at: new Date().toISOString(),
+          policies: [
+            {
+              server_name: POLICY_SERVER_NAME,
+              name: WRITE_NOTE_TOOL_NAME,
+              policy: { type: 'allow_session', expire_at: expireAt },
+            },
+          ],
+        },
+      ])) {
+        void _batch;
+      }
+    },
+  );
 });
 
 describe('orchestration: a policy that lands while the root is finishing', () => {

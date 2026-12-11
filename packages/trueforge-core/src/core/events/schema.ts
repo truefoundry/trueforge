@@ -114,6 +114,10 @@ export const UserToolResponseMessageSchema = z
   })
   .openapi('UserToolResponseInputEvent');
 
+// Checked when a policy is sent, not on the shared schema: that schema also describes policies
+// already persisted on MCP server init info, which must keep loading.
+export const ToolApprovalPolicyExpireAtSchema = z.iso.datetime({ offset: true });
+
 export const ToolApprovalPolicyAllowSessionSchema = z
   .object({
     type: z.literal('allow_session').describe('Allow matching tool calls for the rest of this session.'),
