@@ -153,7 +153,7 @@ export function reconcileDraftSandbox({
   artifactsStatus?: NonNullable<AgentBuilderCapabilitiesResponse['data']['artifacts']>['status'] | undefined;
   /** User turned Artifacts off in New Chat. Not set when Artifacts were off only because no sandbox was available. */
   artifactsExplicitOff?: boolean;
-  /** An existing chat keeps its own artifacts choice; it is only cleared when the sandbox goes away. */
+  /** An existing chat keeps its stored artifacts value as-is; only its sandbox follows capabilities. */
   editsStoredSpec?: boolean;
   kind?: DraftPreferenceKind;
 }): Partial<AgentSpec> {
@@ -162,16 +162,14 @@ export function reconcileDraftSandbox({
     const current = readDraftSandboxEnabled(agentSpec);
     const sandboxInSync = sandboxEnabled ? current === true : current !== true;
     // When a New Chat has a sandbox and the tenant supports artifacts, we turn them on unless the user opted out.
-    const wantArtifacts = editsStoredSpec
-      ? sandboxEnabled && agentSpec.config?.artifacts?.enabled === true
-      : sandboxEnabled && artifactsStatus === 'enabled' && !artifactsExplicitOff;
-    const artifactsInSync = (agentSpec.config?.artifacts?.enabled === true) === wantArtifacts;
+    const wantArtifacts = sandboxEnabled && artifactsStatus === 'enabled' && !artifactsExplicitOff;
+    const artifactsInSync = editsStoredSpec || (agentSpec.config?.artifacts?.enabled === true) === wantArtifacts;
     if (sandboxInSync && artifactsInSync) return {};
     return {
       config: {
         ...agentSpec.config,
         ...(sandboxInSync ? {} : { sandbox: { ...agentSpec.config?.sandbox, enabled: sandboxEnabled } }),
-        artifacts: { enabled: wantArtifacts },
+        ...(editsStoredSpec ? {} : { artifacts: { enabled: wantArtifacts } }),
       },
     };
   }

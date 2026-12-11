@@ -168,6 +168,27 @@ describe('DraftCatalogProvider', () => {
     }
   });
 
+  it('keeps an existing chat artifacts on through a sandbox outage', () => {
+    const model = { type: 'fixed' as const, name: 'model' };
+    const outage = reconcileDraftSandbox({
+      agentSpec: { model, config: { sandbox: { enabled: true }, artifacts: { enabled: true } } },
+      sandboxEnabled: false,
+      artifactsStatus: 'enabled',
+      editsStoredSpec: true,
+      kind: 'chat',
+    });
+    expect(outage).toEqual({ config: { sandbox: { enabled: false }, artifacts: { enabled: true } } });
+
+    const recovered = reconcileDraftSandbox({
+      agentSpec: { model, ...outage },
+      sandboxEnabled: true,
+      artifactsStatus: 'enabled',
+      editsStoredSpec: true,
+      kind: 'chat',
+    });
+    expect(recovered).toEqual({ config: { sandbox: { enabled: true }, artifacts: { enabled: true } } });
+  });
+
   it('does not update New Chat or New Agent when artifacts already match', () => {
     expect(
       reconcileDraftSandbox({
