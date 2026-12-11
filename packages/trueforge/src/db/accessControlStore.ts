@@ -14,31 +14,39 @@ export interface StoredGrantSubject {
   subject_id: string;
 }
 
+/** A `tenant` subject is everyone in the tenant. */
+export interface RoleGrantSubject {
+  subject_type: AccessControlSubjectType | 'tenant';
+  subject_id: string;
+}
+
 /** Tenant subjects are stored as `user` / `*`; another tenant's subject matches nothing and is dropped. */
 export function toStoredGrantSubjects(input: {
   tenant_id: string;
-  subjects: readonly SessionGrantSubject[];
+  subjects: readonly RoleGrantSubject[];
 }): StoredGrantSubject[] {
   return input.subjects.flatMap((subject): StoredGrantSubject[] => {
-    if (subject.subject_type === 'user') {
-      return [{ subject_type: 'user', subject_id: subject.subject_id }];
+    if (subject.subject_type !== 'tenant') {
+      return [{ subject_type: subject.subject_type, subject_id: subject.subject_id }];
     }
     return subject.subject_id === input.tenant_id ? [{ subject_type: 'user', subject_id: ALL_USERS_SUBJECT_ID }] : [];
   });
 }
 
-/** Session grants only expose user and tenant subjects, so other subject types are skipped. */
-export function fromStoredGrantSubject(input: {
-  tenant_id: string;
-  subject_type: AccessControlSubjectType;
-  subject_id: string;
-}): SessionGrantSubject | undefined {
-  if (input.subject_type !== 'user') {
-    return undefined;
-  }
-  return input.subject_id === ALL_USERS_SUBJECT_ID
+export function fromStoredRoleGrantSubject(input: { tenant_id: string } & StoredGrantSubject): RoleGrantSubject {
+  return input.subject_type === 'user' && input.subject_id === ALL_USERS_SUBJECT_ID
     ? { subject_type: 'tenant', subject_id: input.tenant_id }
-    : { subject_type: 'user', subject_id: input.subject_id };
+    : { subject_type: input.subject_type, subject_id: input.subject_id };
+}
+
+/** Session grants only expose user and tenant subjects, so other subject types are skipped. */
+export function fromStoredGrantSubject(
+  input: { tenant_id: string } & StoredGrantSubject,
+): SessionGrantSubject | undefined {
+  const subject = fromStoredRoleGrantSubject(input);
+  return subject.subject_type === 'user' || subject.subject_type === 'tenant'
+    ? { subject_type: subject.subject_type, subject_id: subject.subject_id }
+    : undefined;
 }
 
 export interface AccessGrantRecord {
@@ -71,7 +79,7 @@ export interface DeleteAccessGrantsInput {
   subjects: SessionGrantSubject[];
 }
 
-export interface RoleGrantRecord extends StoredGrantSubject {
+export interface RoleGrantRecord extends RoleGrantSubject {
   resource_id: string;
   role: string;
   /** ISO-8601 UTC instant. */
@@ -82,7 +90,7 @@ export interface ListSubjectRoleGrantsInput {
   tenant_id: string;
   resource_type: string;
   resource_ids: readonly string[];
-  subjects: readonly StoredGrantSubject[];
+  subjects: readonly RoleGrantSubject[];
 }
 
 export interface ListResourceRoleGrantsInput {
