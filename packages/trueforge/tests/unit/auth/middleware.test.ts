@@ -71,6 +71,7 @@ describe('createAuthMiddleware / buildAdminAuthMiddleware', () => {
       authenticate: async () => {
         throw new HTTPException(500, { message: 'TrueFoundry ServiceFoundry session request failed' });
       },
+      refresh: jest.fn(),
     };
     const res = await createApp(authenticator).request('/api/v1/models');
     expect(res.status).toBe(500);
