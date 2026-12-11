@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import { useToasterOptional } from '../containers/ToasterContainer.js';
 import { useCanCreateAgent } from '../hooks/useCanCreateAgent.js';
+import { useSessionShareSearch } from '../hooks/useSessionShareSearch.js';
 import { Icon } from '../icons/Icon.js';
 import { useOptionalServer } from '../server/ServerContext.js';
 import { useOptionalShellMode } from '../server/ShellModeContext.js';
@@ -57,6 +58,7 @@ export function AgentOverflowMenu({
   const builder = useOptionalServer();
   const shell = useOptionalShellMode();
   const toaster = useToasterOptional();
+  const { updateShareSearch } = useSessionShareSearch();
   const PermissionGuard = useSlot('PermissionGuard');
   const SaveAgentForm = useSlot('SaveAgentForm');
   const { canCreateAgent, loading: createAgentPermissionLoading } = useCanCreateAgent();
@@ -116,7 +118,17 @@ export function AgentOverflowMenu({
       });
       setCloneOpen(false);
       setCloneSpec(null);
-      shell?.openLibraryAgent(result.agentId ?? normalizedName);
+      const clonedAgentId = result.agentId ?? normalizedName;
+      // Clear source agent/session share params so reload opens the clone, not the original.
+      updateShareSearch({
+        agentId: clonedAgentId,
+        tab: 'overview',
+        sessionId: null,
+        view: null,
+        timeRange: null,
+        createdByMe: null,
+      });
+      shell?.openLibraryAgent(clonedAgentId);
     } catch (caught) {
       setCloneError(getErrorMessage(caught, 'Could not clone agent'));
     } finally {

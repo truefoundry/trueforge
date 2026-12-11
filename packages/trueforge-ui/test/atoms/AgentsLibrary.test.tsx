@@ -498,6 +498,11 @@ describe('AgentsLibrary', () => {
   });
 
   it('opens Clone Agent drawer on Clone, creates on save, and opens the cloned agent', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/library?theme=dark&agentId=writer-id&tab=sessions&sessionId=sess-source&view=sessions',
+    );
     const saveAgent = vi.fn(async () => ({ agentId: 'writer-clone-id' }));
     const server = createMockAgentUIServer({
       searchAgents: vi.fn(async () => ({
@@ -543,6 +548,12 @@ describe('AgentsLibrary', () => {
       expect(screen.queryByRole('dialog', { name: 'Clone Agent' })).not.toBeInTheDocument();
       expect(screen.getByTestId('library-agent-id')).toHaveTextContent('writer-clone-id');
     });
+    const params = new URL(window.location.href).searchParams;
+    expect(params.get('theme')).toBe('dark');
+    expect(params.get('agentId')).toBe('writer-clone-id');
+    expect(params.get('tab')).toBe('overview');
+    expect(params.get('sessionId')).toBeNull();
+    expect(params.get('view')).toBeNull();
   });
 
   it('deletes an agent only after the confirmation dialog is accepted', async () => {
