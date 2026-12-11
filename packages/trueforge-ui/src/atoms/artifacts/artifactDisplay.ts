@@ -90,3 +90,19 @@ export function artifactType({ name, isDir }: { name: string; isDir: boolean }):
   if (kind === 'pdf') return { label: 'Pdf', icon: 'file-text' };
   return FILE_TYPE;
 }
+
+/**
+ * Icon for an attached artifact chip. Prefer `entryPoint` for file-type icons when the
+ * display name has no extension; folders always use the folder icon.
+ */
+export function artifactAttachmentIconName({
+  name,
+  isDir,
+  entryPoint,
+}: {
+  name: string;
+  isDir: boolean;
+  entryPoint?: string | undefined;
+}): string {
+  return artifactType({ name: entryPoint && entryPoint.length > 0 ? entryPoint : name, isDir }).icon;
+}

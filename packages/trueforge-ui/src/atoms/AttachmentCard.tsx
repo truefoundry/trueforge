@@ -21,6 +21,8 @@ export type AttachmentCardProps = {
   sizeBytes?: number;
   previewSrc?: string;
   isImage?: boolean;
+  /** Overrides the file-extension icon (e.g. artifact chips). */
+  iconName?: string;
   size?: AttachmentCardSize;
   /** When set, constrains image preview and file chip width to this rem size. */
   previewRem?: number;
@@ -56,6 +58,7 @@ export function AttachmentCard({
   sizeBytes,
   previewSrc,
   isImage = false,
+  iconName,
   size = 'chip',
   previewRem,
   onRemove,
@@ -81,7 +84,7 @@ export function AttachmentCard({
   }
 
   const imageChip = isImage && previewSrc != null;
-  const fileIcon = getAttachmentFileIconName(name);
+  const fileIcon = iconName ?? getAttachmentFileIconName(name);
   const metaLabel = isPastedTextAttachmentName(name)
     ? 'Pasted'
     : sizeBytes == null

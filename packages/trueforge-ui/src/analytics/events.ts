@@ -11,6 +11,7 @@ export const AnalyticsEvents = {
   },
   Attachment: {
     PICKED: 'trueforge.agent.attachment_picked',
+    ARTIFACT_ATTACHED: 'trueforge.agent.attachment_artifact_attached',
   },
   Composer: {
     ASSISTANT_SELECTED: 'trueforge.composer.assistant_selected',

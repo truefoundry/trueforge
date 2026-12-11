@@ -128,9 +128,12 @@ export function SessionArtifactsCard({
       {!loading && artifacts.length === 0 ? (
         <p className="px-1 py-1.5 text-xs text-text-secondary">No artifacts yet</p>
       ) : null}
-      <ul className="flex flex-col gap-1">
-        {visible.map(artifact => (
-          <li key={artifact.id}>{renderArtifactRow(artifact)}</li>
+      <ul className="flex flex-col">
+        {visible.map((artifact, index) => (
+          <li key={artifact.id}>
+            {renderArtifactRow(artifact)}
+            {index < visible.length - 1 ? <div role="separator" className="bg-border mx-1 h-px" /> : null}
+          </li>
         ))}
       </ul>
       {hiddenCount > 0 ? (

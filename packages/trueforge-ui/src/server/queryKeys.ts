@@ -111,9 +111,13 @@ export const queryKeys = {
     /** Prefix of every `list` key, so a mutation can refresh the Artifacts page without touching file listings. */
     lists: () => key('artifacts', 'list'),
     list: (params: ListArtifactsParams) => key('artifacts', 'list', params),
+    /** Infinite pages for the composer picker; nested under `lists()` so artifact invalidation reaches them. */
+    pages: (params: Omit<ListArtifactsParams, 'pageToken'>) => key('artifacts', 'list', 'pages', params),
     /** Prefix of every session card `session` key. */
     sessions: () => key('artifacts', 'session'),
     session: (sessionId: string) => key('artifacts', 'session', sessionId),
+    /** One artifact's metadata; attachment chips use this when list caches miss. */
+    detail: (artifactId: string) => key('artifacts', 'detail', artifactId),
     /** Prefix of every listing of one artifact version. */
     filesOf: (artifactKey: string) => key('artifacts', 'files', artifactKey),
     /** `artifactKey` carries the artifact version, so a new version lists afresh. */
