@@ -1,6 +1,7 @@
 import { Counter, Histogram, Registry, collectDefaultMetrics } from '@prometheus-io/client';
 import type { MiddlewareHandler } from 'hono';
 import { createMiddleware } from 'hono/factory';
+import { routePath } from 'hono/route';
 
 /** Buckets cover multi-minute turn handlers. Longer requests land in +Inf. */
 export const HTTP_REQUEST_DURATION_BUCKETS_SECONDS = [0.01, 0.05, 0.1, 0.2, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300];
@@ -65,7 +66,7 @@ export function createHttpMetrics(): HttpMetrics {
     } finally {
       const labels = {
         method: c.req.method,
-        route: c.req.routePath,
+        route: routePath(c),
         status: c.res.status.toString(),
         ok: String(c.res.ok),
       };
