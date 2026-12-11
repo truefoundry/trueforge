@@ -262,18 +262,22 @@ export function AgentRuntimeConfigFields({
     capabilities,
     enabled: artifactsChecked,
   });
+  // Artifacts that are already on can always be turned off; only turning them on needs a sandbox.
+  const artifactsDisabled = !artifactsChecked && (artifactsLocked || !sandboxAvailable || !sandboxEnabled);
   const artifactsField: RuntimeSwitchField | null = artifactsHidden
     ? null
     : {
         label: 'Artifacts',
         description: 'Allow the agent to save, list, open and update artifacts.',
         checked: artifactsChecked,
-        disabled: artifactsLocked || !sandboxAvailable || !sandboxEnabled,
-        disabledTooltip: artifactsLocked
-          ? (capabilities?.artifacts?.reason ?? ARTIFACTS_UNAVAILABLE_HINT)
-          : !sandboxAvailable || !sandboxEnabled
-            ? 'Artifacts need a sandbox.'
-            : undefined,
+        disabled: artifactsDisabled,
+        ...(artifactsDisabled
+          ? {
+              disabledTooltip: artifactsLocked
+                ? (capabilities?.artifacts?.reason ?? ARTIFACTS_UNAVAILABLE_HINT)
+                : 'Artifacts need a sandbox.',
+            }
+          : {}),
         update: enabled => ({ ...value, artifacts: { enabled } }),
       };
   const compactionField: RuntimeSwitchField = {

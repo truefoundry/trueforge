@@ -157,7 +157,12 @@ type ShellModeContextValue = {
    */
   resetAgentBuilder: (liveSpec?: AgentSpec) => void;
   /** Remember plain-draft composer choices as the seed for future New Chat / New Agent. */
-  rememberDraftSpec: (agentSpec: AgentSpec, kind?: DraftPreferenceKind) => void;
+  rememberDraftSpec: (
+    agentSpec: AgentSpec,
+    kind?: DraftPreferenceKind,
+    /** Set while an existing chat is open: its artifacts value must not replace the New Chat choice. */
+    options?: { editsStoredSpec?: boolean },
+  ) => void;
   /**
    * Open a history session without remounting the runtime.
    * Prefer explicit `isMutable`; otherwise agentName means immutable.
@@ -777,12 +782,13 @@ export function ShellModeProvider({
     prevArtifactsCapableRef.current = artifactsCapable;
   }, [artifactsCapable]);
   const rememberDraftSpec = useCallback(
-    (agentSpec: AgentSpec, kind: DraftPreferenceKind = 'chat') => {
+    (agentSpec: AgentSpec, kind: DraftPreferenceKind = 'chat', { editsStoredSpec = false } = {}) => {
       const previousWebSearchEnabled = prevWebSearchEnabledRef.current;
       const previousMemoryEnabled = prevMemoryEnabledRef.current;
       // When the sandbox or capability just came back, the draft still holds the forced off until
       // the bridge reconciles it, so only a draft that already had artifacts available is a choice.
       const artifactsAvailable =
+        !editsStoredSpec &&
         artifactsCapable &&
         prevArtifactsCapableRef.current &&
         !capabilitiesPending &&

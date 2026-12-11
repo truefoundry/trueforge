@@ -413,6 +413,21 @@ describe('AgentRuntimeConfigFields', () => {
     expect(document.querySelector('[role="tooltip"]')).toHaveTextContent('No sandbox provider is configured.');
   });
 
+  it('lets an agent with artifacts on turn them off without a sandbox', async () => {
+    const onChange = vi.fn();
+    renderRuntimeFields({
+      value: { sandbox: { enabled: false }, artifacts: { enabled: true } },
+      sandboxAvailable: false,
+      artifacts: { status: 'disabled', reason: 'No sandbox provider is configured.' },
+      onChange,
+    });
+
+    const artifactsSwitch = await screen.findByRole('switch', { name: 'Artifacts' });
+    expect(artifactsSwitch).toBeEnabled();
+    fireEvent.click(artifactsSwitch);
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ artifacts: { enabled: false } }));
+  });
+
   it('shows a wire-only sandbox environment name and drops the wire key on select', async () => {
     const onChange = vi.fn();
     const sandbox: NonNullable<AgentRuntimeConfig['sandbox']> = { enabled: true };

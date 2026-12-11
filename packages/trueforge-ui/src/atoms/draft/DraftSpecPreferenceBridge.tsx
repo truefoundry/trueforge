@@ -145,6 +145,7 @@ export function reconcileDraftSandbox({
   sandboxEnabled,
   artifactsStatus,
   artifactsExplicitOff = false,
+  editsStoredSpec = false,
   kind = 'agent',
 }: {
   agentSpec: AgentSpec;
@@ -152,6 +153,8 @@ export function reconcileDraftSandbox({
   artifactsStatus?: NonNullable<AgentBuilderCapabilitiesResponse['data']['artifacts']>['status'] | undefined;
   /** User turned Artifacts off in New Chat. Not set when Artifacts were off only because no sandbox was available. */
   artifactsExplicitOff?: boolean;
+  /** An existing chat keeps its own artifacts choice; it is only cleared when the sandbox goes away. */
+  editsStoredSpec?: boolean;
   kind?: DraftPreferenceKind;
 }): Partial<AgentSpec> {
   if (kind === 'chat') {
@@ -159,7 +162,9 @@ export function reconcileDraftSandbox({
     const current = readDraftSandboxEnabled(agentSpec);
     const sandboxInSync = sandboxEnabled ? current === true : current !== true;
     // When a New Chat has a sandbox and the tenant supports artifacts, we turn them on unless the user opted out.
-    const wantArtifacts = sandboxEnabled && artifactsStatus === 'enabled' && !artifactsExplicitOff;
+    const wantArtifacts = editsStoredSpec
+      ? sandboxEnabled && agentSpec.config?.artifacts?.enabled === true
+      : sandboxEnabled && artifactsStatus === 'enabled' && !artifactsExplicitOff;
     const artifactsInSync = (agentSpec.config?.artifacts?.enabled === true) === wantArtifacts;
     if (sandboxInSync && artifactsInSync) return {};
     return {
@@ -294,9 +299,9 @@ export function DraftSpecPreferenceBridge() {
 
   useEffect(() => {
     if (isPlainDraft && canReconcileLiveSpec && agentSpec != null) {
-      rememberDraftSpec(agentSpec, preferenceKind);
+      rememberDraftSpec(agentSpec, preferenceKind, { editsStoredSpec });
     }
-  }, [agentSpec, canReconcileLiveSpec, isPlainDraft, preferenceKind, rememberDraftSpec]);
+  }, [agentSpec, canReconcileLiveSpec, editsStoredSpec, isPlainDraft, preferenceKind, rememberDraftSpec]);
 
   useEffect(() => {
     // New Chat mirrors capabilities onto the live draft; New Agent only disables when unavailable.
@@ -306,12 +311,22 @@ export function DraftSpecPreferenceBridge() {
       sandboxEnabled,
       artifactsStatus,
       artifactsExplicitOff: persistedArtifactsEnabled() === false,
+      editsStoredSpec,
       kind: preferenceKind,
     });
     if (Object.keys(update).length > 0) {
       updateAgentSpec(update);
     }
-  }, [agentSpec, artifactsStatus, canReconcileLiveSpec, isPlainDraft, preferenceKind, sandboxEnabled, updateAgentSpec]);
+  }, [
+    agentSpec,
+    artifactsStatus,
+    canReconcileLiveSpec,
+    editsStoredSpec,
+    isPlainDraft,
+    preferenceKind,
+    sandboxEnabled,
+    updateAgentSpec,
+  ]);
 
   useEffect(() => {
     const previousMemoryEnabled = prevMemoryEnabledRef.current;
