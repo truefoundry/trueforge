@@ -5,12 +5,13 @@ import type * as TrueForge from "../../../../index.js";
 /**
  * @example
  *     {
- *         resourceIds: ["resource_ids"],
- *         resourceType: "agent"
+ *         resources: [{
+ *                 resourceIds: ["resource_ids"],
+ *                 resourceType: "agent"
+ *             }]
  *     }
  */
 export interface ListPermissionsRequest {
-    /** Resource ids of `resource_type` to evaluate. */
-    resourceIds: string[];
-    resourceType: TrueForge.PermissionResourceType;
+    /** Resources to evaluate, grouped by resource type. */
+    resources: TrueForge.ListPermissionsResources[];
 }

@@ -2933,6 +2933,23 @@
       },
       "ListPermissionsRequest": {
         "properties": {
+          "resources": {
+            "description": "Resources to evaluate, grouped by resource type.",
+            "items": {
+              "$ref": "#/components/schemas/ListPermissionsResources"
+            },
+            "maxItems": 6,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "resources"
+        ],
+        "type": "object"
+      },
+      "ListPermissionsResources": {
+        "properties": {
           "resource_ids": {
             "description": "Resource ids of `resource_type` to evaluate.",
             "items": {
@@ -2955,11 +2972,32 @@
       "ListPermissionsResponse": {
         "properties": {
           "data": {
-            "$ref": "#/components/schemas/ListPermissionsData"
+            "items": {
+              "$ref": "#/components/schemas/ListPermissionsData"
+            },
+            "type": "array"
           }
         },
         "required": [
           "data"
+        ],
+        "type": "object"
+      },
+      "ListRoleAssignmentsResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/RoleAssignment"
+            },
+            "type": "array"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/TokenPagination"
+          }
+        },
+        "required": [
+          "data",
+          "pagination"
         ],
         "type": "object"
       },
@@ -4428,6 +4466,16 @@
         ],
         "type": "string"
       },
+      "ResourceRole": {
+        "description": "Role granted to a subject on a resource.",
+        "enum": [
+          "session-viewer",
+          "artifact-viewer",
+          "artifact-editor",
+          "artifact-manager"
+        ],
+        "type": "string"
+      },
       "ResponseFormat": {
         "discriminator": {
           "mapping": {
@@ -4530,6 +4578,68 @@
           "type"
         ],
         "type": "object"
+      },
+      "RoleAssignment": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "description": "When the role was granted (ISO-8601 UTC).",
+            "format": "date-time",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/ResourceRole"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/RoleAssignmentSubject"
+          }
+        },
+        "required": [
+          "subject",
+          "role",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "RoleAssignmentResourceType": {
+        "description": "Kind of resource the roles are granted on.",
+        "enum": [
+          "session",
+          "artifact"
+        ],
+        "type": "string"
+      },
+      "RoleAssignmentSubject": {
+        "additionalProperties": false,
+        "properties": {
+          "subject_display_name": {
+            "description": "Human-readable name; the subject ID when no name is known.",
+            "type": "string"
+          },
+          "subject_id": {
+            "description": "ID of the subject.",
+            "type": "string"
+          },
+          "subject_type": {
+            "$ref": "#/components/schemas/RoleAssignmentSubjectType"
+          }
+        },
+        "required": [
+          "subject_type",
+          "subject_id",
+          "subject_display_name"
+        ],
+        "type": "object"
+      },
+      "RoleAssignmentSubjectType": {
+        "description": "Kind of subject. A `tenant` subject is everyone in the tenant.",
+        "enum": [
+          "user",
+          "team",
+          "virtual_account",
+          "tenant"
+        ],
+        "type": "string"
       },
       "RuntimeConfig": {
         "default": {
@@ -7985,7 +8095,7 @@
                 }
               }
             },
-            "description": "Permissions envelope: `{ type, permissions }`."
+            "description": "One `{ type, permissions }` entry per requested resource type, in request order."
           },
           "400": {
             "content": {
@@ -10091,6 +10201,111 @@
           "description": "List the models you can reference in an agent or draft manifest. Use it to find a valid model identifier before setting one on an agent.",
           "name": "list_models"
         }
+      }
+    },
+    "/api/v1/role-assignments": {
+      "get": {
+        "description": "List the subjects granted a role on a resource, oldest grant first. Requires read access to the resource.",
+        "parameters": [
+          {
+            "description": "Kind of resource the roles are granted on.",
+            "in": "query",
+            "name": "resource_type",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RoleAssignmentResourceType"
+            }
+          },
+          {
+            "description": "ID of the resource.",
+            "in": "query",
+            "name": "resource_id",
+            "required": true,
+            "schema": {
+              "description": "ID of the resource.",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size. Defaults to 25",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "description": "Page size. Defaults to 25",
+              "maximum": 25,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque token from a previous response `next_page_token`.",
+            "in": "query",
+            "name": "page_token",
+            "required": false,
+            "schema": {
+              "description": "Opaque token from a previous response `next_page_token`.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListRoleAssignmentsResponse"
+                }
+              }
+            },
+            "description": "Paginated role assignments."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid query parameters or page token."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthenticated."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Resource not found or not readable by the caller."
+          }
+        },
+        "summary": "List role assignments",
+        "tags": [
+          "Users"
+        ],
+        "x-fern-pagination": {
+          "cursor": "$request.page_token",
+          "next_cursor": "$response.pagination.next_page_token",
+          "results": "$response.data"
+        },
+        "x-fern-sdk-group-name": [
+          "role_assignments"
+        ],
+        "x-fern-sdk-method-name": "list"
       }
     },
     "/api/v1/sandbox-environments": {

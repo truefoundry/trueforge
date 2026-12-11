@@ -5,14 +5,14 @@ import { OpenAPIHono, type RouteHandler } from '@hono/zod-openapi';
 import type { ISessionStore } from '@truefoundry/trueforge-core/agent-session';
 import type { Context } from 'hono';
 import type { Authorizer, GetPermissionsInput } from '../auth/authorizer';
-import type { ResolveRequestContext } from '../auth/identity';
+import type { RequestContext, ResolveRequestContext } from '../auth/identity';
 import type { IAccessControlStore } from '../db/accessControlStore';
 import type { IAgentStore } from '../db/agentStore';
 import type { IArtifactStore } from '../db/artifactStore';
 import type { ISandboxEnvironmentStore } from '../db/sandboxEnvironmentStore';
 import type { IScheduleStore } from '../db/scheduleStore';
 import { listPermissionsRoute } from '../routes/permissionRoutes';
-import type { ListPermissionsRequest } from '../schemas/permissions';
+import type { ListPermissionsRequest, ListPermissionsResources } from '../schemas/permissions';
 
 export interface PermissionsRouterDeps<TTransaction> {
   authorizer: Authorizer;
@@ -26,54 +26,51 @@ export interface PermissionsRouterDeps<TTransaction> {
 }
 
 export function createPermissionsRouter<TTransaction>(deps: PermissionsRouterDeps<TTransaction>) {
-  const listHandler: RouteHandler<typeof listPermissionsRoute> = async c => {
-    const body: ListPermissionsRequest = c.req.valid('json');
-    const requestContext = deps.resolveRequestContext(c);
-    const { resource_type: resourceType, resource_ids: resourceIds } = body;
-
-    let input: GetPermissionsInput;
+  function permissionsInput(input: {
+    c: Context;
+    requestContext: RequestContext;
+    resources: ListPermissionsResources;
+  }): GetPermissionsInput {
+    const { c, requestContext } = input;
+    const { resource_type: resourceType, resource_ids: resourceIds } = input.resources;
     if (resourceType === 'tenant') {
-      input = { resourceType: 'tenant', requestContext, resourceIds };
-    } else if (resourceType === 'agent') {
-      input = {
-        resourceType: 'agent',
-        requestContext,
-        resourceIds,
-        store: deps.resolveAgentStore(c),
-      };
-    } else if (resourceType === 'schedule') {
-      input = {
-        resourceType: 'schedule',
-        requestContext,
-        resourceIds,
-        store: deps.scheduleStore,
-      };
-    } else if (resourceType === 'sandbox_environment') {
-      input = {
-        resourceType: 'sandbox_environment',
-        requestContext,
-        resourceIds,
-        store: deps.sandboxEnvironmentStore,
-      };
-    } else if (resourceType === 'session') {
-      input = {
+      return { resourceType: 'tenant', requestContext, resourceIds };
+    }
+    if (resourceType === 'agent') {
+      return { resourceType: 'agent', requestContext, resourceIds, store: deps.resolveAgentStore(c) };
+    }
+    if (resourceType === 'schedule') {
+      return { resourceType: 'schedule', requestContext, resourceIds, store: deps.scheduleStore };
+    }
+    if (resourceType === 'sandbox_environment') {
+      return { resourceType: 'sandbox_environment', requestContext, resourceIds, store: deps.sandboxEnvironmentStore };
+    }
+    if (resourceType === 'session') {
+      return {
         resourceType: 'session',
         requestContext,
         resourceIds,
         store: deps.sessionStore,
         accessControlStore: deps.accessControlStore,
       };
-    } else {
-      input = {
-        resourceType: 'artifact',
-        requestContext,
-        resourceIds,
-        store: deps.artifactStore,
-        accessControlStore: deps.accessControlStore,
-      };
     }
+    return {
+      resourceType: 'artifact',
+      requestContext,
+      resourceIds,
+      store: deps.artifactStore,
+      accessControlStore: deps.accessControlStore,
+    };
+  }
 
-    const data = await deps.authorizer.getPermissions(input);
+  const listHandler: RouteHandler<typeof listPermissionsRoute> = async c => {
+    const body: ListPermissionsRequest = c.req.valid('json');
+    const requestContext = deps.resolveRequestContext(c);
+    const data = await Promise.all(
+      body.resources.map(resources =>
+        deps.authorizer.getPermissions(permissionsInput({ c, requestContext, resources })),
+      ),
+    );
     return c.json({ data }, 200);
   };
 

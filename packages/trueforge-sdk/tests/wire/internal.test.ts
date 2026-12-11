@@ -8,8 +8,8 @@ describe("InternalClient", () => {
     test("list_permissions (1)", async () => {
         const server = mockServerPool.createServer();
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
-        const rawRequestBody = { resource_ids: ["resource_ids"], resource_type: "agent" };
-        const rawResponseBody = { data: { permissions: { key: ["READ"] }, type: "agent" } };
+        const rawRequestBody = { resources: [{ resource_ids: ["resource_ids"], resource_type: "agent" }] };
+        const rawResponseBody = { data: [{ permissions: { key: ["READ"] }, type: "agent" }] };
 
         server
             .mockEndpoint()
@@ -21,23 +21,34 @@ describe("InternalClient", () => {
             .build();
 
         const response = await client.internal.listPermissions({
-            resourceIds: ["resource_ids"],
-            resourceType: "agent",
+            resources: [
+                {
+                    resourceIds: ["resource_ids"],
+                    resourceType: "agent",
+                },
+            ],
         });
         expect(response).toEqual({
-            data: {
-                permissions: {
-                    key: ["READ"],
+            data: [
+                {
+                    permissions: {
+                        key: ["READ"],
+                    },
+                    type: "agent",
                 },
-                type: "agent",
-            },
+            ],
         });
     });
 
     test("list_permissions (2)", async () => {
         const server = mockServerPool.createServer();
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
-        const rawRequestBody = { resource_ids: ["resource_ids", "resource_ids"], resource_type: "agent" };
+        const rawRequestBody = {
+            resources: [
+                { resource_ids: ["resource_ids", "resource_ids"], resource_type: "agent" },
+                { resource_ids: ["resource_ids", "resource_ids"], resource_type: "agent" },
+            ],
+        };
         const rawResponseBody = { error: { message: "message" } };
 
         server
@@ -51,8 +62,16 @@ describe("InternalClient", () => {
 
         await expect(async () => {
             return await client.internal.listPermissions({
-                resourceIds: ["resource_ids", "resource_ids"],
-                resourceType: "agent",
+                resources: [
+                    {
+                        resourceIds: ["resource_ids", "resource_ids"],
+                        resourceType: "agent",
+                    },
+                    {
+                        resourceIds: ["resource_ids", "resource_ids"],
+                        resourceType: "agent",
+                    },
+                ],
             });
         }).rejects.toThrow(TrueForgeTypes.BadRequestError);
     });
@@ -60,7 +79,12 @@ describe("InternalClient", () => {
     test("list_permissions (3)", async () => {
         const server = mockServerPool.createServer();
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
-        const rawRequestBody = { resource_ids: ["resource_ids", "resource_ids"], resource_type: "agent" };
+        const rawRequestBody = {
+            resources: [
+                { resource_ids: ["resource_ids", "resource_ids"], resource_type: "agent" },
+                { resource_ids: ["resource_ids", "resource_ids"], resource_type: "agent" },
+            ],
+        };
         const rawResponseBody = { error: { message: "message" } };
 
         server
@@ -74,8 +98,16 @@ describe("InternalClient", () => {
 
         await expect(async () => {
             return await client.internal.listPermissions({
-                resourceIds: ["resource_ids", "resource_ids"],
-                resourceType: "agent",
+                resources: [
+                    {
+                        resourceIds: ["resource_ids", "resource_ids"],
+                        resourceType: "agent",
+                    },
+                    {
+                        resourceIds: ["resource_ids", "resource_ids"],
+                        resourceType: "agent",
+                    },
+                ],
             });
         }).rejects.toThrow(TrueForgeTypes.UnauthorizedError);
     });

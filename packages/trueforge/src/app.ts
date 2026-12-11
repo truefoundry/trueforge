@@ -20,6 +20,7 @@ import { createMcpOAuthRouter } from './apis/mcpOAuth';
 import { createMcpServersRouter } from './apis/mcpServers';
 import { createModelsRouter } from './apis/models';
 import { createPermissionsRouter } from './apis/permissions';
+import { createRoleAssignmentsRouter } from './apis/roleAssignments';
 import { createSandboxEnvironmentBuildRouter } from './apis/sandboxEnvironmentBuild';
 import { createSandboxEnvironmentsRouter } from './apis/sandboxEnvironments';
 import { createScheduleExecutionRouter, createSchedulesRouter } from './apis/schedules';
@@ -578,6 +579,20 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
       createArtifactsRouter({
         artifactStore: deps.artifactStore,
         resolveObjectStore: deps.resolveObjectStore,
+        resolveRequestContext,
+      }),
+      authMiddleware,
+    ),
+  );
+  app.route(
+    '/api/v1/role-assignments',
+    withAuth(
+      createRoleAssignmentsRouter({
+        authorizer: deps.authorizer,
+        accessControlStore: deps.accessControlStore,
+        artifactStore: deps.artifactStore,
+        sessionStore: deps.sessionStore,
+        userStore: deps.userStore,
         resolveRequestContext,
       }),
       authMiddleware,

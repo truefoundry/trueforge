@@ -3,5 +3,5 @@
 import type * as TrueForge from "../index.js";
 
 export interface ListPermissionsResponse {
-    data: TrueForge.ListPermissionsData;
+    data: TrueForge.ListPermissionsData[];
 }
