@@ -11,7 +11,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
         id TEXT NOT NULL,
         tenant_id TEXT NOT NULL,
         resource_type TEXT NOT NULL,
-        resource_id TEXT NOT NULL REFERENCES session(session_id) ON DELETE CASCADE,
+        resource_id TEXT NOT NULL,
         subject_type TEXT NOT NULL,
         subject_id TEXT NOT NULL,
         role TEXT NOT NULL,

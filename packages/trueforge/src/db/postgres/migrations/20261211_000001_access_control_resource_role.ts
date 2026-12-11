@@ -3,11 +3,12 @@ import { sql, type Kysely } from 'kysely';
 /**
  * Session grants become resource role grants: `session_id` → `resource_id` with `resource_type = 'session'`
  * and `role = 'session-viewer'`; tenant grants become `user` grants on `*`; `granted_by_subject` is dropped.
- * The session FK stays while sessions are the only resource. Down restores the granter as the session owner,
+ * The session FK is dropped so grants can target any resource. Down restores the granter as the session owner,
  * the only subject allowed to grant.
  */
 export async function up<TDatabase>(db: Kysely<TDatabase>): Promise<void> {
   await sql`SET LOCAL lock_timeout = '5s'`.execute(db);
+  await sql`ALTER TABLE access_control DROP CONSTRAINT access_control_session_fkey`.execute(db);
   await sql`ALTER TABLE access_control RENAME COLUMN session_id TO resource_id`.execute(db);
   await sql`
     ALTER TABLE access_control
@@ -47,7 +48,11 @@ export async function up<TDatabase>(db: Kysely<TDatabase>): Promise<void> {
 
 export async function down<TDatabase>(db: Kysely<TDatabase>): Promise<void> {
   await sql`SET LOCAL lock_timeout = '5s'`.execute(db);
-  await sql`DELETE FROM access_control WHERE resource_type <> 'session' OR role <> 'session-viewer'`.execute(db);
+  await sql`
+    DELETE FROM access_control AS a
+    WHERE a.resource_type <> 'session' OR a.role <> 'session-viewer'
+      OR NOT EXISTS (SELECT 1 FROM session AS s WHERE s.session_id = a.resource_id)
+  `.execute(db);
   await sql`
     UPDATE access_control SET subject_type = 'tenant', subject_id = tenant_id
     WHERE subject_type = 'user' AND subject_id = '*'
@@ -71,6 +76,8 @@ export async function down<TDatabase>(db: Kysely<TDatabase>): Promise<void> {
   await sql`ALTER TABLE access_control ALTER COLUMN granted_by_subject SET NOT NULL`.execute(db);
   await sql`
     ALTER TABLE access_control
-      ADD CONSTRAINT access_control_pkey PRIMARY KEY (tenant_id, session_id, subject_type, subject_id)
+      ADD CONSTRAINT access_control_pkey PRIMARY KEY (tenant_id, session_id, subject_type, subject_id),
+      ADD CONSTRAINT access_control_session_fkey FOREIGN KEY (session_id) REFERENCES session (session_id)
+        ON DELETE CASCADE
   `.execute(db);
 }

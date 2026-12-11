@@ -133,10 +133,6 @@ export function runAccessControlStoreContractSuite(getEnv: () => AccessControlSt
     expect(await subjectIds('s1')).toEqual([]);
   });
 
-  it('rejects grants on a session that does not exist', async () => {
-    await expect(grant('missing', [user('alice')])).rejects.toThrow();
-  });
-
   describe('listAccessGrants filters', () => {
     beforeEach(async () => {
       const { seedSession } = getEnv();

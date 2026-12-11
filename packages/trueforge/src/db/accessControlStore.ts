@@ -73,7 +73,7 @@ export interface DeleteAccessGrantsInput {
 export interface IAccessControlStore<TTransaction = never> {
   /**
    * Inserts the grants in one statement, so either all land or none do; existing grants are left
-   * untouched. Rejects when the session does not exist.
+   * untouched. Callers check the session exists.
    */
   createAccessGrants(input: CreateAccessGrantsInput, transaction?: TTransaction): Promise<void>;
   /** Ordered by (session_id, created_at, subject_id). */
