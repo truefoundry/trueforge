@@ -11,6 +11,7 @@ import { useOptionalShellMode } from '../server/ShellModeContext.js';
 import type { AgentSpec } from '../server/types.js';
 import { useSlot } from '../theme/SlotsProvider.js';
 import { getErrorMessage } from '../utils/getErrorMessage.js';
+import { replaceScheduleShareSearch } from '../utils/scheduleShareUrl.js';
 import { modelSelectionKey } from './draft/autoModel.js';
 import { auiButtonClass } from './lib/buttonClasses.js';
 import { cloneAgentSpec } from './lib/cloneAgentSpec.js';
@@ -119,7 +120,14 @@ export function AgentOverflowMenu({
       setCloneOpen(false);
       setCloneSpec(null);
       const clonedAgentId = result.agentId ?? normalizedName;
-      // Clear source agent/session share params so reload opens the clone, not the original.
+      // Clear source agent/session/schedule share params so reload opens the clone, not the original.
+      replaceScheduleShareSearch({
+        agent: null,
+        status: null,
+        q: null,
+        isNew: null,
+        scheduleId: null,
+      });
       updateShareSearch({
         agentId: clonedAgentId,
         tab: 'overview',

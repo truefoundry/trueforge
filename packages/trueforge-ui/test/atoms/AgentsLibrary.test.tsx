@@ -501,7 +501,7 @@ describe('AgentsLibrary', () => {
     window.history.replaceState(
       null,
       '',
-      '/library?theme=dark&agentId=writer-id&tab=sessions&sessionId=sess-source&view=sessions',
+      '/library?theme=dark&agentId=writer-id&tab=schedules&sessionId=sess-source&view=sessions&scheduleId=sched-1&isNew=true&q=nightly&status=active&agent=writer-id',
     );
     const saveAgent = vi.fn(async () => ({ agentId: 'writer-clone-id' }));
     const server = createMockAgentUIServer({
@@ -554,6 +554,11 @@ describe('AgentsLibrary', () => {
     expect(params.get('tab')).toBe('overview');
     expect(params.get('sessionId')).toBeNull();
     expect(params.get('view')).toBeNull();
+    expect(params.get('scheduleId')).toBeNull();
+    expect(params.get('isNew')).toBeNull();
+    expect(params.get('q')).toBeNull();
+    expect(params.get('status')).toBeNull();
+    expect(params.get('agent')).toBeNull();
   });
 
   it('deletes an agent only after the confirmation dialog is accepted', async () => {
