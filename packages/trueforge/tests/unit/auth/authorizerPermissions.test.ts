@@ -206,14 +206,14 @@ describe('TrueForgeAuthorizer.getPermissions', () => {
     });
   });
 
-  it('keeps MANAGE/DELETE for session creators and grants READ through own or tenant-wide grants', async () => {
-    const store = { getOwnedIds: jest.fn(async () => ['s-own']) };
+  it('merges creator MANAGE/DELETE with READ from own or tenant-wide session grants', async () => {
+    const store = { getOwnedIds: jest.fn(async () => ['s-own', 's-own-shared']) };
     const accessControlStore = {
       listSubjectRoleGrants: jest.fn(async () => [
         {
-          resource_id: 's-own',
-          subject_type: 'user' as const,
-          subject_id: 'alice',
+          resource_id: 's-own-shared',
+          subject_type: 'tenant' as const,
+          subject_id: 'default',
           role: 'session-viewer',
           created_at: '',
         },
@@ -238,7 +238,7 @@ describe('TrueForgeAuthorizer.getPermissions', () => {
       await authorizer.getPermissions({
         resourceType: 'session',
         requestContext: ALICE,
-        resourceIds: ['s-own', 's-user', 's-tenant', 's-none'],
+        resourceIds: ['s-own', 's-own-shared', 's-user', 's-tenant', 's-none'],
         store,
         accessControlStore,
       }),
@@ -246,6 +246,7 @@ describe('TrueForgeAuthorizer.getPermissions', () => {
       type: 'session',
       permissions: {
         's-own': ['MANAGE', 'DELETE'],
+        's-own-shared': ['READ', 'MANAGE', 'DELETE'],
         's-user': ['READ'],
         's-tenant': ['READ'],
         's-none': [],
@@ -254,7 +255,7 @@ describe('TrueForgeAuthorizer.getPermissions', () => {
     expect(accessControlStore.listSubjectRoleGrants).toHaveBeenCalledWith({
       tenant_id: 'default',
       resource_type: 'session',
-      resource_ids: ['s-own', 's-user', 's-tenant', 's-none'],
+      resource_ids: ['s-own', 's-own-shared', 's-user', 's-tenant', 's-none'],
       subjects: [
         { subject_type: 'tenant', subject_id: 'default' },
         { subject_type: 'user', subject_id: 'alice' },
