@@ -182,9 +182,7 @@ describe('sanitizeSearchForPlace', () => {
     expect(sanitizeSearchForPlace({ type: 'libraryAgent', agentId: 'agent-1' }, sessionSearch)).toBe(
       '?theme=dark&sessionId=sess-1&agentId=agent-1&tab=sessions',
     );
-    expect(sanitizeSearchForPlace({ type: 'libraryAgent', agentId: 'agent-2' }, sessionSearch)).toBe(
-      '?theme=dark&tab=sessions',
-    );
+    expect(sanitizeSearchForPlace({ type: 'libraryAgent', agentId: 'agent-2' }, sessionSearch)).toBe('?theme=dark');
     expect(sanitizeSearchForPlace({ type: 'settings' }, sessionSearch)).toBe(sessionSearch);
   });
 
@@ -213,6 +211,12 @@ describe('sanitizeSearchForPlace', () => {
     expect(sanitizeSearchForPlace({ type: 'libraryAgent', agentId: 'agent-1' }, search)).toBe(
       '?theme=dark&agentId=agent-1&tab=schedules&status=paused&q=digest&isNew=true&scheduleId=s1',
     );
+  });
+
+  it('drops source tab and schedule pins when opening a different library agent', () => {
+    const search =
+      '?theme=dark&agentId=agent-1&tab=schedules&status=paused&q=digest&isNew=true&scheduleId=s1&sessionId=sess-1';
+    expect(sanitizeSearchForPlace({ type: 'libraryAgent', agentId: 'agent-2' }, search)).toBe('?theme=dark');
   });
 });
 

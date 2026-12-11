@@ -210,16 +210,18 @@ export function sanitizeSearchForPlace(place: RoutePlace, search: string): strin
   } else if (place.type === 'libraryAgent') {
     const share = readSessionShareSearch(search);
     const scheduleShare = readScheduleShareSearch(search);
+    // Query agentId belongs to another library agent (e.g. clone / agent switch): drop its tab/session/schedules.
+    const agentMismatch = share.agentId != null && share.agentId !== place.agentId;
     writeSessionShareSearch(params, {
       view: null,
       timeRange: null,
       createdByMe: null,
-      ...(share.sessionId != null && share.agentId !== place.agentId ? { sessionId: null, agentId: null } : {}),
+      ...(agentMismatch ? { sessionId: null, agentId: null, tab: null } : {}),
     });
     clearScheduleShareSearch(params);
     clearEnvironmentShareSearch(params);
     clearLibraryShareSearch(params);
-    if (share.tab === 'schedules') {
+    if (!agentMismatch && share.tab === 'schedules') {
       // Pin + filters owned by the embedded Schedules tab (same as global /schedules).
       writeScheduleShareSearch(params, {
         status: scheduleShare.status,
