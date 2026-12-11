@@ -89,7 +89,7 @@ describe('list permissions API', () => {
     expect(response.status).toBe(200);
     expect(ListPermissionsResponseSchema.parse(await response.json())).toEqual({
       data: [
-        { type: 'session', permissions: { s1: ['READ', 'MANAGE', 'DELETE'], missing: [] } },
+        { type: 'session', permissions: { s1: ['MANAGE', 'DELETE'], missing: [] } },
         { type: 'artifact', permissions: { a1: ['READ', 'WRITE', 'MANAGE', 'DELETE'] } },
       ],
     });
