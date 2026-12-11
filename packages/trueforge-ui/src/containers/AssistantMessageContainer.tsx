@@ -16,15 +16,18 @@ import { useOptionalShellMode } from '../server/ShellModeContext.js';
 import { useSlot } from '../theme/SlotsProvider.js';
 import { computeAgentStepsSplit, countAgentSteps } from '../utils/computeAgentStepsSplit.js';
 import {
+  isCodeModeGroupPart,
   isParallelToolGroupPart,
-  parallelGroupKeyForPart,
+  readCodeModeParents,
   readParallelToolGroups,
+  toolCallGroupKeysForPart,
 } from '../utils/parallelToolGroups.js';
 import { loaderActivityKey, loaderActivityProgress, resolveLoaderLabel } from '../utils/resolveActivityLabel.js';
 import { ASK_USER_TOOL_NAME } from '../utils/toolCallParsing.js';
 import { AgentStepsContainer } from './AgentStepsContainer.js';
 import { AssistantLeafPartContainer } from './AssistantLeafPartContainer.js';
 import { AssistantTextContainer } from './AssistantTextContainer.js';
+import { CodeModeGroupContainer } from './CodeModeGroupContainer.js';
 import { ReasoningContainer } from './ReasoningContainer.js';
 import { useSessionReplay } from './sessionReplayContext.js';
 import { ToolGroupContainer, type ThreadGroupPart } from './ToolGroupContainer.js';
@@ -78,6 +81,7 @@ export function AssistantMessageContainer() {
 
   const parts = useAuiState(s => s.message.parts);
   const parallelToolGroups = useAuiState(s => readParallelToolGroups(s.message.metadata.custom));
+  const codeModeParents = useAuiState(s => readCodeModeParents(s.message.metadata.custom));
   const isCancelled = messageStatus?.type === 'incomplete' && messageStatus.reason === 'cancelled';
   // The newer user message already explains why; session replay keeps it for debugging.
   const hideCancelled =
@@ -119,12 +123,9 @@ export function AssistantMessageContainer() {
         return ['group-agentSteps', 'group-reasoning'];
       }
       // When a tool call was requested alongside others in one response, we nest it in a parallel group inside
-      // agent steps so the batch renders as one "N tool calls in parallel" row.
-      const parallelKey = parallelGroupKeyForPart({ part, parts, parallelToolGroups });
-      if (parallelKey != null) {
-        return ['group-agentSteps', parallelKey];
-      }
-      return ['group-agentSteps'];
+      // agent steps so the batch renders as one "N tool calls in parallel" row. Calls a Code Mode script made
+      // nest one level further, under the sandbox exec that ran them.
+      return ['group-agentSteps', ...toolCallGroupKeysForPart({ part, parts, parallelToolGroups, codeModeParents })];
     }
 
     return null;
@@ -178,6 +179,9 @@ export function AssistantMessageContainer() {
               default:
                 if (isParallelToolGroupPart(part)) {
                   return <ToolGroupContainer group={part}>{children}</ToolGroupContainer>;
+                }
+                if (isCodeModeGroupPart(part)) {
+                  return <CodeModeGroupContainer>{children}</CodeModeGroupContainer>;
                 }
                 return null;
             }

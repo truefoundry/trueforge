@@ -555,12 +555,63 @@ describe('foldPeerThreads', () => {
     });
   });
 
-  it('groups a Code Mode call with the sandbox exec that ran it', () => {
+  it('nests a Code Mode call under the sandbox exec that ran it', () => {
     const state = seedCodeModeApproval();
 
-    const { parallelToolGroups } = buildRootAssistantFoldForIds(state, ['model-1']);
+    const { parallelToolGroups, codeModeParents } = buildRootAssistantFoldForIds(state, ['model-1']);
 
-    expect(parallelToolGroups['call_cm_1']).toBe(parallelToolGroups['exec-1']);
+    expect(codeModeParents).toEqual({ call_cm_1: 'exec-1' });
+    expect(parallelToolGroups['call_cm_1']).toBeUndefined();
+  });
+
+  it('places Code Mode calls right after their exec, ahead of later calls', () => {
+    const state = new PeerThreadFoldState();
+    ingestTurnEvent(
+      state,
+      modelMessage({
+        id: 'model-1',
+        threadId: ROOT_THREAD_ID,
+        toolCalls: [
+          {
+            id: 'exec-1',
+            type: 'function',
+            function: { name: 'sandbox_exec', arguments: '{"command":"python s.py"}' },
+            toolInfo: { type: 'truefoundry-system', name: 'sandbox_exec' },
+          },
+          { id: 'other-1', type: 'function', function: { name: 'search_docs', arguments: '{}' } },
+        ],
+      }),
+    );
+    for (const [id, callId] of [
+      ['appr-1', 'call_cm_1'],
+      ['appr-2', 'call_cm_2'],
+    ] as const) {
+      ingestTurnEvent(state, {
+        type: 'tool.approval_required',
+        id,
+        createdAt,
+        threadId: ROOT_THREAD_ID,
+        sandboxSourceToolCallId: 'exec-1',
+        toolCalls: [
+          {
+            id: callId,
+            type: 'function',
+            function: { name: 'save_comment', arguments: '{}' },
+            toolInfo: { type: 'mcp', name: 'save_comment', serverId: 'srv-2', serverName: 'linear' },
+          },
+        ],
+      });
+    }
+
+    const { parts, codeModeParents } = buildRootAssistantFoldForIds(state, ['model-1']);
+
+    expect(parts.flatMap(part => (part.type === 'tool-call' ? [part.toolCallId] : []))).toEqual([
+      'exec-1',
+      'call_cm_1',
+      'call_cm_2',
+      'other-1',
+    ]);
+    expect(codeModeParents).toEqual({ call_cm_1: 'exec-1', call_cm_2: 'exec-1' });
   });
 
   it('keeps a Code Mode call out of a later turn that did not make it', () => {

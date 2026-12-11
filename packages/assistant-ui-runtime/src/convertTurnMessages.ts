@@ -47,8 +47,8 @@ import { buildMcpAuthTextParts, mcpAuthAssistantStatus, mcpAuthMessageCustom } f
 import {
   CANCELLATION_REASON_CUSTOM_KEY,
   MESSAGE_CUSTOM_KEY,
-  parallelToolGroupsCustom,
-  type ParallelToolGroups,
+  toolCallGroupingCustom,
+  type ToolCallGrouping,
 } from './messageCustomMetadata.js';
 import type { AssistantContentPart } from './modelMessageContent.js';
 import { extractImageUrlFromUserContentItem, imageUrlToAttachment } from './modelMessageImageContent.js';
@@ -1140,7 +1140,7 @@ function buildTurnUpdateFromFold(
     foldState.parentTerminalStatus = undefined;
   }
   try {
-    const { parts: content, parallelToolGroups } = buildRootAssistantFoldForIds(foldState, rootModelMessageIds);
+    const { parts: content, ...grouping } = buildRootAssistantFoldForIds(foldState, rootModelMessageIds);
     const approvalThreadId = findFirstPendingApprovalThreadId(foldState);
     const responseThreadId = findFirstPendingResponseThreadId(foldState);
     // Approvals / ask-user before MCP auth when both are open on the same pause.
@@ -1153,30 +1153,30 @@ function buildTurnUpdateFromFold(
         ...(responseThreadId != null ? toolResponseMessageCustom(responseThreadId) : {}),
         ...(turn.pendingMcpAuth != null ? mcpAuthMessageCustom(turn.pendingMcpAuth.mcpServers) : {}),
       };
-      return withParallelToolGroups(
+      return withToolCallGrouping(
         {
           content,
           status: approvalThreadId != null ? toolApprovalStatus() : toolResponseStatus(),
           metadata: { custom },
         },
-        parallelToolGroups,
+        grouping,
       );
     }
     if (turn.pendingMcpAuth != null) {
-      return withParallelToolGroups(
+      return withToolCallGrouping(
         {
           content: [...content, ...buildMcpAuthTextParts(turn.pendingMcpAuth.mcpServers)],
           status: mcpAuthAssistantStatus(),
           metadata: { custom: mcpAuthMessageCustom(turn.pendingMcpAuth.mcpServers) },
         },
-        parallelToolGroups,
+        grouping,
       );
     }
     let update: TurnStreamUpdate = { content };
     update = appendMcpAuthToTurnContent(update.content, turn);
     update = appendToolApprovalToTurnContent(update, turn);
     // Paused with every prompt answered (not yet resumed): leave status unset.
-    return withParallelToolGroups(update, parallelToolGroups);
+    return withToolCallGrouping(update, grouping);
   } finally {
     foldState.parentTerminalStatus = previousParentTerminal;
     foldState.settledTurnCompletedAtMs = previousSettledCompletedAt;
@@ -1185,10 +1185,10 @@ function buildTurnUpdateFromFold(
 
 // Every root update path (live stream, cancel, approval pause, MCP auth, history replay) goes through here, so
 // the UI always gets the tool-call grouping. When no response had tool calls, we return the update unchanged so
-// messages without tools don't get an empty `parallelToolGroups` key.
-function withParallelToolGroups(update: TurnStreamUpdate, parallelToolGroups: ParallelToolGroups): TurnStreamUpdate {
-  const groups = parallelToolGroupsCustom(parallelToolGroups);
-  if (groups.parallelToolGroups == null) {
+// messages without tools don't get empty grouping keys.
+function withToolCallGrouping(update: TurnStreamUpdate, grouping: ToolCallGrouping): TurnStreamUpdate {
+  const groups = toolCallGroupingCustom(grouping);
+  if (Object.keys(groups).length === 0) {
     return update;
   }
   return {
@@ -1220,8 +1220,8 @@ function buildRootContentUpdate(
   extra?: Omit<TurnStreamUpdate, 'content'>,
 ): TurnStreamUpdate {
   const ids = rootIdsForStream(foldState, groupRootBaseline);
-  const { parts: content, parallelToolGroups } = buildRootAssistantFoldForIds(foldState, ids);
-  return withParallelToolGroups({ content, ...extra }, parallelToolGroups);
+  const { parts: content, ...grouping } = buildRootAssistantFoldForIds(foldState, ids);
+  return withToolCallGrouping({ content, ...extra }, grouping);
 }
 
 function contentHasPendingRequiredActions(content: readonly AssistantContentPart[]): boolean {
@@ -1288,7 +1288,7 @@ function projectActiveStreamUpdate(snapshot: SessionSnapshot): TurnStreamUpdate 
   const baseline = snapshot.groupRootBaseline ?? computeGroupRootBaseline(snapshot.turns);
   const rootModelMessageIds = rootModelMessageIdsSinceBaseline(snapshot.fold, baseline);
 
-  const { parts: foldContent, parallelToolGroups } = buildRootAssistantFoldForIds(snapshot.fold, rootModelMessageIds);
+  const { parts: foldContent, ...grouping } = buildRootAssistantFoldForIds(snapshot.fold, rootModelMessageIds);
   const content = foldContent.length > 0 ? foldContent : activeStream.update.content;
 
   const turnRecord = snapshot.turns.find(turn => turn.id === activeStream.turnId);
@@ -1306,7 +1306,7 @@ function projectActiveStreamUpdate(snapshot: SessionSnapshot): TurnStreamUpdate 
   const rebuilt =
     turnLike != null
       ? buildTurnUpdateFromFold(snapshot.fold, turnLike, rootModelMessageIds)
-      : withParallelToolGroups({ content }, parallelToolGroups);
+      : withToolCallGrouping({ content }, grouping);
 
   // The fold leaves status unset once every prompt is answered. Drop the
   // waiting status carried by the live update from before that answer. The
@@ -2137,14 +2137,14 @@ function buildMcpAuthUpdate(
   groupRootBaseline?: readonly string[],
 ): TurnStreamUpdate {
   const ids = rootIdsForStream(foldState, groupRootBaseline);
-  const { parts: base, parallelToolGroups } = buildRootAssistantFoldForIds(foldState, ids);
-  return withParallelToolGroups(
+  const { parts: base, ...grouping } = buildRootAssistantFoldForIds(foldState, ids);
+  return withToolCallGrouping(
     {
       content: [...base, ...buildMcpAuthTextParts()],
       status: mcpAuthAssistantStatus(),
       metadata: { custom: mcpAuthMessageCustom(pendingMcpAuth.mcpServers) },
     },
-    parallelToolGroups,
+    grouping,
   );
 }
 

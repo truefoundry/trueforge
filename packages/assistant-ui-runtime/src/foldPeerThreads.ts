@@ -28,9 +28,11 @@ import { CONTEXT_COMPACTION_DATA_NAME, type ContextCompactionPartData } from './
 import { isCreateSubAgentToolCall } from './createSubAgent.js';
 import {
   MESSAGE_CUSTOM_KEY,
-  parallelToolGroupsCustom,
+  toolCallGroupingCustom,
+  type CodeModeParents,
   type ParallelToolGroups,
   type SubAgentMessageCustomMetadata,
+  type ToolCallGrouping,
 } from './messageCustomMetadata.js';
 import {
   buildAssistantContent,
@@ -1006,10 +1008,10 @@ function buildThreadAssistantFold(
   state: PeerThreadFoldState,
   threadId: string,
   modelMessageIds?: readonly string[],
-): { parts: AssistantContentPart[]; parallelToolGroups: ParallelToolGroups } {
+): { parts: AssistantContentPart[] } & ToolCallGrouping {
   const bucket = state.threads.get(threadId);
   if (bucket == null) {
-    return { parts: [], parallelToolGroups: {} };
+    return { parts: [], parallelToolGroups: {}, codeModeParents: {} };
   }
 
   const scopedModelIds = threadId === ROOT_THREAD_ID && modelMessageIds != null ? new Set(modelMessageIds) : null;
@@ -1019,6 +1021,7 @@ function buildThreadAssistantFold(
 
   const parts: AssistantContentPart[] = [];
   const parallelToolGroups: ParallelToolGroups = {};
+  const codeModeParents: CodeModeParents = {};
   // A single tool call can appear in more than one `model.message` event (e.g.
   // once in the paused turn and again in the resumed turn after a tool
   // approval). assistant-ui keys tool parts by `toolCallId` within a message,
@@ -1038,6 +1041,37 @@ function buildThreadAssistantFold(
       parallelToolGroups[part.toolCallId] = groupId;
     }
     parts.push(part);
+  };
+  // A call a Code Mode script made is not part of any model response, so it stays out of the parallel groups and
+  // sits right after the exec that ran it (behind that exec's earlier calls), which lets the UI nest it there.
+  const insertCodeModeCall = (part: AssistantContentPart, parentToolCallId: string): boolean => {
+    if (part.type !== 'tool-call') {
+      return false;
+    }
+    const existingIndex = toolCallIndexById.get(part.toolCallId);
+    if (existingIndex != null) {
+      parts[existingIndex] = part;
+      return true;
+    }
+    const parentIndex = toolCallIndexById.get(parentToolCallId);
+    if (parentIndex == null) {
+      return false;
+    }
+    let insertAt = parentIndex + 1;
+    const isSiblingCall = (candidate: AssistantContentPart | undefined): boolean =>
+      candidate?.type === 'tool-call' && codeModeParents[candidate.toolCallId] === parentToolCallId;
+    while (isSiblingCall(parts[insertAt])) {
+      insertAt += 1;
+    }
+    parts.splice(insertAt, 0, part);
+    for (const [toolCallId, index] of toolCallIndexById) {
+      if (index >= insertAt) {
+        toolCallIndexById.set(toolCallId, index + 1);
+      }
+    }
+    toolCallIndexById.set(part.toolCallId, insertAt);
+    codeModeParents[part.toolCallId] = parentToolCallId;
+    return true;
   };
   // Walk insertion order so compaction / model-switch steps sit before the model
   // message they prepare for (PreLLM). Scoped builds still filter via pairing.
@@ -1086,17 +1120,16 @@ function buildThreadAssistantFold(
       ) {
         continue;
       }
-      const execGroupId =
-        event.sandboxSourceToolCallId == null ? undefined : parallelToolGroups[event.sandboxSourceToolCallId];
       for (const toolCall of mintedToolCalls) {
-        pushPart(
-          buildHarnessToolCallPart(toolCall, {
-            toolResults: bucket.toolResults,
-            pendingApprovals: bucket.pendingApprovals,
-            approvalDecisions: bucket.approvalDecisions,
-          }),
-          execGroupId ?? id,
-        );
+        const part = buildHarnessToolCallPart(toolCall, {
+          toolResults: bucket.toolResults,
+          pendingApprovals: bucket.pendingApprovals,
+          approvalDecisions: bucket.approvalDecisions,
+        });
+        const nested = event.sandboxSourceToolCallId != null && insertCodeModeCall(part, event.sandboxSourceToolCallId);
+        if (!nested) {
+          pushPart(part, id);
+        }
       }
       continue;
     }
@@ -1118,6 +1151,7 @@ function buildThreadAssistantFold(
   return {
     parts: attachSubAgentMessages(state, threadId, parts),
     parallelToolGroups,
+    codeModeParents,
   };
 }
 
@@ -1127,7 +1161,7 @@ function buildSubThreadMessages(state: PeerThreadFoldState, threadId: string): T
     return [];
   }
 
-  const { parts: content, parallelToolGroups } = buildThreadAssistantFold(state, threadId);
+  const { parts: content, ...grouping } = buildThreadAssistantFold(state, threadId);
   if (content.length === 0) {
     return [];
   }
@@ -1135,7 +1169,7 @@ function buildSubThreadMessages(state: PeerThreadFoldState, threadId: string): T
   const custom = {
     ...buildSubAgentCustomMetadata(threadId, bucket),
     // Sub-agent threads render their own message, so they carry their own groups for parallel calls inside them.
-    ...parallelToolGroupsCustom(parallelToolGroups),
+    ...toolCallGroupingCustom(grouping),
     ...(bucket.pendingApprovals.size > 0 ? toolApprovalMessageCustom(threadId) : {}),
     ...(bucketHasUnresolvedPendingResponses(bucket) ? toolResponseMessageCustom(threadId) : {}),
   };
@@ -1173,7 +1207,7 @@ export function buildRootAssistantContentForIds(
 export function buildRootAssistantFoldForIds(
   state: PeerThreadFoldState,
   modelMessageIds: readonly string[],
-): { parts: AssistantContentPart[]; parallelToolGroups: ParallelToolGroups } {
+): { parts: AssistantContentPart[] } & ToolCallGrouping {
   return buildThreadAssistantFold(state, ROOT_THREAD_ID, modelMessageIds);
 }
 
