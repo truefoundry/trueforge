@@ -1,4 +1,4 @@
-import { AgentSpecSchema, type AgentSpec, type SessionAgent } from '@truefoundry/trueforge-core/agent-session';
+import { parseStoredAgentSpec, type AgentSpec, type SessionAgent } from '@truefoundry/trueforge-core/agent-session';
 
 /** Flatten domain agent for SQL session columns (XOR agent_id / agent_spec; optional name snapshot). */
 export function sessionAgentToColumns(agent: SessionAgent): {
@@ -23,8 +23,9 @@ export function sessionAgentFromColumns(input: {
     return { type: 'reference', id: input.agent_id, name: input.agent_name };
   }
   if (input.agent_id === null && input.agent_spec !== null) {
-    // Re-parse so schema defaults apply to inline specs persisted before a config field existed.
-    return { type: 'inline', spec: AgentSpecSchema.parse(input.agent_spec) };
+    // Re-parse so schema defaults apply to inline specs persisted before a config field existed,
+    // while stripping leftover keys from older manifests.
+    return { type: 'inline', spec: parseStoredAgentSpec(input.agent_spec) };
   }
   throw new Error(
     `Session ${input.session_id} has invalid agent binding (exactly one of agent_id or agent_spec required)`,
