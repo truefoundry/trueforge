@@ -38,6 +38,12 @@ const custom = {
   models: anthropic.models,
 } satisfies ModelProviderManifest;
 
+const truefoundry = {
+  type: 'truefoundry',
+  base_url: 'https://gateway.example.com/api/llm',
+  models: anthropic.models,
+} satisfies ModelProviderManifest;
+
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 export function runModelProviderStoreContractSuite(getStore: () => IModelProviderStore): void {
@@ -153,5 +159,46 @@ export function runModelProviderStoreContractSuite(getStore: () => IModelProvide
         properties: { context_length: 400000, max_output_tokens: 32768 },
       },
     ]);
+  });
+
+  it('resolveInvokeHeaders stamps session correlation headers for non-TrueFoundry providers', async () => {
+    const store = getStore();
+    const record = await store.upsertProvider({ tenant_id: TENANT, name: 'internal', manifest: custom });
+
+    await expect(store.resolveInvokeHeaders({ record })).resolves.toEqual({});
+    await expect(
+      store.resolveInvokeHeaders({ record, turnMetadata: { sessionId: 'sess-inline', turnId: 'turn-1' } }),
+    ).resolves.toEqual({ 'x-tfg-session-id': 'sess-inline', 'x-tfg-turn-id': 'turn-1' });
+    await expect(
+      store.resolveInvokeHeaders({
+        record,
+        turnMetadata: {
+          sessionId: 'sess-saved',
+          turnId: 'turn-2',
+          agent: { id: 'agent-1', name: 'support-bot' },
+          requestHeaders: { authorization: 'Bearer caller' },
+        },
+      }),
+    ).resolves.toEqual({
+      'x-tfg-session-id': 'sess-saved',
+      'x-tfg-turn-id': 'turn-2',
+      'x-tfg-agent-id': 'agent-1',
+      'x-tfg-agent-name': 'support-bot',
+    });
+    await expect(
+      store.resolveInvokeHeaders({
+        record,
+        turnMetadata: { sessionId: 'sess-saved', turnId: 'turn-3', agent: { id: 'agent-2', name: null } },
+      }),
+    ).resolves.toEqual({ 'x-tfg-session-id': 'sess-saved', 'x-tfg-turn-id': 'turn-3', 'x-tfg-agent-id': 'agent-2' });
+  });
+
+  it('resolveInvokeHeaders stamps nothing for TrueFoundry providers', async () => {
+    const store = getStore();
+    const record = await store.upsertProvider({ tenant_id: TENANT, name: 'truefoundry', manifest: truefoundry });
+
+    await expect(
+      store.resolveInvokeHeaders({ record, turnMetadata: { sessionId: 'sess-1', turnId: 'turn-1' } }),
+    ).resolves.toEqual({});
   });
 }

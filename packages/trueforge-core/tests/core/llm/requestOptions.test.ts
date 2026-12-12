@@ -17,14 +17,14 @@ describe('buildOutboundRequestHeaders', () => {
     });
   });
 
-  it('ignores metadata for non-TrueFoundry providers', () => {
+  it('maps only tfg.thread_id to x-tfg-thread-id for non-TrueFoundry providers', () => {
     expect(
       buildOutboundRequestHeaders({
-        providerType: 'openai',
-        clientHeaders: {},
-        options: { metadata: METADATA },
+        providerType: 'custom',
+        clientHeaders: { 'x-tfg-session-id': 'sess-1' },
+        options: { metadata: { 'tfg.thread_id': 'thread-child', 'tfg.usage_reason': 'session' } },
       }),
-    ).toEqual({});
+    ).toEqual({ 'x-tfg-session-id': 'sess-1', 'x-tfg-thread-id': 'thread-child' });
   });
 
   it('stamps TrueFoundry anthropic-beta and forward-pings', () => {
