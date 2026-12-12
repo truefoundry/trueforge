@@ -5,6 +5,7 @@
  * Sentinel shares the same client for pub/sub).
  */
 import { existsSync, readFileSync } from 'node:fs';
+import { isIPv6 } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { extractErrorLogFields } from '@truefoundry/trueforge-core/core';
@@ -54,21 +55,61 @@ export type RedisConnection =
 export type ConnectedRedis =
   { mode: 'standalone'; client: RedisClientType } | { mode: 'sentinel'; client: RedisSentinelType };
 
-/** Parse comma-separated `host:port` list into Sentinel root nodes. */
-export function parseRedisSentinelNodes(raw: string): { host: string; port: number }[] {
+export interface RedisSentinelNode {
+  host: string;
+  port: number;
+}
+
+/**
+ * Parse comma-separated `host:port` list into Sentinel root nodes.
+ * IPv6 sentinels go in brackets (`[::1]:26379` or `[::1]`); hosts come back without
+ * brackets, the form `net.connect` expects. Unbracketed entries keep the last-colon
+ * split, but one that can only be an unbracketed IPv6 address fails config loading.
+ * `fd00::10:5000` stays a host and port, because the old split read it that way.
+ */
+export function parseRedisSentinelNodes(raw: string): RedisSentinelNode[] {
   return raw
     .split(',')
     .map(entry => entry.trim())
     .filter(Boolean)
-    .map(entry => {
-      const lastColon = entry.lastIndexOf(':');
-      if (lastColon === -1) {
-        return { host: entry, port: DEFAULT_SENTINEL_PORT };
-      }
-      const host = entry.slice(0, lastColon);
-      const parsedPort = Number.parseInt(entry.slice(lastColon + 1), 10);
-      return { host, port: Number.isNaN(parsedPort) ? DEFAULT_SENTINEL_PORT : parsedPort };
-    });
+    .map(parseRedisSentinelNode);
+}
+
+function parseRedisSentinelNode(entry: string): RedisSentinelNode {
+  if (entry.startsWith('[')) {
+    return parseBracketedSentinelNode(entry);
+  }
+  const lastColon = entry.lastIndexOf(':');
+  if (lastColon === -1) {
+    return { host: entry, port: DEFAULT_SENTINEL_PORT };
+  }
+  const host = entry.slice(0, lastColon);
+  const portText = entry.slice(lastColon + 1);
+  // A host part with ':' that isn't IPv6 (`fd00::10` read as `fd00:` port 10), or an IPv6 address
+  // whose last group can't be a port (`fe80::a00:27ff:fe4e:66a1`), is IPv6 missing its brackets.
+  if ((host.includes(':') && !isIPv6(host)) || (isIPv6(entry) && !/^\d{1,5}$/.test(portText))) {
+    throw new Error(
+      `Invalid REDIS_SENTINEL_NODES entry "${entry}": expected host:port, or [ipv6]:port for an IPv6 sentinel.`,
+    );
+  }
+  const parsedPort = Number.parseInt(portText, 10);
+  return { host, port: Number.isNaN(parsedPort) ? DEFAULT_SENTINEL_PORT : parsedPort };
+}
+
+// Bracketed entries are new, so they are validated strictly: a typo should fail config
+// loading rather than send the Sentinel client into its reconnect loop.
+function parseBracketedSentinelNode(entry: string): RedisSentinelNode {
+  const closingBracket = entry.indexOf(']');
+  const host = closingBracket === -1 ? '' : entry.slice(1, closingBracket);
+  const rest = closingBracket === -1 ? '' : entry.slice(closingBracket + 1);
+  const portMatch = /^(?::(\d{1,5}))?$/.exec(rest);
+  const port = portMatch?.[1] === undefined ? DEFAULT_SENTINEL_PORT : Number(portMatch[1]);
+  if (!isIPv6(host) || portMatch === null || port < 1 || port > 65_535) {
+    throw new Error(
+      `Invalid REDIS_SENTINEL_NODES entry "${entry}": use [ipv6] or [ipv6]:port with a port from 1 to 65535.`,
+    );
+  }
+  return { host, port };
 }
 
 export interface RedisTlsInput {

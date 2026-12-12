@@ -538,6 +538,18 @@ function optionalNonEmptyEnv(envKey: string): string | undefined {
   return raw;
 }
 
+/** Host without IPv6 brackets or surrounding whitespace (secret files often end in a newline). */
+function bareHostOf(host: string): string {
+  const trimmed = host.trim();
+  return trimmed.startsWith('[') && trimmed.endsWith(']') ? trimmed.slice(1, -1) : trimmed;
+}
+
+/** `new URL()` rejects a bare IPv6 literal in the authority, so IPv6 hosts are bracketed. */
+function toUrlHost(host: string): string {
+  const bareHost = bareHostOf(host);
+  return isIPv6(bareHost) ? `[${bareHost}]` : bareHost;
+}
+
 /**
  * Build a standalone `redis://` URL from discrete host fields.
  * TLS stays on socket options (`REDIS_TLS_*`), not the URL scheme — CA/cert/key
@@ -553,10 +565,8 @@ export function buildRedisStandaloneUrl(parts: {
   password: string | undefined;
   tls: boolean;
 }): string {
-  const bareHost = parts.host.startsWith('[') && parts.host.endsWith(']') ? parts.host.slice(1, -1) : parts.host;
-  const host = isIPv6(bareHost) ? `[${bareHost}]` : bareHost;
   const protocol = parts.tls ? 'rediss' : 'redis';
-  const url = new URL(`${protocol}://${host}:${String(parts.port)}/${String(parts.database)}`);
+  const url = new URL(`${protocol}://${toUrlHost(parts.host)}:${String(parts.port)}/${String(parts.database)}`);
   if (parts.username !== undefined) {
     url.username = parts.username;
   }
@@ -661,7 +671,7 @@ function resolveRedisConnection(): RedisConnection | undefined {
 function resolvePostgresDatabaseUrl(): string {
   const databaseUrl = getEnv('DATABASE_URL');
   if (databaseUrl !== undefined && databaseUrl.trim() !== '') {
-    return databaseUrl.trim();
+    return withBareIPv6HostParam(databaseUrl.trim());
   }
 
   const postgresUser = getEnv('POSTGRES_USER', { defaultValue: DEFAULT_POSTGRES_USER }) ?? DEFAULT_POSTGRES_USER;
@@ -737,15 +747,37 @@ function readOptionalFileContentsEnv(envKey: string): string | undefined {
   return filePath ? readFileSync(filePath, 'utf8') : undefined;
 }
 
-/** Builds a Postgres connection URL from discrete `POSTGRES_*` parts (no TLS query params). */
-function buildPostgresConnectionString(parts: {
+/**
+ * pg-connection-string hands a bracketed URL hostname (`[fd00::5]`) to the socket unchanged, so DNS
+ * lookup fails. It prefers a `host` query parameter, so an IPv6 URL host is repeated there bare.
+ * URLs it can't parse (e.g. socket paths) are returned unchanged.
+ */
+export function withBareIPv6HostParam(connectionString: string): string {
+  let url: URL;
+  try {
+    url = new URL(connectionString);
+  } catch {
+    return connectionString;
+  }
+  // pg-connection-string uses the last `host` parameter and ignores it when empty.
+  if (!url.hostname.startsWith('[') || (url.searchParams.getAll('host').at(-1) ?? '') !== '') {
+    return connectionString;
+  }
+  url.searchParams.set('host', url.hostname.slice(1, -1));
+  return url.toString();
+}
+
+/** `postgres://` URL from discrete `POSTGRES_*` fields. */
+export function buildPostgresConnectionString(parts: {
   user: string;
   password: string;
   host: string;
   port: number;
   database: string;
 }): string {
-  return `postgres://${encodeURIComponent(parts.user)}:${encodeURIComponent(parts.password)}@${parts.host}:${String(parts.port)}/${encodeURIComponent(parts.database)}`;
+  return withBareIPv6HostParam(
+    `postgres://${encodeURIComponent(parts.user)}:${encodeURIComponent(parts.password)}@${toUrlHost(parts.host)}:${String(parts.port)}/${encodeURIComponent(parts.database)}`,
+  );
 }
 
 function resolveOIDCConfig(): OIDCConfig | undefined {

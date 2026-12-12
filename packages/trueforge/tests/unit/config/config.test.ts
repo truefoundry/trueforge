@@ -1,8 +1,11 @@
+import { Client } from 'pg';
+
 import { DEFAULT_MOVE_DOWN_CONFIDENCE, DEFAULT_ROUTING_QUESTION } from '@truefoundry/trueforge-core/core';
 import type { ServerConfiguration } from '../../../src/config';
 import {
   artifactsCapabilityForTenant,
   artifactsEnabledForTenant,
+  buildPostgresConnectionString,
   buildRedisStandaloneUrl,
   enabledTenantModelRouting,
   getPublicUiBasePath,
@@ -10,6 +13,7 @@ import {
   parseArtifactsConfig,
   parseS3Config,
   parseTrueFoundryModelRouting,
+  withBareIPv6HostParam,
 } from '../../../src/config';
 import {
   hasTrueFoundrySandboxProviderConfig,
@@ -237,6 +241,52 @@ describe('buildRedisStandaloneUrl', () => {
 
   it('leaves IPv4 hosts unbracketed', () => {
     expect(buildRedisStandaloneUrl({ ...base, host: '127.0.0.1' })).toBe('redis://127.0.0.1:6379/0');
+  });
+});
+
+describe('buildPostgresConnectionString', () => {
+  const base = { user: 'tf', password: 'p@ss', port: 5432, database: 'trueforge' };
+
+  it('gives pg the bare IPv6 host and keeps the URL parseable', () => {
+    const url = buildPostgresConnectionString({ ...base, host: ' fd00::5\n' });
+    expect(url).toBe('postgres://tf:p%40ss@[fd00::5]:5432/trueforge?host=fd00%3A%3A5');
+    expect(new URL(url).hostname).toBe('[fd00::5]');
+    const client = new Client({ connectionString: url });
+    expect([client.host, client.port, client.user, client.database]).toEqual(['fd00::5', 5432, 'tf', 'trueforge']);
+  });
+
+  it('accepts an already bracketed IPv6 host', () => {
+    const url = buildPostgresConnectionString({ ...base, host: '[fd00::5]' });
+    expect(new Client({ connectionString: url }).host).toBe('fd00::5');
+  });
+
+  it('leaves hostnames as they are', () => {
+    expect(buildPostgresConnectionString({ ...base, host: 'db.internal' })).toBe(
+      'postgres://tf:p%40ss@db.internal:5432/trueforge',
+    );
+  });
+});
+
+describe('withBareIPv6HostParam', () => {
+  it('repeats a bracketed IPv6 host as the host parameter pg prefers', () => {
+    const url = withBareIPv6HostParam('postgres://u:p@[fd00::5]:5432/db?sslmode=require');
+    expect(new Client({ connectionString: url }).host).toBe('fd00::5');
+    expect(new URL(url).searchParams.get('sslmode')).toBe('require');
+  });
+
+  it('fills an empty host parameter, which pg ignores', () => {
+    const url = withBareIPv6HostParam('postgres://u:p@[fd00::5]:5432/db?host=');
+    expect(new Client({ connectionString: url }).host).toBe('fd00::5');
+  });
+
+  it('leaves other URLs and an explicit host parameter untouched', () => {
+    for (const url of [
+      'postgres://u:p@db.internal:5432/db',
+      'postgres://u:p@[fd00::5]:5432/db?host=/var/run/postgresql',
+      'socket:/var/run/postgresql?db=db',
+    ]) {
+      expect(withBareIPv6HostParam(url)).toBe(url);
+    }
   });
 });
 
