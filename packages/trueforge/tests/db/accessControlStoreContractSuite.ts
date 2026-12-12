@@ -3,7 +3,7 @@
  * Runs under jest against a fresh store per test (see backend test files).
  */
 import { AgentSpecSchema, type ISessionStore, type Subject } from '@truefoundry/trueforge-core/agent-session';
-import type { IAccessControlStore } from '../../src/db/accessControlStore';
+import type { IAccessControlStore, StoredGrantSubject } from '../../src/db/accessControlStore';
 
 const TENANT = 'default';
 const OTHER_TENANT = 'other-tenant';
@@ -19,6 +19,10 @@ export interface AccessControlStoreContractEnv {
   store: IAccessControlStore;
   seedSession: (input: { tenant_id: string; session_id: string }) => Promise<void>;
   deleteSession: (input: { tenant_id: string; session_id: string }) => Promise<void>;
+  /** Inserts a raw `access_control` row, for resources without a grant writer. */
+  seedRoleGrant: (
+    input: { tenant_id: string; resource_type: string; resource_id: string; role: string } & StoredGrantSubject,
+  ) => Promise<void>;
 }
 
 /** Session seeding through the backend's real session store. */
@@ -160,6 +164,172 @@ export function runAccessControlStoreContractSuite(getEnv: () => AccessControlSt
       const { store } = getEnv();
       expect(await store.listAccessGrants({ tenant_id: TENANT, session_ids: [] })).toEqual([]);
       expect(await store.listAccessGrants({ tenant_id: TENANT, session_ids: ['s1'], subjects: [] })).toEqual([]);
+    });
+  });
+
+  describe('role grants', () => {
+    beforeEach(async () => {
+      const { seedSession } = getEnv();
+      for (const session_id of ['s1', 's2']) {
+        await seedSession({ tenant_id: TENANT, session_id });
+      }
+      await grant('s1', [user('alice')]);
+      await grant('s1', [user('bob')]);
+      await grant('s1', [tenant(TENANT)]);
+      await grant('s2', [user('alice')]);
+    });
+
+    it('lists the roles the given subjects hold on the given resources', async () => {
+      const grants = await getEnv().store.listSubjectRoleGrants({
+        tenant_id: TENANT,
+        resource_type: 'session',
+        resource_ids: ['s1', 's2'],
+        subjects: [user('alice'), { subject_type: 'team', subject_id: 'alice' }],
+      });
+
+      expect(
+        grants.map(record => [record.resource_id, record.subject_type, record.subject_id, record.role]).sort(),
+      ).toEqual([
+        ['s1', 'user', 'alice', 'session-viewer'],
+        ['s2', 'user', 'alice', 'session-viewer'],
+      ]);
+      for (const record of grants) {
+        expect(record.created_at).toMatch(ISO_UTC);
+      }
+    });
+
+    it('matches a tenant-wide grant through the tenant subject and returns it as that subject', async () => {
+      const { store } = getEnv();
+      const input = { tenant_id: TENANT, resource_type: 'session', resource_ids: ['s1', 's2'] };
+
+      const grants = await store.listSubjectRoleGrants({ ...input, subjects: [tenant(TENANT)] });
+      expect(grants.map(record => [record.resource_id, record.subject_type, record.subject_id, record.role])).toEqual([
+        ['s1', 'tenant', TENANT, 'session-viewer'],
+      ]);
+      expect(await store.listSubjectRoleGrants({ ...input, subjects: [tenant(OTHER_TENANT)] })).toEqual([]);
+    });
+
+    it('reads tenant-wide and other subjects on artifacts', async () => {
+      const { store, seedRoleGrant } = getEnv();
+      const artifactGrant = { tenant_id: TENANT, resource_type: 'artifact', resource_id: 'a1' };
+      // Tenant-wide grants are stored as `user` / `*`.
+      await seedRoleGrant({ ...artifactGrant, subject_type: 'user', subject_id: '*', role: 'artifact-viewer' });
+      await seedRoleGrant({ ...artifactGrant, subject_type: 'team', subject_id: 'eng', role: 'artifact-editor' });
+
+      const shared = await store.listSubjectRoleGrants({
+        tenant_id: TENANT,
+        resource_type: 'artifact',
+        resource_ids: ['a1'],
+        subjects: [tenant(TENANT), user('alice')],
+      });
+      expect(shared.map(record => [record.subject_type, record.subject_id, record.role])).toEqual([
+        ['tenant', TENANT, 'artifact-viewer'],
+      ]);
+
+      const { data } = await store.listResourceRoleGrants({ ...artifactGrant, limit: 10, page_token: undefined });
+      expect(data.map(record => [record.subject_type, record.subject_id, record.role]).sort()).toEqual([
+        ['team', 'eng', 'artifact-editor'],
+        ['tenant', TENANT, 'artifact-viewer'],
+      ]);
+    });
+
+    it('scopes role grants by tenant and resource type, and returns nothing for no resources or subjects', async () => {
+      const { store } = getEnv();
+      const input = { tenant_id: TENANT, resource_type: 'session', resource_ids: ['s1'], subjects: [user('alice')] };
+
+      expect(await store.listSubjectRoleGrants({ ...input, tenant_id: OTHER_TENANT })).toEqual([]);
+      expect(await store.listSubjectRoleGrants({ ...input, resource_type: 'artifact' })).toEqual([]);
+      expect(await store.listSubjectRoleGrants({ ...input, resource_ids: [] })).toEqual([]);
+      expect(await store.listSubjectRoleGrants({ ...input, subjects: [] })).toEqual([]);
+    });
+
+    it('creates role grants, stores a tenant subject as tenant-wide, and keeps existing grants', async () => {
+      const { store } = getEnv();
+      const resource = { resource_type: 'artifact', resource_id: 'a1' };
+      await store.createRoleGrants({
+        tenant_id: TENANT,
+        grants: [
+          { ...resource, subject: user('alice'), role: 'artifact-editor' },
+          { ...resource, subject: tenant(TENANT), role: 'artifact-viewer' },
+          { ...resource, subject: tenant(OTHER_TENANT), role: 'artifact-viewer' },
+        ],
+      });
+      const page = { tenant_id: TENANT, ...resource, limit: 10, page_token: undefined };
+      const original = await store.listResourceRoleGrants(page);
+
+      await store.createRoleGrants({
+        tenant_id: TENANT,
+        grants: [{ ...resource, subject: user('alice'), role: 'artifact-editor' }],
+      });
+
+      expect(await store.listResourceRoleGrants(page)).toEqual(original);
+      expect(original.data.map(record => [record.subject_type, record.subject_id, record.role]).sort()).toEqual([
+        ['tenant', TENANT, 'artifact-viewer'],
+        ['user', 'alice', 'artifact-editor'],
+      ]);
+      const shared = await store.listSubjectRoleGrants({
+        tenant_id: TENANT,
+        resource_type: 'artifact',
+        resource_ids: ['a1'],
+        subjects: [tenant(TENANT)],
+      });
+      expect(shared.map(record => record.role)).toEqual(['artifact-viewer']);
+    });
+
+    it('deletes every role a subject id holds on a resource, matching the tenant ID to the tenant-wide grant', async () => {
+      const { store, seedRoleGrant } = getEnv();
+      const artifact = { tenant_id: TENANT, resource_type: 'artifact', resource_id: 'a1' };
+      await seedRoleGrant({ ...artifact, subject_type: 'user', subject_id: 'alice', role: 'artifact-viewer' });
+      await seedRoleGrant({ ...artifact, subject_type: 'user', subject_id: 'alice', role: 'artifact-editor' });
+      await seedRoleGrant({ ...artifact, subject_type: 'user', subject_id: '*', role: 'artifact-viewer' });
+
+      await store.deleteRoleGrants({
+        tenant_id: TENANT,
+        revocations: [
+          { resource_type: 'artifact', resource_id: 'a1', subject_id: 'alice' },
+          { resource_type: 'artifact', resource_id: 'a1', subject_id: '*' },
+          { resource_type: 'session', resource_id: 's1', subject_id: TENANT },
+          { resource_type: 'session', resource_id: 's2', subject_id: 'nobody' },
+        ],
+      });
+
+      const remaining = await store.listResourceRoleGrants({ ...artifact, limit: 10, page_token: undefined });
+      expect(remaining.data.map(record => [record.subject_type, record.subject_id])).toEqual([['tenant', TENANT]]);
+      expect(await subjectIds('s1')).toEqual(['alice', 'bob']);
+      expect(await subjectIds('s2')).toEqual(['alice']);
+
+      await store.deleteRoleGrants({
+        tenant_id: OTHER_TENANT,
+        revocations: [{ resource_type: 'artifact', resource_id: 'a1', subject_id: OTHER_TENANT }],
+      });
+      await store.deleteRoleGrants({
+        tenant_id: TENANT,
+        revocations: [{ resource_type: 'session', resource_id: 'a1', subject_id: TENANT }],
+      });
+      expect((await store.listResourceRoleGrants({ ...artifact, limit: 10, page_token: undefined })).data).toHaveLength(
+        1,
+      );
+    });
+
+    it('pages every grant on one resource, oldest first', async () => {
+      const { store } = getEnv();
+      const input = { tenant_id: TENANT, resource_type: 'session', resource_id: 's1', limit: 2 };
+
+      const first = await store.listResourceRoleGrants({ ...input, page_token: undefined });
+      expect(first.data).toHaveLength(2);
+      expect(first.pagination.next_page_token).toBeDefined();
+
+      const second = await store.listResourceRoleGrants({ ...input, page_token: first.pagination.next_page_token });
+      expect(second.data).toHaveLength(1);
+      expect(second.pagination.next_page_token).toBeUndefined();
+
+      const all = [...first.data, ...second.data];
+      expect(all.map(record => [record.subject_type, record.subject_id]).sort()).toEqual([
+        ['tenant', TENANT],
+        ['user', 'alice'],
+        ['user', 'bob'],
+      ]);
+      expect(all.map(record => record.created_at)).toEqual(all.map(record => record.created_at).sort());
     });
   });
 }
