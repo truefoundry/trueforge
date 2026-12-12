@@ -680,4 +680,101 @@ describe('SessionsPage', () => {
     });
     expect(listSessions).toHaveBeenCalledTimes(1);
   });
+  describe('running-turn reload keeps the timeline', () => {
+    const runningRow: SessionListEntry = {
+      ...namedRow,
+      lastTurnDetails: { id: 'turn-running', state: { status: 'running' } },
+    };
+    const eventsWithText = (text: string): SessionEventItem[] => [
+      {
+        turnId: 'turn-running',
+        event: {
+          type: 'turn.created',
+          id: 'c-running',
+          turnId: 'turn-running',
+          previousTurnId: null,
+          input: [{ type: 'user.message', content: text }],
+          state: { status: 'running' },
+          createdAt: '2026-01-01T00:00:00.000Z',
+          threadId: null,
+        },
+      },
+    ];
+    const runningSession = (updatedAt: string): Session => ({
+      id: 'sess-1',
+      title: 'Named session',
+      isMutable: false,
+      createdAt: namedRow.createdAt,
+      updatedAt,
+      lastTurnDetails: { id: 'turn-running', state: { status: 'running' } },
+    });
+
+    it('keeps the last timeline when the reload events request fails', async () => {
+      window.history.replaceState(null, '', '/?view=sessions&sessionId=sess-1');
+      const getSession = vi
+        .fn<() => Promise<Session>>()
+        .mockResolvedValueOnce(runningSession('2026-01-01T00:12:00.000Z'))
+        .mockResolvedValue(runningSession('2026-01-01T00:13:00.000Z'));
+      const listSessionEvents = vi
+        .fn<() => Promise<{ data: SessionEventItem[] }>>()
+        .mockResolvedValueOnce({ data: eventsWithText('first load') })
+        .mockRejectedValue(new Error('events down'));
+      const listSessions = vi.fn(async () => ({ data: [runningRow] }));
+
+      renderPage({ listSessions, listSessionEvents, getSession });
+      expect(await screen.findByText('first load')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Reload session' }));
+
+      await waitFor(() => {
+        expect(listSessionEvents).toHaveBeenCalledTimes(2);
+      });
+      expect(screen.queryByText('Unable to load session')).not.toBeInTheDocument();
+      expect(screen.getByText('first load')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Reload session' })).toBeInTheDocument();
+    });
+
+    it('does not show the previous server events after a server swap', async () => {
+      window.history.replaceState(null, '', '/?view=sessions&sessionId=sess-1');
+      const buildServer = ({ text, pending }: { text: string; pending: boolean }) =>
+        createMockAgentUIServer({
+          getSession: vi.fn(async () => runningSession('2026-01-01T00:12:00.000Z')),
+          searchAgents: vi.fn(async () => ({ data: [] })),
+          sessions: {
+            getAgent: vi.fn(),
+            getCodeSnippets: vi.fn(),
+            listSessions: vi.fn(async () => ({ data: [runningRow] })),
+            listSessionEvents: vi.fn(() =>
+              pending
+                ? new Promise<{ data: SessionEventItem[] }>(() => {})
+                : Promise.resolve({ data: eventsWithText(text) }),
+            ),
+          },
+        });
+      const ui = (server: ReturnType<typeof buildServer>) => (
+        <SlotsProvider>
+          <ToasterProvider>
+            <ServerProvider server={server}>
+              <ShellModeProvider>
+                <SessionsPage />
+              </ShellModeProvider>
+            </ServerProvider>
+          </ToasterProvider>
+        </SlotsProvider>
+      );
+
+      const { rerender } = render(ui(buildServer({ text: 'server one events', pending: false })));
+      expect(await screen.findByText('server one events')).toBeInTheDocument();
+
+      const newServer = buildServer({ text: 'unused', pending: true });
+      const newServerListEvents = newServer.sessions?.listSessionEvents;
+      rerender(ui(newServer));
+
+      // The new server's events request is in flight; the old server's timeline must already be gone.
+      await waitFor(() => {
+        expect(newServerListEvents).toHaveBeenCalled();
+      });
+      expect(screen.queryByText('server one events')).not.toBeInTheDocument();
+    });
+  });
 });
