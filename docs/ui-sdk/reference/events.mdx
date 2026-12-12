@@ -175,7 +175,7 @@ interface ToolCall {
 }
 
 type ToolInfo =
-  | { type: "trueforge-system" | "truefoundry-system"; name: string }
+  | { type: "trueforge-system" | "truefoundry-system"; name: string; serverName?: string }
   | { type: "mcp"; serverId: string; serverName: string; name: string }
   | { type: string; name?: string };
 ```
@@ -201,6 +201,26 @@ interface ChunkDeltaToolCall {
 Every field except `index` is optional, because a call is assembled across several deltas —
 typically `id` and `function.name` first, then `function.arguments` in fragments. Accumulate by
 `index` within the message.
+
+A later delta can also replace a call's `toolInfo`: repeat the `index` with the new value, no
+later than the delta that carries `finishReason`. TrueForge does this for a deferred `call_tool`,
+so the finished card names the real server and tool:
+
+```ts
+yield {
+  event: {
+    type: "model.message.delta",
+    id: messageId,
+    threadId,
+    finishReason: "tool_calls",
+    toolCalls: [{
+      index: 0,
+      id: "call-1",
+      toolInfo: { type: "mcp", serverId: "billing", serverName: "billing", name: "issue_refund" },
+    }],
+  },
+};
+```
 
 ## Pausing for the user
 
@@ -288,8 +308,33 @@ interface UserMcpAuthContinueEvent {
 }
 ```
 
-`toolCallId` matches the call the request named. A policy has no `toolCallId`: it settles every
-pending approval for the same `serverName` + `name`. A `user.mcp_auth_continue` closes the
+`toolCallId` matches the call the request named. A policy has no `toolCallId` and clears no
+prompt on its own: the UI clears each pending approval from that call's own `user.tool_approval`,
+so emit one for every pending call the policy covers.
+
+```ts
+// the user approved billing / issue_refund for the session while call-1 was waiting
+yield {
+  event: {
+    type: "user.tool_approval_policy",
+    id: nextId(),
+    createdAt: at(),
+    policies: [{ serverName: "billing", name: "issue_refund", policy: { type: "allow_session" } }],
+  },
+};
+yield {
+  event: {
+    type: "user.tool_approval",
+    id: nextId(),
+    createdAt: at(),
+    threadId,
+    toolCallId: "call-1",
+    approval: { status: "allow" },
+  },
+};
+```
+
+A `user.mcp_auth_continue` closes the
 `mcp.auth_required` prompt; if sign-in is still missing, emit a new `mcp.auth_required`.
 
 ## Sub-agents
