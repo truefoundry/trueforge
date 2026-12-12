@@ -8,10 +8,29 @@
  * the server itself; when `STANDALONE=false` it is the dedicated single-replica
  * process. Loops are written assuming this.
  */
+import { TrueForgeError } from '@truefoundry/trueforge-sdk';
 import type { Logger } from 'winston';
 
 /** Reason passed to {@link AbortController.abort} when {@link Controller.stop} runs. */
 export const CONTROLLER_STOPPED = 'controller-stopped';
+
+const CONNECTION_ERROR_CODES = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN']);
+
+// pg-pool rejects with this message and no `code` when the database is unreachable.
+const POOL_CONNECT_TIMEOUT_MESSAGE = 'timeout exceeded when trying to connect';
+
+// The server alerts on its own 5xx responses and on the same database outage, so those are only
+// logged here. Anything the server cannot see, such as 4xx or a call with no response, is alerted.
+function isReportedByServer(error: unknown): boolean {
+  if (error instanceof TrueForgeError) {
+    return error.statusCode !== undefined && error.statusCode >= 500;
+  }
+  return (
+    error instanceof Error &&
+    (error.message === POOL_CONNECT_TIMEOUT_MESSAGE ||
+      ('code' in error && typeof error.code === 'string' && CONNECTION_ERROR_CODES.has(error.code)))
+  );
+}
 
 /** One periodic unit of work. */
 export interface ControlLoop {
@@ -122,7 +141,7 @@ export class Controller {
         this.#logger.error('Control loop pass failed', {
           loop: loop.name,
           error,
-          reportable_error: { error, extra: { loop: loop.name } },
+          ...(isReportedByServer(error) ? {} : { reportable_error: { error, extra: { loop: loop.name } } }),
         });
       }
     })();
