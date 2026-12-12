@@ -93,7 +93,6 @@ const URL_VERIFY = {
   ],
   denyCidrsV6: [
     '::/96', // unspecified, ::1, IPv4-compatible
-    '64:ff9b::/96', // NAT64 well-known
     '64:ff9b:1::/48', // NAT64 local-use
     '100::/64', // discard-only
     '2001::/32', // Teredo
@@ -124,6 +123,8 @@ const URL_VERIFY = {
 };
 
 const privateNets = new BlockList();
+const nat64Nets = new BlockList();
+nat64Nets.addSubnet('64:ff9b::', 96, 'ipv6');
 function addDenyCidrs(cidrs: readonly string[], family: 'ipv4' | 'ipv6'): void {
   for (const cidr of cidrs) {
     const slash = cidr.lastIndexOf('/');
@@ -144,9 +145,22 @@ function isPrivateIp(address: string): boolean {
     return privateNets.check(ip, 'ipv4');
   }
   if (isIP(ip) === 6) {
+    if (nat64Nets.check(ip, 'ipv6')) {
+      const parts = new URL(`http://[${ip}]/`).hostname.slice(1, -1).split(':');
+      return privateNets.check(
+        `::ffff:${parts.at(-2)?.padStart(1, '0') ?? '0'}:${parts.at(-1)?.padStart(1, '0') ?? '0'}`,
+        'ipv6',
+      );
+    }
     return privateNets.check(ip, 'ipv6');
   }
   return true;
+}
+
+function blockedAddressError(host: string): OutboundUrlBlockedError {
+  return new OutboundUrlBlockedError(
+    `${OUTBOUND_URL_BLOCKED} for host "${host}" (resolved to a private or reserved address; add it to OUTBOUND_URL_ALLOWED_HOSTS if it is trusted)`,
+  );
 }
 
 function blockedError(host: string, cause?: unknown): OutboundUrlBlockedError {
@@ -213,8 +227,12 @@ const guardedLookup: LookupFunction = (hostname, options: LookupOptions, callbac
       return;
     }
     const first = addresses[0];
-    if (first === undefined || addresses.some(record => isPrivateIp(record.address))) {
+    if (first === undefined) {
       callback(blockedError(host), '');
+      return;
+    }
+    if (addresses.some(record => isPrivateIp(record.address))) {
+      callback(blockedAddressError(host), '');
       return;
     }
     if (options.all) {
@@ -253,7 +271,7 @@ export async function assertSafeOutboundUrl(input: string | URL | Request): Prom
     deny(host, error);
   }
   if (addresses.some(isPrivateIp)) {
-    deny(host);
+    throw blockedAddressError(host);
   }
 }
 
