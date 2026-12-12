@@ -127,6 +127,7 @@ describe('settings configuration router', () => {
           web_search: { enabled: true },
           memory: { enabled: true },
           auto_model_routing: { enabled: false, candidate_models: [] },
+          models: { model_names: [] },
         },
         updated_at: expect.any(String),
       },
@@ -137,6 +138,7 @@ describe('settings configuration router', () => {
         web_search: { enabled: true },
         memory: { enabled: true },
         auto_model_routing: { enabled: false, candidate_models: [] },
+        models: { model_names: [] },
       },
       updated_at: expect.any(String),
     });
@@ -502,6 +504,7 @@ describe('settings configuration router', () => {
             web_search: { enabled: false },
             memory: { enabled: false },
             auto_model_routing: { enabled: true, candidate_models: [] },
+            models: { model_names: [] },
           },
         });
         return await store.getOrCreateConfiguration(input);
@@ -545,7 +548,49 @@ describe('settings configuration router', () => {
       web_search: { enabled: false },
       memory: { enabled: true },
       auto_model_routing: { enabled: false, candidate_models: [] },
+      models: { model_names: [] },
     });
+  });
+
+  it('PATCH updates models.model_names, deduplicating names and preserving them on other patches', async () => {
+    const names = ['acct/model-a', 'acct/model-b'];
+    const { router } = await createRouter({ accessibleModels: names });
+
+    const patched = await router.request(
+      '/',
+      patchInit({ models: { model_names: ['acct/model-a', 'acct/model-b', 'acct/model-a'] } }),
+    );
+    expect(patched.status).toBe(200);
+    expect(await patched.json()).toMatchObject({
+      data: { manifest: { models: { model_names: ['acct/model-a', 'acct/model-b'] } } },
+    });
+
+    const otherPatch = await router.request('/', patchInit({ web_search: { enabled: false } }));
+    expect(otherPatch.status).toBe(200);
+    expect(await otherPatch.json()).toMatchObject({
+      data: {
+        manifest: {
+          web_search: { enabled: false },
+          models: { model_names: ['acct/model-a', 'acct/model-b'] },
+        },
+      },
+    });
+  });
+
+  it('PATCH rejects models.model_names containing an inaccessible or malformed model name', async () => {
+    const { router } = await createRouter({ accessibleModels: ['acct/model-a'] });
+
+    const inaccessible = await router.request(
+      '/',
+      patchInit({ models: { model_names: ['acct/model-a', 'acct/missing'] } }),
+    );
+    expect(inaccessible.status).toBe(400);
+    expect(await inaccessible.json()).toEqual({
+      error: { message: 'You do not have access to all models in the provided list.' },
+    });
+
+    const malformed = await router.request('/', patchInit({ models: { model_names: ['not-an-fqn'] } }));
+    expect(malformed.status).toBe(400);
   });
 
   it('PATCH rejects a switch the server does not know about', async () => {

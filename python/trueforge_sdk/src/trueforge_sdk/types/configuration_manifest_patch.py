@@ -7,12 +7,14 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
 from .auto_model_routing_configuration_patch import AutoModelRoutingConfigurationPatch
 from .memory_configuration import MemoryConfiguration
+from .models_configuration import ModelsConfiguration
 from .web_search_configuration import WebSearchConfiguration
 
 
 class ConfigurationManifestPatch(UncheckedBaseModel):
     auto_model_routing: typing.Optional[AutoModelRoutingConfigurationPatch] = None
     memory: typing.Optional[MemoryConfiguration] = None
+    models: typing.Optional[ModelsConfiguration] = None
     web_search: typing.Optional[WebSearchConfiguration] = None
 
     if IS_PYDANTIC_V2:
