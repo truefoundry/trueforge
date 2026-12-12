@@ -1328,43 +1328,6 @@ else:
 `subscribeToTurn` / `subscribe_to_turn` doesn't reconnect on its own. The server also closes each subscription after 5 minutes, so one can end before `turn.done`, for example during a long wait on a paused turn. The turn keeps running. Whenever a subscription ends without `turn.done`, subscribe again from the last event id you saw.
 </Tip>
 
-To follow a turn for longer than one subscription, replace the single `subscribeToTurn` / `subscribe_to_turn` call above with a loop:
-
-<CodeGroup>
-```typescript TypeScript wrap
-let finished = false;
-while (!finished) {
-  const resume = await client.sessions.subscribeToTurn(
-    session.id,
-    turnId!,
-    { fromEventId: lastEventId },
-    { timeoutInSeconds: 600 },
-  );
-  // Ends at turn.done, or when the server closes the subscription.
-  for await (const event of resume) {
-    index(event);
-    if (event.type === 'turn.done') finished = true;
-  }
-}
-```
-
-```python Python wrap
-finished = False
-while not finished:
-    with client.sessions.subscribe_to_turn(
-        session_id=session.data.id,
-        turn_id=turn_id,
-        from_event_id=last_event_id,
-        request_options={"timeout": 600},
-    ) as resume:
-        # Ends at turn.done, or when the server closes the subscription.
-        for event in resume:
-            index(event)
-            if event.type == "turn.done":
-                finished = True
-```
-</CodeGroup>
-
 ### Subagent threads
 
 A turn stream interleaves the root agent and any parallel [subagents](/key-features/subagents), exactly what the [Quick Start](#quick-start) above does. Every event carries a `threadId` / `thread_id`:
