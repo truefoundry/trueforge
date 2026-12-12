@@ -211,10 +211,13 @@ export function FilePreviewPanel({
 
   useLayoutEffect(() => {
     exitingRef.current = false;
+    const el = panelRef.current;
+    if (el != null && typeof el.getAnimations === 'function') {
+      for (const anim of el.getAnimations()) anim.cancel();
+    }
     const from = expandFromRef.current;
     expandFromRef.current = null;
     if (from != null) restoreToRef.current = from;
-    const el = panelRef.current;
     if (from == null || el == null || placement !== 'full' || typeof el.animate !== 'function') return;
     if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       return;

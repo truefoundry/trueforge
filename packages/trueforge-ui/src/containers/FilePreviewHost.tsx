@@ -4,6 +4,7 @@ import { useLayoutEffect, useMemo, useState } from 'react';
 
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../analytics/events.js';
+import { cn } from '../atoms/lib/cn.js';
 import { useCompactLayout } from '../atoms/lib/CompactLayoutContext.js';
 import { useIsMobile } from '../atoms/lib/useIsMobile.js';
 import { useFilePreview, type SandboxFilePreviewTarget } from '../filePreview/FilePreviewContext.js';
@@ -124,7 +125,10 @@ export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }:
   const { folder } = target;
   // Fill without a portal target is already the whole drawer; expand would not change the layout.
   const canExpandFullPage = !fillContainer || fullPagePortalTarget != null;
-  return (
+  // Chat side pane leaves the flex flow when full (`absolute`). Keep its width so chat/artifacts
+  // do not expand, otherwise minimize clip-path ends on a layout that has already shifted (jitter).
+  const reserveSideSlot = placement === 'full' && !fillContainer && !compact && !isMobile;
+  const panel = (
     <FilePreviewPanel
       name={folder == null || selectedPath == null ? target.name : filenameFromPath(selectedPath)}
       placement={placement}
@@ -165,5 +169,19 @@ export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }:
           }
         : {})}
     />
+  );
+
+  return (
+    <>
+      {reserveSideSlot ? (
+        <div
+          aria-hidden
+          data-slot="aui_file-preview-slot"
+          className={cn('pointer-events-none invisible h-full shrink-0', widthPx == null && 'w-1/2')}
+          style={widthPx != null ? { width: `${widthPx}px` } : undefined}
+        />
+      ) : null}
+      {panel}
+    </>
   );
 }
