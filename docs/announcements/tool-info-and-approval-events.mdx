@@ -1,0 +1,119 @@
+---
+title: "Tool info and approval events"
+sidebarTitle: "Tool info and approval events"
+description: "Changes in TrueForge 0.189.0 and the next release to approval events, the subscribe stream, and tool info. What to update in SDK clients."
+---
+
+<Info>
+  **Released in TrueForge 0.189.0 (approvals and the subscribe stream) and the next release (tool info).** No request changes. Clients that track pending approvals, switch on `toolInfo.type`, or rely on a long-lived subscribe stream should be updated.
+</Info>
+
+These changes affect the events your client reads, not the requests it sends.
+
+## Who is affected
+
+| You use | What to do |
+| --- | --- |
+| The built-in TrueForge chat UI | Nothing. |
+| `@truefoundry/trueforge-sdk` or `trueforge-sdk` and track pending approvals | Clear each call from its `user.tool_approval` event. See [Clear approvals from their events](#clear-approvals-from-their-events). |
+| `@truefoundry/trueforge-sdk` or `trueforge-sdk` and subscribe to turns | Resubscribe when the stream ends before `turn.done`. See [Resubscribe after 5 minutes](#resubscribe-after-5-minutes). |
+| Code that reads `toolInfo` | Handle both system tool types, and read the resolved tool for deferred calls. See [Read tool info](#read-tool-info). |
+
+## What changed
+
+| Area | Before | From |
+| --- | --- | --- |
+| Approving a tool for 10 minutes or for the session (`user.tool_approval_policy`) | Calls already waiting were approved with no event of their own. | 0.189.0: each waiting call gets a `user.tool_approval`, recorded after the policy event. Later calls the policy allows get none. |
+| Subscribe stream length | Closed after 10 minutes. | 0.189.0: closes after 5 minutes. The turn keeps running. |
+| Built-in tool info | No server name. | Next release: `serverName` / `server_name` names the server that provides the tool. It is absent on calls saved before. |
+| System tool type | `truefoundry-system` only. | Next release: `ToolInfo` also accepts `trueforge-system`, an alias. The server still sends `truefoundry-system`. |
+| `toolInfo` of a deferred `call_tool` | The `call_tool` wrapper. | Next release: the tool that runs, with its server. The final stream delta and the saved `model.message` both carry it. `function.name` stays `call_tool`. |
+
+## Migrate
+
+Upgrade to the latest SDK:
+
+```bash
+npm install @truefoundry/trueforge-sdk@latest
+```
+
+```bash
+pip install --upgrade trueforge-sdk
+```
+
+### Clear approvals from their events
+
+A call covered by an approval policy now clears from its own `user.tool_approval` event, the same as a call you approved one at a time. Don't match the policy against pending calls yourself. In the event index from the [turn recipes](/api/use-agent#create-and-stream-a-turn), drop a call when its event arrives.
+
+```ts TypeScript wrap
+const pending = new Map<string, TrueForgeApi.PendingApprovalToolCall>();
+
+for await (const event of stream) {
+  if (event.type === 'tool.approval_required') {
+    for (const call of event.toolCalls) pending.set(call.id, call);
+  }
+  if (event.type === 'user.tool_approval') pending.delete(event.toolCallId);
+}
+```
+
+```python Python wrap
+pending = {}
+
+for event in stream:
+    if event.type == "tool.approval_required":
+        for call in event.tool_calls:
+            pending[call.id] = call
+    if event.type == "user.tool_approval":
+        pending.pop(event.tool_call_id, None)
+```
+
+### Resubscribe after 5 minutes
+
+A subscription that ends without `turn.done` has not finished the turn. Subscribe again after the last event you saw.
+
+```ts TypeScript wrap
+let finished = false;
+while (!finished) {
+  const resume = await client.sessions.subscribeToTurn(
+    session.id,
+    turnId,
+    { afterEventId: lastEventId },
+    { timeoutInSeconds: 600 },
+  );
+  for await (const event of resume) {
+    lastEventId = event.id;
+    if (event.type === 'turn.done') finished = true;
+  }
+}
+```
+
+```python Python wrap
+finished = False
+while not finished:
+    with client.sessions.subscribe_to_turn(
+        session_id=session.data.id,
+        turn_id=turn_id,
+        after_event_id=last_event_id,
+        request_options={"timeout": 600},
+    ) as resume:
+        for event in resume:
+            last_event_id = event.id
+            if event.type == "turn.done":
+                finished = True
+```
+
+### Read tool info
+
+Treat `trueforge-system` and `truefoundry-system` as the same type, so your code keeps working if the server starts sending the alias.
+
+```ts TypeScript wrap
+const isSystemTool = (info: TrueForgeApi.ToolInfo) =>
+  info.type === 'truefoundry-system' || info.type === 'trueforge-system';
+```
+
+```python Python wrap
+def is_system_tool(info):
+    return info.type in ("truefoundry-system", "trueforge-system")
+```
+
+For a deferred tool, read the server and tool from `toolInfo` once the call's final delta or `model.message` has arrived. Don't detect a deferred call by `toolInfo.name === "call_tool"`; check `function.name` instead.
