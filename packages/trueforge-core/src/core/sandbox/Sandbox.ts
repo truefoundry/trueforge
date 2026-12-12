@@ -266,6 +266,8 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
   private readonly environment: TEnvironment | undefined;
   private readonly existingSandboxId?: string | undefined;
   private existingSandboxInfo: SandboxInfo | undefined;
+  // Set by stop(): this handle is done, so nothing may start work on the sandbox afterwards.
+  private stopped = false;
   // Cached promise to prevent concurrent sub-agents from creating duplicate sandboxes.
   private sandboxCreationPromise?: Promise<SandboxInfo> | undefined;
   private sandboxInitPromise?: Promise<void> | undefined;
@@ -614,6 +616,9 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     sandboxInfo: SandboxInfo;
     sandboxCreated: SandboxInfo | undefined;
   }> {
+    if (this.stopped) {
+      throw new Error('Sandbox was stopped when the turn ended');
+    }
     if (this.existingSandboxInfo) {
       return { sandboxInfo: this.existingSandboxInfo, sandboxCreated: undefined };
     }
@@ -1131,6 +1136,21 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
       });
       return undefined;
     }
+  }
+
+  /**
+   * Stops the sandbox itself, killing anything it is still running. Unlike close(), which
+   * only releases this process's Code Mode handle, this reaches the backend. Calls made on
+   * this handle afterwards are refused, so a stop that lands before a command starts still
+   * holds. A later turn builds a new handle and resumes the sandbox normally.
+   */
+  async stop(): Promise<void> {
+    this.stopped = true;
+    const sandboxId = this.existingSandboxInfo?.sandbox_id;
+    if (sandboxId === undefined || this.provider.stop === undefined) {
+      return;
+    }
+    await this.provider.stop(this.providerSandboxId(sandboxId));
   }
 
   // Tears down per-Sandbox Code Mode resources. Dispatcher close first (in-flight requests get

@@ -34,6 +34,7 @@ import {
   createSandbox,
   initSrt,
   isSrtInitialized,
+  killExecPid,
   removeSandbox,
   resetSrt,
   resolveCommandOnHost,
@@ -44,6 +45,7 @@ import {
   srtHostBinaryNames,
   type LocalSandboxPlatform,
   type SessionResult,
+  type SupervisorSessionParams,
 } from '../core/hostRun.js';
 import { XferFileInfoSchema, type XferFileInfo } from '../schemas/xferFileInfo.js';
 
@@ -230,6 +232,8 @@ export class LocalSandboxProvider implements SandboxProvider {
   readonly defaultExecTimeoutSeconds: number;
   private srtInitialized = false;
   private readonly logger: Logger;
+  /** Process-group leaders still running per sandbox root, so stop() can kill them. */
+  private readonly liveExecPids = new Map<string, Set<number>>();
 
   validateAccess(): Promise<void> {
     return Promise.resolve();
@@ -532,7 +536,7 @@ export class LocalSandboxProvider implements SandboxProvider {
       return;
     }
 
-    const install = await runSupervisorSession({
+    const install = await this.runTracked({
       sandboxRootPath,
       platform: this.support.platform,
       shell: this.support.shell,
@@ -556,12 +560,38 @@ export class LocalSandboxProvider implements SandboxProvider {
     return resolved;
   }
 
+  /** runSupervisorSession with the spawned process group registered for the sandbox's lifetime. */
+  private async runTracked(params: SupervisorSessionParams): Promise<SessionResult> {
+    const { sandboxRootPath } = params;
+    let spawnedPid: number | undefined;
+    try {
+      return await runSupervisorSession({
+        ...params,
+        onChildSpawn: pid => {
+          spawnedPid = pid;
+          const pids = this.liveExecPids.get(sandboxRootPath) ?? new Set<number>();
+          pids.add(pid);
+          this.liveExecPids.set(sandboxRootPath, pids);
+          params.onChildSpawn?.(pid);
+        },
+      });
+    } finally {
+      if (spawnedPid !== undefined) {
+        const pids = this.liveExecPids.get(sandboxRootPath);
+        pids?.delete(spawnedPid);
+        if (pids?.size === 0) {
+          this.liveExecPids.delete(sandboxRootPath);
+        }
+      }
+    }
+  }
+
   private async runSandboxCommand(params: {
     sandboxRootPath: string;
     command: string;
     stdin?: Buffer;
   }): Promise<{ exitCode: number; stdoutText: string; stderrText: string }> {
-    const session = await runSupervisorSession({
+    const session = await this.runTracked({
       sandboxRootPath: params.sandboxRootPath,
       platform: this.support.platform,
       shell: this.support.shell,
@@ -609,6 +639,19 @@ export class LocalSandboxProvider implements SandboxProvider {
     return { sandboxId };
   }
 
+  /**
+   * Kills every process group still running in this sandbox. The sandbox directory is left in
+   * place, so a later turn reattaches to the same root with its files intact.
+   */
+  stop(sandboxId: string): Promise<void> {
+    const pids = this.liveExecPids.get(sandboxId);
+    this.liveExecPids.delete(sandboxId);
+    for (const pid of pids ?? []) {
+      killExecPid(pid);
+    }
+    return Promise.resolve();
+  }
+
   async exec(params: SandboxExecParams): Promise<ExecResult> {
     this.ensureSandboxRoot(params.sandboxId);
     try {
@@ -622,7 +665,7 @@ export class LocalSandboxProvider implements SandboxProvider {
       const timeoutSeconds = params.timeoutSeconds ?? this.defaultExecTimeoutSeconds;
       const env =
         params.env === undefined ? undefined : absolutizeRelativeExecEnv({ root: sandboxRootPath, env: params.env });
-      const session = await runSupervisorSession({
+      const session = await this.runTracked({
         sandboxRootPath,
         platform: this.support.platform,
         shell: this.support.shell,
@@ -758,6 +801,9 @@ export class LocalSandboxProvider implements SandboxProvider {
 
   /** Reset process-scoped SRT for this provider. */
   async dispose(): Promise<void> {
+    for (const sandboxId of [...this.liveExecPids.keys()]) {
+      await this.stop(sandboxId);
+    }
     if (this.srtInitialized) {
       await resetSrt();
       this.srtInitialized = false;

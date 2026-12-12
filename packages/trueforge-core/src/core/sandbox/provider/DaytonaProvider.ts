@@ -99,7 +99,11 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
   private readonly apiUrl: string;
   private readonly logger: Logger;
   private readonly daytona: Daytona;
-  private static readonly cachedSandboxes = new Map<string, { sandbox: Sandbox; defaultTimeoutMs: number }>();
+  // `stopped` is set by stop(): the handle is stale, and a call that fails because of it must not be recovered.
+  private static readonly cachedSandboxes = new Map<
+    string,
+    { sandbox: Sandbox; defaultTimeoutMs: number; stopped: boolean }
+  >();
   // De-dupes concurrent recovery attempts on the same sandbox to a single refreshData+start round-trip.
   private static readonly inFlightRecoveries = new Map<string, Promise<boolean>>();
 
@@ -374,7 +378,7 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
     if (sandboxId) {
       validateSandboxOwnedByTenant({ sandboxId, tenantName: this.tenantName });
       const cached = DaytonaSandboxProvider.cachedSandboxes.get(sandboxId);
-      if (cached) {
+      if (cached && !cached.stopped) {
         return cached;
       }
     }
@@ -383,7 +387,7 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
       ? await this.restoreExistingSandbox(sandboxId)
       : await this.createFreshSandbox(environment);
 
-    const entry = { sandbox, defaultTimeoutMs: this.timeoutMs };
+    const entry = { sandbox, defaultTimeoutMs: this.timeoutMs, stopped: false };
     DaytonaSandboxProvider.cachedSandboxes.set(sandbox.name, entry);
     return entry;
   }
@@ -423,6 +427,10 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
     // Cache may have been evicted by a concurrent error path; signal retry so getOrCreateSandbox rebuilds via restoreExistingSandbox.
     if (!cached) {
       return Promise.resolve(true);
+    }
+    // Stopped on purpose (e.g. turn cancel): restarting would re-run the command that was cancelled.
+    if (cached.stopped) {
+      return Promise.resolve(false);
     }
 
     const recovery = (async () => {
@@ -488,7 +496,7 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
       return sandbox;
     } catch (ex) {
       if (ex instanceof DaytonaError && ex.statusCode === SANDBOX_NOT_FOUND_STATUS) {
-        throw new SandboxNotAvailableError(sandboxId);
+        throw new SandboxNotAvailableError(sandboxId, { cause: ex });
       }
       throw ex;
     }
@@ -500,6 +508,39 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
       this.logger.debug(`Sandbox created: name=${sandbox.name}`);
       return { sandboxId: sandbox.name };
     });
+  }
+
+  /**
+   * Force-stops the sandbox, killing whatever it is running. A stopped sandbox keeps its
+   * filesystem, and the next turn resumes it the same way it resumes after an auto-stop.
+   */
+  async stop(sandboxId: string): Promise<void> {
+    return context.with(suppressTracing(context.active()), async () => {
+      validateSandboxOwnedByTenant({ sandboxId, tenantName: this.tenantName });
+      const cached = DaytonaSandboxProvider.cachedSandboxes.get(sandboxId);
+      if (cached) {
+        cached.stopped = true;
+      }
+      try {
+        // Not getOrCreateSandbox: that path resumes a stopped sandbox before handing it back.
+        const sandbox = await this.daytona.get(sandboxId);
+        if (sandbox.state === SANDBOX_STATE_STARTED) {
+          await sandbox.stop(undefined, true);
+        }
+      } catch (error) {
+        if (error instanceof DaytonaError && error.statusCode === SANDBOX_NOT_FOUND_STATUS) {
+          throw new SandboxNotAvailableError(sandboxId, { cause: error });
+        }
+        throw error;
+      }
+    });
+  }
+
+  // A stopped entry stays: a missing entry makes recoverSandboxIfStopped retry, which would restart the sandbox.
+  private static evictCachedSandbox(sandboxId: string): void {
+    if (DaytonaSandboxProvider.cachedSandboxes.get(sandboxId)?.stopped !== true) {
+      DaytonaSandboxProvider.cachedSandboxes.delete(sandboxId);
+    }
   }
 
   async exec(params: SandboxExecParams): Promise<ExecResult> {
@@ -519,7 +560,7 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
           };
         });
       } catch (e: unknown) {
-        DaytonaSandboxProvider.cachedSandboxes.delete(params.sandboxId);
+        DaytonaSandboxProvider.evictCachedSandbox(params.sandboxId);
         if (e instanceof SandboxNotAvailableError) {
           throw e;
         }
@@ -561,7 +602,7 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
         if (e instanceof DaytonaError && e.statusCode === SANDBOX_NOT_FOUND_STATUS) {
           throw new SandboxFileNotFoundError(params.path);
         }
-        DaytonaSandboxProvider.cachedSandboxes.delete(params.sandboxId);
+        DaytonaSandboxProvider.evictCachedSandbox(params.sandboxId);
         throw e;
       }
     });
@@ -575,7 +616,7 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
           await sandbox.fs.uploadFile(params.content, params.remotePath);
         });
       } catch (e: unknown) {
-        DaytonaSandboxProvider.cachedSandboxes.delete(params.sandboxId);
+        DaytonaSandboxProvider.evictCachedSandbox(params.sandboxId);
         throw e;
       }
     });
@@ -591,7 +632,7 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
           return signed.url;
         });
       } catch (e: unknown) {
-        DaytonaSandboxProvider.cachedSandboxes.delete(params.sandboxId);
+        DaytonaSandboxProvider.evictCachedSandbox(params.sandboxId);
         this.logger.error('Failed to create signed preview URL', {
           ...extractErrorLogFields(e),
           reportable_error: { error: e },

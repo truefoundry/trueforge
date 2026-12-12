@@ -450,6 +450,34 @@ export function isSrtInitialized(): boolean {
 }
 
 /**
+ * SIGKILL the process group led by `pid`. False when the group could not be signalled
+ * (already gone, or Windows, which has no process groups to signal).
+ */
+function killExecGroup(pid: number): boolean {
+  if (process.platform === 'win32') {
+    return false;
+  }
+  try {
+    process.kill(-pid, 'SIGKILL');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Kills the group, or just the process when it is not a group leader (stdin runs, Windows). */
+export function killExecPid(pid: number): void {
+  if (killExecGroup(pid)) {
+    return;
+  }
+  try {
+    process.kill(pid, 'SIGKILL');
+  } catch {
+    // Already gone.
+  }
+}
+
+/**
  * Tear down the sandboxed exec and every process in its group.
  * Child is spawned as a process-group leader (`detached: true` on Unix).
  */
@@ -457,25 +485,15 @@ export function killExecTree(child: ChildProcess | undefined): void {
   if (!child) {
     return;
   }
-  const pid = child.pid;
-  if (pid !== undefined && process.platform !== 'win32') {
-    try {
-      process.kill(-pid, 'SIGKILL');
-      return;
-    } catch {
-      // ESRCH if the group is already gone — fall through.
-    }
+  if (child.pid !== undefined && killExecGroup(child.pid)) {
+    return;
   }
   if (!child.killed) {
     child.kill('SIGKILL');
   }
 }
 
-/**
- * Run one SRT-wrapped command. Code Mode UDS (if any) is supplied via `env.TFY_MCP_SOCK`
- * from {@link CodeModeUdsTransport.start}.
- */
-export async function runSupervisorSession(params: {
+export interface SupervisorSessionParams {
   sandboxRootPath: string;
   command: string;
   /** Absolute shell path used to wrap the command string (from isSupported). */
@@ -490,7 +508,13 @@ export async function runSupervisorSession(params: {
   onChildSpawn?: (pid: number) => void;
   /** Hard wall-clock limit for the sandboxed command; caller must choose deliberately. */
   timeoutMs: number;
-}): Promise<SessionResult> {
+}
+
+/**
+ * Run one SRT-wrapped command. Code Mode UDS (if any) is supplied via `env.TFY_MCP_SOCK`
+ * from {@link CodeModeUdsTransport.start}.
+ */
+export async function runSupervisorSession(params: SupervisorSessionParams): Promise<SessionResult> {
   const {
     sandboxRootPath,
     command: rawCommand,
