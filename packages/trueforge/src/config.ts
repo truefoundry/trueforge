@@ -1280,6 +1280,11 @@ export type DistributedServerConfiguration = SharedServerConfiguration & {
   TRUEFOUNDRY_AUTH_SERVER_URL: string | undefined;
   TRUEFOUNDRY_TENANT_NAME: string | undefined;
   /**
+   * Inbound header carrying the browser IP, forwarded on session refresh for ServiceFoundry's IP allowlist.
+   * MUST match ServiceFoundry's `CLIENT_IP_HEADER`. Env: `TRUEFOUNDRY_CLIENT_IP_HEADER`. Default `CF-Connecting-IP`.
+   */
+  TRUEFOUNDRY_CLIENT_IP_HEADER: string;
+  /**
    * When TrueFoundry mode is on, enable long-term memory: the controller's memory-ingest loop sends
    * chats to the shared memory provider. Env: `TRUEFOUNDRY_MEMORY_ENABLED`. Default false.
    */
@@ -1666,6 +1671,8 @@ const configuration: ServerConfiguration = standalone
       ),
       TRUEFOUNDRY_AUTH_SERVER_URL: getEnv('TRUEFOUNDRY_AUTH_SERVER_URL', { required: false }),
       TRUEFOUNDRY_TENANT_NAME: getEnv('TRUEFOUNDRY_TENANT_NAME', { required: false }),
+      TRUEFOUNDRY_CLIENT_IP_HEADER:
+        getEnv('TRUEFOUNDRY_CLIENT_IP_HEADER', { defaultValue: 'CF-Connecting-IP' }) ?? 'CF-Connecting-IP',
       TRUEFOUNDRY_MEMORY_ENABLED: parseBoolean({
         envKey: 'TRUEFOUNDRY_MEMORY_ENABLED',
         raw: getEnv('TRUEFOUNDRY_MEMORY_ENABLED'),

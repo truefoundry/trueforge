@@ -46,8 +46,10 @@ reports `artifacts.status=enabled` (from the `ARTIFACTS` env feature flag).
 
 ### Auth
 
-[`authFetch.ts`](src/authFetch.ts) wraps `fetch` and redirects to OIDC login on HTTP 401.
-[`authSession.ts`](src/authSession.ts) probes `/me` with a non-redirecting client so the
+[`authFetch.ts`](src/authFetch.ts) wraps `fetch`: on HTTP 401 it holds other requests, calls
+`POST /api/v1/auth/refresh` once ([`authRefresh.ts`](src/authRefresh.ts), shared across tabs), retries the
+failed request, and redirects to login only when refresh fails.
+[`authSession.ts`](src/authSession.ts) probes `/me` with a client that refreshes but never redirects, so the
 welcome screen can show before login. Logout chrome appears when `me().data.type` is
 `oidc-connected`. Pass the auth-aware `fetch` into
 `server={{ type: 'trueforge', fetch }}` so the built-in Harness adapter shares the same

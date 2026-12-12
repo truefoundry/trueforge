@@ -41,4 +41,8 @@ export class OidcAuthenticator implements Authenticator {
       throw new HTTPException(401, { message: 'Authentication required', cause: error });
     }
   }
+
+  refresh(): Promise<void> {
+    return Promise.reject(new HTTPException(401, { message: 'Session refresh not supported' }));
+  }
 }

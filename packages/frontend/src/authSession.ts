@@ -14,11 +14,11 @@ const authClient = new TrueForgeClient({
 
 /**
  * Client for the pre-boot session probe. Unlike {@link authClient} it does NOT
- * redirect on 401, so the welcome gate can observe the unauthenticated state.
+ * redirect when refresh fails, so the welcome gate can observe the unauthenticated state.
  */
 const probeClient = new TrueForgeClient({
   baseUrl: API_BASE_URL,
-  fetch: globalThis.fetch.bind(globalThis),
+  fetch: createAuthAwareFetch(undefined, { onRefreshFailed: response => Promise.resolve(response) }),
 });
 
 /** Result of the pre-boot session probe. */
@@ -56,7 +56,7 @@ export async function logout(post: typeof fetch = globalThis.fetch.bind(globalTh
 }
 
 /**
- * Pre-boot gate: GET `/me` without the 401→login redirect.
+ * Pre-boot gate: GET `/me` with session refresh but without the 401→login redirect.
  * Any failure (e.g. auth enabled but no session cookie yet) is treated as
  * unauthenticated so the app can render the welcome / "Let's Get Started" screen
  * rather than bouncing to login before the user asks for it.

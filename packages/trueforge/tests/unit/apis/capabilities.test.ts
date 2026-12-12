@@ -571,6 +571,7 @@ describe('capabilities routers', () => {
             roles: ['tenant-admin'],
             user_credential: null,
           }),
+        refresh: jest.fn(),
       };
       const response = await makeRouter({ tenantAutoEnabled: false, authenticator }).request('/');
       expect(response.status).toBe(200);

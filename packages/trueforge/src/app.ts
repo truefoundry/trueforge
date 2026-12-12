@@ -406,6 +406,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
     createAuthRouter({
       oidcClient: deps.oidcClient,
       logger: deps.logger,
+      authenticator: deps.authenticator,
       authMiddleware,
     }),
   );

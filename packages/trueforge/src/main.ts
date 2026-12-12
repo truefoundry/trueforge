@@ -631,12 +631,13 @@ async function createServerRuntime<TTransaction>(persistence: ServerPersistence<
   let userStore: IUserStore;
   const mode = getTrueForgeAuthMode(configuration);
   if (mode === TrueForgeAuthMode.TrueFoundry) {
-    if (serviceFoundryClient === undefined) {
+    if (serviceFoundryClient === undefined || !isTrueFoundryModeEnabled(configuration)) {
       throw new Error('TrueFoundry mode requires TRUEFOUNDRY_SERVICEFOUNDRY_SERVER_URL');
     }
     authenticator = createAuthenticator({
       mode: TrueForgeAuthMode.TrueFoundry,
       serviceFoundryClient,
+      clientIpHeader: configuration.TRUEFOUNDRY_CLIENT_IP_HEADER,
     });
     authorizer = new TrueFoundryAuthorizer(serviceFoundryClient);
     userStore = new TrueFoundryUserStore(serviceFoundryClient);

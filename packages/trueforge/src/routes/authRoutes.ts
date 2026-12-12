@@ -1,7 +1,7 @@
 /**
  * Auth route definitions (mounted at /api/v1/auth). Handlers in apis/auth.ts.
  *
- * `login`/`callback`/`logout` are browser-session helpers, never called by SDK
+ * `login`/`callback`/`logout`/`refresh` are browser-session helpers, never called by SDK
  * consumers — they carry `x-fern-ignore`, the same convention used for the
  * MCP OAuth callback in mcpOAuthRoutes.ts. `me` generates normally.
  */
@@ -53,6 +53,24 @@ export const authLogoutRoute = createRoute({
   'x-excluded': true,
   responses: {
     204: { description: 'Session cookie cleared.' },
+  },
+});
+
+export const authRefreshRoute = createRoute({
+  method: 'post',
+  path: '/refresh',
+  tags: [OpenApiTag.AUTH],
+  summary: 'Refresh the browser session',
+  description:
+    'Renews the browser session cookies from the refresh-token cookie. Returns 401 when the session cannot be renewed.',
+  'x-fern-ignore': true,
+  'x-excluded': true,
+  responses: {
+    204: { description: 'Session cookies renewed.' },
+    401: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: 'The session cannot be renewed; sign in again.',
+    },
   },
 });
 

@@ -1,11 +1,12 @@
 /**
  * Browser auth entry points. Login and logout are not SDK methods (cookie session).
- * On any HTTP 401, redirect to login (session required).
+ * On HTTP 401, refresh the session once and retry; if refresh fails, redirect to login.
  *
  * Auth URLs share the public prefix with the UI (e.g. `/custom/proxy/path/api/v1/auth/...`).
  * A reverse proxy strips that prefix before Harness. Pass `return_to` as the post-login
  * app path; the server applies TrueFoundry platform wrapping when needed.
  */
+import { refreshSession, waitUntilUnlocked } from './authRefresh';
 import { apiPath, UI_BASE_PATH } from './publicPath';
 
 /** Browser entry for login (not available as an SDK method). */
@@ -20,24 +21,44 @@ export function buildLoginHref(returnTo: string = UI_BASE_PATH): string {
   return `${AUTH_LOGIN_HREF}?${params.toString()}`;
 }
 
-export function createAuthAwareFetch(baseFetch: typeof fetch = globalThis.fetch.bind(globalThis)): typeof fetch {
-  let redirecting = false;
+let redirecting = false;
 
+function redirectToLogin(response: Response): Promise<Response> {
+  if (typeof window === 'undefined') {
+    return Promise.resolve(response);
+  }
+
+  if (!redirecting) {
+    redirecting = true;
+    window.location.assign(buildLoginHref(`${window.location.pathname}${window.location.search}`));
+  }
+
+  // Do not surface 401 to callers — boot would flash a config error before navigation.
+  return new Promise<Response>(resolve => {
+    void resolve;
+  });
+}
+
+export function createAuthAwareFetch(
+  baseFetch: typeof fetch = globalThis.fetch.bind(globalThis),
+  { onRefreshFailed = redirectToLogin }: { onRefreshFailed?: (response: Response) => Promise<Response> } = {},
+): typeof fetch {
   return async (input, init) => {
+    await waitUntilUnlocked(init?.signal);
+    const retryInput = input instanceof Request ? input.clone() : input;
+    const sentAt = Date.now();
     const response = await baseFetch(input, init);
 
-    if (response.status !== 401 || typeof window === 'undefined') {
+    if (response.status !== 401 || init?.body instanceof ReadableStream) {
       return response;
     }
 
-    if (!redirecting) {
-      redirecting = true;
-      window.location.assign(buildLoginHref(`${window.location.pathname}${window.location.search}`));
+    const refreshed = refreshSession({ sentAt, baseFetch });
+    await waitUntilUnlocked(init?.signal);
+    init?.signal?.throwIfAborted();
+    if (!(await refreshed)) {
+      return onRefreshFailed(response);
     }
-
-    // Do not surface 401 to callers — boot would flash a config error before navigation.
-    return new Promise<Response>(resolve => {
-      void resolve;
-    });
+    return baseFetch(retryInput, init);
   };
 }
