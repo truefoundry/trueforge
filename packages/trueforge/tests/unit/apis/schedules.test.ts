@@ -77,6 +77,7 @@ function stubTurnExecutionDeps(
     sessionStore,
     webSearchProviderStore: {} as never,
     configurationStore: {} as never,
+    resolveAgentCapabilities: undefined,
   };
 }
 

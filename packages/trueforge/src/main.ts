@@ -108,6 +108,7 @@ import { ModelCatalog } from './catalog/ModelCatalog';
 import { SandboxCatalog } from './catalog/SandboxCatalog';
 import { SkillCatalog } from './catalog/SkillCatalog';
 import { WebSearchCatalog } from './catalog/WebSearchCatalog';
+import { verifySlackBotToken } from './channels/slack/slackApi';
 import { type DistributedServerConfiguration } from './config';
 import { createController } from './controller';
 import { memoryIngestFromConfig } from './controller/memoryIngest';
@@ -128,6 +129,7 @@ import type { ISessionMetricsStore } from './db/sessionMetricsStore';
 import type { ISkillStore } from './db/skillStore';
 import type { Database as SqliteDatabase } from './db/sqlite/types';
 import type { WithTransaction } from './db/transaction';
+import type { ITriggerStore } from './db/triggerStore';
 import { EmptyUserStore, type IUserStore } from './db/userStore';
 import type { IWebSearchProviderStore } from './db/webSearchProviderStore';
 import { mountFrontend } from './frontend';
@@ -189,6 +191,7 @@ interface ServerPersistence<TTransaction> {
   sandboxEnvironmentStore: ISandboxEnvironmentStore<TTransaction>;
   sandboxProviderStore: ISandboxProviderStore<TTransaction>;
   scheduleStore: IScheduleStore<TTransaction>;
+  triggerStore: ITriggerStore<TTransaction>;
   /** One shared client for TrueFoundry store resolvers + auth; undefined when TrueFoundry mode is off. */
   serviceFoundryClient: TrueFoundryServiceFoundryServerClient | undefined;
   sessionMetricsStore: ISessionMetricsStore;
@@ -301,6 +304,7 @@ async function createStandalonePersistence(options: {
       import('./db/sqlite/configuration-store/SqliteConfigurationStore'),
       import('./db/sqlite/agent-store/SqliteAgentStore'),
       import('./db/sqlite/schedule-store/SqliteScheduleStore'),
+      import('./db/sqlite/trigger-store/SqliteTriggerStore'),
       import('./db/sqlite/sandbox-environment-store/SqliteSandboxEnvironmentStore'),
       import('./db/sqlite/access-control-store/SqliteAccessControlStore'),
       import('./db/sqlite/artifact-store/SqliteArtifactStore'),
@@ -321,6 +325,7 @@ async function createStandalonePersistence(options: {
     { SqliteConfigurationStore },
     { SqliteAgentStore },
     { SqliteScheduleStore },
+    { SqliteTriggerStore },
     { SqliteSandboxEnvironmentStore },
     { SqliteAccessControlStore },
     { SqliteArtifactStore },
@@ -380,6 +385,7 @@ async function createStandalonePersistence(options: {
     sandboxEnvironmentStore,
     sandboxProviderStore,
     scheduleStore: new SqliteScheduleStore(db),
+    triggerStore: new SqliteTriggerStore(db),
     serviceFoundryClient: undefined,
     sessionMetricsStore: new SqliteSessionMetricsStore(db),
     sessionStore: new SqliteSessionStore(db),
@@ -436,6 +442,7 @@ async function createDistributedPersistence(options: {
       import('./db/postgres/configuration-store/PostgresConfigurationStore'),
       import('./db/postgres/agent-store/PostgresAgentStore'),
       import('./db/postgres/schedule-store/PostgresScheduleStore'),
+      import('./db/postgres/trigger-store/PostgresTriggerStore'),
       import('./db/postgres/sandbox-environment-store/PostgresSandboxEnvironmentStore'),
       import('./db/postgres/access-control-store/PostgresAccessControlStore'),
       import('./db/postgres/artifact-store/PostgresArtifactStore'),
@@ -455,6 +462,7 @@ async function createDistributedPersistence(options: {
     { PostgresConfigurationStore },
     { PostgresAgentStore },
     { PostgresScheduleStore },
+    { PostgresTriggerStore },
     { PostgresSandboxEnvironmentStore },
     { PostgresAccessControlStore },
     { PostgresArtifactStore },
@@ -566,6 +574,7 @@ async function createDistributedPersistence(options: {
     sandboxEnvironmentStore,
     sandboxProviderStore,
     scheduleStore: new PostgresScheduleStore(db),
+    triggerStore: new PostgresTriggerStore(db),
     serviceFoundryClient,
     sessionMetricsStore: new PostgresSessionMetricsStore(db),
     sessionStore: new PostgresSessionStore(db),
@@ -592,6 +601,7 @@ async function createServerRuntime<TTransaction>(persistence: ServerPersistence<
     sandboxEnvironmentStore,
     sandboxProviderStore,
     scheduleStore,
+    triggerStore,
     serviceFoundryClient,
     sessionMetricsStore,
     sessionStore,
@@ -714,6 +724,8 @@ async function createServerRuntime<TTransaction>(persistence: ServerPersistence<
     sandboxEnvironmentStore,
     sandboxProviderStore,
     scheduleStore,
+    triggerStore,
+    verifySlackBotToken,
     sessionMetricsStore,
     sessions,
     sessionStore,
