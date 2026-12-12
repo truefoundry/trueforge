@@ -11,6 +11,7 @@
  * - `false`: Postgres; Redis required for the server (optional for controller / migrate).
  */
 import { existsSync, readFileSync } from 'node:fs';
+import { maxHeaderSize as nodeMaxHeaderSize } from 'node:http';
 import { isIPv6 } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -907,6 +908,11 @@ export interface SharedServerConfiguration {
    */
   MAX_REQUEST_BODY_BYTES: number;
   /**
+   * Max bytes for incoming HTTP request headers. Env: `MAX_HTTP_HEADER_SIZE_BYTES`.
+   * Default: Node's own limit (16 KB unless `--max-http-header-size` is set).
+   */
+  MAX_HTTP_HEADER_SIZE_BYTES: number;
+  /**
    * Max seconds to wait for turn cancellation + connection drain on SIGTERM/SIGINT.
    * Env: `GRACEFUL_TIMEOUT_SECONDS`. Default 30.
    */
@@ -1392,6 +1398,12 @@ const shared: SharedServerConfiguration = {
     envKey: 'MAX_REQUEST_BODY_BYTES',
     raw: getEnv('MAX_REQUEST_BODY_BYTES'),
     defaultValue: DEFAULT_MAX_REQUEST_BODY_BYTES,
+  }),
+  MAX_HTTP_HEADER_SIZE_BYTES: parsePositiveInt({
+    envKey: 'MAX_HTTP_HEADER_SIZE_BYTES',
+    raw: getEnv('MAX_HTTP_HEADER_SIZE_BYTES'),
+    // Follow Node's limit when unset so an existing `--max-http-header-size` still applies.
+    defaultValue: nodeMaxHeaderSize,
   }),
   GRACEFUL_TIMEOUT_SECONDS: parsePositiveInt({
     envKey: 'GRACEFUL_TIMEOUT_SECONDS',
