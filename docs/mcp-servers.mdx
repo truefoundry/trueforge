@@ -107,6 +107,63 @@ If a server uses OAuth and the user has not yet authorized it, the turn pauses a
   <img src="/images/mcp-in-chat-auth.png" alt="The chat UI showing an MCP Authentication Required panel for the linear server, with Connect and Continue buttons" />
 </Frame>
 
+## Register a server via the API
+
+Use `settings.mcpServers.createOrUpdate` (`PUT /api/v1/settings/mcp-servers`) to register or update a remote MCP server idempotently by `name` (2–64 lowercase letters, digits, or hyphens, starting with a letter and ending with a letter or digit). Then call `mcpServers.listTools` (`GET /api/v1/mcp-servers/{name}/tools`) to verify connectivity and inspect the tools the server exposes.
+
+Omit `auth` when the server needs no credentials, or pass `auth: { type: 'header', headers: { Authorization: 'Bearer <token>' } }` for static headers or `{ type: 'dcr' }` for OAuth Dynamic Client Registration.
+
+<CodeGroup>
+```typescript TypeScript wrap
+import { TrueForge } from '@truefoundry/trueforge-sdk';
+
+const client = new TrueForge({
+  baseUrl: process.env.TRUEFORGE_BASE_URL ?? 'http://localhost:8790',
+  // token: process.env.TRUEFORGE_TOKEN, // ID token when OIDC login is enabled
+});
+
+// Create or update by name (idempotent)
+const { data: server } = await client.settings.mcpServers.createOrUpdate({
+  manifest: {
+    name: 'orders-api',
+    description: 'Look up and update customer orders.',
+    type: 'remote',
+    url: 'https://mcp.example.com/orders',
+  },
+});
+console.log(server.name, server.authStatus.status);
+
+// Verify by listing the server's exposed tools
+const { data: tools } = await client.mcpServers.listTools('orders-api');
+console.log(tools.map((tool) => tool.name));
+```
+
+```python Python wrap
+import os
+from trueforge_sdk import RemoteMcpServerManifest, TrueForge
+
+client = TrueForge(
+    base_url=os.environ.get("TRUEFORGE_BASE_URL", "http://localhost:8790"),
+    # token=os.environ.get("TRUEFORGE_TOKEN"),  # ID token when OIDC login is enabled
+)
+
+# Create or update by name (idempotent)
+server = client.settings.mcp_servers.create_or_update(
+    manifest=RemoteMcpServerManifest(
+        name="orders-api",
+        description="Look up and update customer orders.",
+        type="remote",
+        url="https://mcp.example.com/orders",
+    ),
+)
+print(server.data.name, server.data.auth_status.status)
+
+# Verify by listing the server's exposed tools
+tools = client.mcp_servers.list_tools(name="orders-api")
+print([tool.get("name") for tool in tools.data])
+```
+</CodeGroup>
+
 ## Next steps
 
 - Attach MCP servers when you [create an agent](/create-agent/overview).
