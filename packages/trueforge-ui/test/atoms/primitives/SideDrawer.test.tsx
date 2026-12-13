@@ -106,4 +106,16 @@ describe('SideDrawer', () => {
 
     expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
   });
+
+  it('omits the header chrome when hideHeader is set', () => {
+    render(
+      <SideDrawer open onOpenChange={() => undefined} title="Drawer" hideHeader>
+        <p>body</p>
+      </SideDrawer>,
+    );
+
+    expect(screen.getByRole('dialog', { name: 'Drawer' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Drawer' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+  });
 });

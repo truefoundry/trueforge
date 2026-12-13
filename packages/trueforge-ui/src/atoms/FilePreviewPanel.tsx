@@ -11,7 +11,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 
-import { clampPreviewWidth } from '../filePreview/previewPaneWidth.js';
+import { clampPreviewWidth, sessionArtifactsReservedPx } from '../filePreview/previewPaneWidth.js';
 import { FILE_PREVIEW_HIGHLIGHT_CHAR_LIMIT, type ReadFilePreviewResult } from '../filePreview/readFilePreview.js';
 import { Icon } from '../icons/Icon.js';
 import { useSlot } from '../theme/SlotsProvider.js';
@@ -172,8 +172,9 @@ function FullPagePreviewDialog({
 }
 
 function resizePreview(aside: HTMLElement, requested: number, onWidthChange: (widthPx: number) => void) {
-  const rowWidth = aside.parentElement?.getBoundingClientRect().width ?? 0;
-  onWidthChange(clampPreviewWidth({ requested, rowWidth }));
+  const row = aside.parentElement;
+  const rowWidth = row?.getBoundingClientRect().width ?? 0;
+  onWidthChange(clampPreviewWidth({ requested, rowWidth, reservedPx: sessionArtifactsReservedPx(row) }));
 }
 
 export function FilePreviewPanel({
@@ -313,7 +314,9 @@ export function FilePreviewPanel({
       onKeyDown={onPanelKeyDown}
       style={placement === 'side' && widthPx != null ? { width: `${widthPx}px` } : undefined}
       className={cn(
-        'aui-file-preview relative flex min-h-0 min-w-0 flex-col bg-primary-bg outline-none',
+        'aui-file-preview relative flex min-h-0 min-w-0 flex-col outline-none',
+        // Drawer fill matches SideDrawer (`card-bg`, same as Save agent); other placements keep page surface.
+        placement === 'fill' ? 'bg-card-bg' : 'bg-primary-bg',
         placement === 'overlay' && 'absolute inset-0 z-30',
         // Fills the chat pane only. The app sidebar and top bar stay visible.
         placement === 'full' && 'absolute inset-0 z-30 overflow-hidden rounded-xl',

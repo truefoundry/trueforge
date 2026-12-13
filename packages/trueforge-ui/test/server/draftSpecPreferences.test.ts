@@ -3,12 +3,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   AGENT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY,
+  artifactsPreferenceToStore,
   CHAT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY,
   chatAutoModelDefaultPending,
   DRAFT_SPEC_PREFERENCES_STORAGE_KEY,
   freshAgentBuilderSeed,
   markChatAutoModelDefaulted,
   memoryPreferenceToStore,
+  persistedArtifactsEnabled,
   readDraftSpecPreferences,
   recoverMemoryAfterCapabilityAvailable,
   recoverWebSearchAfterCapabilityAvailable,
@@ -291,6 +293,53 @@ describe('draft preference storage', () => {
       autoModelDefaulted: true,
       spec: { model: { type: 'fixed', name: 'gpt' } },
     });
+  });
+
+  it('keeps the stored artifacts choice, not a forced off, when switching to Auto', () => {
+    writeDraftSpecPreferences('chat', {
+      model: { type: 'fixed' as const, name: 'gpt' },
+      config: { artifacts: { enabled: true } },
+    });
+    markChatAutoModelDefaulted({
+      model: { type: 'fixed' as const, name: 'gpt' },
+      config: { artifacts: { enabled: false } },
+    });
+
+    expect(persistedArtifactsEnabled()).toBe(true);
+  });
+});
+
+describe('artifactsPreferenceToStore', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  const model = { type: 'fixed' as const, name: 'gpt' };
+
+  it('stores nothing by default, so artifacts default on', () => {
+    expect(persistedArtifactsEnabled()).toBeUndefined();
+  });
+
+  it('stores an explicit off while artifacts are available', () => {
+    const spec = { model, config: { artifacts: { enabled: false } } };
+    writeDraftSpecPreferences('chat', artifactsPreferenceToStore({ spec, artifactsAvailable: true }));
+
+    expect(persistedArtifactsEnabled()).toBe(false);
+  });
+
+  it('does not store a forced off while artifacts are unavailable', () => {
+    const spec = { model, config: { artifacts: { enabled: false } } };
+    expect(artifactsPreferenceToStore({ spec, artifactsAvailable: false })).toEqual({ model });
+  });
+
+  it('keeps a stored off through an outage', () => {
+    writeDraftSpecPreferences('chat', { model, config: { artifacts: { enabled: false } } });
+    expect(
+      artifactsPreferenceToStore({
+        spec: { model, config: { artifacts: { enabled: true } } },
+        artifactsAvailable: false,
+      }),
+    ).toEqual({ model, config: { artifacts: { enabled: false } } });
   });
 });
 

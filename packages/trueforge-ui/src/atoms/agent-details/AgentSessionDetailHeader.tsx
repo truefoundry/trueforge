@@ -33,6 +33,8 @@ export function AgentSessionDetailHeader({
   canShare = true,
   artifactsSupported = false,
   onOpenArtifacts,
+  onReload,
+  isReloading = false,
 }: AgentSessionDetailHeaderProps) {
   const PermissionGuard = useSlot('PermissionGuard');
   const ShareSessionDialog = useSlot('ShareSessionDialog');
@@ -49,6 +51,18 @@ export function AgentSessionDetailHeader({
           <h2 className="min-w-0 truncate text-sm font-semibold leading-none text-text-primary">{title}</h2>
           <code className="min-w-0 truncate font-mono text-xs leading-none text-text-secondary">{sessionId}</code>
         </div>
+        {onReload != null ? (
+          <IconButton
+            type="button"
+            variant="secondary"
+            aria-label="Reload session"
+            tooltip="Reload session"
+            disabled={isReloading}
+            onClick={onReload}
+          >
+            <Icon name="refresh-cw" className={cn('size-3.5', isReloading && 'animate-spin')} />
+          </IconButton>
+        ) : null}
         {showArtifacts ? (
           <IconButton
             type="button"

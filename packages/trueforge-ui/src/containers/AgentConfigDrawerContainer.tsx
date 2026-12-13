@@ -170,6 +170,7 @@ export function AgentConfigDrawerContainer({ showClose = false }: { showClose?: 
         skillsAvailable={capabilities?.skill.enabled === true}
         webSearchAvailable={capabilities?.webSearch?.enabled === true}
         memoryOffered={capabilities?.memory != null}
+        artifactsOffered={capabilities?.artifacts != null && capabilities.artifacts.status !== 'not_supported'}
         instructions={instructionDraft}
         onOpenEditor={nextEditor => {
           if (canManageAgent) setEditor(nextEditor);
