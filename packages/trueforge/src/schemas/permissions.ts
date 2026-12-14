@@ -27,7 +27,7 @@ export const SessionResourcePermissionSchema = z
   .openapi('SessionResourcePermission');
 
 export const ArtifactResourcePermissionSchema = z
-  .enum(['READ', 'WRITE', 'MANAGE', 'DELETE'])
+  .enum(['READ', 'WRITE', 'MANAGE'])
   .describe('Granted action on an artifact.')
   .openapi('ArtifactResourcePermission');
 

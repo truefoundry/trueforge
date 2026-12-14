@@ -299,7 +299,7 @@ describe('TrueForgeAuthorizer.getPermissions', () => {
     ).toEqual({
       type: 'artifact',
       permissions: {
-        'a-own': ['READ', 'WRITE', 'MANAGE', 'DELETE'],
+        'a-own': ['READ', 'WRITE', 'MANAGE'],
         'a-shared': ['READ', 'WRITE'],
         'a-managed': ['READ', 'WRITE', 'MANAGE'],
         'a-unknown': [],
