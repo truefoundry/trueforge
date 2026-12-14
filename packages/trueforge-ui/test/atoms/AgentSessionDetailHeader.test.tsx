@@ -72,6 +72,28 @@ describe('AgentSessionDetailHeader', () => {
     expect(onOpenArtifacts).toHaveBeenCalledOnce();
   });
 
+  it('shows Reload before Artifacts and Share and calls onReload', () => {
+    const onReload = vi.fn();
+    const onOpenArtifacts = vi.fn();
+    render(
+      <AgentSessionDetailHeader
+        title="Help me find more details"
+        sessionId="sess-1"
+        onClose={() => undefined}
+        artifactsSupported
+        onOpenArtifacts={onOpenArtifacts}
+        onReload={onReload}
+      />,
+    );
+    const reload = screen.getByRole('button', { name: 'Reload session' });
+    const artifacts = screen.getByRole('button', { name: 'Artifacts' });
+    const share = screen.getByRole('button', { name: 'Share' });
+    expect(reload.compareDocumentPosition(artifacts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(artifacts.compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(reload);
+    expect(onReload).toHaveBeenCalledOnce();
+  });
+
   it('shows Resume Chat as a new-tab link with an external icon', () => {
     render(
       <AgentSessionDetailHeader

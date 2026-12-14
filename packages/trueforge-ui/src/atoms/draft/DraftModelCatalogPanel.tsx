@@ -26,6 +26,20 @@ export function formatTokens(value: number): string {
   return Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(value);
 }
 
+/** The capacity/limit sublabel for a model, e.g. "1M context · 128K output"; null when the host reports neither. */
+export function contextSublabel({
+  contextLength,
+  maxOutputTokens,
+}: {
+  contextLength?: number;
+  maxOutputTokens?: number;
+}): string | null {
+  const parts: string[] = [];
+  if (contextLength !== undefined) parts.push(`${formatTokens(contextLength)} context`);
+  if (maxOutputTokens !== undefined) parts.push(`${formatTokens(maxOutputTokens)} output`);
+  return parts.length > 0 ? parts.join(' · ') : null;
+}
+
 export function ModelWarningMark({ warning, side = 'right' }: { warning: string; side?: TooltipSide }) {
   return (
     <Tooltip content={warning} side={side} className="max-w-xs whitespace-normal">
