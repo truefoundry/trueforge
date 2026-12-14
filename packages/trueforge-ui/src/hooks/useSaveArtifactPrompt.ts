@@ -18,18 +18,42 @@ function pathBaseName(path: string): string {
   return slash === -1 ? trimmed : trimmed.slice(slash + 1);
 }
 
-/** When the original push named an entry file, the path is a directory unless it is that file itself. */
+/** Match push_artifact, which normalizes `.` segments before it checks the path and entry point. */
+function normalizePosixPath(path: string): string {
+  const absolute = path.startsWith('/');
+  const parts: string[] = [];
+  for (const part of path.split('/')) {
+    if (part.length === 0 || part === '.') continue;
+    if (part === '..') {
+      const previous = parts[parts.length - 1];
+      if (previous != null && previous !== '..') parts.pop();
+      else if (!absolute) parts.push('..');
+      continue;
+    }
+    parts.push(part);
+  }
+  const joined = parts.join('/');
+  if (absolute) return `/${joined}`;
+  return joined.length === 0 ? '.' : joined;
+}
+
+/** Classify the original push from its path and entry point, without the artifact's later metadata. */
 export function saveArtifactKind({ path, entryPoint }: { path: string; entryPoint?: string }): {
   isDir: boolean;
   entryPoint?: string;
 } {
-  if (entryPoint != null && entryPoint.length > 0) {
-    const trimmed = pathWithoutTrailingSlash(path);
-    if (trimmed === entryPoint || trimmed.endsWith(`/${entryPoint}`)) return { isDir: false };
-    return { isDir: true, entryPoint };
+  const directoryPath = path.endsWith('/');
+  const normalizedEntry =
+    entryPoint != null && entryPoint.length > 0 ? pathWithoutTrailingSlash(normalizePosixPath(entryPoint)) : undefined;
+  if (normalizedEntry != null && normalizedEntry.length > 0) {
+    const normalizedPath = pathWithoutTrailingSlash(normalizePosixPath(path));
+    // A file push names that file. A nested entry, or a different file name, belongs to a directory.
+    const namesThisFile = pathBaseName(normalizedPath) === normalizedEntry && !normalizedEntry.includes('/');
+    if (directoryPath || !namesThisFile) return { isDir: true, entryPoint: normalizedEntry };
+    return { isDir: false };
   }
-  // A one-file folder is stored as a file, and its sandbox path is the folder, which usually has no extension.
-  if (path.endsWith('/') || !pathBaseName(path).includes('.')) return { isDir: true };
+  // A trailing slash is the path itself saying it is a directory. An extensionless name is still a file.
+  if (directoryPath) return { isDir: true };
   return { isDir: false };
 }
 

@@ -641,6 +641,92 @@ describe('PushArtifactResultContainer', () => {
     ]);
   });
 
+  it('saves an extensionless sandbox file as a file', async () => {
+    const artifact = sampleArtifact({
+      name: 'page.html',
+      filesMetadata: { isDir: false, sizeBytes: 20, entryPoint: 'page.html' },
+    });
+    const onNew = vi.fn(async (_message: AppendMessage) => {});
+    renderPushArtifact({
+      result: { artifact_id: artifact.id, name: artifact.name },
+      artifacts: createMockArtifactServer({
+        getArtifact: async () => artifact,
+        readArtifactFile: async () => new Blob(['<h1>Hi</h1>'], { type: 'text/html' }),
+      }),
+      onNew,
+      path: '/opt/tf/outputs/page',
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: `Save ${artifact.name}` }));
+    await waitFor(() => {
+      expect(onNew).toHaveBeenCalledOnce();
+    });
+    expect(onNew.mock.calls[0]?.[0].content).toEqual([
+      expect.objectContaining({
+        type: 'text',
+        text: 'Push the sandbox file /opt/tf/outputs/page to artifacts as a new artifact',
+      }),
+    ]);
+  });
+
+  it('saves a single file whose entry point uses a dot segment', async () => {
+    const artifact = sampleArtifact({
+      name: 'page.html',
+      filesMetadata: { isDir: false, sizeBytes: 20, entryPoint: 'index.html' },
+    });
+    const onNew = vi.fn(async (_message: AppendMessage) => {});
+    renderPushArtifact({
+      result: { artifact_id: artifact.id, name: artifact.name },
+      artifacts: createMockArtifactServer({
+        getArtifact: async () => artifact,
+        readArtifactFile: async () => new Blob(['<h1>Hi</h1>'], { type: 'text/html' }),
+      }),
+      onNew,
+      path: '/opt/tf/outputs/./index.html',
+      entryPoint: './index.html',
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: `Save ${artifact.name}` }));
+    await waitFor(() => {
+      expect(onNew).toHaveBeenCalledOnce();
+    });
+    expect(onNew.mock.calls[0]?.[0].content).toEqual([
+      expect.objectContaining({
+        type: 'text',
+        text: 'Push the sandbox file /opt/tf/outputs/./index.html to artifacts as a new artifact',
+      }),
+    ]);
+  });
+
+  it('saves a directory whose name matches its entry file', async () => {
+    const artifact = sampleArtifact({
+      name: 'site',
+      filesMetadata: { isDir: false, sizeBytes: 20, entryPoint: 'index.html' },
+    });
+    const onNew = vi.fn(async (_message: AppendMessage) => {});
+    renderPushArtifact({
+      result: { artifact_id: artifact.id, name: artifact.name },
+      artifacts: createMockArtifactServer({
+        getArtifact: async () => artifact,
+        readArtifactFile: async () => new Blob(['<h1>Hi</h1>'], { type: 'text/html' }),
+      }),
+      onNew,
+      path: '/opt/tf/outputs/index.html/',
+      entryPoint: 'index.html',
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: `Save ${artifact.name}` }));
+    await waitFor(() => {
+      expect(onNew).toHaveBeenCalledOnce();
+    });
+    expect(onNew.mock.calls[0]?.[0].content).toEqual([
+      expect.objectContaining({
+        type: 'text',
+        text: 'Push the sandbox directory /opt/tf/outputs/index.html/ to artifacts as a new artifact with entry point index.html',
+      }),
+    ]);
+  });
+
   it('falls back to the tool card when push_artifact fails', () => {
     renderPushArtifact({
       result: { error_message: 'Push failed: boom' },
