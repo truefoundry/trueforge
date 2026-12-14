@@ -11,7 +11,6 @@ export type InlineFilePreviewCardProps = {
   view: FilePreviewView;
   enlarged: boolean;
   onEnlarge: () => void;
-  /** When set, the card shows save in place of the enlarge button. Clicking the thumbnail still enlarges. */
   onSave?: () => void;
   onDownload?: () => void;
   downloadHref?: string;
