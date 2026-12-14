@@ -46,12 +46,16 @@ function renderPushArtifact({
   track,
   onNew,
   replay = false,
+  isRunning = false,
+  path = '/opt/tf/outputs/basic-html/index.html',
 }: {
   result: unknown;
   artifacts?: ReturnType<typeof createMockArtifactServer>;
   track?: (eventName: string, data?: Record<string, string | number | boolean | undefined>) => void;
   onNew?: (message: AppendMessage) => Promise<void>;
   replay?: boolean;
+  isRunning?: boolean;
+  path?: string;
 }) {
   const server = createMockAgentUIServer(artifacts === undefined ? {} : { artifacts });
   return render(
@@ -59,6 +63,7 @@ function renderPushArtifact({
       <AnalyticsProvider {...(track === undefined ? {} : { track })}>
         <ServerProvider server={server}>
           <RuntimeHarness
+            isRunning={isRunning}
             {...(onNew === undefined ? {} : { onNew })}
             messages={[
               {
@@ -68,7 +73,7 @@ function renderPushArtifact({
                     type: 'tool-call',
                     toolCallId: 'push-1',
                     toolName: 'push_artifact',
-                    args: {},
+                    args: { path },
                     result,
                   },
                 ],
@@ -380,7 +385,7 @@ describe('PushArtifactResultContainer', () => {
     expect(screen.queryByRole('button', { name: `Download ${artifact.name}` })).not.toBeInTheDocument();
   });
 
-  it('sends Save the artifact when the save button is pressed', async () => {
+  it('sends the sandbox path prompt when the save button is pressed', async () => {
     const artifact = sampleArtifact({
       name: 'chart.png',
       filesMetadata: { isDir: false, sizeBytes: 12, entryPoint: 'chart.png' },
@@ -404,7 +409,10 @@ describe('PushArtifactResultContainer', () => {
     });
     expect(screen.getByLabelText('Preview target')).toHaveTextContent('none');
     expect(onNew.mock.calls[0]?.[0].content).toEqual([
-      expect.objectContaining({ type: 'text', text: 'Save the artifact' }),
+      expect.objectContaining({
+        type: 'text',
+        text: 'Push the sandbox file /opt/tf/outputs/basic-html/index.html to artifacts as a new artifact',
+      }),
     ]);
     expect(track).toHaveBeenCalledWith(AnalyticsEvents.Artifact.SAVE_REQUESTED, { artifact_id: artifact.id });
   });
@@ -455,6 +463,30 @@ describe('PushArtifactResultContainer', () => {
       expect(onNew).toHaveBeenCalledOnce();
     });
     expect(screen.getByLabelText('Preview target')).toHaveTextContent('none');
+  });
+
+  it('disables save until the response is complete', async () => {
+    const artifact = sampleArtifact({
+      name: 'chart.png',
+      filesMetadata: { isDir: false, sizeBytes: 12, entryPoint: 'chart.png' },
+    });
+    const onNew = vi.fn(async () => {});
+    renderPushArtifact({
+      result: { artifact_id: artifact.id, name: artifact.name },
+      artifacts: createMockArtifactServer({
+        getArtifact: async () => artifact,
+        readArtifactFile: async () => new Blob(['png'], { type: 'image/png' }),
+      }),
+      onNew,
+      isRunning: true,
+    });
+
+    const save = await screen.findByRole('button', { name: `Save ${artifact.name}` });
+    expect(save).toBeDisabled();
+    fireEvent.click(save);
+    expect(onNew).not.toHaveBeenCalled();
+    fireEvent.mouseEnter(save.parentElement ?? save);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Available after the response is complete');
   });
 
   it('falls back to the tool card when push_artifact fails', () => {

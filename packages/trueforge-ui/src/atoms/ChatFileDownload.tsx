@@ -159,7 +159,7 @@ function VisualSandboxFile({
   downloadBusy: boolean;
 }) {
   const loadFile = useFilePreviewLoader();
-  const onSave = useSaveArtifactPrompt();
+  const { onSave, saveDisabled } = useSaveArtifactPrompt({ path });
   const target = useMemo((): SandboxFilePreviewTarget | null => {
     if (loadFile == null) return null;
     return { name, path, turnId, load: () => loadFile(path) };
@@ -173,6 +173,7 @@ function VisualSandboxFile({
       enlarged={enlarged}
       onEnlarge={onEnlarge}
       onSave={onSave}
+      saveDisabled={saveDisabled}
       downloadBusy={downloadBusy}
       {...(onDownload != null ? { onDownload } : {})}
       {...(downloadHref != null ? { downloadHref } : {})}

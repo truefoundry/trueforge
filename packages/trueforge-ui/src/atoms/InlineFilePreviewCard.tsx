@@ -5,6 +5,7 @@ import type { FilePreviewView } from './FilePreviewPanel.js';
 import { auiButtonClass } from './lib/buttonClasses.js';
 import { cn } from './lib/cn.js';
 import { Spinner } from './primitives/Spinner.js';
+import { Tooltip } from './primitives/Tooltip.js';
 
 export type InlineFilePreviewCardProps = {
   name: string;
@@ -12,6 +13,7 @@ export type InlineFilePreviewCardProps = {
   enlarged: boolean;
   onEnlarge: () => void;
   onSave?: () => void;
+  saveDisabled?: boolean;
   onDownload?: () => void;
   downloadHref?: string;
   downloadBusy?: boolean;
@@ -117,13 +119,52 @@ function DownloadControl({
   );
 }
 
-/** Thumbnail of a generated page or image, with enlarge and download controls. */
+/** Save control shared by chat artifact cards and chips. */
+export function SaveArtifactButton({
+  name,
+  onSave,
+  disabled = false,
+}: {
+  name: string;
+  onSave: () => void;
+  disabled?: boolean;
+}) {
+  const button = (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={event => {
+        event.stopPropagation();
+        if (disabled) return;
+        onSave();
+      }}
+      aria-label={`Save ${name}`}
+      title={disabled ? undefined : 'Save'}
+      className={auiButtonClass({
+        variant: 'ghost',
+        size: 'icon',
+        className: 'h-7 w-7 disabled:pointer-events-none',
+      })}
+    >
+      <Icon name="save" size={14} />
+    </button>
+  );
+
+  if (!disabled) return button;
+  return (
+    <Tooltip content="Available after the response is complete" interactive={false}>
+      <span className="inline-flex">{button}</span>
+    </Tooltip>
+  );
+}
+
 export function InlineFilePreviewCard({
   name,
   view,
   enlarged,
   onEnlarge,
   onSave,
+  saveDisabled = false,
   onDownload,
   downloadHref,
   downloadBusy = false,
@@ -147,20 +188,7 @@ export function InlineFilePreviewCard({
       </button>
       <footer className="flex items-center gap-1 border-t border-border px-2.5 py-1.5">
         <span className="min-w-0 flex-1 truncate text-sm text-text-primary">{name}</span>
-        {onSave != null ? (
-          <button
-            type="button"
-            onClick={event => {
-              event.stopPropagation();
-              onSave();
-            }}
-            aria-label={`Save ${name}`}
-            title="Save"
-            className={auiButtonClass({ variant: 'ghost', size: 'icon', className: 'h-7 w-7' })}
-          >
-            <Icon name="save" size={14} />
-          </button>
-        ) : null}
+        {onSave != null ? <SaveArtifactButton name={name} onSave={onSave} disabled={saveDisabled} /> : null}
         <DownloadControl
           name={name}
           downloadBusy={downloadBusy}

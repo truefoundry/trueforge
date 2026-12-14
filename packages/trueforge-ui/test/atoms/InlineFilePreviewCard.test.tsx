@@ -51,4 +51,26 @@ describe('InlineFilePreviewCard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Enlarge preview of Metrics redesign' }));
     expect(onEnlarge).toHaveBeenCalledOnce();
   });
+
+  it('disables save and explains that the response must finish', async () => {
+    const onSave = vi.fn();
+    render(
+      <InlineFilePreviewCard
+        name="Metrics redesign"
+        enlarged={false}
+        view={{ status: 'html', text: '<h1>Metrics</h1>' }}
+        onEnlarge={vi.fn()}
+        onSave={onSave}
+        saveDisabled
+        onDownload={vi.fn()}
+      />,
+    );
+
+    const save = screen.getByRole('button', { name: 'Save Metrics redesign' });
+    expect(save).toBeDisabled();
+    fireEvent.click(save);
+    expect(onSave).not.toHaveBeenCalled();
+    fireEvent.mouseEnter(save.parentElement ?? save);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Available after the response is complete');
+  });
 });

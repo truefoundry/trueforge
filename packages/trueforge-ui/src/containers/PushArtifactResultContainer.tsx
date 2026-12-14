@@ -1,5 +1,6 @@
 'use client';
 
+import { useAuiState } from '@assistant-ui/react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
@@ -22,6 +23,29 @@ export type PushArtifactResultContainerProps = {
   artifactId: string;
   name: string;
 };
+
+function pathFromUnknown(value: unknown): string | undefined {
+  if (value == null || typeof value !== 'object' || Array.isArray(value) || !('path' in value)) return undefined;
+  const path = Reflect.get(value, 'path');
+  return typeof path === 'string' && path.length > 0 ? path : undefined;
+}
+
+/** Sandbox path the push_artifact call uploaded, used in the save prompt. */
+function pushArtifactSandboxPath(
+  parts: readonly { type: string; toolCallId?: string; args?: unknown; argsText?: string }[],
+  toolCallId: string,
+): string | undefined {
+  const part = parts.find(item => item.type === 'tool-call' && item.toolCallId === toolCallId);
+  if (part == null) return undefined;
+  const fromArgs = pathFromUnknown(part.args);
+  if (fromArgs != null) return fromArgs;
+  if (part.argsText == null || part.argsText.length === 0) return undefined;
+  try {
+    return pathFromUnknown(JSON.parse(part.argsText));
+  } catch {
+    return undefined;
+  }
+}
 
 export function PushArtifactResultContainer({ toolCallId, artifactId, name }: PushArtifactResultContainerProps) {
   const PushArtifactResult = useSlot('PushArtifactResult');
@@ -90,7 +114,8 @@ export function PushArtifactResultContainer({ toolCallId, artifactId, name }: Pu
     preview.open(target);
   }, [preview, target, artifact, track]);
 
-  const onSave = useSaveArtifactPrompt(artifactId);
+  const sandboxPath = useAuiState(s => pushArtifactSandboxPath(s.message.parts, toolCallId));
+  const save = useSaveArtifactPrompt({ path: sandboxPath ?? '', artifactId });
 
   const handleDownload = useCallback(() => {
     // Folders have no archive download; the API only serves one file at a time.
@@ -137,7 +162,7 @@ export function PushArtifactResultContainer({ toolCallId, artifactId, name }: Pu
       enlarged={enlarged}
       onOpen={handleOpen}
       downloadBusy={downloadBusy}
-      {...(previewable ? { onSave } : {})}
+      {...(previewable && sandboxPath != null ? { onSave: save.onSave, saveDisabled: save.saveDisabled } : {})}
       {...(canDownload ? { onDownload: handleDownload } : {})}
       {...(previewable ? { previewView: loaded.view } : {})}
     />

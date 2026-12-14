@@ -1,21 +1,30 @@
 'use client';
 
-import { useAui } from '@assistant-ui/react';
+import { useAui, useAuiState } from '@assistant-ui/react';
 import { useCallback } from 'react';
 
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../analytics/events.js';
 
-/** Prompt sent when the user asks the agent to save the artifact. */
-export const SAVE_ARTIFACT_PROMPT = 'Save the artifact';
+/** Prompt that asks the agent to save one sandbox path as a new artifact. */
+export function saveArtifactPrompt(path: string): string {
+  return `Push the sandbox file ${path} to artifacts as a new artifact`;
+}
 
-/** Sends "Save the artifact" into the current chat. */
-export function useSaveArtifactPrompt(artifactId?: string): () => void {
+/** Sends the save prompt for `path`. Disabled until the current response has finished. */
+export function useSaveArtifactPrompt({ path, artifactId }: { path: string; artifactId?: string }): {
+  onSave: () => void;
+  saveDisabled: boolean;
+} {
   const aui = useAui();
   const track = useTrackAnalytics();
+  const saveDisabled = useAuiState(s => s.thread.isRunning);
 
-  return useCallback(() => {
+  const onSave = useCallback(() => {
+    if (saveDisabled || path.length === 0) return;
     track(AnalyticsEvents.Artifact.SAVE_REQUESTED, artifactId === undefined ? undefined : { artifact_id: artifactId });
-    aui.thread().append(SAVE_ARTIFACT_PROMPT);
-  }, [artifactId, aui, track]);
+    aui.thread().append(saveArtifactPrompt(path));
+  }, [artifactId, aui, path, saveDisabled, track]);
+
+  return { onSave, saveDisabled };
 }
