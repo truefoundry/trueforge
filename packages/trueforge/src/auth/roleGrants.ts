@@ -196,31 +196,33 @@ export async function updateRoleGrants<TTransaction>(input: {
   const grantedRoles = new Map(
     grants.map(({ subject, role, resource }) => [grantKey({ ...resource, ...subject }), role]),
   );
-  const existing = await Promise.all(
-    ROLE_RESOURCE_TYPES.map(async resource_type => {
-      const granted = grants.filter(({ resource }) => resource.resource_type === resource_type);
-      if (granted.length === 0) {
-        return [];
-      }
-      const records = await deps.accessControlStore.listSubjectRoleGrants({
-        tenant_id,
-        resource_type,
-        resource_ids: granted.map(({ resource }) => resource.resource_id),
-        subjects: granted.map(({ subject }) => subject),
-      });
-      return records.map(record => ({ ...record, resource_type }));
-    }),
-  );
-  for (const record of existing.flat()) {
-    const role = grantedRoles.get(grantKey(record));
-    if (role !== undefined && role !== record.role && !revokedKeys.has(revocationKey(record))) {
-      throw new HTTPException(409, {
-        message: `${record.subject_id} already holds ${record.role} on ${record.resource_id}; revoke it to change the role.`,
-      });
-    }
-  }
+  const lockedIds = [
+    ...new Set([
+      ...grants.map(({ resource }) => resource.resource_id),
+      ...revocations.map(({ resource_id }) => resource_id),
+    ]),
+  ];
 
   await deps.withTransaction(async transaction => {
+    // Reads under the resource locks, so concurrent updates cannot each grant a different role.
+    for (const resource_type of ROLE_RESOURCE_TYPES) {
+      const granted = grants.filter(({ resource }) => resource.resource_type === resource_type);
+      if (granted.length === 0) {
+        continue;
+      }
+      const existing = await deps.accessControlStore.listSubjectRoleGrantsForUpdate(
+        { tenant_id, resource_type, resource_ids: lockedIds, subjects: granted.map(({ subject }) => subject) },
+        transaction,
+      );
+      for (const record of existing) {
+        const role = grantedRoles.get(grantKey({ ...record, resource_type }));
+        if (role !== undefined && role !== record.role && !revokedKeys.has(revocationKey(record))) {
+          throw new HTTPException(409, {
+            message: `${record.subject_id} already holds ${record.role} on ${record.resource_id}; revoke it to change the role.`,
+          });
+        }
+      }
+    }
     await deps.accessControlStore.deleteRoleGrants({ tenant_id, revocations }, transaction);
     await deps.accessControlStore.createRoleGrants(
       { tenant_id, grants: grants.map(({ subject, role, resource }) => ({ ...resource, subject, role })) },

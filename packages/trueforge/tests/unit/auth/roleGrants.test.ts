@@ -172,6 +172,17 @@ describe('updateRoleGrants', () => {
     ]);
   });
 
+  it('lets only one of two concurrent updates grant a subject a role on a resource', async () => {
+    const results = await Promise.allSettled([
+      update({ caller: 'owner', grants: [artifactGrant({ subject: user('bob'), role: 'artifact-viewer' })] }),
+      update({ caller: 'owner', grants: [artifactGrant({ subject: user('bob'), role: 'artifact-editor' })] }),
+    ]);
+
+    expect(results.map(result => result.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(results.find(result => result.status === 'rejected')).toMatchObject({ reason: { status: 409 } });
+    expect(await artifactRoles()).toHaveLength(1);
+  });
+
   it('revokes every role of a subject, matching the tenant ID to the tenant-wide grant', async () => {
     await update({ caller: 'owner', grants: [artifactGrant({ subject: user('alice'), role: 'artifact-viewer' })] });
 
