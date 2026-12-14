@@ -56,7 +56,7 @@ export function createArtifactsRouter<TTransaction>(deps: ArtifactsRouterDeps<TT
     });
     const permissions = byId[artifact_id] ?? [];
     if (!permissions.includes('READ')) {
-      throw new HTTPException(403, { message: 'You need READ access to this artifact.' });
+      throw new HTTPException(403, { message: 'User does not have access to this artifact.' });
     }
     return { artifact, permissions };
   }
