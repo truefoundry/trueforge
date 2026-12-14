@@ -4062,7 +4062,7 @@
       "ModelsConfiguration": {
         "additionalProperties": false,
         "properties": {
-          "model_names": {
+          "names": {
             "description": "Full names (account/model) of the tenant’s models. Empty until models are added.",
             "items": {
               "type": "string"
@@ -4071,7 +4071,7 @@
           }
         },
         "required": [
-          "model_names"
+          "names"
         ],
         "type": "object"
       },

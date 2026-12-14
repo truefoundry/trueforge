@@ -8,7 +8,7 @@ from ..core.unchecked_base_model import UncheckedBaseModel
 
 
 class ModelsConfiguration(UncheckedBaseModel):
-    model_names: typing.List[str] = pydantic.Field()
+    names: typing.List[str] = pydantic.Field()
     """
     Full names (account/model) of the tenant’s models. Empty until models are added.
     """

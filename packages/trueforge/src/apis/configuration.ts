@@ -62,7 +62,7 @@ function applyPatch({
       current: current.auto_model_routing,
       patch: patch.auto_model_routing,
     }),
-    models: patch.models === undefined ? current.models : { model_names: [...new Set(patch.models.model_names)] },
+    models: patch.models === undefined ? current.models : { names: [...new Set(patch.models.names)] },
   };
 }
 
@@ -123,7 +123,7 @@ export function createConfigurationRouter(deps: ConfigurationRouterDeps) {
         tenant_id: requestContext.tenant_id,
       });
       const accessibleNames = new Set(accessibleModels.map(model => model.name));
-      if (manifest.models.model_names.some(name => !accessibleNames.has(name))) {
+      if (manifest.models.names.some(name => !accessibleNames.has(name))) {
         return c.json({ error: { message: 'You do not have access to all models in the provided list.' } }, 400);
       }
     }

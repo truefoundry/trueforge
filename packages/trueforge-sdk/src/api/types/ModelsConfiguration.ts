@@ -2,5 +2,5 @@
 
 export interface ModelsConfiguration {
     /** Full names (account/model) of the tenant’s models. Empty until models are added. */
-    modelNames: string[];
+    names: string[];
 }

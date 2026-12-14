@@ -8,11 +8,11 @@ export const ModelsConfiguration: core.serialization.ObjectSchema<
     serializers.ModelsConfiguration.Raw,
     TrueForge.ModelsConfiguration
 > = core.serialization.object({
-    modelNames: core.serialization.property("model_names", core.serialization.list(core.serialization.string())),
+    names: core.serialization.list(core.serialization.string()),
 });
 
 export declare namespace ModelsConfiguration {
     export interface Raw {
-        model_names: string[];
+        names: string[];
     }
 }

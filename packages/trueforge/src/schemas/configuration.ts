@@ -63,7 +63,7 @@ const ModelNamesSchema = z
 
 const ModelsConfigurationSchema = z
   .object({
-    model_names: ModelNamesSchema,
+    names: ModelNamesSchema,
   })
   .strict()
   .openapi('ModelsConfiguration');
@@ -112,9 +112,7 @@ export type ConfigurationManifestPatch = z.infer<typeof ConfigurationManifestPat
 export type Configuration = z.infer<typeof ConfigurationSchema>;
 export type UpdateConfigurationRequest = z.infer<typeof UpdateConfigurationRequestSchema>;
 /** A tenant switch in the manifest; each one is `{ enabled }`. */
-export type ConfigurationFeature = {
-  [K in keyof ConfigurationManifest]: ConfigurationManifest[K] extends { enabled: boolean } ? K : never;
-}[keyof ConfigurationManifest];
+export type ConfigurationFeature = keyof ConfigurationManifest;
 
 /**
  * Written the first time a tenant is read or updated; a stored row missing a switch gets that
@@ -124,7 +122,7 @@ export const DEFAULT_CONFIGURATION_MANIFEST: ConfigurationManifest = {
   web_search: { enabled: true },
   memory: { enabled: true },
   auto_model_routing: { enabled: false, candidate_models: [] },
-  models: { model_names: [] },
+  models: { names: [] },
 };
 
 /**
