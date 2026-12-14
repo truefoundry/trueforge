@@ -94,7 +94,8 @@ export type ServiceFoundryOperation =
   | 'skills'
   | 'agent_permissions'
   | 'tenant_permissions'
-  | 'users';
+  | 'users'
+  | 'teams';
 
 export type ServiceFoundryOutcome = 'success' | 'error' | 'timeout';
 

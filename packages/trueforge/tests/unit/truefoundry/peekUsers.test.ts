@@ -90,3 +90,36 @@ describe('TrueFoundryServiceFoundryServerClient.peekUsers', () => {
     );
   });
 });
+
+describe('TrueFoundryServiceFoundryServerClient.peekTeams', () => {
+  beforeEach(() => {
+    fetchMock.mockReset();
+  });
+
+  it('looks teams up by id with the caller token', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ users: [], totalUsers: 0, teams: [{ id: 't1', name: 'eng' }] }));
+
+    await expect(createClient().peekTeams({ accessToken: 'caller-token', ids: ['t1', 't2'] })).resolves.toEqual([
+      { id: 't1', name: 'eng' },
+    ]);
+
+    const url = requestedUrl();
+    expect(url.pathname).toBe('/v1/subjects/peek');
+    expect(JSON.parse(url.searchParams.get('filter') ?? '')).toEqual({
+      subjects: [
+        { subjectType: 'team', subjectId: 't1' },
+        { subjectType: 'team', subjectId: 't2' },
+      ],
+    });
+    const [, init] = fetchMock.mock.calls[0] as [URL, { headers: Record<string, string> }];
+    expect(init.headers['authorization']).toBe('Bearer caller-token');
+  });
+
+  it('fails with 424 on a malformed response', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ teams: 'nope' }));
+
+    await expect(createClient().peekTeams({ accessToken: 'caller-token', ids: ['t1'] })).rejects.toMatchObject({
+      status: 424,
+    });
+  });
+});

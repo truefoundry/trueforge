@@ -13,6 +13,7 @@ import { SqliteSandboxEnvironmentStore } from '../../../src/db/sqlite/sandbox-en
 import { SqliteScheduleStore } from '../../../src/db/sqlite/schedule-store/SqliteScheduleStore';
 import { SqliteSessionStore } from '../../../src/db/sqlite/session-store/SqliteSessionStore';
 import type { Database } from '../../../src/db/sqlite/types';
+import { EmptyTeamStore } from '../../../src/db/teamStore';
 import { ListPermissionsResponseSchema } from '../../../src/schemas/permissions';
 import { mountWithErrorHandler } from '../mountWithErrorHandler';
 
@@ -47,6 +48,7 @@ describe('list permissions API', () => {
         sessionStore,
         artifactStore,
         accessControlStore: new SqliteAccessControlStore(db),
+        teamStore: new EmptyTeamStore(),
         resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
       }),
     );
@@ -89,7 +91,7 @@ describe('list permissions API', () => {
     expect(response.status).toBe(200);
     expect(ListPermissionsResponseSchema.parse(await response.json())).toEqual({
       data: [
-        { type: 'session', permissions: { s1: ['MANAGE', 'DELETE'], missing: [] } },
+        { type: 'session', permissions: { s1: ['READ', 'MANAGE', 'DELETE'], missing: [] } },
         { type: 'artifact', permissions: { a1: ['READ', 'WRITE', 'MANAGE'] } },
       ],
     });

@@ -26,8 +26,7 @@ async function listResourceAccess<TTransaction>(input: {
   const { deps, context, resource_type, resource_id } = input;
   const { tenant_id } = context;
   const permissions = await resourcePermissions({ deps, context, resource_type, resource_ids: [resource_id] });
-  // Session owners hold MANAGE/DELETE without READ, so any action counts as access.
-  if ((permissions[resource_id] ?? []).length === 0) {
+  if (!(permissions[resource_id] ?? []).includes('READ')) {
     throw new HTTPException(404, { message: `Resource not found: ${resource_id}` });
   }
 
@@ -52,14 +51,21 @@ async function listResourceAccess<TTransaction>(input: {
       },
     ];
   });
-  const userIds = assignments.flatMap(({ subject }) => (subject.subject_type === 'user' ? [subject.subject_id] : []));
-  if (userIds.length > 0) {
-    const users = await deps.userStore.getUsersByIds({ context, ids: userIds });
-    const displayNames = new Map(users.map(user => [user.id, user.display_name]));
-    for (const { subject } of assignments) {
-      if (subject.subject_type === 'user') {
-        subject.subject_display_name = displayNames.get(subject.subject_id) ?? subject.subject_id;
-      }
+  const idsOfType = (subject_type: RoleAssignment['subject']['subject_type']) =>
+    assignments.flatMap(({ subject }) => (subject.subject_type === subject_type ? [subject.subject_id] : []));
+  const userIds = idsOfType('user');
+  const teamIds = idsOfType('team');
+  const [users, teams] = await Promise.all([
+    userIds.length > 0 ? deps.userStore.getUsersByIds({ context, ids: userIds }) : [],
+    teamIds.length > 0 ? deps.teamStore.getTeamsByIds({ context, ids: teamIds }) : [],
+  ]);
+  const displayNames = {
+    user: new Map(users.map(user => [user.id, user.display_name])),
+    team: new Map(teams.map(team => [team.id, team.display_name])),
+  };
+  for (const { subject } of assignments) {
+    if (subject.subject_type === 'user' || subject.subject_type === 'team') {
+      subject.subject_display_name = displayNames[subject.subject_type].get(subject.subject_id) ?? subject.subject_id;
     }
   }
   return { data: assignments, pagination };

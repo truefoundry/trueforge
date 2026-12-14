@@ -11,6 +11,7 @@ import { SqliteArtifactStore } from '../../../src/db/sqlite/artifact-store/Sqlit
 import { createSqliteDb } from '../../../src/db/sqlite/client';
 import { SqliteSessionStore } from '../../../src/db/sqlite/session-store/SqliteSessionStore';
 import type { Database } from '../../../src/db/sqlite/types';
+import type { ITeamStore } from '../../../src/db/teamStore';
 import type { IUserStore } from '../../../src/db/userStore';
 import { ListRoleAssignmentsResponseSchema } from '../../../src/schemas/roleAssignment';
 import { mountWithErrorHandler } from '../mountWithErrorHandler';
@@ -38,6 +39,11 @@ const userStore: IUserStore = {
   supportsUserLookup: true,
   listUsers: () => Promise.resolve({ data: [], total: 0 }),
   getUsersByIds: ({ ids }) => Promise.resolve(USERS.filter(user => ids.includes(user.id))),
+};
+
+const teamStore: ITeamStore = {
+  getCallerTeamIds: () => Promise.resolve([]),
+  getTeamsByIds: ({ ids }) => Promise.resolve(ids.includes('eng') ? [{ id: 'eng', display_name: 'Engineering' }] : []),
 };
 
 describe('role assignments API', () => {
@@ -90,6 +96,7 @@ describe('role assignments API', () => {
         accessControlStore,
         artifactStore,
         sessionStore,
+        teamStore,
         userStore,
         withTransaction: callback => db.transaction().execute(callback),
         resolveRequestContext: (c: Context) => contextFor(c.req.header(CALLER_HEADER) ?? 'owner'),
@@ -145,6 +152,25 @@ describe('role assignments API', () => {
         ['user', 'alice', 'Alice', 'session-viewer'],
       ]);
     }
+  });
+
+  it('shows team names and falls back to the id for other subjects', async () => {
+    await update('owner', {
+      grant: [
+        artifactGrant('eng', 'artifact-viewer', 'team'),
+        artifactGrant('gone', 'artifact-viewer', 'team'),
+        artifactGrant('bot', 'artifact-editor', 'virtual_account'),
+      ],
+    });
+
+    const body = ListRoleAssignmentsResponseSchema.parse(
+      await (await list('owner', `resource_type=artifact&resource_id=${ARTIFACT_ID}`)).json(),
+    );
+    expect(body.data.map(({ subject }) => [subject.subject_type, subject.subject_display_name]).sort()).toEqual([
+      ['team', 'Engineering'],
+      ['team', 'gone'],
+      ['virtual_account', 'bot'],
+    ]);
   });
 
   it('answers 404 when the caller cannot read the resource', async () => {

@@ -36,6 +36,8 @@ const TENANT_PUBLIC_CONFIG_PATH = 'v1/tenants/config/public';
 const AGENT_PERMISSIONS_PATH = 'v1/authorize/permissions';
 const VEND_TOKEN_PATH = 'internal/vend-token';
 const SUBJECTS_PEEK_PATH = 'v1/subjects/peek';
+/** Peek ids travel in the `filter` query param; chunk so the URL stays well under server header limits. */
+export const PEEK_IDS_CHUNK_SIZE = 50;
 const AGENT_SKILLS_PAGE_SIZE = 100;
 /** SFY resolve `@ArrayMaxSize(50)` — chunk larger AgentSpec skill lists. */
 const AGENT_SKILL_RESOLVE_CHUNK_SIZE = 50;
@@ -120,6 +122,7 @@ const SERVICE_FOUNDRY_OPERATIONS: {
   readonly getTenantPermissions: ServiceFoundryOperation;
   readonly vendToken: ServiceFoundryOperation;
   readonly peekUsers: ServiceFoundryOperation;
+  readonly peekTeams: ServiceFoundryOperation;
 } = {
   listProviderIntegrations: 'model_providers',
   listGatewayInstallations: 'gateway_installations',
@@ -141,6 +144,7 @@ const SERVICE_FOUNDRY_OPERATIONS: {
   getTenantPermissions: 'tenant_permissions',
   vendToken: 'vend_token',
   peekUsers: 'users',
+  peekTeams: 'teams',
 };
 
 const ServiceFoundryErrorSchema = z.object({
@@ -188,6 +192,17 @@ const PeekUsersResponseSchema = z.object({
 
 export type PeekUser = z.infer<typeof PeekUserSchema>;
 export type PeekUsersResponse = z.infer<typeof PeekUsersResponseSchema>;
+
+const PeekTeamSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+});
+
+const PeekTeamsResponseSchema = z.object({
+  teams: z.array(PeekTeamSchema),
+});
+
+export type PeekTeam = z.infer<typeof PeekTeamSchema>;
 
 export interface PutRemoteAgentInput {
   accessToken: string;
@@ -792,6 +807,29 @@ export class TrueFoundryServiceFoundryServerClient {
       });
     }
     return parsed.data;
+  }
+
+  /** `GET v1/subjects/peek` for tenant teams by id, with the caller's token. */
+  async peekTeams(input: { accessToken: string; ids: readonly string[] }): Promise<PeekTeam[]> {
+    const payload = await this.#requestJson({
+      operation: SERVICE_FOUNDRY_OPERATIONS.peekTeams,
+      url: this.#url(SUBJECTS_PEEK_PATH, {
+        filter: JSON.stringify({ subjects: input.ids.map(id => ({ subjectType: 'team', subjectId: id })) }),
+      }),
+      accessToken: input.accessToken,
+      method: 'GET',
+    });
+    const parsed = PeekTeamsResponseSchema.safeParse(payload);
+    if (!parsed.success) {
+      this.#logger.error('TrueFoundry ServiceFoundry subjects response was malformed', {
+        ...extractErrorLogFields(parsed.error),
+      });
+      throw new HTTPException(424, {
+        message: 'TrueFoundry ServiceFoundry subjects response was malformed',
+        cause: parsed.error,
+      });
+    }
+    return parsed.data.teams;
   }
 
   /**
