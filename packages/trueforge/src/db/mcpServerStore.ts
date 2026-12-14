@@ -166,7 +166,6 @@ export interface OAuthToken {
   /** ISO 8601 */
   expires_at: string;
   scope: string | null;
-  mcp_server_url: string | null;
 }
 
 export function toStoredOAuthToken(token: ContractOAuthToken): OAuthToken {
@@ -175,7 +174,6 @@ export function toStoredOAuthToken(token: ContractOAuthToken): OAuthToken {
     refresh_token: token.refreshToken,
     expires_at: token.expiresAt,
     scope: token.scope,
-    mcp_server_url: token.mcpServerUrl,
   };
 }
 
@@ -185,7 +183,6 @@ export function fromStoredOAuthToken(stored: OAuthToken): ContractOAuthToken {
     refreshToken: stored.refresh_token,
     expiresAt: stored.expires_at,
     scope: stored.scope,
-    mcpServerUrl: stored.mcp_server_url,
   };
 }
 

@@ -22,7 +22,6 @@ import {
   mcpClientInformation,
   mcpOAuthCallbackUrl,
   oauthTokensToOAuthToken,
-  tokenBoundToMcpServerUrl,
 } from './mcpOAuthHelpers';
 import type {
   IOAuthClientStore,
@@ -283,12 +282,7 @@ export async function resolveMcpAuth(params: {
 }): Promise<ResolveMcpAuthResult> {
   const nowMs = Date.now();
   const tokenKey = { id: params.serverId, userRef: params.userRef };
-  const stored = await params.tokenStore.getToken(tokenKey);
-  const token = tokenBoundToMcpServerUrl(stored, params.mcpServerUrl);
-  if (stored !== undefined && token === undefined) {
-    // Unbound rows are deleted so they can never be reused.
-    await params.tokenStore.deleteToken(tokenKey);
-  }
+  const token = await params.tokenStore.getToken(tokenKey);
   if (token && isOAuthAccessTokenUsable(token.expiresAt, nowMs)) {
     return { headers: { Authorization: `Bearer ${token.accessToken}` } };
   }
@@ -308,12 +302,7 @@ export async function resolveMcpAuth(params: {
         resource: resourceUrlFromServerUrl(params.mcpServerUrl),
         fetchFn: mcpOAuthFetch,
       });
-      const saved = oauthTokensToOAuthToken({
-        tokens: refreshed,
-        nowMs,
-        fallbackRefreshToken: token.refreshToken,
-        mcpServerUrl: params.mcpServerUrl,
-      });
+      const saved = oauthTokensToOAuthToken(refreshed, nowMs, token.refreshToken);
       await params.tokenStore.saveToken({ ...tokenKey, token: saved });
       return { headers: { Authorization: `Bearer ${saved.accessToken}` } };
     } catch {
@@ -384,11 +373,6 @@ export async function completeMcpAuthorization<TTransaction>(params: {
   await params.tokenStore.saveToken({
     id: pending.id,
     userRef: pending.userRef,
-    token: oauthTokensToOAuthToken({
-      tokens,
-      nowMs,
-      fallbackRefreshToken: null,
-      mcpServerUrl: pending.mcpServerUrl,
-    }),
+    token: oauthTokensToOAuthToken(tokens, nowMs, null),
   });
 }

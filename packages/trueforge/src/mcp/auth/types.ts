@@ -8,16 +8,12 @@ export interface OAuthPendingAuthorization {
   returnTo: string | null;
 }
 
-/**
- * Stored access token for one (MCP server, user) pair. `mcpServerUrl` is the URL the token was
- * minted for; `null` marks rows written before this was recorded, which are never reused.
- */
+/** Stored access token for one (MCP server, user) pair. */
 export interface OAuthToken {
   accessToken: string;
   refreshToken: string | null;
   expiresAt: string;
   scope: string | null;
-  mcpServerUrl: string | null;
 }
 
 /** Composite key: MCP server row id + harness `RequestContext.subject.id`. */
