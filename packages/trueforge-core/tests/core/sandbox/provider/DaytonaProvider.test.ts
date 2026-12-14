@@ -127,6 +127,24 @@ describe('DaytonaSandboxProvider resume / recovery state handling', () => {
     expect(start).not.toHaveBeenCalled();
   });
 
+  it.each(['destroying', 'destroyed'])(
+    'throws SandboxNotAvailableError without calling recover() or start() when state is %s',
+    async state => {
+      const { provider, client } = makeProvider();
+      const sandboxId = `${TENANT}.${state}`;
+      const { sandbox, recover, start } = makeFakeSandbox({
+        name: sandboxId,
+        state,
+      });
+      jest.spyOn(client, 'get').mockResolvedValue(sandbox);
+
+      await expect(provider.exec({ sandboxId, command: 'echo hi' })).rejects.toBeInstanceOf(SandboxNotAvailableError);
+
+      expect(recover).not.toHaveBeenCalled();
+      expect(start).not.toHaveBeenCalled();
+    },
+  );
+
   it('propagates SandboxNotAvailableError during hot-path recovery when cached sandbox enters unrecoverable error', async () => {
     const { provider, client } = makeProvider();
     const sandboxId = `${TENANT}.hot-unrecoverable`;

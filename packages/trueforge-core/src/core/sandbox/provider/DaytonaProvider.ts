@@ -33,6 +33,8 @@ const SANDBOX_NOT_FOUND_STATUS = 404;
 const SANDBOX_STATE_STARTED = 'started';
 const SANDBOX_STATE_ERROR = 'error';
 const SANDBOX_STATE_BUILD_FAILED = 'build_failed';
+const SANDBOX_STATE_DESTROYING = 'destroying';
+const SANDBOX_STATE_DESTROYED = 'destroyed';
 /** Another replica already registered this build name; its create is the one that counts. */
 const SNAPSHOT_CONFLICT_STATUS = 409;
 
@@ -418,6 +420,7 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
    * - `error` + `recoverable: true` → `recover()` (Daytona rejects `recover()` in any other state).
    * - `error` + `recoverable: false` → delete and throw `SandboxNotAvailableError` so callers recreate.
    * - `build_failed` → fail immediately without calling `recover()` or `start()`.
+   * - `destroying` / `destroyed` → evict cache and throw `SandboxNotAvailableError` so callers recreate.
    * - Other non-started states (`stopped`, `paused`, `archived`, etc.) → `start()`.
    */
   private async resumeSandbox(sandbox: Sandbox): Promise<void> {
@@ -433,6 +436,10 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
     if (sandbox.state === SANDBOX_STATE_BUILD_FAILED) {
       DaytonaSandboxProvider.cachedSandboxes.delete(sandbox.name);
       throw new Error(`Sandbox '${sandbox.name}' is in state '${SANDBOX_STATE_BUILD_FAILED}' and cannot be resumed.`);
+    }
+    if (sandbox.state === SANDBOX_STATE_DESTROYING || sandbox.state === SANDBOX_STATE_DESTROYED) {
+      DaytonaSandboxProvider.cachedSandboxes.delete(sandbox.name);
+      throw new SandboxNotAvailableError(sandbox.name);
     }
     await sandbox.start();
   }
