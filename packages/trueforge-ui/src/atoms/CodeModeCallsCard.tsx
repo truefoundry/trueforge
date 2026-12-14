@@ -22,7 +22,8 @@ export function CodeModeCallsCard({ exec, children, className, dataTestPrefix }:
       data-testid={dataTestPrefix ? `${dataTestPrefix}-code-mode-calls-card` : undefined}
     >
       {exec}
-      <StepTree className="mt-1" branchesReachParentIcon>
+      {/* Offset and no top margin so each call's connector continues the line that drops from the sandbox card. */}
+      <StepTree className="ml-7" branchesReachParentIcon>
         {children}
       </StepTree>
     </div>
