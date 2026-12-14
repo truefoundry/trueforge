@@ -46,6 +46,16 @@ if (SENTRY_DSN) {
   });
 }
 
+// Query strings carry typed searches and deeper path segments carry file paths, so keep only the route prefix.
+function redactRequestUrl(name: string): string | null {
+  try {
+    const url = new URL(name, window.location.origin);
+    return `${url.origin}${url.pathname.split('/').slice(0, 5).join('/')}`;
+  } catch {
+    return null;
+  }
+}
+
 function initAnalytics(): void {
   if (!POSTHOG_API_KEY) {
     return;
@@ -63,10 +73,14 @@ function initAnalytics(): void {
       maskTextSelector: '*',
       // Masking skips attributes, so block elements carrying content there (tool output, HTML previews,
       // data-URI images, titles/file names).
-      blockSelector: '[data-content], iframe, img, [title], [alt]',
+      blockSelector: '[data-content], iframe, img, [title], [alt], [aria-label], [download], [href]',
       // Unset values inherit the PostHog project's payload capture; keep network capture to timings only.
       recordHeaders: false,
       recordBody: false,
+      maskCapturedNetworkRequestFn: request => {
+        const name = redactRequestUrl(request.name);
+        return name === null ? null : { ...request, name };
+      },
     },
   });
 }
