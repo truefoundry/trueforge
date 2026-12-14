@@ -13,6 +13,7 @@ import { queryKeys } from '../../server/queryKeys.js';
 import { useArtifactServer } from '../../server/ServerContext.js';
 import { useOptionalShellMode } from '../../server/ShellModeContext.js';
 import type { Artifact, ListArtifactsParams } from '../../server/types.js';
+import { useSlot } from '../../theme/SlotsProvider.js';
 import { artifactIdFromRef, artifactRef } from '../../utils/artifactRef.js';
 import { getErrorMessage } from '../../utils/getErrorMessage.js';
 import { triggerBrowserDownload } from '../../utils/triggerBrowserDownload.js';
@@ -58,10 +59,12 @@ function ArtifactsPageBody() {
   const urlArtifactRef = shell?.artifactRef ?? null;
   // Ref of the artifact whose preview this page opened; keeps URL and preview in step.
   const openedRefRef = useRef<string | null>(null);
+  const ShareArtifactDialog = useSlot('ShareArtifactDialog');
 
   const [searchInput, setSearchInput] = useState('');
   const [name, setName] = useState('');
   const [editing, setEditing] = useState<Artifact | null>(null);
+  const [sharing, setSharing] = useState<Artifact | null>(null);
   const [pageSize, setPageSize] = useState(DEFAULT_TABLE_PAGE_SIZE);
   const pageScope = JSON.stringify([pageSize, name]);
   const [pageCursor, setPageCursor] = useState<{ scope: string; token: string | undefined }>({
@@ -178,6 +181,10 @@ function ArtifactsPageBody() {
     renameArtifact.mutate({ artifact: editing, name: nextName }, { onSuccess: () => setEditing(null) });
   };
 
+  const handleShareOpenChange = (next: boolean) => {
+    if (!next) setSharing(null);
+  };
+
   const handlePreviewDrawerOpenChange = (open: boolean) => {
     if (!open) closePreview();
   };
@@ -217,6 +224,7 @@ function ArtifactsPageBody() {
               onOpen={openPreview}
               onDownload={artifact => void downloadArtifact(artifact)}
               onEdit={setEditing}
+              onShare={setSharing}
             />
           )}
         </div>
@@ -253,6 +261,7 @@ function ArtifactsPageBody() {
           onSave={handleSaveRename}
         />
       ) : null}
+      {sharing == null ? null : <ShareArtifactDialog artifact={sharing} open onOpenChange={handleShareOpenChange} />}
     </div>
   );
 }

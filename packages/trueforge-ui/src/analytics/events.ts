@@ -125,6 +125,12 @@ export const AnalyticsEvents = {
     SESSIONS_DRAWER_PREVIEW_OPENED: 'trueforge.artifact.sessions_drawer_preview_opened',
     SESSIONS_DRAWER_SHOW_MORE: 'trueforge.artifact.sessions_drawer_show_more',
     SESSIONS_DRAWER_FOLDER_TOGGLED: 'trueforge.artifact.sessions_drawer_folder_toggled',
+    SHARE_OPENED: 'trueforge.artifact.share_opened',
+    SHARE_PERMISSION_CHANGED: 'trueforge.artifact.share_permission_changed',
+    SHARE_ROLE_CHANGED: 'trueforge.artifact.share_role_changed',
+    SHARE_COLLABORATORS_INVITED: 'trueforge.artifact.share_collaborators_invited',
+    SHARE_COLLABORATOR_REMOVED: 'trueforge.artifact.share_collaborator_removed',
+    SHARE_LINK_COPIED: 'trueforge.artifact.share_link_copied',
   },
   FilePreview: {
     RELOADED: 'trueforge.file_preview.reloaded',

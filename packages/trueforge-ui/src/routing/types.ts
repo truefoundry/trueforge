@@ -17,6 +17,7 @@ export type RoutePlace =
   | { type: 'environments' }
   | { type: 'artifacts' }
   | { type: 'artifact'; artifactRef: string }
+  | { type: 'sharedArtifact'; artifactRef: string }
   | { type: 'buildAgent' };
 
 /**
@@ -42,6 +43,8 @@ export type RoutesConfig = {
     environments?: string | false;
     /** Artifacts page. Preview lives at `<artifacts>/:artifactRef`. `false` keeps artifacts overlay-only (no URL). Default `'/artifacts'`. */
     artifacts?: string | false;
+    /** Detail-only artifact share link. `false` disables. Default `'/artifacts/share/:artifactRef'`. */
+    sharedArtifact?: string | false;
     /** Agent builder. `false` disables its dedicated URL. Default `'/build-agent'`. */
     buildAgent?: string | false;
     /** Immutable "Try" agent. `false` disables. Default `'/agents/:agentName'`. */
@@ -66,6 +69,7 @@ export type ResolvedRoutes = {
   environments: string | null;
   artifacts: string | null;
   artifact: string | null;
+  sharedArtifact: string | null;
   buildAgent: string | null;
   agent: string | null;
   session: string | null;

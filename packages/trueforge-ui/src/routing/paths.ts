@@ -1,3 +1,4 @@
+import { artifactRef } from '../utils/artifactRef.js';
 import { clearEnvironmentShareSearch } from '../utils/environmentShareUrl.js';
 import { clearLibraryShareSearch } from '../utils/libraryShareUrl.js';
 import {
@@ -53,6 +54,8 @@ export function resolveRoutesConfig(routes?: RoutesConfig): ResolvedRoutes {
     environments: resolveOptional(paths?.environments, DEFAULTS.environments),
     artifacts,
     artifact: artifacts == null ? null : `${artifacts}/:artifactRef`,
+    sharedArtifact:
+      artifacts == null ? null : resolveOptional(paths?.sharedArtifact, `${artifacts}/share/:artifactRef`),
     buildAgent: resolveOptional(paths?.buildAgent, DEFAULTS.buildAgent),
     agent: resolveOptional(paths?.agent, DEFAULTS.agent),
     session: resolveOptional(paths?.session, DEFAULTS.session),
@@ -94,6 +97,8 @@ export function buildPath(place: RoutePlace, routes: ResolvedRoutes): string | n
       return routes.artifacts;
     case 'artifact':
       return routes.artifact == null ? null : fillTemplate(routes.artifact, place.artifactRef);
+    case 'sharedArtifact':
+      return routes.sharedArtifact == null ? null : fillTemplate(routes.sharedArtifact, place.artifactRef);
     case 'buildAgent':
       return routes.buildAgent;
     case 'agent':
@@ -179,6 +184,33 @@ export function buildSharedSessionHref({
     timeRange: null,
     createdByMe: null,
   });
+  return url.toString();
+}
+
+/** Absolute artifact preview URL for the share dialog copy action. */
+export function buildArtifactShareHref({
+  artifact,
+  routes,
+  href = typeof window === 'undefined' ? 'http://localhost/' : window.location.href,
+}: {
+  artifact: { name: string; id: string };
+  routes: ResolvedRoutes | null;
+  href?: string;
+}): string {
+  const ref = artifactRef(artifact);
+  const place: RoutePlace = { type: 'sharedArtifact', artifactRef: ref };
+  const url = new URL(href);
+  const artifactPath = routes == null ? null : buildPath(place, routes);
+  if (routes != null && artifactPath != null) {
+    const basename = routes.basename.endsWith('/') ? routes.basename.slice(0, -1) : routes.basename;
+    url.pathname = `${basename}${artifactPath}` || '/';
+    url.search = sanitizeSearchForPlace(place, url.search);
+    url.hash = '';
+    return url.toString();
+  }
+  url.pathname = `/artifacts/share/${encodeURIComponent(ref)}`;
+  url.search = '';
+  url.hash = '';
   return url.toString();
 }
 
@@ -325,6 +357,10 @@ export function matchPath(pathname: string, routes: ResolvedRoutes): RoutePlace 
   if (routes.artifacts != null && normalized === routes.artifacts) {
     return { type: 'artifacts' };
   }
+  if (routes.sharedArtifact != null) {
+    const artifactRef = matchTemplate(routes.sharedArtifact, segments);
+    if (artifactRef != null) return { type: 'sharedArtifact', artifactRef };
+  }
   if (routes.artifact != null) {
     const artifactRef = matchTemplate(routes.artifact, segments);
     if (artifactRef != null) return { type: 'artifact', artifactRef };
@@ -372,6 +408,7 @@ export function placesEqual(a: RoutePlace, b: RoutePlace): boolean {
   if (a.type === 'agent' && b.type === 'agent') return a.agentName === b.agentName;
   if (a.type === 'libraryAgent' && b.type === 'libraryAgent') return a.agentId === b.agentId;
   if (a.type === 'artifact' && b.type === 'artifact') return a.artifactRef === b.artifactRef;
+  if (a.type === 'sharedArtifact' && b.type === 'sharedArtifact') return a.artifactRef === b.artifactRef;
   if (a.type === 'session' && b.type === 'session') return a.sessionId === b.sessionId;
   if (a.type === 'sharedSession' && b.type === 'sharedSession') return a.sessionId === b.sessionId;
   return true;

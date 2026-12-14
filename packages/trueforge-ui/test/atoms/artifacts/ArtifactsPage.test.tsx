@@ -211,13 +211,13 @@ describe('ArtifactsPage', () => {
     await waitFor(() => expect(listArtifacts.mock.calls.length).toBeGreaterThan(callsBefore));
   });
 
-  it('hides Share and Delete until the API supports them', async () => {
+  it('shows Share in row actions and still hides Delete until the API supports it', async () => {
     renderWith(createMockArtifactServer({ listArtifacts: async () => ({ data: sample }) }));
     await screen.findByText('Q4 brief');
     fireEvent.click(screen.getByRole('button', { name: 'Actions for Q4 brief' }));
-    await screen.findByRole('menuitem', { name: 'Edit' });
+    expect(await screen.findByRole('menuitem', { name: 'Share' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Open' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: 'Share' })).not.toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Delete' })).not.toBeInTheDocument();
   });
 });

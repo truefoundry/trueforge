@@ -330,6 +330,8 @@ export type {
 } from '@truefoundry/trueforge-assistant-ui-runtime';
 
 // Server port types + factory
+export { ShareArtifactDialog } from './atoms/artifacts/ShareArtifactDialog.js';
+export type { ShareArtifactDialogProps } from './atoms/artifacts/ShareArtifactDialog.js';
 export { ClearChatButton } from './atoms/ClearChatButton.js';
 export {
   IS_CREATE_AGENT_METADATA_KEY,
