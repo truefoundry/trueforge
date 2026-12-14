@@ -3248,6 +3248,54 @@ export function runStoreContractSuite<TTransaction>(
   });
 
   describe('events + threads + capability_state', () => {
+    it('persists context and events containing PostgreSQL-incompatible JSON characters', async () => {
+      const store = createStore();
+      await seedSession(store);
+      await store.createTurn(makeCreateTurnInput({ sessionId, turnId: 'turn-1' }));
+      const malformed = `${'a'.repeat(99)}\ud83d\u0000`;
+      const expected = `${'a'.repeat(99)}�`;
+      const event = { ...makeModelMessageEvent(), content: malformed };
+
+      await store.appendToEvents({
+        active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
+        session_id: sessionId,
+        turn_id: 'turn-1',
+        events: [event],
+      });
+      await store.appendToThreadContext({
+        active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
+        session_id: sessionId,
+        turn_id: 'turn-1',
+        thread_id: MAIN_THREAD_ID,
+        context: [userMessage(malformed)],
+        current_context_usage: null,
+        completion: null,
+      });
+
+      const events = await store.listTurnEvents({
+        session_id: sessionId,
+        turn_id: 'turn-1',
+        limit: 10,
+        page_token: undefined,
+        order: 'asc',
+      });
+      const persistedEvent = mustGet(events.data[0], 'persisted event');
+      if (persistedEvent.type !== EventType.MODEL_MESSAGE || typeof persistedEvent.content !== 'string') {
+        throw new Error(`expected model message event, got ${persistedEvent.type}`);
+      }
+      expect(persistedEvent.content.toWellFormed().replaceAll('\u0000', '')).toBe(expected);
+      const turn = mustGet(await store.getTurn({ session_id: sessionId, turn_id: 'turn-1' }));
+      const persistedContext = mustGet(turn.snapshot.threads[MAIN_THREAD_ID]?.context[0], 'persisted context');
+      if (
+        !('role' in persistedContext) ||
+        persistedContext.role !== 'user' ||
+        typeof persistedContext.content !== 'string'
+      ) {
+        throw new Error('expected string context content');
+      }
+      expect(persistedContext.content.toWellFormed().replaceAll('\u0000', '')).toBe(expected);
+    });
+
     it('appendToEvents orders by monotonic event id, not append call order', async () => {
       const store = createStore();
       await seedSession(store);
