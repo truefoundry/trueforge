@@ -81,7 +81,12 @@ import type { IAccessControlStore } from '../db/accessControlStore';
 import type { AgentRecord, IAgentStore } from '../db/agentStore';
 import type { IArtifactStore } from '../db/artifactStore';
 import type { ICapabilitiesStore } from '../db/capabilitiesStore';
-import { getAutoModelRoutingForTenant, type IConfigurationStore } from '../db/configurationStore';
+import {
+  getAllowedModelNamesForTenant,
+  getAutoModelRoutingForTenant,
+  isModelAllowedForTenant,
+  type IConfigurationStore,
+} from '../db/configurationStore';
 import type { IMcpServerWithAuthStore } from '../db/mcpServerStore';
 import type { IModelProviderStore } from '../db/modelProviderStore';
 import type { ISandboxEnvironmentStore } from '../db/sandboxEnvironmentStore';
@@ -390,13 +395,18 @@ interface BeginTurnExecutionParams<TTransaction> {
 async function turnModelRouting(input: {
   resolveModelRouting: ResolveModelRouting;
   autoModelRouting: AutoModelRoutingConfiguration;
+  allowedModelNames: readonly string[];
   tenant_id: string;
   modelProviderStore: IModelProviderStore;
   turnMetadata: TurnMetadata;
 }): Promise<ModelRouterDeps | undefined> {
-  const { tenant_id, modelProviderStore, turnMetadata } = input;
+  const { tenant_id, modelProviderStore, turnMetadata, allowedModelNames } = input;
   const { enabled, candidate_models } = input.autoModelRouting;
-  if (!enabled || candidate_models.length === 0) {
+  const effectiveCandidates =
+    allowedModelNames.length === 0
+      ? candidate_models
+      : candidate_models.filter(name => isModelAllowedForTenant({ name, allowedModelNames }));
+  if (!enabled || effectiveCandidates.length === 0) {
     return undefined;
   }
   const resolution = await input.resolveModelRouting(tenant_id);
@@ -409,8 +419,13 @@ async function turnModelRouting(input: {
     question: routing.question,
     moveDownConfidence: routing.moveDownConfidence,
     listModels: () =>
-      listAutoCandidateModels({ tenant_id, modelProviderStore, autoModelRouting: input.autoModelRouting }),
-    candidateModels: candidate_models,
+      listAutoCandidateModels({
+        tenant_id,
+        modelProviderStore,
+        autoModelRouting: input.autoModelRouting,
+        allowedModelNames,
+      }),
+    candidateModels: effectiveCandidates,
   };
 }
 
@@ -425,6 +440,7 @@ function createTurnResolver(deps: {
   sandboxEnvironmentStore: ISandboxEnvironmentStore;
   agentStore: IAgentStore;
   modelProviderStore: IModelProviderStore;
+  allowedModelNames: readonly string[];
   modelRouting: ModelRouterDeps | undefined;
   webSearchProvider: IWebSearchProvider | undefined;
   /** Root-thread memory for this turn; undefined when memory doesn't apply to the session. */
@@ -446,6 +462,7 @@ function createTurnResolver(deps: {
     sandboxEnvironmentStore,
     agentStore,
     modelProviderStore,
+    allowedModelNames,
     modelRouting,
     webSearchProvider,
     memoryCapability,
@@ -469,6 +486,7 @@ function createTurnResolver(deps: {
         name,
         store: modelProviderStore,
         turnMetadata,
+        allowedModelNames,
       });
       return {
         modelClient: new VercelAILLM({
@@ -794,7 +812,7 @@ async function prepareTurnExecution<TTransaction>(input: {
 }> {
   assertGatewayMetadataRequestHeaders(input.requestHeaders);
   const abortController = new AbortController();
-  const [webSearchProvider, memoryCapability, autoModelRouting] = await Promise.all([
+  const [webSearchProvider, memoryCapability, autoModelRouting, allowedModelNames] = await Promise.all([
     resolveWebSearchProvider({
       tenant_id: input.session.tenant_id,
       store: input.deps.webSearchProviderStore,
@@ -809,6 +827,7 @@ async function prepareTurnExecution<TTransaction>(input: {
       logger: input.deps.logger,
     }),
     getAutoModelRoutingForTenant({ tenant_id: input.session.tenant_id, store: input.deps.configurationStore }),
+    getAllowedModelNamesForTenant({ tenant_id: input.session.tenant_id, store: input.deps.configurationStore }),
   ]);
   const sessionAgent = input.session.record.agent;
 
@@ -843,9 +862,11 @@ async function prepareTurnExecution<TTransaction>(input: {
     sandboxEnvironmentStore: input.deps.sandboxEnvironmentStore,
     agentStore: input.deps.agentStore,
     modelProviderStore: input.deps.modelProviderStore,
+    allowedModelNames,
     modelRouting: await turnModelRouting({
       resolveModelRouting: input.deps.resolveModelRouting,
       autoModelRouting,
+      allowedModelNames,
       tenant_id: input.session.tenant_id,
       modelProviderStore: input.deps.modelProviderStore,
       turnMetadata,

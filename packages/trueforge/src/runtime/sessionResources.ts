@@ -19,8 +19,10 @@ import { join } from 'node:path';
 import type { Logger } from 'winston';
 import configuration from '../config';
 import {
+  getAllowedModelNamesForTenant,
   getAutoModelRoutingForTenant,
   isMemoryEnabledForTenant,
+  isModelAllowedForTenant,
   isWebSearchEnabledForTenant,
   type IConfigurationStore,
 } from '../db/configurationStore';
@@ -58,11 +60,13 @@ export async function getModelDetails({
   name,
   store,
   turnMetadata,
+  allowedModelNames,
 }: {
   tenant_id: string;
   name: string;
   store: IModelProviderStore;
   turnMetadata?: TurnMetadata;
+  allowedModelNames?: readonly string[];
 }): Promise<{
   providerConfig: VercelAIProviderConfig;
   defaultModelParams: ModelParams;
@@ -73,6 +77,11 @@ export async function getModelDetails({
   if (parsed === undefined) {
     throw new HTTPException(422, {
       message: `Model name must be a fully qualified "provider/model": ${name}`,
+    });
+  }
+  if (allowedModelNames !== undefined && !isModelAllowedForTenant({ name, allowedModelNames })) {
+    throw new HTTPException(422, {
+      message: `Model "${name}" is not allowed for this tenant`,
     });
   }
   const provider = await store.getProvider({
@@ -306,6 +315,7 @@ export async function validateAgentSpec({
   resolveModelRouting: ResolveModelRouting;
   allowDefaultCandidates?: boolean;
 }): Promise<void> {
+  const allowedModelNames = await getAllowedModelNamesForTenant({ tenant_id, store: configurationStore });
   // An auto model is only valid when this tenant routes models and allows Auto mode, and its candidates can route
   // every category.
   if (spec.model.type === AUTO_MODEL) {
@@ -337,6 +347,9 @@ export async function validateAgentSpec({
       if (rejection?.type === 'rejected') {
         throw new HTTPException(422, { message: rejection.message });
       }
+      if (listed.some(name => !isModelAllowedForTenant({ name, allowedModelNames }))) {
+        throw new HTTPException(422, { message: 'candidate_models must only contain models allowed for this tenant' });
+      }
       // Auto only routes among the models an admin enabled in settings. A stored spec keeps the candidates it
       // already had, so removing one from settings does not break saved agents.
       const enabled = new Set(autoModelRouting.candidate_models);
@@ -350,6 +363,7 @@ export async function validateAgentSpec({
       tenant_id,
       name: spec.model.name,
       store: modelProviderStore,
+      allowedModelNames,
     });
     const reasoningEffort = spec.model.params?.reasoning_effort;
     if (reasoningEffort !== undefined) {

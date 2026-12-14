@@ -2,7 +2,7 @@ import { OpenAPIHono, type RouteHandler } from '@hono/zod-openapi';
 import { MIN_AUTO_CANDIDATE_MODELS } from '@truefoundry/trueforge-core/core';
 import type { Context } from 'hono';
 import type { ResolveRequestContext } from '../auth/identity';
-import type { ConfigurationRecord, IConfigurationStore } from '../db/configurationStore';
+import { isModelAllowedForTenant, type ConfigurationRecord, type IConfigurationStore } from '../db/configurationStore';
 import type { IModelProviderStore } from '../db/modelProviderStore';
 import { getConfigurationRoute, patchConfigurationRoute } from '../routes/configurationRoutes';
 import { validateAutoCandidateModels } from '../runtime/autoModelRouting';
@@ -129,6 +129,15 @@ export function createConfigurationRouter(deps: ConfigurationRouterDeps) {
       }
       if (rejection !== undefined) {
         return c.json({ error: { message: rejection.message } }, 400);
+      }
+      if (
+        manifest.models.names.length > 0 &&
+        candidate_models.some(name => !isModelAllowedForTenant({ name, allowedModelNames: manifest.models.names }))
+      ) {
+        return c.json(
+          { error: { message: 'Auto candidate models must be included in the tenant’s allowed models.' } },
+          400,
+        );
       }
     }
 

@@ -65,6 +65,45 @@ export async function getAutoModelRoutingForTenant({
   return manifest.models.auto_routing;
 }
 
+/** The tenant's allowed model names (`models.names`). Empty means unrestricted. Reads only; never writes the row. */
+export async function getAllowedModelNamesForTenant({
+  tenant_id,
+  store,
+}: {
+  tenant_id: string;
+  store: IConfigurationStore;
+}): Promise<string[]> {
+  const record = await store.getConfiguration(tenant_id);
+  const manifest = record?.manifest ?? DEFAULT_CONFIGURATION_MANIFEST;
+  return manifest.models.names;
+}
+
+/** Whether `name` is permitted by the tenant's allowed model list (empty list allows all models). */
+export function isModelAllowedForTenant({
+  name,
+  allowedModelNames,
+}: {
+  name: string;
+  allowedModelNames: readonly string[];
+}): boolean {
+  return allowedModelNames.length === 0 || allowedModelNames.includes(name);
+}
+
+/** Narrows `models` to those in `allowedModelNames`; an empty allowlist leaves `models` unrestricted. */
+export function filterModelsForTenant<T extends { name: string }>({
+  models,
+  allowedModelNames,
+}: {
+  models: readonly T[];
+  allowedModelNames: readonly string[];
+}): T[] {
+  if (allowedModelNames.length === 0) {
+    return [...models];
+  }
+  const allowed = new Set(allowedModelNames);
+  return models.filter(model => allowed.has(model.name));
+}
+
 /** Whether agents in this tenant may use memory. Creates the row if missing: ingestion only sees tenants with one. */
 export async function isMemoryEnabledForTenant({
   tenant_id,

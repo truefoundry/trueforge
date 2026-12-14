@@ -1,7 +1,12 @@
 import { OpenAPIHono } from '@hono/zod-openapi';
 import type { Context } from 'hono';
 import type { ResolveRequestContext } from '../auth/identity';
-import { getAutoModelRoutingForTenant, type IConfigurationStore } from '../db/configurationStore';
+import {
+  filterModelsForTenant,
+  getAllowedModelNamesForTenant,
+  getAutoModelRoutingForTenant,
+  type IConfigurationStore,
+} from '../db/configurationStore';
 import type { IModelProviderStore, ModelInfo } from '../db/modelProviderStore';
 import type { WithTransaction } from '../db/transaction';
 import { listAvailableModelsRoute } from '../routes/modelRoutes';
@@ -37,13 +42,20 @@ export function createModelsRouter<TTransaction>(deps: {
   router.openapi(listAvailableModelsRoute, async c => {
     const store = deps.resolveModelProviderStore(c);
     const requestContext = deps.resolveRequestContext(c);
-    const models = await store.listModels({ tenant_id: requestContext.tenant_id });
-    const autoModelRouting = await getAutoModelRoutingForTenant({
-      tenant_id: requestContext.tenant_id,
-      store: deps.configurationStore,
-    });
+    const [models, autoModelRouting, allowedModelNames] = await Promise.all([
+      store.listModels({ tenant_id: requestContext.tenant_id }),
+      getAutoModelRoutingForTenant({
+        tenant_id: requestContext.tenant_id,
+        store: deps.configurationStore,
+      }),
+      getAllowedModelNamesForTenant({
+        tenant_id: requestContext.tenant_id,
+        store: deps.configurationStore,
+      }),
+    ]);
+    const allowedModels = filterModelsForTenant({ models, allowedModelNames });
     const enabledModelNames = new Set(autoModelRouting.candidate_models);
-    return c.json({ data: models.map(model => toAvailableModel({ model, enabledModelNames })) }, 200);
+    return c.json({ data: allowedModels.map(model => toAvailableModel({ model, enabledModelNames })) }, 200);
   });
   return router;
 }
