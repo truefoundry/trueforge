@@ -49,7 +49,10 @@ export const ResolvedPermissionSchema = z.enum(['READ', 'WRITE', 'USE', 'MANAGE'
 export const ListPermissionsResourcesSchema = z
   .object({
     resource_type: PermissionResourceTypeSchema,
-    resource_ids: z.array(z.string().min(1)).max(100).describe('Resource ids of `resource_type` to evaluate.'),
+    resource_ids: z
+      .array(z.string().min(1))
+      .max(ROLE_GRANT_MAX_RESOURCE_IDS)
+      .describe('Resource ids of `resource_type` to evaluate.'),
   })
   .openapi('ListPermissionsResources');
 

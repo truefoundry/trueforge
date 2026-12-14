@@ -2,9 +2,10 @@
 import { z } from '@hono/zod-openapi';
 import { TokenPaginationSchema } from '@truefoundry/trueforge-core/agent-session';
 import { PAGE_LIMIT } from './common';
-import { ResourceRoleSchema } from './permissions';
+import { ResourceRoleSchema, ROLE_GRANT_MAX_RESOURCE_IDS } from './permissions';
 
-const ROLE_ASSIGNMENT_MAX_CHANGES_PER_LIST = 50;
+// Grants and revokes together lock at most ROLE_GRANT_MAX_RESOURCE_IDS resources.
+const ROLE_ASSIGNMENT_MAX_CHANGES_PER_LIST = ROLE_GRANT_MAX_RESOURCE_IDS / 2;
 
 export const RoleAssignmentResourceTypeSchema = z
   .enum(['session', 'artifact'])
