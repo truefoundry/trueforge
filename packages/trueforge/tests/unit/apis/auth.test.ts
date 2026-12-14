@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import type { Configuration } from 'openid-client';
 import winston from 'winston';
 import { createAuthRouter } from '../../../src/apis/auth';
+import type { Authenticator } from '../../../src/auth/authenticator';
 import { STANDALONE_REQUEST_CONTEXT } from '../../../src/auth/identity';
 import { createAuthMiddleware } from '../../../src/auth/middleware';
 import { disableOidcAuth, initOidc } from '../../../src/auth/oidc';
@@ -58,11 +59,13 @@ const logger = winston.createLogger({ silent: true });
 
 const ACCESS_TOKEN = 'access-1';
 
-function createTestAuthRouter(params: { oidcClient: Configuration | undefined }) {
-  const authenticator = params.oidcClient ? new OidcAuthenticator() : new StandaloneAuthenticator();
+function createTestAuthRouter(params: { oidcClient: Configuration | undefined; authenticator?: Authenticator }) {
+  const authenticator =
+    params.authenticator ?? (params.oidcClient ? new OidcAuthenticator() : new StandaloneAuthenticator());
   return createAuthRouter({
     oidcClient: params.oidcClient,
     logger,
+    authenticator,
     authMiddleware: createAuthMiddleware(authenticator),
   });
 }
@@ -96,6 +99,12 @@ describe('auth router (no identity provider configured)', () => {
     const res = await router.request('/logout', { method: 'POST' });
 
     expect(res.status).toBe(204);
+  });
+
+  it('POST /auth/refresh returns 401 — there is no session to renew', async () => {
+    const res = await createTestAuthRouter({ oidcClient: undefined }).request('/refresh', { method: 'POST' });
+
+    expect(res.status).toBe(401);
   });
 
   it('GET /auth/me returns the standalone identity when auth is disabled', async () => {
@@ -143,6 +152,22 @@ describe('auth router (TrueFoundry mode)', () => {
 
     expect(res.status).toBe(302);
     expect(res.headers.get('location')).toBe('/signin/external?redirectPath=%2Ftrueforge%2Fsessions%2Fabc');
+  });
+
+  it('POST /auth/refresh returns 204 with the renewed session cookies', async () => {
+    const authenticator: Authenticator = {
+      authenticate: jest.fn(),
+      refresh: async c => {
+        c.header('Set-Cookie', 'accessToken=a2; Path=/; HttpOnly', { append: true });
+      },
+    };
+
+    const res = await createTestAuthRouter({ oidcClient: undefined, authenticator }).request('/refresh', {
+      method: 'POST',
+    });
+
+    expect(res.status).toBe(204);
+    expect(setCookies(res)).toEqual(['accessToken=a2; Path=/; HttpOnly']);
   });
 });
 
@@ -538,6 +563,11 @@ describe('auth router (auth enabled)', () => {
     expect(
       setCookies(res).some(cookie => cookie.startsWith(`${ID_TOKEN_COOKIE}=`) && cookie.includes('Max-Age=0')),
     ).toBe(true);
+  });
+
+  it('POST /refresh returns 401 — OIDC sessions are not renewable', async () => {
+    const res = await createTestAuthRouter({ oidcClient }).request('/refresh', { method: 'POST' });
+    expect(res.status).toBe(401);
   });
 
   it('GET /me returns 401 when the id_token cookie is missing', async () => {

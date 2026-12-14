@@ -66,6 +66,7 @@ const expectedRuntimeExports: Array<keyof typeof sdk> = [
   'ClearChatButton',
   'ResetAgentBuilderButton',
   'CodeEditor',
+  'CodeModeCallsCard',
   'ComposerAttachmentPickerContainer',
   'ComposerAttachmentsContainer',
   'ComposerBusyProvider',
