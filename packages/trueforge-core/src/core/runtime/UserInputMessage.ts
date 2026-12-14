@@ -197,7 +197,7 @@ export async function processAgentUserInput(
   const { fileParts, textParts, artifactParts } = partitionContent(msg.content);
 
   if (fileParts.length > MAX_FILE_ATTACHMENTS_PER_TURN) {
-    throw new InvalidFileInputError(`Too many file attachments: at most ${MAX_FILE_ATTACHMENTS_PER_TURN} per turn`);
+    throw new InvalidFileInputError(`Too many file attachments: at most ${String(MAX_FILE_ATTACHMENTS_PER_TURN)} per turn`);
   }
 
   if (fileParts.length === 0 && artifactParts.length === 0) {
