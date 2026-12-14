@@ -2407,6 +2407,16 @@
             "minLength": 1,
             "type": "string"
           },
+          "metadata": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SessionMetadata"
+              },
+              {
+                "description": "Applied only when the session is created; ignored if it already exists."
+              }
+            ]
+          },
           "source": {
             "$ref": "#/components/schemas/SessionSourceSchedule"
           }
