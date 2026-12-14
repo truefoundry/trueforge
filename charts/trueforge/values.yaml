@@ -220,9 +220,9 @@ configs:
     enabled: false
     # Tenant ids that get artifacts. Empty = every tenant.
     tenantAllowlist: []
-    # Per-version limits. null = app default (25 files, 25 MB = 26214400 bytes).
+    # Per-version limits. null = app default (25 files, 25 MB).
     maxFiles: null
-    maxTotalBytes: null
+    maxTotalMb: null
 # App-level outbound URL guard (MCP url / model-provider base_url). Not a K8s NetworkPolicy.
 # Full table: charts/trueforge/README.md (networkPolicy).
 #

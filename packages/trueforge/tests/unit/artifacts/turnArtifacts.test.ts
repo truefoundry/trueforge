@@ -20,7 +20,7 @@ const OBJECT_STORE: IObjectStore = {
   listObjects: () => Promise.resolve([]),
 };
 const FILES_METADATA = { entry_point: 'index.html', total_bytes: 5, root_path: 'artifacts/t1/art-new/p1' };
-const ARTIFACTS_SETTINGS: ArtifactsSettings = { max_files: 5, max_total_bytes: 100 };
+const ARTIFACTS_SETTINGS: ArtifactsSettings = { max_files: 5, max_total_mb: 2 };
 
 function artifactRecord(overrides: Partial<ArtifactRecord> = {}): ArtifactRecord {
   return {
@@ -99,7 +99,7 @@ describe('resolveTurnArtifactsProvider', () => {
   });
 
   it('uses the configured limits', () => {
-    expect(setup().provider?.limits).toEqual({ max_files: 5, max_total_bytes: 100 });
+    expect(setup().provider?.limits).toEqual({ max_files: 5, max_total_bytes: 2 * 1024 * 1024 });
   });
 
   it.each([

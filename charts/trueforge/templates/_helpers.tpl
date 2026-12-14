@@ -670,8 +670,8 @@ the env map, and mTLS.
 {{- if not (kindIs "invalid" $artifacts.maxFiles) -}}
 {{- $_ := set $artifactsSettings "max_files" $artifacts.maxFiles -}}
 {{- end -}}
-{{- if not (kindIs "invalid" $artifacts.maxTotalBytes) -}}
-{{- $_ := set $artifactsSettings "max_total_bytes" $artifacts.maxTotalBytes -}}
+{{- if not (kindIs "invalid" $artifacts.maxTotalMb) -}}
+{{- $_ := set $artifactsSettings "max_total_mb" $artifacts.maxTotalMb -}}
 {{- end -}}
 {{- if $artifactsSettings -}}
 {{- $env = append $env (dict "name" "ARTIFACTS_SETTINGS" "value" ($artifactsSettings | toJson)) -}}

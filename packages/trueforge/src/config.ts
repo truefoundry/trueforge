@@ -274,12 +274,8 @@ const ArtifactsSettingsSchema = z
   .object({
     /** Max files in one artifact version. */
     max_files: z.number().int().positive().default(25),
-    /** Max total bytes in one artifact version. */
-    max_total_bytes: z
-      .number()
-      .int()
-      .positive()
-      .default(25 * 1024 * 1024),
+    /** Max total size of one artifact version, in MB (1 MB = 1024 * 1024 bytes). */
+    max_total_mb: z.number().int().positive().default(25),
   })
   .strict();
 
@@ -291,7 +287,7 @@ export function parseArtifactsSettings(raw: string | undefined): ArtifactsSettin
     return ArtifactsSettingsSchema.parse(raw === undefined || raw.trim() === '' ? {} : JSON.parse(raw));
   } catch (error) {
     throw new Error(
-      'Environment variable ARTIFACTS_SETTINGS must be a JSON object with optional "max_files" and "max_total_bytes" (e.g. {"max_files":25,"max_total_bytes":26214400})',
+      'Environment variable ARTIFACTS_SETTINGS must be a JSON object with optional "max_files" and "max_total_mb" (e.g. {"max_files":25,"max_total_mb":25})',
       { cause: error },
     );
   }
@@ -1169,7 +1165,7 @@ export type DistributedServerConfiguration = SharedServerConfiguration & {
    */
   ARTIFACTS_TENANT_ALLOWLIST: string[];
   /**
-   * Per-version limits `max_files` (default 25) and `max_total_bytes` (default 25 MB).
+   * Per-version limits `max_files` (default 25) and `max_total_mb` (default 25).
    * Env: `ARTIFACTS_SETTINGS`.
    */
   ARTIFACTS_SETTINGS: ArtifactsSettings;

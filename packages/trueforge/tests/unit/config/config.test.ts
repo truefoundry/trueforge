@@ -276,7 +276,7 @@ describe('parseObjectStoreConfig', () => {
 
 describe('parseArtifactsSettings', () => {
   it('returns the defaults when unset', () => {
-    const defaults = { max_files: 25, max_total_bytes: 26_214_400 };
+    const defaults = { max_files: 25, max_total_mb: 25 };
     expect(parseArtifactsSettings(undefined)).toEqual(defaults);
     expect(parseArtifactsSettings('  ')).toEqual(defaults);
   });
@@ -284,7 +284,7 @@ describe('parseArtifactsSettings', () => {
   it('reads the limits', () => {
     expect(parseArtifactsSettings(JSON.stringify({ max_files: 3 }))).toEqual({
       max_files: 3,
-      max_total_bytes: 26_214_400,
+      max_total_mb: 25,
     });
   });
 
@@ -297,7 +297,7 @@ describe('parseArtifactsSettings', () => {
 });
 
 describe('artifactsCapabilityForTenant', () => {
-  const settings = { max_files: 25, max_total_bytes: 100 };
+  const settings = { max_files: 25, max_total_mb: 25 };
   const capability = (config: {
     STANDALONE: boolean;
     ARTIFACTS_ENABLED: boolean;
