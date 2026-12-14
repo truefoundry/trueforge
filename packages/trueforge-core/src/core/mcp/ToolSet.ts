@@ -147,6 +147,10 @@ export class ToolSet implements IToolSet {
     return this.buildToolCallInfo(params, annotations, resolveUnderlyingTool);
   }
 
+  identifyToolCall(params: CallToolRequest['params']): Promise<InternalToolCallInfo> {
+    return this.source.toolCallInfo(params);
+  }
+
   private async assertToolAllowed(toolName: string, annotations: ToolAnnotations | undefined): Promise<void> {
     const allowed = await this.toolSelectorPolicy.isAllowed(toolName, () => Promise.resolve(annotations));
     if (!allowed) {

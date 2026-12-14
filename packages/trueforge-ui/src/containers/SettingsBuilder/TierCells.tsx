@@ -1,50 +1,37 @@
 import { cn } from '../../atoms/lib/cn.js';
+import { Icon } from '../../icons/Icon.js';
 import type { AutoRoutingCategory } from '../../server/types.js';
-import { AUTO_ROUTING_TIERS, tierCells, tierLabel, type TierCell } from './autoRoutingTiers.js';
+import { AUTO_ROUTING_TIERS, tierLabel } from './autoRoutingTiers.js';
 
-/** A tier's column of a model's row: the covered stretch is a bar through its dots, which are bigger at the ends. */
+/** A tier's column of a model's row: a green check when the model serves the tier, a muted dash when it does not. */
 function TierCellView({
-  cell,
-  index,
-  previous,
+  category,
+  covered,
   className,
 }: {
-  cell: TierCell;
-  index: number;
-  previous: TierCell | undefined;
+  category: AutoRoutingCategory;
+  covered: boolean;
   className: string;
 }) {
-  const first = index === 0;
-  const last = index === AUTO_ROUTING_TIERS.length - 1;
-  const label = tierLabel(cell.category);
+  const label = tierLabel(category);
   return (
     <div
       role="img"
-      aria-label={cell.covered ? `Covers ${label}` : `Does not cover ${label}`}
-      className={cn('relative flex items-center justify-center', className)}
+      aria-label={covered ? `Covers ${label}` : `Does not cover ${label}`}
+      className={cn('flex items-center justify-center', className)}
     >
-      <span
-        aria-hidden
-        className={cn(
-          'absolute top-1/2 h-0.5 -translate-y-1/2 bg-border',
-          first ? 'left-1/2 right-0' : last ? 'left-0 right-1/2' : 'inset-x-0',
-        )}
-      />
-      {previous?.joinsNext === true ? (
-        <span aria-hidden className="absolute left-0 top-1/2 h-1 w-1/2 -translate-y-1/2 bg-primary-button-bg" />
-      ) : null}
-      {cell.joinsNext ? (
-        <span aria-hidden className="absolute right-0 top-1/2 h-1 w-1/2 -translate-y-1/2 bg-primary-button-bg" />
-      ) : null}
-      <span
-        aria-hidden
-        className={cn(
-          'relative rounded-full',
-          !cell.covered && 'size-2 bg-text-secondary/30',
-          cell.covered && cell.isEnd && 'size-4 border-4 border-primary-button-bg bg-primary-button-text',
-          cell.covered && !cell.isEnd && 'size-2 bg-primary-button-bg',
-        )}
-      />
+      {covered ? (
+        <span
+          aria-hidden
+          className="bg-success-bg text-success-text flex size-4 items-center justify-center rounded-full"
+        >
+          <Icon name="check" size="0.75rem" />
+        </span>
+      ) : (
+        <span aria-hidden className="bg-secondary-bg/60 flex size-4 items-center justify-center rounded-md">
+          <span className="bg-text-secondary/50 h-0.5 w-2 rounded-full" />
+        </span>
+      )}
     </div>
   );
 }
@@ -57,9 +44,8 @@ export function TierCells({
   categories: readonly AutoRoutingCategory[];
   className: string;
 }) {
-  const cells = tierCells(categories);
-  return cells.map((cell, index) => (
-    <TierCellView key={cell.category} cell={cell} index={index} previous={cells[index - 1]} className={className} />
+  return AUTO_ROUTING_TIERS.map(tier => (
+    <TierCellView key={tier} category={tier} covered={categories.includes(tier)} className={className} />
   ));
 }
 

@@ -1,10 +1,14 @@
 'use client';
 
 import { ComposerPrimitive, MessagePrimitive, useAui, useAuiState } from '@assistant-ui/react';
+import { isArtifactAttachment } from '@truefoundry/trueforge-assistant-ui-runtime';
 
+import { useArtifactAttachmentIcon } from '../atoms/artifacts/useArtifactAttachmentIcon.js';
 import { USER_MESSAGE_ATTACHMENT_PREVIEW_REM } from '../constants/attachments.js';
 import { useSlot } from '../theme/SlotsProvider.js';
 import { isImageAttachment, useAttachmentPreviewSrc } from './useAttachmentPreviewSrc.js';
+import { usePastedTextLabel } from './usePastedTextLabel.js';
+import { usePastedTextPreview } from './usePastedTextPreview.js';
 
 function base64DataUriByteSize(data: string): number | undefined {
   const commaIndex = data.indexOf(',');
@@ -16,11 +20,14 @@ function base64DataUriByteSize(data: string): number | undefined {
 }
 
 function useAttachmentSizeBytes(): number | undefined {
+  const isArtifact = useAuiState(s => isArtifactAttachment(s.attachment));
   const fileSize = useAuiState(s => ('file' in s.attachment ? s.attachment.file?.size : undefined));
   const data = useAuiState(s => {
     const filePart = s.attachment.content?.find(part => part.type === 'file');
     return filePart?.type === 'file' ? filePart.data : undefined;
   });
+  // Artifact ids are not file payloads; skip the data-URI byte-size estimate.
+  if (isArtifact) return undefined;
   return fileSize ?? (data == null ? undefined : base64DataUriByteSize(data));
 }
 
@@ -28,22 +35,30 @@ function ComposerAttachmentItem() {
   const AttachmentPreviewDialog = useSlot('AttachmentPreviewDialog');
   const AttachmentCard = useSlot('AttachmentCard');
   const aui = useAui();
-  const name = useAuiState(s => s.attachment.name);
-  const contentType = useAuiState(s => s.attachment.contentType);
-  const type = useAuiState(s => s.attachment.type);
-  const isImage = isImageAttachment(type, contentType);
+  const attachment = useAuiState(s => s.attachment);
+  const name = attachment.name;
+  const contentType = attachment.contentType;
+  const type = attachment.type;
+  const isArtifact = isArtifactAttachment(attachment);
+  const artifactIconName = useArtifactAttachmentIcon(attachment);
+  const isImage = !isArtifact && isImageAttachment(type, contentType);
   const previewSrc = useAttachmentPreviewSrc();
   const sizeBytes = useAttachmentSizeBytes();
+  const label = usePastedTextLabel();
+  const onOpen = usePastedTextPreview();
 
   return (
     <AttachmentPreviewDialog previewSrc={previewSrc}>
       <AttachmentCard
         name={name}
+        label={label}
         contentType={contentType}
         sizeBytes={sizeBytes}
         previewSrc={previewSrc}
         isImage={isImage}
+        iconName={isArtifact ? artifactIconName : undefined}
         size="chip"
+        {...(onOpen && { onOpen })}
         onRemove={() => void aui.attachment().remove()}
       />
     </AttachmentPreviewDialog>
@@ -53,12 +68,17 @@ function ComposerAttachmentItem() {
 function MessageAttachmentItem({ kind }: { kind: 'image' | 'file' }) {
   const AttachmentPreviewDialog = useSlot('AttachmentPreviewDialog');
   const AttachmentCard = useSlot('AttachmentCard');
-  const name = useAuiState(s => s.attachment.name);
-  const contentType = useAuiState(s => s.attachment.contentType);
-  const type = useAuiState(s => s.attachment.type);
-  const isImage = isImageAttachment(type, contentType);
+  const attachment = useAuiState(s => s.attachment);
+  const name = attachment.name;
+  const contentType = attachment.contentType;
+  const type = attachment.type;
+  const isArtifact = isArtifactAttachment(attachment);
+  const artifactIconName = useArtifactAttachmentIcon(attachment);
+  const isImage = !isArtifact && isImageAttachment(type, contentType);
   const previewSrc = useAttachmentPreviewSrc();
   const sizeBytes = useAttachmentSizeBytes();
+  const label = usePastedTextLabel();
+  const onOpen = usePastedTextPreview();
   const isPreview = isImage && previewSrc != null;
 
   if ((kind === 'image') !== isPreview) return null;
@@ -66,12 +86,15 @@ function MessageAttachmentItem({ kind }: { kind: 'image' | 'file' }) {
   const card = (
     <AttachmentCard
       name={name}
+      label={label}
       contentType={contentType}
       sizeBytes={sizeBytes}
       previewSrc={previewSrc}
       isImage={isImage}
+      iconName={isArtifact ? artifactIconName : undefined}
       size={isImage ? 'preview' : 'chip'}
       previewRem={USER_MESSAGE_ATTACHMENT_PREVIEW_REM}
+      {...(onOpen && { onOpen })}
     />
   );
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 import { Icon } from '../../icons/Icon.js';
 import type { Artifact } from '../../server/types.js';
@@ -21,6 +21,8 @@ export type SessionArtifactsCardProps = {
   /** Lists a folder row's files inside the card; without it a folder row opens like a file. Expanding it also calls `onOpen`. */
   renderFolderFiles?: (artifact: Artifact) => ReactNode;
   onToggleFolder?: (artifact: Artifact) => void;
+  /** When a nested file is previewed (including auto-open), expand those folders so the tree can highlight it. */
+  foldersWithOpenFile?: ReadonlySet<string>;
   className?: string;
 };
 
@@ -45,12 +47,29 @@ export function SessionArtifactsCard({
   loading = false,
   renderFolderFiles,
   onToggleFolder,
+  foldersWithOpenFile,
   className,
 }: SessionArtifactsCardProps) {
   const [expanded, setExpanded] = useState(false);
   const [openFolders, setOpenFolders] = useState<ReadonlySet<string>>(new Set());
   const hiddenCount = Math.max(artifacts.length - SESSION_ARTIFACTS_VISIBLE_COUNT, 0);
   const visible = expanded ? artifacts : artifacts.slice(0, SESSION_ARTIFACTS_VISIBLE_COUNT);
+
+  // Auto-preview (and opening a nested file) leaves the folder row unselected; expand so the tree shows the file.
+  useEffect(() => {
+    if (foldersWithOpenFile == null || foldersWithOpenFile.size === 0) return;
+    setOpenFolders(current => {
+      let changed = false;
+      const next = new Set(current);
+      for (const id of foldersWithOpenFile) {
+        if (!next.has(id)) {
+          next.add(id);
+          changed = true;
+        }
+      }
+      return changed ? next : current;
+    });
+  }, [foldersWithOpenFile]);
 
   const handleToggleExpanded = () => {
     if (!expanded) onShowMore?.();
@@ -109,9 +128,12 @@ export function SessionArtifactsCard({
       {!loading && artifacts.length === 0 ? (
         <p className="px-1 py-1.5 text-xs text-text-secondary">No artifacts yet</p>
       ) : null}
-      <ul className="flex flex-col gap-1">
-        {visible.map(artifact => (
-          <li key={artifact.id}>{renderArtifactRow(artifact)}</li>
+      <ul className="flex flex-col">
+        {visible.map((artifact, index) => (
+          <li key={artifact.id}>
+            {renderArtifactRow(artifact)}
+            {index < visible.length - 1 ? <div role="separator" className="bg-border mx-1 h-px" /> : null}
+          </li>
         ))}
       </ul>
       {hiddenCount > 0 ? (

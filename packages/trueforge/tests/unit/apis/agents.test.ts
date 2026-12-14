@@ -335,6 +335,14 @@ describe('agents router', () => {
     ]);
   });
 
+  it('POST returns 403 and stores nothing when the caller lacks tenant agent CREATE', async () => {
+    const denied = await deniedRouter.request('/', jsonInit('POST', { ...writeBody, name: 'no-create' }));
+    expect(denied.status).toBe(403);
+
+    const listed = await router.request('/?agent_name=no-create');
+    expect(ListAgentsResponseSchema.parse(await listed.json()).data).toEqual([]);
+  });
+
   it('lists agents with pagination envelope and rejects an invalid page_token', async () => {
     const charlie = await router.request('/', jsonInit('POST', { ...writeBody, name: 'aaa-list-charlie' }));
     const alpha = await router.request('/', jsonInit('POST', { ...writeBody, name: 'aaa-list-alpha' }));

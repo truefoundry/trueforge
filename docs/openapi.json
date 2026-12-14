@@ -5389,16 +5389,12 @@
             "description": "When the session was shared with the subject (ISO-8601 UTC).",
             "type": "string"
           },
-          "granted_by_subject": {
-            "$ref": "#/components/schemas/Subject"
-          },
           "subject": {
             "$ref": "#/components/schemas/SessionGrantSubject"
           }
         },
         "required": [
           "subject",
-          "granted_by_subject",
           "created_at"
         ],
         "type": "object"

@@ -1,4 +1,4 @@
-import { Registry } from 'prom-client';
+import { Registry } from '@prometheus-io/client';
 import { createOperationMetrics } from '../../../src/observability/agentMetrics';
 
 describe('createOperationMetrics Code Mode approval series', () => {

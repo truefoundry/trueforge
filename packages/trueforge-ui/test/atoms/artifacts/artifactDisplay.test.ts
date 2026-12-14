@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { artifactPreviewTarget, artifactType } from '@/atoms/artifacts/artifactDisplay.js';
+import {
+  artifactPreviewKey,
+  artifactPreviewTarget,
+  artifactType,
+  folderIdsWithOpenFile,
+  selectedArtifactKey,
+} from '@/atoms/artifacts/artifactDisplay.js';
 import type { Artifact } from '@/server/types.js';
 
 import { createMockArtifactServer } from '../../server/mockServer.js';
@@ -106,5 +112,30 @@ describe('artifactPreviewTarget with a file path', () => {
 
     expect(target.name).toBe('Dummy HTML CSS JS');
     expect(target.folder).toBeUndefined();
+  });
+});
+
+describe('selectedArtifactKey / folderIdsWithOpenFile', () => {
+  it('selects a file artifact by preview key and leaves folders closed', () => {
+    const file = artifact({ isDir: false, id: 'file-1', name: 'notes.md' });
+    const target = artifactPreviewTarget({
+      artifact: file,
+      artifactServer: createMockArtifactServer(),
+    });
+
+    expect(selectedArtifactKey({ target, artifacts: [file] })).toBe(artifactPreviewKey(file));
+    expect(folderIdsWithOpenFile({ target, artifacts: [file] }).size).toBe(0);
+  });
+
+  it('leaves the folder row unselected and marks its id when a nested file is open', () => {
+    const folder = artifact({ isDir: true, id: 'folder-1' });
+    const target = artifactPreviewTarget({
+      artifact: folder,
+      artifactServer: createMockArtifactServer(),
+      filePath: 'index.html',
+    });
+
+    expect(selectedArtifactKey({ target, artifacts: [folder] })).toBeUndefined();
+    expect([...folderIdsWithOpenFile({ target, artifacts: [folder] })]).toEqual(['folder-1']);
   });
 });

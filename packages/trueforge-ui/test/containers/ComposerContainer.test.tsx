@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AnalyticsProvider } from '@/analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '@/analytics/events.js';
+import { PASTE_ATTACHMENT_MIN_CHARS } from '@/constants/attachments.js';
 import { canSubmitComposer, ComposerContainer } from '@/containers/ComposerContainer.js';
 import { ComposerBusyProvider } from '@/hooks/useComposerBusyState.js';
 import {
@@ -383,6 +384,22 @@ describe('ComposerContainer', () => {
     });
 
     expect(track).not.toHaveBeenCalledWith(AnalyticsEvents.Attachment.PICKED, expect.anything());
+  });
+
+  it('takes over a huge text paste instead of inserting it', () => {
+    renderComposer();
+    const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message input' });
+    const text = 'x'.repeat(PASTE_ATTACHMENT_MIN_CHARS + 1);
+
+    expect(fireEvent.paste(input, { clipboardData: { files: [], getData: () => text } })).toBe(false);
+  });
+
+  it('leaves a text paste at the threshold to the textarea', () => {
+    renderComposer();
+    const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message input' });
+    const text = 'x'.repeat(PASTE_ATTACHMENT_MIN_CHARS);
+
+    expect(fireEvent.paste(input, { clipboardData: { files: [], getData: () => text } })).toBe(true);
   });
 
   it('preserves consumer section overrides in draft mode', () => {
