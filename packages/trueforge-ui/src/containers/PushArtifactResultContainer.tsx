@@ -10,7 +10,7 @@ import { PushArtifactStatus } from '../atoms/artifacts/PushArtifactResult.js';
 import { useOptionalFilePreview, type SandboxFilePreviewTarget } from '../filePreview/FilePreviewContext.js';
 import { inlinePreviewKind } from '../filePreview/readFilePreview.js';
 import { useLoadedFilePreview } from '../filePreview/useLoadedFilePreview.js';
-import { useSaveArtifactPrompt } from '../hooks/useSaveArtifactPrompt.js';
+import { saveArtifactKind, useSaveArtifactPrompt } from '../hooks/useSaveArtifactPrompt.js';
 import { useOptionalArtifactServer } from '../server/ServerContext.js';
 import type { Artifact } from '../server/types.js';
 import { useSlot } from '../theme/SlotsProvider.js';
@@ -137,13 +137,16 @@ export function PushArtifactResultContainer({ toolCallId, artifactId, name }: Pu
 
   const sandboxPath = useAuiState(s => pushArtifactSandboxPath(s.message.parts, toolCallId));
   const argsEntryPoint = useAuiState(s => pushArtifactEntryPoint(s.message.parts, toolCallId));
-  const isDir = artifact?.filesMetadata.isDir === true;
-  const entryPoint = argsEntryPoint ?? (isDir ? artifact?.filesMetadata.entryPoint : undefined);
+  // Kind and entry point come from this push, because getArtifact returns the latest version.
+  const saveKind = saveArtifactKind({
+    path: sandboxPath ?? '',
+    ...(argsEntryPoint === undefined ? {} : { entryPoint: argsEntryPoint }),
+  });
   const save = useSaveArtifactPrompt({
     path: sandboxPath ?? '',
     artifactId,
-    isDir,
-    ...(entryPoint === undefined ? {} : { entryPoint }),
+    isDir: saveKind.isDir,
+    ...(saveKind.entryPoint === undefined ? {} : { entryPoint: saveKind.entryPoint }),
   });
 
   const handleDownload = useCallback(() => {

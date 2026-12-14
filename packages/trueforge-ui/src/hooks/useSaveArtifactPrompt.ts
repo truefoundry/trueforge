@@ -8,6 +8,31 @@ import { AnalyticsEvents } from '../analytics/events.js';
 import { useSessionReplay } from '../containers/sessionReplayContext.js';
 import { useActiveSessionCanManage } from './useResourcePermissions.js';
 
+function pathWithoutTrailingSlash(path: string): string {
+  return path.endsWith('/') ? path.slice(0, -1) : path;
+}
+
+function pathBaseName(path: string): string {
+  const trimmed = pathWithoutTrailingSlash(path);
+  const slash = trimmed.lastIndexOf('/');
+  return slash === -1 ? trimmed : trimmed.slice(slash + 1);
+}
+
+/** When the original push named an entry file, the path is a directory unless it is that file itself. */
+export function saveArtifactKind({ path, entryPoint }: { path: string; entryPoint?: string }): {
+  isDir: boolean;
+  entryPoint?: string;
+} {
+  if (entryPoint != null && entryPoint.length > 0) {
+    const trimmed = pathWithoutTrailingSlash(path);
+    if (trimmed === entryPoint || trimmed.endsWith(`/${entryPoint}`)) return { isDir: false };
+    return { isDir: true, entryPoint };
+  }
+  // A one-file folder is stored as a file, and its sandbox path is the folder, which usually has no extension.
+  if (path.endsWith('/') || !pathBaseName(path).includes('.')) return { isDir: true };
+  return { isDir: false };
+}
+
 /** Prompt that asks the agent to save one sandbox path as a new artifact. */
 export function saveArtifactPrompt({
   path,

@@ -555,6 +555,92 @@ describe('PushArtifactResultContainer', () => {
     ]);
   });
 
+  it('saves a one-file directory as a directory with its entry point', async () => {
+    const artifact = sampleArtifact({
+      name: 'site',
+      filesMetadata: { isDir: false, sizeBytes: 20, entryPoint: 'index.html' },
+    });
+    const onNew = vi.fn(async (_message: AppendMessage) => {});
+    renderPushArtifact({
+      result: { artifact_id: artifact.id, name: artifact.name },
+      artifacts: createMockArtifactServer({
+        getArtifact: async () => artifact,
+        readArtifactFile: async () => new Blob(['<h1>Hi</h1>'], { type: 'text/html' }),
+      }),
+      onNew,
+      path: '/opt/tf/outputs/basic-html',
+      entryPoint: 'index.html',
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: `Save ${artifact.name}` }));
+    await waitFor(() => {
+      expect(onNew).toHaveBeenCalledOnce();
+    });
+    expect(onNew.mock.calls[0]?.[0].content).toEqual([
+      expect.objectContaining({
+        type: 'text',
+        text: 'Push the sandbox directory /opt/tf/outputs/basic-html to artifacts as a new artifact with entry point index.html',
+      }),
+    ]);
+  });
+
+  it('keeps the original file path when the latest artifact is a folder', async () => {
+    const artifact = sampleArtifact({
+      name: 'chart.png',
+      filesMetadata: { isDir: true, sizeBytes: 40, entryPoint: 'later.html' },
+    });
+    const onNew = vi.fn(async (_message: AppendMessage) => {});
+    renderPushArtifact({
+      result: { artifact_id: artifact.id, name: artifact.name },
+      artifacts: createMockArtifactServer({
+        getArtifact: async () => artifact,
+        readArtifactFile: async () => new Blob(['<h1>Hi</h1>'], { type: 'text/html' }),
+      }),
+      onNew,
+      path: '/opt/tf/outputs/basic-html/index.html',
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: `Save ${artifact.name}` }));
+    await waitFor(() => {
+      expect(onNew).toHaveBeenCalledOnce();
+    });
+    expect(onNew.mock.calls[0]?.[0].content).toEqual([
+      expect.objectContaining({
+        type: 'text',
+        text: 'Push the sandbox file /opt/tf/outputs/basic-html/index.html to artifacts as a new artifact',
+      }),
+    ]);
+  });
+
+  it('keeps the original directory entry point after a later update', async () => {
+    const artifact = sampleArtifact({
+      name: 'site',
+      filesMetadata: { isDir: true, sizeBytes: 40, entryPoint: 'later.html' },
+    });
+    const onNew = vi.fn(async (_message: AppendMessage) => {});
+    renderPushArtifact({
+      result: { artifact_id: artifact.id, name: artifact.name },
+      artifacts: createMockArtifactServer({
+        getArtifact: async () => artifact,
+        readArtifactFile: async () => new Blob(['<h1>Hi</h1>'], { type: 'text/html' }),
+      }),
+      onNew,
+      path: '/opt/tf/outputs/basic-html',
+      entryPoint: 'index.html',
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: `Save ${artifact.name}` }));
+    await waitFor(() => {
+      expect(onNew).toHaveBeenCalledOnce();
+    });
+    expect(onNew.mock.calls[0]?.[0].content).toEqual([
+      expect.objectContaining({
+        type: 'text',
+        text: 'Push the sandbox directory /opt/tf/outputs/basic-html to artifacts as a new artifact with entry point index.html',
+      }),
+    ]);
+  });
+
   it('falls back to the tool card when push_artifact fails', () => {
     renderPushArtifact({
       result: { error_message: 'Push failed: boom' },
