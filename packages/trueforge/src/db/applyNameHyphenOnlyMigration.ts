@@ -15,6 +15,7 @@ import {
   buildRenameMap,
   planHyphenOnlyName,
   planHyphenOnlyRenames,
+  planUniqueHyphenOnlyNames,
   rewriteAgentSpecNameRefs,
   type NameRename,
 } from './planHyphenOnlyRenames';
@@ -398,9 +399,10 @@ export async function applyNameHyphenOnlyMigration<TDatabase>({
   const agentRows = await sql<{ id: string; tenant_id: string; name: string }>`
     SELECT id, tenant_id, name FROM agent
   `.execute(db);
+  const agentNewNames = planUniqueHyphenOnlyNames(agentRows.rows);
   const agentRenames: { id: string; tenant_id: string; from: string; to: string }[] = [];
   for (const row of agentRows.rows) {
-    const to = planHyphenOnlyName(row.name);
+    const to = agentNewNames.get(row);
     if (to === undefined) {
       continue;
     }

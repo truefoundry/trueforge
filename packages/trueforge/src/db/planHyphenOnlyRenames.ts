@@ -31,10 +31,15 @@ export interface NameRename {
 
 const MAX_LEN = 64;
 
+/** True when a legacy name still needs a hyphen-only rename. */
+export function needsHyphenOnlyRename(name: string): boolean {
+  return LEGACY_NAME_SCHEMA_RE.test(name) && !HYPHEN_ONLY_NAME_RE.test(name);
+}
+
 /** New name, or undefined if this string should not be renamed. */
 export function planHyphenOnlyName(name: string): string | undefined {
   // Skip if not an old-style name, or if it is already hyphen-only.
-  if (!LEGACY_NAME_SCHEMA_RE.test(name) || HYPHEN_ONLY_NAME_RE.test(name)) {
+  if (!needsHyphenOnlyRename(name)) {
     return undefined;
   }
   const suffix = `-${randomBytes(2).toString('hex')}`;
@@ -55,6 +60,53 @@ export function planHyphenOnlyRenames(rows: readonly NamedRow[]): NameRename[] {
     renames.push({ tenant_id: row.tenant_id, from: row.name, to });
   }
   return renames;
+}
+
+/** Max random suffix draws per row before giving up on a free name. */
+const MAX_UNIQUE_NAME_ATTEMPTS = 64;
+
+/**
+ * New names for the rows that need one, keyed by row. Names that stay unchanged are reserved per tenant
+ * first, and each chosen name is reserved as it is picked, so no two rows of a tenant collide.
+ */
+export function planUniqueHyphenOnlyNames<T extends NamedRow>(rows: readonly T[]): Map<T, string> {
+  const reservedByTenant = new Map<string, Set<string>>();
+  const reservedFor = (tenantId: string): Set<string> => {
+    const existing = reservedByTenant.get(tenantId);
+    if (existing !== undefined) {
+      return existing;
+    }
+    const created = new Set<string>();
+    reservedByTenant.set(tenantId, created);
+    return created;
+  };
+
+  for (const row of rows) {
+    if (!needsHyphenOnlyRename(row.name)) {
+      reservedFor(row.tenant_id).add(row.name);
+    }
+  }
+
+  const names = new Map<T, string>();
+  for (const row of rows) {
+    if (!needsHyphenOnlyRename(row.name)) {
+      continue;
+    }
+    const reserved = reservedFor(row.tenant_id);
+    let to: string | undefined;
+    for (let attempt = 0; attempt < MAX_UNIQUE_NAME_ATTEMPTS && to === undefined; attempt += 1) {
+      const candidate = planHyphenOnlyName(row.name);
+      if (candidate !== undefined && !reserved.has(candidate)) {
+        to = candidate;
+      }
+    }
+    if (to === undefined) {
+      throw new Error(`No free hyphen-only name for legacy name '${row.name}' in tenant '${row.tenant_id}'`);
+    }
+    reserved.add(to);
+    names.set(row, to);
+  }
+  return names;
 }
 
 export function renameMapKey({ tenantId, name }: { tenantId: string; name: string }): string {
