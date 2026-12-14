@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  codeModeGroupKeyForPart,
   isParallelToolGroupPart,
   parallelGroupKeyForPart,
   readParallelToolGroups,
+  toolCallGroupKeysForPart,
 } from '@/utils/parallelToolGroups.js';
 
 describe('parallelToolGroups', () => {
@@ -72,5 +74,34 @@ describe('parallelToolGroups', () => {
   it('detects parallel group part types', () => {
     expect(isParallelToolGroupPart({ type: 'group-parallel-m1-a' })).toBe(true);
     expect(isParallelToolGroupPart({ type: 'tool-call' })).toBe(false);
+  });
+
+  it('nests Code Mode calls under their exec without counting them as parallel calls', () => {
+    const parts = [
+      { type: 'tool-call', toolCallId: 'exec', toolName: 'sandbox_exec' },
+      { type: 'tool-call', toolCallId: 'cm1', toolName: 'save_comment' },
+      { type: 'tool-call', toolCallId: 'other', toolName: 'search_docs' },
+    ];
+    const parallelToolGroups = { exec: 'm1', other: 'm1' };
+    const codeModeParents = { cm1: 'exec' };
+
+    expect(parts.map(part => toolCallGroupKeysForPart({ part, parts, parallelToolGroups, codeModeParents }))).toEqual([
+      ['group-parallel-m1-exec', 'group-codemode-exec'],
+      ['group-parallel-m1-exec', 'group-codemode-exec'],
+      ['group-parallel-m1-exec'],
+    ]);
+  });
+
+  it('does not form a parallel group for an exec that only has its own Code Mode calls', () => {
+    const parts = [
+      { type: 'tool-call', toolCallId: 'exec', toolName: 'sandbox_exec' },
+      { type: 'tool-call', toolCallId: 'cm1', toolName: 'save_comment' },
+    ];
+    const codeModeParents = { cm1: 'exec' };
+
+    expect(codeModeGroupKeyForPart({ part: parts[0]!, codeModeParents })).toBe('group-codemode-exec');
+    expect(
+      parts.map(part => toolCallGroupKeysForPart({ part, parts, parallelToolGroups: { exec: 'm1' }, codeModeParents })),
+    ).toEqual([['group-codemode-exec'], ['group-codemode-exec']]);
   });
 });

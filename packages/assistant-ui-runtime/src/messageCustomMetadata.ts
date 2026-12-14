@@ -3,6 +3,7 @@ import type { McpAuthRequiredEvent } from './server/index.js';
 import type { SubAgentCustomMetadata } from './foldPeerThreads.js';
 
 export const MESSAGE_CUSTOM_KEY = {
+  CODE_MODE_PARENTS: 'codeModeParents',
   MCP_SERVERS: 'mcpServers',
   PARALLEL_TOOL_GROUPS: 'parallelToolGroups',
   PENDING_MCP_AUTH: 'pendingMcpAuth',
@@ -19,6 +20,15 @@ export const CANCELLATION_REASON_CUSTOM_KEY = 'cancellationReason';
 /** When the model requests several tools in one response, each toolCallId maps to that response's model.message id, so the UI can group them as parallel. */
 export type ParallelToolGroups = Record<string, string>;
 
+/** Maps the toolCallId of a call a Code Mode script made to the toolCallId of the sandbox exec that ran it, so the UI can nest it under that exec. */
+export type CodeModeParents = Record<string, string>;
+
+/** Tool-call relationships the UI needs to lay out one assistant message. */
+export interface ToolCallGrouping {
+  parallelToolGroups: ParallelToolGroups;
+  codeModeParents: CodeModeParents;
+}
+
 /** Keys written to `ThreadMessage.metadata.custom` by this runtime adapter. */
 export interface TrueForgeMessageCustomMetadata {
   [MESSAGE_CUSTOM_KEY.SUB_AGENT]?: SubAgentCustomMetadata;
@@ -29,16 +39,27 @@ export interface TrueForgeMessageCustomMetadata {
   [MESSAGE_CUSTOM_KEY.TURN_ID]?: string;
   /** When a tool call is replayed in a later model.message (e.g. after an approval), it keeps the first id so it stays in its original group. */
   [MESSAGE_CUSTOM_KEY.PARALLEL_TOOL_GROUPS]?: ParallelToolGroups;
+  [MESSAGE_CUSTOM_KEY.CODE_MODE_PARENTS]?: CodeModeParents;
   [CANCELLATION_REASON_CUSTOM_KEY]?: string;
   [MESSAGE_CUSTOM_KEY.TOOL_APPROVAL_THREAD_ID]?: string;
   [MESSAGE_CUSTOM_KEY.TOOL_RESPONSE_THREAD_ID]?: string;
 }
 
 /** When no tool calls were found, this returns `{}` so spreading it into metadata adds no empty key. */
-export function parallelToolGroupsCustom(
-  groups: ParallelToolGroups,
-): Pick<TrueForgeMessageCustomMetadata, typeof MESSAGE_CUSTOM_KEY.PARALLEL_TOOL_GROUPS> {
-  return Object.keys(groups).length > 0 ? { [MESSAGE_CUSTOM_KEY.PARALLEL_TOOL_GROUPS]: groups } : {};
+export function toolCallGroupingCustom(
+  grouping: ToolCallGrouping,
+): Pick<
+  TrueForgeMessageCustomMetadata,
+  typeof MESSAGE_CUSTOM_KEY.PARALLEL_TOOL_GROUPS | typeof MESSAGE_CUSTOM_KEY.CODE_MODE_PARENTS
+> {
+  return {
+    ...(Object.keys(grouping.parallelToolGroups).length > 0
+      ? { [MESSAGE_CUSTOM_KEY.PARALLEL_TOOL_GROUPS]: grouping.parallelToolGroups }
+      : {}),
+    ...(Object.keys(grouping.codeModeParents).length > 0
+      ? { [MESSAGE_CUSTOM_KEY.CODE_MODE_PARENTS]: grouping.codeModeParents }
+      : {}),
+  };
 }
 
 export type SubAgentMessageCustomMetadata = Pick<TrueForgeMessageCustomMetadata, typeof MESSAGE_CUSTOM_KEY.SUB_AGENT>;
