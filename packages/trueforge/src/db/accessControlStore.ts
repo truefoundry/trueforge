@@ -1,6 +1,6 @@
 /** Role grants on resources. Session grants are removed with their session; artifacts are never deleted. */
 import type { TokenPagination } from '@truefoundry/trueforge-core/agent-session';
-import type { ResourceRole } from '../schemas/permissions';
+import { ROLE_GRANT_MAX_RESOURCE_IDS, type ResourceRole } from '../schemas/permissions';
 import type { SessionGrantSubject } from '../schemas/sessionGrant';
 
 export const SESSION_RESOURCE_TYPE = 'session';
@@ -90,6 +90,17 @@ export interface ListSubjectRoleGrantsInput {
   subjects: readonly RoleGrantSubject[];
 }
 
+/** De-duplicated `resource_ids`; throws when more than `ROLE_GRANT_MAX_RESOURCE_IDS` remain. */
+export function distinctRoleGrantResourceIds(resource_ids: readonly string[]): string[] {
+  const distinct = [...new Set(resource_ids)];
+  if (distinct.length > ROLE_GRANT_MAX_RESOURCE_IDS) {
+    throw new Error(
+      `Role grant reads accept at most ${String(ROLE_GRANT_MAX_RESOURCE_IDS)} distinct resource ids, got ${String(distinct.length)}`,
+    );
+  }
+  return distinct;
+}
+
 export interface ListResourceRoleGrantsInput {
   tenant_id: string;
   resource_type: string;
@@ -110,7 +121,7 @@ export interface DeleteRoleGrantsInput {
 }
 
 export interface IAccessControlStore<TTransaction = never> {
-  /** Grants any of `subjects` holds on `resource_ids`. */
+  /** Grants any of `subjects` holds on `resource_ids`. Throws when `distinctRoleGrantResourceIds` does. */
   listSubjectRoleGrants(input: ListSubjectRoleGrantsInput): Promise<RoleGrantRecord[]>;
   /**
    * `listSubjectRoleGrants` inside `transaction`, first locking each of `resource_ids` until it ends,

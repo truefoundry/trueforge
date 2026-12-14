@@ -8,6 +8,7 @@ import { ResourceRoleSchema } from '../../../schemas/permissions';
 import { newId } from '../../../utils/id';
 import {
   ACCESS_CONTROL_SUBJECT_TYPES,
+  distinctRoleGrantResourceIds,
   fromStoredRoleGrantSubject,
   SESSION_RESOURCE_TYPE,
   toStoredGrantSubjects,
@@ -50,17 +51,20 @@ export class PostgresAccessControlStore implements IAccessControlStore<Transacti
     input: ListSubjectRoleGrantsInput,
     transaction: Transaction<Database>,
   ): Promise<RoleGrantRecord[]> {
-    // Sorted so transactions locking overlapping resources cannot deadlock.
-    for (const resource_id of [...new Set(input.resource_ids)].sort()) {
-      const key = `access_control:${input.tenant_id}:${resource_id}`;
-      await sql`SELECT pg_advisory_xact_lock(hashtext(${key}))`.execute(transaction);
-    }
+    const keys = distinctRoleGrantResourceIds(input.resource_ids).map(
+      resource_id => `access_control:${input.tenant_id}:${resource_id}`,
+    );
+    // Locked in sorted order so transactions locking overlapping resources cannot deadlock.
+    await sql`SELECT pg_advisory_xact_lock(hashtext(k)) FROM (SELECT unnest(${keys}::text[]) AS k ORDER BY k) AS keys`.execute(
+      transaction,
+    );
     return this.#listSubjectRoleGrants(input, transaction);
   }
 
   async #listSubjectRoleGrants(input: ListSubjectRoleGrantsInput, db: Kysely<Database>): Promise<RoleGrantRecord[]> {
+    const resource_ids = distinctRoleGrantResourceIds(input.resource_ids);
     const subjects = toStoredGrantSubjects(input);
-    if (input.resource_ids.length === 0 || subjects.length === 0) {
+    if (resource_ids.length === 0 || subjects.length === 0) {
       return [];
     }
     const rows = await db
@@ -68,7 +72,7 @@ export class PostgresAccessControlStore implements IAccessControlStore<Transacti
       .selectAll()
       .where('tenant_id', '=', input.tenant_id)
       .where('resource_type', '=', input.resource_type)
-      .where('resource_id', 'in', [...input.resource_ids])
+      .where('resource_id', 'in', resource_ids)
       .where(eb =>
         eb.or(
           subjects.map(subject =>

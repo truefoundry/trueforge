@@ -5,6 +5,7 @@
 import { AgentSpecSchema, type ISessionStore, type Subject } from '@truefoundry/trueforge-core/agent-session';
 import type { IAccessControlStore, StoredGrantSubject } from '../../src/db/accessControlStore';
 import type { WithTransaction } from '../../src/db/transaction';
+import { ROLE_GRANT_MAX_RESOURCE_IDS } from '../../src/schemas/permissions';
 
 const TENANT = 'default';
 const OTHER_TENANT = 'other-tenant';
@@ -305,6 +306,24 @@ export function runAccessControlStoreContractSuite<TTransaction>(
       release(null);
       await Promise.all([first, second]);
       expect(events).toEqual(['first locked', 'first done', 'second locked']);
+    });
+
+    it('accepts at most ROLE_GRANT_MAX_RESOURCE_IDS distinct resource ids, counting duplicates once', async () => {
+      const { store, withTransaction } = getEnv();
+      const ids = Array.from({ length: ROLE_GRANT_MAX_RESOURCE_IDS }, (_, index) => `a${String(index)}`);
+      const input = { tenant_id: TENANT, resource_type: 'artifact', subjects: [user('alice')] };
+      const atMax = { ...input, resource_ids: [...ids, ...ids] };
+      const overMax = { ...input, resource_ids: [...ids, 'extra'] };
+      const tooMany = `at most ${String(ROLE_GRANT_MAX_RESOURCE_IDS)} distinct resource ids`;
+
+      expect(await store.listSubjectRoleGrants(atMax)).toEqual([]);
+      expect(await withTransaction(transaction => store.listSubjectRoleGrantsForUpdate(atMax, transaction))).toEqual(
+        [],
+      );
+      await expect(store.listSubjectRoleGrants(overMax)).rejects.toThrow(tooMany);
+      await expect(
+        withTransaction(transaction => store.listSubjectRoleGrantsForUpdate(overMax, transaction)),
+      ).rejects.toThrow(tooMany);
     });
 
     it('scopes role grants by tenant and resource type, and returns nothing for no resources or subjects', async () => {

@@ -8,6 +8,7 @@ import { ResourceRoleSchema } from '../../../schemas/permissions';
 import { newId } from '../../../utils/id';
 import {
   ACCESS_CONTROL_SUBJECT_TYPES,
+  distinctRoleGrantResourceIds,
   fromStoredRoleGrantSubject,
   SESSION_RESOURCE_TYPE,
   toStoredGrantSubjects,
@@ -55,8 +56,9 @@ export class SqliteAccessControlStore implements IAccessControlStore<Transaction
   }
 
   async #listSubjectRoleGrants(input: ListSubjectRoleGrantsInput, db: Kysely<Database>): Promise<RoleGrantRecord[]> {
+    const resource_ids = distinctRoleGrantResourceIds(input.resource_ids);
     const subjects = toStoredGrantSubjects(input);
-    if (input.resource_ids.length === 0 || subjects.length === 0) {
+    if (resource_ids.length === 0 || subjects.length === 0) {
       return [];
     }
     const rows = await db
@@ -64,7 +66,7 @@ export class SqliteAccessControlStore implements IAccessControlStore<Transaction
       .selectAll()
       .where('tenant_id', '=', input.tenant_id)
       .where('resource_type', '=', input.resource_type)
-      .where('resource_id', 'in', [...input.resource_ids])
+      .where('resource_id', 'in', resource_ids)
       .where(eb =>
         eb.or(
           subjects.map(subject =>

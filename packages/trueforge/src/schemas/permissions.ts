@@ -43,6 +43,9 @@ export const ResourceRoleSchema = z
   .describe('Role granted to a subject on a resource.')
   .openapi('ResourceRole');
 
+/** Most distinct resource ids one role grant read accepts. */
+export const ROLE_GRANT_MAX_RESOURCE_IDS = 100;
+
 export const ListPermissionsRequestSchema = z
   .object({
     resource_type: PermissionResourceTypeSchema,
