@@ -7,7 +7,8 @@ export const SESSION_RESOURCE_TYPE = 'session';
 /** `subject_id` of a `user` row that grants everyone in the tenant. */
 const ALL_USERS_SUBJECT_ID = '*';
 
-export type AccessControlSubjectType = 'user' | 'team' | 'virtual_account';
+export const ACCESS_CONTROL_SUBJECT_TYPES = ['user', 'team', 'virtual_account'] as const;
+export type AccessControlSubjectType = (typeof ACCESS_CONTROL_SUBJECT_TYPES)[number];
 
 export interface StoredGrantSubject {
   subject_type: AccessControlSubjectType;
@@ -104,8 +105,8 @@ export interface CreateRoleGrantsInput {
 
 export interface DeleteRoleGrantsInput {
   tenant_id: string;
-  /** Every role `subject_id` holds on the resource is removed. */
-  revocations: readonly { resource_type: string; resource_id: string; subject_id: string }[];
+  /** Every role `subject_id` holds on `resource_id` is removed, whatever the resource type. */
+  revocations: readonly { resource_id: string; subject_id: string }[];
 }
 
 export interface IAccessControlStore<TTransaction = never> {

@@ -7,6 +7,7 @@ import type { Kysely, Selectable, Transaction } from 'kysely';
 import { ResourceRoleSchema } from '../../../schemas/permissions';
 import { newId } from '../../../utils/id';
 import {
+  ACCESS_CONTROL_SUBJECT_TYPES,
   fromStoredRoleGrantSubject,
   SESSION_RESOURCE_TYPE,
   toStoredGrantSubjects,
@@ -122,14 +123,12 @@ export class SqliteAccessControlStore implements IAccessControlStore<Transaction
     await (transaction ?? this.#db)
       .deleteFrom('access_control')
       .where('tenant_id', '=', input.tenant_id)
+      // Matches every row; lets the delete seek the subject index.
+      .where('subject_type', 'in', ACCESS_CONTROL_SUBJECT_TYPES)
       .where(eb =>
         eb.or(
           revocations.map(revocation =>
-            eb.and([
-              eb('resource_type', '=', revocation.resource_type),
-              eb('resource_id', '=', revocation.resource_id),
-              eb('subject_id', '=', revocation.subject_id),
-            ]),
+            eb.and([eb('resource_id', '=', revocation.resource_id), eb('subject_id', '=', revocation.subject_id)]),
           ),
         ),
       )
