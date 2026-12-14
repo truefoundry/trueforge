@@ -146,31 +146,24 @@ export async function updateRoleGrants<TTransaction>(input: {
       }
     }),
   );
-  /** Candidates the caller may manage; 404 when none is accessible, 403 when none is manageable. */
-  const manageable = (candidates: readonly RoleResource[]): RoleResource[] => {
-    const withActions = candidates.map(resource => ({
-      resource,
-      actions: permissions.get(resourceKey(resource)) ?? [],
-    }));
-    const allowed = withActions.filter(({ actions }) => actions.includes('MANAGE')).map(({ resource }) => resource);
-    if (allowed.length > 0) {
-      return allowed;
+  /** 404 when the id is visible as none of the types, 403 when any visible one lacks MANAGE. */
+  const requireManage = (input: { resource_id: string; resource_types: readonly RoleResourceType[] }): void => {
+    const visible = input.resource_types
+      .map(resource_type => permissions.get(resourceKey({ resource_type, resource_id: input.resource_id })) ?? [])
+      .filter(actions => actions.length > 0);
+    if (visible.length === 0) {
+      throw new HTTPException(404, { message: `Resource not found: ${input.resource_id}` });
     }
-    const resource_id = candidates[0]?.resource_id ?? '';
-    if (withActions.every(({ actions }) => actions.length === 0)) {
-      throw new HTTPException(404, { message: `Resource not found: ${resource_id}` });
+    if (!visible.every(actions => actions.includes('MANAGE'))) {
+      throw new HTTPException(403, { message: `You cannot manage access to ${input.resource_id}.` });
     }
-    throw new HTTPException(403, { message: `You cannot manage access to ${resource_id}.` });
   };
   for (const { resource } of grants) {
-    manageable([resource]);
+    requireManage({ resource_id: resource.resource_id, resource_types: [resource.resource_type] });
   }
-  const deletions = revocations.flatMap(({ subject_id, resource_id }) =>
-    manageable(ROLE_RESOURCE_TYPES.map(resource_type => ({ resource_type, resource_id }))).map(resource => ({
-      ...resource,
-      subject_id,
-    })),
-  );
+  for (const { resource_id } of revocations) {
+    requireManage({ resource_id, resource_types: ROLE_RESOURCE_TYPES });
+  }
 
   const revokedKeys = new Set(revocations.map(revocationKey));
   const grantedRoles = new Map(
@@ -201,7 +194,7 @@ export async function updateRoleGrants<TTransaction>(input: {
   }
 
   await deps.withTransaction(async transaction => {
-    await deps.accessControlStore.deleteRoleGrants({ tenant_id, revocations: deletions }, transaction);
+    await deps.accessControlStore.deleteRoleGrants({ tenant_id, revocations }, transaction);
     await deps.accessControlStore.createRoleGrants(
       { tenant_id, grants: grants.map(({ subject, role, resource }) => ({ ...resource, subject, role })) },
       transaction,

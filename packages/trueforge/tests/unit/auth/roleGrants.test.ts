@@ -194,6 +194,9 @@ describe('updateRoleGrants', () => {
       update({ caller: 'carol', revocations: [{ subject_id: 'alice', resource_id: ARTIFACT_ID }] }),
     ).rejects.toMatchObject({ status: 404 });
     await expect(
+      update({ caller: 'owner', revocations: [{ subject_id: 'alice', resource_id: 'missing' }] }),
+    ).rejects.toMatchObject({ status: 404 });
+    await expect(
       update({
         caller: 'owner',
         grants: [{ ...viewer, resource: { resource_type: 'artifact', resource_id: 'missing' } }],
