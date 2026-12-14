@@ -5,14 +5,25 @@ import type { TurnMetricsCheckpoint } from '@truefoundry/trueforge-core/agent-se
 import { sql, type Expression, type RawBuilder, type SelectQueryBuilder } from 'kysely';
 import type { Database, TurnCheckpoint } from './types';
 
+export function stringifyJson(value: unknown): string | undefined {
+  const stringified: unknown = JSON.stringify(value, (_key, item: unknown) =>
+    typeof item === 'string'
+      ? item
+          .toWellFormed()
+          .replace(/\uFFFD$/, '')
+          .replaceAll('\u0000', '')
+      : item,
+  );
+  return typeof stringified === 'string' ? stringified : undefined;
+}
 /** Bind a JS value as jsonb (stringified + cast). Required for arrays and for `||` / jsonb_set operands. */
 export function json<T>(value: T): RawBuilder<T> {
-  return sql`${JSON.stringify(value)}::jsonb`;
+  return sql`${stringifyJson(value)}::jsonb`;
 }
 
 /** Same as {@link json} for loosely typed import payloads. */
 export function jsonUnknown<T>(value: unknown): RawBuilder<T> {
-  return sql`${JSON.stringify(value)}::jsonb`;
+  return sql`${stringifyJson(value)}::jsonb`;
 }
 
 /**
