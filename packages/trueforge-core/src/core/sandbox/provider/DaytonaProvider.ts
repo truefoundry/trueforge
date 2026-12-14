@@ -63,11 +63,13 @@ const STARTING_STATES: ReadonlySet<string> = new Set([
   SANDBOX_STATE_RESUMING,
 ]);
 
-/** The operation ends at `stopped` (or `destroyed`); start only once it has stopped. */
-const STOPPING_STATES: ReadonlySet<string> = new Set([
-  SANDBOX_STATE_STOPPING,
+/** Transitions that finish at a non-`stopped` state or either `started`/`stopped`, where `waitUntilStopped()` does not apply. */
+const TRANSITION_STATES: ReadonlySet<string> = new Set([
   SANDBOX_STATE_PAUSING,
   SANDBOX_STATE_ARCHIVING,
+  SANDBOX_STATE_RESIZING,
+  SANDBOX_STATE_SNAPSHOTTING,
+  SANDBOX_STATE_FORKING,
 ]);
 
 /** Usable only after an explicit start. */
@@ -76,6 +78,8 @@ const NOT_RUNNING_STATES: ReadonlySet<string> = new Set([
   SANDBOX_STATE_PAUSED,
   SANDBOX_STATE_ARCHIVED,
 ]);
+
+const SANDBOX_TRANSITION_POLL_INTERVAL_MS = 1000;
 /** Another replica already registered this build name; its create is the one that counts. */
 const SNAPSHOT_CONFLICT_STATUS = 409;
 
@@ -462,7 +466,8 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
    * - `error` + `recoverable: false` → delete and throw `SandboxNotAvailableError` so callers recreate.
    * - `build_failed` → fail immediately without calling `recover()` or `start()`.
    * - provisioning or resume transitions → `waitUntilStarted()`.
-   * - `stopping`, `pausing`, `archiving` → `waitUntilStopped()`, then `start()` unless it was destroyed.
+   * - `stopping` → `waitUntilStopped()`, then `start()` unless it was destroyed.
+   * - `pausing`, `archiving`, `resizing`, `snapshotting`, `forking` → poll until the transition settles, then return if `started`, `start()` if not running, or fail.
    * - `destroying` → wait until it is gone, then `SandboxNotAvailableError`.
    * - `destroyed` → `SandboxNotAvailableError` so callers recreate.
    * - `stopped`, `paused`, `archived` → `start()`.
@@ -485,7 +490,7 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
       await sandbox.waitUntilStarted();
       return;
     }
-    if (STOPPING_STATES.has(sandbox.state ?? '')) {
+    if (sandbox.state === SANDBOX_STATE_STOPPING) {
       await sandbox.waitUntilStopped();
       if (sandbox.state === SANDBOX_STATE_DESTROYED) {
         DaytonaSandboxProvider.cachedSandboxes.delete(sandbox.name);
@@ -493,6 +498,21 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
       }
       await sandbox.start();
       return;
+    }
+    if (sandbox.state && TRANSITION_STATES.has(sandbox.state)) {
+      await this.waitUntilStateLeaves(sandbox, sandbox.state);
+      if (sandbox.state === SANDBOX_STATE_STARTED) {
+        return;
+      }
+      if (NOT_RUNNING_STATES.has(sandbox.state)) {
+        await sandbox.start();
+        return;
+      }
+      if (sandbox.state === SANDBOX_STATE_DESTROYED) {
+        DaytonaSandboxProvider.cachedSandboxes.delete(sandbox.name);
+        throw new SandboxNotAvailableError(sandbox.name);
+      }
+      throw new Error(`Sandbox '${sandbox.name}' entered state '${sandbox.state}' while waiting to resume.`);
     }
     if (sandbox.state === SANDBOX_STATE_DESTROYING) {
       await sandbox.waitUntilStopped();
@@ -508,6 +528,24 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
       return;
     }
     throw new Error(`Sandbox '${sandbox.name}' is in state '${sandbox.state ?? 'undefined'}' and cannot be resumed.`);
+  }
+
+  /** Polls `refreshData()` until the sandbox leaves `initialState` or the provider timeout elapses. */
+  private async waitUntilStateLeaves(sandbox: Sandbox, initialState: string): Promise<void> {
+    const deadline = Date.now() + this.timeoutMs;
+    for (;;) {
+      await sandbox.refreshData();
+      if (sandbox.state !== initialState) {
+        return;
+      }
+      const remainingMs = deadline - Date.now();
+      if (remainingMs <= 0) {
+        throw new Error(`Sandbox '${sandbox.name}' stayed in state '${initialState}' until the wait timed out.`);
+      }
+      await new Promise<void>(resolve => {
+        setTimeout(resolve, Math.min(SANDBOX_TRANSITION_POLL_INTERVAL_MS, remainingMs));
+      });
+    }
   }
 
   // Returns true iff the caller should retry: either we resumed the sandbox, or the cache entry is missing and the retry will rebuild it via the cold path.

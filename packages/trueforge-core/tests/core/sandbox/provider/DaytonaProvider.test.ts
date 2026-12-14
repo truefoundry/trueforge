@@ -142,12 +142,12 @@ describe('DaytonaSandboxProvider resume / recovery state handling', () => {
     },
   );
 
-  it.each(['stopping', 'pausing', 'archiving'])('waits for %s to finish and then starts the sandbox', async state => {
+  it('waits for stopping to finish and then starts the sandbox', async () => {
     const { provider, client } = makeProvider();
-    const sandboxId = `${TENANT}.${state}`;
+    const sandboxId = `${TENANT}.stopping`;
     const { sandbox, start, waitUntilStopped } = makeFakeSandbox({
       name: sandboxId,
-      state,
+      state: 'stopping',
       stateAfterWait: 'stopped',
     });
     jest.spyOn(client, 'get').mockResolvedValue(sandbox);
@@ -175,6 +175,52 @@ describe('DaytonaSandboxProvider resume / recovery state handling', () => {
     expect(start).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['pausing', 'paused'],
+    ['archiving', 'archived'],
+    ['resizing', 'stopped'],
+    ['snapshotting', 'stopped'],
+  ])('polls %s until it settles to %s and then starts the sandbox', async (initialState, settledState) => {
+    const { provider, client } = makeProvider();
+    const sandboxId = `${TENANT}.${initialState}-${settledState}`;
+    const { sandbox, start, refreshData, waitUntilStopped } = makeFakeSandbox({
+      name: sandboxId,
+      state: initialState,
+    });
+    refreshData.mockImplementation(() => {
+      Object.assign(sandbox, { state: settledState });
+      return Promise.resolve();
+    });
+    jest.spyOn(client, 'get').mockResolvedValue(sandbox);
+
+    const result = await provider.exec({ sandboxId, command: 'echo hi' });
+
+    expect(result.success).toBe(true);
+    expect(refreshData).toHaveBeenCalledTimes(1);
+    expect(waitUntilStopped).not.toHaveBeenCalled();
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['resizing', 'snapshotting', 'forking'])(
+    'polls %s until it settles back to started without calling start()',
+    async state => {
+      const { provider, client } = makeProvider();
+      const sandboxId = `${TENANT}.${state}-started`;
+      const { sandbox, start, refreshData } = makeFakeSandbox({ name: sandboxId, state });
+      refreshData.mockImplementation(() => {
+        Object.assign(sandbox, { state: 'started' });
+        return Promise.resolve();
+      });
+      jest.spyOn(client, 'get').mockResolvedValue(sandbox);
+
+      const result = await provider.exec({ sandboxId, command: 'echo hi' });
+
+      expect(result.success).toBe(true);
+      expect(refreshData).toHaveBeenCalledTimes(1);
+      expect(start).not.toHaveBeenCalled();
+    },
+  );
+
   it.each(['paused', 'archived'])('starts a sandbox in state %s', async state => {
     const { provider, client } = makeProvider();
     const sandboxId = `${TENANT}.${state}`;
@@ -193,11 +239,12 @@ describe('DaytonaSandboxProvider resume / recovery state handling', () => {
     async state => {
       const { provider, client } = makeProvider();
       const sandboxId = `${TENANT}.${state}`;
-      const { sandbox, start, recover } = makeFakeSandbox({ name: sandboxId, state });
+      const { sandbox, start, recover, waitUntilStopped } = makeFakeSandbox({ name: sandboxId, state });
       jest.spyOn(client, 'get').mockResolvedValue(sandbox);
 
       await expect(provider.exec({ sandboxId, command: 'echo hi' })).rejects.toBeInstanceOf(SandboxNotAvailableError);
 
+      expect(waitUntilStopped).toHaveBeenCalledTimes(state === 'destroying' ? 1 : 0);
       expect(start).not.toHaveBeenCalled();
       expect(recover).not.toHaveBeenCalled();
     },
