@@ -90,6 +90,14 @@ export function createAgentsRouter<TTransaction>(deps: AgentsRouterDeps<TTransac
   const createHandler: RouteHandler<typeof createAgentRoute> = async c => {
     const body: CreateAgentRequest = c.req.valid('json');
     const requestContext = deps.resolveRequestContext(c);
+    const { permissions: tenantPermissions } = await deps.authorizer.getPermissions({
+      resourceType: 'tenant',
+      requestContext,
+      resourceIds: [],
+    });
+    if (!tenantPermissions['agent']?.includes('CREATE')) {
+      throw new HTTPException(403, { message: 'You do not have permission to create agents.' });
+    }
     await validateAgentSpec({
       spec: body.manifest,
       modelProviderStore: deps.resolveModelProviderStore(c),

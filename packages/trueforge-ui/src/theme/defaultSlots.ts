@@ -111,6 +111,7 @@ import { SandboxToolCallCard } from '../atoms/SandboxToolCallCard.js';
 import { SaveAgentButton } from '../atoms/SaveAgentButton.js';
 import { SaveAgentForm } from '../atoms/SaveAgentForm.js';
 import type { SchedulesPageProps } from '../atoms/schedules/SchedulesPage.js';
+import { ScheduleTaskFullScreenEditor } from '../atoms/schedules/ScheduleTaskFullScreenEditor.js';
 import { SchedulesButton } from '../atoms/SchedulesButton.js';
 import { ScrollToBottomButton } from '../atoms/ScrollToBottomButton.js';
 import { SelectAgentEmptyState } from '../atoms/SelectAgentEmptyState.js';
@@ -312,6 +313,7 @@ export const defaultSlots = {
   AgentCodeSnippets,
   AgentCodeBlock,
   SchedulesPage,
+  ScheduleTaskFullScreenEditor,
   SchedulesButton,
   EnvironmentsPage,
   EnvironmentsButton,

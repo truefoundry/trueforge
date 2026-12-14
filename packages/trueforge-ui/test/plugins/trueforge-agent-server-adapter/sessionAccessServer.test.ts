@@ -5,7 +5,6 @@ import { createHarnessSessionAccessServer } from '@/plugins/trueforge-agent-serv
 
 const GRANT = {
   subject: { subject_type: 'user', subject_id: 'user-1' },
-  granted_by_subject: { subject_id: 'owner', subject_type: 'user', subject_display_name: 'Owner' },
   created_at: '2026-10-28T00:00:00.000Z',
 };
 
@@ -50,11 +49,6 @@ describe('createHarnessSessionAccessServer', () => {
             GRANT,
             {
               subject: { subject_type: 'tenant', subject_id: 'tenant-1' },
-              granted_by_subject: {
-                subject_id: 'owner',
-                subject_type: 'user',
-                subject_display_name: 'Owner',
-              },
               created_at: '2026-10-28T00:00:00.000Z',
             },
           ],
