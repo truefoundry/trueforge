@@ -3,13 +3,14 @@ import { extractErrorLogFields, isReportableError } from '@truefoundry/trueforge
 import type { Context, MiddlewareHandler } from 'hono';
 import type { Configuration } from 'openid-client';
 import type { Logger } from 'winston';
+import type { Authenticator } from '../auth/authenticator';
 import { clearAuthCookie, ID_TOKEN_COOKIE, OAUTH_STATE_COOKIE, readOAuthStateCookie } from '../auth/cookies';
 import { resolveRequestContext } from '../auth/identity';
 import { resolveOidcRequestContext } from '../auth/middleware';
 import { buildLoginAuthorization, exchangeAuthorizationCode } from '../auth/oidc';
 import { safeReturnTo } from '../auth/safeReturnTo';
 import { getPublicUiBasePath, isTrueFoundryModeEnabled } from '../config';
-import { authLoginRoute, authLogoutRoute, meRoute, oAuthCallbackRoute } from '../routes/authRoutes';
+import { authLoginRoute, authLogoutRoute, authRefreshRoute, meRoute, oAuthCallbackRoute } from '../routes/authRoutes';
 import type { GetMeResponse } from '../schemas/auth';
 import { resolveTrueFoundryLoginReturnTo } from '../truefoundry/externalLogin';
 
@@ -39,12 +40,13 @@ async function redirectIfAlreadyAuthenticated(params: {
 }
 
 /**
- * Auth surfaces mounted at /api/v1/auth: login, callback, logout, me.
- * Login, callback, and logout stay public; me requires the injected {@link authMiddleware}.
+ * Auth surfaces mounted at /api/v1/auth: login, callback, logout, refresh, me.
+ * Login, callback, logout, and refresh stay public; me requires the injected {@link authMiddleware}.
  */
 export function createAuthRouter(params: {
   oidcClient: Configuration | undefined;
   logger: Logger;
+  authenticator: Authenticator;
   authMiddleware: MiddlewareHandler;
 }) {
   const router = new OpenAPIHono();
@@ -140,6 +142,11 @@ export function createAuthRouter(params: {
   router.openapi(authLogoutRoute, c => {
     // Cookie deletion is idempotent, so logout also succeeds when no cookie exists.
     clearAuthCookie({ context: c, name: ID_TOKEN_COOKIE });
+    return c.body(null, 204);
+  });
+
+  router.openapi(authRefreshRoute, async c => {
+    await params.authenticator.refresh(c);
     return c.body(null, 204);
   });
 
