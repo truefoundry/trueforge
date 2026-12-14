@@ -2,6 +2,7 @@ import type { ISessionStore } from '@truefoundry/trueforge-core/agent-session';
 import { HTTPException } from 'hono/http-exception';
 import type { IAccessControlStore, RoleGrantSubject } from '../db/accessControlStore';
 import type { IArtifactStore } from '../db/artifactStore';
+import type { ITeamStore } from '../db/teamStore';
 import type { WithTransaction } from '../db/transaction';
 import type { IUserStore } from '../db/userStore';
 import {
@@ -18,6 +19,7 @@ export interface RoleGrantDeps<TTransaction> {
   accessControlStore: IAccessControlStore<TTransaction>;
   artifactStore: IArtifactStore;
   sessionStore: ISessionStore<TTransaction>;
+  teamStore: ITeamStore;
   userStore: IUserStore;
   withTransaction: WithTransaction<TTransaction>;
 }
@@ -43,7 +45,10 @@ const ROLE_RESOURCE_TYPES = [...new Set(RESOURCE_ROLES.map(role => role.resource
 
 /** The caller's permissions on resources of one role-bearing type. */
 export async function resourcePermissions<TTransaction>(input: {
-  deps: Pick<RoleGrantDeps<TTransaction>, 'authorizer' | 'accessControlStore' | 'artifactStore' | 'sessionStore'>;
+  deps: Pick<
+    RoleGrantDeps<TTransaction>,
+    'authorizer' | 'accessControlStore' | 'artifactStore' | 'sessionStore' | 'teamStore'
+  >;
   context: RequestContext;
   resource_type: RoleResourceType;
   resource_ids: readonly string[];
@@ -57,7 +62,7 @@ export async function resourcePermissions<TTransaction>(input: {
   const { permissions } = await deps.authorizer.getPermissions(
     input.resource_type === 'session'
       ? { ...permissionsInput, resourceType: 'session', store: deps.sessionStore }
-      : { ...permissionsInput, resourceType: 'artifact', store: deps.artifactStore },
+      : { ...permissionsInput, resourceType: 'artifact', store: deps.artifactStore, teamStore: deps.teamStore },
   );
   return permissions;
 }
@@ -74,6 +79,10 @@ function revocationKey(input: RoleRevocation) {
   return JSON.stringify([input.resource_id, input.subject_id]);
 }
 
+function withArticle(noun: string): string {
+  return `${/^[aeiou]/.test(noun) ? 'an' : 'a'} ${noun}`;
+}
+
 function validateGrants(input: { context: RequestContext; grants: readonly RoleGrant[] }): void {
   const rolesBySubjectResource = new Map<string, string>();
   for (const { subject, role, resource } of input.grants) {
@@ -82,13 +91,15 @@ function validateGrants(input: { context: RequestContext; grants: readonly RoleG
         definition => definition.name === role && definition.resource_type === resource.resource_type,
       )
     ) {
-      throw new HTTPException(422, { message: `Role ${role} cannot be granted on a ${resource.resource_type}.` });
+      throw new HTTPException(422, {
+        message: `Role ${role} cannot be granted on ${withArticle(resource.resource_type)}.`,
+      });
     }
     // Session sharing does not support teams or virtual accounts yet.
     // TODO: drop once sessions support team sharing.
     if (resource.resource_type === 'session' && subject.subject_type !== 'user' && subject.subject_type !== 'tenant') {
       throw new HTTPException(422, {
-        message: `A ${subject.subject_type} cannot be granted a role on a ${resource.resource_type}.`,
+        message: `A ${subject.subject_type} cannot be granted a role on ${withArticle(resource.resource_type)}.`,
       });
     }
     if (subject.subject_type === 'tenant' && subject.subject_id !== input.context.tenant_id) {
@@ -163,6 +174,24 @@ export async function updateRoleGrants<TTransaction>(input: {
   }
   for (const { resource_id } of revocations) {
     requireManage({ resource_id, resource_types: ROLE_RESOURCE_TYPES });
+  }
+
+  const artifactIdsBySubject = new Map<string, string[]>();
+  for (const { subject, resource } of grants) {
+    if (resource.resource_type === 'artifact') {
+      artifactIdsBySubject.set(subject.subject_id, [
+        ...(artifactIdsBySubject.get(subject.subject_id) ?? []),
+        resource.resource_id,
+      ]);
+    }
+  }
+  const ownedArtifactIds = await Promise.all(
+    [...artifactIdsBySubject].map(([subject_id, ids]) =>
+      deps.artifactStore.getOwnedIds({ tenant_id, subject_id, ids }),
+    ),
+  );
+  if (ownedArtifactIds.some(ids => ids.length > 0)) {
+    throw new HTTPException(422, { message: 'The artifact creator already has access.' });
   }
 
   const revokedKeys = new Set(revocations.map(revocationKey));

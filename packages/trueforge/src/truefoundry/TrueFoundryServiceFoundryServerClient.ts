@@ -52,10 +52,16 @@ const SessionSubjectSchema = z.object({
   subjectSlug: z.string().nullable().optional(),
 });
 
+const SessionTeamSchema = z.object({
+  id: z.string().min(1),
+});
+
+/** `teams` is null for virtual accounts. */
 const GetSessionUserSchema = z.object({
   tenantName: z.string().min(1),
   roles: z.array(z.string()),
   subject: SessionSubjectSchema,
+  teams: z.array(SessionTeamSchema).nullish(),
 });
 
 const GetSessionUnauthenticatedSchema = z.object({

@@ -2,6 +2,7 @@ import { TrueForgeAuthorizer } from '../../../src/auth/authorizer';
 import type { RequestContext } from '../../../src/auth/identity';
 import type { IAgentStore } from '../../../src/db/agentStore';
 import type { IScheduleStore } from '../../../src/db/scheduleStore';
+import { EmptyTeamStore } from '../../../src/db/teamStore';
 
 const ALICE: RequestContext = {
   tenant_id: 'default',
@@ -15,6 +16,8 @@ const BOB: RequestContext = {
   roles: [],
   user_credential: null,
 };
+
+const NO_TEAMS = new EmptyTeamStore();
 
 describe('TrueForgeAuthorizer.getPermissions', () => {
   const authorizer = new TrueForgeAuthorizer();
@@ -206,7 +209,7 @@ describe('TrueForgeAuthorizer.getPermissions', () => {
     });
   });
 
-  it('merges creator MANAGE/DELETE with READ from own or tenant-wide session grants', async () => {
+  it('merges creator READ/MANAGE/DELETE with READ from own or tenant-wide session grants', async () => {
     const store = { getOwnedIds: jest.fn(async () => ['s-own', 's-own-shared']) };
     const accessControlStore = {
       listSubjectRoleGrants: jest.fn(async () => [
@@ -245,7 +248,7 @@ describe('TrueForgeAuthorizer.getPermissions', () => {
     ).toEqual({
       type: 'session',
       permissions: {
-        's-own': ['MANAGE', 'DELETE'],
+        's-own': ['READ', 'MANAGE', 'DELETE'],
         's-own-shared': ['READ', 'MANAGE', 'DELETE'],
         's-user': ['READ'],
         's-tenant': ['READ'],
@@ -295,6 +298,7 @@ describe('TrueForgeAuthorizer.getPermissions', () => {
         resourceIds: ['a-own', 'a-shared', 'a-managed', 'a-unknown', 'a-tenant'],
         store,
         accessControlStore,
+        teamStore: NO_TEAMS,
       }),
     ).toEqual({
       type: 'artifact',
@@ -309,18 +313,32 @@ describe('TrueForgeAuthorizer.getPermissions', () => {
   });
 
   it('matches virtual-account grants for virtual-account callers on artifacts but not on sessions', async () => {
-    const bot: RequestContext = { ...ALICE, subject: { id: 'bot', type: 'virtualaccount', display_name: 'bot' } };
+    const bot: RequestContext = { ...ALICE, subject: { id: 'bot', type: 'serviceaccount', display_name: 'bot' } };
     const store = { getOwnedIds: jest.fn(async () => []) };
-    const accessControlStore = { listSubjectRoleGrants: jest.fn(async () => []) };
+    const accessControlStore = {
+      listSubjectRoleGrants: jest.fn(async () => [
+        {
+          resource_id: 'a-1',
+          subject_type: 'virtual_account' as const,
+          subject_id: 'bot',
+          role: 'artifact-viewer',
+          created_at: '',
+        },
+      ]),
+    };
+    const teamStore = { getCallerTeamIds: jest.fn(async () => ['eng']) };
     const tenantWide = { subject_type: 'tenant', subject_id: 'default' };
 
-    await authorizer.getPermissions({
-      resourceType: 'artifact',
-      requestContext: bot,
-      resourceIds: ['a-1'],
-      store,
-      accessControlStore,
-    });
+    expect(
+      await authorizer.getPermissions({
+        resourceType: 'artifact',
+        requestContext: bot,
+        resourceIds: ['a-1'],
+        store,
+        accessControlStore,
+        teamStore,
+      }),
+    ).toEqual({ type: 'artifact', permissions: { 'a-1': ['READ'] } });
     await authorizer.getPermissions({
       resourceType: 'session',
       requestContext: bot,
@@ -339,6 +357,52 @@ describe('TrueForgeAuthorizer.getPermissions', () => {
     expect(accessControlStore.listSubjectRoleGrants).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({ resource_type: 'session', subjects: [tenantWide] }),
+    );
+    expect(teamStore.getCallerTeamIds).not.toHaveBeenCalled();
+  });
+
+  it("matches grants to the caller's teams on artifacts only", async () => {
+    const store = { getOwnedIds: jest.fn(async () => []) };
+    const accessControlStore = { listSubjectRoleGrants: jest.fn(async () => []) };
+    const teamStore = { getCallerTeamIds: jest.fn(async () => ['eng', 'ops']) };
+
+    await authorizer.getPermissions({
+      resourceType: 'artifact',
+      requestContext: ALICE,
+      resourceIds: ['a-1'],
+      store,
+      accessControlStore,
+      teamStore,
+    });
+    await authorizer.getPermissions({
+      resourceType: 'session',
+      requestContext: ALICE,
+      resourceIds: ['s-1'],
+      store,
+      accessControlStore,
+    });
+
+    expect(teamStore.getCallerTeamIds).toHaveBeenCalledTimes(1);
+    expect(teamStore.getCallerTeamIds).toHaveBeenCalledWith({ context: ALICE });
+    expect(accessControlStore.listSubjectRoleGrants).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        subjects: [
+          { subject_type: 'tenant', subject_id: 'default' },
+          { subject_type: 'user', subject_id: 'alice' },
+          { subject_type: 'team', subject_id: 'eng' },
+          { subject_type: 'team', subject_id: 'ops' },
+        ],
+      }),
+    );
+    expect(accessControlStore.listSubjectRoleGrants).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        subjects: [
+          { subject_type: 'tenant', subject_id: 'default' },
+          { subject_type: 'user', subject_id: 'alice' },
+        ],
+      }),
     );
   });
 

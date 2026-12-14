@@ -11,6 +11,7 @@ import type { IAgentStore } from '../db/agentStore';
 import type { IArtifactStore } from '../db/artifactStore';
 import type { ISandboxEnvironmentStore } from '../db/sandboxEnvironmentStore';
 import type { IScheduleStore } from '../db/scheduleStore';
+import type { ITeamStore } from '../db/teamStore';
 import { listPermissionsRoute } from '../routes/permissionRoutes';
 import type { ListPermissionsRequest } from '../schemas/permissions';
 
@@ -22,6 +23,7 @@ export interface PermissionsRouterDeps<TTransaction> {
   sessionStore: ISessionStore<TTransaction>;
   artifactStore: IArtifactStore;
   accessControlStore: IAccessControlStore<TTransaction>;
+  teamStore: ITeamStore;
   resolveRequestContext: ResolveRequestContext;
 }
 
@@ -70,6 +72,7 @@ export function createPermissionsRouter<TTransaction>(deps: PermissionsRouterDep
         resourceIds,
         store: deps.artifactStore,
         accessControlStore: deps.accessControlStore,
+        teamStore: deps.teamStore,
       };
     }
 

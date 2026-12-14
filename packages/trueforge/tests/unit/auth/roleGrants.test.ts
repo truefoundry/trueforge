@@ -15,6 +15,7 @@ import { SqliteArtifactStore } from '../../../src/db/sqlite/artifact-store/Sqlit
 import { createSqliteDb } from '../../../src/db/sqlite/client';
 import { SqliteSessionStore } from '../../../src/db/sqlite/session-store/SqliteSessionStore';
 import type { Database } from '../../../src/db/sqlite/types';
+import { EmptyTeamStore } from '../../../src/db/teamStore';
 import type { IUserStore } from '../../../src/db/userStore';
 import type { ResourceRole } from '../../../src/schemas/permissions';
 
@@ -23,6 +24,7 @@ const SESSION_ID = 'shared-session';
 const ARTIFACT_ID = 'shared-artifact';
 const OWNER = { subject_id: 'owner', subject_type: 'user', subject_display_name: 'Owner' } as const;
 const USERS = [
+  { id: 'owner', display_name: 'Owner', email: 'owner@example.com' },
   { id: 'alice', display_name: 'Alice', email: 'alice@example.com' },
   { id: 'bob', display_name: 'Bob', email: 'bob@example.com' },
 ];
@@ -91,6 +93,7 @@ describe('updateRoleGrants', () => {
       accessControlStore,
       artifactStore,
       sessionStore,
+      teamStore: new EmptyTeamStore(),
       userStore,
       withTransaction: callback => db.transaction().execute(callback),
     };
@@ -226,11 +229,22 @@ describe('updateRoleGrants', () => {
     for (const grant of invalid) {
       await expect(update({ caller: 'owner', grants: [grant] })).rejects.toMatchObject({ status: 422 });
     }
+    const sessionRole = artifactGrant({ subject: user('alice'), role: 'session-viewer' });
+    await expect(update({ caller: 'owner', grants: [sessionRole] })).rejects.toMatchObject({
+      message: 'Role session-viewer cannot be granted on an artifact.',
+    });
     const twoRoles = [
       artifactGrant({ subject: user('alice'), role: 'artifact-viewer' }),
       artifactGrant({ subject: user('alice'), role: 'artifact-editor' }),
     ];
     await expect(update({ caller: 'owner', grants: twoRoles })).rejects.toMatchObject({ status: 422 });
+    expect(await artifactRoles()).toEqual([]);
+  });
+
+  it('rejects granting an artifact role to its creator', async () => {
+    await expect(
+      update({ caller: 'owner', grants: [artifactGrant({ subject: user('owner'), role: 'artifact-viewer' })] }),
+    ).rejects.toMatchObject({ status: 422, message: 'The artifact creator already has access.' });
     expect(await artifactRoles()).toEqual([]);
   });
 });

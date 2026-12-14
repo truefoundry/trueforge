@@ -4,6 +4,7 @@ import type { AgentRecord, IAgentStore } from '../db/agentStore';
 import type { IArtifactStore } from '../db/artifactStore';
 import type { ISandboxEnvironmentStore } from '../db/sandboxEnvironmentStore';
 import type { IScheduleStore } from '../db/scheduleStore';
+import type { ITeamStore } from '../db/teamStore';
 import {
   AGENT_OWNER_PERMISSIONS,
   AGENT_USE_PERMISSIONS,
@@ -18,7 +19,12 @@ import {
   type ListPermissionsData,
   type ResourcePermission,
 } from '../schemas/permissions';
-import { canEditSchedule, canManageOrDeleteEnvironment, type RequestContext } from './identity';
+import {
+  canEditSchedule,
+  canManageOrDeleteEnvironment,
+  TRUEFOUNDRY_VIRTUAL_ACCOUNT_SUBJECT_TYPE,
+  type RequestContext,
+} from './identity';
 
 export type AgentAction = 'read' | 'use' | 'manage' | 'delete';
 
@@ -42,6 +48,7 @@ export type GetPermissionsInput =
       resourceType: 'artifact';
       store: Pick<IArtifactStore, 'getOwnedIds'>;
       accessControlStore: Pick<IAccessControlStore, 'listSubjectRoleGrants'>;
+      teamStore: Pick<ITeamStore, 'getCallerTeamIds'>;
     })
   | (GetPermissionsBase & { resourceType: 'tenant' });
 
@@ -102,19 +109,22 @@ const OWNER_PERMISSIONS = {
   artifact: ARTIFACT_OWNER_PERMISSIONS,
 } as const;
 
-/** Union of owner actions for creators and the actions of roles granted to the caller or the whole tenant. */
+/** Union of owner actions for creators and the actions of roles granted to the caller, their teams, or the tenant. */
 export async function resolveSharedResourcePermissions(
   input: Extract<GetPermissionsInput, { resourceType: keyof typeof OWNER_PERMISSIONS }>,
 ): Promise<ListPermissionsData> {
   const { requestContext, resourceIds } = input;
   const { tenant_id } = requestContext;
-  // A `user` grant only matches user callers and a `virtual_account` grant only virtual-account callers on
-  // artifacts (sessions cannot be shared with them); other callers read through `tenant` grants.
+  // Sessions cannot be shared with teams or virtual accounts, so those grants only count on artifacts.
   const subjects: RoleGrantSubject[] = [{ subject_type: 'tenant', subject_id: tenant_id }];
   if (requestContext.subject.type === 'user') {
     subjects.push({ subject_type: 'user', subject_id: requestContext.subject.id });
+    if (input.resourceType === 'artifact') {
+      const teamIds = await input.teamStore.getCallerTeamIds({ context: requestContext });
+      subjects.push(...teamIds.map((subject_id): RoleGrantSubject => ({ subject_type: 'team', subject_id })));
+    }
   }
-  if (requestContext.subject.type === 'virtualaccount' && input.resourceType === 'artifact') {
+  if (requestContext.subject.type === TRUEFOUNDRY_VIRTUAL_ACCOUNT_SUBJECT_TYPE && input.resourceType === 'artifact') {
     subjects.push({ subject_type: 'virtual_account', subject_id: requestContext.subject.id });
   }
   const [ownedIds, grants] = await Promise.all([
