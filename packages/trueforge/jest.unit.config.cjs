@@ -1,3 +1,9 @@
+const fs = process.getBuiltinModule('node:fs');
+const path = process.getBuiltinModule('node:path');
+
+// @chat-adapter/slack exports only an `import` condition, which Jest's CommonJS resolver skips.
+const slackAdapterDir = fs.realpathSync(path.join(__dirname, 'node_modules/@chat-adapter/slack'));
+
 /** @type {import('jest').Config} */
 module.exports = {
   testEnvironment: 'node',
@@ -35,6 +41,7 @@ module.exports = {
     '^@truefoundry/trueforge-core/request-reply/(.*)$': '<rootDir>/../trueforge-core/src/request-reply/$1',
     '^@truefoundry/trueforge-core/core$': '<rootDir>/../trueforge-core/src/core/index.ts',
     '^@truefoundry/trueforge-core/core/(.*)$': '<rootDir>/../trueforge-core/src/core/$1',
+    '^@chat-adapter/slack/(api)$': path.join(slackAdapterDir, 'dist/$1.js'),
   },
   testTimeout: 30_000,
   maxWorkers: '50%',

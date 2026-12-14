@@ -14,6 +14,7 @@ import {
   type AgentRecord,
   type IAgentStore,
 } from '../db/agentStore';
+import type { IChannelStore } from '../db/channelStore';
 import type { IConfigurationStore } from '../db/configurationStore';
 import type { IMcpServerStore } from '../db/mcpServerStore';
 import type { IMemoryProviderStore } from '../db/memoryProviderStore';
@@ -33,6 +34,7 @@ import {
 import type { ResolveModelRouting } from '../runtime/modelRouting';
 import { validateAgentSpec } from '../runtime/sessionResources';
 import { type Agent, type CreateAgentRequest } from '../schemas/agent';
+import { PAGE_LIMIT } from '../schemas/common';
 import { agentIfAccessible, listAccessibleAgents } from './agentAccess';
 import { buildAgentCodeSnippets } from './agentCodeSnippets';
 import type { ResolveSkillStore } from './skills';
@@ -51,6 +53,7 @@ export interface AgentsRouterDeps<TTransaction> {
   withTransaction: WithTransaction<TTransaction>;
   resolveRequestContext: ResolveRequestContext;
   authorizer: Authorizer;
+  channelStore: IChannelStore<TTransaction>;
 }
 
 /** Wire view: identity columns plus nested manifest. */
@@ -192,6 +195,18 @@ export function createAgentsRouter<TTransaction>(deps: AgentsRouterDeps<TTransac
     });
     if (existing === undefined) {
       return c.json({ error: { message: `Agent not found: ${agentId}` } }, 404);
+    }
+    // Deleting would silently take a live bot offline; paused channels cascade with the agent.
+    const { data: activeChannels } = await deps.channelStore.listChannels({
+      tenant_id: requestContext.tenant_id,
+      agent_id: agentId,
+      status: 'active',
+      limit: PAGE_LIMIT,
+      page_token: undefined,
+    });
+    if (activeChannels.length > 0) {
+      const names = activeChannels.map(channel => channel.name).join(', ');
+      return c.json({ error: { message: `Agent has active channels (${names}); pause or delete them first` } }, 409);
     }
     await deps.resolveAgentStore(c).deleteAgent({ tenant_id: requestContext.tenant_id, id: agentId });
     return c.json({}, 200);

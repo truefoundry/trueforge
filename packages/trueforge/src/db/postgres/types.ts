@@ -28,6 +28,7 @@ import type {
 } from '@truefoundry/trueforge-core/core';
 import type { CurrentContextUsage } from '@truefoundry/trueforge-core/core/runtime/contextUsage';
 import type { ColumnType, Generated, JSONColumnType } from 'kysely';
+import type { ChannelStatus, ChannelType, StoredChannelManifest } from '../../schemas/channel';
 import type { ConfigurationManifest } from '../../schemas/configuration';
 import type { DecisionModelManifest } from '../../schemas/decisionModel';
 import type { McpServerManifest } from '../../schemas/mcpServer';
@@ -605,6 +606,29 @@ export interface ScheduleRunTable {
 }
 
 /**
+ * External messaging apps connected to an agent — immutable ULID `id` PK.
+ * UNIQUE (tenant_id, agent_id, name); UNIQUE (type, external_ref)
+ * FK (agent_id) → agent(id) ON DELETE CASCADE
+ */
+export interface AgentChannelTable {
+  id: string;
+  tenant_id: string;
+  type: ChannelType;
+  agent_id: string;
+  /** Create-time copy of the agent's name. */
+  agent_name: string;
+  name: string;
+  /** Inbound routing key: the Slack app id for `slack`. */
+  external_ref: string;
+  manifest: JSONColumnType<StoredChannelManifest, StoredChannelManifest, StoredChannelManifest>;
+  /** Mirrors `manifest.status`. */
+  status: ChannelStatus;
+  created_by_subject: JSONColumnType<Subject, Subject, Subject>;
+  created_at: Date;
+  updated_at: Date;
+}
+
+/**
  * PRIMARY KEY (id)
  * UNIQUE (tenant_id, name) — the natural lookup key.
  */
@@ -733,6 +757,7 @@ export interface Database {
   sandbox_environment_secret: SandboxEnvironmentSecretTable;
   schedule: ScheduleTable;
   schedule_run: ScheduleRunTable;
+  agent_channel: AgentChannelTable;
   mcp_server: McpServerTable;
   oauth_token: OAuthTokenTable;
   oauth_pending_authorization: OAuthPendingAuthorizationTable;

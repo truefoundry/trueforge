@@ -59,6 +59,8 @@ if typing.TYPE_CHECKING:
     from .catalog_well_known_decision_model_type import CatalogWellKnownDecisionModelType
     from .catalog_well_known_model_provider import CatalogWellKnownModelProvider
     from .catalog_well_known_model_provider_type import CatalogWellKnownModelProviderType
+    from .channel import Channel
+    from .channel_status import ChannelStatus
     from .chat_completion_chunk_delta_tool_call import ChatCompletionChunkDeltaToolCall
     from .chat_completion_chunk_delta_tool_call_function import ChatCompletionChunkDeltaToolCallFunction
     from .chat_completion_content_part_refusal import ChatCompletionContentPartRefusal
@@ -68,6 +70,7 @@ if typing.TYPE_CHECKING:
     from .compaction_config import CompactionConfig
     from .compaction_trigger import CompactionTrigger
     from .completion_usage import CompletionUsage
+    from .components_schemas_slack_channel_manifest import ComponentsSchemasSlackChannelManifest
     from .components_schemas_tool_approval_policy_allow_session import ComponentsSchemasToolApprovalPolicyAllowSession
     from .configuration import Configuration
     from .configuration_manifest import ConfigurationManifest
@@ -95,6 +98,7 @@ if typing.TYPE_CHECKING:
     from .decision_model_choice_probability_value import DecisionModelChoiceProbabilityValue
     from .decision_model_manifest import DecisionModelManifest
     from .delete_agent_response import DeleteAgentResponse
+    from .delete_channel_response import DeleteChannelResponse
     from .delete_decision_model_response import DeleteDecisionModelResponse
     from .delete_mcp_server_response import DeleteMcpServerResponse
     from .delete_model_provider_response import DeleteModelProviderResponse
@@ -113,6 +117,7 @@ if typing.TYPE_CHECKING:
     from .get_artifact_response import GetArtifactResponse
     from .get_available_mcp_server_response import GetAvailableMcpServerResponse
     from .get_capabilities_response import GetCapabilitiesResponse
+    from .get_channel_response import GetChannelResponse
     from .get_configuration_response import GetConfigurationResponse
     from .get_decision_model_catalog_response import GetDecisionModelCatalogResponse
     from .get_decision_model_response import GetDecisionModelResponse
@@ -150,6 +155,7 @@ if typing.TYPE_CHECKING:
     from .list_available_mcp_servers_response import ListAvailableMcpServersResponse
     from .list_available_models_response import ListAvailableModelsResponse
     from .list_available_skills_response import ListAvailableSkillsResponse
+    from .list_channels_response import ListChannelsResponse
     from .list_decision_models_response import ListDecisionModelsResponse
     from .list_mcp_server_tools_response import ListMcpServerToolsResponse
     from .list_mcp_servers_response import ListMcpServersResponse
@@ -285,6 +291,7 @@ if typing.TYPE_CHECKING:
     from .skill_capability import SkillCapability
     from .skill_manifest import SkillManifest
     from .skill_version import SkillVersion
+    from .slack_channel_manifest import SlackChannelManifest
     from .subject import Subject
     from .supported_auto_routing import SupportedAutoRouting
     from .text_content import TextContent
@@ -404,6 +411,8 @@ _dynamic_imports: typing.Dict[str, str] = {
     "CatalogWellKnownDecisionModelType": ".catalog_well_known_decision_model_type",
     "CatalogWellKnownModelProvider": ".catalog_well_known_model_provider",
     "CatalogWellKnownModelProviderType": ".catalog_well_known_model_provider_type",
+    "Channel": ".channel",
+    "ChannelStatus": ".channel_status",
     "ChatCompletionChunkDeltaToolCall": ".chat_completion_chunk_delta_tool_call",
     "ChatCompletionChunkDeltaToolCallFunction": ".chat_completion_chunk_delta_tool_call_function",
     "ChatCompletionContentPartRefusal": ".chat_completion_content_part_refusal",
@@ -413,6 +422,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "CompactionConfig": ".compaction_config",
     "CompactionTrigger": ".compaction_trigger",
     "CompletionUsage": ".completion_usage",
+    "ComponentsSchemasSlackChannelManifest": ".components_schemas_slack_channel_manifest",
     "ComponentsSchemasToolApprovalPolicyAllowSession": ".components_schemas_tool_approval_policy_allow_session",
     "Configuration": ".configuration",
     "ConfigurationManifest": ".configuration_manifest",
@@ -440,6 +450,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "DecisionModelChoiceProbabilityValue": ".decision_model_choice_probability_value",
     "DecisionModelManifest": ".decision_model_manifest",
     "DeleteAgentResponse": ".delete_agent_response",
+    "DeleteChannelResponse": ".delete_channel_response",
     "DeleteDecisionModelResponse": ".delete_decision_model_response",
     "DeleteMcpServerResponse": ".delete_mcp_server_response",
     "DeleteModelProviderResponse": ".delete_model_provider_response",
@@ -458,6 +469,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "GetArtifactResponse": ".get_artifact_response",
     "GetAvailableMcpServerResponse": ".get_available_mcp_server_response",
     "GetCapabilitiesResponse": ".get_capabilities_response",
+    "GetChannelResponse": ".get_channel_response",
     "GetConfigurationResponse": ".get_configuration_response",
     "GetDecisionModelCatalogResponse": ".get_decision_model_catalog_response",
     "GetDecisionModelResponse": ".get_decision_model_response",
@@ -495,6 +507,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ListAvailableMcpServersResponse": ".list_available_mcp_servers_response",
     "ListAvailableModelsResponse": ".list_available_models_response",
     "ListAvailableSkillsResponse": ".list_available_skills_response",
+    "ListChannelsResponse": ".list_channels_response",
     "ListDecisionModelsResponse": ".list_decision_models_response",
     "ListMcpServerToolsResponse": ".list_mcp_server_tools_response",
     "ListMcpServersResponse": ".list_mcp_servers_response",
@@ -630,6 +643,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "SkillCapability": ".skill_capability",
     "SkillManifest": ".skill_manifest",
     "SkillVersion": ".skill_version",
+    "SlackChannelManifest": ".slack_channel_manifest",
     "Subject": ".subject",
     "SupportedAutoRouting": ".supported_auto_routing",
     "TextContent": ".text_content",
@@ -773,6 +787,8 @@ __all__ = [
     "CatalogWellKnownDecisionModelType",
     "CatalogWellKnownModelProvider",
     "CatalogWellKnownModelProviderType",
+    "Channel",
+    "ChannelStatus",
     "ChatCompletionChunkDeltaToolCall",
     "ChatCompletionChunkDeltaToolCallFunction",
     "ChatCompletionContentPartRefusal",
@@ -782,6 +798,7 @@ __all__ = [
     "CompactionConfig",
     "CompactionTrigger",
     "CompletionUsage",
+    "ComponentsSchemasSlackChannelManifest",
     "ComponentsSchemasToolApprovalPolicyAllowSession",
     "Configuration",
     "ConfigurationManifest",
@@ -809,6 +826,7 @@ __all__ = [
     "DecisionModelChoiceProbabilityValue",
     "DecisionModelManifest",
     "DeleteAgentResponse",
+    "DeleteChannelResponse",
     "DeleteDecisionModelResponse",
     "DeleteMcpServerResponse",
     "DeleteModelProviderResponse",
@@ -827,6 +845,7 @@ __all__ = [
     "GetArtifactResponse",
     "GetAvailableMcpServerResponse",
     "GetCapabilitiesResponse",
+    "GetChannelResponse",
     "GetConfigurationResponse",
     "GetDecisionModelCatalogResponse",
     "GetDecisionModelResponse",
@@ -864,6 +883,7 @@ __all__ = [
     "ListAvailableMcpServersResponse",
     "ListAvailableModelsResponse",
     "ListAvailableSkillsResponse",
+    "ListChannelsResponse",
     "ListDecisionModelsResponse",
     "ListMcpServerToolsResponse",
     "ListMcpServersResponse",
@@ -999,6 +1019,7 @@ __all__ = [
     "SkillCapability",
     "SkillManifest",
     "SkillVersion",
+    "SlackChannelManifest",
     "Subject",
     "SupportedAutoRouting",
     "TextContent",

@@ -4,6 +4,8 @@ export * from "./artifacts/client/requests/index.js";
 export * as artifacts from "./artifacts/index.js";
 export * as auth from "./auth/index.js";
 export * as catalogs from "./catalogs/index.js";
+export * from "./channels/client/requests/index.js";
+export * as channels from "./channels/index.js";
 export * from "./internal/client/requests/index.js";
 export * as internal from "./internal/index.js";
 export * from "./mcpServers/client/requests/index.js";

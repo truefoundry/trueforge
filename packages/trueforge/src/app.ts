@@ -15,6 +15,7 @@ import { createArtifactsRouter } from './apis/artifacts';
 import { createAuthRouter } from './apis/auth';
 import { createCapabilitiesRouter } from './apis/capabilities';
 import { createCatalogRouter } from './apis/catalog';
+import { createChannelsRouter } from './apis/channels';
 import { createConfigurationRouter } from './apis/configuration';
 import { createMcpOAuthRouter } from './apis/mcpOAuth';
 import { createMcpServersRouter } from './apis/mcpServers';
@@ -46,10 +47,12 @@ import type { ModelCatalog } from './catalog/ModelCatalog';
 import type { SandboxCatalog } from './catalog/SandboxCatalog';
 import type { SkillCatalog } from './catalog/SkillCatalog';
 import type { WebSearchCatalog } from './catalog/WebSearchCatalog';
+import type { VerifySlackBotToken } from './channels/slack/slackApi';
 import configuration, { getPublicUiBasePath, getTrueForgeAuthMode, TrueForgeAuthMode } from './config';
 import type { IAccessControlStore } from './db/accessControlStore';
 import type { AgentRecord, IAgentStore } from './db/agentStore';
 import type { IArtifactStore } from './db/artifactStore';
+import type { IChannelStore } from './db/channelStore';
 import type { IConfigurationStore } from './db/configurationStore';
 import type { IDecisionModelStore } from './db/decisionModelStore';
 import type { IMcpServerWithAuthStore } from './db/mcpServerStore';
@@ -347,6 +350,9 @@ export interface ServerDeps<TTransaction> {
   /** DB singleton, or the env-backed shared store in TrueFoundry mode. */
   sandboxProviderStore: ISandboxProviderStore<TTransaction>;
   scheduleStore: IScheduleStore<TTransaction>;
+  channelStore: IChannelStore<TTransaction>;
+  /** Asks Slack who a bot token belongs to; stubbed in tests. */
+  verifySlackBotToken: VerifySlackBotToken;
   artifactStore: IArtifactStore;
   sessionMetricsStore: ISessionMetricsStore;
   sessions: Sessions<TTransaction>;
@@ -510,6 +516,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
         withTransaction: deps.withTransaction,
         resolveRequestContext,
         authorizer: deps.authorizer,
+        channelStore: deps.channelStore,
       }),
       authMiddleware,
     ),
@@ -570,6 +577,19 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
         withTransaction: deps.withTransaction,
       }),
       authMiddleware,
+    ),
+  );
+  app.route(
+    '/api/v1/channels',
+    withAdminAuth(
+      createChannelsRouter({
+        channelStore: deps.channelStore,
+        resolveAgentStore: resolveHttpAgentStore,
+        verifySlackBotToken: deps.verifySlackBotToken,
+        withTransaction: deps.withTransaction,
+        resolveRequestContext,
+      }),
+      adminAuthMiddleware,
     ),
   );
   app.route(

@@ -31,6 +31,15 @@ export const SCHEDULE_CREATED_BY_SUBJECT_ID_IDX = 'schedule_created_by_subject_i
 /** `(tenant_id, agent_id)` on schedule — list schedules for one agent by id. */
 export const SCHEDULE_AGENT_ID_IDX = 'schedule_agent_id_idx';
 
+/** Unique `(tenant_id, agent_id, name)` on agent_channel. */
+export const AGENT_CHANNEL_NAME_UQ = 'agent_channel_name_uq';
+
+/** Unique `(type, external_ref)` on agent_channel — one row per Slack app. */
+export const AGENT_CHANNEL_EXTERNAL_REF_UQ = 'agent_channel_external_ref_uq';
+
+/** Unique `(tenant_id, agent_id, type)` on agent_channel — one channel per type per agent. */
+export const AGENT_CHANNEL_AGENT_TYPE_UQ = 'agent_channel_agent_type_uq';
+
 /** `(tenant_id, created_by_subject.subject_id)` on schedule_run. */
 export const SCHEDULE_RUN_CREATED_BY_SUBJECT_ID_IDX = 'schedule_run_created_by_subject_id_idx';
 
