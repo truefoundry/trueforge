@@ -43,8 +43,13 @@ export const ResourcePermissionSchema = z
   .describe('Granted action on a resource id or tenant entity kind.')
   .openapi('ResourcePermission');
 
+export const ResourceRoleSchema = z
+  .enum(['session-viewer', 'artifact-viewer', 'artifact-editor', 'artifact-manager'])
+  .describe('Role granted to a subject on a resource.')
+  .openapi('ResourceRole');
+
 interface RoleDefinition {
-  name: string;
+  name: ResourceRole;
   resource_type: PermissionResourceType;
   permissions: readonly { resource_type: PermissionResourceType; actions: readonly ResourcePermission[] }[];
 }
@@ -72,11 +77,6 @@ export const RESOURCE_ROLES = [
     permissions: [{ resource_type: 'artifact', actions: ['READ', 'WRITE', 'MANAGE'] }],
   },
 ] as const satisfies readonly RoleDefinition[];
-
-export const ResourceRoleSchema = z
-  .enum(RESOURCE_ROLES.map(role => role.name))
-  .describe('Role granted to a subject on a resource.')
-  .openapi('ResourceRole');
 
 /** Most distinct resource ids one role grant read accepts. */
 export const ROLE_GRANT_MAX_RESOURCE_IDS = 100;
