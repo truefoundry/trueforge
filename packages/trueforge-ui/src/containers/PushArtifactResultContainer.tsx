@@ -24,10 +24,33 @@ export type PushArtifactResultContainerProps = {
   name: string;
 };
 
+function stringField(value: unknown, key: string): string | undefined {
+  if (value == null || typeof value !== 'object' || Array.isArray(value) || !(key in value)) return undefined;
+  const field = Reflect.get(value, key);
+  return typeof field === 'string' && field.length > 0 ? field : undefined;
+}
+
 function pathFromUnknown(value: unknown): string | undefined {
-  if (value == null || typeof value !== 'object' || Array.isArray(value) || !('path' in value)) return undefined;
-  const path = Reflect.get(value, 'path');
-  return typeof path === 'string' && path.length > 0 ? path : undefined;
+  return stringField(value, 'path');
+}
+
+function entryPointFromUnknown(value: unknown): string | undefined {
+  return stringField(value, 'entry_point');
+}
+
+function pushArtifactArgs(
+  parts: readonly { type: string; toolCallId?: string; args?: unknown; argsText?: string }[],
+  toolCallId: string,
+): unknown {
+  const part = parts.find(item => item.type === 'tool-call' && item.toolCallId === toolCallId);
+  if (part == null) return undefined;
+  if (pathFromUnknown(part.args) != null) return part.args;
+  if (part.argsText == null || part.argsText.length === 0) return part.args;
+  try {
+    return JSON.parse(part.argsText);
+  } catch {
+    return part.args;
+  }
 }
 
 /** Sandbox path the push_artifact call uploaded, used in the save prompt. */
@@ -35,16 +58,14 @@ function pushArtifactSandboxPath(
   parts: readonly { type: string; toolCallId?: string; args?: unknown; argsText?: string }[],
   toolCallId: string,
 ): string | undefined {
-  const part = parts.find(item => item.type === 'tool-call' && item.toolCallId === toolCallId);
-  if (part == null) return undefined;
-  const fromArgs = pathFromUnknown(part.args);
-  if (fromArgs != null) return fromArgs;
-  if (part.argsText == null || part.argsText.length === 0) return undefined;
-  try {
-    return pathFromUnknown(JSON.parse(part.argsText));
-  } catch {
-    return undefined;
-  }
+  return pathFromUnknown(pushArtifactArgs(parts, toolCallId));
+}
+
+function pushArtifactEntryPoint(
+  parts: readonly { type: string; toolCallId?: string; args?: unknown; argsText?: string }[],
+  toolCallId: string,
+): string | undefined {
+  return entryPointFromUnknown(pushArtifactArgs(parts, toolCallId));
 }
 
 export function PushArtifactResultContainer({ toolCallId, artifactId, name }: PushArtifactResultContainerProps) {
@@ -115,7 +136,15 @@ export function PushArtifactResultContainer({ toolCallId, artifactId, name }: Pu
   }, [preview, target, artifact, track]);
 
   const sandboxPath = useAuiState(s => pushArtifactSandboxPath(s.message.parts, toolCallId));
-  const save = useSaveArtifactPrompt({ path: sandboxPath ?? '', artifactId });
+  const argsEntryPoint = useAuiState(s => pushArtifactEntryPoint(s.message.parts, toolCallId));
+  const isDir = artifact?.filesMetadata.isDir === true;
+  const entryPoint = argsEntryPoint ?? (isDir ? artifact?.filesMetadata.entryPoint : undefined);
+  const save = useSaveArtifactPrompt({
+    path: sandboxPath ?? '',
+    artifactId,
+    isDir,
+    ...(entryPoint === undefined ? {} : { entryPoint }),
+  });
 
   const handleDownload = useCallback(() => {
     // Folders have no archive download; the API only serves one file at a time.
@@ -162,7 +191,9 @@ export function PushArtifactResultContainer({ toolCallId, artifactId, name }: Pu
       enlarged={enlarged}
       onOpen={handleOpen}
       downloadBusy={downloadBusy}
-      {...(previewable && sandboxPath != null ? { onSave: save.onSave, saveDisabled: save.saveDisabled } : {})}
+      {...(previewable && sandboxPath != null && save.showSave
+        ? { onSave: save.onSave, saveDisabled: save.saveDisabled }
+        : {})}
       {...(canDownload ? { onDownload: handleDownload } : {})}
       {...(previewable ? { previewView: loaded.view } : {})}
     />

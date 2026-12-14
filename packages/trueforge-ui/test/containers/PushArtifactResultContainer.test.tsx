@@ -8,8 +8,9 @@ import { AnalyticsEvents } from '@/analytics/events.js';
 import { AssistantMessageContainer } from '@/containers/AssistantMessageContainer.js';
 import { SessionReplayContext } from '@/containers/sessionReplayContext.js';
 import { FilePreviewProvider, useFilePreview } from '@/filePreview/FilePreviewContext.js';
+import { ActiveSessionPermissionsProvider } from '@/hooks/useResourcePermissions.js';
 import { ServerProvider } from '@/server/ServerContext.js';
-import type { Artifact } from '@/server/types.js';
+import type { Artifact, ListPermissionsResponse } from '@/server/types.js';
 import { SlotsProvider } from '@/theme/SlotsProvider.js';
 import { triggerBrowserDownload } from '@/utils/triggerBrowserDownload.js';
 
@@ -48,6 +49,8 @@ function renderPushArtifact({
   replay = false,
   isRunning = false,
   path = '/opt/tf/outputs/basic-html/index.html',
+  entryPoint,
+  canManage = true,
 }: {
   result: unknown;
   artifacts?: ReturnType<typeof createMockArtifactServer>;
@@ -56,8 +59,29 @@ function renderPushArtifact({
   replay?: boolean;
   isRunning?: boolean;
   path?: string;
+  entryPoint?: string;
+  canManage?: boolean;
 }) {
-  const server = createMockAgentUIServer(artifacts === undefined ? {} : { artifacts });
+  const server = createMockAgentUIServer({
+    ...(artifacts === undefined ? {} : { artifacts }),
+    ...(canManage
+      ? {}
+      : {
+          permissions: {
+            listPermissions: vi.fn(async (): Promise<ListPermissionsResponse> => ({
+              data: { type: 'session', permissions: { 'session-1': [] } },
+            })),
+          },
+        }),
+  });
+  const tree = (
+    <SessionReplayContext.Provider value={replay}>
+      <FilePreviewProvider>
+        <ThreadPrimitive.Messages>{() => <AssistantMessageContainer />}</ThreadPrimitive.Messages>
+        <PreviewProbe />
+      </FilePreviewProvider>
+    </SessionReplayContext.Provider>
+  );
   return render(
     <SlotsProvider>
       <AnalyticsProvider {...(track === undefined ? {} : { track })}>
@@ -73,19 +97,18 @@ function renderPushArtifact({
                     type: 'tool-call',
                     toolCallId: 'push-1',
                     toolName: 'push_artifact',
-                    args: { path },
+                    args: entryPoint === undefined ? { path } : { path, entry_point: entryPoint },
                     result,
                   },
                 ],
               },
             ]}
           >
-            <SessionReplayContext.Provider value={replay}>
-              <FilePreviewProvider>
-                <ThreadPrimitive.Messages>{() => <AssistantMessageContainer />}</ThreadPrimitive.Messages>
-                <PreviewProbe />
-              </FilePreviewProvider>
-            </SessionReplayContext.Provider>
+            {canManage ? (
+              tree
+            ) : (
+              <ActiveSessionPermissionsProvider sessionId="session-1">{tree}</ActiveSessionPermissionsProvider>
+            )}
           </RuntimeHarness>
         </ServerProvider>
       </AnalyticsProvider>
@@ -440,29 +463,43 @@ describe('PushArtifactResultContainer', () => {
     });
   });
 
-  it('shows save on a previewable card during session replay', async () => {
+  it('hides save on a previewable card during session replay', async () => {
     const artifact = sampleArtifact({
       name: 'chart.png',
       filesMetadata: { isDir: false, sizeBytes: 12, entryPoint: 'chart.png' },
     });
-    const onNew = vi.fn(async () => {});
     renderPushArtifact({
       result: { artifact_id: artifact.id, name: artifact.name },
       artifacts: createMockArtifactServer({
         getArtifact: async () => artifact,
         readArtifactFile: async () => new Blob(['png'], { type: 'image/png' }),
       }),
-      onNew,
       replay: true,
     });
 
-    expect(await screen.findByRole('button', { name: `Save ${artifact.name}` })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: `Enlarge preview of ${artifact.name}` })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: `Save ${artifact.name}` })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: `Enlarge ${artifact.name}` })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: `Save ${artifact.name}` }));
-    await waitFor(() => {
-      expect(onNew).toHaveBeenCalledOnce();
+  });
+
+  it('hides save when the viewer cannot manage the session', async () => {
+    const artifact = sampleArtifact({
+      name: 'chart.png',
+      filesMetadata: { isDir: false, sizeBytes: 12, entryPoint: 'chart.png' },
     });
-    expect(screen.getByLabelText('Preview target')).toHaveTextContent('none');
+    renderPushArtifact({
+      result: { artifact_id: artifact.id, name: artifact.name },
+      artifacts: createMockArtifactServer({
+        getArtifact: async () => artifact,
+        readArtifactFile: async () => new Blob(['png'], { type: 'image/png' }),
+      }),
+      canManage: false,
+    });
+
+    expect(await screen.findByRole('button', { name: `Enlarge preview of ${artifact.name}` })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: `Save ${artifact.name}` })).not.toBeInTheDocument();
+    });
   });
 
   it('disables save until the response is complete', async () => {
@@ -487,6 +524,35 @@ describe('PushArtifactResultContainer', () => {
     expect(onNew).not.toHaveBeenCalled();
     fireEvent.mouseEnter(save.parentElement ?? save);
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Available after the response is complete');
+  });
+
+  it('includes the directory entry point in the save prompt', async () => {
+    const artifact = sampleArtifact({
+      name: 'site',
+      filesMetadata: { isDir: true, sizeBytes: 40, entryPoint: 'index.html' },
+    });
+    const onNew = vi.fn(async (_message: AppendMessage) => {});
+    renderPushArtifact({
+      result: { artifact_id: artifact.id, name: artifact.name },
+      artifacts: createMockArtifactServer({
+        getArtifact: async () => artifact,
+        readArtifactFile: async () => new Blob(['<h1>Hi</h1>'], { type: 'text/html' }),
+      }),
+      onNew,
+      path: '/opt/tf/outputs/basic-html',
+      entryPoint: 'index.html',
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: `Save ${artifact.name}` }));
+    await waitFor(() => {
+      expect(onNew).toHaveBeenCalledOnce();
+    });
+    expect(onNew.mock.calls[0]?.[0].content).toEqual([
+      expect.objectContaining({
+        type: 'text',
+        text: 'Push the sandbox directory /opt/tf/outputs/basic-html to artifacts as a new artifact with entry point index.html',
+      }),
+    ]);
   });
 
   it('falls back to the tool card when push_artifact fails', () => {
