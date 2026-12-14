@@ -4,12 +4,11 @@ import {
   paginateOffsetRows,
 } from '@truefoundry/trueforge-core/agent-session/store/OffsetPageToken';
 import type { Kysely, Selectable, Transaction } from 'kysely';
+import { ResourceRoleSchema } from '../../../schemas/permissions';
 import { newId } from '../../../utils/id';
 import {
-  fromStoredGrantSubject,
   fromStoredRoleGrantSubject,
   SESSION_RESOURCE_TYPE,
-  SESSION_VIEWER_ROLE,
   toStoredGrantSubjects,
   toStoredSubjectId,
   type AccessGrantRecord,
@@ -26,13 +25,13 @@ import {
 import { nowIso } from '../sqlExpressions';
 import type { AccessControlTable, Database } from '../types';
 
-const ROLE_GRANT_COLUMNS = ['resource_id', 'subject_type', 'subject_id', 'role', 'created_at'] as const;
-
-function toRoleGrantRecord(input: {
-  tenant_id: string;
-  row: Pick<Selectable<AccessControlTable>, (typeof ROLE_GRANT_COLUMNS)[number]>;
-}): RoleGrantRecord {
-  return { ...input.row, ...fromStoredRoleGrantSubject({ tenant_id: input.tenant_id, ...input.row }) };
+function toRoleGrantRecord(row: Selectable<AccessControlTable>): RoleGrantRecord {
+  return {
+    resource_id: row.resource_id,
+    ...fromStoredRoleGrantSubject(row),
+    role: row.role,
+    created_at: row.created_at,
+  };
 }
 
 export class SqliteAccessControlStore implements IAccessControlStore<Transaction<Database>> {
@@ -49,7 +48,7 @@ export class SqliteAccessControlStore implements IAccessControlStore<Transaction
     }
     const rows = await this.#db
       .selectFrom('access_control')
-      .select(ROLE_GRANT_COLUMNS)
+      .selectAll()
       .where('tenant_id', '=', input.tenant_id)
       .where('resource_type', '=', input.resource_type)
       .where('resource_id', 'in', [...input.resource_ids])
@@ -61,7 +60,7 @@ export class SqliteAccessControlStore implements IAccessControlStore<Transaction
         ),
       )
       .execute();
-    return rows.map(row => toRoleGrantRecord({ tenant_id: input.tenant_id, row }));
+    return rows.map(toRoleGrantRecord);
   }
 
   async listResourceRoleGrants(
@@ -70,7 +69,7 @@ export class SqliteAccessControlStore implements IAccessControlStore<Transaction
     const offset = decodeOffsetPageToken(input.page_token);
     const rows = await this.#db
       .selectFrom('access_control')
-      .select(ROLE_GRANT_COLUMNS)
+      .selectAll()
       .where('tenant_id', '=', input.tenant_id)
       .where('resource_type', '=', input.resource_type)
       .where('resource_id', '=', input.resource_id)
@@ -81,7 +80,7 @@ export class SqliteAccessControlStore implements IAccessControlStore<Transaction
       .execute();
     const { data, pagination } = paginateOffsetRows(rows, input.limit, offset);
     return {
-      data: data.map(row => toRoleGrantRecord({ tenant_id: input.tenant_id, row })),
+      data: data.map(toRoleGrantRecord),
       pagination,
     };
   }
@@ -96,7 +95,7 @@ export class SqliteAccessControlStore implements IAccessControlStore<Transaction
         resource_id: grant.resource_id,
         subject_type: subject.subject_type,
         subject_id: subject.subject_id,
-        role: grant.role,
+        role: ResourceRoleSchema.parse(grant.role),
         created_at: timestamp,
       })),
     );
@@ -154,7 +153,7 @@ export class SqliteAccessControlStore implements IAccessControlStore<Transaction
           resource_id: input.session_id,
           subject_type: subject.subject_type,
           subject_id: subject.subject_id,
-          role: SESSION_VIEWER_ROLE,
+          role: ResourceRoleSchema.enum['session-viewer'],
           created_at: timestamp,
         })),
       )
@@ -192,13 +191,12 @@ export class SqliteAccessControlStore implements IAccessControlStore<Transaction
       );
     }
     const rows = await query.orderBy('resource_id').orderBy('created_at').orderBy('subject_id').execute();
-    return rows.flatMap(row => {
-      const subject = fromStoredGrantSubject(row);
-      if (subject === undefined) {
-        return [];
-      }
-      return [{ tenant_id: row.tenant_id, session_id: row.resource_id, ...subject, created_at: row.created_at }];
-    });
+    return rows.map(row => ({
+      tenant_id: row.tenant_id,
+      session_id: row.resource_id,
+      ...fromStoredRoleGrantSubject(row),
+      created_at: row.created_at,
+    }));
   }
 
   async deleteAccessGrants(input: DeleteAccessGrantsInput, transaction?: Transaction<Database>): Promise<void> {

@@ -160,6 +160,24 @@ export function runAccessControlStoreContractSuite(getEnv: () => AccessControlSt
       ]);
     });
 
+    it('returns grants to every subject type', async () => {
+      const { store, seedRoleGrant } = getEnv();
+      await seedRoleGrant({
+        tenant_id: TENANT,
+        resource_type: 'session',
+        resource_id: 's2',
+        subject_type: 'team',
+        subject_id: 'eng',
+        role: 'session-viewer',
+      });
+
+      const grants = await store.listAccessGrants({ tenant_id: TENANT, session_ids: ['s2'] });
+      expect(grants.map(record => [record.subject_type, record.subject_id]).sort()).toEqual([
+        ['team', 'eng'],
+        ['user', 'bob'],
+      ]);
+    });
+
     it('returns nothing for no sessions or no subjects', async () => {
       const { store } = getEnv();
       expect(await store.listAccessGrants({ tenant_id: TENANT, session_ids: [] })).toEqual([]);
@@ -274,6 +292,29 @@ export function runAccessControlStoreContractSuite(getEnv: () => AccessControlSt
         subjects: [tenant(TENANT)],
       });
       expect(shared.map(record => record.role)).toEqual(['artifact-viewer']);
+    });
+
+    it('rejects a role outside the supported roles without writing any grant', async () => {
+      const { store } = getEnv();
+      const resource = { resource_type: 'artifact', resource_id: 'a1' };
+
+      await expect(
+        store.createRoleGrants({
+          tenant_id: TENANT,
+          grants: [
+            { ...resource, subject: user('alice'), role: 'artifact-viewer' },
+            // @ts-expect-error intentional runtime role past the ResourceRole contract
+            { ...resource, subject: user('bob'), role: 'artifact-owner' },
+          ],
+        }),
+      ).rejects.toThrow();
+      const { data } = await store.listResourceRoleGrants({
+        tenant_id: TENANT,
+        ...resource,
+        limit: 10,
+        page_token: undefined,
+      });
+      expect(data).toEqual([]);
     });
 
     it('deletes every role a subject id holds on a resource, matching the tenant ID to the tenant-wide grant', async () => {

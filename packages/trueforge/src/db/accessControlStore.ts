@@ -1,9 +1,9 @@
 /** Role grants on resources. Session grants are removed with their session. */
 import type { TokenPagination } from '@truefoundry/trueforge-core/agent-session';
-import type { SessionGrantSubject, SessionGrantSubjectType } from '../schemas/sessionGrant';
+import type { ResourceRole } from '../schemas/permissions';
+import type { SessionGrantSubject } from '../schemas/sessionGrant';
 
 export const SESSION_RESOURCE_TYPE = 'session';
-export const SESSION_VIEWER_ROLE = 'session-viewer';
 /** `subject_id` of a `user` row that grants everyone in the tenant. */
 const ALL_USERS_SUBJECT_ID = '*';
 
@@ -47,21 +47,9 @@ export function fromStoredRoleGrantSubject(input: { tenant_id: string } & Stored
     : { subject_type: input.subject_type, subject_id: input.subject_id };
 }
 
-/** Session grants only expose user and tenant subjects, so other subject types are skipped. */
-export function fromStoredGrantSubject(
-  input: { tenant_id: string } & StoredGrantSubject,
-): SessionGrantSubject | undefined {
-  const subject = fromStoredRoleGrantSubject(input);
-  return subject.subject_type === 'user' || subject.subject_type === 'tenant'
-    ? { subject_type: subject.subject_type, subject_id: subject.subject_id }
-    : undefined;
-}
-
-export interface AccessGrantRecord {
+export interface AccessGrantRecord extends RoleGrantSubject {
   tenant_id: string;
   session_id: string;
-  subject_type: SessionGrantSubjectType;
-  subject_id: string;
   /** ISO-8601 UTC instant. */
   created_at: string;
 }
@@ -111,7 +99,7 @@ export interface ListResourceRoleGrantsInput {
 
 export interface CreateRoleGrantsInput {
   tenant_id: string;
-  grants: readonly { resource_type: string; resource_id: string; subject: RoleGrantSubject; role: string }[];
+  grants: readonly { resource_type: string; resource_id: string; subject: RoleGrantSubject; role: ResourceRole }[];
 }
 
 export interface DeleteRoleGrantsInput {
@@ -127,7 +115,10 @@ export interface IAccessControlStore<TTransaction = never> {
   listResourceRoleGrants(
     input: ListResourceRoleGrantsInput,
   ): Promise<{ data: RoleGrantRecord[]; pagination: TokenPagination }>;
-  /** Inserts the grants in one statement; existing grants are left untouched. Callers check the resources exist. */
+  /**
+   * Inserts the grants in one statement; existing grants are left untouched. Callers check the resources exist.
+   * Throws without writing when a role is not a `ResourceRole`.
+   */
   createRoleGrants(input: CreateRoleGrantsInput, transaction?: TTransaction): Promise<void>;
   /** Deletes the revoked grants in one statement; revocations without a grant are ignored. */
   deleteRoleGrants(input: DeleteRoleGrantsInput, transaction?: TTransaction): Promise<void>;
