@@ -2,4 +2,4 @@
 '@truefoundry/trueforge': patch
 ---
 
-Clear stored MCP OAuth tokens, pending authorizations, and the registered DCR client when an MCP server's URL changes or its auth type moves away from DCR. Previously, switching a DCR server to header or no-auth (or changing the URL while toggling auth type) kept users' tokens, so they could be sent to the new URL.
+Clear stored MCP OAuth tokens and pending authorizations when an MCP server's URL changes or it stops using DCR. When it stops using DCR, its registered OAuth client is removed too. Previously, switching a DCR server to header or no-auth kept users' tokens and client, so a later switch back to DCR at a new URL could send the old token to that URL.
