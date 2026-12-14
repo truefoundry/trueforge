@@ -1,13 +1,50 @@
 /** Access grants on sessions. Rows are removed with their session. */
-import type { Subject } from '@truefoundry/trueforge-core/agent-session';
 import type { SessionGrantSubject, SessionGrantSubjectType } from '../schemas/sessionGrant';
+
+export const SESSION_RESOURCE_TYPE = 'session';
+export const SESSION_VIEWER_ROLE = 'session-viewer';
+/** `subject_id` of a `user` row that grants everyone in the tenant. */
+const ALL_USERS_SUBJECT_ID = '*';
+
+export type AccessControlSubjectType = 'user' | 'team' | 'virtual_account';
+
+export interface StoredGrantSubject {
+  subject_type: AccessControlSubjectType;
+  subject_id: string;
+}
+
+/** Tenant subjects are stored as `user` / `*`; another tenant's subject matches nothing and is dropped. */
+export function toStoredGrantSubjects(input: {
+  tenant_id: string;
+  subjects: readonly SessionGrantSubject[];
+}): StoredGrantSubject[] {
+  return input.subjects.flatMap((subject): StoredGrantSubject[] => {
+    if (subject.subject_type === 'user') {
+      return [{ subject_type: 'user', subject_id: subject.subject_id }];
+    }
+    return subject.subject_id === input.tenant_id ? [{ subject_type: 'user', subject_id: ALL_USERS_SUBJECT_ID }] : [];
+  });
+}
+
+/** Session grants only expose user and tenant subjects, so other subject types are skipped. */
+export function fromStoredGrantSubject(input: {
+  tenant_id: string;
+  subject_type: AccessControlSubjectType;
+  subject_id: string;
+}): SessionGrantSubject | undefined {
+  if (input.subject_type !== 'user') {
+    return undefined;
+  }
+  return input.subject_id === ALL_USERS_SUBJECT_ID
+    ? { subject_type: 'tenant', subject_id: input.tenant_id }
+    : { subject_type: 'user', subject_id: input.subject_id };
+}
 
 export interface AccessGrantRecord {
   tenant_id: string;
   session_id: string;
   subject_type: SessionGrantSubjectType;
   subject_id: string;
-  granted_by_subject: Subject;
   /** ISO-8601 UTC instant. */
   created_at: string;
 }
@@ -17,7 +54,6 @@ export interface CreateAccessGrantsInput {
   session_id: string;
   /** Non-empty and de-duplicated by the caller. */
   subjects: SessionGrantSubject[];
-  granted_by_subject: Subject;
 }
 
 export interface ListAccessGrantsInput {
@@ -37,7 +73,7 @@ export interface DeleteAccessGrantsInput {
 export interface IAccessControlStore<TTransaction = never> {
   /**
    * Inserts the grants in one statement, so either all land or none do; existing grants are left
-   * untouched. Rejects when the session does not exist.
+   * untouched. Callers check the session exists.
    */
   createAccessGrants(input: CreateAccessGrantsInput, transaction?: TTransaction): Promise<void>;
   /** Ordered by (session_id, created_at, subject_id). */
