@@ -153,6 +153,7 @@ describe('getMcpConnection', () => {
         refreshToken: null,
         expiresAt: new Date(Date.now() + 60_000).toISOString(),
         scope: null,
+        mcpServerUrl: 'https://mcp.tokened.example/mcp',
       },
     });
 

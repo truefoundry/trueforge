@@ -431,6 +431,7 @@ describe('resolveMcpAuth', () => {
         refreshToken: null,
         expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
         scope: null,
+        mcpServerUrl: SERVER_URL,
       },
     });
 
@@ -450,6 +451,7 @@ describe('resolveMcpAuth', () => {
         refreshToken: null,
         expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
         scope: null,
+        mcpServerUrl: SERVER_URL,
       },
     });
     stubOauthFetch({});
@@ -473,6 +475,7 @@ describe('resolveMcpAuth', () => {
         refreshToken: 'old-refresh',
         expiresAt: new Date(Date.now() - 1000).toISOString(),
         scope: null,
+        mcpServerUrl: SERVER_URL,
       },
     });
     const { tokenBodies, tokenAuthHeaders } = stubOauthFetch({
@@ -495,6 +498,53 @@ describe('resolveMcpAuth', () => {
     const saved = await stores.tokenStore.getToken({ id: SERVER_ID, userRef: USER_REF });
     expect(saved?.accessToken).toBe('new-access');
     expect(saved?.refreshToken).toBe('new-refresh');
+    expect(saved?.mcpServerUrl).toBe(SERVER_URL);
+  });
+
+  it('never sends or refreshes a token minted for another MCP URL', async () => {
+    const stores = newStores();
+    await stores.mcpServerStore.saveClient({ id: SERVER_ID, record: sampleClient });
+    await stores.tokenStore.saveToken({
+      id: SERVER_ID,
+      userRef: USER_REF,
+      token: {
+        accessToken: 'url-a-token',
+        refreshToken: 'url-a-refresh',
+        expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+        scope: null,
+        mcpServerUrl: 'https://old-server.example.com/sse',
+      },
+    });
+    const { tokenBodies } = stubOauthFetch({});
+
+    const result = await resolveMcpAuth(resolveParams(stores));
+
+    expect(isMcpAuthRequired(result)).toBe(true);
+    // The refresh token must not reach the authorization server either.
+    expect(tokenBodies).toHaveLength(0);
+    expect(await stores.tokenStore.getToken({ id: SERVER_ID, userRef: USER_REF })).toBeUndefined();
+  });
+
+  it('does not reuse a legacy token that has no recorded MCP URL', async () => {
+    const stores = newStores();
+    await stores.mcpServerStore.saveClient({ id: SERVER_ID, record: sampleClient });
+    await stores.tokenStore.saveToken({
+      id: SERVER_ID,
+      userRef: USER_REF,
+      token: {
+        accessToken: 'legacy-token',
+        refreshToken: null,
+        expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+        scope: null,
+        mcpServerUrl: null,
+      },
+    });
+    stubOauthFetch({});
+
+    const result = await resolveMcpAuth(resolveParams(stores));
+
+    expect(isMcpAuthRequired(result)).toBe(true);
+    expect(await stores.tokenStore.getToken({ id: SERVER_ID, userRef: USER_REF })).toBeUndefined();
   });
 
   it('uses a default TTL when the token response omits expires_in', async () => {
@@ -508,6 +558,7 @@ describe('resolveMcpAuth', () => {
         refreshToken: 'old-refresh',
         expiresAt: new Date(Date.now() - 1000).toISOString(),
         scope: null,
+        mcpServerUrl: SERVER_URL,
       },
     });
     stubOauthFetch({
@@ -543,6 +594,7 @@ describe('resolveMcpAuth', () => {
         refreshToken: 'old-refresh',
         expiresAt: new Date(Date.now() - 1000).toISOString(),
         scope: null,
+        mcpServerUrl: SERVER_URL,
       },
     });
     stubOauthFetch({ tokenFail: true });
@@ -567,6 +619,7 @@ describe('resolveMcpAuth', () => {
         refreshToken: null,
         expiresAt: new Date(Date.now() - 1000).toISOString(),
         scope: null,
+        mcpServerUrl: SERVER_URL,
       },
     });
     stubOauthFetch({});
@@ -664,6 +717,7 @@ describe('completeMcpAuthorization', () => {
     const saved = await stores.tokenStore.getToken({ id: SERVER_ID, userRef: USER_REF });
     expect(saved?.accessToken).toBe('exchanged-access');
     expect(saved?.refreshToken).toBe('exchanged-refresh');
+    expect(saved?.mcpServerUrl).toBe(SERVER_URL);
     const expiresAtMs = Date.parse(saved!.expiresAt);
     expect(expiresAtMs).toBeGreaterThanOrEqual(beforeMs + 1800 * 1000);
     expect(expiresAtMs).toBeLessThanOrEqual(afterMs + 1800 * 1000);

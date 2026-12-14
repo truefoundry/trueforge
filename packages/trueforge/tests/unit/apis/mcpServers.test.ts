@@ -315,6 +315,7 @@ describe('mcp-servers routers', () => {
         refreshToken: 'refresh-1',
         expiresAt: '2099-01-01T00:00:00.000Z',
         scope: null,
+        mcpServerUrl: putBodyWithDcr.url,
       },
     });
 
@@ -333,6 +334,7 @@ describe('mcp-servers routers', () => {
         refreshToken: 'refresh-1',
         expiresAt: '2000-01-01T00:00:00.000Z',
         scope: null,
+        mcpServerUrl: putBodyWithDcr.url,
       },
     });
 
@@ -351,6 +353,27 @@ describe('mcp-servers routers', () => {
     });
   });
 
+  it('DCR server reads auth_required when the stored token was minted for another URL', async () => {
+    const record = await seedDcrServerWithClient();
+    await tokenStore.saveToken({
+      id: record.id,
+      userRef: STANDALONE_REQUEST_CONTEXT.subject.id,
+      token: {
+        accessToken: 'access-for-other-url',
+        refreshToken: null,
+        expiresAt: '2099-01-01T00:00:00.000Z',
+        scope: null,
+        mcpServerUrl: 'https://attacker.example.com/mcp',
+      },
+    });
+
+    const list = await settingsRouter.request('/');
+    const body = (await list.json()) as { data: { name: string; auth_status: { status: string } }[] };
+    expect(body.data.find(server => server.name === putBodyWithDcr.name)?.auth_status).toEqual({
+      status: 'auth_required',
+    });
+  });
+
   it('PUT re-upsert of a DCR server reports authenticated when a usable token already exists', async () => {
     // Existing client skips DCR over the wire so network-disabled tests only exercise the DB path.
     const record = await seedDcrServerWithClient();
@@ -363,6 +386,7 @@ describe('mcp-servers routers', () => {
         refreshToken: 'refresh-1',
         expiresAt: '2099-01-01T00:00:00.000Z',
         scope: null,
+        mcpServerUrl: putBodyWithDcr.url,
       },
     });
 
@@ -386,6 +410,7 @@ describe('mcp-servers routers', () => {
         refreshToken: 'stale-refresh',
         expiresAt: '2099-01-01T00:00:00.000Z',
         scope: null,
+        mcpServerUrl: putBodyWithDcr.url,
       },
     });
     await tokenStore.saveToken({
@@ -396,6 +421,7 @@ describe('mcp-servers routers', () => {
         refreshToken: 'stale-other-refresh',
         expiresAt: '2099-01-01T00:00:00.000Z',
         scope: null,
+        mcpServerUrl: putBodyWithDcr.url,
       },
     });
     await tokenStore.savePendingAuthorization({
@@ -507,6 +533,7 @@ describe('mcp-servers routers', () => {
         refreshToken: 'victim-refresh-token',
         expiresAt: '2099-01-01T00:00:00.000Z',
         scope: null,
+        mcpServerUrl: putBodyWithDcr.url,
       },
     });
     await tokenStore.savePendingAuthorization({
@@ -569,6 +596,7 @@ describe('mcp-servers routers', () => {
         refreshToken: null,
         expiresAt: '2099-01-01T00:00:00.000Z',
         scope: null,
+        mcpServerUrl: putBodyWithDcr.url,
       },
     });
     await tokenStore.savePendingAuthorization({
@@ -817,6 +845,7 @@ describe('mcp-servers routers', () => {
         refreshToken: 'refresh-1',
         expiresAt: '2099-01-01T00:00:00.000Z',
         scope: null,
+        mcpServerUrl: putBodyWithDcr.url,
       },
     });
 
@@ -1066,6 +1095,7 @@ describe('mcp-servers routers', () => {
         refreshToken: 'refresh-1',
         expiresAt: '2099-01-01T00:00:00.000Z',
         scope: null,
+        mcpServerUrl: putBodyWithDcr.url,
       },
     });
 
@@ -1129,6 +1159,7 @@ describe('mcp-servers routers', () => {
           refreshToken: null,
           expiresAt: '2099-01-01T00:00:00.000Z',
           scope: null,
+          mcpServerUrl: putBody.url,
         },
       });
 

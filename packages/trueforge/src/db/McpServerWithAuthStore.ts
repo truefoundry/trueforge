@@ -1,5 +1,6 @@
 import type { RemoteMcpHeaders, ResolveHeadersResult } from '@truefoundry/trueforge-core/core';
 import { beginMcpAuthorization, isMcpAuthRequired, resolveMcpAuth } from '../mcp/auth/mcpDcr';
+import { tokenBoundToMcpServerUrl } from '../mcp/auth/mcpOAuthHelpers';
 import type { IOAuthTokenStore, OAuthClientRecord } from '../mcp/auth/types';
 import { hasAuthorizationHeader, mergeServerHeaders, type PerServerMcpHeaders } from '../runtime/perServerMcpHeaders';
 import { resolveConfiguredMcpRequestHeaders, resolveMcpAuthStatus, type McpAuthStatus } from '../schemas/mcpServer';
@@ -155,7 +156,7 @@ export class McpServerWithAuthStore<TTransaction = never> implements IMcpServerW
     const tokens = await this.#tokenStore.getTokens({ ids: dcrIds, userRef: input.userRef });
     const out = new Map<string, McpAuthStatus>();
     for (const record of input.records) {
-      const token = tokens.get(record.id);
+      const token = tokenBoundToMcpServerUrl(tokens.get(record.id), record.manifest.url);
       out.set(
         record.name,
         resolveMcpAuthStatus({

@@ -25,6 +25,7 @@ function token(overrides: Partial<OAuthToken> = {}): OAuthToken {
     refreshToken: 'refresh-1',
     expiresAt: '2099-01-01T00:00:00.000Z',
     scope: 'read write',
+    mcpServerUrl: 'https://mcp.example.com/sse',
     ...overrides,
   };
 }
@@ -45,7 +46,7 @@ export function runOAuthTokenStoreContractSuite(getHarness: () => OAuthTokenStor
   it('saveToken round-trips the token, including null fields', async () => {
     const h = getHarness();
     await h.seedResource(RESOURCE_ID);
-    const saved = token({ refreshToken: null, scope: null });
+    const saved = token({ refreshToken: null, scope: null, mcpServerUrl: null });
 
     await h.store.saveToken({ id: RESOURCE_ID, userRef: USER_REF, token: saved });
 

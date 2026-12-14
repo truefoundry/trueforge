@@ -56,18 +56,30 @@ export function mcpAuthorizationServerOrigin(server: OAuthServerMetadata): strin
   return new URL(server.authorizationEndpoint).origin;
 }
 
-export function oauthTokensToOAuthToken(
-  tokens: OAuthTokens,
-  nowMs: number,
-  fallbackRefreshToken: string | null,
-): OAuthToken {
+export function oauthTokensToOAuthToken({
+  tokens,
+  nowMs,
+  fallbackRefreshToken,
+  mcpServerUrl,
+}: {
+  tokens: OAuthTokens;
+  nowMs: number;
+  fallbackRefreshToken: string | null;
+  mcpServerUrl: string;
+}): OAuthToken {
   const expiresInSeconds = tokens.expires_in ?? DEFAULT_MCP_ACCESS_TOKEN_TTL_SECONDS;
   return {
     accessToken: tokens.access_token,
     refreshToken: tokens.refresh_token ?? fallbackRefreshToken,
     expiresAt: new Date(nowMs + expiresInSeconds * 1000).toISOString(),
     scope: tokens.scope ?? null,
+    mcpServerUrl,
   };
+}
+
+/** Returns the token only when it is bound to `mcpServerUrl`; otherwise undefined. */
+export function tokenBoundToMcpServerUrl(token: OAuthToken | undefined, mcpServerUrl: string): OAuthToken | undefined {
+  return token?.mcpServerUrl === mcpServerUrl ? token : undefined;
 }
 
 /** True when the expiry parses and is strictly in the future. */

@@ -80,6 +80,7 @@ describe('McpServerWithAuthStore.resolveInvokeHeaders', () => {
         refreshToken: null,
         expiresAt: new Date(Date.now() + 60_000).toISOString(),
         scope: null,
+        mcpServerUrl: 'https://mcp.example/mcp',
       },
     });
     const store = new McpServerWithAuthStore({

@@ -634,7 +634,7 @@ export interface OAuthTokenTable {
   /** FK -> mcp_server.id, ON DELETE CASCADE */
   oauth_server_id: string;
   user_id: string;
-  /** access_token, refresh_token, expires_at, scope. */
+  /** access_token, refresh_token, expires_at, scope, mcp_server_url. */
   token: JSONColumnType<OAuthToken, OAuthToken, OAuthToken>;
   updated_at: Date;
 }
