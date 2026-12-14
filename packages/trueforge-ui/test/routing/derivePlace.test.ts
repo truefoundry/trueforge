@@ -14,6 +14,7 @@ function snap(partial: Partial<ShellSnapshot>): ShellSnapshot {
     environmentsOpen: false,
     artifactsOpen: false,
     artifactRef: null,
+    sharedArtifactRef: null,
     mode: { status: 'idle' },
     agentConfigMode: 'AgentLibraryWithComposer',
     ...partial,
@@ -76,6 +77,22 @@ describe('derivePlace', () => {
       artifactRef: 'q4-brief--a1',
     });
     expect(derivePlace(snap({ artifactsOpen: false, artifactRef: 'q4-brief--a1' }))).toEqual({ type: 'root' });
+  });
+
+  it('shared artifact preview wins over the normal artifact preview', () => {
+    expect(
+      derivePlace(
+        snap({
+          artifactsOpen: true,
+          artifactRef: 'panel--a1',
+          sharedArtifactRef: 'shared--a2',
+        }),
+      ),
+    ).toEqual({
+      type: 'sharedArtifact',
+      artifactRef: 'shared--a2',
+    });
+    expect(derivePlace(snap({ artifactsOpen: false, sharedArtifactRef: 'shared--a2' }))).toEqual({ type: 'root' });
   });
 
   it('settings Environments section keeps the /environments place', () => {

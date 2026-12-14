@@ -90,6 +90,7 @@ export type ShellSnapshot = {
   environmentsOpen: boolean;
   artifactsOpen: boolean;
   artifactRef: string | null;
+  sharedArtifactRef: string | null;
   pendingSessionId?: string;
   /** Remote id of the active thread once a fresh chat is persisted. */
   activeRemoteId?: string;

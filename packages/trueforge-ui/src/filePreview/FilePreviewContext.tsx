@@ -29,10 +29,15 @@ export type SandboxFilePreviewTarget = {
 
 export type FilePreviewPresentation = 'panel' | 'full';
 
+export type OpenFilePreviewOptions = {
+  /** Defaults to `panel`. Share deep links on the artifacts page open maximized. */
+  presentation?: FilePreviewPresentation;
+};
+
 type FilePreviewContextValue = {
   target: SandboxFilePreviewTarget | null;
   presentation: FilePreviewPresentation;
-  open: (target: SandboxFilePreviewTarget) => void;
+  open: (target: SandboxFilePreviewTarget, options?: OpenFilePreviewOptions) => void;
   close: () => void;
   setPresentation: (presentation: FilePreviewPresentation) => void;
 };
@@ -46,12 +51,6 @@ export function FilePreviewProvider({ children }: { children: ReactNode }) {
   const [presentation, setPresentation] = useState<FilePreviewPresentation>('panel');
   const threadId = useAuiState(state => state.threadListItem.id);
   const isNewChat = useAuiState(isNewChatView);
-  const targetKey = target == null ? null : `${target.turnId}:${target.path}`;
-  const previousTargetKey = useRef(targetKey);
-  if (previousTargetKey.current !== targetKey) {
-    previousTargetKey.current = targetKey;
-    if (presentation !== 'panel') setPresentation('panel');
-  }
 
   // Local id changes for unsaved threads too. remoteId stays null until the session is stored.
   const previousThreadId = useRef(threadId);
@@ -66,11 +65,13 @@ export function FilePreviewProvider({ children }: { children: ReactNode }) {
     if (isNewChat) setTarget(null);
   }
 
-  const open = useCallback((next: SandboxFilePreviewTarget) => {
+  const open = useCallback((next: SandboxFilePreviewTarget, options?: OpenFilePreviewOptions) => {
     setTarget(next);
+    setPresentation(options?.presentation ?? 'panel');
   }, []);
   const close = useCallback(() => {
     setTarget(null);
+    setPresentation('panel');
   }, []);
   const value = useMemo(
     () => ({ target, presentation, open, close, setPresentation }),

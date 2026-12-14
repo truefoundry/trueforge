@@ -68,6 +68,19 @@ function renderWith(artifactServer: ArtifactServer | undefined, ui = <ArtifactsP
   );
 }
 
+function OpenArtifactRoute({ shared }: { shared: boolean }) {
+  const shell = useOptionalShellMode();
+  const opened = useRef(false);
+  useEffect(() => {
+    if (shell == null || opened.current) return;
+    opened.current = true;
+    shell.setArtifactsOpen(true);
+    if (shared) shell.setSharedArtifactRef('q4-brief--a1');
+    else shell.setArtifactRef('q4-brief--a1');
+  }, [shared, shell]);
+  return null;
+}
+
 beforeAll(() => {
   // jsdom has no <dialog> modal support, which the edit dialog relies on.
   HTMLDialogElement.prototype.showModal = function showModal() {
@@ -193,6 +206,46 @@ describe('ArtifactsPage', () => {
     fireEvent.click(await screen.findByText('Q4 brief'));
     await waitFor(() => expect(screen.getByTestId('ref')).toHaveTextContent('q4-brief--a1'));
     expect(getArtifact).not.toHaveBeenCalled();
+  });
+
+  it('opens normal artifact deep links in the panel presentation', async () => {
+    const getArtifact = vi.fn(async () => q4Brief);
+    renderWith(
+      createMockArtifactServer({
+        listArtifacts: async () => ({ data: sample }),
+        getArtifact,
+      }),
+      <>
+        <ArtifactsPage />
+        <OpenArtifactRoute shared={false} />
+      </>,
+    );
+
+    await waitFor(() => expect(getArtifact).toHaveBeenCalledWith({ id: 'a1' }));
+    expect(await screen.findByRole('complementary', { name: 'Preview of Q4 brief' })).toHaveAttribute(
+      'data-placement',
+      'fill',
+    );
+  });
+
+  it('opens shared artifact deep links in the full presentation', async () => {
+    const getArtifact = vi.fn(async () => q4Brief);
+    renderWith(
+      createMockArtifactServer({
+        listArtifacts: async () => ({ data: sample }),
+        getArtifact,
+      }),
+      <>
+        <ArtifactsPage />
+        <OpenArtifactRoute shared />
+      </>,
+    );
+
+    await waitFor(() => expect(getArtifact).toHaveBeenCalledWith({ id: 'a1' }));
+    expect(await screen.findByRole('complementary', { name: 'Preview of Q4 brief' })).toHaveAttribute(
+      'data-placement',
+      'full',
+    );
   });
 
   it('renames an artifact from the row menu and refetches the list', async () => {
