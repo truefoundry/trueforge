@@ -15,5 +15,7 @@ export interface GetOrCreateSessionByExternalIdRequest {
     agent: TrueForge.CreateSessionAgent;
     /** Caller-supplied id unique within the tenant. */
     externalId: string;
+    /** Applied only when the session is created; ignored if it already exists. */
+    metadata?: Record<string, string>;
     source?: TrueForge.SessionSourceSchedule;
 }

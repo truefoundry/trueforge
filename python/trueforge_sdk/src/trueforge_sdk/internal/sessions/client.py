@@ -33,6 +33,7 @@ class SessionsClient:
         *,
         agent: CreateSessionAgent,
         external_id: str,
+        metadata: typing.Optional[typing.Dict[str, str]] = OMIT,
         source: typing.Optional[SessionSourceSchedule] = OMIT,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> GetSessionResponse:
@@ -45,6 +46,9 @@ class SessionsClient:
 
         external_id : str
             Caller-supplied id unique within the tenant.
+
+        metadata : typing.Optional[typing.Dict[str, str]]
+            Applied only when the session is created; ignored if it already exists.
 
         source : typing.Optional[SessionSourceSchedule]
 
@@ -72,7 +76,7 @@ class SessionsClient:
         )
         """
         _response = self._raw_client.get_or_create_by_external_id(
-            agent=agent, external_id=external_id, source=source, request_options=request_options
+            agent=agent, external_id=external_id, metadata=metadata, source=source, request_options=request_options
         )
         return _response.data
 
@@ -97,6 +101,7 @@ class AsyncSessionsClient:
         *,
         agent: CreateSessionAgent,
         external_id: str,
+        metadata: typing.Optional[typing.Dict[str, str]] = OMIT,
         source: typing.Optional[SessionSourceSchedule] = OMIT,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> GetSessionResponse:
@@ -109,6 +114,9 @@ class AsyncSessionsClient:
 
         external_id : str
             Caller-supplied id unique within the tenant.
+
+        metadata : typing.Optional[typing.Dict[str, str]]
+            Applied only when the session is created; ignored if it already exists.
 
         source : typing.Optional[SessionSourceSchedule]
 
@@ -144,6 +152,6 @@ class AsyncSessionsClient:
         asyncio.run(main())
         """
         _response = await self._raw_client.get_or_create_by_external_id(
-            agent=agent, external_id=external_id, source=source, request_options=request_options
+            agent=agent, external_id=external_id, metadata=metadata, source=source, request_options=request_options
         )
         return _response.data

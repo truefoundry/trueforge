@@ -33,6 +33,7 @@ class RawSessionsClient:
         *,
         agent: CreateSessionAgent,
         external_id: str,
+        metadata: typing.Optional[typing.Dict[str, str]] = OMIT,
         source: typing.Optional[SessionSourceSchedule] = OMIT,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> HttpResponse[GetSessionResponse]:
@@ -45,6 +46,9 @@ class RawSessionsClient:
 
         external_id : str
             Caller-supplied id unique within the tenant.
+
+        metadata : typing.Optional[typing.Dict[str, str]]
+            Applied only when the session is created; ignored if it already exists.
 
         source : typing.Optional[SessionSourceSchedule]
 
@@ -64,6 +68,7 @@ class RawSessionsClient:
                     object_=agent, annotation=CreateSessionAgent, direction="write"
                 ),
                 "external_id": external_id,
+                "metadata": metadata,
                 "source": convert_and_respect_annotation_metadata(
                     object_=source, annotation=SessionSourceSchedule, direction="write"
                 ),
@@ -147,6 +152,7 @@ class AsyncRawSessionsClient:
         *,
         agent: CreateSessionAgent,
         external_id: str,
+        metadata: typing.Optional[typing.Dict[str, str]] = OMIT,
         source: typing.Optional[SessionSourceSchedule] = OMIT,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> AsyncHttpResponse[GetSessionResponse]:
@@ -159,6 +165,9 @@ class AsyncRawSessionsClient:
 
         external_id : str
             Caller-supplied id unique within the tenant.
+
+        metadata : typing.Optional[typing.Dict[str, str]]
+            Applied only when the session is created; ignored if it already exists.
 
         source : typing.Optional[SessionSourceSchedule]
 
@@ -178,6 +187,7 @@ class AsyncRawSessionsClient:
                     object_=agent, annotation=CreateSessionAgent, direction="write"
                 ),
                 "external_id": external_id,
+                "metadata": metadata,
                 "source": convert_and_respect_annotation_metadata(
                     object_=source, annotation=SessionSourceSchedule, direction="write"
                 ),

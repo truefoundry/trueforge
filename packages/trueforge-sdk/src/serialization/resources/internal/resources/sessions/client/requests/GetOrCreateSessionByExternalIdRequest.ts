@@ -12,6 +12,7 @@ export const GetOrCreateSessionByExternalIdRequest: core.serialization.Schema<
 > = core.serialization.object({
     agent: CreateSessionAgent,
     externalId: core.serialization.property("external_id", core.serialization.string()),
+    metadata: core.serialization.record(core.serialization.string(), core.serialization.string()).optional(),
     source: SessionSourceSchedule.optional(),
 });
 
@@ -19,6 +20,7 @@ export declare namespace GetOrCreateSessionByExternalIdRequest {
     export interface Raw {
         agent: CreateSessionAgent.Raw;
         external_id: string;
+        metadata?: Record<string, string> | null;
         source?: SessionSourceSchedule.Raw | null;
     }
 }

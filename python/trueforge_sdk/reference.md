@@ -5201,7 +5201,7 @@ client.internal.schedules.execute_run(
 </details>
 
 ## Internal Sessions
-<details><summary><code>client.internal.sessions.<a href="src/trueforge_sdk/internal/sessions/client.py#L31-L77">get_or_create_by_external_id</a>(...) -> GetSessionResponse</code></summary>
+<details><summary><code>client.internal.sessions.<a href="src/trueforge_sdk/internal/sessions/client.py#L31-L81">get_or_create_by_external_id</a>(...) -> GetSessionResponse</code></summary>
 <dl>
 <dd>
 
@@ -5265,6 +5265,14 @@ client.internal.sessions.get_or_create_by_external_id(
 <dd>
 
 **external_id:** `str` — Caller-supplied id unique within the tenant.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**metadata:** `typing.Optional[typing.Dict[str, str]]` — Applied only when the session is created; ignored if it already exists.
     
 </dd>
 </dl>
