@@ -350,6 +350,7 @@ export {
   useOptionalCustomActionRenderers,
 } from './server/CustomActionRenderersContext.js';
 export type { CustomActionRendererProps, CustomActionRenderers } from './server/CustomActionRenderersContext.js';
+export { createMockArtifactAccessServer, resetMockArtifactAccessGrants } from './server/mockArtifactAccessServer.js';
 export {
   ServerProvider,
   useAgentMetricsServer,
@@ -397,6 +398,11 @@ export type {
   AgentUIServer,
   ApprovalDecision,
   Artifact,
+  ArtifactAccessGrant,
+  ArtifactAccessRole,
+  ArtifactAccessServer,
+  ArtifactAccessSubject,
+  ArtifactAccessSubjectType,
   ArtifactFile,
   ArtifactServer,
   AuthenticateConnectorRequest,

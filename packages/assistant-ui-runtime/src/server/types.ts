@@ -1531,9 +1531,9 @@ export interface ArtifactServer<TArtifact extends Artifact = Artifact> {
 // Permissions — optional resource mutation grants
 // ---------------------------------------------------------------------------
 
-export type PermissionResourceType = 'agent' | 'schedule' | 'session' | 'tenant' | 'sandbox_environment';
+export type PermissionResourceType = 'agent' | 'schedule' | 'session' | 'tenant' | 'sandbox_environment' | 'artifact';
 
-export type ResourcePermission = 'USE' | 'MANAGE' | 'DELETE' | 'CREATE';
+export type ResourcePermission = 'USE' | 'MANAGE' | 'DELETE' | 'CREATE' | 'READ' | 'WRITE';
 
 export interface ListPermissionsRequest {
   resourceType: PermissionResourceType;
@@ -1583,6 +1583,40 @@ export interface SessionAccessServer {
   listAccess(req: { sessionId: string }): Promise<SessionAccessGrant[]>;
   grantAccess(req: { sessionId: string; subjects: SessionAccessSubject[] }): Promise<SessionAccessGrant[]>;
   revokeAccess(req: { sessionId: string } & SessionAccessSubject): Promise<void>;
+  /** Directory search for the invite input. Resolves empty when the host has no user directory. */
+  searchUsers(req: { query?: string; limit?: number; pageToken?: string }): Promise<ListResult<DirectoryUser>>;
+}
+
+// ---------------------------------------------------------------------------
+// Artifact access — share an artifact with subjects and per-subject roles
+// ---------------------------------------------------------------------------
+
+export type ArtifactAccessRole = 'artifact-viewer' | 'artifact-editor' | 'artifact-manager';
+
+export type ArtifactAccessSubjectType = 'user' | 'tenant';
+
+export interface ArtifactAccessSubject {
+  subjectType: ArtifactAccessSubjectType;
+  subjectId: string;
+  role: ArtifactAccessRole;
+}
+
+export interface ArtifactAccessGrant extends ArtifactAccessSubject {
+  /** Null for tenant grants or when the directory cannot resolve the user. */
+  displayName: string | null;
+  email: string | null;
+  createdAt: string;
+}
+
+/** Callers need artifact MANAGE permission. */
+export interface ArtifactAccessServer {
+  listAccess(req: { artifactId: string; limit?: number; pageToken?: string }): Promise<ListResult<ArtifactAccessGrant>>;
+  /** Combined grant/revoke matching POST /api/v1/role/grant. Role changes must revoke then grant. */
+  updateAccess(req: {
+    artifactId: string;
+    grant?: ArtifactAccessSubject[];
+    revoke?: { subjectId: string }[];
+  }): Promise<void>;
   /** Directory search for the invite input. Resolves empty when the host has no user directory. */
   searchUsers(req: { query?: string; limit?: number; pageToken?: string }): Promise<ListResult<DirectoryUser>>;
 }
@@ -1693,6 +1727,7 @@ export type AgentUIServerPort<
   TMetrics extends AgentMetricsServer = AgentMetricsServer,
   TPermissions extends PermissionsServer = PermissionsServer,
   TSessionAccess extends SessionAccessServer = SessionAccessServer,
+  TArtifactAccess extends ArtifactAccessServer = ArtifactAccessServer,
   TConfiguration extends ConfigurationServer = ConfigurationServer,
   TArtifacts extends ArtifactServer = ArtifactServer,
 > = TChat &
@@ -1708,6 +1743,8 @@ export type AgentUIServerPort<
     permissions?: TPermissions;
     /** Optional session sharing port; omit to hide the invite and collaborator UI. */
     sessionAccess?: TSessionAccess;
+    /** Optional artifact sharing port; omit to use the UI mock until the backend is ready. */
+    artifactAccess?: TArtifactAccess;
     /** Authenticated caller identity. Used for tenant-scoped share copy. */
     getMe?: () => Promise<{ tenantId: string }>;
   };
