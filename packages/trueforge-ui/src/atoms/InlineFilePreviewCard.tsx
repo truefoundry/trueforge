@@ -150,25 +150,17 @@ export function InlineFilePreviewCard({
         {onSave != null ? (
           <button
             type="button"
-            onClick={onSave}
+            onClick={event => {
+              event.stopPropagation();
+              onSave();
+            }}
             aria-label={`Save ${name}`}
             title="Save"
             className={auiButtonClass({ variant: 'ghost', size: 'icon', className: 'h-7 w-7' })}
           >
             <Icon name="save" size={14} />
           </button>
-        ) : (
-          <button
-            type="button"
-            onClick={onEnlarge}
-            aria-pressed={enlarged}
-            aria-label={`Enlarge ${name}`}
-            title="Enlarge preview"
-            className={auiButtonClass({ variant: 'ghost', size: 'icon', className: 'h-7 w-7' })}
-          >
-            <Icon name="expand" size={14} />
-          </button>
-        )}
+        ) : null}
         <DownloadControl
           name={name}
           downloadBusy={downloadBusy}

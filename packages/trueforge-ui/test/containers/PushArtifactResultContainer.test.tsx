@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AnalyticsProvider } from '@/analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '@/analytics/events.js';
 import { AssistantMessageContainer } from '@/containers/AssistantMessageContainer.js';
+import { SessionReplayContext } from '@/containers/sessionReplayContext.js';
 import { FilePreviewProvider, useFilePreview } from '@/filePreview/FilePreviewContext.js';
 import { ServerProvider } from '@/server/ServerContext.js';
 import type { Artifact } from '@/server/types.js';
@@ -44,11 +45,13 @@ function renderPushArtifact({
   artifacts,
   track,
   onNew,
+  replay = false,
 }: {
   result: unknown;
   artifacts?: ReturnType<typeof createMockArtifactServer>;
   track?: (eventName: string, data?: Record<string, string | number | boolean | undefined>) => void;
   onNew?: (message: AppendMessage) => Promise<void>;
+  replay?: boolean;
 }) {
   const server = createMockAgentUIServer(artifacts === undefined ? {} : { artifacts });
   return render(
@@ -72,10 +75,12 @@ function renderPushArtifact({
               },
             ]}
           >
-            <FilePreviewProvider>
-              <ThreadPrimitive.Messages>{() => <AssistantMessageContainer />}</ThreadPrimitive.Messages>
-              <PreviewProbe />
-            </FilePreviewProvider>
+            <SessionReplayContext.Provider value={replay}>
+              <FilePreviewProvider>
+                <ThreadPrimitive.Messages>{() => <AssistantMessageContainer />}</ThreadPrimitive.Messages>
+                <PreviewProbe />
+              </FilePreviewProvider>
+            </SessionReplayContext.Provider>
           </RuntimeHarness>
         </ServerProvider>
       </AnalyticsProvider>
@@ -397,6 +402,7 @@ describe('PushArtifactResultContainer', () => {
     await waitFor(() => {
       expect(onNew).toHaveBeenCalledOnce();
     });
+    expect(screen.getByLabelText('Preview target')).toHaveTextContent('none');
     expect(onNew.mock.calls[0]?.[0].content).toEqual([
       expect.objectContaining({ type: 'text', text: 'Save the artifact' }),
     ]);
@@ -424,6 +430,31 @@ describe('PushArtifactResultContainer', () => {
     await waitFor(() => {
       expect(onNew).toHaveBeenCalledOnce();
     });
+  });
+
+  it('shows save on a previewable card during session replay', async () => {
+    const artifact = sampleArtifact({
+      name: 'chart.png',
+      filesMetadata: { isDir: false, sizeBytes: 12, entryPoint: 'chart.png' },
+    });
+    const onNew = vi.fn(async () => {});
+    renderPushArtifact({
+      result: { artifact_id: artifact.id, name: artifact.name },
+      artifacts: createMockArtifactServer({
+        getArtifact: async () => artifact,
+        readArtifactFile: async () => new Blob(['png'], { type: 'image/png' }),
+      }),
+      onNew,
+      replay: true,
+    });
+
+    expect(await screen.findByRole('button', { name: `Save ${artifact.name}` })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: `Enlarge ${artifact.name}` })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: `Save ${artifact.name}` }));
+    await waitFor(() => {
+      expect(onNew).toHaveBeenCalledOnce();
+    });
+    expect(screen.getByLabelText('Preview target')).toHaveTextContent('none');
   });
 
   it('falls back to the tool card when push_artifact fails', () => {

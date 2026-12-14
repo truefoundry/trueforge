@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { InlineFilePreviewCard } from '@/atoms/InlineFilePreviewCard.js';
 
 describe('InlineFilePreviewCard', () => {
-  it('shows a scaled html thumbnail and enlarges from the card or the button', () => {
+  it('shows a scaled html thumbnail and enlarges from the card', () => {
     const onEnlarge = vi.fn();
     render(
       <InlineFilePreviewCard
@@ -23,10 +23,10 @@ describe('InlineFilePreviewCard', () => {
     expect(thumbnail.getAttribute('sandbox')).not.toContain('allow-forms');
     expect(thumbnail).toHaveAttribute('srcdoc', '<h1>Metrics</h1>');
     expect(screen.getByText('Metrics redesign')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Enlarge Metrics redesign' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Enlarge preview of Metrics redesign' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Enlarge Metrics redesign' }));
-    expect(onEnlarge).toHaveBeenCalledTimes(2);
+    expect(onEnlarge).toHaveBeenCalledOnce();
   });
 
   it('saves from the header and still enlarges from the thumbnail', () => {
