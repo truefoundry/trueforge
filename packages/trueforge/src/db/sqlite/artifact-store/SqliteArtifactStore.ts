@@ -99,35 +99,42 @@ export class SqliteArtifactStore implements IArtifactStore {
   async listArtifacts(input: ListArtifactsInput): Promise<{ data: ArtifactRecord[]; pagination: TokenPagination }> {
     const offset = decodeOffsetPageToken(input.page_token);
     const subjects = toStoredGrantSubjects({ tenant_id: input.tenant_id, subjects: input.granted_to_subjects });
+    const grantedIds =
+      subjects.length === 0
+        ? []
+        : (
+            await this.#db
+              .selectFrom('access_control')
+              .select('resource_id')
+              .distinct()
+              .where('tenant_id', '=', input.tenant_id)
+              .where('resource_type', '=', 'artifact')
+              .where('role', 'in', ARTIFACT_READ_ROLES)
+              .where(grant =>
+                grant.or(
+                  subjects.map(subject =>
+                    grant.and([
+                      grant('subject_type', '=', subject.subject_type),
+                      grant('subject_id', '=', subject.subject_id),
+                    ]),
+                  ),
+                ),
+              )
+              .execute()
+          ).map(row => row.resource_id);
     let query = this.#db
       .selectFrom('artifact')
       .select(recordColumns)
       .where('tenant_id', '=', input.tenant_id)
       .where('latest_file_metadata', 'is not', null)
-      .where(eb =>
-        eb.or([
-          eb(sql`json_extract(created_by_subject, '$.subject_id')`, '=', input.created_by_subject_id),
-          eb.exists(
-            eb
-              .selectFrom('access_control')
-              .select('access_control.resource_id')
-              .where('access_control.tenant_id', '=', input.tenant_id)
-              .where('access_control.resource_type', '=', 'artifact')
-              .whereRef('access_control.resource_id', '=', 'artifact.id')
-              .where('access_control.role', 'in', ARTIFACT_READ_ROLES)
-              .where(grant =>
-                grant.or(
-                  subjects.map(subject =>
-                    grant.and([
-                      grant('access_control.subject_type', '=', subject.subject_type),
-                      grant('access_control.subject_id', '=', subject.subject_id),
-                    ]),
-                  ),
-                ),
-              ),
-          ),
-        ]),
-      );
+      .where(eb => {
+        const createdByCaller = eb(
+          sql`json_extract(created_by_subject, '$.subject_id')`,
+          '=',
+          input.created_by_subject_id,
+        );
+        return grantedIds.length === 0 ? createdByCaller : eb.or([createdByCaller, eb('id', 'in', grantedIds)]);
+      });
     if (input.name !== undefined) {
       // Case-insensitive name substring search.
       query = query.where(sql<boolean>`instr(lower(name), lower(${input.name})) > 0`);
