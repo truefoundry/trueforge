@@ -24,3 +24,21 @@ export function draftMountsFromSpec(value: unknown): DraftMount[] {
   }
   return mounts;
 }
+
+/**
+ * Picker flush for MCP connectors. A connector already in the spec keeps its full original mount, so tool
+ * allow/deny, preload, and approval policy survive; only newly selected connectors get the picker shape.
+ */
+export function mergeDraftMcpMounts<T extends object>(
+  selected: DraftMount[],
+  original: readonly T[],
+): (T | DraftMount)[] {
+  const originalById = new Map<string, T>();
+  for (const item of original) {
+    const id = Reflect.get(item, 'id');
+    const name = Reflect.get(item, 'name');
+    const key = typeof id === 'string' ? id : name;
+    if (typeof key === 'string' && !originalById.has(key)) originalById.set(key, item);
+  }
+  return selected.map(mount => originalById.get(mount.id) ?? mount);
+}
