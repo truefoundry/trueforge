@@ -266,7 +266,7 @@ describe('SessionArtifactsContainer', () => {
     // The column collapses in place rather than unmounting, so it can animate.
     expect(column()).toHaveAttribute('data-state', 'closed');
     expect(column()).toHaveClass('invisible');
-    // Collapsed height keeps the scroll from holding space for the hidden card.
+    // Collapsed height keeps the column from holding vertical space while closed.
     expect(column()).toHaveClass('h-0');
     expect(screen.getByRole('button', { name: 'Artifacts' })).toHaveAttribute('aria-pressed', 'false');
     expect(track).toHaveBeenCalledWith(AnalyticsEvents.Artifact.SESSION_CARD_TOGGLED, { open: false });

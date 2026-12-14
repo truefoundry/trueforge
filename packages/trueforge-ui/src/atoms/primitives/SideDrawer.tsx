@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 
 import { Icon } from '../../icons/Icon.js';
 import { auiButtonClass } from '../lib/buttonClasses.js';
@@ -9,7 +9,7 @@ import { useCompactLayout } from '../lib/CompactLayoutContext.js';
 import { useCompactOverlayStyle } from '../lib/useCompactOverlayStyle.js';
 
 export type SideDrawerAnchor = 'left' | 'right';
-export type SideDrawerSize = 'sm' | 'md' | 'lg' | 'xl';
+export type SideDrawerSize = 'sm' | 'md' | 'lg' | 'xl' | '2xl';
 
 export type SideDrawerProps = {
   open: boolean;
@@ -27,6 +27,10 @@ export type SideDrawerProps = {
   /** Desktop width. Defaults to `md`. */
   size?: SideDrawerSize;
   className?: string;
+  /** Merged onto the scrollable body wrapper under the header. */
+  bodyClassName?: string;
+  /** When the body already has its own chrome (title + close), omit the drawer header. */
+  hideHeader?: boolean;
   'aria-label'?: string;
 };
 
@@ -35,6 +39,7 @@ const SIZE_WIDTH: Record<SideDrawerSize, string> = {
   md: 'md:w-[28rem]',
   lg: 'md:w-[36rem]',
   xl: 'md:w-[42rem]',
+  '2xl': 'md:w-[min(90vw,56rem)]',
 };
 
 /**
@@ -54,6 +59,8 @@ export function SideDrawer({
   anchor = 'right',
   size = 'md',
   className,
+  bodyClassName,
+  hideHeader = false,
   'aria-label': ariaLabel,
 }: SideDrawerProps) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -62,7 +69,7 @@ export function SideDrawer({
   const compact = useCompactLayout();
   const compactStyle = useCompactOverlayStyle(ref, compact);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     if (open && !el.open) el.showModal();
@@ -81,8 +88,12 @@ export function SideDrawer({
     <dialog
       ref={ref}
       aria-label={ariaLabel ?? title}
-      aria-labelledby={titleId}
-      aria-describedby={description ? descriptionId : undefined}
+      {...(hideHeader
+        ? {}
+        : {
+            'aria-labelledby': titleId,
+            ...(description ? { 'aria-describedby': descriptionId } : {}),
+          })}
       // Escape still closes via cancel; backdrop click must not (no light-dismiss).
       closedby="closerequest"
       onCancel={event => {
@@ -111,33 +122,37 @@ export function SideDrawer({
         className,
       )}
     >
-      <header className="bg-topbar-bg flex shrink-0 items-start gap-3 border-b border-border px-5 py-4">
-        {headerIcon}
-        <div className="min-w-0 flex-1">
-          <div className="flex items-baseline gap-1.5">
-            <h2 id={titleId} className="text-text-primary text-lg font-semibold tracking-tight">
-              {title}
-            </h2>
-            {titleAccessory}
+      {hideHeader ? null : (
+        <header className="bg-topbar-bg flex shrink-0 items-start gap-3 border-b border-border px-5 py-4">
+          {headerIcon}
+          <div className="min-w-0 flex-1">
+            <div className="flex items-baseline gap-1.5">
+              <h2 id={titleId} className="text-text-primary text-lg font-semibold tracking-tight">
+                {title}
+              </h2>
+              {titleAccessory}
+            </div>
+            {description ? (
+              <p id={descriptionId} className="text-text-secondary mt-1 text-sm">
+                {description}
+              </p>
+            ) : null}
           </div>
-          {description ? (
-            <p id={descriptionId} className="text-text-secondary mt-1 text-sm">
-              {description}
-            </p>
-          ) : null}
-        </div>
-        {headerActions}
-        <button
-          type="button"
-          aria-label="Close"
-          title="Close"
-          className={auiButtonClass({ variant: 'ghost', size: 'icon' })}
-          onClick={() => onOpenChange(false)}
-        >
-          <Icon name="xmark" />
-        </button>
-      </header>
-      <div className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto">{children}</div>
+          {headerActions}
+          <button
+            type="button"
+            aria-label="Close"
+            title="Close"
+            className={auiButtonClass({ variant: 'ghost', size: 'icon' })}
+            onClick={() => onOpenChange(false)}
+          >
+            <Icon name="xmark" />
+          </button>
+        </header>
+      )}
+      <div className={cn('flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto', bodyClassName)}>
+        {children}
+      </div>
       {footer ? <div className="shrink-0 border-t border-border px-5 py-3">{footer}</div> : null}
     </dialog>
   );

@@ -47,4 +47,13 @@ describe('runtimeConfigSummary', () => {
   it('omits memory when the host does not offer it', () => {
     expect(runtimeConfigSummary({ memory: { enabled: true } }).map(entry => entry.label)).not.toContain('memory');
   });
+
+  it('includes artifacts only when the host offers them', () => {
+    expect(
+      runtimeConfigSummary({ artifacts: { enabled: true } }, { artifactsOffered: true }).find(
+        entry => entry.label === 'artifacts',
+      ),
+    ).toEqual({ label: 'artifacts', value: 'on' });
+    expect(runtimeConfigSummary({ artifacts: { enabled: true } }).map(entry => entry.label)).not.toContain('artifacts');
+  });
 });

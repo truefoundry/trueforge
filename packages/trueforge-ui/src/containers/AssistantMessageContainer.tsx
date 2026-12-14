@@ -21,10 +21,12 @@ import {
   readParallelToolGroups,
 } from '../utils/parallelToolGroups.js';
 import { loaderActivityKey, loaderActivityProgress, resolveLoaderLabel } from '../utils/resolveActivityLabel.js';
-import { ASK_USER_TOOL_NAME } from '../utils/toolCallParsing.js';
+import { ASK_USER_TOOL_NAME, savedPushArtifacts } from '../utils/toolCallParsing.js';
 import { AgentStepsContainer } from './AgentStepsContainer.js';
 import { AssistantLeafPartContainer } from './AssistantLeafPartContainer.js';
 import { AssistantTextContainer } from './AssistantTextContainer.js';
+import { MessagePushArtifactsContainer } from './MessagePushArtifactsContainer.js';
+import { PushArtifactSandboxCoverageProvider } from './PushArtifactSandboxCoverage.js';
 import { ReasoningContainer } from './ReasoningContainer.js';
 import { useSessionReplay } from './sessionReplayContext.js';
 import { ToolGroupContainer, type ThreadGroupPart } from './ToolGroupContainer.js';
@@ -134,6 +136,8 @@ export function AssistantMessageContainer() {
     return null;
   }
 
+  const hasSavedPushes = savedPushArtifacts(parts).length > 0;
+
   return (
     <MessagePrimitive.Root data-role="assistant">
       <AssistantMessageBubble
@@ -145,45 +149,48 @@ export function AssistantMessageContainer() {
           )
         }
       >
-        <MessagePrimitive.GroupedParts groupBy={groupBy} indicator="never">
-          {({ part, children }) => {
-            switch (part.type) {
-              case 'group-agentSteps': {
-                const { toolCount, thinkingCount } = countAgentSteps(part.indices.flatMap(i => stepParts[i] ?? []));
-                return (
-                  <AgentStepsContainer toolCount={toolCount} thinkingCount={thinkingCount} hasFinal={hasFinal}>
-                    {children}
-                  </AgentStepsContainer>
-                );
-              }
-              case 'group-reasoning':
-                return <ReasoningContainer group={part as ThreadGroupPart} />;
-              case 'text': {
-                const index = parts.findIndex(p => p === part);
-                // Intermediate text inside Agent steps: muted + indented vs final answer
-                if (index >= 0 && index < cutIndex) {
+        <PushArtifactSandboxCoverageProvider hasSavedPushes={hasSavedPushes}>
+          <MessagePrimitive.GroupedParts groupBy={groupBy} indicator="never">
+            {({ part, children }) => {
+              switch (part.type) {
+                case 'group-agentSteps': {
+                  const { toolCount, thinkingCount } = countAgentSteps(part.indices.flatMap(i => stepParts[i] ?? []));
                   return (
-                    <div className="mb-2 ml-[1.75rem] text-xs text-text-secondary [&_.markdown-body]:text-inherit">
-                      <AssistantTextContainer />
-                    </div>
+                    <AgentStepsContainer toolCount={toolCount} thinkingCount={thinkingCount} hasFinal={hasFinal}>
+                      {children}
+                    </AgentStepsContainer>
                   );
                 }
-                return <AssistantTextContainer />;
-              }
-              case 'reasoning':
-              case 'tool-call':
-              case 'image':
-              case 'data':
-                return <AssistantLeafPartContainer part={part} />;
-              default:
-                if (isParallelToolGroupPart(part)) {
-                  return <ToolGroupContainer group={part}>{children}</ToolGroupContainer>;
+                case 'group-reasoning':
+                  return <ReasoningContainer group={part as ThreadGroupPart} />;
+                case 'text': {
+                  const index = parts.findIndex(p => p === part);
+                  // Intermediate text inside Agent steps: muted + indented vs final answer
+                  if (index >= 0 && index < cutIndex) {
+                    return (
+                      <div className="mb-2 ml-[1.75rem] text-xs text-text-secondary [&_.markdown-body]:text-inherit">
+                        <AssistantTextContainer />
+                      </div>
+                    );
+                  }
+                  return <AssistantTextContainer />;
                 }
-                return null;
-            }
-          }}
-        </MessagePrimitive.GroupedParts>
-        {showIndicator ? <MessageIndicator label={loaderLabel} /> : null}
+                case 'reasoning':
+                case 'tool-call':
+                case 'image':
+                case 'data':
+                  return <AssistantLeafPartContainer part={part} />;
+                default:
+                  if (isParallelToolGroupPart(part)) {
+                    return <ToolGroupContainer group={part}>{children}</ToolGroupContainer>;
+                  }
+                  return null;
+              }
+            }}
+          </MessagePrimitive.GroupedParts>
+          <MessagePushArtifactsContainer />
+          {showIndicator ? <MessageIndicator label={loaderLabel} /> : null}
+        </PushArtifactSandboxCoverageProvider>
       </AssistantMessageBubble>
     </MessagePrimitive.Root>
   );

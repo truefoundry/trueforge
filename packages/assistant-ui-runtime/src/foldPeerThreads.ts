@@ -760,7 +760,7 @@ function findToolCallInBucket(bucket: ThreadBucket, toolCallId: string): SdkTool
 
 export type ToolApprovalPolicyTarget = Pick<ToolApprovalPolicyItem, 'serverName' | 'name'>;
 
-/** Deferred MCP invoke wrapper — wire `toolInfo` stays system/`call_tool`; policy keys live in args. */
+/** In-progress deferred calls carry wrapper metadata; their final delta resolves the target. */
 const DEFERRED_CALL_TOOL_NAME = 'call_tool';
 
 function parseDeferredCallToolPolicyTarget(argsText: string): ToolApprovalPolicyTarget | undefined {
@@ -780,9 +780,8 @@ function parseDeferredCallToolPolicyTarget(argsText: string): ToolApprovalPolicy
 }
 
 /**
- * Backend policy key is `(serverName, name)`. Direct MCP calls expose that on
- * `toolInfo`; deferred tools stream as `call_tool` with system toolInfo, so
- * the underlying target is read from the call arguments instead.
+ * Backend policy key is `(serverName, name)`. Direct and resolved deferred calls
+ * expose it on `toolInfo`; unresolved deferred wrappers fall back to their arguments.
  */
 export function resolveToolApprovalPolicyTarget({
   state,

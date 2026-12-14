@@ -106,11 +106,11 @@ export function StackChatPanel({ className, threadHeaderEnd }: StackChatPanelPro
           </Suspense>
         </div>
       ) : sessionsOpen ? (
-        <div className="min-h-0 flex-1">
+        <div data-slot="aui_main-pane" className="relative min-h-0 flex-1">
           <SessionsPage />
         </div>
       ) : libraryOpen && shell?.libraryAgentId != null ? (
-        <div className="min-h-0 flex-1">
+        <div data-slot="aui_main-pane" className="relative min-h-0 flex-1">
           <AgentDetailsPage key={shell.libraryAgentId} agentId={shell.libraryAgentId} />
         </div>
       ) : libraryOpen ? (
