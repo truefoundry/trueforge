@@ -118,7 +118,6 @@ const app = createServerApp({
   withTransaction: callback => db.transaction().execute(callback),
   scheduleStore: new SqliteScheduleStore(db),
   channelStore: new SqliteChannelStore(db),
-  verifySlackBotToken: () => Promise.reject(new Error('Not used while writing OpenAPI')),
   artifactStore: new SqliteArtifactStore(db),
   tokenStore,
   sessionStore,

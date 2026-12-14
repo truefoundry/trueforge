@@ -1,8 +1,6 @@
-import { SlackApiError } from '@chat-adapter/slack/api';
 import { AgentSpecSchema } from '@truefoundry/trueforge-core/agent-session';
 import { createChannelsRouter } from '../../../src/apis/channels';
 import { createdBySubjectFromRequestContext, STANDALONE_REQUEST_CONTEXT } from '../../../src/auth/identity';
-import type { SlackBotIdentity } from '../../../src/channels/slack/slackApi';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import { SqliteAgentStore } from '../../../src/db/sqlite/agent-store/SqliteAgentStore';
 import { SqliteChannelStore } from '../../../src/db/sqlite/channel-store/SqliteChannelStore';
@@ -14,7 +12,6 @@ const TENANT = STANDALONE_REQUEST_CONTEXT.tenant_id;
 const APP_ID = 'A0SLACKAPP';
 const SIGNING_SECRET = 'test-signing-secret';
 const BOT_TOKEN = 'xoxb-test';
-const IDENTITY: SlackBotIdentity = { app_id: APP_ID, bot_user_id: 'U0BOT', team_id: 'T0TEAM' };
 
 const channelReadySpec = {
   model: { type: 'fixed', name: 'anthropic/claude-sonnet-4-6' },
@@ -48,12 +45,10 @@ async function setup() {
   await migrateSqliteToLatest(db);
   const agentStore = new SqliteAgentStore(db);
   const channelStore = new SqliteChannelStore(db);
-  const verifySlackBotToken = jest.fn((_botToken: string) => Promise.resolve(IDENTITY));
   const router = mountWithErrorHandler(
     createChannelsRouter({
       channelStore,
       resolveAgentStore: () => agentStore,
-      verifySlackBotToken,
       withTransaction: callback => db.transaction().execute(callback),
       resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
     }),
@@ -71,19 +66,18 @@ async function setup() {
   async function createChannel(body: Record<string, unknown>): Promise<Response> {
     return router.request('/', jsonInit({ method: 'POST', body }));
   }
-  return { router, channelStore, verifySlackBotToken, seedAgent, createChannel };
+  return { router, channelStore, seedAgent, createChannel };
 }
 
 describe('channels router', () => {
-  it('creates a Slack channel: redacted secrets out, bot identity from Slack kept internal', async () => {
-    const { channelStore, verifySlackBotToken, seedAgent, createChannel } = await setup();
+  it('creates a Slack channel, storing the manifest as sent and returning secrets redacted', async () => {
+    const { channelStore, seedAgent, createChannel } = await setup();
     await seedAgent({ name: 'support' });
 
     const response = await createChannel({ agent_name: 'support', name: 'slack', manifest: slackManifest() });
 
     expect(response.status).toBe(201);
     const { data } = (await response.json()) as { data: WireChannel };
-    expect(verifySlackBotToken).toHaveBeenCalledWith(BOT_TOKEN);
     expect(Object.keys(data).sort()).toEqual([
       'agent_name',
       'created_at',
@@ -102,23 +96,29 @@ describe('channels router', () => {
       status: 'active',
     });
     const stored = await channelStore.getChannel({ tenant_id: TENANT, id: data.id });
-    expect(stored?.manifest).toMatchObject({ bot_token: BOT_TOKEN, bot_user_id: 'U0BOT', team_id: 'T0TEAM' });
+    expect(stored?.manifest).toEqual({ ...slackManifest(), status: 'active' });
   });
 
-  it('rejects the bot identity fields in a request', async () => {
-    const { verifySlackBotToken, seedAgent, createChannel } = await setup();
+  it('rejects redacted secrets on create and unknown manifest fields', async () => {
+    const { seedAgent, createChannel } = await setup();
     await seedAgent({ name: 'support' });
-    const response = await createChannel({
+    const redacted = await createChannel({
       agent_name: 'support',
       name: 'slack',
-      manifest: slackManifest({ bot_user_id: 'U0OTHER' }),
+      manifest: slackManifest({ bot_token: toRedactedSecretValue(BOT_TOKEN) }),
     });
-    expect(response.status).toBe(400);
-    expect(verifySlackBotToken).not.toHaveBeenCalled();
+    expect(redacted.status).toBe(400);
+
+    const unknownField = await createChannel({
+      agent_name: 'support',
+      name: 'slack',
+      manifest: slackManifest({ bot_user_id: 'U0BOT' }),
+    });
+    expect(unknownField.status).toBe(400);
   });
 
   it('rejects agents that need someone in the TrueForge UI', async () => {
-    const { verifySlackBotToken, seedAgent, createChannel } = await setup();
+    const { seedAgent, createChannel } = await setup();
     await seedAgent({
       name: 'chatty',
       spec: {
@@ -132,28 +132,10 @@ describe('channels router', () => {
     expect(error.message).toContain('Generative UI');
     expect(error.message).toContain('Ask-user questions');
     expect(error.message).toContain('MCP server "github"');
-    expect(verifySlackBotToken).not.toHaveBeenCalled();
-  });
-
-  it('rejects a token Slack refuses or that belongs to another app', async () => {
-    const { verifySlackBotToken, seedAgent, createChannel } = await setup();
-    await seedAgent({ name: 'support' });
-    const body = { agent_name: 'support', name: 'slack', manifest: slackManifest() };
-
-    verifySlackBotToken.mockRejectedValueOnce(
-      new SlackApiError('Slack auth.test failed: invalid_auth', {
-        method: 'auth.test',
-        response: { ok: false, error: 'invalid_auth' },
-      }),
-    );
-    expect((await createChannel(body)).status).toBe(400);
-
-    verifySlackBotToken.mockResolvedValueOnce({ ...IDENTITY, app_id: 'A0OTHER' });
-    expect((await createChannel(body)).status).toBe(400);
   });
 
   it('allows one channel per Slack app and one Slack channel per agent', async () => {
-    const { verifySlackBotToken, seedAgent, createChannel } = await setup();
+    const { seedAgent, createChannel } = await setup();
     await seedAgent({ name: 'support' });
     await seedAgent({ name: 'billing' });
     expect((await createChannel({ agent_name: 'support', name: 'slack', manifest: slackManifest() })).status).toBe(201);
@@ -161,7 +143,6 @@ describe('channels router', () => {
     const sameApp = await createChannel({ agent_name: 'billing', name: 'slack', manifest: slackManifest() });
     expect(sameApp.status).toBe(409);
 
-    verifySlackBotToken.mockResolvedValueOnce({ ...IDENTITY, app_id: 'A0SECOND' });
     const secondSlack = await createChannel({
       agent_name: 'support',
       name: 'slack-two',
@@ -171,12 +152,11 @@ describe('channels router', () => {
     expect(await secondSlack.json()).toEqual({ error: { message: 'Agent already has a slack channel' } });
   });
 
-  it('PUT takes a GET result back unchanged, keeps redacted secrets, and re-checks a new token', async () => {
-    const { router, channelStore, verifySlackBotToken, seedAgent, createChannel } = await setup();
+  it('PUT takes a GET result back unchanged, keeps redacted secrets, and stores a rotated token', async () => {
+    const { router, channelStore, seedAgent, createChannel } = await setup();
     await seedAgent({ name: 'support' });
     const created = await createChannel({ agent_name: 'support', name: 'slack', manifest: slackManifest() });
     const { data } = (await created.json()) as { data: WireChannel };
-    verifySlackBotToken.mockClear();
 
     const paused = await router.request(
       `/${data.id}`,
@@ -184,15 +164,9 @@ describe('channels router', () => {
     );
 
     expect(paused.status).toBe(200);
-    expect(verifySlackBotToken).not.toHaveBeenCalled();
     const stored = await channelStore.getChannel({ tenant_id: TENANT, id: data.id });
     expect(stored).toMatchObject({ agent_name: 'support', name: 'support-bot', status: 'paused' });
-    expect(stored?.manifest).toMatchObject({
-      signing_secret: SIGNING_SECRET,
-      bot_token: BOT_TOKEN,
-      bot_user_id: 'U0BOT',
-      team_id: 'T0TEAM',
-    });
+    expect(stored?.manifest).toMatchObject({ signing_secret: SIGNING_SECRET, bot_token: BOT_TOKEN });
 
     const rotated = await router.request(
       `/${data.id}`,
@@ -202,7 +176,8 @@ describe('channels router', () => {
       }),
     );
     expect(rotated.status).toBe(200);
-    expect(verifySlackBotToken).toHaveBeenCalledWith('xoxb-test-rotated');
+    const afterRotation = await channelStore.getChannel({ tenant_id: TENANT, id: data.id });
+    expect(afterRotation?.manifest.bot_token).toBe('xoxb-test-rotated');
   });
 
   it('PUT cannot move a channel to another agent', async () => {

@@ -28,7 +28,7 @@ import type {
 } from '@truefoundry/trueforge-core/core';
 import type { CurrentContextUsage } from '@truefoundry/trueforge-core/core/runtime/contextUsage';
 import type { ColumnType, Generated, JSONColumnType } from 'kysely';
-import type { ChannelStatus, ChannelType, StoredChannelManifest } from '../../schemas/channel';
+import type { ChannelManifest, ChannelStatus, ChannelType } from '../../schemas/channel';
 import type { ConfigurationManifest } from '../../schemas/configuration';
 import type { DecisionModelManifest } from '../../schemas/decisionModel';
 import type { McpServerManifest } from '../../schemas/mcpServer';
@@ -620,7 +620,7 @@ export interface AgentChannelTable {
   name: string;
   /** Inbound routing key: the Slack app id for `slack`. */
   external_ref: string;
-  manifest: JSONColumnType<StoredChannelManifest, StoredChannelManifest, StoredChannelManifest>;
+  manifest: JSONColumnType<ChannelManifest, ChannelManifest, ChannelManifest>;
   /** Mirrors `manifest.status`. */
   status: ChannelStatus;
   created_by_subject: JSONColumnType<Subject, Subject, Subject>;

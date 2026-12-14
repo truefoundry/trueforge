@@ -1,11 +1,6 @@
 /** DB-backed agent channels: one `agent_channel` row connects an external messaging app to an agent. */
 import type { Subject, TokenPagination } from '@truefoundry/trueforge-core/agent-session';
-import {
-  StoredChannelManifestSchema,
-  type ChannelStatus,
-  type ChannelType,
-  type StoredChannelManifest,
-} from '../schemas/channel';
+import { ChannelManifestSchema, type ChannelManifest, type ChannelStatus, type ChannelType } from '../schemas/channel';
 
 export interface ChannelRecord {
   id: string;
@@ -18,7 +13,7 @@ export interface ChannelRecord {
   name: string;
   /** The external app's id; the Slack app id for `slack`. */
   external_ref: string;
-  manifest: StoredChannelManifest;
+  manifest: ChannelManifest;
   status: ChannelStatus;
   created_by_subject: Subject;
   /** ISO-8601 UTC instant. */
@@ -28,12 +23,12 @@ export interface ChannelRecord {
 }
 
 /** Re-parse persisted manifest JSON so schema defaults materialize for rows written before a field existed. */
-export function parseStoredChannelManifest(manifest: unknown): StoredChannelManifest {
-  return StoredChannelManifestSchema.parse(manifest);
+export function parseStoredChannelManifest(manifest: unknown): ChannelManifest {
+  return ChannelManifestSchema.parse(manifest);
 }
 
 /** The external app a manifest belongs to; the Slack app id for `slack`. */
-export function channelExternalRef(manifest: StoredChannelManifest): string {
+export function channelExternalRef(manifest: ChannelManifest): string {
   return manifest.app_id;
 }
 
@@ -57,7 +52,7 @@ export interface CreateChannelInput {
   agent_id: string;
   agent_name: string;
   name: string;
-  manifest: StoredChannelManifest;
+  manifest: ChannelManifest;
   created_by_subject: Subject;
 }
 
@@ -66,7 +61,7 @@ export interface UpdateChannelInput {
   tenant_id: string;
   id: string;
   name: string;
-  manifest: StoredChannelManifest;
+  manifest: ChannelManifest;
 }
 
 export interface DeleteChannelInput {

@@ -280,8 +280,6 @@ describe('agents router', () => {
       signing_secret: 'test-signing-secret',
       bot_token: 'xoxb-test',
       status: 'active' as const,
-      bot_user_id: 'U0BOT',
-      team_id: 'T0TEAM',
     };
     const channel = await channelStore.createChannel({
       tenant_id: 'default',

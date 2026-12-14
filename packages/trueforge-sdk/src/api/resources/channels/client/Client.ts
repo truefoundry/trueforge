@@ -162,7 +162,7 @@ export class ChannelsClient {
     }
 
     /**
-     * Connect an external messaging app to an agent, at most one per channel type. The app's credentials are checked before saving, and the agent must be able to run without a person answering it.
+     * Connect an external messaging app to an agent, at most one per channel type. The agent must be able to run without a person answering it.
      *
      * @param {TrueForge.CreateChannelRequest} request
      * @param {ChannelsClient.RequestOptions} requestOptions - Request-specific configuration.
@@ -432,7 +432,7 @@ export class ChannelsClient {
     }
 
     /**
-     * Replace the name and manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.
+     * Replace the name and manifest; the agent is fixed at create. A redacted secret keeps the stored value.
      *
      * @param {string} channel_id - Immutable channel identifier.
      * @param {TrueForge.UpdateChannelRequest} request

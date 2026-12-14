@@ -47,7 +47,6 @@ import type { ModelCatalog } from './catalog/ModelCatalog';
 import type { SandboxCatalog } from './catalog/SandboxCatalog';
 import type { SkillCatalog } from './catalog/SkillCatalog';
 import type { WebSearchCatalog } from './catalog/WebSearchCatalog';
-import type { VerifySlackBotToken } from './channels/slack/slackApi';
 import configuration, { getPublicUiBasePath, getTrueForgeAuthMode, TrueForgeAuthMode } from './config';
 import type { IAccessControlStore } from './db/accessControlStore';
 import type { AgentRecord, IAgentStore } from './db/agentStore';
@@ -351,8 +350,6 @@ export interface ServerDeps<TTransaction> {
   sandboxProviderStore: ISandboxProviderStore<TTransaction>;
   scheduleStore: IScheduleStore<TTransaction>;
   channelStore: IChannelStore<TTransaction>;
-  /** Asks Slack who a bot token belongs to; stubbed in tests. */
-  verifySlackBotToken: VerifySlackBotToken;
   artifactStore: IArtifactStore;
   sessionMetricsStore: ISessionMetricsStore;
   sessions: Sessions<TTransaction>;
@@ -585,7 +582,6 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
       createChannelsRouter({
         channelStore: deps.channelStore,
         resolveAgentStore: resolveHttpAgentStore,
-        verifySlackBotToken: deps.verifySlackBotToken,
         withTransaction: deps.withTransaction,
         resolveRequestContext,
       }),

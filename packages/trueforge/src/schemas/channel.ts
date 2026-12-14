@@ -12,32 +12,21 @@ export const ChannelStatusSchema = z
 const SecretFieldDescription =
   'Responses are redacted; on PUT, a real value sets/rotates and a redacted value keeps the stored secret.';
 
-const slackChannelFields = {
-  type: z.literal('slack').describe('Channel kind.'),
-  app_id: z.string().trim().min(1).describe('Slack app id (`api_app_id`). A Slack app can back one channel.'),
-  signing_secret: z.string().min(1).describe(`Slack signing secret. ${SecretFieldDescription}`),
-  bot_token: z.string().min(1).describe(`Slack bot token (xoxb-…). ${SecretFieldDescription}`),
-  status: ChannelStatusSchema.default('active'),
-};
+export const SlackChannelManifestSchema = z
+  .object({
+    type: z.literal('slack').describe('Channel kind.'),
+    app_id: z.string().trim().min(1).describe('Slack app id (`api_app_id`). A Slack app can back one channel.'),
+    signing_secret: z.string().min(1).describe(`Slack signing secret. ${SecretFieldDescription}`),
+    bot_token: z.string().min(1).describe(`Slack bot token (xoxb-…). ${SecretFieldDescription}`),
+    status: ChannelStatusSchema.default('active'),
+  })
+  .strict()
+  .openapi('SlackChannelManifest');
 
-export const SlackChannelManifestSchema = z.object(slackChannelFields).strict().openapi('SlackChannelManifest');
-
-/** Channel document sent by clients and returned with secrets redacted; one member per channel type. */
+/** Channel document sent by clients, stored as is, and returned with secrets redacted; one member per channel type. */
 export const ChannelManifestSchema = z
   .discriminatedUnion('type', [SlackChannelManifestSchema])
   .openapi('ChannelManifest');
-
-/**
- * Persisted Slack manifest: the client document plus the bot identity Slack reported when the
- * token was saved. Never sent over the wire. Not strict, so rows written before a field was removed still load.
- */
-const StoredSlackChannelManifestSchema = z.object({
-  ...slackChannelFields,
-  bot_user_id: z.string().min(1),
-  team_id: z.string().min(1),
-});
-
-export const StoredChannelManifestSchema = z.discriminatedUnion('type', [StoredSlackChannelManifestSchema]);
 
 export const ChannelSchema = z
   .object({
@@ -82,7 +71,6 @@ export const DeleteChannelResponseSchema = z.object({}).openapi('DeleteChannelRe
 export type ChannelType = z.infer<typeof ChannelTypeSchema>;
 export type ChannelStatus = z.infer<typeof ChannelStatusSchema>;
 export type ChannelManifest = z.infer<typeof ChannelManifestSchema>;
-export type StoredChannelManifest = z.infer<typeof StoredChannelManifestSchema>;
 export type Channel = z.infer<typeof ChannelSchema>;
 export type CreateChannelRequest = z.infer<typeof CreateChannelRequestSchema>;
 export type UpdateChannelRequest = z.infer<typeof UpdateChannelRequestSchema>;

@@ -4,7 +4,7 @@ import {
   paginateOffsetRows,
 } from '@truefoundry/trueforge-core/agent-session/store/OffsetPageToken';
 import type { ExpressionBuilder, Kysely, Transaction } from 'kysely';
-import type { ChannelStatus, ChannelType, StoredChannelManifest } from '../../../schemas/channel';
+import type { ChannelManifest, ChannelStatus, ChannelType } from '../../../schemas/channel';
 import { newId } from '../../../utils/id';
 import {
   ChannelAgentTypeConflictError,
@@ -34,7 +34,7 @@ function channelColumns(eb: ExpressionBuilder<Database, 'agent_channel'>) {
     'agent_name' as const,
     'name' as const,
     'external_ref' as const,
-    jsonText<StoredChannelManifest>(eb.ref('manifest')).as('manifest'),
+    jsonText<ChannelManifest>(eb.ref('manifest')).as('manifest'),
     'status' as const,
     jsonText<Subject>(eb.ref('created_by_subject')).as('created_by_subject'),
     'created_at' as const,
@@ -50,7 +50,7 @@ interface ChannelRow {
   agent_name: string;
   name: string;
   external_ref: string;
-  manifest: StoredChannelManifest;
+  manifest: ChannelManifest;
   status: ChannelStatus;
   created_by_subject: Subject;
   created_at: string;
@@ -65,15 +65,18 @@ function toRecord(row: ChannelRow): ChannelRecord {
   };
 }
 
-/** better-sqlite3 names the violated columns in the message, e.g. `agent_channel.type, agent_channel.external_ref`. */
+/**
+ * better-sqlite3 names the violated columns in the message, e.g. `agent_channel.type, agent_channel.external_ref`.
+ * Read by shape like isUniqueViolation: the native error can come from another realm, so `instanceof Error` fails.
+ */
 function violatedColumns(error: unknown): string {
-  return error instanceof Error ? error.message : '';
+  if (typeof error !== 'object' || error === null || !('message' in error)) {
+    return '';
+  }
+  return typeof error.message === 'string' ? error.message : '';
 }
 
-function toConflictError(
-  input: { tenant_id: string; name: string; manifest: StoredChannelManifest },
-  error: unknown,
-): Error {
+function toConflictError(input: { tenant_id: string; name: string; manifest: ChannelManifest }, error: unknown): Error {
   const columns = violatedColumns(error);
   if (columns.includes('agent_channel.agent_id, agent_channel.type')) {
     return new ChannelAgentTypeConflictError({ type: input.manifest.type }, { cause: error });

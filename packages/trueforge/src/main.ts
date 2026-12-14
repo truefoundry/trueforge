@@ -108,7 +108,6 @@ import { ModelCatalog } from './catalog/ModelCatalog';
 import { SandboxCatalog } from './catalog/SandboxCatalog';
 import { SkillCatalog } from './catalog/SkillCatalog';
 import { WebSearchCatalog } from './catalog/WebSearchCatalog';
-import { verifySlackBotToken } from './channels/slack/slackApi';
 import { type DistributedServerConfiguration } from './config';
 import { createController } from './controller';
 import { memoryIngestFromConfig } from './controller/memoryIngest';
@@ -725,7 +724,6 @@ async function createServerRuntime<TTransaction>(persistence: ServerPersistence<
     sandboxProviderStore,
     scheduleStore,
     channelStore,
-    verifySlackBotToken,
     sessionMetricsStore,
     sessions,
     sessionStore,

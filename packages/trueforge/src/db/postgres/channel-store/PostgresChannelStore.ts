@@ -4,7 +4,7 @@ import {
   paginateOffsetRows,
 } from '@truefoundry/trueforge-core/agent-session/store/OffsetPageToken';
 import type { Kysely, Selectable, Transaction } from 'kysely';
-import type { StoredChannelManifest } from '../../../schemas/channel';
+import type { ChannelManifest } from '../../../schemas/channel';
 import { newId } from '../../../utils/id';
 import {
   ChannelAgentTypeConflictError,
@@ -42,10 +42,7 @@ function toRecord(row: Selectable<AgentChannelTable>): ChannelRecord {
   };
 }
 
-function toConflictError(
-  input: { tenant_id: string; name: string; manifest: StoredChannelManifest },
-  error: unknown,
-): Error {
+function toConflictError(input: { tenant_id: string; name: string; manifest: ChannelManifest }, error: unknown): Error {
   if (isPgConstraint(error, AGENT_CHANNEL_AGENT_TYPE_UQ)) {
     return new ChannelAgentTypeConflictError({ type: input.manifest.type }, { cause: error });
   }

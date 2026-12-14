@@ -31,7 +31,7 @@ import type {
 } from '@truefoundry/trueforge-core/core';
 import type { CurrentContextUsage } from '@truefoundry/trueforge-core/core/runtime/contextUsage';
 import type { ColumnType, Generated, JSONColumnType } from 'kysely';
-import type { ChannelStatus, ChannelType, StoredChannelManifest } from '../../schemas/channel';
+import type { ChannelManifest, ChannelStatus, ChannelType } from '../../schemas/channel';
 import type { ConfigurationManifest } from '../../schemas/configuration';
 import type { DecisionModelManifest } from '../../schemas/decisionModel';
 import type { McpServerManifest } from '../../schemas/mcpServer';
@@ -449,7 +449,7 @@ export interface AgentChannelTable {
   agent_name: string;
   name: string;
   external_ref: string;
-  manifest: JsonbColumn<StoredChannelManifest>;
+  manifest: JsonbColumn<ChannelManifest>;
   status: ChannelStatus;
   created_by_subject: JsonbColumn<Subject>;
   created_at: string;

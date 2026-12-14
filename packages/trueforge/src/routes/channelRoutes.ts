@@ -103,8 +103,8 @@ export const createChannelRoute = createRoute({
   tags: [OpenApiTag.CHANNELS],
   summary: 'Create a channel',
   description:
-    "Connect an external messaging app to an agent, at most one per channel type. The app's credentials are " +
-    'checked before saving, and the agent must be able to run without a person answering it.',
+    'Connect an external messaging app to an agent, at most one per channel type. The agent must be able to ' +
+    'run without a person answering it.',
   'x-fern-sdk-group-name': ['channels'],
   'x-fern-sdk-method-name': 'create',
   request: {
@@ -117,7 +117,7 @@ export const createChannelRoute = createRoute({
     },
     400: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Invalid body, a redacted secret on create, or credentials the app rejects.',
+      description: 'Invalid body, or a redacted secret on create.',
     },
     401: unauthorized,
     403: forbidden,
@@ -142,8 +142,7 @@ export const updateChannelRoute = createRoute({
   path: '/{channel_id}',
   tags: [OpenApiTag.CHANNELS],
   summary: 'Update a channel',
-  description:
-    'Replace the name and manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.',
+  description: 'Replace the name and manifest; the agent is fixed at create. A redacted secret keeps the stored value.',
   'x-fern-sdk-group-name': ['channels'],
   'x-fern-sdk-method-name': 'update',
   request: {
@@ -157,7 +156,7 @@ export const updateChannelRoute = createRoute({
     },
     400: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Invalid body or credentials the app rejects.',
+      description: 'Invalid body, or a redacted secret with no stored value to keep.',
     },
     401: unauthorized,
     403: forbidden,
@@ -167,7 +166,7 @@ export const updateChannelRoute = createRoute({
     },
     409: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Name taken, app already used, or the channel changed concurrently.',
+      description: 'Name taken for this agent, or the app already backs a channel.',
     },
   },
 });

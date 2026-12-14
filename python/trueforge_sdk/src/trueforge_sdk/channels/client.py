@@ -90,7 +90,7 @@ class ChannelsClient:
         request_options: typing.Optional[RequestOptions] = None,
     ) -> GetChannelResponse:
         """
-        Connect an external messaging app to an agent, at most one per channel type. The app's credentials are checked before saving, and the agent must be able to run without a person answering it.
+        Connect an external messaging app to an agent, at most one per channel type. The agent must be able to run without a person answering it.
 
         Parameters
         ----------
@@ -172,7 +172,7 @@ class ChannelsClient:
         request_options: typing.Optional[RequestOptions] = None,
     ) -> GetChannelResponse:
         """
-        Replace the name and manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.
+        Replace the name and manifest; the agent is fixed at create. A redacted secret keeps the stored value.
 
         Parameters
         ----------
@@ -331,7 +331,7 @@ class AsyncChannelsClient:
         request_options: typing.Optional[RequestOptions] = None,
     ) -> GetChannelResponse:
         """
-        Connect an external messaging app to an agent, at most one per channel type. The app's credentials are checked before saving, and the agent must be able to run without a person answering it.
+        Connect an external messaging app to an agent, at most one per channel type. The agent must be able to run without a person answering it.
 
         Parameters
         ----------
@@ -431,7 +431,7 @@ class AsyncChannelsClient:
         request_options: typing.Optional[RequestOptions] = None,
     ) -> GetChannelResponse:
         """
-        Replace the name and manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.
+        Replace the name and manifest; the agent is fixed at create. A redacted secret keeps the stored value.
 
         Parameters
         ----------

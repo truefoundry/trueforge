@@ -5,20 +5,18 @@ import {
   ChannelExternalRefConflictError,
   type IChannelStore,
 } from '../../src/db/channelStore';
-import type { ChannelStatus, StoredChannelManifest } from '../../src/schemas/channel';
+import type { ChannelManifest, ChannelStatus } from '../../src/schemas/channel';
 
 const TENANT = 'default';
 const USER_SUBJECT: Subject = { subject_id: 'tester', subject_type: 'user', subject_display_name: 'tester' };
 
-function manifest(overrides: Partial<StoredChannelManifest> = {}): StoredChannelManifest {
+function manifest(overrides: Partial<ChannelManifest> = {}): ChannelManifest {
   return {
     type: 'slack',
     app_id: 'A0APP',
     signing_secret: 'test-signing-secret',
     bot_token: 'xoxb-test',
     status: 'active',
-    bot_user_id: 'U0BOT',
-    team_id: 'T0TEAM',
     ...overrides,
   };
 }
