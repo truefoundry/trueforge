@@ -22,6 +22,7 @@ export type PushArtifactResultProps = {
   enlarged?: boolean;
   onOpen?: () => void;
   onDownload?: () => void;
+  onSave?: () => void;
   downloadBusy?: boolean;
 };
 
@@ -116,6 +117,7 @@ export function PushArtifactResult({
   enlarged = false,
   onOpen,
   onDownload,
+  onSave,
   downloadBusy = false,
 }: PushArtifactResultProps) {
   if (previewView != null && status === PushArtifactStatus.Ready && onOpen != null) {
@@ -127,6 +129,7 @@ export function PushArtifactResult({
           enlarged={enlarged}
           onEnlarge={onOpen}
           downloadBusy={downloadBusy}
+          {...(onSave != null ? { onSave } : {})}
           {...(onDownload != null ? { onDownload } : {})}
         />
       </div>

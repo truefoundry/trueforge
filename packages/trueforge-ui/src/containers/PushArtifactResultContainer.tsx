@@ -9,6 +9,7 @@ import { PushArtifactStatus } from '../atoms/artifacts/PushArtifactResult.js';
 import { useOptionalFilePreview, type SandboxFilePreviewTarget } from '../filePreview/FilePreviewContext.js';
 import { inlinePreviewKind } from '../filePreview/readFilePreview.js';
 import { useLoadedFilePreview } from '../filePreview/useLoadedFilePreview.js';
+import { useSaveArtifactPrompt } from '../hooks/useSaveArtifactPrompt.js';
 import { useOptionalArtifactServer } from '../server/ServerContext.js';
 import type { Artifact } from '../server/types.js';
 import { useSlot } from '../theme/SlotsProvider.js';
@@ -89,6 +90,8 @@ export function PushArtifactResultContainer({ toolCallId, artifactId, name }: Pu
     preview.open(target);
   }, [preview, target, artifact, track]);
 
+  const onSave = useSaveArtifactPrompt(artifactId);
+
   const handleDownload = useCallback(() => {
     // Folders have no archive download; the API only serves one file at a time.
     if (artifactServer == null || artifact == null || artifact.filesMetadata.isDir || downloadBusy) return;
@@ -134,6 +137,7 @@ export function PushArtifactResultContainer({ toolCallId, artifactId, name }: Pu
       enlarged={enlarged}
       onOpen={handleOpen}
       downloadBusy={downloadBusy}
+      {...(previewable ? { onSave } : {})}
       {...(canDownload ? { onDownload: handleDownload } : {})}
       {...(previewable ? { previewView: loaded.view } : {})}
     />

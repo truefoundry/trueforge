@@ -28,4 +28,27 @@ describe('InlineFilePreviewCard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Enlarge Metrics redesign' }));
     expect(onEnlarge).toHaveBeenCalledTimes(2);
   });
+
+  it('saves from the header and still enlarges from the thumbnail', () => {
+    const onEnlarge = vi.fn();
+    const onSave = vi.fn();
+    render(
+      <InlineFilePreviewCard
+        name="Metrics redesign"
+        enlarged={false}
+        view={{ status: 'html', text: '<h1>Metrics</h1>' }}
+        onEnlarge={onEnlarge}
+        onSave={onSave}
+        onDownload={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: 'Enlarge Metrics redesign' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save Metrics redesign' }));
+    expect(onSave).toHaveBeenCalledOnce();
+    expect(onEnlarge).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enlarge preview of Metrics redesign' }));
+    expect(onEnlarge).toHaveBeenCalledOnce();
+  });
 });

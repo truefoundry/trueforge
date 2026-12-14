@@ -11,6 +11,8 @@ export type InlineFilePreviewCardProps = {
   view: FilePreviewView;
   enlarged: boolean;
   onEnlarge: () => void;
+  /** When set, the card shows save in place of the enlarge button. Clicking the thumbnail still enlarges. */
+  onSave?: () => void;
   onDownload?: () => void;
   downloadHref?: string;
   downloadBusy?: boolean;
@@ -122,6 +124,7 @@ export function InlineFilePreviewCard({
   view,
   enlarged,
   onEnlarge,
+  onSave,
   onDownload,
   downloadHref,
   downloadBusy = false,
@@ -145,16 +148,28 @@ export function InlineFilePreviewCard({
       </button>
       <footer className="flex items-center gap-1 border-t border-border px-2.5 py-1.5">
         <span className="min-w-0 flex-1 truncate text-sm text-text-primary">{name}</span>
-        <button
-          type="button"
-          onClick={onEnlarge}
-          aria-pressed={enlarged}
-          aria-label={`Enlarge ${name}`}
-          title="Enlarge preview"
-          className={auiButtonClass({ variant: 'ghost', size: 'icon', className: 'h-7 w-7' })}
-        >
-          <Icon name="expand" size={14} />
-        </button>
+        {onSave != null ? (
+          <button
+            type="button"
+            onClick={onSave}
+            aria-label={`Save ${name}`}
+            title="Save"
+            className={auiButtonClass({ variant: 'ghost', size: 'icon', className: 'h-7 w-7' })}
+          >
+            <Icon name="save" size={14} />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onEnlarge}
+            aria-pressed={enlarged}
+            aria-label={`Enlarge ${name}`}
+            title="Enlarge preview"
+            className={auiButtonClass({ variant: 'ghost', size: 'icon', className: 'h-7 w-7' })}
+          >
+            <Icon name="expand" size={14} />
+          </button>
+        )}
         <DownloadControl
           name={name}
           downloadBusy={downloadBusy}

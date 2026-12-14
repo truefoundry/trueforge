@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { ThreadPrimitive } from '@assistant-ui/react';
+import { ThreadPrimitive, type AppendMessage } from '@assistant-ui/react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -43,10 +43,12 @@ function renderPushArtifact({
   result,
   artifacts,
   track,
+  onNew,
 }: {
   result: unknown;
   artifacts?: ReturnType<typeof createMockArtifactServer>;
   track?: (eventName: string, data?: Record<string, string | number | boolean | undefined>) => void;
+  onNew?: (message: AppendMessage) => Promise<void>;
 }) {
   const server = createMockAgentUIServer(artifacts === undefined ? {} : { artifacts });
   return render(
@@ -54,6 +56,7 @@ function renderPushArtifact({
       <AnalyticsProvider {...(track === undefined ? {} : { track })}>
         <ServerProvider server={server}>
           <RuntimeHarness
+            {...(onNew === undefined ? {} : { onNew })}
             messages={[
               {
                 role: 'assistant',
@@ -370,6 +373,57 @@ describe('PushArtifactResultContainer', () => {
       expect(screen.getByTestId('aui-push-artifact-result')).toBeInTheDocument();
     });
     expect(screen.queryByRole('button', { name: `Download ${artifact.name}` })).not.toBeInTheDocument();
+  });
+
+  it('sends Save the artifact when the save button is pressed', async () => {
+    const artifact = sampleArtifact({
+      name: 'chart.png',
+      filesMetadata: { isDir: false, sizeBytes: 12, entryPoint: 'chart.png' },
+    });
+    const onNew = vi.fn(async (_message: AppendMessage) => {});
+    const track = vi.fn();
+    renderPushArtifact({
+      result: { artifact_id: artifact.id, name: artifact.name },
+      artifacts: createMockArtifactServer({
+        getArtifact: async () => artifact,
+        readArtifactFile: async () => new Blob(['png'], { type: 'image/png' }),
+      }),
+      track,
+      onNew,
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: `Save ${artifact.name}` }));
+
+    await waitFor(() => {
+      expect(onNew).toHaveBeenCalledOnce();
+    });
+    expect(onNew.mock.calls[0]?.[0].content).toEqual([
+      expect.objectContaining({ type: 'text', text: 'Save the artifact' }),
+    ]);
+    expect(track).toHaveBeenCalledWith(AnalyticsEvents.Artifact.SAVE_REQUESTED, { artifact_id: artifact.id });
+  });
+
+  it('saves an html artifact card without using the enlarge button', async () => {
+    const artifact = sampleArtifact({
+      name: 'dashboard.html',
+      filesMetadata: { isDir: false, sizeBytes: 20, entryPoint: 'dashboard.html' },
+    });
+    const onNew = vi.fn(async () => {});
+    renderPushArtifact({
+      result: { artifact_id: artifact.id, name: artifact.name },
+      artifacts: createMockArtifactServer({
+        getArtifact: async () => artifact,
+        readArtifactFile: async () => new Blob(['<h1>Hi</h1>'], { type: 'text/html' }),
+      }),
+      onNew,
+    });
+
+    expect(await screen.findByRole('button', { name: `Save ${artifact.name}` })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: `Enlarge ${artifact.name}` })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: `Save ${artifact.name}` }));
+    await waitFor(() => {
+      expect(onNew).toHaveBeenCalledOnce();
+    });
   });
 
   it('falls back to the tool card when push_artifact fails', () => {
