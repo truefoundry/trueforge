@@ -4,12 +4,16 @@ import { useLayoutEffect, useMemo, useState } from 'react';
 
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../analytics/events.js';
+import { auiButtonClass } from '../atoms/lib/buttonClasses.js';
 import { useCompactLayout } from '../atoms/lib/CompactLayoutContext.js';
 import { useIsMobile } from '../atoms/lib/useIsMobile.js';
+import { LightTooltip } from '../atoms/primitives/Tooltip.js';
 import { useFilePreview, type SandboxFilePreviewTarget } from '../filePreview/FilePreviewContext.js';
 import { folderFileTarget } from '../filePreview/folderFileTarget.js';
 import { clampPreviewWidth, defaultPreviewWidth, sessionArtifactsReservedPx } from '../filePreview/previewPaneWidth.js';
 import { useLoadedFilePreview } from '../filePreview/useLoadedFilePreview.js';
+import { useActiveSessionCanManage } from '../hooks/useResourcePermissions.js';
+import { Icon } from '../icons/Icon.js';
 import { useSlot } from '../theme/SlotsProvider.js';
 import { filenameFromPath, triggerBrowserDownload } from '../utils/triggerBrowserDownload.js';
 import { FilePreviewFolderBrowserContainer } from './FilePreviewFolderBrowserContainer.js';
@@ -58,10 +62,12 @@ export type FilePreviewHostProps = {
 export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }: FilePreviewHostProps = {}) {
   const preview = useFilePreview();
   const FilePreviewPanel = useSlot('FilePreviewPanel');
+  const ShareArtifactDialog = useSlot('ShareArtifactDialog');
   const compact = useCompactLayout();
   const isMobile = useIsMobile();
   const toaster = useToasterOptional();
   const track = useTrackAnalytics();
+  const canManageSession = useActiveSessionCanManage();
   const artifactsListOpen = useSessionArtifactsVisible();
   const [reloadToken, setReloadToken] = useState(0);
   const [downloadBusy, setDownloadBusy] = useState(false);
@@ -94,6 +100,7 @@ export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }:
   }, [artifactsListOpen, placement, target, widthPx]);
 
   if (target == null) return null;
+  const shareArtifact = target.artifact;
   const reload = () => {
     track(AnalyticsEvents.FilePreview.RELOADED);
     setReloadToken(token => token + 1);
@@ -124,6 +131,24 @@ export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }:
   const { folder } = target;
   // Fill without a portal target is already the whole drawer; expand would not change the layout.
   const canExpandFullPage = !fillContainer || fullPagePortalTarget != null;
+  // Session viewers/editors keep preview; only creators and managers can share artifacts.
+  const shareControl =
+    shareArtifact == null || !canManageSession ? undefined : (
+      <ShareArtifactDialog
+        artifact={shareArtifact}
+        trigger={
+          <LightTooltip title="Share" side="bottom">
+            <button
+              type="button"
+              aria-label={`Share ${shareArtifact.name}`}
+              className={auiButtonClass({ variant: 'ghost', size: 'icon', className: 'h-7 w-7' })}
+            >
+              <Icon name="share" size={14} />
+            </button>
+          </LightTooltip>
+        }
+      />
+    );
   return (
     <FilePreviewPanel
       name={folder == null || selectedPath == null ? target.name : filenameFromPath(selectedPath)}
@@ -133,6 +158,7 @@ export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }:
       onDownload={handleDownload}
       onReload={reload}
       downloadBusy={downloadBusy}
+      {...(shareControl === undefined ? {} : { shareControl })}
       {...(canExpandFullPage
         ? {
             onEnterFullPage: () => preview.setPresentation('full'),

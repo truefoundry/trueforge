@@ -3,7 +3,7 @@
 import { useAuiState } from '@assistant-ui/react';
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import type { ArtifactFile } from '../server/types.js';
+import type { Artifact, ArtifactFile } from '../server/types.js';
 import { isNewChatView } from '../utils/isNewChatView.js';
 
 /** Files of a folder artifact; paths are relative to the folder root and `''` is the top level. */
@@ -23,6 +23,8 @@ export type SandboxFilePreviewTarget = {
   /** For a folder target this reads the entry file; the panel itself previews files picked through `folder`. */
   load: () => Promise<Blob>;
   folder?: FilePreviewFolder;
+  /** Present for versioned artifacts so the preview header can offer Share. */
+  artifact?: Artifact;
 };
 
 export type FilePreviewPresentation = 'panel' | 'full';
