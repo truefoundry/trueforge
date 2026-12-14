@@ -14,7 +14,10 @@ export interface RoleAssignmentsRouterDeps<TTransaction> extends RoleGrantDeps<T
   resolveRequestContext: ResolveRequestContext;
 }
 
-/** Subjects granted a role on the resource; 404 unless the caller may read it. */
+/**
+ * Subjects granted a role on the resource. Needs READ on artifacts and MANAGE on sessions, since session viewers
+ * must not see co-grantees; 404 without access, 403 without the required action.
+ */
 async function listResourceAccess<TTransaction>(input: {
   deps: RoleGrantDeps<TTransaction>;
   context: RequestContext;
@@ -26,8 +29,12 @@ async function listResourceAccess<TTransaction>(input: {
   const { deps, context, resource_type, resource_id } = input;
   const { tenant_id } = context;
   const permissions = await resourcePermissions({ deps, context, resource_type, resource_ids: [resource_id] });
-  if (!(permissions[resource_id] ?? []).includes('READ')) {
+  const actions = permissions[resource_id] ?? [];
+  if (actions.length === 0) {
     throw new HTTPException(404, { message: `Resource not found: ${resource_id}` });
+  }
+  if (!actions.includes(resource_type === 'session' ? 'MANAGE' : 'READ')) {
+    throw new HTTPException(403, { message: `You cannot list role assignments on ${resource_id}.` });
   }
 
   const { data, pagination } = await deps.accessControlStore.listResourceRoleGrants({

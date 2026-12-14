@@ -1380,7 +1380,7 @@ client.models.list()
 <dl>
 <dd>
 
-List the subjects granted a role on a resource, oldest grant first. Requires read access to the resource.
+List the subjects granted a role on a resource, oldest grant first. Requires read access to an artifact or manage access to a session.
 </dd>
 </dl>
 </dd>

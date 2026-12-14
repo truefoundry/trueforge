@@ -42,7 +42,7 @@ class RoleAssignmentsClient:
         request_options: typing.Optional[RequestOptions] = None,
     ) -> SyncPager[RoleAssignment, ListRoleAssignmentsResponse]:
         """
-        List the subjects granted a role on a resource, oldest grant first. Requires read access to the resource.
+        List the subjects granted a role on a resource, oldest grant first. Requires read access to an artifact or manage access to a session.
 
         Parameters
         ----------
@@ -157,7 +157,7 @@ class AsyncRoleAssignmentsClient:
         request_options: typing.Optional[RequestOptions] = None,
     ) -> AsyncPager[RoleAssignment, ListRoleAssignmentsResponse]:
         """
-        List the subjects granted a role on a resource, oldest grant first. Requires read access to the resource.
+        List the subjects granted a role on a resource, oldest grant first. Requires read access to an artifact or manage access to a session.
 
         Parameters
         ----------

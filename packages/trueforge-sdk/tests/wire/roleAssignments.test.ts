@@ -115,6 +115,28 @@ describe("RoleAssignmentsClient", () => {
             .mockEndpoint()
             .get("/api/v1/role-assignments")
             .respondWith()
+            .statusCode(403)
+            .jsonBody(rawResponseBody)
+            .build();
+
+        await expect(async () => {
+            return await client.roleAssignments.list({
+                resourceType: "session",
+                resourceId: "x",
+            });
+        }).rejects.toThrow(TrueForgeTypes.ForbiddenError);
+    });
+
+    test("list (5)", async () => {
+        const server = mockServerPool.createServer();
+        const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
+
+        const rawResponseBody = { error: { message: "message" } };
+
+        server
+            .mockEndpoint()
+            .get("/api/v1/role-assignments")
+            .respondWith()
             .statusCode(404)
             .jsonBody(rawResponseBody)
             .build();

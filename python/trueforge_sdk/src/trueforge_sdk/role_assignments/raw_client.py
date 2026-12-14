@@ -44,7 +44,7 @@ class RawRoleAssignmentsClient:
         request_options: typing.Optional[RequestOptions] = None,
     ) -> SyncPager[RoleAssignment, ListRoleAssignmentsResponse]:
         """
-        List the subjects granted a role on a resource, oldest grant first. Requires read access to the resource.
+        List the subjects granted a role on a resource, oldest grant first. Requires read access to an artifact or manage access to a session.
 
         Parameters
         ----------
@@ -115,6 +115,17 @@ class RawRoleAssignmentsClient:
                 )
             if _response.status_code == 401:
                 raise UnauthorizedError(
+                    headers=dict(_response.headers),
+                    body=typing.cast(
+                        RequestErrorResponse,
+                        construct_type(
+                            type_=RequestErrorResponse,  # type: ignore
+                            object_=_response.json(),
+                        ),
+                    ),
+                )
+            if _response.status_code == 403:
+                raise ForbiddenError(
                     headers=dict(_response.headers),
                     body=typing.cast(
                         RequestErrorResponse,
@@ -287,7 +298,7 @@ class AsyncRawRoleAssignmentsClient:
         request_options: typing.Optional[RequestOptions] = None,
     ) -> AsyncPager[RoleAssignment, ListRoleAssignmentsResponse]:
         """
-        List the subjects granted a role on a resource, oldest grant first. Requires read access to the resource.
+        List the subjects granted a role on a resource, oldest grant first. Requires read access to an artifact or manage access to a session.
 
         Parameters
         ----------
@@ -361,6 +372,17 @@ class AsyncRawRoleAssignmentsClient:
                 )
             if _response.status_code == 401:
                 raise UnauthorizedError(
+                    headers=dict(_response.headers),
+                    body=typing.cast(
+                        RequestErrorResponse,
+                        construct_type(
+                            type_=RequestErrorResponse,  # type: ignore
+                            object_=_response.json(),
+                        ),
+                    ),
+                )
+            if _response.status_code == 403:
+                raise ForbiddenError(
                     headers=dict(_response.headers),
                     body=typing.cast(
                         RequestErrorResponse,

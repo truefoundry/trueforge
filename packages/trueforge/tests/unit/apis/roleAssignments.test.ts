@@ -138,20 +138,29 @@ describe('role assignments API', () => {
     await db.destroy();
   });
 
-  it('lists subjects with their role and display name to anyone who can read the resource', async () => {
-    for (const caller of ['owner', 'alice', 'carol']) {
-      const response = await list(caller, `resource_type=session&resource_id=${SESSION_ID}`);
-      expect(response.status).toBe(200);
-      const body = ListRoleAssignmentsResponseSchema.parse(await response.json());
-      expect(
-        body.data
-          .map(({ subject, role }) => [subject.subject_type, subject.subject_id, subject.subject_display_name, role])
-          .sort(),
-      ).toEqual([
-        ['tenant', TENANT, TENANT, 'session-viewer'],
-        ['user', 'alice', 'Alice', 'session-viewer'],
-      ]);
+  it('lists session subjects with their role and display name only to session managers', async () => {
+    const response = await list('owner', `resource_type=session&resource_id=${SESSION_ID}`);
+    expect(response.status).toBe(200);
+    const body = ListRoleAssignmentsResponseSchema.parse(await response.json());
+    expect(
+      body.data
+        .map(({ subject, role }) => [subject.subject_type, subject.subject_id, subject.subject_display_name, role])
+        .sort(),
+    ).toEqual([
+      ['tenant', TENANT, TENANT, 'session-viewer'],
+      ['user', 'alice', 'Alice', 'session-viewer'],
+    ]);
+    for (const viewer of ['alice', 'carol']) {
+      expect((await list(viewer, `resource_type=session&resource_id=${SESSION_ID}`)).status).toBe(403);
     }
+  });
+
+  it('lists artifact subjects to anyone who can read the artifact', async () => {
+    await update('owner', { grant: [artifactGrant('alice', 'artifact-viewer')] });
+
+    const response = await list('alice', `resource_type=artifact&resource_id=${ARTIFACT_ID}`);
+    expect(response.status).toBe(200);
+    expect(ListRoleAssignmentsResponseSchema.parse(await response.json()).data).toHaveLength(1);
   });
 
   it('shows team names and falls back to the id for other subjects', async () => {

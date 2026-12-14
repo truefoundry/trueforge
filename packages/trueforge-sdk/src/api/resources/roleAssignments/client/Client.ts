@@ -24,13 +24,14 @@ export class RoleAssignmentsClient {
     }
 
     /**
-     * List the subjects granted a role on a resource, oldest grant first. Requires read access to the resource.
+     * List the subjects granted a role on a resource, oldest grant first. Requires read access to an artifact or manage access to a session.
      *
      * @param {TrueForge.ListRoleAssignmentsRequest} request
      * @param {RoleAssignmentsClient.RequestOptions} requestOptions - Request-specific configuration.
      *
      * @throws {@link TrueForge.BadRequestError}
      * @throws {@link TrueForge.UnauthorizedError}
+     * @throws {@link TrueForge.ForbiddenError}
      * @throws {@link TrueForge.NotFoundError}
      * @throws {@link errors.TrueForgeError}
      * @throws {@link errors.TrueForgeTimeoutError}
@@ -113,6 +114,17 @@ export class RoleAssignmentsClient {
                             );
                         case 401:
                             throw new TrueForge.UnauthorizedError(
+                                serializers.RequestErrorResponse.parseOrThrow(_response.error.body, {
+                                    unrecognizedObjectKeys: "passthrough",
+                                    allowUnrecognizedUnionMembers: true,
+                                    allowUnrecognizedEnumValues: true,
+                                    skipValidation: true,
+                                    breadcrumbsPrefix: ["response"],
+                                }),
+                                _response.rawResponse,
+                            );
+                        case 403:
+                            throw new TrueForge.ForbiddenError(
                                 serializers.RequestErrorResponse.parseOrThrow(_response.error.body, {
                                     unrecognizedObjectKeys: "passthrough",
                                     allowUnrecognizedUnionMembers: true,

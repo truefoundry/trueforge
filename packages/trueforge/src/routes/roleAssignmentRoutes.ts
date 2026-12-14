@@ -19,7 +19,7 @@ export const listRoleAssignmentsRoute = createRoute({
   tags: [OpenApiTag.USERS],
   summary: 'List role assignments',
   description:
-    'List the subjects granted a role on a resource, oldest grant first. Requires read access to the resource.',
+    'List the subjects granted a role on a resource, oldest grant first. Requires read access to an artifact or manage access to a session.',
   'x-fern-sdk-group-name': ['role_assignments'],
   'x-fern-sdk-method-name': 'list',
   'x-fern-pagination': TOKEN_PAGINATION,
@@ -39,9 +39,13 @@ export const listRoleAssignmentsRoute = createRoute({
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
       description: 'Unauthenticated.',
     },
+    403: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: 'Caller cannot manage the session.',
+    },
     404: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Resource not found or not readable by the caller.',
+      description: 'Resource not found or not accessible to the caller.',
     },
   },
 });
