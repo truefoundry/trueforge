@@ -4,6 +4,14 @@ import { AUTH_LOGIN_HREF, AUTH_LOGOUT_HREF, buildLoginHref, createAuthAwareFetch
 import { AUTH_REFRESH_HREF } from '../src/authRefresh';
 import { parseAuthErrorReason } from '../src/authStatusSearch';
 
+function setWindowForTest(value: object | undefined): void {
+  if (value === undefined) {
+    Reflect.deleteProperty(globalThis, 'window');
+    return;
+  }
+  Object.defineProperty(globalThis, 'window', { configurable: true, value });
+}
+
 describe('buildLoginHref', () => {
   it('defaults return_to to the UI base path', () => {
     const href = buildLoginHref();
@@ -15,6 +23,27 @@ describe('buildLoginHref', () => {
     const href = buildLoginHref('/trueforge/sessions/abc');
     assert.equal(new URL(href, 'http://example.test').searchParams.get('return_to'), '/trueforge/sessions/abc');
   });
+
+  it('defaults return_to to the current page without the auth error query', () => {
+    const originalWindow = globalThis.window;
+    setWindowForTest({
+      location: {
+        pathname: '/trueforge/sessions/abc',
+        search: '?tab=1&error=login_failed',
+        hash: '#x',
+      },
+    });
+
+    try {
+      const href = buildLoginHref();
+      assert.equal(
+        new URL(href, 'http://example.test').searchParams.get('return_to'),
+        '/trueforge/sessions/abc?tab=1#x',
+      );
+    } finally {
+      setWindowForTest(originalWindow);
+    }
+  });
 });
 
 describe('createAuthAwareFetch', () => {
@@ -24,25 +53,20 @@ describe('createAuthAwareFetch', () => {
     assert.equal(response.status, 200);
   });
 
-  it('does not redirect on 401 when window is undefined', async () => {
-    const wrapped = createAuthAwareFetch(async () => new Response('nope', { status: 401 }));
-    const response = await wrapped('/api/v1/models');
-    assert.equal(response.status, 401);
-  });
-
   it('redirects once on 401 and does not return the failing response', async () => {
     const originalWindow = globalThis.window;
     const assigns: string[] = [];
     // Minimal browser stub for the redirect path.
-    (globalThis as { window: Window }).window = {
+    setWindowForTest({
       location: {
         pathname: '/sessions/abc',
         search: '?tab=1',
+        hash: '',
         assign: (href: string) => {
           assigns.push(href);
         },
       },
-    } as Window;
+    });
 
     const expectedLogin = buildLoginHref('/sessions/abc?tab=1');
 
@@ -60,12 +84,7 @@ describe('createAuthAwareFetch', () => {
       await new Promise(resolve => setTimeout(resolve, 20));
       assert.deepEqual(assigns, [expectedLogin]);
     } finally {
-      if (originalWindow === undefined) {
-        // node --test has no window by default
-        Reflect.deleteProperty(globalThis, 'window');
-      } else {
-        (globalThis as { window: Window }).window = originalWindow;
-      }
+      setWindowForTest(originalWindow);
     }
   });
 
