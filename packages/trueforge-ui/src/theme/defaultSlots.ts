@@ -54,6 +54,7 @@ import { ChatFileDownload } from '../atoms/ChatFileDownload.js';
 import { ChatHistorySearchButton } from '../atoms/ChatHistorySearchButton.js';
 import { ClearChatButton } from '../atoms/ClearChatButton.js';
 import { CodeEditor } from '../atoms/CodeEditor.js';
+import { CodeModeCallsCard } from '../atoms/CodeModeCallsCard.js';
 import { ComposerAssistantAgentsPicker } from '../atoms/ComposerAssistantAgentsPicker.js';
 import { ComposerLeftSection, ComposerRightSection, ComposerSendButton } from '../atoms/ComposerSections.js';
 import { ComposerShell } from '../atoms/ComposerShell.js';
@@ -249,6 +250,7 @@ export const defaultSlots = {
   SandboxArtifactDownload,
   PushArtifactResult,
   ChatFileDownload,
+  CodeModeCallsCard,
   FilePreviewPanel,
   FilePreviewFolderBrowser,
   MonacoEditorCore,
