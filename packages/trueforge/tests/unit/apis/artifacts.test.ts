@@ -1,20 +1,27 @@
 import type { Subject } from '@truefoundry/trueforge-core/agent-session';
 import { MAX_ARTIFACT_NAME_LENGTH, type IObjectStore, type ObjectStoreEntry } from '@truefoundry/trueforge-core/core';
 import { createArtifactsRouter } from '../../../src/apis/artifacts';
+import { TrueForgeAuthorizer } from '../../../src/auth/authorizer';
 import {
   createdBySubjectFromRequestContext,
   STANDALONE_REQUEST_CONTEXT,
   type RequestContext,
 } from '../../../src/auth/identity';
+import type { RoleGrantSubject } from '../../../src/db/accessControlStore';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
+import { SqliteAccessControlStore } from '../../../src/db/sqlite/access-control-store/SqliteAccessControlStore';
 import { SqliteArtifactStore } from '../../../src/db/sqlite/artifact-store/SqliteArtifactStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
+import { SqliteSessionStore } from '../../../src/db/sqlite/session-store/SqliteSessionStore';
+import type { ITeamStore } from '../../../src/db/teamStore';
+import type { ResolveObjectStore } from '../../../src/resolvers';
 import {
   GetArtifactResponseSchema,
   ListArtifactFilesResponseSchema,
   ListArtifactsResponseSchema,
   UpdateArtifactResponseSchema,
 } from '../../../src/schemas/artifact';
+import type { ResourceRole } from '../../../src/schemas/permissions';
 import { newId } from '../../../src/utils/id';
 import { mountWithErrorHandler } from '../mountWithErrorHandler';
 
@@ -38,9 +45,16 @@ const OBJECT_STORE: IObjectStore = {
     single_level ? Promise.resolve(DIRECTORIES[prefix] ?? []) : Promise.reject(new Error('unused')),
 };
 
+const TEAMS: ITeamStore = {
+  getCallerTeamIds: ({ context }) => Promise.resolve(context.subject.id === 'team-member' ? ['eng'] : []),
+  getTeamsByIds: () => Promise.resolve([]),
+};
+
 describe('artifacts router', () => {
   let app: ReturnType<typeof mountWithErrorHandler>;
   let artifactStore: SqliteArtifactStore;
+  let accessControlStore: SqliteAccessControlStore;
+  let sessionStore: SqliteSessionStore;
   let reportId: string;
   let roadmapId: string;
   let notMineId: string;
@@ -109,6 +123,8 @@ describe('artifacts router', () => {
     const db = createSqliteDb(':memory:');
     await migrateSqliteToLatest(db);
     artifactStore = new SqliteArtifactStore(db);
+    accessControlStore = new SqliteAccessControlStore(db);
+    sessionStore = new SqliteSessionStore(db);
     reportId = (await createArtifact({ name: 'Q3 Report', root_path: ROOT_PATH, is_dir: true, total_bytes: 18 })).id;
     roadmapId = (await createArtifact({ name: 'Roadmap' })).id;
     const notMine = await createArtifact({
@@ -119,14 +135,22 @@ describe('artifacts router', () => {
       },
     });
     notMineId = notMine.id;
-    app = mountWithErrorHandler(
+    app = appAs(STANDALONE_REQUEST_CONTEXT);
+  });
+
+  function appAs(context: RequestContext, resolveObjectStore: ResolveObjectStore = () => OBJECT_STORE) {
+    return mountWithErrorHandler(
       createArtifactsRouter({
+        authorizer: new TrueForgeAuthorizer(),
+        accessControlStore,
         artifactStore,
-        resolveObjectStore: () => OBJECT_STORE,
-        resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
+        sessionStore,
+        teamStore: TEAMS,
+        resolveObjectStore,
+        resolveRequestContext: () => context,
       }),
     );
-  });
+  }
 
   async function listFiles(query: string) {
     const response = await app.request(`/${reportId}/files${query}`);
@@ -204,13 +228,7 @@ describe('artifacts router', () => {
     expect((await app.request(`/${reportId}/files?path=index.html`)).status).toBe(404);
     expect((await app.request(`/${roadmapId}/files`)).status).toBe(404);
     expect((await app.request(`/${notMineId}/files`)).status).toBe(403);
-    const noStore = mountWithErrorHandler(
-      createArtifactsRouter({
-        artifactStore,
-        resolveObjectStore: () => undefined,
-        resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
-      }),
-    );
+    const noStore = appAs(STANDALONE_REQUEST_CONTEXT, () => undefined);
     expect((await noStore.request(`/${reportId}/files`)).status).toBe(404);
   });
 
@@ -275,15 +293,6 @@ describe('artifacts router', () => {
   });
 
   describe('access control', () => {
-    function appAs(context: RequestContext) {
-      return mountWithErrorHandler(
-        createArtifactsRouter({
-          artifactStore,
-          resolveObjectStore: () => OBJECT_STORE,
-          resolveRequestContext: () => context,
-        }),
-      );
-    }
     // Standalone context carries an admin role, so this also checks that admins get no special access.
     const otherUser: RequestContext = {
       ...STANDALONE_REQUEST_CONTEXT,
@@ -299,6 +308,50 @@ describe('artifacts router', () => {
     it('returns 404 for update when the tenant does not match, leaving the name unchanged', async () => {
       expect((await update({ target: appAs(otherTenant), id: reportId, body: { name: 'Moved' } })).status).toBe(404);
       expect(await listTitles('name=report')).toEqual(['Q3 Report']);
+    });
+
+    describe('with granted roles', () => {
+      const callerAs = (id: string, type = 'user'): RequestContext => ({
+        ...otherUser,
+        subject: { id, type, display_name: id },
+      });
+      const viewer = callerAs('viewer');
+      const editor = callerAs('editor');
+      const bot = callerAs('bot', 'serviceaccount');
+      const teamMember = callerAs('team-member');
+      const user = (subject_id: string): RoleGrantSubject => ({ subject_type: 'user', subject_id });
+
+      beforeAll(async () => {
+        await accessControlStore.createRoleGrants({
+          tenant_id: STANDALONE_REQUEST_CONTEXT.tenant_id,
+          grants: (
+            [
+              [user('viewer'), 'artifact-viewer'],
+              [user('editor'), 'artifact-editor'],
+              [{ subject_type: 'virtual_account', subject_id: 'bot' }, 'artifact-viewer'],
+              [{ subject_type: 'team', subject_id: 'eng' }, 'artifact-viewer'],
+            ] satisfies [RoleGrantSubject, ResourceRole][]
+          ).map(([subject, role]) => ({ subject, role, resource_type: 'artifact', resource_id: roadmapId })),
+        });
+      });
+
+      it('lets READ holders get an artifact and its files but not update it', async () => {
+        for (const caller of [viewer, bot, teamMember]) {
+          expect((await appAs(caller).request(`/${roadmapId}`)).status).toBe(200);
+          expect((await appAs(caller).request(`/${reportId}`)).status).toBe(403);
+          expect((await update({ target: appAs(caller), id: roadmapId, body: { name: 'Nope' } })).status).toBe(403);
+        }
+        // Roadmap has no stored files, so a READ holder reaches the files lookup and gets 404, not 403.
+        expect((await appAs(viewer).request(`/${roadmapId}/files`)).status).toBe(404);
+        expect((await appAs(viewer).request(`/${reportId}/files`)).status).toBe(403);
+      });
+
+      it('lets WRITE holders rename an artifact they did not create', async () => {
+        const response = await update({ target: appAs(editor), id: roadmapId, body: { name: 'Roadmap v2' } });
+        expect(response.status).toBe(200);
+        expect(UpdateArtifactResponseSchema.parse(await response.json()).data.name).toBe('Roadmap v2');
+        expect((await update({ id: roadmapId, body: { name: 'Roadmap' } })).status).toBe(200);
+      });
     });
   });
 });

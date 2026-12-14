@@ -584,7 +584,11 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
     '/api/v1/artifacts',
     withAuth(
       createArtifactsRouter({
+        authorizer: deps.authorizer,
+        accessControlStore: deps.accessControlStore,
         artifactStore: deps.artifactStore,
+        sessionStore: deps.sessionStore,
+        teamStore: deps.teamStore,
         resolveObjectStore: deps.resolveObjectStore,
         resolveRequestContext,
       }),

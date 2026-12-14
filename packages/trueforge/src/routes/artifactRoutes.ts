@@ -71,7 +71,7 @@ export const getArtifactRoute = createRoute({
     },
     403: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Caller is not the artifact creator.',
+      description: 'Caller lacks READ access to the artifact.',
     },
     404: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
@@ -108,7 +108,7 @@ export const listArtifactFilesRoute = createRoute({
     },
     403: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Caller is not the artifact creator.',
+      description: 'Caller lacks READ access to the artifact.',
     },
     404: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
@@ -147,7 +147,7 @@ export const updateArtifactRoute = createRoute({
     },
     403: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Caller is not the artifact creator.',
+      description: 'Caller lacks WRITE access to the artifact.',
     },
     404: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },

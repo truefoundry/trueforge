@@ -2,7 +2,8 @@ import { OpenAPIHono, type RouteHandler } from '@hono/zod-openapi';
 import { InvalidPageTokenError } from '@truefoundry/trueforge-core/agent-session';
 import { HTTPException } from 'hono/http-exception';
 import type { RequestContext, ResolveRequestContext } from '../auth/identity';
-import type { ArtifactRecord, IArtifactStore } from '../db/artifactStore';
+import { resourcePermissions, type RoleGrantDeps } from '../auth/roleGrants';
+import type { ArtifactRecord } from '../db/artifactStore';
 import type { ResolveObjectStore } from '../resolvers';
 import {
   getArtifactRoute,
@@ -12,8 +13,10 @@ import {
 } from '../routes/artifactRoutes';
 import type { Artifact, ArtifactFile } from '../schemas/artifact';
 
-export interface ArtifactsRouterDeps {
-  artifactStore: IArtifactStore;
+export interface ArtifactsRouterDeps<TTransaction> extends Pick<
+  RoleGrantDeps<TTransaction>,
+  'authorizer' | 'accessControlStore' | 'artifactStore' | 'sessionStore' | 'teamStore'
+> {
   resolveObjectStore: ResolveObjectStore;
   resolveRequestContext: ResolveRequestContext;
 }
@@ -30,18 +33,25 @@ export function toWireArtifact(record: ArtifactRecord): Artifact {
   };
 }
 
-export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
+export function createArtifactsRouter<TTransaction>(deps: ArtifactsRouterDeps<TTransaction>) {
   async function getCallerArtifact(input: {
     requestContext: RequestContext;
     artifact_id: string;
+    permission: 'READ' | 'WRITE';
   }): Promise<ArtifactRecord> {
     const { requestContext, artifact_id } = input;
     const artifact = await deps.artifactStore.getArtifact({ tenant_id: requestContext.tenant_id, id: artifact_id });
     if (artifact === undefined) {
       throw new HTTPException(404, { message: `Artifact not found: ${artifact_id}` });
     }
-    if (artifact.created_by_subject.subject_id !== requestContext.subject.id) {
-      throw new HTTPException(403, { message: 'Only the artifact creator can access this artifact.' });
+    const permissions = await resourcePermissions({
+      deps,
+      context: requestContext,
+      resource_type: 'artifact',
+      resource_ids: [artifact_id],
+    });
+    if (!(permissions[artifact_id] ?? []).includes(input.permission)) {
+      throw new HTTPException(403, { message: `You need ${input.permission} access to this artifact.` });
     }
     return artifact;
   }
@@ -68,7 +78,11 @@ export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
 
   const getHandler: RouteHandler<typeof getArtifactRoute> = async c => {
     const { artifact_id } = c.req.valid('param');
-    const artifact = await getCallerArtifact({ requestContext: deps.resolveRequestContext(c), artifact_id });
+    const artifact = await getCallerArtifact({
+      requestContext: deps.resolveRequestContext(c),
+      artifact_id,
+      permission: 'READ',
+    });
     return c.json({ data: toWireArtifact(artifact) }, 200);
   };
 
@@ -77,7 +91,7 @@ export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
     const { path = '' } = c.req.valid('query');
     const requestContext = deps.resolveRequestContext(c);
     const { tenant_id } = requestContext;
-    const artifact = await getCallerArtifact({ requestContext, artifact_id });
+    const artifact = await getCallerArtifact({ requestContext, artifact_id, permission: 'READ' });
     const objectStore = deps.resolveObjectStore(tenant_id);
     if (objectStore === undefined) {
       throw new HTTPException(404, { message: `Artifact has no files: ${artifact_id}` });
@@ -109,11 +123,11 @@ export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
     const { artifact_id } = c.req.valid('param');
     const { name } = c.req.valid('json');
     const requestContext = deps.resolveRequestContext(c);
-    await getCallerArtifact({ requestContext, artifact_id });
+    const artifact = await getCallerArtifact({ requestContext, artifact_id, permission: 'WRITE' });
     const updated = await deps.artifactStore.updateArtifact({
       tenant_id: requestContext.tenant_id,
       id: artifact_id,
-      created_by_subject_id: requestContext.subject.id,
+      created_by_subject_id: artifact.created_by_subject.subject_id,
       name,
     });
     if (updated === undefined) {
