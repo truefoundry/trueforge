@@ -123,17 +123,6 @@ export async function updateRoleGrants<TTransaction>(input: {
   const { tenant_id } = context;
   validateGrants({ context, grants });
 
-  const userIds = [
-    ...new Set(grants.flatMap(({ subject }) => (subject.subject_type === 'user' ? [subject.subject_id] : []))),
-  ];
-  if (userIds.length > 0) {
-    const knownIds = new Set((await deps.userStore.getUsersByIds({ context, ids: userIds })).map(user => user.id));
-    const unknownIds = userIds.filter(id => !knownIds.has(id));
-    if (unknownIds.length > 0) {
-      throw new HTTPException(422, { message: `Unknown users: ${unknownIds.join(', ')}` });
-    }
-  }
-
   // Revocations carry no resource type, so their ids are checked against every type.
   const permissions = new Map<string, ResourcePermission[]>();
   await Promise.all(
@@ -172,21 +161,34 @@ export async function updateRoleGrants<TTransaction>(input: {
     requireManage({ resource_id, resource_types: ROLE_RESOURCE_TYPES });
   }
 
-  const artifactIdsBySubject = new Map<string, string[]>();
-  for (const { subject, resource } of grants) {
-    if (resource.resource_type === 'artifact') {
-      artifactIdsBySubject.set(subject.subject_id, [
-        ...(artifactIdsBySubject.get(subject.subject_id) ?? []),
-        resource.resource_id,
-      ]);
+  const userIds = [
+    ...new Set(grants.flatMap(({ subject }) => (subject.subject_type === 'user' ? [subject.subject_id] : []))),
+  ];
+  if (userIds.length > 0) {
+    const knownIds = new Set((await deps.userStore.getUsersByIds({ context, ids: userIds })).map(user => user.id));
+    const unknownIds = userIds.filter(id => !knownIds.has(id));
+    if (unknownIds.length > 0) {
+      throw new HTTPException(422, { message: `Unknown users: ${unknownIds.join(', ')}` });
     }
   }
-  const ownedArtifactIds = await Promise.all(
-    [...artifactIdsBySubject].map(([subject_id, ids]) =>
-      deps.artifactStore.getOwnedIds({ tenant_id, subject_id, ids }),
+
+  const artifactIds = [
+    ...new Set(grants.flatMap(({ resource }) => (resource.resource_type === 'artifact' ? [resource.resource_id] : []))),
+  ];
+  const creatorIdByArtifactId = new Map(
+    await Promise.all(
+      artifactIds.map(async (id): Promise<[string, string | undefined]> => {
+        const artifact = await deps.artifactStore.getArtifact({ tenant_id, id });
+        return [id, artifact?.created_by_subject.subject_id];
+      }),
     ),
   );
-  if (ownedArtifactIds.some(ids => ids.length > 0)) {
+  if (
+    grants.some(
+      ({ subject, resource }) =>
+        resource.resource_type === 'artifact' && creatorIdByArtifactId.get(resource.resource_id) === subject.subject_id,
+    )
+  ) {
     throw new HTTPException(422, { message: 'The artifact creator already has access.' });
   }
 

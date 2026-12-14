@@ -210,6 +210,14 @@ describe('updateRoleGrants', () => {
     expect(await artifactRoles()).toEqual([['user', 'alice', 'artifact-editor']]);
   });
 
+  it('checks manage access before looking up granted users', async () => {
+    await update({ caller: 'owner', grants: [artifactGrant({ subject: user('alice'), role: 'artifact-editor' })] });
+    const unknown = artifactGrant({ subject: user('nobody'), role: 'artifact-viewer' });
+
+    await expect(update({ caller: 'alice', grants: [unknown] })).rejects.toMatchObject({ status: 403 });
+    await expect(update({ caller: 'carol', grants: [unknown] })).rejects.toMatchObject({ status: 404 });
+  });
+
   it('rejects invalid grants', async () => {
     const invalid: RoleGrant[] = [
       artifactGrant({ subject: user('alice'), role: 'session-viewer' }),
@@ -241,10 +249,19 @@ describe('updateRoleGrants', () => {
     expect(await artifactRoles()).toEqual([]);
   });
 
-  it('rejects granting an artifact role to its creator', async () => {
+  it('rejects granting an artifact role to its creator, looking up each artifact once', async () => {
+    const getArtifact = jest.spyOn(deps.artifactStore, 'getArtifact');
+
     await expect(
-      update({ caller: 'owner', grants: [artifactGrant({ subject: user('owner'), role: 'artifact-viewer' })] }),
+      update({
+        caller: 'owner',
+        grants: [
+          artifactGrant({ subject: user('alice'), role: 'artifact-viewer' }),
+          artifactGrant({ subject: user('owner'), role: 'artifact-viewer' }),
+        ],
+      }),
     ).rejects.toMatchObject({ status: 422, message: 'The artifact creator already has access.' });
+    expect(getArtifact).toHaveBeenCalledTimes(1);
     expect(await artifactRoles()).toEqual([]);
   });
 });
