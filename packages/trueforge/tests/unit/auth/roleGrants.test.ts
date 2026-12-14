@@ -275,4 +275,17 @@ describe('updateRoleGrants', () => {
     expect(getCreatorIds).toHaveBeenCalledTimes(1);
     expect(await artifactRoles()).toEqual([]);
   });
+
+  it('rejects granting a session role to its creator', async () => {
+    const sessionGrant = (subject_id: string): RoleGrant => ({
+      subject: user(subject_id),
+      role: 'session-viewer',
+      resource: { resource_type: 'session', resource_id: SESSION_ID },
+    });
+
+    await expect(
+      update({ caller: 'owner', grants: [sessionGrant('bob'), sessionGrant('owner')] }),
+    ).rejects.toMatchObject({ status: 422, message: 'The session creator already has access.' });
+    expect(await sessionSubjectIds()).toEqual(['alice', TENANT]);
+  });
 });

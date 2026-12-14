@@ -41,6 +41,8 @@ export interface RoleRevocation {
   resource_id: string;
 }
 
+export const SESSION_CREATOR_HAS_ACCESS_MESSAGE = 'The session creator already has access.';
+
 const ROLE_RESOURCE_TYPES = [...new Set(RESOURCE_ROLES.map(role => role.resource_type))];
 
 /** The caller's permissions on resources of one role-bearing type. */
@@ -183,6 +185,22 @@ export async function updateRoleGrants<TTransaction>(input: {
     )
   ) {
     throw new HTTPException(422, { message: 'The artifact creator already has access.' });
+  }
+
+  const sessionIdsByUserId = new Map<string, string[]>();
+  for (const { subject, resource } of grants) {
+    if (resource.resource_type === 'session' && subject.subject_type === 'user') {
+      sessionIdsByUserId.set(subject.subject_id, [
+        ...(sessionIdsByUserId.get(subject.subject_id) ?? []),
+        resource.resource_id,
+      ]);
+    }
+  }
+  const ownedSessionIds = await Promise.all(
+    [...sessionIdsByUserId].map(([subject_id, ids]) => deps.sessionStore.getOwnedIds({ tenant_id, ids, subject_id })),
+  );
+  if (ownedSessionIds.some(ids => ids.length > 0)) {
+    throw new HTTPException(422, { message: SESSION_CREATOR_HAS_ACCESS_MESSAGE });
   }
 
   const revokedKeys = new Set(revocations.map(revocationKey));
