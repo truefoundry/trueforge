@@ -6,6 +6,7 @@ import {
   STANDALONE_REQUEST_CONTEXT,
   type RequestContext,
 } from '../../../src/auth/identity';
+import configuration from '../../../src/config';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import { SqliteArtifactStore } from '../../../src/db/sqlite/artifact-store/SqliteArtifactStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
@@ -105,7 +106,19 @@ describe('artifacts router', () => {
     return artifact;
   }
 
+  const artifactsKeys = ['STANDALONE', 'ARTIFACTS_ENABLED', 'ARTIFACTS_TENANT_ALLOWLIST'] as const;
+  const previousConfig = new Map(artifactsKeys.map(key => [key, Reflect.get(configuration, key)]));
+
+  afterAll(() => {
+    for (const [key, value] of previousConfig) {
+      Reflect.set(configuration, key, value);
+    }
+  });
+
   beforeAll(async () => {
+    Reflect.set(configuration, 'STANDALONE', false);
+    Reflect.set(configuration, 'ARTIFACTS_ENABLED', true);
+    Reflect.set(configuration, 'ARTIFACTS_TENANT_ALLOWLIST', []);
     const db = createSqliteDb(':memory:');
     await migrateSqliteToLatest(db);
     artifactStore = new SqliteArtifactStore(db);
@@ -212,6 +225,15 @@ describe('artifacts router', () => {
       }),
     );
     expect((await noStore.request(`/${reportId}/files`)).status).toBe(404);
+  });
+
+  it('returns 404 for files when artifacts are off for the tenant', async () => {
+    Reflect.set(configuration, 'ARTIFACTS_TENANT_ALLOWLIST', ['other-tenant']);
+    try {
+      expect((await app.request(`/${reportId}/files`)).status).toBe(404);
+    } finally {
+      Reflect.set(configuration, 'ARTIFACTS_TENANT_ALLOWLIST', []);
+    }
   });
 
   it("lists only the caller's artifacts with pagination", async () => {

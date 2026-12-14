@@ -2,6 +2,7 @@ import { OpenAPIHono, type RouteHandler } from '@hono/zod-openapi';
 import { InvalidPageTokenError } from '@truefoundry/trueforge-core/agent-session';
 import { HTTPException } from 'hono/http-exception';
 import type { RequestContext, ResolveRequestContext } from '../auth/identity';
+import { artifactsEnabledForTenant } from '../config';
 import type { ArtifactRecord, IArtifactStore } from '../db/artifactStore';
 import type { ResolveObjectStore } from '../resolvers';
 import {
@@ -78,7 +79,8 @@ export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
     const requestContext = deps.resolveRequestContext(c);
     const { tenant_id } = requestContext;
     const artifact = await getCallerArtifact({ requestContext, artifact_id });
-    const objectStore = deps.resolveObjectStore(tenant_id);
+    // The object store is shared, so artifacts being off for the tenant must stop file URLs here.
+    const objectStore = artifactsEnabledForTenant(tenant_id) ? deps.resolveObjectStore(tenant_id) : undefined;
     if (objectStore === undefined) {
       throw new HTTPException(404, { message: `Artifact has no files: ${artifact_id}` });
     }
