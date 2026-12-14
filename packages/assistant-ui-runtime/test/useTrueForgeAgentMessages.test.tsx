@@ -1270,6 +1270,69 @@ describe('useTrueForgeAgentMessages', () => {
     });
   });
 
+  it('restores isRunning when turn.update running and content land in the same frame after a pause', async () => {
+    let resumeStream: (() => void) | undefined;
+    let releaseStream: (() => void) | undefined;
+    let nextAnimationFrame = 1;
+    const animationFrames = new Map<number, FrameRequestCallback>();
+    vi.stubGlobal(
+      'requestAnimationFrame',
+      vi.fn((callback: FrameRequestCallback) => {
+        const frame = nextAnimationFrame++;
+        animationFrames.set(frame, callback);
+        return frame;
+      }),
+    );
+    vi.stubGlobal(
+      'cancelAnimationFrame',
+      vi.fn((frame: number) => animationFrames.delete(frame)),
+    );
+    const flushFrames = async () => {
+      const callbacks = [...animationFrames.values()];
+      animationFrames.clear();
+      await act(async () => {
+        for (const callback of callbacks) {
+          callback(performance.now());
+        }
+      });
+    };
+    vi.mocked(streamTurnContent).mockReturnValueOnce(
+      (async function* () {
+        yield { content: [], turnState: { status: 'paused' as const } };
+        await new Promise<void>(resolve => {
+          resumeStream = resolve;
+        });
+        yield { content: [], turnState: { status: 'running' as const } };
+        // Model content follows the running update with no turnState of its own.
+        yield { content: [{ type: 'text' as const, text: 'Good pick.' }] };
+        await new Promise<void>(resolve => {
+          releaseStream = resolve;
+        });
+      })(),
+    );
+
+    const { result } = renderHook(() => useTrueForgeAgentMessages({ server: mockServer, sessionId: 'session-1' }));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    const send = result.current.sendTurn({ userMessage: 'Ask me a question' });
+    await waitFor(() => expect(streamTurnContent).toHaveBeenCalledTimes(1));
+    await flushFrames();
+    expect(result.current.isRunning).toBe(false);
+
+    await act(async () => {
+      resumeStream?.();
+    });
+    await waitFor(() => expect(animationFrames.size).toBeGreaterThan(0));
+    await flushFrames();
+
+    expect(result.current.isRunning).toBe(true);
+
+    await act(async () => {
+      releaseStream?.();
+      await send;
+    });
+  });
+
   it('aborts the prior client stream on a new user send without cancelSession', async () => {
     let firstSignal: AbortSignal | undefined;
     let releaseFirstStream: (() => void) | undefined;

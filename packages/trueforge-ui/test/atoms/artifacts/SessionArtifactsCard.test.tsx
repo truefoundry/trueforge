@@ -32,6 +32,8 @@ describe('SessionArtifactsCard', () => {
     );
 
     expect(screen.getByRole('heading', { name: 'Artifacts' })).toBeInTheDocument();
+    // One separator between each consecutive pair of the six visible rows.
+    expect(screen.getAllByRole('separator')).toHaveLength(5);
     expect(screen.getByText('a.png')).toBeInTheDocument();
     expect(screen.getByText('f.txt')).toBeInTheDocument();
     expect(screen.queryByText('g.png')).not.toBeInTheDocument();

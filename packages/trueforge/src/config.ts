@@ -11,6 +11,7 @@
  * - `false`: Postgres; Redis required for the server (optional for controller / migrate).
  */
 import { existsSync, readFileSync } from 'node:fs';
+import { maxHeaderSize as nodeMaxHeaderSize } from 'node:http';
 import { isIPv6 } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -907,6 +908,11 @@ export interface SharedServerConfiguration {
    */
   MAX_REQUEST_BODY_BYTES: number;
   /**
+   * Max bytes for incoming HTTP request headers. Env: `MAX_HTTP_HEADER_SIZE_BYTES`.
+   * Default: Node's own limit (16 KB unless `--max-http-header-size` is set).
+   */
+  MAX_HTTP_HEADER_SIZE_BYTES: number;
+  /**
    * Max seconds to wait for turn cancellation + connection drain on SIGTERM/SIGINT.
    * Env: `GRACEFUL_TIMEOUT_SECONDS`. Default 30.
    */
@@ -1280,6 +1286,11 @@ export type DistributedServerConfiguration = SharedServerConfiguration & {
   TRUEFOUNDRY_AUTH_SERVER_URL: string | undefined;
   TRUEFOUNDRY_TENANT_NAME: string | undefined;
   /**
+   * Inbound header carrying the browser IP, forwarded on session refresh for ServiceFoundry's IP allowlist.
+   * MUST match ServiceFoundry's `CLIENT_IP_HEADER`. Env: `TRUEFOUNDRY_CLIENT_IP_HEADER`. Default `CF-Connecting-IP`.
+   */
+  TRUEFOUNDRY_CLIENT_IP_HEADER: string;
+  /**
    * When TrueFoundry mode is on, enable long-term memory: the controller's memory-ingest loop sends
    * chats to the shared memory provider. Env: `TRUEFOUNDRY_MEMORY_ENABLED`. Default false.
    */
@@ -1392,6 +1403,12 @@ const shared: SharedServerConfiguration = {
     envKey: 'MAX_REQUEST_BODY_BYTES',
     raw: getEnv('MAX_REQUEST_BODY_BYTES'),
     defaultValue: DEFAULT_MAX_REQUEST_BODY_BYTES,
+  }),
+  MAX_HTTP_HEADER_SIZE_BYTES: parsePositiveInt({
+    envKey: 'MAX_HTTP_HEADER_SIZE_BYTES',
+    raw: getEnv('MAX_HTTP_HEADER_SIZE_BYTES'),
+    // Follow Node's limit when unset so an existing `--max-http-header-size` still applies.
+    defaultValue: nodeMaxHeaderSize,
   }),
   GRACEFUL_TIMEOUT_SECONDS: parsePositiveInt({
     envKey: 'GRACEFUL_TIMEOUT_SECONDS',
@@ -1666,6 +1683,8 @@ const configuration: ServerConfiguration = standalone
       ),
       TRUEFOUNDRY_AUTH_SERVER_URL: getEnv('TRUEFOUNDRY_AUTH_SERVER_URL', { required: false }),
       TRUEFOUNDRY_TENANT_NAME: getEnv('TRUEFOUNDRY_TENANT_NAME', { required: false }),
+      TRUEFOUNDRY_CLIENT_IP_HEADER:
+        getEnv('TRUEFOUNDRY_CLIENT_IP_HEADER', { defaultValue: 'CF-Connecting-IP' }) ?? 'CF-Connecting-IP',
       TRUEFOUNDRY_MEMORY_ENABLED: parseBoolean({
         envKey: 'TRUEFOUNDRY_MEMORY_ENABLED',
         raw: getEnv('TRUEFOUNDRY_MEMORY_ENABLED'),

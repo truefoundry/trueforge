@@ -11,6 +11,7 @@ export const AnalyticsEvents = {
   },
   Attachment: {
     PICKED: 'trueforge.agent.attachment_picked',
+    ARTIFACT_ATTACHED: 'trueforge.agent.attachment_artifact_attached',
   },
   Composer: {
     ASSISTANT_SELECTED: 'trueforge.composer.assistant_selected',
@@ -88,6 +89,7 @@ export const AnalyticsEvents = {
     OPENED: 'trueforge.agent_details.opened',
     TAB_CHANGED: 'trueforge.agent_details.tab_changed',
     SESSIONS_REFRESHED: 'trueforge.agent_details.sessions_refreshed',
+    SESSION_DETAIL_REFRESHED: 'trueforge.agent_details.session_detail_refreshed',
   },
   SessionsBrowser: {
     OPENED: 'trueforge.sessions_browser.opened',
@@ -96,6 +98,7 @@ export const AnalyticsEvents = {
     PAGE_OPENED: 'trueforge.schedule.page_opened',
     CREATED: 'trueforge.schedule.created',
     EDITED: 'trueforge.schedule.edited',
+    TASK_FULL_SCREEN_OPENED: 'trueforge.schedule.task_full_screen_opened',
     DELETED: 'trueforge.schedule.deleted',
     TOGGLED: 'trueforge.schedule.toggled',
     RUN_NOW: 'trueforge.schedule.run_now',
@@ -114,6 +117,7 @@ export const AnalyticsEvents = {
     DOWNLOADED: 'trueforge.artifact.downloaded',
     EDITED: 'trueforge.artifact.edited',
     CHAT_PREVIEW_OPENED: 'trueforge.artifact.chat_preview_opened',
+    SAVE_REQUESTED: 'trueforge.artifact.save_requested',
     SESSION_CARD_FOLDER_TOGGLED: 'trueforge.artifact.session_card_folder_toggled',
     SESSION_CARD_PREVIEW_OPENED: 'trueforge.artifact.session_card_preview_opened',
     SESSION_CARD_SHOW_MORE: 'trueforge.artifact.session_card_show_more',

@@ -130,12 +130,15 @@ describe('sandbox file preview', () => {
     });
     expect(screen.queryByText('1 file generated')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Enlarge Metrics redesign' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enlarge preview of Metrics redesign' }));
     const panel = await screen.findByRole('complementary', { name: 'Preview of Metrics redesign' });
     await waitFor(() => {
       expect(within(panel).getByTitle('Metrics redesign')).toHaveAttribute('srcdoc', html);
     });
-    expect(screen.getByRole('button', { name: 'Enlarge Metrics redesign' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Enlarge preview of Metrics redesign' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
 
     fireEvent.click(within(panel).getByRole('button', { name: 'Full page' }));
     const fullPage = screen.getByRole('complementary', { name: 'Preview of Metrics redesign' });

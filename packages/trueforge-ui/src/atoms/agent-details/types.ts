@@ -86,6 +86,10 @@ export type AgentSessionDetailHeaderProps = {
   artifactsSupported?: boolean;
   /** Opens the session artifacts drawer. */
   onOpenArtifacts?: () => void;
+  /** Refetches the open session detail and event timeline. */
+  onReload?: () => void;
+  /** True while the session detail or events query is refetching. */
+  isReloading?: boolean;
 };
 
 export type AgentSessionTurnHeaderProps = {
