@@ -36,7 +36,7 @@ export function toWireArtifact(record: ArtifactRecord): Artifact {
 }
 
 export function createArtifactsRouter<TTransaction>(deps: ArtifactsRouterDeps<TTransaction>) {
-  /** The artifact and the caller's permissions on it; 404 when missing, 403 without READ. */
+  /** The artifact and the caller's permissions on it; 404 when missing or without READ, so existence is not leaked. */
   async function getCallerArtifact(input: {
     requestContext: RequestContext;
     artifact_id: string;
@@ -56,7 +56,7 @@ export function createArtifactsRouter<TTransaction>(deps: ArtifactsRouterDeps<TT
     });
     const permissions = byId[artifact_id] ?? [];
     if (!permissions.includes('READ')) {
-      throw new HTTPException(403, { message: 'User does not have access to this artifact.' });
+      throw new HTTPException(404, { message: `Artifact not found: ${artifact_id}` });
     }
     return { artifact, permissions };
   }

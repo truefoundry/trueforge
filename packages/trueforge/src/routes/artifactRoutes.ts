@@ -69,13 +69,9 @@ export const getArtifactRoute = createRoute({
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
       description: 'Unauthenticated.',
     },
-    403: {
-      content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Caller does not have access to this artifact.',
-    },
     404: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Artifact not found.',
+      description: 'Artifact not found or not accessible to the caller.',
     },
   },
 });
@@ -106,13 +102,9 @@ export const listArtifactFilesRoute = createRoute({
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
       description: 'Unauthenticated.',
     },
-    403: {
-      content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Caller does not have access to this artifact.',
-    },
     404: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Artifact, its files, or the path not found.',
+      description: 'Artifact not found or not accessible to the caller, or its files or the path not found.',
     },
   },
 });
@@ -151,7 +143,7 @@ export const updateArtifactRoute = createRoute({
     },
     404: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Artifact not found.',
+      description: 'Artifact not found or not accessible to the caller.',
     },
   },
 });

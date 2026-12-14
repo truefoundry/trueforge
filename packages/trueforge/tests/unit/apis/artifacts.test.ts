@@ -165,7 +165,10 @@ describe('artifacts router', () => {
         files_metadata: { is_dir: true, size_bytes: 18, entry_point: 'index.html' },
       }),
     );
-    expect((await app.request(`/${notMineId}`)).status).toBe(403);
+    // An inaccessible artifact answers exactly like a missing one, so its existence is not leaked.
+    const notMine = await app.request(`/${notMineId}`);
+    expect(notMine.status).toBe(404);
+    expect(await notMine.json()).toEqual({ error: { message: `Artifact not found: ${notMineId}` } });
     expect((await app.request('/missing')).status).toBe(404);
   });
 
@@ -223,7 +226,7 @@ describe('artifacts router', () => {
     expect((await app.request(`/${reportId}/files?path=missing/`)).status).toBe(404);
     expect((await app.request(`/${reportId}/files?path=index.html`)).status).toBe(404);
     expect((await app.request(`/${roadmapId}/files`)).status).toBe(404);
-    expect((await app.request(`/${notMineId}/files`)).status).toBe(403);
+    expect((await app.request(`/${notMineId}/files`)).status).toBe(404);
     const noStore = appAs(STANDALONE_REQUEST_CONTEXT, () => undefined);
     expect((await noStore.request(`/${reportId}/files`)).status).toBe(404);
   });
@@ -284,7 +287,7 @@ describe('artifacts router', () => {
     const normalized = await update({ id: artifact.id, body: { name: '  a\u2029\u2029b  ' } });
     expect(normalized.status).toBe(200);
     expect(UpdateArtifactResponseSchema.parse(await normalized.json()).data.name).toBe('a b');
-    expect((await update({ id: notMineId, body: { name: 'Taken' } })).status).toBe(403);
+    expect((await update({ id: notMineId, body: { name: 'Taken' } })).status).toBe(404);
     expect((await update({ id: 'missing', body: { name: 'Gone' } })).status).toBe(404);
   });
 
@@ -296,8 +299,8 @@ describe('artifacts router', () => {
     };
     const otherTenant: RequestContext = { ...STANDALONE_REQUEST_CONTEXT, tenant_id: 'other-tenant' };
 
-    it('returns 403 for update by a user who is not the creator, leaving the name unchanged', async () => {
-      expect((await update({ target: appAs(otherUser), id: reportId, body: { name: 'Hijacked' } })).status).toBe(403);
+    it('returns 404 for update by a user without access, leaving the name unchanged', async () => {
+      expect((await update({ target: appAs(otherUser), id: reportId, body: { name: 'Hijacked' } })).status).toBe(404);
       expect(await listTitles('name=report')).toEqual(['Q3 Report']);
     });
 
@@ -334,12 +337,13 @@ describe('artifacts router', () => {
       it('lets READ holders get an artifact and its files but not update it', async () => {
         for (const caller of [viewer, bot, teamMember]) {
           expect((await appAs(caller).request(`/${roadmapId}`)).status).toBe(200);
-          expect((await appAs(caller).request(`/${reportId}`)).status).toBe(403);
+          expect((await appAs(caller).request(`/${reportId}`)).status).toBe(404);
           expect((await update({ target: appAs(caller), id: roadmapId, body: { name: 'Nope' } })).status).toBe(403);
         }
-        // Roadmap has no stored files, so a READ holder reaches the files lookup and gets 404, not 403.
-        expect((await appAs(viewer).request(`/${roadmapId}/files`)).status).toBe(404);
-        expect((await appAs(viewer).request(`/${reportId}/files`)).status).toBe(403);
+        // Roadmap has no stored files, so a READ holder reaches the files lookup instead of the access check.
+        const files = async (id: string) => (await appAs(viewer).request(`/${id}/files`)).json();
+        expect(await files(roadmapId)).toEqual({ error: { message: 'Path not found in the artifact: ' } });
+        expect(await files(reportId)).toEqual({ error: { message: `Artifact not found: ${reportId}` } });
       });
 
       it("lists artifacts granted to the caller, their teams or virtual account with the caller's own", async () => {
