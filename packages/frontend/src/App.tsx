@@ -61,6 +61,12 @@ function initAnalytics(): void {
       // Chat content is sensitive: record layout and timings, never text or input values.
       maskAllInputs: true,
       maskTextSelector: '*',
+      // Masking skips attributes, so block elements carrying content there (tool output, HTML previews,
+      // data-URI images, titles/file names).
+      blockSelector: '[data-content], iframe, img, [title], [alt]',
+      // Unset values inherit the PostHog project's payload capture; keep network capture to timings only.
+      recordHeaders: false,
+      recordBody: false,
     },
   });
 }
