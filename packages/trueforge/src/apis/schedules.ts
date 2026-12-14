@@ -367,6 +367,15 @@ export function createSchedulesRouter<TTransaction>(deps: SchedulesRouterDeps<TT
       throw error;
     }
 
+    // Run as the schedule creator (as the internal run route does), not the caller's identity.
+    c.set(
+      'request_context',
+      requestContextFromCreatedBySubject({
+        tenant_id: schedule.tenant_id,
+        created_by_subject: schedule.created_by_subject,
+        user_credential: null,
+      }),
+    );
     try {
       await startScheduleRunOnRequest({ c, item: { run, schedule }, deps });
     } catch (error) {
