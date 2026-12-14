@@ -8,6 +8,7 @@ import { AnalyticsEvents } from '../../analytics/events.js';
 import { useServerCapabilities } from '../../server/ServerContext.js';
 import type { AgentSkill, ConnectorState } from '../../server/types.js';
 import { useSlot } from '../../theme/SlotsProvider.js';
+import { useArtifactComposerAction } from '../artifacts/useArtifactComposerAction.js';
 import { modelSelectionKey } from './autoModel.js';
 import { enabledBuiltInTools } from './draftBuiltInTools.js';
 import type { DraftComposerAction } from './DraftComposerActionsMenu.js';
@@ -33,6 +34,7 @@ export function DraftCompositeSelector({ disabled, onAttach }: DraftCompositeSel
   const DraftComposerActionsMenu = useSlot('DraftComposerActionsMenu');
   const capabilities = useServerCapabilities();
   const track = useTrackAnalytics();
+  const artifactAction = useArtifactComposerAction();
   const { agentSpec } = useTrueForgeAgentSpec();
   const updateAgentSpec = useTrueForgeUpdateAgentSpec();
   const [open, setOpen] = useState(false);
@@ -156,6 +158,7 @@ export function DraftCompositeSelector({ disabled, onAttach }: DraftCompositeSel
             },
           },
         ]),
+    ...(artifactAction == null ? [] : [artifactAction]),
     ...(hasValidModel
       ? [
           {

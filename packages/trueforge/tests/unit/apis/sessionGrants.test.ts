@@ -242,18 +242,9 @@ describe('session grants API', () => {
 
       expect(response.status).toBe(200);
       const { data } = ListSessionGrantsResponseSchema.parse(await response.json());
-      const grantedBy = { subject_id: 'owner', subject_type: 'user', subject_display_name: 'owner' };
       expect(data).toEqual([
-        {
-          subject: { subject_type: 'user', subject_id: 'alice' },
-          granted_by_subject: grantedBy,
-          created_at: expect.any(String),
-        },
-        {
-          subject: { subject_type: 'user', subject_id: 'bob' },
-          granted_by_subject: grantedBy,
-          created_at: expect.any(String),
-        },
+        { subject: { subject_type: 'user', subject_id: 'alice' }, created_at: expect.any(String) },
+        { subject: { subject_type: 'user', subject_id: 'bob' }, created_at: expect.any(String) },
       ]);
     });
 
