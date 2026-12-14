@@ -111,7 +111,11 @@ If a server uses OAuth and the user has not yet authorized it, the turn pauses a
 
 Use `settings.mcpServers.createOrUpdate` (`PUT /api/v1/settings/mcp-servers`) to register or update a remote MCP server idempotently by `name` (2–64 lowercase letters, digits, or hyphens, starting with a letter and ending with a letter or digit). Then call `mcpServers.listTools` (`GET /api/v1/mcp-servers/{name}/tools`) to verify connectivity and inspect the tools the server exposes.
 
-Omit `auth` when the server needs no credentials, or pass `auth: { type: 'header', headers: { Authorization: 'Bearer <token>' } }` for static headers or `{ type: 'dcr' }` for OAuth Dynamic Client Registration.
+Omit `auth` when the server needs no credentials, or pass `{ type: 'header', headers: { Authorization: 'Bearer <token>' } }` (`McpServerHeaderAuth` in Python) for static headers or `{ type: 'dcr' }` (`McpServerDcrAuth` in Python) for OAuth Dynamic Client Registration.
+
+<Note>
+  `settings.mcpServers` requires an admin token when OIDC is enabled (and returns `424` when MCP servers are managed externally in TrueFoundry mode). For `dcr` servers, complete OAuth first via `mcpServers.authorize` or in-chat sign-in before calling `mcpServers.listTools` (otherwise `listTools` returns `422`).
+</Note>
 
 <CodeGroup>
 ```typescript TypeScript wrap
@@ -119,7 +123,7 @@ import { TrueForge } from '@truefoundry/trueforge-sdk';
 
 const client = new TrueForge({
   baseUrl: process.env.TRUEFORGE_BASE_URL ?? 'http://localhost:8790',
-  // token: process.env.TRUEFORGE_TOKEN, // ID token when OIDC login is enabled
+  // token: process.env.TRUEFORGE_TOKEN, // Admin ID token when OIDC login is enabled
 });
 
 // Create or update by name (idempotent)
@@ -135,7 +139,7 @@ console.log(server.name, server.authStatus.status);
 
 // Verify by listing the server's exposed tools
 const { data: tools } = await client.mcpServers.listTools('orders-api');
-console.log(tools.map((tool) => tool.name));
+console.log(tools.map((tool) => tool['name']));
 ```
 
 ```python Python wrap
@@ -144,7 +148,7 @@ from trueforge_sdk import RemoteMcpServerManifest, TrueForge
 
 client = TrueForge(
     base_url=os.environ.get("TRUEFORGE_BASE_URL", "http://localhost:8790"),
-    # token=os.environ.get("TRUEFORGE_TOKEN"),  # ID token when OIDC login is enabled
+    # token=os.environ.get("TRUEFORGE_TOKEN"),  # Admin ID token when OIDC login is enabled
 )
 
 # Create or update by name (idempotent)
