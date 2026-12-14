@@ -258,14 +258,14 @@ export class CodeModeDispatcher {
     const route = params.sandboxToolCallId === undefined ? undefined : this.execRoutes.get(params.sandboxToolCallId);
     const approvals = route?.approvals ?? null;
     if (route === undefined || approvals === null || params.sandboxToolCallId === undefined) {
-      getOperationMetrics()?.recordCodeModeApprovalRejection({ reason: 'no_route' });
+      getOperationMetrics()?.recordSandboxInterruption({ reason: 'no_route' });
       throw new InvalidMCPUsageError(
         `Tool '${params.server}/${params.tool}' needs approval, which cannot be collected for this run; ` +
           `call it directly instead`,
       );
     }
     if (route.outstandingApprovals >= MAX_OUTSTANDING_APPROVALS) {
-      getOperationMetrics()?.recordCodeModeApprovalRejection({ reason: 'outstanding_limit' });
+      getOperationMetrics()?.recordSandboxInterruption({ reason: 'outstanding_limit' });
       throw new InvalidMCPUsageError(
         `Too many Code Mode tool calls are awaiting approval (limit ${String(MAX_OUTSTANDING_APPROVALS)}); ` +
           `await the outstanding ones before calling '${params.server}/${params.tool}'`,

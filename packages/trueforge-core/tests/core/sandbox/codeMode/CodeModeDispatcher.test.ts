@@ -18,7 +18,7 @@ import { makeMockIMCPServer, makeSilentLogger, OBJECT_INPUT_SCHEMA } from '../..
 const mockMetrics = {
   recordCodeModeApprovalWait: jest.fn(),
   recordCodeModePendingApprovals: jest.fn(),
-  recordCodeModeApprovalRejection: jest.fn(),
+  recordSandboxInterruption: jest.fn(),
   recordCodeModeDispatchFailure: jest.fn(),
 };
 
@@ -624,7 +624,7 @@ describe('CodeModeDispatcher', () => {
 
       await gatedCall(dispatcher);
 
-      expect(mockMetrics.recordCodeModeApprovalRejection).toHaveBeenCalledWith({ reason: 'no_route' });
+      expect(mockMetrics.recordSandboxInterruption).toHaveBeenCalledWith({ reason: 'no_route' });
       expect(mockMetrics.recordCodeModeDispatchFailure).toHaveBeenCalledWith({
         operation: 'call_tool',
         source: 'caller',
@@ -640,8 +640,8 @@ describe('CodeModeDispatcher', () => {
 
       await gatedCall(dispatcher);
 
-      expect(mockMetrics.recordCodeModeApprovalRejection).toHaveBeenCalledTimes(1);
-      expect(mockMetrics.recordCodeModeApprovalRejection).toHaveBeenCalledWith({ reason: 'outstanding_limit' });
+      expect(mockMetrics.recordSandboxInterruption).toHaveBeenCalledTimes(1);
+      expect(mockMetrics.recordSandboxInterruption).toHaveBeenCalledWith({ reason: 'outstanding_limit' });
     });
 
     it('counts a host-side failure as an internal dispatch failure', async () => {

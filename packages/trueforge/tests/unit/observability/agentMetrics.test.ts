@@ -25,13 +25,17 @@ describe('createOperationMetrics Code Mode approval series', () => {
     expect(await registry.metrics()).toContain('tfg_agent_code_mode_pending_approvals 0');
   });
 
-  it('counts rejections by reason', async () => {
+  it('counts sandbox interruptions by reason, refusals and timeouts together', async () => {
     const registry = new Registry();
     const metrics = createOperationMetrics(registry);
 
-    metrics.recordCodeModeApprovalRejection({ reason: 'no_route' });
+    metrics.recordSandboxInterruption({ reason: 'no_route' });
+    metrics.recordSandboxInterruption({ reason: 'exec_timeout' });
+    metrics.recordSandboxInterruption({ reason: 'exec_timeout' });
 
-    expect(await registry.metrics()).toContain('tfg_agent_code_mode_approval_rejections_total{reason="no_route"} 1');
+    const text = await registry.metrics();
+    expect(text).toContain('tfg_agent_sandbox_interruptions_total{reason="no_route"} 1');
+    expect(text).toContain('tfg_agent_sandbox_interruptions_total{reason="exec_timeout"} 2');
   });
 
   it('counts dispatch failures by operation and source', async () => {

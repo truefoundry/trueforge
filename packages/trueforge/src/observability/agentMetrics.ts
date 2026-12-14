@@ -185,16 +185,16 @@ export function createOperationMetrics(registry: Registry): OperationMetrics {
     help: 'Code Mode calls awaiting an approval decision in this process',
     registers: [registry],
   });
-  const codeModeApprovalRejections = new Counter({
-    name: 'tfg_agent_code_mode_approval_rejections_total',
-    help: 'Code Mode calls refused before reaching an approval card',
-    labelNames: ['reason'],
-    registers: [registry],
-  });
   const codeModeDispatchFailures = new Counter({
     name: 'tfg_agent_code_mode_dispatch_failures_total',
     help: 'Code Mode bridged calls that failed in the host dispatcher',
     labelNames: ['operation', 'source'],
+    registers: [registry],
+  });
+  const sandboxInterruptions = new Counter({
+    name: 'tfg_agent_sandbox_interruptions_total',
+    help: 'Sandbox calls or execs the host refused or cut short',
+    labelNames: ['reason'],
     registers: [registry],
   });
 
@@ -282,11 +282,11 @@ export function createOperationMetrics(registry: Registry): OperationMetrics {
       }
       codeModePendingApprovals.dec();
     },
-    recordCodeModeApprovalRejection({ reason }): void {
-      codeModeApprovalRejections.inc({ reason });
-    },
     recordCodeModeDispatchFailure({ operation, source }): void {
       codeModeDispatchFailures.inc({ operation, source });
+    },
+    recordSandboxInterruption({ reason }): void {
+      sandboxInterruptions.inc({ reason });
     },
   };
 }

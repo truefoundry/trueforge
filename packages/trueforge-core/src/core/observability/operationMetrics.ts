@@ -82,8 +82,12 @@ export type ParallelWebOutcome = 'success' | 'error';
 /** How a Code Mode approval ended. `denied_by_user` is a person's deny; the rest are host-side. */
 export type CodeModeApprovalWaitOutcome = 'allowed' | 'denied_by_user' | 'expired' | 'run_ended' | 'turn_ended';
 
-/** Why a Code Mode call was refused before it reached an approval card. */
-export type CodeModeApprovalRejectionReason = 'outstanding_limit' | 'no_route';
+/**
+ * Why the host refused or cut short sandbox work. `no_route` and `outstanding_limit` refuse a
+ * gated Code Mode call before it reaches an approval card. `exec_timeout` is the exec client timer
+ * firing, which covers every sandbox exec rather than only Code Mode scripts.
+ */
+export type SandboxInterruptionReason = 'no_route' | 'outstanding_limit' | 'exec_timeout';
 
 /** Fixed ServiceFoundry caller. The request URL is not a label. */
 export type ServiceFoundryOperation =
@@ -167,8 +171,8 @@ export interface OperationMetrics {
   recordCodeModeApprovalWait(options: { outcome: CodeModeApprovalWaitOutcome; durationSeconds: number }): void;
   /** `1` when a gated call is parked, `-1` when it settles. */
   recordCodeModePendingApprovals(options: { delta: 1 | -1 }): void;
-  recordCodeModeApprovalRejection(options: { reason: CodeModeApprovalRejectionReason }): void;
   recordCodeModeDispatchFailure(options: { operation: CodeModeRequest['op']; source: CodeModeErrorSource }): void;
+  recordSandboxInterruption(options: { reason: SandboxInterruptionReason }): void;
 }
 
 let currentOperationMetrics: OperationMetrics | undefined;
