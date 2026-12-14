@@ -222,6 +222,11 @@ export function localSandboxUploadCommand(remotePath: string): string {
   ].join(' && ');
 }
 
+interface LiveExec {
+  pid?: number | undefined;
+  stopped: boolean;
+}
+
 export class LocalSandboxProvider implements SandboxProvider {
   readonly type = 'local';
   readonly envSupported = false;
@@ -232,8 +237,8 @@ export class LocalSandboxProvider implements SandboxProvider {
   readonly defaultExecTimeoutSeconds: number;
   private srtInitialized = false;
   private readonly logger: Logger;
-  /** Process-group leaders still running per sandbox root, so stop() can kill them. */
-  private readonly liveExecPids = new Map<string, Set<number>>();
+  /** Runs in flight per sandbox root, from before they spawn, so stop() reaches every one. */
+  private readonly liveExecs = new Map<string, Set<LiveExec>>();
 
   validateAccess(): Promise<void> {
     return Promise.resolve();
@@ -560,30 +565,41 @@ export class LocalSandboxProvider implements SandboxProvider {
     return resolved;
   }
 
-  /** runSupervisorSession with the spawned process group registered for the sandbox's lifetime. */
-  private async runTracked(params: SupervisorSessionParams): Promise<SessionResult> {
-    const { sandboxRootPath } = params;
-    let spawnedPid: number | undefined;
+  /** Registers a run for stop() from before any of its setup until it finishes. */
+  private async withTrackedRun<T>(sandboxRootPath: string, work: (run: LiveExec) => Promise<T>): Promise<T> {
+    const run: LiveExec = { stopped: false };
+    const runs = this.liveExecs.get(sandboxRootPath) ?? new Set<LiveExec>();
+    runs.add(run);
+    this.liveExecs.set(sandboxRootPath, runs);
     try {
-      return await runSupervisorSession({
-        ...params,
-        onChildSpawn: pid => {
-          spawnedPid = pid;
-          const pids = this.liveExecPids.get(sandboxRootPath) ?? new Set<number>();
-          pids.add(pid);
-          this.liveExecPids.set(sandboxRootPath, pids);
-          params.onChildSpawn?.(pid);
-        },
-      });
+      return await work(run);
     } finally {
-      if (spawnedPid !== undefined) {
-        const pids = this.liveExecPids.get(sandboxRootPath);
-        pids?.delete(spawnedPid);
-        if (pids?.size === 0) {
-          this.liveExecPids.delete(sandboxRootPath);
-        }
+      runs.delete(run);
+      if (runs.size === 0) {
+        this.liveExecs.delete(sandboxRootPath);
       }
     }
+  }
+
+  private runSession(params: SupervisorSessionParams, run: LiveExec): Promise<SessionResult> {
+    if (run.stopped) {
+      return Promise.reject(new Error('Sandbox was stopped before the command started'));
+    }
+    return runSupervisorSession({
+      ...params,
+      onChildSpawn: pid => {
+        run.pid = pid;
+        // stop() landed while the command was being wrapped for the sandbox.
+        if (run.stopped) {
+          killExecPid(pid);
+        }
+        params.onChildSpawn?.(pid);
+      },
+    });
+  }
+
+  private runTracked(params: SupervisorSessionParams): Promise<SessionResult> {
+    return this.withTrackedRun(params.sandboxRootPath, run => this.runSession(params, run));
   }
 
   private async runSandboxCommand(params: {
@@ -644,51 +660,58 @@ export class LocalSandboxProvider implements SandboxProvider {
    * place, so a later turn reattaches to the same root with its files intact.
    */
   stop(sandboxId: string): Promise<void> {
-    const pids = this.liveExecPids.get(sandboxId);
-    this.liveExecPids.delete(sandboxId);
-    for (const pid of pids ?? []) {
-      killExecPid(pid);
+    for (const run of this.liveExecs.get(sandboxId) ?? []) {
+      run.stopped = true;
+      if (run.pid !== undefined) {
+        killExecPid(run.pid);
+      }
     }
     return Promise.resolve();
   }
 
   async exec(params: SandboxExecParams): Promise<ExecResult> {
     this.ensureSandboxRoot(params.sandboxId);
-    try {
-      await this.ensureSrt();
-      await this.ensureVenv(params.sandboxId);
-      const sandboxRootPath = params.sandboxId;
-      const cwd =
-        params.cwd === undefined || params.cwd === ''
-          ? sandboxRootPath
-          : this.resolveInSandboxRoot(sandboxRootPath, params.cwd);
-      const timeoutSeconds = params.timeoutSeconds ?? this.defaultExecTimeoutSeconds;
-      const env =
-        params.env === undefined ? undefined : absolutizeRelativeExecEnv({ root: sandboxRootPath, env: params.env });
-      const session = await this.runTracked({
-        sandboxRootPath,
-        platform: this.support.platform,
-        shell: this.support.shell,
-        command: params.command,
-        cwd,
-        ...(env === undefined ? {} : { env }),
-        timeoutMs: timeoutSeconds * 1000,
-      });
-      if (session.protocolError !== undefined) {
-        return { success: false, error: session.protocolError };
+    // Tracked from here so a stop during first-run setup (SRT, venv) still reaches this command.
+    return await this.withTrackedRun(params.sandboxId, async run => {
+      try {
+        await this.ensureSrt();
+        await this.ensureVenv(params.sandboxId);
+        const sandboxRootPath = params.sandboxId;
+        const cwd =
+          params.cwd === undefined || params.cwd === ''
+            ? sandboxRootPath
+            : this.resolveInSandboxRoot(sandboxRootPath, params.cwd);
+        const timeoutSeconds = params.timeoutSeconds ?? this.defaultExecTimeoutSeconds;
+        const env =
+          params.env === undefined ? undefined : absolutizeRelativeExecEnv({ root: sandboxRootPath, env: params.env });
+        const session = await this.runSession(
+          {
+            sandboxRootPath,
+            platform: this.support.platform,
+            shell: this.support.shell,
+            command: params.command,
+            cwd,
+            ...(env === undefined ? {} : { env }),
+            timeoutMs: timeoutSeconds * 1000,
+          },
+          run,
+        );
+        if (session.protocolError !== undefined) {
+          return { success: false, error: session.protocolError };
+        }
+        const result = session.stdoutText + (session.stderrText ? session.stderrText : '');
+        return {
+          success: true,
+          response: { exitCode: session.exitCode, result },
+        };
+      } catch (error) {
+        if (error instanceof SandboxNotAvailableError) {
+          throw error;
+        }
+        const message = error instanceof Error ? error.message : String(error);
+        return { success: false, error: message };
       }
-      const result = session.stdoutText + (session.stderrText ? session.stderrText : '');
-      return {
-        success: true,
-        response: { exitCode: session.exitCode, result },
-      };
-    } catch (error) {
-      if (error instanceof SandboxNotAvailableError) {
-        throw error;
-      }
-      const message = error instanceof Error ? error.message : String(error);
-      return { success: false, error: message };
-    }
+    });
   }
 
   getAdditionalInstructions(): string {
@@ -801,7 +824,7 @@ export class LocalSandboxProvider implements SandboxProvider {
 
   /** Reset process-scoped SRT for this provider. */
   async dispose(): Promise<void> {
-    for (const sandboxId of [...this.liveExecPids.keys()]) {
+    for (const sandboxId of [...this.liveExecs.keys()]) {
       await this.stop(sandboxId);
     }
     if (this.srtInitialized) {

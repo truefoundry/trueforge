@@ -329,10 +329,10 @@ export class TurnHandle<TTransaction = never, TTurnCustom extends object = Recor
       if (ownershipLost === undefined && !isTurnOffloadReason(input.signal.reason)) {
         turnDone = await this.turnDoneForClose(input);
         const { state } = turnDone;
-        // A turn frozen for the next one leaves the sandbox to that turn. The stop is not awaited:
-        // it can take seconds and must not delay turn.done.
+        // A turn frozen for the next one leaves the sandbox to that turn. Awaited before turn.done:
+        // the client may start the next turn as soon as it sees it, and shutdown must not cut the stop off.
         if (!(state.status === 'cancelled' && state.reason === CancellationReason.CancelledForNextTurn)) {
-          void input.resolver.stopSandbox();
+          await input.resolver.stopSandbox();
         }
       }
     } catch (error) {

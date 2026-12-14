@@ -106,6 +106,8 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
   >();
   // De-dupes concurrent recovery attempts on the same sandbox to a single refreshData+start round-trip.
   private static readonly inFlightRecoveries = new Map<string, Promise<boolean>>();
+  // A call that starts during a stop waits for it; resuming mid-stop would be shut down again.
+  private static readonly inFlightStops = new Map<string, Promise<void>>();
 
   constructor(options: DaytonaSandboxProviderOptions) {
     this.daytona = options.client;
@@ -377,6 +379,7 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
   ): Promise<{ sandbox: Sandbox; defaultTimeoutMs: number }> {
     if (sandboxId) {
       validateSandboxOwnedByTenant({ sandboxId, tenantName: this.tenantName });
+      await DaytonaSandboxProvider.inFlightStops.get(sandboxId)?.catch((): void => undefined);
       const cached = DaytonaSandboxProvider.cachedSandboxes.get(sandboxId);
       if (cached && !cached.stopped) {
         return cached;
@@ -521,19 +524,29 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
       if (cached) {
         cached.stopped = true;
       }
-      try {
-        // Not getOrCreateSandbox: that path resumes a stopped sandbox before handing it back.
-        const sandbox = await this.daytona.get(sandboxId);
-        if (sandbox.state === SANDBOX_STATE_STARTED) {
-          await sandbox.stop(undefined, true);
+      const stopping: Promise<void> = this.stopSandboxVm(sandboxId).finally(() => {
+        if (DaytonaSandboxProvider.inFlightStops.get(sandboxId) === stopping) {
+          DaytonaSandboxProvider.inFlightStops.delete(sandboxId);
         }
-      } catch (error) {
-        if (error instanceof DaytonaError && error.statusCode === SANDBOX_NOT_FOUND_STATUS) {
-          throw new SandboxNotAvailableError(sandboxId, { cause: error });
-        }
-        throw error;
-      }
+      });
+      DaytonaSandboxProvider.inFlightStops.set(sandboxId, stopping);
+      await stopping;
     });
+  }
+
+  private async stopSandboxVm(sandboxId: string): Promise<void> {
+    try {
+      // Not getOrCreateSandbox: that path resumes a stopped sandbox before handing it back.
+      const sandbox = await this.daytona.get(sandboxId);
+      if (sandbox.state === SANDBOX_STATE_STARTED) {
+        await sandbox.stop(undefined, true);
+      }
+    } catch (error) {
+      if (error instanceof DaytonaError && error.statusCode === SANDBOX_NOT_FOUND_STATUS) {
+        throw new SandboxNotAvailableError(sandboxId, { cause: error });
+      }
+      throw error;
+    }
   }
 
   // A stopped entry stays: a missing entry makes recoverSandboxIfStopped retry, which would restart the sandbox.

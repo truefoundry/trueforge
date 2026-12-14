@@ -177,6 +177,21 @@ export function runSandboxProviderContractSuite(
       expect(read.response.result).toContain('survives');
     }, 180_000);
 
+    it('stop reaches a command that has not started yet', async () => {
+      const stop = fixture.provider.stop?.bind(fixture.provider);
+      if (stop === undefined) {
+        return;
+      }
+      const { sandboxId } = await fixture.provider.createSandbox();
+
+      // No wait: the stop lands while the command is still being set up.
+      const running = fixture.provider.exec({ sandboxId, command: 'sleep 120' });
+      await stop(sandboxId);
+
+      const stopped = await withDeadline(running, STOP_DEADLINE_MS);
+      expect(stopped).not.toBe('deadline-exceeded');
+    }, 180_000);
+
     it('upload then download round-trips bytes', async () => {
       const { sandboxId } = await fixture.provider.createSandbox();
       const payload = Buffer.from('upload-download-contract\n', 'utf8');

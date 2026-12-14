@@ -616,9 +616,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     sandboxInfo: SandboxInfo;
     sandboxCreated: SandboxInfo | undefined;
   }> {
-    if (this.stopped) {
-      throw new Error('Sandbox was stopped when the turn ended');
-    }
+    this.assertNotStopped();
     if (this.existingSandboxInfo) {
       return { sandboxInfo: this.existingSandboxInfo, sandboxCreated: undefined };
     }
@@ -634,6 +632,8 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
       });
 
     const sandboxInfo = await this.sandboxCreationPromise;
+    // A stop during creation waits for the new sandbox and stops it; this caller must not use it.
+    this.assertNotStopped();
     // Concurrent callers may both await the same creation promise; only the first
     // should report sandboxCreated. Read through a method so TS does not keep the
     // pre-await "undefined" narrowing on the field.
@@ -643,6 +643,12 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     }
     this.existingSandboxInfo = sandboxInfo;
     return { sandboxInfo, sandboxCreated: sandboxInfo };
+  }
+
+  private assertNotStopped(): void {
+    if (this.stopped) {
+      throw new Error('Sandbox was stopped when the turn ended');
+    }
   }
 
   private peekExistingSandboxInfo(): SandboxInfo | undefined {
@@ -1146,11 +1152,13 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
    */
   async stop(): Promise<void> {
     this.stopped = true;
-    const sandboxId = this.existingSandboxInfo?.sandbox_id;
-    if (sandboxId === undefined || this.provider.stop === undefined) {
+    // A creation already in flight still produces a VM, so wait for it and stop that one too.
+    const sandboxInfo =
+      this.existingSandboxInfo ?? (await this.sandboxCreationPromise?.catch((): undefined => undefined));
+    if (sandboxInfo === undefined || this.provider.stop === undefined) {
       return;
     }
-    await this.provider.stop(this.providerSandboxId(sandboxId));
+    await this.provider.stop(this.providerSandboxId(sandboxInfo.sandbox_id));
   }
 
   // Tears down per-Sandbox Code Mode resources. Dispatcher close first (in-flight requests get

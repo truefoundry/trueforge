@@ -84,7 +84,8 @@ export interface ITurnResourceResolver<TTurnCustom extends object = Record<strin
   }): Promise<ModelResolution>;
   /**
    * Stop the sandbox VM (kill what it runs, keep its files) when the turn ends or is cancelled.
-   * Does nothing when the turn was offloaded or frozen for the next turn.
+   * Does nothing when the turn was offloaded or frozen for the next turn. Separate from close()
+   * because close() runs on every exit path, while this depends on how the turn ended.
    * Best-effort and idempotent; never throws.
    */
   stopSandbox(): Promise<void>;

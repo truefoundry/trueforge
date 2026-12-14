@@ -13,6 +13,9 @@ interface SandboxDouble {
   executeCalls: () => number;
   setState: (state: string) => void;
   setExecute: (execute: (call: number) => ExecuteOutcome) => void;
+  /** Makes the next sandbox stop wait until the returned function is called. */
+  holdStop: () => () => void;
+  events: () => string[];
 }
 
 /**
@@ -23,6 +26,8 @@ function makeSandboxDouble(name: string): SandboxDouble {
   let state = 'started';
   let starts = 0;
   let executeCalls = 0;
+  let stopGate: Promise<void> = Promise.resolve();
+  const events: string[] = [];
   let execute: (call: number) => ExecuteOutcome = () => Promise.resolve(OK);
   // Built from Sandbox.prototype so the double is a Sandbox without a type assertion.
   const sandbox: Sandbox = Object.create(Sandbox.prototype);
@@ -35,15 +40,17 @@ function makeSandboxDouble(name: string): SandboxDouble {
       value: () => {
         starts++;
         state = 'started';
+        events.push('started');
         return Promise.resolve();
       },
     },
     stop: {
       // Force stop ends the sandbox; the caller's in-flight command fails separately.
-      value: () => {
-        state = 'stopped';
-        return Promise.resolve();
-      },
+      value: () =>
+        stopGate.then(() => {
+          state = 'stopped';
+          events.push('stopped');
+        }),
     },
     process: {
       value: {
@@ -64,6 +71,14 @@ function makeSandboxDouble(name: string): SandboxDouble {
     setExecute: next => {
       execute = next;
     },
+    holdStop: () => {
+      let release: () => void = () => undefined;
+      stopGate = new Promise<void>(resolve => {
+        release = resolve;
+      });
+      return release;
+    },
+    events: () => events,
   };
 }
 
@@ -134,6 +149,25 @@ describe('DaytonaSandboxProvider.stop during exec', () => {
 
     expect(results.map(result => result.success)).toEqual([false, false]);
     expect({ starts: double.starts(), executeCalls: double.executeCalls() }).toEqual({ starts: 0, executeCalls: 2 });
+  });
+
+  it('makes a call that starts during a stop wait for it, so the stop cannot hit the restarted sandbox', async () => {
+    const id = `${TENANT}.start-during-stop`;
+    const double = makeSandboxDouble(id);
+    const release = double.holdStop();
+    const provider = makeProvider(double);
+
+    const stopping = provider.stop(id);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    const exec = provider.exec({ sandboxId: id, command: 'echo hi' });
+    await new Promise(resolve => setTimeout(resolve, 10));
+    expect(double.events()).toEqual([]);
+    release();
+    await stopping;
+    const result = await exec;
+
+    expect(result).toEqual({ success: true, response: OK });
+    expect(double.events()).toEqual(['stopped', 'started']);
   });
 
   it('restores the stopped sandbox for the next exec', async () => {
