@@ -15,7 +15,7 @@ export interface RoleAssignmentsRouterDeps<TTransaction> extends RoleGrantDeps<T
 }
 
 /** Subjects granted a role on the resource; 404 unless the caller may read it. */
-export async function listResourceAccess<TTransaction>(input: {
+async function listResourceAccess<TTransaction>(input: {
   deps: RoleGrantDeps<TTransaction>;
   context: RequestContext;
   resource_type: RoleAssignmentResourceType;
