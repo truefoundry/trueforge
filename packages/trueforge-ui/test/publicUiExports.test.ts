@@ -145,6 +145,7 @@ const expectedRuntimeExports: Array<keyof typeof sdk> = [
   'SessionsBrowserButton',
   'SessionsPage',
   'ShareChatButton',
+  'SharePermissionsContent',
   'ShareSessionDialog',
   'ShellActionsActionSlot',
   'ShellLink',

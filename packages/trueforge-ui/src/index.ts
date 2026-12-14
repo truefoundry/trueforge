@@ -340,6 +340,14 @@ export {
 export { ResetAgentBuilderButton } from './atoms/ResetAgentBuilderButton.js';
 export { SelectAgentEmptyState } from './atoms/SelectAgentEmptyState.js';
 export { ShareChatButton } from './atoms/ShareChatButton.js';
+export { SharePermissionsContent } from './atoms/SharePermissionsContent.js';
+export type {
+  ShareAccessPermission,
+  ShareCollaborator,
+  ShareOwner,
+  SharePermissionsContentProps,
+  ShareRoleOption,
+} from './atoms/SharePermissionsContent.js';
 export { ShareSessionDialog } from './atoms/ShareSessionDialog.js';
 export type { ShareSessionDialogProps } from './atoms/ShareSessionDialog.js';
 export { ShellActionsActionSlot } from './atoms/ShellActionsActionSlot.js';

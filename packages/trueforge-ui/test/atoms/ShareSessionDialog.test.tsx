@@ -213,7 +213,7 @@ describe('ShareSessionDialog', () => {
     await openSharePopover();
 
     expect(await screen.findByText('Alice')).toBeInTheDocument();
-    expect(screen.getByText('Can access')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Access role for Alice' })).toHaveTextContent('Can view');
     expect(screen.getByText('Sajal Preet Singh')).toBeInTheDocument();
     expect(screen.getByText('Owner')).toBeInTheDocument();
     expect(screen.getByLabelText('Share URL')).toBeInTheDocument();
@@ -233,7 +233,8 @@ describe('ShareSessionDialog', () => {
     const { revokeAccess } = renderDialog({ grants: [aliceGrant] });
     await openSharePopover();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Remove Alice' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Access role for Alice' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove access' }));
 
     await waitFor(() => {
       expect(revokeAccess).toHaveBeenCalledWith({ sessionId: 'session-1', subjectType: 'user', subjectId: 'u1' });
