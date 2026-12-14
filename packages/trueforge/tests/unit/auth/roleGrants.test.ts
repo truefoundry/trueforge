@@ -260,8 +260,8 @@ describe('updateRoleGrants', () => {
     expect(await artifactRoles()).toEqual([]);
   });
 
-  it('rejects granting an artifact role to its creator, looking up each artifact once', async () => {
-    const getArtifact = jest.spyOn(deps.artifactStore, 'getArtifact');
+  it('rejects granting an artifact role to its creator, looking up creators in one batch', async () => {
+    const getCreatorIds = jest.spyOn(deps.artifactStore, 'getCreatorIds');
 
     await expect(
       update({
@@ -272,7 +272,7 @@ describe('updateRoleGrants', () => {
         ],
       }),
     ).rejects.toMatchObject({ status: 422, message: 'The artifact creator already has access.' });
-    expect(getArtifact).toHaveBeenCalledTimes(1);
+    expect(getCreatorIds).toHaveBeenCalledTimes(1);
     expect(await artifactRoles()).toEqual([]);
   });
 });

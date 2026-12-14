@@ -175,14 +175,7 @@ export async function updateRoleGrants<TTransaction>(input: {
   const artifactIds = [
     ...new Set(grants.flatMap(({ resource }) => (resource.resource_type === 'artifact' ? [resource.resource_id] : []))),
   ];
-  const creatorIdByArtifactId = new Map(
-    await Promise.all(
-      artifactIds.map(async (id): Promise<[string, string | undefined]> => {
-        const artifact = await deps.artifactStore.getArtifact({ tenant_id, id });
-        return [id, artifact?.created_by_subject.subject_id];
-      }),
-    ),
-  );
+  const creatorIdByArtifactId = await deps.artifactStore.getCreatorIds({ tenant_id, ids: artifactIds });
   if (
     grants.some(
       ({ subject, resource }) =>
