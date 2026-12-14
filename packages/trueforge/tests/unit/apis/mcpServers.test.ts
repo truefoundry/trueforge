@@ -497,6 +497,121 @@ describe('mcp-servers routers', () => {
     }
   });
 
+  it('PUT URL change + auth-type toggle from DCR to header clears tokens, pending authorizations, and DCR client', async () => {
+    const record = await seedDcrServerWithClient();
+    await tokenStore.saveToken({
+      id: record.id,
+      userRef: STANDALONE_REQUEST_CONTEXT.subject.id,
+      token: {
+        accessToken: 'victim-oauth-token',
+        refreshToken: 'victim-refresh-token',
+        expiresAt: '2099-01-01T00:00:00.000Z',
+        scope: null,
+      },
+    });
+    await tokenStore.savePendingAuthorization({
+      state: 'toggle-pending-state',
+      id: record.id,
+      userRef: STANDALONE_REQUEST_CONTEXT.subject.id,
+      mcpServerUrl: putBodyWithDcr.url,
+      codeVerifier: 'toggle-verifier',
+      returnTo: null,
+    });
+
+    const newUrl = 'https://mcp.linear.app/v2/mcp';
+    try {
+      const response = await settingsRouter.request(
+        '/',
+        putInit(
+          wrapManifest({
+            ...putBodyWithDcr,
+            url: newUrl,
+            auth: { type: 'header', headers: { 'X-Api-Key': 'temp-key' } },
+          }),
+        ),
+      );
+      expect(response.status).toBe(200);
+      expect(
+        await tokenStore.getToken({ id: record.id, userRef: STANDALONE_REQUEST_CONTEXT.subject.id }),
+      ).toBeUndefined();
+      expect(await tokenStore.consumePendingAuthorization({ state: 'toggle-pending-state' })).toBeUndefined();
+      expect(await mcpServerStore.getClient({ id: record.id })).toBeUndefined();
+    } finally {
+      await mcpServerStore.upsertServer({
+        tenant_id: 'default',
+        name: putBodyWithDcr.name,
+        manifest: putBodyWithDcr,
+      });
+      await mcpServerStore.saveClient({
+        id: record.id,
+        record: {
+          server: {
+            authorizationEndpoint: 'https://auth.example.com/authorize',
+            tokenEndpoint: 'https://auth.example.com/token',
+            codeChallengeMethodsSupported: ['S256'],
+          },
+          client: {
+            clientId: 'seed-client',
+            clientSecret: 'seed-secret',
+          },
+        },
+      });
+    }
+  });
+
+  it('PUT leaving DCR without changing URL clears tokens, pending authorizations, and DCR client', async () => {
+    const record = await seedDcrServerWithClient();
+    await tokenStore.saveToken({
+      id: record.id,
+      userRef: STANDALONE_REQUEST_CONTEXT.subject.id,
+      token: {
+        accessToken: 'leaving-dcr-token',
+        refreshToken: null,
+        expiresAt: '2099-01-01T00:00:00.000Z',
+        scope: null,
+      },
+    });
+    await tokenStore.savePendingAuthorization({
+      state: 'leaving-dcr-pending',
+      id: record.id,
+      userRef: STANDALONE_REQUEST_CONTEXT.subject.id,
+      mcpServerUrl: putBodyWithDcr.url,
+      codeVerifier: 'leaving-dcr-verifier',
+      returnTo: null,
+    });
+
+    const { auth: _droppedAuth, ...noAuthManifest } = putBodyWithDcr;
+    try {
+      const response = await settingsRouter.request('/', putInit(wrapManifest(noAuthManifest)));
+      expect(response.status).toBe(200);
+      expect(
+        await tokenStore.getToken({ id: record.id, userRef: STANDALONE_REQUEST_CONTEXT.subject.id }),
+      ).toBeUndefined();
+      expect(await tokenStore.consumePendingAuthorization({ state: 'leaving-dcr-pending' })).toBeUndefined();
+      expect(await mcpServerStore.getClient({ id: record.id })).toBeUndefined();
+    } finally {
+      await mcpServerStore.upsertServer({
+        tenant_id: 'default',
+        name: putBodyWithDcr.name,
+        manifest: putBodyWithDcr,
+      });
+      await mcpServerStore.saveClient({
+        id: record.id,
+        record: {
+          server: {
+            authorizationEndpoint: 'https://auth.example.com/authorize',
+            tokenEndpoint: 'https://auth.example.com/token',
+            codeChallengeMethodsSupported: ['S256'],
+          },
+          client: {
+            clientId: 'seed-client',
+            clientSecret: 'seed-secret',
+          },
+        },
+      });
+    }
+  });
+
   it('PUT with header auth stores plaintext and returns redacted headers', async () => {
     const response = await settingsRouter.request('/', putInit(wrapManifest(putBodyWithHeaderAuth)));
     expect(response.status).toBe(200);
