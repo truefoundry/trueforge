@@ -9,7 +9,7 @@ import { cn } from './lib/cn.js';
 import { auiSelectOptionClass, auiSelectTriggerClass } from './lib/selectClasses.js';
 import { Avatar, AvatarFallback } from './primitives/Avatar.js';
 import { Button } from './primitives/Button.js';
-import { DropdownMenu } from './primitives/DropdownMenu.js';
+import { DropdownMenu, DropdownMenuItem } from './primitives/DropdownMenu.js';
 import { MultiSelectInput } from './primitives/MultiSelectInput.js';
 import { getUserInitials } from './UserAvatar.js';
 
@@ -18,6 +18,8 @@ export type ShareAccessPermission = 'private' | 'tenant';
 export type ShareRoleOption = {
   value: string;
   label: string;
+  /** Shown under the label in the menu. */
+  description?: string;
 };
 
 const SHARE_PERMISSIONS: Record<ShareAccessPermission, { title: string; description: string }> = {
@@ -46,15 +48,18 @@ export function RoleSelect({
   disabled,
   ariaLabel,
   onChange,
-  /** Wider trigger for invite/tenant rows; compact for per-user rows. */
-  size = 'compact',
+  onRemove,
+  /** `field` is a bordered button (tenant-wide role); `inline` is plain text for per-person rows. */
+  variant = 'inline',
 }: {
   value: string;
   options: readonly ShareRoleOption[];
   disabled?: boolean;
   ariaLabel: string;
   onChange: (next: string) => void;
-  size?: 'compact' | 'field';
+  /** Adds a "Remove access" item below the roles. */
+  onRemove?: () => void;
+  variant?: 'inline' | 'field';
 }) {
   const selected = options.find(option => option.value === value) ?? options[0];
   if (selected == null) return null;
@@ -63,20 +68,21 @@ export function RoleSelect({
     <DropdownMenu
       align="end"
       captureOutsideClick
-      className="z-210 min-w-40 gap-1 p-1"
+      className="z-210 min-w-64 gap-0.5 p-1.5"
       trigger={
         <button
           type="button"
           disabled={disabled}
           aria-label={ariaLabel}
-          className={auiSelectTriggerClass(
-            cn(
-              'h-8 w-auto shrink-0 bg-secondary-bg disabled:cursor-not-allowed disabled:opacity-50',
-              size === 'field' ? 'px-3' : 'px-2.5',
-            ),
-          )}
+          className={
+            variant === 'field'
+              ? auiSelectTriggerClass(
+                  'h-8 w-auto shrink-0 bg-card-bg px-3 font-medium disabled:cursor-not-allowed disabled:opacity-50',
+                )
+              : 'text-text-secondary hover:text-text-primary flex h-8 shrink-0 cursor-pointer items-center gap-1 text-sm disabled:cursor-not-allowed disabled:opacity-50'
+          }
         >
-          <span className="text-text-primary text-sm font-semibold">{selected.label}</span>
+          <span className={variant === 'field' ? 'text-text-primary text-sm' : undefined}>{selected.label}</span>
           <Icon name="chevron-down" size="1rem" className="text-text-secondary shrink-0" />
         </button>
       }
@@ -88,13 +94,29 @@ export function RoleSelect({
           role="option"
           aria-label={option.label}
           aria-selected={option.value === value}
-          className={auiSelectOptionClass()}
+          className={auiSelectOptionClass(
+            cn('items-start justify-between gap-3 px-2.5 py-2', option.value === value && 'bg-ghost-button-hover'),
+          )}
           onClick={() => onChange(option.value)}
         >
-          <span className="font-semibold">{option.label}</span>
-          <Icon name="check" className={option.value === value ? 'opacity-100' : 'opacity-0'} />
+          <span className="flex min-w-0 flex-col items-start">
+            <span className={option.value === value ? 'font-semibold' : 'font-medium'}>{option.label}</span>
+            {option.description == null ? null : (
+              <span className="text-text-secondary text-xs">{option.description}</span>
+            )}
+          </span>
+          <Icon name="check" className={cn('mt-0.5', option.value === value ? 'opacity-100' : 'opacity-0')} />
         </button>
       ))}
+      {onRemove == null ? null : (
+        <>
+          <div role="separator" className="bg-border mx-1 my-1.5 h-px" />
+          <DropdownMenuItem className="text-failure-bg gap-2.5 px-2.5 py-2 font-medium" onClick={onRemove}>
+            <Icon name="user-minus" size="1rem" className="shrink-0" />
+            Remove access
+          </DropdownMenuItem>
+        </>
+      )}
     </DropdownMenu>
   );
 }
@@ -125,16 +147,13 @@ export function AccessSelector({
           type="button"
           disabled={disabled}
           aria-label={accessAriaLabel}
-          className={auiSelectTriggerClass(
-            'h-auto w-full bg-secondary-bg px-4 py-1.75 disabled:cursor-not-allowed disabled:opacity-50',
-          )}
+          className="flex w-full cursor-pointer flex-col items-start text-left disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <span className="flex min-w-0 items-center gap-2">
-            <Icon name="check" size="1rem" className="text-text-primary shrink-0" />
-            {/* Selected trigger stays one line; description lives in the menu options only. */}
-            <span className="text-text-primary min-w-0 truncate text-sm font-semibold">{selected.title}</span>
+          <span className="text-text-primary flex max-w-full items-center gap-1 text-sm font-medium">
+            <span className="min-w-0 truncate">{selected.title}</span>
+            <Icon name="chevron-down" size="1rem" className="shrink-0" />
           </span>
-          <Icon name="chevron-down" size="1rem" className="text-text-secondary shrink-0" />
+          <span className="text-text-secondary max-w-full truncate text-xs">{selected.description}</span>
         </button>
       }
     >
@@ -166,12 +185,10 @@ export function PersonRow({
   label,
   roleLabel,
   roleSelect,
-  action,
 }: {
   label: string;
   roleLabel?: string;
   roleSelect?: ReactNode;
-  action?: { label: string; onClick: () => void };
 }) {
   return (
     <div className="flex h-8 w-full items-center gap-2 text-sm">
@@ -180,40 +197,24 @@ export function PersonRow({
       </Avatar>
       <span className="text-text-primary min-w-0 flex-1 truncate">{label}</span>
       {roleSelect ?? (roleLabel == null ? null : <span className="text-text-secondary shrink-0">{roleLabel}</span>)}
-      {action == null ? null : (
-        <button
-          type="button"
-          aria-label={action.label}
-          title={action.label}
-          className="text-text-secondary hover:text-text-primary shrink-0 cursor-pointer"
-          onClick={action.onClick}
-        >
-          <Icon name="xmark" size="0.875rem" />
-        </button>
-      )}
     </div>
   );
 }
 
 export function InviteCollaborators({
   excludedIds,
-  roleOptions,
-  defaultRole,
   searchUsers,
   onInvite,
 }: {
   excludedIds: ReadonlySet<string>;
-  roleOptions?: readonly ShareRoleOption[];
-  defaultRole?: string;
   searchUsers?: SearchUsersFn;
-  onInvite: (users: DirectoryUser[], role: string | undefined) => Promise<boolean>;
+  onInvite: (users: DirectoryUser[]) => Promise<boolean>;
 }) {
   const { query, setQuery, users, loading, hasMore, loadMore } = useSessionUserSearch({
     enabled: true,
     ...(searchUsers === undefined ? {} : { searchUsers }),
   });
   const [selected, setSelected] = useState<DirectoryUser[]>([]);
-  const [inviteRole, setInviteRole] = useState(defaultRole ?? roleOptions?.[0]?.value ?? '');
   const [inviting, setInviting] = useState(false);
   const selectedIds = new Set(selected.map(user => user.id));
   const candidates = users.filter(user => !excludedIds.has(user.id) && !selectedIds.has(user.id));
@@ -221,7 +222,7 @@ export function InviteCollaborators({
   const submit = async () => {
     if (selected.length === 0 || inviting) return;
     setInviting(true);
-    const ok = await onInvite(selected, roleOptions == null ? undefined : inviteRole);
+    const ok = await onInvite(selected);
     setInviting(false);
     if (ok) {
       setSelected([]);
@@ -273,15 +274,6 @@ export function InviteCollaborators({
         }
         className="min-w-0 flex-1"
       />
-      {roleOptions == null ? null : (
-        <RoleSelect
-          value={inviteRole}
-          options={roleOptions}
-          ariaLabel="Invite access role"
-          size="field"
-          onChange={setInviteRole}
-        />
-      )}
       <Button.Primary
         type="button"
         size="large"

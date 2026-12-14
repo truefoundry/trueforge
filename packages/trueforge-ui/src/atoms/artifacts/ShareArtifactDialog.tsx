@@ -24,16 +24,28 @@ export type ShareArtifactDialogProps = {
   onOpenChange?: (open: boolean) => void;
 };
 
-const ARTIFACT_ROLE_OPTIONS: readonly ShareRoleOption[] = [
-  { value: 'artifact-viewer', label: 'Can view' },
-  { value: 'artifact-editor', label: 'Can edit' },
-  { value: 'artifact-manager', label: 'Can manage' },
-];
+/** Everyone is invited as a viewer; the owner raises access afterwards from the person's role menu. */
+const INVITE_ROLE = 'artifact-viewer' satisfies ArtifactAccessRole;
 
-const ARTIFACT_TENANT_ROLE_OPTIONS: readonly ShareRoleOption[] = [
-  { value: 'artifact-viewer', label: 'Can view' },
-  { value: 'artifact-editor', label: 'Can edit' },
-];
+const VIEW_OPTION: ShareRoleOption = {
+  value: INVITE_ROLE,
+  label: 'Can view',
+  description: 'Open and read only',
+};
+const EDIT_OPTION: ShareRoleOption = {
+  value: 'artifact-editor',
+  label: 'Can edit',
+  description: 'Change the artifact and its files',
+};
+const MANAGE_OPTION: ShareRoleOption = {
+  value: 'artifact-manager',
+  label: 'Can manage',
+  description: 'Edit, share and change who has access',
+};
+
+// Listed most to least access, matching the share menu design.
+const ARTIFACT_ROLE_OPTIONS: readonly ShareRoleOption[] = [MANAGE_OPTION, EDIT_OPTION, VIEW_OPTION];
+const ARTIFACT_TENANT_ROLE_OPTIONS: readonly ShareRoleOption[] = [EDIT_OPTION, VIEW_OPTION];
 
 function isArtifactAccessRole(value: string): value is ArtifactAccessRole {
   return value === 'artifact-viewer' || value === 'artifact-editor' || value === 'artifact-manager';
@@ -108,14 +120,13 @@ export function ShareArtifactDialog({ artifact, trigger, open, onOpenChange }: S
     await changeTenantRole(next);
   };
 
-  const handleInvite = async (users: DirectoryUser[], role: string | undefined) => {
-    const inviteRole = role != null && isArtifactAccessRole(role) ? role : 'artifact-viewer';
-    const ok = await invite(users, inviteRole);
+  const handleInvite = async (users: DirectoryUser[]) => {
+    const ok = await invite(users, INVITE_ROLE);
     if (ok) {
       track(AnalyticsEvents.Artifact.SHARE_COLLABORATORS_INVITED, {
         artifact_id: artifact.id,
         count: users.length,
-        role: inviteRole,
+        role: INVITE_ROLE,
       });
     }
     return ok;
@@ -162,7 +173,6 @@ export function ShareArtifactDialog({ artifact, trigger, open, onOpenChange }: S
       roleOptions={ARTIFACT_ROLE_OPTIONS}
       tenantRoleOptions={ARTIFACT_TENANT_ROLE_OPTIONS}
       tenantRole={tenantRole}
-      inviteDefaultRole="artifact-viewer"
       {...(updatingSubjectId === undefined ? {} : { updatingSubjectId })}
       searchUsers={searchUsers}
       accessAriaLabel="Artifact sharing"

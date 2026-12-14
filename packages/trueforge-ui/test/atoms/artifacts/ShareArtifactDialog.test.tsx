@@ -200,7 +200,7 @@ describe('ShareArtifactDialog', () => {
     expect(screen.queryByRole('option', { name: 'Can manage' })).not.toBeInTheDocument();
   });
 
-  it('invites a user with a selected role and excludes people who already have access', async () => {
+  it('invites a user as viewer without a role picker and excludes people who already have access', async () => {
     const { updateAccess, searchUsers } = renderDialog({ grants: [aliceGrant] });
     await screen.findByText('Alice');
 
@@ -213,21 +213,22 @@ describe('ShareArtifactDialog', () => {
     expect(within(results).queryByText('Alice')).not.toBeInTheDocument();
     fireEvent.click(await within(results).findByRole('option', { name: /Bob/ }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Invite access role' }));
-    fireEvent.click(await screen.findByRole('option', { name: 'Can edit' }));
+    expect(screen.queryByRole('button', { name: 'Invite access role' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
 
     await waitFor(() => {
       expect(updateAccess).toHaveBeenCalledWith({
         artifactId: 'art1',
-        grant: [{ subjectType: 'user', subjectId: 'u2', role: 'artifact-editor' }],
+        grant: [{ subjectType: 'user', subjectId: 'u2', role: 'artifact-viewer' }],
       });
     });
   });
 
-  it('removes a collaborator', async () => {
+  it('removes a collaborator from the role menu', async () => {
     const { updateAccess } = renderDialog({ grants: [aliceGrant] });
-    fireEvent.click(await screen.findByRole('button', { name: 'Remove Alice' }));
+    expect(screen.queryByRole('button', { name: 'Remove Alice' })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Access role for Alice' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove access' }));
     await waitFor(() => {
       expect(updateAccess).toHaveBeenCalledWith({ artifactId: 'art1', revoke: [{ subjectId: 'u1' }] });
     });

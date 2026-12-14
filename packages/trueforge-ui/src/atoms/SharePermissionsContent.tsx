@@ -16,6 +16,12 @@ import {
 
 export type { ShareAccessPermission, ShareRoleOption } from './sharePermissionsParts.js';
 
+const FIXED_VIEW_ROLE: ShareRoleOption = {
+  value: 'view',
+  label: 'Can view',
+  description: 'Open and read only',
+};
+
 export type ShareCollaborator = {
   subjectId: string;
   displayName: string | null;
@@ -41,18 +47,17 @@ export type SharePermissionsContentProps = {
   shareUrl: string;
   copied: boolean;
   showShareUrl: boolean;
-  /** Static collaborator role label when role dropdowns are not used (e.g. sessions today). */
-  collaboratorRoleLabel?: string;
+  /** Per-person role choices. Without them (sessions today) rows show a fixed view role. */
   roleOptions?: readonly ShareRoleOption[];
   tenantRoleOptions?: readonly ShareRoleOption[];
   tenantRole?: string;
-  inviteDefaultRole?: string;
   updatingSubjectId?: string;
   searchUsers?: SearchUsersFn;
   accessAriaLabel?: string;
   onPermissionChange: (next: ShareAccessPermission) => void;
   onTenantRoleChange?: (next: string) => void;
-  onInvite: (users: DirectoryUser[], role: string | undefined) => Promise<boolean>;
+  /** New people always start with the default view role; the owner changes it afterwards. */
+  onInvite: (users: DirectoryUser[]) => Promise<boolean>;
   onCollaboratorRoleChange?: (subjectId: string, role: string) => void;
   onRemoveCollaborator: (subjectId: string) => void;
   onCopyLink: () => void;
@@ -71,11 +76,9 @@ export function SharePermissionsContent({
   shareUrl,
   copied,
   showShareUrl,
-  collaboratorRoleLabel = 'Can access',
   roleOptions,
   tenantRoleOptions,
   tenantRole,
-  inviteDefaultRole,
   updatingSubjectId,
   searchUsers,
   accessAriaLabel = 'Sharing',
@@ -113,7 +116,7 @@ export function SharePermissionsContent({
             options={resolvedTenantRoleOptions}
             disabled={!canChangePermission || loading}
             ariaLabel="Tenant access role"
-            size="field"
+            variant="field"
             onChange={onTenantRoleChange}
           />
         ) : null}
@@ -121,8 +124,6 @@ export function SharePermissionsContent({
       {canShare ? (
         <InviteCollaborators
           excludedIds={excludedIds}
-          {...(roleOptions === undefined ? {} : { roleOptions })}
-          {...(inviteDefaultRole === undefined ? {} : { defaultRole: inviteDefaultRole })}
           {...(searchUsers === undefined ? {} : { searchUsers })}
           onInvite={onInvite}
         />
@@ -138,33 +139,27 @@ export function SharePermissionsContent({
           {collaborators.map(grant => {
             const label = grant.displayName ?? grant.email ?? grant.subjectId;
             const roleValue = grant.role;
-            const canEditRole =
-              canShare && roleOptions != null && roleValue != null && onCollaboratorRoleChange != null;
+            const canEditRole = roleOptions != null && roleValue != null && onCollaboratorRoleChange != null;
             return (
               <PersonRow
                 key={grant.subjectId}
                 label={label}
-                {...(canEditRole
+                {...(canShare
                   ? {
                       roleSelect: (
                         <RoleSelect
-                          value={roleValue}
-                          options={roleOptions}
+                          value={canEditRole ? roleValue : FIXED_VIEW_ROLE.value}
+                          options={canEditRole ? roleOptions : [FIXED_VIEW_ROLE]}
                           disabled={updatingSubjectId === grant.subjectId}
                           ariaLabel={`Access role for ${label}`}
-                          onChange={next => onCollaboratorRoleChange(grant.subjectId, next)}
+                          onChange={next => {
+                            if (canEditRole) onCollaboratorRoleChange(grant.subjectId, next);
+                          }}
+                          onRemove={() => onRemoveCollaborator(grant.subjectId)}
                         />
                       ),
                     }
-                  : { roleLabel: collaboratorRoleLabel })}
-                {...(canShare
-                  ? {
-                      action: {
-                        label: `Remove ${label}`,
-                        onClick: () => onRemoveCollaborator(grant.subjectId),
-                      },
-                    }
-                  : {})}
+                  : { roleLabel: FIXED_VIEW_ROLE.label })}
               />
             );
           })}

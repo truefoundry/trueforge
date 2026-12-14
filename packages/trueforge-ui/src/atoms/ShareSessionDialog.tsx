@@ -112,7 +112,7 @@ export function ShareSessionDialog({ sessionId, trigger, open, onOpenChange }: S
         showShareUrl={permission === SESSION_SHARE_TENANT || collaborators.length > 0}
         accessAriaLabel="Session sharing"
         onPermissionChange={handlePermissionChange}
-        onInvite={async (users, _role) => handleInvite(users)}
+        onInvite={handleInvite}
         onRemoveCollaborator={handleRemoveCollaborator}
         onCopyLink={handleCopyLink}
       />
