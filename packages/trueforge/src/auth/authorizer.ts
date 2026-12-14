@@ -1,5 +1,5 @@
 import type { ISessionStore } from '@truefoundry/trueforge-core/agent-session';
-import type { IAccessControlStore } from '../db/accessControlStore';
+import type { IAccessControlStore, RoleGrantSubject } from '../db/accessControlStore';
 import type { AgentRecord, IAgentStore } from '../db/agentStore';
 import type { IArtifactStore } from '../db/artifactStore';
 import type { ISandboxEnvironmentStore } from '../db/sandboxEnvironmentStore';
@@ -18,7 +18,6 @@ import {
   type ListPermissionsData,
   type ResourcePermission,
 } from '../schemas/permissions';
-import type { SessionGrantSubject } from '../schemas/sessionGrant';
 import { canEditSchedule, canManageOrDeleteEnvironment, type RequestContext } from './identity';
 
 export type AgentAction = 'read' | 'use' | 'manage' | 'delete';
@@ -109,10 +108,14 @@ export async function resolveSharedResourcePermissions(
 ): Promise<ListPermissionsData> {
   const { requestContext, resourceIds } = input;
   const { tenant_id } = requestContext;
-  // A `user` grant only matches user callers; service accounts and agents read through `tenant` grants.
-  const subjects: SessionGrantSubject[] = [{ subject_type: 'tenant', subject_id: tenant_id }];
+  // A `user` grant only matches user callers and a `virtual_account` grant only virtual-account callers on
+  // artifacts (sessions cannot be shared with them); other callers read through `tenant` grants.
+  const subjects: RoleGrantSubject[] = [{ subject_type: 'tenant', subject_id: tenant_id }];
   if (requestContext.subject.type === 'user') {
     subjects.push({ subject_type: 'user', subject_id: requestContext.subject.id });
+  }
+  if (requestContext.subject.type === 'virtualaccount' && input.resourceType === 'artifact') {
+    subjects.push({ subject_type: 'virtual_account', subject_id: requestContext.subject.id });
   }
   const [ownedIds, grants] = await Promise.all([
     input.store.getOwnedIds({ tenant_id, ids: resourceIds, subject_id: requestContext.subject.id }),

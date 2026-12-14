@@ -84,10 +84,9 @@ function validateGrants(input: { context: RequestContext; grants: readonly RoleG
     ) {
       throw new HTTPException(422, { message: `Role ${role} cannot be granted on a ${resource.resource_type}.` });
     }
-    // Session sharing does not support teams yet.
+    // Session sharing does not support teams or virtual accounts yet.
     // TODO: drop once sessions support team sharing.
-    const teamAllowed = subject.subject_type === 'team' && resource.resource_type === 'artifact';
-    if (subject.subject_type !== 'user' && subject.subject_type !== 'tenant' && !teamAllowed) {
+    if (resource.resource_type === 'session' && subject.subject_type !== 'user' && subject.subject_type !== 'tenant') {
       throw new HTTPException(422, {
         message: `A ${subject.subject_type} cannot be granted a role on a ${resource.resource_type}.`,
       });

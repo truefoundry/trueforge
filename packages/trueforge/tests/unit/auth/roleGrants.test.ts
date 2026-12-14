@@ -136,6 +136,7 @@ describe('updateRoleGrants', () => {
       grants: [
         artifactGrant({ subject: user('alice'), role: 'artifact-editor' }),
         artifactGrant({ subject: { subject_type: 'team', subject_id: 'eng' }, role: 'artifact-viewer' }),
+        artifactGrant({ subject: { subject_type: 'virtual_account', subject_id: 'bot' }, role: 'artifact-editor' }),
         artifactGrant({ subject: { subject_type: 'tenant', subject_id: TENANT }, role: 'artifact-viewer' }),
         {
           subject: user('bob'),
@@ -149,6 +150,7 @@ describe('updateRoleGrants', () => {
       ['team', 'eng', 'artifact-viewer'],
       ['tenant', TENANT, 'artifact-viewer'],
       ['user', 'alice', 'artifact-editor'],
+      ['virtual_account', 'bot', 'artifact-editor'],
     ]);
     expect(await sessionSubjectIds()).toEqual(['alice', 'bob', TENANT]);
   });
@@ -208,9 +210,13 @@ describe('updateRoleGrants', () => {
   it('rejects invalid grants', async () => {
     const invalid: RoleGrant[] = [
       artifactGrant({ subject: user('alice'), role: 'session-viewer' }),
-      artifactGrant({ subject: { subject_type: 'virtual_account', subject_id: 'bot' }, role: 'artifact-viewer' }),
       {
         subject: { subject_type: 'team', subject_id: 'eng' },
+        role: 'session-viewer',
+        resource: { resource_type: 'session', resource_id: SESSION_ID },
+      },
+      {
+        subject: { subject_type: 'virtual_account', subject_id: 'bot' },
         role: 'session-viewer',
         resource: { resource_type: 'session', resource_id: SESSION_ID },
       },

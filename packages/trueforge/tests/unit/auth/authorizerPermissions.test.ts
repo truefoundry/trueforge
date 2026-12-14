@@ -308,6 +308,40 @@ describe('TrueForgeAuthorizer.getPermissions', () => {
     });
   });
 
+  it('matches virtual-account grants for virtual-account callers on artifacts but not on sessions', async () => {
+    const bot: RequestContext = { ...ALICE, subject: { id: 'bot', type: 'virtualaccount', display_name: 'bot' } };
+    const store = { getOwnedIds: jest.fn(async () => []) };
+    const accessControlStore = { listSubjectRoleGrants: jest.fn(async () => []) };
+    const tenantWide = { subject_type: 'tenant', subject_id: 'default' };
+
+    await authorizer.getPermissions({
+      resourceType: 'artifact',
+      requestContext: bot,
+      resourceIds: ['a-1'],
+      store,
+      accessControlStore,
+    });
+    await authorizer.getPermissions({
+      resourceType: 'session',
+      requestContext: bot,
+      resourceIds: ['s-1'],
+      store,
+      accessControlStore,
+    });
+
+    expect(accessControlStore.listSubjectRoleGrants).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        resource_type: 'artifact',
+        subjects: [tenantWide, { subject_type: 'virtual_account', subject_id: 'bot' }],
+      }),
+    );
+    expect(accessControlStore.listSubjectRoleGrants).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ resource_type: 'session', subjects: [tenantWide] }),
+    );
+  });
+
   // Reserved: patch (MANAGE) yes, delete no — enable / set-default stay available to admins.
   it('grants MANAGE but not DELETE on the platform-provisioned environment for admins', async () => {
     const sandboxEnvironmentStore = {
