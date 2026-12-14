@@ -134,7 +134,6 @@
           {
             "group": "Announcements",
             "pages": [
-              "announcements/tool-info-and-approval-events",
               "announcements/model-type-fixed-auto-0-187-0",
               "announcements/turn-lifecycle-0-185-0"
             ]
