@@ -31,8 +31,51 @@ import type {
 
 const SANDBOX_NOT_FOUND_STATUS = 404;
 const SANDBOX_STATE_STARTED = 'started';
+const SANDBOX_STATE_STOPPED = 'stopped';
+const SANDBOX_STATE_STARTING = 'starting';
+const SANDBOX_STATE_STOPPING = 'stopping';
+const SANDBOX_STATE_CREATING = 'creating';
+const SANDBOX_STATE_PULLING_SNAPSHOT = 'pulling_snapshot';
+const SANDBOX_STATE_BUILDING_SNAPSHOT = 'building_snapshot';
+const SANDBOX_STATE_PENDING_BUILD = 'pending_build';
+const SANDBOX_STATE_RESTORING = 'restoring';
+const SANDBOX_STATE_RESUMING = 'resuming';
+const SANDBOX_STATE_PAUSING = 'pausing';
+const SANDBOX_STATE_ARCHIVING = 'archiving';
+const SANDBOX_STATE_PAUSED = 'paused';
+const SANDBOX_STATE_ARCHIVED = 'archived';
+const SANDBOX_STATE_RESIZING = 'resizing';
+const SANDBOX_STATE_SNAPSHOTTING = 'snapshotting';
+const SANDBOX_STATE_FORKING = 'forking';
+const SANDBOX_STATE_DESTROYING = 'destroying';
+const SANDBOX_STATE_DESTROYED = 'destroyed';
 const SANDBOX_STATE_ERROR = 'error';
 const SANDBOX_STATE_BUILD_FAILED = 'build_failed';
+
+/** Already on the way to `started`; wait it out instead of calling `start()`. */
+const STARTING_STATES: ReadonlySet<string> = new Set([
+  SANDBOX_STATE_CREATING,
+  SANDBOX_STATE_PULLING_SNAPSHOT,
+  SANDBOX_STATE_BUILDING_SNAPSHOT,
+  SANDBOX_STATE_PENDING_BUILD,
+  SANDBOX_STATE_STARTING,
+  SANDBOX_STATE_RESTORING,
+  SANDBOX_STATE_RESUMING,
+]);
+
+/** The operation ends at `stopped` (or `destroyed`); start only once it has stopped. */
+const STOPPING_STATES: ReadonlySet<string> = new Set([
+  SANDBOX_STATE_STOPPING,
+  SANDBOX_STATE_PAUSING,
+  SANDBOX_STATE_ARCHIVING,
+]);
+
+/** Usable only after an explicit start. */
+const NOT_RUNNING_STATES: ReadonlySet<string> = new Set([
+  SANDBOX_STATE_STOPPED,
+  SANDBOX_STATE_PAUSED,
+  SANDBOX_STATE_ARCHIVED,
+]);
 /** Another replica already registered this build name; its create is the one that counts. */
 const SNAPSHOT_CONFLICT_STATUS = 409;
 
@@ -414,11 +457,15 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
   }
 
   /**
-   * Resume a non-started sandbox:
+   * Resume a non-started sandbox. Never calls `start()` while a transition is in progress:
    * - `error` + `recoverable: true` → `recover()` (Daytona rejects `recover()` in any other state).
    * - `error` + `recoverable: false` → delete and throw `SandboxNotAvailableError` so callers recreate.
    * - `build_failed` → fail immediately without calling `recover()` or `start()`.
-   * - Other non-started states (`stopped`, `paused`, `archived`, etc.) → `start()`.
+   * - provisioning or resume transitions → `waitUntilStarted()`.
+   * - `stopping`, `pausing`, `archiving` → `waitUntilStopped()`, then `start()` unless it was destroyed.
+   * - `destroying` → wait until it is gone, then `SandboxNotAvailableError`.
+   * - `destroyed` → `SandboxNotAvailableError` so callers recreate.
+   * - `stopped`, `paused`, `archived` → `start()`.
    */
   private async resumeSandbox(sandbox: Sandbox): Promise<void> {
     if (sandbox.state === SANDBOX_STATE_ERROR) {
@@ -434,7 +481,33 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
       DaytonaSandboxProvider.cachedSandboxes.delete(sandbox.name);
       throw new Error(`Sandbox '${sandbox.name}' is in state '${SANDBOX_STATE_BUILD_FAILED}' and cannot be resumed.`);
     }
-    await sandbox.start();
+    if (STARTING_STATES.has(sandbox.state ?? '')) {
+      await sandbox.waitUntilStarted();
+      return;
+    }
+    if (STOPPING_STATES.has(sandbox.state ?? '')) {
+      await sandbox.waitUntilStopped();
+      if (sandbox.state === SANDBOX_STATE_DESTROYED) {
+        DaytonaSandboxProvider.cachedSandboxes.delete(sandbox.name);
+        throw new SandboxNotAvailableError(sandbox.name);
+      }
+      await sandbox.start();
+      return;
+    }
+    if (sandbox.state === SANDBOX_STATE_DESTROYING) {
+      await sandbox.waitUntilStopped();
+      DaytonaSandboxProvider.cachedSandboxes.delete(sandbox.name);
+      throw new SandboxNotAvailableError(sandbox.name);
+    }
+    if (sandbox.state === SANDBOX_STATE_DESTROYED) {
+      DaytonaSandboxProvider.cachedSandboxes.delete(sandbox.name);
+      throw new SandboxNotAvailableError(sandbox.name);
+    }
+    if (NOT_RUNNING_STATES.has(sandbox.state ?? '')) {
+      await sandbox.start();
+      return;
+    }
+    throw new Error(`Sandbox '${sandbox.name}' is in state '${sandbox.state ?? 'undefined'}' and cannot be resumed.`);
   }
 
   // Returns true iff the caller should retry: either we resumed the sandbox, or the cache entry is missing and the retry will rebuild it via the cold path.
