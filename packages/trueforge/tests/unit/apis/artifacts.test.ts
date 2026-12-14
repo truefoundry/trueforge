@@ -346,6 +346,19 @@ describe('artifacts router', () => {
         expect((await appAs(viewer).request(`/${reportId}/files`)).status).toBe(403);
       });
 
+      it("lists artifacts granted to the caller, their teams or virtual account with the caller's own", async () => {
+        const names = async (caller: RequestContext) =>
+          ListArtifactsResponseSchema.parse(await (await appAs(caller).request('/')).json())
+            .data.map(a => a.name)
+            .sort();
+        for (const caller of [viewer, editor, bot, teamMember]) {
+          expect(await names(caller)).toEqual(['Roadmap']);
+        }
+        expect(await names(callerAs('bot'))).toEqual([]);
+        expect(await names(otherUser)).toEqual(['not mine']);
+        expect(await names(STANDALONE_REQUEST_CONTEXT)).toEqual(expect.arrayContaining(['Q3 Report', 'Roadmap']));
+      });
+
       it('lets WRITE holders rename an artifact they did not create', async () => {
         const response = await update({ target: appAs(editor), id: roadmapId, body: { name: 'Roadmap v2' } });
         expect(response.status).toBe(200);

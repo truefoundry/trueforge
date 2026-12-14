@@ -728,6 +728,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
       sandboxProviderStore: deps.sandboxProviderStore,
       sessions: deps.sessions,
       sessionStore: deps.sessionStore,
+      teamStore: deps.teamStore,
     }),
   );
   app.route('/api/v1/sessions', turnsRouter);

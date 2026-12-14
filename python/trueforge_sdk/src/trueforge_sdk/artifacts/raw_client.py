@@ -40,7 +40,7 @@ class RawArtifactsClient:
         request_options: typing.Optional[RequestOptions] = None,
     ) -> SyncPager[Artifact, ListArtifactsResponse]:
         """
-        List artifacts created by the caller, most recently updated first. Optionally filter by session or name substring.
+        List artifacts the caller can read (created by them or shared with them), most recently updated first. Optionally filter by name substring.
 
         Parameters
         ----------
@@ -408,7 +408,7 @@ class AsyncRawArtifactsClient:
         request_options: typing.Optional[RequestOptions] = None,
     ) -> AsyncPager[Artifact, ListArtifactsResponse]:
         """
-        List artifacts created by the caller, most recently updated first. Optionally filter by session or name substring.
+        List artifacts the caller can read (created by them or shared with them), most recently updated first. Optionally filter by name substring.
 
         Parameters
         ----------

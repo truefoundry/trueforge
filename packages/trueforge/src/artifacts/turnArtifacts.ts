@@ -1,14 +1,17 @@
 import {
-  type CreateTurnUserMessage,
   InvalidPageTokenError,
-  type Subject,
+  type CreateTurnUserMessage,
   type UserMessage,
 } from '@truefoundry/trueforge-core/agent-session';
 import type { IArtifactsProvider } from '@truefoundry/trueforge-core/core';
 import { HTTPException } from 'hono/http-exception';
 import { toWireArtifact } from '../apis/artifacts';
+import { callerArtifactRoleGrantSubjects, type Authorizer } from '../auth/authorizer';
+import { createdBySubjectFromRequestContext, type RequestContext } from '../auth/identity';
 import type { ArtifactsConfig } from '../config';
+import type { IAccessControlStore } from '../db/accessControlStore';
 import type { IArtifactStore } from '../db/artifactStore';
+import type { ITeamStore } from '../db/teamStore';
 import type { ResolveObjectStore } from '../resolvers';
 
 /**
@@ -50,26 +53,51 @@ export async function resolveAttachedArtifacts(input: {
 
 /**
  * Artifact tools provider for one turn, or undefined when artifacts are off for the tenant. Records
- * are bound to the session's tenant, creator and agent, never to model input.
+ * are bound to the session's tenant and agent and to the caller, never to model input; the caller's
+ * granted roles apply as on the artifacts API.
  */
 export function resolveTurnArtifactsProvider(input: {
   tenant_id: string;
   session_id: string;
   /** The session's registry agent; null for inline-spec sessions. */
   agent_id: string | null;
-  subject: Subject;
-  artifactStore: Pick<IArtifactStore, 'getArtifact' | 'listArtifacts' | 'createVersion' | 'updateArtifact'> | undefined;
+  requestContext: RequestContext;
+  authorizer: Authorizer | undefined;
+  accessControlStore: Pick<IAccessControlStore, 'listSubjectRoleGrants'> | undefined;
+  teamStore: Pick<ITeamStore, 'getCallerTeamIds'> | undefined;
+  artifactStore:
+    | Pick<IArtifactStore, 'getArtifact' | 'listArtifacts' | 'createVersion' | 'updateArtifact' | 'getOwnedIds'>
+    | undefined;
   resolveObjectStore: ResolveObjectStore | undefined;
   artifactsConfig: ArtifactsConfig | undefined;
 }): IArtifactsProvider | undefined {
-  const { tenant_id, session_id, agent_id, subject, artifactStore, resolveObjectStore, artifactsConfig } = input;
-  if (artifactStore === undefined || resolveObjectStore === undefined || artifactsConfig === undefined) {
+  const {
+    tenant_id,
+    session_id,
+    agent_id,
+    requestContext,
+    authorizer,
+    accessControlStore,
+    teamStore,
+    artifactStore,
+    resolveObjectStore,
+    artifactsConfig,
+  } = input;
+  if (
+    authorizer === undefined ||
+    accessControlStore === undefined ||
+    teamStore === undefined ||
+    artifactStore === undefined ||
+    resolveObjectStore === undefined ||
+    artifactsConfig === undefined
+  ) {
     return undefined;
   }
   const objectStore = resolveObjectStore(tenant_id);
   if (objectStore === undefined) {
     return undefined;
   }
+  const subject = createdBySubjectFromRequestContext(requestContext);
   return {
     tenantId: tenant_id,
     objectStore,
@@ -79,17 +107,29 @@ export function resolveTurnArtifactsProvider(input: {
       if (artifact === undefined) {
         return undefined;
       }
-      // Only the creator can push new versions.
-      const access = artifact.created_by_subject.subject_id === subject.subject_id ? 'write' : undefined;
+      const { permissions } = await authorizer.getPermissions({
+        resourceType: 'artifact',
+        requestContext,
+        resourceIds: [artifact_id],
+        store: artifactStore,
+        accessControlStore,
+        teamStore,
+      });
+      const actions = permissions[artifact_id] ?? [];
+      const access = actions.includes('WRITE') ? 'write' : actions.includes('READ') ? 'read' : undefined;
       return { name: artifact.name, access, latest_file_metadata: artifact.latest_file_metadata };
     },
     listArtifacts: async ({ limit, page_token }) => {
+      const granted_to_subjects = await callerArtifactRoleGrantSubjects({
+        requestContext,
+        teamStore,
+      });
       let page;
       try {
-        // Only the creator can access an artifact for now.
         page = await artifactStore.listArtifacts({
           tenant_id,
-          created_by_subject_id: subject.subject_id,
+          created_by_subject_id: requestContext.subject.id,
+          granted_to_subjects,
           name: undefined,
           limit,
           page_token: page_token ?? undefined,
@@ -132,12 +172,7 @@ export function resolveTurnArtifactsProvider(input: {
       return created === undefined ? undefined : { version: created.version };
     },
     updateArtifact: async ({ artifact_id, name }) => {
-      const updated = await artifactStore.updateArtifact({
-        tenant_id,
-        id: artifact_id,
-        created_by_subject_id: subject.subject_id,
-        name,
-      });
+      const updated = await artifactStore.updateArtifact({ tenant_id, id: artifact_id, name });
       return updated === undefined ? undefined : toWireArtifact(updated);
     },
   };

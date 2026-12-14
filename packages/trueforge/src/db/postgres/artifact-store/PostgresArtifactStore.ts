@@ -5,7 +5,9 @@ import {
 } from '@truefoundry/trueforge-core/agent-session/store/OffsetPageToken';
 import { ArtifactFilesMetadataSchema } from '@truefoundry/trueforge-core/core';
 import { sql, type Kysely, type Selectable } from 'kysely';
+import { toStoredGrantSubjects } from '../../accessControlStore';
 import {
+  ARTIFACT_READ_ROLES,
   type ArtifactRecord,
   type ArtifactVersionRecord,
   type CreateArtifactVersionInput,
@@ -72,7 +74,6 @@ export class PostgresArtifactStore implements IArtifactStore {
       .where('tenant_id', '=', input.tenant_id)
       .where('latest_file_metadata', 'is not', null)
       .where('id', '=', input.id)
-      .where(sql`created_by_subject->>'subject_id'`, '=', input.created_by_subject_id)
       .returning(['id', 'name', 'created_by_subject', 'created_at', 'updated_at', 'latest_file_metadata'])
       .executeTakeFirst();
     return row === undefined ? undefined : toArtifactRecord(row);
@@ -80,12 +81,36 @@ export class PostgresArtifactStore implements IArtifactStore {
 
   async listArtifacts(input: ListArtifactsInput): Promise<{ data: ArtifactRecord[]; pagination: TokenPagination }> {
     const offset = decodeOffsetPageToken(input.page_token);
+    const subjects = toStoredGrantSubjects({ tenant_id: input.tenant_id, subjects: input.granted_to_subjects });
     let query = this.#db
       .selectFrom('artifact')
       .select(['id', 'name', 'created_by_subject', 'created_at', 'updated_at', 'latest_file_metadata'])
       .where('tenant_id', '=', input.tenant_id)
       .where('latest_file_metadata', 'is not', null)
-      .where(sql`created_by_subject->>'subject_id'`, '=', input.created_by_subject_id);
+      .where(eb =>
+        eb.or([
+          eb(sql`created_by_subject->>'subject_id'`, '=', input.created_by_subject_id),
+          eb.exists(
+            eb
+              .selectFrom('access_control')
+              .select('access_control.resource_id')
+              .where('access_control.tenant_id', '=', input.tenant_id)
+              .where('access_control.resource_type', '=', 'artifact')
+              .whereRef('access_control.resource_id', '=', 'artifact.id')
+              .where('access_control.role', 'in', ARTIFACT_READ_ROLES)
+              .where(grant =>
+                grant.or(
+                  subjects.map(subject =>
+                    grant.and([
+                      grant('access_control.subject_type', '=', subject.subject_type),
+                      grant('access_control.subject_id', '=', subject.subject_id),
+                    ]),
+                  ),
+                ),
+              ),
+          ),
+        ]),
+      );
     if (input.name !== undefined) {
       // Case-insensitive name substring search.
       query = query.where(sql<boolean>`position(lower(${input.name}) in lower(name)) > 0`);
@@ -141,15 +166,21 @@ export class PostgresArtifactStore implements IArtifactStore {
           .onConflict(oc => oc.column('id').doNothing())
           .execute();
       }
-      // Row lock serializes concurrent pushes; no row when the artifact is missing, in another tenant, or not the caller's.
-      const artifact = await db
+      // Row lock serializes concurrent pushes; no row when the artifact is missing or in another tenant.
+      let artifactQuery = db
         .selectFrom('artifact')
         .select('latest_version')
         .where('tenant_id', '=', input.tenant_id)
-        .where('id', '=', input.artifact_id)
-        .where(sql`created_by_subject->>'subject_id'`, '=', input.created_by_subject.subject_id)
-        .forUpdate()
-        .executeTakeFirst();
+        .where('id', '=', input.artifact_id);
+      if (input.name !== null) {
+        // A create never adds a version to an artifact another subject created under the same id.
+        artifactQuery = artifactQuery.where(
+          sql`created_by_subject->>'subject_id'`,
+          '=',
+          input.created_by_subject.subject_id,
+        );
+      }
+      const artifact = await artifactQuery.forUpdate().executeTakeFirst();
       if (artifact === undefined) {
         return undefined;
       }

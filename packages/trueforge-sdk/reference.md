@@ -433,7 +433,7 @@ await client.agents.delete("agent_id");
 <dl>
 <dd>
 
-List artifacts created by the caller, most recently updated first. Optionally filter by session or name substring.
+List artifacts the caller can read (created by them or shared with them), most recently updated first. Optionally filter by name substring.
 </dd>
 </dl>
 </dd>
