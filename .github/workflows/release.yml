@@ -616,11 +616,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Build the back-merge commit
-        id: build
+      - name: Plan the back-merge
+        id: plan
         env:
           RELEASE_SHA: ${{ needs.version-release.outputs.sha }}
-          TFY_CHART_VERSION: ${{ inputs.tfy_chart_version }}
+          CONSUMED_FILE: ${{ runner.temp }}/back-merge-consumed.txt
+          CHANGELOGS_FILE: ${{ runner.temp }}/back-merge-changelogs.txt
         run: |
           set -euo pipefail
           git fetch --no-tags origin main
@@ -636,32 +637,28 @@ jobs:
             git ls-tree --name-only "$1" .changeset/ | grep '\.md$' | grep -v '/README\.md$' | sort
           }
           consumed="$(comm -23 <(list "$base") <(list "$RELEASE_SHA") || true)"
-
-          git checkout -B "back-merge/v${TFY_CHART_VERSION}" origin/main
-          if [ -n "$consumed" ]; then
-            printf '%s\n' "$consumed" | xargs -r git rm -q --ignore-unmatch --
-            printf 'dropping consumed changesets:\n%s\n' "$consumed"
-          fi
-
           changelogs="$(git ls-tree --name-only -r "$RELEASE_SHA" packages/ | grep '/CHANGELOG\.md$' || true)"
+
+          : > "$CONSUMED_FILE"
+          if [ -n "$consumed" ]; then
+            printf '%s\n' "$consumed" > "$CONSUMED_FILE"
+            printf 'consumed changesets to drop:\n%s\n' "$consumed"
+          fi
+          : > "$CHANGELOGS_FILE"
           if [ -n "$changelogs" ]; then
-            printf '%s\n' "$changelogs" | xargs -r git checkout "$RELEASE_SHA" --
+            printf '%s\n' "$changelogs" > "$CHANGELOGS_FILE"
           fi
 
-          if git diff --staged --quiet; then
+          drift="$(xargs -r git diff --name-only origin/main "$RELEASE_SHA" -- < "$CHANGELOGS_FILE")"
+          if [ -s "$CONSUMED_FILE" ] || [ -n "$drift" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "main already carries this line's changesets and changelogs"
-            exit 0
-          fi
-          echo "changed=true" >> "$GITHUB_OUTPUT"
-          if [ -n "$(git diff --name-only)" ] || [ -n "$(git ls-files --others --exclude-standard)" ]; then
-            echo "::error::back-merge left unstaged files outside the consumed changesets and changelogs"
-            git status --porcelain
-            exit 1
           fi
 
       - id: app-token
-        if: steps.build.outputs.changed == 'true'
+        if: steps.plan.outputs.changed == 'true'
         uses: actions/create-github-app-token@v3
         with:
           client-id: ${{ secrets.TRUEFORGE_DEV_APP_CLIENT_ID }}
@@ -670,12 +667,15 @@ jobs:
           permission-pull-requests: write
 
       - name: Open and merge the back-merge PR
-        if: steps.build.outputs.changed == 'true'
+        if: steps.plan.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
           BACK_MERGE_BRANCH: back-merge/v${{ inputs.tfy_chart_version }}
           TFY_CHART_VERSION: ${{ inputs.tfy_chart_version }}
+          RELEASE_SHA: ${{ needs.version-release.outputs.sha }}
+          CONSUMED_FILE: ${{ runner.temp }}/back-merge-consumed.txt
+          CHANGELOGS_FILE: ${{ runner.temp }}/back-merge-changelogs.txt
           HUSKY: '0'
         run: |
           set -euo pipefail
@@ -684,8 +684,9 @@ jobs:
           git config user.email "${APP_SLUG}[bot]@users.noreply.github.com"
 
           # Squash --admin merges immediately (no approval, no merge queue).
-          # Soft-reset onto tip-of-main each attempt so the drain commit stays
-          # on top; retry races where main moved between push and merge.
+          # Rebuild the drain on tip-of-main each attempt so the commit is
+          # always a single commit on top of current main; retry races where
+          # main moved between push and merge.
           find_pr() {
             gh pr list --repo "$GITHUB_REPOSITORY" --head "$BACK_MERGE_BRANCH" \
               --base main --state open --json number --jq '.[0].number // empty'
@@ -696,17 +697,26 @@ jobs:
 
           MSG="Back-merge changelogs for ${TFY_CHART_VERSION}"
           MAX_ATTEMPTS=5
+          git checkout -q -B "$BACK_MERGE_BRANCH" origin/main
           for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
             echo "Back-merge attempt ${attempt}/${MAX_ATTEMPTS}"
             git fetch --no-tags origin main
-            # Keep the staged drain tree; move HEAD to tip-of-main so the next
-            # commit is always a single commit on top of current main.
-            git reset --soft origin/main
+            # Re-apply the drain onto the current tip. Reusing an index staged
+            # against an older main would recommit that stale tree and revert
+            # whatever landed in between.
+            git reset -q --hard origin/main
+            xargs -r git rm -q --ignore-unmatch -- < "$CONSUMED_FILE"
+            xargs -r git checkout "$RELEASE_SHA" -- < "$CHANGELOGS_FILE"
+            if [ -n "$(git diff --name-only)" ] || [ -n "$(git ls-files --others --exclude-standard)" ]; then
+              echo "::error::back-merge touched files outside the consumed changesets and changelogs"
+              git status --porcelain
+              exit 1
+            fi
             if git diff --cached --quiet; then
               echo "main already carries this line's changesets and changelogs"
               exit 0
             fi
-            git commit -m "$MSG"
+            git commit -q -m "$MSG"
             git push --force origin "HEAD:refs/heads/${BACK_MERGE_BRANCH}"
             HEAD_SHA="$(git rev-parse HEAD)"
 
