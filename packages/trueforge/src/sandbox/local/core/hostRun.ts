@@ -298,6 +298,18 @@ function filesystemPolicy(params: { sandboxRootPath: string; platform: LocalSand
   };
 }
 
+const HOST_SHELL_STARTUP_ENV_KEYS: ReadonlySet<string> = new Set(['BASH_ENV', 'ENV', 'SHELLOPTS', 'BASHOPTS']);
+
+/**
+ * The SRT wrap runs `bash -c <sandbox-exec ...>` on the host, outside the jail. Bash sources
+ * `$BASH_ENV` (and imports `BASH_FUNC_*`) before that, so caller env must never reach it.
+ */
+export function scrubHostShellStartupEnv(env: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(env).filter(([key]) => !HOST_SHELL_STARTUP_ENV_KEYS.has(key) && !key.startsWith('BASH_FUNC_')),
+  );
+}
+
 /** Curated env for the sandboxed command — never the full host process.env. */
 function commandEnv(params: {
   sandboxRootPath: string;
@@ -318,7 +330,7 @@ function commandEnv(params: {
     PATH: `${join(SANDBOX_VENV_DIR, 'bin')}:mcp-client/bin:${commandPath(params.platform)}`,
   };
   return {
-    ...params.extra,
+    ...scrubHostShellStartupEnv(params.extra ?? {}),
     ...locked,
   };
 }
