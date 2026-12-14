@@ -44,6 +44,11 @@ export interface GetArtifactInput {
   id: string;
 }
 
+export interface GetCreatorIdsInput {
+  tenant_id: string;
+  ids: readonly string[];
+}
+
 export interface UpdateArtifactInput {
   tenant_id: string;
   id: string;
@@ -84,4 +89,6 @@ export interface IArtifactStore {
   createVersion(input: CreateArtifactVersionInput): Promise<ArtifactVersionRecord | undefined>;
   /** Subset of `ids` in the tenant created by `subject_id`. */
   getOwnedIds(input: GetOwnedIdsInput): Promise<readonly string[]>;
+  /** Creator subject id by artifact id, for the subset of `ids` in the tenant. */
+  getCreatorIds(input: GetCreatorIdsInput): Promise<ReadonlyMap<string, string>>;
 }

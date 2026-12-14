@@ -15,6 +15,7 @@ import {
   type ArtifactVersionRecord,
   type CreateArtifactVersionInput,
   type GetArtifactInput,
+  type GetCreatorIdsInput,
   type IArtifactStore,
   type ListArtifactsInput,
   type ListSessionArtifactsInput,
@@ -214,5 +215,19 @@ export class SqliteArtifactStore implements IArtifactStore {
       .where(sql`json_extract(created_by_subject, '$.subject_id')`, '=', input.subject_id)
       .execute();
     return rows.map(row => row.id);
+  }
+
+  async getCreatorIds(input: GetCreatorIdsInput): Promise<ReadonlyMap<string, string>> {
+    if (input.ids.length === 0) {
+      return new Map();
+    }
+    const rows = await this.#db
+      .selectFrom('artifact')
+      .select(['id', sql<string>`json_extract(created_by_subject, '$.subject_id')`.as('creator_id')])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('latest_file_metadata', 'is not', null)
+      .where('id', 'in', [...input.ids])
+      .execute();
+    return new Map(rows.map(row => [row.id, row.creator_id]));
   }
 }
