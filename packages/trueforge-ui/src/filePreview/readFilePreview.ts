@@ -4,13 +4,13 @@ export const FILE_PREVIEW_BYTE_LIMIT = 2 * 1024 * 1024;
 /** Prism is skipped above this so a long source file still paints as plain text. */
 export const FILE_PREVIEW_HIGHLIGHT_CHAR_LIMIT = 100_000;
 
+// SVG is excluded: it can carry script, and an app-origin object URL would run it on open-in-tab.
 const IMAGE_MIME_BY_EXT: Record<string, string> = {
   png: 'image/png',
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',
   gif: 'image/gif',
   webp: 'image/webp',
-  svg: 'image/svg+xml',
   bmp: 'image/bmp',
   avif: 'image/avif',
   ico: 'image/x-icon',
