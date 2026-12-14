@@ -17,6 +17,7 @@ describe('SqliteAccessControlStore (IAccessControlStore contract)', () => {
 
   runAccessControlStoreContractSuite(() => ({
     store: new SqliteAccessControlStore(env.db),
+    withTransaction: callback => env.db.transaction().execute(callback),
     ...sessionSeeding(new SqliteSessionStore(env.db)),
     async seedRoleGrant(grant) {
       await env.db

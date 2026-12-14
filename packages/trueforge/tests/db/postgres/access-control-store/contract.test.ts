@@ -35,6 +35,7 @@ describePg('PostgresAccessControlStore (IAccessControlStore contract)', () => {
     const { db } = env;
     return {
       store: new PostgresAccessControlStore(db),
+      withTransaction: callback => db.transaction().execute(callback),
       ...sessionSeeding(new PostgresSessionStore(db)),
       async seedRoleGrant(grant) {
         await db

@@ -42,12 +42,24 @@ export class SqliteAccessControlStore implements IAccessControlStore<Transaction
     this.#db = db;
   }
 
-  async listSubjectRoleGrants(input: ListSubjectRoleGrantsInput): Promise<RoleGrantRecord[]> {
+  listSubjectRoleGrants(input: ListSubjectRoleGrantsInput): Promise<RoleGrantRecord[]> {
+    return this.#listSubjectRoleGrants(input, this.#db);
+  }
+
+  // Kysely runs SQLite transactions one at a time on its single connection, so no extra lock is needed.
+  listSubjectRoleGrantsForUpdate(
+    input: ListSubjectRoleGrantsInput,
+    transaction: Transaction<Database>,
+  ): Promise<RoleGrantRecord[]> {
+    return this.#listSubjectRoleGrants(input, transaction);
+  }
+
+  async #listSubjectRoleGrants(input: ListSubjectRoleGrantsInput, db: Kysely<Database>): Promise<RoleGrantRecord[]> {
     const subjects = toStoredGrantSubjects(input);
     if (input.resource_ids.length === 0 || subjects.length === 0) {
       return [];
     }
-    const rows = await this.#db
+    const rows = await db
       .selectFrom('access_control')
       .selectAll()
       .where('tenant_id', '=', input.tenant_id)

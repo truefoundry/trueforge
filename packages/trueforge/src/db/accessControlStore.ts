@@ -112,6 +112,14 @@ export interface DeleteRoleGrantsInput {
 export interface IAccessControlStore<TTransaction = never> {
   /** Grants any of `subjects` holds on `resource_ids`. */
   listSubjectRoleGrants(input: ListSubjectRoleGrantsInput): Promise<RoleGrantRecord[]>;
+  /**
+   * `listSubjectRoleGrants` inside `transaction`, first locking each of `resource_ids` until it ends,
+   * so concurrent role updates on a resource run one at a time.
+   */
+  listSubjectRoleGrantsForUpdate(
+    input: ListSubjectRoleGrantsInput,
+    transaction: TTransaction,
+  ): Promise<RoleGrantRecord[]>;
   /** Grants on one resource, oldest first. */
   listResourceRoleGrants(
     input: ListResourceRoleGrantsInput,

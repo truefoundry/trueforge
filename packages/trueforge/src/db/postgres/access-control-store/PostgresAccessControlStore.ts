@@ -3,7 +3,7 @@ import {
   decodeOffsetPageToken,
   paginateOffsetRows,
 } from '@truefoundry/trueforge-core/agent-session/store/OffsetPageToken';
-import type { Kysely, Selectable, Transaction } from 'kysely';
+import { sql, type Kysely, type Selectable, type Transaction } from 'kysely';
 import { ResourceRoleSchema } from '../../../schemas/permissions';
 import { newId } from '../../../utils/id';
 import {
@@ -42,12 +42,28 @@ export class PostgresAccessControlStore implements IAccessControlStore<Transacti
     this.#db = db;
   }
 
-  async listSubjectRoleGrants(input: ListSubjectRoleGrantsInput): Promise<RoleGrantRecord[]> {
+  listSubjectRoleGrants(input: ListSubjectRoleGrantsInput): Promise<RoleGrantRecord[]> {
+    return this.#listSubjectRoleGrants(input, this.#db);
+  }
+
+  async listSubjectRoleGrantsForUpdate(
+    input: ListSubjectRoleGrantsInput,
+    transaction: Transaction<Database>,
+  ): Promise<RoleGrantRecord[]> {
+    // Sorted so transactions locking overlapping resources cannot deadlock.
+    for (const resource_id of [...new Set(input.resource_ids)].sort()) {
+      const key = `access_control:${input.tenant_id}:${resource_id}`;
+      await sql`SELECT pg_advisory_xact_lock(hashtext(${key}))`.execute(transaction);
+    }
+    return this.#listSubjectRoleGrants(input, transaction);
+  }
+
+  async #listSubjectRoleGrants(input: ListSubjectRoleGrantsInput, db: Kysely<Database>): Promise<RoleGrantRecord[]> {
     const subjects = toStoredGrantSubjects(input);
     if (input.resource_ids.length === 0 || subjects.length === 0) {
       return [];
     }
-    const rows = await this.#db
+    const rows = await db
       .selectFrom('access_control')
       .selectAll()
       .where('tenant_id', '=', input.tenant_id)

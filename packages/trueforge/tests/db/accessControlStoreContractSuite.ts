@@ -4,6 +4,7 @@
  */
 import { AgentSpecSchema, type ISessionStore, type Subject } from '@truefoundry/trueforge-core/agent-session';
 import type { IAccessControlStore, StoredGrantSubject } from '../../src/db/accessControlStore';
+import type { WithTransaction } from '../../src/db/transaction';
 
 const TENANT = 'default';
 const OTHER_TENANT = 'other-tenant';
@@ -15,8 +16,9 @@ const SPEC = AgentSpecSchema.parse({
   instructions: 'test',
 });
 
-export interface AccessControlStoreContractEnv {
-  store: IAccessControlStore;
+export interface AccessControlStoreContractEnv<TTransaction> {
+  store: IAccessControlStore<TTransaction>;
+  withTransaction: WithTransaction<TTransaction>;
   seedSession: (input: { tenant_id: string; session_id: string }) => Promise<void>;
   deleteSession: (input: { tenant_id: string; session_id: string }) => Promise<void>;
   /** Inserts a raw `access_control` row, for resources without a grant writer. */
@@ -28,7 +30,7 @@ export interface AccessControlStoreContractEnv {
 /** Session seeding through the backend's real session store. */
 export function sessionSeeding<TTransaction>(
   sessionStore: ISessionStore<TTransaction>,
-): Pick<AccessControlStoreContractEnv, 'seedSession' | 'deleteSession'> {
+): Pick<AccessControlStoreContractEnv<TTransaction>, 'seedSession' | 'deleteSession'> {
   return {
     async seedSession({ tenant_id, session_id }) {
       await sessionStore.createSession({
@@ -56,7 +58,9 @@ function tenant(subject_id: string) {
   return { subject_type: 'tenant' as const, subject_id };
 }
 
-export function runAccessControlStoreContractSuite(getEnv: () => AccessControlStoreContractEnv): void {
+export function runAccessControlStoreContractSuite<TTransaction>(
+  getEnv: () => AccessControlStoreContractEnv<TTransaction>,
+): void {
   async function grant(session_id: string, subjects: ReturnType<typeof user | typeof tenant>[]) {
     await getEnv().store.createAccessGrants({ tenant_id: TENANT, session_id, subjects });
   }
@@ -249,6 +253,58 @@ export function runAccessControlStoreContractSuite(getEnv: () => AccessControlSt
         ['team', 'eng', 'artifact-editor'],
         ['tenant', TENANT, 'artifact-viewer'],
       ]);
+    });
+
+    it('lists the same grants for update inside a transaction, locking a resource more than once', async () => {
+      const { store, withTransaction } = getEnv();
+      const input = {
+        tenant_id: TENANT,
+        resource_type: 'session',
+        resource_ids: ['s2', 's1', 's2'],
+        subjects: [user('alice'), tenant(TENANT)],
+      };
+
+      const [first, again] = await withTransaction(async transaction => [
+        await store.listSubjectRoleGrantsForUpdate(input, transaction),
+        await store.listSubjectRoleGrantsForUpdate(input, transaction),
+      ]);
+
+      const roles = (grants: typeof first) =>
+        grants.map(record => [record.resource_id, record.subject_type, record.subject_id, record.role]).sort();
+      expect(roles(first)).toEqual(roles(await store.listSubjectRoleGrants(input)));
+      expect(roles(again)).toEqual(roles(first));
+      expect(roles(first)).toHaveLength(3);
+    });
+
+    it('holds a locked resource until the transaction ends, without deadlocking overlapping locks', async () => {
+      const { store, withTransaction } = getEnv();
+      const lock = (resource_ids: string[], transaction: TTransaction) =>
+        store.listSubjectRoleGrantsForUpdate(
+          { tenant_id: TENANT, resource_type: 'artifact', resource_ids, subjects: [user('alice')] },
+          transaction,
+        );
+      const events: string[] = [];
+      const { promise: firstLocked, resolve: markLocked } = Promise.withResolvers<null>();
+      const { promise: released, resolve: release } = Promise.withResolvers<null>();
+
+      const first = withTransaction(async transaction => {
+        await lock(['a1', 'a2'], transaction);
+        events.push('first locked');
+        markLocked(null);
+        await released;
+        events.push('first done');
+      });
+      await firstLocked;
+      const second = withTransaction(async transaction => {
+        await lock(['a2', 'a1'], transaction);
+        events.push('second locked');
+      });
+      await new Promise(resolve => setTimeout(resolve, 100));
+      expect(events).toEqual(['first locked']);
+
+      release(null);
+      await Promise.all([first, second]);
+      expect(events).toEqual(['first locked', 'first done', 'second locked']);
     });
 
     it('scopes role grants by tenant and resource type, and returns nothing for no resources or subjects', async () => {
