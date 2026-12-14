@@ -524,3 +524,19 @@ export function readDraftSpecPreferences(kind: DraftPreferenceKind): AgentSpec |
 export function writeDraftSpecPreferences(kind: DraftPreferenceKind, spec: AgentSpec): void {
   writeStoredSpec(storageKeyForKind(kind), selectDraftSpecPreferences(spec, kind));
 }
+
+/** Removes all draft-spec keys so the next account on this origin starts from its own seed (call on logout). */
+export function clearDraftSpecPreferences(): void {
+  if (typeof window === 'undefined') return;
+  for (const key of [
+    DRAFT_SPEC_PREFERENCES_STORAGE_KEY,
+    CHAT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY,
+    AGENT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY,
+  ]) {
+    try {
+      window.localStorage.removeItem(key);
+    } catch {
+      // Storage unavailable; nothing persisted to clear.
+    }
+  }
+}
