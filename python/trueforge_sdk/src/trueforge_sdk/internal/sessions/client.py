@@ -6,6 +6,7 @@ from ...core.client_wrapper import AsyncClientWrapper, SyncClientWrapper
 from ...core.request_options import RequestOptions
 from ...types.create_session_agent import CreateSessionAgent
 from ...types.get_session_response import GetSessionResponse
+from ...types.session_metadata import SessionMetadata
 from ...types.session_source_schedule import SessionSourceSchedule
 from .raw_client import AsyncRawSessionsClient, RawSessionsClient
 
@@ -33,12 +34,12 @@ class SessionsClient:
         *,
         agent: CreateSessionAgent,
         external_id: str,
-        metadata: typing.Optional[typing.Dict[str, str]] = OMIT,
+        metadata: typing.Optional[SessionMetadata] = OMIT,
         source: typing.Optional[SessionSourceSchedule] = OMIT,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> GetSessionResponse:
         """
-        Idempotent get-or-create: returns the existing session for this `external_id`, or creates one
+        Idempotent get-or-create: returns the existing session for this `external_id`, or creates one. Optional `metadata` is applied only on create and ignored for an existing session.
 
         Parameters
         ----------
@@ -47,8 +48,7 @@ class SessionsClient:
         external_id : str
             Caller-supplied id unique within the tenant.
 
-        metadata : typing.Optional[typing.Dict[str, str]]
-            Applied only when the session is created; ignored if it already exists.
+        metadata : typing.Optional[SessionMetadata]
 
         source : typing.Optional[SessionSourceSchedule]
 
@@ -101,12 +101,12 @@ class AsyncSessionsClient:
         *,
         agent: CreateSessionAgent,
         external_id: str,
-        metadata: typing.Optional[typing.Dict[str, str]] = OMIT,
+        metadata: typing.Optional[SessionMetadata] = OMIT,
         source: typing.Optional[SessionSourceSchedule] = OMIT,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> GetSessionResponse:
         """
-        Idempotent get-or-create: returns the existing session for this `external_id`, or creates one
+        Idempotent get-or-create: returns the existing session for this `external_id`, or creates one. Optional `metadata` is applied only on create and ignored for an existing session.
 
         Parameters
         ----------
@@ -115,8 +115,7 @@ class AsyncSessionsClient:
         external_id : str
             Caller-supplied id unique within the tenant.
 
-        metadata : typing.Optional[typing.Dict[str, str]]
-            Applied only when the session is created; ignored if it already exists.
+        metadata : typing.Optional[SessionMetadata]
 
         source : typing.Optional[SessionSourceSchedule]
 

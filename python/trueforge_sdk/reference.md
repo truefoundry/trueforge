@@ -5201,7 +5201,7 @@ client.internal.schedules.execute_run(
 </details>
 
 ## Internal Sessions
-<details><summary><code>client.internal.sessions.<a href="src/trueforge_sdk/internal/sessions/client.py#L31-L81">get_or_create_by_external_id</a>(...) -> GetSessionResponse</code></summary>
+<details><summary><code>client.internal.sessions.<a href="src/trueforge_sdk/internal/sessions/client.py#L32-L81">get_or_create_by_external_id</a>(...) -> GetSessionResponse</code></summary>
 <dl>
 <dd>
 
@@ -5213,7 +5213,7 @@ client.internal.schedules.execute_run(
 <dl>
 <dd>
 
-Idempotent get-or-create: returns the existing session for this `external_id`, or creates one
+Idempotent get-or-create: returns the existing session for this `external_id`, or creates one. Optional `metadata` is applied only on create and ignored for an existing session.
 </dd>
 </dl>
 </dd>
@@ -5272,7 +5272,7 @@ client.internal.sessions.get_or_create_by_external_id(
 <dl>
 <dd>
 
-**metadata:** `typing.Optional[typing.Dict[str, str]]` — Applied only when the session is created; ignored if it already exists.
+**metadata:** `typing.Optional[SessionMetadata]` 
     
 </dd>
 </dl>

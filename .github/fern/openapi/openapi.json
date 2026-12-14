@@ -2408,14 +2408,7 @@
             "type": "string"
           },
           "metadata": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SessionMetadata"
-              },
-              {
-                "description": "Applied only when the session is created; ignored if it already exists."
-              }
-            ]
+            "$ref": "#/components/schemas/SessionMetadata"
           },
           "source": {
             "$ref": "#/components/schemas/SessionSourceSchedule"
@@ -8357,7 +8350,7 @@
     },
     "/api/internal/sessions/get-or-create-by-external-id": {
       "post": {
-        "description": "Idempotent get-or-create: returns the existing session for this `external_id`, or creates one",
+        "description": "Idempotent get-or-create: returns the existing session for this `external_id`, or creates one. Optional `metadata` is applied only on create and ignored for an existing session.",
         "requestBody": {
           "content": {
             "application/json": {
