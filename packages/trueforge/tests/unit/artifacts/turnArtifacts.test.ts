@@ -5,7 +5,7 @@ import {
 } from '@truefoundry/trueforge-core/agent-session';
 import type { IObjectStore } from '@truefoundry/trueforge-core/core';
 import { resolveAttachedArtifacts, resolveTurnArtifactsProvider } from '../../../src/artifacts/turnArtifacts';
-import type { ArtifactsConfig } from '../../../src/config';
+import type { ArtifactsSettings } from '../../../src/config';
 import type {
   ArtifactRecord,
   ArtifactVersionRecord,
@@ -20,7 +20,7 @@ const OBJECT_STORE: IObjectStore = {
   listObjects: () => Promise.resolve([]),
 };
 const FILES_METADATA = { entry_point: 'index.html', total_bytes: 5, root_path: 'artifacts/t1/art-new/p1' };
-const ARTIFACTS_CONFIG: ArtifactsConfig = { tenants: { t1: { enabled: 'on' } }, max_files: 5, max_total_bytes: 100 };
+const ARTIFACTS_SETTINGS: ArtifactsSettings = { max_files: 5, max_total_bytes: 100 };
 
 function artifactRecord(overrides: Partial<ArtifactRecord> = {}): ArtifactRecord {
   return {
@@ -77,7 +77,7 @@ function setup(
       updateArtifact,
     },
     resolveObjectStore: () => ('objectStore' in options ? options.objectStore : OBJECT_STORE),
-    artifactsConfig: ARTIFACTS_CONFIG,
+    artifactsSettings: ARTIFACTS_SETTINGS,
     ...options.overrides,
   });
   return { provider, createVersion, listArtifacts, updateArtifact };
@@ -93,7 +93,7 @@ describe('resolveTurnArtifactsProvider', () => {
   it.each([
     ['artifact store', { artifactStore: undefined }],
     ['object store resolver', { resolveObjectStore: undefined }],
-    ['artifacts config', { artifactsConfig: undefined }],
+    ['artifacts settings', { artifactsSettings: undefined }],
   ])('is undefined without an %s', (_name, overrides) => {
     expect(setup({ overrides }).provider).toBeUndefined();
   });

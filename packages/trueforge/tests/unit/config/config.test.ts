@@ -7,8 +7,8 @@ import {
   enabledTenantModelRouting,
   getPublicUiBasePath,
   globalModelLoggingEnabled,
-  parseArtifactsConfig,
-  parseS3Config,
+  parseArtifactsSettings,
+  parseObjectStoreConfig,
   parseTrueFoundryModelRouting,
 } from '../../../src/config';
 import {
@@ -240,100 +240,100 @@ describe('buildRedisStandaloneUrl', () => {
   });
 });
 
-describe('parseS3Config', () => {
-  it('returns undefined when unset', () => {
-    expect(parseS3Config(undefined)).toBeUndefined();
-    expect(parseS3Config('  ')).toBeUndefined();
+describe('parseObjectStoreConfig', () => {
+  const parse = (provider: string | undefined, settings: unknown) =>
+    parseObjectStoreConfig({ provider, settings: settings === undefined ? undefined : JSON.stringify(settings) });
+
+  it('returns undefined when the provider is unset', () => {
+    expect(parse(undefined, { bucket: 'b' })).toBeUndefined();
+    expect(parseObjectStoreConfig({ provider: '  ', settings: undefined })).toBeUndefined();
   });
 
   it('reads the bucket with defaults', () => {
-    expect(parseS3Config(JSON.stringify({ bucket: 'b' }))).toEqual({
-      bucket: 'b',
-      prefix: '',
-      presign_ttl_seconds: 300,
+    expect(parse('s3', { bucket: 'b' })).toEqual({
+      provider: 's3',
+      settings: { bucket: 'b', prefix: 'trueforge', presign_ttl_seconds: 300 },
     });
   });
 
-  it('drops leading and trailing slashes from the prefix', () => {
-    expect(parseS3Config(JSON.stringify({ bucket: 'b', prefix: '/trueforge/' }))?.prefix).toBe('trueforge');
+  it('reads the prefix and TTL overrides, and keeps an empty prefix', () => {
+    expect(parse('s3', { bucket: 'b', prefix: '/files/', presign_ttl_seconds: 60 })?.settings).toMatchObject({
+      prefix: 'files',
+      presign_ttl_seconds: 60,
+    });
+    expect(parse('s3', { bucket: 'b', prefix: '' })?.settings.prefix).toBe('');
   });
 
   it.each([
-    ['missing bucket', {}],
-    ['unknown key', { bucket: 'b', extra: 1 }],
-  ])('rejects %s', (_name, value) => {
-    expect(() => parseS3Config(JSON.stringify(value))).toThrow('S3_CONFIG');
+    ['an unknown provider', 'gcs', { bucket: 'b' }],
+    ['missing settings', 's3', undefined],
+    ['missing bucket', 's3', {}],
+    ['an unknown key', 's3', { bucket: 'b', extra: 1 }],
+  ])('rejects %s', (_name, provider, settings) => {
+    expect(() => parse(provider, settings)).toThrow('OBJECT_STORE_PROVIDER');
   });
 });
 
-describe('parseArtifactsConfig', () => {
-  it('returns undefined when unset', () => {
-    expect(parseArtifactsConfig(undefined)).toBeUndefined();
-    expect(parseArtifactsConfig('  ')).toBeUndefined();
+describe('parseArtifactsSettings', () => {
+  it('returns the defaults when unset', () => {
+    const defaults = { max_files: 25, max_total_bytes: 26_214_400 };
+    expect(parseArtifactsSettings(undefined)).toEqual(defaults);
+    expect(parseArtifactsSettings('  ')).toEqual(defaults);
   });
 
-  it('reads the per-tenant flag with default limits', () => {
-    expect(parseArtifactsConfig(JSON.stringify({ tenants: { internal: { enabled: 'on' }, other: {} } }))).toEqual({
-      tenants: { internal: { enabled: 'on' }, other: { enabled: 'off' } },
-      max_files: 25,
+  it('reads the limits', () => {
+    expect(parseArtifactsSettings(JSON.stringify({ max_files: 3 }))).toEqual({
+      max_files: 3,
       max_total_bytes: 26_214_400,
     });
   });
 
-  it('reads the limits', () => {
-    expect(parseArtifactsConfig(JSON.stringify({ tenants: {}, max_files: 3, max_total_bytes: 100 }))).toMatchObject({
-      max_files: 3,
-      max_total_bytes: 100,
-    });
-  });
-
   it.each([
-    ['a bad flag value', { tenants: { a: { enabled: 'yes' } } }],
-    ['a non-positive limit', { tenants: {}, max_files: 0 }],
+    ['a non-positive limit', { max_files: 0 }],
+    ['an unknown key', { tenants: {} }],
   ])('rejects %s', (_name, value) => {
-    expect(() => parseArtifactsConfig(JSON.stringify(value))).toThrow('ARTIFACTS');
+    expect(() => parseArtifactsSettings(JSON.stringify(value))).toThrow('ARTIFACTS_SETTINGS');
   });
 });
 
 describe('artifactsCapabilityForTenant', () => {
-  it('reports not_supported in standalone even when ARTIFACTS lists the tenant', () => {
-    expect(
-      artifactsCapabilityForTenant('t1', {
-        STANDALONE: true,
-        ARTIFACTS: { tenants: { t1: { enabled: 'on' } }, max_files: 25, max_total_bytes: 100 },
-      } as never),
-    ).toEqual({ status: 'not_supported' });
-  });
+  const settings = { max_files: 25, max_total_bytes: 100 };
+  const capability = (config: {
+    STANDALONE: boolean;
+    ARTIFACTS_ENABLED: boolean;
+    ARTIFACTS_TENANT_ALLOWLIST: string[];
+  }) => artifactsCapabilityForTenant('t1', { ...config, ARTIFACTS_SETTINGS: settings } as never);
 
-  it('reports not_supported when ARTIFACTS is unset or the tenant is missing', () => {
-    expect(artifactsCapabilityForTenant('t1', { STANDALONE: false, ARTIFACTS: undefined } as never)).toEqual({
+  it('reports not_supported in standalone even when the flag is on', () => {
+    expect(capability({ STANDALONE: true, ARTIFACTS_ENABLED: true, ARTIFACTS_TENANT_ALLOWLIST: ['t1'] })).toEqual({
       status: 'not_supported',
     });
-    expect(
-      artifactsCapabilityForTenant('t1', {
-        STANDALONE: false,
-        ARTIFACTS: { tenants: { other: { enabled: 'on' } }, max_files: 25, max_total_bytes: 100 },
-      } as never),
-    ).toEqual({ status: 'not_supported' });
   });
 
-  it('reports not_supported when the tenant flag is off and enabled when on', () => {
-    expect(
-      artifactsCapabilityForTenant('t1', {
-        STANDALONE: false,
-        ARTIFACTS: { tenants: { t1: { enabled: 'off' } }, max_files: 25, max_total_bytes: 100 },
-      } as never),
-    ).toEqual({ status: 'not_supported' });
-    expect(
-      artifactsCapabilityForTenant('t1', {
-        STANDALONE: false,
-        ARTIFACTS: { tenants: { t1: { enabled: 'on' } }, max_files: 25, max_total_bytes: 100 },
-      } as never),
-    ).toEqual({ status: 'enabled' });
+  it('reports not_supported when the flag is off', () => {
+    expect(capability({ STANDALONE: false, ARTIFACTS_ENABLED: false, ARTIFACTS_TENANT_ALLOWLIST: ['t1'] })).toEqual({
+      status: 'not_supported',
+    });
+  });
+
+  it('reports not_supported when the allowlist omits the tenant', () => {
+    expect(capability({ STANDALONE: false, ARTIFACTS_ENABLED: true, ARTIFACTS_TENANT_ALLOWLIST: ['other'] })).toEqual({
+      status: 'not_supported',
+    });
+  });
+
+  it('reports enabled for a listed tenant, and for every tenant when the allowlist is empty', () => {
+    expect(capability({ STANDALONE: false, ARTIFACTS_ENABLED: true, ARTIFACTS_TENANT_ALLOWLIST: ['t1'] })).toEqual({
+      status: 'enabled',
+    });
+    expect(capability({ STANDALONE: false, ARTIFACTS_ENABLED: true, ARTIFACTS_TENANT_ALLOWLIST: [] })).toEqual({
+      status: 'enabled',
+    });
     expect(
       artifactsEnabledForTenant('t1', {
         STANDALONE: false,
-        ARTIFACTS: { tenants: { t1: { enabled: 'on' } }, max_files: 25, max_total_bytes: 100 },
+        ARTIFACTS_ENABLED: true,
+        ARTIFACTS_TENANT_ALLOWLIST: [],
       } as never),
     ).toBe(true);
   });

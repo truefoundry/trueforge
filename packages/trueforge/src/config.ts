@@ -232,7 +232,7 @@ const S3ConfigSchema = z
     /** Prepended to every object key; leading and trailing slashes are dropped. */
     prefix: z
       .string()
-      .default('')
+      .default('trueforge')
       .transform(prefix => prefix.replace(/^\/+|\/+$/g, '')),
     /** S3-compatible endpoint (e.g. MinIO); uses path-style addressing when set. */
     endpoint: z.url().optional(),
@@ -242,45 +242,56 @@ const S3ConfigSchema = z
 
 export type S3Config = z.infer<typeof S3ConfigSchema>;
 
-/** Parses `S3_CONFIG` JSON. Empty / unset → undefined. */
-export function parseS3Config(raw: string | undefined): S3Config | undefined {
-  if (raw === undefined || raw.trim() === '') {
+const ObjectStoreConfigSchema = z.discriminatedUnion('provider', [
+  z.object({ provider: z.literal('s3'), settings: S3ConfigSchema }),
+]);
+
+export type ObjectStoreConfig = z.infer<typeof ObjectStoreConfigSchema>;
+
+/** Parses `OBJECT_STORE_PROVIDER` and `OBJECT_STORE_SETTINGS` JSON. Provider unset → undefined. */
+export function parseObjectStoreConfig({
+  provider,
+  settings,
+}: {
+  provider: string | undefined;
+  settings: string | undefined;
+}): ObjectStoreConfig | undefined {
+  if (provider === undefined || provider.trim() === '') {
     return undefined;
   }
   try {
-    return S3ConfigSchema.parse(JSON.parse(raw));
+    const parsedSettings: unknown = settings === undefined || settings.trim() === '' ? {} : JSON.parse(settings);
+    return ObjectStoreConfigSchema.parse({ provider: provider.trim(), settings: parsedSettings });
   } catch (error) {
     throw new Error(
-      'Environment variable S3_CONFIG must be a JSON object with "bucket" and optional "region", "prefix", "endpoint", "presign_ttl_seconds" (e.g. {"bucket":"<bucket>","region":"us-east-1"})',
+      'OBJECT_STORE_PROVIDER must be "s3" and OBJECT_STORE_SETTINGS a JSON object with "bucket" and optional "region", "prefix", "endpoint", "presign_ttl_seconds" (e.g. {"bucket":"<bucket>","region":"us-east-1"})',
       { cause: error },
     );
   }
 }
 
-const ArtifactsConfigSchema = z.object({
-  tenants: z.record(z.string(), z.object({ enabled: z.enum(['off', 'on']).default('off') })),
-  /** Max files in one artifact version. */
-  max_files: z.number().int().positive().default(25),
-  /** Max total bytes in one artifact version. */
-  max_total_bytes: z
-    .number()
-    .int()
-    .positive()
-    .default(25 * 1024 * 1024),
-});
+const ArtifactsSettingsSchema = z
+  .object({
+    /** Max files in one artifact version. */
+    max_files: z.number().int().positive().default(25),
+    /** Max total bytes in one artifact version. */
+    max_total_bytes: z
+      .number()
+      .int()
+      .positive()
+      .default(25 * 1024 * 1024),
+  })
+  .strict();
 
-export type ArtifactsConfig = z.infer<typeof ArtifactsConfigSchema>;
+export type ArtifactsSettings = z.infer<typeof ArtifactsSettingsSchema>;
 
-/** Parses `ARTIFACTS` JSON. Empty / unset → undefined (artifacts off everywhere). */
-export function parseArtifactsConfig(raw: string | undefined): ArtifactsConfig | undefined {
-  if (raw === undefined || raw.trim() === '') {
-    return undefined;
-  }
+/** Parses `ARTIFACTS_SETTINGS` JSON. Empty / unset → the defaults. */
+export function parseArtifactsSettings(raw: string | undefined): ArtifactsSettings {
   try {
-    return ArtifactsConfigSchema.parse(JSON.parse(raw));
+    return ArtifactsSettingsSchema.parse(raw === undefined || raw.trim() === '' ? {} : JSON.parse(raw));
   } catch (error) {
     throw new Error(
-      'Environment variable ARTIFACTS must be a JSON object with per-tenant "tenants" entries and optional "max_files", "max_total_bytes" (e.g. {"tenants":{"<tenant_id>":{"enabled":"on"}}})',
+      'Environment variable ARTIFACTS_SETTINGS must be a JSON object with optional "max_files" and "max_total_bytes" (e.g. {"max_files":25,"max_total_bytes":26214400})',
       { cause: error },
     );
   }
@@ -1145,16 +1156,23 @@ export type DistributedServerConfiguration = SharedServerConfiguration & {
   /** Max connections in the `pg` Pool. Env: `DATABASE_POOL_MAX`. Default 10. */
   DATABASE_POOL_MAX: number;
   /**
-   * S3 bucket settings (`bucket`, `region`, `prefix`, `endpoint`, `presign_ttl_seconds`). Credentials come
-   * from the standard AWS chain. Env: `S3_CONFIG`.
+   * Object storage for tenant files: `s3` with settings `bucket`, `region`, `prefix` (default `trueforge`),
+   * `endpoint`, `presign_ttl_seconds` (default 300). Credentials come from the standard AWS chain.
+   * Env: `OBJECT_STORE_PROVIDER`, `OBJECT_STORE_SETTINGS`. Unset provider → no object store.
    */
-  S3_CONFIG: S3Config | undefined;
+  OBJECT_STORE: ObjectStoreConfig | undefined;
+  /** Artifacts feature flag; needs an object store. Env: `ARTIFACTS_ENABLED`. Default false. */
+  ARTIFACTS_ENABLED: boolean;
   /**
-   * Artifacts: JSON with per-tenant `tenants` (`enabled`: `off` | `on`) and per-version limits
-   * `max_files` (default 25) and `max_total_bytes` (default 25 MB). A tenant that is on gets
-   * `push_artifact`. Unset, or a tenant not listed → off. Env: `ARTIFACTS`.
+   * Tenants that get artifacts while `ARTIFACTS_ENABLED`. JSON string array of tenant ids.
+   * Env: `ARTIFACTS_TENANT_ALLOWLIST`. Unset or empty: every tenant.
    */
-  ARTIFACTS: ArtifactsConfig | undefined;
+  ARTIFACTS_TENANT_ALLOWLIST: string[];
+  /**
+   * Per-version limits `max_files` (default 25) and `max_total_bytes` (default 25 MB).
+   * Env: `ARTIFACTS_SETTINGS`.
+   */
+  ARTIFACTS_SETTINGS: ArtifactsSettings;
   /**
    * Postgres `statement_timeout` for app and migrations (same pool).
    * Env: `POSTGRES_STATEMENT_TIMEOUT_MS`. Default 60000.
@@ -1599,8 +1617,20 @@ const configuration: ServerConfiguration = standalone
         raw: getEnv('DATABASE_POOL_MAX'),
         defaultValue: 10,
       }),
-      S3_CONFIG: parseS3Config(getEnv('S3_CONFIG', { required: false })),
-      ARTIFACTS: parseArtifactsConfig(getEnv('ARTIFACTS', { required: false })),
+      OBJECT_STORE: parseObjectStoreConfig({
+        provider: getEnv('OBJECT_STORE_PROVIDER', { required: false }),
+        settings: getEnv('OBJECT_STORE_SETTINGS', { required: false }),
+      }),
+      ARTIFACTS_ENABLED: parseBoolean({
+        envKey: 'ARTIFACTS_ENABLED',
+        raw: getEnv('ARTIFACTS_ENABLED'),
+        defaultValue: false,
+      }),
+      ARTIFACTS_TENANT_ALLOWLIST: parseJsonStringArrayEnv({
+        envKey: 'ARTIFACTS_TENANT_ALLOWLIST',
+        raw: getEnv('ARTIFACTS_TENANT_ALLOWLIST'),
+      }),
+      ARTIFACTS_SETTINGS: parseArtifactsSettings(getEnv('ARTIFACTS_SETTINGS', { required: false })),
       POSTGRES_STATEMENT_TIMEOUT_MS: parsePositiveInt({
         envKey: 'POSTGRES_STATEMENT_TIMEOUT_MS',
         raw: getEnv('POSTGRES_STATEMENT_TIMEOUT_MS'),
@@ -1740,15 +1770,19 @@ export function artifactsEnabledForTenant(tenantId: string, config: ServerConfig
 }
 
 /**
- * Artifacts availability from the `ARTIFACTS` env feature flag.
- * `enabled` only when the tenant is listed as on. Anything else (unset, standalone, unlisted, or off)
- * is `not_supported`. Never `disabled`; the capabilities API reports that when no sandbox is available.
+ * Artifacts availability from `ARTIFACTS_ENABLED` and `ARTIFACTS_TENANT_ALLOWLIST` (empty: every tenant).
+ * `enabled` only when the flag is on and the tenant is admitted. Anything else (off, standalone, or not
+ * admitted) is `not_supported`. Never `disabled`; the capabilities API reports that when no sandbox is available.
  */
 export function artifactsCapabilityForTenant(
   tenantId: string,
   config: ServerConfiguration = configuration,
 ): { status: 'not_supported' | 'disabled' | 'enabled'; reason?: string } {
-  if (!config.STANDALONE && config.ARTIFACTS?.tenants[tenantId]?.enabled === 'on') {
+  if (
+    !config.STANDALONE &&
+    config.ARTIFACTS_ENABLED &&
+    (config.ARTIFACTS_TENANT_ALLOWLIST.length === 0 || config.ARTIFACTS_TENANT_ALLOWLIST.includes(tenantId))
+  ) {
     return { status: 'enabled' };
   }
   return { status: 'not_supported' };
@@ -1858,6 +1892,12 @@ if (isTrueFoundryModeEnabled(configuration)) {
       }
     }
   }
+}
+
+if (!configuration.STANDALONE && configuration.ARTIFACTS_ENABLED && configuration.OBJECT_STORE === undefined) {
+  throw new Error(
+    'ARTIFACTS_ENABLED is true but OBJECT_STORE_PROVIDER is not set. Set OBJECT_STORE_PROVIDER and OBJECT_STORE_SETTINGS, or set ARTIFACTS_ENABLED=false.',
+  );
 }
 
 if (!configuration.STANDALONE && configuration.TRUEFORGE_API_KEY.trim() === '') {

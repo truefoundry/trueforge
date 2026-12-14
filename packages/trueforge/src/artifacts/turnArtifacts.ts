@@ -7,7 +7,7 @@ import {
 import type { IArtifactsProvider } from '@truefoundry/trueforge-core/core';
 import { HTTPException } from 'hono/http-exception';
 import { toWireArtifact } from '../apis/artifacts';
-import type { ArtifactsConfig } from '../config';
+import type { ArtifactsSettings } from '../config';
 import type { IArtifactStore } from '../db/artifactStore';
 import type { ResolveObjectStore } from '../resolvers';
 
@@ -60,10 +60,10 @@ export function resolveTurnArtifactsProvider(input: {
   subject: Subject;
   artifactStore: Pick<IArtifactStore, 'getArtifact' | 'listArtifacts' | 'createVersion' | 'updateArtifact'> | undefined;
   resolveObjectStore: ResolveObjectStore | undefined;
-  artifactsConfig: ArtifactsConfig | undefined;
+  artifactsSettings: ArtifactsSettings | undefined;
 }): IArtifactsProvider | undefined {
-  const { tenant_id, session_id, agent_id, subject, artifactStore, resolveObjectStore, artifactsConfig } = input;
-  if (artifactStore === undefined || resolveObjectStore === undefined || artifactsConfig === undefined) {
+  const { tenant_id, session_id, agent_id, subject, artifactStore, resolveObjectStore, artifactsSettings } = input;
+  if (artifactStore === undefined || resolveObjectStore === undefined || artifactsSettings === undefined) {
     return undefined;
   }
   const objectStore = resolveObjectStore(tenant_id);
@@ -73,7 +73,7 @@ export function resolveTurnArtifactsProvider(input: {
   return {
     tenantId: tenant_id,
     objectStore,
-    limits: { max_files: artifactsConfig.max_files, max_total_bytes: artifactsConfig.max_total_bytes },
+    limits: { max_files: artifactsSettings.max_files, max_total_bytes: artifactsSettings.max_total_bytes },
     getArtifactWithAccess: async ({ artifact_id }) => {
       const artifact = await artifactStore.getArtifact({ tenant_id, id: artifact_id });
       if (artifact === undefined) {

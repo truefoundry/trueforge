@@ -396,6 +396,8 @@ extraObjects:
 | `image.tag`           | chart `appVersion`                  | Image tag; stamped on release.        |
 | `server.publicBaseUrl`| `""`                                | Public application URL for OAuth/OIDC callbacks (required for MCP OAuth / OIDC). A pathname is the UI/API public prefix. |
 | `configs.oidc.enabled`| `false`                             | Inject `OIDC_*` env for IdP login.    |
+| `configs.objectStore.provider` | `""`                       | Object store for tenant files: empty or `s3`. Set `configs.objectStore.s3.bucket` (and optionally `region`, `endpoint`, `prefix`, `presignTtlSeconds`). |
+| `configs.artifacts.enabled` | `false`                       | Turn on artifacts. Needs `configs.objectStore.provider`. `tenantAllowlist` (empty = every tenant), `maxFiles` and `maxTotalBytes` are optional. |
 | `postgresql.enabled`  | `true`                              | Bundle the Bitnami Postgres subchart. |
 | `redis.enabled`       | `true`                              | Bundle the Bitnami Redis subchart.    |
 | `redis.nameOverride`  | `trueforge-redis`                   | Bitnami name prefix for bundled Redis objects. |

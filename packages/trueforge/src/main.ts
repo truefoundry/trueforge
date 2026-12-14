@@ -560,7 +560,7 @@ async function createDistributedPersistence(options: {
     resolveAgentStore,
     resolveMcpServerStore,
     resolveModelProviderStore,
-    resolveObjectStore: buildResolveObjectStore({ s3Config: configuration.S3_CONFIG }),
+    resolveObjectStore: buildResolveObjectStore({ objectStoreConfig: configuration.OBJECT_STORE }),
     resolveSkillStore,
     resolveTurnSkillsStore,
     sandboxEnvironmentStore,
