@@ -98,6 +98,7 @@ export const AnalyticsEvents = {
     PAGE_OPENED: 'trueforge.schedule.page_opened',
     CREATED: 'trueforge.schedule.created',
     EDITED: 'trueforge.schedule.edited',
+    TASK_FULL_SCREEN_OPENED: 'trueforge.schedule.task_full_screen_opened',
     DELETED: 'trueforge.schedule.deleted',
     TOGGLED: 'trueforge.schedule.toggled',
     RUN_NOW: 'trueforge.schedule.run_now',
