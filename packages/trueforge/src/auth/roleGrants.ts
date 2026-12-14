@@ -79,10 +79,6 @@ function revocationKey(input: RoleRevocation) {
   return JSON.stringify([input.resource_id, input.subject_id]);
 }
 
-function withArticle(noun: string): string {
-  return `${/^[aeiou]/.test(noun) ? 'an' : 'a'} ${noun}`;
-}
-
 function validateGrants(input: { context: RequestContext; grants: readonly RoleGrant[] }): void {
   const rolesBySubjectResource = new Map<string, string>();
   for (const { subject, role, resource } of input.grants) {
@@ -92,14 +88,14 @@ function validateGrants(input: { context: RequestContext; grants: readonly RoleG
       )
     ) {
       throw new HTTPException(422, {
-        message: `Role ${role} cannot be granted on ${withArticle(resource.resource_type)}.`,
+        message: `Role ${role} cannot be granted on resource type ${resource.resource_type}.`,
       });
     }
     // Session sharing does not support teams or virtual accounts yet.
     // TODO: drop once sessions support team sharing.
     if (resource.resource_type === 'session' && subject.subject_type !== 'user' && subject.subject_type !== 'tenant') {
       throw new HTTPException(422, {
-        message: `A ${subject.subject_type} cannot be granted a role on ${withArticle(resource.resource_type)}.`,
+        message: `A ${subject.subject_type} cannot be granted a role on resource type ${resource.resource_type}.`,
       });
     }
     if (subject.subject_type === 'tenant' && subject.subject_id !== input.context.tenant_id) {

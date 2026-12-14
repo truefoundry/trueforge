@@ -231,7 +231,7 @@ describe('updateRoleGrants', () => {
     }
     const sessionRole = artifactGrant({ subject: user('alice'), role: 'session-viewer' });
     await expect(update({ caller: 'owner', grants: [sessionRole] })).rejects.toMatchObject({
-      message: 'Role session-viewer cannot be granted on an artifact.',
+      message: 'Role session-viewer cannot be granted on resource type artifact.',
     });
     const twoRoles = [
       artifactGrant({ subject: user('alice'), role: 'artifact-viewer' }),
