@@ -84,8 +84,8 @@ export type CodeModeApprovalWaitOutcome = 'allowed' | 'denied_by_user' | 'expire
 
 /**
  * Why the host refused or cut short sandbox work. `no_route` and `outstanding_limit` refuse a
- * gated Code Mode call before it reaches an approval card. `exec_timeout` is the exec client timer
- * firing, which covers every sandbox exec rather than only Code Mode scripts.
+ * gated Code Mode call before it reaches an approval card. `exec_timeout` is a sandbox exec that ran
+ * past its timeout, which covers every sandbox exec rather than only Code Mode scripts.
  */
 export type SandboxInterruptionReason = 'no_route' | 'outstanding_limit' | 'exec_timeout';
 

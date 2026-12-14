@@ -4,7 +4,7 @@ import dedent from 'dedent';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path/posix';
 import type { Logger } from 'winston';
-import { getOperationMetrics } from '../../observability/operationMetrics';
+import { elapsedSeconds, getOperationMetrics } from '../../observability/operationMetrics';
 import { describeUnknownError, extractErrorLogFields } from '../../util/errorLogFields';
 import type { CodeModeTransport } from '../codeMode/CodeModeTransport';
 import { CodeModeNatsTransport } from '../codeMode/nats/CodeModeNatsTransport';
@@ -48,6 +48,22 @@ function parsePwdAndPath(text: string): { root: string; inheritedPath: string } 
     return undefined;
   }
   return { root, inheritedPath: lines[1] ?? '' };
+}
+
+// The server stops a command at its timeout and replies before the client abort timer, so a failed
+// reply that took the whole limit is a server-enforced timeout; the reply shape is not relied on.
+function recordTimeoutIfLimitReached({
+  failed,
+  startedMs,
+  timeoutSeconds,
+}: {
+  failed: boolean;
+  startedMs: number;
+  timeoutSeconds: number;
+}): void {
+  if (failed && elapsedSeconds(startedMs) >= timeoutSeconds) {
+    getOperationMetrics()?.recordSandboxInterruption({ reason: 'exec_timeout' });
+  }
 }
 
 export interface TFYSandboxProviderOptions {
@@ -162,6 +178,7 @@ export class TFYSandboxProvider implements SandboxProvider {
       const timer = setTimeout(() => {
         controller.abort();
       }, clientTimeoutMs);
+      const startedMs = performance.now();
 
       try {
         const response = await fetch(execUrl, {
@@ -172,6 +189,7 @@ export class TFYSandboxProvider implements SandboxProvider {
         });
 
         if (!response.ok) {
+          recordTimeoutIfLimitReached({ failed: true, startedMs, timeoutSeconds });
           const text = await response.text();
           this.logger.error(`Sandbox server returned ${String(response.status)}: ${text}`, {
             url: execUrl,
@@ -191,6 +209,11 @@ export class TFYSandboxProvider implements SandboxProvider {
         }
 
         const result = (await response.json()) as ExecResult;
+        recordTimeoutIfLimitReached({
+          failed: !result.success || result.response.exitCode !== 0,
+          startedMs,
+          timeoutSeconds,
+        });
         return result;
       } catch (e: unknown) {
         if (e instanceof Error && e.name === 'AbortError') {
