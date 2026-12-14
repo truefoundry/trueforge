@@ -587,7 +587,6 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
         authorizer: deps.authorizer,
         accessControlStore: deps.accessControlStore,
         artifactStore: deps.artifactStore,
-        sessionStore: deps.sessionStore,
         teamStore: deps.teamStore,
         resolveObjectStore: deps.resolveObjectStore,
         resolveRequestContext,

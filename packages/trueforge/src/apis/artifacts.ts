@@ -3,7 +3,7 @@ import { InvalidPageTokenError } from '@truefoundry/trueforge-core/agent-session
 import { HTTPException } from 'hono/http-exception';
 import { callerArtifactRoleGrantSubjects } from '../auth/authorizer';
 import type { RequestContext, ResolveRequestContext } from '../auth/identity';
-import { resourcePermissions, type RoleGrantDeps } from '../auth/roleGrants';
+import type { RoleGrantDeps } from '../auth/roleGrants';
 import type { ArtifactRecord } from '../db/artifactStore';
 import type { ResolveObjectStore } from '../resolvers';
 import {
@@ -17,7 +17,7 @@ import type { ResolvedPermission } from '../schemas/permissions';
 
 export interface ArtifactsRouterDeps<TTransaction> extends Pick<
   RoleGrantDeps<TTransaction>,
-  'authorizer' | 'accessControlStore' | 'artifactStore' | 'sessionStore' | 'teamStore'
+  'authorizer' | 'accessControlStore' | 'artifactStore' | 'teamStore'
 > {
   resolveObjectStore: ResolveObjectStore;
   resolveRequestContext: ResolveRequestContext;
@@ -46,11 +46,13 @@ export function createArtifactsRouter<TTransaction>(deps: ArtifactsRouterDeps<TT
     if (artifact === undefined) {
       throw new HTTPException(404, { message: `Artifact not found: ${artifact_id}` });
     }
-    const byId = await resourcePermissions({
-      deps,
-      context: requestContext,
-      resource_type: 'artifact',
-      resource_ids: [artifact_id],
+    const { permissions: byId } = await deps.authorizer.getPermissions({
+      requestContext,
+      resourceType: 'artifact',
+      resourceIds: [artifact_id],
+      store: deps.artifactStore,
+      accessControlStore: deps.accessControlStore,
+      teamStore: deps.teamStore,
     });
     const permissions = byId[artifact_id] ?? [];
     if (!permissions.includes('READ')) {

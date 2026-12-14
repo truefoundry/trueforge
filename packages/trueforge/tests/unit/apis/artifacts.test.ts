@@ -12,7 +12,6 @@ import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import { SqliteAccessControlStore } from '../../../src/db/sqlite/access-control-store/SqliteAccessControlStore';
 import { SqliteArtifactStore } from '../../../src/db/sqlite/artifact-store/SqliteArtifactStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
-import { SqliteSessionStore } from '../../../src/db/sqlite/session-store/SqliteSessionStore';
 import type { ITeamStore } from '../../../src/db/teamStore';
 import type { ResolveObjectStore } from '../../../src/resolvers';
 import {
@@ -54,7 +53,6 @@ describe('artifacts router', () => {
   let app: ReturnType<typeof mountWithErrorHandler>;
   let artifactStore: SqliteArtifactStore;
   let accessControlStore: SqliteAccessControlStore;
-  let sessionStore: SqliteSessionStore;
   let reportId: string;
   let roadmapId: string;
   let notMineId: string;
@@ -124,7 +122,6 @@ describe('artifacts router', () => {
     await migrateSqliteToLatest(db);
     artifactStore = new SqliteArtifactStore(db);
     accessControlStore = new SqliteAccessControlStore(db);
-    sessionStore = new SqliteSessionStore(db);
     reportId = (await createArtifact({ name: 'Q3 Report', root_path: ROOT_PATH, is_dir: true, total_bytes: 18 })).id;
     roadmapId = (await createArtifact({ name: 'Roadmap' })).id;
     const notMine = await createArtifact({
@@ -144,7 +141,6 @@ describe('artifacts router', () => {
         authorizer: new TrueForgeAuthorizer(),
         accessControlStore,
         artifactStore,
-        sessionStore,
         teamStore: TEAMS,
         resolveObjectStore,
         resolveRequestContext: () => context,
