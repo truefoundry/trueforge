@@ -172,6 +172,12 @@ apiKey: "placeholder-value-please-generate-your-own"
 #   TRUEFOUNDRY_MEMORY_SETTINGS: '{"interval_ms":300000}'   # optional loop settings, see .env.example
 # Model routing for every tenant (TrueFoundry mode only; a tenants entry of "off" still excludes one):
 #   TRUEFOUNDRY_MODEL_ROUTING: '{"decision_model":{"name":"acct/model","api_key":"..."},"all_tenants":"on"}'
+# Object store and artifacts (off by default; see packages/trueforge/.env.example):
+#   OBJECT_STORE_PROVIDER: "s3"
+#   OBJECT_STORE_SETTINGS: '{"bucket":"my-bucket","region":"us-east-1"}'
+#   ARTIFACTS_ENABLED: "true"   # needs the object store
+#   ARTIFACTS_TENANT_ALLOWLIST: '["tenant-a"]'   # unset or empty: every tenant
+#   ARTIFACTS_SETTINGS: '{"max_files":25,"max_total_mb":25}'   # optional, defaults shown
 env: {}
 # Application feature config (maps to env vars in packages/trueforge/src/config.ts).
 # clientSecret (and other secret-like fields) accept a string or
@@ -199,30 +205,6 @@ configs:
     # Optional comma-separated exact emails and/or * globs (e.g. "*@company.com").
     # Empty = unrestricted. Matched against the ID token `email` claim.
     allowedEmails: ""
-  # Object storage for tenant files. Independent of artifacts. Empty provider = none.
-  # Maps to OBJECT_STORE_PROVIDER / OBJECT_STORE_SETTINGS. Credentials come from the
-  # pod's standard AWS chain (for example IRSA).
-  objectStore:
-    # "" or s3
-    provider: ""
-    s3:
-      bucket: ""
-      region: ""
-      # S3-compatible endpoint (for example MinIO); uses path-style addressing.
-      endpoint: ""
-      # Key prefix. null = app default (trueforge); "" = no prefix.
-      prefix: null
-      # Presigned URL lifetime in seconds. null = app default (300).
-      presignTtlSeconds: null
-  # Maps to ARTIFACTS_ENABLED / ARTIFACTS_TENANT_ALLOWLIST / ARTIFACTS_SETTINGS.
-  # Requires configs.objectStore.provider.
-  artifacts:
-    enabled: false
-    # Tenant ids that get artifacts. Empty = every tenant.
-    tenantAllowlist: []
-    # Per-version limits. null = app default (25 files, 25 MB).
-    maxFiles: null
-    maxTotalMb: null
 # App-level outbound URL guard (MCP url / model-provider base_url). Not a K8s NetworkPolicy.
 # Full table: charts/trueforge/README.md (networkPolicy).
 #

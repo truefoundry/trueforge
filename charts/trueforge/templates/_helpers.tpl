@@ -634,50 +634,6 @@ the env map, and mTLS.
 {{- end -}}
 {{- end -}}
 
-{{- $objectStore := .Values.configs.objectStore | default dict -}}
-{{- if $objectStore.provider -}}
-{{- if ne $objectStore.provider "s3" -}}
-{{- fail "configs.objectStore.provider must be empty or s3" -}}
-{{- end -}}
-{{- $s3 := $objectStore.s3 | default dict -}}
-{{- $_ := required "configs.objectStore.s3.bucket is required when configs.objectStore.provider is s3" $s3.bucket -}}
-{{- /* Unset keys are omitted so the app defaults apply. */ -}}
-{{- $s3Settings := dict "bucket" $s3.bucket -}}
-{{- range $key, $field := dict "region" "region" "endpoint" "endpoint" "presign_ttl_seconds" "presignTtlSeconds" -}}
-{{- $value := index $s3 $field -}}
-{{- if and (not (kindIs "invalid" $value)) (ne (toString $value) "") -}}
-{{- $_ := set $s3Settings $key $value -}}
-{{- end -}}
-{{- end -}}
-{{- if not (kindIs "invalid" $s3.prefix) -}}
-{{- $_ := set $s3Settings "prefix" $s3.prefix -}}
-{{- end -}}
-{{- $env = append $env (dict "name" "OBJECT_STORE_PROVIDER" "value" $objectStore.provider) -}}
-{{- $env = append $env (dict "name" "OBJECT_STORE_SETTINGS" "value" ($s3Settings | toJson)) -}}
-{{- end -}}
-
-{{- $artifacts := .Values.configs.artifacts | default dict -}}
-{{- if $artifacts.enabled -}}
-{{- if not $objectStore.provider -}}
-{{- fail "configs.objectStore.provider is required when configs.artifacts.enabled is true" -}}
-{{- end -}}
-{{- $env = append $env (dict "name" "ARTIFACTS_ENABLED" "value" "true") -}}
-{{- if $artifacts.tenantAllowlist -}}
-{{- $env = append $env (dict "name" "ARTIFACTS_TENANT_ALLOWLIST" "value" ($artifacts.tenantAllowlist | toJson)) -}}
-{{- end -}}
-{{- /* Unset limits are omitted so the app defaults apply. */ -}}
-{{- $artifactsSettings := dict -}}
-{{- if not (kindIs "invalid" $artifacts.maxFiles) -}}
-{{- $_ := set $artifactsSettings "max_files" $artifacts.maxFiles -}}
-{{- end -}}
-{{- if not (kindIs "invalid" $artifacts.maxTotalMb) -}}
-{{- $_ := set $artifactsSettings "max_total_mb" $artifacts.maxTotalMb -}}
-{{- end -}}
-{{- if $artifactsSettings -}}
-{{- $env = append $env (dict "name" "ARTIFACTS_SETTINGS" "value" ($artifactsSettings | toJson)) -}}
-{{- end -}}
-{{- end -}}
-
 {{- $env = append $env (dict "name" "NETWORK_POLICY_ENABLED" "value" (.Values.networkPolicy.enabled | toString)) -}}
 {{- if .Values.networkPolicy.outbound.allowedHosts -}}
 {{- $env = append $env (dict "name" "OUTBOUND_URL_ALLOWED_HOSTS" "value" (.Values.networkPolicy.outbound.allowedHosts | toJson)) -}}
