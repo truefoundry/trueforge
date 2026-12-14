@@ -6,8 +6,8 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
-from .components_schemas_slack_channel_manifest import ComponentsSchemasSlackChannelManifest
 from .resource_name import ResourceName
+from .slack_channel_manifest import SlackChannelManifest
 from .subject import Subject
 
 
@@ -20,7 +20,7 @@ class Channel(UncheckedBaseModel):
 
     created_by_subject: Subject
     id: str
-    manifest: ComponentsSchemasSlackChannelManifest
+    manifest: SlackChannelManifest
     name: ResourceName
     updated_at: dt.datetime = pydantic.Field()
     """

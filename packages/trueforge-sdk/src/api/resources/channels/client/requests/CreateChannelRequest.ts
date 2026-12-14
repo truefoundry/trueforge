@@ -17,6 +17,6 @@ import type * as TrueForge from "../../../../index.js";
  */
 export interface CreateChannelRequest {
     agentName: TrueForge.ResourceName;
-    manifest: TrueForge.ComponentsSchemasSlackChannelManifest;
+    manifest: TrueForge.SlackChannelManifest;
     name: TrueForge.ResourceName;
 }

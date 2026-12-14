@@ -240,7 +240,8 @@ export const putAgentRoute = createRoute({
     422: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
       description:
-        'The agent spec is valid but requires a capability this server does not provide (e.g. sandbox or skills).',
+        'The agent spec is valid but requires a capability this server does not provide (e.g. sandbox or skills), ' +
+        'or the agent has an active channel and the spec needs a person in the UI.',
     },
   },
 });

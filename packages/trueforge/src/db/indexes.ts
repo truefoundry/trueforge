@@ -40,6 +40,9 @@ export const AGENT_CHANNEL_EXTERNAL_REF_UQ = 'agent_channel_external_ref_uq';
 /** Unique `(tenant_id, agent_id, type)` on agent_channel — one channel per type per agent. */
 export const AGENT_CHANNEL_AGENT_TYPE_UQ = 'agent_channel_agent_type_uq';
 
+/** Foreign key `agent_channel.agent_id → agent.id` (Postgres constraint name). */
+export const AGENT_CHANNEL_AGENT_ID_FK = 'agent_channel_agent_id_fk';
+
 /** `(tenant_id, created_by_subject.subject_id)` on schedule_run. */
 export const SCHEDULE_RUN_CREATED_BY_SUBJECT_ID_IDX = 'schedule_run_created_by_subject_id_idx';
 

@@ -62,7 +62,6 @@ export * from "./ChatCompletionMessageToolCallFunction.js";
 export * from "./CompactionConfig.js";
 export * from "./CompactionTrigger.js";
 export * from "./CompletionUsage.js";
-export * from "./ComponentsSchemasSlackChannelManifest.js";
 export * from "./ComponentsSchemasToolApprovalPolicyAllowSession.js";
 export * from "./Configuration.js";
 export * from "./ConfigurationManifest.js";

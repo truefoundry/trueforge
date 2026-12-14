@@ -7,6 +7,7 @@ import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { Authorizer } from '../auth/authorizer';
 import { createdBySubjectFromRequestContext, type ResolveRequestContext } from '../auth/identity';
+import { channelAgentRejection } from '../channels/agentValidation';
 import configuration from '../config';
 import {
   AgentExternalIdConflictError,
@@ -34,7 +35,6 @@ import {
 import type { ResolveModelRouting } from '../runtime/modelRouting';
 import { validateAgentSpec } from '../runtime/sessionResources';
 import { type Agent, type CreateAgentRequest } from '../schemas/agent';
-import { PAGE_LIMIT } from '../schemas/common';
 import { agentIfAccessible, listAccessibleAgents } from './agentAccess';
 import { buildAgentCodeSnippets } from './agentCodeSnippets';
 import type { ResolveSkillStore } from './skills';
@@ -54,6 +54,14 @@ export interface AgentsRouterDeps<TTransaction> {
   resolveRequestContext: ResolveRequestContext;
   authorizer: Authorizer;
   channelStore: IChannelStore<TTransaction>;
+}
+
+/** Thrown inside the delete transaction so it rolls back without deleting. */
+class AgentHasActiveChannelsError extends Error {
+  constructor({ names }: { names: string[] }) {
+    super(`Agent has active channels (${names.join(', ')}); pause or delete them first`);
+    this.name = 'AgentHasActiveChannelsError';
+  }
 }
 
 /** Wire view: identity columns plus nested manifest. */
@@ -196,19 +204,29 @@ export function createAgentsRouter<TTransaction>(deps: AgentsRouterDeps<TTransac
     if (existing === undefined) {
       return c.json({ error: { message: `Agent not found: ${agentId}` } }, 404);
     }
-    // Deleting would silently take a live bot offline; paused channels cascade with the agent.
-    const { data: activeChannels } = await deps.channelStore.listChannels({
-      tenant_id: requestContext.tenant_id,
-      agent_id: agentId,
-      status: 'active',
-      limit: PAGE_LIMIT,
-      page_token: undefined,
-    });
-    if (activeChannels.length > 0) {
-      const names = activeChannels.map(channel => channel.name).join(', ');
-      return c.json({ error: { message: `Agent has active channels (${names}); pause or delete them first` } }, 409);
+    const key = { tenant_id: requestContext.tenant_id, id: agentId };
+    try {
+      await deps.withTransaction(async transaction => {
+        const agentStore = deps.resolveAgentStore(c);
+        // Locks come first so a channel created or re-activated meanwhile waits for this delete.
+        await agentStore.getAgentForUpdate(key, transaction);
+        const channels = await deps.channelStore.listAgentChannelsForUpdate(
+          { tenant_id: requestContext.tenant_id, agent_id: agentId },
+          transaction,
+        );
+        // Deleting would silently take a live bot offline; paused channels cascade with the agent.
+        const active = channels.filter(channel => channel.status === 'active');
+        if (active.length > 0) {
+          throw new AgentHasActiveChannelsError({ names: active.map(channel => channel.name) });
+        }
+        await agentStore.deleteAgent(key, transaction);
+      });
+    } catch (error) {
+      if (error instanceof AgentHasActiveChannelsError) {
+        return c.json({ error: { message: error.message } }, 409);
+      }
+      throw error;
     }
-    await deps.resolveAgentStore(c).deleteAgent({ tenant_id: requestContext.tenant_id, id: agentId });
     return c.json({}, 200);
   };
 
@@ -241,6 +259,16 @@ export function createAgentsRouter<TTransaction>(deps: AgentsRouterDeps<TTransac
       agentId: undefined,
       resolveModelRouting: deps.resolveModelRouting,
     });
+    const channels = await deps.channelStore.listAgentChannels({
+      tenant_id: requestContext.tenant_id,
+      agent_id: agentId,
+    });
+    if (channels.some(channel => channel.status === 'active')) {
+      const rejection = channelAgentRejection({ agentName: existing.name, spec: body.manifest });
+      if (rejection !== undefined) {
+        return c.json({ error: { message: rejection } }, 422);
+      }
+    }
     const record = await deps.resolveAgentStore(c).updateAgent({
       tenant_id: requestContext.tenant_id,
       id: agentId,

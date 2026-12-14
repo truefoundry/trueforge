@@ -6,11 +6,11 @@ from ..core.client_wrapper import AsyncClientWrapper, SyncClientWrapper
 from ..core.pagination import AsyncPager, SyncPager
 from ..core.request_options import RequestOptions
 from ..types.channel import Channel
-from ..types.components_schemas_slack_channel_manifest import ComponentsSchemasSlackChannelManifest
 from ..types.delete_channel_response import DeleteChannelResponse
 from ..types.get_channel_response import GetChannelResponse
 from ..types.list_channels_response import ListChannelsResponse
 from ..types.resource_name import ResourceName
+from ..types.slack_channel_manifest import SlackChannelManifest
 from .raw_client import AsyncRawChannelsClient, RawChannelsClient
 
 # this is used as the default value for optional parameters
@@ -85,7 +85,7 @@ class ChannelsClient:
         self,
         *,
         agent_name: ResourceName,
-        manifest: ComponentsSchemasSlackChannelManifest,
+        manifest: SlackChannelManifest,
         name: ResourceName,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> GetChannelResponse:
@@ -96,7 +96,7 @@ class ChannelsClient:
         ----------
         agent_name : ResourceName
 
-        manifest : ComponentsSchemasSlackChannelManifest
+        manifest : SlackChannelManifest
 
         name : ResourceName
 
@@ -167,7 +167,7 @@ class ChannelsClient:
         self,
         *,
         channel_id: str,
-        manifest: ComponentsSchemasSlackChannelManifest,
+        manifest: SlackChannelManifest,
         name: ResourceName,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> GetChannelResponse:
@@ -179,7 +179,7 @@ class ChannelsClient:
         channel_id : str
             Immutable channel identifier.
 
-        manifest : ComponentsSchemasSlackChannelManifest
+        manifest : SlackChannelManifest
 
         name : ResourceName
 
@@ -326,7 +326,7 @@ class AsyncChannelsClient:
         self,
         *,
         agent_name: ResourceName,
-        manifest: ComponentsSchemasSlackChannelManifest,
+        manifest: SlackChannelManifest,
         name: ResourceName,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> GetChannelResponse:
@@ -337,7 +337,7 @@ class AsyncChannelsClient:
         ----------
         agent_name : ResourceName
 
-        manifest : ComponentsSchemasSlackChannelManifest
+        manifest : SlackChannelManifest
 
         name : ResourceName
 
@@ -426,7 +426,7 @@ class AsyncChannelsClient:
         self,
         *,
         channel_id: str,
-        manifest: ComponentsSchemasSlackChannelManifest,
+        manifest: SlackChannelManifest,
         name: ResourceName,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> GetChannelResponse:
@@ -438,7 +438,7 @@ class AsyncChannelsClient:
         channel_id : str
             Immutable channel identifier.
 
-        manifest : ComponentsSchemasSlackChannelManifest
+        manifest : SlackChannelManifest
 
         name : ResourceName
 

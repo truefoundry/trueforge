@@ -1165,7 +1165,7 @@
             "type": "string"
           },
           "manifest": {
-            "$ref": "#/components/schemas/ChannelManifest"
+            "$ref": "#/components/schemas/SlackChannelManifest"
           },
           "name": {
             "$ref": "#/components/schemas/ResourceName"
@@ -1186,19 +1186,6 @@
           "updated_at"
         ],
         "type": "object"
-      },
-      "ChannelManifest": {
-        "discriminator": {
-          "mapping": {
-            "slack": "#/components/schemas/SlackChannelManifest"
-          },
-          "propertyName": "type"
-        },
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/SlackChannelManifest"
-          }
-        ]
       },
       "ChannelStatus": {
         "default": "active",
@@ -1662,7 +1649,7 @@
             "$ref": "#/components/schemas/ResourceName"
           },
           "manifest": {
-            "$ref": "#/components/schemas/ChannelManifest"
+            "$ref": "#/components/schemas/SlackChannelManifest"
           },
           "name": {
             "$ref": "#/components/schemas/ResourceName"
@@ -7499,7 +7486,7 @@
         "additionalProperties": false,
         "properties": {
           "manifest": {
-            "$ref": "#/components/schemas/ChannelManifest"
+            "$ref": "#/components/schemas/SlackChannelManifest"
           },
           "name": {
             "$ref": "#/components/schemas/ResourceName"
@@ -8952,7 +8939,7 @@
                 }
               }
             },
-            "description": "The agent spec is valid but requires a capability this server does not provide (e.g. sandbox or skills)."
+            "description": "The agent spec is valid but requires a capability this server does not provide (e.g. sandbox or skills), or the agent has an active channel and the spec needs a person in the UI."
           }
         },
         "summary": "Update an agent",
@@ -10212,6 +10199,16 @@
               }
             },
             "description": "Name taken for this agent, or the app already backs a channel."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "The agent cannot run from a channel. Pause the channel, or change the agent's settings."
           }
         },
         "summary": "Update a channel",

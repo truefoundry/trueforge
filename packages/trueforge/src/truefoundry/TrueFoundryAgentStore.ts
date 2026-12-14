@@ -119,6 +119,10 @@ export class TrueFoundryAgentStore implements IAgentStore<Transaction<Database>>
     return this.#inner.getAgent(input, transaction);
   }
 
+  getAgentForUpdate(input: GetAgentInput, transaction: Transaction<Database>): Promise<AgentRecord | undefined> {
+    return this.#inner.getAgentForUpdate(input, transaction);
+  }
+
   listAgentCatalogUsage(
     input: ListAgentCatalogUsageInput,
     transaction?: Transaction<Database>,

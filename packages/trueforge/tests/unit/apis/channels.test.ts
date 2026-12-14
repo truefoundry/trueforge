@@ -66,7 +66,7 @@ async function setup() {
   async function createChannel(body: Record<string, unknown>): Promise<Response> {
     return router.request('/', jsonInit({ method: 'POST', body }));
   }
-  return { router, channelStore, seedAgent, createChannel };
+  return { router, agentStore, channelStore, seedAgent, createChannel };
 }
 
 describe('channels router', () => {
@@ -178,6 +178,36 @@ describe('channels router', () => {
     expect(rotated.status).toBe(200);
     const afterRotation = await channelStore.getChannel({ tenant_id: TENANT, id: data.id });
     expect(afterRotation?.manifest.bot_token).toBe('xoxb-test-rotated');
+  });
+
+  it('PUT re-checks the agent whenever the channel ends up active', async () => {
+    const { router, agentStore, seedAgent, createChannel } = await setup();
+    const agent = await seedAgent({ name: 'support' });
+    const created = await createChannel({
+      agent_name: 'support',
+      name: 'slack',
+      manifest: slackManifest({ status: 'paused' }),
+    });
+    const { data } = (await created.json()) as { data: WireChannel };
+    await agentStore.updateAgent({
+      tenant_id: TENANT,
+      id: agent.id,
+      manifest: AgentSpecSchema.parse({ ...channelReadySpec, config: { generative_ui: { enabled: true } } }),
+    });
+
+    const renamed = await router.request(
+      `/${data.id}`,
+      jsonInit({ method: 'PUT', body: { name: 'support-bot', manifest: data.manifest } }),
+    );
+    expect(renamed.status).toBe(200);
+
+    const reactivated = await router.request(
+      `/${data.id}`,
+      jsonInit({ method: 'PUT', body: { name: 'support-bot', manifest: { ...data.manifest, status: 'active' } } }),
+    );
+    expect(reactivated.status).toBe(422);
+    const { error } = (await reactivated.json()) as { error: { message: string } };
+    expect(error.message).toContain('Generative UI');
   });
 
   it('PUT cannot move a channel to another agent', async () => {

@@ -168,6 +168,10 @@ export const updateChannelRoute = createRoute({
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
       description: 'Name taken for this agent, or the app already backs a channel.',
     },
+    422: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: "The agent cannot run from a channel. Pause the channel, or change the agent's settings.",
+    },
   },
 });
 

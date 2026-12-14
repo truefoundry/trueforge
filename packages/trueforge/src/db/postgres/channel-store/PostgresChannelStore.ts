@@ -7,6 +7,7 @@ import type { Kysely, Selectable, Transaction } from 'kysely';
 import type { ChannelManifest } from '../../../schemas/channel';
 import { newId } from '../../../utils/id';
 import {
+  ChannelAgentNotFoundError,
   ChannelAgentTypeConflictError,
   channelExternalRef,
   ChannelExternalRefConflictError,
@@ -17,10 +18,11 @@ import {
   type DeleteChannelInput,
   type GetChannelInput,
   type IChannelStore,
+  type ListAgentChannelsInput,
   type ListChannelsInput,
   type UpdateChannelInput,
 } from '../../channelStore';
-import { AGENT_CHANNEL_AGENT_TYPE_UQ, AGENT_CHANNEL_EXTERNAL_REF_UQ } from '../../indexes';
+import { AGENT_CHANNEL_AGENT_ID_FK, AGENT_CHANNEL_AGENT_TYPE_UQ, AGENT_CHANNEL_EXTERNAL_REF_UQ } from '../../indexes';
 import { isPgConstraint, isUniqueViolation } from '../client';
 import { json, now } from '../sqlExpressions';
 import type { AgentChannelTable, Database } from '../types';
@@ -97,9 +99,6 @@ export class PostgresChannelStore implements IChannelStore<Transaction<Database>
     if (input.agent_id !== undefined) {
       query = query.where('agent_id', '=', input.agent_id);
     }
-    if (input.status !== undefined) {
-      query = query.where('status', '=', input.status);
-    }
     const rows = await query
       .orderBy('created_at', 'desc')
       .orderBy('id')
@@ -108,6 +107,36 @@ export class PostgresChannelStore implements IChannelStore<Transaction<Database>
       .execute();
     const { data, pagination } = paginateOffsetRows(rows, input.limit, offset);
     return { data: data.map(toRecord), pagination };
+  }
+
+  async listAgentChannels(
+    input: ListAgentChannelsInput,
+    transaction?: Transaction<Database>,
+  ): Promise<ChannelRecord[]> {
+    const db = transaction ?? this.#db;
+    const rows = await db
+      .selectFrom('agent_channel')
+      .selectAll()
+      .where('tenant_id', '=', input.tenant_id)
+      .where('agent_id', '=', input.agent_id)
+      .orderBy('id')
+      .execute();
+    return rows.map(toRecord);
+  }
+
+  async listAgentChannelsForUpdate(
+    input: ListAgentChannelsInput,
+    transaction: Transaction<Database>,
+  ): Promise<ChannelRecord[]> {
+    const rows = await transaction
+      .selectFrom('agent_channel')
+      .selectAll()
+      .where('tenant_id', '=', input.tenant_id)
+      .where('agent_id', '=', input.agent_id)
+      .orderBy('id')
+      .forUpdate()
+      .execute();
+    return rows.map(toRecord);
   }
 
   async createChannel(input: CreateChannelInput, transaction?: Transaction<Database>): Promise<ChannelRecord> {
@@ -133,6 +162,9 @@ export class PostgresChannelStore implements IChannelStore<Transaction<Database>
         .executeTakeFirstOrThrow();
       return toRecord(row);
     } catch (error) {
+      if (isPgConstraint(error, AGENT_CHANNEL_AGENT_ID_FK)) {
+        throw new ChannelAgentNotFoundError({ agent_id: input.agent_id }, { cause: error });
+      }
       if (isUniqueViolation(error)) {
         throw toConflictError(input, error);
       }

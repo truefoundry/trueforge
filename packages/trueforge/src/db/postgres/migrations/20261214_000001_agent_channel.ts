@@ -1,5 +1,10 @@
 import { sql, type Kysely } from 'kysely';
-import { AGENT_CHANNEL_AGENT_TYPE_UQ, AGENT_CHANNEL_EXTERNAL_REF_UQ, AGENT_CHANNEL_NAME_UQ } from '../../indexes';
+import {
+  AGENT_CHANNEL_AGENT_ID_FK,
+  AGENT_CHANNEL_AGENT_TYPE_UQ,
+  AGENT_CHANNEL_EXTERNAL_REF_UQ,
+  AGENT_CHANNEL_NAME_UQ,
+} from '../../indexes';
 
 /**
  * Agent channels (canonical DDL owner): an external messaging app connected to one agent. A Slack
@@ -23,7 +28,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn('created_at', 'timestamptz', col => col.notNull())
     .addColumn('updated_at', 'timestamptz', col => col.notNull())
     .addPrimaryKeyConstraint('agent_channel_pkey', ['id'])
-    .addForeignKeyConstraint('agent_channel_agent_id_fk', ['agent_id'], 'agent', ['id'], cb => cb.onDelete('cascade'))
+    .addForeignKeyConstraint(AGENT_CHANNEL_AGENT_ID_FK, ['agent_id'], 'agent', ['id'], cb => cb.onDelete('cascade'))
     .execute();
   await db.schema
     .createIndex(AGENT_CHANNEL_NAME_UQ)

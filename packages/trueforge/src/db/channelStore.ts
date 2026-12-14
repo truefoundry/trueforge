@@ -41,10 +41,14 @@ export interface ListChannelsInput {
   tenant_id: string;
   /** When set, only this agent's channels. */
   agent_id: string | undefined;
-  /** When set, only channels in this status. */
-  status: ChannelStatus | undefined;
   limit: number;
   page_token: string | undefined;
+}
+
+/** All of one agent's channels; at most one per type, so unpaginated. */
+export interface ListAgentChannelsInput {
+  tenant_id: string;
+  agent_id: string;
 }
 
 export interface CreateChannelInput {
@@ -93,6 +97,17 @@ export class ChannelAgentTypeConflictError extends Error {
   }
 }
 
+/** The agent was deleted before the channel could be saved. */
+export class ChannelAgentNotFoundError extends Error {
+  readonly agent_id: string;
+
+  constructor({ agent_id }: { agent_id: string }, options?: ErrorOptions) {
+    super(`Agent not found: ${agent_id}`, options);
+    this.name = 'ChannelAgentNotFoundError';
+    this.agent_id = agent_id;
+  }
+}
+
 /** The external app (e.g. Slack app) already backs another channel. */
 export class ChannelExternalRefConflictError extends Error {
   readonly type: ChannelType;
@@ -117,7 +132,13 @@ export interface IChannelStore<TTransaction = never> {
     input: ListChannelsInput,
     transaction?: TTransaction,
   ): Promise<{ data: ChannelRecord[]; pagination: TokenPagination }>;
-  /** Throws ChannelAgentTypeConflictError, ChannelNameConflictError or ChannelExternalRefConflictError. */
+  listAgentChannels(input: ListAgentChannelsInput, transaction?: TTransaction): Promise<ChannelRecord[]>;
+  /** Same as listAgentChannels, holding row locks for the lifetime of `transaction` (Postgres `FOR UPDATE`). */
+  listAgentChannelsForUpdate(input: ListAgentChannelsInput, transaction: TTransaction): Promise<ChannelRecord[]>;
+  /**
+   * Throws ChannelAgentTypeConflictError, ChannelNameConflictError or ChannelExternalRefConflictError,
+   * and ChannelAgentNotFoundError when the agent is gone.
+   */
   createChannel(input: CreateChannelInput, transaction?: TTransaction): Promise<ChannelRecord>;
   /** Same conflicts as create. Returns undefined when the channel is gone. */
   updateChannel(input: UpdateChannelInput, transaction?: TTransaction): Promise<ChannelRecord | undefined>;

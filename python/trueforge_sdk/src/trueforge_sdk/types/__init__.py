@@ -70,7 +70,6 @@ if typing.TYPE_CHECKING:
     from .compaction_config import CompactionConfig
     from .compaction_trigger import CompactionTrigger
     from .completion_usage import CompletionUsage
-    from .components_schemas_slack_channel_manifest import ComponentsSchemasSlackChannelManifest
     from .components_schemas_tool_approval_policy_allow_session import ComponentsSchemasToolApprovalPolicyAllowSession
     from .configuration import Configuration
     from .configuration_manifest import ConfigurationManifest
@@ -422,7 +421,6 @@ _dynamic_imports: typing.Dict[str, str] = {
     "CompactionConfig": ".compaction_config",
     "CompactionTrigger": ".compaction_trigger",
     "CompletionUsage": ".completion_usage",
-    "ComponentsSchemasSlackChannelManifest": ".components_schemas_slack_channel_manifest",
     "ComponentsSchemasToolApprovalPolicyAllowSession": ".components_schemas_tool_approval_policy_allow_session",
     "Configuration": ".configuration",
     "ConfigurationManifest": ".configuration_manifest",
@@ -798,7 +796,6 @@ __all__ = [
     "CompactionConfig",
     "CompactionTrigger",
     "CompletionUsage",
-    "ComponentsSchemasSlackChannelManifest",
     "ComponentsSchemasToolApprovalPolicyAllowSession",
     "Configuration",
     "ConfigurationManifest",

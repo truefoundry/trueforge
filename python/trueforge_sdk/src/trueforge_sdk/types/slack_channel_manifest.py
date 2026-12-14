@@ -25,7 +25,10 @@ class SlackChannelManifest(UncheckedBaseModel):
     """
 
     status: typing.Optional[ChannelStatus] = None
-    type: typing.Literal["slack"] = "slack"
+    type: typing.Literal["slack"] = pydantic.Field(default="slack")
+    """
+    Channel kind.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow")  # type: ignore # Pydantic v2

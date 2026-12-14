@@ -1103,7 +1103,7 @@ client.channels.create(
 <dl>
 <dd>
 
-**manifest:** `ComponentsSchemasSlackChannelManifest` 
+**manifest:** `SlackChannelManifest` 
     
 </dd>
 </dl>
@@ -1270,7 +1270,7 @@ client.channels.update(
 <dl>
 <dd>
 
-**manifest:** `ComponentsSchemasSlackChannelManifest` 
+**manifest:** `SlackChannelManifest` 
     
 </dd>
 </dl>

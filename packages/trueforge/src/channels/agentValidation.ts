@@ -4,7 +4,7 @@ import type { AgentSpec } from '@truefoundry/trueforge-core/agent-session';
  * Reasons an agent cannot run from a channel, where nobody is in the TrueForge UI to
  * answer generative UI, questions or approvals. Empty means the agent may be connected.
  */
-export function channelAgentViolations(spec: AgentSpec): string[] {
+function channelAgentViolations(spec: AgentSpec): string[] {
   const violations: string[] = [];
   if (spec.config.generative_ui.enabled) {
     violations.push('Generative UI must be disabled (config.generative_ui.enabled).');
@@ -19,4 +19,12 @@ export function channelAgentViolations(spec: AgentSpec): string[] {
   }
   // TODO: reject MCP servers that need per-user auth (OAuth authorization_code, per-user headers).
   return violations;
+}
+
+/** Why an agent with this spec cannot back an active channel, as a 422 message; undefined when it can. */
+export function channelAgentRejection({ agentName, spec }: { agentName: string; spec: AgentSpec }): string | undefined {
+  const violations = channelAgentViolations(spec);
+  return violations.length === 0
+    ? undefined
+    : `Agent "${agentName}" cannot run from a channel: ${violations.join(' ')}`;
 }

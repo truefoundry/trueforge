@@ -7,6 +7,7 @@ import type { ExpressionBuilder, Kysely, Transaction } from 'kysely';
 import type { ChannelManifest, ChannelStatus, ChannelType } from '../../../schemas/channel';
 import { newId } from '../../../utils/id';
 import {
+  ChannelAgentNotFoundError,
   ChannelAgentTypeConflictError,
   channelExternalRef,
   ChannelExternalRefConflictError,
@@ -17,10 +18,11 @@ import {
   type DeleteChannelInput,
   type GetChannelInput,
   type IChannelStore,
+  type ListAgentChannelsInput,
   type ListChannelsInput,
   type UpdateChannelInput,
 } from '../../channelStore';
-import { isUniqueViolation } from '../client';
+import { isForeignKeyViolation, isUniqueViolation } from '../client';
 import { jsonbBind, jsonText, nowIso } from '../sqlExpressions';
 import type { Database } from '../types';
 
@@ -126,9 +128,6 @@ export class SqliteChannelStore implements IChannelStore<Transaction<Database>> 
     if (input.agent_id !== undefined) {
       query = query.where('agent_id', '=', input.agent_id);
     }
-    if (input.status !== undefined) {
-      query = query.where('status', '=', input.status);
-    }
     const rows = await query
       .orderBy('created_at', 'desc')
       .orderBy('id')
@@ -137,6 +136,29 @@ export class SqliteChannelStore implements IChannelStore<Transaction<Database>> 
       .execute();
     const { data, pagination } = paginateOffsetRows(rows, input.limit, offset);
     return { data: data.map(toRecord), pagination };
+  }
+
+  async listAgentChannels(
+    input: ListAgentChannelsInput,
+    transaction?: Transaction<Database>,
+  ): Promise<ChannelRecord[]> {
+    const db = transaction ?? this.#db;
+    const rows = await db
+      .selectFrom('agent_channel')
+      .select(channelColumns)
+      .where('tenant_id', '=', input.tenant_id)
+      .where('agent_id', '=', input.agent_id)
+      .orderBy('id')
+      .execute();
+    return rows.map(toRecord);
+  }
+
+  /** Kysely runs one SQLite transaction at a time on its single connection, so a plain read is enough. */
+  async listAgentChannelsForUpdate(
+    input: ListAgentChannelsInput,
+    transaction: Transaction<Database>,
+  ): Promise<ChannelRecord[]> {
+    return await this.listAgentChannels(input, transaction);
   }
 
   async createChannel(input: CreateChannelInput, transaction?: Transaction<Database>): Promise<ChannelRecord> {
@@ -163,6 +185,9 @@ export class SqliteChannelStore implements IChannelStore<Transaction<Database>> 
         .executeTakeFirstOrThrow();
       return toRecord(row);
     } catch (error) {
+      if (isForeignKeyViolation(error)) {
+        throw new ChannelAgentNotFoundError({ agent_id: input.agent_id }, { cause: error });
+      }
       if (isUniqueViolation(error)) {
         throw toConflictError(input, error);
       }

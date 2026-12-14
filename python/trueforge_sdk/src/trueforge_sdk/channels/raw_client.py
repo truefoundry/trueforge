@@ -19,12 +19,12 @@ from ..errors.not_found_error import NotFoundError
 from ..errors.unauthorized_error import UnauthorizedError
 from ..errors.unprocessable_entity_error import UnprocessableEntityError
 from ..types.channel import Channel
-from ..types.components_schemas_slack_channel_manifest import ComponentsSchemasSlackChannelManifest
 from ..types.delete_channel_response import DeleteChannelResponse
 from ..types.get_channel_response import GetChannelResponse
 from ..types.list_channels_response import ListChannelsResponse
 from ..types.request_error_response import RequestErrorResponse
 from ..types.resource_name import ResourceName
+from ..types.slack_channel_manifest import SlackChannelManifest
 from pydantic import ValidationError
 
 # this is used as the default value for optional parameters
@@ -154,7 +154,7 @@ class RawChannelsClient:
         self,
         *,
         agent_name: ResourceName,
-        manifest: ComponentsSchemasSlackChannelManifest,
+        manifest: SlackChannelManifest,
         name: ResourceName,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> HttpResponse[GetChannelResponse]:
@@ -165,7 +165,7 @@ class RawChannelsClient:
         ----------
         agent_name : ResourceName
 
-        manifest : ComponentsSchemasSlackChannelManifest
+        manifest : SlackChannelManifest
 
         name : ResourceName
 
@@ -183,7 +183,7 @@ class RawChannelsClient:
             json={
                 "agent_name": agent_name,
                 "manifest": convert_and_respect_annotation_metadata(
-                    object_=manifest, annotation=ComponentsSchemasSlackChannelManifest, direction="write"
+                    object_=manifest, annotation=SlackChannelManifest, direction="write"
                 ),
                 "name": name,
             },
@@ -358,7 +358,7 @@ class RawChannelsClient:
         self,
         *,
         channel_id: str,
-        manifest: ComponentsSchemasSlackChannelManifest,
+        manifest: SlackChannelManifest,
         name: ResourceName,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> HttpResponse[GetChannelResponse]:
@@ -370,7 +370,7 @@ class RawChannelsClient:
         channel_id : str
             Immutable channel identifier.
 
-        manifest : ComponentsSchemasSlackChannelManifest
+        manifest : SlackChannelManifest
 
         name : ResourceName
 
@@ -387,7 +387,7 @@ class RawChannelsClient:
             method="PUT",
             json={
                 "manifest": convert_and_respect_annotation_metadata(
-                    object_=manifest, annotation=ComponentsSchemasSlackChannelManifest, direction="write"
+                    object_=manifest, annotation=SlackChannelManifest, direction="write"
                 ),
                 "name": name,
             },
@@ -453,6 +453,17 @@ class RawChannelsClient:
                 )
             if _response.status_code == 409:
                 raise ConflictError(
+                    headers=dict(_response.headers),
+                    body=typing.cast(
+                        RequestErrorResponse,
+                        construct_type(
+                            type_=RequestErrorResponse,  # type: ignore
+                            object_=_response.json(),
+                        ),
+                    ),
+                )
+            if _response.status_code == 422:
+                raise UnprocessableEntityError(
                     headers=dict(_response.headers),
                     body=typing.cast(
                         RequestErrorResponse,
@@ -674,7 +685,7 @@ class AsyncRawChannelsClient:
         self,
         *,
         agent_name: ResourceName,
-        manifest: ComponentsSchemasSlackChannelManifest,
+        manifest: SlackChannelManifest,
         name: ResourceName,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> AsyncHttpResponse[GetChannelResponse]:
@@ -685,7 +696,7 @@ class AsyncRawChannelsClient:
         ----------
         agent_name : ResourceName
 
-        manifest : ComponentsSchemasSlackChannelManifest
+        manifest : SlackChannelManifest
 
         name : ResourceName
 
@@ -703,7 +714,7 @@ class AsyncRawChannelsClient:
             json={
                 "agent_name": agent_name,
                 "manifest": convert_and_respect_annotation_metadata(
-                    object_=manifest, annotation=ComponentsSchemasSlackChannelManifest, direction="write"
+                    object_=manifest, annotation=SlackChannelManifest, direction="write"
                 ),
                 "name": name,
             },
@@ -878,7 +889,7 @@ class AsyncRawChannelsClient:
         self,
         *,
         channel_id: str,
-        manifest: ComponentsSchemasSlackChannelManifest,
+        manifest: SlackChannelManifest,
         name: ResourceName,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> AsyncHttpResponse[GetChannelResponse]:
@@ -890,7 +901,7 @@ class AsyncRawChannelsClient:
         channel_id : str
             Immutable channel identifier.
 
-        manifest : ComponentsSchemasSlackChannelManifest
+        manifest : SlackChannelManifest
 
         name : ResourceName
 
@@ -907,7 +918,7 @@ class AsyncRawChannelsClient:
             method="PUT",
             json={
                 "manifest": convert_and_respect_annotation_metadata(
-                    object_=manifest, annotation=ComponentsSchemasSlackChannelManifest, direction="write"
+                    object_=manifest, annotation=SlackChannelManifest, direction="write"
                 ),
                 "name": name,
             },
@@ -973,6 +984,17 @@ class AsyncRawChannelsClient:
                 )
             if _response.status_code == 409:
                 raise ConflictError(
+                    headers=dict(_response.headers),
+                    body=typing.cast(
+                        RequestErrorResponse,
+                        construct_type(
+                            type_=RequestErrorResponse,  # type: ignore
+                            object_=_response.json(),
+                        ),
+                    ),
+                )
+            if _response.status_code == 422:
+                raise UnprocessableEntityError(
                     headers=dict(_response.headers),
                     body=typing.cast(
                         RequestErrorResponse,

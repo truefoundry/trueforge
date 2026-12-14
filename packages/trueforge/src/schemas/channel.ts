@@ -23,10 +23,10 @@ export const SlackChannelManifestSchema = z
   .strict()
   .openapi('SlackChannelManifest');
 
-/** Channel document sent by clients, stored as is, and returned with secrets redacted; one member per channel type. */
-export const ChannelManifestSchema = z
-  .discriminatedUnion('type', [SlackChannelManifestSchema])
-  .openapi('ChannelManifest');
+/**
+ * Channel document sent by clients, stored as is, and returned with secrets redacted.
+ */
+export const ChannelManifestSchema = SlackChannelManifestSchema;
 
 export const ChannelSchema = z
   .object({

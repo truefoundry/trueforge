@@ -10,5 +10,6 @@ export interface SlackChannelManifest {
     /** Slack signing secret. Responses are redacted; on PUT, a real value sets/rotates and a redacted value keeps the stored secret. */
     signingSecret: string;
     status?: TrueForge.ChannelStatus;
+    /** Channel kind. */
     type: "slack";
 }

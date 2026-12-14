@@ -6,9 +6,10 @@ import { InvalidPageTokenError } from '@truefoundry/trueforge-core/agent-session
 import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { createdBySubjectFromRequestContext, type ResolveRequestContext } from '../auth/identity';
-import { channelAgentViolations } from '../channels/agentValidation';
+import { channelAgentRejection } from '../channels/agentValidation';
 import type { IAgentStore } from '../db/agentStore';
 import {
+  ChannelAgentNotFoundError,
   ChannelAgentTypeConflictError,
   ChannelExternalRefConflictError,
   ChannelNameConflictError,
@@ -39,6 +40,14 @@ export interface ChannelsRouterDeps<TTransaction> {
 }
 
 const MISSING_SLACK_SECRETS = 'Slack signing secret and bot token are required';
+
+/** Thrown inside the update transaction so it rolls back when the agent cannot back an active channel. */
+class ChannelAgentRejectedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ChannelAgentRejectedError';
+  }
+}
 
 function toWireChannel(record: ChannelRecord): Channel {
   return {
@@ -72,7 +81,6 @@ export function createChannelsRouter<TTransaction>(deps: ChannelsRouterDeps<TTra
       const { data, pagination } = await deps.channelStore.listChannels({
         tenant_id: requestContext.tenant_id,
         agent_id: agentId,
-        status: undefined,
         limit,
         page_token: pageToken,
       });
@@ -104,12 +112,9 @@ export function createChannelsRouter<TTransaction>(deps: ChannelsRouterDeps<TTra
     if (agent === undefined) {
       return c.json({ error: { message: `Agent not found: ${body.agent_name}` } }, 404);
     }
-    const violations = channelAgentViolations(agent.manifest);
-    if (violations.length > 0) {
-      return c.json(
-        { error: { message: `Agent "${agent.name}" cannot run from a channel: ${violations.join(' ')}` } },
-        422,
-      );
+    const rejection = channelAgentRejection({ agentName: agent.name, spec: agent.manifest });
+    if (rejection !== undefined) {
+      return c.json({ error: { message: rejection } }, 422);
     }
     if (isRedactedSecretValue(body.manifest.signing_secret) || isRedactedSecretValue(body.manifest.bot_token)) {
       return c.json({ error: { message: MISSING_SLACK_SECRETS } }, 400);
@@ -130,6 +135,9 @@ export function createChannelsRouter<TTransaction>(deps: ChannelsRouterDeps<TTra
       );
       return c.json({ data: toWireChannel(record) }, 201);
     } catch (error) {
+      if (error instanceof ChannelAgentNotFoundError) {
+        return c.json({ error: { message: `Agent not found: ${body.agent_name}` } }, 404);
+      }
       if (
         error instanceof ChannelAgentTypeConflictError ||
         error instanceof ChannelNameConflictError ||
@@ -163,6 +171,16 @@ export function createChannelsRouter<TTransaction>(deps: ChannelsRouterDeps<TTra
             existing: existing.manifest.bot_token,
           }),
         };
+        if (manifest.status === 'active') {
+          const agent = await deps
+            .resolveAgentStore(c)
+            .getAgent({ tenant_id: requestContext.tenant_id, id: existing.agent_id }, transaction);
+          const rejection =
+            agent === undefined ? undefined : channelAgentRejection({ agentName: agent.name, spec: agent.manifest });
+          if (rejection !== undefined) {
+            throw new ChannelAgentRejectedError(rejection);
+          }
+        }
         return await deps.channelStore.updateChannel({ ...key, name: body.name, manifest }, transaction);
       });
       if (record === undefined) {
@@ -172,6 +190,9 @@ export function createChannelsRouter<TTransaction>(deps: ChannelsRouterDeps<TTra
     } catch (error) {
       if (error instanceof MissingStoredSecretError) {
         return c.json({ error: { message: MISSING_SLACK_SECRETS } }, 400);
+      }
+      if (error instanceof ChannelAgentRejectedError) {
+        return c.json({ error: { message: error.message } }, 422);
       }
       if (
         error instanceof ChannelAgentTypeConflictError ||
