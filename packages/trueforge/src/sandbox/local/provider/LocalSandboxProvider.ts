@@ -508,7 +508,10 @@ export class LocalSandboxProvider implements SandboxProvider {
     const venvPython = join(venvDir, 'bin', 'python');
     if (!existsSync(venvPython)) {
       try {
-        await execFileAsync(this.support.python, ['-m', 'venv', venvDir], { timeout: VENV_CREATE_TIMEOUT_MS });
+        // No host-side pip bootstrap: it would run .pth hooks that sandbox commands can plant.
+        await execFileAsync(this.support.python, ['-m', 'venv', '--without-pip', venvDir], {
+          timeout: VENV_CREATE_TIMEOUT_MS,
+        });
       } catch (error) {
         throw new Error(`Failed to create sandbox ${SANDBOX_VENV_DIR}: ${execFileErrorDetail(error)}`, {
           cause: error,
@@ -530,6 +533,18 @@ export class LocalSandboxProvider implements SandboxProvider {
     }
     if (check.exitCode === 0) {
       return;
+    }
+
+    // pip is bootstrapped inside the sandbox so venv startup code stays under SRT.
+    const ensurePip = await runSupervisorSession({
+      sandboxRootPath,
+      platform: this.support.platform,
+      shell: this.support.shell,
+      command: `${shellEscape(relPython)} -m ensurepip`,
+      timeoutMs: VENV_PIP_TIMEOUT_MS,
+    });
+    if (ensurePip.protocolError !== undefined || ensurePip.exitCode !== 0 || ensurePip.timedOut) {
+      throw new Error(`Failed to bootstrap pip in sandbox ${SANDBOX_VENV_DIR}: ${sessionFailDetail(ensurePip)}`);
     }
 
     const install = await runSupervisorSession({
