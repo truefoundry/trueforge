@@ -57,6 +57,8 @@ const POSTGRES_SCHEMA_NAME_RE = /^[a-z_][a-z0-9_]{0,62}$/;
  * Local testing only — not for distributed deployments.
  */
 export const STANDALONE_TRUEFORGE_API_KEY = 'trueforge-standalone';
+/** Chart default placeholder; distributed mode must not run with it. */
+const PLACEHOLDER_TRUEFORGE_API_KEY = 'placeholder-value-please-generate-your-own';
 
 const DEFAULT_OIDC_USER_REFERENCE_CLAIM = 'sub';
 const DEFAULT_OIDC_USER_DISPLAY_NAME_CLAIM = 'name';
@@ -1853,8 +1855,11 @@ if (isTrueFoundryModeEnabled(configuration)) {
   }
 }
 
-if (!configuration.STANDALONE && configuration.TRUEFORGE_API_KEY.trim() === '') {
-  throw new Error('TRUEFORGE_API_KEY must not be empty when STANDALONE=false.');
+if (
+  !configuration.STANDALONE &&
+  ['', PLACEHOLDER_TRUEFORGE_API_KEY].includes(configuration.TRUEFORGE_API_KEY.trim())
+) {
+  throw new Error('TRUEFORGE_API_KEY must be a non-placeholder secret when STANDALONE=false.');
 }
 
 /**
