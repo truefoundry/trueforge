@@ -229,7 +229,7 @@ describe('updateRoleGrants', () => {
           artifactGrant({ subject: user('owner'), role: 'artifact-viewer' }),
         ],
       }),
-    ).rejects.toMatchObject({ status: 422, message: 'The artifact creator already has access.' });
+    ).rejects.toMatchObject({ status: 422, message: 'The resource creator already has access.' });
     expect(getCreatorIds).toHaveBeenCalledTimes(1);
     expect(await artifactRoles()).toEqual([]);
   });

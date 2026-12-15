@@ -18,8 +18,11 @@ export interface RoleGrantDeps<TTransaction> {
   withTransaction: WithTransaction<TTransaction>;
 }
 
+/** Resource types roles can be granted on through role grant updates. */
+type RoleGrantResourceType = 'artifact';
+
 interface RoleResource {
-  resource_type: 'artifact';
+  resource_type: RoleGrantResourceType;
   resource_id: string;
 }
 
@@ -35,10 +38,11 @@ export interface RoleRevocation {
   resource_id: string;
 }
 
-/** The caller's permissions on artifacts. */
-export async function artifactPermissions<TTransaction>(input: {
+/** The caller's permissions on resources of `resource_type`. */
+export async function resourcePermissions<TTransaction>(input: {
   deps: Pick<RoleGrantDeps<TTransaction>, 'authorizer' | 'accessControlStore' | 'artifactStore' | 'teamStore'>;
   context: RequestContext;
+  resource_type: RoleGrantResourceType;
   resource_ids: readonly string[];
 }): Promise<Record<string, ResolvedPermission[]>> {
   const { deps } = input;
@@ -46,7 +50,7 @@ export async function artifactPermissions<TTransaction>(input: {
     requestContext: input.context,
     resourceIds: input.resource_ids,
     accessControlStore: deps.accessControlStore,
-    resourceType: 'artifact',
+    resourceType: input.resource_type,
     store: deps.artifactStore,
     teamStore: deps.teamStore,
   });
@@ -108,8 +112,8 @@ export async function updateRoleGrants<TTransaction>(input: {
       ...revocations.map(({ resource_id }) => resource_id),
     ]),
   ];
-  // 404 when the artifact is not visible to the caller, 403 when it is visible without MANAGE.
-  const permissions = await artifactPermissions({ deps, context, resource_ids });
+  // 404 when the resource is not visible to the caller, 403 when it is visible without MANAGE.
+  const permissions = await resourcePermissions({ deps, context, resource_type: 'artifact', resource_ids });
   for (const resource_id of resource_ids) {
     const actions = permissions[resource_id] ?? [];
     if (actions.length === 0) {
@@ -132,13 +136,13 @@ export async function updateRoleGrants<TTransaction>(input: {
     }
   }
 
-  // Artifact creators already have access, so they cannot be granted a role.
+  // Resource creators already have access, so they cannot be granted a role.
   const creatorIdByArtifactId = await deps.artifactStore.getCreatorIds({
     tenant_id,
     artifact_ids: grants.map(({ resource }) => resource.resource_id),
   });
   if (grants.some(({ subject, resource }) => creatorIdByArtifactId.get(resource.resource_id) === subject.subject_id)) {
-    throw new HTTPException(422, { message: 'The artifact creator already has access.' });
+    throw new HTTPException(422, { message: 'The resource creator already has access.' });
   }
 
   // Index the update so existing roles can be checked under lock.
