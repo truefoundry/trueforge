@@ -1,0 +1,67 @@
+name: Deploy trueforge (root / kernel-dev)
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    # Runner group/labels are not verified for this repo (existing workflows use ubuntu-latest).
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # OIDC token for the Join tailnet step and TrueFoundry WIF
+    env:
+      TFY_HOST: https://root.kernel-dev-ctl-aws-euwest1.internal.tfy.dev
+      WORKSPACE_FQN: int-kernel-dev-ctl-aws-euw1:truefoundry
+      # Build-type services: build_source ref/branch is patched to this commit.
+      BUILD_YAMLS: truefoundry.root.trueforge.yaml truefoundry.root.trueforge-controller.yaml
+      # Helm manifests have no image block: deployed as-is.
+      HELM_YAMLS: truefoundry.root.trueforge-approval.yaml
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@v7
+
+      - name: Install truefoundry
+        run: pipx install --pip-args=--pre truefoundry
+
+      - name: Generate patched manifests
+        run: |
+          set -euo pipefail
+          for f in ${BUILD_YAMLS}; do
+            tfy patch --file "$f" --filter=".image.build_source.ref = \"${GITHUB_SHA}\" | .image.build_source.branch_name = \"${GITHUB_REF_NAME}\"" --output-file "${RUNNER_TEMP}/patched-${f}"
+          done
+
+      - name: Join tailnet
+        # root.kernel-dev-ctl-aws-euwest1.internal.tfy.dev resolves only to a
+        # tailnet IP, so the runner must join before the WIF exchange and tfy
+        # deploy can reach it. Workload identity federation: GitHub signs a
+        # token for this repo's main branch, Tailscale exchanges it. No secret.
+        # The TS_CI_* variables authorize nothing on their own.
+        # Onboarding notes: truefoundry/tailscale-platform terraform/README.md.
+        uses: tailscale/github-action@306e68a486fd2350f2bfc3b19fcd143891a4a2d8 # v4.1.2
+        with:
+          oauth-client-id: ${{ vars.TS_CI_APPLY_CLIENT_ID }}
+          audience: ${{ vars.TS_CI_APPLY_AUDIENCE }}
+          tags: tag:ci-internal
+          hostname: gh-${{ github.event.repository.name }}-${{ github.run_id }}
+
+      - name: Authenticate to TrueFoundry
+        uses: ./.github/actions/truefoundry-wif
+        with:
+          control-plane: https://root.kernel-dev-ctl-aws-euwest1.internal.tfy.dev
+          tenant: kernel-dev
+          audience: kernel-dev
+          virtual-account: tfy-trueforge-wif
+
+      - name: Deploy to workspace
+        run: |
+          set -euo pipefail
+          for f in ${BUILD_YAMLS}; do
+            tfy deploy -f "${RUNNER_TEMP}/patched-${f}" -w "${WORKSPACE_FQN}" --no-wait --force
+          done
+          for f in ${HELM_YAMLS}; do
+            tfy deploy -f "$f" -w "${WORKSPACE_FQN}" --no-wait --force
+          done
