@@ -1,5 +1,6 @@
 /** Wire schemas for POST /api/internal/list-permissions. */
 import { z } from '@hono/zod-openapi';
+import { ROLE_GRANT_MAX_RESOURCE_IDS } from './roles';
 
 export const PermissionResourceTypeSchema = z
   .enum(['agent', 'schedule', 'session', 'tenant', 'sandbox_environment', 'artifact'])

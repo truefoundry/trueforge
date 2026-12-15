@@ -7,8 +7,8 @@ import { HTTPException } from 'hono/http-exception';
 import type { RequestContext, ResolveRequestContext } from '../auth/identity';
 import { resourcePermissions, updateRoleGrants, type RoleGrantDeps } from '../auth/roleGrants';
 import { listRoleAssignmentsRoute, updateRoleAssignmentsRoute } from '../routes/roleAssignmentRoutes';
-import { ResourceRoleSchema } from '../schemas/permissions';
 import type { RoleAssignment, RoleAssignmentResourceType } from '../schemas/roleAssignment';
+import { ResourceRoleSchema } from '../schemas/roles';
 
 export interface RoleAssignmentsRouterDeps<TTransaction> extends RoleGrantDeps<TTransaction> {
   resolveRequestContext: ResolveRequestContext;
