@@ -159,9 +159,25 @@ describe('role assignments API', () => {
     await update('owner', {
       grant: [
         artifactGrant('eng', 'artifact-viewer', 'team'),
-        artifactGrant('gone', 'artifact-viewer', 'team'),
         artifactGrant('bot', 'artifact-editor', 'virtual_account'),
-        artifactGrant('old-bot', 'artifact-viewer', 'virtual_account'),
+      ],
+    });
+    // Subjects removed after their grant was stored.
+    await accessControlStore.createRoleGrants({
+      tenant_id: TENANT,
+      grants: [
+        {
+          resource_type: 'artifact',
+          resource_id: ARTIFACT_ID,
+          subject: { subject_type: 'team', subject_id: 'gone' },
+          role: 'artifact-viewer',
+        },
+        {
+          resource_type: 'artifact',
+          resource_id: ARTIFACT_ID,
+          subject: { subject_type: 'virtual_account', subject_id: 'old-bot' },
+          role: 'artifact-viewer',
+        },
       ],
     });
 

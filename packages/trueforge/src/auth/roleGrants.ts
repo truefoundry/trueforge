@@ -109,15 +109,31 @@ export async function updateRoleGrants<TTransaction>(input: {
     }
   }
 
-  // Granted users must exist in the tenant.
-  const userIds = [
-    ...new Set(grants.flatMap(({ subject }) => (subject.subject_type === 'user' ? [subject.subject_id] : []))),
+  // Granted users, teams, and virtual accounts must exist in the tenant.
+  const idsOfType = (subject_type: RoleAssignmentGrant['subject']['subject_type']) => [
+    ...new Set(grants.flatMap(({ subject }) => (subject.subject_type === subject_type ? [subject.subject_id] : []))),
   ];
-  if (userIds.length > 0) {
-    const knownIds = new Set((await deps.userStore.getUsersByIds({ context, ids: userIds })).map(user => user.id));
-    const unknownIds = userIds.filter(id => !knownIds.has(id));
-    if (unknownIds.length > 0) {
-      throw new HTTPException(422, { message: `Unknown users: ${unknownIds.join(', ')}` });
+  const lookups = [
+    { label: 'users', ids: idsOfType('user'), find: deps.userStore.getUsersByIds.bind(deps.userStore) },
+    { label: 'teams', ids: idsOfType('team'), find: deps.teamStore.getTeamsByIds.bind(deps.teamStore) },
+    {
+      label: 'virtual accounts',
+      ids: idsOfType('virtual_account'),
+      find: deps.virtualAccountStore.getVirtualAccountsByIds.bind(deps.virtualAccountStore),
+    },
+  ];
+  const unknown = await Promise.all(
+    lookups.map(async ({ label, ids, find }) => {
+      if (ids.length === 0) {
+        return { label, ids };
+      }
+      const knownIds = new Set((await find({ context, ids })).map(({ id }) => id));
+      return { label, ids: ids.filter(id => !knownIds.has(id)) };
+    }),
+  );
+  for (const { label, ids } of unknown) {
+    if (ids.length > 0) {
+      throw new HTTPException(422, { message: `Unknown ${label}: ${ids.join(', ')}` });
     }
   }
 

@@ -8,9 +8,9 @@ import { SqliteAccessControlStore } from '../../../src/db/sqlite/access-control-
 import { SqliteArtifactStore } from '../../../src/db/sqlite/artifact-store/SqliteArtifactStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
 import type { Database } from '../../../src/db/sqlite/types';
-import { EmptyTeamStore } from '../../../src/db/teamStore';
+import { EmptyTeamStore, type ITeamStore } from '../../../src/db/teamStore';
 import type { IUserStore } from '../../../src/db/userStore';
-import { EmptyVirtualAccountStore } from '../../../src/db/virtualAccountStore';
+import { EmptyVirtualAccountStore, type IVirtualAccountStore } from '../../../src/db/virtualAccountStore';
 import type { RoleAssignmentGrant, RoleAssignmentRevocation } from '../../../src/schemas/roleAssignment';
 import type { Role } from '../../../src/schemas/roles';
 
@@ -27,6 +27,16 @@ const userStore: IUserStore = {
   supportsUserLookup: true,
   listUsers: () => Promise.resolve({ data: [], total: 0 }),
   getUsersByIds: ({ ids }) => Promise.resolve(USERS.filter(user => ids.includes(user.id))),
+};
+
+const teamStore: ITeamStore = {
+  getCallerTeamIds: () => Promise.resolve([]),
+  getTeamsByIds: ({ ids }) => Promise.resolve(ids.includes('eng') ? [{ id: 'eng', display_name: 'Engineering' }] : []),
+};
+
+const virtualAccountStore: IVirtualAccountStore = {
+  getVirtualAccountsByIds: ({ ids }) =>
+    Promise.resolve(ids.includes('bot') ? [{ id: 'bot', display_name: 'Build Bot' }] : []),
 };
 
 function contextFor(caller: string): RequestContext {
@@ -84,8 +94,8 @@ describe('updateRoleGrants', () => {
       authorizer: new TrueForgeAuthorizer(),
       accessControlStore,
       artifactStore,
-      teamStore: new EmptyTeamStore(),
-      virtualAccountStore: new EmptyVirtualAccountStore(),
+      teamStore,
+      virtualAccountStore,
       userStore,
       withTransaction: callback => db.transaction().execute(callback),
     };
@@ -101,6 +111,7 @@ describe('updateRoleGrants', () => {
   });
 
   afterEach(async () => {
+    jest.restoreAllMocks();
     await db.destroy();
   });
 
@@ -260,6 +271,53 @@ describe('updateRoleGrants', () => {
     ];
     await expect(update({ caller: 'owner', grants: twoRoles })).rejects.toMatchObject({ status: 422 });
     expect(await artifactRoles()).toEqual([]);
+  });
+
+  it('rejects unknown teams and virtual accounts, looking each type up once', async () => {
+    const getTeamsByIds = jest.spyOn(teamStore, 'getTeamsByIds');
+    const getVirtualAccountsByIds = jest.spyOn(virtualAccountStore, 'getVirtualAccountsByIds');
+    const team = (subject_id: string): RoleGrantSubject => ({ subject_type: 'team', subject_id });
+    const virtualAccount = (subject_id: string): RoleGrantSubject => ({ subject_type: 'virtual_account', subject_id });
+
+    await expect(
+      update({
+        caller: 'owner',
+        grants: [
+          artifactGrant({ subject: team('eng'), role: 'artifact-viewer' }),
+          artifactGrant({ subject: team('ghost'), role: 'artifact-viewer' }),
+        ],
+      }),
+    ).rejects.toMatchObject({ status: 422, message: 'Unknown teams: ghost' });
+    expect(getTeamsByIds).toHaveBeenCalledTimes(1);
+    expect(getVirtualAccountsByIds).not.toHaveBeenCalled();
+
+    await expect(
+      update({
+        caller: 'owner',
+        grants: [artifactGrant({ subject: virtualAccount('old-bot'), role: 'artifact-viewer' })],
+      }),
+    ).rejects.toMatchObject({ status: 422, message: 'Unknown virtual accounts: old-bot' });
+    expect(getVirtualAccountsByIds).toHaveBeenCalledTimes(1);
+    expect(await artifactRoles()).toEqual([]);
+  });
+
+  it('rejects team and virtual account grants without a team or virtual account source', async () => {
+    deps = { ...deps, teamStore: new EmptyTeamStore(), virtualAccountStore: new EmptyVirtualAccountStore() };
+
+    await expect(
+      update({
+        caller: 'owner',
+        grants: [artifactGrant({ subject: { subject_type: 'team', subject_id: 'eng' }, role: 'artifact-viewer' })],
+      }),
+    ).rejects.toMatchObject({ status: 422, message: 'Unknown teams: eng' });
+    await expect(
+      update({
+        caller: 'owner',
+        grants: [
+          artifactGrant({ subject: { subject_type: 'virtual_account', subject_id: 'bot' }, role: 'artifact-viewer' }),
+        ],
+      }),
+    ).rejects.toMatchObject({ status: 422, message: 'Unknown virtual accounts: bot' });
   });
 
   it('rejects granting an artifact role to its creator, looking up creators in one batch', async () => {
