@@ -34,6 +34,7 @@ describe('AgentSessionDetailHeader', () => {
 
     const heading = screen.getByRole('heading', { name: 'Help me find more details' });
     expect(heading.parentElement).toHaveClass('items-center');
+    expect(heading.parentElement).not.toHaveClass('flex-wrap');
     expect(heading.parentElement).toHaveTextContent('sess-1');
     const share = screen.getByRole('button', { name: 'Share' });
     expect(share).toBeInTheDocument();
@@ -203,8 +204,9 @@ describe('AgentSessionDetailHeader', () => {
     );
     const heading = screen.getByRole('heading', { name: 'Help me find more details' });
     const badge = screen.getByText('draft');
-    expect(heading.parentElement).toContainElement(badge);
-    expect(heading.parentElement).toHaveClass('flex-wrap', 'overflow-hidden');
+    expect(heading.parentElement?.parentElement).toContainElement(badge);
+    expect(heading.parentElement?.parentElement).toHaveClass('overflow-hidden');
+    expect(heading.parentElement?.parentElement).not.toHaveClass('flex-wrap');
     expect(badge).toHaveClass('text-text-secondary');
     expect(heading.parentElement).toHaveTextContent('sess-1');
     expect(badge.compareDocumentPosition(screen.getByText('sess-1')) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
@@ -221,7 +223,12 @@ describe('AgentSessionDetailHeader', () => {
       />,
     );
     const badge = screen.getByText('saved');
-    expect(screen.getByRole('heading', { name: 'Help me find more details' }).parentElement).toContainElement(badge);
+    expect(
+      screen.getByRole('heading', { name: 'Help me find more details' }).parentElement?.parentElement,
+    ).toContainElement(badge);
+    expect(
+      screen.getByRole('heading', { name: 'Help me find more details' }).parentElement?.parentElement,
+    ).not.toHaveClass('flex-wrap');
     expect(screen.queryByText('draft')).not.toBeInTheDocument();
     expect(document.querySelector('[data-slot="session-metadata-tags"]')).not.toBeInTheDocument();
   });
