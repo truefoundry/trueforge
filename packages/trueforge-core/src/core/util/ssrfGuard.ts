@@ -252,7 +252,10 @@ export async function assertSafeOutboundUrl(input: string | URL | Request): Prom
   try {
     addresses = (await dnsLookupAsync(host, { all: true })).map(record => record.address);
   } catch (error) {
-    deny(host, error);
+    // Allow-listing would not fix an unresolvable host (and would skip the private-address check), so no hint.
+    throw new OutboundUrlBlockedError(`${OUTBOUND_URL_BLOCKED} for host "${host}": DNS lookup failed`, {
+      cause: error,
+    });
   }
   if (addresses.some(isPrivateIp)) {
     deny(host);
