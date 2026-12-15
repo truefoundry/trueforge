@@ -165,10 +165,10 @@ describe('ShareArtifactDialog', () => {
     expect(await screen.findByText('Alice')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Access role for Alice' }));
-    expect(screen.getByRole('option', { name: 'Can view' })).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: 'Can edit' })).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: 'Can manage' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('option', { name: 'Can edit' }));
+    expect(screen.getByRole('menuitem', { name: 'Can view' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Can edit' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Can manage' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Can edit' }));
 
     await waitFor(() => {
       expect(updateAccess).toHaveBeenCalledWith({
@@ -195,9 +195,9 @@ describe('ShareArtifactDialog', () => {
     await screen.findByText('Share "Dummy File"');
 
     fireEvent.click(screen.getByRole('button', { name: 'Tenant access role' }));
-    expect(screen.getByRole('option', { name: 'Can view' })).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: 'Can edit' })).toBeInTheDocument();
-    expect(screen.queryByRole('option', { name: 'Can manage' })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Can view' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Can edit' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Can manage' })).not.toBeInTheDocument();
   });
 
   it('invites a user as viewer without a role picker and excludes people who already have access', async () => {

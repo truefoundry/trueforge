@@ -91,9 +91,9 @@ export function RoleSelect({
         <button
           key={option.value}
           type="button"
-          role="option"
+          role="menuitem"
           aria-label={option.label}
-          aria-selected={option.value === value}
+          aria-current={option.value === value ? 'true' : undefined}
           className={auiSelectOptionClass(
             cn('items-start justify-between gap-3 px-2.5 py-2', option.value === value && 'bg-ghost-button-hover'),
           )}
@@ -163,9 +163,9 @@ export function AccessSelector({
           <button
             key={value}
             type="button"
-            role="option"
+            role="menuitem"
             aria-label={copy.title}
-            aria-selected={value === permission}
+            aria-current={value === permission ? 'true' : undefined}
             className={auiSelectOptionClass()}
             onClick={() => onChange(value)}
           >
