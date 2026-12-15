@@ -165,6 +165,40 @@ export function runArtifactStoreContractSuite(
     expect(await listNames({ name: 'missing' })).toEqual([]);
   });
 
+  it('returns only the ids the subject created in the tenant', async () => {
+    const owned = await createArtifact();
+    const otherSubject = await createArtifact({ subject: OTHER_SUBJECT, sessionId: 'session-2' });
+    const otherTenant = await createArtifact({ tenantId: OTHER_TENANT });
+
+    expect(
+      await getStore().getOwnedIds({
+        tenant_id: TENANT,
+        ids: [owned.id, otherSubject.id, otherTenant.id, 'missing'],
+        subject_id: SUBJECT.subject_id,
+      }),
+    ).toEqual([owned.id]);
+    expect(await getStore().getOwnedIds({ tenant_id: TENANT, ids: [], subject_id: SUBJECT.subject_id })).toEqual([]);
+  });
+
+  it('returns the creator of each id in the tenant', async () => {
+    const owned = await createArtifact();
+    const otherSubject = await createArtifact({ subject: OTHER_SUBJECT, sessionId: 'session-2' });
+    const otherTenant = await createArtifact({ tenantId: OTHER_TENANT });
+
+    expect(
+      await getStore().getCreatorIds({
+        tenant_id: TENANT,
+        artifact_ids: [owned.id, otherSubject.id, otherTenant.id, 'missing'],
+      }),
+    ).toEqual(
+      new Map([
+        [owned.id, SUBJECT.subject_id],
+        [otherSubject.id, OTHER_SUBJECT.subject_id],
+      ]),
+    );
+    expect(await getStore().getCreatorIds({ tenant_id: TENANT, artifact_ids: [] })).toEqual(new Map());
+  });
+
   it('gets an artifact only within its tenant', async () => {
     const store = getStore();
     const artifact = await createArtifact();

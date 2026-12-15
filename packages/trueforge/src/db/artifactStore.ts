@@ -1,4 +1,4 @@
-import type { Subject, TokenPagination } from '@truefoundry/trueforge-core/agent-session';
+import type { GetOwnedIdsInput, Subject, TokenPagination } from '@truefoundry/trueforge-core/agent-session';
 import type { ArtifactFilesMetadata } from '@truefoundry/trueforge-core/core';
 
 export interface ArtifactRecord {
@@ -44,6 +44,11 @@ export interface GetArtifactInput {
   id: string;
 }
 
+export interface GetCreatorIdsInput {
+  tenant_id: string;
+  artifact_ids: readonly string[];
+}
+
 export interface UpdateArtifactInput {
   tenant_id: string;
   id: string;
@@ -82,4 +87,8 @@ export interface IArtifactStore {
    * the artifact is missing, in another tenant, or not created by `created_by_subject`.
    */
   createVersion(input: CreateArtifactVersionInput): Promise<ArtifactVersionRecord | undefined>;
+  /** Subset of `ids` in the tenant created by `subject_id`. */
+  getOwnedIds(input: GetOwnedIdsInput): Promise<readonly string[]>;
+  /** Creator subject id by artifact id, for the subset of `artifact_ids` in the tenant. */
+  getCreatorIds(input: GetCreatorIdsInput): Promise<ReadonlyMap<string, string>>;
 }
