@@ -146,6 +146,48 @@ describe('updateRoleGrants', () => {
     expect(await artifactRoles()).toHaveLength(1);
   });
 
+  it('locks the revoked resources before a revoke-only update deletes', async () => {
+    const lock = jest.spyOn(accessControlStore, 'listSubjectRoleGrantsForUpdate');
+    const deleteRoleGrants = jest.spyOn(accessControlStore, 'deleteRoleGrants');
+
+    await update({ caller: 'owner', revocations: [{ subject_id: 'bob', resource_id: ARTIFACT_ID }] });
+
+    expect(lock).toHaveBeenCalledWith(
+      { tenant_id: TENANT, resource_type: 'artifact', resource_ids: [ARTIFACT_ID], subjects: [] },
+      expect.anything(),
+    );
+    expect(lock.mock.invocationCallOrder[0]).toBeLessThan(deleteRoleGrants.mock.invocationCallOrder[0] ?? 0);
+  });
+
+  it('applies a revoke racing an uncommitted grant after the grant commits', async () => {
+    const { promise: granted, resolve: markGranted } = Promise.withResolvers<null>();
+    const { promise: released, resolve: release } = Promise.withResolvers<null>();
+    const createRoleGrants = accessControlStore.createRoleGrants.bind(accessControlStore);
+    jest.spyOn(accessControlStore, 'createRoleGrants').mockImplementationOnce(async (input, transaction) => {
+      await createRoleGrants(input, transaction);
+      markGranted(null);
+      await released;
+    });
+
+    const grant = update({
+      caller: 'owner',
+      grants: [artifactGrant({ subject: user('bob'), role: 'artifact-viewer' })],
+    });
+    await granted;
+    let revoked = false;
+    const revoke = update({ caller: 'owner', revocations: [{ subject_id: 'bob', resource_id: ARTIFACT_ID }] }).then(
+      () => {
+        revoked = true;
+      },
+    );
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(revoked).toBe(false);
+
+    release(null);
+    await Promise.all([grant, revoke]);
+    expect(await artifactRoles()).toEqual([]);
+  });
+
   it('revokes every role of a subject, matching the tenant ID to the tenant-wide grant', async () => {
     await update({
       caller: 'owner',

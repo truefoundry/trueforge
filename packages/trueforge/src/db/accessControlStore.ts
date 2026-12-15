@@ -140,8 +140,8 @@ export interface IAccessControlStore<TTransaction = never> {
   /** Grants any of `subjects` holds on `resource_ids`. Throws when `distinctRoleGrantResourceIds` does. */
   listSubjectRoleGrants(input: ListSubjectRoleGrantsInput): Promise<RoleGrantRecord[]>;
   /**
-   * `listSubjectRoleGrants` inside `transaction`, first locking each of `resource_ids` until it ends,
-   * so concurrent role updates on a resource run one at a time.
+   * `listSubjectRoleGrants` inside `transaction`, first locking each of `resource_ids` until it ends
+   * (even with no `subjects`), so concurrent role updates on a resource run one at a time.
    */
   listSubjectRoleGrantsForUpdate(
     input: ListSubjectRoleGrantsInput,

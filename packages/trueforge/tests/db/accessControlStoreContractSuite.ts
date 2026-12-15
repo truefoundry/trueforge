@@ -259,11 +259,11 @@ export function runAccessControlStoreContractSuite<TTransaction>(
       expect(roles(first)).toHaveLength(3);
     });
 
-    it('holds a locked resource until the transaction ends, without deadlocking overlapping locks', async () => {
+    it('holds a locked resource until the transaction ends, even with no subjects, without deadlocking', async () => {
       const { store, withTransaction } = getEnv();
       const lock = (resource_ids: string[], transaction: TTransaction) =>
         store.listSubjectRoleGrantsForUpdate(
-          { tenant_id: TENANT, resource_type: 'artifact', resource_ids, subjects: [user('alice')] },
+          { tenant_id: TENANT, resource_type: 'artifact', resource_ids, subjects: [] },
           transaction,
         );
       const events: string[] = [];

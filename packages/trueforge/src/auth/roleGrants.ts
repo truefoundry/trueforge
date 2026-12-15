@@ -152,19 +152,17 @@ export async function updateRoleGrants<TTransaction>(input: {
   );
 
   await deps.withTransaction(async transaction => {
-    // Reads under the resource locks, so concurrent updates cannot each grant a different role.
-    if (grants.length > 0) {
-      const existing = await deps.accessControlStore.listSubjectRoleGrantsForUpdate(
-        { tenant_id, resource_type: 'artifact', resource_ids, subjects: grants.map(({ subject }) => subject) },
-        transaction,
-      );
-      for (const record of existing) {
-        const role = grantedRoles.get(grantKey(record));
-        if (role !== undefined && role !== record.role && !revokedKeys.has(revocationKey(record))) {
-          throw new HTTPException(409, {
-            message: `${record.subject_id} already holds ${record.role} on ${record.resource_id}; revoke it to change the role.`,
-          });
-        }
+    // Locks every touched resource, even for revoke-only updates, so a revoke cannot miss a concurrent grant.
+    const existing = await deps.accessControlStore.listSubjectRoleGrantsForUpdate(
+      { tenant_id, resource_type: 'artifact', resource_ids, subjects: grants.map(({ subject }) => subject) },
+      transaction,
+    );
+    for (const record of existing) {
+      const role = grantedRoles.get(grantKey(record));
+      if (role !== undefined && role !== record.role && !revokedKeys.has(revocationKey(record))) {
+        throw new HTTPException(409, {
+          message: `${record.subject_id} already holds ${record.role} on ${record.resource_id}; revoke it to change the role.`,
+        });
       }
     }
     // Apply revocations before grants so a role change replaces the old role.
