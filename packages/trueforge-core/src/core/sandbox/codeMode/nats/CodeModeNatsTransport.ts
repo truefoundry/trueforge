@@ -19,9 +19,8 @@ Object.assign(global, { WebSocket });
 const NATS_CONNECT_TIMEOUT_MS = 10_000;
 // A sandbox that just started (or resumed) answers exec before its NATS listener is up, and the
 // Daytona preview proxy replies 502 until then. Retry across that warm-up instead of failing the turn.
-const NATS_CONNECT_RETRY_BUDGET_MS = 30_000;
-const NATS_CONNECT_INITIAL_BACKOFF_MS = 250;
-const NATS_CONNECT_MAX_BACKOFF_MS = 2_000;
+const NATS_CONNECT_RETRIES = 20;
+const NATS_CONNECT_BACKOFF_MS = 1_000;
 const NATS_DRAIN_TIMEOUT_MS = 5_000;
 
 const SANDBOX_NATS_SUBJECT_ROOT = 'sandbox.bridge';
@@ -112,7 +111,26 @@ export class CodeModeNatsTransport implements CodeModeTransport {
   }): Promise<{ env: Record<string, string> }> {
     const url = await this.resolveHostUrl(params.sandboxId);
     const subjectPrefix = `${SANDBOX_NATS_SUBJECT_ROOT}.${randomUUID()}`;
-    const nc = await this.connectWithRetry({ url, subjectPrefix });
+    let lastErr: unknown;
+    let nc: NatsConnection | undefined;
+    for (let attempt = 1; attempt <= NATS_CONNECT_RETRIES; attempt++) {
+      try {
+        nc = await context.with(suppressTracing(context.active()), () =>
+          wsconnect({ servers: [url], timeout: NATS_CONNECT_TIMEOUT_MS }),
+        );
+        this.logger.info(`Connected to sandbox NATS (attempt ${String(attempt)})`, { subjectPrefix });
+        break;
+      } catch (e) {
+        lastErr = e;
+        this.logger.warn(`Code Mode NATS connect attempt ${String(attempt)} failed`, extractErrorLogFields(e));
+        if (attempt < NATS_CONNECT_RETRIES) {
+          await new Promise(resolve => setTimeout(resolve, NATS_CONNECT_BACKOFF_MS));
+        }
+      }
+    }
+    if (nc === undefined) {
+      throw lastErr instanceof Error ? lastErr : new Error('Code Mode NATS connect failed');
+    }
 
     this.nc = nc;
     this.subscribe(nc, subjectPrefix);
@@ -135,48 +153,6 @@ export class CodeModeNatsTransport implements CodeModeTransport {
         TFY_CM_REQUEST_TIMEOUT_SECONDS: String(params.requestTimeoutSeconds),
       },
     };
-  }
-
-  /**
-   * Retries until the sandbox NATS listener answers or the budget runs out. The URL can carry a
-   * signed token, so failures are logged without it.
-   */
-  private async connectWithRetry({
-    url,
-    subjectPrefix,
-  }: {
-    url: string;
-    subjectPrefix: string;
-  }): Promise<NatsConnection> {
-    const startedMs = Date.now();
-    const deadlineMs = startedMs + NATS_CONNECT_RETRY_BUDGET_MS;
-    let backoffMs = NATS_CONNECT_INITIAL_BACKOFF_MS;
-    for (let attempt = 1; ; attempt++) {
-      try {
-        const nc = await context.with(suppressTracing(context.active()), () =>
-          wsconnect({ servers: [url], timeout: NATS_CONNECT_TIMEOUT_MS }),
-        );
-        this.logger.info(`Connected to sandbox NATS (attempt ${String(attempt)})`, {
-          subjectPrefix,
-          waited_ms: Date.now() - startedMs,
-        });
-        return nc;
-      } catch (e) {
-        const remainingMs = deadlineMs - Date.now();
-        if (remainingMs <= 0) {
-          throw new Error(
-            `Code Mode NATS connect failed after ${String(attempt)} attempts over ${String(Date.now() - startedMs)}ms`,
-            { cause: e },
-          );
-        }
-        this.logger.debug(`Code Mode NATS connect attempt ${String(attempt)} failed; retrying`, {
-          ...extractErrorLogFields(e),
-          remaining_ms: remainingMs,
-        });
-        await new Promise(resolve => setTimeout(resolve, Math.min(backoffMs, remainingMs)));
-        backoffMs = Math.min(backoffMs * 2, NATS_CONNECT_MAX_BACKOFF_MS);
-      }
-    }
   }
 
   private subscribe(nc: NatsConnection, subjectPrefix: string): void {
