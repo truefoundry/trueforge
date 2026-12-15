@@ -32,7 +32,7 @@ export function useSessionUserSearch({
   loadMore: () => void;
 } {
   const sessionAccess = useOptionalServer()?.sessionAccess;
-  const searchUsers = searchUsersOverride ?? sessionAccess?.searchUsers;
+  const hasSearch = searchUsersOverride != null || sessionAccess != null;
   const toaster = useToasterOptional();
   const [query, setQueryState] = useState('');
   const [users, setUsers] = useState<DirectoryUser[]>([]);
@@ -49,15 +49,23 @@ export function useSessionUserSearch({
 
   const fetchPage = useCallback(
     async ({ term, pageToken }: { term: string; pageToken?: string }) => {
-      if (searchUsers == null) return;
+      if (searchUsersOverride == null && sessionAccess == null) return;
       const requestId = ++requestIdRef.current;
       setLoading(true);
       try {
-        const page = await searchUsers({
+        const req = {
           query: term,
           limit: SEARCH_PAGE_SIZE,
           ...(pageToken === undefined ? {} : { pageToken }),
-        });
+        };
+        let page: ListResult<DirectoryUser>;
+        if (searchUsersOverride != null) {
+          page = await searchUsersOverride(req);
+        } else if (sessionAccess != null) {
+          page = await sessionAccess.searchUsers(req);
+        } else {
+          return;
+        }
         if (requestId !== requestIdRef.current) return;
         setUsers(previous => {
           if (pageToken === undefined) return page.data;
@@ -71,7 +79,7 @@ export function useSessionUserSearch({
         if (requestId === requestIdRef.current) setLoading(false);
       }
     },
-    [searchUsers, toaster],
+    [searchUsersOverride, sessionAccess, toaster],
   );
 
   useEffect(() => {
@@ -81,7 +89,7 @@ export function useSessionUserSearch({
     setUsers([]);
     setNextPageToken(undefined);
 
-    if (!enabled || searchUsers == null || term.length === 0) {
+    if (!enabled || !hasSearch || term.length === 0) {
       setLoading(false);
       return undefined;
     }
@@ -91,7 +99,7 @@ export function useSessionUserSearch({
       void fetchPage({ term });
     }, SEARCH_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-  }, [enabled, fetchPage, query, searchUsers]);
+  }, [enabled, fetchPage, hasSearch, query]);
 
   const loadMore = useCallback(() => {
     if (nextPageToken == null || loading) return;
