@@ -223,6 +223,7 @@ export function SandboxToolCallCard({
       onToggle={onToggle}
       awaiting={awaiting}
       awaitingText={durationText ?? 'Running…'}
+      {...(durationText !== undefined ? { durationText } : {})}
       showResponseLine={false}
       status={awaiting ? undefined : status}
       exitCode={exitCode}

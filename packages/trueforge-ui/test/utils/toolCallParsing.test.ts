@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   formatDuration,
+  formatSandboxExecDuration,
   getAskUserAnswerResult,
   getJsonDisplayValue,
   getToolResultContent,
@@ -89,6 +90,22 @@ describe('toolCallParsing', () => {
       resultJson: '{"response":{"exitCode":0,"result":"streamed output"',
     });
     expect(parseSandboxResult('plain')).toEqual({ resultText: 'plain' });
+    expect(
+      parseSandboxResult(
+        JSON.stringify({ success: true, response: { exitCode: 0, result: 'ok' }, execDurationMs: 1500 }),
+      ),
+    ).toMatchObject({ execDurationMs: 1500 });
+  });
+
+  it('labels sandbox exec wall time separately from tool-call elapsed time', () => {
+    expect(formatSandboxExecDuration({ execDurationMs: 1500, toolCallElapsedMs: 4200, running: false })).toBe(
+      '1.5s exec · 4.2s tool',
+    );
+    expect(formatSandboxExecDuration({ execDurationMs: 1500, toolCallElapsedMs: 1500, running: false })).toBe(
+      '1.5s exec',
+    );
+    expect(formatSandboxExecDuration({ toolCallElapsedMs: 4200, running: false })).toBe('4.2s tool');
+    expect(formatSandboxExecDuration({ running: false })).toBeUndefined();
   });
 
   it('parses push_artifact success results and rejects errors', () => {

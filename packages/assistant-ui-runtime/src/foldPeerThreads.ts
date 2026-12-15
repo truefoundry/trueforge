@@ -89,6 +89,10 @@ export interface ThreadBucket {
   events: Map<string, TurnEvent>;
   modelMessageIds: string[];
   toolResults: Map<string, string>;
+  /** ISO time the model message that requested this call was recorded. */
+  toolCallStartedAt: Map<string, string>;
+  /** ISO time the matching tool.response was recorded. */
+  toolResponseCreatedAt: Map<string, string>;
   pendingApprovals: Map<string, PendingApprovalRef>;
   approvalDecisions: Map<string, ApprovalDecisionRef>;
   pendingResponses: Map<string, PendingResponseRef>;
@@ -161,6 +165,8 @@ export class PeerThreadFoldState {
         events: new Map(),
         modelMessageIds: [],
         toolResults: new Map(),
+        toolCallStartedAt: new Map(),
+        toolResponseCreatedAt: new Map(),
         pendingApprovals: new Map(),
         approvalDecisions: new Map(),
         pendingResponses: new Map(),
@@ -233,6 +239,46 @@ function isTurnScopedEvent(
   );
 }
 
+function rememberToolCallStarts(bucket: ThreadBucket, message: ModelMessageEvent): void {
+  for (const toolCall of message.toolCalls ?? []) {
+    // A finished message is stamped when generation ends, which is the request time used for completed duration.
+    // A streaming shell is stamped at generation start, so keep that only until the finished message arrives.
+    if (message.finishReason != null || !bucket.toolCallStartedAt.has(toolCall.id)) {
+      bucket.toolCallStartedAt.set(toolCall.id, message.createdAt);
+    }
+  }
+}
+
+function withToolCallTiming(
+  part: AssistantContentPart,
+  bucket: ThreadBucket,
+  fallbackStartedAt: string | undefined,
+): AssistantContentPart {
+  if (part.type !== 'tool-call') {
+    return part;
+  }
+  if (fallbackStartedAt != null && !bucket.toolCallStartedAt.has(part.toolCallId)) {
+    bucket.toolCallStartedAt.set(part.toolCallId, fallbackStartedAt);
+  }
+  const startedAt = bucket.toolCallStartedAt.get(part.toolCallId);
+  if (startedAt == null) {
+    return part;
+  }
+  const startedMs = Date.parse(startedAt);
+  if (!Number.isFinite(startedMs)) {
+    return part;
+  }
+  const completedAt = bucket.toolResponseCreatedAt.get(part.toolCallId);
+  const completedMs = completedAt == null ? undefined : Date.parse(completedAt);
+  return {
+    ...part,
+    timing: {
+      startedAt: startedMs,
+      ...(completedMs !== undefined && Number.isFinite(completedMs) ? { completedAt: completedMs } : {}),
+    },
+  };
+}
+
 function ingestEventIntoBucket(bucket: ThreadBucket, message: TurnStreamingEvent): void {
   if (isTurnScopedEvent(message)) {
     return;
@@ -252,11 +298,13 @@ function ingestEventIntoBucket(bucket: ThreadBucket, message: TurnStreamingEvent
     if (!bucket.modelMessageIds.includes(message.id)) {
       bucket.modelMessageIds.push(message.id);
     }
+    rememberToolCallStarts(bucket, message);
     return;
   }
 
   if (message.type === EVENT_TYPE.TOOL_RESPONSE) {
     bucket.toolResults.set(message.toolCallId, message.content);
+    bucket.toolResponseCreatedAt.set(message.toolCallId, message.createdAt);
     bucket.pendingResponses.delete(message.toolCallId);
     // A call that produced a result is no longer waiting on anyone. Code Mode decisions are
     // settled by the host and never echoed as `user.tool_approval`, so the outcome is the only
@@ -1120,11 +1168,15 @@ function buildThreadAssistantFold(
         continue;
       }
       for (const toolCall of mintedToolCalls) {
-        const part = buildHarnessToolCallPart(toolCall, {
-          toolResults: bucket.toolResults,
-          pendingApprovals: bucket.pendingApprovals,
-          approvalDecisions: bucket.approvalDecisions,
-        });
+        const part = withToolCallTiming(
+          buildHarnessToolCallPart(toolCall, {
+            toolResults: bucket.toolResults,
+            pendingApprovals: bucket.pendingApprovals,
+            approvalDecisions: bucket.approvalDecisions,
+          }),
+          bucket,
+          event.createdAt,
+        );
         const nested = event.sandboxSourceToolCallId != null && insertCodeModeCall(part, event.sandboxSourceToolCallId);
         if (!nested) {
           pushPart(part, id);
@@ -1137,13 +1189,16 @@ function buildThreadAssistantFold(
       continue;
     }
 
+    if (event.finishReason != null) {
+      rememberToolCallStarts(bucket, event);
+    }
     for (const part of buildAssistantContent(event, {
       toolResults: bucket.toolResults,
       pendingApprovals: bucket.pendingApprovals,
       approvalDecisions: bucket.approvalDecisions,
       pendingResponses: bucket.pendingResponses,
     })) {
-      pushPart(part, id);
+      pushPart(withToolCallTiming(part, bucket, event.createdAt), id);
     }
   }
 

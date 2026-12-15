@@ -19,15 +19,16 @@ import type { CodeModeTransport } from '../codeMode/CodeModeTransport';
 import { CodeModeNatsTransport } from '../codeMode/nats/CodeModeNatsTransport';
 import { DEFAULT_PREVIEW_URL_EXPIRY_SECONDS, DEFAULT_SANDBOX_NATS_WS_PORT } from '../constants';
 import { DAYTONA_SNAPSHOT_NOT_STARTED_REASON, type DaytonaSandboxEnvironment } from './DaytonaSandboxEnvironment';
-import type {
-  ExecResult,
-  SandboxBuild,
-  SandboxCreateSecretParams,
-  SandboxDeleteSecretParams,
-  SandboxExecParams,
-  SandboxFileInfo,
-  SandboxProvider,
-  SandboxUpdateSecretParams,
+import {
+  execDurationMsSince,
+  type ExecResult,
+  type SandboxBuild,
+  type SandboxCreateSecretParams,
+  type SandboxDeleteSecretParams,
+  type SandboxExecParams,
+  type SandboxFileInfo,
+  type SandboxProvider,
+  type SandboxUpdateSecretParams,
 } from './Provider';
 
 const SANDBOX_NOT_FOUND_STATUS = 404;
@@ -505,9 +506,12 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
 
   async exec(params: SandboxExecParams): Promise<ExecResult> {
     return context.with(suppressTracing(context.active()), async (): Promise<ExecResult> => {
+      let commandStartedMs: number | undefined;
       try {
         return await this.executeWithSandboxRecovery(params.sandboxId, async () => {
           const { sandbox, defaultTimeoutMs } = await this.getOrCreateSandbox(params.sandboxId);
+          // Start after sandbox lookup so create/resume time stays outside the command wall time.
+          commandStartedMs = performance.now();
           const response = await sandbox.process.executeCommand(
             params.command,
             params.cwd,
@@ -517,6 +521,7 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
           return {
             success: true,
             response: { exitCode: response.exitCode, result: response.result },
+            execDurationMs: execDurationMsSince(commandStartedMs),
           };
         });
       } catch (e: unknown) {
@@ -532,7 +537,11 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
           reportable_error: { error: e },
         });
         const message = e instanceof Error ? e.message : 'Unknown error';
-        return { success: false, error: message };
+        return {
+          success: false,
+          error: message,
+          ...(commandStartedMs === undefined ? {} : { execDurationMs: execDurationMsSince(commandStartedMs) }),
+        };
       }
     });
   }

@@ -17,6 +17,8 @@ export type ToolCallCardProps = {
   onToggle?: () => void;
   awaiting?: boolean;
   awaitingText?: string;
+  /** Shown beside the status after the call finishes. */
+  durationText?: string;
   status?: ToolCallStatus;
   exitCode?: number | null;
   showExpandChevron?: boolean;
@@ -44,6 +46,7 @@ export function ToolCallCard({
   onToggle,
   awaiting = false,
   awaitingText = DEFAULT_AWAITING_TEXT,
+  durationText,
   status: explicitStatus,
   exitCode,
   showExpandChevron = true,
@@ -75,7 +78,7 @@ export function ToolCallCard({
   else if (exitCode != null) derivedStatus = 'error';
   else if (showResponseLine) derivedStatus = 'success';
 
-  const statusText = awaiting ? awaitingText : undefined;
+  const statusText = awaiting ? awaitingText : durationText;
   const isCubeIcon = icon === 'cube';
   const derivedIconVariant = iconVariant || (isCubeIcon ? 'primary' : 'muted');
   const derivedIconSize = isCubeIcon ? '0.75em' : undefined;

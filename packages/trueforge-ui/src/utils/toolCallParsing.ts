@@ -188,6 +188,7 @@ export function parseSandboxResult(result: string | undefined): {
   exitCode?: number | null;
   resultText?: string;
   resultJson?: string;
+  execDurationMs?: number;
 } {
   if (result === undefined) return {};
   const parsed = parseJsonIncrementally(result);
@@ -196,11 +197,44 @@ export function parseSandboxResult(result: string | undefined): {
   const response = isUnknownRecord(parsed.value.response) ? parsed.value.response : undefined;
   const exitCode = typeof response?.exitCode === 'number' ? response.exitCode : null;
   const resultText = typeof response?.result === 'string' ? response.result : undefined;
+  const execDurationMs =
+    typeof parsed.value.execDurationMs === 'number' && Number.isFinite(parsed.value.execDurationMs)
+      ? Math.max(0, parsed.value.execDurationMs)
+      : undefined;
   return {
     exitCode,
     resultText,
     resultJson: parsed.isPartial ? result : JSON.stringify(parsed.value, null, 2),
+    ...(execDurationMs !== undefined ? { execDurationMs } : {}),
   };
+}
+
+/**
+ * Completed sandbox cards show command wall time when the provider measured it.
+ * Tool-call timestamps also cover setup outside the command, so both labels appear when that overhead is visible.
+ */
+export function formatSandboxExecDuration({
+  execDurationMs,
+  toolCallElapsedMs,
+  running,
+}: {
+  execDurationMs?: number;
+  toolCallElapsedMs?: number;
+  running: boolean;
+}): string | undefined {
+  if (running) {
+    return toolCallElapsedMs === undefined ? undefined : formatDuration(toolCallElapsedMs);
+  }
+  if (execDurationMs !== undefined && toolCallElapsedMs !== undefined && toolCallElapsedMs > execDurationMs) {
+    return `${formatDuration(execDurationMs)} exec · ${formatDuration(toolCallElapsedMs)} tool`;
+  }
+  if (execDurationMs !== undefined) {
+    return `${formatDuration(execDurationMs)} exec`;
+  }
+  if (toolCallElapsedMs !== undefined) {
+    return `${formatDuration(toolCallElapsedMs)} tool`;
+  }
+  return undefined;
 }
 
 export function parseMcpToolArgs(argsText: string | undefined): {
