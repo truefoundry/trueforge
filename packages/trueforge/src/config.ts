@@ -1862,10 +1862,7 @@ if (isTrueFoundryModeEnabled(configuration)) {
   }
 }
 
-if (
-  !configuration.STANDALONE &&
-  ['', PLACEHOLDER_TRUEFORGE_API_KEY].includes(configuration.TRUEFORGE_API_KEY.trim())
-) {
+if (!configuration.STANDALONE && ['', PLACEHOLDER_TRUEFORGE_API_KEY].includes(configuration.TRUEFORGE_API_KEY.trim())) {
   throw new Error('TRUEFORGE_API_KEY must be a non-placeholder secret when STANDALONE=false.');
 }
 
