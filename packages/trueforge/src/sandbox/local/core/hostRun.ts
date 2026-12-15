@@ -298,8 +298,11 @@ function filesystemPolicy(params: { sandboxRootPath: string; platform: LocalSand
   };
 }
 
-/** Caller env keys that would run code in the wrapper shell before SRT confines it (loader and shell startup hooks). */
-const PRE_CONFINEMENT_ENV_BLOCK = /^(?:LD_|DYLD_|BASH_ENV$|ENV$)/;
+/**
+ * Caller env keys that would run code in the wrapper shell before SRT confines it
+ * (loader hooks, shell startup files, and bash xtrace / PS4 expansion).
+ */
+export const PRE_CONFINEMENT_ENV_BLOCK = /^(?:LD_|DYLD_|BASH_ENV$|ENV$|SHELLOPTS$|PS4$)/;
 
 /** Curated env for the sandboxed command — never the full host process.env. */
 function commandEnv(params: {
