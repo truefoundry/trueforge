@@ -10,9 +10,7 @@ import {
 } from '@truefoundry/trueforge-core/agent-session/store/OffsetPageToken';
 import { ArtifactFilesMetadataSchema, type ArtifactFilesMetadata } from '@truefoundry/trueforge-core/core';
 import { sql, type ExpressionBuilder, type Kysely } from 'kysely';
-import { toStoredGrantSubjects } from '../../accessControlStore';
 import {
-  ARTIFACT_READ_ROLES,
   type ArtifactRecord,
   type ArtifactVersionRecord,
   type CreateArtifactVersionInput,
@@ -23,6 +21,7 @@ import {
   type UpdateArtifactInput,
 } from '../../artifactStore';
 import type { GetCreatorIdsInput } from '../../resourceOwnershipStore';
+import { listGrantedResourceIds } from '../access-control-store/grantedResourceIds';
 import { jsonbBind, jsonText, nowIso } from '../sqlExpressions';
 import type { Database } from '../types';
 
@@ -98,30 +97,12 @@ export class SqliteArtifactStore implements IArtifactStore {
 
   async listArtifacts(input: ListArtifactsInput): Promise<{ data: ArtifactRecord[]; pagination: TokenPagination }> {
     const offset = decodeOffsetPageToken(input.page_token);
-    const subjects = toStoredGrantSubjects({ tenant_id: input.tenant_id, subjects: input.granted_to_subjects });
-    const grantedIds =
-      subjects.length === 0
-        ? []
-        : (
-            await this.#db
-              .selectFrom('access_control')
-              .select('resource_id')
-              .distinct()
-              .where('tenant_id', '=', input.tenant_id)
-              .where('resource_type', '=', 'artifact')
-              .where('role', 'in', ARTIFACT_READ_ROLES)
-              .where(grant =>
-                grant.or(
-                  subjects.map(subject =>
-                    grant.and([
-                      grant('subject_type', '=', subject.subject_type),
-                      grant('subject_id', '=', subject.subject_id),
-                    ]),
-                  ),
-                ),
-              )
-              .execute()
-          ).map(row => row.resource_id);
+    const grantedIds = await listGrantedResourceIds(this.#db, {
+      tenant_id: input.tenant_id,
+      resource_type: 'artifact',
+      action: 'READ',
+      subjects: input.granted_to_subjects,
+    });
     let query = this.#db
       .selectFrom('artifact')
       .select(recordColumns)

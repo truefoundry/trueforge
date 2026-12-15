@@ -36,17 +36,18 @@ export function toWireArtifact(record: ArtifactRecord): Artifact {
 }
 
 export function createArtifactsRouter<TTransaction>(deps: ArtifactsRouterDeps<TTransaction>) {
-  /** The artifact and the caller's permissions on it; 404 when missing or without READ, so existence is not leaked. */
+  /** The artifact when the caller holds `action` on it; 404 when missing, 403 without `action`. */
   async function getCallerArtifact(input: {
     requestContext: RequestContext;
     artifact_id: string;
-  }): Promise<{ artifact: ArtifactRecord; permissions: ResolvedPermission[] }> {
-    const { requestContext, artifact_id } = input;
+    action: Extract<ResolvedPermission, 'READ' | 'WRITE'>;
+  }): Promise<ArtifactRecord> {
+    const { requestContext, artifact_id, action } = input;
     const artifact = await deps.artifactStore.getArtifact({ tenant_id: requestContext.tenant_id, id: artifact_id });
     if (artifact === undefined) {
       throw new HTTPException(404, { message: `Artifact not found: ${artifact_id}` });
     }
-    const { permissions: byId } = await deps.authorizer.getPermissions({
+    const { permissions } = await deps.authorizer.getPermissions({
       requestContext,
       resourceType: 'artifact',
       resourceIds: [artifact_id],
@@ -54,11 +55,10 @@ export function createArtifactsRouter<TTransaction>(deps: ArtifactsRouterDeps<TT
       accessControlStore: deps.accessControlStore,
       teamStore: deps.teamStore,
     });
-    const permissions = byId[artifact_id] ?? [];
-    if (!permissions.includes('READ')) {
-      throw new HTTPException(404, { message: `Artifact not found: ${artifact_id}` });
+    if (!(permissions[artifact_id] ?? []).includes(action)) {
+      throw new HTTPException(403, { message: `You need ${action} access to this artifact.` });
     }
-    return { artifact, permissions };
+    return artifact;
   }
 
   const listHandler: RouteHandler<typeof listArtifactsRoute> = async c => {
@@ -88,7 +88,11 @@ export function createArtifactsRouter<TTransaction>(deps: ArtifactsRouterDeps<TT
 
   const getHandler: RouteHandler<typeof getArtifactRoute> = async c => {
     const { artifact_id } = c.req.valid('param');
-    const { artifact } = await getCallerArtifact({ requestContext: deps.resolveRequestContext(c), artifact_id });
+    const artifact = await getCallerArtifact({
+      requestContext: deps.resolveRequestContext(c),
+      artifact_id,
+      action: 'READ',
+    });
     return c.json({ data: toWireArtifact(artifact) }, 200);
   };
 
@@ -97,7 +101,7 @@ export function createArtifactsRouter<TTransaction>(deps: ArtifactsRouterDeps<TT
     const { path = '' } = c.req.valid('query');
     const requestContext = deps.resolveRequestContext(c);
     const { tenant_id } = requestContext;
-    const { artifact } = await getCallerArtifact({ requestContext, artifact_id });
+    const artifact = await getCallerArtifact({ requestContext, artifact_id, action: 'READ' });
     const objectStore = deps.resolveObjectStore(tenant_id);
     if (objectStore === undefined) {
       throw new HTTPException(404, { message: `Artifact has no files: ${artifact_id}` });
@@ -129,10 +133,7 @@ export function createArtifactsRouter<TTransaction>(deps: ArtifactsRouterDeps<TT
     const { artifact_id } = c.req.valid('param');
     const { name } = c.req.valid('json');
     const requestContext = deps.resolveRequestContext(c);
-    const { permissions } = await getCallerArtifact({ requestContext, artifact_id });
-    if (!permissions.includes('WRITE')) {
-      throw new HTTPException(403, { message: 'You need WRITE access to this artifact.' });
-    }
+    await getCallerArtifact({ requestContext, artifact_id, action: 'WRITE' });
     const updated = await deps.artifactStore.updateArtifact({
       tenant_id: requestContext.tenant_id,
       id: artifact_id,

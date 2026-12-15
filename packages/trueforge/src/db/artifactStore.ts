@@ -1,6 +1,5 @@
 import type { Subject, TokenPagination } from '@truefoundry/trueforge-core/agent-session';
 import type { ArtifactFilesMetadata } from '@truefoundry/trueforge-core/core';
-import { rolesGranting } from '../schemas/roles';
 import type { RoleGrantSubject } from './accessControlStore';
 import type { IResourceOwnershipStore } from './resourceOwnershipStore';
 
@@ -27,9 +26,6 @@ export interface ArtifactVersionRecord {
   /** ISO-8601 UTC instant. */
   created_at: string;
 }
-
-/** Roles whose grant lets a subject read an artifact. */
-export const ARTIFACT_READ_ROLES = rolesGranting({ resource_type: 'artifact', action: 'READ' });
 
 /** Artifacts created by `created_by_subject_id` or granted to any of `granted_to_subjects` with a read role. */
 export interface ListArtifactsInput {

@@ -9377,6 +9377,16 @@
             },
             "description": "Unauthenticated."
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Caller lacks READ access to the artifact."
+          },
           "404": {
             "content": {
               "application/json": {
@@ -9385,7 +9395,7 @@
                 }
               }
             },
-            "description": "Artifact not found or not accessible to the caller."
+            "description": "Artifact not found."
           }
         },
         "summary": "Get an artifact",
@@ -9456,6 +9466,16 @@
             },
             "description": "Unauthenticated."
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Caller lacks READ access to the artifact."
+          },
           "404": {
             "content": {
               "application/json": {
@@ -9464,7 +9484,7 @@
                 }
               }
             },
-            "description": "Artifact not found or not accessible to the caller, or its files or the path not found."
+            "description": "Artifact, its files, or the path not found."
           }
         },
         "summary": "List artifact files",
@@ -9553,7 +9573,7 @@
                 }
               }
             },
-            "description": "Artifact not found or not accessible to the caller."
+            "description": "Artifact not found."
           }
         },
         "summary": "Update an artifact",
