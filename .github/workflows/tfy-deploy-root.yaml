@@ -5,10 +5,11 @@ on:
       - main
   workflow_dispatch:
 
-# Never run two applies against the same workspace at once, never cancel one midway:
-# a slower earlier run must not roll back a newer deploy.
+# Never run two applies for the same ref at once, never cancel one midway: a slower earlier
+# run must not roll back a newer deploy. The group is keyed by ref so that a manual run from
+# another branch (skipped by the job `if` below) cannot replace a queued main deploy.
 concurrency:
-  group: tfy-deploy-root
+  group: tfy-deploy-root-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
