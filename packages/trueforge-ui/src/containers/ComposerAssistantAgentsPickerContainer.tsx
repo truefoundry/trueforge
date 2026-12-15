@@ -1,6 +1,6 @@
 'use client';
 
-import { useAuiState } from '@assistant-ui/react';
+import { useAui, useAuiState } from '@assistant-ui/react';
 
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../analytics/events.js';
@@ -8,6 +8,7 @@ import type { ComposerAssistantAgentsPickerSelection } from '../atoms/ComposerAs
 import { libraryAgentId, useOptionalShellMode, type ShellMode } from '../server/ShellModeContext.js';
 import type { AgentLibraryEntry } from '../server/types.js';
 import { useSlot } from '../theme/SlotsProvider.js';
+import { stashComposerDraftHandoff } from '../utils/composerDraftHandoff.js';
 import { isNewChatView } from '../utils/isNewChatView.js';
 
 function selectionFromShell(mode: ShellMode): ComposerAssistantAgentsPickerSelection {
@@ -32,6 +33,7 @@ function selectionFromShell(mode: ShellMode): ComposerAssistantAgentsPickerSelec
 export function ComposerAssistantAgentsPickerContainer() {
   const ComposerAssistantAgentsPicker = useSlot('ComposerAssistantAgentsPicker');
   const shell = useOptionalShellMode();
+  const aui = useAui();
   const track = useTrackAnalytics();
   // Disable only while a turn streams so picking mid-flight cannot remount the runtime.
   const isRunning = useAuiState(s => s.thread.isRunning);
@@ -58,6 +60,8 @@ export function ComposerAssistantAgentsPickerContainer() {
     // Already on plain New Chat — do not remount / clear the draft.
     if (selection.kind === 'assistant') return;
     track(AnalyticsEvents.Composer.ASSISTANT_SELECTED);
+    // Agent selection remounts the chat runtime; keep the typed draft across that reset.
+    stashComposerDraftHandoff(aui.composer().getState().text);
     shell.openDraft();
   };
 
@@ -69,6 +73,8 @@ export function ComposerAssistantAgentsPickerContainer() {
       agent_id: agentId,
       agent_name: agent.name,
     });
+    // Agent selection remounts the chat runtime; keep the typed draft across that reset.
+    stashComposerDraftHandoff(aui.composer().getState().text);
     // Same path as the library Try button: shell sets history filter, route sync writes ?try_agent_name=.
     shell.selectLibraryAgent({
       isMutable: false,

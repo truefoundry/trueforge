@@ -9,6 +9,8 @@ const mockTransportFetches: RemoteMcpFetch[] = [];
 let mockCloseCalls = 0;
 // When set, connect hangs until the AbortSignal passed to it is aborted.
 let hangUntilAbort = false;
+// What the mocked SDK client returns for tools/list.
+let mockListToolsResult: Record<string, unknown> = { tools: [] };
 // Per-test hook: throw to fail a given transport, return to succeed.
 let mockConnectImpl: (type: string) => void = () => {
   /* no-op */
@@ -47,11 +49,11 @@ jest.mock('@modelcontextprotocol/sdk/client/index.js', () => ({
       mockCloseCalls += 1;
       return Promise.resolve();
     }
-    request(_req: unknown, _schema: unknown, options?: { timeout?: number }): Promise<{ tools: [] }> {
+    request(_req: unknown, _schema: unknown, options?: { timeout?: number }): Promise<Record<string, unknown>> {
       if (options?.timeout !== undefined) mockRequestTimeouts.push(options.timeout);
-      return Promise.resolve({ tools: [] });
+      return Promise.resolve(mockListToolsResult);
     }
-    listTools(_params?: unknown, options?: { timeout?: number }): Promise<{ tools: [] }> {
+    listTools(_params?: unknown, options?: { timeout?: number }): Promise<Record<string, unknown>> {
       return this.request({}, {}, options);
     }
     callTool(): Promise<{ content: [] }> {
@@ -125,6 +127,7 @@ describe('connectRemoteMcp transport selection', () => {
     mockTransportFetches.length = 0;
     mockCloseCalls = 0;
     hangUntilAbort = false;
+    mockListToolsResult = { tools: [] };
     mockConnectImpl = () => {
       /* no-op */
     };
@@ -183,7 +186,8 @@ describe('connectRemoteMcp transport selection', () => {
 
   it('surfaces a session-expiry on the hinted transport without falling back (caller resets the session)', async () => {
     mockConnectImpl = () => {
-      throw new Error('HTTP 404 session not found');
+      // Same shape the SDK transports throw: a numeric `code` carrying the HTTP status.
+      throw Object.assign(new Error('Session not found'), { code: 404 });
     };
 
     await expect(
@@ -191,6 +195,18 @@ describe('connectRemoteMcp transport selection', () => {
     ).rejects.toMatchObject({ constructor: McpConnectionError });
     // Session-expiry short-circuits: no fallback to sse with a stale session.
     expect(mockConnectAttempts).toEqual(['streamable-http']);
+  });
+
+  it('reports the size of the whole tools/list response, including fields the connection drops', async () => {
+    const small = await connectRemoteMcp({ ...baseParams(), knownTransportType: 'streamable-http' });
+    const smallPage = await small.listTools();
+
+    mockListToolsResult = { tools: [], _meta: { padding: 'x'.repeat(10_000) } };
+    const padded = await connectRemoteMcp({ ...baseParams(), knownTransportType: 'streamable-http' });
+    const paddedPage = await padded.listTools();
+
+    expect(paddedPage).not.toHaveProperty('_meta');
+    expect(paddedPage.byteLength).toBeGreaterThanOrEqual((smallPage.byteLength ?? 0) + 10_000);
   });
 
   it('aborts a hung connect when connectTimeoutMs elapses without aborting the caller signal', async () => {
