@@ -21,7 +21,7 @@ import {
   type UpdateArtifactInput,
 } from '../../artifactStore';
 import type { GetCreatorIdsInput } from '../../resourceOwnershipStore';
-import { listGrantedResourceIds } from '../access-control-store/grantedResourceIds';
+import { listGrantedResourceIds } from '../access-control-store/SqliteAccessControlStore';
 import { jsonbBind, jsonText, nowIso } from '../sqlExpressions';
 import type { Database } from '../types';
 

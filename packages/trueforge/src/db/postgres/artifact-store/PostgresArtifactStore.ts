@@ -16,7 +16,7 @@ import {
   type UpdateArtifactInput,
 } from '../../artifactStore';
 import type { GetCreatorIdsInput } from '../../resourceOwnershipStore';
-import { listGrantedResourceIds } from '../access-control-store/grantedResourceIds';
+import { listGrantedResourceIds } from '../access-control-store/PostgresAccessControlStore';
 import { json, now } from '../sqlExpressions';
 import type { ArtifactTable, ArtifactVersionTable, Database } from '../types';
 
