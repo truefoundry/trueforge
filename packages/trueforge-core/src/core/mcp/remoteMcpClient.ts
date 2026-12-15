@@ -7,9 +7,9 @@ import type { FetchLike } from '@modelcontextprotocol/sdk/shared/transport.js';
 import type { CallToolRequest, CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { context, propagation } from '@opentelemetry/api';
 import { McpConnectionError } from '../errors';
-import { elapsedSeconds, getOperationMetrics, type McpConnectOutcome } from '../observability/operationMetrics';
+import { getOperationMetrics } from '../observability/operationMetrics';
 import { mcpSsrfFetch } from '../util/outboundFetch';
-import { PromiseTimeoutError, withTimeout } from '../util/promiseUtils';
+import { withTimeout } from '../util/promiseUtils';
 import type { ToolSchema } from './IMCPServer';
 
 /** Networking for remote (url-based) MCP servers, kept separate so it can be mocked in tests. */
@@ -101,27 +101,27 @@ function createTransport(
   return new SSEClientTransport(url, { requestInit, fetch: fetchFn });
 }
 
-export function isSessionExpiredError(error: unknown): boolean {
-  if (!(error instanceof Error)) {
-    return false;
+const MAX_CAUSE_DEPTH = 5;
+
+/** The error followed down its `cause` chain (bounded, cycle-safe), so wrapper errors keep the original signal. */
+function causeChain(error: unknown): Error[] {
+  const chain: Error[] = [];
+  let current: unknown = error;
+  while (current instanceof Error && chain.length < MAX_CAUSE_DEPTH && !chain.includes(current)) {
+    chain.push(current);
+    current = current.cause;
   }
-  if ('code' in error && error.code === 404) {
-    return true;
-  }
-  return error.message.includes('HTTP 404') || error.message.toLowerCase().includes('session');
+  return chain;
 }
 
-function mcpConnectOutcome(error: unknown): McpConnectOutcome {
-  if (isAuthError(error)) {
-    return 'auth';
-  }
-  if (error instanceof PromiseTimeoutError) {
-    return 'timeout';
-  }
-  if (isSessionExpiredError(error)) {
-    return 'session_expired';
-  }
-  return 'other';
+/**
+ * The server rejected our session id. The MCP SDK transports (`StreamableHTTPError`, `SseError`) set a
+ * numeric `code` to the HTTP status, and the spec requires 404 for an unknown/expired session, so this
+ * reads that code (also through `McpConnectionError` wrappers via `cause`). It never reads the message:
+ * messages embed user-controlled text such as the server name.
+ */
+export function isSessionExpiredError(error: unknown): boolean {
+  return causeChain(error).some(e => 'code' in e && e.code === 404);
 }
 
 export function isAuthError(error: unknown): boolean {
@@ -230,8 +230,6 @@ export async function connectRemoteMcp(params: {
     // would still fire connectTimeoutMs later and cancel the live client.
     const timeout = new AbortController();
     const connectOptions = { signal: AbortSignal.any([params.signal, timeout.signal]) };
-    const metrics = getOperationMetrics();
-    const startedMs = performance.now();
     try {
       stampTraceHeaders(params.headers);
       await withTimeout(
@@ -242,11 +240,6 @@ export async function connectRemoteMcp(params: {
         transportType,
       );
     } catch (error) {
-      metrics?.recordMcpConnect({
-        transport: transportType,
-        outcome: mcpConnectOutcome(error),
-        durationSeconds: elapsedSeconds(startedMs),
-      });
       timeout.abort();
       await client.close().catch(() => {
         /* no-op */
@@ -262,12 +255,6 @@ export async function connectRemoteMcp(params: {
       failures.push({ transport: transportType, error: error instanceof Error ? error.message.trim() : String(error) });
       continue;
     }
-
-    metrics?.recordMcpConnect({
-      transport: transportType,
-      outcome: 'success',
-      durationSeconds: elapsedSeconds(startedMs),
-    });
 
     // Set on the client (not the transport) so the SDK's own onclose/onerror cleanup still runs; the
     // SDK invokes these from inside it. Only wired on the kept connection, so failed attempts stay quiet.

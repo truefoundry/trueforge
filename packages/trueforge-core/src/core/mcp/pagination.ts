@@ -1,4 +1,5 @@
 import type { Logger } from 'winston';
+import { McpListLimitExceededError } from '../errors';
 
 /** Aggregate caps for one full listing: per-response limits do not stop a server that keeps returning new cursors. */
 export const MCP_LIST_MAX_PAGES = 200;
@@ -32,7 +33,7 @@ export async function paginateWithCursorGuard<T>(
       allItems.length + result.items.length > MCP_LIST_MAX_ITEMS ||
       totalBytes > MCP_LIST_MAX_BYTES
     ) {
-      throw new Error(`MCP tools/list from server ${serverName} exceeded aggregate limits`);
+      throw new McpListLimitExceededError(`MCP tools/list from server ${serverName} exceeded aggregate limits`);
     }
     allItems.push(...result.items);
     return result;

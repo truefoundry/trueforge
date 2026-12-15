@@ -183,7 +183,8 @@ describe('connectRemoteMcp transport selection', () => {
 
   it('surfaces a session-expiry on the hinted transport without falling back (caller resets the session)', async () => {
     mockConnectImpl = () => {
-      throw new Error('HTTP 404 session not found');
+      // Same shape the SDK transports throw: a numeric `code` carrying the HTTP status.
+      throw Object.assign(new Error('Session not found'), { code: 404 });
     };
 
     await expect(

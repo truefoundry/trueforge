@@ -1,3 +1,4 @@
+import { McpListLimitExceededError } from '../../../src/core/errors';
 import { MCP_LIST_MAX_ITEMS, MCP_LIST_MAX_PAGES, paginateWithCursorGuard } from '../../../src/core/mcp/pagination';
 
 type Page = { items: number[]; nextCursor?: string | undefined };
@@ -45,5 +46,13 @@ describe('paginateWithCursorGuard', () => {
     const fetch = fetchSequence([{ items: Array.from({ length: MCP_LIST_MAX_ITEMS + 1 }, (_, i) => i) }]);
 
     await expect(paginateWithCursorGuard(async () => fetch(), 'srv')).rejects.toThrow('exceeded aggregate limits');
+  });
+
+  it('throws a typed McpListLimitExceededError so classifiers need not match message text', async () => {
+    const fetch = fetchSequence([{ items: Array.from({ length: MCP_LIST_MAX_ITEMS + 1 }, (_, i) => i) }]);
+
+    const error = await paginateWithCursorGuard(async () => fetch(), 'srv').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(McpListLimitExceededError);
+    expect(error).toMatchObject({ statusCode: 502 });
   });
 });
