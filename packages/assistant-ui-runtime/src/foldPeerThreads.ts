@@ -89,6 +89,8 @@ export interface ThreadBucket {
   events: Map<string, TurnEvent>;
   modelMessageIds: string[];
   toolResults: Map<string, string>;
+  /** Server time of the tool result, used to measure how long the call took. */
+  toolResultCreatedAt: Map<string, string>;
   pendingApprovals: Map<string, PendingApprovalRef>;
   approvalDecisions: Map<string, ApprovalDecisionRef>;
   pendingResponses: Map<string, PendingResponseRef>;
@@ -161,6 +163,7 @@ export class PeerThreadFoldState {
         events: new Map(),
         modelMessageIds: [],
         toolResults: new Map(),
+        toolResultCreatedAt: new Map(),
         pendingApprovals: new Map(),
         approvalDecisions: new Map(),
         pendingResponses: new Map(),
@@ -257,6 +260,7 @@ function ingestEventIntoBucket(bucket: ThreadBucket, message: TurnStreamingEvent
 
   if (message.type === EVENT_TYPE.TOOL_RESPONSE) {
     bucket.toolResults.set(message.toolCallId, message.content);
+    bucket.toolResultCreatedAt.set(message.toolCallId, message.createdAt);
     bucket.pendingResponses.delete(message.toolCallId);
     // A call that produced a result is no longer waiting on anyone. Code Mode decisions are
     // settled by the host and never echoed as `user.tool_approval`, so the outcome is the only
@@ -267,6 +271,10 @@ function ingestEventIntoBucket(bucket: ThreadBucket, message: TurnStreamingEvent
 
   if (message.type === EVENT_TYPE.USER_TOOL_APPROVAL) {
     bucket.pendingApprovals.delete(message.toolCallId);
+    // A denial finishes the call without a tool.response, so the decision time is its finish time.
+    if (message.approval.status === APPROVAL_DECISION_STATUS.DENY) {
+      bucket.toolResultCreatedAt.set(message.toolCallId, message.createdAt);
+    }
     bucket.approvalDecisions.set(message.toolCallId, {
       id: message.toolCallId,
       approved: message.approval.status === APPROVAL_DECISION_STATUS.ALLOW,
@@ -279,6 +287,7 @@ function ingestEventIntoBucket(bucket: ThreadBucket, message: TurnStreamingEvent
 
   if (message.type === EVENT_TYPE.USER_TOOL_RESPONSE) {
     bucket.toolResults.set(message.toolCallId, message.content);
+    bucket.toolResultCreatedAt.set(message.toolCallId, message.createdAt);
     bucket.pendingResponses.delete(message.toolCallId);
     return;
   }
@@ -738,6 +747,31 @@ function resolveAskUserQuestionFromBucket(
   return parseAskUserQuestionArgs(toolCall.function.arguments);
 }
 
+/** First time this call appeared, so a later replay after approval keeps the original start. */
+function toolCallStartedAtById(bucket: ThreadBucket): Map<string, string> {
+  const startedAt = new Map<string, string>();
+  for (const [, event] of eventsInTimeOrder(bucket)) {
+    if (event.type === EVENT_TYPE.MODEL_MESSAGE) {
+      for (const toolCall of event.toolCalls ?? []) {
+        if (!startedAt.has(toolCall.id)) {
+          startedAt.set(toolCall.id, event.createdAt);
+        }
+      }
+      continue;
+    }
+    if (event.type !== EVENT_TYPE.TOOL_APPROVAL_REQUIRED) {
+      continue;
+    }
+    // Code Mode calls are minted on the approval event, which is the first time they exist.
+    for (const toolCall of bucket.harnessToolCalls.get(event.id) ?? []) {
+      if (!startedAt.has(toolCall.id)) {
+        startedAt.set(toolCall.id, event.createdAt);
+      }
+    }
+  }
+  return startedAt;
+}
+
 function findToolCallInBucket(bucket: ThreadBucket, toolCallId: string): SdkToolCall | undefined {
   for (const id of bucket.modelMessageIds) {
     const event = bucket.events.get(id);
@@ -1010,7 +1044,7 @@ function buildThreadAssistantFold(
 ): { parts: AssistantContentPart[] } & ToolCallGrouping {
   const bucket = state.threads.get(threadId);
   if (bucket == null) {
-    return { parts: [], parallelToolGroups: {}, codeModeParents: {} };
+    return { parts: [], parallelToolGroups: {}, codeModeParents: {}, reasoningStartedAtMs: [] };
   }
 
   const scopedModelIds = threadId === ROOT_THREAD_ID && modelMessageIds != null ? new Set(modelMessageIds) : null;
@@ -1021,6 +1055,16 @@ function buildThreadAssistantFold(
   const parts: AssistantContentPart[] = [];
   const parallelToolGroups: ParallelToolGroups = {};
   const codeModeParents: CodeModeParents = {};
+  const reasoningStartedAtMs: number[] = [];
+  const toolCallStartedAt = toolCallStartedAtById(bucket);
+  const timingContext = {
+    toolResults: bucket.toolResults,
+    toolResultCreatedAt: bucket.toolResultCreatedAt,
+    toolCallStartedAt,
+    pendingApprovals: bucket.pendingApprovals,
+    approvalDecisions: bucket.approvalDecisions,
+    pendingResponses: bucket.pendingResponses,
+  };
   // A single tool call can appear in more than one `model.message` event (e.g.
   // once in the paused turn and again in the resumed turn after a tool
   // approval). assistant-ui keys tool parts by `toolCallId` within a message,
@@ -1120,11 +1164,7 @@ function buildThreadAssistantFold(
         continue;
       }
       for (const toolCall of mintedToolCalls) {
-        const part = buildHarnessToolCallPart(toolCall, {
-          toolResults: bucket.toolResults,
-          pendingApprovals: bucket.pendingApprovals,
-          approvalDecisions: bucket.approvalDecisions,
-        });
+        const part = buildHarnessToolCallPart(toolCall, timingContext);
         const nested = event.sandboxSourceToolCallId != null && insertCodeModeCall(part, event.sandboxSourceToolCallId);
         if (!nested) {
           pushPart(part, id);
@@ -1137,12 +1177,11 @@ function buildThreadAssistantFold(
       continue;
     }
 
-    for (const part of buildAssistantContent(event, {
-      toolResults: bucket.toolResults,
-      pendingApprovals: bucket.pendingApprovals,
-      approvalDecisions: bucket.approvalDecisions,
-      pendingResponses: bucket.pendingResponses,
-    })) {
+    const startedAtMs = Date.parse(event.createdAt);
+    for (const part of buildAssistantContent(event, timingContext)) {
+      if (part.type === 'reasoning' && Number.isFinite(startedAtMs)) {
+        reasoningStartedAtMs.push(startedAtMs);
+      }
       pushPart(part, id);
     }
   }
@@ -1151,6 +1190,7 @@ function buildThreadAssistantFold(
     parts: attachSubAgentMessages(state, threadId, parts),
     parallelToolGroups,
     codeModeParents,
+    reasoningStartedAtMs,
   };
 }
 
@@ -1169,6 +1209,9 @@ function buildSubThreadMessages(state: PeerThreadFoldState, threadId: string): T
     ...buildSubAgentCustomMetadata(threadId, bucket),
     // Sub-agent threads render their own message, so they carry their own groups for parallel calls inside them.
     ...toolCallGroupingCustom(grouping),
+    ...(grouping.reasoningStartedAtMs.length > 0
+      ? { [MESSAGE_CUSTOM_KEY.AGENT_STEP_REASONING_TIMES]: grouping.reasoningStartedAtMs }
+      : {}),
     ...(bucket.pendingApprovals.size > 0 ? toolApprovalMessageCustom(threadId) : {}),
     ...(bucketHasUnresolvedPendingResponses(bucket) ? toolResponseMessageCustom(threadId) : {}),
   };
@@ -1277,6 +1320,9 @@ export function recordToolApprovalInFold(
       continue;
     }
     bucket.pendingApprovals.delete(decision.toolCallId);
+    if (!decision.approved && !bucket.toolResultCreatedAt.has(decision.toolCallId)) {
+      bucket.toolResultCreatedAt.set(decision.toolCallId, new Date().toISOString());
+    }
     bucket.approvalDecisions.set(decision.toolCallId, record);
     applied = true;
   }
@@ -1284,6 +1330,9 @@ export function recordToolApprovalInFold(
     return;
   }
   const rootBucket = fold.getOrCreateBucket(ROOT_THREAD_ID);
+  if (!decision.approved && !rootBucket.toolResultCreatedAt.has(decision.toolCallId)) {
+    rootBucket.toolResultCreatedAt.set(decision.toolCallId, new Date().toISOString());
+  }
   rootBucket.approvalDecisions.set(decision.toolCallId, record);
 }
 
@@ -1298,6 +1347,8 @@ export function recordToolResponseInFold(
       continue;
     }
     bucket.toolResults.set(response.toolCallId, response.content);
+    // The answer is applied before the persisted event arrives, so record the local time until that event replaces it.
+    bucket.toolResultCreatedAt.set(response.toolCallId, new Date().toISOString());
     bucket.pendingResponses.delete(response.toolCallId);
     applied = true;
   }
@@ -1306,5 +1357,6 @@ export function recordToolResponseInFold(
   }
   const rootBucket = fold.getOrCreateBucket(ROOT_THREAD_ID);
   rootBucket.toolResults.set(response.toolCallId, response.content);
+  rootBucket.toolResultCreatedAt.set(response.toolCallId, new Date().toISOString());
   rootBucket.pendingResponses.delete(response.toolCallId);
 }

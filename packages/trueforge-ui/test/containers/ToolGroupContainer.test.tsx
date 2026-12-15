@@ -25,6 +25,28 @@ describe('AgentSteps grouping', () => {
     expect(screen.getByText(/2 tool calls/)).toBeInTheDocument();
   });
 
+  it('shows the wall time of the grouped steps on the right of the Agent steps header', () => {
+    renderMultiToolMessage([
+      {
+        type: 'tool-call',
+        toolCallId: '1',
+        toolName: 'first_tool',
+        args: {},
+        result: 'a',
+        timing: { startedAt: 1_000, completedAt: 2_500 },
+      },
+      {
+        type: 'tool-call',
+        toolCallId: '2',
+        toolName: 'second_tool',
+        args: {},
+        result: 'b',
+        timing: { startedAt: 1_000, completedAt: 4_000 },
+      },
+    ]);
+    expect(screen.getByTestId('agent-steps-duration')).toHaveTextContent('3.0s');
+  });
+
   it('renders both nested tool calls once expanded (defaultOpen)', () => {
     renderMultiToolMessage([
       { type: 'tool-call', toolCallId: '1', toolName: 'first_tool', args: {} },

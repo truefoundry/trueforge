@@ -352,6 +352,7 @@ function cloneThreadBucket(bucket: ThreadBucket): ThreadBucket {
     events: new Map(bucket.events),
     modelMessageIds: [...bucket.modelMessageIds],
     toolResults: new Map(bucket.toolResults),
+    toolResultCreatedAt: new Map(bucket.toolResultCreatedAt),
     pendingApprovals: new Map(bucket.pendingApprovals),
     approvalDecisions: new Map(bucket.approvalDecisions),
     pendingResponses: new Map(bucket.pendingResponses),
@@ -386,6 +387,7 @@ export function prependFoldState(older: PeerThreadFoldState, newer: PeerThreadFo
       events: new Map([...olderBucket.events, ...newerBucket.events]),
       modelMessageIds: [...olderBucket.modelMessageIds, ...newerBucket.modelMessageIds],
       toolResults: new Map([...olderBucket.toolResults, ...newerBucket.toolResults]),
+      toolResultCreatedAt: new Map([...olderBucket.toolResultCreatedAt, ...newerBucket.toolResultCreatedAt]),
       pendingApprovals: new Map([...olderBucket.pendingApprovals, ...newerBucket.pendingApprovals]),
       approvalDecisions: new Map([...olderBucket.approvalDecisions, ...newerBucket.approvalDecisions]),
       pendingResponses: new Map([...olderBucket.pendingResponses, ...newerBucket.pendingResponses]),
@@ -1198,7 +1200,11 @@ function buildTurnUpdateFromFold(
 // messages without tools don't get empty grouping keys.
 function withToolCallGrouping(update: TurnStreamUpdate, grouping: ToolCallGrouping): TurnStreamUpdate {
   const groups = toolCallGroupingCustom(grouping);
-  if (Object.keys(groups).length === 0) {
+  const reasoningTimes =
+    grouping.reasoningStartedAtMs.length > 0
+      ? { [MESSAGE_CUSTOM_KEY.AGENT_STEP_REASONING_TIMES]: grouping.reasoningStartedAtMs }
+      : {};
+  if (Object.keys(groups).length === 0 && Object.keys(reasoningTimes).length === 0) {
     return update;
   }
   return {
@@ -1208,6 +1214,7 @@ function withToolCallGrouping(update: TurnStreamUpdate, grouping: ToolCallGroupi
       custom: {
         ...update.metadata?.custom,
         ...groups,
+        ...reasoningTimes,
       },
     },
   };
@@ -1815,6 +1822,7 @@ function stripDroppedTurnsFromFold(fold: PeerThreadFoldState, droppedMessageIds:
     root.pendingResponses.delete(toolCallId);
     root.approvalDecisions.delete(toolCallId);
     root.toolResults.delete(toolCallId);
+    root.toolResultCreatedAt.delete(toolCallId);
   }
 }
 
