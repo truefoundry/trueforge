@@ -5,6 +5,7 @@ import { createTrueForgeServer } from '../../server/createTrueForgeServer.js';
 import type { ArtifactAccessServer, ArtifactServer, CatalogServer, PermissionsServer } from '../../server/types.js';
 import { createHarnessAgentMetricsServer } from './agentMetricsServer.js';
 import { createHarnessAgentSessionsServer } from './agentSessionsServer.js';
+import { createHarnessArtifactAccessServer } from './artifactAccessServer.js';
 import { createArtifactServer } from './artifactServer.js';
 import { createHarnessBuilderServer } from './builderServer.js';
 import { createConnectorCatalog } from './catalogs/connectorCatalog.js';
@@ -28,6 +29,10 @@ export {
   createHarnessAgentSessionsServer,
   type CreateHarnessAgentSessionsServerOptions,
 } from './agentSessionsServer.js';
+export {
+  createHarnessArtifactAccessServer,
+  type CreateHarnessArtifactAccessServerOptions,
+} from './artifactAccessServer.js';
 export { createArtifactServer } from './artifactServer.js';
 export {
   createHarnessBuilderServer,
@@ -109,7 +114,7 @@ export type CreateTrueForgeAgentUIServerOptions = CreateTrueForgeClientOptions &
   permissions?: PermissionsServer;
   /** Override the list-backed artifacts port. */
   artifacts?: ArtifactServer;
-  /** Artifact sharing (invite + roles). Optional until the backend is ready. */
+  /** Override artifact sharing (invite + roles). Defaults to the role-assignments harness adapter. */
   artifactAccess?: ArtifactAccessServer;
 };
 
@@ -143,7 +148,7 @@ export function createTrueForgeAgentUIServer(options: CreateTrueForgeAgentUIServ
     artifacts: artifacts ?? createArtifactServer(client),
     permissions: permissions ?? createHarnessPermissionsServer({ client }),
     sessionAccess: createHarnessSessionAccessServer({ client }),
-    ...(artifactAccess != null ? { artifactAccess } : {}),
+    artifactAccess: artifactAccess ?? createHarnessArtifactAccessServer({ client }),
     getMe: async () => {
       const { data } = await client.auth.me();
       return { tenantId: data.tenantId };

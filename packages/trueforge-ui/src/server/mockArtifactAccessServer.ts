@@ -80,7 +80,7 @@ function upsertSubjects({
   return next;
 }
 
-/** Drop-in ArtifactAccessServer used until the host wires a real backend port. */
+/** In-memory ArtifactAccessServer for unit tests and local demos. */
 export function createMockArtifactAccessServer(options?: {
   searchUsers?: ArtifactAccessServer['searchUsers'];
   seedUsers?: DirectoryUser[];
