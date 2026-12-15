@@ -179,8 +179,17 @@ export function buildResolveObjectStore(options: {
   if (objectStoreConfig === undefined) {
     return () => undefined;
   }
-  const objectStore = createS3ObjectStore(objectStoreConfig.settings);
-  return () => objectStore;
+  switch (objectStoreConfig.provider) {
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- one provider today; more get a case here
+    case 's3': {
+      const objectStore = createS3ObjectStore(objectStoreConfig.settings);
+      return () => objectStore;
+    }
+    default: {
+      const _exhaustive: never = objectStoreConfig.provider;
+      throw new Error(`Unsupported object store provider: ${String(_exhaustive)}`);
+    }
+  }
 }
 
 /**
