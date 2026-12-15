@@ -1,4 +1,4 @@
-/** Wire schemas for POST /api/internal/list-permissions and resource roles. */
+/** Wire schemas for POST /api/internal/list-permissions. */
 import { z } from '@hono/zod-openapi';
 
 export const PermissionResourceTypeSchema = z
@@ -22,7 +22,7 @@ export const SandboxEnvironmentResourcePermissionSchema = z
   .openapi('SandboxEnvironmentResourcePermission');
 
 export const SessionResourcePermissionSchema = z
-  .enum(['READ', 'MANAGE', 'DELETE'])
+  .enum(['USE', 'MANAGE', 'DELETE'])
   .describe('Granted action on a session.')
   .openapi('SessionResourcePermission');
 
@@ -37,49 +37,8 @@ export const TenantScopedResourcePermissionSchema = z
   .describe('Granted create action on a tenant-scoped entity kind.')
   .openapi('TenantScopedResourcePermission');
 
-/** Any permission that may appear in a list-permissions response. */
-export const ResourcePermissionSchema = z
-  .enum(['READ', 'WRITE', 'USE', 'MANAGE', 'DELETE', 'CREATE'])
-  .describe('Granted action on a resource id or tenant entity kind.')
-  .openapi('ResourcePermission');
-
-export const ResourceRoleSchema = z
-  .enum(['session-viewer', 'artifact-viewer', 'artifact-editor', 'artifact-manager'])
-  .describe('Role granted to a subject on a resource.')
-  .openapi('ResourceRole');
-
-interface RoleDefinition {
-  name: ResourceRole;
-  resource_type: PermissionResourceType;
-  permissions: readonly { resource_type: PermissionResourceType; actions: readonly ResourcePermission[] }[];
-}
-
-/** Roles grantable on sessions and artifacts. */
-export const RESOURCE_ROLES = [
-  {
-    name: 'session-viewer',
-    resource_type: 'session',
-    permissions: [{ resource_type: 'session', actions: ['READ'] }],
-  },
-  {
-    name: 'artifact-viewer',
-    resource_type: 'artifact',
-    permissions: [{ resource_type: 'artifact', actions: ['READ'] }],
-  },
-  {
-    name: 'artifact-editor',
-    resource_type: 'artifact',
-    permissions: [{ resource_type: 'artifact', actions: ['READ', 'WRITE'] }],
-  },
-  {
-    name: 'artifact-manager',
-    resource_type: 'artifact',
-    permissions: [{ resource_type: 'artifact', actions: ['READ', 'WRITE', 'MANAGE'] }],
-  },
-] as const satisfies readonly RoleDefinition[];
-
-/** Most distinct resource ids one role grant read accepts. */
-export const ROLE_GRANT_MAX_RESOURCE_IDS = 100;
+/** Actions the authorizer resolves; the API exposes a per-type subset via `toListPermissionsData`. */
+export const ResourcePermissionSchema = z.enum(['READ', 'WRITE', 'USE', 'MANAGE', 'DELETE', 'CREATE']);
 
 export const ListPermissionsRequestSchema = z
   .object({
@@ -88,13 +47,59 @@ export const ListPermissionsRequestSchema = z
   })
   .openapi('ListPermissionsRequest');
 
+const PERMISSIONS_BY_ID_DESCRIPTION = 'Granted actions keyed by resource id.';
+
 export const ListPermissionsDataSchema = z
-  .object({
-    type: PermissionResourceTypeSchema,
-    permissions: z
-      .record(z.string(), z.array(ResourcePermissionSchema))
-      .describe('Keyed by resource id for resource types, or by entity kind for `tenant` (e.g. `agent` → `CREATE`).'),
-  })
+  .discriminatedUnion('type', [
+    z
+      .object({
+        type: z.literal(PermissionResourceTypeSchema.enum.agent),
+        permissions: z
+          .record(z.string(), z.array(AgentResourcePermissionSchema))
+          .describe(PERMISSIONS_BY_ID_DESCRIPTION),
+      })
+      .openapi('AgentListPermissionsData'),
+    z
+      .object({
+        type: z.literal(PermissionResourceTypeSchema.enum.schedule),
+        permissions: z
+          .record(z.string(), z.array(ScheduleResourcePermissionSchema))
+          .describe(PERMISSIONS_BY_ID_DESCRIPTION),
+      })
+      .openapi('ScheduleListPermissionsData'),
+    z
+      .object({
+        type: z.literal(PermissionResourceTypeSchema.enum.session),
+        permissions: z
+          .record(z.string(), z.array(SessionResourcePermissionSchema))
+          .describe(PERMISSIONS_BY_ID_DESCRIPTION),
+      })
+      .openapi('SessionListPermissionsData'),
+    z
+      .object({
+        type: z.literal(PermissionResourceTypeSchema.enum.tenant),
+        permissions: z
+          .record(z.string(), z.array(TenantScopedResourcePermissionSchema))
+          .describe('Granted actions keyed by entity kind (e.g. `agent` → `CREATE`).'),
+      })
+      .openapi('TenantListPermissionsData'),
+    z
+      .object({
+        type: z.literal(PermissionResourceTypeSchema.enum.sandbox_environment),
+        permissions: z
+          .record(z.string(), z.array(SandboxEnvironmentResourcePermissionSchema))
+          .describe(PERMISSIONS_BY_ID_DESCRIPTION),
+      })
+      .openapi('SandboxEnvironmentListPermissionsData'),
+    z
+      .object({
+        type: z.literal(PermissionResourceTypeSchema.enum.artifact),
+        permissions: z
+          .record(z.string(), z.array(ArtifactResourcePermissionSchema))
+          .describe(PERMISSIONS_BY_ID_DESCRIPTION),
+      })
+      .openapi('ArtifactListPermissionsData'),
+  ])
   .openapi('ListPermissionsData');
 
 export const ListPermissionsResponseSchema = z
@@ -110,38 +115,90 @@ export type SandboxEnvironmentResourcePermission = z.infer<typeof SandboxEnviron
 export type SessionResourcePermission = z.infer<typeof SessionResourcePermissionSchema>;
 export type TenantScopedResourcePermission = z.infer<typeof TenantScopedResourcePermissionSchema>;
 export type ResourcePermission = z.infer<typeof ResourcePermissionSchema>;
-export type ResourceRole = z.infer<typeof ResourceRoleSchema>;
-export type RoleResourceType = (typeof RESOURCE_ROLES)[number]['resource_type'];
 export type ListPermissionsRequest = z.infer<typeof ListPermissionsRequestSchema>;
 export type ListPermissionsData = z.infer<typeof ListPermissionsDataSchema>;
 export type ListPermissionsResponse = z.infer<typeof ListPermissionsResponseSchema>;
+
+/** Resolved actions keyed by resource id, or by entity kind for `tenant`. */
+export interface ResolvedPermissions {
+  type: PermissionResourceType;
+  permissions: Record<string, ResourcePermission[]>;
+}
 
 export const AGENT_USE_PERMISSIONS = [AgentResourcePermissionSchema.enum.USE] as const;
 export const AGENT_OWNER_PERMISSIONS = AgentResourcePermissionSchema.options;
 export const SCHEDULE_OWNER_PERMISSIONS = ScheduleResourcePermissionSchema.options;
 export const SANDBOX_ENVIRONMENT_OWNER_PERMISSIONS = SandboxEnvironmentResourcePermissionSchema.options;
-export const SESSION_OWNER_PERMISSIONS = SessionResourcePermissionSchema.options;
+export const SESSION_OWNER_PERMISSIONS = ['READ', 'MANAGE', 'DELETE'] as const satisfies readonly ResourcePermission[];
 export const ARTIFACT_OWNER_PERMISSIONS = ArtifactResourcePermissionSchema.options;
 export const TENANT_CREATE_AGENT_PERMISSIONS = [TenantScopedResourcePermissionSchema.enum.CREATE] as const;
 export const TENANT_CREATE_SANDBOX_ENVIRONMENT_PERMISSIONS = [
   TenantScopedResourcePermissionSchema.enum.CREATE,
 ] as const;
 
-/** Actions `role` grants on `resource_type`; none for unknown roles. */
-export function roleActions(input: { role: string; resource_type: PermissionResourceType }): ResourcePermission[] {
-  return RESOURCE_ROLES.filter(role => role.name === input.role)
-    .flatMap((role): RoleDefinition['permissions'] => role.permissions)
-    .flatMap(permission => (permission.resource_type === input.resource_type ? permission.actions : []));
-}
-
 /** Response scaffold: every requested id starts with no grants. */
 export function emptyPermissionsByResourceId(resourceIds: readonly string[]): Record<string, ResourcePermission[]> {
   return Object.fromEntries(resourceIds.map(id => [id, [] as ResourcePermission[]]));
 }
 
-export function listPermissionsData(
+export function resolvedPermissions(
   type: PermissionResourceType,
   permissions: Record<string, ResourcePermission[]>,
-): ListPermissionsData {
+): ResolvedPermissions {
   return { type, permissions };
+}
+
+/** Keeps the API actions of one type whose resolved action (`resolved_as`, default itself) was granted. */
+function exposedActions<TAction extends ResourcePermission>(input: {
+  permissions: Record<string, ResourcePermission[]>;
+  actions: readonly TAction[];
+  resolved_as?: Partial<Record<TAction, ResourcePermission>>;
+}): Record<string, TAction[]> {
+  return Object.fromEntries(
+    Object.entries(input.permissions).map(([id, granted]) => [
+      id,
+      input.actions.filter(action => granted.includes(input.resolved_as?.[action] ?? action)),
+    ]),
+  );
+}
+
+/** Maps resolved actions to the per-type actions the API exposes; sessions report READ as USE. */
+export function toListPermissionsData(data: ResolvedPermissions): ListPermissionsData {
+  const { permissions } = data;
+  switch (data.type) {
+    case 'agent':
+      return {
+        type: data.type,
+        permissions: exposedActions({ permissions, actions: AgentResourcePermissionSchema.options }),
+      };
+    case 'schedule':
+      return {
+        type: data.type,
+        permissions: exposedActions({ permissions, actions: ScheduleResourcePermissionSchema.options }),
+      };
+    case 'session':
+      return {
+        type: data.type,
+        permissions: exposedActions({
+          permissions,
+          actions: SessionResourcePermissionSchema.options,
+          resolved_as: { USE: 'READ' },
+        }),
+      };
+    case 'tenant':
+      return {
+        type: data.type,
+        permissions: exposedActions({ permissions, actions: TenantScopedResourcePermissionSchema.options }),
+      };
+    case 'sandbox_environment':
+      return {
+        type: data.type,
+        permissions: exposedActions({ permissions, actions: SandboxEnvironmentResourcePermissionSchema.options }),
+      };
+    case 'artifact':
+      return {
+        type: data.type,
+        permissions: exposedActions({ permissions, actions: ArtifactResourcePermissionSchema.options }),
+      };
+  }
 }

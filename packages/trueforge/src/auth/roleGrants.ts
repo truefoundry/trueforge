@@ -5,12 +5,8 @@ import type { IArtifactStore } from '../db/artifactStore';
 import type { ITeamStore } from '../db/teamStore';
 import type { WithTransaction } from '../db/transaction';
 import type { IUserStore } from '../db/userStore';
-import {
-  RESOURCE_ROLES,
-  type ResourcePermission,
-  type ResourceRole,
-  type RoleResourceType,
-} from '../schemas/permissions';
+import type { ResourcePermission } from '../schemas/permissions';
+import { RESOURCE_ROLES, type ResourceRole, type RoleResourceType } from '../schemas/roles';
 import type { Authorizer } from './authorizer';
 import type { RequestContext } from './identity';
 
@@ -69,18 +65,22 @@ export async function resourcePermissions<TTransaction>(input: {
   return permissions;
 }
 
+/** Map key for one resource of one type. */
 function resourceKey(resource: RoleResource) {
   return JSON.stringify([resource.resource_type, resource.resource_id]);
 }
 
+/** Map key for one subject on one resource. */
 function grantKey(input: { resource_type: string; resource_id: string; subject_type: string; subject_id: string }) {
   return JSON.stringify([input.resource_type, input.resource_id, input.subject_type, input.subject_id]);
 }
 
+/** Map key for one subject on one resource id, ignoring the resource type. */
 function revocationKey(input: RoleRevocation) {
   return JSON.stringify([input.resource_id, input.subject_id]);
 }
 
+/** Rejects grants with a role foreign to the resource type, an unsupported subject, or two roles for one subject. */
 function validateGrants(input: { context: RequestContext; grants: readonly RoleGrant[] }): void {
   const rolesBySubjectResource = new Map<string, string>();
   for (const { subject, role, resource } of input.grants) {
@@ -123,9 +123,10 @@ export async function updateRoleGrants<TTransaction>(input: {
 }): Promise<void> {
   const { deps, context, grants, revocations } = input;
   const { tenant_id } = context;
+  // Reject malformed grants before any lookup.
   validateGrants({ context, grants });
 
-  // Revocations carry no resource type, so their ids are checked against every type.
+  // Load the caller's permissions; revocation ids carry no type, so each is looked up as every type.
   const permissions = new Map<string, ResourcePermission[]>();
   await Promise.all(
     ROLE_RESOURCE_TYPES.map(async resource_type => {
@@ -156,6 +157,7 @@ export async function updateRoleGrants<TTransaction>(input: {
       throw new HTTPException(403, { message: `You cannot manage access to ${input.resource_id}.` });
     }
   };
+  // Grants need MANAGE on their resource; revocations on every type their id resolves to.
   for (const { resource } of grants) {
     requireManage({ resource_id: resource.resource_id, resource_types: [resource.resource_type] });
   }
@@ -163,6 +165,7 @@ export async function updateRoleGrants<TTransaction>(input: {
     requireManage({ resource_id, resource_types: ROLE_RESOURCE_TYPES });
   }
 
+  // Granted users must exist in the tenant.
   const userIds = [
     ...new Set(grants.flatMap(({ subject }) => (subject.subject_type === 'user' ? [subject.subject_id] : []))),
   ];
@@ -174,10 +177,11 @@ export async function updateRoleGrants<TTransaction>(input: {
     }
   }
 
+  // Artifact creators already have access, so they cannot be granted a role.
   const artifactIds = [
     ...new Set(grants.flatMap(({ resource }) => (resource.resource_type === 'artifact' ? [resource.resource_id] : []))),
   ];
-  const creatorIdByArtifactId = await deps.artifactStore.getCreatorIds({ tenant_id, ids: artifactIds });
+  const creatorIdByArtifactId = await deps.artifactStore.getCreatorIds({ tenant_id, artifact_ids: artifactIds });
   if (
     grants.some(
       ({ subject, resource }) =>
@@ -187,6 +191,7 @@ export async function updateRoleGrants<TTransaction>(input: {
     throw new HTTPException(422, { message: 'The artifact creator already has access.' });
   }
 
+  // Session creators already have access, so they cannot be granted a role.
   const sessionIdsByUserId = new Map<string, string[]>();
   for (const { subject, resource } of grants) {
     if (resource.resource_type === 'session' && subject.subject_type === 'user') {
@@ -203,6 +208,7 @@ export async function updateRoleGrants<TTransaction>(input: {
     throw new HTTPException(422, { message: SESSION_CREATOR_HAS_ACCESS_MESSAGE });
   }
 
+  // Index the update so existing roles can be checked under lock.
   const revokedKeys = new Set(revocations.map(revocationKey));
   const grantedRoles = new Map(
     grants.map(({ subject, role, resource }) => [grantKey({ ...resource, ...subject }), role]),
@@ -234,6 +240,7 @@ export async function updateRoleGrants<TTransaction>(input: {
         }
       }
     }
+    // Apply revocations before grants so a role change replaces the old role.
     await deps.accessControlStore.deleteRoleGrants({ tenant_id, revocations }, transaction);
     await deps.accessControlStore.createRoleGrants(
       { tenant_id, grants: grants.map(({ subject, role, resource }) => ({ ...resource, subject, role })) },

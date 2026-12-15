@@ -17,7 +17,7 @@ import { SqliteSessionStore } from '../../../src/db/sqlite/session-store/SqliteS
 import type { Database } from '../../../src/db/sqlite/types';
 import { EmptyTeamStore } from '../../../src/db/teamStore';
 import type { IUserStore } from '../../../src/db/userStore';
-import type { ResourceRole } from '../../../src/schemas/permissions';
+import type { ResourceRole } from '../../../src/schemas/roles';
 
 const TENANT = 'default';
 const SESSION_ID = 'shared-session';

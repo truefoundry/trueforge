@@ -13,7 +13,7 @@ import type { ISandboxEnvironmentStore } from '../db/sandboxEnvironmentStore';
 import type { IScheduleStore } from '../db/scheduleStore';
 import type { ITeamStore } from '../db/teamStore';
 import { listPermissionsRoute } from '../routes/permissionRoutes';
-import type { ListPermissionsRequest } from '../schemas/permissions';
+import { toListPermissionsData, type ListPermissionsRequest } from '../schemas/permissions';
 
 export interface PermissionsRouterDeps<TTransaction> {
   authorizer: Authorizer;
@@ -76,7 +76,7 @@ export function createPermissionsRouter<TTransaction>(deps: PermissionsRouterDep
       };
     }
 
-    const data = await deps.authorizer.getPermissions(input);
+    const data = toListPermissionsData(await deps.authorizer.getPermissions(input));
     return c.json({ data }, 200);
   };
 
