@@ -38,7 +38,8 @@ function contentBlockText(block: CallToolResult['content'][number]): string {
     case 'audio':
       return `[${block.mimeType} ${block.type} omitted]`;
     case 'resource_link':
-      return `[resource link: ${block.uri}]`;
+      // There is no resource-read path, so name/description/mimeType/size are the link's only usable payload.
+      return JSON.stringify(block);
     default:
       return JSON.stringify(block);
   }
