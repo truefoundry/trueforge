@@ -222,10 +222,13 @@ export async function listRoleAssignments<TTransaction>(input: {
       ? deps.virtualAccountStore.getVirtualAccountsByIds({ context, ids: virtualAccountIds })
       : [],
   ]);
+  // Blank names are dropped so the subject id is shown instead.
+  const namesById = (entries: { id: string; display_name: string }[]) =>
+    new Map(entries.filter(entry => entry.display_name.trim() !== '').map(entry => [entry.id, entry.display_name]));
   const displayNames = {
-    user: new Map(users.map(user => [user.id, user.display_name])),
-    team: new Map(teams.map(team => [team.id, team.display_name])),
-    virtual_account: new Map(virtualAccounts.map(account => [account.id, account.display_name])),
+    user: namesById(users),
+    team: namesById(teams),
+    virtual_account: namesById(virtualAccounts),
   };
   const assignments = grants.map(({ subject_type, subject_id, role, created_at }): ListRoleAssignmentsResponseItem => ({
     subject: {

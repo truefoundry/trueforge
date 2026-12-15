@@ -1,7 +1,7 @@
 import type { Kysely, Transaction } from 'kysely';
 import { TrueForgeAuthorizer } from '../../../src/auth/authorizer';
 import type { RequestContext } from '../../../src/auth/identity';
-import { updateRoleGrants, type RoleGrantDeps } from '../../../src/auth/roleGrants';
+import { listRoleAssignments, updateRoleGrants, type RoleGrantDeps } from '../../../src/auth/roleGrants';
 import type { RoleGrantSubject } from '../../../src/db/accessControlStore';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import { SqliteAccessControlStore } from '../../../src/db/sqlite/access-control-store/SqliteAccessControlStore';
@@ -337,5 +337,41 @@ describe('updateRoleGrants', () => {
     ).rejects.toMatchObject({ status: 422, message: 'The resource creator already has access.' });
     expect(getCreatorIds).toHaveBeenCalledTimes(1);
     expect(await artifactRoles()).toEqual([]);
+  });
+
+  it('lists blank display names as the subject id', async () => {
+    await update({
+      caller: 'owner',
+      grants: [
+        artifactGrant({ subject: user('alice'), role: 'artifact-viewer' }),
+        artifactGrant({ subject: { subject_type: 'team', subject_id: 'eng' }, role: 'artifact-viewer' }),
+      ],
+    });
+    deps = {
+      ...deps,
+      userStore: {
+        ...userStore,
+        getUsersByIds: ({ ids }) =>
+          Promise.resolve(ids.map(id => ({ id, display_name: '', email: `${id}@example.com` }))),
+      },
+      teamStore: {
+        ...teamStore,
+        getTeamsByIds: ({ ids }) => Promise.resolve(ids.map(id => ({ id, display_name: ' ' }))),
+      },
+    };
+
+    const { data } = await listRoleAssignments({
+      deps,
+      context: contextFor('owner'),
+      resource_type: 'artifact',
+      resource_id: ARTIFACT_ID,
+      limit: 50,
+      page_token: undefined,
+    });
+
+    expect(data.map(({ subject }) => [subject.subject_id, subject.subject_display_name]).sort()).toEqual([
+      ['alice', 'alice'],
+      ['eng', 'eng'],
+    ]);
   });
 });
