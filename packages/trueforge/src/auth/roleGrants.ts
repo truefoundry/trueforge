@@ -60,11 +60,7 @@ function revocationKey(input: RoleAssignmentRevocation) {
 function validateGrants(input: { context: RequestContext; grants: readonly RoleAssignmentGrant[] }): void {
   const rolesBySubjectResource = new Map<string, string>();
   for (const { subject, role, resource } of input.grants) {
-    if (
-      !ROLES.some(
-        definition => definition.name === role && definition.resource_type === resource.resource_type,
-      )
-    ) {
+    if (!ROLES.some(definition => definition.name === role && definition.resource_type === resource.resource_type)) {
       throw new HTTPException(422, {
         message: `Role ${role} cannot be granted on resource type ${resource.resource_type}.`,
       });
