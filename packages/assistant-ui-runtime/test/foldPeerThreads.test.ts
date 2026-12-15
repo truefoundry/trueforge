@@ -36,6 +36,35 @@ const SWITCH_DECISION = {
   probabilities: [{ value: 'adaptive', probability: 0.9 }],
 };
 
+describe('tool call timing', () => {
+  it('stamps start and finish times from the model message and tool response', () => {
+    const state = new PeerThreadFoldState();
+    ingestTurnEvent(state, {
+      type: 'model.message',
+      id: 'm-time',
+      threadId: ROOT_THREAD_ID,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      toolCalls: [{ id: 'call-1', type: 'function', function: { name: 'search', arguments: '{}' } }],
+    });
+    ingestTurnEvent(state, {
+      type: 'tool.response',
+      id: 'r-time',
+      threadId: ROOT_THREAD_ID,
+      toolCallId: 'call-1',
+      content: 'ok',
+      createdAt: '2026-01-01T00:00:02.500Z',
+    });
+
+    const part = buildRootAssistantContent(state).find(item => item.type === 'tool-call');
+    expect(part).toMatchObject({
+      timing: {
+        startedAt: Date.parse('2026-01-01T00:00:00.000Z'),
+        completedAt: Date.parse('2026-01-01T00:00:02.500Z'),
+      },
+    });
+  });
+});
+
 describe('deriveLastUsedModel', () => {
   it('returns the model of the root thread latest model message', () => {
     const state = new PeerThreadFoldState();

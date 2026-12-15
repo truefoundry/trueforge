@@ -12,6 +12,7 @@ export const MESSAGE_CUSTOM_KEY = {
   TOOL_APPROVAL_THREAD_ID: 'toolApprovalThreadId',
   TOOL_RESPONSE_THREAD_ID: 'toolResponseThreadId',
   TURN_ID: 'turnId',
+  AGENT_STEP_REASONING_TIMES: 'agentStepReasoningTimes',
 } as const;
 
 /** Wire cancel reason from `turn.done` — UI reads this for the cancelled banner. */
@@ -27,6 +28,8 @@ export type CodeModeParents = Record<string, string>;
 export interface ToolCallGrouping {
   parallelToolGroups: ParallelToolGroups;
   codeModeParents: CodeModeParents;
+  /** Model-message start times for reasoning parts, in the order those parts appear. */
+  reasoningStartedAtMs: number[];
 }
 
 /** Keys written to `ThreadMessage.metadata.custom` by this runtime adapter. */
@@ -40,6 +43,8 @@ export interface TrueForgeMessageCustomMetadata {
   /** When a tool call is replayed in a later model.message (e.g. after an approval), it keeps the first id so it stays in its original group. */
   [MESSAGE_CUSTOM_KEY.PARALLEL_TOOL_GROUPS]?: ParallelToolGroups;
   [MESSAGE_CUSTOM_KEY.CODE_MODE_PARENTS]?: CodeModeParents;
+  /** Start time of each reasoning part, used to include thinking in the Agent steps total. */
+  [MESSAGE_CUSTOM_KEY.AGENT_STEP_REASONING_TIMES]?: number[];
   [CANCELLATION_REASON_CUSTOM_KEY]?: string;
   [MESSAGE_CUSTOM_KEY.TOOL_APPROVAL_THREAD_ID]?: string;
   [MESSAGE_CUSTOM_KEY.TOOL_RESPONSE_THREAD_ID]?: string;
