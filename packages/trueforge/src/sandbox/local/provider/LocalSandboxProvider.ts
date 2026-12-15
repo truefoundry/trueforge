@@ -9,6 +9,7 @@ import type {
 } from '@truefoundry/trueforge-core/core';
 import {
   absolutizeRelativeExecEnv,
+  execDurationMsSince,
   getOperationMetrics,
   SandboxFileNotFoundError,
   SandboxFileTooLargeError,
@@ -623,26 +624,38 @@ export class LocalSandboxProvider implements SandboxProvider {
       const timeoutSeconds = params.timeoutSeconds ?? this.defaultExecTimeoutSeconds;
       const env =
         params.env === undefined ? undefined : absolutizeRelativeExecEnv({ root: sandboxRootPath, env: params.env });
-      const session = await runSupervisorSession({
-        sandboxRootPath,
-        platform: this.support.platform,
-        shell: this.support.shell,
-        command: params.command,
-        cwd,
-        ...(env === undefined ? {} : { env }),
-        timeoutMs: timeoutSeconds * 1000,
-      });
-      if (session.timedOut) {
-        getOperationMetrics()?.recordSandboxInterruption({ reason: 'exec_timeout' });
+      // Start after sandbox setup so venv creation stays outside the command wall time.
+      const commandStartedMs = performance.now();
+      try {
+        const session = await runSupervisorSession({
+          sandboxRootPath,
+          platform: this.support.platform,
+          shell: this.support.shell,
+          command: params.command,
+          cwd,
+          ...(env === undefined ? {} : { env }),
+          timeoutMs: timeoutSeconds * 1000,
+        });
+        const execDurationMs = execDurationMsSince(commandStartedMs);
+        if (session.timedOut) {
+          getOperationMetrics()?.recordSandboxInterruption({ reason: 'exec_timeout' });
+        }
+        if (session.protocolError !== undefined) {
+          return { success: false, error: session.protocolError, execDurationMs };
+        }
+        const result = session.stdoutText + (session.stderrText ? session.stderrText : '');
+        return {
+          success: true,
+          response: { exitCode: session.exitCode, result },
+          execDurationMs,
+        };
+      } catch (error) {
+        if (error instanceof SandboxNotAvailableError) {
+          throw error;
+        }
+        const message = error instanceof Error ? error.message : String(error);
+        return { success: false, error: message, execDurationMs: execDurationMsSince(commandStartedMs) };
       }
-      if (session.protocolError !== undefined) {
-        return { success: false, error: session.protocolError };
-      }
-      const result = session.stdoutText + (session.stderrText ? session.stderrText : '');
-      return {
-        success: true,
-        response: { exitCode: session.exitCode, result },
-      };
     } catch (error) {
       if (error instanceof SandboxNotAvailableError) {
         throw error;

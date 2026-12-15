@@ -30,6 +30,7 @@ import {
   SANDBOX_TOOL_NAMES,
   SUB_AGENT_TOOL_NAME,
   formatDuration,
+  formatSandboxExecDuration,
   getAskUserAnswerResult,
   getJsonDisplayValue,
   getToolResultContent,
@@ -287,7 +288,12 @@ export const ToolCallContainer: ToolCallMessagePartComponent = part => {
 
   if (isSandbox) {
     const { command, intent, argsJson } = parseSandboxArgs(part.argsText);
-    const { exitCode, resultText, resultJson } = parseSandboxResult(resultString);
+    const { exitCode, resultText, resultJson, execDurationMs } = parseSandboxResult(resultString);
+    const sandboxDurationText = formatSandboxExecDuration({
+      ...(execDurationMs !== undefined ? { execDurationMs } : {}),
+      ...(elapsedMs !== undefined ? { toolCallElapsedMs: elapsedMs } : {}),
+      running: status === 'running',
+    });
     return (
       <SandboxToolCallContainer
         name={part.toolName}
@@ -295,7 +301,7 @@ export const ToolCallContainer: ToolCallMessagePartComponent = part => {
         status={status}
         expanded={expanded}
         onToggle={onToggle}
-        durationText={durationText}
+        durationText={sandboxDurationText}
         command={command}
         exitCode={exitCode}
         argsJson={argsJson}

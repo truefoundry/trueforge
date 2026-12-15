@@ -70,6 +70,7 @@ describe('TFYSandboxProvider.exec timeouts', () => {
     expect(result).toEqual({
       success: false,
       error: `Sandbox exec to ${SERVER_URL}/exec timed out after ${String(TIMEOUT_SECONDS)}s`,
+      execDurationMs: expect.any(Number),
     });
   });
 

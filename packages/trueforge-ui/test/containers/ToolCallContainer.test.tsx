@@ -157,6 +157,32 @@ describe('ToolCallContainer', () => {
     );
   });
 
+  it('shows sandbox exec wall time and tool-call elapsed time when both are available', () => {
+    const SandboxToolCallCard = createSandboxToolCallCardProbe();
+    const startedAt = Date.parse('2026-01-01T00:00:00.000Z');
+
+    renderToolCallMessage(
+      [
+        {
+          type: 'tool-call',
+          toolCallId: 'sandbox-timed',
+          toolName: 'exec',
+          args: {},
+          argsText: JSON.stringify({ command: 'ls', intent: 'List files' }),
+          result: { success: true, response: { exitCode: 0, result: 'ok' }, execDurationMs: 1500 },
+          timing: { startedAt, completedAt: startedAt + 4200 },
+        },
+      ],
+      { SandboxToolCallCard },
+    );
+
+    expect(SandboxToolCallCard.mock.calls[0]?.[0]).toEqual(
+      expect.objectContaining({
+        durationText: '1.5s exec · 4.2s tool',
+      }),
+    );
+  });
+
   it('marks sandbox calls with MCP error payloads as failed', () => {
     const SandboxToolCallCard = createSandboxToolCallCardProbe();
     const result = {

@@ -4,12 +4,21 @@ import type { CodeModeTransport } from '../codeMode/CodeModeTransport';
 export interface ExecSuccessResult {
   success: true;
   response: { exitCode: number; result: string };
+  /** Wall time of the sandbox command itself, in milliseconds, when the provider measured it. */
+  execDurationMs?: number;
 }
 
 /** Sandbox infrastructure failure — command never ran (e.g. network error, auth failure). */
 export interface ExecErrorResult {
   success: false;
   error: string;
+  /** Wall time spent until the sandbox command failed, in milliseconds, when the provider measured it. */
+  execDurationMs?: number;
+}
+
+/** Milliseconds since `startedMs` on the monotonic clock, rounded for display and storage. */
+export function execDurationMsSince(startedMs: number): number {
+  return Math.max(0, Math.round(performance.now() - startedMs));
 }
 
 export type ExecResult = ExecSuccessResult | ExecErrorResult;

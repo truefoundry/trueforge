@@ -301,7 +301,7 @@ export type {
   DaytonaSandboxEnvironmentOptions,
 } from './sandbox/provider/DaytonaSandboxEnvironment';
 export { absolutizeRelativeExecEnv } from './sandbox/provider/execEnv';
-export { ensureExecSuccess, shellEscape } from './sandbox/provider/Provider';
+export { ensureExecSuccess, execDurationMsSince, shellEscape } from './sandbox/provider/Provider';
 export type {
   ExecErrorResult,
   ExecResult,

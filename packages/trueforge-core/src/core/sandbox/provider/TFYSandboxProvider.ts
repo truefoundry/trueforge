@@ -17,6 +17,7 @@ import {
 } from '../SandboxErrors';
 import { absolutizeRelativeExecEnv } from './execEnv';
 import {
+  execDurationMsSince,
   shellEscape,
   type ExecResult,
   type SandboxExecParams,
@@ -205,6 +206,7 @@ export class TFYSandboxProvider implements SandboxProvider {
           return {
             success: false,
             error: `Sandbox server returned ${String(response.status)} from ${execUrl}: ${text}`,
+            execDurationMs: execDurationMsSince(startedMs),
           };
         }
 
@@ -214,7 +216,7 @@ export class TFYSandboxProvider implements SandboxProvider {
           startedMs,
           timeoutSeconds,
         });
-        return result;
+        return { ...result, execDurationMs: execDurationMsSince(startedMs) };
       } catch (e: unknown) {
         if (e instanceof Error && e.name === 'AbortError') {
           getOperationMetrics()?.recordSandboxInterruption({ reason: 'exec_timeout' });
@@ -226,6 +228,7 @@ export class TFYSandboxProvider implements SandboxProvider {
           return {
             success: false,
             error: `Sandbox exec to ${execUrl} timed out after ${String(timeoutSeconds)}s`,
+            execDurationMs: execDurationMsSince(startedMs),
           };
         }
         this.logger.error('Sandbox exec failed', {
@@ -236,6 +239,7 @@ export class TFYSandboxProvider implements SandboxProvider {
         return {
           success: false,
           error: `Sandbox exec to ${execUrl} failed: ${describeUnknownError(e)}`,
+          execDurationMs: execDurationMsSince(startedMs),
         };
       } finally {
         clearTimeout(timer);

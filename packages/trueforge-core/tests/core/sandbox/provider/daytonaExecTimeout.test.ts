@@ -58,7 +58,7 @@ describe('DaytonaSandboxProvider.exec timeouts', () => {
 
     expect(mockMetrics.recordSandboxInterruption).toHaveBeenCalledTimes(1);
     expect(mockMetrics.recordSandboxInterruption).toHaveBeenCalledWith({ reason: 'exec_timeout' });
-    expect(result).toEqual({ success: false, error: 'command timed out' });
+    expect(result).toEqual({ success: false, error: 'command timed out', execDurationMs: expect.any(Number) });
   });
 
   it('does not record other exec failures', async () => {
@@ -67,6 +67,6 @@ describe('DaytonaSandboxProvider.exec timeouts', () => {
     const result = await makeProvider(makeSandbox(executeCommand)).exec({ sandboxId: SANDBOX_ID, command: 'ls' });
 
     expect(mockMetrics.recordSandboxInterruption).not.toHaveBeenCalled();
-    expect(result).toEqual({ success: false, error: 'boom' });
+    expect(result).toEqual({ success: false, error: 'boom', execDurationMs: expect.any(Number) });
   });
 });
