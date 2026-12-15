@@ -9,6 +9,7 @@ import type {
 } from '@truefoundry/trueforge-core/core';
 import {
   absolutizeRelativeExecEnv,
+  getOperationMetrics,
   SandboxFileNotFoundError,
   SandboxFileTooLargeError,
   SandboxNotAvailableError,
@@ -631,6 +632,9 @@ export class LocalSandboxProvider implements SandboxProvider {
         ...(env === undefined ? {} : { env }),
         timeoutMs: timeoutSeconds * 1000,
       });
+      if (session.timedOut) {
+        getOperationMetrics()?.recordSandboxInterruption({ reason: 'exec_timeout' });
+      }
       if (session.protocolError !== undefined) {
         return { success: false, error: session.protocolError };
       }

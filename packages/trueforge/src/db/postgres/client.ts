@@ -5,6 +5,7 @@ import pg, { Pool } from 'pg';
 import type { PostgresSslConfig } from '../../config';
 import { getTrueForgePostgresSchema } from './schema';
 import type { Database } from './types';
+import { WellFormedJsonPlugin } from './wellFormedJsonPlugin';
 
 const INT8_OID = 20;
 /**
@@ -67,6 +68,7 @@ export function createDb(options: {
     dialect: new PostgresDialect({
       pool,
     }),
+    plugins: [new WellFormedJsonPlugin()],
     log(event) {
       getOperationMetrics()?.recordPostgresQuery({
         outcome: event.level === 'error' ? 'error' : 'success',
