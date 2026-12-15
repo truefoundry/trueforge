@@ -1,11 +1,19 @@
+import type { TokenPagination } from '@truefoundry/trueforge-core/agent-session';
 import { HTTPException } from 'hono/http-exception';
-import type { IAccessControlStore, RoleGrantSubject } from '../db/accessControlStore';
+import type { IAccessControlStore } from '../db/accessControlStore';
 import type { IArtifactStore } from '../db/artifactStore';
 import type { ITeamStore } from '../db/teamStore';
 import type { WithTransaction } from '../db/transaction';
 import type { IUserStore } from '../db/userStore';
+import type { IVirtualAccountStore } from '../db/virtualAccountStore';
 import type { ResolvedPermission } from '../schemas/permissions';
-import { ROLES, type Role } from '../schemas/roles';
+import type {
+  RoleAssignment,
+  RoleAssignmentGrant,
+  RoleAssignmentResourceType,
+  RoleAssignmentRevocation,
+} from '../schemas/roleAssignment';
+import { ROLES, RoleSchema } from '../schemas/roles';
 import type { Authorizer } from './authorizer';
 import type { RequestContext } from './identity';
 
@@ -15,34 +23,15 @@ export interface RoleGrantDeps<TTransaction> {
   artifactStore: IArtifactStore;
   teamStore: ITeamStore;
   userStore: IUserStore;
+  virtualAccountStore: IVirtualAccountStore;
   withTransaction: WithTransaction<TTransaction>;
-}
-
-/** Resource types roles can be granted on through role grant updates. */
-type RoleGrantResourceType = 'artifact';
-
-interface RoleResource {
-  resource_type: RoleGrantResourceType;
-  resource_id: string;
-}
-
-export interface RoleGrant {
-  subject: RoleGrantSubject;
-  role: Role;
-  resource: RoleResource;
-}
-
-/** Removes every role `subject_id` holds on `resource_id`. */
-export interface RoleRevocation {
-  subject_id: string;
-  resource_id: string;
 }
 
 /** The caller's permissions on resources of `resource_type`. */
 export async function resourcePermissions<TTransaction>(input: {
   deps: Pick<RoleGrantDeps<TTransaction>, 'authorizer' | 'accessControlStore' | 'artifactStore' | 'teamStore'>;
   context: RequestContext;
-  resource_type: RoleGrantResourceType;
+  resource_type: RoleAssignmentResourceType;
   resource_ids: readonly string[];
 }): Promise<Record<string, ResolvedPermission[]>> {
   const { deps } = input;
@@ -63,15 +52,19 @@ function grantKey(input: { resource_id: string; subject_type: string; subject_id
 }
 
 /** Map key for one subject on one resource id. */
-function revocationKey(input: RoleRevocation) {
+function revocationKey(input: RoleAssignmentRevocation) {
   return JSON.stringify([input.resource_id, input.subject_id]);
 }
 
 /** Rejects grants with a role foreign to the resource type, a foreign tenant, or two roles for one subject. */
-function validateGrants(input: { context: RequestContext; grants: readonly RoleGrant[] }): void {
+function validateGrants(input: { context: RequestContext; grants: readonly RoleAssignmentGrant[] }): void {
   const rolesBySubjectResource = new Map<string, string>();
   for (const { subject, role, resource } of input.grants) {
-    if (!ROLES.some(definition => definition.name === role && definition.resource_type === resource.resource_type)) {
+    if (
+      !ROLES.some(
+        definition => definition.name === role && definition.resource_type === resource.resource_type,
+      )
+    ) {
       throw new HTTPException(422, {
         message: `Role ${role} cannot be granted on resource type ${resource.resource_type}.`,
       });
@@ -94,8 +87,8 @@ function validateGrants(input: { context: RequestContext; grants: readonly RoleG
 export async function updateRoleGrants<TTransaction>(input: {
   deps: RoleGrantDeps<TTransaction>;
   context: RequestContext;
-  grants: readonly RoleGrant[];
-  revocations: readonly RoleRevocation[];
+  grants: readonly RoleAssignmentGrant[];
+  revocations: readonly RoleAssignmentRevocation[];
 }): Promise<void> {
   const { deps, context, grants, revocations } = input;
   const { tenant_id } = context;
@@ -168,4 +161,70 @@ export async function updateRoleGrants<TTransaction>(input: {
       transaction,
     );
   });
+}
+
+/** Subjects granted a role on the resource. Needs READ; 404 without access, 403 without READ. */
+export async function listRoleAssignments<TTransaction>(input: {
+  deps: RoleGrantDeps<TTransaction>;
+  context: RequestContext;
+  resource_type: RoleAssignmentResourceType;
+  resource_id: string;
+  limit: number;
+  page_token: string | undefined;
+}): Promise<{ data: RoleAssignment[]; pagination: TokenPagination }> {
+  const { deps, context, resource_type, resource_id } = input;
+  const { tenant_id } = context;
+  const permissions = await resourcePermissions({ deps, context, resource_type, resource_ids: [resource_id] });
+  const actions = permissions[resource_id] ?? [];
+  if (actions.length === 0) {
+    throw new HTTPException(404, { message: `Resource not found: ${resource_id}` });
+  }
+  if (!actions.includes('READ')) {
+    throw new HTTPException(403, { message: `You cannot list role assignments on ${resource_id}.` });
+  }
+
+  const { data, pagination } = await deps.accessControlStore.listResourceRoleGrants({
+    tenant_id,
+    resource_type,
+    resource_id,
+    limit: input.limit,
+    page_token: input.page_token,
+  });
+  const assignments = data.flatMap((grant): RoleAssignment[] => {
+    const role = RoleSchema.safeParse(grant.role);
+    if (!role.success) {
+      return [];
+    }
+    const { subject_type, subject_id } = grant;
+    return [
+      {
+        subject: { subject_type, subject_id, subject_display_name: subject_id },
+        role: role.data,
+        created_at: grant.created_at,
+      },
+    ];
+  });
+  const idsOfType = (subject_type: RoleAssignment['subject']['subject_type']) =>
+    assignments.flatMap(({ subject }) => (subject.subject_type === subject_type ? [subject.subject_id] : []));
+  const userIds = idsOfType('user');
+  const teamIds = idsOfType('team');
+  const virtualAccountIds = idsOfType('virtual_account');
+  const [users, teams, virtualAccounts] = await Promise.all([
+    userIds.length > 0 ? deps.userStore.getUsersByIds({ context, ids: userIds }) : [],
+    teamIds.length > 0 ? deps.teamStore.getTeamsByIds({ context, ids: teamIds }) : [],
+    virtualAccountIds.length > 0
+      ? deps.virtualAccountStore.getVirtualAccountsByIds({ context, ids: virtualAccountIds })
+      : [],
+  ]);
+  const displayNames = {
+    user: new Map(users.map(user => [user.id, user.display_name])),
+    team: new Map(teams.map(team => [team.id, team.display_name])),
+    virtual_account: new Map(virtualAccounts.map(account => [account.id, account.display_name])),
+  };
+  for (const { subject } of assignments) {
+    if (subject.subject_type !== 'tenant') {
+      subject.subject_display_name = displayNames[subject.subject_type].get(subject.subject_id) ?? subject.subject_id;
+    }
+  }
+  return { data: assignments, pagination };
 }

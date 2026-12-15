@@ -64,6 +64,7 @@ import type { ISkillStore } from './db/skillStore';
 import type { ITeamStore } from './db/teamStore';
 import type { WithTransaction } from './db/transaction';
 import type { IUserStore } from './db/userStore';
+import type { IVirtualAccountStore } from './db/virtualAccountStore';
 import type { IWebSearchProviderStore } from './db/webSearchProviderStore';
 import type { HttpMetrics } from './http/prometheus';
 import { createServerTimingMiddleware } from './http/serverTiming';
@@ -359,6 +360,8 @@ export interface ServerDeps<TTransaction> {
   teamStore: ITeamStore;
   /** Tenant users that sessions can be shared with. */
   userStore: IUserStore;
+  /** Tenant virtual accounts that artifacts can be shared with. */
+  virtualAccountStore: IVirtualAccountStore;
   webSearchCatalog: WebSearchCatalog;
   /** DB singleton, or the env-backed shared store in TrueFoundry mode. */
   webSearchProviderStore: IWebSearchProviderStore<TTransaction>;
@@ -597,6 +600,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
         artifactStore: deps.artifactStore,
         teamStore: deps.teamStore,
         userStore: deps.userStore,
+        virtualAccountStore: deps.virtualAccountStore,
         resolveRequestContext,
         withTransaction: deps.withTransaction,
       }),

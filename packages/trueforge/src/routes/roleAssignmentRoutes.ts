@@ -19,7 +19,7 @@ export const listRoleAssignmentsRoute = createRoute({
   tags: [OpenApiTag.USERS],
   summary: 'List role assignments',
   description:
-    'List the subjects granted a role on an artifact, oldest grant first. Requires read access to the artifact.',
+    'List the subjects granted a role on a resource, oldest grant first. Requires read access to the resource.',
   'x-fern-sdk-group-name': ['role_assignments'],
   'x-fern-sdk-method-name': 'list',
   'x-fern-pagination': TOKEN_PAGINATION,
@@ -41,11 +41,11 @@ export const listRoleAssignmentsRoute = createRoute({
     },
     403: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Caller cannot read the artifact.',
+      description: 'Caller cannot read the resource.',
     },
     404: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Artifact not found or not accessible to the caller.',
+      description: 'Resource not found or not accessible to the caller.',
     },
   },
 });
@@ -56,7 +56,7 @@ export const updateRoleAssignmentsRoute = createRoute({
   tags: [OpenApiTag.USERS],
   summary: 'Update role assignments',
   description:
-    'Grant and revoke artifact roles in one atomic request; revokes apply first. Requires manage access to every artifact. Changing a role needs a revoke of the existing role.',
+    'Grant and revoke roles on resources in one atomic request; revokes apply first. Requires manage access to every resource. Changing a role needs a revoke of the existing role.',
   'x-fern-sdk-group-name': ['role_assignments'],
   'x-fern-sdk-method-name': 'update',
   request: {
@@ -80,11 +80,11 @@ export const updateRoleAssignmentsRoute = createRoute({
     },
     403: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Caller cannot manage an artifact.',
+      description: 'Caller cannot manage a resource.',
     },
     404: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Artifact not found or not accessible to the caller.',
+      description: 'Resource not found or not accessible to the caller.',
     },
     409: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },

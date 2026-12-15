@@ -3,7 +3,7 @@ import type { Context } from 'hono';
 import type { Kysely } from 'kysely';
 import { createRoleAssignmentsRouter } from '../../../src/apis/roleAssignments';
 import { TrueForgeAuthorizer } from '../../../src/auth/authorizer';
-import type { RequestContext } from '../../../src/auth/identity';
+import { TRUEFOUNDRY_VIRTUAL_ACCOUNT_SUBJECT_TYPE, type RequestContext } from '../../../src/auth/identity';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import { SqliteAccessControlStore } from '../../../src/db/sqlite/access-control-store/SqliteAccessControlStore';
 import { SqliteArtifactStore } from '../../../src/db/sqlite/artifact-store/SqliteArtifactStore';
@@ -11,6 +11,7 @@ import { createSqliteDb } from '../../../src/db/sqlite/client';
 import type { Database } from '../../../src/db/sqlite/types';
 import type { ITeamStore } from '../../../src/db/teamStore';
 import type { IUserStore } from '../../../src/db/userStore';
+import type { IVirtualAccountStore } from '../../../src/db/virtualAccountStore';
 import { ListRoleAssignmentsResponseSchema } from '../../../src/schemas/roleAssignment';
 import { mountWithErrorHandler } from '../mountWithErrorHandler';
 
@@ -18,11 +19,12 @@ const TENANT = 'default';
 const SESSION_ID = 'creator-session';
 const ARTIFACT_ID = 'shared-artifact';
 const CALLER_HEADER = 'x-test-caller';
+const CALLER_TYPE_HEADER = 'x-test-caller-type';
 
-function contextFor(caller: string): RequestContext {
+function contextFor(input: { id: string; type: string }): RequestContext {
   return {
     tenant_id: TENANT,
-    subject: { id: caller, type: 'user', display_name: caller },
+    subject: { ...input, display_name: input.id },
     roles: [],
     user_credential: null,
   };
@@ -44,20 +46,32 @@ const teamStore: ITeamStore = {
   getTeamsByIds: ({ ids }) => Promise.resolve(ids.includes('eng') ? [{ id: 'eng', display_name: 'Engineering' }] : []),
 };
 
+const virtualAccountStore: IVirtualAccountStore = {
+  getVirtualAccountsByIds: ({ ids }) =>
+    Promise.resolve(ids.includes('bot') ? [{ id: 'bot', display_name: 'Build Bot' }] : []),
+};
+
 describe('role assignments API', () => {
   let db: Kysely<Database>;
   let app: OpenAPIHono;
   let accessControlStore: SqliteAccessControlStore;
 
+  function callerHeaders(caller: string): Record<string, string> {
+    const [type, id] = caller.startsWith('va:')
+      ? [TRUEFOUNDRY_VIRTUAL_ACCOUNT_SUBJECT_TYPE, caller.slice(3)]
+      : ['user', caller];
+    return { [CALLER_HEADER]: id, [CALLER_TYPE_HEADER]: type };
+  }
+
   function list(caller: string, query: string): Promise<Response> {
-    return Promise.resolve(app.request(`/?${query}`, { headers: { [CALLER_HEADER]: caller } }));
+    return Promise.resolve(app.request(`/?${query}`, { headers: callerHeaders(caller) }));
   }
 
   function update(caller: string, body: unknown): Promise<Response> {
     return Promise.resolve(
       app.request('/', {
         method: 'POST',
-        headers: { [CALLER_HEADER]: caller, 'content-type': 'application/json' },
+        headers: { ...callerHeaders(caller), 'content-type': 'application/json' },
         body: JSON.stringify(body),
       }),
     );
@@ -94,8 +108,10 @@ describe('role assignments API', () => {
         artifactStore,
         teamStore,
         userStore,
+        virtualAccountStore,
         withTransaction: callback => db.transaction().execute(callback),
-        resolveRequestContext: (c: Context) => contextFor(c.req.header(CALLER_HEADER) ?? 'owner'),
+        resolveRequestContext: (c: Context) =>
+          contextFor({ id: c.req.header(CALLER_HEADER) ?? 'owner', type: c.req.header(CALLER_TYPE_HEADER) ?? 'user' }),
       }),
     );
     await artifactStore.createVersion({
@@ -139,12 +155,13 @@ describe('role assignments API', () => {
     expect(ListRoleAssignmentsResponseSchema.parse(await response.json()).data).toHaveLength(1);
   });
 
-  it('shows team names and falls back to the id for other subjects', async () => {
+  it('shows team and virtual account names and falls back to the id for unknown subjects', async () => {
     await update('owner', {
       grant: [
         artifactGrant('eng', 'artifact-viewer', 'team'),
         artifactGrant('gone', 'artifact-viewer', 'team'),
         artifactGrant('bot', 'artifact-editor', 'virtual_account'),
+        artifactGrant('old-bot', 'artifact-viewer', 'virtual_account'),
       ],
     });
 
@@ -154,7 +171,20 @@ describe('role assignments API', () => {
     expect(body.data.map(({ subject }) => [subject.subject_type, subject.subject_display_name]).sort()).toEqual([
       ['team', 'Engineering'],
       ['team', 'gone'],
-      ['virtual_account', 'bot'],
+      ['virtual_account', 'Build Bot'],
+      ['virtual_account', 'old-bot'],
+    ]);
+  });
+
+  it('lets a virtual account caller list and manage through its granted role', async () => {
+    await update('owner', { grant: [artifactGrant('bot', 'artifact-manager', 'virtual_account')] });
+
+    expect((await list('va:bot', `resource_type=artifact&resource_id=${ARTIFACT_ID}`)).status).toBe(200);
+    expect((await update('va:bot', { grant: [artifactGrant('alice', 'artifact-viewer')] })).status).toBe(200);
+    expect((await list('va:other-bot', `resource_type=artifact&resource_id=${ARTIFACT_ID}`)).status).toBe(404);
+    expect(await artifactRoles()).toEqual([
+      ['user', 'alice', 'artifact-viewer'],
+      ['virtual_account', 'bot', 'artifact-manager'],
     ]);
   });
 

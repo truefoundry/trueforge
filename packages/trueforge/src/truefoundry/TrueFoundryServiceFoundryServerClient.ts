@@ -123,6 +123,7 @@ const SERVICE_FOUNDRY_OPERATIONS: {
   readonly vendToken: ServiceFoundryOperation;
   readonly peekUsers: ServiceFoundryOperation;
   readonly peekTeams: ServiceFoundryOperation;
+  readonly peekVirtualAccounts: ServiceFoundryOperation;
 } = {
   listProviderIntegrations: 'model_providers',
   listGatewayInstallations: 'gateway_installations',
@@ -145,6 +146,7 @@ const SERVICE_FOUNDRY_OPERATIONS: {
   vendToken: 'vend_token',
   peekUsers: 'users',
   peekTeams: 'teams',
+  peekVirtualAccounts: 'virtual_accounts',
 };
 
 const ServiceFoundryErrorSchema = z.object({
@@ -193,16 +195,21 @@ const PeekUsersResponseSchema = z.object({
 export type PeekUser = z.infer<typeof PeekUserSchema>;
 export type PeekUsersResponse = z.infer<typeof PeekUsersResponseSchema>;
 
-const PeekTeamSchema = z.object({
+/** Peeked teams and virtual accounts carry only an id and a name. */
+const PeekNamedSubjectSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
 });
 
 const PeekTeamsResponseSchema = z.object({
-  teams: z.array(PeekTeamSchema),
+  teams: z.array(PeekNamedSubjectSchema),
 });
 
-export type PeekTeam = z.infer<typeof PeekTeamSchema>;
+const PeekVirtualAccountsResponseSchema = z.object({
+  virtualAccounts: z.array(PeekNamedSubjectSchema),
+});
+
+export type PeekNamedSubject = z.infer<typeof PeekNamedSubjectSchema>;
 
 export interface PutRemoteAgentInput {
   accessToken: string;
@@ -810,16 +817,43 @@ export class TrueFoundryServiceFoundryServerClient {
   }
 
   /** `GET v1/subjects/peek` for tenant teams by id, with the caller's token. */
-  async peekTeams(input: { accessToken: string; ids: readonly string[] }): Promise<PeekTeam[]> {
-    const payload = await this.#requestJson({
+  async peekTeams(input: { accessToken: string; ids: readonly string[] }): Promise<PeekNamedSubject[]> {
+    const { teams } = await this.#peekSubjectsByIds({
+      ...input,
       operation: SERVICE_FOUNDRY_OPERATIONS.peekTeams,
+      subjectType: 'team',
+      schema: PeekTeamsResponseSchema,
+    });
+    return teams;
+  }
+
+  /** `GET v1/subjects/peek` for tenant virtual accounts by id, with the caller's token. */
+  async peekVirtualAccounts(input: { accessToken: string; ids: readonly string[] }): Promise<PeekNamedSubject[]> {
+    const { virtualAccounts } = await this.#peekSubjectsByIds({
+      ...input,
+      operation: SERVICE_FOUNDRY_OPERATIONS.peekVirtualAccounts,
+      subjectType: 'virtualaccount',
+      schema: PeekVirtualAccountsResponseSchema,
+    });
+    return virtualAccounts;
+  }
+
+  async #peekSubjectsByIds<T>(input: {
+    accessToken: string;
+    ids: readonly string[];
+    operation: ServiceFoundryOperation;
+    subjectType: string;
+    schema: z.ZodType<T>;
+  }): Promise<T> {
+    const payload = await this.#requestJson({
+      operation: input.operation,
       url: this.#url(SUBJECTS_PEEK_PATH, {
-        filter: JSON.stringify({ subjects: input.ids.map(id => ({ subjectType: 'team', subjectId: id })) }),
+        filter: JSON.stringify({ subjects: input.ids.map(id => ({ subjectType: input.subjectType, subjectId: id })) }),
       }),
       accessToken: input.accessToken,
       method: 'GET',
     });
-    const parsed = PeekTeamsResponseSchema.safeParse(payload);
+    const parsed = input.schema.safeParse(payload);
     if (!parsed.success) {
       this.#logger.error('TrueFoundry ServiceFoundry subjects response was malformed', {
         ...extractErrorLogFields(parsed.error),
@@ -829,7 +863,7 @@ export class TrueFoundryServiceFoundryServerClient {
         cause: parsed.error,
       });
     }
-    return parsed.data.teams;
+    return parsed.data;
   }
 
   /**

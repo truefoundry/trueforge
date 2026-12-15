@@ -1,27 +1,30 @@
 /** Role assignment wire schemas. */
 import { z } from '@hono/zod-openapi';
-import { TokenPaginationSchema } from '@truefoundry/trueforge-core/agent-session';
+import { SubjectSchema, TokenPaginationSchema } from '@truefoundry/trueforge-core/agent-session';
+import { ACCESS_CONTROL_SUBJECT_TYPES } from '../db/accessControlStore';
 import { PAGE_LIMIT } from './common';
+import { PermissionResourceTypeSchema } from './permissions';
 import { ResourceRoleSchema, ROLE_GRANT_MAX_RESOURCE_IDS } from './roles';
 
 // Grants and revokes together lock at most ROLE_GRANT_MAX_RESOURCE_IDS resources.
 const ROLE_ASSIGNMENT_MAX_CHANGES_PER_LIST = ROLE_GRANT_MAX_RESOURCE_IDS / 2;
 
-export const RoleAssignmentResourceTypeSchema = z
-  .enum(['artifact'])
+export const RoleAssignmentResourceTypeSchema = PermissionResourceTypeSchema.extract(['artifact'])
   .describe('Kind of resource the roles are granted on.')
   .openapi('RoleAssignmentResourceType');
 
 export const RoleAssignmentSubjectTypeSchema = z
-  .enum(['user', 'team', 'virtual_account', 'tenant'])
+  .enum([...ACCESS_CONTROL_SUBJECT_TYPES, 'tenant'])
   .describe('Kind of subject. A `tenant` subject is everyone in the tenant.')
   .openapi('RoleAssignmentSubjectType');
 
 export const RoleAssignmentSubjectSchema = z
   .object({
+    ...SubjectSchema.shape,
     subject_type: RoleAssignmentSubjectTypeSchema,
-    subject_id: z.string().describe('ID of the subject.'),
-    subject_display_name: z.string().describe('Human-readable name; the subject ID when no name is known.'),
+    subject_display_name: SubjectSchema.shape.subject_display_name.describe(
+      'Human-readable name; the subject ID when no name is known.',
+    ),
   })
   .strict()
   .openapi('RoleAssignmentSubject');
@@ -35,10 +38,17 @@ export const RoleAssignmentSchema = z
   .strict()
   .openapi('RoleAssignment');
 
-export const ListRoleAssignmentsRequestQuerySchema = z
+export const RoleAssignmentResourceSchema = z
   .object({
     resource_type: RoleAssignmentResourceTypeSchema,
     resource_id: z.string().min(1).describe('ID of the resource.'),
+  })
+  .strict()
+  .openapi('RoleAssignmentResource');
+
+export const ListRoleAssignmentsRequestQuerySchema = z
+  .object({
+    ...RoleAssignmentResourceSchema.shape,
     limit: z.coerce
       .number()
       .int()
@@ -58,21 +68,11 @@ export const ListRoleAssignmentsResponseSchema = z
   })
   .openapi('ListRoleAssignmentsResponse');
 
-export const RoleAssignmentGrantSubjectSchema = z
-  .object({
-    subject_type: RoleAssignmentSubjectTypeSchema,
+export const RoleAssignmentGrantSubjectSchema = RoleAssignmentSubjectSchema.omit({ subject_display_name: true })
+  .extend({
     subject_id: z.string().min(1).max(255).describe('ID of the subject; your tenant ID for a `tenant` subject.'),
   })
-  .strict()
   .openapi('RoleAssignmentGrantSubject');
-
-export const RoleAssignmentResourceSchema = z
-  .object({
-    resource_type: RoleAssignmentResourceTypeSchema,
-    resource_id: z.string().min(1).describe('ID of the resource.'),
-  })
-  .strict()
-  .openapi('RoleAssignmentResource');
 
 export const RoleAssignmentGrantSchema = z
   .object({
@@ -86,7 +86,7 @@ export const RoleAssignmentGrantSchema = z
 export const RoleAssignmentRevocationSchema = z
   .object({
     subject_id: z.string().min(1).describe('ID of the subject; your tenant ID for everyone in the tenant.'),
-    resource_id: z.string().min(1).describe('ID of the artifact.'),
+    resource_id: RoleAssignmentResourceSchema.shape.resource_id,
   })
   .strict()
   .openapi('RoleAssignmentRevocation');
@@ -118,3 +118,5 @@ export const UpdateRoleAssignmentsResponseSchema = z.object({}).openapi('UpdateR
 
 export type RoleAssignmentResourceType = z.infer<typeof RoleAssignmentResourceTypeSchema>;
 export type RoleAssignment = z.infer<typeof RoleAssignmentSchema>;
+export type RoleAssignmentGrant = z.infer<typeof RoleAssignmentGrantSchema>;
+export type RoleAssignmentRevocation = z.infer<typeof RoleAssignmentRevocationSchema>;

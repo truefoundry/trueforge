@@ -1,12 +1,7 @@
 import type { Kysely, Transaction } from 'kysely';
 import { TrueForgeAuthorizer } from '../../../src/auth/authorizer';
 import type { RequestContext } from '../../../src/auth/identity';
-import {
-  updateRoleGrants,
-  type RoleGrant,
-  type RoleGrantDeps,
-  type RoleRevocation,
-} from '../../../src/auth/roleGrants';
+import { updateRoleGrants, type RoleGrantDeps } from '../../../src/auth/roleGrants';
 import type { RoleGrantSubject } from '../../../src/db/accessControlStore';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import { SqliteAccessControlStore } from '../../../src/db/sqlite/access-control-store/SqliteAccessControlStore';
@@ -15,6 +10,8 @@ import { createSqliteDb } from '../../../src/db/sqlite/client';
 import type { Database } from '../../../src/db/sqlite/types';
 import { EmptyTeamStore } from '../../../src/db/teamStore';
 import type { IUserStore } from '../../../src/db/userStore';
+import { EmptyVirtualAccountStore } from '../../../src/db/virtualAccountStore';
+import type { RoleAssignmentGrant, RoleAssignmentRevocation } from '../../../src/schemas/roleAssignment';
 import type { Role } from '../../../src/schemas/roles';
 
 const TENANT = 'default';
@@ -41,7 +38,7 @@ function contextFor(caller: string): RequestContext {
   };
 }
 
-function artifactGrant(input: { subject: RoleGrantSubject; role: Role }): RoleGrant {
+function artifactGrant(input: { subject: RoleGrantSubject; role: Role }): RoleAssignmentGrant {
   return { ...input, resource: { resource_type: 'artifact', resource_id: ARTIFACT_ID } };
 }
 
@@ -54,7 +51,11 @@ describe('updateRoleGrants', () => {
   let deps: RoleGrantDeps<Transaction<Database>>;
   let accessControlStore: SqliteAccessControlStore;
 
-  function update(input: { caller: string; grants?: RoleGrant[]; revocations?: RoleRevocation[] }): Promise<void> {
+  function update(input: {
+    caller: string;
+    grants?: RoleAssignmentGrant[];
+    revocations?: RoleAssignmentRevocation[];
+  }): Promise<void> {
     return updateRoleGrants({
       deps,
       context: contextFor(input.caller),
@@ -84,6 +85,7 @@ describe('updateRoleGrants', () => {
       accessControlStore,
       artifactStore,
       teamStore: new EmptyTeamStore(),
+      virtualAccountStore: new EmptyVirtualAccountStore(),
       userStore,
       withTransaction: callback => db.transaction().execute(callback),
     };
@@ -240,7 +242,7 @@ describe('updateRoleGrants', () => {
   });
 
   it('rejects invalid grants', async () => {
-    const invalid: RoleGrant[] = [
+    const invalid: RoleAssignmentGrant[] = [
       artifactGrant({ subject: user('alice'), role: 'session-viewer' }),
       artifactGrant({ subject: { subject_type: 'tenant', subject_id: 'other-tenant' }, role: 'artifact-viewer' }),
       artifactGrant({ subject: user('nobody'), role: 'artifact-viewer' }),

@@ -123,3 +123,32 @@ describe('TrueFoundryServiceFoundryServerClient.peekTeams', () => {
     });
   });
 });
+
+describe('TrueFoundryServiceFoundryServerClient.peekVirtualAccounts', () => {
+  beforeEach(() => {
+    fetchMock.mockReset();
+  });
+
+  it('looks virtual accounts up by id with the caller token', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ teams: [], virtualAccounts: [{ id: 'va1', name: 'build-bot' }] }));
+
+    await expect(
+      createClient().peekVirtualAccounts({ accessToken: 'caller-token', ids: ['va1', 'va2'] }),
+    ).resolves.toEqual([{ id: 'va1', name: 'build-bot' }]);
+
+    expect(JSON.parse(requestedUrl().searchParams.get('filter') ?? '')).toEqual({
+      subjects: [
+        { subjectType: 'virtualaccount', subjectId: 'va1' },
+        { subjectType: 'virtualaccount', subjectId: 'va2' },
+      ],
+    });
+  });
+
+  it('fails with 424 on a malformed response', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ teams: [] }));
+
+    await expect(
+      createClient().peekVirtualAccounts({ accessToken: 'caller-token', ids: ['va1'] }),
+    ).rejects.toMatchObject({ status: 424 });
+  });
+});
