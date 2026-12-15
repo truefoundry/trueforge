@@ -123,8 +123,7 @@ function causeChain(error: unknown): Error[] {
 /**
  * The server rejected our session id. The MCP SDK transports (`StreamableHTTPError`, `SseError`) set a
  * numeric `code` to the HTTP status, and the spec requires 404 for an unknown/expired session, so this
- * reads that code (also through `McpConnectionError` wrappers via `cause`). It never reads the message:
- * messages embed user-controlled text such as the server name.
+ * reads that code and returns true if it is 404.
  */
 export function isSessionExpiredError(error: unknown): boolean {
   return causeChain(error).some(e => 'code' in e && e.code === 404);

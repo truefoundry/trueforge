@@ -16,9 +16,8 @@ export interface ListPage<T> {
   items: T[];
   nextCursor?: string | undefined;
   /**
-   * Serialized size of the whole response the page came from, including fields the caller does not keep
-   * (e.g. `_meta`). Counts toward the aggregate byte cap; when omitted, the kept `items` and `nextCursor`
-   * are measured instead.
+   * Serialized size of the whole response the page came from
+   * (includes fields not returned here, e.g. `_meta`).
    */
   byteLength?: number | undefined;
 }
