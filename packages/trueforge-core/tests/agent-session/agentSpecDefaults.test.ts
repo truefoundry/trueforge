@@ -60,3 +60,28 @@ describe('AgentSpec RuntimeConfig defaults', () => {
     expect(spec.config.generative_ui.enabled).toBe(false);
   });
 });
+
+describe('AgentSpec MCP tool selectors', () => {
+  const specWith = (mcpServer: Record<string, unknown>) => ({
+    model: { type: 'fixed', name: 'provider/model' },
+    mcp_servers: [{ name: 'server', ...mcpServer }],
+  });
+
+  it('accepts the reserved selector tags and literal tool names', () => {
+    const spec = AgentSpecSchema.parse(
+      specWith({
+        enable_tools: ['@read-only', 'search'],
+        disable_tools: ['delete_page'],
+        require_approval_for_tools: ['@write', '@destructive'],
+      }),
+    );
+    expect(spec.mcp_servers?.[0]?.enable_tools).toEqual(['@read-only', 'search']);
+  });
+
+  it.each(['enable_tools', 'disable_tools', 'preload_tools', 'require_approval_for_tools'])(
+    'rejects an unknown @-prefixed selector in %s',
+    field => {
+      expect(AgentSpecSchema.safeParse(specWith({ [field]: ['@everything'] })).success).toBe(false);
+    },
+  );
+});
