@@ -268,6 +268,8 @@ function buildMemoryProviderStore<TTransaction>(options: {
 /** SQLite stores; Redis unused (executor peering disabled). */
 async function createStandalonePersistence(options: {
   sqlitePath: string;
+  expectedIdentity: string | undefined;
+  expectedCheckpoint: string | undefined;
   logger: Logger;
 }): Promise<ServerPersistence<Transaction<SqliteDatabase>>> {
   const { sqlitePath, logger } = options;
@@ -311,7 +313,7 @@ async function createStandalonePersistence(options: {
     { SqliteAccessControlStore },
   ] = sqliteStores;
 
-  const db = createSqliteDb(sqlitePath);
+  const db = createSqliteDb(sqlitePath, options.expectedIdentity, options.expectedCheckpoint);
   await migrateSqliteToLatest(db);
   logger.info(`Standalone mode: sqlite at ${sqlitePath}`);
   logger.info('Standalone mode: executor peering disabled and Redis unused');
@@ -724,7 +726,12 @@ try {
 
   const { activeTurns, app, controller, destroyDb, redis, requestReplyRouter } = configuration.STANDALONE
     ? await createServerRuntime(
-        await createStandalonePersistence({ sqlitePath: configuration.SQLITE_PATH, logger }),
+        await createStandalonePersistence({
+          sqlitePath: configuration.SQLITE_PATH,
+          expectedIdentity: configuration.SQLITE_EXPECTED_DATABASE_ID,
+          expectedCheckpoint: configuration.SQLITE_EXPECTED_RECOVERY_CHECKPOINT,
+          logger,
+        }),
         logger,
       )
     : await createServerRuntime(await createDistributedPersistence({ configuration, logger }), logger);

@@ -14,6 +14,8 @@ import {
   type TransactionSettings,
 } from 'kysely';
 
+import { verifyDatabaseIdentity } from './databaseIdentity';
+import { verifyRecoveryCheckpoint } from './recoveryCheckpoint';
 import type { Database as Schema } from './types';
 
 /**
@@ -166,9 +168,27 @@ function shouldParseJsonResultColumn(_value: string, jsonPath: string): boolean 
   return column !== undefined && JSON_RESULT_COLUMNS.has(column);
 }
 
-export function createSqliteDb(filename: string): Kysely<Schema> {
-  const database = new Database(filename);
-  applyPragmas(database);
+export function createSqliteDb(
+  filename: string,
+  expectedIdentity?: string,
+  expectedCheckpoint?: string,
+): Kysely<Schema> {
+  if (expectedCheckpoint !== undefined && expectedIdentity === undefined) {
+    throw new Error('SQLite recovery checkpoint requires database identity pinning');
+  }
+  const database = new Database(filename, { fileMustExist: expectedIdentity !== undefined });
+  try {
+    if (expectedIdentity !== undefined) {
+      verifyDatabaseIdentity({ database, expected: expectedIdentity });
+    }
+    if (expectedCheckpoint !== undefined) {
+      verifyRecoveryCheckpoint({ database, expected: expectedCheckpoint });
+    }
+    applyPragmas(database);
+  } catch (error) {
+    database.close();
+    throw error;
+  }
   return new Kysely<Schema>({
     dialect: new ImmediateSqliteDialect(database),
     // Parse only projected JSON columns once; never re-parse nested string values.

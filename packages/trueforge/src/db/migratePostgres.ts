@@ -6,6 +6,7 @@ import { FileMigrationProvider, Migrator } from 'kysely/migration';
 import { importAbsoluteModule } from '../util/crossPlatform';
 import { getTrueForgePostgresSchema } from './postgres/schema';
 import type { Database } from './postgres/types';
+import { assertDatabaseSchema } from './schemaReadiness';
 
 function createMigrator(db: Kysely<Database>): Migrator {
   return new Migrator({
@@ -52,6 +53,11 @@ async function runMigrations(input: { db: Kysely<Database>; targetMigrationName:
  */
 export async function migrateToLatest(db: Kysely<Database>): Promise<void> {
   await runMigrations({ db, targetMigrationName: undefined });
+  assertDatabaseSchema({
+    tables: await db.introspection.getTables(),
+    backend: 'postgres',
+    schema: getTrueForgePostgresSchema(),
+  });
 }
 
 /** Runs Postgres migrations up to and including the named migration. */

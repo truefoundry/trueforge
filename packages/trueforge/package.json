@@ -28,6 +28,8 @@
     "node": ">=22.14.0"
   },
   "scripts": {
+    "checkpoint:sqlite": "node --experimental-strip-types scripts/checkpoint-sqlite.mjs",
+    "enroll:sqlite-identity": "node --experimental-strip-types scripts/enroll-sqlite-identity.mjs",
     "build:frontend-assets": "node scripts/copy-frontend.mjs",
     "build:gen:local-sandbox": "node scripts/generate-local-sandbox-scripts.mjs",
     "build:gen:watch": "node --watch-path=catalog/model-catalog.yaml --watch-path=catalog/mcp-catalog.yaml --watch-path=catalog/skill-catalog.yaml --watch-path=catalog/sandbox-catalog.yaml --watch-path=src/sandbox/local/scripts scripts/generate-dev.mjs",
