@@ -16,8 +16,8 @@ import { CodeModeRequestSchema, type CodeModeReply, type CodeModeRequest } from 
 // provide it from `ws`. Same pattern as `src/services/NatsService.ts`.
 Object.assign(global, { WebSocket });
 
-const NATS_CONNECT_TIMEOUT_MS = 10_000;
-const NATS_CONNECT_RETRIES = 20;
+const NATS_CONNECT_TIMEOUT_MS = 3_000;
+const NATS_CONNECT_RETRIES = 15;
 const NATS_CONNECT_BACKOFF_MS = 1_000;
 const NATS_DRAIN_TIMEOUT_MS = 5_000;
 
