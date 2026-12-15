@@ -1,7 +1,7 @@
 import type { GetOwnedIdsInput } from '@truefoundry/trueforge-core/agent-session';
 import { HTTPException } from 'hono/http-exception';
 import type { IAccessControlStore, ListSubjectRoleGrantsInput } from '../db/accessControlStore';
-import type { IArtifactStore } from '../db/artifactStore';
+import type { IResourceOwnershipStore } from '../db/resourceOwnershipStore';
 import type { ITeamStore } from '../db/teamStore';
 import type { WithTransaction } from '../db/transaction';
 import type { IUserStore } from '../db/userStore';
@@ -19,13 +19,10 @@ import { ROLES, RoleSchema } from '../schemas/roles';
 import type { Authorizer } from './authorizer';
 import type { RequestContext } from './identity';
 
-/** Creator lookups on the resources roles are granted on. */
-export type RoleGrantResourceStore = Pick<IArtifactStore, 'getOwnedIds' | 'getCreatorIds'>;
-
 export interface RoleGrantDeps<TTransaction> {
   authorizer: Authorizer;
   accessControlStore: IAccessControlStore<TTransaction>;
-  resourceStores: Record<RoleAssignmentResource['resource_type'], RoleGrantResourceStore>;
+  resourceStores: Record<RoleAssignmentResource['resource_type'], IResourceOwnershipStore>;
   teamStore: ITeamStore;
   userStore: IUserStore;
   virtualAccountStore: IVirtualAccountStore;
@@ -37,7 +34,7 @@ export async function resourcePermissions(input: {
   deps: {
     authorizer: Authorizer;
     accessControlStore: Pick<IAccessControlStore, 'listSubjectRoleGrants'>;
-    resourceStore: Pick<RoleGrantResourceStore, 'getOwnedIds'>;
+    resourceStore: Pick<IResourceOwnershipStore, 'getOwnedIds'>;
     teamStore: Pick<ITeamStore, 'getCallerTeamIds'>;
   };
   context: RequestContext;

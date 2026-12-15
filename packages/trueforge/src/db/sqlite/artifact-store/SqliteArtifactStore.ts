@@ -15,12 +15,12 @@ import {
   type ArtifactVersionRecord,
   type CreateArtifactVersionInput,
   type GetArtifactInput,
-  type GetCreatorIdsInput,
   type IArtifactStore,
   type ListArtifactsInput,
   type ListSessionArtifactsInput,
   type UpdateArtifactInput,
 } from '../../artifactStore';
+import type { GetCreatorIdsInput } from '../../resourceOwnershipStore';
 import { jsonbBind, jsonText, nowIso } from '../sqlExpressions';
 import type { Database } from '../types';
 
