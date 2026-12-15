@@ -15,18 +15,45 @@ import type {
   UpdateRoleAssignmentsRequestGrant,
   UpdateRoleAssignmentsRequestRevocation,
 } from '../schemas/roleAssignment';
-import { ROLES, RoleSchema } from '../schemas/roles';
+import { ROLE_SUBJECT_TYPES, ROLES, RoleSchema, type RoleResourceType } from '../schemas/roles';
 import type { Authorizer } from './authorizer';
 import type { RequestContext } from './identity';
 
 export interface RoleGrantDeps<TTransaction> {
   authorizer: Authorizer;
   accessControlStore: IAccessControlStore<TTransaction>;
-  resourceStores: Record<RoleAssignmentResource['resource_type'], IResourceOwnershipStore>;
+  /** Roles can be assigned only on resource types with a store here. */
+  resourceStores: Partial<Record<RoleResourceType, IResourceOwnershipStore>>;
   teamStore: ITeamStore;
   userStore: IUserStore;
   virtualAccountStore: IVirtualAccountStore;
   withTransaction: WithTransaction<TTransaction>;
+}
+
+/** A role assignment resource of any role resource type. */
+interface RoleResource extends Omit<RoleAssignmentResource, 'resource_type'> {
+  resource_type: RoleResourceType;
+}
+
+/** A requested grant on a resource of any role resource type. */
+export interface RoleGrant extends Omit<UpdateRoleAssignmentsRequestGrant, 'resource'> {
+  resource: RoleResource;
+}
+
+const ROLE_RESOURCE_TYPES = [...new Set(ROLES.map(role => role.resource_type))];
+
+/** The store of `resource_type`; 422 when roles cannot be assigned on it. */
+function resourceStoreOf(input: {
+  resourceStores: RoleGrantDeps<unknown>['resourceStores'];
+  resource_type: RoleResourceType;
+}): IResourceOwnershipStore {
+  const store = input.resourceStores[input.resource_type];
+  if (store === undefined) {
+    throw new HTTPException(422, {
+      message: `Role assignments are not supported on resource type ${input.resource_type}.`,
+    });
+  }
+  return store;
 }
 
 /** The caller's permissions on resources of `resource_type`. */
@@ -38,7 +65,7 @@ export async function resourcePermissions(input: {
     teamStore: Pick<ITeamStore, 'getCallerTeamIds'>;
   };
   context: RequestContext;
-  resource_type: RoleAssignmentResource['resource_type'];
+  resource_type: RoleResourceType;
   resource_ids: readonly string[];
 }): Promise<Record<string, ResolvedPermission[]>> {
   const { deps } = input;
@@ -54,8 +81,8 @@ export async function resourcePermissions(input: {
 }
 
 /** Map key for one subject on one resource. */
-function grantKey(input: { resource_id: string; subject_type: string; subject_id: string }) {
-  return JSON.stringify([input.resource_id, input.subject_type, input.subject_id]);
+function grantKey(input: { resource_type: string; resource_id: string; subject_type: string; subject_id: string }) {
+  return JSON.stringify([input.resource_type, input.resource_id, input.subject_type, input.subject_id]);
 }
 
 /** Map key for one subject on one resource id. */
@@ -76,16 +103,26 @@ function requireManage(input: { permissions: Record<string, ResolvedPermission[]
   }
 }
 
-/** Rejects grants with a role foreign to the resource type, a foreign tenant, or two roles for one subject. */
+/**
+ * Rejects grants on an unsupported resource type, with a role or subject type foreign to the resource type,
+ * a foreign tenant, or two roles for one subject.
+ */
 function validateGrants(input: {
   context: RequestContext;
-  grants: readonly UpdateRoleAssignmentsRequestGrant[];
+  resourceStores: RoleGrantDeps<unknown>['resourceStores'];
+  grants: readonly RoleGrant[];
 }): void {
   const rolesBySubjectResource = new Map<string, string>();
   for (const { subject, role, resource } of input.grants) {
+    resourceStoreOf({ resourceStores: input.resourceStores, resource_type: resource.resource_type });
     if (!ROLES.some(definition => definition.name === role && definition.resource_type === resource.resource_type)) {
       throw new HTTPException(422, {
         message: `Role ${role} cannot be granted on resource type ${resource.resource_type}.`,
+      });
+    }
+    if (!ROLE_SUBJECT_TYPES[resource.resource_type].includes(subject.subject_type)) {
+      throw new HTTPException(422, {
+        message: `A ${subject.subject_type} cannot be granted a role on resource type ${resource.resource_type}.`,
       });
     }
     if (subject.subject_type === 'tenant' && subject.subject_id !== input.context.tenant_id) {
@@ -106,44 +143,71 @@ function validateGrants(input: {
 export async function updateRoleGrants<TTransaction>(input: {
   deps: RoleGrantDeps<TTransaction>;
   context: RequestContext;
-  resource_type: RoleAssignmentResource['resource_type'];
-  grants: readonly UpdateRoleAssignmentsRequestGrant[];
+  grants: readonly RoleGrant[];
   revocations: readonly UpdateRoleAssignmentsRequestRevocation[];
 }): Promise<void> {
-  const { deps, context, resource_type, grants, revocations } = input;
+  const { deps, context, grants, revocations } = input;
   const { tenant_id } = context;
   // Reject malformed grants before any lookup.
-  validateGrants({ context, grants });
+  validateGrants({ context, resourceStores: deps.resourceStores, grants });
 
-  const resource_ids = [
-    ...new Set([
-      ...grants.map(({ resource }) => resource.resource_id),
-      ...revocations.map(({ resource_id }) => resource_id),
-    ]),
-  ];
-  const resourceStore = deps.resourceStores[resource_type];
+  // Revocations carry no resource type, so each store is asked which revoked ids it holds; an id held by
+  // several types needs MANAGE on each. The same per-type lookup returns the granted resources' creators.
+  const revokedIds = [...new Set(revocations.map(({ resource_id }) => resource_id))];
+  const targets = (
+    await Promise.all(
+      ROLE_RESOURCE_TYPES.map(async resource_type => {
+        const store = deps.resourceStores[resource_type];
+        const grantedIds = grants.flatMap(({ resource }) =>
+          resource.resource_type === resource_type ? [resource.resource_id] : [],
+        );
+        const lookupIds = [...new Set([...grantedIds, ...revokedIds])];
+        if (store === undefined || lookupIds.length === 0) {
+          return [];
+        }
+        const creatorIds = await store.getCreatorIds({ tenant_id, resource_ids: lookupIds });
+        const resource_ids = [...new Set([...grantedIds, ...revokedIds.filter(id => creatorIds.has(id))])];
+        return resource_ids.length === 0 ? [] : [{ resource_type, store, resource_ids, creatorIds }];
+      }),
+    )
+  ).flat();
+  const targetIds = new Set(targets.flatMap(({ resource_ids }) => resource_ids));
+  const missingId = revokedIds.find(id => !targetIds.has(id));
+  if (missingId !== undefined) {
+    throw new HTTPException(404, { message: `Resource not found: ${missingId}` });
+  }
+
   // Ownership and team membership are read once; only role grants are re-read under the lock.
-  let ownedIds: Promise<readonly string[]> | undefined;
   let callerTeamIds: Promise<string[]> | undefined;
-  const callerDeps = {
-    authorizer: deps.authorizer,
-    resourceStore: {
-      getOwnedIds: (ownedInput: GetOwnedIdsInput) => (ownedIds ??= resourceStore.getOwnedIds(ownedInput)),
-    },
-    teamStore: {
-      getCallerTeamIds: (teamInput: { context: RequestContext }) =>
-        (callerTeamIds ??= deps.teamStore.getCallerTeamIds(teamInput)),
-    },
+  const teamStore = {
+    getCallerTeamIds: (teamInput: { context: RequestContext }) =>
+      (callerTeamIds ??= deps.teamStore.getCallerTeamIds(teamInput)),
   };
-  requireManage({
-    permissions: await resourcePermissions({
-      deps: { ...callerDeps, accessControlStore: deps.accessControlStore },
-      context,
-      resource_type,
+  const checks = targets.map(({ resource_type, store, resource_ids }) => {
+    let ownedIds: Promise<readonly string[]> | undefined;
+    const resourceStore = {
+      getOwnedIds: (ownedInput: GetOwnedIdsInput) => (ownedIds ??= store.getOwnedIds(ownedInput)),
+    };
+    return {
       resource_ids,
-    }),
-    resource_ids,
+      permissions: (accessControlStore: Pick<IAccessControlStore, 'listSubjectRoleGrants'>) =>
+        resourcePermissions({
+          deps: { authorizer: deps.authorizer, accessControlStore, resourceStore, teamStore },
+          context,
+          resource_type,
+          resource_ids,
+        }),
+    };
   });
+  const checked = await Promise.all(
+    checks.map(async ({ resource_ids, permissions }) => ({
+      resource_ids,
+      permissions: await permissions(deps.accessControlStore),
+    })),
+  );
+  for (const check of checked) {
+    requireManage(check);
+  }
 
   // Granted users, teams, and virtual accounts must exist in the tenant.
   const idsOfType = (subject_type: RoleAssignmentSubject['subject_type']) => [
@@ -174,11 +238,13 @@ export async function updateRoleGrants<TTransaction>(input: {
   }
 
   // Resource creators already have access, so they cannot be granted a role.
-  const creatorIdByResourceId = await resourceStore.getCreatorIds({
-    tenant_id,
-    resource_ids: grants.map(({ resource }) => resource.resource_id),
-  });
-  if (grants.some(({ subject, resource }) => creatorIdByResourceId.get(resource.resource_id) === subject.subject_id)) {
+  const creatorIdsByType = new Map(targets.map(({ resource_type, creatorIds }) => [resource_type, creatorIds]));
+  if (
+    grants.some(
+      ({ subject, resource }) =>
+        creatorIdsByType.get(resource.resource_type)?.get(resource.resource_id) === subject.subject_id,
+    )
+  ) {
     throw new HTTPException(422, { message: 'The resource creator already has access.' });
   }
 
@@ -190,24 +256,29 @@ export async function updateRoleGrants<TTransaction>(input: {
 
   await deps.withTransaction(async transaction => {
     // Locks every touched resource, even for revoke-only updates, so a revoke cannot miss a concurrent grant.
-    const existing = await deps.accessControlStore.listSubjectRoleGrantsForUpdate(
-      { tenant_id, resource_type, resource_ids, subjects: grants.map(({ subject }) => subject) },
-      transaction,
-    );
+    // Types are locked one after another in a fixed order so overlapping updates cannot deadlock.
+    const existing = [];
+    for (const { resource_type, resource_ids } of targets) {
+      const subjects = grants.flatMap(({ subject, resource }) =>
+        resource.resource_type === resource_type ? [subject] : [],
+      );
+      const records = await deps.accessControlStore.listSubjectRoleGrantsForUpdate(
+        { tenant_id, resource_type, resource_ids, subjects },
+        transaction,
+      );
+      existing.push(...records.map(record => ({ ...record, resource_type })));
+    }
     // Recheck under the lock so a revocation committed since the first check is honored.
     const lockedAccessControlStore = {
       listSubjectRoleGrants: (grantsInput: ListSubjectRoleGrantsInput) =>
         deps.accessControlStore.listSubjectRoleGrantsForUpdate(grantsInput, transaction),
     };
-    requireManage({
-      permissions: await resourcePermissions({
-        deps: { ...callerDeps, accessControlStore: lockedAccessControlStore },
-        context,
-        resource_type,
-        resource_ids,
-      }),
-      resource_ids,
-    });
+    for (const check of checks) {
+      requireManage({
+        permissions: await check.permissions(lockedAccessControlStore),
+        resource_ids: check.resource_ids,
+      });
+    }
     for (const record of existing) {
       const role = grantedRoles.get(grantKey(record));
       if (role !== undefined && role !== record.role && !revokedKeys.has(revocationKey(record))) {
@@ -229,7 +300,7 @@ export async function updateRoleGrants<TTransaction>(input: {
 export async function listRoleAssignments<TTransaction>(input: {
   deps: RoleGrantDeps<TTransaction>;
   context: RequestContext;
-  resource_type: RoleAssignmentResource['resource_type'];
+  resource_type: RoleResourceType;
   resource_id: string;
   limit: number;
   page_token: string | undefined;
@@ -237,7 +308,7 @@ export async function listRoleAssignments<TTransaction>(input: {
   const { deps, context, resource_type, resource_id } = input;
   const { tenant_id } = context;
   const permissions = await resourcePermissions({
-    deps: { ...deps, resourceStore: deps.resourceStores[resource_type] },
+    deps: { ...deps, resourceStore: resourceStoreOf({ resourceStores: deps.resourceStores, resource_type }) },
     context,
     resource_type,
     resource_ids: [resource_id],

@@ -40,7 +40,6 @@ export function createRoleAssignmentsRouter<TTransaction>(routerDeps: RoleAssign
     await updateRoleGrants({
       deps,
       context: resolveRequestContext(c),
-      resource_type: 'artifact',
       grants: grant,
       revocations: revoke,
     });

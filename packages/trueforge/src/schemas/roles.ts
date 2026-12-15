@@ -1,5 +1,6 @@
 /** Roles grantable on resources. */
 import { z } from '@hono/zod-openapi';
+import type { RoleGrantSubject } from '../db/accessControlStore';
 import type { PermissionResourceType, ResolvedPermission } from './permissions';
 
 export const RoleSchema = z
@@ -24,6 +25,12 @@ export const ROLES = [
 ] as const satisfies readonly RoleDefinition[];
 
 export type RoleResourceType = (typeof ROLES)[number]['resource_type'];
+
+/** Subject types each resource type's roles can be granted to. */
+export const ROLE_SUBJECT_TYPES: Record<RoleResourceType, readonly RoleGrantSubject['subject_type'][]> = {
+  session: ['user', 'tenant'],
+  artifact: ['user', 'team', 'virtual_account', 'tenant'],
+};
 
 /** Most distinct resource ids one role grant read accepts. */
 export const ROLE_GRANT_MAX_RESOURCE_IDS = 100;

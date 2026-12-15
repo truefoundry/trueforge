@@ -1,9 +1,15 @@
 import type { Kysely, Transaction } from 'kysely';
 import { TrueForgeAuthorizer } from '../../../src/auth/authorizer';
 import type { RequestContext } from '../../../src/auth/identity';
-import { listRoleAssignments, updateRoleGrants, type RoleGrantDeps } from '../../../src/auth/roleGrants';
+import {
+  listRoleAssignments,
+  updateRoleGrants,
+  type RoleGrant,
+  type RoleGrantDeps,
+} from '../../../src/auth/roleGrants';
 import type { RoleGrantSubject } from '../../../src/db/accessControlStore';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
+import type { IResourceOwnershipStore } from '../../../src/db/resourceOwnershipStore';
 import { SqliteAccessControlStore } from '../../../src/db/sqlite/access-control-store/SqliteAccessControlStore';
 import { SqliteArtifactStore } from '../../../src/db/sqlite/artifact-store/SqliteArtifactStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
@@ -15,7 +21,7 @@ import type {
   UpdateRoleAssignmentsRequestGrant,
   UpdateRoleAssignmentsRequestRevocation,
 } from '../../../src/schemas/roleAssignment';
-import type { Role } from '../../../src/schemas/roles';
+import type { Role, RoleResourceType } from '../../../src/schemas/roles';
 
 const TENANT = 'default';
 const ARTIFACT_ID = 'shared-artifact';
@@ -67,27 +73,29 @@ describe('updateRoleGrants', () => {
 
   function update(input: {
     caller: string;
-    grants?: UpdateRoleAssignmentsRequestGrant[];
+    grants?: RoleGrant[];
     revocations?: UpdateRoleAssignmentsRequestRevocation[];
   }): Promise<void> {
     return updateRoleGrants({
       deps,
       context: contextFor(input.caller),
-      resource_type: 'artifact',
       grants: input.grants ?? [],
       revocations: input.revocations ?? [],
     });
   }
 
-  async function artifactRoles(): Promise<string[][]> {
+  async function roles(input: { resource_type: RoleResourceType; resource_id: string }): Promise<string[][]> {
     const { data } = await accessControlStore.listResourceRoleGrants({
       tenant_id: TENANT,
-      resource_type: 'artifact',
-      resource_id: ARTIFACT_ID,
+      ...input,
       limit: 50,
       page_token: undefined,
     });
     return data.map(grant => [grant.subject_type, grant.subject_id, grant.role]).sort();
+  }
+
+  function artifactRoles(): Promise<string[][]> {
+    return roles({ resource_type: 'artifact', resource_id: ARTIFACT_ID });
   }
 
   beforeEach(async () => {
@@ -388,5 +396,164 @@ describe('updateRoleGrants', () => {
       ['alice', 'alice'],
       ['eng', 'eng'],
     ]);
+  });
+
+  describe('with a second resource type', () => {
+    const SESSION_ID = 'shared-session';
+    let sessionCreators: Map<string, string>;
+    const sessionStore: IResourceOwnershipStore = {
+      getOwnedIds: ({ ids, subject_id }) => Promise.resolve(ids.filter(id => sessionCreators.get(id) === subject_id)),
+      getCreatorIds: ({ resource_ids }) =>
+        Promise.resolve(
+          new Map(
+            resource_ids.flatMap((id): [string, string][] => {
+              const creator = sessionCreators.get(id);
+              return creator === undefined ? [] : [[id, creator]];
+            }),
+          ),
+        ),
+    };
+
+    function sessionGrant(input: { subject: RoleGrantSubject; resource_id?: string }): RoleGrant {
+      return {
+        subject: input.subject,
+        role: 'session-viewer',
+        resource: { resource_type: 'session', resource_id: input.resource_id ?? SESSION_ID },
+      };
+    }
+
+    function sessionRoles(): Promise<string[][]> {
+      return roles({ resource_type: 'session', resource_id: SESSION_ID });
+    }
+
+    beforeEach(() => {
+      sessionCreators = new Map([[SESSION_ID, 'owner']]);
+      deps = { ...deps, resourceStores: { artifact: artifactStore, session: sessionStore } };
+    });
+
+    it('grants roles on several resource types in one update, checking each type in one batch', async () => {
+      const getPermissions = jest.spyOn(deps.authorizer, 'getPermissions');
+      const getArtifactCreatorIds = jest.spyOn(artifactStore, 'getCreatorIds');
+      const getSessionCreatorIds = jest.spyOn(sessionStore, 'getCreatorIds');
+
+      await update({
+        caller: 'owner',
+        grants: [
+          artifactGrant({ subject: user('alice'), role: 'artifact-viewer' }),
+          artifactGrant({ subject: user('bob'), role: 'artifact-editor' }),
+          sessionGrant({ subject: user('alice') }),
+          sessionGrant({ subject: { subject_type: 'tenant', subject_id: TENANT } }),
+        ],
+      });
+
+      expect(await artifactRoles()).toEqual([
+        ['user', 'alice', 'artifact-viewer'],
+        ['user', 'bob', 'artifact-editor'],
+      ]);
+      expect(await sessionRoles()).toEqual([
+        ['tenant', TENANT, 'session-viewer'],
+        ['user', 'alice', 'session-viewer'],
+      ]);
+      expect(getArtifactCreatorIds).toHaveBeenCalledTimes(1);
+      expect(getSessionCreatorIds).toHaveBeenCalledTimes(1);
+      // Once before the lock and once under it, per type.
+      expect(getPermissions.mock.calls.map(([call]) => call.resourceType).sort()).toEqual([
+        'artifact',
+        'artifact',
+        'session',
+        'session',
+      ]);
+    });
+
+    it('requires manage access on every resource type, writing nothing otherwise', async () => {
+      await update({
+        caller: 'owner',
+        grants: [
+          artifactGrant({ subject: user('alice'), role: 'artifact-manager' }),
+          sessionGrant({ subject: user('alice') }),
+        ],
+      });
+      sessionCreators.set('hidden-session', 'carol');
+
+      await expect(
+        update({
+          caller: 'alice',
+          grants: [
+            artifactGrant({ subject: user('bob'), role: 'artifact-viewer' }),
+            sessionGrant({ subject: user('bob') }),
+          ],
+        }),
+      ).rejects.toMatchObject({ status: 403, message: `You cannot manage access to ${SESSION_ID}.` });
+      await expect(
+        update({
+          caller: 'alice',
+          grants: [
+            artifactGrant({ subject: user('bob'), role: 'artifact-viewer' }),
+            sessionGrant({ subject: user('bob'), resource_id: 'hidden-session' }),
+          ],
+        }),
+      ).rejects.toMatchObject({ status: 404, message: 'Resource not found: hidden-session' });
+      expect(await artifactRoles()).toEqual([['user', 'alice', 'artifact-manager']]);
+      expect(await sessionRoles()).toEqual([['user', 'alice', 'session-viewer']]);
+    });
+
+    it('rejects subject types and resource types the configuration does not allow', async () => {
+      await expect(
+        update({ caller: 'owner', grants: [sessionGrant({ subject: { subject_type: 'team', subject_id: 'eng' } })] }),
+      ).rejects.toMatchObject({ status: 422, message: 'A team cannot be granted a role on resource type session.' });
+
+      deps = { ...deps, resourceStores: { artifact: artifactStore } };
+      await expect(
+        update({ caller: 'owner', grants: [sessionGrant({ subject: user('alice') })] }),
+      ).rejects.toMatchObject({ status: 422, message: 'Role assignments are not supported on resource type session.' });
+      expect(await sessionRoles()).toEqual([]);
+    });
+
+    it('resolves revoked resources across stores, requiring manage access on each', async () => {
+      await update({
+        caller: 'owner',
+        grants: [
+          artifactGrant({ subject: user('alice'), role: 'artifact-manager' }),
+          sessionGrant({ subject: user('alice') }),
+          sessionGrant({ subject: user('bob') }),
+        ],
+      });
+      const lock = jest.spyOn(accessControlStore, 'listSubjectRoleGrantsForUpdate');
+
+      await expect(
+        update({ caller: 'alice', revocations: [{ subject_id: 'bob', resource_id: SESSION_ID }] }),
+      ).rejects.toMatchObject({ status: 403 });
+      await expect(
+        update({ caller: 'owner', revocations: [{ subject_id: 'alice', resource_id: 'missing' }] }),
+      ).rejects.toMatchObject({ status: 404, message: 'Resource not found: missing' });
+
+      lock.mockClear();
+      await update({
+        caller: 'owner',
+        revocations: [
+          { subject_id: 'alice', resource_id: ARTIFACT_ID },
+          { subject_id: 'alice', resource_id: SESSION_ID },
+          { subject_id: 'bob', resource_id: SESSION_ID },
+        ],
+      });
+
+      expect(lock.mock.calls.slice(0, 2).map(([call]) => [call.resource_type, call.resource_ids])).toEqual([
+        ['session', [SESSION_ID]],
+        ['artifact', [ARTIFACT_ID]],
+      ]);
+      expect(await artifactRoles()).toEqual([]);
+      expect(await sessionRoles()).toEqual([]);
+    });
+
+    it('requires manage access on every type holding a revoked id', async () => {
+      sessionCreators.set(ARTIFACT_ID, 'carol');
+
+      await expect(
+        update({ caller: 'owner', revocations: [{ subject_id: 'alice', resource_id: ARTIFACT_ID }] }),
+      ).rejects.toMatchObject({ status: 404 });
+
+      sessionCreators.set(ARTIFACT_ID, 'owner');
+      await update({ caller: 'owner', revocations: [{ subject_id: 'alice', resource_id: ARTIFACT_ID }] });
+    });
   });
 });
