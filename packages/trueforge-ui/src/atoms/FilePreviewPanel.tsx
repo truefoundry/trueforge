@@ -211,6 +211,7 @@ export function FilePreviewPanel({
   const expandFromRef = useRef<DOMRect | null>(null);
   const restoreToRef = useRef<DOMRect | null>(null);
   const exitingRef = useRef(false);
+  const lastPlacementRef = useRef<typeof placement | null>(null);
 
   useEffect(() => {
     panelRef.current?.focus();
@@ -218,10 +219,16 @@ export function FilePreviewPanel({
 
   useLayoutEffect(() => {
     exitingRef.current = false;
+    const el = panelRef.current;
+    const placementChanged = lastPlacementRef.current !== placement;
+    const isMount = lastPlacementRef.current == null;
+    lastPlacementRef.current = placement;
+    if (placementChanged && !isMount && el != null && typeof el.getAnimations === 'function') {
+      for (const anim of el.getAnimations()) anim.cancel();
+    }
     const from = expandFromRef.current;
     expandFromRef.current = null;
     if (from != null) restoreToRef.current = from;
-    const el = panelRef.current;
     if (from == null || el == null || placement !== 'full' || typeof el.animate !== 'function') return;
     if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       return;

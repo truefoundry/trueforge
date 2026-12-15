@@ -72,7 +72,7 @@ describe('SidebarLayout file preview', () => {
 
     expect(screen.getByRole('complementary', { name: 'Recent chats' })).toBeInTheDocument();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Enlarge Metrics redesign' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Enlarge preview of Metrics redesign' }));
     const panel = await screen.findByRole('complementary', { name: 'Preview of Metrics redesign' });
     expect(screen.getByRole('complementary', { name: 'Recent chats' })).toBeInTheDocument();
 
