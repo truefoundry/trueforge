@@ -1,0 +1,71 @@
+name: Authenticate to TrueFoundry with WIF
+description: Exchange a GitHub OIDC token for a short-lived TrueFoundry CLI credential.
+
+inputs:
+  control-plane:
+    description: Tenant-host HTTPS origin, without /api/svc or any other path.
+    required: true
+  tenant:
+    description: TrueFoundry tenant name.
+    required: true
+  virtual-account:
+    description: Virtual account name with a GitHub identity provider mapping.
+    required: true
+  audience:
+    description: Audience allowed by the TrueFoundry GitHub identity provider.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Exchange GitHub identity for a TrueFoundry token
+      shell: bash
+      env:
+        TFY_CONTROL_PLANE: ${{ inputs.control-plane }}
+        TFY_TENANT: ${{ inputs.tenant }}
+        TFY_VIRTUAL_ACCOUNT: ${{ inputs.virtual-account }}
+        TFY_WIF_AUDIENCE: ${{ inputs.audience }}
+      run: |
+        set -euo pipefail
+        : "${TFY_CONTROL_PLANE:?Set TFY_CONTROL_PLANE to the tenant-host origin}"
+        : "${TFY_TENANT:?Set TFY_TENANT}"
+        : "${TFY_VIRTUAL_ACCOUNT:?Set the WIF virtual account}"
+        : "${TFY_WIF_AUDIENCE:?Set the WIF audience}"
+        : "${ACTIONS_ID_TOKEN_REQUEST_URL:?The job requires id-token: write}"
+        : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?The job requires id-token: write}"
+
+        origin="${TFY_CONTROL_PLANE%/}"
+        if [[ ! "$origin" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]]; then
+          echo "::error::TFY_CONTROL_PLANE must be an HTTPS origin with no path."
+          exit 1
+        fi
+        if [[ ! "$TFY_TENANT" =~ ^[A-Za-z0-9_-]+$ ]]; then
+          echo "::error::TFY_TENANT must be a tenant name, not a URL or path."
+          exit 1
+        fi
+
+        token_dir=$(mktemp -d "${RUNNER_TEMP}/tfy-wif.XXXXXX")
+        trap 'rm -rf "$token_dir"' EXIT
+        audience=$(jq -rn --arg audience "$TFY_WIF_AUDIENCE" '$audience | @uri')
+        curl --fail --silent --show-error --connect-timeout 10 --max-time 60 \
+          -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+          "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${audience}" \
+          -o "$token_dir/github.json"
+        workload_jwt=$(jq -er '.value | select(type == "string" and length > 0 and (test("\\s") | not))' "$token_dir/github.json")
+        echo "::add-mask::$workload_jwt"
+
+        jq -n --arg token "$workload_jwt" --arg subject "virtual_account:$TFY_VIRTUAL_ACCOUNT" '{
+          grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
+          subject_token: $token,
+          subject_token_type: "urn:ietf:params:oauth:token-type:jwt",
+          tfy_subject: $subject
+        }' > "$token_dir/request.json"
+        curl --fail --silent --show-error --connect-timeout 10 --max-time 60 \
+          "$origin/$TFY_TENANT/oauth2/v1/token" \
+          -H 'Content-Type: application/json' \
+          --data-binary "@$token_dir/request.json" \
+          -o "$token_dir/truefoundry.json"
+        access_token=$(jq -er '.access_token | select(type == "string" and length > 0 and (test("\\s") | not))' "$token_dir/truefoundry.json")
+        echo "::add-mask::$access_token"
+        # The CLI consumes TFY_API_KEY; it now contains only this job's short-lived token.
+        echo "TFY_API_KEY=$access_token" >> "$GITHUB_ENV"

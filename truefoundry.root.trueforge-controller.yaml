@@ -1,0 +1,94 @@
+# trueforge-controller for int-kernel-dev-ctl-aws-euw1:truefoundry (kernel-dev root control plane).
+# Expected spec exported from the live workspace (2026-12-15). Secrets are tfy-secret:// references.
+# Repo note: build args keep the ECR node:24-dev/node:24 bases verbatim from the live spec; deploy workflow patches build_source ref/branch_name.
+env:
+  REDIS_URL: tfy-secret://kernel-dev:trueforge-controller:REDIS_URL
+  SERVER_URL: http://trueforge.truefoundry.svc.cluster.local:8790
+  STANDALONE: "false"
+  DATABASE_URL: tfy-secret://kernel-dev:trueforge-controller:DATABASE_URL
+  MTLS_ENABLED: "true"
+  MTLS_CERTS_DIR: /etc/tls/truefoundry
+  SENTRY_ENABLED: "true"
+  PUBLIC_BASE_URL: https://dev.kernel-dev-ctl-aws-euwest1.internal.tfy.dev/trueforge
+  TRUEFORGE_API_KEY: tfy-secret://kernel-dev:trueforge-controller:TRUEFORGE_API_KEY
+  TRUEFOUNDRY_API_KEY: tfy-secret://kernel-dev:trueforge-controller:TRUEFOUNDRY_API_KEY
+  SENTRY_ADDITIONAL_TAGS: "{\"priority\":\"p1\",\"team\":\"trueforge-team\"}"
+  TRUEFOUNDRY_MEMORY_API_KEY: tfy-secret://kernel-dev:trueforge-controller:TRUEFOUNDRY_MEMORY_API_KEY
+  TRUEFOUNDRY_MEMORY_ENABLED: "true"
+  TRUEFOUNDRY_AUTH_SERVER_URL: https://auth-server.app.kernel-dev-ctl-aws-euwest1.internal.tfy.dev
+  TRUEFOUNDRY_MEMORY_PROVIDER: zep
+  TRUEFOUNDRY_SERVICEFOUNDRY_SERVER_URL: http://servicefoundry-server.truefoundry.svc.cluster.local:3000
+name: trueforge-controller
+type: service
+image:
+  type: build
+  build_spec:
+    type: dockerfile
+    command: node dist/controller-main.js
+    build_args:
+      BUILD_BASE_IMAGE: "526077812922.dkr.ecr.us-east-1.amazonaws.com/tfy-internal/node:24-dev"
+      RUNTIME_BASE_IMAGE: "526077812922.dkr.ecr.us-east-1.amazonaws.com/tfy-internal/node:24"
+    dockerfile_path: ./Dockerfile
+    build_context_path: ./
+  build_source:
+    ref: "73e2ab0c509b8d2bfbaf151fa7bfbc90a6180263"
+    type: git
+    repo_url: https://github.com/truefoundry/trueforge
+    branch_name: main
+ports:
+  - host: trueforge-controller-truefoundry-8790.app.kernel-dev-ctl-aws-euwest1.internal.tfy.dev
+    port: 8790
+    expose: true
+    protocol: TCP
+    app_protocol: http
+labels:
+  tfy_openapi_path: openapi.json
+replicas: 1
+kustomize:
+  patch:
+    patches:
+      - patch: |-
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata:
+              name: trueforge-controller
+            spec:
+              template:
+                spec:
+                  securityContext:
+                    fsGroup: 10001
+                  volumes:
+                  - name: tls
+                    secret:
+                      secretName: truefoundry-internal-tls
+                      defaultMode: 0440
+                      optional: true
+                  containers:
+                    - name: trueforge-controller
+                      securityContext:
+                        runAsUser: 10001
+                        runAsGroup: 10001
+                        allowPrivilegeEscalation: false
+                        readOnlyRootFilesystem: true
+                        capabilities:
+                          drop:
+                          - ALL
+                      volumeMounts:
+                      - name: tls
+                        mountPath: /etc/tls/truefoundry
+                        readOnly: true
+        target:
+          kind: Deployment
+          name: trueforge-controller
+resources:
+  node:
+    type: node_selector
+    capacity_type: spot_fallback_on_demand
+  cpu_limit: 0.5
+  cpu_request: 0.25
+  memory_limit: 750
+  memory_request: 500
+  ephemeral_storage_limit: 1000
+  ephemeral_storage_request: 800
+workspace_fqn: int-kernel-dev-ctl-aws-euw1:truefoundry
+allow_interception: false

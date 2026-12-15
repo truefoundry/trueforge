@@ -1,0 +1,16 @@
+# trueforge-approval for int-kernel-dev-ctl-aws-euw1:truefoundry (kernel-dev root control plane).
+# Expected spec exported from the live workspace (2026-12-15). Secrets are tfy-secret:// references.
+# Repo note: effectively a no-op placeholder (server.replicaCount 0, controller disabled); chart charts/trueforge at revision main of this repo.
+name: trueforge-approval
+type: helm
+source:
+  path: charts/trueforge
+  type: git-helm-repo
+  repo_url: https://github.com/truefoundry/trueforge
+  revision: main
+values:
+  server:
+    replicaCount: 0
+  controller:
+    enabled: false
+workspace_fqn: int-kernel-dev-ctl-aws-euw1:truefoundry
