@@ -12,6 +12,7 @@ if typing.TYPE_CHECKING:
     from .agent_code_snippet_sample_code import AgentCodeSnippetSampleCode
     from .agent_code_snippets import AgentCodeSnippets
     from .agent_info import AgentInfo
+    from .agent_list_permissions_data import AgentListPermissionsData
     from .agent_parent import AgentParent
     from .agent_spec import AgentSpec
     from .alibaba_model_provider import AlibabaModelProvider
@@ -225,8 +226,6 @@ if typing.TYPE_CHECKING:
     from .request_error_response import RequestErrorResponse
     from .request_error_response_error import RequestErrorResponseError
     from .resolved_model_properties import ResolvedModelProperties
-    from .resource_list_permissions_data import ResourceListPermissionsData
-    from .resource_list_permissions_data_type import ResourceListPermissionsDataType
     from .resource_name import ResourceName
     from .resource_permission import ResourcePermission
     from .response_format import ResponseFormat
@@ -241,6 +240,7 @@ if typing.TYPE_CHECKING:
     from .sandbox_environment import SandboxEnvironment
     from .sandbox_environment_image import SandboxEnvironmentImage
     from .sandbox_environment_lifecycle_stage import SandboxEnvironmentLifecycleStage
+    from .sandbox_environment_list_permissions_data import SandboxEnvironmentListPermissionsData
     from .sandbox_environment_manifest import SandboxEnvironmentManifest
     from .sandbox_environment_manifest_request import SandboxEnvironmentManifestRequest
     from .sandbox_environment_networking import SandboxEnvironmentNetworking
@@ -250,6 +250,7 @@ if typing.TYPE_CHECKING:
     from .sandbox_environments_capability import SandboxEnvironmentsCapability
     from .sandbox_provider_manifest import SandboxProviderManifest
     from .schedule import Schedule
+    from .schedule_list_permissions_data import ScheduleListPermissionsData
     from .schedule_manifest import ScheduleManifest
     from .schedule_run import ScheduleRun
     from .schedule_run_status import ScheduleRunStatus
@@ -294,6 +295,7 @@ if typing.TYPE_CHECKING:
     from .skill_version import SkillVersion
     from .subject import Subject
     from .supported_auto_routing import SupportedAutoRouting
+    from .tenant_list_permissions_data import TenantListPermissionsData
     from .text_content import TextContent
     from .thread_context_compaction_finished_event import ThreadContextCompactionFinishedEvent
     from .thread_context_compaction_started_event import ThreadContextCompactionStartedEvent
@@ -364,6 +366,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "AgentCodeSnippetSampleCode": ".agent_code_snippet_sample_code",
     "AgentCodeSnippets": ".agent_code_snippets",
     "AgentInfo": ".agent_info",
+    "AgentListPermissionsData": ".agent_list_permissions_data",
     "AgentParent": ".agent_parent",
     "AgentSpec": ".agent_spec",
     "AlibabaModelProvider": ".alibaba_model_provider",
@@ -577,8 +580,6 @@ _dynamic_imports: typing.Dict[str, str] = {
     "RequestErrorResponse": ".request_error_response",
     "RequestErrorResponseError": ".request_error_response_error",
     "ResolvedModelProperties": ".resolved_model_properties",
-    "ResourceListPermissionsData": ".resource_list_permissions_data",
-    "ResourceListPermissionsDataType": ".resource_list_permissions_data_type",
     "ResourceName": ".resource_name",
     "ResourcePermission": ".resource_permission",
     "ResponseFormat": ".response_format",
@@ -593,6 +594,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "SandboxEnvironment": ".sandbox_environment",
     "SandboxEnvironmentImage": ".sandbox_environment_image",
     "SandboxEnvironmentLifecycleStage": ".sandbox_environment_lifecycle_stage",
+    "SandboxEnvironmentListPermissionsData": ".sandbox_environment_list_permissions_data",
     "SandboxEnvironmentManifest": ".sandbox_environment_manifest",
     "SandboxEnvironmentManifestRequest": ".sandbox_environment_manifest_request",
     "SandboxEnvironmentNetworking": ".sandbox_environment_networking",
@@ -602,6 +604,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "SandboxEnvironmentsCapability": ".sandbox_environments_capability",
     "SandboxProviderManifest": ".sandbox_provider_manifest",
     "Schedule": ".schedule",
+    "ScheduleListPermissionsData": ".schedule_list_permissions_data",
     "ScheduleManifest": ".schedule_manifest",
     "ScheduleRun": ".schedule_run",
     "ScheduleRunStatus": ".schedule_run_status",
@@ -646,6 +649,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "SkillVersion": ".skill_version",
     "Subject": ".subject",
     "SupportedAutoRouting": ".supported_auto_routing",
+    "TenantListPermissionsData": ".tenant_list_permissions_data",
     "TextContent": ".text_content",
     "ThreadContextCompactionFinishedEvent": ".thread_context_compaction_finished_event",
     "ThreadContextCompactionStartedEvent": ".thread_context_compaction_started_event",
@@ -740,6 +744,7 @@ __all__ = [
     "AgentCodeSnippetSampleCode",
     "AgentCodeSnippets",
     "AgentInfo",
+    "AgentListPermissionsData",
     "AgentParent",
     "AgentSpec",
     "AlibabaModelProvider",
@@ -953,8 +958,6 @@ __all__ = [
     "RequestErrorResponse",
     "RequestErrorResponseError",
     "ResolvedModelProperties",
-    "ResourceListPermissionsData",
-    "ResourceListPermissionsDataType",
     "ResourceName",
     "ResourcePermission",
     "ResponseFormat",
@@ -969,6 +972,7 @@ __all__ = [
     "SandboxEnvironment",
     "SandboxEnvironmentImage",
     "SandboxEnvironmentLifecycleStage",
+    "SandboxEnvironmentListPermissionsData",
     "SandboxEnvironmentManifest",
     "SandboxEnvironmentManifestRequest",
     "SandboxEnvironmentNetworking",
@@ -978,6 +982,7 @@ __all__ = [
     "SandboxEnvironmentsCapability",
     "SandboxProviderManifest",
     "Schedule",
+    "ScheduleListPermissionsData",
     "ScheduleManifest",
     "ScheduleRun",
     "ScheduleRunStatus",
@@ -1022,6 +1027,7 @@ __all__ = [
     "SkillVersion",
     "Subject",
     "SupportedAutoRouting",
+    "TenantListPermissionsData",
     "TextContent",
     "ThreadContextCompactionFinishedEvent",
     "ThreadContextCompactionStartedEvent",

@@ -3,22 +3,31 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
+import { AgentListPermissionsData } from "./AgentListPermissionsData.js";
 import { ArtifactListPermissionsData } from "./ArtifactListPermissionsData.js";
-import { ResourceListPermissionsData } from "./ResourceListPermissionsData.js";
+import { SandboxEnvironmentListPermissionsData } from "./SandboxEnvironmentListPermissionsData.js";
+import { ScheduleListPermissionsData } from "./ScheduleListPermissionsData.js";
 import { SessionListPermissionsData } from "./SessionListPermissionsData.js";
+import { TenantListPermissionsData } from "./TenantListPermissionsData.js";
 
 export const ListPermissionsData: core.serialization.Schema<
     serializers.ListPermissionsData.Raw,
     TrueForge.ListPermissionsData
 > = core.serialization.undiscriminatedUnion([
-    ResourceListPermissionsData,
-    SessionListPermissionsData,
+    AgentListPermissionsData,
     ArtifactListPermissionsData,
+    SandboxEnvironmentListPermissionsData,
+    ScheduleListPermissionsData,
+    SessionListPermissionsData,
+    TenantListPermissionsData,
 ]);
 
 export declare namespace ListPermissionsData {
     export type Raw =
-        | ResourceListPermissionsData.Raw
+        | AgentListPermissionsData.Raw
+        | ArtifactListPermissionsData.Raw
+        | SandboxEnvironmentListPermissionsData.Raw
+        | ScheduleListPermissionsData.Raw
         | SessionListPermissionsData.Raw
-        | ArtifactListPermissionsData.Raw;
+        | TenantListPermissionsData.Raw;
 }

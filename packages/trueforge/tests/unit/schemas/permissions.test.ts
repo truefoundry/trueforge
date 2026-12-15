@@ -45,4 +45,13 @@ describe('toListPermissionsData', () => {
     expect(ListPermissionsDataSchema.safeParse({ type: 'artifact', permissions: { a: ['USE'] } }).success).toBe(false);
     expect(ListPermissionsDataSchema.safeParse({ type: 'agent', permissions: { a: ['READ'] } }).success).toBe(false);
   });
+
+  it('accepts schedule and sandbox_environment and rejects unknown types', () => {
+    for (const type of ['schedule', 'sandbox_environment']) {
+      expect(ListPermissionsDataSchema.safeParse({ type, permissions: { x: ['MANAGE', 'DELETE'] } }).success).toBe(
+        true,
+      );
+    }
+    expect(ListPermissionsDataSchema.safeParse({ type: 'unknown', permissions: {} }).success).toBe(false);
+  });
 });

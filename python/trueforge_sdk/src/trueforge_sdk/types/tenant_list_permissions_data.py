@@ -5,17 +5,16 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
-from .resource_list_permissions_data_type import ResourceListPermissionsDataType
 from .resource_permission import ResourcePermission
 
 
-class ResourceListPermissionsData(UncheckedBaseModel):
+class TenantListPermissionsData(UncheckedBaseModel):
     permissions: typing.Dict[str, typing.List[ResourcePermission]] = pydantic.Field()
     """
-    Keyed by resource id for resource types, or by entity kind for `tenant` (e.g. `agent` → `CREATE`).
+    Granted actions keyed by entity kind (e.g. `agent` → `CREATE`).
     """
 
-    type: ResourceListPermissionsDataType
+    type: typing.Literal["tenant"] = "tenant"
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow")  # type: ignore # Pydantic v2

@@ -55,19 +55,37 @@ export const ListPermissionsRequestSchema = z
 
 const PERMISSIONS_BY_ID_DESCRIPTION = 'Granted actions keyed by resource id.';
 
-/** Not a discriminated union: Fern collapses an enum discriminator's OpenAPI mapping into a single literal. */
+/** One single-literal member per type so generated SDKs can discriminate on `type`. */
+function resourceListPermissionsDataSchema<TType extends Exclude<PermissionResourceType, 'session' | 'artifact'>>({
+  type,
+  name,
+  description = PERMISSIONS_BY_ID_DESCRIPTION,
+}: {
+  type: TType;
+  name: string;
+  description?: string;
+}) {
+  return z
+    .object({
+      type: z.literal(type),
+      permissions: z.record(z.string(), z.array(ResourcePermissionSchema)).describe(description),
+    })
+    .openapi(name);
+}
+
 export const ListPermissionsDataSchema = z
-  .union([
-    z
-      .object({
-        type: PermissionResourceTypeSchema.exclude(['session', 'artifact']),
-        permissions: z
-          .record(z.string(), z.array(ResourcePermissionSchema))
-          .describe(
-            'Keyed by resource id for resource types, or by entity kind for `tenant` (e.g. `agent` → `CREATE`).',
-          ),
-      })
-      .openapi('ResourceListPermissionsData'),
+  .discriminatedUnion('type', [
+    resourceListPermissionsDataSchema({ type: 'agent', name: 'AgentListPermissionsData' }),
+    resourceListPermissionsDataSchema({ type: 'schedule', name: 'ScheduleListPermissionsData' }),
+    resourceListPermissionsDataSchema({
+      type: 'tenant',
+      name: 'TenantListPermissionsData',
+      description: 'Granted actions keyed by entity kind (e.g. `agent` → `CREATE`).',
+    }),
+    resourceListPermissionsDataSchema({
+      type: 'sandbox_environment',
+      name: 'SandboxEnvironmentListPermissionsData',
+    }),
     z
       .object({
         type: z.literal(PermissionResourceTypeSchema.enum.session),

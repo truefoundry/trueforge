@@ -3,6 +3,9 @@
 import type * as TrueForge from "../index.js";
 
 export type ListPermissionsData =
-    | TrueForge.ResourceListPermissionsData
+    | TrueForge.AgentListPermissionsData
+    | TrueForge.ArtifactListPermissionsData
+    | TrueForge.SandboxEnvironmentListPermissionsData
+    | TrueForge.ScheduleListPermissionsData
     | TrueForge.SessionListPermissionsData
-    | TrueForge.ArtifactListPermissionsData;
+    | TrueForge.TenantListPermissionsData;

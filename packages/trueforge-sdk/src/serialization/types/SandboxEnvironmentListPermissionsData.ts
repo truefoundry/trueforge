@@ -3,20 +3,19 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
-import { ResourceListPermissionsDataType } from "./ResourceListPermissionsDataType.js";
 import { ResourcePermission } from "./ResourcePermission.js";
 
-export const ResourceListPermissionsData: core.serialization.ObjectSchema<
-    serializers.ResourceListPermissionsData.Raw,
-    TrueForge.ResourceListPermissionsData
+export const SandboxEnvironmentListPermissionsData: core.serialization.ObjectSchema<
+    serializers.SandboxEnvironmentListPermissionsData.Raw,
+    TrueForge.SandboxEnvironmentListPermissionsData
 > = core.serialization.object({
     permissions: core.serialization.record(core.serialization.string(), core.serialization.list(ResourcePermission)),
-    type: ResourceListPermissionsDataType,
+    type: core.serialization.stringLiteral("sandbox_environment"),
 });
 
-export declare namespace ResourceListPermissionsData {
+export declare namespace SandboxEnvironmentListPermissionsData {
     export interface Raw {
         permissions: Record<string, ResourcePermission.Raw[]>;
-        type: ResourceListPermissionsDataType.Raw;
+        type: "sandbox_environment";
     }
 }
