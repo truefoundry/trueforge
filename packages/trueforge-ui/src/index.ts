@@ -352,6 +352,7 @@ export {
   useOptionalCustomActionRenderers,
 } from './server/CustomActionRenderersContext.js';
 export type { CustomActionRendererProps, CustomActionRenderers } from './server/CustomActionRenderersContext.js';
+export { clearDraftSpecPreferences } from './server/draftSpecPreferences.js';
 export {
   ServerProvider,
   useAgentMetricsServer,
