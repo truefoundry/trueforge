@@ -151,31 +151,6 @@
         ],
         "type": "object"
       },
-      "AgentListPermissionsData": {
-        "properties": {
-          "permissions": {
-            "additionalProperties": {
-              "items": {
-                "$ref": "#/components/schemas/AgentResourcePermission"
-              },
-              "type": "array"
-            },
-            "description": "Granted actions keyed by resource id.",
-            "type": "object"
-          },
-          "type": {
-            "enum": [
-              "agent"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "type",
-          "permissions"
-        ],
-        "type": "object"
-      },
       "AgentParent": {
         "properties": {
           "thread_id": {
@@ -192,15 +167,6 @@
           "tool_call_id"
         ],
         "type": "object"
-      },
-      "AgentResourcePermission": {
-        "description": "Granted action on an agent.",
-        "enum": [
-          "USE",
-          "MANAGE",
-          "DELETE"
-        ],
-        "type": "string"
       },
       "AgentSpec": {
         "description": "Complete agent definition used inline on a session or saved as a named agent.",
@@ -2985,32 +2951,12 @@
         "type": "object"
       },
       "ListPermissionsData": {
-        "discriminator": {
-          "mapping": {
-            "agent": "#/components/schemas/AgentListPermissionsData",
-            "artifact": "#/components/schemas/ArtifactListPermissionsData",
-            "sandbox_environment": "#/components/schemas/SandboxEnvironmentListPermissionsData",
-            "schedule": "#/components/schemas/ScheduleListPermissionsData",
-            "session": "#/components/schemas/SessionListPermissionsData",
-            "tenant": "#/components/schemas/TenantListPermissionsData"
-          },
-          "propertyName": "type"
-        },
-        "oneOf": [
+        "anyOf": [
           {
-            "$ref": "#/components/schemas/AgentListPermissionsData"
-          },
-          {
-            "$ref": "#/components/schemas/ScheduleListPermissionsData"
+            "$ref": "#/components/schemas/ResourceListPermissionsData"
           },
           {
             "$ref": "#/components/schemas/SessionListPermissionsData"
-          },
-          {
-            "$ref": "#/components/schemas/TenantListPermissionsData"
-          },
-          {
-            "$ref": "#/components/schemas/SandboxEnvironmentListPermissionsData"
           },
           {
             "$ref": "#/components/schemas/ArtifactListPermissionsData"
@@ -4512,10 +4458,48 @@
         ],
         "type": "object"
       },
+      "ResourceListPermissionsData": {
+        "properties": {
+          "permissions": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/ResourcePermission"
+              },
+              "type": "array"
+            },
+            "description": "Keyed by resource id for resource types, or by entity kind for `tenant` (e.g. `agent` → `CREATE`).",
+            "type": "object"
+          },
+          "type": {
+            "enum": [
+              "agent",
+              "schedule",
+              "tenant",
+              "sandbox_environment"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "permissions"
+        ],
+        "type": "object"
+      },
       "ResourceName": {
         "maxLength": 64,
         "minLength": 2,
         "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+        "type": "string"
+      },
+      "ResourcePermission": {
+        "description": "Granted action on a resource id or tenant entity kind.",
+        "enum": [
+          "USE",
+          "MANAGE",
+          "DELETE",
+          "CREATE"
+        ],
         "type": "string"
       },
       "ResponseFormat": {
@@ -4869,31 +4853,6 @@
         ],
         "type": "string"
       },
-      "SandboxEnvironmentListPermissionsData": {
-        "properties": {
-          "permissions": {
-            "additionalProperties": {
-              "items": {
-                "$ref": "#/components/schemas/SandboxEnvironmentResourcePermission"
-              },
-              "type": "array"
-            },
-            "description": "Granted actions keyed by resource id.",
-            "type": "object"
-          },
-          "type": {
-            "enum": [
-              "sandbox_environment"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "type",
-          "permissions"
-        ],
-        "type": "object"
-      },
       "SandboxEnvironmentManifest": {
         "additionalProperties": false,
         "properties": {
@@ -4985,14 +4944,6 @@
           }
         },
         "type": "object"
-      },
-      "SandboxEnvironmentResourcePermission": {
-        "description": "Granted action on a sandbox environment.",
-        "enum": [
-          "MANAGE",
-          "DELETE"
-        ],
-        "type": "string"
       },
       "SandboxEnvironmentResources": {
         "additionalProperties": false,
@@ -5157,31 +5108,6 @@
         ],
         "type": "object"
       },
-      "ScheduleListPermissionsData": {
-        "properties": {
-          "permissions": {
-            "additionalProperties": {
-              "items": {
-                "$ref": "#/components/schemas/ScheduleResourcePermission"
-              },
-              "type": "array"
-            },
-            "description": "Granted actions keyed by resource id.",
-            "type": "object"
-          },
-          "type": {
-            "enum": [
-              "schedule"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "type",
-          "permissions"
-        ],
-        "type": "object"
-      },
       "ScheduleManifest": {
         "additionalProperties": false,
         "properties": {
@@ -5205,14 +5131,6 @@
           "cron"
         ],
         "type": "object"
-      },
-      "ScheduleResourcePermission": {
-        "description": "Granted action on a schedule.",
-        "enum": [
-          "MANAGE",
-          "DELETE"
-        ],
-        "type": "string"
       },
       "ScheduleRun": {
         "additionalProperties": false,
@@ -6171,38 +6089,6 @@
           "enabled"
         ],
         "type": "object"
-      },
-      "TenantListPermissionsData": {
-        "properties": {
-          "permissions": {
-            "additionalProperties": {
-              "items": {
-                "$ref": "#/components/schemas/TenantScopedResourcePermission"
-              },
-              "type": "array"
-            },
-            "description": "Granted actions keyed by entity kind (e.g. `agent` → `CREATE`).",
-            "type": "object"
-          },
-          "type": {
-            "enum": [
-              "tenant"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "type",
-          "permissions"
-        ],
-        "type": "object"
-      },
-      "TenantScopedResourcePermission": {
-        "description": "Granted create action on a tenant-scoped entity kind.",
-        "enum": [
-          "CREATE"
-        ],
-        "type": "string"
       },
       "TextContent": {
         "properties": {

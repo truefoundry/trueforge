@@ -37,8 +37,14 @@ export const TenantScopedResourcePermissionSchema = z
   .describe('Granted create action on a tenant-scoped entity kind.')
   .openapi('TenantScopedResourcePermission');
 
-/** Actions the authorizer resolves; the API exposes a per-type subset via `toListPermissionsData`. */
-export const ResourcePermissionSchema = z.enum(['READ', 'WRITE', 'USE', 'MANAGE', 'DELETE', 'CREATE']);
+/** Reported actions for resource types other than `session` and `artifact`. */
+export const ResourcePermissionSchema = z
+  .enum(['USE', 'MANAGE', 'DELETE', 'CREATE'])
+  .describe('Granted action on a resource id or tenant entity kind.')
+  .openapi('ResourcePermission');
+
+/** Actions the authorizer resolves; session and artifact actions are mapped by `toListPermissionsData`. */
+export const ResolvedPermissionSchema = z.enum(['READ', 'WRITE', 'USE', 'MANAGE', 'DELETE', 'CREATE']);
 
 export const ListPermissionsRequestSchema = z
   .object({
@@ -49,24 +55,17 @@ export const ListPermissionsRequestSchema = z
 
 const PERMISSIONS_BY_ID_DESCRIPTION = 'Granted actions keyed by resource id.';
 
+/** Not a discriminated union: Fern collapses an enum discriminator's OpenAPI mapping into a single literal. */
 export const ListPermissionsDataSchema = z
-  .discriminatedUnion('type', [
+  .union([
     z
       .object({
-        type: z.literal(PermissionResourceTypeSchema.enum.agent),
+        type: PermissionResourceTypeSchema.exclude(['session', 'artifact']),
         permissions: z
-          .record(z.string(), z.array(AgentResourcePermissionSchema))
-          .describe(PERMISSIONS_BY_ID_DESCRIPTION),
+          .record(z.string(), z.array(ResourcePermissionSchema))
+          .describe('Keyed by resource id for resource types, or by entity kind for `tenant` (e.g. `agent` → `CREATE`).'),
       })
-      .openapi('AgentListPermissionsData'),
-    z
-      .object({
-        type: z.literal(PermissionResourceTypeSchema.enum.schedule),
-        permissions: z
-          .record(z.string(), z.array(ScheduleResourcePermissionSchema))
-          .describe(PERMISSIONS_BY_ID_DESCRIPTION),
-      })
-      .openapi('ScheduleListPermissionsData'),
+      .openapi('ResourceListPermissionsData'),
     z
       .object({
         type: z.literal(PermissionResourceTypeSchema.enum.session),
@@ -75,22 +74,6 @@ export const ListPermissionsDataSchema = z
           .describe(PERMISSIONS_BY_ID_DESCRIPTION),
       })
       .openapi('SessionListPermissionsData'),
-    z
-      .object({
-        type: z.literal(PermissionResourceTypeSchema.enum.tenant),
-        permissions: z
-          .record(z.string(), z.array(TenantScopedResourcePermissionSchema))
-          .describe('Granted actions keyed by entity kind (e.g. `agent` → `CREATE`).'),
-      })
-      .openapi('TenantListPermissionsData'),
-    z
-      .object({
-        type: z.literal(PermissionResourceTypeSchema.enum.sandbox_environment),
-        permissions: z
-          .record(z.string(), z.array(SandboxEnvironmentResourcePermissionSchema))
-          .describe(PERMISSIONS_BY_ID_DESCRIPTION),
-      })
-      .openapi('SandboxEnvironmentListPermissionsData'),
     z
       .object({
         type: z.literal(PermissionResourceTypeSchema.enum.artifact),
@@ -115,6 +98,7 @@ export type SandboxEnvironmentResourcePermission = z.infer<typeof SandboxEnviron
 export type SessionResourcePermission = z.infer<typeof SessionResourcePermissionSchema>;
 export type TenantScopedResourcePermission = z.infer<typeof TenantScopedResourcePermissionSchema>;
 export type ResourcePermission = z.infer<typeof ResourcePermissionSchema>;
+export type ResolvedPermission = z.infer<typeof ResolvedPermissionSchema>;
 export type ListPermissionsRequest = z.infer<typeof ListPermissionsRequestSchema>;
 export type ListPermissionsData = z.infer<typeof ListPermissionsDataSchema>;
 export type ListPermissionsResponse = z.infer<typeof ListPermissionsResponseSchema>;
@@ -122,14 +106,14 @@ export type ListPermissionsResponse = z.infer<typeof ListPermissionsResponseSche
 /** Resolved actions keyed by resource id, or by entity kind for `tenant`. */
 export interface ResolvedPermissions {
   type: PermissionResourceType;
-  permissions: Record<string, ResourcePermission[]>;
+  permissions: Record<string, ResolvedPermission[]>;
 }
 
 export const AGENT_USE_PERMISSIONS = [AgentResourcePermissionSchema.enum.USE] as const;
 export const AGENT_OWNER_PERMISSIONS = AgentResourcePermissionSchema.options;
 export const SCHEDULE_OWNER_PERMISSIONS = ScheduleResourcePermissionSchema.options;
 export const SANDBOX_ENVIRONMENT_OWNER_PERMISSIONS = SandboxEnvironmentResourcePermissionSchema.options;
-export const SESSION_OWNER_PERMISSIONS = ['READ', 'MANAGE', 'DELETE'] as const satisfies readonly ResourcePermission[];
+export const SESSION_OWNER_PERMISSIONS = ['READ', 'MANAGE', 'DELETE'] as const satisfies readonly ResolvedPermission[];
 export const ARTIFACT_OWNER_PERMISSIONS = ArtifactResourcePermissionSchema.options;
 export const TENANT_CREATE_AGENT_PERMISSIONS = [TenantScopedResourcePermissionSchema.enum.CREATE] as const;
 export const TENANT_CREATE_SANDBOX_ENVIRONMENT_PERMISSIONS = [
@@ -137,22 +121,22 @@ export const TENANT_CREATE_SANDBOX_ENVIRONMENT_PERMISSIONS = [
 ] as const;
 
 /** Response scaffold: every requested id starts with no grants. */
-export function emptyPermissionsByResourceId(resourceIds: readonly string[]): Record<string, ResourcePermission[]> {
-  return Object.fromEntries(resourceIds.map(id => [id, [] as ResourcePermission[]]));
+export function emptyPermissionsByResourceId(resourceIds: readonly string[]): Record<string, ResolvedPermission[]> {
+  return Object.fromEntries(resourceIds.map(id => [id, [] as ResolvedPermission[]]));
 }
 
 export function resolvedPermissions(
   type: PermissionResourceType,
-  permissions: Record<string, ResourcePermission[]>,
+  permissions: Record<string, ResolvedPermission[]>,
 ): ResolvedPermissions {
   return { type, permissions };
 }
 
 /** Keeps the API actions of one type whose resolved action (`resolved_as`, default itself) was granted. */
-function exposedActions<TAction extends ResourcePermission>(input: {
-  permissions: Record<string, ResourcePermission[]>;
+function exposedActions<TAction extends ResolvedPermission>(input: {
+  permissions: Record<string, ResolvedPermission[]>;
   actions: readonly TAction[];
-  resolved_as?: Partial<Record<TAction, ResourcePermission>>;
+  resolved_as?: Partial<Record<TAction, ResolvedPermission>>;
 }): Record<string, TAction[]> {
   return Object.fromEntries(
     Object.entries(input.permissions).map(([id, granted]) => [
@@ -166,16 +150,6 @@ function exposedActions<TAction extends ResourcePermission>(input: {
 export function toListPermissionsData(data: ResolvedPermissions): ListPermissionsData {
   const { permissions } = data;
   switch (data.type) {
-    case 'agent':
-      return {
-        type: data.type,
-        permissions: exposedActions({ permissions, actions: AgentResourcePermissionSchema.options }),
-      };
-    case 'schedule':
-      return {
-        type: data.type,
-        permissions: exposedActions({ permissions, actions: ScheduleResourcePermissionSchema.options }),
-      };
     case 'session':
       return {
         type: data.type,
@@ -185,20 +159,15 @@ export function toListPermissionsData(data: ResolvedPermissions): ListPermission
           resolved_as: { USE: 'READ' },
         }),
       };
-    case 'tenant':
-      return {
-        type: data.type,
-        permissions: exposedActions({ permissions, actions: TenantScopedResourcePermissionSchema.options }),
-      };
-    case 'sandbox_environment':
-      return {
-        type: data.type,
-        permissions: exposedActions({ permissions, actions: SandboxEnvironmentResourcePermissionSchema.options }),
-      };
     case 'artifact':
       return {
         type: data.type,
         permissions: exposedActions({ permissions, actions: ArtifactResourcePermissionSchema.options }),
+      };
+    default:
+      return {
+        type: data.type,
+        permissions: exposedActions({ permissions, actions: ResourcePermissionSchema.options }),
       };
   }
 }

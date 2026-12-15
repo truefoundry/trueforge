@@ -4,7 +4,7 @@ import type { IArtifactStore } from '../db/artifactStore';
 import type { ITeamStore } from '../db/teamStore';
 import type { WithTransaction } from '../db/transaction';
 import type { IUserStore } from '../db/userStore';
-import type { ResourcePermission } from '../schemas/permissions';
+import type { ResolvedPermission } from '../schemas/permissions';
 import { RESOURCE_ROLES, type ResourceRole } from '../schemas/roles';
 import type { Authorizer } from './authorizer';
 import type { RequestContext } from './identity';
@@ -40,7 +40,7 @@ export async function artifactPermissions<TTransaction>(input: {
   deps: Pick<RoleGrantDeps<TTransaction>, 'authorizer' | 'accessControlStore' | 'artifactStore' | 'teamStore'>;
   context: RequestContext;
   resource_ids: readonly string[];
-}): Promise<Record<string, ResourcePermission[]>> {
+}): Promise<Record<string, ResolvedPermission[]>> {
   const { deps } = input;
   const { permissions } = await deps.authorizer.getPermissions({
     requestContext: input.context,

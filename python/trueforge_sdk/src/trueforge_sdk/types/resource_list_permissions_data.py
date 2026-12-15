@@ -5,16 +5,17 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
-from .schedule_resource_permission import ScheduleResourcePermission
+from .resource_list_permissions_data_type import ResourceListPermissionsDataType
+from .resource_permission import ResourcePermission
 
 
-class ScheduleListPermissionsData(UncheckedBaseModel):
-    permissions: typing.Dict[str, typing.List[ScheduleResourcePermission]] = pydantic.Field()
+class ResourceListPermissionsData(UncheckedBaseModel):
+    permissions: typing.Dict[str, typing.List[ResourcePermission]] = pydantic.Field()
     """
-    Granted actions keyed by resource id.
+    Keyed by resource id for resource types, or by entity kind for `tenant` (e.g. `agent` → `CREATE`).
     """
 
-    type: typing.Literal["schedule"] = "schedule"
+    type: ResourceListPermissionsDataType
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow")  # type: ignore # Pydantic v2

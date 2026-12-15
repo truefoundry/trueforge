@@ -1,6 +1,6 @@
 /** Roles grantable on resources. */
 import { z } from '@hono/zod-openapi';
-import type { PermissionResourceType, ResourcePermission } from './permissions';
+import type { PermissionResourceType, ResolvedPermission } from './permissions';
 
 export const RoleSchema = z
   .enum(['session-viewer', 'artifact-viewer', 'artifact-editor', 'artifact-manager'])
@@ -12,7 +12,7 @@ export type Role = z.infer<typeof RoleSchema>;
 interface RoleDefinition {
   name: ResourceRole;
   resource_type: PermissionResourceType;
-  actions: readonly ResourcePermission[];
+  actions: readonly ResolvedPermission[];
 }
 
 /** Roles grantable on sessions and artifacts, with the actions each grants on its resource type. */
@@ -29,8 +29,8 @@ export type RoleResourceType = (typeof RESOURCE_ROLES)[number]['resource_type'];
 export const ROLE_GRANT_MAX_RESOURCE_IDS = 100;
 
 /** Actions `role` grants on `resource_type`; none for unknown roles. */
-export function roleActions(input: { role: string; resource_type: PermissionResourceType }): ResourcePermission[] {
+export function roleActions(input: { role: string; resource_type: PermissionResourceType }): ResolvedPermission[] {
   return RESOURCE_ROLES.filter(role => role.name === input.role && role.resource_type === input.resource_type).flatMap(
-    (role): readonly ResourcePermission[] => role.actions,
+    (role): readonly ResolvedPermission[] => role.actions,
   );
 }

@@ -15,6 +15,7 @@ import {
   SESSION_OWNER_PERMISSIONS,
   TENANT_CREATE_AGENT_PERMISSIONS,
   TENANT_CREATE_SANDBOX_ENVIRONMENT_PERMISSIONS,
+  type ResolvedPermission,
   type ResolvedPermissions,
   type ResourcePermission,
 } from '../schemas/permissions';
@@ -120,7 +121,7 @@ async function resolveRoleGrantPermissions(input: {
   resourceIds: readonly string[];
   store: Pick<ISessionStore, 'getOwnedIds'> | Pick<IArtifactStore, 'getOwnedIds'>;
   accessControlStore: Pick<IAccessControlStore, 'listSubjectRoleGrants'>;
-  ownerPermissions: readonly ResourcePermission[];
+  ownerPermissions: readonly ResolvedPermission[];
   subjects: RoleGrantSubject[];
 }): Promise<ResolvedPermissions> {
   const { requestContext, resourceIds } = input;

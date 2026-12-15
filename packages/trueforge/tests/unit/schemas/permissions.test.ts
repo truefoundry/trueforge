@@ -28,12 +28,21 @@ describe('toListPermissionsData', () => {
   });
 
   it('passes other resource types through unchanged', () => {
-    expect(toListPermissionsData({ type: 'agent', permissions: { a: ['USE', 'MANAGE', 'DELETE'] } })).toEqual({
-      type: 'agent',
-      permissions: { a: ['USE', 'MANAGE', 'DELETE'] },
+    const agent = toListPermissionsData({ type: 'agent', permissions: { a: ['USE', 'MANAGE', 'DELETE'] } });
+    const tenant = toListPermissionsData({
+      type: 'tenant',
+      permissions: { agent: ['CREATE'], sandbox_environment: [] },
     });
-    expect(
-      toListPermissionsData({ type: 'tenant', permissions: { agent: ['CREATE'], sandbox_environment: [] } }),
-    ).toEqual({ type: 'tenant', permissions: { agent: ['CREATE'], sandbox_environment: [] } });
+
+    expect(agent).toEqual({ type: 'agent', permissions: { a: ['USE', 'MANAGE', 'DELETE'] } });
+    expect(tenant).toEqual({ type: 'tenant', permissions: { agent: ['CREATE'], sandbox_environment: [] } });
+    expect(ListPermissionsDataSchema.safeParse(agent).success).toBe(true);
+    expect(ListPermissionsDataSchema.safeParse(tenant).success).toBe(true);
+  });
+
+  it('rejects session and artifact actions outside their own sets', () => {
+    expect(ListPermissionsDataSchema.safeParse({ type: 'session', permissions: { s: ['READ'] } }).success).toBe(false);
+    expect(ListPermissionsDataSchema.safeParse({ type: 'artifact', permissions: { a: ['USE'] } }).success).toBe(false);
+    expect(ListPermissionsDataSchema.safeParse({ type: 'agent', permissions: { a: ['READ'] } }).success).toBe(false);
   });
 });

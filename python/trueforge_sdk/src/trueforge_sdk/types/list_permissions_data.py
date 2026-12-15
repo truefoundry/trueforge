@@ -2,18 +2,8 @@
 
 import typing
 
-from .agent_list_permissions_data import AgentListPermissionsData
 from .artifact_list_permissions_data import ArtifactListPermissionsData
-from .sandbox_environment_list_permissions_data import SandboxEnvironmentListPermissionsData
-from .schedule_list_permissions_data import ScheduleListPermissionsData
+from .resource_list_permissions_data import ResourceListPermissionsData
 from .session_list_permissions_data import SessionListPermissionsData
-from .tenant_list_permissions_data import TenantListPermissionsData
 
-ListPermissionsData = typing.Union[
-    AgentListPermissionsData,
-    ArtifactListPermissionsData,
-    SandboxEnvironmentListPermissionsData,
-    ScheduleListPermissionsData,
-    SessionListPermissionsData,
-    TenantListPermissionsData,
-]
+ListPermissionsData = typing.Union[ResourceListPermissionsData, SessionListPermissionsData, ArtifactListPermissionsData]
