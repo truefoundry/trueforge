@@ -24,7 +24,7 @@ import {
 } from '../utils/parallelToolGroups.js';
 import { loaderActivityKey, loaderActivityProgress, resolveLoaderLabel } from '../utils/resolveActivityLabel.js';
 import { ASK_USER_TOOL_NAME, savedPushArtifacts } from '../utils/toolCallParsing.js';
-import { AgentStepsContainer } from './AgentStepsContainer.js';
+import { AgentStepsGroup } from './AgentStepsContainer.js';
 import { AssistantLeafPartContainer } from './AssistantLeafPartContainer.js';
 import { AssistantTextContainer } from './AssistantTextContainer.js';
 import { CodeModeGroupContainer } from './CodeModeGroupContainer.js';
@@ -157,9 +157,14 @@ export function AssistantMessageContainer() {
                 case 'group-agentSteps': {
                   const { toolCount, thinkingCount } = countAgentSteps(part.indices.flatMap(i => stepParts[i] ?? []));
                   return (
-                    <AgentStepsContainer toolCount={toolCount} thinkingCount={thinkingCount} hasFinal={hasFinal}>
+                    <AgentStepsGroup
+                      toolCount={toolCount}
+                      thinkingCount={thinkingCount}
+                      hasFinal={hasFinal}
+                      partIndices={part.indices}
+                    >
                       {children}
-                    </AgentStepsContainer>
+                    </AgentStepsGroup>
                   );
                 }
                 case 'group-reasoning':
