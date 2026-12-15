@@ -1,6 +1,6 @@
 import type { Subject, TokenPagination } from '@truefoundry/trueforge-core/agent-session';
 import type { ArtifactFilesMetadata } from '@truefoundry/trueforge-core/core';
-import { rolesGranting } from '../schemas/permissions';
+import { rolesGranting } from '../schemas/roles';
 import type { RoleGrantSubject } from './accessControlStore';
 import type { IResourceOwnershipStore } from './resourceOwnershipStore';
 

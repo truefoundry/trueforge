@@ -20,7 +20,7 @@ import {
   ListArtifactsResponseSchema,
   UpdateArtifactResponseSchema,
 } from '../../../src/schemas/artifact';
-import type { ResourceRole } from '../../../src/schemas/permissions';
+import type { ResourceRole } from '../../../src/schemas/roles';
 import { newId } from '../../../src/utils/id';
 import { mountWithErrorHandler } from '../mountWithErrorHandler';
 

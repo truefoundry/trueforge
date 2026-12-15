@@ -15,7 +15,7 @@ import type {
   ListArtifactsInput,
   UpdateArtifactInput,
 } from '../../../src/db/artifactStore';
-import type { ResourceRole } from '../../../src/schemas/permissions';
+import type { ResourceRole } from '../../../src/schemas/roles';
 
 const SUBJECT: Subject = { subject_id: 'u1', subject_type: 'user', subject_display_name: 'User' };
 const REQUEST_CONTEXT: RequestContext = {

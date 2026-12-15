@@ -1,7 +1,7 @@
 import type { Subject } from '@truefoundry/trueforge-core/agent-session';
 import type { IAccessControlStore, RoleGrantSubject } from '../../src/db/accessControlStore';
 import type { CreateArtifactVersionInput, IArtifactStore, ListArtifactsInput } from '../../src/db/artifactStore';
-import type { ResourceRole } from '../../src/schemas/permissions';
+import type { ResourceRole } from '../../src/schemas/roles';
 import { newId } from '../../src/utils/id';
 
 const TENANT = 'default';
