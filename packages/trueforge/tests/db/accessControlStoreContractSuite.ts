@@ -360,7 +360,7 @@ export function runAccessControlStoreContractSuite<TTransaction>(
           tenant_id: TENANT,
           grants: [
             { ...resource, subject: user('alice'), role: 'artifact-viewer' },
-            // @ts-expect-error intentional runtime role past the ResourceRole contract
+            // @ts-expect-error intentional runtime role past the Role contract
             { ...resource, subject: user('bob'), role: 'artifact-owner' },
           ],
         }),
