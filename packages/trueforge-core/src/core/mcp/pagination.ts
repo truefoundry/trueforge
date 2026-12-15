@@ -6,6 +6,23 @@ export const MCP_LIST_MAX_PAGES = 200;
 export const MCP_LIST_MAX_ITEMS = 10_000;
 export const MCP_LIST_MAX_BYTES = 50 * 1024 * 1024;
 
+/** Serialized size of a value in bytes (UTF-8 JSON). */
+export function jsonByteLength(value: unknown): number {
+  return new TextEncoder().encode(JSON.stringify(value)).byteLength;
+}
+
+/** One page of a paginated listing. */
+export interface ListPage<T> {
+  items: T[];
+  nextCursor?: string | undefined;
+  /**
+   * Serialized size of the whole response the page came from, including fields the caller does not keep
+   * (e.g. `_meta`). Counts toward the aggregate byte cap; when omitted, the kept `items` and `nextCursor`
+   * are measured instead.
+   */
+  byteLength?: number | undefined;
+}
+
 /**
  * Walk an MCP cursor-paginated list to completion, guarding against servers that return a
  * previously seen cursor (which would otherwise loop forever). If a repeated cursor is seen the
@@ -13,21 +30,20 @@ export const MCP_LIST_MAX_BYTES = 50 * 1024 * 1024;
  * Throws when the listing exceeds the aggregate page, item, or byte caps, so no partial result is returned.
  */
 export async function paginateWithCursorGuard<T>(
-  fetchNext: (cursor: string | undefined) => Promise<{ items: T[]; nextCursor?: string | undefined }>,
+  fetchNext: (cursor: string | undefined) => Promise<ListPage<T>>,
   serverIdentifier: string | undefined,
   logger?: Logger,
 ): Promise<T[]> {
   const allItems: T[] = [];
   const seenCursors = new Set<string>();
   const serverName = serverIdentifier ?? 'unknown';
-  const encoder = new TextEncoder();
   let pageCount = 0;
   let totalBytes = 0;
 
   const fetchPage = async (cursor: string | undefined) => {
     const result = await fetchNext(cursor);
     pageCount += 1;
-    totalBytes += encoder.encode(JSON.stringify(result)).byteLength;
+    totalBytes += result.byteLength ?? jsonByteLength({ items: result.items, nextCursor: result.nextCursor });
     if (
       pageCount > MCP_LIST_MAX_PAGES ||
       allItems.length + result.items.length > MCP_LIST_MAX_ITEMS ||

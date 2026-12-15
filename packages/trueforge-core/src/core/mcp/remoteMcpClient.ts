@@ -11,6 +11,7 @@ import { getOperationMetrics } from '../observability/operationMetrics';
 import { mcpSsrfFetch } from '../util/outboundFetch';
 import { withTimeout } from '../util/promiseUtils';
 import type { ToolSchema } from './IMCPServer';
+import { jsonByteLength } from './pagination';
 
 /** Networking for remote (url-based) MCP servers, kept separate so it can be mocked in tests. */
 
@@ -21,7 +22,12 @@ export interface RemoteMcpConnection {
   readonly transportType: RemoteMcpTransportType;
   /** Session id for a stateful server, or null for a stateless one. */
   readonly sessionId: string | null;
-  listTools(cursor?: string): Promise<{ tools: ToolSchema[]; nextCursor?: string | undefined }>;
+  listTools(cursor?: string): Promise<{
+    tools: ToolSchema[];
+    nextCursor?: string | undefined;
+    /** Serialized size of the full response, including fields not returned here (e.g. `_meta`). */
+    byteLength?: number | undefined;
+  }>;
   callTool(params: CallToolRequest['params']): Promise<CallToolResult>;
   close(): Promise<void>;
 }
@@ -175,6 +181,7 @@ function buildConnection(
       return {
         tools: response.tools,
         nextCursor: response.nextCursor,
+        byteLength: jsonByteLength(response),
       };
     },
     callTool: async (callParams: CallToolRequest['params']): Promise<CallToolResult> => {

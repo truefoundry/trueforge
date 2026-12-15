@@ -1,7 +1,12 @@
 import { McpListLimitExceededError } from '../../../src/core/errors';
-import { MCP_LIST_MAX_ITEMS, MCP_LIST_MAX_PAGES, paginateWithCursorGuard } from '../../../src/core/mcp/pagination';
+import {
+  MCP_LIST_MAX_BYTES,
+  MCP_LIST_MAX_ITEMS,
+  MCP_LIST_MAX_PAGES,
+  paginateWithCursorGuard,
+} from '../../../src/core/mcp/pagination';
 
-type Page = { items: number[]; nextCursor?: string | undefined };
+type Page = { items: number[]; nextCursor?: string | undefined; byteLength?: number | undefined };
 
 function fetchSequence(pages: Page[]): () => Promise<Page> {
   let index = 0;
@@ -54,5 +59,22 @@ describe('paginateWithCursorGuard', () => {
     const error = await paginateWithCursorGuard(async () => fetch(), 'srv').catch((e: unknown) => e);
     expect(error).toBeInstanceOf(McpListLimitExceededError);
     expect(error).toMatchObject({ statusCode: 502 });
+  });
+
+  it('counts the reported response size, including fields the caller drops, toward the byte cap', async () => {
+    const pageBytes = Math.floor(MCP_LIST_MAX_BYTES / 2) + 1;
+    const fetch = fetchSequence([
+      { items: [1], nextCursor: 'a', byteLength: pageBytes },
+      { items: [2], nextCursor: 'b', byteLength: pageBytes },
+      { items: [3] },
+    ]);
+
+    await expect(paginateWithCursorGuard(async () => fetch(), 'srv')).rejects.toBeInstanceOf(McpListLimitExceededError);
+  });
+
+  it('falls back to measuring the kept page when no response size is reported', async () => {
+    const fetch = fetchSequence([{ items: [1, 2], nextCursor: 'a' }, { items: [3] }]);
+
+    await expect(paginateWithCursorGuard(async () => fetch(), 'srv')).resolves.toEqual([1, 2, 3]);
   });
 });
