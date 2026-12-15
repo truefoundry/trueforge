@@ -638,3 +638,95 @@ describe('catalog presets are configurable', () => {
     expect(json.data.manifest.auth.api_key).toBe(toRedactedSecretValue(`sk-${preset.type}`));
   });
 });
+
+describe('truefoundry providers saved without models', () => {
+  const gatewayModels = {
+    object: 'list',
+    data: [
+      { id: 'tfy-managed/gpt-6.2-sol', model_types: ['chat'], status: 'active' },
+      { id: 'tfy-managed/text-embedding-4', model_types: ['embedding'], status: 'active' },
+    ],
+  };
+  const truefoundryBody = {
+    type: 'truefoundry' as const,
+    base_url: 'https://gateway.internal.example.com/api/llm',
+    auth: { api_key: 'tfy-gateway-key' },
+  };
+  let fetchSpy: jest.SpiedFunction<typeof fetch>;
+
+  beforeEach(() => {
+    fetchSpy = jest.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(Response.json(gatewayModels)));
+  });
+
+  afterEach(() => {
+    fetchSpy.mockRestore();
+  });
+
+  it("PUT fills in the gateway's active chat models", async () => {
+    const { settingsRouter, modelsRouter } = await createRouters();
+    const put = await settingsRouter.request('/model-providers', putInit(truefoundryBody));
+    expect(put.status).toBe(200);
+    expect(fetchSpy).toHaveBeenCalledWith(
+      'https://gateway.internal.example.com/api/llm/models',
+      expect.objectContaining({ headers: { authorization: 'Bearer tfy-gateway-key' } }),
+    );
+    expect(await put.json()).toEqual({
+      data: configured('truefoundry', {
+        ...truefoundryBody,
+        auth: { api_key: toRedactedSecretValue(truefoundryBody.auth.api_key) },
+        models: [{ model_id: 'tfy-managed/gpt-6.2-sol', name: 'gpt-6-2-sol', properties: {} }],
+      }),
+    });
+    const models = (await (await modelsRouter.request('/')).json()) as { data: Array<{ name: string }> };
+    expect(models.data.map(entry => entry.name)).toEqual(['truefoundry/gpt-6-2-sol']);
+  });
+
+  it('PUT with a redacted key refreshes the list with the stored key', async () => {
+    const { settingsRouter } = await createRouters();
+    await settingsRouter.request('/model-providers', putInit(truefoundryBody));
+    fetchSpy.mockClear();
+    const put = await settingsRouter.request(
+      '/model-providers',
+      putInit({ ...truefoundryBody, auth: { api_key: toRedactedSecretValue(truefoundryBody.auth.api_key) } }),
+    );
+    expect(put.status).toBe(200);
+    expect(fetchSpy).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ headers: { authorization: 'Bearer tfy-gateway-key' } }),
+    );
+  });
+
+  it('POST discovers too, and explicit models are kept as given without calling the gateway', async () => {
+    const { settingsRouter } = await createRouters();
+    const created = await settingsRouter.request('/model-providers', postInit(truefoundryBody));
+    expect(created.status).toBe(201);
+    fetchSpy.mockClear();
+    const explicit = await settingsRouter.request(
+      '/model-providers',
+      putInit({ ...truefoundryBody, models: [{ model_id: 'tfy-managed/gpt-6.2-sol', name: 'sol', properties: {} }] }),
+    );
+    expect(explicit.status).toBe(200);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 and stores nothing when the gateway cannot be listed', async () => {
+    const { settingsRouter } = await createRouters();
+    fetchSpy.mockImplementation(() => Promise.resolve(new Response('unauthorized', { status: 401 })));
+    const put = await settingsRouter.request('/model-providers', putInit(truefoundryBody));
+    expect(put.status).toBe(400);
+    expect(await put.json()).toEqual({
+      error: { message: 'Could not list models from https://gateway.internal.example.com/api/llm/models: HTTP 401' },
+    });
+    expect(await (await settingsRouter.request('/model-providers')).json()).toEqual({ data: [] });
+  });
+
+  it('returns 400 when the gateway has no active chat models', async () => {
+    const { settingsRouter } = await createRouters();
+    fetchSpy.mockImplementation(() => Promise.resolve(Response.json({ data: [] })));
+    const put = await settingsRouter.request('/model-providers', putInit(truefoundryBody));
+    expect(put.status).toBe(400);
+    expect(await put.json()).toEqual({
+      error: { message: 'No active chat models found at https://gateway.internal.example.com/api/llm/models' },
+    });
+  });
+});

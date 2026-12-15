@@ -24,7 +24,13 @@ import {
   type ModelProviderManifest,
   type UpdateModelProviderRequest,
 } from '../schemas/modelProvider';
-import { MissingStoredSecretError, resolveStoredSecretValue, toRedactedSecretValue } from '../utils/secretRedaction';
+import { discoverGatewayModels, GatewayModelDiscoveryError } from '../truefoundry/gatewayModelDiscovery';
+import {
+  isRedactedSecretValue,
+  MissingStoredSecretError,
+  resolveStoredSecretValue,
+  toRedactedSecretValue,
+} from '../utils/secretRedaction';
 
 export interface ModelProvidersRouterDeps<TTransaction> {
   resolveModelProviderStore: (c: Context) => IModelProviderStore<TTransaction>;
@@ -82,6 +88,33 @@ function resolveModelProviderManifestForWrite({
   };
 }
 
+/**
+ * A `truefoundry` provider saved without models gets the gateway's active chat models. Runs before
+ * the write transaction, so no row lock is held across the network call.
+ */
+async function withGatewayModels(
+  provider: ModelProviderManifest,
+  storedApiKey: () => Promise<string | undefined>,
+): Promise<ModelProviderManifest> {
+  if (provider.type !== 'truefoundry' || provider.models.length > 0) {
+    return provider;
+  }
+  const incoming = provider.auth?.api_key;
+  const apiKey = incoming === undefined || isRedactedSecretValue(incoming) ? await storedApiKey() : incoming;
+  try {
+    const models = await discoverGatewayModels({ baseUrl: provider.base_url, apiKey });
+    if (models.length === 0) {
+      throw new GatewayModelDiscoveryError(`No active chat models found at ${provider.base_url}/models`);
+    }
+    return { ...provider, models };
+  } catch (error) {
+    if (error instanceof GatewayModelDiscoveryError) {
+      throw new HTTPException(400, { message: error.message, cause: error });
+    }
+    throw error;
+  }
+}
+
 function toWireProvider(record: ModelProviderRecord): ConfiguredModelProvider {
   return {
     name: record.name,
@@ -99,14 +132,15 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
   const createHandler: RouteHandler<typeof createModelProviderRoute> = async c => {
     const body: CreateModelProviderRequest = c.req.valid('json');
     const requestContext = deps.resolveRequestContext(c);
-    const provider = body.manifest;
-    const name = modelProviderName(provider);
+    const name = modelProviderName(body.manifest);
     try {
-      await assertSafeOutboundUrl(provider.base_url);
+      await assertSafeOutboundUrl(body.manifest.base_url);
     } catch (error) {
       const message = error instanceof Error ? error.message : OUTBOUND_URL_BLOCKED;
       throw new HTTPException(400, { message: message, cause: error });
     }
+    // Create has no stored key to fall back on.
+    const provider = await withGatewayModels(body.manifest, () => Promise.resolve(undefined));
     try {
       // Create has no prior row; redacted keep resolves to MissingStoredSecretError → 400.
       const manifest = resolveModelProviderManifestForWrite({ incoming: provider, existing: undefined });
@@ -131,14 +165,18 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
     const store = deps.resolveModelProviderStore(c);
     const body: UpdateModelProviderRequest = c.req.valid('json');
     const requestContext = deps.resolveRequestContext(c);
-    const provider = body.manifest;
-    const name = modelProviderName(provider);
+    const name = modelProviderName(body.manifest);
     try {
-      await assertSafeOutboundUrl(provider.base_url);
+      await assertSafeOutboundUrl(body.manifest.base_url);
     } catch (error) {
       const message = error instanceof Error ? error.message : OUTBOUND_URL_BLOCKED;
       throw new HTTPException(400, { message: message, cause: error });
     }
+    const provider = await withGatewayModels(body.manifest, async () => {
+      const providers = await store.listProviders({ tenant_id: requestContext.tenant_id });
+      const existing = providers.find(record => record.name === name)?.manifest;
+      return existing?.auth?.api_key;
+    });
     try {
       // Lock → resolve secret from that snapshot → upsert, all in one txn so concurrent keep
       // cannot re-write a secret over a rotate that committed in between.
