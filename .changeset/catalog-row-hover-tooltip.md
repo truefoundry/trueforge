@@ -3,4 +3,4 @@
 '@truefoundry/trueforge': patch
 ---
 
-Show catalog row descriptions to the right on hover and fix row hover padding.
+Show catalog row descriptions beside the row on hover (clear of trailing controls, flip when needed) and fix row padding.

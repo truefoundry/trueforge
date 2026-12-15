@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 
 import { useMCPAuth } from '../../hooks/useMcpAuth.js';
 import { Icon } from '../../icons/Icon.js';
@@ -88,6 +88,12 @@ export function CatalogRow({
   onActivate?: () => void;
   action?: ReactNode;
 }) {
+  // Place beside the whole row so a right tip clears the trailing action / selection control.
+  const rowRef = useRef<Element | null>(null);
+  const setRowRef = (node: HTMLElement | null) => {
+    rowRef.current = node;
+  };
+
   const content = (
     <>
       <span
@@ -111,6 +117,7 @@ export function CatalogRow({
           <Tooltip
             content={description}
             side="right"
+            positionRef={rowRef}
             className="max-w-xs whitespace-normal text-left"
             triggerClassName="block min-w-0 w-full"
             interactive={false}
@@ -168,6 +175,7 @@ export function CatalogRow({
   if (action || onActivate || disabled) {
     return (
       <div
+        ref={setRowRef}
         role={role}
         aria-checked={checked}
         aria-disabled={disabled || undefined}
@@ -204,6 +212,7 @@ export function CatalogRow({
 
   return (
     <button
+      ref={setRowRef}
       type="button"
       role={role}
       aria-checked={checked}
