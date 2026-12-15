@@ -372,7 +372,6 @@ describe('turns', () => {
         tenant_id: 'default',
         session_id: 'shared-session',
         subjects: [{ subject_type: 'tenant', subject_id: 'default' }],
-        granted_by_subject: { subject_id: 'someone-else', subject_type: 'user', subject_display_name: 'someone-else' },
       });
 
       const app = new OpenAPIHono();

@@ -203,9 +203,10 @@ describe('a stopped sandbox handle', () => {
 
     const work = sandbox.getToolResultDumpDir();
     const refused = expect(work).rejects.toThrow('Sandbox was stopped');
-    const stopping = sandbox.stop();
+    // Does not wait for the creation.
+    await sandbox.stop();
+    expect(stop).not.toHaveBeenCalled();
     created.open();
-    await stopping;
     await refused;
 
     expect(stop).toHaveBeenCalledWith('sb-1');

@@ -9,6 +9,7 @@ import type {
 } from '@truefoundry/trueforge-core/core';
 import {
   absolutizeRelativeExecEnv,
+  getOperationMetrics,
   SandboxFileNotFoundError,
   SandboxFileTooLargeError,
   SandboxNotAvailableError,
@@ -512,7 +513,7 @@ export class LocalSandboxProvider implements SandboxProvider {
    * Host `python -m venv` (stdlib only), then sandboxed pip for pydantic.
    * Idempotent: skip create when `.venv/bin/python` exists; skip pip when import works.
    */
-  private async ensureVenv(sandboxRootPath: string): Promise<void> {
+  private async ensureVenv(sandboxRootPath: string, run: LiveExec): Promise<void> {
     const venvDir = join(sandboxRootPath, SANDBOX_VENV_DIR);
     const venvPython = join(venvDir, 'bin', 'python');
     if (!existsSync(venvPython)) {
@@ -527,13 +528,16 @@ export class LocalSandboxProvider implements SandboxProvider {
 
     const relPython = join(SANDBOX_VENV_DIR, 'bin', 'python');
     const relPip = join(SANDBOX_VENV_DIR, 'bin', 'pip');
-    const check = await runSupervisorSession({
-      sandboxRootPath,
-      platform: this.support.platform,
-      shell: this.support.shell,
-      command: `${shellEscape(relPython)} -c ${shellEscape('import pydantic')}`,
-      timeoutMs: SUPPORT_PROBE_TIMEOUT_MS,
-    });
+    const check = await this.runSession(
+      {
+        sandboxRootPath,
+        platform: this.support.platform,
+        shell: this.support.shell,
+        command: `${shellEscape(relPython)} -c ${shellEscape('import pydantic')}`,
+        timeoutMs: SUPPORT_PROBE_TIMEOUT_MS,
+      },
+      run,
+    );
     if (check.protocolError !== undefined) {
       throw new Error(`Sandbox venv pydantic check failed: ${check.protocolError}`);
     }
@@ -541,13 +545,16 @@ export class LocalSandboxProvider implements SandboxProvider {
       return;
     }
 
-    const install = await this.runTracked({
-      sandboxRootPath,
-      platform: this.support.platform,
-      shell: this.support.shell,
-      command: `${shellEscape(relPip)} install --trusted-host pypi.org --trusted-host files.pythonhosted.org ${shellEscape(VENV_PYDANTIC_PIN)}`,
-      timeoutMs: VENV_PIP_TIMEOUT_MS,
-    });
+    const install = await this.runSession(
+      {
+        sandboxRootPath,
+        platform: this.support.platform,
+        shell: this.support.shell,
+        command: `${shellEscape(relPip)} install --trusted-host pypi.org --trusted-host files.pythonhosted.org ${shellEscape(VENV_PYDANTIC_PIN)}`,
+        timeoutMs: VENV_PIP_TIMEOUT_MS,
+      },
+      run,
+    );
     if (install.protocolError !== undefined || install.exitCode !== 0 || install.timedOut) {
       throw new Error(
         `Failed to pip install ${VENV_PYDANTIC_PIN} into sandbox ${SANDBOX_VENV_DIR}: ${sessionFailDetail(install)}`,
@@ -598,23 +605,23 @@ export class LocalSandboxProvider implements SandboxProvider {
     });
   }
 
-  private runTracked(params: SupervisorSessionParams): Promise<SessionResult> {
-    return this.withTrackedRun(params.sandboxRootPath, run => this.runSession(params, run));
-  }
-
   private async runSandboxCommand(params: {
     sandboxRootPath: string;
     command: string;
     stdin?: Buffer;
+    run: LiveExec;
   }): Promise<{ exitCode: number; stdoutText: string; stderrText: string }> {
-    const session = await this.runTracked({
-      sandboxRootPath: params.sandboxRootPath,
-      platform: this.support.platform,
-      shell: this.support.shell,
-      command: params.command,
-      ...(params.stdin === undefined ? {} : { stdin: params.stdin }),
-      timeoutMs: this.defaultExecTimeoutSeconds * 1000,
-    });
+    const session = await this.runSession(
+      {
+        sandboxRootPath: params.sandboxRootPath,
+        platform: this.support.platform,
+        shell: this.support.shell,
+        command: params.command,
+        ...(params.stdin === undefined ? {} : { stdin: params.stdin }),
+        timeoutMs: this.defaultExecTimeoutSeconds * 1000,
+      },
+      params.run,
+    );
     if (session.protocolError !== undefined) {
       throw new Error(session.protocolError);
     }
@@ -629,10 +636,12 @@ export class LocalSandboxProvider implements SandboxProvider {
     sandboxRootPath: string;
     relPath: string;
     userPath: string;
+    run: LiveExec;
   }): Promise<XferFileInfo> {
     const result = await this.runSandboxCommand({
       sandboxRootPath: params.sandboxRootPath,
       command: this.statCommand(params.relPath),
+      run: params.run,
     });
     if (result.exitCode !== 0) {
       throw new SandboxFileNotFoundError(params.userPath);
@@ -651,7 +660,7 @@ export class LocalSandboxProvider implements SandboxProvider {
     await mkdir(join(sandboxId, this.getToolResultDumpDir()), { recursive: true, mode: 0o700 });
     await mkdir(join(sandboxId, this.getFileUploadsDir()), { recursive: true, mode: 0o700 });
     await mkdir(join(sandboxId, this.getSkillsDir()), { recursive: true, mode: 0o700 });
-    await this.ensureVenv(sandboxId);
+    await this.withTrackedRun(sandboxId, run => this.ensureVenv(sandboxId, run));
     return { sandboxId };
   }
 
@@ -675,7 +684,7 @@ export class LocalSandboxProvider implements SandboxProvider {
     return await this.withTrackedRun(params.sandboxId, async run => {
       try {
         await this.ensureSrt();
-        await this.ensureVenv(params.sandboxId);
+        await this.ensureVenv(params.sandboxId, run);
         const sandboxRootPath = params.sandboxId;
         const cwd =
           params.cwd === undefined || params.cwd === ''
@@ -696,6 +705,9 @@ export class LocalSandboxProvider implements SandboxProvider {
           },
           run,
         );
+        if (session.timedOut) {
+          getOperationMetrics()?.recordSandboxInterruption({ reason: 'exec_timeout' });
+        }
         if (session.protocolError !== undefined) {
           return { success: false, error: session.protocolError };
         }
@@ -761,58 +773,64 @@ export class LocalSandboxProvider implements SandboxProvider {
 
   async downloadFile(params: { sandboxId: string; path: string }): Promise<Buffer> {
     this.ensureSandboxRoot(params.sandboxId);
-    await this.ensureSrt();
-    await this.ensureVenv(params.sandboxId);
-    const sandboxRootPath = params.sandboxId;
-    const absolutePath = this.resolveInSandboxRoot(sandboxRootPath, params.path);
-    const relPath = toSandboxRelativePath({ sandboxRootPath, absolutePath });
-    const info = await this.getFileInfo({ sandboxRootPath, relPath, userPath: params.path });
-    if (info.isDir) {
-      throw new SandboxPathIsDirectoryError(params.path);
-    }
-    if (info.size > this.fileMaxBytesForDownload) {
-      throw new SandboxFileTooLargeError(params.path, info.size, this.fileMaxBytesForDownload);
-    }
-    const result = await this.runSandboxCommand({
-      sandboxRootPath,
-      command: this.base64EncodeCommand(relPath),
+    return await this.withTrackedRun(params.sandboxId, async run => {
+      await this.ensureSrt();
+      await this.ensureVenv(params.sandboxId, run);
+      const sandboxRootPath = params.sandboxId;
+      const absolutePath = this.resolveInSandboxRoot(sandboxRootPath, params.path);
+      const relPath = toSandboxRelativePath({ sandboxRootPath, absolutePath });
+      const info = await this.getFileInfo({ sandboxRootPath, relPath, userPath: params.path, run });
+      if (info.isDir) {
+        throw new SandboxPathIsDirectoryError(params.path);
+      }
+      if (info.size > this.fileMaxBytesForDownload) {
+        throw new SandboxFileTooLargeError(params.path, info.size, this.fileMaxBytesForDownload);
+      }
+      const result = await this.runSandboxCommand({
+        sandboxRootPath,
+        command: this.base64EncodeCommand(relPath),
+        run,
+      });
+      if (result.exitCode !== 0) {
+        throw new SandboxFileNotFoundError(params.path);
+      }
+      const buf = Buffer.from(result.stdoutText.trim(), 'base64');
+      if (buf.length > this.fileMaxBytesForDownload) {
+        throw new SandboxFileTooLargeError(params.path, buf.length, this.fileMaxBytesForDownload);
+      }
+      return buf;
     });
-    if (result.exitCode !== 0) {
-      throw new SandboxFileNotFoundError(params.path);
-    }
-    const buf = Buffer.from(result.stdoutText.trim(), 'base64');
-    if (buf.length > this.fileMaxBytesForDownload) {
-      throw new SandboxFileTooLargeError(params.path, buf.length, this.fileMaxBytesForDownload);
-    }
-    return buf;
   }
 
   /** Payload on stdin so large uploads stay off argv. */
   async uploadFile(params: { sandboxId: string; remotePath: string; content: Buffer }): Promise<void> {
     this.ensureSandboxRoot(params.sandboxId);
-    await this.ensureSrt();
-    await this.ensureVenv(params.sandboxId);
-    if (params.content.length > this.fileMaxBytesForDownload) {
-      throw new SandboxFileTooLargeError(params.remotePath, params.content.length, this.fileMaxBytesForDownload);
-    }
-    const sandboxRootPath = params.sandboxId;
-    // Resolve for traversal checks, but pass sandbox-relative paths to the shell.
-    // Absolute /var/folders/... paths lose quoting under SRT and become mkdir /var.
-    const absolutePath = this.resolveInSandboxRoot(sandboxRootPath, params.remotePath);
-    const remotePath = toSandboxRelativePath({ sandboxRootPath, absolutePath });
-    const result = await this.runSandboxCommand({
-      sandboxRootPath,
-      command: localSandboxUploadCommand(remotePath),
-      stdin: params.content,
+    await this.withTrackedRun(params.sandboxId, async run => {
+      await this.ensureSrt();
+      await this.ensureVenv(params.sandboxId, run);
+      if (params.content.length > this.fileMaxBytesForDownload) {
+        throw new SandboxFileTooLargeError(params.remotePath, params.content.length, this.fileMaxBytesForDownload);
+      }
+      const sandboxRootPath = params.sandboxId;
+      // Resolve for traversal checks, but pass sandbox-relative paths to the shell.
+      // Absolute /var/folders/... paths lose quoting under SRT and become mkdir /var.
+      const absolutePath = this.resolveInSandboxRoot(sandboxRootPath, params.remotePath);
+      const remotePath = toSandboxRelativePath({ sandboxRootPath, absolutePath });
+      const result = await this.runSandboxCommand({
+        sandboxRootPath,
+        command: localSandboxUploadCommand(remotePath),
+        stdin: params.content,
+        run,
+      });
+      if (result.exitCode !== 0) {
+        const detail = [result.stderrText, result.stdoutText].filter(part => part.length > 0).join(' ');
+        throw new Error(
+          detail.length > 0
+            ? `upload ${params.remotePath} failed (exit ${String(result.exitCode)}): ${detail}`
+            : `upload ${params.remotePath} failed (exit ${String(result.exitCode)})`,
+        );
+      }
     });
-    if (result.exitCode !== 0) {
-      const detail = [result.stderrText, result.stdoutText].filter(part => part.length > 0).join(' ');
-      throw new Error(
-        detail.length > 0
-          ? `upload ${params.remotePath} failed (exit ${String(result.exitCode)}): ${detail}`
-          : `upload ${params.remotePath} failed (exit ${String(result.exitCode)})`,
-      );
-    }
   }
 
   createCodeModeTransport(): CodeModeTransport {

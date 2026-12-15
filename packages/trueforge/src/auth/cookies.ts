@@ -7,6 +7,7 @@ import { getPublicBaseUrl } from '../config';
 export const OAUTH_STATE_COOKIE = 'oauth_state';
 export const ID_TOKEN_COOKIE = 'id_token';
 export const ACCESS_TOKEN_COOKIE = 'accessToken';
+export const REFRESH_TOKEN_COOKIE = 'refreshToken';
 
 const OAuthStateSchema = z.object({
   state: z.string(),
@@ -68,4 +69,8 @@ export function readIdTokenCookie(params: { context: Context }): string | undefi
 
 export function readAccessTokenCookie(params: { context: Context }): string | undefined {
   return getCookie(params.context, ACCESS_TOKEN_COOKIE);
+}
+
+export function readRefreshTokenCookie(params: { context: Context }): string | undefined {
+  return getCookie(params.context, REFRESH_TOKEN_COOKIE);
 }

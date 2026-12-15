@@ -632,8 +632,12 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
       });
 
     const sandboxInfo = await this.sandboxCreationPromise;
-    // A stop during creation waits for the new sandbox and stops it; this caller must not use it.
-    this.assertNotStopped();
+    if (this.stopped) {
+      // stop() ran before this sandbox's id was known, so it could not reach it. Stop it here,
+      // so a cancel does not wait on the creation and the new sandbox does not keep running.
+      await this.stopCreatedSandbox(sandboxInfo);
+      this.assertNotStopped();
+    }
     // Concurrent callers may both await the same creation promise; only the first
     // should report sandboxCreated. Read through a method so TS does not keep the
     // pre-await "undefined" narrowing on the field.
@@ -1148,17 +1152,23 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
    * Stops the sandbox itself, killing anything it is still running. Unlike close(), which
    * only releases this process's Code Mode handle, this reaches the backend. Calls made on
    * this handle afterwards are refused, so a stop that lands before a command starts still
-   * holds. A later turn builds a new handle and resumes the sandbox normally.
+   * holds. A sandbox still being created is stopped by its creator once it exists. A later
+   * turn builds a new handle and resumes the sandbox normally.
    */
   async stop(): Promise<void> {
     this.stopped = true;
-    // A creation already in flight still produces a VM, so wait for it and stop that one too.
-    const sandboxInfo =
-      this.existingSandboxInfo ?? (await this.sandboxCreationPromise?.catch((): undefined => undefined));
-    if (sandboxInfo === undefined || this.provider.stop === undefined) {
+    if (this.existingSandboxInfo === undefined) {
       return;
     }
-    await this.provider.stop(this.providerSandboxId(sandboxInfo.sandbox_id));
+    await this.provider.stop?.(this.providerSandboxId(this.existingSandboxInfo.sandbox_id));
+  }
+
+  private async stopCreatedSandbox(sandboxInfo: SandboxInfo): Promise<void> {
+    try {
+      await this.provider.stop?.(this.providerSandboxId(sandboxInfo.sandbox_id));
+    } catch (e) {
+      this.logger.warn('Could not stop a sandbox created during a stop', extractErrorLogFields(e));
+    }
   }
 
   // Tears down per-Sandbox Code Mode resources. Dispatcher close first (in-flight requests get
