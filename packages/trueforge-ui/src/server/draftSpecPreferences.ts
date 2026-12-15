@@ -452,8 +452,30 @@ function readStoredSpec(key: string): AgentSpec | null {
   return readStoredEntry(key)?.spec ?? null;
 }
 
+/** False after logout clear so a still-mounted bridge / sibling tab cannot rewrite the prior user's seed. */
+let draftSpecPreferenceWritesEnabled = true;
+
+const DRAFT_SPEC_STORAGE_KEYS = [
+  DRAFT_SPEC_PREFERENCES_STORAGE_KEY,
+  CHAT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY,
+  AGENT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY,
+] as const;
+
+function isDraftSpecStorageKey(key: string): boolean {
+  return (DRAFT_SPEC_STORAGE_KEYS as readonly string[]).includes(key);
+}
+
+function disableDraftSpecPreferenceWrites(): void {
+  draftSpecPreferenceWritesEnabled = false;
+}
+
+/** Test-only: re-enable writes after `clearDraftSpecPreferences` in the same vitest worker. */
+export function resetDraftSpecPreferenceWritesForTests(): void {
+  draftSpecPreferenceWritesEnabled = true;
+}
+
 function writeStoredSpec(key: string, spec: AgentSpec): boolean {
-  if (typeof window === 'undefined') return false;
+  if (typeof window === 'undefined' || !draftSpecPreferenceWritesEnabled) return false;
   try {
     const existing = readStoredEntry(key);
     const stored: StoredDraftSpecPreferences = {
@@ -478,7 +500,7 @@ export function chatAutoModelDefaultPending(): boolean {
 
 /** Persist Auto as the New Chat model and mark the one-time default as applied. */
 export function markChatAutoModelDefaulted(spec: AgentSpec): void {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || !draftSpecPreferenceWritesEnabled) return;
   try {
     const stored: StoredDraftSpecPreferences = {
       version: 1,
@@ -528,15 +550,24 @@ export function writeDraftSpecPreferences(kind: DraftPreferenceKind, spec: Agent
 /** Removes all draft-spec keys so the next account on this origin starts from its own seed (call on logout). */
 export function clearDraftSpecPreferences(): void {
   if (typeof window === 'undefined') return;
-  for (const key of [
-    DRAFT_SPEC_PREFERENCES_STORAGE_KEY,
-    CHAT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY,
-    AGENT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY,
-  ]) {
+  // Disable first: DraftSpecPreferenceBridge may still remember the prior draft until navigation unloads.
+  disableDraftSpecPreferenceWrites();
+  for (const key of DRAFT_SPEC_STORAGE_KEYS) {
     try {
       window.localStorage.removeItem(key);
     } catch {
       // Storage unavailable; nothing persisted to clear.
     }
   }
+}
+
+// Sibling tabs: when another tab clears these keys, stop rewriting the prior user's seed here.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', event => {
+    if (event.storageArea !== window.localStorage || event.newValue !== null) return;
+    // `key === null` means the other tab called `clear()` on the whole store.
+    if (event.key === null || isDraftSpecStorageKey(event.key)) {
+      disableDraftSpecPreferenceWrites();
+    }
+  });
 }

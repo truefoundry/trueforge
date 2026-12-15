@@ -198,6 +198,7 @@ const expectedRuntimeExports: Array<keyof typeof sdk> = [
   'UserMessageContainer',
   'UserMessageEdit',
   'WelcomeScreen',
+  'clearDraftSpecPreferences',
   'computeAgentStepsSplit',
   'createTrueForgeServer',
   'defaultSlots',

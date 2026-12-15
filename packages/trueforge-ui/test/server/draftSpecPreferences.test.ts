@@ -6,6 +6,7 @@ import {
   artifactsPreferenceToStore,
   CHAT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY,
   chatAutoModelDefaultPending,
+  clearDraftSpecPreferences,
   DRAFT_SPEC_PREFERENCES_STORAGE_KEY,
   freshAgentBuilderSeed,
   markChatAutoModelDefaulted,
@@ -14,6 +15,7 @@ import {
   readDraftSpecPreferences,
   recoverMemoryAfterCapabilityAvailable,
   recoverWebSearchAfterCapabilityAvailable,
+  resetDraftSpecPreferenceWritesForTests,
   selectAgentDraftSpecPreferences,
   selectChatDraftSpecPreferences,
   webSearchPreferenceToStore,
@@ -22,6 +24,10 @@ import {
   withoutWebSearchPreference,
   writeDraftSpecPreferences,
 } from '@/server/draftSpecPreferences.js';
+
+beforeEach(() => {
+  resetDraftSpecPreferenceWritesForTests();
+});
 
 describe('selectDraftSpecPreferences', () => {
   it('keeps model, skills, MCP, and web-search for chat — not other runtime config', () => {
@@ -125,6 +131,28 @@ describe('draft preference storage', () => {
     window.localStorage.removeItem(DRAFT_SPEC_PREFERENCES_STORAGE_KEY);
     window.localStorage.removeItem(CHAT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY);
     window.localStorage.removeItem(AGENT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY);
+  });
+
+  it('clears all draft keys and blocks later writes until the next page load', () => {
+    writeDraftSpecPreferences('chat', { model: { type: 'fixed' as const, name: 'chat/model' } });
+    writeDraftSpecPreferences('agent', { model: { type: 'fixed' as const, name: 'agent/model' } });
+    window.localStorage.setItem(
+      DRAFT_SPEC_PREFERENCES_STORAGE_KEY,
+      JSON.stringify({ version: 1, spec: { model: { type: 'fixed' as const, name: 'legacy/model' } } }),
+    );
+
+    clearDraftSpecPreferences();
+
+    expect(window.localStorage.getItem(DRAFT_SPEC_PREFERENCES_STORAGE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(CHAT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(AGENT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY)).toBeNull();
+
+    writeDraftSpecPreferences('chat', { model: { type: 'fixed' as const, name: 'rewritten/chat' } });
+    writeDraftSpecPreferences('agent', { model: { type: 'fixed' as const, name: 'rewritten/agent' } });
+    markChatAutoModelDefaulted({ model: { type: 'fixed' as const, name: 'rewritten/auto' } });
+
+    expect(window.localStorage.getItem(CHAT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(AGENT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY)).toBeNull();
   });
 
   it('stores chat and agent preferences separately', () => {

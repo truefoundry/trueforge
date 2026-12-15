@@ -350,6 +350,7 @@ export {
   useOptionalCustomActionRenderers,
 } from './server/CustomActionRenderersContext.js';
 export type { CustomActionRendererProps, CustomActionRenderers } from './server/CustomActionRenderersContext.js';
+export { clearDraftSpecPreferences } from './server/draftSpecPreferences.js';
 export {
   ServerProvider,
   useAgentMetricsServer,
@@ -375,7 +376,6 @@ export {
   useShellMode,
 } from './server/ShellModeContext.js';
 export type { AgentConfig, SelectLibraryAgentRequest, ShellMode } from './server/ShellModeContext.js';
-export { clearDraftSpecPreferences } from './server/draftSpecPreferences.js';
 export type {
   AgentBuilderCapabilitiesResponse,
   AgentBuilderServer,
