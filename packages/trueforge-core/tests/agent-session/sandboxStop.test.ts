@@ -211,4 +211,71 @@ describe('a stopped sandbox handle', () => {
 
     expect(stop).toHaveBeenCalledWith('sb-1');
   });
+
+  it('refuses work that already passed readiness when stop lands during the provider call', async () => {
+    let phase: 'init' | 'ready' = 'init';
+    const enteredUserUpload = gate();
+    const allowUserUpload = gate();
+    let userUploads = 0;
+    const stop = jest.fn<Promise<void>, [string]>(() => Promise.resolve());
+    const unsupported = () => Promise.reject(new Error('unsupported'));
+    const provider: SandboxProvider = {
+      type: 'test',
+      envSupported: false,
+      defaultExecTimeoutSeconds: 30,
+      createSandbox: () => Promise.resolve({ sandboxId: 'sb-1' }),
+      stop,
+      createSecret: unsupported,
+      updateSecret: unsupported,
+      deleteSecret: unsupported,
+      exec: () => Promise.resolve({ success: true, response: { exitCode: 0, result: '' } }),
+      getAdditionalInstructions: () => undefined,
+      getToolResultDumpDir: () => '/tmp/tool-results',
+      getGitCredentialsPath: () => '/tmp/.git-credentials',
+      getFileUploadsDir: () => '/tmp/uploads',
+      getSkillsDir: () => '/tmp/skills',
+      getSkillDownloaderPath: () => '/tmp/skill_downloader.py',
+      getArtifactTransferPath: () => '/tmp/artifact_transfer.py',
+      getArtifactsDir: () => '/tmp/artifacts',
+      downloadFile: unsupported,
+      uploadFile: async () => {
+        if (phase === 'ready') {
+          userUploads++;
+          enteredUserUpload.open();
+          await allowUserUpload.opened;
+        }
+      },
+      createCodeModeTransport: () => {
+        throw new Error('unsupported');
+      },
+    };
+    const sandbox = new Sandbox({
+      provider,
+      existingSandboxId: 'sb-1',
+      codeModeApprovalsEnabled: false,
+      codeModeApprovalTimeoutMs: 60_000,
+      mcpRequestTimeoutMs: 60_000,
+      mcpConnectTimeoutMs: 5_000,
+      logger: makeSilentLogger(),
+      tracing: NOOP_AGENT_TRACING,
+    });
+
+    // Warm init so the next upload is past ensureReadySandbox when it hits the provider.
+    await sandbox.uploadFile({ targetDir: '/tmp/uploads', fileName: 'warm.txt', content: Buffer.from('w') });
+    phase = 'ready';
+
+    const work = sandbox.uploadFile({
+      targetDir: '/tmp/uploads',
+      fileName: 'late.txt',
+      content: Buffer.from('x'),
+    });
+    await enteredUserUpload.opened;
+    await sandbox.stop();
+    allowUserUpload.open();
+
+    // Without a post-call check, this upload would resolve after stop and look successful.
+    await expect(work).rejects.toThrow('Sandbox was stopped');
+    expect(stop.mock.calls.length).toBeGreaterThanOrEqual(1);
+    expect(userUploads).toBe(1);
+  });
 });
