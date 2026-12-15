@@ -94,6 +94,21 @@ describe('agentStepsDurationMs', () => {
     ).toBe(5_000);
   });
 
+  it('ends a waiting open call at the last completed sibling when no finish time is given', () => {
+    expect(
+      agentStepsDurationMs({
+        parts: [
+          { type: 'tool-call', timing: { startedAt: 1_000, completedAt: 2_000 } },
+          { type: 'tool-call', timing: { startedAt: 2_500 } },
+        ],
+        indices: [0, 1],
+        reasoningStartedAtMs: [],
+        running: false,
+        nowMs: 9_000,
+      }),
+    ).toBe(1_000);
+  });
+
   it('hides the duration when timestamps are missing', () => {
     expect(
       agentStepsDurationMs({

@@ -65,7 +65,10 @@ export function AgentStepsGroup({
 }: PropsWithChildren<AgentStepsContainerProps & { partIndices: readonly number[] }>) {
   const parts = useAuiState(s => s.message.parts);
   const custom = useAuiState(s => s.message.metadata.custom);
-  const messageRunning = useAuiState(s => s.message.status?.type === 'running');
+  const messageStatus = useAuiState(s => s.message.status);
+  const messageRunning = messageStatus?.type === 'running';
+  const interrupted =
+    messageStatus?.type === 'incomplete' && (messageStatus.reason === 'cancelled' || messageStatus.reason === 'error');
   const createdAt = useAuiState(s => s.message.createdAt);
   const live = agentStepsGroupIsLive({ parts, indices: partIndices, running: messageRunning });
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -86,7 +89,7 @@ export function AgentStepsGroup({
     reasoningStartedAtMs: readAgentStepReasoningTimes(custom),
     running: live,
     nowMs,
-    ...(Number.isFinite(createdAtMs) ? { fallbackEndedAtMs: createdAtMs } : {}),
+    ...(interrupted && Number.isFinite(createdAtMs) ? { fallbackEndedAtMs: createdAtMs } : {}),
   });
 
   return (

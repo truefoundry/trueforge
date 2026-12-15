@@ -121,7 +121,6 @@ export function agentStepsDurationMs({
     return undefined;
   }
   // A cancelled or failed turn can leave a call open. Its finish is the message end, not the last completed sibling.
-  // A waiting approval is still open, but the message time is the turn start, which is before the call began.
   const interruptedAt =
     !running &&
     hasOpenCall &&
