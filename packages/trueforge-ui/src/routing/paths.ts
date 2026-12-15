@@ -201,7 +201,8 @@ export function buildArtifactShareHref({
   const place: RoutePlace = { type: 'sharedArtifact', artifactRef: ref };
   const url = new URL(href);
   const artifactPath = routes == null ? null : buildPath(place, routes);
-  if (routes != null && artifactPath != null) {
+  if (routes != null) {
+    if (artifactPath == null) return '';
     const basename = routes.basename.endsWith('/') ? routes.basename.slice(0, -1) : routes.basename;
     url.pathname = `${basename}${artifactPath}` || '/';
     url.search = sanitizeSearchForPlace(place, url.search);
@@ -356,10 +357,6 @@ export function matchPath(pathname: string, routes: ResolvedRoutes): RoutePlace 
   }
   if (routes.artifacts != null && normalized === routes.artifacts) {
     return { type: 'artifacts' };
-  }
-  if (routes.sharedArtifact != null) {
-    const artifactRef = matchTemplate(routes.sharedArtifact, segments);
-    if (artifactRef != null) return { type: 'sharedArtifact', artifactRef };
   }
   if (routes.artifact != null) {
     const artifactRef = matchTemplate(routes.artifact, segments);

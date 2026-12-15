@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { useTrackAnalytics } from '../../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../../analytics/events.js';
@@ -52,6 +52,8 @@ function isArtifactAccessRole(value: string): value is ArtifactAccessRole {
 }
 
 export function ShareArtifactDialog({ artifact, trigger, open, onOpenChange }: ShareArtifactDialogProps) {
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const isOpen = open ?? uncontrolledOpen;
   const {
     permission,
     tenantRole,
@@ -72,7 +74,7 @@ export function ShareArtifactDialog({ artifact, trigger, open, onOpenChange }: S
     removeCollaborator,
     copySharedArtifactLink,
     searchUsers,
-  } = useShareArtifactDialog(artifact);
+  } = useShareArtifactDialog(artifact, { enabled: isOpen });
   const track = useTrackAnalytics();
   const currentUser = useOptionalCurrentUser();
   const ownerIsCurrentUser = owner != null && currentUser?.subjectId === owner.id;
@@ -96,6 +98,7 @@ export function ShareArtifactDialog({ artifact, trigger, open, onOpenChange }: S
   }, [loadShareDialog, open]);
 
   const handleOpenChange = (next: boolean) => {
+    if (open === undefined) setUncontrolledOpen(next);
     onOpenChange?.(next);
     if (next && open === undefined) {
       loadShareDialog().catch(() => undefined);
@@ -132,7 +135,7 @@ export function ShareArtifactDialog({ artifact, trigger, open, onOpenChange }: S
     return ok;
   };
 
-  const handleCollaboratorRoleChange = async (subjectId: string, role: string) => {
+  const handleCollaboratorRoleChange = async ({ subjectId, role }: { subjectId: string; role: string }) => {
     if (!isArtifactAccessRole(role)) return;
     track(AnalyticsEvents.Artifact.SHARE_ROLE_CHANGED, {
       artifact_id: artifact.id,
@@ -140,7 +143,7 @@ export function ShareArtifactDialog({ artifact, trigger, open, onOpenChange }: S
       subject_id: subjectId,
       role,
     });
-    await changeCollaboratorRole(subjectId, role);
+    await changeCollaboratorRole({ subjectId, role });
   };
 
   const handleRemoveCollaborator = async (subjectId: string) => {
@@ -169,7 +172,7 @@ export function ShareArtifactDialog({ artifact, trigger, open, onOpenChange }: S
       collaborators={collaborators}
       shareUrl={shareUrl}
       copied={copied}
-      showShareUrl={permission === ARTIFACT_SHARE_TENANT || collaborators.length > 0}
+      showShareUrl={shareUrl.length > 0 && (permission === ARTIFACT_SHARE_TENANT || collaborators.length > 0)}
       roleOptions={ARTIFACT_ROLE_OPTIONS}
       tenantRoleOptions={ARTIFACT_TENANT_ROLE_OPTIONS}
       tenantRole={tenantRole}
