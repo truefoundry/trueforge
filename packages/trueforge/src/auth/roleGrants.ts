@@ -1,7 +1,6 @@
 import type { GetOwnedIdsInput } from '@truefoundry/trueforge-core/agent-session';
 import { HTTPException } from 'hono/http-exception';
 import type { IAccessControlStore, ListSubjectRoleGrantsInput } from '../db/accessControlStore';
-import type { IArtifactStore } from '../db/artifactStore';
 import type { ITeamStore } from '../db/teamStore';
 import type { WithTransaction } from '../db/transaction';
 import type { IUserStore } from '../db/userStore';
@@ -22,7 +21,13 @@ import type { RequestContext } from './identity';
 export interface RoleGrantDeps<TTransaction> {
   authorizer: Authorizer;
   accessControlStore: IAccessControlStore<TTransaction>;
-  artifactStore: IArtifactStore;
+  /** Ids in `ids` created by `subject_id`, for the resource type roles are granted on. */
+  getOwnedResourceIds: (input: GetOwnedIdsInput) => Promise<readonly string[]>;
+  /** Creator subject id by resource id, for the subset of `resource_ids` in the tenant. */
+  getResourceCreatorIds: (input: {
+    tenant_id: string;
+    resource_ids: readonly string[];
+  }) => Promise<ReadonlyMap<string, string>>;
   teamStore: ITeamStore;
   userStore: IUserStore;
   virtualAccountStore: IVirtualAccountStore;
@@ -34,7 +39,7 @@ export async function resourcePermissions(input: {
   deps: {
     authorizer: Authorizer;
     accessControlStore: Pick<IAccessControlStore, 'listSubjectRoleGrants'>;
-    artifactStore: Pick<IArtifactStore, 'getOwnedIds'>;
+    getOwnedResourceIds: RoleGrantDeps<unknown>['getOwnedResourceIds'];
     teamStore: Pick<ITeamStore, 'getCallerTeamIds'>;
   };
   context: RequestContext;
@@ -47,7 +52,7 @@ export async function resourcePermissions(input: {
     resourceIds: input.resource_ids,
     accessControlStore: deps.accessControlStore,
     resourceType: input.resource_type,
-    store: deps.artifactStore,
+    store: { getOwnedIds: deps.getOwnedResourceIds },
     teamStore: deps.teamStore,
   });
   return permissions;
@@ -106,10 +111,11 @@ function validateGrants(input: {
 export async function updateRoleGrants<TTransaction>(input: {
   deps: RoleGrantDeps<TTransaction>;
   context: RequestContext;
+  resource_type: RoleAssignmentResource['resource_type'];
   grants: readonly UpdateRoleAssignmentsRequestGrant[];
   revocations: readonly UpdateRoleAssignmentsRequestRevocation[];
 }): Promise<void> {
-  const { deps, context, grants, revocations } = input;
+  const { deps, context, resource_type, grants, revocations } = input;
   const { tenant_id } = context;
   // Reject malformed grants before any lookup.
   validateGrants({ context, grants });
@@ -125,9 +131,7 @@ export async function updateRoleGrants<TTransaction>(input: {
   let callerTeamIds: Promise<string[]> | undefined;
   const callerDeps = {
     authorizer: deps.authorizer,
-    artifactStore: {
-      getOwnedIds: (ownedInput: GetOwnedIdsInput) => (ownedIds ??= deps.artifactStore.getOwnedIds(ownedInput)),
-    },
+    getOwnedResourceIds: (ownedInput: GetOwnedIdsInput) => (ownedIds ??= deps.getOwnedResourceIds(ownedInput)),
     teamStore: {
       getCallerTeamIds: (teamInput: { context: RequestContext }) =>
         (callerTeamIds ??= deps.teamStore.getCallerTeamIds(teamInput)),
@@ -137,7 +141,7 @@ export async function updateRoleGrants<TTransaction>(input: {
     permissions: await resourcePermissions({
       deps: { ...callerDeps, accessControlStore: deps.accessControlStore },
       context,
-      resource_type: 'artifact',
+      resource_type,
       resource_ids,
     }),
     resource_ids,
@@ -172,11 +176,11 @@ export async function updateRoleGrants<TTransaction>(input: {
   }
 
   // Resource creators already have access, so they cannot be granted a role.
-  const creatorIdByArtifactId = await deps.artifactStore.getCreatorIds({
+  const creatorIdByResourceId = await deps.getResourceCreatorIds({
     tenant_id,
-    artifact_ids: grants.map(({ resource }) => resource.resource_id),
+    resource_ids: grants.map(({ resource }) => resource.resource_id),
   });
-  if (grants.some(({ subject, resource }) => creatorIdByArtifactId.get(resource.resource_id) === subject.subject_id)) {
+  if (grants.some(({ subject, resource }) => creatorIdByResourceId.get(resource.resource_id) === subject.subject_id)) {
     throw new HTTPException(422, { message: 'The resource creator already has access.' });
   }
 
@@ -189,7 +193,7 @@ export async function updateRoleGrants<TTransaction>(input: {
   await deps.withTransaction(async transaction => {
     // Locks every touched resource, even for revoke-only updates, so a revoke cannot miss a concurrent grant.
     const existing = await deps.accessControlStore.listSubjectRoleGrantsForUpdate(
-      { tenant_id, resource_type: 'artifact', resource_ids, subjects: grants.map(({ subject }) => subject) },
+      { tenant_id, resource_type, resource_ids, subjects: grants.map(({ subject }) => subject) },
       transaction,
     );
     // Recheck under the lock so a revocation committed since the first check is honored.
@@ -201,7 +205,7 @@ export async function updateRoleGrants<TTransaction>(input: {
       permissions: await resourcePermissions({
         deps: { ...callerDeps, accessControlStore: lockedAccessControlStore },
         context,
-        resource_type: 'artifact',
+        resource_type,
         resource_ids,
       }),
       resource_ids,

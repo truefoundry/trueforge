@@ -63,6 +63,7 @@ describe('updateRoleGrants', () => {
   let db: Kysely<Database>;
   let deps: RoleGrantDeps<Transaction<Database>>;
   let accessControlStore: SqliteAccessControlStore;
+  let artifactStore: SqliteArtifactStore;
 
   function update(input: {
     caller: string;
@@ -72,6 +73,7 @@ describe('updateRoleGrants', () => {
     return updateRoleGrants({
       deps,
       context: contextFor(input.caller),
+      resource_type: 'artifact',
       grants: input.grants ?? [],
       revocations: input.revocations ?? [],
     });
@@ -91,12 +93,14 @@ describe('updateRoleGrants', () => {
   beforeEach(async () => {
     db = createSqliteDb(':memory:');
     await migrateSqliteToLatest(db);
-    const artifactStore = new SqliteArtifactStore(db);
+    artifactStore = new SqliteArtifactStore(db);
     accessControlStore = new SqliteAccessControlStore(db);
     deps = {
       authorizer: new TrueForgeAuthorizer(),
       accessControlStore,
-      artifactStore,
+      getOwnedResourceIds: input => artifactStore.getOwnedIds(input),
+      getResourceCreatorIds: ({ tenant_id, resource_ids }) =>
+        artifactStore.getCreatorIds({ tenant_id, artifact_ids: resource_ids }),
       teamStore,
       virtualAccountStore,
       userStore,
@@ -337,7 +341,7 @@ describe('updateRoleGrants', () => {
   });
 
   it('rejects granting an artifact role to its creator, looking up creators in one batch', async () => {
-    const getCreatorIds = jest.spyOn(deps.artifactStore, 'getCreatorIds');
+    const getCreatorIds = jest.spyOn(artifactStore, 'getCreatorIds');
 
     await expect(
       update({
