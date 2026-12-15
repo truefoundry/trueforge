@@ -63,7 +63,9 @@ export const ListPermissionsDataSchema = z
         type: PermissionResourceTypeSchema.exclude(['session', 'artifact']),
         permissions: z
           .record(z.string(), z.array(ResourcePermissionSchema))
-          .describe('Keyed by resource id for resource types, or by entity kind for `tenant` (e.g. `agent` → `CREATE`).'),
+          .describe(
+            'Keyed by resource id for resource types, or by entity kind for `tenant` (e.g. `agent` → `CREATE`).',
+          ),
       })
       .openapi('ResourceListPermissionsData'),
     z
