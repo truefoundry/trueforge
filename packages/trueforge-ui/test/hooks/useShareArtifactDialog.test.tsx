@@ -169,7 +169,7 @@ describe('useShareArtifactDialog', () => {
     await act(() => result.current.load());
     await flushNotifications();
 
-    await act(() => result.current.changeCollaboratorRole('u1', 'artifact-editor'));
+    await act(() => result.current.changeCollaboratorRole({ subjectId: 'u1', role: 'artifact-editor' }));
     await flushNotifications();
     await waitFor(() => {
       expect(showError).toHaveBeenCalled();

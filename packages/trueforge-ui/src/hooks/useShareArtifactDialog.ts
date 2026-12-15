@@ -31,7 +31,10 @@ export const ARTIFACT_SHARE_TENANT = 'tenant' as const;
 export type ArtifactSharePermission = typeof ARTIFACT_SHARE_PRIVATE | typeof ARTIFACT_SHARE_TENANT;
 export type { ArtifactShareOwner };
 
-export function useShareArtifactDialog(artifact: Artifact | null | undefined): {
+export function useShareArtifactDialog(
+  artifact: Artifact | null | undefined,
+  options?: { enabled?: boolean },
+): {
   permission: ArtifactSharePermission;
   tenantRole: ArtifactAccessRole;
   canManage: boolean;
@@ -48,11 +51,12 @@ export function useShareArtifactDialog(artifact: Artifact | null | undefined): {
   changePermission: (next: ArtifactSharePermission) => Promise<void>;
   changeTenantRole: (next: ArtifactAccessRole) => Promise<void>;
   invite: (users: DirectoryUser[], role: ArtifactAccessRole) => Promise<boolean>;
-  changeCollaboratorRole: (subjectId: string, role: ArtifactAccessRole) => Promise<void>;
+  changeCollaboratorRole: (params: { subjectId: string; role: ArtifactAccessRole }) => Promise<void>;
   removeCollaborator: (subjectId: string) => Promise<void>;
   copySharedArtifactLink: () => Promise<void>;
   searchUsers: ArtifactAccessServer['searchUsers'];
 } {
+  const enabled = options?.enabled ?? true;
   const server = useOptionalServer();
   const queryClient = useServerQueryClient();
   const toaster = useToasterOptional();
@@ -64,8 +68,8 @@ export function useShareArtifactDialog(artifact: Artifact | null | undefined): {
   const currentUser = useOptionalCurrentUser();
   const isOwner = owner != null && currentUser?.subjectId != null && currentUser.subjectId === owner.id;
   const permissionResourceIds = useMemo(
-    () => (artifactAccess != null && artifactId != null && artifactId.length > 0 ? [artifactId] : []),
-    [artifactAccess, artifactId],
+    () => (enabled && artifactAccess != null && artifactId != null && artifactId.length > 0 ? [artifactId] : []),
+    [artifactAccess, artifactId, enabled],
   );
   const { allows } = useResourcePermissions({ resourceType: 'artifact', resourceIds: permissionResourceIds });
   // Creators and managers can update permissions; without a port the share UI stays hidden.
@@ -75,7 +79,7 @@ export function useShareArtifactDialog(artifact: Artifact | null | undefined): {
   const [copied, setCopied] = useState(false);
 
   const grantsKey = queryKeys.artifacts.grants(artifactId ?? '');
-  const grantsEnabled = canManage && hasArtifact && artifactAccess != null;
+  const grantsEnabled = enabled && canManage && hasArtifact && artifactAccess != null;
   const grantsQuery = useQuery(
     {
       queryKey: grantsKey,
@@ -325,7 +329,7 @@ export function useShareArtifactDialog(artifact: Artifact | null | undefined): {
   );
 
   const changeCollaboratorRole = useCallback(
-    async (subjectId: string, role: ArtifactAccessRole) => {
+    async ({ subjectId, role }: { subjectId: string; role: ArtifactAccessRole }) => {
       if (!canShare || !hasArtifact) return;
       const current = collaborators.find(isUserGrantFor(subjectId));
       if (current?.role === role) return;
