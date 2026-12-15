@@ -48,11 +48,11 @@ export function AgentSessionDetailHeader({
   return (
     <div className="flex shrink-0 flex-col border-b border-border">
       <div className="flex shrink-0 items-center gap-3 p-3">
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 pb-0.5">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 overflow-hidden pb-0.5">
           <h2 className="min-w-0 truncate text-sm font-semibold leading-none text-text-primary">{title}</h2>
           <code className="min-w-0 truncate font-mono text-xs leading-none text-text-secondary">{sessionId}</code>
           {agentBinding != null ? (
-            <span className="inline-flex shrink-0 items-center rounded-full border border-border bg-secondary-bg/40 px-2.5 py-1 text-xs text-text-secondary">
+            <span className="inline-flex max-w-full shrink-0 items-center rounded-full border border-border bg-secondary-bg/40 px-2.5 py-1 text-xs text-text-secondary">
               {agentBinding}
             </span>
           ) : null}

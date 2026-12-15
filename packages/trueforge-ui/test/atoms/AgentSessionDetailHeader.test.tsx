@@ -204,6 +204,7 @@ describe('AgentSessionDetailHeader', () => {
     const heading = screen.getByRole('heading', { name: 'Help me find more details' });
     const badge = screen.getByText('draft');
     expect(heading.parentElement).toContainElement(badge);
+    expect(heading.parentElement).toHaveClass('flex-wrap', 'overflow-hidden');
     expect(badge).toHaveClass('text-text-secondary');
     expect(heading.parentElement).toHaveTextContent('sess-1');
     expect(badge.compareDocumentPosition(screen.getByText('sess-1')) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
