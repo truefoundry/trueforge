@@ -16,6 +16,9 @@ export const STANDALONE_ADMIN_ROLE = 'admin';
 
 export const TRUEFOUNDRY_TENANT_ADMIN_ROLE = 'tenant-admin';
 
+/** Subject type TrueFoundry reports for virtual-account tokens. */
+export const TRUEFOUNDRY_VIRTUAL_ACCOUNT_SUBJECT_TYPE = 'serviceaccount';
+
 export interface RequestSubject {
   id: string;
   type: string;

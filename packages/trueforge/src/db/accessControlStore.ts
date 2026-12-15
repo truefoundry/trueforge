@@ -1,6 +1,6 @@
 /** Role grants on resources. Session grants are removed with their session; artifacts are never deleted. */
 import type { TokenPagination } from '@truefoundry/trueforge-core/agent-session';
-import { ROLE_GRANT_MAX_RESOURCE_IDS, type ResourceRole } from '../schemas/roles';
+import { ROLE_GRANT_MAX_RESOURCE_IDS, type Role } from '../schemas/roles';
 import type { SessionGrantSubject, SessionGrantSubjectType } from '../schemas/sessionGrant';
 
 export const SESSION_RESOURCE_TYPE = 'session';
@@ -127,7 +127,7 @@ export interface ListResourceRoleGrantsInput {
 
 export interface CreateRoleGrantsInput {
   tenant_id: string;
-  grants: readonly { resource_type: string; resource_id: string; subject: RoleGrantSubject; role: ResourceRole }[];
+  grants: readonly { resource_type: string; resource_id: string; subject: RoleGrantSubject; role: Role }[];
 }
 
 export interface DeleteRoleGrantsInput {
@@ -140,8 +140,8 @@ export interface IAccessControlStore<TTransaction = never> {
   /** Grants any of `subjects` holds on `resource_ids`. Throws when `distinctRoleGrantResourceIds` does. */
   listSubjectRoleGrants(input: ListSubjectRoleGrantsInput): Promise<RoleGrantRecord[]>;
   /**
-   * `listSubjectRoleGrants` inside `transaction`, first locking each of `resource_ids` until it ends,
-   * so concurrent role updates on a resource run one at a time.
+   * `listSubjectRoleGrants` inside `transaction`, first locking each of `resource_ids` until it ends
+   * (even with no `subjects`), so concurrent role updates on a resource run one at a time.
    */
   listSubjectRoleGrantsForUpdate(
     input: ListSubjectRoleGrantsInput,
@@ -153,7 +153,7 @@ export interface IAccessControlStore<TTransaction = never> {
   ): Promise<{ data: RoleGrantRecord[]; pagination: TokenPagination }>;
   /**
    * Inserts the grants in one statement; existing grants are left untouched. Callers check the resources exist.
-   * Throws without writing when a role is not a `ResourceRole`.
+   * Throws without writing when a role is not a `Role`.
    */
   createRoleGrants(input: CreateRoleGrantsInput, transaction?: TTransaction): Promise<void>;
   /** Deletes the revoked grants in one statement; revocations without a grant are ignored. */

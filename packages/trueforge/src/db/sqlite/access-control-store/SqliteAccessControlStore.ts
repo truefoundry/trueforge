@@ -4,7 +4,7 @@ import {
   paginateOffsetRows,
 } from '@truefoundry/trueforge-core/agent-session/store/OffsetPageToken';
 import type { Kysely, Selectable, Transaction } from 'kysely';
-import { ResourceRoleSchema } from '../../../schemas/roles';
+import { RoleSchema } from '../../../schemas/roles';
 import { newId } from '../../../utils/id';
 import {
   ACCESS_CONTROL_SUBJECT_TYPES,
@@ -111,7 +111,7 @@ export class SqliteAccessControlStore implements IAccessControlStore<Transaction
         resource_id: grant.resource_id,
         subject_type: subject.subject_type,
         subject_id: subject.subject_id,
-        role: ResourceRoleSchema.parse(grant.role),
+        role: RoleSchema.parse(grant.role),
         created_at: timestamp,
       })),
     );
@@ -167,7 +167,7 @@ export class SqliteAccessControlStore implements IAccessControlStore<Transaction
           resource_id: input.session_id,
           subject_type: subject.subject_type,
           subject_id: subject.subject_id,
-          role: ResourceRoleSchema.enum['session-viewer'],
+          role: RoleSchema.enum['session-viewer'],
           created_at: timestamp,
         })),
       )
