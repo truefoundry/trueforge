@@ -4,7 +4,7 @@ import {
   paginateOffsetRows,
 } from '@truefoundry/trueforge-core/agent-session/store/OffsetPageToken';
 import type { Kysely, Selectable, Transaction } from 'kysely';
-import { ResourceRoleSchema } from '../../../schemas/permissions';
+import { ResourceRoleSchema } from '../../../schemas/roles';
 import { newId } from '../../../utils/id';
 import {
   ACCESS_CONTROL_SUBJECT_TYPES,

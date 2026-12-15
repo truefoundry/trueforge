@@ -5,7 +5,7 @@
 import { AgentSpecSchema, type ISessionStore, type Subject } from '@truefoundry/trueforge-core/agent-session';
 import type { IAccessControlStore, StoredGrantSubject } from '../../src/db/accessControlStore';
 import type { WithTransaction } from '../../src/db/transaction';
-import { ROLE_GRANT_MAX_RESOURCE_IDS } from '../../src/schemas/permissions';
+import { ROLE_GRANT_MAX_RESOURCE_IDS } from '../../src/schemas/roles';
 
 const TENANT = 'default';
 const OTHER_TENANT = 'other-tenant';

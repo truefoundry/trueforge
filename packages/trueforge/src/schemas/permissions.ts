@@ -1,4 +1,4 @@
-/** Wire schemas for POST /api/internal/list-permissions and resource roles. */
+/** Wire schemas for POST /api/internal/list-permissions. */
 import { z } from '@hono/zod-openapi';
 
 export const PermissionResourceTypeSchema = z
@@ -38,14 +38,6 @@ export const ResourcePermissionSchema = z
   .describe('Granted action on a resource id or tenant entity kind.')
   .openapi('ResourcePermission');
 
-export const ResourceRoleSchema = z
-  .enum(['session-viewer', 'artifact-viewer', 'artifact-editor', 'artifact-manager'])
-  .describe('Role granted to a subject on a resource.')
-  .openapi('ResourceRole');
-
-/** Most distinct resource ids one role grant read accepts. */
-export const ROLE_GRANT_MAX_RESOURCE_IDS = 100;
-
 export const ListPermissionsRequestSchema = z
   .object({
     resource_type: PermissionResourceTypeSchema,
@@ -75,7 +67,6 @@ export type SandboxEnvironmentResourcePermission = z.infer<typeof SandboxEnviron
 export type SessionResourcePermission = z.infer<typeof SessionResourcePermissionSchema>;
 export type TenantScopedResourcePermission = z.infer<typeof TenantScopedResourcePermissionSchema>;
 export type ResourcePermission = z.infer<typeof ResourcePermissionSchema>;
-export type ResourceRole = z.infer<typeof ResourceRoleSchema>;
 export type ListPermissionsRequest = z.infer<typeof ListPermissionsRequestSchema>;
 export type ListPermissionsData = z.infer<typeof ListPermissionsDataSchema>;
 export type ListPermissionsResponse = z.infer<typeof ListPermissionsResponseSchema>;
