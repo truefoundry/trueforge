@@ -7,24 +7,21 @@ from ..core import enum
 T_Result = typing.TypeVar("T_Result")
 
 
-class ResourcePermission(enum.StrEnum):
+class ArtifactResourcePermission(enum.StrEnum):
     """
-    Granted action on a resource id or tenant entity kind.
+    Granted action on an artifact.
     """
 
     READ = "READ"
     WRITE = "WRITE"
-    USE = "USE"
     MANAGE = "MANAGE"
-    DELETE = "DELETE"
-    CREATE = "CREATE"
-    _UNKNOWN = "__RESOURCEPERMISSION_UNKNOWN__"
+    _UNKNOWN = "__ARTIFACTRESOURCEPERMISSION_UNKNOWN__"
     """
     This member is used for forward compatibility. If the value is not recognized by the enum, it will be stored here, and the raw value is accessible through `.value`.
     """
 
     @classmethod
-    def _missing_(cls, value: typing.Any) -> "ResourcePermission":
+    def _missing_(cls, value: typing.Any) -> "ArtifactResourcePermission":
         unknown = cls._UNKNOWN
         unknown._value_ = value
         return unknown
@@ -33,22 +30,13 @@ class ResourcePermission(enum.StrEnum):
         self,
         read: typing.Callable[[], T_Result],
         write: typing.Callable[[], T_Result],
-        use: typing.Callable[[], T_Result],
         manage: typing.Callable[[], T_Result],
-        delete: typing.Callable[[], T_Result],
-        create: typing.Callable[[], T_Result],
         _unknown_member: typing.Callable[[str], T_Result],
     ) -> T_Result:
-        if self is ResourcePermission.READ:
+        if self is ArtifactResourcePermission.READ:
             return read()
-        if self is ResourcePermission.WRITE:
+        if self is ArtifactResourcePermission.WRITE:
             return write()
-        if self is ResourcePermission.USE:
-            return use()
-        if self is ResourcePermission.MANAGE:
+        if self is ArtifactResourcePermission.MANAGE:
             return manage()
-        if self is ResourcePermission.DELETE:
-            return delete()
-        if self is ResourcePermission.CREATE:
-            return create()
         return _unknown_member(self._value_)

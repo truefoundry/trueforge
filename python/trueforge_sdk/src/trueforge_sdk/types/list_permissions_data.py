@@ -2,25 +2,18 @@
 
 import typing
 
-import pydantic
-from ..core.pydantic_utilities import IS_PYDANTIC_V2
-from ..core.unchecked_base_model import UncheckedBaseModel
-from .permission_resource_type import PermissionResourceType
-from .resource_permission import ResourcePermission
+from .agent_list_permissions_data import AgentListPermissionsData
+from .artifact_list_permissions_data import ArtifactListPermissionsData
+from .sandbox_environment_list_permissions_data import SandboxEnvironmentListPermissionsData
+from .schedule_list_permissions_data import ScheduleListPermissionsData
+from .session_list_permissions_data import SessionListPermissionsData
+from .tenant_list_permissions_data import TenantListPermissionsData
 
-
-class ListPermissionsData(UncheckedBaseModel):
-    permissions: typing.Dict[str, typing.List[ResourcePermission]] = pydantic.Field()
-    """
-    Keyed by resource id for resource types, or by entity kind for `tenant` (e.g. `agent` → `CREATE`).
-    """
-
-    type: PermissionResourceType
-
-    if IS_PYDANTIC_V2:
-        model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow")  # type: ignore # Pydantic v2
-    else:
-
-        class Config:
-            smart_union = True
-            extra = pydantic.Extra.allow
+ListPermissionsData = typing.Union[
+    AgentListPermissionsData,
+    ArtifactListPermissionsData,
+    SandboxEnvironmentListPermissionsData,
+    ScheduleListPermissionsData,
+    SessionListPermissionsData,
+    TenantListPermissionsData,
+]
