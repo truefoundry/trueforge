@@ -20,7 +20,7 @@ import {
   ListArtifactsResponseSchema,
   UpdateArtifactResponseSchema,
 } from '../../../src/schemas/artifact';
-import type { ResourceRole } from '../../../src/schemas/roles';
+import type { Role } from '../../../src/schemas/roles';
 import { newId } from '../../../src/utils/id';
 import { mountWithErrorHandler } from '../mountWithErrorHandler';
 
@@ -329,7 +329,7 @@ describe('artifacts router', () => {
               [user('editor'), 'artifact-editor'],
               [{ subject_type: 'virtual_account', subject_id: 'bot' }, 'artifact-viewer'],
               [{ subject_type: 'team', subject_id: 'eng' }, 'artifact-viewer'],
-            ] satisfies [RoleGrantSubject, ResourceRole][]
+            ] satisfies [RoleGrantSubject, Role][]
           ).map(([subject, role]) => ({ subject, role, resource_type: 'artifact', resource_id: roadmapId })),
         });
       });

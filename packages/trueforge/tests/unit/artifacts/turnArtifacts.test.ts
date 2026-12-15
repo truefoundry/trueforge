@@ -15,7 +15,7 @@ import type {
   ListArtifactsInput,
   UpdateArtifactInput,
 } from '../../../src/db/artifactStore';
-import type { ResourceRole } from '../../../src/schemas/roles';
+import type { Role } from '../../../src/schemas/roles';
 
 const SUBJECT: Subject = { subject_id: 'u1', subject_type: 'user', subject_display_name: 'User' };
 const REQUEST_CONTEXT: RequestContext = {
@@ -48,7 +48,7 @@ function setup(
   options: {
     existing?: ArtifactRecord;
     /** Role the caller's team holds on `existing`. */
-    teamRole?: ResourceRole;
+    teamRole?: Role;
     nextPageToken?: string;
     listError?: Error;
     objectStore?: IObjectStore | undefined;

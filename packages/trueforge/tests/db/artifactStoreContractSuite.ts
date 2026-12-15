@@ -1,7 +1,7 @@
 import type { Subject } from '@truefoundry/trueforge-core/agent-session';
 import type { IAccessControlStore, RoleGrantSubject } from '../../src/db/accessControlStore';
 import type { CreateArtifactVersionInput, IArtifactStore, ListArtifactsInput } from '../../src/db/artifactStore';
-import type { ResourceRole } from '../../src/schemas/roles';
+import type { Role } from '../../src/schemas/roles';
 import { newId } from '../../src/utils/id';
 
 const TENANT = 'default';
@@ -179,7 +179,7 @@ export function runArtifactStoreContractSuite(input: {
     const grant = async (grant: {
       resource_id: string;
       subject: RoleGrantSubject;
-      role: ResourceRole;
+      role: Role;
       resource_type?: string;
       tenant_id?: string;
     }) => {
