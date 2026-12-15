@@ -13,12 +13,22 @@ import { ServerProvider } from '@/server/ServerContext.js';
 import { ShellModeProvider, useShellMode, type AgentConfig } from '@/server/ShellModeContext.js';
 import type { AgentUIServer } from '@/server/types.js';
 import { SlotsProvider } from '@/theme/SlotsProvider.js';
+import { takeComposerDraftHandoff } from '@/utils/composerDraftHandoff.js';
 import { createMockAgentUIServer } from '../server/mockServer.js';
 
 const useAuiState = vi.hoisted(() => vi.fn());
+const composerText = vi.hoisted(() => ({ value: '' }));
+const useAui = vi.hoisted(() =>
+  vi.fn(() => ({
+    composer: () => ({
+      getState: () => ({ text: composerText.value }),
+    }),
+  })),
+);
 
 vi.mock('@assistant-ui/react', () => ({
   useAuiState,
+  useAui,
 }));
 
 const routes = resolveRoutesConfig();
@@ -158,6 +168,8 @@ describe('ComposerAssistantAgentsPickerContainer', () => {
   beforeEach(() => {
     pathname = '';
     search = '';
+    composerText.value = '';
+    takeComposerDraftHandoff();
     useAuiState.mockReset();
   });
 
@@ -251,6 +263,17 @@ describe('ComposerAssistantAgentsPickerContainer', () => {
 
     expect(track).not.toHaveBeenCalledWith(AnalyticsEvents.Composer.ASSISTANT_SELECTED);
     expect(screen.getByLabelText('Shell mode')).toHaveTextContent('draft');
+  });
+
+  it('keeps the typed draft when switching from Assistant to a saved agent', async () => {
+    composerText.value = 'hello from assistant';
+    renderPicker();
+
+    await openAgentsSubmenu();
+    fireEvent.click(await screen.findByRole('option', { name: 'alpha-bot' }));
+
+    await waitFor(() => expect(search).toBe('?try_agent_name=alpha-bot'));
+    expect(takeComposerDraftHandoff()).toBe('hello from assistant');
   });
 
   it('does not remount when reselecting the already-active agent', async () => {

@@ -1,10 +1,11 @@
 import type { CreateSandboxFromSnapshotParams, Sandbox, Snapshot } from '@daytona/sdk';
-import { Daytona, DaytonaError } from '@daytona/sdk';
+import { Daytona, DaytonaError, DaytonaProcessExecutionTimeoutError } from '@daytona/sdk';
 import { context } from '@opentelemetry/api';
 import { suppressTracing } from '@opentelemetry/core';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path/posix';
 import type { Logger } from 'winston';
+import { getOperationMetrics } from '../../observability/operationMetrics';
 import { extractErrorLogFields } from '../../util/errorLogFields';
 import { withTimeout } from '../../util/promiseUtils';
 import {
@@ -522,6 +523,9 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
         DaytonaSandboxProvider.cachedSandboxes.delete(params.sandboxId);
         if (e instanceof SandboxNotAvailableError) {
           throw e;
+        }
+        if (e instanceof DaytonaProcessExecutionTimeoutError) {
+          getOperationMetrics()?.recordSandboxInterruption({ reason: 'exec_timeout' });
         }
         this.logger.error('Sandbox execution error', {
           ...extractErrorLogFields(e),
