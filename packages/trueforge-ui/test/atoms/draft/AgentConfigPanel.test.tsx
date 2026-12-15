@@ -426,6 +426,33 @@ describe('AgentConfigPanel', () => {
     expect(onOpenEditor).toHaveBeenCalledWith('mcp');
   });
 
+  it('opens the clicked MCP server chip instead of the first mounted server', () => {
+    const onOpenEditor = vi.fn();
+    render(
+      <SlotsProvider>
+        <AgentConfigPanel
+          spec={{
+            ...spec,
+            mcpServers: [
+              { id: 'github', name: 'GitHub', enableTools: ['issues.list'] },
+              { id: 'slack', name: 'Slack', enableTools: ['@all'] },
+            ],
+          }}
+          model={model}
+          {...catalogProps}
+          skillsAvailable
+          instructions={spec.instructions ?? ''}
+          onOpenEditor={onOpenEditor}
+          onChange={vi.fn()}
+        />
+      </SlotsProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Configure Slack' }));
+    expect(onOpenEditor).toHaveBeenCalledTimes(1);
+    expect(onOpenEditor).toHaveBeenCalledWith('mcp', { connectorId: 'slack' });
+  });
+
   it('shows the MCP empty state without a selected-servers message', () => {
     render(
       <SlotsProvider>
