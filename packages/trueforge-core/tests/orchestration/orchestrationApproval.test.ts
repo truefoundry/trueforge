@@ -661,7 +661,7 @@ describe('orchestration: a policy that lands mid-pause resolves an existing pend
     expect(toolSet.getApprovalPolicies()).toEqual({});
   });
 
-  it.each(['10m', 'tomorrow', '2099-01-01T00:00:00'])(
+  it.each(['10m', 'tomorrow', '2099-01-01T00:00:00', '2099-01-01'])(
     'send() rejects a policy whose expire_at %p is not an ISO 8601 timestamp with a timezone',
     async expireAt => {
       const { orchestrator, toolSet } = makeApprovalHarnessWithUserToolSet(ROOT_FINAL);
@@ -690,7 +690,7 @@ describe('orchestration: a policy that lands mid-pause resolves an existing pend
     },
   );
 
-  it.each(['2099-01-01T00:00:00Z', '2099-01-01T05:30:00+05:30', '2000-01-01T00:00:00.000Z'])(
+  it.each(['2099-01-01T00:00:00Z', '2099-01-01T05:30:00+05:30', '2099-01-01T00:00Z', '2000-01-01T00:00:00.000Z'])(
     'send() accepts expire_at %p, including one already in the past',
     async expireAt => {
       const { orchestrator } = makeApprovalHarnessWithUserToolSet(ROOT_FINAL);
