@@ -275,7 +275,7 @@ export function ToolApprovalBar({
                 }
               }}
               className={cn(
-                'h-8 flex-1 rounded border border-input-border bg-primary-bg px-2 text-xs text-text-primary',
+                'h-7 flex-1 rounded-md border border-input-border bg-primary-bg px-2 text-xs text-text-primary',
                 'focus:outline-none focus:ring-1 focus:ring-focus-ring',
               )}
             />

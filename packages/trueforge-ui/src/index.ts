@@ -570,7 +570,7 @@ export type { ApprovalNavBannerProps } from './atoms/ApprovalNavBanner.js';
 export { AgentConfigEditors } from './atoms/draft/AgentConfigEditors.js';
 export type { AgentConfigEditor, AgentConfigEditorsProps } from './atoms/draft/AgentConfigEditors.js';
 export { AgentConfigPanel, AgentConfigSection } from './atoms/draft/AgentConfigPanel.js';
-export type { AgentConfigPanelProps } from './atoms/draft/AgentConfigPanel.js';
+export type { AgentConfigPanelProps, OpenAgentConfigEditorOptions } from './atoms/draft/AgentConfigPanel.js';
 export { AgentCustomParametersEditor } from './atoms/draft/AgentCustomParametersEditor.js';
 export type { AgentCustomParametersEditorProps } from './atoms/draft/AgentCustomParametersEditor.js';
 export { AgentInstructionsDrawer } from './atoms/draft/AgentInstructionsDrawer.js';
