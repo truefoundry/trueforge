@@ -15,10 +15,6 @@ const SERVER_INFO = {
   max_payload: 1048576,
 };
 
-/**
- * Minimal NATS-over-WebSocket endpoint that rejects the first `rejectUpgrades` handshakes with 502,
- * the way the sandbox preview proxy does while the sandbox NATS listener is still booting.
- */
 async function startFlakyNatsServer(rejectUpgrades: number): Promise<{
   url: string;
   upgradeAttempts: () => number;

@@ -17,8 +17,6 @@ import { CodeModeRequestSchema, type CodeModeReply, type CodeModeRequest } from 
 Object.assign(global, { WebSocket });
 
 const NATS_CONNECT_TIMEOUT_MS = 10_000;
-// A sandbox that just started (or resumed) answers exec before its NATS listener is up, and the
-// Daytona preview proxy replies 502 until then. Retry across that warm-up instead of failing the turn.
 const NATS_CONNECT_RETRIES = 20;
 const NATS_CONNECT_BACKOFF_MS = 1_000;
 const NATS_DRAIN_TIMEOUT_MS = 5_000;
