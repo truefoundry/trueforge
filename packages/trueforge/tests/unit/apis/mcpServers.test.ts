@@ -1,8 +1,15 @@
+import { SseError } from '@modelcontextprotocol/sdk/client/sse.js';
+import { StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { McpError } from '@modelcontextprotocol/sdk/types.js';
 import { AgentSpecSchema } from '@truefoundry/trueforge-core/agent-session';
 import { configureOutboundUrlGuard } from '@truefoundry/trueforge-core/core';
 import winston from 'winston';
 import { createCatalogRouter } from '../../../src/apis/catalog';
-import { createMcpServersRouter, createSettingsMcpServersRouter } from '../../../src/apis/mcpServers';
+import {
+  createMcpServersRouter,
+  createSettingsMcpServersRouter,
+  toolsListFailureStatus,
+} from '../../../src/apis/mcpServers';
 import { createdBySubjectFromRequestContext, STANDALONE_REQUEST_CONTEXT } from '../../../src/auth/identity';
 import { DecisionModelCatalog } from '../../../src/catalog/DecisionModelCatalog';
 import { McpCatalog } from '../../../src/catalog/McpCatalog';
@@ -734,6 +741,17 @@ describe('mcp-servers routers', () => {
     });
 
     await tokenStore.deleteToken({ id: record.id, userRef: STANDALONE_REQUEST_CONTEXT.subject.id });
+  });
+
+  it('maps tools/list failures from either transport to 502, and 401s to 422', () => {
+    const sse = (code: number | undefined) => new SseError(code, 'rejected', {} as ErrorEvent);
+    expect(toolsListFailureStatus(new McpError(-32603, 'down'))).toBe(502);
+    expect(toolsListFailureStatus(new StreamableHTTPError(500, 'down'))).toBe(502);
+    expect(toolsListFailureStatus(new StreamableHTTPError(401, 'unauthorized'))).toBe(422);
+    expect(toolsListFailureStatus(sse(500))).toBe(502);
+    expect(toolsListFailureStatus(sse(401))).toBe(422);
+    expect(toolsListFailureStatus(sse(undefined))).toBe(502);
+    expect(toolsListFailureStatus(new Error('bug in our code'))).toBeUndefined();
   });
 
   it('GET /{name}/tools returns 502 when the server rejects tools/list after connecting', async () => {
