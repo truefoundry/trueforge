@@ -5,7 +5,7 @@ import type { ITeamStore } from '../db/teamStore';
 import type { WithTransaction } from '../db/transaction';
 import type { IUserStore } from '../db/userStore';
 import type { ResolvedPermission } from '../schemas/permissions';
-import { RESOURCE_ROLES, type ResourceRole } from '../schemas/roles';
+import { ROLES, type Role } from '../schemas/roles';
 import type { Authorizer } from './authorizer';
 import type { RequestContext } from './identity';
 
@@ -28,7 +28,7 @@ interface RoleResource {
 
 export interface RoleGrant {
   subject: RoleGrantSubject;
-  role: ResourceRole;
+  role: Role;
   resource: RoleResource;
 }
 
@@ -71,11 +71,7 @@ function revocationKey(input: RoleRevocation) {
 function validateGrants(input: { context: RequestContext; grants: readonly RoleGrant[] }): void {
   const rolesBySubjectResource = new Map<string, string>();
   for (const { subject, role, resource } of input.grants) {
-    if (
-      !RESOURCE_ROLES.some(
-        definition => definition.name === role && definition.resource_type === resource.resource_type,
-      )
-    ) {
+    if (!ROLES.some(definition => definition.name === role && definition.resource_type === resource.resource_type)) {
       throw new HTTPException(422, {
         message: `Role ${role} cannot be granted on resource type ${resource.resource_type}.`,
       });

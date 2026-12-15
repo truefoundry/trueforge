@@ -15,7 +15,7 @@ import { createSqliteDb } from '../../../src/db/sqlite/client';
 import type { Database } from '../../../src/db/sqlite/types';
 import { EmptyTeamStore } from '../../../src/db/teamStore';
 import type { IUserStore } from '../../../src/db/userStore';
-import type { ResourceRole } from '../../../src/schemas/roles';
+import type { Role } from '../../../src/schemas/roles';
 
 const TENANT = 'default';
 const ARTIFACT_ID = 'shared-artifact';
@@ -41,7 +41,7 @@ function contextFor(caller: string): RequestContext {
   };
 }
 
-function artifactGrant(input: { subject: RoleGrantSubject; role: ResourceRole }): RoleGrant {
+function artifactGrant(input: { subject: RoleGrantSubject; role: Role }): RoleGrant {
   return { ...input, resource: { resource_type: 'artifact', resource_id: ARTIFACT_ID } };
 }
 
