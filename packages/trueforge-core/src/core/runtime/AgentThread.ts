@@ -1451,6 +1451,8 @@ export class AgentThread {
               streamedToolCalls,
               toolMapping,
             });
+            // Stamp finish time so live tool-call timing matches the durable finished message.
+            deltaEvent = { ...deltaEvent, created_at: new Date().toISOString() };
           }
           yield deltaEvent;
         }

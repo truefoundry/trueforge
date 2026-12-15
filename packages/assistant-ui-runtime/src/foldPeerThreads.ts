@@ -241,8 +241,9 @@ function isTurnScopedEvent(
 
 function rememberToolCallStarts(bucket: ThreadBucket, message: ModelMessageEvent): void {
   for (const toolCall of message.toolCalls ?? []) {
-    // A finished message is stamped when generation ends, which is the request time used for completed duration.
-    // A streaming shell is stamped at generation start, so keep that only until the finished message arrives.
+    // Finished messages (and finish deltas) use generation-end time — the same created_at
+    // persisted for session reload. The streaming shell is stamped at generation start; keep
+    // that only until finish arrives so live and reload durations match.
     if (message.finishReason != null || !bucket.toolCallStartedAt.has(toolCall.id)) {
       bucket.toolCallStartedAt.set(toolCall.id, message.createdAt);
     }
@@ -288,6 +289,11 @@ function ingestEventIntoBucket(bucket: ThreadBucket, message: TurnStreamingEvent
     const base = bucket.events.get(message.id);
     if (base != null) {
       mergeStreamEventDelta(base, message);
+      // Finish deltas carry generation-end created_at; move the shell off generation-start time.
+      if (message.finishReason != null && message.createdAt != null && base.type === EVENT_TYPE.MODEL_MESSAGE) {
+        base.createdAt = message.createdAt;
+        rememberToolCallStarts(bucket, base);
+      }
     }
     return;
   }
@@ -705,8 +711,12 @@ export function ingestStreamEvent(state: PeerThreadFoldState, message: TurnStrea
   if (!isEventDelta(message)) {
     if (state.ingestedEventIds.has(message.id)) {
       // Inclusive resume replays an unfinished shell so later deltas rebuild it.
-      // A finished message already has its full tool arguments; keep those.
-      if (message.type !== EVENT_TYPE.MODEL_MESSAGE || isFinishedModelMessage(state, message)) {
+      // A finished message already has its full tool arguments; keep those when a shell
+      // is replayed. A later finished message may still replace the live shell so its
+      // created_at matches the durable event log used on session reload.
+      if (message.type === EVENT_TYPE.MODEL_MESSAGE && message.finishReason != null) {
+        // Fall through and replace the shell.
+      } else if (message.type !== EVENT_TYPE.MODEL_MESSAGE || isFinishedModelMessage(state, message)) {
         return false;
       }
     } else {

@@ -671,6 +671,13 @@ export class TurnHandle<TTransaction = never, TTurnCustom extends object = Recor
             }
           }),
         );
+        // Re-yield durable finished model.message events so live folds replace the shell's
+        // generation-start created_at with the same timestamp session reload reads from the log.
+        for (const outputEvent of event.output) {
+          if (outputEvent.type === HarnessEventType.MODEL_MESSAGE) {
+            yield outputEvent;
+          }
+        }
         yield* event.applied_user_events;
         return;
       }

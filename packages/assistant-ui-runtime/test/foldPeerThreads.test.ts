@@ -117,6 +117,96 @@ describe('foldPeerThreads', () => {
     );
   });
 
+  it('uses finish-time createdAt for tool-call timing so live matches session reload', () => {
+    const state = new PeerThreadFoldState();
+    const shellStartedAt = '2026-01-01T00:00:00.000Z';
+    const finishAt = '2026-01-01T00:00:03.000Z';
+    const responseAt = '2026-01-01T00:00:08.000Z';
+
+    ingestStreamEvent(
+      state,
+      {
+        ...modelMessage({
+          id: 'm-timed',
+          threadId: ROOT_THREAD_ID,
+          content: '',
+          toolCalls: [
+            {
+              id: 'call-timed',
+              type: 'function',
+              function: { name: 'exec', arguments: '{"command":"date"}' },
+            },
+          ],
+        }),
+        createdAt: shellStartedAt,
+      },
+      'turn-1',
+    );
+    ingestStreamEvent(
+      state,
+      {
+        type: 'model.message.delta',
+        id: 'm-timed',
+        threadId: ROOT_THREAD_ID,
+        finishReason: 'tool_calls',
+        createdAt: finishAt,
+      },
+      'turn-1',
+    );
+    ingestStreamEvent(
+      state,
+      {
+        type: 'tool.response',
+        id: 'tr-timed',
+        threadId: ROOT_THREAD_ID,
+        toolCallId: 'call-timed',
+        content: '{"success":true}',
+        createdAt: responseAt,
+      },
+      'turn-1',
+    );
+
+    const livePart = buildRootAssistantContent(state).find(part => part.type === 'tool-call');
+    expect(livePart?.type).toBe('tool-call');
+    if (livePart?.type !== 'tool-call') {
+      return;
+    }
+    expect(livePart.timing).toEqual({
+      startedAt: Date.parse(finishAt),
+      completedAt: Date.parse(responseAt),
+    });
+
+    // Durable finished message (session reload) keeps the same start time.
+    expect(
+      ingestStreamEvent(
+        state,
+        {
+          ...modelMessage({
+            id: 'm-timed',
+            threadId: ROOT_THREAD_ID,
+            content: '',
+            finishReason: 'tool_calls',
+            toolCalls: [
+              {
+                id: 'call-timed',
+                type: 'function',
+                function: { name: 'exec', arguments: '{"command":"date"}' },
+              },
+            ],
+          }),
+          createdAt: finishAt,
+        },
+        'turn-1',
+      ),
+    ).toBe(true);
+    const reloadedPart = buildRootAssistantContent(state).find(part => part.type === 'tool-call');
+    expect(reloadedPart?.type).toBe('tool-call');
+    if (reloadedPart?.type !== 'tool-call') {
+      return;
+    }
+    expect(reloadedPart.timing).toEqual(livePart.timing);
+  });
+
   it('ignores sandbox.created (no threadId, not foldable) without crashing', () => {
     const state = new PeerThreadFoldState();
     const sandboxEvent = {

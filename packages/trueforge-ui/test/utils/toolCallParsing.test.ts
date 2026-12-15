@@ -104,6 +104,10 @@ describe('toolCallParsing', () => {
     expect(formatSandboxExecDuration({ execDurationMs: 1500, toolCallElapsedMs: 1500, running: false })).toBe(
       '1.5s exec',
     );
+    // 12.4s and 12.9s both format as "12s" — show a single label instead of identical dual labels.
+    expect(formatSandboxExecDuration({ execDurationMs: 12400, toolCallElapsedMs: 12900, running: false })).toBe(
+      '12s exec',
+    );
     expect(formatSandboxExecDuration({ toolCallElapsedMs: 4200, running: false })).toBe('4.2s tool');
     expect(formatSandboxExecDuration({ running: false })).toBeUndefined();
   });

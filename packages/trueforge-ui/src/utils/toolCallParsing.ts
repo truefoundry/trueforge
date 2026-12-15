@@ -225,14 +225,17 @@ export function formatSandboxExecDuration({
   if (running) {
     return toolCallElapsedMs === undefined ? undefined : formatDuration(toolCallElapsedMs);
   }
-  if (execDurationMs !== undefined && toolCallElapsedMs !== undefined && toolCallElapsedMs > execDurationMs) {
-    return `${formatDuration(execDurationMs)} exec · ${formatDuration(toolCallElapsedMs)} tool`;
+  const execLabel = execDurationMs === undefined ? undefined : formatDuration(execDurationMs);
+  const toolLabel = toolCallElapsedMs === undefined ? undefined : formatDuration(toolCallElapsedMs);
+  // Compare formatted labels so small overhead that rounds away does not show "12s exec · 12s tool".
+  if (execLabel !== undefined && toolLabel !== undefined && toolLabel !== execLabel) {
+    return `${execLabel} exec · ${toolLabel} tool`;
   }
-  if (execDurationMs !== undefined) {
-    return `${formatDuration(execDurationMs)} exec`;
+  if (execLabel !== undefined) {
+    return `${execLabel} exec`;
   }
-  if (toolCallElapsedMs !== undefined) {
-    return `${formatDuration(toolCallElapsedMs)} tool`;
+  if (toolLabel !== undefined) {
+    return `${toolLabel} tool`;
   }
   return undefined;
 }
