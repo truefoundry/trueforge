@@ -7,6 +7,10 @@
  * connect; after listen the sock is chmod 0600. Same-UID isolation is still SRT path policy:
  * hostRun grants the parent in allowRead (Linux) / allowUnixSockets (macOS), not host /tmp.
  * The caller owns that parent directory's lifetime; this transport unlinks the sock it creates.
+ *
+ * Every standalone session shares this parent under one host account, so a session can reach
+ * another session's sock. That is accepted: standalone sessions are mutually trusted, and the
+ * local sandbox protects the host rather than separating sandboxed paths from each other.
  */
 import type {
   CodeModeClientInstall,

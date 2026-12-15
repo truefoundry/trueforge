@@ -1,5 +1,20 @@
 # Security Policy
 
+## Deployment modes and trust boundaries
+
+TrueForge runs in two topologies, and what counts as a vulnerability differs between them.
+
+**Standalone (`STANDALONE=true`, the default).** A single process backed by SQLite, with no identity
+provider. Every request is authenticated as the same built-in admin, so there is no second principal to
+isolate. Sessions in one standalone process are mutually trusted: they share the host account, and the
+local sandbox exists to protect the host from agent-run code, not to isolate sessions from one another.
+Reaching another local session's data, sandbox paths, or Code Mode sockets is therefore expected and out
+of scope. Escaping the sandbox policy to reach the host account stays in scope.
+
+**Distributed (`STANDALONE=false`).** Postgres and Redis with OIDC or TrueFoundry authentication. Tenants,
+users, and sessions are separate principals, so cross-tenant, cross-user, and cross-session access is in
+scope.
+
 ## Reporting a vulnerability
 
 Please do **not** report security vulnerabilities through public GitHub issues, discussions, or pull requests.
