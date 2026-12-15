@@ -1,4 +1,4 @@
-import type { ParallelToolGroups } from '@truefoundry/trueforge-assistant-ui-runtime';
+import type { CodeModeParents, ParallelToolGroups } from '@truefoundry/trueforge-assistant-ui-runtime';
 
 import { ASK_USER_TOOL_NAME, SUB_AGENT_TOOL_NAME } from './toolCallParsing.js';
 
@@ -12,7 +12,7 @@ type ToolishPart = {
   toolName?: string;
 };
 
-function isParallelToolGroups(value: unknown): value is ParallelToolGroups {
+function isToolCallIdMap(value: unknown): value is Record<string, string> {
   if (value == null || typeof value !== 'object' || Array.isArray(value)) {
     return false;
   }
@@ -31,7 +31,16 @@ export function readParallelToolGroups(custom: unknown): ParallelToolGroups | un
     return undefined;
   }
   const value = Reflect.get(custom, 'parallelToolGroups');
-  return isParallelToolGroups(value) ? value : undefined;
+  return isToolCallIdMap(value) ? value : undefined;
+}
+
+/** Same referential-stability contract as `readParallelToolGroups`, since this also runs in a useAuiState selector. */
+export function readCodeModeParents(custom: unknown): CodeModeParents | undefined {
+  if (custom == null || typeof custom !== 'object' || Array.isArray(custom)) {
+    return undefined;
+  }
+  const value = Reflect.get(custom, 'codeModeParents');
+  return isToolCallIdMap(value) ? value : undefined;
 }
 
 function isGroupableToolCall(part: ToolishPart): part is ToolishPart & { toolCallId: string } {
@@ -53,19 +62,31 @@ export function parallelGroupKeyForPart({
   part,
   parts,
   parallelToolGroups,
+  codeModeParents,
 }: {
   part: ToolishPart;
   parts: readonly ToolishPart[];
   parallelToolGroups: ParallelToolGroups | undefined;
+  codeModeParents?: CodeModeParents | undefined;
 }): `group-parallel-${string}` | null {
-  if (parallelToolGroups == null || !isGroupableToolCall(part)) {
+  // A call a Code Mode script made nests under its exec rather than running beside it, so it joins its exec's
+  // group but is never counted as a parallel call of its own.
+  if (part.toolCallId == null) {
     return null;
   }
-  const modelMessageId = parallelToolGroups[part.toolCallId];
+  const anchorId = codeModeParents?.[part.toolCallId] ?? part.toolCallId;
+  const anchor = parts.find(candidate => candidate.toolCallId === anchorId);
+  if (parallelToolGroups == null || anchor == null || !isGroupableToolCall(anchor)) {
+    return null;
+  }
+  const modelMessageId = parallelToolGroups[anchor.toolCallId];
   if (modelMessageId == null) {
     return null;
   }
-  const index = parts.findIndex(candidate => candidate.toolCallId === part.toolCallId);
+  const topLevelParts = parts.filter(
+    candidate => candidate.toolCallId == null || codeModeParents?.[candidate.toolCallId] == null,
+  );
+  const index = topLevelParts.indexOf(anchor);
   if (index === -1) {
     return null;
   }
@@ -74,18 +95,56 @@ export function parallelGroupKeyForPart({
     candidate != null && isGroupableToolCall(candidate) && parallelToolGroups[candidate.toolCallId] === modelMessageId;
 
   let first = index;
-  while (inRun(parts[first - 1])) {
+  while (inRun(topLevelParts[first - 1])) {
     first -= 1;
   }
   let last = index;
-  while (inRun(parts[last + 1])) {
+  while (inRun(topLevelParts[last + 1])) {
     last += 1;
   }
-  const firstPart = parts[first];
+  const firstPart = topLevelParts[first];
   if (last - first + 1 < 2 || firstPart?.toolCallId == null) {
     return null;
   }
   return `group-parallel-${modelMessageId}-${firstPart.toolCallId}`;
+}
+
+/**
+ * A sandbox exec whose script made calls renders as one group holding the exec and those calls, so the calls
+ * sit one level below it. Returns null for every other part.
+ */
+export function codeModeGroupKeyForPart({
+  part,
+  codeModeParents,
+}: {
+  part: ToolishPart;
+  codeModeParents: CodeModeParents | undefined;
+}): `group-codemode-${string}` | null {
+  if (codeModeParents == null || part.type !== 'tool-call' || part.toolCallId == null) {
+    return null;
+  }
+  const execId = codeModeParents[part.toolCallId];
+  if (execId != null) {
+    return `group-codemode-${execId}`;
+  }
+  return Object.values(codeModeParents).includes(part.toolCallId) ? `group-codemode-${part.toolCallId}` : null;
+}
+
+/** Outermost group first, because GroupedParts nests the keys in the order given. */
+export function toolCallGroupKeysForPart({
+  part,
+  parts,
+  parallelToolGroups,
+  codeModeParents,
+}: {
+  part: ToolishPart;
+  parts: readonly ToolishPart[];
+  parallelToolGroups: ParallelToolGroups | undefined;
+  codeModeParents: CodeModeParents | undefined;
+}): readonly `group-${string}`[] {
+  const parallelKey = parallelGroupKeyForPart({ part, parts, parallelToolGroups, codeModeParents });
+  const codeModeKey = codeModeGroupKeyForPart({ part, codeModeParents });
+  return [...(parallelKey != null ? [parallelKey] : []), ...(codeModeKey != null ? [codeModeKey] : [])];
 }
 
 /** GroupedParts hands the render callback a union of groups, leaf parts and indicators; this narrows it to a
@@ -94,4 +153,10 @@ export function isParallelToolGroupPart<T extends { type: string }>(
   part: T,
 ): part is T & { type: `group-parallel-${string}` } {
   return part.type.startsWith('group-parallel-');
+}
+
+export function isCodeModeGroupPart<T extends { type: string }>(
+  part: T,
+): part is T & { type: `group-codemode-${string}` } {
+  return part.type.startsWith('group-codemode-');
 }

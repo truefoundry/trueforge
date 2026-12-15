@@ -631,12 +631,13 @@ async function createServerRuntime<TTransaction>(persistence: ServerPersistence<
   let userStore: IUserStore;
   const mode = getTrueForgeAuthMode(configuration);
   if (mode === TrueForgeAuthMode.TrueFoundry) {
-    if (serviceFoundryClient === undefined) {
+    if (serviceFoundryClient === undefined || !isTrueFoundryModeEnabled(configuration)) {
       throw new Error('TrueFoundry mode requires TRUEFOUNDRY_SERVICEFOUNDRY_SERVER_URL');
     }
     authenticator = createAuthenticator({
       mode: TrueForgeAuthMode.TrueFoundry,
       serviceFoundryClient,
+      clientIpHeader: configuration.TRUEFOUNDRY_CLIENT_IP_HEADER,
     });
     authorizer = new TrueFoundryAuthorizer(serviceFoundryClient);
     userStore = new TrueFoundryUserStore(serviceFoundryClient);
@@ -836,12 +837,19 @@ try {
     enabled: !configuration.STANDALONE && configuration.MTLS_ENABLED,
     dir: configuration.MTLS_CERTS_DIR,
   });
+  const serverConfig = {
+    ...(tlsServe !== undefined ? { createServer: tlsServe.createServer } : {}),
+    serverOptions: {
+      ...tlsServe?.serverOptions,
+      maxHeaderSize: configuration.MAX_HTTP_HEADER_SIZE_BYTES,
+    },
+  };
   const server = serve(
     {
       fetch: app.fetch,
       port: configuration.PORT,
       hostname: configuration.HOST,
-      ...(tlsServe ?? {}),
+      ...serverConfig,
     },
     info => {
       const scheme = tlsServe !== undefined ? 'https' : 'http';

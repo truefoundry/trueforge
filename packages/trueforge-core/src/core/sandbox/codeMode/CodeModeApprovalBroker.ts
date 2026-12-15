@@ -6,6 +6,11 @@ import {
   type ToolResponseEvent,
 } from '../../events/schema';
 import type { EnrichedToolCall } from '../../llm/LLMTypes';
+import {
+  elapsedSeconds,
+  getOperationMetrics,
+  type CodeModeApprovalWaitOutcome,
+} from '../../observability/operationMetrics';
 import { signalable, type Signalable } from '../../util/promiseUtils';
 import {
   NO_DENIAL_REASON,
@@ -32,7 +37,16 @@ export const EXPIRED_DENIAL_REASON = 'No decision arrived before the approval de
 interface PendingEntry {
   readonly request: CodeModeApprovalRequest;
   readonly settle: (outcome: CodeModeApprovalOutcome) => void;
+  /** `performance.now()` at park, so the wait metric covers the whole time the script was blocked. */
+  readonly openedMs: number;
   expiresAt: number | null;
+}
+
+function waitOutcomeOf(outcome: CodeModeApprovalOutcome): CodeModeApprovalWaitOutcome {
+  if (outcome.decision.status === 'allow') {
+    return 'allowed';
+  }
+  return outcome.cause === 'user' ? 'denied_by_user' : outcome.cause;
 }
 
 /**
@@ -67,7 +81,13 @@ export class CodeModeApprovalBroker implements CodeModeApprovalHandle {
       });
     }
     return new Promise<CodeModeApprovalOutcome>(resolve => {
-      this.pending.set(request.toolCallId, { request, settle: resolve, expiresAt: null });
+      this.pending.set(request.toolCallId, {
+        request,
+        settle: resolve,
+        openedMs: performance.now(),
+        expiresAt: null,
+      });
+      getOperationMetrics()?.recordCodeModePendingApprovals({ delta: 1 });
       this.undrained.push(request.toolCallId);
       this.changed.notify();
     });
@@ -104,6 +124,12 @@ export class CodeModeApprovalBroker implements CodeModeApprovalHandle {
         continue;
       }
       this.pending.delete(toolCallId);
+      const metrics = getOperationMetrics();
+      metrics?.recordCodeModePendingApprovals({ delta: -1 });
+      metrics?.recordCodeModeApprovalWait({
+        outcome: waitOutcomeOf(outcome),
+        durationSeconds: elapsedSeconds(entry.openedMs),
+      });
       this.closeCard(entry, outcome);
       entry.settle(outcome);
       settled += 1;
