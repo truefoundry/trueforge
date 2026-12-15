@@ -69,6 +69,7 @@ export function FilePreviewProvider({ children }: { children: ReactNode }) {
   }, []);
   const close = useCallback(() => {
     setTarget(null);
+    setPresentation('panel');
   }, []);
   const value = useMemo(
     () => ({ target, presentation, open, close, setPresentation }),

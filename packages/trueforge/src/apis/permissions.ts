@@ -6,11 +6,14 @@ import type { ISessionStore } from '@truefoundry/trueforge-core/agent-session';
 import type { Context } from 'hono';
 import type { Authorizer, GetPermissionsInput } from '../auth/authorizer';
 import type { ResolveRequestContext } from '../auth/identity';
+import type { IAccessControlStore } from '../db/accessControlStore';
 import type { IAgentStore } from '../db/agentStore';
+import type { IArtifactStore } from '../db/artifactStore';
 import type { ISandboxEnvironmentStore } from '../db/sandboxEnvironmentStore';
 import type { IScheduleStore } from '../db/scheduleStore';
+import type { ITeamStore } from '../db/teamStore';
 import { listPermissionsRoute } from '../routes/permissionRoutes';
-import type { ListPermissionsRequest } from '../schemas/permissions';
+import { toListPermissionsData, type ListPermissionsRequest } from '../schemas/permissions';
 
 export interface PermissionsRouterDeps<TTransaction> {
   authorizer: Authorizer;
@@ -18,6 +21,9 @@ export interface PermissionsRouterDeps<TTransaction> {
   scheduleStore: IScheduleStore<TTransaction>;
   sandboxEnvironmentStore: ISandboxEnvironmentStore<TTransaction>;
   sessionStore: ISessionStore<TTransaction>;
+  artifactStore: IArtifactStore;
+  accessControlStore: IAccessControlStore<TTransaction>;
+  teamStore: ITeamStore;
   resolveRequestContext: ResolveRequestContext;
 }
 
@@ -51,16 +57,26 @@ export function createPermissionsRouter<TTransaction>(deps: PermissionsRouterDep
         resourceIds,
         store: deps.sandboxEnvironmentStore,
       };
-    } else {
+    } else if (resourceType === 'session') {
       input = {
         resourceType: 'session',
         requestContext,
         resourceIds,
         store: deps.sessionStore,
+        accessControlStore: deps.accessControlStore,
+      };
+    } else {
+      input = {
+        resourceType: 'artifact',
+        requestContext,
+        resourceIds,
+        store: deps.artifactStore,
+        accessControlStore: deps.accessControlStore,
+        teamStore: deps.teamStore,
       };
     }
 
-    const data = await deps.authorizer.getPermissions(input);
+    const data = toListPermissionsData(await deps.authorizer.getPermissions(input));
     return c.json({ data }, 200);
   };
 

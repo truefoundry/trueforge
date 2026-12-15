@@ -49,19 +49,6 @@ export function createOperationMetrics(registry: Registry): OperationMetrics {
     labelNames: ['provider_type', 'error_kind', 'status_class'],
     registers: [registry],
   });
-  const mcpConnects = new Counter({
-    name: 'tfg_agent_mcp_connect_attempts_total',
-    help: 'MCP transport connect attempts',
-    labelNames: ['transport', 'outcome'],
-    registers: [registry],
-  });
-  const mcpConnectDuration = new Histogram({
-    name: 'tfg_agent_mcp_connect_duration_seconds',
-    help: 'MCP transport connect duration in seconds',
-    labelNames: ['transport', 'outcome'],
-    buckets: HTTP_REQUEST_DURATION_BUCKETS_SECONDS,
-    registers: [registry],
-  });
   const mcpOperations = new Counter({
     name: 'tfg_agent_mcp_operations_total',
     help: 'MCP initialize, list, and call operations',
@@ -215,10 +202,6 @@ export function createOperationMetrics(registry: Registry): OperationMetrics {
     },
     recordLlmStreamError({ providerType, errorKind, statusClass }): void {
       llmStreamErrors.inc({ provider_type: providerType, error_kind: errorKind, status_class: statusClass });
-    },
-    recordMcpConnect({ transport, outcome, durationSeconds }): void {
-      mcpConnects.inc({ transport, outcome });
-      mcpConnectDuration.observe({ transport, outcome }, durationSeconds);
     },
     recordMcpOperation({ method, serverClass, outcome, durationSeconds }): void {
       mcpOperations.inc({ method, server_class: serverClass, outcome });

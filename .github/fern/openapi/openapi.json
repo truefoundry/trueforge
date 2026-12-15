@@ -151,6 +151,31 @@
         ],
         "type": "object"
       },
+      "AgentListPermissionsData": {
+        "properties": {
+          "permissions": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/ResourcePermission"
+              },
+              "type": "array"
+            },
+            "description": "Granted actions keyed by resource id.",
+            "type": "object"
+          },
+          "type": {
+            "enum": [
+              "agent"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "permissions"
+        ],
+        "type": "object"
+      },
       "AgentParent": {
         "properties": {
           "thread_id": {
@@ -457,6 +482,40 @@
           "entry_point"
         ],
         "type": "object"
+      },
+      "ArtifactListPermissionsData": {
+        "properties": {
+          "permissions": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/ArtifactResourcePermission"
+              },
+              "type": "array"
+            },
+            "description": "Granted actions keyed by resource id.",
+            "type": "object"
+          },
+          "type": {
+            "enum": [
+              "artifact"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "permissions"
+        ],
+        "type": "object"
+      },
+      "ArtifactResourcePermission": {
+        "description": "Granted action on an artifact.",
+        "enum": [
+          "READ",
+          "WRITE",
+          "MANAGE"
+        ],
+        "type": "string"
       },
       "ArtifactsCapability": {
         "properties": {
@@ -1381,6 +1440,9 @@
           "memory": {
             "$ref": "#/components/schemas/MemoryConfiguration"
           },
+          "models": {
+            "$ref": "#/components/schemas/ModelsConfiguration"
+          },
           "web_search": {
             "$ref": "#/components/schemas/WebSearchConfiguration"
           }
@@ -1388,7 +1450,8 @@
         "required": [
           "web_search",
           "memory",
-          "auto_model_routing"
+          "auto_model_routing",
+          "models"
         ],
         "type": "object"
       },
@@ -1400,6 +1463,9 @@
           },
           "memory": {
             "$ref": "#/components/schemas/MemoryConfiguration"
+          },
+          "models": {
+            "$ref": "#/components/schemas/ModelsConfiguration"
           },
           "web_search": {
             "$ref": "#/components/schemas/WebSearchConfiguration"
@@ -2910,26 +2976,37 @@
         "type": "object"
       },
       "ListPermissionsData": {
-        "properties": {
-          "permissions": {
-            "additionalProperties": {
-              "items": {
-                "$ref": "#/components/schemas/ResourcePermission"
-              },
-              "type": "array"
-            },
-            "description": "Keyed by resource id for resource types, or by entity kind for `tenant` (e.g. `agent` → `CREATE`).",
-            "type": "object"
+        "discriminator": {
+          "mapping": {
+            "agent": "#/components/schemas/AgentListPermissionsData",
+            "artifact": "#/components/schemas/ArtifactListPermissionsData",
+            "sandbox_environment": "#/components/schemas/SandboxEnvironmentListPermissionsData",
+            "schedule": "#/components/schemas/ScheduleListPermissionsData",
+            "session": "#/components/schemas/SessionListPermissionsData",
+            "tenant": "#/components/schemas/TenantListPermissionsData"
           },
-          "type": {
-            "$ref": "#/components/schemas/PermissionResourceType"
-          }
+          "propertyName": "type"
         },
-        "required": [
-          "type",
-          "permissions"
-        ],
-        "type": "object"
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/AgentListPermissionsData"
+          },
+          {
+            "$ref": "#/components/schemas/ScheduleListPermissionsData"
+          },
+          {
+            "$ref": "#/components/schemas/TenantListPermissionsData"
+          },
+          {
+            "$ref": "#/components/schemas/SandboxEnvironmentListPermissionsData"
+          },
+          {
+            "$ref": "#/components/schemas/SessionListPermissionsData"
+          },
+          {
+            "$ref": "#/components/schemas/ArtifactListPermissionsData"
+          }
+        ]
       },
       "ListPermissionsRequest": {
         "properties": {
@@ -4052,6 +4129,22 @@
           }
         ]
       },
+      "ModelsConfiguration": {
+        "additionalProperties": false,
+        "properties": {
+          "names": {
+            "description": "Full names (account/model) of the tenant’s models. Empty until models are added.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "names"
+        ],
+        "type": "object"
+      },
       "MoonshotModelProvider": {
         "additionalProperties": false,
         "properties": {
@@ -4238,7 +4331,8 @@
           "schedule",
           "session",
           "tenant",
-          "sandbox_environment"
+          "sandbox_environment",
+          "artifact"
         ],
         "type": "string"
       },
@@ -4776,6 +4870,31 @@
         ],
         "type": "string"
       },
+      "SandboxEnvironmentListPermissionsData": {
+        "properties": {
+          "permissions": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/ResourcePermission"
+              },
+              "type": "array"
+            },
+            "description": "Granted actions keyed by resource id.",
+            "type": "object"
+          },
+          "type": {
+            "enum": [
+              "sandbox_environment"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "permissions"
+        ],
+        "type": "object"
+      },
       "SandboxEnvironmentManifest": {
         "additionalProperties": false,
         "properties": {
@@ -5028,6 +5147,31 @@
           "created_by_subject",
           "created_at",
           "updated_at"
+        ],
+        "type": "object"
+      },
+      "ScheduleListPermissionsData": {
+        "properties": {
+          "permissions": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/ResourcePermission"
+              },
+              "type": "array"
+            },
+            "description": "Granted actions keyed by resource id.",
+            "type": "object"
+          },
+          "type": {
+            "enum": [
+              "schedule"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "permissions"
         ],
         "type": "object"
       },
@@ -5460,6 +5604,31 @@
         ],
         "type": "object"
       },
+      "SessionListPermissionsData": {
+        "properties": {
+          "permissions": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/SessionResourcePermission"
+              },
+              "type": "array"
+            },
+            "description": "Granted actions keyed by resource id.",
+            "type": "object"
+          },
+          "type": {
+            "enum": [
+              "session"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "permissions"
+        ],
+        "type": "object"
+      },
       "SessionMetadata": {
         "additionalProperties": {
           "description": "Metadata value; at most 128 characters.",
@@ -5700,6 +5869,15 @@
           "value"
         ],
         "type": "object"
+      },
+      "SessionResourcePermission": {
+        "description": "Granted action on a session.",
+        "enum": [
+          "USE",
+          "MANAGE",
+          "DELETE"
+        ],
+        "type": "string"
       },
       "SessionSharingCapability": {
         "properties": {
@@ -5976,6 +6154,31 @@
           "supported",
           "categories",
           "enabled"
+        ],
+        "type": "object"
+      },
+      "TenantListPermissionsData": {
+        "properties": {
+          "permissions": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/ResourcePermission"
+              },
+              "type": "array"
+            },
+            "description": "Granted actions keyed by entity kind (e.g. `agent` → `CREATE`).",
+            "type": "object"
+          },
+          "type": {
+            "enum": [
+              "tenant"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "permissions"
         ],
         "type": "object"
       },
