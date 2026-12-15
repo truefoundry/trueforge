@@ -51,6 +51,7 @@ import { AttachmentCard } from '../atoms/AttachmentCard.js';
 import { AttachmentPickerButton } from '../atoms/AttachmentPickerButton.js';
 import { AttachmentPreviewDialog } from '../atoms/AttachmentPreviewDialog.js';
 import { AutoAvailableCard } from '../atoms/autoAvailable/AutoAvailableCard.js';
+import type { ChannelsPageProps } from '../atoms/channels/ChannelsPage.js';
 import { ChatFileDownload } from '../atoms/ChatFileDownload.js';
 import { ChatHistorySearchButton } from '../atoms/ChatHistorySearchButton.js';
 import { ClearChatButton } from '../atoms/ClearChatButton.js';
@@ -161,6 +162,10 @@ const AgentCodeSnippets: ComponentType<AgentCodeSnippetsProps> = lazy(
 const SchedulesPage: ComponentType<SchedulesPageProps> = lazy(async () => {
   const mod = await import('../atoms/schedules/SchedulesPage.js');
   return { default: mod.SchedulesPage };
+});
+const ChannelsPage: ComponentType<ChannelsPageProps> = lazy(async () => {
+  const mod = await import('../atoms/channels/ChannelsPage.js');
+  return { default: mod.ChannelsPage };
 });
 const EnvironmentsPage: ComponentType<EnvironmentsPageProps> = lazy(async () => {
   const mod = await import('../atoms/environments/EnvironmentsPage.js');
@@ -316,6 +321,7 @@ export const defaultSlots = {
   AgentCodeSnippets,
   AgentCodeBlock,
   SchedulesPage,
+  ChannelsPage,
   ScheduleTaskFullScreenEditor,
   SchedulesButton,
   EnvironmentsPage,

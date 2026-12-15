@@ -2,6 +2,7 @@ import type {
   AgentMetricChartDataRequest,
   AgentMetricRangeRequest,
   ListArtifactsParams,
+  ListChannelsParams,
   ListSandboxEnvironmentsParams,
   ListSchedulesParams,
   ListSessionsParams,
@@ -100,6 +101,11 @@ export const queryKeys = {
     detail: (scheduleId: string) => key('schedules', 'detail', scheduleId),
     runs: (scheduleId: string) => key('schedules', 'runs', scheduleId),
     forAgents: (agentIds: readonly string[]) => key('schedules', 'for-agents', agentIds),
+  },
+  channels: {
+    all: () => key('channels'),
+    list: (params: ListChannelsParams) => key('channels', 'list', params),
+    detail: (channelId: string) => key('channels', 'detail', channelId),
   },
   environments: {
     all: () => key('environments'),

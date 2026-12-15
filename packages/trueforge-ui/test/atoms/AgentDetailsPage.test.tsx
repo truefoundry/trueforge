@@ -5,11 +5,13 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AgentDetailsPage } from '@/atoms/agent-details/AgentDetailsPage.js';
 import { AgentSessions } from '@/atoms/agent-details/AgentSessions.js';
+import { createMockChannelServer } from '@/plugins/trueforge-agent-server-adapter/channels/mockChannelServer.js';
 import { ServerProvider } from '@/server/ServerContext.js';
 import { ShellModeProvider, useShellMode } from '@/server/ShellModeContext.js';
 import type {
   AgentDetail,
   AgentMetricsServer,
+  ChannelServer,
   CodeSnippet,
   ListPermissionsResponse,
   ScheduleServer,
@@ -169,6 +171,7 @@ function renderPage({
   withSessions = true,
   metrics,
   schedules,
+  channels,
   overrides,
   initialEntries = ['/library/agent-1'],
   serverOverrides,
@@ -181,6 +184,7 @@ function renderPage({
   withSessions?: boolean;
   metrics?: AgentMetricsServer;
   schedules?: ScheduleServer;
+  channels?: ChannelServer;
   overrides?: SlotOverrides;
   initialEntries?: string[];
   serverOverrides?: Parameters<typeof createMockAgentUIServer>[0];
@@ -190,6 +194,7 @@ function renderPage({
     ...(withSessions ? { sessions: { getAgent, getCodeSnippets, listSessions, listSessionEvents } } : {}),
     ...(metrics == null ? {} : { metrics }),
     ...(schedules == null ? {} : { schedules }),
+    ...(channels == null ? {} : { channels }),
     ...serverOverrides,
   });
   render(
@@ -372,13 +377,28 @@ describe('AgentDetailsPage', () => {
     expect(new URL(window.location.href).searchParams.get('agent')).toBeNull();
   });
 
+  it('shows an agent-scoped Channels tab when supported', async () => {
+    renderPage({
+      channels: createMockChannelServer(),
+      overrides: {
+        ChannelsPage: ({ agentId }) => <div>Channels for {agentId}</div>,
+      },
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Channels' }));
+    expect(screen.getByText('Channels for agent-1')).toBeInTheDocument();
+    expect(new URL(window.location.href).searchParams.get('tab')).toBe('channels');
+  });
+
   it('shows a desktop-only notice for Sessions and Schedules tabs on mobile', async () => {
     await withMobileViewport(async () => {
       const { listSessions } = renderPage({
         schedules: createMockScheduleServer(),
+        channels: createMockChannelServer(),
         overrides: {
           AgentSessions: () => <div>Sessions mounted</div>,
           SchedulesPage: () => <div>Schedules mounted</div>,
+          ChannelsPage: () => <div>Channels mounted</div>,
         },
       });
 
@@ -391,6 +411,10 @@ describe('AgentDetailsPage', () => {
       fireEvent.click(screen.getByRole('tab', { name: 'Schedules' }));
       expect(await screen.findByRole('heading', { name: 'Best viewed on desktop' })).toBeInTheDocument();
       expect(screen.queryByText('Schedules mounted')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Channels' }));
+      expect(await screen.findByRole('heading', { name: 'Best viewed on desktop' })).toBeInTheDocument();
+      expect(screen.queryByText('Channels mounted')).not.toBeInTheDocument();
     });
   });
 

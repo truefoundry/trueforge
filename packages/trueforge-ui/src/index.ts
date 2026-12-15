@@ -36,6 +36,9 @@ export { PushArtifactResult, PushArtifactStatus } from './atoms/artifacts/PushAr
 export type { PushArtifactResultProps } from './atoms/artifacts/PushArtifactResult.js';
 export { ArtifactsButton } from './atoms/ArtifactsButton.js';
 export type { ArtifactsButtonProps } from './atoms/ArtifactsButton.js';
+export { ChannelsPage } from './atoms/channels/ChannelsPage.js';
+export type { ChannelsPageProps } from './atoms/channels/ChannelsPage.js';
+export { ChannelStatusBadge } from './atoms/channels/ChannelStatusBadge.js';
 export { EnvironmentsPage } from './atoms/environments/EnvironmentsPage.js';
 export type { EnvironmentsPageProps } from './atoms/environments/EnvironmentsPage.js';
 export { EnvironmentsButton } from './atoms/EnvironmentsButton.js';

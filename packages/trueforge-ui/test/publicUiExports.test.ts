@@ -112,6 +112,8 @@ const expectedRuntimeExports: Array<keyof typeof sdk> = [
   'TestScheduleScreen',
   'SchedulesButton',
   'SchedulesPage',
+  'ChannelStatusBadge',
+  'ChannelsPage',
   'Markdown',
   'MarkdownTable',
   'McpAuthContainer',

@@ -15,6 +15,7 @@ import { createModelProviderCatalog } from './catalogs/modelProviderCatalog.js';
 import { createSandboxProviderCatalog } from './catalogs/sandboxProviderCatalog.js';
 import { createSkillCatalog } from './catalogs/skillCatalog.js';
 import { createWebSearchProviderCatalog } from './catalogs/webSearchProviderCatalog.js';
+import { createMockChannelServer } from './channels/mockChannelServer.js';
 import { createHarnessChatServer } from './chatServer.js';
 import { createTrueForgeClient, type CreateTrueForgeClientOptions } from './client.js';
 import { createConfigurationServer } from './configurationServer.js';
@@ -88,6 +89,7 @@ export {
   toUiCatalogEntry as toUiWebSearchCatalogEntry,
   toUiWebSearchProvider,
 } from './catalogs/webSearchProviderCatalog.js';
+export { createMockChannelServer } from './channels/mockChannelServer.js';
 export {
   createHarnessChatServer,
   toHarnessAgentSpec,
@@ -144,6 +146,8 @@ export function createTrueForgeAgentUIServer(options: CreateTrueForgeAgentUIServ
     sessions: createHarnessAgentSessionsServer({ ...clientOptions, client }),
     metrics: createHarnessAgentMetricsServer({ ...clientOptions, client }),
     schedules: createScheduleServer({ client }),
+    // Temporary mock until BE #1712 lands and SDK exposes client.channels.
+    channels: createMockChannelServer(),
     sandboxEnvironments: createSandboxEnvironmentServer({ client }),
     artifacts: artifacts ?? createArtifactServer(client),
     permissions: permissions ?? createHarnessPermissionsServer({ client }),
