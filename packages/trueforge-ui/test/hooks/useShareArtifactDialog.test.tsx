@@ -33,7 +33,6 @@ vi.mock('@/routing/paths.js', () => ({
 }));
 
 import { useShareArtifactDialog } from '@/hooks/useShareArtifactDialog.js';
-import { resetMockArtifactAccessGrants } from '@/server/mockArtifactAccessServer.js';
 
 const artifact: Artifact = {
   id: 'art1',
@@ -67,7 +66,6 @@ describe('useShareArtifactDialog', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    resetMockArtifactAccessGrants();
     useOptionalPermissionsServer.mockReturnValue(undefined);
     listAccess.mockResolvedValue({ data: [grant({})] });
     updateAccess.mockResolvedValue(undefined);
@@ -194,24 +192,22 @@ describe('useShareArtifactDialog', () => {
     expect(showSuccess).toHaveBeenCalled();
   });
 
-  it('uses the mock adapter when artifactAccess is absent', async () => {
+  it('hides share controls when artifactAccess is absent', async () => {
     useOptionalServer.mockReturnValue({
       getMe: () => Promise.resolve({ tenantId: 't1' }),
     });
     const { result } = renderHook(() => useShareArtifactDialog(artifact));
     await act(() => result.current.load());
 
-    expect(result.current.canManage).toBe(true);
-    expect(result.current.canShare).toBe(true);
+    expect(result.current.canManage).toBe(false);
+    expect(result.current.canShare).toBe(false);
     await act(() =>
       result.current.invite(
         [{ id: 'user-alice', displayName: 'Alice Chen', email: 'alice@example.com' }],
         'artifact-viewer',
       ),
     );
-    await waitFor(() => {
-      expect(result.current.collaborators.some(grant => grant.subjectId === 'user-alice')).toBe(true);
-    });
+    expect(updateAccess).not.toHaveBeenCalled();
   });
 
   it('requires MANAGE permission when a real artifact access port is present', async () => {

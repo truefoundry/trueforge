@@ -1608,10 +1608,12 @@ export interface ArtifactAccessGrant extends ArtifactAccessSubject {
   createdAt: string;
 }
 
-/** Callers need artifact MANAGE permission. */
+/**
+ * Artifact sharing via `/api/v1/role-assignments`.
+ * List needs artifact READ; update needs MANAGE. Role changes must revoke then grant.
+ */
 export interface ArtifactAccessServer {
   listAccess(req: { artifactId: string; limit?: number; pageToken?: string }): Promise<ListResult<ArtifactAccessGrant>>;
-  /** Combined grant/revoke matching POST /api/v1/role/grant. Role changes must revoke then grant. */
   updateAccess(req: {
     artifactId: string;
     grant?: ArtifactAccessSubject[];
@@ -1743,7 +1745,7 @@ export type AgentUIServerPort<
     permissions?: TPermissions;
     /** Optional session sharing port; omit to hide the invite and collaborator UI. */
     sessionAccess?: TSessionAccess;
-    /** Optional artifact sharing port; omit to use the UI mock until the backend is ready. */
+    /** Optional artifact sharing port; omit to hide invite and collaborator UI. */
     artifactAccess?: TArtifactAccess;
     /** Authenticated caller identity. Used for tenant-scoped share copy. */
     getMe?: () => Promise<{ tenantId: string }>;

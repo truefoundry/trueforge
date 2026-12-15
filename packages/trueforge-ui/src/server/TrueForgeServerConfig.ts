@@ -23,7 +23,7 @@ export type TrueForgeBuiltInServerConfig = {
   permissions?: PermissionsServer;
   /** Custom artifacts port. When set, it replaces the built-in list client. */
   artifacts?: ArtifactServer;
-  /** Artifact sharing (invite + roles). Host can pass a mock until the BE port ships. */
+  /** Override artifact sharing (invite + roles). Defaults to the role-assignments harness adapter. */
   artifactAccess?: ArtifactAccessServer;
   /**
    * Capabilities the host already loaded (for example at boot). The shell uses this as the
