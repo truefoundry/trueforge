@@ -85,6 +85,7 @@ describe('list permissions API', () => {
       resources: [
         { resource_type: 'session', resource_ids: ['s1', 'missing'] },
         { resource_type: 'artifact', resource_ids: ['a1'] },
+        { resource_type: 'tenant', resource_ids: [] },
       ],
     });
 
@@ -93,6 +94,7 @@ describe('list permissions API', () => {
       data: [
         { type: 'session', permissions: { s1: ['USE', 'MANAGE', 'DELETE'], missing: [] } },
         { type: 'artifact', permissions: { a1: ['READ', 'WRITE', 'MANAGE'] } },
+        { type: 'tenant', permissions: { agent: ['CREATE'], sandbox_environment: ['CREATE'] } },
       ],
     });
   });
