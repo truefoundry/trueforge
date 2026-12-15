@@ -248,6 +248,8 @@ const ObjectStoreConfigSchema = z.discriminatedUnion('provider', [
 
 export type ObjectStoreConfig = z.infer<typeof ObjectStoreConfigSchema>;
 
+const OBJECT_STORE_PROVIDERS = ObjectStoreConfigSchema.options.map(option => option.shape.provider.value);
+
 /** Parses `OBJECT_STORE_PROVIDER` and `OBJECT_STORE_SETTINGS` JSON. Provider unset → undefined. */
 export function parseObjectStoreConfig({
   provider,
@@ -259,12 +261,18 @@ export function parseObjectStoreConfig({
   if (provider === undefined || provider.trim() === '') {
     return undefined;
   }
+  const trimmedProvider = provider.trim();
+  if (!OBJECT_STORE_PROVIDERS.some(supported => supported === trimmedProvider)) {
+    throw new Error(
+      `Environment variable OBJECT_STORE_PROVIDER must be one of ${OBJECT_STORE_PROVIDERS.join(', ')}, got ${JSON.stringify(provider)}`,
+    );
+  }
   try {
     const parsedSettings: unknown = settings === undefined || settings.trim() === '' ? {} : JSON.parse(settings);
-    return ObjectStoreConfigSchema.parse({ provider: provider.trim(), settings: parsedSettings });
+    return ObjectStoreConfigSchema.parse({ provider: trimmedProvider, settings: parsedSettings });
   } catch (error) {
     throw new Error(
-      'OBJECT_STORE_PROVIDER must be "s3" and OBJECT_STORE_SETTINGS a JSON object with "bucket" and optional "region", "prefix", "endpoint", "presign_ttl_seconds" (e.g. {"bucket":"<bucket>","region":"us-east-1"})',
+      'Environment variable OBJECT_STORE_SETTINGS must be a JSON object with "bucket" and optional "region", "prefix", "endpoint", "presign_ttl_seconds" (e.g. {"bucket":"<bucket>","region":"us-east-1"})',
       { cause: error },
     );
   }

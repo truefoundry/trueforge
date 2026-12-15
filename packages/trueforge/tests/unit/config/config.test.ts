@@ -264,13 +264,16 @@ describe('parseObjectStoreConfig', () => {
     expect(parse('s3', { bucket: 'b', prefix: '' })?.settings.prefix).toBe('');
   });
 
+  it('rejects an unknown provider and lists the supported ones', () => {
+    expect(() => parse('gcs', { bucket: 'b' })).toThrow('OBJECT_STORE_PROVIDER must be one of s3, got "gcs"');
+  });
+
   it.each([
-    ['an unknown provider', 'gcs', { bucket: 'b' }],
-    ['missing settings', 's3', undefined],
-    ['missing bucket', 's3', {}],
-    ['an unknown key', 's3', { bucket: 'b', extra: 1 }],
-  ])('rejects %s', (_name, provider, settings) => {
-    expect(() => parse(provider, settings)).toThrow('OBJECT_STORE_PROVIDER');
+    ['missing settings', undefined],
+    ['missing bucket', {}],
+    ['an unknown key', { bucket: 'b', extra: 1 }],
+  ])('rejects %s', (_name, settings) => {
+    expect(() => parse('s3', settings)).toThrow('OBJECT_STORE_SETTINGS');
   });
 });
 
