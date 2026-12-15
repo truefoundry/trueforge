@@ -5,6 +5,7 @@ import type {
   AgentUIServer,
   ArtifactServer,
   CatalogServer,
+  ChannelServer,
   SandboxEnvironmentServer,
   ScheduleServer,
 } from '@/server/types.js';
@@ -65,6 +66,17 @@ export function createMockScheduleServer(overrides: Partial<ScheduleServer> = {}
     deleteSchedule: unavailable,
     listScheduleRuns: async () => [],
     createScheduleRun: unavailable,
+    ...overrides,
+  };
+}
+
+export function createMockChannelServer(overrides: Partial<ChannelServer> = {}): ChannelServer {
+  return {
+    listChannels: async () => ({ data: [] }),
+    getChannel: unavailable,
+    createChannel: unavailable,
+    updateChannel: unavailable,
+    deleteChannel: unavailable,
     ...overrides,
   };
 }

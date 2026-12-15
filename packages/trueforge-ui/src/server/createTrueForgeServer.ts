@@ -9,6 +9,7 @@ import type {
   AgentSpec,
   ArtifactServer,
   CatalogServer,
+  ChannelServer,
   ConfigurationServer,
   ConnectorState,
   ListResult,
@@ -34,6 +35,7 @@ export type CreateTrueForgeServerOptions<
   TSessions extends AgentSessionsServer<TSpec> = AgentSessionsServer<TSpec>,
   TMetrics extends AgentMetricsServer = AgentMetricsServer,
   TSchedules extends ScheduleServer = ScheduleServer,
+  TChannels extends ChannelServer = ChannelServer,
   TSandboxEnvironments extends SandboxEnvironmentServer = SandboxEnvironmentServer,
   TPermissions extends PermissionsServer = PermissionsServer,
   TArtifacts extends ArtifactServer = ArtifactServer,
@@ -57,6 +59,8 @@ export type CreateTrueForgeServerOptions<
   metrics?: TMetrics;
   /** Schedules listing + CRUD. Optional. */
   schedules?: TSchedules;
+  /** Channels listing + CRUD (Slack apps → agents). Optional. */
+  channels?: TChannels;
   /** Sandbox environments listing + CRUD. Optional. */
   sandboxEnvironments?: TSandboxEnvironments;
   /** Artifacts listing + preview. Optional. */
@@ -83,6 +87,7 @@ export type TrueForgeServer<
   TSessions extends AgentSessionsServer<TSpec> = AgentSessionsServer<TSpec>,
   TMetrics extends AgentMetricsServer = AgentMetricsServer,
   TSchedules extends ScheduleServer = ScheduleServer,
+  TChannels extends ChannelServer = ChannelServer,
   TSandboxEnvironments extends SandboxEnvironmentServer = SandboxEnvironmentServer,
   TPermissions extends PermissionsServer = PermissionsServer,
   TArtifacts extends ArtifactServer = ArtifactServer,
@@ -92,6 +97,7 @@ export type TrueForgeServer<
     sessions?: TSessions;
     metrics?: TMetrics;
     schedules?: TSchedules;
+    channels?: TChannels;
     sandboxEnvironments?: TSandboxEnvironments;
     artifacts?: TArtifacts;
     permissions?: TPermissions;
@@ -117,6 +123,7 @@ export function createTrueForgeServer<
   TSessions extends AgentSessionsServer<TSpec> = AgentSessionsServer<TSpec>,
   TMetrics extends AgentMetricsServer = AgentMetricsServer,
   TSchedules extends ScheduleServer = ScheduleServer,
+  TChannels extends ChannelServer = ChannelServer,
   TSandboxEnvironments extends SandboxEnvironmentServer = SandboxEnvironmentServer,
   TPermissions extends PermissionsServer = PermissionsServer,
   TArtifacts extends ArtifactServer = ArtifactServer,
@@ -133,6 +140,7 @@ export function createTrueForgeServer<
     TSessions,
     TMetrics,
     TSchedules,
+    TChannels,
     TSandboxEnvironments,
     TPermissions,
     TArtifacts
@@ -149,6 +157,7 @@ export function createTrueForgeServer<
   TSessions,
   TMetrics,
   TSchedules,
+  TChannels,
   TSandboxEnvironments,
   TPermissions,
   TArtifacts
@@ -183,6 +192,7 @@ export function createTrueForgeServer<
     TSessions,
     TMetrics,
     TSchedules,
+    TChannels,
     TSandboxEnvironments,
     TPermissions,
     TArtifacts
@@ -193,6 +203,7 @@ export function createTrueForgeServer<
     ...(opts.sessions != null ? { sessions: opts.sessions } : {}),
     ...(opts.metrics != null ? { metrics: opts.metrics } : {}),
     ...(opts.schedules != null ? { schedules: opts.schedules } : {}),
+    ...(opts.channels != null ? { channels: opts.channels } : {}),
     ...(opts.sandboxEnvironments != null ? { sandboxEnvironments: opts.sandboxEnvironments } : {}),
     ...(opts.artifacts != null ? { artifacts: opts.artifacts } : {}),
     ...(opts.permissions != null ? { permissions: opts.permissions } : {}),
