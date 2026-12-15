@@ -11,6 +11,7 @@ import {
   toSandboxEnvironment,
   toSandboxStatus,
 } from '../providerUtils';
+import { deleteUnusedSnapshots } from './deleteSnapshots';
 
 export async function progressSandboxEnvironmentVersion({
   sandboxEnvironmentStore,
@@ -47,6 +48,8 @@ export async function progressSandboxEnvironmentVersion({
     manifest: pending.manifest,
   });
 
+  // Set once this version replaces an active one built on a different snapshot.
+  let superseded_ref: string | undefined;
   try {
     const status = await withTimeout(
       provider.getBuildStatus(environment),
@@ -59,7 +62,15 @@ export async function progressSandboxEnvironmentVersion({
         : status,
     );
     if (built.status === 'ready') {
-      await sandboxEnvironmentStore.markVersionReady({ environment_version_id });
+      const previous = await sandboxEnvironmentStore.getActiveEnvironment({
+        tenant_id: pending.tenant_id,
+        name: pending.environment_name,
+      });
+      const activated = await sandboxEnvironmentStore.markVersionReady({ environment_version_id });
+      if (activated?.version.id === environment_version_id && previous?.version.id !== environment_version_id) {
+        const previous_ref = previous?.version.external_ref;
+        superseded_ref = previous_ref !== pending.external_ref ? previous_ref : undefined;
+      }
     } else if (built.status === 'failed') {
       await sandboxEnvironmentStore.markVersionFailed({
         environment_version_id,
@@ -78,5 +89,15 @@ export async function progressSandboxEnvironmentVersion({
       return;
     }
     throw error;
+  }
+
+  // After activation, so new sessions already resolve the new snapshot.
+  if (superseded_ref !== undefined) {
+    await deleteUnusedSnapshots({
+      candidate_refs: [superseded_ref],
+      sandboxEnvironmentStore,
+      provider,
+      logger,
+    });
   }
 }

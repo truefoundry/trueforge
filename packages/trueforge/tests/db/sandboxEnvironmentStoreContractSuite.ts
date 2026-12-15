@@ -127,4 +127,57 @@ export function runSandboxEnvironmentStoreContractSuite<TTransaction>(
     await expect(store.getEnvironment({ tenant_id: TENANT, name: 'second-env' })).resolves.toBeUndefined();
     expect((await store.getDefaultEnvironment({ tenant_id: TENANT }))?.environment.name).toBe('first-env');
   });
+
+  async function addPendingVersion(
+    store: ISandboxEnvironmentStore<TTransaction>,
+    { name, external_ref }: { name: string; external_ref: string },
+  ): Promise<void> {
+    await store.upsertEnvironment({
+      tenant_id: TENANT,
+      name: NameSchema.parse(name),
+      description: `${name} description`,
+      created_by_subject: SUBJECT,
+      synced_secrets: [],
+      buildVersion: ({ existing_version }) =>
+        Promise.resolve({
+          version: (existing_version ?? 0) + 1,
+          manifest: StoredSandboxEnvironmentManifestSchema.parse({
+            name,
+            type: 'daytona',
+            sandbox_provider: 'daytona',
+          }),
+          status: 'pending',
+          status_reason: null,
+          external_ref,
+          created_by_subject: SUBJECT,
+        }),
+    });
+  }
+
+  it('listVersionExternalRefs returns each distinct ref, also after a delete', async () => {
+    const store = getStore();
+    const created = await createEnvironment(store, 'first-env');
+    await addPendingVersion(store, { name: 'first-env', external_ref: 'ref-rebuilt' });
+    await addPendingVersion(store, { name: 'first-env', external_ref: 'ref-rebuilt' });
+    await store.deleteEnvironment({ tenant_id: TENANT, name: 'first-env' });
+
+    const refs = await store.listVersionExternalRefs({ environment_id: created.environment.id });
+
+    expect([...refs].sort()).toEqual(['ref-first-env', 'ref-rebuilt']);
+  });
+
+  it('listExternalRefsInUse keeps active and newer pending refs of active environments only', async () => {
+    const store = getStore();
+    await createEnvironment(store, 'first-env');
+    await addPendingVersion(store, { name: 'first-env', external_ref: 'ref-first-pending' });
+    await createEnvironment(store, 'second-env');
+    await store.deleteEnvironment({ tenant_id: TENANT, name: 'second-env' });
+
+    const inUse = await store.listExternalRefsInUse({
+      external_refs: ['ref-first-env', 'ref-first-pending', 'ref-second-env', 'ref-unknown'],
+    });
+
+    expect([...inUse].sort()).toEqual(['ref-first-env', 'ref-first-pending']);
+    await expect(store.listExternalRefsInUse({ external_refs: [] })).resolves.toEqual([]);
+  });
 }

@@ -24,6 +24,7 @@ import type {
   SandboxBuild,
   SandboxCreateSecretParams,
   SandboxDeleteSecretParams,
+  SandboxDeleteSnapshotParams,
   SandboxExecParams,
   SandboxFileInfo,
   SandboxProvider,
@@ -333,6 +334,23 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
       state: snapshot.state,
       errorReason: snapshot.errorReason,
     });
+  }
+
+  /** Deletes an env snapshot; a snapshot that is already gone counts as deleted. */
+  async deleteSnapshot(params: SandboxDeleteSnapshotParams): Promise<void> {
+    const snapshot = await this.getSnapshot(params.snapshotRef);
+    if (snapshot === undefined) {
+      return;
+    }
+    try {
+      await this.daytona.snapshot.delete(snapshot);
+    } catch (error) {
+      // Lost a race with another delete between the lookup and this call.
+      if (error instanceof DaytonaError && error.statusCode === SANDBOX_NOT_FOUND_STATUS) {
+        return;
+      }
+      throw error;
+    }
   }
 
   /** Activate an inactive tip, then throw so create is not attempted. Other states no-op. */

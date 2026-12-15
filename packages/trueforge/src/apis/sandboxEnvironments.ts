@@ -6,6 +6,7 @@
 import { DaytonaError } from '@daytona/sdk';
 import { OpenAPIHono, type RouteHandler } from '@hono/zod-openapi';
 import { InvalidPageTokenError } from '@truefoundry/trueforge-core/agent-session';
+import { extractErrorLogFields } from '@truefoundry/trueforge-core/core';
 import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { Logger } from 'winston';
@@ -33,6 +34,7 @@ import {
   patchSandboxEnvironmentRoute,
   putSandboxEnvironmentRoute,
 } from '../routes/sandboxEnvironmentRoutes';
+import { deleteUnusedSnapshots } from '../sandbox/environment/deleteSnapshots';
 import {
   deleteSandboxEnvironmentSecrets,
   SandboxEnvironmentSecretSyncError,
@@ -315,6 +317,21 @@ export function createSandboxEnvironmentsRouter<TTransaction>(
       });
       if (deletedEnvironmentId === undefined) {
         return c.json({}, 200);
+      }
+
+      // Before the secrets: a retried DELETE answers early, so a later failure would leave these for good.
+      try {
+        await deleteUnusedSnapshots({
+          candidate_refs: await store.listVersionExternalRefs({ environment_id: deletedEnvironmentId }),
+          sandboxEnvironmentStore: store,
+          provider: toSandboxProviderFromRecord({ record: provider, tenant_id, logger }),
+          logger,
+        });
+      } catch (error) {
+        logger.warn('Sandbox environment snapshot cleanup failed', {
+          environment_id: deletedEnvironmentId,
+          ...extractErrorLogFields(error),
+        });
       }
 
       const secrets = await store.listSecretsByEnvironment({ environment_id: deletedEnvironmentId });

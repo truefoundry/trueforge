@@ -843,6 +843,45 @@ export class PostgresSandboxEnvironmentStore implements ISandboxEnvironmentStore
     };
   }
 
+  async listVersionExternalRefs(
+    input: { environment_id: string },
+    transaction?: Transaction<Database>,
+  ): Promise<string[]> {
+    const db = transaction ?? this.#db;
+    const rows = await db
+      .selectFrom('sandbox_environment_version')
+      .select('external_ref')
+      .distinct()
+      .where('environment_id', '=', input.environment_id)
+      .execute();
+    return rows.map(row => row.external_ref);
+  }
+
+  async listExternalRefsInUse(
+    input: { external_refs: readonly string[] },
+    transaction?: Transaction<Database>,
+  ): Promise<string[]> {
+    if (input.external_refs.length === 0) {
+      return [];
+    }
+    const db = transaction ?? this.#db;
+    const rows = await db
+      .selectFrom('sandbox_environment_version as ver')
+      .innerJoin('sandbox_environment as env', 'env.id', 'ver.environment_id')
+      .select('ver.external_ref')
+      .distinct()
+      .where('env.lifecycle_stage', '=', 'active')
+      .where('ver.external_ref', 'in', [...input.external_refs])
+      .where(eb =>
+        eb.or([
+          eb('ver.version', '=', eb.ref('env.active_version')),
+          eb.and([eb('ver.status', '=', 'pending'), eb('ver.version', '>', eb.ref('env.active_version'))]),
+        ]),
+      )
+      .execute();
+    return rows.map(row => row.external_ref);
+  }
+
   async listSecretsByEnvironment(
     input: { environment_id: string },
     transaction?: Transaction<Database>,

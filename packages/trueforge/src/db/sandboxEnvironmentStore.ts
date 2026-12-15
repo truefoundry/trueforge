@@ -327,6 +327,13 @@ export interface ISandboxEnvironmentStore<TTransaction = never> {
    * environment matched, and refuses to delete the tenant's default environment.
    */
   deleteEnvironment(input: DeleteSandboxEnvironmentInput): Promise<string | undefined>;
+  /** Distinct `external_ref`s of every version of an environment, deleted or not. */
+  listVersionExternalRefs(input: { environment_id: string }, transaction?: TTransaction): Promise<string[]>;
+  /**
+   * The subset of `external_refs` that an active environment, in any tenant, still needs: its
+   * active version, or a pending version newer than it.
+   */
+  listExternalRefsInUse(input: { external_refs: readonly string[] }, transaction?: TTransaction): Promise<string[]>;
   listSecretsByEnvironment(
     input: { environment_id: string },
     transaction?: TTransaction,
