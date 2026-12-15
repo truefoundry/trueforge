@@ -4557,16 +4557,6 @@
         ],
         "type": "string"
       },
-      "ResourceRole": {
-        "description": "Role granted to a subject on a resource.",
-        "enum": [
-          "session-viewer",
-          "artifact-viewer",
-          "artifact-editor",
-          "artifact-manager"
-        ],
-        "type": "string"
-      },
       "ResponseFormat": {
         "discriminator": {
           "mapping": {
@@ -4670,6 +4660,16 @@
         ],
         "type": "object"
       },
+      "Role": {
+        "description": "Role granted to a subject on a resource.",
+        "enum": [
+          "session-viewer",
+          "artifact-viewer",
+          "artifact-editor",
+          "artifact-manager"
+        ],
+        "type": "string"
+      },
       "RoleAssignment": {
         "additionalProperties": false,
         "properties": {
@@ -4679,7 +4679,7 @@
             "type": "string"
           },
           "role": {
-            "$ref": "#/components/schemas/ResourceRole"
+            "$ref": "#/components/schemas/Role"
           },
           "subject": {
             "$ref": "#/components/schemas/RoleAssignmentSubject"
@@ -4699,7 +4699,7 @@
             "$ref": "#/components/schemas/RoleAssignmentResource"
           },
           "role": {
-            "$ref": "#/components/schemas/ResourceRole"
+            "$ref": "#/components/schemas/Role"
           },
           "subject": {
             "$ref": "#/components/schemas/RoleAssignmentGrantSubject"

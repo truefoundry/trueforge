@@ -5,14 +5,14 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
-from .resource_role import ResourceRole
+from .role import Role
 from .role_assignment_grant_subject import RoleAssignmentGrantSubject
 from .role_assignment_resource import RoleAssignmentResource
 
 
 class RoleAssignmentGrant(UncheckedBaseModel):
     resource: RoleAssignmentResource
-    role: ResourceRole
+    role: Role
     subject: RoleAssignmentGrantSubject
 
     if IS_PYDANTIC_V2:

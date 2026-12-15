@@ -6,7 +6,7 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
-from .resource_role import ResourceRole
+from .role import Role
 from .role_assignment_subject import RoleAssignmentSubject
 
 
@@ -16,7 +16,7 @@ class RoleAssignment(UncheckedBaseModel):
     When the role was granted (ISO-8601 UTC).
     """
 
-    role: ResourceRole
+    role: Role
     subject: RoleAssignmentSubject
 
     if IS_PYDANTIC_V2:

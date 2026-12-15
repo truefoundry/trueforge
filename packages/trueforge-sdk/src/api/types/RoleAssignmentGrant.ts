@@ -4,6 +4,6 @@ import type * as TrueForge from "../index.js";
 
 export interface RoleAssignmentGrant {
     resource: TrueForge.RoleAssignmentResource;
-    role: TrueForge.ResourceRole;
+    role: TrueForge.Role;
     subject: TrueForge.RoleAssignmentGrantSubject;
 }

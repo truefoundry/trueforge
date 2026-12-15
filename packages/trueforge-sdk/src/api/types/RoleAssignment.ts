@@ -5,6 +5,6 @@ import type * as TrueForge from "../index.js";
 export interface RoleAssignment {
     /** When the role was granted (ISO-8601 UTC). */
     createdAt: Date;
-    role: TrueForge.ResourceRole;
+    role: TrueForge.Role;
     subject: TrueForge.RoleAssignmentSubject;
 }

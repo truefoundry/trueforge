@@ -4,9 +4,13 @@ import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
 
-export const ResourceRole: core.serialization.Schema<serializers.ResourceRole.Raw, TrueForge.ResourceRole> =
-    core.serialization.enum_(["session-viewer", "artifact-viewer", "artifact-editor", "artifact-manager"]);
+export const Role: core.serialization.Schema<serializers.Role.Raw, TrueForge.Role> = core.serialization.enum_([
+    "session-viewer",
+    "artifact-viewer",
+    "artifact-editor",
+    "artifact-manager",
+]);
 
-export declare namespace ResourceRole {
+export declare namespace Role {
     export type Raw = "session-viewer" | "artifact-viewer" | "artifact-editor" | "artifact-manager";
 }

@@ -3,20 +3,20 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
-import { ResourceRole } from "./ResourceRole.js";
+import { Role } from "./Role.js";
 import { RoleAssignmentSubject } from "./RoleAssignmentSubject.js";
 
 export const RoleAssignment: core.serialization.ObjectSchema<serializers.RoleAssignment.Raw, TrueForge.RoleAssignment> =
     core.serialization.object({
         createdAt: core.serialization.property("created_at", core.serialization.date()),
-        role: ResourceRole,
+        role: Role,
         subject: RoleAssignmentSubject,
     });
 
 export declare namespace RoleAssignment {
     export interface Raw {
         created_at: string;
-        role: ResourceRole.Raw;
+        role: Role.Raw;
         subject: RoleAssignmentSubject.Raw;
     }
 }

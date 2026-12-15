@@ -7,7 +7,7 @@ from ..core import enum
 T_Result = typing.TypeVar("T_Result")
 
 
-class ResourceRole(enum.StrEnum):
+class Role(enum.StrEnum):
     """
     Role granted to a subject on a resource.
     """
@@ -16,13 +16,13 @@ class ResourceRole(enum.StrEnum):
     ARTIFACT_VIEWER = "artifact-viewer"
     ARTIFACT_EDITOR = "artifact-editor"
     ARTIFACT_MANAGER = "artifact-manager"
-    _UNKNOWN = "__RESOURCEROLE_UNKNOWN__"
+    _UNKNOWN = "__ROLE_UNKNOWN__"
     """
     This member is used for forward compatibility. If the value is not recognized by the enum, it will be stored here, and the raw value is accessible through `.value`.
     """
 
     @classmethod
-    def _missing_(cls, value: typing.Any) -> "ResourceRole":
+    def _missing_(cls, value: typing.Any) -> "Role":
         unknown = cls._UNKNOWN
         unknown._value_ = value
         return unknown
@@ -35,12 +35,12 @@ class ResourceRole(enum.StrEnum):
         artifact_manager: typing.Callable[[], T_Result],
         _unknown_member: typing.Callable[[str], T_Result],
     ) -> T_Result:
-        if self is ResourceRole.SESSION_VIEWER:
+        if self is Role.SESSION_VIEWER:
             return session_viewer()
-        if self is ResourceRole.ARTIFACT_VIEWER:
+        if self is Role.ARTIFACT_VIEWER:
             return artifact_viewer()
-        if self is ResourceRole.ARTIFACT_EDITOR:
+        if self is Role.ARTIFACT_EDITOR:
             return artifact_editor()
-        if self is ResourceRole.ARTIFACT_MANAGER:
+        if self is Role.ARTIFACT_MANAGER:
             return artifact_manager()
         return _unknown_member(self._value_)

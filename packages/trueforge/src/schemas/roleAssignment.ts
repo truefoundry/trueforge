@@ -4,7 +4,7 @@ import { SubjectSchema, TokenPaginationSchema } from '@truefoundry/trueforge-cor
 import { ACCESS_CONTROL_SUBJECT_TYPES } from '../db/accessControlStore';
 import { PAGE_LIMIT } from './common';
 import { PermissionResourceTypeSchema } from './permissions';
-import { ResourceRoleSchema, ROLE_GRANT_MAX_RESOURCE_IDS } from './roles';
+import { ROLE_GRANT_MAX_RESOURCE_IDS, RoleSchema } from './roles';
 
 // Grants and revokes together lock at most ROLE_GRANT_MAX_RESOURCE_IDS resources.
 const ROLE_ASSIGNMENT_MAX_CHANGES_PER_LIST = ROLE_GRANT_MAX_RESOURCE_IDS / 2;
@@ -32,7 +32,7 @@ export const RoleAssignmentSubjectSchema = z
 export const RoleAssignmentSchema = z
   .object({
     subject: RoleAssignmentSubjectSchema,
-    role: ResourceRoleSchema,
+    role: RoleSchema,
     created_at: z.iso.datetime().describe('When the role was granted (ISO-8601 UTC).'),
   })
   .strict()
@@ -77,7 +77,7 @@ export const RoleAssignmentGrantSubjectSchema = RoleAssignmentSubjectSchema.omit
 export const RoleAssignmentGrantSchema = z
   .object({
     subject: RoleAssignmentGrantSubjectSchema,
-    role: ResourceRoleSchema,
+    role: RoleSchema,
     resource: RoleAssignmentResourceSchema,
   })
   .strict()

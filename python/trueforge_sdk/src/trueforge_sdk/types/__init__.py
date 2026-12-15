@@ -230,12 +230,12 @@ if typing.TYPE_CHECKING:
     from .resolved_model_properties import ResolvedModelProperties
     from .resource_name import ResourceName
     from .resource_permission import ResourcePermission
-    from .resource_role import ResourceRole
     from .response_format import ResponseFormat
     from .response_format_json_object import ResponseFormatJsonObject
     from .response_format_json_schema import ResponseFormatJsonSchema
     from .response_format_json_schema_json_schema import ResponseFormatJsonSchemaJsonSchema
     from .response_format_text import ResponseFormatText
+    from .role import Role
     from .role_assignment import RoleAssignment
     from .role_assignment_grant import RoleAssignmentGrant
     from .role_assignment_grant_subject import RoleAssignmentGrantSubject
@@ -596,12 +596,12 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ResolvedModelProperties": ".resolved_model_properties",
     "ResourceName": ".resource_name",
     "ResourcePermission": ".resource_permission",
-    "ResourceRole": ".resource_role",
     "ResponseFormat": ".response_format",
     "ResponseFormatJsonObject": ".response_format_json_object",
     "ResponseFormatJsonSchema": ".response_format_json_schema",
     "ResponseFormatJsonSchemaJsonSchema": ".response_format_json_schema_json_schema",
     "ResponseFormatText": ".response_format_text",
+    "Role": ".role",
     "RoleAssignment": ".role_assignment",
     "RoleAssignmentGrant": ".role_assignment_grant",
     "RoleAssignmentGrantSubject": ".role_assignment_grant_subject",
@@ -986,12 +986,12 @@ __all__ = [
     "ResolvedModelProperties",
     "ResourceName",
     "ResourcePermission",
-    "ResourceRole",
     "ResponseFormat",
     "ResponseFormatJsonObject",
     "ResponseFormatJsonSchema",
     "ResponseFormatJsonSchemaJsonSchema",
     "ResponseFormatText",
+    "Role",
     "RoleAssignment",
     "RoleAssignmentGrant",
     "RoleAssignmentGrantSubject",
