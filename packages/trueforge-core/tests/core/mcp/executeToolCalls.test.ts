@@ -84,6 +84,14 @@ describe('executeToolCalls', () => {
             { type: 'text' as const, text: 'downloaded file' },
             { type: 'resource' as const, resource: { uri: 'repo://README.md', text: 'FILE BODY' } },
             { type: 'image' as const, data: 'aGVsbG8=', mimeType: 'image/png' },
+            {
+              type: 'resource_link' as const,
+              uri: 'repo://report.pdf',
+              name: 'report.pdf',
+              description: 'Quarterly report',
+              mimeType: 'application/pdf',
+              size: 2048,
+            },
           ],
         },
       }),
@@ -113,6 +121,10 @@ describe('executeToolCalls', () => {
     expect(content).toContain('FILE BODY');
     expect(content).toContain('[image/png image omitted]');
     expect(content).not.toContain('aGVsbG8=');
+    // A link is all the model gets (there is no resource-read path), so its metadata must reach it.
+    for (const field of ['repo://report.pdf', 'report.pdf', 'Quarterly report', 'application/pdf', '2048']) {
+      expect(content).toContain(field);
+    }
   });
 
   // A deferred server is reached through deferred-tools' call_tool, so the init info and the tool
