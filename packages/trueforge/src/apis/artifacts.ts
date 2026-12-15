@@ -4,7 +4,7 @@ import { HTTPException } from 'hono/http-exception';
 import { callerArtifactRoleGrantSubjects } from '../auth/authorizer';
 import type { RequestContext, ResolveRequestContext } from '../auth/identity';
 import type { RoleGrantDeps } from '../auth/roleGrants';
-import type { ArtifactRecord } from '../db/artifactStore';
+import type { ArtifactRecord, IArtifactStore } from '../db/artifactStore';
 import type { ResolveObjectStore } from '../resolvers';
 import {
   getArtifactRoute,
@@ -17,8 +17,9 @@ import type { ResolvedPermission } from '../schemas/permissions';
 
 export interface ArtifactsRouterDeps<TTransaction> extends Pick<
   RoleGrantDeps<TTransaction>,
-  'authorizer' | 'accessControlStore' | 'artifactStore' | 'teamStore'
+  'authorizer' | 'accessControlStore' | 'teamStore'
 > {
+  artifactStore: IArtifactStore;
   resolveObjectStore: ResolveObjectStore;
   resolveRequestContext: ResolveRequestContext;
 }
