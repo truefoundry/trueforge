@@ -80,9 +80,12 @@ export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
     const { tenant_id } = requestContext;
     const artifact = await getCallerArtifact({ requestContext, artifact_id });
     // The object store is shared, so artifacts being off for the tenant must stop file URLs here.
-    const objectStore = artifactsEnabledForTenant(tenant_id) ? deps.resolveObjectStore(tenant_id) : undefined;
+    if (!artifactsEnabledForTenant(tenant_id)) {
+      throw new HTTPException(404, { message: 'Artifacts are not enabled for this tenant.' });
+    }
+    const objectStore = deps.resolveObjectStore(tenant_id);
     if (objectStore === undefined) {
-      throw new HTTPException(404, { message: `Artifact has no files: ${artifact_id}` });
+      throw new HTTPException(404, { message: 'Object store is not configured.' });
     }
     const dir = path === '' || path.endsWith('/') ? path : `${path}/`;
     const prefix = `${artifact.latest_file_metadata.root_path}/${dir}`;

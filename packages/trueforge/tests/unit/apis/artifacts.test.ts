@@ -212,11 +212,16 @@ describe('artifacts router', () => {
     expect((await app.request(`/${reportId}/files?path=${'a'.repeat(511)}/`)).status).toBe(404);
   });
 
-  it('returns 404 for files of a missing path, a version without stored files, or without an object store', async () => {
-    expect((await app.request(`/${reportId}/files?path=missing/`)).status).toBe(404);
+  it('returns 404 for files of a missing path or a version without stored files', async () => {
+    const missingPath = await app.request(`/${reportId}/files?path=missing/`);
+    expect(missingPath.status).toBe(404);
+    expect(await missingPath.text()).toContain('Path not found in the artifact: missing/');
     expect((await app.request(`/${reportId}/files?path=index.html`)).status).toBe(404);
     expect((await app.request(`/${roadmapId}/files`)).status).toBe(404);
     expect((await app.request(`/${notMineId}/files`)).status).toBe(403);
+  });
+
+  it('returns 404 for files without an object store', async () => {
     const noStore = mountWithErrorHandler(
       createArtifactsRouter({
         artifactStore,
@@ -224,13 +229,17 @@ describe('artifacts router', () => {
         resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
       }),
     );
-    expect((await noStore.request(`/${reportId}/files`)).status).toBe(404);
+    const response = await noStore.request(`/${reportId}/files`);
+    expect(response.status).toBe(404);
+    expect(await response.text()).toContain('Object store is not configured.');
   });
 
   it('returns 404 for files when artifacts are off for the tenant', async () => {
     Reflect.set(configuration, 'ARTIFACTS_TENANT_ALLOWLIST', ['other-tenant']);
     try {
-      expect((await app.request(`/${reportId}/files`)).status).toBe(404);
+      const response = await app.request(`/${reportId}/files`);
+      expect(response.status).toBe(404);
+      expect(await response.text()).toContain('Artifacts are not enabled for this tenant.');
     } finally {
       Reflect.set(configuration, 'ARTIFACTS_TENANT_ALLOWLIST', []);
     }
