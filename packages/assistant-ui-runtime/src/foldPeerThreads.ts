@@ -271,6 +271,10 @@ function ingestEventIntoBucket(bucket: ThreadBucket, message: TurnStreamingEvent
 
   if (message.type === EVENT_TYPE.USER_TOOL_APPROVAL) {
     bucket.pendingApprovals.delete(message.toolCallId);
+    // A denial finishes the call without a tool.response, so the decision time is its finish time.
+    if (message.approval.status === APPROVAL_DECISION_STATUS.DENY) {
+      bucket.toolResultCreatedAt.set(message.toolCallId, message.createdAt);
+    }
     bucket.approvalDecisions.set(message.toolCallId, {
       id: message.toolCallId,
       approved: message.approval.status === APPROVAL_DECISION_STATUS.ALLOW,
@@ -1316,6 +1320,9 @@ export function recordToolApprovalInFold(
       continue;
     }
     bucket.pendingApprovals.delete(decision.toolCallId);
+    if (!decision.approved && !bucket.toolResultCreatedAt.has(decision.toolCallId)) {
+      bucket.toolResultCreatedAt.set(decision.toolCallId, new Date().toISOString());
+    }
     bucket.approvalDecisions.set(decision.toolCallId, record);
     applied = true;
   }
@@ -1323,6 +1330,9 @@ export function recordToolApprovalInFold(
     return;
   }
   const rootBucket = fold.getOrCreateBucket(ROOT_THREAD_ID);
+  if (!decision.approved && !rootBucket.toolResultCreatedAt.has(decision.toolCallId)) {
+    rootBucket.toolResultCreatedAt.set(decision.toolCallId, new Date().toISOString());
+  }
   rootBucket.approvalDecisions.set(decision.toolCallId, record);
 }
 

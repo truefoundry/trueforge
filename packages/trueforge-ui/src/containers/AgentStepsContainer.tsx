@@ -4,7 +4,11 @@ import { useAuiState } from '@assistant-ui/react';
 import { useEffect, useRef, useState, type PropsWithChildren, type ReactNode } from 'react';
 
 import { useSlot } from '../theme/SlotsProvider.js';
-import { agentStepsDurationMs, readAgentStepReasoningTimes } from '../utils/agentStepsDuration.js';
+import {
+  agentStepsDurationMs,
+  agentStepsGroupIsLive,
+  readAgentStepReasoningTimes,
+} from '../utils/agentStepsDuration.js';
 import { formatDuration } from '../utils/toolCallParsing.js';
 
 export interface AgentStepsContainerProps {
@@ -61,24 +65,28 @@ export function AgentStepsGroup({
 }: PropsWithChildren<AgentStepsContainerProps & { partIndices: readonly number[] }>) {
   const parts = useAuiState(s => s.message.parts);
   const custom = useAuiState(s => s.message.metadata.custom);
-  const running = useAuiState(s => s.message.status?.type === 'running');
+  const messageRunning = useAuiState(s => s.message.status?.type === 'running');
+  const createdAt = useAuiState(s => s.message.createdAt);
+  const live = agentStepsGroupIsLive({ parts, indices: partIndices, running: messageRunning });
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
-    if (!running) {
+    if (!live) {
       return undefined;
     }
     setNowMs(Date.now());
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
-  }, [running]);
+  }, [live]);
 
+  const createdAtMs = createdAt instanceof Date ? createdAt.getTime() : Date.parse(String(createdAt));
   const durationMs = agentStepsDurationMs({
     parts,
     indices: partIndices,
     reasoningStartedAtMs: readAgentStepReasoningTimes(custom),
-    running,
+    running: live,
     nowMs,
+    ...(Number.isFinite(createdAtMs) ? { fallbackEndedAtMs: createdAtMs } : {}),
   });
 
   return (

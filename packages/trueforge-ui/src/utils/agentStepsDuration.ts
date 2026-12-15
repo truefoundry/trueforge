@@ -35,6 +35,34 @@ export function readAgentStepReasoningTimes(custom: unknown): number[] {
   return value.filter((item): item is number => typeof item === 'number' && Number.isFinite(item));
 }
 
+/** A group is live only while this message is running and the group still has work in progress. */
+export function agentStepsGroupIsLive({
+  parts,
+  indices,
+  running,
+}: {
+  parts: readonly DurationPart[];
+  indices: readonly number[];
+  running: boolean;
+}): boolean {
+  if (!running) {
+    return false;
+  }
+  const indexSet = new Set(indices);
+  for (const index of indices) {
+    const part = parts[index];
+    if (part == null) {
+      continue;
+    }
+    const timing = readToolTiming(part);
+    if (timing != null && timing.completedAt == null) {
+      return true;
+    }
+  }
+  // The latest part is still inside this group, so later steps can still land here.
+  return indexSet.has(parts.length - 1);
+}
+
 /** Wall time of the steps in one Agent steps group, from the first start to the last finish. */
 export function agentStepsDurationMs({
   parts,
@@ -42,15 +70,19 @@ export function agentStepsDurationMs({
   reasoningStartedAtMs,
   running,
   nowMs,
+  fallbackEndedAtMs,
 }: {
   parts: readonly DurationPart[];
   indices: readonly number[];
   reasoningStartedAtMs: readonly number[];
   running: boolean;
   nowMs: number;
+  fallbackEndedAtMs?: number;
 }): number | undefined {
   let startedAt: number | undefined;
   let completedAt: number | undefined;
+  let openStartedAt: number | undefined;
+  let hasOpenCall = false;
   let reasoningOrdinal = 0;
   const indexSet = new Set(indices);
 
@@ -79,13 +111,31 @@ export function agentStepsDurationMs({
     startedAt = startedAt == null ? timing.startedAt : Math.min(startedAt, timing.startedAt);
     if (timing.completedAt != null) {
       completedAt = completedAt == null ? timing.completedAt : Math.max(completedAt, timing.completedAt);
+    } else {
+      hasOpenCall = true;
+      openStartedAt = openStartedAt == null ? timing.startedAt : Math.min(openStartedAt, timing.startedAt);
     }
   }
 
   if (startedAt == null) {
     return undefined;
   }
-  const endedAt = running ? nowMs : completedAt;
+  // A cancelled or failed turn can leave a call open. Its finish is the message end, not the last completed sibling.
+  // A waiting approval is still open, but the message time is the turn start, which is before the call began.
+  const interruptedAt =
+    !running &&
+    hasOpenCall &&
+    fallbackEndedAtMs != null &&
+    Number.isFinite(fallbackEndedAtMs) &&
+    openStartedAt != null &&
+    fallbackEndedAtMs >= openStartedAt
+      ? fallbackEndedAtMs
+      : undefined;
+  const endedAt = running
+    ? nowMs
+    : interruptedAt == null
+      ? completedAt
+      : Math.max(completedAt ?? interruptedAt, interruptedAt);
   if (endedAt == null) {
     return undefined;
   }
