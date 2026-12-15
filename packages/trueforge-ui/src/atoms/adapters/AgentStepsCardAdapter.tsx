@@ -8,6 +8,7 @@ import { Spinner } from '../primitives/Spinner.js';
 export type AgentStepsCardProps = {
   toolCount: number;
   thinkingCount: number;
+  durationText?: string;
   expanded: boolean;
   active?: boolean;
   onToggle: () => void;
@@ -21,6 +22,7 @@ export type AgentStepsCardProps = {
 export function AgentStepsCard({
   toolCount,
   thinkingCount,
+  durationText,
   expanded,
   active = false,
   onToggle,
@@ -59,8 +61,16 @@ export function AgentStepsCard({
             · {toolLabel}
             {thinkingLabel}
           </span>
+          {durationText != null && durationText.length > 0 ? (
+            <span
+              className="ml-auto shrink-0 text-text-secondary"
+              data-testid={dataTestPrefix ? `${dataTestPrefix}-duration` : 'agent-steps-duration'}
+            >
+              {durationText}
+            </span>
+          ) : null}
           {active && (
-            <div className="ml-auto">
+            <div className={durationText != null && durationText.length > 0 ? undefined : 'ml-auto'}>
               <Spinner size={12} className="text-primary-button-bg" />
             </div>
           )}
