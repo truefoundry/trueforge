@@ -185,10 +185,8 @@ export function buildResolveObjectStore(options: {
       const objectStore = createS3ObjectStore(objectStoreConfig.settings);
       return () => objectStore;
     }
-    default: {
-      const _exhaustive: never = objectStoreConfig.provider;
-      throw new Error(`Unsupported object store provider: ${String(_exhaustive)}`);
-    }
+    default:
+      throw new Error('Unsupported object store provider');
   }
 }
 
