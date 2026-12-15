@@ -179,7 +179,7 @@ export async function updateRoleGrants<TTransaction>(input: {
   // Resource creators already have access, so they cannot be granted a role.
   const creatorIdByResourceId = await resourceStore.getCreatorIds({
     tenant_id,
-    ids: grants.map(({ resource }) => resource.resource_id),
+    resource_ids: grants.map(({ resource }) => resource.resource_id),
   });
   if (grants.some(({ subject, resource }) => creatorIdByResourceId.get(resource.resource_id) === subject.subject_id)) {
     throw new HTTPException(422, { message: 'The resource creator already has access.' });

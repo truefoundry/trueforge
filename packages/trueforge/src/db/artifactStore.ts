@@ -46,7 +46,7 @@ export interface GetArtifactInput {
 
 export interface GetCreatorIdsInput {
   tenant_id: string;
-  ids: readonly string[];
+  resource_ids: readonly string[];
 }
 
 export interface UpdateArtifactInput {
