@@ -1,8 +1,9 @@
+import { createLogger, transports } from 'winston';
 import { TRUEFOUNDRY_TENANT_ADMIN_ROLE, type RequestContext } from '../../../src/auth/identity';
 import { getTrueForgeAuthMode, TrueForgeAuthMode } from '../../../src/config';
 import type { IScheduleStore } from '../../../src/db/scheduleStore';
 import { TrueFoundryAuthorizer } from '../../../src/truefoundry/TrueFoundryAuthorizer';
-import type { TrueFoundryServiceFoundryServerClient } from '../../../src/truefoundry/TrueFoundryServiceFoundryServerClient';
+import { TrueFoundryServiceFoundryServerClient } from '../../../src/truefoundry/TrueFoundryServiceFoundryServerClient';
 
 jest.mock('../../../src/config', () => {
   const actual = jest.requireActual<typeof import('../../../src/config')>('../../../src/config');
@@ -106,5 +107,63 @@ describe('TrueFoundryAuthorizer.getPermissions schedule', () => {
       },
     });
     expect(scheduleStore.getSchedulesByIds).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('TrueFoundryAuthorizer.getPermissions session and artifact', () => {
+  const authorizer = new TrueFoundryAuthorizer(
+    new TrueFoundryServiceFoundryServerClient({
+      serviceFoundryServerUrl: 'https://sfy.example',
+      logger: createLogger({ transports: [new transports.Console({ silent: true })] }),
+      tls: { enabled: false, dir: '' },
+      httpTimeoutMs: 5_000,
+      httpAgentTimeoutMs: 5_000,
+      apiKey: 'service-key',
+    }),
+  );
+  const store = { getOwnedIds: jest.fn(async () => ['own']) };
+  const accessControlStore = { listSubjectRoleGrants: jest.fn(async () => []) };
+
+  it('gives session owners session actions and matches only tenant and user grants', async () => {
+    await expect(
+      authorizer.getPermissions({
+        resourceType: 'session',
+        requestContext: ALICE,
+        resourceIds: ['own'],
+        store,
+        accessControlStore,
+      }),
+    ).resolves.toEqual({ type: 'session', permissions: { own: ['READ', 'MANAGE', 'DELETE'] } });
+    expect(accessControlStore.listSubjectRoleGrants).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        subjects: [
+          { subject_type: 'tenant', subject_id: 'default' },
+          { subject_type: 'user', subject_id: 'alice' },
+        ],
+      }),
+    );
+  });
+
+  it('gives artifact owners artifact actions and also matches team grants', async () => {
+    const teamStore = { getCallerTeamIds: jest.fn(async () => ['eng']) };
+    await expect(
+      authorizer.getPermissions({
+        resourceType: 'artifact',
+        requestContext: ALICE,
+        resourceIds: ['own'],
+        store,
+        accessControlStore,
+        teamStore,
+      }),
+    ).resolves.toEqual({ type: 'artifact', permissions: { own: ['READ', 'WRITE', 'MANAGE'] } });
+    expect(accessControlStore.listSubjectRoleGrants).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        subjects: [
+          { subject_type: 'tenant', subject_id: 'default' },
+          { subject_type: 'user', subject_id: 'alice' },
+          { subject_type: 'team', subject_id: 'eng' },
+        ],
+      }),
+    );
   });
 });

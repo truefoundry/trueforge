@@ -509,6 +509,8 @@ export function createMcpServersRouter<TTransaction>(deps: McpServersRouterDeps<
         return c.json({ error: { message: error.message } }, 502);
       }
       throw error;
+    } finally {
+      await remote.close();
     }
   };
 

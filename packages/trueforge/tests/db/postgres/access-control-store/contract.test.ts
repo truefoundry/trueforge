@@ -2,6 +2,7 @@ import { sql } from 'kysely';
 
 import { PostgresAccessControlStore } from '../../../../src/db/postgres/access-control-store/PostgresAccessControlStore';
 import { PostgresSessionStore } from '../../../../src/db/postgres/session-store/PostgresSessionStore';
+import { newId } from '../../../../src/utils/id';
 import { runAccessControlStoreContractSuite, sessionSeeding } from '../../accessControlStoreContractSuite';
 import { createPostgresTestDatabase, type PostgresTestDatabase } from '../testDatabase';
 
@@ -31,9 +32,17 @@ describePg('PostgresAccessControlStore (IAccessControlStore contract)', () => {
     if (env === undefined) {
       throw new Error('Postgres test environment not initialized');
     }
+    const { db } = env;
     return {
-      store: new PostgresAccessControlStore(env.db),
-      ...sessionSeeding(new PostgresSessionStore(env.db)),
+      store: new PostgresAccessControlStore(db),
+      withTransaction: callback => db.transaction().execute(callback),
+      ...sessionSeeding(new PostgresSessionStore(db)),
+      async seedRoleGrant(grant) {
+        await db
+          .insertInto('access_control')
+          .values({ id: newId(), ...grant, created_at: new Date() })
+          .execute();
+      },
     };
   });
 });
