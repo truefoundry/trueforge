@@ -74,7 +74,7 @@ describe('ToolApprovalBar', () => {
     const reasonInput = screen.getByRole('textbox', { name: 'Reason for denial' });
     expect(reasonInput).toHaveFocus();
     expect(reasonInput).toHaveAttribute('placeholder', 'Enter reason for denial (optional)');
-    expect(reasonInput).toHaveClass('h-8');
+    expect(reasonInput).toHaveClass('h-7');
     expect(screen.getByRole('button', { name: 'Submit' })).toHaveClass('h-6');
 
     fireEvent.change(reasonInput, { target: { value: 'new reason' } });
