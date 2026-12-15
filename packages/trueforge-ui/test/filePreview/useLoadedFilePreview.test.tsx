@@ -21,7 +21,10 @@ function deferredFile({ path, text }: { path: string; text: string }) {
 
 function Probe({ target }: { target: SandboxFilePreviewTarget | null }) {
   const loaded = useLoadedFilePreview(target, 0);
-  const text = loaded.view.status === 'text' || loaded.view.status === 'html' ? loaded.view.text : '';
+  const text =
+    loaded.view.status === 'text' || loaded.view.status === 'html' || loaded.view.status === 'svg'
+      ? loaded.view.text
+      : '';
   return (
     <div
       data-testid="preview"

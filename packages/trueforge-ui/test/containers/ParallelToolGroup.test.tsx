@@ -139,4 +139,30 @@ describe('parallel tool call grouping', () => {
     expect(screen.getByText('first_tool')).toBeInTheDocument();
     expect(screen.getByText('second_tool')).toBeInTheDocument();
   });
+
+  it('nests Code Mode calls one level below their sandbox exec instead of beside it', () => {
+    const { container } = renderAssistant({
+      role: 'assistant',
+      content: [
+        {
+          type: 'tool-call',
+          toolCallId: 'exec-1',
+          toolName: 'sandbox_exec',
+          args: { command: 'python s.py' },
+          argsText: '{"command":"python s.py"}',
+        },
+        { type: 'tool-call', toolCallId: 'cm-1', toolName: 'save_comment', args: {}, argsText: '{}' },
+      ],
+      metadata: {
+        custom: { parallelToolGroups: { 'exec-1': 'm1' }, codeModeParents: { 'cm-1': 'exec-1' } },
+      },
+    });
+
+    expect(screen.queryByText(/tool calls in parallel/)).not.toBeInTheDocument();
+    const card = container.querySelector('[data-slot="code-mode-calls-card"]');
+    expect(card).not.toBeNull();
+    const nested = card?.querySelector('[data-slot="step-tree"]');
+    expect(nested?.textContent).toContain('save_comment');
+    expect(nested?.textContent).not.toContain('sandbox_exec');
+  });
 });
