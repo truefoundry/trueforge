@@ -42,7 +42,7 @@ class RawRoleAssignmentsClient:
         request_options: typing.Optional[RequestOptions] = None,
     ) -> SyncPager[RoleAssignment, ListRoleAssignmentsResponse]:
         """
-        List the subjects granted a role on an artifact, oldest grant first. Requires read access to the artifact.
+        List the subjects granted a role on a resource, oldest grant first. Requires read access to the resource.
 
         Parameters
         ----------
@@ -157,7 +157,7 @@ class RawRoleAssignmentsClient:
         request_options: typing.Optional[RequestOptions] = None,
     ) -> HttpResponse[UpdateRoleAssignmentsResponse]:
         """
-        Grant and revoke artifact roles in one atomic request; revokes apply first. Requires manage access to every artifact. Changing a role needs a revoke of the existing role.
+        Grant and revoke roles on resources in one atomic request; revokes apply first. Requires manage access to every resource. Changing a role needs a revoke of the existing role.
 
         Parameters
         ----------
@@ -291,7 +291,7 @@ class AsyncRawRoleAssignmentsClient:
         request_options: typing.Optional[RequestOptions] = None,
     ) -> AsyncPager[RoleAssignment, ListRoleAssignmentsResponse]:
         """
-        List the subjects granted a role on an artifact, oldest grant first. Requires read access to the artifact.
+        List the subjects granted a role on a resource, oldest grant first. Requires read access to the resource.
 
         Parameters
         ----------
@@ -409,7 +409,7 @@ class AsyncRawRoleAssignmentsClient:
         request_options: typing.Optional[RequestOptions] = None,
     ) -> AsyncHttpResponse[UpdateRoleAssignmentsResponse]:
         """
-        Grant and revoke artifact roles in one atomic request; revokes apply first. Requires manage access to every artifact. Changing a role needs a revoke of the existing role.
+        Grant and revoke roles on resources in one atomic request; revokes apply first. Requires manage access to every resource. Changing a role needs a revoke of the existing role.
 
         Parameters
         ----------

@@ -5,7 +5,7 @@ import type * as TrueForge from "../index.js";
 export interface RoleAssignmentSubject {
     /** Human-readable name; the subject ID when no name is known. */
     subjectDisplayName: string;
-    /** ID of the subject. */
+    /** Subject id. */
     subjectId: string;
     subjectType: TrueForge.RoleAssignmentSubjectType;
 }

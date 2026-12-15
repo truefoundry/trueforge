@@ -4726,8 +4726,8 @@
           }
         },
         "required": [
-          "subject_type",
-          "subject_id"
+          "subject_id",
+          "subject_type"
         ],
         "type": "object"
       },
@@ -4760,7 +4760,7 @@
         "additionalProperties": false,
         "properties": {
           "resource_id": {
-            "description": "ID of the artifact.",
+            "description": "ID of the resource.",
             "minLength": 1,
             "type": "string"
           },
@@ -4781,10 +4781,12 @@
         "properties": {
           "subject_display_name": {
             "description": "Human-readable name; the subject ID when no name is known.",
+            "minLength": 1,
             "type": "string"
           },
           "subject_id": {
-            "description": "ID of the subject.",
+            "description": "Subject id.",
+            "minLength": 1,
             "type": "string"
           },
           "subject_type": {
@@ -4792,8 +4794,8 @@
           }
         },
         "required": [
-          "subject_type",
           "subject_id",
+          "subject_type",
           "subject_display_name"
         ],
         "type": "object"
@@ -10535,7 +10537,7 @@
     },
     "/api/v1/role-assignments": {
       "get": {
-        "description": "List the subjects granted a role on an artifact, oldest grant first. Requires read access to the artifact.",
+        "description": "List the subjects granted a role on a resource, oldest grant first. Requires read access to the resource.",
         "parameters": [
           {
             "description": "Kind of resource the roles are granted on.",
@@ -10620,7 +10622,7 @@
                 }
               }
             },
-            "description": "Caller cannot read the artifact."
+            "description": "Caller cannot read the resource."
           },
           "404": {
             "content": {
@@ -10630,7 +10632,7 @@
                 }
               }
             },
-            "description": "Artifact not found or not accessible to the caller."
+            "description": "Resource not found or not accessible to the caller."
           }
         },
         "summary": "List role assignments",
@@ -10648,7 +10650,7 @@
         "x-fern-sdk-method-name": "list"
       },
       "post": {
-        "description": "Grant and revoke artifact roles in one atomic request; revokes apply first. Requires manage access to every artifact. Changing a role needs a revoke of the existing role.",
+        "description": "Grant and revoke roles on resources in one atomic request; revokes apply first. Requires manage access to every resource. Changing a role needs a revoke of the existing role.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -10698,7 +10700,7 @@
                 }
               }
             },
-            "description": "Caller cannot manage an artifact."
+            "description": "Caller cannot manage a resource."
           },
           "404": {
             "content": {
@@ -10708,7 +10710,7 @@
                 }
               }
             },
-            "description": "Artifact not found or not accessible to the caller."
+            "description": "Resource not found or not accessible to the caller."
           },
           "409": {
             "content": {

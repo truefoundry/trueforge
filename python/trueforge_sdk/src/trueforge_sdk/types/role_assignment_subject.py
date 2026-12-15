@@ -16,7 +16,7 @@ class RoleAssignmentSubject(UncheckedBaseModel):
 
     subject_id: str = pydantic.Field()
     """
-    ID of the subject.
+    Subject id.
     """
 
     subject_type: RoleAssignmentSubjectType

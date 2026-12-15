@@ -1200,7 +1200,7 @@ await client.models.list();
 <dl>
 <dd>
 
-List the subjects granted a role on an artifact, oldest grant first. Requires read access to the artifact.
+List the subjects granted a role on a resource, oldest grant first. Requires read access to the resource.
 </dd>
 </dl>
 </dd>
@@ -1281,7 +1281,7 @@ const response = page.response;
 <dl>
 <dd>
 
-Grant and revoke artifact roles in one atomic request; revokes apply first. Requires manage access to every artifact. Changing a role needs a revoke of the existing role.
+Grant and revoke roles on resources in one atomic request; revokes apply first. Requires manage access to every resource. Changing a role needs a revoke of the existing role.
 </dd>
 </dl>
 </dd>
