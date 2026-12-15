@@ -132,10 +132,13 @@ export class LargeToolResponseProcessor implements ToolResponseProcessor {
 
     if (sandbox) {
       steps.push(createSandboxLargeToolResponseGuidance());
-    }
-
-    if (this.dynamicSubAgentsPresent) {
-      steps.push(createDynamicSubAgentLargeToolResponseGuidance());
+      if (this.dynamicSubAgentsPresent) {
+        steps.push(createDynamicSubAgentLargeToolResponseGuidance());
+      }
+    } else {
+      steps.push(
+        'It MUST NOT repeat the exact same tool call with the same arguments, as it will return the same blocked result; narrow the parameters or tell the user.',
+      );
     }
 
     return `${this.formatBlockedContentPreamble(entry)}. To handle a large tool call it MUST do the following:\n${steps
