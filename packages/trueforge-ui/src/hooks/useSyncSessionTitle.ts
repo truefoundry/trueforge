@@ -24,12 +24,37 @@ function isRecent(lastMessageAt: Date | undefined): boolean {
   return lastMessageAt != null && Date.now() - lastMessageAt.getTime() < RECENT_UNTITLED_ROW_MS;
 }
 
+/** Calls `attempt` every few seconds until it returns true, throws are treated as "not yet", or we give up. */
+async function pollUntilDone({
+  attempt,
+  isCancelled,
+}: {
+  attempt: () => Promise<boolean>;
+  isCancelled: () => boolean;
+}): Promise<void> {
+  for (let i = 0; i < TITLE_POLL_MAX_ATTEMPTS; i += 1) {
+    if (i > 0) {
+      await delay(TITLE_POLL_INTERVAL_MS);
+    }
+    if (isCancelled()) {
+      return;
+    }
+    try {
+      if (await attempt()) {
+        return;
+      }
+    } catch {
+      // The row may not be initialized yet or the read may fail; the next tick retries.
+    }
+  }
+}
+
 /**
  * The server writes the session title when the first turn is created, before the
  * model replies, but the sidebar row can still be blank. Two cases are polled until
  * the title lands:
- * - A row that began as this runtime's new chat: `generateTitle` fills it, even after
- *   the user opens another chat before the turn is accepted.
+ * - A row that began as this runtime's new chat ("local"): `generateTitle` fills it, even
+ *   after the user opens another chat before the turn is accepted.
  * - A recent untitled history row: New Chat remounts the whole runtime, which drops the
  *   local row and its poll, and the re-listed session arrives with a blank title. Its
  *   thread has no live runtime for `generateTitle`, so the list is reloaded instead.
@@ -40,7 +65,9 @@ export function useSyncSessionTitle(): void {
   const queryClient = useServerQueryClient();
   const threadItems = useAuiState(s => s.threads.threadItems);
   const newThreadId = useAuiState(s => s.threads.newThreadId);
+  // Thread item ids that started life as this runtime's unsent/new chat.
   const localItemIdsRef = useRef(new Set<string>());
+  // One poll per session so it never restarts after succeeding or giving up.
   const trackedSessionIdsRef = useRef(new Set<string>());
   const unmountedRef = useRef(false);
 
@@ -57,39 +84,46 @@ export function useSyncSessionTitle(): void {
     if (newThreadId != null) {
       localItemIdsRef.current.add(newThreadId);
     }
-    for (const row of threadItems) {
-      const { id: itemId, remoteId, status, title, lastMessageAt } = row;
-      if (remoteId == null || status === 'new') {
+
+    for (const { id: itemId, remoteId: sessionId, status, title, lastMessageAt } of threadItems) {
+      if (sessionId == null || status === 'new') {
         localItemIdsRef.current.add(itemId);
         continue;
       }
-      // Rows with a title are done; one poll per session so it never restarts after succeeding or giving up.
-      if (!isBlankTitle(title) || trackedSessionIdsRef.current.has(remoteId)) {
+      if (!isBlankTitle(title) || trackedSessionIdsRef.current.has(sessionId)) {
         continue;
       }
       const isLocal = localItemIdsRef.current.has(itemId);
-      if (!isLocal && (server == null || !isRecent(lastMessageAt))) {
+      const isRecentHistoryRow = server != null && isRecent(lastMessageAt);
+      if (!isLocal && !isRecentHistoryRow) {
         continue;
       }
-      trackedSessionIdsRef.current.add(remoteId);
+      trackedSessionIdsRef.current.add(sessionId);
 
       const item = aui.threads().item({ id: itemId });
-      const sessionId = remoteId;
 
-      const syncOnce = async (): Promise<boolean> => {
-        // createSession can leave an untitled detail in the query cache; force a fresh
-        // read so neither path acts on that snapshot.
-        const session =
-          server == null ? undefined : await fetchSessionDetail({ queryClient, server, sessionId, fresh: true });
-        if (isLocal) {
-          // The scope types `generateTitle` as void, but the runtime returns a promise.
-          await Promise.resolve(item.generateTitle());
-          if (isBlankTitle(item.getState().title)) {
-            return false;
-          }
-          await invalidateSessionLists(queryClient);
-          return true;
+      // createSession can leave an untitled detail in the query cache; force a fresh read
+      // so neither path acts on that snapshot.
+      const fetchFreshSession = () =>
+        server == null
+          ? Promise.resolve(undefined)
+          : fetchSessionDetail({ queryClient, server, sessionId, fresh: true });
+
+      // Local rows: ask the runtime to generate the title.
+      const syncLocalRow = async (): Promise<boolean> => {
+        await fetchFreshSession();
+        // The scope types `generateTitle` as void, but the runtime returns a promise.
+        await Promise.resolve(item.generateTitle());
+        if (isBlankTitle(item.getState().title)) {
+          return false;
         }
+        await invalidateSessionLists(queryClient);
+        return true;
+      };
+
+      // History rows: no live runtime to generate from, so read the server title and reload the list.
+      const syncHistoryRow = async (): Promise<boolean> => {
+        const session = await fetchFreshSession();
         if (isBlankTitle(session?.title)) {
           return false;
         }
@@ -98,24 +132,8 @@ export function useSyncSessionTitle(): void {
         return true;
       };
 
-      const pollTitle = async () => {
-        for (let attempt = 0; attempt < TITLE_POLL_MAX_ATTEMPTS; attempt += 1) {
-          if (attempt > 0) {
-            await delay(TITLE_POLL_INTERVAL_MS);
-          }
-          if (unmountedRef.current) {
-            return;
-          }
-          try {
-            if (await syncOnce()) {
-              return;
-            }
-          } catch {
-            // The row may not be initialized yet or the read may fail; the next tick retries.
-          }
-        }
-      };
-      void pollTitle();
+      const attempt = isLocal ? syncLocalRow : syncHistoryRow;
+      void pollUntilDone({ attempt, isCancelled: () => unmountedRef.current });
     }
   }, [aui, newThreadId, queryClient, server, threadItems]);
 }
