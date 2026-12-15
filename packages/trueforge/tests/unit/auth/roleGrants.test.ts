@@ -247,6 +247,19 @@ describe('updateRoleGrants', () => {
     expect(await artifactRoles()).toEqual([['user', 'alice', 'artifact-editor']]);
   });
 
+  it('rechecks manage access under the lock so a manager revoked mid-update cannot restore their grant', async () => {
+    await update({ caller: 'owner', grants: [artifactGrant({ subject: user('alice'), role: 'artifact-manager' })] });
+    jest.spyOn(userStore, 'getUsersByIds').mockImplementationOnce(async ({ ids }) => {
+      await update({ caller: 'owner', revocations: [{ subject_id: 'alice', resource_id: ARTIFACT_ID }] });
+      return USERS.filter(({ id }) => ids.includes(id));
+    });
+
+    await expect(
+      update({ caller: 'alice', grants: [artifactGrant({ subject: user('alice'), role: 'artifact-manager' })] }),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(await artifactRoles()).toEqual([]);
+  });
+
   it('checks manage access before looking up granted users', async () => {
     await update({ caller: 'owner', grants: [artifactGrant({ subject: user('alice'), role: 'artifact-editor' })] });
     const unknown = artifactGrant({ subject: user('nobody'), role: 'artifact-viewer' });

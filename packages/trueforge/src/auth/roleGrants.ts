@@ -1,5 +1,6 @@
+import type { GetOwnedIdsInput } from '@truefoundry/trueforge-core/agent-session';
 import { HTTPException } from 'hono/http-exception';
-import type { IAccessControlStore } from '../db/accessControlStore';
+import type { IAccessControlStore, ListSubjectRoleGrantsInput } from '../db/accessControlStore';
 import type { IArtifactStore } from '../db/artifactStore';
 import type { ITeamStore } from '../db/teamStore';
 import type { WithTransaction } from '../db/transaction';
@@ -29,8 +30,13 @@ export interface RoleGrantDeps<TTransaction> {
 }
 
 /** The caller's permissions on resources of `resource_type`. */
-export async function resourcePermissions<TTransaction>(input: {
-  deps: Pick<RoleGrantDeps<TTransaction>, 'authorizer' | 'accessControlStore' | 'artifactStore' | 'teamStore'>;
+export async function resourcePermissions(input: {
+  deps: {
+    authorizer: Authorizer;
+    accessControlStore: Pick<IAccessControlStore, 'listSubjectRoleGrants'>;
+    artifactStore: Pick<IArtifactStore, 'getOwnedIds'>;
+    teamStore: Pick<ITeamStore, 'getCallerTeamIds'>;
+  };
   context: RequestContext;
   resource_type: RoleAssignmentResource['resource_type'];
   resource_ids: readonly string[];
@@ -55,6 +61,19 @@ function grantKey(input: { resource_id: string; subject_type: string; subject_id
 /** Map key for one subject on one resource id. */
 function revocationKey(input: UpdateRoleAssignmentsRequestRevocation) {
   return JSON.stringify([input.resource_id, input.subject_id]);
+}
+
+/** 404 when a resource is not visible to the caller, 403 when it is visible without MANAGE. */
+function requireManage(input: { permissions: Record<string, ResolvedPermission[]>; resource_ids: readonly string[] }) {
+  for (const resource_id of input.resource_ids) {
+    const actions = input.permissions[resource_id] ?? [];
+    if (actions.length === 0) {
+      throw new HTTPException(404, { message: `Resource not found: ${resource_id}` });
+    }
+    if (!actions.includes('MANAGE')) {
+      throw new HTTPException(403, { message: `You cannot manage access to ${resource_id}.` });
+    }
+  }
 }
 
 /** Rejects grants with a role foreign to the resource type, a foreign tenant, or two roles for one subject. */
@@ -101,17 +120,28 @@ export async function updateRoleGrants<TTransaction>(input: {
       ...revocations.map(({ resource_id }) => resource_id),
     ]),
   ];
-  // 404 when the resource is not visible to the caller, 403 when it is visible without MANAGE.
-  const permissions = await resourcePermissions({ deps, context, resource_type: 'artifact', resource_ids });
-  for (const resource_id of resource_ids) {
-    const actions = permissions[resource_id] ?? [];
-    if (actions.length === 0) {
-      throw new HTTPException(404, { message: `Resource not found: ${resource_id}` });
-    }
-    if (!actions.includes('MANAGE')) {
-      throw new HTTPException(403, { message: `You cannot manage access to ${resource_id}.` });
-    }
-  }
+  // Ownership and team membership are read once; only role grants are re-read under the lock.
+  let ownedIds: Promise<readonly string[]> | undefined;
+  let callerTeamIds: Promise<string[]> | undefined;
+  const callerDeps = {
+    authorizer: deps.authorizer,
+    artifactStore: {
+      getOwnedIds: (ownedInput: GetOwnedIdsInput) => (ownedIds ??= deps.artifactStore.getOwnedIds(ownedInput)),
+    },
+    teamStore: {
+      getCallerTeamIds: (teamInput: { context: RequestContext }) =>
+        (callerTeamIds ??= deps.teamStore.getCallerTeamIds(teamInput)),
+    },
+  };
+  requireManage({
+    permissions: await resourcePermissions({
+      deps: { ...callerDeps, accessControlStore: deps.accessControlStore },
+      context,
+      resource_type: 'artifact',
+      resource_ids,
+    }),
+    resource_ids,
+  });
 
   // Granted users, teams, and virtual accounts must exist in the tenant.
   const idsOfType = (subject_type: RoleAssignmentSubject['subject_type']) => [
@@ -162,6 +192,20 @@ export async function updateRoleGrants<TTransaction>(input: {
       { tenant_id, resource_type: 'artifact', resource_ids, subjects: grants.map(({ subject }) => subject) },
       transaction,
     );
+    // Recheck under the lock so a revocation committed since the first check is honored.
+    const lockedAccessControlStore = {
+      listSubjectRoleGrants: (grantsInput: ListSubjectRoleGrantsInput) =>
+        deps.accessControlStore.listSubjectRoleGrantsForUpdate(grantsInput, transaction),
+    };
+    requireManage({
+      permissions: await resourcePermissions({
+        deps: { ...callerDeps, accessControlStore: lockedAccessControlStore },
+        context,
+        resource_type: 'artifact',
+        resource_ids,
+      }),
+      resource_ids,
+    });
     for (const record of existing) {
       const role = grantedRoles.get(grantKey(record));
       if (role !== undefined && role !== record.role && !revokedKeys.has(revocationKey(record))) {
