@@ -350,6 +350,11 @@ export function AgentSessions({
         : false;
   const resumeIsMutable =
     detailSession != null ? detailSession.isMutable : selectedEntry != null ? entryIsMutable(selectedEntry) : true;
+  // Inline specs are drafts; a named registry agent is saved. Wait until one of those is known.
+  let agentBinding: 'draft' | 'saved' | undefined;
+  if (detailSession != null || selectedEntry != null) {
+    agentBinding = resumeIsMutable ? 'draft' : 'saved';
+  }
   const resumeLabel = resumeIsCreateAgent ? 'Resume Agent building' : 'Resume Chat';
   const resumeHref =
     selectedSessionId != null && routes != null
@@ -397,6 +402,7 @@ export function AgentSessions({
             title={selectedTitle}
             sessionId={selectedSessionId}
             metadata={detailSession?.metadata ?? selectedEntry?.metadata}
+            {...(agentBinding == null ? {} : { agentBinding })}
             onClose={clearSelectedSession}
             canResume={canResume}
             canShare={canResume}
