@@ -307,6 +307,39 @@ With TrueForge open in your browser, this walkthrough takes you from an empty wo
     `PUBLIC_BASE_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}` on Railway.
 
   </Accordion>
+  <Accordion title="On Windows, the server fails to start because a native module is blocked">
+    Local mode stores data with `better-sqlite3`, which loads a native module. When Windows Smart App Control, or
+    another App Control policy, is on, Windows can refuse to load that newly downloaded module, and the server stops
+    during startup. Rather than turn the protection off, run TrueForge inside WSL2:
+
+    ```powershell
+    wsl --install -d Ubuntu
+    ```
+
+    In the Ubuntu shell, install Node.js 22.14 or newer (for example with [nvm](https://github.com/nvm-sh/nvm)), then
+    start TrueForge as usual:
+
+    ```bash
+    npx @truefoundry/trueforge@latest
+    ```
+
+    If your MCP servers or model endpoints run on Windows itself, turn on mirrored networking so that `localhost`
+    means the same thing on both sides. Add this to `%USERPROFILE%\.wslconfig`, then run `wsl --shutdown` and open
+    Ubuntu again:
+
+    ```ini
+    [wsl2]
+    networkingMode=mirrored
+    ```
+
+    Outbound requests to `localhost` and private addresses are blocked by default. To register an MCP server or
+    model provider on such an address, list its host in `OUTBOUND_URL_ALLOWED_HOSTS`, a JSON array:
+
+    ```bash
+    OUTBOUND_URL_ALLOWED_HOSTS='["localhost","127.0.0.1"]' npx @truefoundry/trueforge@latest
+    ```
+
+  </Accordion>
 </AccordionGroup>
 
 ## Next steps
