@@ -501,11 +501,13 @@ export class LocalSandboxProvider implements SandboxProvider {
 
   /**
    * Host `python -m venv` (stdlib only), then sandboxed pip for pydantic.
-   * Idempotent: skip create when `.venv/bin/python` exists; skip pip when import works.
+   * Idempotent: skip create when `.venv/bin/python` exists; skip ensurepip when
+   * `.venv/bin/pip` exists; skip pydantic install when import works.
    */
   private async ensureVenv(sandboxRootPath: string): Promise<void> {
     const venvDir = join(sandboxRootPath, SANDBOX_VENV_DIR);
     const venvPython = join(venvDir, 'bin', 'python');
+    const venvPip = join(venvDir, 'bin', 'pip');
     if (!existsSync(venvPython)) {
       try {
         // No host-side pip bootstrap: it would run .pth hooks that sandbox commands can plant.
@@ -521,6 +523,24 @@ export class LocalSandboxProvider implements SandboxProvider {
 
     const relPython = join(SANDBOX_VENV_DIR, 'bin', 'python');
     const relPip = join(SANDBOX_VENV_DIR, 'bin', 'pip');
+
+    // Bootstrapping pip inside the sandbox keeps venv startup under SRT. Must run whenever
+    // pip is missing - a --without-pip recreate can leave site-packages (pydantic) intact.
+    // --default-pip installs the unversioned `pip` launcher (venv's default); bare ensurepip
+    // only creates pip3 / pip3.X, so the later `.venv/bin/pip` install would fail.
+    if (!existsSync(venvPip)) {
+      const ensurePip = await runSupervisorSession({
+        sandboxRootPath,
+        platform: this.support.platform,
+        shell: this.support.shell,
+        command: `${shellEscape(relPython)} -m ensurepip --default-pip`,
+        timeoutMs: VENV_PIP_TIMEOUT_MS,
+      });
+      if (ensurePip.protocolError !== undefined || ensurePip.exitCode !== 0 || ensurePip.timedOut) {
+        throw new Error(`Failed to bootstrap pip in sandbox ${SANDBOX_VENV_DIR}: ${sessionFailDetail(ensurePip)}`);
+      }
+    }
+
     const check = await runSupervisorSession({
       sandboxRootPath,
       platform: this.support.platform,
@@ -533,18 +553,6 @@ export class LocalSandboxProvider implements SandboxProvider {
     }
     if (check.exitCode === 0) {
       return;
-    }
-
-    // pip is bootstrapped inside the sandbox so venv startup code stays under SRT.
-    const ensurePip = await runSupervisorSession({
-      sandboxRootPath,
-      platform: this.support.platform,
-      shell: this.support.shell,
-      command: `${shellEscape(relPython)} -m ensurepip`,
-      timeoutMs: VENV_PIP_TIMEOUT_MS,
-    });
-    if (ensurePip.protocolError !== undefined || ensurePip.exitCode !== 0 || ensurePip.timedOut) {
-      throw new Error(`Failed to bootstrap pip in sandbox ${SANDBOX_VENV_DIR}: ${sessionFailDetail(ensurePip)}`);
     }
 
     const install = await runSupervisorSession({
