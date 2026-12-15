@@ -192,6 +192,7 @@ export function makeTestResolver<TTurnCustom extends object = Record<string, nev
       };
     },
     resolveModel: input => base.resolveModel(input),
+    stopSandbox: () => base.stopSandbox(),
     close: async () => {
       if (options.close) {
         await options.close();

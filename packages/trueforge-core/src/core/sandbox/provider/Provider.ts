@@ -123,6 +123,11 @@ export interface SandboxProvider<TEnvironment = undefined> {
   validateAccess?(): Promise<void>;
   /** Fresh sandbox; optional environment pins snapshot + create params. */
   createSandbox(environment?: TEnvironment): Promise<{ sandboxId: string }>;
+  /**
+   * Kill everything running in the sandbox, keeping its filesystem so a later turn can reattach.
+   * Omit when the backend cannot stop a sandbox; callers treat absence as "nothing to stop".
+   */
+  stop?(sandboxId: string): Promise<void>;
   /** Env snapshot/image build. Only providers that have environments implement these. */
   build?(environment: TEnvironment): Promise<SandboxBuild>;
   getBuildStatus?(environment: TEnvironment): Promise<SandboxBuild>;
