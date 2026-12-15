@@ -90,8 +90,7 @@ async function turnAutoOn({ configurationStore }: { configurationStore: IConfigu
     manifest: {
       web_search: { enabled: true },
       memory: { enabled: true },
-      auto_model_routing: { enabled: true, candidate_models: [] },
-      models: { names: [] },
+      models: { names: [], auto_routing: { enabled: true, candidate_models: [] } },
     },
   });
 }
@@ -305,8 +304,10 @@ describe('validateAgentSpec', () => {
         manifest: {
           web_search: { enabled: true },
           memory: { enabled: true },
-          auto_model_routing: { enabled: true, candidate_models: tenantModels.map(model => model.name) },
-          models: { names: [] },
+          models: {
+            names: [],
+            auto_routing: { enabled: true, candidate_models: tenantModels.map(model => model.name) },
+          },
         },
       });
       return stores;
@@ -403,8 +404,7 @@ describe('validateAgentSpec', () => {
       manifest: {
         web_search: { enabled: true },
         memory: { enabled: true },
-        auto_model_routing: { enabled: false, candidate_models: [] },
-        models: { names: [] },
+        models: { names: [], auto_routing: { enabled: false, candidate_models: [] } },
       },
     });
     await expect(
@@ -597,8 +597,7 @@ describe('validateAgentSpec', () => {
       manifest: {
         web_search: { enabled: false },
         memory: { enabled: true },
-        auto_model_routing: { enabled: true, candidate_models: [] },
-        models: { names: [] },
+        models: { names: [], auto_routing: { enabled: true, candidate_models: [] } },
       },
     });
     await expect(
@@ -626,8 +625,7 @@ describe('validateAgentSpec', () => {
       manifest: {
         web_search: { enabled: false },
         memory: { enabled: true },
-        auto_model_routing: { enabled: true, candidate_models: [] },
-        models: { names: [] },
+        models: { names: [], auto_routing: { enabled: true, candidate_models: [] } },
       },
     });
     await expect(
@@ -677,8 +675,7 @@ describe('validateAgentSpec', () => {
       manifest: {
         web_search: { enabled: false },
         memory: { enabled: true },
-        auto_model_routing: { enabled: true, candidate_models: [] },
-        models: { names: [] },
+        models: { names: [], auto_routing: { enabled: true, candidate_models: [] } },
       },
     });
     await expect(
@@ -707,8 +704,7 @@ describe('validateAgentSpec', () => {
       manifest: {
         web_search: { enabled: true },
         memory: { enabled: false },
-        auto_model_routing: { enabled: true, candidate_models: [] },
-        models: { names: [] },
+        models: { names: [], auto_routing: { enabled: true, candidate_models: [] } },
       },
     });
     await expect(
@@ -735,8 +731,7 @@ describe('validateAgentSpec', () => {
       manifest: {
         web_search: { enabled: true },
         memory: { enabled: false },
-        auto_model_routing: { enabled: true, candidate_models: [] },
-        models: { names: [] },
+        models: { names: [], auto_routing: { enabled: true, candidate_models: [] } },
       },
     });
     const memorySpec = AgentSpecSchema.parse({
@@ -766,8 +761,7 @@ describe('validateAgentSpec', () => {
       manifest: {
         web_search: { enabled: true },
         memory: { enabled: false },
-        auto_model_routing: { enabled: true, candidate_models: [] },
-        models: { names: [] },
+        models: { names: [], auto_routing: { enabled: true, candidate_models: [] } },
       },
     });
     await expect(
@@ -799,8 +793,7 @@ describe('validateAgentSpec', () => {
       manifest: {
         web_search: { enabled: true },
         memory: { enabled: true },
-        auto_model_routing: { enabled: true, candidate_models: [] },
-        models: { names: [] },
+        models: { names: [], auto_routing: { enabled: true, candidate_models: [] } },
       },
     });
     await expect(
@@ -847,8 +840,7 @@ describe('validateAgentSpec', () => {
       manifest: {
         web_search: { enabled: true },
         memory: { enabled: true },
-        auto_model_routing: { enabled: true, candidate_models: [] },
-        models: { names: [] },
+        models: { names: [], auto_routing: { enabled: true, candidate_models: [] } },
       },
     });
     await stores.memoryProviderStore.upsertProvider({

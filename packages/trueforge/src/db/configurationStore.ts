@@ -62,7 +62,7 @@ export async function getAutoModelRoutingForTenant({
 }): Promise<AutoModelRoutingConfiguration> {
   const record = await store.getConfiguration(tenant_id);
   const manifest = record?.manifest ?? DEFAULT_CONFIGURATION_MANIFEST;
-  return manifest.auto_model_routing;
+  return manifest.models.auto_routing;
 }
 
 /** Whether agents in this tenant may use memory. Creates the row if missing: ingestion only sees tenants with one. */

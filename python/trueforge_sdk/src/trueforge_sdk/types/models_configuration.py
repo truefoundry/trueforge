@@ -5,9 +5,11 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
+from .auto_model_routing_configuration import AutoModelRoutingConfiguration
 
 
 class ModelsConfiguration(UncheckedBaseModel):
+    auto_routing: AutoModelRoutingConfiguration
     names: typing.List[str] = pydantic.Field()
     """
     Full names (account/model) of the tenant’s models. Empty until models are added.

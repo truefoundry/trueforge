@@ -3,16 +3,19 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
+import { AutoModelRoutingConfiguration } from "./AutoModelRoutingConfiguration.js";
 
 export const ModelsConfiguration: core.serialization.ObjectSchema<
     serializers.ModelsConfiguration.Raw,
     TrueForge.ModelsConfiguration
 > = core.serialization.object({
+    autoRouting: core.serialization.property("auto_routing", AutoModelRoutingConfiguration),
     names: core.serialization.list(core.serialization.string()),
 });
 
 export declare namespace ModelsConfiguration {
     export interface Raw {
+        auto_routing: AutoModelRoutingConfiguration.Raw;
         names: string[];
     }
 }

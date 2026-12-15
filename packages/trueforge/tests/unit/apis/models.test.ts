@@ -46,8 +46,7 @@ async function listModels({ models, enabled }: { models: ModelInfo[]; enabled: s
     manifest: {
       web_search: { enabled: true },
       memory: { enabled: true },
-      auto_model_routing: { enabled: true, candidate_models: enabled },
-      models: { names: [] },
+      models: { names: [], auto_routing: { enabled: true, candidate_models: enabled } },
     },
   });
   const router = createModelsRouter({

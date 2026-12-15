@@ -126,8 +126,7 @@ describe('settings configuration router', () => {
         manifest: {
           web_search: { enabled: true },
           memory: { enabled: true },
-          auto_model_routing: { enabled: false, candidate_models: [] },
-          models: { names: [] },
+          models: { names: [], auto_routing: { enabled: false, candidate_models: [] } },
         },
         updated_at: expect.any(String),
       },
@@ -137,8 +136,7 @@ describe('settings configuration router', () => {
       manifest: {
         web_search: { enabled: true },
         memory: { enabled: true },
-        auto_model_routing: { enabled: false, candidate_models: [] },
-        models: { names: [] },
+        models: { names: [], auto_routing: { enabled: false, candidate_models: [] } },
       },
       updated_at: expect.any(String),
     });
@@ -202,7 +200,7 @@ describe('settings configuration router', () => {
         resolveModelRouting: () => Promise.resolve({ status: 'unavailable', reason: 'no_decision_model' }),
       });
 
-      const patched = await router.request('/', patchInit({ auto_model_routing: { candidate_models: four } }));
+      const patched = await router.request('/', patchInit({ models: { auto_routing: { candidate_models: four } } }));
 
       expect(patched.status).toBe(400);
       expect(await patched.json()).toEqual({
@@ -214,10 +212,10 @@ describe('settings configuration router', () => {
     it('saves the list once a decision model is configured', async () => {
       const { router, store } = await createRouter({ resolveModelRouting: availableModelRouting });
 
-      const patched = await router.request('/', patchInit({ auto_model_routing: { candidate_models: four } }));
+      const patched = await router.request('/', patchInit({ models: { auto_routing: { candidate_models: four } } }));
 
       expect(patched.status).toBe(200);
-      expect((await store.getConfiguration(tenantId))?.manifest.auto_model_routing.candidate_models).toEqual(four);
+      expect((await store.getConfiguration(tenantId))?.manifest.models.auto_routing.candidate_models).toEqual(four);
     });
   });
 
@@ -228,14 +226,14 @@ describe('settings configuration router', () => {
 
     async function savedList(store: Awaited<ReturnType<typeof createRouter>>['store']) {
       // No row at all (nothing was ever saved) reads as an empty list.
-      return (await store.getConfiguration(tenantId))?.manifest.auto_model_routing.candidate_models ?? [];
+      return (await store.getConfiguration(tenantId))?.manifest.models.auto_routing.candidate_models ?? [];
     }
 
     it('rejects setting the list when model routing is off for the tenant, and saves nothing', async () => {
       Reflect.set(configuration, 'TRUEFOUNDRY_MODEL_ROUTING', undefined);
       const { router, store } = await createRouter();
 
-      const patched = await router.request('/', patchInit({ auto_model_routing: { candidate_models: four } }));
+      const patched = await router.request('/', patchInit({ models: { auto_routing: { candidate_models: four } } }));
 
       expect(patched.status).toBe(400);
       expect(await patched.json()).toEqual({ error: { message: 'Model routing is not enabled for this tenant.' } });
@@ -247,11 +245,11 @@ describe('settings configuration router', () => {
 
       const saved = await router.request(
         '/',
-        patchInit({ auto_model_routing: { candidate_models: [...four, 'acct/model-0'] } }),
+        patchInit({ models: { auto_routing: { candidate_models: [...four, 'acct/model-0'] } } }),
       );
       expect(saved.status).toBe(200);
       expect(await (await router.request('/')).json()).toMatchObject({
-        data: { manifest: { auto_model_routing: { enabled: false, candidate_models: four } } },
+        data: { manifest: { models: { auto_routing: { enabled: false, candidate_models: four } } } },
       });
       expect(await savedList(store)).toEqual(four);
     });
@@ -260,12 +258,12 @@ describe('settings configuration router', () => {
       const OFF_WITH_NO_LIST = { enabled: false, candidate_models: [] };
       // No row at all (a rejected body never reaches the store) reads as the defaults.
       const savedRouting = async (store: Awaited<ReturnType<typeof createRouter>>['store']) =>
-        (await store.getConfiguration(tenantId))?.manifest.auto_model_routing ?? OFF_WITH_NO_LIST;
+        (await store.getConfiguration(tenantId))?.manifest.models.auto_routing ?? OFF_WITH_NO_LIST;
 
       it('rejects turning it on with no saved list, and stays off', async () => {
         const { router, store } = await createRouter();
 
-        const patched = await router.request('/', patchInit({ auto_model_routing: { enabled: true } }));
+        const patched = await router.request('/', patchInit({ models: { auto_routing: { enabled: true } } }));
 
         expect(patched.status).toBe(400);
         expect(await patched.json()).toEqual({
@@ -277,9 +275,9 @@ describe('settings configuration router', () => {
 
       it('turns on with a saved valid list', async () => {
         const { router, store } = await createRouter();
-        await router.request('/', patchInit({ auto_model_routing: { candidate_models: four } }));
+        await router.request('/', patchInit({ models: { auto_routing: { candidate_models: four } } }));
 
-        const patched = await router.request('/', patchInit({ auto_model_routing: { enabled: true } }));
+        const patched = await router.request('/', patchInit({ models: { auto_routing: { enabled: true } } }));
 
         expect(patched.status).toBe(200);
         expect(await savedRouting(store)).toEqual({ enabled: true, candidate_models: four });
@@ -290,14 +288,14 @@ describe('settings configuration router', () => {
 
         const rejected = await router.request(
           '/',
-          patchInit({ auto_model_routing: { enabled: true, candidate_models: modelNames(2) } }),
+          patchInit({ models: { auto_routing: { enabled: true, candidate_models: modelNames(2) } } }),
         );
         expect(rejected.status).toBe(400);
         expect(await savedRouting(store)).toEqual(OFF_WITH_NO_LIST);
 
         const saved = await router.request(
           '/',
-          patchInit({ auto_model_routing: { enabled: true, candidate_models: four } }),
+          patchInit({ models: { auto_routing: { enabled: true, candidate_models: four } } }),
         );
         expect(saved.status).toBe(200);
         expect(await savedRouting(store)).toEqual({ enabled: true, candidate_models: four });
@@ -305,7 +303,7 @@ describe('settings configuration router', () => {
 
       it('rejects turning it on while the saved list is no longer accessible', async () => {
         const { router, store, db } = await createRouter();
-        await router.request('/', patchInit({ auto_model_routing: { candidate_models: four } }));
+        await router.request('/', patchInit({ models: { auto_routing: { candidate_models: four } } }));
         const withNoModels = createConfigurationRouter({
           resolveConfigurationStore: () => store,
           resolveModelProviderStore: () => new ListedModelsStore({ db, names: [] }),
@@ -313,7 +311,7 @@ describe('settings configuration router', () => {
           resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
         });
 
-        const patched = await withNoModels.request('/', patchInit({ auto_model_routing: { enabled: true } }));
+        const patched = await withNoModels.request('/', patchInit({ models: { auto_routing: { enabled: true } } }));
 
         expect(patched.status).toBe(400);
         expect(await savedRouting(store)).toEqual({ enabled: false, candidate_models: four });
@@ -323,7 +321,7 @@ describe('settings configuration router', () => {
         Reflect.set(configuration, 'TRUEFOUNDRY_MODEL_ROUTING', undefined);
         const { router, store } = await createRouter();
 
-        const patched = await router.request('/', patchInit({ auto_model_routing: { enabled: true } }));
+        const patched = await router.request('/', patchInit({ models: { auto_routing: { enabled: true } } }));
 
         expect(patched.status).toBe(400);
         expect(await patched.json()).toEqual({ error: { message: 'Model routing is not enabled for this tenant.' } });
@@ -332,7 +330,7 @@ describe('settings configuration router', () => {
 
       it('turns off without checking the list or access, keeping the saved list', async () => {
         const { router, store, db } = await createRouter();
-        await router.request('/', patchInit({ auto_model_routing: { enabled: true, candidate_models: four } }));
+        await router.request('/', patchInit({ models: { auto_routing: { enabled: true, candidate_models: four } } }));
         const withNoModels = createConfigurationRouter({
           resolveConfigurationStore: () => store,
           resolveModelProviderStore: () => new ListedModelsStore({ db, names: [] }),
@@ -340,7 +338,10 @@ describe('settings configuration router', () => {
           resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
         });
 
-        const switchedOff = await withNoModels.request('/', patchInit({ auto_model_routing: { enabled: false } }));
+        const switchedOff = await withNoModels.request(
+          '/',
+          patchInit({ models: { auto_routing: { enabled: false } } }),
+        );
 
         expect(switchedOff.status).toBe(200);
         expect(await savedRouting(store)).toEqual({ enabled: false, candidate_models: four });
@@ -348,23 +349,23 @@ describe('settings configuration router', () => {
 
       it('replaces the list while on, and refuses a replacement that is invalid', async () => {
         const { router, store } = await createRouter();
-        await router.request('/', patchInit({ auto_model_routing: { enabled: true, candidate_models: four } }));
+        await router.request('/', patchInit({ models: { auto_routing: { enabled: true, candidate_models: four } } }));
 
         const replaced = await router.request(
           '/',
-          patchInit({ auto_model_routing: { candidate_models: modelNames(5) } }),
+          patchInit({ models: { auto_routing: { candidate_models: modelNames(5) } } }),
         );
         expect(replaced.status).toBe(200);
         expect(await savedRouting(store)).toEqual({ enabled: true, candidate_models: modelNames(5) });
 
-        const refused = await router.request('/', patchInit({ auto_model_routing: { candidate_models: [] } }));
+        const refused = await router.request('/', patchInit({ models: { auto_routing: { candidate_models: [] } } }));
         expect(refused.status).toBe(400);
         expect(await savedRouting(store)).toEqual({ enabled: true, candidate_models: modelNames(5) });
       });
 
       it('patching another switch is not blocked by an Auto list that has gone stale', async () => {
         const { router, store, db } = await createRouter();
-        await router.request('/', patchInit({ auto_model_routing: { enabled: true, candidate_models: four } }));
+        await router.request('/', patchInit({ models: { auto_routing: { enabled: true, candidate_models: four } } }));
         const withNoModels = createConfigurationRouter({
           resolveConfigurationStore: () => store,
           resolveModelProviderStore: () => new ListedModelsStore({ db, names: [] }),
@@ -381,16 +382,22 @@ describe('settings configuration router', () => {
 
     it('accepts 3 to 10 distinct models and rejects anything else, including an empty list, keeping the saved list', async () => {
       const { router, store } = await createRouter();
-      await router.request('/', patchInit({ auto_model_routing: { candidate_models: four } }));
+      await router.request('/', patchInit({ models: { auto_routing: { candidate_models: four } } }));
       const repeated = Array.from({ length: 4 }, () => 'acct/model-0');
 
       for (const tooFew of [[], modelNames(2), repeated, modelNames(11)]) {
-        const rejected = await router.request('/', patchInit({ auto_model_routing: { candidate_models: tooFew } }));
+        const rejected = await router.request(
+          '/',
+          patchInit({ models: { auto_routing: { candidate_models: tooFew } } }),
+        );
         expect(rejected.status).toBe(400);
       }
       expect(await savedList(store)).toEqual(four);
 
-      const ten = await router.request('/', patchInit({ auto_model_routing: { candidate_models: modelNames(10) } }));
+      const ten = await router.request(
+        '/',
+        patchInit({ models: { auto_routing: { candidate_models: modelNames(10) } } }),
+      );
       expect(ten.status).toBe(200);
     });
 
@@ -398,7 +405,7 @@ describe('settings configuration router', () => {
       const { router } = await createRouter();
 
       for (const candidate_models of [['sonnet'], ['acct/'], ['acct/team/sonnet'], null]) {
-        const rejected = await router.request('/', patchInit({ auto_model_routing: { candidate_models } }));
+        const rejected = await router.request('/', patchInit({ models: { auto_routing: { candidate_models } } }));
         expect(rejected.status).toBe(400);
       }
     });
@@ -407,7 +414,7 @@ describe('settings configuration router', () => {
       const { router, store } = await createRouter({ accessibleModels: four });
       const lacking = ['acct/model-0', 'acct/model-1', 'acct/model-2', 'acct/secret-a', 'acct/secret-b'];
 
-      const patched = await router.request('/', patchInit({ auto_model_routing: { candidate_models: lacking } }));
+      const patched = await router.request('/', patchInit({ models: { auto_routing: { candidate_models: lacking } } }));
 
       expect(patched.status).toBe(400);
       expect(await patched.json()).toEqual({
@@ -433,7 +440,7 @@ describe('settings configuration router', () => {
       };
       const accessibleModels = Object.keys(canonicalModels);
       const patchList = (router: Awaited<ReturnType<typeof createRouter>>['router'], candidate_models: string[]) =>
-        router.request('/', patchInit({ auto_model_routing: { candidate_models } }));
+        router.request('/', patchInit({ models: { auto_routing: { candidate_models } } }));
 
       it('rejects a list that leaves a routing category without a model, naming it, and saves nothing', async () => {
         const { router, store } = await createRouter({ accessibleModels, canonicalModels });
@@ -503,8 +510,7 @@ describe('settings configuration router', () => {
           manifest: {
             web_search: { enabled: false },
             memory: { enabled: false },
-            auto_model_routing: { enabled: true, candidate_models: [] },
-            models: { names: [] },
+            models: { names: [], auto_routing: { enabled: true, candidate_models: [] } },
           },
         });
         return await store.getOrCreateConfiguration(input);
@@ -547,8 +553,7 @@ describe('settings configuration router', () => {
     expect(JSON.parse(stored.rows[0]?.raw ?? 'null')).toEqual({
       web_search: { enabled: false },
       memory: { enabled: true },
-      auto_model_routing: { enabled: false, candidate_models: [] },
-      models: { names: [] },
+      models: { names: [], auto_routing: { enabled: false, candidate_models: [] } },
     });
   });
 

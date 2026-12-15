@@ -61,18 +61,28 @@ const ModelNamesSchema = z
   .array(z.string().refine(name => parseModelFqn(name) !== undefined, 'Use the full model name, account/model.'))
   .describe('Full names (account/model) of the tenant’s models. Empty until models are added.');
 
+/** Auto routing lives under models: its candidates must come from the tenant's model names. */
 const ModelsConfigurationSchema = z
   .object({
     names: ModelNamesSchema,
+    auto_routing: AutoModelRoutingConfigurationSchema,
   })
   .strict()
   .openapi('ModelsConfiguration');
+
+/** Both fields are optional; a field left out keeps its stored value. */
+const ModelsConfigurationPatchSchema = z
+  .object({
+    names: ModelNamesSchema.optional(),
+    auto_routing: AutoModelRoutingConfigurationPatchSchema.optional(),
+  })
+  .strict()
+  .openapi('ModelsConfigurationPatch');
 
 const ConfigurationManifestSchema = z
   .object({
     web_search: WebSearchConfigurationSchema,
     memory: MemoryConfigurationSchema,
-    auto_model_routing: AutoModelRoutingConfigurationSchema,
     models: ModelsConfigurationSchema,
   })
   .strict()
@@ -80,7 +90,7 @@ const ConfigurationManifestSchema = z
 
 /** Partial so a caller may send one switch without restating the rest. */
 const ConfigurationManifestPatchSchema = ConfigurationManifestSchema.partial()
-  .extend({ auto_model_routing: AutoModelRoutingConfigurationPatchSchema.optional() })
+  .extend({ models: ModelsConfigurationPatchSchema.optional() })
   .openapi('ConfigurationManifestPatch');
 
 const ConfigurationSchema = z
@@ -107,12 +117,13 @@ export const GetConfigurationResponseSchema = z
 export type AutoModelRoutingConfiguration = z.infer<typeof AutoModelRoutingConfigurationSchema>;
 export type AutoModelRoutingConfigurationPatch = z.infer<typeof AutoModelRoutingConfigurationPatchSchema>;
 export type ModelsConfiguration = z.infer<typeof ModelsConfigurationSchema>;
+export type ModelsConfigurationPatch = z.infer<typeof ModelsConfigurationPatchSchema>;
 export type ConfigurationManifest = z.infer<typeof ConfigurationManifestSchema>;
 export type ConfigurationManifestPatch = z.infer<typeof ConfigurationManifestPatchSchema>;
 export type Configuration = z.infer<typeof ConfigurationSchema>;
 export type UpdateConfigurationRequest = z.infer<typeof UpdateConfigurationRequestSchema>;
-/** A tenant switch in the manifest; each one is `{ enabled }`. */
-export type ConfigurationFeature = keyof ConfigurationManifest;
+/** A tenant switch in the manifest; each one is `{ enabled }`. `models` holds the allowlist instead. */
+export type ConfigurationFeature = Exclude<keyof ConfigurationManifest, 'models'>;
 
 /**
  * Written the first time a tenant is read or updated; a stored row missing a switch gets that
@@ -121,8 +132,7 @@ export type ConfigurationFeature = keyof ConfigurationManifest;
 export const DEFAULT_CONFIGURATION_MANIFEST: ConfigurationManifest = {
   web_search: { enabled: true },
   memory: { enabled: true },
-  auto_model_routing: { enabled: false, candidate_models: [] },
-  models: { names: [] },
+  models: { names: [], auto_routing: { enabled: false, candidate_models: [] } },
 };
 
 /**
@@ -132,8 +142,8 @@ export const DEFAULT_CONFIGURATION_MANIFEST: ConfigurationManifest = {
 export function hasEveryConfigurationSwitch(manifest: ConfigurationManifest): boolean {
   return (
     Object.keys(DEFAULT_CONFIGURATION_MANIFEST).every(key => key in manifest) &&
-    // Rows saved with only the Auto switch lack its model list.
-    Object.keys(DEFAULT_CONFIGURATION_MANIFEST.auto_model_routing).every(key => key in manifest.auto_model_routing) &&
-    Object.keys(DEFAULT_CONFIGURATION_MANIFEST.models).every(key => key in manifest.models)
+    // Rows saved before Auto moved under models lack its nested keys.
+    Object.keys(DEFAULT_CONFIGURATION_MANIFEST.models).every(key => key in manifest.models) &&
+    Object.keys(DEFAULT_CONFIGURATION_MANIFEST.models.auto_routing).every(key => key in manifest.models.auto_routing)
   );
 }
