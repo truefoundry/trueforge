@@ -13,6 +13,7 @@ export enum OpenApiTag {
   CONFIGURATION = 'Configuration',
   AGENTS = 'Agents',
   SCHEDULES = 'Schedules',
+  TRIGGERS = 'Triggers',
   AGENT_SESSIONS = 'Agent Sessions',
   ARTIFACTS = 'Artifacts',
 }
@@ -32,6 +33,7 @@ export const OPENAPI_DOCUMENT_TAGS: { name: OpenApiTag }[] = [
   { name: OpenApiTag.CONFIGURATION },
   { name: OpenApiTag.AGENTS },
   { name: OpenApiTag.SCHEDULES },
+  { name: OpenApiTag.TRIGGERS },
   { name: OpenApiTag.AGENT_SESSIONS },
   { name: OpenApiTag.ARTIFACTS },
 ];

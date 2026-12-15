@@ -175,7 +175,7 @@ export const deleteAgentRoute = createRoute({
   path: '/{agent_id}',
   tags: [OpenApiTag.AGENTS],
   summary: 'Delete an agent',
-  description: 'Delete a configured agent by immutable id.',
+  description: 'Delete a configured agent by immutable id. Rejected while the agent has an active trigger.',
   'x-fern-sdk-group-name': ['agents'],
   'x-fern-sdk-method-name': 'delete',
   request: {
@@ -193,6 +193,10 @@ export const deleteAgentRoute = createRoute({
     404: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
       description: 'Agent not found.',
+    },
+    409: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: 'The agent has an active trigger; pause or delete it first.',
     },
   },
 });

@@ -15,3 +15,14 @@ export class EmptyCapabilitiesStore implements ICapabilitiesStore {
     return [];
   }
 }
+
+/** Capabilities a saved agent brings to every session it runs in (e.g. posting as its Slack bot). */
+export type ResolveAgentCapabilities = (input: {
+  tenant_id: string;
+  agent_id: string;
+  session_id: string;
+}) => Promise<ICapabilitiesStore>;
+
+export function combineCapabilitiesStores(stores: ICapabilitiesStore[]): ICapabilitiesStore {
+  return { list: () => stores.flatMap(store => store.list()) };
+}

@@ -42,6 +42,7 @@ import type {
 import type { StoredSandboxProviderManifest } from '../../schemas/sandboxProvider';
 import type { ScheduleManifest, ScheduleRunStatus, ScheduleStatus } from '../../schemas/schedule';
 import type { SkillManifest } from '../../schemas/skill';
+import type { StoredTriggerManifest, TriggerStatus, TriggerType } from '../../schemas/trigger';
 import type { WebSearchProviderManifest } from '../../schemas/webSearchProvider';
 import type { AccessControlSubjectType } from '../accessControlStore';
 import type { OAuthClient, OAuthPendingAuthorizationData, OAuthServer, OAuthToken } from '../mcpServerStore';
@@ -605,6 +606,42 @@ export interface ScheduleRunTable {
 }
 
 /**
+ * Agent-bound inbound triggers — immutable ULID `id` PK.
+ * UNIQUE (tenant_id, agent_id, name); UNIQUE (type, external_ref) WHERE external_ref IS NOT NULL
+ * FK (agent_id) → agent(id) ON DELETE CASCADE
+ */
+export interface AgentTriggerTable {
+  id: string;
+  tenant_id: string;
+  type: TriggerType;
+  agent_id: string;
+  /** Agent name when the trigger was last bound. */
+  agent_name: string;
+  name: string;
+  /** Inbound routing key: the Slack app id for `slack`. */
+  external_ref: string | null;
+  manifest: JSONColumnType<StoredTriggerManifest, StoredTriggerManifest, StoredTriggerManifest>;
+  /** Mirrors `manifest.status`. */
+  status: TriggerStatus;
+  created_by_subject: JSONColumnType<Subject, Subject, Subject>;
+  created_at: Date;
+  updated_at: Date;
+}
+
+/**
+ * External thread → session map, per trigger.
+ * PRIMARY KEY (trigger_id, thread_ref); FKs cascade from agent_trigger and session.
+ */
+export interface ChannelThreadTable {
+  trigger_id: string;
+  /** Opaque, platform-built thread key, e.g. `slack:{team}:{channel}:{thread_ts}`. */
+  thread_ref: string;
+  session_id: string;
+  created_at: Date;
+  last_activity_at: Date;
+}
+
+/**
  * PRIMARY KEY (id)
  * UNIQUE (tenant_id, name) — the natural lookup key.
  */
@@ -733,6 +770,8 @@ export interface Database {
   sandbox_environment_secret: SandboxEnvironmentSecretTable;
   schedule: ScheduleTable;
   schedule_run: ScheduleRunTable;
+  agent_trigger: AgentTriggerTable;
+  channel_thread: ChannelThreadTable;
   mcp_server: McpServerTable;
   oauth_token: OAuthTokenTable;
   oauth_pending_authorization: OAuthPendingAuthorizationTable;
