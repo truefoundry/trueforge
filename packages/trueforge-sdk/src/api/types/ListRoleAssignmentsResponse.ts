@@ -3,6 +3,6 @@
 import type * as TrueForge from "../index.js";
 
 export interface ListRoleAssignmentsResponse {
-    data: TrueForge.RoleAssignment[];
+    data: TrueForge.ListRoleAssignmentsResponseItem[];
     pagination: TrueForge.TokenPagination;
 }

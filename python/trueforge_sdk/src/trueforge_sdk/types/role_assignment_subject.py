@@ -9,14 +9,9 @@ from .role_assignment_subject_type import RoleAssignmentSubjectType
 
 
 class RoleAssignmentSubject(UncheckedBaseModel):
-    subject_display_name: str = pydantic.Field()
-    """
-    Human-readable name; the subject ID when no name is known.
-    """
-
     subject_id: str = pydantic.Field()
     """
-    Subject id.
+    ID of the subject; your tenant ID for a `tenant` subject.
     """
 
     subject_type: RoleAssignmentSubjectType

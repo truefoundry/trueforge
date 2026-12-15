@@ -3064,7 +3064,7 @@
         "properties": {
           "data": {
             "items": {
-              "$ref": "#/components/schemas/RoleAssignment"
+              "$ref": "#/components/schemas/ListRoleAssignmentsResponseItem"
             },
             "type": "array"
           },
@@ -3075,6 +3075,53 @@
         "required": [
           "data",
           "pagination"
+        ],
+        "type": "object"
+      },
+      "ListRoleAssignmentsResponseItem": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "description": "When the role was granted (ISO-8601 UTC).",
+            "format": "date-time",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/ListRoleAssignmentsResponseItemSubject"
+          }
+        },
+        "required": [
+          "subject",
+          "role",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "ListRoleAssignmentsResponseItemSubject": {
+        "additionalProperties": false,
+        "properties": {
+          "subject_display_name": {
+            "description": "Human-readable name; the subject ID when no name is known.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "subject_id": {
+            "description": "ID of the subject; your tenant ID for a `tenant` subject.",
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "subject_type": {
+            "$ref": "#/components/schemas/RoleAssignmentSubjectType"
+          }
+        },
+        "required": [
+          "subject_id",
+          "subject_type",
+          "subject_display_name"
         ],
         "type": "object"
       },
@@ -4670,67 +4717,6 @@
         ],
         "type": "string"
       },
-      "RoleAssignment": {
-        "additionalProperties": false,
-        "properties": {
-          "created_at": {
-            "description": "When the role was granted (ISO-8601 UTC).",
-            "format": "date-time",
-            "type": "string"
-          },
-          "role": {
-            "$ref": "#/components/schemas/Role"
-          },
-          "subject": {
-            "$ref": "#/components/schemas/RoleAssignmentSubject"
-          }
-        },
-        "required": [
-          "subject",
-          "role",
-          "created_at"
-        ],
-        "type": "object"
-      },
-      "RoleAssignmentGrant": {
-        "additionalProperties": false,
-        "properties": {
-          "resource": {
-            "$ref": "#/components/schemas/RoleAssignmentResource"
-          },
-          "role": {
-            "$ref": "#/components/schemas/Role"
-          },
-          "subject": {
-            "$ref": "#/components/schemas/RoleAssignmentGrantSubject"
-          }
-        },
-        "required": [
-          "subject",
-          "role",
-          "resource"
-        ],
-        "type": "object"
-      },
-      "RoleAssignmentGrantSubject": {
-        "additionalProperties": false,
-        "properties": {
-          "subject_id": {
-            "description": "ID of the subject; your tenant ID for a `tenant` subject.",
-            "maxLength": 255,
-            "minLength": 1,
-            "type": "string"
-          },
-          "subject_type": {
-            "$ref": "#/components/schemas/RoleAssignmentSubjectType"
-          }
-        },
-        "required": [
-          "subject_id",
-          "subject_type"
-        ],
-        "type": "object"
-      },
       "RoleAssignmentResource": {
         "additionalProperties": false,
         "properties": {
@@ -4756,36 +4742,12 @@
         ],
         "type": "string"
       },
-      "RoleAssignmentRevocation": {
-        "additionalProperties": false,
-        "properties": {
-          "resource_id": {
-            "description": "ID of the resource.",
-            "minLength": 1,
-            "type": "string"
-          },
-          "subject_id": {
-            "description": "ID of the subject; your tenant ID for everyone in the tenant.",
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": [
-          "subject_id",
-          "resource_id"
-        ],
-        "type": "object"
-      },
       "RoleAssignmentSubject": {
         "additionalProperties": false,
         "properties": {
-          "subject_display_name": {
-            "description": "Human-readable name; the subject ID when no name is known.",
-            "minLength": 1,
-            "type": "string"
-          },
           "subject_id": {
-            "description": "Subject id.",
+            "description": "ID of the subject; your tenant ID for a `tenant` subject.",
+            "maxLength": 255,
             "minLength": 1,
             "type": "string"
           },
@@ -4795,8 +4757,7 @@
         },
         "required": [
           "subject_id",
-          "subject_type",
-          "subject_display_name"
+          "subject_type"
         ],
         "type": "object"
       },
@@ -7801,7 +7762,7 @@
             "default": [],
             "description": "Roles to grant (up to 50).",
             "items": {
-              "$ref": "#/components/schemas/RoleAssignmentGrant"
+              "$ref": "#/components/schemas/UpdateRoleAssignmentsRequestGrant"
             },
             "maxItems": 50,
             "type": "array"
@@ -7810,12 +7771,53 @@
             "default": [],
             "description": "Subjects whose roles on a resource are removed (up to 50).",
             "items": {
-              "$ref": "#/components/schemas/RoleAssignmentRevocation"
+              "$ref": "#/components/schemas/UpdateRoleAssignmentsRequestRevocation"
             },
             "maxItems": 50,
             "type": "array"
           }
         },
+        "type": "object"
+      },
+      "UpdateRoleAssignmentsRequestGrant": {
+        "additionalProperties": false,
+        "properties": {
+          "resource": {
+            "$ref": "#/components/schemas/RoleAssignmentResource"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/RoleAssignmentSubject"
+          }
+        },
+        "required": [
+          "subject",
+          "role",
+          "resource"
+        ],
+        "type": "object"
+      },
+      "UpdateRoleAssignmentsRequestRevocation": {
+        "additionalProperties": false,
+        "properties": {
+          "resource_id": {
+            "description": "ID of the resource.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "subject_id": {
+            "description": "ID of the subject; your tenant ID for a `tenant` subject.",
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject_id",
+          "resource_id"
+        ],
         "type": "object"
       },
       "UpdateRoleAssignmentsResponse": {

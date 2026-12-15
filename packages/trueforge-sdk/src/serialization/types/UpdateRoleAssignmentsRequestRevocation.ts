@@ -4,15 +4,15 @@ import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
 
-export const RoleAssignmentRevocation: core.serialization.ObjectSchema<
-    serializers.RoleAssignmentRevocation.Raw,
-    TrueForge.RoleAssignmentRevocation
+export const UpdateRoleAssignmentsRequestRevocation: core.serialization.ObjectSchema<
+    serializers.UpdateRoleAssignmentsRequestRevocation.Raw,
+    TrueForge.UpdateRoleAssignmentsRequestRevocation
 > = core.serialization.object({
     resourceId: core.serialization.property("resource_id", core.serialization.string()),
     subjectId: core.serialization.property("subject_id", core.serialization.string()),
 });
 
-export declare namespace RoleAssignmentRevocation {
+export declare namespace UpdateRoleAssignmentsRequestRevocation {
     export interface Raw {
         resource_id: string;
         subject_id: string;

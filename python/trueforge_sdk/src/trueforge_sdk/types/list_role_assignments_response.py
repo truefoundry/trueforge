@@ -5,12 +5,12 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
-from .role_assignment import RoleAssignment
+from .list_role_assignments_response_item import ListRoleAssignmentsResponseItem
 from .token_pagination import TokenPagination
 
 
 class ListRoleAssignmentsResponse(UncheckedBaseModel):
-    data: typing.List[RoleAssignment]
+    data: typing.List[ListRoleAssignmentsResponseItem]
     pagination: TokenPagination
 
     if IS_PYDANTIC_V2:

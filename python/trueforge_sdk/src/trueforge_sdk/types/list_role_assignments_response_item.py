@@ -6,18 +6,18 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
+from .list_role_assignments_response_item_subject import ListRoleAssignmentsResponseItemSubject
 from .role import Role
-from .role_assignment_subject import RoleAssignmentSubject
 
 
-class RoleAssignment(UncheckedBaseModel):
+class ListRoleAssignmentsResponseItem(UncheckedBaseModel):
     created_at: dt.datetime = pydantic.Field()
     """
     When the role was granted (ISO-8601 UTC).
     """
 
     role: Role
-    subject: RoleAssignmentSubject
+    subject: ListRoleAssignmentsResponseItemSubject
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow")  # type: ignore # Pydantic v2

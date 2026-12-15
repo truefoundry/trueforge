@@ -1,4 +1,3 @@
-import type { TokenPagination } from '@truefoundry/trueforge-core/agent-session';
 import { HTTPException } from 'hono/http-exception';
 import type { IAccessControlStore } from '../db/accessControlStore';
 import type { IArtifactStore } from '../db/artifactStore';
@@ -8,10 +7,12 @@ import type { IUserStore } from '../db/userStore';
 import type { IVirtualAccountStore } from '../db/virtualAccountStore';
 import type { ResolvedPermission } from '../schemas/permissions';
 import type {
-  RoleAssignment,
-  RoleAssignmentGrant,
-  RoleAssignmentResourceType,
-  RoleAssignmentRevocation,
+  ListRoleAssignmentsResponse,
+  ListRoleAssignmentsResponseItem,
+  RoleAssignmentResource,
+  RoleAssignmentSubject,
+  UpdateRoleAssignmentsRequestGrant,
+  UpdateRoleAssignmentsRequestRevocation,
 } from '../schemas/roleAssignment';
 import { ROLES, RoleSchema } from '../schemas/roles';
 import type { Authorizer } from './authorizer';
@@ -31,7 +32,7 @@ export interface RoleGrantDeps<TTransaction> {
 export async function resourcePermissions<TTransaction>(input: {
   deps: Pick<RoleGrantDeps<TTransaction>, 'authorizer' | 'accessControlStore' | 'artifactStore' | 'teamStore'>;
   context: RequestContext;
-  resource_type: RoleAssignmentResourceType;
+  resource_type: RoleAssignmentResource['resource_type'];
   resource_ids: readonly string[];
 }): Promise<Record<string, ResolvedPermission[]>> {
   const { deps } = input;
@@ -52,12 +53,15 @@ function grantKey(input: { resource_id: string; subject_type: string; subject_id
 }
 
 /** Map key for one subject on one resource id. */
-function revocationKey(input: RoleAssignmentRevocation) {
+function revocationKey(input: UpdateRoleAssignmentsRequestRevocation) {
   return JSON.stringify([input.resource_id, input.subject_id]);
 }
 
 /** Rejects grants with a role foreign to the resource type, a foreign tenant, or two roles for one subject. */
-function validateGrants(input: { context: RequestContext; grants: readonly RoleAssignmentGrant[] }): void {
+function validateGrants(input: {
+  context: RequestContext;
+  grants: readonly UpdateRoleAssignmentsRequestGrant[];
+}): void {
   const rolesBySubjectResource = new Map<string, string>();
   for (const { subject, role, resource } of input.grants) {
     if (!ROLES.some(definition => definition.name === role && definition.resource_type === resource.resource_type)) {
@@ -83,8 +87,8 @@ function validateGrants(input: { context: RequestContext; grants: readonly RoleA
 export async function updateRoleGrants<TTransaction>(input: {
   deps: RoleGrantDeps<TTransaction>;
   context: RequestContext;
-  grants: readonly RoleAssignmentGrant[];
-  revocations: readonly RoleAssignmentRevocation[];
+  grants: readonly UpdateRoleAssignmentsRequestGrant[];
+  revocations: readonly UpdateRoleAssignmentsRequestRevocation[];
 }): Promise<void> {
   const { deps, context, grants, revocations } = input;
   const { tenant_id } = context;
@@ -110,7 +114,7 @@ export async function updateRoleGrants<TTransaction>(input: {
   }
 
   // Granted users, teams, and virtual accounts must exist in the tenant.
-  const idsOfType = (subject_type: RoleAssignmentGrant['subject']['subject_type']) => [
+  const idsOfType = (subject_type: RoleAssignmentSubject['subject_type']) => [
     ...new Set(grants.flatMap(({ subject }) => (subject.subject_type === subject_type ? [subject.subject_id] : []))),
   ];
   const lookups = [
@@ -179,11 +183,11 @@ export async function updateRoleGrants<TTransaction>(input: {
 export async function listRoleAssignments<TTransaction>(input: {
   deps: RoleGrantDeps<TTransaction>;
   context: RequestContext;
-  resource_type: RoleAssignmentResourceType;
+  resource_type: RoleAssignmentResource['resource_type'];
   resource_id: string;
   limit: number;
   page_token: string | undefined;
-}): Promise<{ data: RoleAssignment[]; pagination: TokenPagination }> {
+}): Promise<ListRoleAssignmentsResponse> {
   const { deps, context, resource_type, resource_id } = input;
   const { tenant_id } = context;
   const permissions = await resourcePermissions({ deps, context, resource_type, resource_ids: [resource_id] });
@@ -202,7 +206,7 @@ export async function listRoleAssignments<TTransaction>(input: {
     limit: input.limit,
     page_token: input.page_token,
   });
-  const assignments = data.flatMap((grant): RoleAssignment[] => {
+  const assignments = data.flatMap((grant): ListRoleAssignmentsResponseItem[] => {
     const role = RoleSchema.safeParse(grant.role);
     if (!role.success) {
       return [];
@@ -216,7 +220,7 @@ export async function listRoleAssignments<TTransaction>(input: {
       },
     ];
   });
-  const idsOfType = (subject_type: RoleAssignment['subject']['subject_type']) =>
+  const idsOfType = (subject_type: RoleAssignmentSubject['subject_type']) =>
     assignments.flatMap(({ subject }) => (subject.subject_type === subject_type ? [subject.subject_id] : []));
   const userIds = idsOfType('user');
   const teamIds = idsOfType('team');

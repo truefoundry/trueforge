@@ -8,7 +8,7 @@ import type * as TrueForge from "../../../../index.js";
  */
 export interface UpdateRoleAssignmentsRequest {
     /** Roles to grant (up to 50). */
-    grant?: TrueForge.RoleAssignmentGrant[];
+    grant?: TrueForge.UpdateRoleAssignmentsRequestGrant[];
     /** Subjects whose roles on a resource are removed (up to 50). */
-    revoke?: TrueForge.RoleAssignmentRevocation[];
+    revoke?: TrueForge.UpdateRoleAssignmentsRequestRevocation[];
 }

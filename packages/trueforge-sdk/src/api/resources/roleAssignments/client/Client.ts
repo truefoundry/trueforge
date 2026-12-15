@@ -45,7 +45,7 @@ export class RoleAssignmentsClient {
     public async list(
         request: TrueForge.ListRoleAssignmentsRequest,
         requestOptions?: RoleAssignmentsClient.RequestOptions,
-    ): Promise<core.Page<TrueForge.RoleAssignment, TrueForge.ListRoleAssignmentsResponse>> {
+    ): Promise<core.Page<TrueForge.ListRoleAssignmentsResponseItem, TrueForge.ListRoleAssignmentsResponse>> {
         const list = core.HttpResponsePromise.interceptFunction(
             async (
                 request: TrueForge.ListRoleAssignmentsRequest,
@@ -162,7 +162,7 @@ export class RoleAssignmentsClient {
             },
         );
         const dataWithRawResponse = await list(request).withRawResponse();
-        return new core.Page<TrueForge.RoleAssignment, TrueForge.ListRoleAssignmentsResponse>({
+        return new core.Page<TrueForge.ListRoleAssignmentsResponseItem, TrueForge.ListRoleAssignmentsResponse>({
             response: dataWithRawResponse.data,
             rawResponse: dataWithRawResponse.rawResponse,
             hasNextPage: (response) =>

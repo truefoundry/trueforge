@@ -5,15 +5,21 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
-from .role import Role
-from .role_assignment_grant_subject import RoleAssignmentGrantSubject
-from .role_assignment_resource import RoleAssignmentResource
+from .role_assignment_subject_type import RoleAssignmentSubjectType
 
 
-class RoleAssignmentGrant(UncheckedBaseModel):
-    resource: RoleAssignmentResource
-    role: Role
-    subject: RoleAssignmentGrantSubject
+class ListRoleAssignmentsResponseItemSubject(UncheckedBaseModel):
+    subject_display_name: str = pydantic.Field()
+    """
+    Human-readable name; the subject ID when no name is known.
+    """
+
+    subject_id: str = pydantic.Field()
+    """
+    ID of the subject; your tenant ID for a `tenant` subject.
+    """
+
+    subject_type: RoleAssignmentSubjectType
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow")  # type: ignore # Pydantic v2

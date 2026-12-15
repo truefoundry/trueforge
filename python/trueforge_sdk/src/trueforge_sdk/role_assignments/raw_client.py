@@ -18,10 +18,10 @@ from ..errors.not_found_error import NotFoundError
 from ..errors.unauthorized_error import UnauthorizedError
 from ..errors.unprocessable_entity_error import UnprocessableEntityError
 from ..types.list_role_assignments_response import ListRoleAssignmentsResponse
+from ..types.list_role_assignments_response_item import ListRoleAssignmentsResponseItem
 from ..types.request_error_response import RequestErrorResponse
-from ..types.role_assignment import RoleAssignment
-from ..types.role_assignment_grant import RoleAssignmentGrant
-from ..types.role_assignment_revocation import RoleAssignmentRevocation
+from ..types.update_role_assignments_request_grant import UpdateRoleAssignmentsRequestGrant
+from ..types.update_role_assignments_request_revocation import UpdateRoleAssignmentsRequestRevocation
 from ..types.update_role_assignments_response import UpdateRoleAssignmentsResponse
 from pydantic import ValidationError
 
@@ -40,7 +40,7 @@ class RawRoleAssignmentsClient:
         limit: typing.Optional[int] = 25,
         page_token: typing.Optional[str] = None,
         request_options: typing.Optional[RequestOptions] = None,
-    ) -> SyncPager[RoleAssignment, ListRoleAssignmentsResponse]:
+    ) -> SyncPager[ListRoleAssignmentsResponseItem, ListRoleAssignmentsResponse]:
         """
         List the subjects granted a role on a resource, oldest grant first. Requires read access to the resource.
 
@@ -60,7 +60,7 @@ class RawRoleAssignmentsClient:
 
         Returns
         -------
-        SyncPager[RoleAssignment, ListRoleAssignmentsResponse]
+        SyncPager[ListRoleAssignmentsResponseItem, ListRoleAssignmentsResponse]
             Paginated role assignments.
         """
         _response = self._client_wrapper.httpx_client.request(
@@ -152,8 +152,8 @@ class RawRoleAssignmentsClient:
     def update(
         self,
         *,
-        grant: typing.Optional[typing.Sequence[RoleAssignmentGrant]] = OMIT,
-        revoke: typing.Optional[typing.Sequence[RoleAssignmentRevocation]] = OMIT,
+        grant: typing.Optional[typing.Sequence[UpdateRoleAssignmentsRequestGrant]] = OMIT,
+        revoke: typing.Optional[typing.Sequence[UpdateRoleAssignmentsRequestRevocation]] = OMIT,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> HttpResponse[UpdateRoleAssignmentsResponse]:
         """
@@ -161,10 +161,10 @@ class RawRoleAssignmentsClient:
 
         Parameters
         ----------
-        grant : typing.Optional[typing.Sequence[RoleAssignmentGrant]]
+        grant : typing.Optional[typing.Sequence[UpdateRoleAssignmentsRequestGrant]]
             Roles to grant (up to 50).
 
-        revoke : typing.Optional[typing.Sequence[RoleAssignmentRevocation]]
+        revoke : typing.Optional[typing.Sequence[UpdateRoleAssignmentsRequestRevocation]]
             Subjects whose roles on a resource are removed (up to 50).
 
         request_options : typing.Optional[RequestOptions]
@@ -180,10 +180,12 @@ class RawRoleAssignmentsClient:
             method="POST",
             json={
                 "grant": convert_and_respect_annotation_metadata(
-                    object_=grant, annotation=typing.Sequence[RoleAssignmentGrant], direction="write"
+                    object_=grant, annotation=typing.Sequence[UpdateRoleAssignmentsRequestGrant], direction="write"
                 ),
                 "revoke": convert_and_respect_annotation_metadata(
-                    object_=revoke, annotation=typing.Sequence[RoleAssignmentRevocation], direction="write"
+                    object_=revoke,
+                    annotation=typing.Sequence[UpdateRoleAssignmentsRequestRevocation],
+                    direction="write",
                 ),
             },
             headers={
@@ -289,7 +291,7 @@ class AsyncRawRoleAssignmentsClient:
         limit: typing.Optional[int] = 25,
         page_token: typing.Optional[str] = None,
         request_options: typing.Optional[RequestOptions] = None,
-    ) -> AsyncPager[RoleAssignment, ListRoleAssignmentsResponse]:
+    ) -> AsyncPager[ListRoleAssignmentsResponseItem, ListRoleAssignmentsResponse]:
         """
         List the subjects granted a role on a resource, oldest grant first. Requires read access to the resource.
 
@@ -309,7 +311,7 @@ class AsyncRawRoleAssignmentsClient:
 
         Returns
         -------
-        AsyncPager[RoleAssignment, ListRoleAssignmentsResponse]
+        AsyncPager[ListRoleAssignmentsResponseItem, ListRoleAssignmentsResponse]
             Paginated role assignments.
         """
         _response = await self._client_wrapper.httpx_client.request(
@@ -404,8 +406,8 @@ class AsyncRawRoleAssignmentsClient:
     async def update(
         self,
         *,
-        grant: typing.Optional[typing.Sequence[RoleAssignmentGrant]] = OMIT,
-        revoke: typing.Optional[typing.Sequence[RoleAssignmentRevocation]] = OMIT,
+        grant: typing.Optional[typing.Sequence[UpdateRoleAssignmentsRequestGrant]] = OMIT,
+        revoke: typing.Optional[typing.Sequence[UpdateRoleAssignmentsRequestRevocation]] = OMIT,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> AsyncHttpResponse[UpdateRoleAssignmentsResponse]:
         """
@@ -413,10 +415,10 @@ class AsyncRawRoleAssignmentsClient:
 
         Parameters
         ----------
-        grant : typing.Optional[typing.Sequence[RoleAssignmentGrant]]
+        grant : typing.Optional[typing.Sequence[UpdateRoleAssignmentsRequestGrant]]
             Roles to grant (up to 50).
 
-        revoke : typing.Optional[typing.Sequence[RoleAssignmentRevocation]]
+        revoke : typing.Optional[typing.Sequence[UpdateRoleAssignmentsRequestRevocation]]
             Subjects whose roles on a resource are removed (up to 50).
 
         request_options : typing.Optional[RequestOptions]
@@ -432,10 +434,12 @@ class AsyncRawRoleAssignmentsClient:
             method="POST",
             json={
                 "grant": convert_and_respect_annotation_metadata(
-                    object_=grant, annotation=typing.Sequence[RoleAssignmentGrant], direction="write"
+                    object_=grant, annotation=typing.Sequence[UpdateRoleAssignmentsRequestGrant], direction="write"
                 ),
                 "revoke": convert_and_respect_annotation_metadata(
-                    object_=revoke, annotation=typing.Sequence[RoleAssignmentRevocation], direction="write"
+                    object_=revoke,
+                    annotation=typing.Sequence[UpdateRoleAssignmentsRequestRevocation],
+                    direction="write",
                 ),
             },
             headers={

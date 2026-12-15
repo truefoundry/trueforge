@@ -3,20 +3,20 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
-import { RoleAssignment } from "./RoleAssignment.js";
+import { ListRoleAssignmentsResponseItem } from "./ListRoleAssignmentsResponseItem.js";
 import { TokenPagination } from "./TokenPagination.js";
 
 export const ListRoleAssignmentsResponse: core.serialization.ObjectSchema<
     serializers.ListRoleAssignmentsResponse.Raw,
     TrueForge.ListRoleAssignmentsResponse
 > = core.serialization.object({
-    data: core.serialization.list(RoleAssignment),
+    data: core.serialization.list(ListRoleAssignmentsResponseItem),
     pagination: TokenPagination,
 });
 
 export declare namespace ListRoleAssignmentsResponse {
     export interface Raw {
-        data: RoleAssignment.Raw[];
+        data: ListRoleAssignmentsResponseItem.Raw[];
         pagination: TokenPagination.Raw;
     }
 }

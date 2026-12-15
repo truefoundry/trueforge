@@ -162,6 +162,8 @@ if typing.TYPE_CHECKING:
     from .list_permissions_resources import ListPermissionsResources
     from .list_permissions_response import ListPermissionsResponse
     from .list_role_assignments_response import ListRoleAssignmentsResponse
+    from .list_role_assignments_response_item import ListRoleAssignmentsResponseItem
+    from .list_role_assignments_response_item_subject import ListRoleAssignmentsResponseItemSubject
     from .list_sandbox_environments_response import ListSandboxEnvironmentsResponse
     from .list_schedule_runs_response import ListScheduleRunsResponse
     from .list_schedules_response import ListSchedulesResponse
@@ -236,12 +238,8 @@ if typing.TYPE_CHECKING:
     from .response_format_json_schema_json_schema import ResponseFormatJsonSchemaJsonSchema
     from .response_format_text import ResponseFormatText
     from .role import Role
-    from .role_assignment import RoleAssignment
-    from .role_assignment_grant import RoleAssignmentGrant
-    from .role_assignment_grant_subject import RoleAssignmentGrantSubject
     from .role_assignment_resource import RoleAssignmentResource
     from .role_assignment_resource_type import RoleAssignmentResourceType
-    from .role_assignment_revocation import RoleAssignmentRevocation
     from .role_assignment_subject import RoleAssignmentSubject
     from .role_assignment_subject_type import RoleAssignmentSubjectType
     from .runtime_config import RuntimeConfig
@@ -352,6 +350,8 @@ if typing.TYPE_CHECKING:
     from .turn_user_event_message import TurnUserEventMessage
     from .unsupported_auto_routing import UnsupportedAutoRouting
     from .update_artifact_response import UpdateArtifactResponse
+    from .update_role_assignments_request_grant import UpdateRoleAssignmentsRequestGrant
+    from .update_role_assignments_request_revocation import UpdateRoleAssignmentsRequestRevocation
     from .update_role_assignments_response import UpdateRoleAssignmentsResponse
     from .user import User
     from .user_mcp_auth_continue_event import UserMcpAuthContinueEvent
@@ -528,6 +528,8 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ListPermissionsResources": ".list_permissions_resources",
     "ListPermissionsResponse": ".list_permissions_response",
     "ListRoleAssignmentsResponse": ".list_role_assignments_response",
+    "ListRoleAssignmentsResponseItem": ".list_role_assignments_response_item",
+    "ListRoleAssignmentsResponseItemSubject": ".list_role_assignments_response_item_subject",
     "ListSandboxEnvironmentsResponse": ".list_sandbox_environments_response",
     "ListScheduleRunsResponse": ".list_schedule_runs_response",
     "ListSchedulesResponse": ".list_schedules_response",
@@ -602,12 +604,8 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ResponseFormatJsonSchemaJsonSchema": ".response_format_json_schema_json_schema",
     "ResponseFormatText": ".response_format_text",
     "Role": ".role",
-    "RoleAssignment": ".role_assignment",
-    "RoleAssignmentGrant": ".role_assignment_grant",
-    "RoleAssignmentGrantSubject": ".role_assignment_grant_subject",
     "RoleAssignmentResource": ".role_assignment_resource",
     "RoleAssignmentResourceType": ".role_assignment_resource_type",
-    "RoleAssignmentRevocation": ".role_assignment_revocation",
     "RoleAssignmentSubject": ".role_assignment_subject",
     "RoleAssignmentSubjectType": ".role_assignment_subject_type",
     "RuntimeConfig": ".runtime_config",
@@ -718,6 +716,8 @@ _dynamic_imports: typing.Dict[str, str] = {
     "TurnUserEventMessage": ".turn_user_event_message",
     "UnsupportedAutoRouting": ".unsupported_auto_routing",
     "UpdateArtifactResponse": ".update_artifact_response",
+    "UpdateRoleAssignmentsRequestGrant": ".update_role_assignments_request_grant",
+    "UpdateRoleAssignmentsRequestRevocation": ".update_role_assignments_request_revocation",
     "UpdateRoleAssignmentsResponse": ".update_role_assignments_response",
     "User": ".user",
     "UserMcpAuthContinueEvent": ".user_mcp_auth_continue_event",
@@ -918,6 +918,8 @@ __all__ = [
     "ListPermissionsResources",
     "ListPermissionsResponse",
     "ListRoleAssignmentsResponse",
+    "ListRoleAssignmentsResponseItem",
+    "ListRoleAssignmentsResponseItemSubject",
     "ListSandboxEnvironmentsResponse",
     "ListScheduleRunsResponse",
     "ListSchedulesResponse",
@@ -992,12 +994,8 @@ __all__ = [
     "ResponseFormatJsonSchemaJsonSchema",
     "ResponseFormatText",
     "Role",
-    "RoleAssignment",
-    "RoleAssignmentGrant",
-    "RoleAssignmentGrantSubject",
     "RoleAssignmentResource",
     "RoleAssignmentResourceType",
-    "RoleAssignmentRevocation",
     "RoleAssignmentSubject",
     "RoleAssignmentSubjectType",
     "RuntimeConfig",
@@ -1108,6 +1106,8 @@ __all__ = [
     "TurnUserEventMessage",
     "UnsupportedAutoRouting",
     "UpdateArtifactResponse",
+    "UpdateRoleAssignmentsRequestGrant",
+    "UpdateRoleAssignmentsRequestRevocation",
     "UpdateRoleAssignmentsResponse",
     "User",
     "UserMcpAuthContinueEvent",

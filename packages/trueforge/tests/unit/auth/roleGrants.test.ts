@@ -11,7 +11,10 @@ import type { Database } from '../../../src/db/sqlite/types';
 import { EmptyTeamStore, type ITeamStore } from '../../../src/db/teamStore';
 import type { IUserStore } from '../../../src/db/userStore';
 import { EmptyVirtualAccountStore, type IVirtualAccountStore } from '../../../src/db/virtualAccountStore';
-import type { RoleAssignmentGrant, RoleAssignmentRevocation } from '../../../src/schemas/roleAssignment';
+import type {
+  UpdateRoleAssignmentsRequestGrant,
+  UpdateRoleAssignmentsRequestRevocation,
+} from '../../../src/schemas/roleAssignment';
 import type { Role } from '../../../src/schemas/roles';
 
 const TENANT = 'default';
@@ -48,7 +51,7 @@ function contextFor(caller: string): RequestContext {
   };
 }
 
-function artifactGrant(input: { subject: RoleGrantSubject; role: Role }): RoleAssignmentGrant {
+function artifactGrant(input: { subject: RoleGrantSubject; role: Role }): UpdateRoleAssignmentsRequestGrant {
   return { ...input, resource: { resource_type: 'artifact', resource_id: ARTIFACT_ID } };
 }
 
@@ -63,8 +66,8 @@ describe('updateRoleGrants', () => {
 
   function update(input: {
     caller: string;
-    grants?: RoleAssignmentGrant[];
-    revocations?: RoleAssignmentRevocation[];
+    grants?: UpdateRoleAssignmentsRequestGrant[];
+    revocations?: UpdateRoleAssignmentsRequestRevocation[];
   }): Promise<void> {
     return updateRoleGrants({
       deps,
@@ -253,7 +256,7 @@ describe('updateRoleGrants', () => {
   });
 
   it('rejects invalid grants', async () => {
-    const invalid: RoleAssignmentGrant[] = [
+    const invalid: UpdateRoleAssignmentsRequestGrant[] = [
       artifactGrant({ subject: user('alice'), role: 'session-viewer' }),
       artifactGrant({ subject: { subject_type: 'tenant', subject_id: 'other-tenant' }, role: 'artifact-viewer' }),
       artifactGrant({ subject: user('nobody'), role: 'artifact-viewer' }),

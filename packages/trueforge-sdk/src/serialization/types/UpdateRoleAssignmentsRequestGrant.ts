@@ -4,22 +4,22 @@ import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
 import { Role } from "./Role.js";
-import { RoleAssignmentGrantSubject } from "./RoleAssignmentGrantSubject.js";
 import { RoleAssignmentResource } from "./RoleAssignmentResource.js";
+import { RoleAssignmentSubject } from "./RoleAssignmentSubject.js";
 
-export const RoleAssignmentGrant: core.serialization.ObjectSchema<
-    serializers.RoleAssignmentGrant.Raw,
-    TrueForge.RoleAssignmentGrant
+export const UpdateRoleAssignmentsRequestGrant: core.serialization.ObjectSchema<
+    serializers.UpdateRoleAssignmentsRequestGrant.Raw,
+    TrueForge.UpdateRoleAssignmentsRequestGrant
 > = core.serialization.object({
     resource: RoleAssignmentResource,
     role: Role,
-    subject: RoleAssignmentGrantSubject,
+    subject: RoleAssignmentSubject,
 });
 
-export declare namespace RoleAssignmentGrant {
+export declare namespace UpdateRoleAssignmentsRequestGrant {
     export interface Raw {
         resource: RoleAssignmentResource.Raw;
         role: Role.Raw;
-        subject: RoleAssignmentGrantSubject.Raw;
+        subject: RoleAssignmentSubject.Raw;
     }
 }

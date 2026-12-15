@@ -2,9 +2,9 @@
 
 import type * as TrueForge from "../index.js";
 
-export interface RoleAssignment {
+export interface ListRoleAssignmentsResponseItem {
     /** When the role was granted (ISO-8601 UTC). */
     createdAt: Date;
     role: TrueForge.Role;
-    subject: TrueForge.RoleAssignmentSubject;
+    subject: TrueForge.ListRoleAssignmentsResponseItemSubject;
 }

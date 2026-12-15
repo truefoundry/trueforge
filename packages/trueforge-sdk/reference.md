@@ -1188,7 +1188,7 @@ await client.models.list();
 </details>
 
 ## RoleAssignments
-<details><summary><code>client.roleAssignments.<a href="/src/api/resources/roleAssignments/client/Client.ts">list</a>({ ...params }) -> core.Page&lt;TrueForge.RoleAssignment, TrueForge.ListRoleAssignmentsResponse&gt;</code></summary>
+<details><summary><code>client.roleAssignments.<a href="/src/api/resources/roleAssignments/client/Client.ts">list</a>({ ...params }) -> core.Page&lt;TrueForge.ListRoleAssignmentsResponseItem, TrueForge.ListRoleAssignmentsResponse&gt;</code></summary>
 <dl>
 <dd>
 

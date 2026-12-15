@@ -3,20 +3,20 @@
 import type * as TrueForge from "../../../../../api/index.js";
 import * as core from "../../../../../core/index.js";
 import type * as serializers from "../../../../index.js";
-import { RoleAssignmentGrant } from "../../../../types/RoleAssignmentGrant.js";
-import { RoleAssignmentRevocation } from "../../../../types/RoleAssignmentRevocation.js";
+import { UpdateRoleAssignmentsRequestGrant } from "../../../../types/UpdateRoleAssignmentsRequestGrant.js";
+import { UpdateRoleAssignmentsRequestRevocation } from "../../../../types/UpdateRoleAssignmentsRequestRevocation.js";
 
 export const UpdateRoleAssignmentsRequest: core.serialization.Schema<
     serializers.UpdateRoleAssignmentsRequest.Raw,
     TrueForge.UpdateRoleAssignmentsRequest
 > = core.serialization.object({
-    grant: core.serialization.list(RoleAssignmentGrant).optional(),
-    revoke: core.serialization.list(RoleAssignmentRevocation).optional(),
+    grant: core.serialization.list(UpdateRoleAssignmentsRequestGrant).optional(),
+    revoke: core.serialization.list(UpdateRoleAssignmentsRequestRevocation).optional(),
 });
 
 export declare namespace UpdateRoleAssignmentsRequest {
     export interface Raw {
-        grant?: RoleAssignmentGrant.Raw[] | null;
-        revoke?: RoleAssignmentRevocation.Raw[] | null;
+        grant?: UpdateRoleAssignmentsRequestGrant.Raw[] | null;
+        revoke?: UpdateRoleAssignmentsRequestRevocation.Raw[] | null;
     }
 }

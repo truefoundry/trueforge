@@ -7,7 +7,7 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
 
 
-class RoleAssignmentRevocation(UncheckedBaseModel):
+class UpdateRoleAssignmentsRequestRevocation(UncheckedBaseModel):
     resource_id: str = pydantic.Field()
     """
     ID of the resource.
@@ -15,7 +15,7 @@ class RoleAssignmentRevocation(UncheckedBaseModel):
 
     subject_id: str = pydantic.Field()
     """
-    ID of the subject; your tenant ID for everyone in the tenant.
+    ID of the subject; your tenant ID for a `tenant` subject.
     """
 
     if IS_PYDANTIC_V2:

@@ -1514,7 +1514,7 @@ client.role_assignments.update()
 <dl>
 <dd>
 
-**grant:** `typing.Optional[typing.List[RoleAssignmentGrant]]` — Roles to grant (up to 50).
+**grant:** `typing.Optional[typing.List[UpdateRoleAssignmentsRequestGrant]]` — Roles to grant (up to 50).
     
 </dd>
 </dl>
@@ -1522,7 +1522,7 @@ client.role_assignments.update()
 <dl>
 <dd>
 
-**revoke:** `typing.Optional[typing.List[RoleAssignmentRevocation]]` — Subjects whose roles on a resource are removed (up to 50).
+**revoke:** `typing.Optional[typing.List[UpdateRoleAssignmentsRequestRevocation]]` — Subjects whose roles on a resource are removed (up to 50).
     
 </dd>
 </dl>

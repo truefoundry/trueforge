@@ -6,9 +6,9 @@ from ..core.client_wrapper import AsyncClientWrapper, SyncClientWrapper
 from ..core.pagination import AsyncPager, SyncPager
 from ..core.request_options import RequestOptions
 from ..types.list_role_assignments_response import ListRoleAssignmentsResponse
-from ..types.role_assignment import RoleAssignment
-from ..types.role_assignment_grant import RoleAssignmentGrant
-from ..types.role_assignment_revocation import RoleAssignmentRevocation
+from ..types.list_role_assignments_response_item import ListRoleAssignmentsResponseItem
+from ..types.update_role_assignments_request_grant import UpdateRoleAssignmentsRequestGrant
+from ..types.update_role_assignments_request_revocation import UpdateRoleAssignmentsRequestRevocation
 from ..types.update_role_assignments_response import UpdateRoleAssignmentsResponse
 from .raw_client import AsyncRawRoleAssignmentsClient, RawRoleAssignmentsClient
 
@@ -38,7 +38,7 @@ class RoleAssignmentsClient:
         limit: typing.Optional[int] = 25,
         page_token: typing.Optional[str] = None,
         request_options: typing.Optional[RequestOptions] = None,
-    ) -> SyncPager[RoleAssignment, ListRoleAssignmentsResponse]:
+    ) -> SyncPager[ListRoleAssignmentsResponseItem, ListRoleAssignmentsResponse]:
         """
         List the subjects granted a role on a resource, oldest grant first. Requires read access to the resource.
 
@@ -58,7 +58,7 @@ class RoleAssignmentsClient:
 
         Returns
         -------
-        SyncPager[RoleAssignment, ListRoleAssignmentsResponse]
+        SyncPager[ListRoleAssignmentsResponseItem, ListRoleAssignmentsResponse]
             Paginated role assignments.
 
         Examples
@@ -85,8 +85,8 @@ class RoleAssignmentsClient:
     def update(
         self,
         *,
-        grant: typing.Optional[typing.Sequence[RoleAssignmentGrant]] = OMIT,
-        revoke: typing.Optional[typing.Sequence[RoleAssignmentRevocation]] = OMIT,
+        grant: typing.Optional[typing.Sequence[UpdateRoleAssignmentsRequestGrant]] = OMIT,
+        revoke: typing.Optional[typing.Sequence[UpdateRoleAssignmentsRequestRevocation]] = OMIT,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> UpdateRoleAssignmentsResponse:
         """
@@ -94,10 +94,10 @@ class RoleAssignmentsClient:
 
         Parameters
         ----------
-        grant : typing.Optional[typing.Sequence[RoleAssignmentGrant]]
+        grant : typing.Optional[typing.Sequence[UpdateRoleAssignmentsRequestGrant]]
             Roles to grant (up to 50).
 
-        revoke : typing.Optional[typing.Sequence[RoleAssignmentRevocation]]
+        revoke : typing.Optional[typing.Sequence[UpdateRoleAssignmentsRequestRevocation]]
             Subjects whose roles on a resource are removed (up to 50).
 
         request_options : typing.Optional[RequestOptions]
@@ -144,7 +144,7 @@ class AsyncRoleAssignmentsClient:
         limit: typing.Optional[int] = 25,
         page_token: typing.Optional[str] = None,
         request_options: typing.Optional[RequestOptions] = None,
-    ) -> AsyncPager[RoleAssignment, ListRoleAssignmentsResponse]:
+    ) -> AsyncPager[ListRoleAssignmentsResponseItem, ListRoleAssignmentsResponse]:
         """
         List the subjects granted a role on a resource, oldest grant first. Requires read access to the resource.
 
@@ -164,7 +164,7 @@ class AsyncRoleAssignmentsClient:
 
         Returns
         -------
-        AsyncPager[RoleAssignment, ListRoleAssignmentsResponse]
+        AsyncPager[ListRoleAssignmentsResponseItem, ListRoleAssignmentsResponse]
             Paginated role assignments.
 
         Examples
@@ -200,8 +200,8 @@ class AsyncRoleAssignmentsClient:
     async def update(
         self,
         *,
-        grant: typing.Optional[typing.Sequence[RoleAssignmentGrant]] = OMIT,
-        revoke: typing.Optional[typing.Sequence[RoleAssignmentRevocation]] = OMIT,
+        grant: typing.Optional[typing.Sequence[UpdateRoleAssignmentsRequestGrant]] = OMIT,
+        revoke: typing.Optional[typing.Sequence[UpdateRoleAssignmentsRequestRevocation]] = OMIT,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> UpdateRoleAssignmentsResponse:
         """
@@ -209,10 +209,10 @@ class AsyncRoleAssignmentsClient:
 
         Parameters
         ----------
-        grant : typing.Optional[typing.Sequence[RoleAssignmentGrant]]
+        grant : typing.Optional[typing.Sequence[UpdateRoleAssignmentsRequestGrant]]
             Roles to grant (up to 50).
 
-        revoke : typing.Optional[typing.Sequence[RoleAssignmentRevocation]]
+        revoke : typing.Optional[typing.Sequence[UpdateRoleAssignmentsRequestRevocation]]
             Subjects whose roles on a resource are removed (up to 50).
 
         request_options : typing.Optional[RequestOptions]

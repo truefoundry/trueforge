@@ -9,14 +9,12 @@ export const RoleAssignmentSubject: core.serialization.ObjectSchema<
     serializers.RoleAssignmentSubject.Raw,
     TrueForge.RoleAssignmentSubject
 > = core.serialization.object({
-    subjectDisplayName: core.serialization.property("subject_display_name", core.serialization.string()),
     subjectId: core.serialization.property("subject_id", core.serialization.string()),
     subjectType: core.serialization.property("subject_type", RoleAssignmentSubjectType),
 });
 
 export declare namespace RoleAssignmentSubject {
     export interface Raw {
-        subject_display_name: string;
         subject_id: string;
         subject_type: RoleAssignmentSubjectType.Raw;
     }
