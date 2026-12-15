@@ -100,15 +100,13 @@ export function SessionArtifactsCard({
     const folderOpen = asTree && openFolders.has(artifact.id);
     const selected = artifactPreviewKey(artifact) === selectedKey;
     const shareTrigger = (
-      <LightTooltip title="Share" side="bottom">
-        <button
-          type="button"
-          aria-label={`Share ${artifact.name}`}
-          className="text-text-secondary hover:text-text-primary flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-        >
-          <Icon name="share" size={14} />
-        </button>
-      </LightTooltip>
+      <button
+        type="button"
+        aria-label={`Share ${artifact.name}`}
+        className="text-text-secondary hover:text-text-primary flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
+      >
+        <Icon name="share" size={14} />
+      </button>
     );
     return (
       <>
@@ -131,7 +129,13 @@ export function SessionArtifactsCard({
             <Icon name={type.icon} size={14} className="text-primary-button-bg" />
             <span className="min-w-0 flex-1 truncate">{artifact.name}</span>
           </button>
-          {shareEnabled ? <ShareArtifactDialog artifact={artifact} trigger={shareTrigger} /> : null}
+          {shareEnabled ? (
+            <LightTooltip title="Share" side="bottom">
+              <span className="inline-flex">
+                <ShareArtifactDialog artifact={artifact} trigger={shareTrigger} />
+              </span>
+            </LightTooltip>
+          ) : null}
         </div>
         {folderOpen ? <div className="pl-3">{renderFolderFiles(artifact)}</div> : null}
       </>

@@ -135,20 +135,22 @@ export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }:
   // Session viewers/editors keep preview; only creators and managers can share artifacts.
   const shareControl =
     shareArtifact == null || !canManageSession ? undefined : (
-      <ShareArtifactDialog
-        artifact={shareArtifact}
-        trigger={
-          <LightTooltip title="Share" side="bottom">
-            <button
-              type="button"
-              aria-label={`Share ${shareArtifact.name}`}
-              className={auiButtonClass({ variant: 'ghost', size: 'icon', className: 'h-7 w-7' })}
-            >
-              <Icon name="share" size={14} />
-            </button>
-          </LightTooltip>
-        }
-      />
+      <LightTooltip title="Share" side="bottom">
+        <span className="inline-flex">
+          <ShareArtifactDialog
+            artifact={shareArtifact}
+            trigger={
+              <button
+                type="button"
+                aria-label={`Share ${shareArtifact.name}`}
+                className={auiButtonClass({ variant: 'ghost', size: 'icon', className: 'h-7 w-7' })}
+              >
+                <Icon name="share" size={14} />
+              </button>
+            }
+          />
+        </span>
+      </LightTooltip>
     );
   // Chat side pane leaves the flex flow when full (`absolute`). Keep its width so chat/artifacts
   // do not expand, otherwise minimize clip-path ends on a layout that has already shifted (jitter).
