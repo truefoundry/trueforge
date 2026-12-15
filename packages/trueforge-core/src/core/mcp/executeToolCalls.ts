@@ -39,7 +39,6 @@ export interface ExecuteToolCallsResult {
   createThreadEvents: AgentThreadCreateSubAgent[];
   sandboxCreated: SandboxInfo | undefined;
   authRequirementInfo: MCPAuthRequired[];
-  approvalRequiredToolCalls: InternalEnrichedToolCall[];
   clientSideToolCalls: InternalEnrichedToolCall[];
   events: RegisteredPassthroughEvent[];
 }
@@ -103,7 +102,6 @@ export async function executeToolCalls({
   const initializationInfo: MCPServerInitInfo[] = [];
   const createThreadEvents: AgentThreadCreateSubAgent[] = [];
   const authRequirementInfo: MCPAuthRequired[] = [];
-  const approvalRequiredToolCalls: InternalEnrichedToolCall[] = [];
   const clientSideToolCalls: InternalEnrichedToolCall[] = [];
   const passthroughEvents: RegisteredPassthroughEvent[] = [];
   let sandboxCreated: SandboxInfo | undefined;
@@ -115,7 +113,6 @@ export async function executeToolCalls({
       createThreadEvents,
       sandboxCreated,
       authRequirementInfo,
-      approvalRequiredToolCalls,
       clientSideToolCalls,
       events: passthroughEvents,
     };
@@ -217,8 +214,24 @@ export async function executeToolCalls({
       continue;
     }
 
+    // Whether a call needs approval is decided when the model's message arrives. A call that only needs
+    // it now was covered then by an allow_session policy that has since expired, e.g. while the turn was
+    // paused on another call. Fail closed: don't run it, and tell the model so it can call the tool again.
     if (isApprovalRequiredResponse(response)) {
-      approvalRequiredToolCalls.push(toolCall);
+      toolMessages.push({
+        message: {
+          role: 'tool',
+          tool_call_id: toolCall.id,
+          content: JSON.stringify({
+            error:
+              'Not run: the approval for this tool expired before the call ran. Call the tool again to request approval.',
+          }),
+        },
+        failure: true,
+        info: toolInfo,
+        isStructuredContent: false,
+        completedAt,
+      });
       continue;
     }
 
@@ -270,7 +283,6 @@ export async function executeToolCalls({
     createThreadEvents,
     sandboxCreated,
     authRequirementInfo,
-    approvalRequiredToolCalls,
     clientSideToolCalls,
     events: passthroughEvents,
   };
