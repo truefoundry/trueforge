@@ -76,7 +76,7 @@ import {
   type RequestContext,
   type ResolveRequestContext,
 } from '../auth/identity';
-import configuration from '../config';
+import configuration, { artifactsEnabledForTenant } from '../config';
 import type { IAccessControlStore } from '../db/accessControlStore';
 import type { AgentRecord, IAgentStore } from '../db/agentStore';
 import type { IArtifactStore } from '../db/artifactStore';
@@ -834,7 +834,7 @@ async function prepareTurnExecution<TTransaction>(input: {
           subject: createdBySubjectFromRequestContext(input.deps.requestContext),
           artifactStore: input.deps.artifactStore,
           resolveObjectStore: input.deps.resolveObjectStore,
-          artifactsConfig: configuration.STANDALONE ? undefined : configuration.ARTIFACTS,
+          artifactsEnabled: artifactsEnabledForTenant(input.session.tenant_id),
         });
   const resolver = createTurnResolver({
     mcpServerStore: input.deps.mcpServerStore,
@@ -2014,6 +2014,21 @@ export function createTurnsRouter<TTransaction>(deps: TurnsRouterDeps<TTransacti
         })
       ) {
         return c.json({ error: { message: FORBIDDEN_SESSION_ACCESS } }, 403);
+      }
+
+      // Enforced here, not only through model instructions. A missing referenced agent fails closed.
+      let downloadsAllowed: boolean;
+      if (session.record.agent.type === 'inline') {
+        downloadsAllowed = session.record.agent.spec.config.sandbox.file_downloads;
+      } else {
+        const agent = await deps.resolveAgentStore(requestContext).getAgent({
+          tenant_id: requestContext.tenant_id,
+          id: session.record.agent.id,
+        });
+        downloadsAllowed = agent?.manifest.config.sandbox.file_downloads === true;
+      }
+      if (!downloadsAllowed) {
+        return c.json({ error: { message: 'Sandbox file downloads are disabled' } }, 403);
       }
 
       // Loading the turn through the session is also a session-binding check: a turn id from another
