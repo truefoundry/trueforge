@@ -17,10 +17,30 @@ describe('AgentStepsCard', () => {
     expect(screen.getByTestId('agent-agent-steps-card').className).toMatch(/text-text-primary/);
     expect(screen.getByText(/1 tool call/)).toBeInTheDocument();
     expect(screen.getByText(/2 thoughts/)).toBeInTheDocument();
+    expect(screen.queryByTestId('agent-duration')).not.toBeInTheDocument();
     expect(screen.queryByText('step details')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Agent steps/i }));
     expect(onToggle).toHaveBeenCalledOnce();
+  });
+
+  it('shows the group duration on the right of the header', () => {
+    render(
+      <AgentStepsCard
+        toolCount={10}
+        thinkingCount={3}
+        durationText="12s"
+        expanded={false}
+        onToggle={() => {}}
+        dataTestPrefix="agent"
+      >
+        <div>step details</div>
+      </AgentStepsCard>,
+    );
+
+    expect(screen.getByTestId('agent-duration')).toHaveTextContent('12s');
+    expect(screen.getByTestId('agent-duration').className).toMatch(/ml-auto/);
+    expect(screen.getByTestId('agent-duration').className).toMatch(/text-text-secondary/);
   });
 
   it('shows expanded content, singular thought text, and active progress', () => {
