@@ -31,7 +31,6 @@ import type { Logger } from 'winston';
 import { z } from 'zod';
 import type { Authorizer } from '../auth/authorizer';
 import { createdBySubjectFromRequestContext, type RequestContext, type ResolveRequestContext } from '../auth/identity';
-import { SESSION_CREATOR_HAS_ACCESS_MESSAGE } from '../auth/roleGrants';
 import configuration from '../config';
 import type { AccessGrantRecord, IAccessControlStore } from '../db/accessControlStore';
 import type { AgentRecord, IAgentStore } from '../db/agentStore';
@@ -822,7 +821,7 @@ export function createSessionsRouter<TTransaction>(deps: SessionsRouterDeps<TTra
     }
     const userIds = toGrant.filter(subject => subject.subject_type === 'user').map(subject => subject.subject_id);
     if (userIds.includes(requestContext.subject.id)) {
-      throw new HTTPException(422, { message: SESSION_CREATOR_HAS_ACCESS_MESSAGE });
+      throw new HTTPException(422, { message: 'The session creator already has access.' });
     }
     if (userIds.length > 0) {
       const knownUsers = await deps.userStore.getUsersByIds({ context: requestContext, ids: userIds });
