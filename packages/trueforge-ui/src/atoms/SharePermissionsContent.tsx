@@ -58,7 +58,7 @@ export type SharePermissionsContentProps = {
   onTenantRoleChange?: (next: string) => void;
   /** New people always start with the default view role; the owner changes it afterwards. */
   onInvite: (users: DirectoryUser[]) => Promise<boolean>;
-  onCollaboratorRoleChange?: (subjectId: string, role: string) => void;
+  onCollaboratorRoleChange?: (params: { subjectId: string; role: string }) => void;
   onRemoveCollaborator: (subjectId: string) => void;
   onCopyLink: () => void;
 };
@@ -153,7 +153,7 @@ export function SharePermissionsContent({
                           disabled={updatingSubjectId === grant.subjectId}
                           ariaLabel={`Access role for ${label}`}
                           onChange={next => {
-                            if (canEditRole) onCollaboratorRoleChange(grant.subjectId, next);
+                            if (canEditRole) onCollaboratorRoleChange({ subjectId: grant.subjectId, role: next });
                           }}
                           onRemove={() => onRemoveCollaborator(grant.subjectId)}
                         />

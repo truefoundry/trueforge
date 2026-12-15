@@ -68,7 +68,7 @@ export type CreateTrueForgeServerOptions<
   configuration?: ConfigurationServer;
   /** Session sharing (collaborator invite + list). Optional. */
   sessionAccess?: SessionAccessServer;
-  /** Artifact sharing (collaborator invite + roles). Optional until the backend is ready. */
+  /** Artifact sharing (collaborator invite + roles). Optional; omit to hide the share UI. */
   artifactAccess?: ArtifactAccessServer;
   /** Authenticated caller identity. Used for tenant-scoped share copy. */
   getMe?: () => Promise<{ tenantId: string }>;
