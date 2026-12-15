@@ -206,22 +206,12 @@ export async function listRoleAssignments<TTransaction>(input: {
     limit: input.limit,
     page_token: input.page_token,
   });
-  const assignments = data.flatMap((grant): ListRoleAssignmentsResponseItem[] => {
+  const grants = data.flatMap(grant => {
     const role = RoleSchema.safeParse(grant.role);
-    if (!role.success) {
-      return [];
-    }
-    const { subject_type, subject_id } = grant;
-    return [
-      {
-        subject: { subject_type, subject_id, subject_display_name: subject_id },
-        role: role.data,
-        created_at: grant.created_at,
-      },
-    ];
+    return role.success ? [{ ...grant, role: role.data }] : [];
   });
   const idsOfType = (subject_type: RoleAssignmentSubject['subject_type']) =>
-    assignments.flatMap(({ subject }) => (subject.subject_type === subject_type ? [subject.subject_id] : []));
+    grants.flatMap(grant => (grant.subject_type === subject_type ? [grant.subject_id] : []));
   const userIds = idsOfType('user');
   const teamIds = idsOfType('team');
   const virtualAccountIds = idsOfType('virtual_account');
@@ -237,10 +227,15 @@ export async function listRoleAssignments<TTransaction>(input: {
     team: new Map(teams.map(team => [team.id, team.display_name])),
     virtual_account: new Map(virtualAccounts.map(account => [account.id, account.display_name])),
   };
-  for (const { subject } of assignments) {
-    if (subject.subject_type !== 'tenant') {
-      subject.subject_display_name = displayNames[subject.subject_type].get(subject.subject_id) ?? subject.subject_id;
-    }
-  }
+  const assignments = grants.map(({ subject_type, subject_id, role, created_at }): ListRoleAssignmentsResponseItem => ({
+    subject: {
+      subject_type,
+      subject_id,
+      subject_display_name:
+        (subject_type === 'tenant' ? undefined : displayNames[subject_type].get(subject_id)) ?? subject_id,
+    },
+    role,
+    created_at,
+  }));
   return { data: assignments, pagination };
 }

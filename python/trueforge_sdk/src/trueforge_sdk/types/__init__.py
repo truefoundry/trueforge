@@ -163,7 +163,6 @@ if typing.TYPE_CHECKING:
     from .list_permissions_response import ListPermissionsResponse
     from .list_role_assignments_response import ListRoleAssignmentsResponse
     from .list_role_assignments_response_item import ListRoleAssignmentsResponseItem
-    from .list_role_assignments_response_item_subject import ListRoleAssignmentsResponseItemSubject
     from .list_sandbox_environments_response import ListSandboxEnvironmentsResponse
     from .list_schedule_runs_response import ListScheduleRunsResponse
     from .list_schedules_response import ListSchedulesResponse
@@ -529,7 +528,6 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ListPermissionsResponse": ".list_permissions_response",
     "ListRoleAssignmentsResponse": ".list_role_assignments_response",
     "ListRoleAssignmentsResponseItem": ".list_role_assignments_response_item",
-    "ListRoleAssignmentsResponseItemSubject": ".list_role_assignments_response_item_subject",
     "ListSandboxEnvironmentsResponse": ".list_sandbox_environments_response",
     "ListScheduleRunsResponse": ".list_schedule_runs_response",
     "ListSchedulesResponse": ".list_schedules_response",
@@ -919,7 +917,6 @@ __all__ = [
     "ListPermissionsResponse",
     "ListRoleAssignmentsResponse",
     "ListRoleAssignmentsResponseItem",
-    "ListRoleAssignmentsResponseItemSubject",
     "ListSandboxEnvironmentsResponse",
     "ListScheduleRunsResponse",
     "ListSchedulesResponse",

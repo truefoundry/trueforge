@@ -6,5 +6,5 @@ export interface ListRoleAssignmentsResponseItem {
     /** When the role was granted (ISO-8601 UTC). */
     createdAt: Date;
     role: TrueForge.Role;
-    subject: TrueForge.ListRoleAssignmentsResponseItemSubject;
+    subject: TrueForge.Subject;
 }

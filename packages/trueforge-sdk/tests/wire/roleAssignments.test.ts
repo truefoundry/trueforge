@@ -17,7 +17,7 @@ describe("RoleAssignmentsClient", () => {
                     subject: {
                         subject_display_name: "subject_display_name",
                         subject_id: "subject_id",
-                        subject_type: "user",
+                        subject_type: "subject_type",
                     },
                 },
             ],
@@ -40,7 +40,7 @@ describe("RoleAssignmentsClient", () => {
                     subject: {
                         subjectDisplayName: "subject_display_name",
                         subjectId: "subject_id",
-                        subjectType: "user",
+                        subjectType: "subject_type",
                     },
                 },
             ],

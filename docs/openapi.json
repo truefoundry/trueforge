@@ -3090,38 +3090,13 @@
             "$ref": "#/components/schemas/Role"
           },
           "subject": {
-            "$ref": "#/components/schemas/ListRoleAssignmentsResponseItemSubject"
+            "$ref": "#/components/schemas/Subject"
           }
         },
         "required": [
           "subject",
           "role",
           "created_at"
-        ],
-        "type": "object"
-      },
-      "ListRoleAssignmentsResponseItemSubject": {
-        "additionalProperties": false,
-        "properties": {
-          "subject_display_name": {
-            "description": "Human-readable name; the subject ID when no name is known.",
-            "minLength": 1,
-            "type": "string"
-          },
-          "subject_id": {
-            "description": "ID of the subject; your tenant ID for a `tenant` subject.",
-            "maxLength": 255,
-            "minLength": 1,
-            "type": "string"
-          },
-          "subject_type": {
-            "$ref": "#/components/schemas/RoleAssignmentSubjectType"
-          }
-        },
-        "required": [
-          "subject_id",
-          "subject_type",
-          "subject_display_name"
         ],
         "type": "object"
       },

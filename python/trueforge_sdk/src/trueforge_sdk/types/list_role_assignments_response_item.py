@@ -6,8 +6,8 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
-from .list_role_assignments_response_item_subject import ListRoleAssignmentsResponseItemSubject
 from .role import Role
+from .subject import Subject
 
 
 class ListRoleAssignmentsResponseItem(UncheckedBaseModel):
@@ -17,7 +17,7 @@ class ListRoleAssignmentsResponseItem(UncheckedBaseModel):
     """
 
     role: Role
-    subject: ListRoleAssignmentsResponseItemSubject
+    subject: Subject
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow")  # type: ignore # Pydantic v2

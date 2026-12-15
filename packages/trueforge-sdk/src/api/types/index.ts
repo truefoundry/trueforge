@@ -155,7 +155,6 @@ export * from "./ListPermissionsResources.js";
 export * from "./ListPermissionsResponse.js";
 export * from "./ListRoleAssignmentsResponse.js";
 export * from "./ListRoleAssignmentsResponseItem.js";
-export * from "./ListRoleAssignmentsResponseItemSubject.js";
 export * from "./ListSandboxEnvironmentsResponse.js";
 export * from "./ListScheduleRunsResponse.js";
 export * from "./ListSchedulesResponse.js";

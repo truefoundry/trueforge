@@ -3,8 +3,8 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
-import { ListRoleAssignmentsResponseItemSubject } from "./ListRoleAssignmentsResponseItemSubject.js";
 import { Role } from "./Role.js";
+import { Subject } from "./Subject.js";
 
 export const ListRoleAssignmentsResponseItem: core.serialization.ObjectSchema<
     serializers.ListRoleAssignmentsResponseItem.Raw,
@@ -12,13 +12,13 @@ export const ListRoleAssignmentsResponseItem: core.serialization.ObjectSchema<
 > = core.serialization.object({
     createdAt: core.serialization.property("created_at", core.serialization.date()),
     role: Role,
-    subject: ListRoleAssignmentsResponseItemSubject,
+    subject: Subject,
 });
 
 export declare namespace ListRoleAssignmentsResponseItem {
     export interface Raw {
         created_at: string;
         role: Role.Raw;
-        subject: ListRoleAssignmentsResponseItemSubject.Raw;
+        subject: Subject.Raw;
     }
 }

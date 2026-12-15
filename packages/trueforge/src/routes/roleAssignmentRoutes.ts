@@ -5,7 +5,7 @@
 import { createRoute } from '@hono/zod-openapi';
 import { RequestErrorResponseSchema } from '../schemas/errors';
 import {
-  ListRoleAssignmentsRequestQuerySchema,
+  ListRoleAssignmentsRequestSchema,
   ListRoleAssignmentsResponseSchema,
   UpdateRoleAssignmentsRequestSchema,
   UpdateRoleAssignmentsResponseSchema,
@@ -24,7 +24,7 @@ export const listRoleAssignmentsRoute = createRoute({
   'x-fern-sdk-method-name': 'list',
   'x-fern-pagination': TOKEN_PAGINATION,
   request: {
-    query: ListRoleAssignmentsRequestQuerySchema,
+    query: ListRoleAssignmentsRequestSchema,
   },
   responses: {
     200: {

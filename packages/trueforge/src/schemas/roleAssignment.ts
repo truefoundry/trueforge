@@ -33,7 +33,7 @@ export const RoleAssignmentResourceSchema = z
   .strict()
   .openapi('RoleAssignmentResource');
 
-export const ListRoleAssignmentsRequestQuerySchema = z
+export const ListRoleAssignmentsRequestSchema = z
   .object({
     ...RoleAssignmentResourceSchema.shape,
     limit: z.coerce
@@ -46,19 +46,11 @@ export const ListRoleAssignmentsRequestQuerySchema = z
       .describe(`Page size. Defaults to ${String(PAGE_LIMIT)}`),
     page_token: z.string().optional().describe('Opaque token from a previous response `next_page_token`.'),
   })
-  .openapi('ListRoleAssignmentsRequestQuery');
+  .openapi('ListRoleAssignmentsRequest');
 
 export const ListRoleAssignmentsResponseItemSchema = z
   .object({
-    subject: z
-      .object({
-        ...RoleAssignmentSubjectSchema.shape,
-        subject_display_name: SubjectSchema.shape.subject_display_name.describe(
-          'Human-readable name; the subject ID when no name is known.',
-        ),
-      })
-      .strict()
-      .openapi('ListRoleAssignmentsResponseItemSubject'),
+    subject: SubjectSchema,
     role: RoleSchema,
     created_at: z.iso.datetime().describe('When the role was granted (ISO-8601 UTC).'),
   })
