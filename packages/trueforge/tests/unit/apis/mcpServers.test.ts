@@ -1,5 +1,5 @@
 import { AgentSpecSchema } from '@truefoundry/trueforge-core/agent-session';
-import { configureOutboundUrlGuard } from '@truefoundry/trueforge-core/core';
+import { configureOutboundUrlGuard, RemoteMCP } from '@truefoundry/trueforge-core/core';
 import winston from 'winston';
 import { createCatalogRouter } from '../../../src/apis/catalog';
 import { createMcpServersRouter, createSettingsMcpServersRouter } from '../../../src/apis/mcpServers';
@@ -755,6 +755,21 @@ describe('mcp-servers routers', () => {
       ),
     );
     expect(emptyHeaders.status).toBe(400);
+  });
+
+  it('GET /{name}/tools returns 422 when any tool name starts with @', async () => {
+    await mcpServerStore.upsertServer({ tenant_id: 'default', name: 'tools-mcp', manifest: putBody });
+    const tool = (name: string) => ({ name, inputSchema: { type: 'object' as const } });
+    const listTools = jest.spyOn(RemoteMCP.prototype, 'listTools').mockResolvedValue({
+      result: { tools: [tool('search'), tool('@all')] },
+    } as Awaited<ReturnType<RemoteMCP['listTools']>>);
+    try {
+      const response = await mcpServersRouter.request('/tools-mcp/tools');
+      expect(response.status).toBe(422);
+      expect(await response.json()).toEqual({ error: { message: 'MCP tool names cannot start with @' } });
+    } finally {
+      listTools.mockRestore();
+    }
   });
 
   it('GET /{name}/authorize short-circuits non-DCR servers and 404s unknowns', async () => {

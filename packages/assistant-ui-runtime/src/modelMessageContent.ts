@@ -7,9 +7,32 @@ export type AssistantContentPart = ThreadAssistantMessagePart;
 
 export interface ToolCallContext {
   toolResults?: ReadonlyMap<string, string>;
+  toolResultCreatedAt?: ReadonlyMap<string, string>;
+  toolCallStartedAt?: ReadonlyMap<string, string>;
   pendingApprovals?: ReadonlyMap<string, { id: string }>;
   approvalDecisions?: ReadonlyMap<string, { id: string; approved: boolean; reason?: string }>;
   pendingResponses?: ReadonlyMap<string, PendingResponseRef>;
+}
+
+function toolCallTiming(options: {
+  startedAt: string | undefined;
+  completedAt: string | undefined;
+}): ToolCallPart['timing'] | undefined {
+  if (options.startedAt == null) {
+    return undefined;
+  }
+  const startedAt = Date.parse(options.startedAt);
+  if (!Number.isFinite(startedAt)) {
+    return undefined;
+  }
+  if (options.completedAt == null) {
+    return { startedAt };
+  }
+  const completedAt = Date.parse(options.completedAt);
+  if (!Number.isFinite(completedAt)) {
+    return { startedAt };
+  }
+  return { startedAt, completedAt };
 }
 
 export type SdkToolCall = NonNullable<ModelMessageEvent['toolCalls']>[number];
@@ -98,6 +121,11 @@ function toolCallToPart(toolCall: SdkToolCall, context?: ToolCallContext): ToolC
     isError = true;
   }
 
+  const timing = toolCallTiming({
+    startedAt: context?.toolCallStartedAt?.get(toolCall.id),
+    completedAt: context?.toolResultCreatedAt?.get(toolCall.id),
+  });
+
   return {
     type: 'tool-call',
     toolCallId: toolCall.id,
@@ -108,6 +136,7 @@ function toolCallToPart(toolCall: SdkToolCall, context?: ToolCallContext): ToolC
     ...(isError ? { isError: true } : {}),
     ...(approval != null ? { approval } : {}),
     ...(interrupt != null ? { interrupt } : {}),
+    ...(timing != null ? { timing } : {}),
   };
 }
 

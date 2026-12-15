@@ -5,6 +5,7 @@ import { useLayoutEffect, useMemo, useState } from 'react';
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../analytics/events.js';
 import { auiButtonClass } from '../atoms/lib/buttonClasses.js';
+import { cn } from '../atoms/lib/cn.js';
 import { useCompactLayout } from '../atoms/lib/CompactLayoutContext.js';
 import { useIsMobile } from '../atoms/lib/useIsMobile.js';
 import { LightTooltip } from '../atoms/primitives/Tooltip.js';
@@ -149,7 +150,10 @@ export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }:
         }
       />
     );
-  return (
+  // Chat side pane leaves the flex flow when full (`absolute`). Keep its width so chat/artifacts
+  // do not expand, otherwise minimize clip-path ends on a layout that has already shifted (jitter).
+  const reserveSideSlot = placement === 'full' && !fillContainer && !compact && !isMobile;
+  const panel = (
     <FilePreviewPanel
       name={folder == null || selectedPath == null ? target.name : filenameFromPath(selectedPath)}
       placement={placement}
@@ -191,5 +195,19 @@ export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }:
           }
         : {})}
     />
+  );
+
+  return (
+    <>
+      {reserveSideSlot ? (
+        <div
+          aria-hidden
+          data-slot="aui_file-preview-slot"
+          className={cn('pointer-events-none invisible h-full shrink-0', widthPx == null && 'w-1/2')}
+          style={widthPx != null ? { width: `${widthPx}px` } : undefined}
+        />
+      ) : null}
+      {panel}
+    </>
   );
 }
