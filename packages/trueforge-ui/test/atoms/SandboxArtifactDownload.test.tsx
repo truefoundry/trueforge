@@ -8,6 +8,13 @@ import { SlotsProvider } from '@/theme/SlotsProvider.js';
 import { ThemeProvider } from '@/theme/ThemeProvider.js';
 
 describe('parseSandboxArtifacts', () => {
+  it('returns no artifacts for oversized input instead of scanning it', () => {
+    const start = performance.now();
+    expect(parseSandboxArtifacts(`sandbox_artifacts\n${'['.repeat(20_000)}`)).toEqual([]);
+    expect(parseSandboxArtifacts(`${'['.repeat(20_000)}\n[a.txt](/tmp/a.txt)`)).toEqual([]);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
   it('parses tfy markdown-link pairs', () => {
     expect(parseSandboxArtifacts('[sample.js](/tmp/sample.js)\n[notes.txt](/tmp/notes.txt)')).toEqual([
       { name: 'sample.js', path: '/tmp/sample.js' },

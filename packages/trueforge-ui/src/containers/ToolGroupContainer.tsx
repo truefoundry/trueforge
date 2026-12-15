@@ -5,6 +5,7 @@ import { useState, type PropsWithChildren, type ReactNode } from 'react';
 
 import type { AgentStepStatus } from '../atoms/agent-chat/AgentStepRow.js';
 import { useSlot } from '../theme/SlotsProvider.js';
+import { readCodeModeParents } from '../utils/parallelToolGroups.js';
 import { toolResultIndicatesError } from '../utils/toolCallParsing.js';
 
 export type ThreadGroupPart = MessagePrimitive.GroupedParts.GroupPart;
@@ -40,7 +41,14 @@ function aggregateToolGroupStatus(
 export function ToolGroupContainer({ children, group }: PropsWithChildren<{ group: ThreadGroupPart }>) {
   const ToolGroupCard = useSlot('ToolGroupCard');
 
-  const toolCallCount = group.indices.length;
+  // Calls a sandbox script made nest under their exec, so they are not parallel calls of this group.
+  const toolCallCount = useAuiState(s => {
+    const codeModeParents = readCodeModeParents(s.message.metadata.custom);
+    return group.indices.filter(index => {
+      const part = s.message.parts[index];
+      return part?.type !== 'tool-call' || codeModeParents?.[part.toolCallId] == null;
+    }).length;
+  });
 
   const status = useAuiState(s => {
     const parts = group.indices
