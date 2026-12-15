@@ -45,6 +45,9 @@ describe('readFilePreview', () => {
       media: 'image',
       mimeType: 'image/png',
     });
+    await expect(
+      readFilePreview(new Blob(['<svg xmlns="http://www.w3.org/2000/svg"></svg>']), source('diagram.svg')),
+    ).resolves.toEqual({ status: 'svg', text: '<svg xmlns="http://www.w3.org/2000/svg"></svg>' });
     await expect(readFilePreview(new Blob([new Uint8Array([1, 2, 3])]), source('brief.pdf'))).resolves.toEqual({
       status: 'media',
       media: 'pdf',
@@ -109,6 +112,7 @@ describe('readFilePreview', () => {
     expect(inlinePreviewKind(source('Metrics', '/tmp/metrics.html'))).toBe('html');
     expect(inlinePreviewKind(source('chart.png'))).toBe('image');
     expect(inlinePreviewKind(source('brief.pdf'))).toBe('pdf');
+    expect(inlinePreviewKind(source('diagram.svg'))).toBe('svg');
     expect(inlinePreviewKind(source('main.py'))).toBeNull();
     expect(inlinePreviewKind(source('Sample HTML', '/tmp/Sample HTML'))).toBeNull();
   });

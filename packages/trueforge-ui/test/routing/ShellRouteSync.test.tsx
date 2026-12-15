@@ -302,6 +302,38 @@ describe('ShellRouteSync', () => {
     expect(pathname).toBe('/sessions/forbidden');
   });
 
+  it('ignores a late successful lookup after the user starts a New Chat', async () => {
+    let resolveLoad:
+      | ((value: { id: string; title: string; isMutable: boolean; createdAt: string; updatedAt: string }) => void)
+      | undefined;
+    renderSync({
+      initialEntries: ['/sessions/slow'],
+      getSession: () =>
+        new Promise(resolve => {
+          resolveLoad = resolve;
+        }),
+    });
+    await waitFor(() => expect(resolveLoad).toBeDefined());
+
+    act(() => {
+      shell.openDraft();
+    });
+
+    await act(async () => {
+      resolveLoad?.({
+        id: 'slow',
+        title: 'Slow',
+        isMutable: true,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+      });
+      await Promise.resolve();
+    });
+
+    expect(shell.pendingSessionId).toBeUndefined();
+    await waitFor(() => expect(pathname).toBe('/'));
+  });
+
   it('releases the boot URL wait when a superseded session load fails', async () => {
     const resolvers = new Map<
       string,

@@ -20,15 +20,16 @@ export class SandboxFileNotFoundError extends SandboxError {
 export class SandboxNotAvailableError extends SandboxError {
   readonly statusCode = 410;
 
-  constructor(sandboxId: string, message?: string) {
-    super(message ?? `Sandbox '${sandboxId}' no longer exists — it may have been auto-deleted`);
+  constructor(sandboxId: string) {
+    super(`Sandbox '${sandboxId}' no longer exists — it may have been auto-deleted`);
     this.name = 'SandboxNotAvailableError';
   }
 }
 
 export class SandboxErrorNotRecoverable extends SandboxNotAvailableError {
   constructor(sandboxId: string) {
-    super(sandboxId, `Sandbox '${sandboxId}' is in an unrecoverable error state`);
+    super(sandboxId);
+    this.message = `Sandbox '${sandboxId}' is in an unrecoverable error state`;
     this.name = 'SandboxErrorNotRecoverable';
   }
 }

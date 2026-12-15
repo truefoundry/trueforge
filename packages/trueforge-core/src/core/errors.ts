@@ -108,6 +108,16 @@ export class McpConnectionError extends AgentHarnessError {
 }
 
 /**
+ * A remote MCP server's paginated listing exceeded the aggregate page, item, or byte caps.
+ */
+export class McpListLimitExceededError extends McpConnectionError {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, 502, options);
+    this.name = 'McpListLimitExceededError';
+  }
+}
+
+/**
  * An MCP server's `auth.type: dcr` is unsatisfiable by configuration, not by a transient fault
  */
 export class McpDcrConfigurationError extends McpConnectionError {

@@ -39,6 +39,7 @@ export function AgentConfigDrawerContainer({ showClose = false }: { showClose?: 
   const AgentConfigPanel = useSlot('AgentConfigPanel');
   const AgentConfigEditors = useSlot('AgentConfigEditors');
   const [editor, setEditor] = useState<AgentConfigEditor | null>(null);
+  const [initialMcpConnectorId, setInitialMcpConnectorId] = useState<string | null>(null);
   const isBuilder = shellIsCreateAgent(shell.mode);
   const { draft: instructionDraft, flush: flushInstructions } = useAgentConfigInstructions();
   const closeDrawer = useCallback(() => {
@@ -52,7 +53,10 @@ export function AgentConfigDrawerContainer({ showClose = false }: { showClose?: 
   }, [catalog, isBuilder]);
 
   useEffect(() => {
-    if (!canManageAgent) setEditor(null);
+    if (!canManageAgent) {
+      setEditor(null);
+      setInitialMcpConnectorId(null);
+    }
   }, [canManageAgent]);
 
   useEffect(() => {
@@ -170,9 +174,12 @@ export function AgentConfigDrawerContainer({ showClose = false }: { showClose?: 
         skillsAvailable={capabilities?.skill.enabled === true}
         webSearchAvailable={capabilities?.webSearch?.enabled === true}
         memoryOffered={capabilities?.memory != null}
+        artifactsOffered={capabilities?.artifacts != null && capabilities.artifacts.status !== 'not_supported'}
         instructions={instructionDraft}
-        onOpenEditor={nextEditor => {
-          if (canManageAgent) setEditor(nextEditor);
+        onOpenEditor={(nextEditor, options) => {
+          if (!canManageAgent) return;
+          setEditor(nextEditor);
+          setInitialMcpConnectorId(options?.connectorId ?? null);
         }}
         onChange={updateSpec}
         disabled={!canManageAgent}
@@ -180,6 +187,7 @@ export function AgentConfigDrawerContainer({ showClose = false }: { showClose?: 
       />
       <AgentConfigEditors
         editor={editor}
+        initialMcpConnectorId={initialMcpConnectorId}
         spec={agentSpec}
         models={catalog.models}
         connectors={catalog.connectors}
@@ -194,7 +202,10 @@ export function AgentConfigDrawerContainer({ showClose = false }: { showClose?: 
         loadMcpTools={loadMcpTools}
         onRefreshConnectors={catalog.refreshConnectors}
         onChange={updateSpec}
-        onClose={() => setEditor(null)}
+        onClose={() => {
+          setEditor(null);
+          setInitialMcpConnectorId(null);
+        }}
       />
     </>
   );

@@ -6,6 +6,7 @@ import { auiButtonClass } from '../lib/buttonClasses.js';
 import { cn } from '../lib/cn.js';
 import { IS_CREATE_AGENT_METADATA_KEY } from '../lib/sessionCreateAgent.js';
 import { Button } from '../primitives/Button.js';
+import { IconButton } from '../primitives/IconButton.js';
 import type { AgentSessionDetailHeaderProps } from './types.js';
 
 export { buildAgentSessionShareUrl } from '../../utils/sessionShareUrl.js';
@@ -14,10 +15,9 @@ const HIDDEN_METADATA_KEYS = new Set(['is_create_agent', IS_CREATE_AGENT_METADAT
 
 function SessionsShareTrigger({ disabled }: { disabled?: boolean }) {
   return (
-    <button type="button" disabled={disabled} className={auiButtonClass({ variant: 'secondary', size: 'large' })}>
+    <IconButton type="button" disabled={disabled} aria-label="Share" tooltip="Share" variant="secondary">
       <Icon name="share" />
-      Share
-    </button>
+    </IconButton>
   );
 }
 
@@ -26,11 +26,16 @@ export function AgentSessionDetailHeader({
   sessionId,
   onClose,
   metadata,
+  agentBinding,
   resumeHref,
   onResume,
   resumeLabel,
   canResume = true,
   canShare = true,
+  artifactsSupported = false,
+  onOpenArtifacts,
+  onReload,
+  isReloading = false,
 }: AgentSessionDetailHeaderProps) {
   const PermissionGuard = useSlot('PermissionGuard');
   const ShareSessionDialog = useSlot('ShareSessionDialog');
@@ -38,14 +43,45 @@ export function AgentSessionDetailHeader({
     Object.entries(metadata ?? {}).filter(([key]) => !HIDDEN_METADATA_KEYS.has(key)),
   );
   const hasMetadata = Object.keys(visibleMetadata).length > 0;
+  const showArtifacts = artifactsSupported && onOpenArtifacts != null;
 
   return (
     <div className="flex shrink-0 flex-col border-b border-border">
       <div className="flex shrink-0 items-center gap-3 p-3">
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 pb-0.5">
-          <h2 className="min-w-0 truncate text-sm font-semibold leading-none text-text-primary">{title}</h2>
-          <code className="min-w-0 truncate font-mono text-xs leading-none text-text-secondary">{sessionId}</code>
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden pb-0.5">
+          <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
+            <h2 className="min-w-0 truncate text-sm font-semibold leading-none text-text-primary">{title}</h2>
+            <code className="min-w-0 truncate font-mono text-xs leading-none text-text-secondary">{sessionId}</code>
+          </div>
+          {agentBinding != null ? (
+            <span className="inline-flex shrink-0 items-center rounded-full border border-border bg-secondary-bg/40 px-2.5 py-1 text-xs text-text-secondary">
+              {agentBinding}
+            </span>
+          ) : null}
         </div>
+        {onReload != null ? (
+          <IconButton
+            type="button"
+            variant="secondary"
+            aria-label="Reload session"
+            tooltip="Reload session"
+            disabled={isReloading}
+            onClick={onReload}
+          >
+            <Icon name="refresh-cw" className={cn('size-3.5', isReloading && 'animate-spin')} />
+          </IconButton>
+        ) : null}
+        {showArtifacts ? (
+          <IconButton
+            type="button"
+            variant="secondary"
+            aria-label="Artifacts"
+            tooltip="Artifacts"
+            onClick={onOpenArtifacts}
+          >
+            <Icon name="gallery-horizontal-end" />
+          </IconButton>
+        ) : null}
         {canShare ? (
           <ShareSessionDialog sessionId={sessionId} trigger={<SessionsShareTrigger />} />
         ) : (

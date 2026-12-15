@@ -60,6 +60,7 @@ import type { ISandboxProviderStore } from './db/sandboxProviderStore';
 import type { IScheduleStore } from './db/scheduleStore';
 import type { ISessionMetricsStore } from './db/sessionMetricsStore';
 import type { ISkillStore } from './db/skillStore';
+import type { ITeamStore } from './db/teamStore';
 import type { WithTransaction } from './db/transaction';
 import type { IUserStore } from './db/userStore';
 import type { IWebSearchProviderStore } from './db/webSearchProviderStore';
@@ -353,6 +354,8 @@ export interface ServerDeps<TTransaction> {
   sessionStore: ISessionStore<TTransaction>;
   skillCatalog: SkillCatalog;
   tokenStore: IOAuthTokenStore<TTransaction>;
+  /** Tenant teams that artifacts can be shared with. */
+  teamStore: ITeamStore;
   /** Tenant users that sessions can be shared with. */
   userStore: IUserStore;
   webSearchCatalog: WebSearchCatalog;
@@ -406,6 +409,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
     createAuthRouter({
       oidcClient: deps.oidcClient,
       logger: deps.logger,
+      authenticator: deps.authenticator,
       authMiddleware,
     }),
   );
@@ -661,6 +665,9 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
         scheduleStore: deps.scheduleStore,
         sandboxEnvironmentStore: deps.sandboxEnvironmentStore,
         sessionStore: deps.sessionStore,
+        artifactStore: deps.artifactStore,
+        accessControlStore: deps.accessControlStore,
+        teamStore: deps.teamStore,
         resolveRequestContext,
       }),
       authMiddleware,

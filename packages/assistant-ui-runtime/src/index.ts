@@ -1,5 +1,16 @@
 /// <reference types="@assistant-ui/core/react" />
 
+export {
+  ARTIFACT_ATTACHMENT_MIME_TYPE,
+  ARTIFACT_FILE_ATTACHMENT_TYPE_PREFIX,
+  ARTIFACT_FOLDER_ATTACHMENT_TYPE,
+  artifactAttachmentType,
+  artifactPartToAttachment,
+  createArtifactAttachment,
+  isArtifactAttachment,
+  parseArtifactAttachment,
+  parseArtifactAttachmentType,
+} from './artifactAttachment.js';
 export { ASSISTANT_MESSAGE_STATUS_REASON, ASSISTANT_MESSAGE_STATUS_TYPE } from './assistantMessageStatus.js';
 export { trueForgeAttachmentAdapter } from './attachmentAdapter.js';
 export type { PendingApproval, PendingToolResponse } from './collectPending.js';
@@ -47,9 +58,10 @@ export {
   CANCELLATION_REASON_CUSTOM_KEY,
   MESSAGE_CUSTOM_KEY,
   isMcpServerAuthInfoList,
-  parallelToolGroupsCustom,
+  toolCallGroupingCustom,
 } from './messageCustomMetadata.js';
 export type {
+  CodeModeParents,
   McpAuthMessageCustomMetadata,
   ParallelToolGroups,
   SandboxMessageCustomMetadata,

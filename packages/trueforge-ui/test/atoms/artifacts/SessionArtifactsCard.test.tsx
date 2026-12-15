@@ -32,6 +32,8 @@ describe('SessionArtifactsCard', () => {
     );
 
     expect(screen.getByRole('heading', { name: 'Artifacts' })).toBeInTheDocument();
+    // One separator between each consecutive pair of the six visible rows.
+    expect(screen.getAllByRole('separator')).toHaveLength(5);
     expect(screen.getByText('a.png')).toBeInTheDocument();
     expect(screen.getByText('f.txt')).toBeInTheDocument();
     expect(screen.queryByText('g.png')).not.toBeInTheDocument();
@@ -64,6 +66,24 @@ describe('SessionArtifactsCard', () => {
     expect(screen.getByRole('status', { name: 'Loading artifacts' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Artifacts' })).toBeInTheDocument();
     expect(screen.queryByText('No artifacts yet')).not.toBeInTheDocument();
+  });
+
+  it('expands folders that already have an open nested file', () => {
+    const folder: Artifact = { ...artifact('folder-1', 'Site'), filesMetadata: folderMetadata };
+    const renderFolderFiles = vi.fn(() => <div>folder files</div>);
+    render(
+      <SessionArtifactsCard
+        artifacts={[folder]}
+        selectedKey={undefined}
+        onOpen={vi.fn()}
+        renderFolderFiles={renderFolderFiles}
+        foldersWithOpenFile={new Set(['folder-1'])}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: /Site/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('folder files')).toBeInTheDocument();
+    expect(renderFolderFiles).toHaveBeenCalledWith(folder);
   });
 
   it('expands a folder row in place to list its files, and collapses it again', () => {

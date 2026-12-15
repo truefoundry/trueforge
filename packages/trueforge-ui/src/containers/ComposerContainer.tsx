@@ -2,7 +2,7 @@
 
 import { ComposerPrimitive, useAui, useAuiState } from '@assistant-ui/react';
 import { useTrueForgeAgentSpec, useTrueForgeCancel } from '@truefoundry/trueforge-assistant-ui-runtime';
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../analytics/events.js';
@@ -10,12 +10,14 @@ import { withSessionProps } from '../analytics/sessionProps.js';
 import { isCatalogModelAvailable, keepsAutoModel, modelSelectionKey } from '../atoms/draft/autoModel.js';
 import { DraftCatalogProvider, useDraftCatalog } from '../atoms/draft/DraftCatalogProvider.js';
 import { useResolveDraftSandboxEnvironment } from '../atoms/environments/useResolveDraftSandboxEnvironment.js';
+import { PASTE_ATTACHMENT_MIN_CHARS, PASTED_TEXT_FILENAME_PREFIX } from '../constants/attachments.js';
 import { useComposerBusyState } from '../hooks/useComposerBusyState.js';
 import { useComposerPauseView } from '../hooks/useComposerPauseView.js';
 import { useActiveSessionCanManage } from '../hooks/useResourcePermissions.js';
 import { useServerCapabilities } from '../server/ServerContext.js';
 import { useOptionalShellMode } from '../server/ShellModeContext.js';
 import { SlotsProvider, useSlot, useSlotIsDefault } from '../theme/SlotsProvider.js';
+import { takeComposerDraftHandoff } from '../utils/composerDraftHandoff.js';
 import { partitionDroppedFiles } from '../utils/partitionDroppedFiles.js';
 import { ApprovalNavContainer } from './ApprovalNavContainer.js';
 import { AskUserContainer } from './AskUserContainer.js';
@@ -47,6 +49,8 @@ export function canSubmitComposer({
   return !disabled && !isBlocked && (hasText || hasAttachments) && (!requiresModel || hasModel);
 }
 
+let pastedTextCount = 0;
+
 function ComposerBody({
   placeholder,
   connectedToBanner = false,
@@ -60,6 +64,11 @@ function ComposerBody({
   const ComposerShell = useSlot('ComposerShell');
   const aui = useAui();
   const shell = useOptionalShellMode();
+  useLayoutEffect(() => {
+    // This happens when Assistant / a saved agent is selected and the runtime remounts with an empty composer.
+    const text = takeComposerDraftHandoff();
+    if (text != null) aui.composer().setText(text);
+  }, [aui]);
   const track = useTrackAnalytics();
   const sessionId = useAuiState(s => s.threadListItem.remoteId);
   const hasText = useAuiState(s => s.composer.text.trim().length > 0);
@@ -115,6 +124,24 @@ function ComposerBody({
     if (!canSubmit) return;
     event.preventDefault();
     submit();
+  };
+
+  // When a huge text is pasted, we stage it as a text/plain attachment so the textarea stays usable.
+  const onInputPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    if (event.clipboardData.files.length > 0) return;
+    const text = event.clipboardData.getData('text/plain');
+    if (text.length <= PASTE_ATTACHMENT_MIN_CHARS) return;
+    event.preventDefault();
+    pastedTextCount += 1;
+    const file = new File([text], `${PASTED_TEXT_FILENAME_PREFIX}${String(pastedTextCount)}.txt`, {
+      type: 'text/plain',
+    });
+    void aui
+      .composer()
+      .addAttachment(file)
+      .catch((error: unknown) => {
+        toaster?.showError(error);
+      });
   };
 
   return (
@@ -188,6 +215,7 @@ function ComposerBody({
                 disabled={disabled}
                 submitMode="enter"
                 onKeyDown={onInputKeyDown}
+                onPaste={onInputPaste}
                 aria-label="Message input"
                 className="text-text-primary placeholder:text-text-secondary/80 max-h-[10lh] min-h-10 w-full resize-none overflow-y-auto rounded-lg border-none bg-transparent px-1 py-1 text-base leading-normal shadow-none outline-none disabled:cursor-not-allowed"
               />

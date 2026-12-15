@@ -353,30 +353,6 @@
     0 0.0625rem 0.25rem color-mix(in oklab, var(--shadow-color) 6%, transparent);
 }
 
-/* Truncated chat-history title: ellipsis at rest, scroll full text on row hover. */
-.aui-thread-list-title-scroll {
-  display: inline-block;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  vertical-align: bottom;
-  /* Leave: snap back instantly (no transition). */
-  transition: none;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .group:hover .aui-thread-list-title-scroll[data-overflow='true'],
-  .group:focus-within .aui-thread-list-title-scroll[data-overflow='true'] {
-    max-width: none;
-    overflow: visible;
-    text-overflow: clip;
-    transform: translateX(calc(-1 * var(--aui-title-overflow, 0px)));
-    /* Enter: constant speed across the overflow distance. */
-    transition: transform var(--aui-title-scroll-duration, 0.5s) linear;
-  }
-}
-
 /*
  * Unlayered so it beats any @layer utilities rule (e.g. Tailwind's
  * `.font-sans`) that might otherwise override the inherited font on

@@ -56,3 +56,20 @@ export function memoryGate({
   }
   return { hidden: false, locked: !memory.enabled && !enabled, offIsFinal: enabled && !memory.enabled };
 }
+
+export const ARTIFACTS_UNAVAILABLE_HINT = 'Artifacts are not available';
+
+/** Hosts without artifacts support hide the row; a spec that already has them on can still turn them off. */
+export function artifactsGate({
+  capabilities,
+  enabled,
+}: {
+  capabilities: { artifacts?: { status: 'not_supported' | 'disabled' | 'enabled' } | undefined } | null;
+  enabled: boolean;
+}): { hidden: boolean; locked: boolean } {
+  const status = capabilities?.artifacts?.status;
+  if (status === undefined || status === 'not_supported') {
+    return { hidden: true, locked: false };
+  }
+  return { hidden: false, locked: status !== 'enabled' && !enabled };
+}

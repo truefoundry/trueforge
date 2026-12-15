@@ -39,6 +39,8 @@ export type MarkdownProps = {
   readOnly?: boolean;
   /** Shown on hover over sandbox artifact filenames when `readOnly` is true. */
   sandboxDownloadReadOnlyTooltip?: string;
+  /** Renders no `sandbox_artifacts` blocks, e.g. when the same message already previews its saved artifacts. */
+  hideSandboxArtifacts?: boolean;
   className?: string;
 };
 
@@ -70,6 +72,7 @@ function makeComponents(opts: {
   onDownloadArtifact?: (path: string, filename: string) => Promise<void>;
   readOnly?: boolean;
   sandboxDownloadReadOnlyTooltip?: string;
+  hideSandboxArtifacts?: boolean;
   OpenUiFenceBlock: ComponentType<OpenUiFenceBlockProps>;
   SandboxArtifactDownload: ComponentType<SandboxArtifactDownloadProps>;
   SyntaxHighlighter: ComponentType<SyntaxHighlighterProps>;
@@ -86,6 +89,7 @@ function makeComponents(opts: {
     onDownloadArtifact,
     readOnly,
     sandboxDownloadReadOnlyTooltip,
+    hideSandboxArtifacts,
     OpenUiFenceBlock,
     SandboxArtifactDownload,
     SyntaxHighlighter,
@@ -135,6 +139,8 @@ function makeComponents(opts: {
       }
 
       if (language === 'sandbox_artifacts') {
+        // The same message already previews these files as saved artifacts; a second block would duplicate them.
+        if (hideSandboxArtifacts) return null;
         return (
           <SandboxArtifactDownload
             code={code}
@@ -184,6 +190,7 @@ export function Markdown({
   onDownloadArtifact,
   readOnly,
   sandboxDownloadReadOnlyTooltip,
+  hideSandboxArtifacts,
   className,
 }: MarkdownProps) {
   const mode = useThemeMode();
@@ -212,6 +219,7 @@ export function Markdown({
         onDownloadArtifact,
         readOnly,
         sandboxDownloadReadOnlyTooltip,
+        hideSandboxArtifacts,
         OpenUiFenceBlock,
         SandboxArtifactDownload,
         SyntaxHighlighter,
@@ -226,6 +234,7 @@ export function Markdown({
       onDownloadArtifact,
       readOnly,
       sandboxDownloadReadOnlyTooltip,
+      hideSandboxArtifacts,
       OpenUiFenceBlock,
       SandboxArtifactDownload,
       SyntaxHighlighter,

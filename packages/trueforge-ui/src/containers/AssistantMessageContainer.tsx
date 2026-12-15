@@ -16,15 +16,20 @@ import { useOptionalShellMode } from '../server/ShellModeContext.js';
 import { useSlot } from '../theme/SlotsProvider.js';
 import { computeAgentStepsSplit, countAgentSteps } from '../utils/computeAgentStepsSplit.js';
 import {
+  isCodeModeGroupPart,
   isParallelToolGroupPart,
-  parallelGroupKeyForPart,
+  readCodeModeParents,
   readParallelToolGroups,
+  toolCallGroupKeysForPart,
 } from '../utils/parallelToolGroups.js';
 import { loaderActivityKey, loaderActivityProgress, resolveLoaderLabel } from '../utils/resolveActivityLabel.js';
-import { ASK_USER_TOOL_NAME } from '../utils/toolCallParsing.js';
-import { AgentStepsContainer } from './AgentStepsContainer.js';
+import { ASK_USER_TOOL_NAME, savedPushArtifacts } from '../utils/toolCallParsing.js';
+import { AgentStepsGroup } from './AgentStepsContainer.js';
 import { AssistantLeafPartContainer } from './AssistantLeafPartContainer.js';
 import { AssistantTextContainer } from './AssistantTextContainer.js';
+import { CodeModeGroupContainer } from './CodeModeGroupContainer.js';
+import { MessagePushArtifactsContainer } from './MessagePushArtifactsContainer.js';
+import { PushArtifactSandboxCoverageProvider } from './PushArtifactSandboxCoverage.js';
 import { ReasoningContainer } from './ReasoningContainer.js';
 import { useSessionReplay } from './sessionReplayContext.js';
 import { ToolGroupContainer, type ThreadGroupPart } from './ToolGroupContainer.js';
@@ -78,6 +83,7 @@ export function AssistantMessageContainer() {
 
   const parts = useAuiState(s => s.message.parts);
   const parallelToolGroups = useAuiState(s => readParallelToolGroups(s.message.metadata.custom));
+  const codeModeParents = useAuiState(s => readCodeModeParents(s.message.metadata.custom));
   const isCancelled = messageStatus?.type === 'incomplete' && messageStatus.reason === 'cancelled';
   // The newer user message already explains why; session replay keeps it for debugging.
   const hideCancelled =
@@ -119,12 +125,9 @@ export function AssistantMessageContainer() {
         return ['group-agentSteps', 'group-reasoning'];
       }
       // When a tool call was requested alongside others in one response, we nest it in a parallel group inside
-      // agent steps so the batch renders as one "N tool calls in parallel" row.
-      const parallelKey = parallelGroupKeyForPart({ part, parts, parallelToolGroups });
-      if (parallelKey != null) {
-        return ['group-agentSteps', parallelKey];
-      }
-      return ['group-agentSteps'];
+      // agent steps so the batch renders as one "N tool calls in parallel" row. Calls a Code Mode script made
+      // nest one level further, under the sandbox exec that ran them.
+      return ['group-agentSteps', ...toolCallGroupKeysForPart({ part, parts, parallelToolGroups, codeModeParents })];
     }
 
     return null;
@@ -133,6 +136,8 @@ export function AssistantMessageContainer() {
   if (hideCancelled && parts.length === 0 && error === undefined) {
     return null;
   }
+
+  const hasSavedPushes = savedPushArtifacts(parts).length > 0;
 
   return (
     <MessagePrimitive.Root data-role="assistant">
@@ -145,45 +150,56 @@ export function AssistantMessageContainer() {
           )
         }
       >
-        <MessagePrimitive.GroupedParts groupBy={groupBy} indicator="never">
-          {({ part, children }) => {
-            switch (part.type) {
-              case 'group-agentSteps': {
-                const { toolCount, thinkingCount } = countAgentSteps(part.indices.flatMap(i => stepParts[i] ?? []));
-                return (
-                  <AgentStepsContainer toolCount={toolCount} thinkingCount={thinkingCount} hasFinal={hasFinal}>
-                    {children}
-                  </AgentStepsContainer>
-                );
-              }
-              case 'group-reasoning':
-                return <ReasoningContainer group={part as ThreadGroupPart} />;
-              case 'text': {
-                const index = parts.findIndex(p => p === part);
-                // Intermediate text inside Agent steps: muted + indented vs final answer
-                if (index >= 0 && index < cutIndex) {
+        <PushArtifactSandboxCoverageProvider hasSavedPushes={hasSavedPushes}>
+          <MessagePrimitive.GroupedParts groupBy={groupBy} indicator="never">
+            {({ part, children }) => {
+              switch (part.type) {
+                case 'group-agentSteps': {
+                  const { toolCount, thinkingCount } = countAgentSteps(part.indices.flatMap(i => stepParts[i] ?? []));
                   return (
-                    <div className="mb-2 ml-[1.75rem] text-xs text-text-secondary [&_.markdown-body]:text-inherit">
-                      <AssistantTextContainer />
-                    </div>
+                    <AgentStepsGroup
+                      toolCount={toolCount}
+                      thinkingCount={thinkingCount}
+                      hasFinal={hasFinal}
+                      partIndices={part.indices}
+                    >
+                      {children}
+                    </AgentStepsGroup>
                   );
                 }
-                return <AssistantTextContainer />;
-              }
-              case 'reasoning':
-              case 'tool-call':
-              case 'image':
-              case 'data':
-                return <AssistantLeafPartContainer part={part} />;
-              default:
-                if (isParallelToolGroupPart(part)) {
-                  return <ToolGroupContainer group={part}>{children}</ToolGroupContainer>;
+                case 'group-reasoning':
+                  return <ReasoningContainer group={part as ThreadGroupPart} />;
+                case 'text': {
+                  const index = parts.findIndex(p => p === part);
+                  // Intermediate text inside Agent steps: muted + indented vs final answer
+                  if (index >= 0 && index < cutIndex) {
+                    return (
+                      <div className="mb-2 ml-[1.75rem] text-xs text-text-secondary [&_.markdown-body]:text-inherit">
+                        <AssistantTextContainer />
+                      </div>
+                    );
+                  }
+                  return <AssistantTextContainer />;
                 }
-                return null;
-            }
-          }}
-        </MessagePrimitive.GroupedParts>
-        {showIndicator ? <MessageIndicator label={loaderLabel} /> : null}
+                case 'reasoning':
+                case 'tool-call':
+                case 'image':
+                case 'data':
+                  return <AssistantLeafPartContainer part={part} />;
+                default:
+                  if (isParallelToolGroupPart(part)) {
+                    return <ToolGroupContainer group={part}>{children}</ToolGroupContainer>;
+                  }
+                  if (isCodeModeGroupPart(part)) {
+                    return <CodeModeGroupContainer>{children}</CodeModeGroupContainer>;
+                  }
+                  return null;
+              }
+            }}
+          </MessagePrimitive.GroupedParts>
+          <MessagePushArtifactsContainer />
+          {showIndicator ? <MessageIndicator label={loaderLabel} /> : null}
+        </PushArtifactSandboxCoverageProvider>
       </AssistantMessageBubble>
     </MessagePrimitive.Root>
   );

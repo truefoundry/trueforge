@@ -4,15 +4,17 @@ import { useLayoutEffect, useMemo, useState } from 'react';
 
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../analytics/events.js';
+import { cn } from '../atoms/lib/cn.js';
 import { useCompactLayout } from '../atoms/lib/CompactLayoutContext.js';
 import { useIsMobile } from '../atoms/lib/useIsMobile.js';
 import { useFilePreview, type SandboxFilePreviewTarget } from '../filePreview/FilePreviewContext.js';
 import { folderFileTarget } from '../filePreview/folderFileTarget.js';
-import { clampPreviewWidth, defaultPreviewWidth } from '../filePreview/previewPaneWidth.js';
+import { clampPreviewWidth, defaultPreviewWidth, sessionArtifactsReservedPx } from '../filePreview/previewPaneWidth.js';
 import { useLoadedFilePreview } from '../filePreview/useLoadedFilePreview.js';
 import { useSlot } from '../theme/SlotsProvider.js';
 import { filenameFromPath, triggerBrowserDownload } from '../utils/triggerBrowserDownload.js';
 import { FilePreviewFolderBrowserContainer } from './FilePreviewFolderBrowserContainer.js';
+import { useSessionArtifactsVisible } from './SessionArtifactsContainer.js';
 import { useToasterOptional } from './ToasterContainer.js';
 
 const PREVIEW_WIDTH_KEY = 'trueforge.file-preview-width';
@@ -46,14 +48,22 @@ function activeFileTarget(
   return folderFileTarget({ target, folder: target.folder, path: selectedPath });
 }
 
+export type FilePreviewHostProps = {
+  /** Fill the parent container instead of rendering as a resizable side pane. */
+  fillContainer?: boolean;
+  /** Portal target when expanded to full page (e.g. the layout main pane next to the sidebar). */
+  fullPagePortalTarget?: HTMLElement | null;
+};
+
 /** Side pane, or a preview that fills the chat column without covering the app sidebar. */
-export function FilePreviewHost() {
+export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }: FilePreviewHostProps = {}) {
   const preview = useFilePreview();
   const FilePreviewPanel = useSlot('FilePreviewPanel');
   const compact = useCompactLayout();
   const isMobile = useIsMobile();
   const toaster = useToasterOptional();
   const track = useTrackAnalytics();
+  const artifactsListOpen = useSessionArtifactsVisible();
   const [reloadToken, setReloadToken] = useState(0);
   const [downloadBusy, setDownloadBusy] = useState(false);
   const [widthPx, setWidthPx] = useState<number | null>(readStoredPreviewWidth);
@@ -67,15 +77,22 @@ export function FilePreviewHost() {
   const selectedPath = picked ?? target?.folder?.entryPoint ?? null;
   const activeTarget = useMemo(() => activeFileTarget(target, selectedPath), [target, selectedPath]);
   const loaded = useLoadedFilePreview(activeTarget, reloadToken);
-  const placement = preview.presentation === 'full' ? 'full' : compact || isMobile ? 'overlay' : 'side';
+  const placement =
+    preview.presentation === 'full' ? 'full' : fillContainer ? 'fill' : compact || isMobile ? 'overlay' : 'side';
 
   useLayoutEffect(() => {
     if (target == null || placement !== 'side') return;
-    const rowWidth = document.querySelector('[data-slot="aui_file-preview-row"]')?.getBoundingClientRect().width ?? 0;
+    const row = document.querySelector('[data-slot="aui_file-preview-row"]');
+    const rowWidth = row?.getBoundingClientRect().width ?? 0;
     if (rowWidth <= 0) return;
-    const next = widthPx == null ? defaultPreviewWidth(rowWidth) : clampPreviewWidth({ requested: widthPx, rowWidth });
+    const reservedPx = sessionArtifactsReservedPx(row);
+    const next = clampPreviewWidth({
+      requested: widthPx ?? defaultPreviewWidth(rowWidth),
+      rowWidth,
+      reservedPx,
+    });
     if (widthPx == null || Math.abs(next - widthPx) > 1) setWidthPx(next);
-  }, [placement, target, widthPx]);
+  }, [artifactsListOpen, placement, target, widthPx]);
 
   if (target == null) return null;
   const reload = () => {
@@ -106,7 +123,12 @@ export function FilePreviewHost() {
   };
 
   const { folder } = target;
-  return (
+  // Fill without a portal target is already the whole drawer; expand would not change the layout.
+  const canExpandFullPage = !fillContainer || fullPagePortalTarget != null;
+  // Chat side pane leaves the flex flow when full (`absolute`). Keep its width so chat/artifacts
+  // do not expand, otherwise minimize clip-path ends on a layout that has already shifted (jitter).
+  const reserveSideSlot = placement === 'full' && !fillContainer && !compact && !isMobile;
+  const panel = (
     <FilePreviewPanel
       name={folder == null || selectedPath == null ? target.name : filenameFromPath(selectedPath)}
       placement={placement}
@@ -114,9 +136,14 @@ export function FilePreviewHost() {
       onClose={preview.close}
       onDownload={handleDownload}
       onReload={reload}
-      onEnterFullPage={() => preview.setPresentation('full')}
-      onExitFullPage={() => preview.setPresentation('panel')}
       downloadBusy={downloadBusy}
+      {...(canExpandFullPage
+        ? {
+            onEnterFullPage: () => preview.setPresentation('full'),
+            onExitFullPage: () => preview.setPresentation('panel'),
+          }
+        : {})}
+      {...(fullPagePortalTarget !== undefined ? { fullPagePortalTarget } : {})}
       {...(folder == null
         ? {}
         : {
@@ -142,5 +169,19 @@ export function FilePreviewHost() {
           }
         : {})}
     />
+  );
+
+  return (
+    <>
+      {reserveSideSlot ? (
+        <div
+          aria-hidden
+          data-slot="aui_file-preview-slot"
+          className={cn('pointer-events-none invisible h-full shrink-0', widthPx == null && 'w-1/2')}
+          style={widthPx != null ? { width: `${widthPx}px` } : undefined}
+        />
+      ) : null}
+      {panel}
+    </>
   );
 }

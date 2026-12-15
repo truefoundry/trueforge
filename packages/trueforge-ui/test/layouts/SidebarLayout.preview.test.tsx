@@ -72,7 +72,7 @@ describe('SidebarLayout file preview', () => {
 
     expect(screen.getByRole('complementary', { name: 'Recent chats' })).toBeInTheDocument();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Enlarge Metrics redesign' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Enlarge preview of Metrics redesign' }));
     const panel = await screen.findByRole('complementary', { name: 'Preview of Metrics redesign' });
     expect(screen.getByRole('complementary', { name: 'Recent chats' })).toBeInTheDocument();
 
@@ -102,6 +102,7 @@ describe('SidebarLayout collapse', () => {
 
     const rail = document.querySelector('[data-slot="aui_app-rail"]');
     expect(rail).toHaveAttribute('data-collapsed', 'false');
+    expect(document.querySelector('[data-slot="aui_main-pane"]')).not.toBeNull();
     expect(screen.getByRole('complementary', { name: 'Recent chats' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));

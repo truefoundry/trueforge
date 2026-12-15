@@ -217,6 +217,10 @@ function ScheduleFormDrawerBody({
     }
   };
 
+  const handleTaskFullScreenOpen = () => {
+    track(AnalyticsEvents.Schedule.TASK_FULL_SCREEN_OPENED, { agent_id: agentId });
+  };
+
   const handleActivate = async () => {
     if (view.kind !== 'test') return;
     setActivating(true);
@@ -320,6 +324,7 @@ function ScheduleFormDrawerBody({
                     if (nextId.length === 0) setSelectedAgent(null);
                   }
             }
+            onTaskFullScreenOpen={handleTaskFullScreenOpen}
             onAgentPicked={setSelectedAgent}
             agentPickerDisabled={isExternalEdit || isCreatedEdit}
             onBuildAgent={
