@@ -173,11 +173,9 @@ apiKey: "placeholder-value-please-generate-your-own"
 # Model routing for every tenant (TrueFoundry mode only; a tenants entry of "off" still excludes one):
 #   TRUEFOUNDRY_MODEL_ROUTING: '{"decision_model":{"name":"acct/model","api_key":"..."},"all_tenants":"on"}'
 # Object store and artifacts (off by default; see packages/trueforge/.env.example):
-#   OBJECT_STORE_PROVIDER: "s3"
-#   OBJECT_STORE_SETTINGS: '{"bucket":"my-bucket","region":"us-east-1"}'
+#   OBJECT_STORE_SETTINGS: '{"type":"s3","uri":"s3://my-bucket/trueforge","region":"us-east-1"}'
 #   ARTIFACTS_ENABLED: "true"   # needs the object store
 #   ARTIFACTS_TENANT_ALLOWLIST: '["tenant-a"]'   # unset or empty: every tenant
-#   ARTIFACTS_SETTINGS: '{"max_files":25,"max_total_mb":25}'   # optional, defaults shown
 env: {}
 # Application feature config (maps to env vars in packages/trueforge/src/config.ts).
 # clientSecret (and other secret-like fields) accept a string or

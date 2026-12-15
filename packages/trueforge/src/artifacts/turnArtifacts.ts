@@ -7,7 +7,6 @@ import {
 import type { IArtifactsProvider } from '@truefoundry/trueforge-core/core';
 import { HTTPException } from 'hono/http-exception';
 import { toWireArtifact } from '../apis/artifacts';
-import type { ArtifactsSettings } from '../config';
 import type { IArtifactStore } from '../db/artifactStore';
 import type { ResolveObjectStore } from '../resolvers';
 
@@ -48,7 +47,7 @@ export async function resolveAttachedArtifacts(input: {
   );
 }
 
-const BYTES_PER_MB = 1024 * 1024;
+const ARTIFACT_LIMITS = { max_files: 25, max_total_bytes: 25 * 1024 * 1024 };
 
 /**
  * Artifact tools provider for one turn, or undefined when artifacts are off for the tenant. Records
@@ -62,10 +61,10 @@ export function resolveTurnArtifactsProvider(input: {
   subject: Subject;
   artifactStore: Pick<IArtifactStore, 'getArtifact' | 'listArtifacts' | 'createVersion' | 'updateArtifact'> | undefined;
   resolveObjectStore: ResolveObjectStore | undefined;
-  artifactsSettings: ArtifactsSettings | undefined;
+  artifactsEnabled: boolean;
 }): IArtifactsProvider | undefined {
-  const { tenant_id, session_id, agent_id, subject, artifactStore, resolveObjectStore, artifactsSettings } = input;
-  if (artifactStore === undefined || resolveObjectStore === undefined || artifactsSettings === undefined) {
+  const { tenant_id, session_id, agent_id, subject, artifactStore, resolveObjectStore, artifactsEnabled } = input;
+  if (artifactStore === undefined || resolveObjectStore === undefined || !artifactsEnabled) {
     return undefined;
   }
   const objectStore = resolveObjectStore(tenant_id);
@@ -75,7 +74,7 @@ export function resolveTurnArtifactsProvider(input: {
   return {
     tenantId: tenant_id,
     objectStore,
-    limits: { max_files: artifactsSettings.max_files, max_total_bytes: artifactsSettings.max_total_mb * BYTES_PER_MB },
+    limits: ARTIFACT_LIMITS,
     getArtifactWithAccess: async ({ artifact_id }) => {
       const artifact = await artifactStore.getArtifact({ tenant_id, id: artifact_id });
       if (artifact === undefined) {

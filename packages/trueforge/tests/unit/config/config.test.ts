@@ -7,7 +7,6 @@ import {
   enabledTenantModelRouting,
   getPublicUiBasePath,
   globalModelLoggingEnabled,
-  parseArtifactsSettings,
   parseObjectStoreConfig,
   parseTrueFoundryModelRouting,
 } from '../../../src/config';
@@ -241,71 +240,59 @@ describe('buildRedisStandaloneUrl', () => {
 });
 
 describe('parseObjectStoreConfig', () => {
-  const parse = (provider: string | undefined, settings: unknown) =>
-    parseObjectStoreConfig({ provider, settings: settings === undefined ? undefined : JSON.stringify(settings) });
+  const parse = (settings: unknown) =>
+    parseObjectStoreConfig(settings === undefined ? undefined : JSON.stringify(settings));
 
-  it('returns undefined when the provider is unset', () => {
-    expect(parse(undefined, { bucket: 'b' })).toBeUndefined();
-    expect(parseObjectStoreConfig({ provider: '  ', settings: undefined })).toBeUndefined();
+  it('returns undefined when unset', () => {
+    expect(parseObjectStoreConfig(undefined)).toBeUndefined();
+    expect(parseObjectStoreConfig('  ')).toBeUndefined();
   });
 
-  it('reads the bucket with defaults', () => {
-    expect(parse('s3', { bucket: 'b' })).toEqual({
-      provider: 's3',
-      settings: { bucket: 'b', prefix: 'trueforge', presign_ttl_seconds: 300 },
+  it('splits the uri into bucket and prefix, with defaults', () => {
+    expect(parse({ type: 's3', uri: 's3://b' })).toEqual({
+      type: 's3',
+      bucket: 'b',
+      prefix: 'trueforge',
+      presign_ttl_seconds: 300,
     });
   });
 
-  it('reads the prefix and TTL overrides, and keeps an empty prefix', () => {
-    expect(parse('s3', { bucket: 'b', prefix: '/files/', presign_ttl_seconds: 60 })?.settings).toMatchObject({
-      prefix: 'files',
-      presign_ttl_seconds: 60,
-    });
-    expect(parse('s3', { bucket: 'b', prefix: '' })?.settings.prefix).toBe('');
+  it('reads the prefix from the uri path, and keeps a lone slash as no prefix', () => {
+    expect(parse({ type: 's3', uri: 's3://b/files/' })).toMatchObject({ bucket: 'b', prefix: 'files' });
+    expect(parse({ type: 's3', uri: 's3://b/a/b' })).toMatchObject({ prefix: 'a/b' });
+    expect(parse({ type: 's3', uri: 's3://b/' })).toMatchObject({ prefix: '' });
   });
 
-  it('rejects an unknown provider and lists the supported ones', () => {
-    expect(() => parse('gcs', { bucket: 'b' })).toThrow('OBJECT_STORE_PROVIDER must be one of s3, got "gcs"');
+  it('reads region, endpoint and the presign TTL', () => {
+    expect(
+      parse({ type: 's3', uri: 's3://b', region: 'us-east-1', endpoint: 'http://minio:9000', presign_ttl_seconds: 60 }),
+    ).toMatchObject({ region: 'us-east-1', endpoint: 'http://minio:9000', presign_ttl_seconds: 60 });
+  });
+
+  it('rejects an unknown type and lists the supported ones', () => {
+    expect(() => parse({ type: 'gcs', uri: 'gs://b' })).toThrow('OBJECT_STORE_SETTINGS "type" must be one of s3');
+  });
+
+  it('rejects invalid JSON', () => {
+    expect(() => parseObjectStoreConfig('{')).toThrow('OBJECT_STORE_SETTINGS must be valid JSON');
   });
 
   it.each([
-    ['missing settings', undefined],
-    ['missing bucket', {}],
-    ['an unknown key', { bucket: 'b', extra: 1 }],
+    ['a missing uri', { type: 's3' }],
+    ['a uri that is not s3', { type: 's3', uri: 'https://b' }],
+    ['a uri without a bucket', { type: 's3', uri: 's3:///files' }],
+    ['an unknown key', { type: 's3', uri: 's3://b', extra: 1 }],
   ])('rejects %s', (_name, settings) => {
-    expect(() => parse('s3', settings)).toThrow('OBJECT_STORE_SETTINGS');
-  });
-});
-
-describe('parseArtifactsSettings', () => {
-  it('returns the defaults when unset', () => {
-    const defaults = { max_files: 25, max_total_mb: 25 };
-    expect(parseArtifactsSettings(undefined)).toEqual(defaults);
-    expect(parseArtifactsSettings('  ')).toEqual(defaults);
-  });
-
-  it('reads the limits', () => {
-    expect(parseArtifactsSettings(JSON.stringify({ max_files: 3 }))).toEqual({
-      max_files: 3,
-      max_total_mb: 25,
-    });
-  });
-
-  it.each([
-    ['a non-positive limit', { max_files: 0 }],
-    ['an unknown key', { tenants: {} }],
-  ])('rejects %s', (_name, value) => {
-    expect(() => parseArtifactsSettings(JSON.stringify(value))).toThrow('ARTIFACTS_SETTINGS');
+    expect(() => parse(settings)).toThrow('OBJECT_STORE_SETTINGS');
   });
 });
 
 describe('artifactsCapabilityForTenant', () => {
-  const settings = { max_files: 25, max_total_mb: 25 };
   const capability = (config: {
     STANDALONE: boolean;
     ARTIFACTS_ENABLED: boolean;
     ARTIFACTS_TENANT_ALLOWLIST: string[];
-  }) => artifactsCapabilityForTenant('t1', { ...config, ARTIFACTS_SETTINGS: settings } as never);
+  }) => artifactsCapabilityForTenant('t1', config as never);
 
   it('reports not_supported in standalone even when the flag is on', () => {
     expect(capability({ STANDALONE: true, ARTIFACTS_ENABLED: true, ARTIFACTS_TENANT_ALLOWLIST: ['t1'] })).toEqual({

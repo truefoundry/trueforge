@@ -229,78 +229,53 @@ export function parseTrueFoundryModelRouting(raw: string | undefined): TrueFound
 
 const S3ConfigSchema = z
   .object({
-    bucket: z.string().min(1),
+    type: z.literal('s3'),
+    /** `s3://<bucket>[/<prefix>]`. No path: the prefix is `trueforge`. A lone `/` means no prefix. */
+    uri: z.string().regex(/^s3:\/\/[^/]+(\/.*)?$/, 'must be s3://<bucket>[/<prefix>]'),
     region: z.string().min(1).optional(),
-    /** Prepended to every object key; leading and trailing slashes are dropped. */
-    prefix: z
-      .string()
-      .default('trueforge')
-      .transform(prefix => prefix.replace(/^\/+|\/+$/g, '')),
     /** S3-compatible endpoint (e.g. MinIO); uses path-style addressing when set. */
     endpoint: z.url().optional(),
     presign_ttl_seconds: z.number().int().positive().default(300),
   })
-  .strict();
+  .strict()
+  .transform(({ uri, ...settings }) => {
+    const [bucket = '', ...path] = uri.slice('s3://'.length).split('/');
+    const prefix = path.length === 0 ? 'trueforge' : path.join('/').replace(/^\/+|\/+$/g, '');
+    return { ...settings, bucket, prefix };
+  });
 
 export type S3Config = z.infer<typeof S3ConfigSchema>;
 
-const ObjectStoreConfigSchema = z.discriminatedUnion('provider', [
-  z.object({ provider: z.literal('s3'), settings: S3ConfigSchema }),
-]);
+const ObjectStoreConfigSchema = z.discriminatedUnion('type', [S3ConfigSchema]);
 
 export type ObjectStoreConfig = z.infer<typeof ObjectStoreConfigSchema>;
 
-const OBJECT_STORE_PROVIDERS = ObjectStoreConfigSchema.options.map(option => option.shape.provider.value);
-
-/** Parses `OBJECT_STORE_PROVIDER` and `OBJECT_STORE_SETTINGS` JSON. Provider unset → undefined. */
-export function parseObjectStoreConfig({
-  provider,
-  settings,
-}: {
-  provider: string | undefined;
-  settings: string | undefined;
-}): ObjectStoreConfig | undefined {
-  if (provider === undefined || provider.trim() === '') {
+/** Parses `OBJECT_STORE_SETTINGS` JSON; `type` picks the store. Empty / unset → undefined. */
+export function parseObjectStoreConfig(raw: string | undefined): ObjectStoreConfig | undefined {
+  if (raw === undefined || raw.trim() === '') {
     return undefined;
   }
-  const trimmedProvider = provider.trim();
-  if (!OBJECT_STORE_PROVIDERS.some(supported => supported === trimmedProvider)) {
-    throw new Error(
-      `Environment variable OBJECT_STORE_PROVIDER must be one of ${OBJECT_STORE_PROVIDERS.join(', ')}, got ${JSON.stringify(provider)}`,
-    );
-  }
+  let json: unknown;
   try {
-    const parsedSettings: unknown = settings === undefined || settings.trim() === '' ? {} : JSON.parse(settings);
-    return ObjectStoreConfigSchema.parse({ provider: trimmedProvider, settings: parsedSettings });
+    json = JSON.parse(raw);
   } catch (error) {
-    throw new Error(
-      'Environment variable OBJECT_STORE_SETTINGS must be a JSON object with "bucket" and optional "region", "prefix", "endpoint", "presign_ttl_seconds" (e.g. {"bucket":"<bucket>","region":"us-east-1"})',
-      { cause: error },
-    );
+    throw new Error('Environment variable OBJECT_STORE_SETTINGS must be valid JSON', { cause: error });
   }
-}
-
-const ArtifactsSettingsSchema = z
-  .object({
-    /** Max files in one artifact version. */
-    max_files: z.number().int().positive().default(25),
-    /** Max total size of one artifact version, in MB (1 MB = 1024 * 1024 bytes). */
-    max_total_mb: z.number().int().positive().default(25),
-  })
-  .strict();
-
-export type ArtifactsSettings = z.infer<typeof ArtifactsSettingsSchema>;
-
-/** Parses `ARTIFACTS_SETTINGS` JSON. Empty / unset → the defaults. */
-export function parseArtifactsSettings(raw: string | undefined): ArtifactsSettings {
-  try {
-    return ArtifactsSettingsSchema.parse(raw === undefined || raw.trim() === '' ? {} : JSON.parse(raw));
-  } catch (error) {
-    throw new Error(
-      'Environment variable ARTIFACTS_SETTINGS must be a JSON object with optional "max_files" and "max_total_mb" (e.g. {"max_files":25,"max_total_mb":25})',
-      { cause: error },
-    );
+  const result = ObjectStoreConfigSchema.safeParse(json);
+  if (result.success) {
+    return result.data;
   }
+  for (const issue of result.error.issues) {
+    if (issue.code === 'invalid_union' && 'options' in issue) {
+      throw new Error(`Environment variable OBJECT_STORE_SETTINGS "type" must be one of ${issue.options.join(', ')}`, {
+        cause: result.error,
+      });
+    }
+  }
+  throw new Error(
+    'Environment variable OBJECT_STORE_SETTINGS must be a JSON object with "type" and "uri" and optional "region", "endpoint", "presign_ttl_seconds" (e.g. {"type":"s3","uri":"s3://<bucket>/trueforge","region":"us-east-1"})',
+    { cause: result.error },
+  );
 }
 
 /**
@@ -1162,9 +1137,9 @@ export type DistributedServerConfiguration = SharedServerConfiguration & {
   /** Max connections in the `pg` Pool. Env: `DATABASE_POOL_MAX`. Default 10. */
   DATABASE_POOL_MAX: number;
   /**
-   * Object storage for tenant files: `s3` with settings `bucket`, `region`, `prefix` (default `trueforge`),
-   * `endpoint`, `presign_ttl_seconds` (default 300). Credentials come from the standard AWS chain.
-   * Env: `OBJECT_STORE_PROVIDER`, `OBJECT_STORE_SETTINGS`. Unset provider → no object store.
+   * Object storage for tenant files: JSON with `type` (`s3`), `uri` (`s3://<bucket>[/<prefix>]`, prefix
+   * default `trueforge`) and optional `region`, `endpoint`, `presign_ttl_seconds` (default 300). Credentials
+   * come from the standard AWS chain. Env: `OBJECT_STORE_SETTINGS`. Unset → no object store.
    */
   OBJECT_STORE: ObjectStoreConfig | undefined;
   /** Artifacts feature flag; needs an object store. Env: `ARTIFACTS_ENABLED`. Default false. */
@@ -1174,11 +1149,6 @@ export type DistributedServerConfiguration = SharedServerConfiguration & {
    * Env: `ARTIFACTS_TENANT_ALLOWLIST`. Unset or empty: every tenant.
    */
   ARTIFACTS_TENANT_ALLOWLIST: string[];
-  /**
-   * Per-version limits `max_files` (default 25) and `max_total_mb` (default 25).
-   * Env: `ARTIFACTS_SETTINGS`.
-   */
-  ARTIFACTS_SETTINGS: ArtifactsSettings;
   /**
    * Postgres `statement_timeout` for app and migrations (same pool).
    * Env: `POSTGRES_STATEMENT_TIMEOUT_MS`. Default 60000.
@@ -1623,10 +1593,7 @@ const configuration: ServerConfiguration = standalone
         raw: getEnv('DATABASE_POOL_MAX'),
         defaultValue: 10,
       }),
-      OBJECT_STORE: parseObjectStoreConfig({
-        provider: getEnv('OBJECT_STORE_PROVIDER', { required: false }),
-        settings: getEnv('OBJECT_STORE_SETTINGS', { required: false }),
-      }),
+      OBJECT_STORE: parseObjectStoreConfig(getEnv('OBJECT_STORE_SETTINGS', { required: false })),
       ARTIFACTS_ENABLED: parseBoolean({
         envKey: 'ARTIFACTS_ENABLED',
         raw: getEnv('ARTIFACTS_ENABLED'),
@@ -1636,7 +1603,6 @@ const configuration: ServerConfiguration = standalone
         envKey: 'ARTIFACTS_TENANT_ALLOWLIST',
         raw: getEnv('ARTIFACTS_TENANT_ALLOWLIST'),
       }),
-      ARTIFACTS_SETTINGS: parseArtifactsSettings(getEnv('ARTIFACTS_SETTINGS', { required: false })),
       POSTGRES_STATEMENT_TIMEOUT_MS: parsePositiveInt({
         envKey: 'POSTGRES_STATEMENT_TIMEOUT_MS',
         raw: getEnv('POSTGRES_STATEMENT_TIMEOUT_MS'),
@@ -1902,7 +1868,7 @@ if (isTrueFoundryModeEnabled(configuration)) {
 
 if (!configuration.STANDALONE && configuration.ARTIFACTS_ENABLED && configuration.OBJECT_STORE === undefined) {
   throw new Error(
-    'ARTIFACTS_ENABLED is true but OBJECT_STORE_PROVIDER is not set. Set OBJECT_STORE_PROVIDER and OBJECT_STORE_SETTINGS, or set ARTIFACTS_ENABLED=false.',
+    'ARTIFACTS_ENABLED is true but OBJECT_STORE_SETTINGS is not set. Set OBJECT_STORE_SETTINGS, or set ARTIFACTS_ENABLED=false.',
   );
 }
 

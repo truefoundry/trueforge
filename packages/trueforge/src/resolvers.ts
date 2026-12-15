@@ -179,10 +179,10 @@ export function buildResolveObjectStore(options: {
   if (objectStoreConfig === undefined) {
     return () => undefined;
   }
-  switch (objectStoreConfig.provider) {
+  switch (objectStoreConfig.type) {
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- one provider today; more get a case here
     case 's3': {
-      const objectStore = createS3ObjectStore(objectStoreConfig.settings);
+      const objectStore = createS3ObjectStore(objectStoreConfig);
       return () => objectStore;
     }
     default:

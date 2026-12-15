@@ -834,10 +834,7 @@ async function prepareTurnExecution<TTransaction>(input: {
           subject: createdBySubjectFromRequestContext(input.deps.requestContext),
           artifactStore: input.deps.artifactStore,
           resolveObjectStore: input.deps.resolveObjectStore,
-          artifactsSettings:
-            !configuration.STANDALONE && artifactsEnabledForTenant(input.session.tenant_id)
-              ? configuration.ARTIFACTS_SETTINGS
-              : undefined,
+          artifactsEnabled: artifactsEnabledForTenant(input.session.tenant_id),
         });
   const resolver = createTurnResolver({
     mcpServerStore: input.deps.mcpServerStore,
