@@ -5,9 +5,10 @@ import {
   type AgentListAccess,
   type Authorizer,
   type GetPermissionsInput,
+  resolveArtifactPermissions,
   resolveSandboxEnvironmentPermissions,
   resolveSchedulePermissions,
-  resolveSharedResourcePermissions,
+  resolveSessionPermissions,
 } from '../auth/authorizer';
 import { canManageOrDeleteEnvironment, type RequestContext } from '../auth/identity';
 import type { AgentRecord } from '../db/agentStore';
@@ -123,6 +124,10 @@ export class TrueFoundryAuthorizer implements Authorizer {
       return resolveSandboxEnvironmentPermissions(input);
     }
 
-    return resolveSharedResourcePermissions(input);
+    if (input.resourceType === 'session') {
+      return resolveSessionPermissions(input);
+    }
+
+    return resolveArtifactPermissions(input);
   }
 }

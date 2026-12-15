@@ -104,36 +104,31 @@ export async function resolveSandboxEnvironmentPermissions(input: {
   return listPermissionsData('sandbox_environment', data);
 }
 
-const OWNER_PERMISSIONS = {
-  session: SESSION_OWNER_PERMISSIONS,
-  artifact: ARTIFACT_OWNER_PERMISSIONS,
-} as const;
+/** The tenant, plus the caller when the caller is a user. */
+function tenantAndUserSubjects(requestContext: RequestContext): RoleGrantSubject[] {
+  const subjects: RoleGrantSubject[] = [{ subject_type: 'tenant', subject_id: requestContext.tenant_id }];
+  if (requestContext.subject.type === 'user') {
+    subjects.push({ subject_type: 'user', subject_id: requestContext.subject.id });
+  }
+  return subjects;
+}
 
-/** Union of owner actions for creators and the actions of roles granted to the caller, their teams, or the tenant. */
-export async function resolveSharedResourcePermissions(
-  input: Extract<GetPermissionsInput, { resourceType: keyof typeof OWNER_PERMISSIONS }>,
+/** Union of owner actions for creators and the actions of roles granted to `subjects`. */
+async function resolveRoleGrantPermissions(
+  input: Extract<GetPermissionsInput, { resourceType: 'session' | 'artifact' }> & {
+    ownerPermissions: readonly ResourcePermission[];
+    subjects: RoleGrantSubject[];
+  },
 ): Promise<ListPermissionsData> {
   const { requestContext, resourceIds } = input;
   const { tenant_id } = requestContext;
-  // Sessions cannot be shared with teams or virtual accounts, so those grants only count on artifacts.
-  const subjects: RoleGrantSubject[] = [{ subject_type: 'tenant', subject_id: tenant_id }];
-  if (requestContext.subject.type === 'user') {
-    subjects.push({ subject_type: 'user', subject_id: requestContext.subject.id });
-    if (input.resourceType === 'artifact') {
-      const teamIds = await input.teamStore.getCallerTeamIds({ context: requestContext });
-      subjects.push(...teamIds.map((subject_id): RoleGrantSubject => ({ subject_type: 'team', subject_id })));
-    }
-  }
-  if (requestContext.subject.type === TRUEFOUNDRY_VIRTUAL_ACCOUNT_SUBJECT_TYPE && input.resourceType === 'artifact') {
-    subjects.push({ subject_type: 'virtual_account', subject_id: requestContext.subject.id });
-  }
   const [ownedIds, grants] = await Promise.all([
     input.store.getOwnedIds({ tenant_id, ids: resourceIds, subject_id: requestContext.subject.id }),
     input.accessControlStore.listSubjectRoleGrants({
       tenant_id,
       resource_type: input.resourceType,
       resource_ids: resourceIds,
-      subjects,
+      subjects: input.subjects,
     }),
   ]);
   const data = emptyPermissionsByResourceId(resourceIds);
@@ -142,9 +137,36 @@ export async function resolveSharedResourcePermissions(
     data[grant.resource_id] = [...new Set([...(data[grant.resource_id] ?? []), ...actions])];
   }
   for (const id of ownedIds) {
-    data[id] = [...new Set([...(data[id] ?? []), ...OWNER_PERMISSIONS[input.resourceType]])];
+    data[id] = [...new Set([...(data[id] ?? []), ...input.ownerPermissions])];
   }
   return listPermissionsData(input.resourceType, data);
+}
+
+/** Sessions can only be shared with users or the tenant. */
+export async function resolveSessionPermissions(
+  input: Extract<GetPermissionsInput, { resourceType: 'session' }>,
+): Promise<ListPermissionsData> {
+  return resolveRoleGrantPermissions({
+    ...input,
+    ownerPermissions: SESSION_OWNER_PERMISSIONS,
+    subjects: tenantAndUserSubjects(input.requestContext),
+  });
+}
+
+/** Artifacts can also be shared with the caller's teams or virtual account. */
+export async function resolveArtifactPermissions(
+  input: Extract<GetPermissionsInput, { resourceType: 'artifact' }>,
+): Promise<ListPermissionsData> {
+  const { requestContext } = input;
+  const subjects = tenantAndUserSubjects(requestContext);
+  if (requestContext.subject.type === 'user') {
+    const teamIds = await input.teamStore.getCallerTeamIds({ context: requestContext });
+    subjects.push(...teamIds.map((subject_id): RoleGrantSubject => ({ subject_type: 'team', subject_id })));
+  }
+  if (requestContext.subject.type === TRUEFOUNDRY_VIRTUAL_ACCOUNT_SUBJECT_TYPE) {
+    subjects.push({ subject_type: 'virtual_account', subject_id: requestContext.subject.id });
+  }
+  return resolveRoleGrantPermissions({ ...input, ownerPermissions: ARTIFACT_OWNER_PERMISSIONS, subjects });
 }
 
 function tenantCreatePermissions(requestContext: RequestContext): ListPermissionsData {
@@ -195,6 +217,10 @@ export class TrueForgeAuthorizer implements Authorizer {
       return resolveSandboxEnvironmentPermissions(input);
     }
 
-    return resolveSharedResourcePermissions(input);
+    if (input.resourceType === 'session') {
+      return resolveSessionPermissions(input);
+    }
+
+    return resolveArtifactPermissions(input);
   }
 }
