@@ -10,6 +10,7 @@ import {
 } from '../filePreview/FilePreviewContext.js';
 import { inlinePreviewKind } from '../filePreview/readFilePreview.js';
 import { useLoadedFilePreview } from '../filePreview/useLoadedFilePreview.js';
+import { useSaveArtifactPrompt } from '../hooks/useSaveArtifactPrompt.js';
 import { Icon } from '../icons/Icon.js';
 import { InlineFilePreviewCard } from './InlineFilePreviewCard.js';
 import { cn } from './lib/cn.js';
@@ -158,6 +159,7 @@ function VisualSandboxFile({
   downloadBusy: boolean;
 }) {
   const loadFile = useFilePreviewLoader();
+  const { onSave, saveDisabled, showSave } = useSaveArtifactPrompt({ path });
   const target = useMemo((): SandboxFilePreviewTarget | null => {
     if (loadFile == null) return null;
     return { name, path, turnId, load: () => loadFile(path) };
@@ -170,6 +172,7 @@ function VisualSandboxFile({
       view={loaded.view}
       enlarged={enlarged}
       onEnlarge={onEnlarge}
+      {...(showSave ? { onSave, saveDisabled } : {})}
       downloadBusy={downloadBusy}
       {...(onDownload != null ? { onDownload } : {})}
       {...(downloadHref != null ? { downloadHref } : {})}

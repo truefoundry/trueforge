@@ -1103,6 +1103,7 @@ describe('sessions HTTP agent binding', () => {
         web_search: { enabled: false },
         memory: { enabled: false },
         auto_model_routing: { enabled: true, candidate_models: [] },
+        models: { names: [] },
       },
     });
     try {
@@ -1125,6 +1126,7 @@ describe('sessions HTTP agent binding', () => {
           web_search: { enabled: true },
           memory: { enabled: false },
           auto_model_routing: { enabled: true, candidate_models: [] },
+          models: { names: [] },
         },
       });
     }

@@ -247,7 +247,9 @@ export function AgentSessionTimelineContainer({
   const MessageListSkeleton = useSlot('MessageListSkeleton');
   const ThreadViewportShell = useSlot('ThreadViewportShell');
 
-  const [messages, setMessages] = useState<ThreadMessageLike[]>();
+  const [loaded, setLoaded] = useState<{ sessionId: string; messages: ThreadMessageLike[] }>();
+  // When events refresh for the same session(reload), keep the last messages so the scroll container stays mounted.
+  const messages = loaded?.sessionId === sessionId ? loaded.messages : undefined;
   const [loadFailed, setLoadFailed] = useState(false);
   const sectionRefs = useRef(new Map<number, HTMLElement>());
 
@@ -278,7 +280,6 @@ export function AgentSessionTimelineContainer({
 
   useEffect(() => {
     let cancelled = false;
-    setMessages(undefined);
     setLoadFailed(false);
 
     const bridge = createCachedListEventsBridge(projectionEvents, { allAtOnce: true });
@@ -291,7 +292,7 @@ export function AgentSessionTimelineContainer({
 
     void convertTurnsToThreadMessages(chatServer, sessionId)
       .then(result => {
-        if (!cancelled) setMessages(result.messages);
+        if (!cancelled) setLoaded({ sessionId, messages: result.messages });
       })
       .catch(() => {
         if (!cancelled) setLoadFailed(true);
