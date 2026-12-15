@@ -323,11 +323,11 @@ function uniqueSubjects(subjects: readonly SessionGrantSubject[]): SessionGrantS
   return [...byKey.values()];
 }
 
-/** Session sharing supports only user and tenant subjects, so grants to other subjects are hidden. */
-function toWireSessionGrants(records: readonly AccessGrantRecord[]): SessionGrant[] {
-  return records.flatMap(({ subject_type, subject_id, created_at }) =>
-    subject_type === 'user' || subject_type === 'tenant' ? [{ subject: { subject_type, subject_id }, created_at }] : [],
-  );
+function toWireSessionGrant(record: AccessGrantRecord): SessionGrant {
+  return {
+    subject: { subject_type: record.subject_type, subject_id: record.subject_id },
+    created_at: record.created_at,
+  };
 }
 
 type ValidateSessionSpecDeps<TTransaction = never> = Pick<
@@ -803,7 +803,7 @@ export function createSessionsRouter<TTransaction>(deps: SessionsRouterDeps<TTra
       tenant_id: requestContext.tenant_id,
       session_ids: [sessionId],
     });
-    return c.json({ data: toWireSessionGrants(records) }, 200);
+    return c.json({ data: records.map(toWireSessionGrant) }, 200);
   };
 
   const updateSessionGrantsHandler: RouteHandler<typeof updateSessionGrantsRoute> = async c => {
@@ -849,7 +849,7 @@ export function createSessionsRouter<TTransaction>(deps: SessionsRouterDeps<TTra
       tenant_id: requestContext.tenant_id,
       session_ids: [sessionId],
     });
-    return c.json({ data: toWireSessionGrants(records) }, 200);
+    return c.json({ data: records.map(toWireSessionGrant) }, 200);
   };
 
   const router = new OpenAPIHono();

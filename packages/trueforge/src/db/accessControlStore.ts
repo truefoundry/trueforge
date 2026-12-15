@@ -1,7 +1,7 @@
 /** Role grants on resources. Session grants are removed with their session; artifacts are never deleted. */
 import type { TokenPagination } from '@truefoundry/trueforge-core/agent-session';
 import { ROLE_GRANT_MAX_RESOURCE_IDS, type ResourceRole } from '../schemas/roles';
-import type { SessionGrantSubject } from '../schemas/sessionGrant';
+import type { SessionGrantSubject, SessionGrantSubjectType } from '../schemas/sessionGrant';
 
 export const SESSION_RESOURCE_TYPE = 'session';
 /** `subject_id` of a `user` row that grants everyone in the tenant. */
@@ -42,15 +42,31 @@ export function toStoredSubjectId(input: { tenant_id: string; subject_id: string
   return input.subject_id === input.tenant_id ? ALL_USERS_SUBJECT_ID : input.subject_id;
 }
 
+/** Session grants only expose user and tenant subjects, so other subject types are skipped. */
+export function fromStoredGrantSubject(input: {
+  tenant_id: string;
+  subject_type: AccessControlSubjectType;
+  subject_id: string;
+}): SessionGrantSubject | undefined {
+  if (input.subject_type !== 'user') {
+    return undefined;
+  }
+  return input.subject_id === ALL_USERS_SUBJECT_ID
+    ? { subject_type: 'tenant', subject_id: input.tenant_id }
+    : { subject_type: 'user', subject_id: input.subject_id };
+}
+
 export function fromStoredRoleGrantSubject(input: { tenant_id: string } & StoredGrantSubject): RoleGrantSubject {
   return input.subject_type === 'user' && input.subject_id === ALL_USERS_SUBJECT_ID
     ? { subject_type: 'tenant', subject_id: input.tenant_id }
     : { subject_type: input.subject_type, subject_id: input.subject_id };
 }
 
-export interface AccessGrantRecord extends RoleGrantSubject {
+export interface AccessGrantRecord {
   tenant_id: string;
   session_id: string;
+  subject_type: SessionGrantSubjectType;
+  subject_id: string;
   /** ISO-8601 UTC instant. */
   created_at: string;
 }

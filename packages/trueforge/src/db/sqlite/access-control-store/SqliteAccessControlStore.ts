@@ -9,6 +9,7 @@ import { newId } from '../../../utils/id';
 import {
   ACCESS_CONTROL_SUBJECT_TYPES,
   distinctRoleGrantResourceIds,
+  fromStoredGrantSubject,
   fromStoredRoleGrantSubject,
   SESSION_RESOURCE_TYPE,
   toStoredGrantSubjects,
@@ -204,12 +205,13 @@ export class SqliteAccessControlStore implements IAccessControlStore<Transaction
       );
     }
     const rows = await query.orderBy('resource_id').orderBy('created_at').orderBy('subject_id').execute();
-    return rows.map(row => ({
-      tenant_id: row.tenant_id,
-      session_id: row.resource_id,
-      ...fromStoredRoleGrantSubject(row),
-      created_at: row.created_at,
-    }));
+    return rows.flatMap(row => {
+      const subject = fromStoredGrantSubject(row);
+      if (subject === undefined) {
+        return [];
+      }
+      return [{ tenant_id: row.tenant_id, session_id: row.resource_id, ...subject, created_at: row.created_at }];
+    });
   }
 
   async deleteAccessGrants(input: DeleteAccessGrantsInput, transaction?: Transaction<Database>): Promise<void> {

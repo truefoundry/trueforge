@@ -165,24 +165,6 @@ export function runAccessControlStoreContractSuite<TTransaction>(
       ]);
     });
 
-    it('returns grants to every subject type', async () => {
-      const { store, seedRoleGrant } = getEnv();
-      await seedRoleGrant({
-        tenant_id: TENANT,
-        resource_type: 'session',
-        resource_id: 's2',
-        subject_type: 'team',
-        subject_id: 'eng',
-        role: 'session-viewer',
-      });
-
-      const grants = await store.listAccessGrants({ tenant_id: TENANT, session_ids: ['s2'] });
-      expect(grants.map(record => [record.subject_type, record.subject_id]).sort()).toEqual([
-        ['team', 'eng'],
-        ['user', 'bob'],
-      ]);
-    });
-
     it('returns nothing for no sessions or no subjects', async () => {
       const { store } = getEnv();
       expect(await store.listAccessGrants({ tenant_id: TENANT, session_ids: [] })).toEqual([]);

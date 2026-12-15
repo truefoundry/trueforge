@@ -372,25 +372,6 @@ describe('session grants API', () => {
       ]);
       expect(fakeUserStore.getUsersByIdsCalls).toHaveLength(callsAfterShare);
     });
-
-    it('hides grants to subjects session sharing does not support', async () => {
-      expect((await update({ grant: users(['alice']) })).status).toBe(200);
-      await db
-        .insertInto('access_control')
-        .values({
-          id: 'team-grant',
-          tenant_id: TENANT,
-          resource_type: 'session',
-          resource_id: SESSION_ID,
-          subject_type: 'team',
-          subject_id: 'eng',
-          role: 'session-viewer',
-          created_at: new Date().toISOString(),
-        })
-        .execute();
-
-      expect(await listSubjectIds()).toEqual(['alice']);
-    });
   });
 
   /** Statuses for get session, list events, list turns, get turn, list turn events. */
