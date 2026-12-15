@@ -281,7 +281,6 @@ export function Tooltip({
     const trigger = triggerWrapRef.current;
     const positionEl = positionRef?.current ?? trigger;
     let next: { top: number; left: number } | null = null;
-    let nextSide: TooltipSide = side;
     let anchorRect: DOMRect | null = null;
     if (anchor != null) {
       next = {
@@ -309,7 +308,7 @@ export function Tooltip({
     if (next == null) return;
     const tooltipEl = tooltipRef.current;
     if (tooltipEl == null) {
-      setPlacedSide(nextSide);
+      setPlacedSide(side);
       setPos(next);
       return;
     }
@@ -321,6 +320,7 @@ export function Tooltip({
       viewportHeight: window.innerHeight,
     };
     if (!isVerticalSide(side)) {
+      let edgeSide: 'left' | 'right' = side;
       if (anchorRect != null) {
         const resolved = resolveHorizontalTooltipSide({
           preferredSide: side,
@@ -329,11 +329,11 @@ export function Tooltip({
           width: size.width,
           viewportWidth: size.viewportWidth,
         });
-        nextSide = resolved.side;
+        edgeSide = resolved.side;
         next = { top: next.top, left: resolved.left };
       }
-      setPlacedSide(nextSide);
-      setPos(clampEdgeTooltip({ ...size, left: next.left, top: next.top, side: nextSide }));
+      setPlacedSide(edgeSide);
+      setPos(clampEdgeTooltip({ ...size, left: next.left, top: next.top, side: edgeSide }));
       return;
     }
     setPlacedSide(side);
