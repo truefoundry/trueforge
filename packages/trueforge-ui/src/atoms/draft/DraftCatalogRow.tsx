@@ -110,8 +110,8 @@ export function CatalogRow({
         {description ? (
           <Tooltip
             content={description}
-            side="bottom"
-            className="max-w-sm whitespace-normal text-left"
+            side="right"
+            className="max-w-xs whitespace-normal text-left"
             triggerClassName="block min-w-0 w-full"
             interactive={false}
           >
@@ -173,7 +173,7 @@ export function CatalogRow({
         aria-disabled={disabled || undefined}
         tabIndex={disabled ? -1 : 0}
         className={cn(
-          'hover:bg-ghost-button-hover flex w-full cursor-pointer items-center gap-2 rounded-md py-2 text-left',
+          'hover:bg-ghost-button-hover flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-left',
           disabled && 'cursor-default opacity-50 hover:bg-transparent',
         )}
         onClick={() => {
@@ -207,7 +207,7 @@ export function CatalogRow({
       type="button"
       role={role}
       aria-checked={checked}
-      className="hover:bg-ghost-button-hover flex w-full cursor-pointer items-center gap-2 rounded-md py-2 text-left"
+      className="hover:bg-ghost-button-hover flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-left"
       onClick={onToggle}
     >
       {content}
