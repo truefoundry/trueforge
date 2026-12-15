@@ -331,7 +331,7 @@ externalRedis:
   sentinel:
     ## Mutually exclusive with url and host. Requires nodes + masterName when enabled.
     enabled: false
-    ## Array of host:port entries
+    ## Array of host:port entries. Quote IPv6 entries with brackets, e.g. - "[fd00::10]:26379"
     nodes: []
     masterName: ""
     auth:
