@@ -5,8 +5,16 @@ on:
       - main
   workflow_dispatch:
 
+# Never run two applies against the same workspace at once, never cancel one midway:
+# a slower earlier run must not roll back a newer deploy.
+concurrency:
+  group: tfy-deploy-root
+  cancel-in-progress: false
+
 jobs:
   deploy:
+    # Only deploy from main, also for manual runs.
+    if: github.ref == 'refs/heads/main'
     # Runner group/labels are not verified for this repo (existing workflows use ubuntu-latest).
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -22,7 +30,7 @@ jobs:
       HELM_YAMLS: truefoundry.root.trueforge-approval.yaml
     steps:
       - name: Check out repository code
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
 
       - name: Install truefoundry
         run: pipx install --pip-args=--pre truefoundry
@@ -63,5 +71,5 @@ jobs:
             tfy deploy -f "${RUNNER_TEMP}/patched-${f}" -w "${WORKSPACE_FQN}" --no-wait --force
           done
           for f in ${HELM_YAMLS}; do
-            tfy deploy -f "$f" -w "${WORKSPACE_FQN}" --no-wait --force
+            tfy apply -f "$f"
           done
