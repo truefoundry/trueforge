@@ -263,10 +263,11 @@ describe('parseObjectStoreConfig', () => {
     expect(parse({ type: 's3', uri: 's3://b/' })).toMatchObject({ prefix: '' });
   });
 
-  it('reads region, endpoint and the presign TTL', () => {
-    expect(
-      parse({ type: 's3', uri: 's3://b', region: 'us-east-1', endpoint: 'http://minio:9000', presign_ttl_seconds: 60 }),
-    ).toMatchObject({ region: 'us-east-1', endpoint: 'http://minio:9000', presign_ttl_seconds: 60 });
+  it('reads region and the presign TTL', () => {
+    expect(parse({ type: 's3', uri: 's3://b', region: 'us-east-1', presign_ttl_seconds: 60 })).toMatchObject({
+      region: 'us-east-1',
+      presign_ttl_seconds: 60,
+    });
   });
 
   it('rejects an unknown type and lists the supported ones', () => {

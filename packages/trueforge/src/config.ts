@@ -233,8 +233,6 @@ const S3ConfigSchema = z
     /** `s3://<bucket>[/<prefix>]`. No path: the prefix is `trueforge`. A lone `/` means no prefix. */
     uri: z.string().regex(/^s3:\/\/[^/]+(\/.*)?$/, 'must be s3://<bucket>[/<prefix>]'),
     region: z.string().min(1).optional(),
-    /** S3-compatible endpoint (e.g. MinIO); uses path-style addressing when set. */
-    endpoint: z.url().optional(),
     presign_ttl_seconds: z.number().int().positive().default(300),
   })
   .strict()
@@ -273,7 +271,7 @@ export function parseObjectStoreConfig(raw: string | undefined): ObjectStoreConf
     }
   }
   throw new Error(
-    'Environment variable OBJECT_STORE_SETTINGS must be a JSON object with "type" and "uri" and optional "region", "endpoint", "presign_ttl_seconds" (e.g. {"type":"s3","uri":"s3://<bucket>/trueforge","region":"us-east-1"})',
+    'Environment variable OBJECT_STORE_SETTINGS must be a JSON object with "type" and "uri" and optional "region" and "presign_ttl_seconds" (e.g. {"type":"s3","uri":"s3://<bucket>/trueforge","region":"us-east-1"})',
     { cause: result.error },
   );
 }
@@ -1138,7 +1136,7 @@ export type DistributedServerConfiguration = SharedServerConfiguration & {
   DATABASE_POOL_MAX: number;
   /**
    * Object storage for tenant files: JSON with `type` (`s3`), `uri` (`s3://<bucket>[/<prefix>]`, prefix
-   * default `trueforge`) and optional `region`, `endpoint`, `presign_ttl_seconds` (default 300). Credentials
+   * default `trueforge`) and optional `region` and `presign_ttl_seconds` (default 300). Credentials
    * come from the standard AWS chain. Env: `OBJECT_STORE_SETTINGS`. Unset → no object store.
    */
   OBJECT_STORE: ObjectStoreConfig | undefined;
