@@ -191,7 +191,7 @@ describe('AgentSessionDetailHeader', () => {
     expect(container.querySelector('[data-slot="session-metadata-tags"]')).not.toBeInTheDocument();
   });
 
-  it('shows a draft badge beside session metadata', () => {
+  it('shows a draft badge after the session id', () => {
     render(
       <AgentSessionDetailHeader
         title="Help me find more details"
@@ -201,8 +201,13 @@ describe('AgentSessionDetailHeader', () => {
         metadata={{ 'tfg.source': 'ui' }}
       />,
     );
-    expect(screen.getByText('draft')).toBeInTheDocument();
-    expect(screen.getByText('tfg.source')).toBeInTheDocument();
+    const heading = screen.getByRole('heading', { name: 'Help me find more details' });
+    const badge = screen.getByText('draft');
+    expect(heading.parentElement).toContainElement(badge);
+    expect(badge).toHaveClass('text-text-secondary');
+    expect(heading.parentElement).toHaveTextContent('sess-1');
+    expect(badge.compareDocumentPosition(screen.getByText('sess-1')) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    expect(screen.getByText('tfg.source').closest('[data-slot="session-metadata-tags"]')).not.toContainElement(badge);
   });
 
   it('shows a saved badge when the session used a saved agent', () => {
@@ -214,8 +219,10 @@ describe('AgentSessionDetailHeader', () => {
         agentBinding="saved"
       />,
     );
-    expect(screen.getByText('saved')).toBeInTheDocument();
+    const badge = screen.getByText('saved');
+    expect(screen.getByRole('heading', { name: 'Help me find more details' }).parentElement).toContainElement(badge);
     expect(screen.queryByText('draft')).not.toBeInTheDocument();
+    expect(document.querySelector('[data-slot="session-metadata-tags"]')).not.toBeInTheDocument();
   });
 
   it('hides create-agent intent keys from session metadata tags', () => {

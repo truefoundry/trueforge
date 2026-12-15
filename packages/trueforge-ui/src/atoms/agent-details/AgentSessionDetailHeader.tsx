@@ -43,7 +43,6 @@ export function AgentSessionDetailHeader({
     Object.entries(metadata ?? {}).filter(([key]) => !HIDDEN_METADATA_KEYS.has(key)),
   );
   const hasMetadata = Object.keys(visibleMetadata).length > 0;
-  const showTags = hasMetadata || agentBinding != null;
   const showArtifacts = artifactsSupported && onOpenArtifacts != null;
 
   return (
@@ -52,6 +51,11 @@ export function AgentSessionDetailHeader({
         <div className="flex min-w-0 flex-1 items-center gap-1.5 pb-0.5">
           <h2 className="min-w-0 truncate text-sm font-semibold leading-none text-text-primary">{title}</h2>
           <code className="min-w-0 truncate font-mono text-xs leading-none text-text-secondary">{sessionId}</code>
+          {agentBinding != null ? (
+            <span className="inline-flex shrink-0 items-center rounded-full border border-border bg-secondary-bg/40 px-2.5 py-1 text-xs text-text-secondary">
+              {agentBinding}
+            </span>
+          ) : null}
         </div>
         {onReload != null ? (
           <IconButton
@@ -125,16 +129,11 @@ export function AgentSessionDetailHeader({
           <Icon name="xmark" className="size-4" />
         </button>
       </div>
-      {showTags ? (
+      {hasMetadata ? (
         <div
           className="flex flex-wrap items-center gap-1.5 border-t border-border px-3 py-2"
           data-slot="session-metadata-tags"
         >
-          {agentBinding != null ? (
-            <div className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-secondary-bg/40 px-2.5 py-1 text-xs">
-              <span className="font-medium text-text-primary">{agentBinding}</span>
-            </div>
-          ) : null}
           {Object.entries(visibleMetadata).map(([key, value]) => (
             <div
               key={key}
