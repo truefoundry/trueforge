@@ -191,6 +191,33 @@ describe('AgentSessionDetailHeader', () => {
     expect(container.querySelector('[data-slot="session-metadata-tags"]')).not.toBeInTheDocument();
   });
 
+  it('shows a draft badge beside session metadata', () => {
+    render(
+      <AgentSessionDetailHeader
+        title="Help me find more details"
+        sessionId="sess-1"
+        onClose={() => undefined}
+        agentBinding="draft"
+        metadata={{ 'tfg.source': 'ui' }}
+      />,
+    );
+    expect(screen.getByText('draft')).toBeInTheDocument();
+    expect(screen.getByText('tfg.source')).toBeInTheDocument();
+  });
+
+  it('shows a saved badge when the session used a saved agent', () => {
+    render(
+      <AgentSessionDetailHeader
+        title="Help me find more details"
+        sessionId="sess-1"
+        onClose={() => undefined}
+        agentBinding="saved"
+      />,
+    );
+    expect(screen.getByText('saved')).toBeInTheDocument();
+    expect(screen.queryByText('draft')).not.toBeInTheDocument();
+  });
+
   it('hides create-agent intent keys from session metadata tags', () => {
     const { container } = render(
       <AgentSessionDetailHeader
