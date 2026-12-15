@@ -112,6 +112,8 @@ export { ChatFileDownload } from './atoms/ChatFileDownload.js';
 export type { ChatFileDownloadFile, ChatFileDownloadProps } from './atoms/ChatFileDownload.js';
 export { CodeEditor } from './atoms/CodeEditor.js';
 export type { CodeEditorProps } from './atoms/CodeEditor.js';
+export { CodeModeCallsCard } from './atoms/CodeModeCallsCard.js';
+export type { CodeModeCallsCardProps } from './atoms/CodeModeCallsCard.js';
 export { FilePreviewFolderBrowser } from './atoms/FilePreviewFolderBrowser.js';
 export type { FilePreviewFolderBrowserProps } from './atoms/FilePreviewFolderBrowser.js';
 export { FilePreviewPanel } from './atoms/FilePreviewPanel.js';
@@ -350,6 +352,7 @@ export {
   useOptionalCustomActionRenderers,
 } from './server/CustomActionRenderersContext.js';
 export type { CustomActionRendererProps, CustomActionRenderers } from './server/CustomActionRenderersContext.js';
+export { clearDraftSpecPreferences } from './server/draftSpecPreferences.js';
 export {
   ServerProvider,
   useAgentMetricsServer,

@@ -57,6 +57,8 @@ const POSTGRES_SCHEMA_NAME_RE = /^[a-z_][a-z0-9_]{0,62}$/;
  * Local testing only — not for distributed deployments.
  */
 export const STANDALONE_TRUEFORGE_API_KEY = 'trueforge-standalone';
+/** Chart default placeholder; distributed mode must not run with it. */
+const PLACEHOLDER_TRUEFORGE_API_KEY = 'placeholder-value-please-generate-your-own';
 
 const DEFAULT_OIDC_USER_REFERENCE_CLAIM = 'sub';
 const DEFAULT_OIDC_USER_DISPLAY_NAME_CLAIM = 'name';
@@ -1286,6 +1288,11 @@ export type DistributedServerConfiguration = SharedServerConfiguration & {
   TRUEFOUNDRY_AUTH_SERVER_URL: string | undefined;
   TRUEFOUNDRY_TENANT_NAME: string | undefined;
   /**
+   * Inbound header carrying the browser IP, forwarded on session refresh for ServiceFoundry's IP allowlist.
+   * MUST match ServiceFoundry's `CLIENT_IP_HEADER`. Env: `TRUEFOUNDRY_CLIENT_IP_HEADER`. Default `CF-Connecting-IP`.
+   */
+  TRUEFOUNDRY_CLIENT_IP_HEADER: string;
+  /**
    * When TrueFoundry mode is on, enable long-term memory: the controller's memory-ingest loop sends
    * chats to the shared memory provider. Env: `TRUEFOUNDRY_MEMORY_ENABLED`. Default false.
    */
@@ -1678,6 +1685,8 @@ const configuration: ServerConfiguration = standalone
       ),
       TRUEFOUNDRY_AUTH_SERVER_URL: getEnv('TRUEFOUNDRY_AUTH_SERVER_URL', { required: false }),
       TRUEFOUNDRY_TENANT_NAME: getEnv('TRUEFOUNDRY_TENANT_NAME', { required: false }),
+      TRUEFOUNDRY_CLIENT_IP_HEADER:
+        getEnv('TRUEFOUNDRY_CLIENT_IP_HEADER', { defaultValue: 'CF-Connecting-IP' }) ?? 'CF-Connecting-IP',
       TRUEFOUNDRY_MEMORY_ENABLED: parseBoolean({
         envKey: 'TRUEFOUNDRY_MEMORY_ENABLED',
         raw: getEnv('TRUEFOUNDRY_MEMORY_ENABLED'),
@@ -1853,8 +1862,10 @@ if (isTrueFoundryModeEnabled(configuration)) {
   }
 }
 
-if (!configuration.STANDALONE && configuration.TRUEFORGE_API_KEY.trim() === '') {
-  throw new Error('TRUEFORGE_API_KEY must not be empty when STANDALONE=false.');
+if (!configuration.STANDALONE && ['', PLACEHOLDER_TRUEFORGE_API_KEY].includes(configuration.TRUEFORGE_API_KEY.trim())) {
+  throw new Error(
+    'TRUEFORGE_API_KEY must be a non-placeholder secret when STANDALONE=false (generate one: openssl rand -hex 32).',
+  );
 }
 
 /**
