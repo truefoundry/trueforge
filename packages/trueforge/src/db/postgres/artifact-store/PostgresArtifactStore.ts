@@ -193,7 +193,7 @@ export class PostgresArtifactStore implements IArtifactStore {
   }
 
   async getCreatorIds(input: GetCreatorIdsInput): Promise<ReadonlyMap<string, string>> {
-    if (input.artifact_ids.length === 0) {
+    if (input.ids.length === 0) {
       return new Map();
     }
     const rows = await this.#db
@@ -201,7 +201,7 @@ export class PostgresArtifactStore implements IArtifactStore {
       .select(['id', sql<string>`created_by_subject->>'subject_id'`.as('creator_id')])
       .where('tenant_id', '=', input.tenant_id)
       .where('latest_file_metadata', 'is not', null)
-      .where('id', 'in', [...input.artifact_ids])
+      .where('id', 'in', [...input.ids])
       .execute();
     return new Map(rows.map(row => [row.id, row.creator_id]));
   }

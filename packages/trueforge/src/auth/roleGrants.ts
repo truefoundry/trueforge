@@ -1,6 +1,7 @@
 import type { GetOwnedIdsInput } from '@truefoundry/trueforge-core/agent-session';
 import { HTTPException } from 'hono/http-exception';
 import type { IAccessControlStore, ListSubjectRoleGrantsInput } from '../db/accessControlStore';
+import type { IArtifactStore } from '../db/artifactStore';
 import type { ITeamStore } from '../db/teamStore';
 import type { WithTransaction } from '../db/transaction';
 import type { IUserStore } from '../db/userStore';
@@ -18,16 +19,13 @@ import { ROLES, RoleSchema } from '../schemas/roles';
 import type { Authorizer } from './authorizer';
 import type { RequestContext } from './identity';
 
+/** Creator lookups on the resources roles are granted on. */
+export type RoleGrantResourceStore = Pick<IArtifactStore, 'getOwnedIds' | 'getCreatorIds'>;
+
 export interface RoleGrantDeps<TTransaction> {
   authorizer: Authorizer;
   accessControlStore: IAccessControlStore<TTransaction>;
-  /** Ids in `ids` created by `subject_id`, for the resource type roles are granted on. */
-  getOwnedResourceIds: (input: GetOwnedIdsInput) => Promise<readonly string[]>;
-  /** Creator subject id by resource id, for the subset of `resource_ids` in the tenant. */
-  getResourceCreatorIds: (input: {
-    tenant_id: string;
-    resource_ids: readonly string[];
-  }) => Promise<ReadonlyMap<string, string>>;
+  resourceStores: Record<RoleAssignmentResource['resource_type'], RoleGrantResourceStore>;
   teamStore: ITeamStore;
   userStore: IUserStore;
   virtualAccountStore: IVirtualAccountStore;
@@ -39,7 +37,7 @@ export async function resourcePermissions(input: {
   deps: {
     authorizer: Authorizer;
     accessControlStore: Pick<IAccessControlStore, 'listSubjectRoleGrants'>;
-    getOwnedResourceIds: RoleGrantDeps<unknown>['getOwnedResourceIds'];
+    resourceStore: Pick<RoleGrantResourceStore, 'getOwnedIds'>;
     teamStore: Pick<ITeamStore, 'getCallerTeamIds'>;
   };
   context: RequestContext;
@@ -52,7 +50,7 @@ export async function resourcePermissions(input: {
     resourceIds: input.resource_ids,
     accessControlStore: deps.accessControlStore,
     resourceType: input.resource_type,
-    store: { getOwnedIds: deps.getOwnedResourceIds },
+    store: deps.resourceStore,
     teamStore: deps.teamStore,
   });
   return permissions;
@@ -126,12 +124,15 @@ export async function updateRoleGrants<TTransaction>(input: {
       ...revocations.map(({ resource_id }) => resource_id),
     ]),
   ];
+  const resourceStore = deps.resourceStores[resource_type];
   // Ownership and team membership are read once; only role grants are re-read under the lock.
   let ownedIds: Promise<readonly string[]> | undefined;
   let callerTeamIds: Promise<string[]> | undefined;
   const callerDeps = {
     authorizer: deps.authorizer,
-    getOwnedResourceIds: (ownedInput: GetOwnedIdsInput) => (ownedIds ??= deps.getOwnedResourceIds(ownedInput)),
+    resourceStore: {
+      getOwnedIds: (ownedInput: GetOwnedIdsInput) => (ownedIds ??= resourceStore.getOwnedIds(ownedInput)),
+    },
     teamStore: {
       getCallerTeamIds: (teamInput: { context: RequestContext }) =>
         (callerTeamIds ??= deps.teamStore.getCallerTeamIds(teamInput)),
@@ -176,9 +177,9 @@ export async function updateRoleGrants<TTransaction>(input: {
   }
 
   // Resource creators already have access, so they cannot be granted a role.
-  const creatorIdByResourceId = await deps.getResourceCreatorIds({
+  const creatorIdByResourceId = await resourceStore.getCreatorIds({
     tenant_id,
-    resource_ids: grants.map(({ resource }) => resource.resource_id),
+    ids: grants.map(({ resource }) => resource.resource_id),
   });
   if (grants.some(({ subject, resource }) => creatorIdByResourceId.get(resource.resource_id) === subject.subject_id)) {
     throw new HTTPException(422, { message: 'The resource creator already has access.' });
@@ -238,7 +239,12 @@ export async function listRoleAssignments<TTransaction>(input: {
 }): Promise<ListRoleAssignmentsResponse> {
   const { deps, context, resource_type, resource_id } = input;
   const { tenant_id } = context;
-  const permissions = await resourcePermissions({ deps, context, resource_type, resource_ids: [resource_id] });
+  const permissions = await resourcePermissions({
+    deps: { ...deps, resourceStore: deps.resourceStores[resource_type] },
+    context,
+    resource_type,
+    resource_ids: [resource_id],
+  });
   const actions = permissions[resource_id] ?? [];
   if (actions.length === 0) {
     throw new HTTPException(404, { message: `Resource not found: ${resource_id}` });

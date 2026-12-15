@@ -98,9 +98,7 @@ describe('updateRoleGrants', () => {
     deps = {
       authorizer: new TrueForgeAuthorizer(),
       accessControlStore,
-      getOwnedResourceIds: input => artifactStore.getOwnedIds(input),
-      getResourceCreatorIds: ({ tenant_id, resource_ids }) =>
-        artifactStore.getCreatorIds({ tenant_id, artifact_ids: resource_ids }),
+      resourceStores: { artifact: artifactStore },
       teamStore,
       virtualAccountStore,
       userStore,

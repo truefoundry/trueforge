@@ -105,7 +105,7 @@ describe('role assignments API', () => {
       createRoleAssignmentsRouter({
         authorizer: new TrueForgeAuthorizer(),
         accessControlStore,
-        artifactStore,
+        resourceStores: { artifact: artifactStore },
         teamStore,
         userStore,
         virtualAccountStore,
