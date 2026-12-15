@@ -14,6 +14,23 @@ export interface ExecErrorResult {
 
 export type ExecResult = ExecSuccessResult | ExecErrorResult;
 
+/** Why a provider is handing a sandbox to its ready hook. */
+export type SandboxReadyReason = 'created' | 'resumed' | 'attached';
+
+/** Narrow handle for a ready hook. Calls go straight to the sandbox and never trigger provider recovery. */
+export interface SandboxReadyContext {
+  sandboxId: string;
+  reason: SandboxReadyReason;
+  /** True when the sandbox blocks or allow-lists egress; hooks that need the network should skip. */
+  egressRestricted: boolean;
+  exec(params: { command: string; timeoutSeconds: number }): Promise<ExecResult>;
+  uploadFile(params: { remotePath: string; content: Buffer }): Promise<void>;
+  deleteFile(params: { remotePath: string }): Promise<void>;
+}
+
+/** Runs after a sandbox is created, resumed or re-attached, before the operation that needed it continues. */
+export type SandboxReadyHook = (ctx: SandboxReadyContext) => Promise<void>;
+
 /**
  * Wraps a value in single quotes for safe use in a shell command. Inner single quotes are
  * escaped via the standard shell idiom: ' -> '\''. Use for any user-controlled value that is

@@ -348,6 +348,55 @@ function parsePositiveInt(options: { envKey: string; raw: string | undefined; de
   return value;
 }
 
+/** Settings for joining Daytona sandboxes to a Tailscale tailnet; absent when the feature is off. */
+export interface SandboxTailscaleConfig {
+  oauthClientId: string;
+  oauthClientSecret: string;
+  tags: string[];
+  keyTtlSeconds: number;
+}
+
+const TAILSCALE_TAG_RE = /^tag:[A-Za-z0-9-]+$/;
+
+function trimmedOrUndefined(value: string | undefined): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed === undefined || trimmed === '' ? undefined : trimmed;
+}
+
+/** All of client ID, secret and tags, or none: a partial setup fails startup instead of silently disabling the join. */
+export function parseSandboxTailscaleConfig(raw: {
+  oauthClientId: string | undefined;
+  oauthClientSecret: string | undefined;
+  tags: string | undefined;
+  keyTtlSeconds: string | undefined;
+}): SandboxTailscaleConfig | undefined {
+  const oauthClientId = trimmedOrUndefined(raw.oauthClientId);
+  const oauthClientSecret = trimmedOrUndefined(raw.oauthClientSecret);
+  const tags = parseCommaSeparatedEnvList(raw.tags);
+  if (oauthClientId === undefined && oauthClientSecret === undefined && tags.length === 0) {
+    return undefined;
+  }
+  if (oauthClientId === undefined || oauthClientSecret === undefined || tags.length === 0) {
+    throw new Error(
+      'SANDBOX_TAILSCALE_OAUTH_CLIENT_ID, SANDBOX_TAILSCALE_OAUTH_CLIENT_SECRET and SANDBOX_TAILSCALE_TAGS must be set together.',
+    );
+  }
+  const invalidTag = tags.find(tag => !TAILSCALE_TAG_RE.test(tag));
+  if (invalidTag !== undefined) {
+    throw new Error(`SANDBOX_TAILSCALE_TAGS contains an invalid tag: "${invalidTag}"`);
+  }
+  return {
+    oauthClientId,
+    oauthClientSecret,
+    tags,
+    keyTtlSeconds: parsePositiveInt({
+      envKey: 'SANDBOX_TAILSCALE_KEY_TTL_SECONDS',
+      raw: raw.keyTtlSeconds,
+      defaultValue: 300,
+    }),
+  };
+}
+
 function parseNonNegativeInt(options: { envKey: string; raw: string | undefined; defaultValue: number }): number {
   const { envKey, raw, defaultValue } = options;
   if (raw === undefined || raw.trim() === '') {
@@ -893,6 +942,12 @@ export interface SharedServerConfiguration {
    * Env: `SANDBOX_FILE_MAX_BYTES_FOR_DOWNLOAD`. Default 20 MB (same as gateway).
    */
   SANDBOX_FILE_MAX_BYTES_FOR_DOWNLOAD: number;
+  /**
+   * Joins Daytona sandboxes to a Tailscale tailnet with single-use, ephemeral auth keys when set.
+   * Env: `SANDBOX_TAILSCALE_OAUTH_CLIENT_ID`, `SANDBOX_TAILSCALE_OAUTH_CLIENT_SECRET`, `SANDBOX_TAILSCALE_TAGS`,
+   * `SANDBOX_TAILSCALE_KEY_TTL_SECONDS` (default 300).
+   */
+  SANDBOX_TAILSCALE: SandboxTailscaleConfig | undefined;
   /** Max CPU cores for a sandbox environment. Env: `SANDBOX_ENVIRONMENT_CPU_MAX`. Default 4. */
   SANDBOX_ENVIRONMENT_CPU_MAX: number;
   /** Max memory GiB for a sandbox environment. Env: `SANDBOX_ENVIRONMENT_MEMORY_GIB_MAX`. Default 8. */
@@ -1373,6 +1428,12 @@ const shared: SharedServerConfiguration = {
     envKey: 'SANDBOX_FILE_MAX_BYTES_FOR_DOWNLOAD',
     raw: getEnv('SANDBOX_FILE_MAX_BYTES_FOR_DOWNLOAD'),
     defaultValue: 20_971_520,
+  }),
+  SANDBOX_TAILSCALE: parseSandboxTailscaleConfig({
+    oauthClientId: getEnv('SANDBOX_TAILSCALE_OAUTH_CLIENT_ID', { required: false }),
+    oauthClientSecret: getEnv('SANDBOX_TAILSCALE_OAUTH_CLIENT_SECRET', { required: false }),
+    tags: getEnv('SANDBOX_TAILSCALE_TAGS', { required: false }),
+    keyTtlSeconds: getEnv('SANDBOX_TAILSCALE_KEY_TTL_SECONDS', { required: false }),
   }),
   SANDBOX_ENVIRONMENT_CPU_MAX: parsePositiveInt({
     envKey: 'SANDBOX_ENVIRONMENT_CPU_MAX',

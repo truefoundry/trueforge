@@ -314,6 +314,9 @@ export type {
   SandboxExecParams,
   SandboxInit,
   SandboxProvider,
+  SandboxReadyContext,
+  SandboxReadyHook,
+  SandboxReadyReason,
   SandboxUpdateSecretParams,
 } from './sandbox/provider/Provider';
 export { TFYSandboxProvider } from './sandbox/provider/TFYSandboxProvider';

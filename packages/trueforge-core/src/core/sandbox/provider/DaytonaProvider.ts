@@ -27,6 +27,9 @@ import type {
   SandboxExecParams,
   SandboxFileInfo,
   SandboxProvider,
+  SandboxReadyContext,
+  SandboxReadyHook,
+  SandboxReadyReason,
   SandboxUpdateSecretParams,
 } from './Provider';
 
@@ -45,6 +48,9 @@ const SNAPSHOT_INACTIVE_USER_MESSAGE =
 
 /** Same default the Daytona SDK applies when `DaytonaConfig.apiUrl` is omitted. */
 const DEFAULT_DAYTONA_API_URL = 'https://app.daytona.io/api';
+
+/** Upper bound on a ready hook, so a stuck hook delays the first operation instead of blocking it. */
+const READY_HOOK_TIMEOUT_MS = 90_000;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -81,6 +87,8 @@ export interface DaytonaSandboxProviderOptions {
   natsBridgePort?: number;
   /** Defaults to 1 hour (same as the gateway's max agent execution time). */
   previewUrlExpirySeconds?: number;
+  /** Runs after a sandbox is created, resumed or re-attached. Failures are logged and never fail the operation. */
+  onSandboxReady?: SandboxReadyHook | undefined;
   logger: Logger;
 }
 
@@ -100,9 +108,12 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
   private readonly apiUrl: string;
   private readonly logger: Logger;
   private readonly daytona: Daytona;
+  private readonly onSandboxReady: SandboxReadyHook | undefined;
   private static readonly cachedSandboxes = new Map<string, { sandbox: Sandbox; defaultTimeoutMs: number }>();
   // De-dupes concurrent recovery attempts on the same sandbox to a single refreshData+start round-trip.
   private static readonly inFlightRecoveries = new Map<string, Promise<boolean>>();
+  // One ready-hook run per sandbox at a time, shared by concurrent operations on this process.
+  private static readonly inFlightReadyHooks = new Map<string, Promise<void>>();
 
   constructor(options: DaytonaSandboxProviderOptions) {
     this.daytona = options.client;
@@ -117,6 +128,7 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
     this.fileMaxBytesForDownload = options.fileMaxBytesForDownload;
     this.natsBridgePort = options.natsBridgePort ?? DEFAULT_SANDBOX_NATS_WS_PORT;
     this.previewUrlExpirySeconds = options.previewUrlExpirySeconds ?? DEFAULT_PREVIEW_URL_EXPIRY_SECONDS;
+    this.onSandboxReady = options.onSandboxReady;
     this.logger = options.logger.child({ module: 'DaytonaProvider' });
   }
 
@@ -380,9 +392,11 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
       }
     }
 
-    const sandbox = sandboxId
+    const ready: { sandbox: Sandbox; reason: SandboxReadyReason } = sandboxId
       ? await this.restoreExistingSandbox(sandboxId)
-      : await this.createFreshSandbox(environment);
+      : { sandbox: await this.createFreshSandbox(environment), reason: 'created' };
+    const { sandbox } = ready;
+    await this.runReadyHook(ready);
 
     const entry = { sandbox, defaultTimeoutMs: this.timeoutMs };
     DaytonaSandboxProvider.cachedSandboxes.set(sandbox.name, entry);
@@ -466,6 +480,12 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
         throw originalError;
       }
 
+      // A missing entry means the retry takes the cold path, which runs the hook itself.
+      const resumed = DaytonaSandboxProvider.cachedSandboxes.get(sandboxId);
+      if (resumed) {
+        await this.runReadyHook({ sandbox: resumed.sandbox, reason: 'resumed' });
+      }
+
       try {
         return await operation();
       } catch (retryError) {
@@ -480,19 +500,68 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
     }
   }
 
-  private async restoreExistingSandbox(sandboxId: string): Promise<Sandbox> {
+  private async restoreExistingSandbox(sandboxId: string): Promise<{ sandbox: Sandbox; reason: SandboxReadyReason }> {
     try {
       const sandbox = await this.daytona.get(sandboxId);
-      if (sandbox.state !== SANDBOX_STATE_STARTED) {
-        await DaytonaSandboxProvider.resumeSandbox(sandbox);
+      if (sandbox.state === SANDBOX_STATE_STARTED) {
+        return { sandbox, reason: 'attached' };
       }
-      return sandbox;
+      await DaytonaSandboxProvider.resumeSandbox(sandbox);
+      return { sandbox, reason: 'resumed' };
     } catch (ex) {
       if (ex instanceof DaytonaError && ex.statusCode === SANDBOX_NOT_FOUND_STATUS) {
         throw new SandboxNotAvailableError(sandboxId);
       }
       throw ex;
     }
+  }
+
+  private async runReadyHook({ sandbox, reason }: { sandbox: Sandbox; reason: SandboxReadyReason }): Promise<void> {
+    const hook = this.onSandboxReady;
+    if (hook === undefined) {
+      return;
+    }
+    const inFlight = DaytonaSandboxProvider.inFlightReadyHooks.get(sandbox.name);
+    if (inFlight) {
+      return inFlight;
+    }
+    const run = withTimeout(
+      Promise.resolve().then(() => hook(DaytonaSandboxProvider.toReadyContext({ sandbox, reason }))),
+      READY_HOOK_TIMEOUT_MS,
+      'sandbox ready hook',
+    )
+      .catch((error: unknown) => {
+        this.logger.warn('Sandbox ready hook failed', {
+          sandbox_id: sandbox.name,
+          reason,
+          ...extractErrorLogFields(error),
+        });
+      })
+      .finally(() => {
+        DaytonaSandboxProvider.inFlightReadyHooks.delete(sandbox.name);
+      });
+    DaytonaSandboxProvider.inFlightReadyHooks.set(sandbox.name, run);
+    return run;
+  }
+
+  // Talks to the SDK sandbox directly so a hook cannot re-enter cache or recovery handling.
+  private static toReadyContext({ sandbox, reason }: { sandbox: Sandbox; reason: SandboxReadyReason }): SandboxReadyContext {
+    return {
+      sandboxId: sandbox.name,
+      reason,
+      egressRestricted:
+        sandbox.networkBlockAll === true || Boolean(sandbox.networkAllowList) || Boolean(sandbox.domainAllowList),
+      exec: async ({ command, timeoutSeconds }): Promise<ExecResult> => {
+        try {
+          const response = await sandbox.process.executeCommand(command, undefined, {}, timeoutSeconds);
+          return { success: true, response: { exitCode: response.exitCode, result: response.result } };
+        } catch (error) {
+          return { success: false, error: error instanceof Error ? error.message : String(error) };
+        }
+      },
+      uploadFile: ({ remotePath, content }) => sandbox.fs.uploadFile(content, remotePath),
+      deleteFile: ({ remotePath }) => sandbox.fs.deleteFile(remotePath),
+    };
   }
 
   async createSandbox(environment?: DaytonaSandboxEnvironment): Promise<{ sandboxId: string }> {
