@@ -1,4 +1,5 @@
 ---
+'@truefoundry/trueforge-ui': patch
 '@truefoundry/trueforge': patch
 ---
 
