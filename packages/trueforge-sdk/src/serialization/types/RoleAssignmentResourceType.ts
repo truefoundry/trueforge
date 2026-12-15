@@ -7,8 +7,8 @@ import type * as serializers from "../index.js";
 export const RoleAssignmentResourceType: core.serialization.Schema<
     serializers.RoleAssignmentResourceType.Raw,
     TrueForge.RoleAssignmentResourceType
-> = core.serialization.enum_(["session", "artifact"]);
+> = core.serialization.stringLiteral("artifact");
 
 export declare namespace RoleAssignmentResourceType {
-    export type Raw = "session" | "artifact";
+    export type Raw = "artifact";
 }

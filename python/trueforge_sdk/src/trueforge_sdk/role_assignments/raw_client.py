@@ -21,7 +21,6 @@ from ..types.list_role_assignments_response import ListRoleAssignmentsResponse
 from ..types.request_error_response import RequestErrorResponse
 from ..types.role_assignment import RoleAssignment
 from ..types.role_assignment_grant import RoleAssignmentGrant
-from ..types.role_assignment_resource_type import RoleAssignmentResourceType
 from ..types.role_assignment_revocation import RoleAssignmentRevocation
 from ..types.update_role_assignments_response import UpdateRoleAssignmentsResponse
 from pydantic import ValidationError
@@ -37,20 +36,16 @@ class RawRoleAssignmentsClient:
     def list(
         self,
         *,
-        resource_type: RoleAssignmentResourceType,
         resource_id: str,
         limit: typing.Optional[int] = 25,
         page_token: typing.Optional[str] = None,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> SyncPager[RoleAssignment, ListRoleAssignmentsResponse]:
         """
-        List the subjects granted a role on a resource, oldest grant first. Requires read access to an artifact or manage access to a session.
+        List the subjects granted a role on an artifact, oldest grant first. Requires read access to the artifact.
 
         Parameters
         ----------
-        resource_type : RoleAssignmentResourceType
-            Kind of resource the roles are granted on.
-
         resource_id : str
             ID of the resource.
 
@@ -72,7 +67,7 @@ class RawRoleAssignmentsClient:
             "api/v1/role-assignments",
             method="GET",
             params={
-                "resource_type": resource_type,
+                "resource_type": "artifact",
                 "resource_id": resource_id,
                 "limit": limit,
                 "page_token": page_token,
@@ -95,7 +90,6 @@ class RawRoleAssignmentsClient:
                     _parsed_next = _parsed_response.pagination.next_page_token
                     _has_next = _parsed_next is not None and _parsed_next != ""
                     _get_next = lambda: self.list(
-                        resource_type=resource_type,
                         resource_id=resource_id,
                         limit=limit,
                         page_token=_parsed_next,
@@ -163,7 +157,7 @@ class RawRoleAssignmentsClient:
         request_options: typing.Optional[RequestOptions] = None,
     ) -> HttpResponse[UpdateRoleAssignmentsResponse]:
         """
-        Grant and revoke session and artifact roles in one atomic request; revokes apply first. Requires manage access to every resource. Changing a role needs a revoke of the existing role.
+        Grant and revoke artifact roles in one atomic request; revokes apply first. Requires manage access to every artifact. Changing a role needs a revoke of the existing role.
 
         Parameters
         ----------
@@ -291,20 +285,16 @@ class AsyncRawRoleAssignmentsClient:
     async def list(
         self,
         *,
-        resource_type: RoleAssignmentResourceType,
         resource_id: str,
         limit: typing.Optional[int] = 25,
         page_token: typing.Optional[str] = None,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> AsyncPager[RoleAssignment, ListRoleAssignmentsResponse]:
         """
-        List the subjects granted a role on a resource, oldest grant first. Requires read access to an artifact or manage access to a session.
+        List the subjects granted a role on an artifact, oldest grant first. Requires read access to the artifact.
 
         Parameters
         ----------
-        resource_type : RoleAssignmentResourceType
-            Kind of resource the roles are granted on.
-
         resource_id : str
             ID of the resource.
 
@@ -326,7 +316,7 @@ class AsyncRawRoleAssignmentsClient:
             "api/v1/role-assignments",
             method="GET",
             params={
-                "resource_type": resource_type,
+                "resource_type": "artifact",
                 "resource_id": resource_id,
                 "limit": limit,
                 "page_token": page_token,
@@ -351,7 +341,6 @@ class AsyncRawRoleAssignmentsClient:
 
                     async def _get_next():
                         return await self.list(
-                            resource_type=resource_type,
                             resource_id=resource_id,
                             limit=limit,
                             page_token=_parsed_next,
@@ -420,7 +409,7 @@ class AsyncRawRoleAssignmentsClient:
         request_options: typing.Optional[RequestOptions] = None,
     ) -> AsyncHttpResponse[UpdateRoleAssignmentsResponse]:
         """
-        Grant and revoke session and artifact roles in one atomic request; revokes apply first. Requires manage access to every resource. Changing a role needs a revoke of the existing role.
+        Grant and revoke artifact roles in one atomic request; revokes apply first. Requires manage access to every artifact. Changing a role needs a revoke of the existing role.
 
         Parameters
         ----------

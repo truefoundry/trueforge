@@ -5,7 +5,7 @@ import type * as TrueForge from "../../../../index.js";
 /**
  * @example
  *     {
- *         resourceType: "session",
+ *         resourceType: "artifact",
  *         resourceId: "resource_id"
  *     }
  */

@@ -5,7 +5,7 @@ import { OpenAPIHono, type RouteHandler } from '@hono/zod-openapi';
 import { InvalidPageTokenError, type TokenPagination } from '@truefoundry/trueforge-core/agent-session';
 import { HTTPException } from 'hono/http-exception';
 import type { RequestContext, ResolveRequestContext } from '../auth/identity';
-import { resourcePermissions, updateRoleGrants, type RoleGrantDeps } from '../auth/roleGrants';
+import { artifactPermissions, updateRoleGrants, type RoleGrantDeps } from '../auth/roleGrants';
 import { listRoleAssignmentsRoute, updateRoleAssignmentsRoute } from '../routes/roleAssignmentRoutes';
 import type { RoleAssignment, RoleAssignmentResourceType } from '../schemas/roleAssignment';
 import { ResourceRoleSchema } from '../schemas/roles';
@@ -14,10 +14,7 @@ export interface RoleAssignmentsRouterDeps<TTransaction> extends RoleGrantDeps<T
   resolveRequestContext: ResolveRequestContext;
 }
 
-/**
- * Subjects granted a role on the resource. Needs READ on artifacts and MANAGE on sessions, since session viewers
- * must not see co-grantees; 404 without access, 403 without the required action.
- */
+/** Subjects granted a role on the artifact. Needs READ; 404 without access, 403 without READ. */
 async function listResourceAccess<TTransaction>(input: {
   deps: RoleGrantDeps<TTransaction>;
   context: RequestContext;
@@ -28,12 +25,12 @@ async function listResourceAccess<TTransaction>(input: {
 }): Promise<{ data: RoleAssignment[]; pagination: TokenPagination }> {
   const { deps, context, resource_type, resource_id } = input;
   const { tenant_id } = context;
-  const permissions = await resourcePermissions({ deps, context, resource_type, resource_ids: [resource_id] });
+  const permissions = await artifactPermissions({ deps, context, resource_ids: [resource_id] });
   const actions = permissions[resource_id] ?? [];
   if (actions.length === 0) {
     throw new HTTPException(404, { message: `Resource not found: ${resource_id}` });
   }
-  if (!actions.includes(resource_type === 'session' ? 'MANAGE' : 'READ')) {
+  if (!actions.includes('READ')) {
     throw new HTTPException(403, { message: `You cannot list role assignments on ${resource_id}.` });
   }
 

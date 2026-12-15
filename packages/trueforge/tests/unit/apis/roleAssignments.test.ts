@@ -1,5 +1,4 @@
 import type { OpenAPIHono } from '@hono/zod-openapi';
-import { AgentSpecSchema } from '@truefoundry/trueforge-core/agent-session';
 import type { Context } from 'hono';
 import type { Kysely } from 'kysely';
 import { createRoleAssignmentsRouter } from '../../../src/apis/roleAssignments';
@@ -9,7 +8,6 @@ import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import { SqliteAccessControlStore } from '../../../src/db/sqlite/access-control-store/SqliteAccessControlStore';
 import { SqliteArtifactStore } from '../../../src/db/sqlite/artifact-store/SqliteArtifactStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
-import { SqliteSessionStore } from '../../../src/db/sqlite/session-store/SqliteSessionStore';
 import type { Database } from '../../../src/db/sqlite/types';
 import type { ITeamStore } from '../../../src/db/teamStore';
 import type { IUserStore } from '../../../src/db/userStore';
@@ -17,7 +15,7 @@ import { ListRoleAssignmentsResponseSchema } from '../../../src/schemas/roleAssi
 import { mountWithErrorHandler } from '../mountWithErrorHandler';
 
 const TENANT = 'default';
-const SESSION_ID = 'shared-session';
+const SESSION_ID = 'creator-session';
 const ARTIFACT_ID = 'shared-artifact';
 const CALLER_HEADER = 'x-test-caller';
 
@@ -87,7 +85,6 @@ describe('role assignments API', () => {
   beforeEach(async () => {
     db = createSqliteDb(':memory:');
     await migrateSqliteToLatest(db);
-    const sessionStore = new SqliteSessionStore(db);
     accessControlStore = new SqliteAccessControlStore(db);
     const artifactStore = new SqliteArtifactStore(db);
     app = mountWithErrorHandler(
@@ -95,34 +92,12 @@ describe('role assignments API', () => {
         authorizer: new TrueForgeAuthorizer(),
         accessControlStore,
         artifactStore,
-        sessionStore,
         teamStore,
         userStore,
         withTransaction: callback => db.transaction().execute(callback),
         resolveRequestContext: (c: Context) => contextFor(c.req.header(CALLER_HEADER) ?? 'owner'),
       }),
     );
-    await sessionStore.createSession({
-      tenant_id: TENANT,
-      session_id: SESSION_ID,
-      created_by_subject: { subject_id: 'owner', subject_type: 'user', subject_display_name: 'Owner' },
-      agent: {
-        type: 'inline',
-        spec: AgentSpecSchema.parse({ model: { type: 'fixed', name: 'test-provider/test-model' }, instructions: 't' }),
-      },
-      custom: null,
-      metadata: {},
-      external_id: null,
-      source: null,
-    });
-    await accessControlStore.createAccessGrants({
-      tenant_id: TENANT,
-      session_id: SESSION_ID,
-      subjects: [
-        { subject_type: 'user', subject_id: 'alice' },
-        { subject_type: 'tenant', subject_id: TENANT },
-      ],
-    });
     await artifactStore.createVersion({
       tenant_id: TENANT,
       artifact_id: ARTIFACT_ID,
@@ -138,8 +113,12 @@ describe('role assignments API', () => {
     await db.destroy();
   });
 
-  it('lists session subjects with their role and display name only to session managers', async () => {
-    const response = await list('owner', `resource_type=session&resource_id=${SESSION_ID}`);
+  it('lists artifact subjects with their role and display name', async () => {
+    await update('owner', {
+      grant: [artifactGrant('alice', 'artifact-viewer'), artifactGrant(TENANT, 'artifact-editor', 'tenant')],
+    });
+
+    const response = await list('owner', `resource_type=artifact&resource_id=${ARTIFACT_ID}`);
     expect(response.status).toBe(200);
     const body = ListRoleAssignmentsResponseSchema.parse(await response.json());
     expect(
@@ -147,12 +126,9 @@ describe('role assignments API', () => {
         .map(({ subject, role }) => [subject.subject_type, subject.subject_id, subject.subject_display_name, role])
         .sort(),
     ).toEqual([
-      ['tenant', TENANT, TENANT, 'session-viewer'],
-      ['user', 'alice', 'Alice', 'session-viewer'],
+      ['tenant', TENANT, TENANT, 'artifact-editor'],
+      ['user', 'alice', 'Alice', 'artifact-viewer'],
     ]);
-    for (const viewer of ['alice', 'carol']) {
-      expect((await list(viewer, `resource_type=session&resource_id=${SESSION_ID}`)).status).toBe(403);
-    }
   });
 
   it('lists artifact subjects to anyone who can read the artifact', async () => {
@@ -182,27 +158,32 @@ describe('role assignments API', () => {
     ]);
   });
 
-  it('answers 404 when the caller cannot read the resource', async () => {
-    await accessControlStore.deleteAccessGrants({
-      tenant_id: TENANT,
-      session_id: SESSION_ID,
-      subjects: [{ subject_type: 'tenant', subject_id: TENANT }],
-    });
-
-    expect((await list('carol', `resource_type=session&resource_id=${SESSION_ID}`)).status).toBe(404);
+  it('answers 404 when the caller cannot read the artifact', async () => {
+    expect((await list('carol', `resource_type=artifact&resource_id=${ARTIFACT_ID}`)).status).toBe(404);
     expect((await list('owner', 'resource_type=artifact&resource_id=missing')).status).toBe(404);
   });
 
   it('rejects an invalid page token', async () => {
-    const response = await list('owner', `resource_type=session&resource_id=${SESSION_ID}&page_token=bogus`);
+    const response = await list('owner', `resource_type=artifact&resource_id=${ARTIFACT_ID}&page_token=bogus`);
     expect(response.status).toBe(400);
+  });
+
+  it('rejects session resources', async () => {
+    expect((await list('owner', `resource_type=session&resource_id=${SESSION_ID}`)).status).toBe(400);
+    const sessionGrant = {
+      ...artifactGrant('alice', 'session-viewer'),
+      resource: { resource_type: 'session', resource_id: SESSION_ID },
+    };
+    expect((await update('owner', { grant: [sessionGrant] })).status).toBe(400);
   });
 
   describe('update', () => {
     it('grants and revokes roles in one request', async () => {
+      await update('owner', { grant: [artifactGrant('bob', 'artifact-viewer')] });
+
       const response = await update('owner', {
         grant: [artifactGrant('alice', 'artifact-editor'), artifactGrant(TENANT, 'artifact-viewer', 'tenant')],
-        revoke: [{ subject_id: TENANT, resource_id: SESSION_ID }],
+        revoke: [{ subject_id: 'bob', resource_id: ARTIFACT_ID }],
       });
 
       expect(response.status).toBe(200);
@@ -211,8 +192,6 @@ describe('role assignments API', () => {
         ['tenant', TENANT, 'artifact-viewer'],
         ['user', 'alice', 'artifact-editor'],
       ]);
-      const sessionGrants = await accessControlStore.listAccessGrants({ tenant_id: TENANT, session_ids: [SESSION_ID] });
-      expect(sessionGrants.map(grant => grant.subject_id)).toEqual(['alice']);
     });
 
     it('answers with the status of a rejected change', async () => {

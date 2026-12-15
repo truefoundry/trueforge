@@ -1368,7 +1368,7 @@ client.models.list()
 </details>
 
 ## RoleAssignments
-<details><summary><code>client.role_assignments.<a href="src/trueforge_sdk/role_assignments/client.py#L35-L93">list</a>(...) -> ListRoleAssignmentsResponse</code></summary>
+<details><summary><code>client.role_assignments.<a href="src/trueforge_sdk/role_assignments/client.py#L34-L83">list</a>(...) -> ListRoleAssignmentsResponse</code></summary>
 <dl>
 <dd>
 
@@ -1380,7 +1380,7 @@ client.models.list()
 <dl>
 <dd>
 
-List the subjects granted a role on a resource, oldest grant first. Requires read access to an artifact or manage access to a session.
+List the subjects granted a role on an artifact, oldest grant first. Requires read access to the artifact.
 </dd>
 </dl>
 </dd>
@@ -1395,7 +1395,7 @@ List the subjects granted a role on a resource, oldest grant first. Requires rea
 <dd>
 
 ```python
-from trueforge_sdk import TrueForge, RoleAssignmentResourceType
+from trueforge_sdk import TrueForge
 
 client = TrueForge(
     token="<token>",
@@ -1403,7 +1403,6 @@ client = TrueForge(
 )
 
 client.role_assignments.list(
-    resource_type=RoleAssignmentResourceType.SESSION,
     resource_id="resource_id",
 )
 
@@ -1465,7 +1464,7 @@ client.role_assignments.list(
 </dl>
 </details>
 
-<details><summary><code>client.role_assignments.<a href="src/trueforge_sdk/role_assignments/client.py#L95-L132">update</a>(...) -> UpdateRoleAssignmentsResponse</code></summary>
+<details><summary><code>client.role_assignments.<a href="src/trueforge_sdk/role_assignments/client.py#L85-L122">update</a>(...) -> UpdateRoleAssignmentsResponse</code></summary>
 <dl>
 <dd>
 
@@ -1477,7 +1476,7 @@ client.role_assignments.list(
 <dl>
 <dd>
 
-Grant and revoke session and artifact roles in one atomic request; revokes apply first. Requires manage access to every resource. Changing a role needs a revoke of the existing role.
+Grant and revoke artifact roles in one atomic request; revokes apply first. Requires manage access to every artifact. Changing a role needs a revoke of the existing role.
 </dd>
 </dl>
 </dd>

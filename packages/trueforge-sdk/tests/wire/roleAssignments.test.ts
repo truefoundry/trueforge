@@ -51,7 +51,7 @@ describe("RoleAssignmentsClient", () => {
             },
         };
         const page = await client.roleAssignments.list({
-            resourceType: "session",
+            resourceType: "artifact",
             resourceId: "resource_id",
         });
 
@@ -77,7 +77,7 @@ describe("RoleAssignmentsClient", () => {
 
         await expect(async () => {
             return await client.roleAssignments.list({
-                resourceType: "session",
+                resourceType: "artifact",
                 resourceId: "x",
             });
         }).rejects.toThrow(TrueForgeTypes.BadRequestError);
@@ -99,7 +99,7 @@ describe("RoleAssignmentsClient", () => {
 
         await expect(async () => {
             return await client.roleAssignments.list({
-                resourceType: "session",
+                resourceType: "artifact",
                 resourceId: "x",
             });
         }).rejects.toThrow(TrueForgeTypes.UnauthorizedError);
@@ -121,7 +121,7 @@ describe("RoleAssignmentsClient", () => {
 
         await expect(async () => {
             return await client.roleAssignments.list({
-                resourceType: "session",
+                resourceType: "artifact",
                 resourceId: "x",
             });
         }).rejects.toThrow(TrueForgeTypes.ForbiddenError);
@@ -143,7 +143,7 @@ describe("RoleAssignmentsClient", () => {
 
         await expect(async () => {
             return await client.roleAssignments.list({
-                resourceType: "session",
+                resourceType: "artifact",
                 resourceId: "x",
             });
         }).rejects.toThrow(TrueForgeTypes.NotFoundError);

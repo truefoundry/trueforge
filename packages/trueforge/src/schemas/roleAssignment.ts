@@ -8,7 +8,7 @@ import { ResourceRoleSchema, ROLE_GRANT_MAX_RESOURCE_IDS } from './roles';
 const ROLE_ASSIGNMENT_MAX_CHANGES_PER_LIST = ROLE_GRANT_MAX_RESOURCE_IDS / 2;
 
 export const RoleAssignmentResourceTypeSchema = z
-  .enum(['session', 'artifact'])
+  .enum(['artifact'])
   .describe('Kind of resource the roles are granted on.')
   .openapi('RoleAssignmentResourceType');
 
@@ -86,7 +86,7 @@ export const RoleAssignmentGrantSchema = z
 export const RoleAssignmentRevocationSchema = z
   .object({
     subject_id: z.string().min(1).describe('ID of the subject; your tenant ID for everyone in the tenant.'),
-    resource_id: z.string().min(1).describe('ID of the session or artifact.'),
+    resource_id: z.string().min(1).describe('ID of the artifact.'),
   })
   .strict()
   .openapi('RoleAssignmentRevocation');

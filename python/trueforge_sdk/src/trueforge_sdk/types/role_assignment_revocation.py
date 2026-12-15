@@ -10,7 +10,7 @@ from ..core.unchecked_base_model import UncheckedBaseModel
 class RoleAssignmentRevocation(UncheckedBaseModel):
     resource_id: str = pydantic.Field()
     """
-    ID of the session or artifact.
+    ID of the artifact.
     """
 
     subject_id: str = pydantic.Field()
