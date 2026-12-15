@@ -20,6 +20,8 @@ TrueForge works with the major model providers and any OpenAI-compatible endpoin
 | `alibaba`       | Alibaba (Qwen)                                                         |
 | `custom`        | Any OpenAI-compatible endpoint — self-hosted models, gateways, proxies |
 
+When TrueForge runs on TrueFoundry, a `truefoundry` provider for your AI Gateway is set up for you. In standalone deployments, connect a TrueFoundry AI Gateway as a [custom provider](#connecting-a-truefoundry-ai-gateway).
+
 ## Configuring a standard provider
 
 Open **Settings → Models**, pick a provider, and paste your API key. Models from that provider become available immediately in the agent model selector.
@@ -44,6 +46,22 @@ Use the `custom` provider type for vLLM, Ollama, a corporate gateway, or any oth
 <Frame caption="The Add custom provider dialog: connect any OpenAI-compatible endpoint with a base URL, an optional API key, and one or more models (each with its context length and max output tokens).">
   <img src="/images/add-custom-model-provider.png" alt="The Add custom provider dialog filled for a Groq endpoint: name, base URL, an optional API key, a model with its ID and name, and Advanced context length and max output tokens" />
 </Frame>
+
+### Connecting a TrueFoundry AI Gateway
+
+A TrueFoundry AI Gateway is OpenAI-compatible, so a standalone deployment can use it as a custom provider. In the gateway, open the **Playground** and click **Code Snippet** to find the values:
+
+| Field    | Value                                                                                       |
+| -------- | ------------------------------------------------------------------------------------------- |
+| Base URL | `https://<your-truefoundry-host>/api/llm`                                                   |
+| API key  | Your TrueFoundry personal access token or virtual account token                             |
+| Model ID | The model's full gateway name, `<provider-account>/<model>`, for example `openai-main/gpt-4o` |
+
+Agents then reference the model as `<provider-name>/<model-name>`, using the names you gave the provider and the model in the dialog.
+
+<Note>
+  Only `custom` providers take a `name`. Every other provider type is named after its type, so a `name` field on it is rejected with `Unrecognized key: "name"`.
+</Note>
 
 ## Auto model routing
 
