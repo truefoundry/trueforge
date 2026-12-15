@@ -127,7 +127,11 @@ export class LargeToolResponseProcessor implements ToolResponseProcessor {
     return `Preview (first and last ${String(this.previewNumberOfCharacters)} chars):\n${preview}`;
   }
 
-  private createLargeToolResponseGuidance(sandbox: HarnessSandbox | undefined, entry: ToolResultWithInfo): string {
+  private createLargeToolResponseGuidance(
+    sandbox: HarnessSandbox | undefined,
+    entry: ToolResultWithInfo,
+    limit: 'large_tool_response_individual' | 'large_tool_response_total',
+  ): string {
     const steps = ['It MUST check whether a parameter can reduce the output size.'];
 
     if (sandbox) {
@@ -135,9 +139,13 @@ export class LargeToolResponseProcessor implements ToolResponseProcessor {
       if (this.dynamicSubAgentsPresent) {
         steps.push(createDynamicSubAgentLargeToolResponseGuidance());
       }
-    } else {
+    } else if (limit === 'large_tool_response_individual') {
       steps.push(
         'It MUST NOT repeat the exact same tool call with the same arguments, as it will return the same blocked result; narrow the parameters or tell the user.',
+      );
+    } else {
+      steps.push(
+        'If this call ran in parallel with others, it MAY retry this call on its own; otherwise narrow the parameters or tell the user.',
       );
     }
 
@@ -209,7 +217,7 @@ export class LargeToolResponseProcessor implements ToolResponseProcessor {
         newContent = `${this.formatBlockedContentPreamble(entry)}. It MUST write the full output to a file, then return only what it needs. Each tool call response MUST stay under the ${this.individualResponseCharacterLimit()} character tool call response limit. It MAY use grep and sed on the file as needed.\n\n${this.formatPreview(preview)}`;
         break;
       case 'mcp':
-        newContent = `${this.createLargeToolResponseGuidance(sandbox, entry)}\n\n${this.formatPreview(preview)}`;
+        newContent = `${this.createLargeToolResponseGuidance(sandbox, entry, limit)}\n\n${this.formatPreview(preview)}`;
         if (sandbox) {
           pendingSandboxDumps.push(entry);
         }

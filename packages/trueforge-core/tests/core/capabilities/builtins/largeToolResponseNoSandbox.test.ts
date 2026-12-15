@@ -84,4 +84,35 @@ describe('LargeToolResponse without a sandbox', () => {
     expect(result.message.content).toContain('delegating to a sub-agent');
     expect(result.message.content).not.toContain('It MUST NOT repeat the exact same tool call with the same arguments');
   });
+
+  it('allows retrying on its own when blocked only by the combined parallel limit', async () => {
+    const mcpServer = makeMockIMCPServer({ name: 'payment-tools', preload: true });
+    const processor = largeToolResponse({
+      dynamicSubAgentsPresent: true,
+      settings: { individualTokenThreshold: 100, totalTokenThreshold: 150 },
+      logger: silentLogger,
+    }).toolResponseProcessors?.[0];
+    expect(processor).toBeDefined();
+    if (!processor) throw new Error('expected largeToolResponse processor');
+
+    const resultA = makeMcpToolResult(mcpServer, 'tool_a');
+    const resultB = makeMcpToolResult(mcpServer, 'tool_b');
+    resultA.message.content = 'a'.repeat(320); // ~80 tokens (under 100, together > 150)
+    resultB.message.content = 'b'.repeat(320);
+
+    await processor.process([resultA, resultB], {
+      threadId: 'main',
+      sandbox: undefined,
+      currentContextUsage: getEmptyCurrentContextUsage(),
+      context: [],
+      model: { client: makeMockILLM(), name: TEST_MODEL_NAME },
+      autoRouted: false,
+      decision: null,
+    });
+
+    expect(resultB.message.content).toContain('MAY retry this call on its own');
+    expect(resultB.message.content).not.toContain(
+      'It MUST NOT repeat the exact same tool call with the same arguments',
+    );
+  });
 });
