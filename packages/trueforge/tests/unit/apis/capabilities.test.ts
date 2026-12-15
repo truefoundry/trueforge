@@ -187,6 +187,7 @@ describe('capabilities routers', () => {
         web_search: { enabled: tenantWebSearchEnabled },
         memory: { enabled: tenantMemoryEnabled },
         auto_model_routing: { enabled: tenantAutoEnabled, candidate_models: tenantAutoCandidateModels },
+        models: { names: [] },
       },
       updated_at: '2026-01-01T00:00:00.000Z',
     };
@@ -571,6 +572,7 @@ describe('capabilities routers', () => {
             roles: ['tenant-admin'],
             user_credential: null,
           }),
+        refresh: jest.fn(),
       };
       const response = await makeRouter({ tenantAutoEnabled: false, authenticator }).request('/');
       expect(response.status).toBe(200);

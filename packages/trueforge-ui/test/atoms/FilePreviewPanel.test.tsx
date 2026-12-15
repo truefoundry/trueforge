@@ -156,6 +156,11 @@ describe('FilePreviewPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Exit full page' }));
     expect(onExitFullPage).toHaveBeenCalledTimes(2);
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close preview' }));
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(onExitFullPage).toHaveBeenCalledTimes(2);
   });
 
   it('shows the folder files beside a hint, with no download or reload until a file is open', () => {

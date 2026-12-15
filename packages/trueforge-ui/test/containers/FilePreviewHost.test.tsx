@@ -130,23 +130,29 @@ describe('sandbox file preview', () => {
     });
     expect(screen.queryByText('1 file generated')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Enlarge Metrics redesign' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enlarge preview of Metrics redesign' }));
     const panel = await screen.findByRole('complementary', { name: 'Preview of Metrics redesign' });
     await waitFor(() => {
       expect(within(panel).getByTitle('Metrics redesign')).toHaveAttribute('srcdoc', html);
     });
-    expect(screen.getByRole('button', { name: 'Enlarge Metrics redesign' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Enlarge preview of Metrics redesign' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
 
     fireEvent.click(within(panel).getByRole('button', { name: 'Full page' }));
     const fullPage = screen.getByRole('complementary', { name: 'Preview of Metrics redesign' });
     expect(fullPage).toHaveAttribute('data-placement', 'full');
     expect(fullPage.parentElement).toHaveAttribute('data-slot', 'aui_file-preview-row');
     expect(fullPage).not.toHaveClass('fixed');
+    // Side width stays reserved so chat does not expand under the overlay (minimize would otherwise jump).
+    expect(document.querySelector('[data-slot="aui_file-preview-slot"]')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Exit full page' }));
     const side = screen.getByRole('complementary', { name: 'Preview of Metrics redesign' });
     expect(side).toHaveAttribute('data-placement', 'side');
     expect(side.parentElement).not.toBe(document.body);
+    expect(document.querySelector('[data-slot="aui_file-preview-slot"]')).not.toBeInTheDocument();
 
     fireEvent.click(within(side).getByRole('button', { name: 'Download Metrics redesign' }));
     await waitFor(() => {
