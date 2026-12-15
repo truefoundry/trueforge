@@ -54,6 +54,21 @@ function Thumbnail({ name, view }: { name: string; view: FilePreviewView }) {
     );
   }
 
+  if (view.status === 'svg') {
+    return (
+      <div className="aspect-video overflow-hidden bg-white">
+        <iframe
+          title={`Thumbnail of ${name}`}
+          sandbox=""
+          referrerPolicy="no-referrer"
+          srcDoc={view.text}
+          tabIndex={-1}
+          className="pointer-events-none h-full w-full border-0"
+        />
+      </div>
+    );
+  }
+
   if (view.status === 'media' && view.media === 'image') {
     return (
       <div className="aspect-video overflow-hidden bg-primary-bg">

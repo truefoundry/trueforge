@@ -3,4 +3,4 @@
 '@truefoundry/trueforge': patch
 ---
 
-Stop previewing SVG sandbox files inline; they are now download-only so they never get an app-origin object URL.
+Preview sandbox SVG files in a script-free sandboxed iframe (srcdoc) instead of an app-origin image/svg+xml object URL.

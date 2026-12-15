@@ -4,7 +4,8 @@ export const FILE_PREVIEW_BYTE_LIMIT = 2 * 1024 * 1024;
 /** Prism is skipped above this so a long source file still paints as plain text. */
 export const FILE_PREVIEW_HIGHLIGHT_CHAR_LIMIT = 100_000;
 
-// SVG is excluded: it can carry script, and an app-origin object URL would run it on open-in-tab.
+// SVG is not listed here: image/svg+xml object URLs on the app origin can run script if
+// opened as a document. Preview uses a sandboxed srcdoc frame instead (see status: 'svg').
 const IMAGE_MIME_BY_EXT: Record<string, string> = {
   png: 'image/png',
   jpg: 'image/jpeg',
@@ -15,6 +16,8 @@ const IMAGE_MIME_BY_EXT: Record<string, string> = {
   avif: 'image/avif',
   ico: 'image/x-icon',
 };
+
+const SVG_EXT = new Set(['svg']);
 
 const LANGUAGE_BY_EXT: Record<string, string> = {
   js: 'javascript',
@@ -58,6 +61,7 @@ export type ReadFilePreviewResult =
   | { status: 'text'; text: string; language?: string }
   | { status: 'markdown'; text: string }
   | { status: 'html'; text: string }
+  | { status: 'svg'; text: string }
   | { status: 'media'; media: 'image' | 'pdf'; mimeType: string }
   | { status: 'unavailable'; message: string };
 
@@ -103,9 +107,10 @@ export function previewExtension({ name, path }: { name: string; path: string })
 }
 
 /** Files that can paint a thumbnail in the message. Source and markdown stay as chips. */
-export function inlinePreviewKind(source: { name: string; path: string }): 'html' | 'image' | 'pdf' | null {
+export function inlinePreviewKind(source: { name: string; path: string }): 'html' | 'svg' | 'image' | 'pdf' | null {
   const extension = previewExtension(source);
   if (HTML_EXT.has(extension)) return 'html';
+  if (SVG_EXT.has(extension)) return 'svg';
   if (extension === 'pdf') return 'pdf';
   if (IMAGE_MIME_BY_EXT[extension] != null) return 'image';
   return null;
@@ -155,6 +160,9 @@ export async function readFilePreview(
   }
   if (text.trim().length === 0) {
     return { status: 'unavailable', message: EMPTY_FILE_MESSAGE };
+  }
+  if (SVG_EXT.has(extension)) {
+    return { status: 'svg', text };
   }
   if (HTML_EXT.has(extension) || (extension.length === 0 && looksLikeHtmlDocument(text))) {
     return { status: 'html', text };

@@ -83,6 +83,19 @@ function PreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
     );
   }
 
+  if (view.status === 'svg') {
+    return (
+      <iframe
+        title={name}
+        // Scripts and same-origin stay omitted so SVG cannot run with the chat origin.
+        sandbox=""
+        referrerPolicy="no-referrer"
+        srcDoc={view.text}
+        className="absolute inset-0 h-full w-full border-0 bg-white"
+      />
+    );
+  }
+
   if (view.status === 'html') {
     return (
       <iframe
@@ -429,7 +442,8 @@ export function FilePreviewPanel({
         <div
           className={cn(
             'relative h-full min-h-0 min-w-0 flex-1',
-            previewing && (view.status === 'html' || (view.status === 'media' && view.media === 'pdf'))
+            previewing &&
+              (view.status === 'html' || view.status === 'svg' || (view.status === 'media' && view.media === 'pdf'))
               ? 'overflow-hidden'
               : 'overflow-auto',
           )}
