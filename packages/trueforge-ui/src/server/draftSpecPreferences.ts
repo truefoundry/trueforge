@@ -461,12 +461,31 @@ const DRAFT_SPEC_STORAGE_KEYS = [
   AGENT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY,
 ] as const;
 
-function isDraftSpecStorageKey(key: string): boolean {
-  return (DRAFT_SPEC_STORAGE_KEYS as readonly string[]).includes(key);
+/** Chat/agent only — legacy key removal is migration, not logout. */
+const LOGOUT_DRAFT_SPEC_STORAGE_KEYS = [
+  CHAT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY,
+  AGENT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY,
+] as const;
+
+function isLogoutDraftSpecStorageKey(key: string): boolean {
+  for (const storageKey of LOGOUT_DRAFT_SPEC_STORAGE_KEYS) {
+    if (storageKey === key) return true;
+  }
+  return false;
 }
 
 function disableDraftSpecPreferenceWrites(): void {
   draftSpecPreferenceWritesEnabled = false;
+}
+
+function removeDraftSpecPreferenceKeys(): void {
+  for (const key of DRAFT_SPEC_STORAGE_KEYS) {
+    try {
+      window.localStorage.removeItem(key);
+    } catch {
+      // Storage unavailable; nothing persisted to clear.
+    }
+  }
 }
 
 /** Test-only: re-enable writes after `clearDraftSpecPreferences` in the same vitest worker. */
@@ -552,22 +571,19 @@ export function clearDraftSpecPreferences(): void {
   if (typeof window === 'undefined') return;
   // Disable first: DraftSpecPreferenceBridge may still remember the prior draft until navigation unloads.
   disableDraftSpecPreferenceWrites();
-  for (const key of DRAFT_SPEC_STORAGE_KEYS) {
-    try {
-      window.localStorage.removeItem(key);
-    } catch {
-      // Storage unavailable; nothing persisted to clear.
-    }
-  }
+  removeDraftSpecPreferenceKeys();
 }
 
-// Sibling tabs: when another tab clears these keys, stop rewriting the prior user's seed here.
+// Sibling tabs: chat/agent key removal means logout clear (not legacy migration).
+// Keep writes disabled until this tab reloads — re-enabling while the prior draft is still
+// in memory would restore another user's connector/approval seed after a later login.
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', event => {
     if (event.storageArea !== window.localStorage || event.newValue !== null) return;
     // `key === null` means the other tab called `clear()` on the whole store.
-    if (event.key === null || isDraftSpecStorageKey(event.key)) {
-      disableDraftSpecPreferenceWrites();
-    }
+    if (event.key !== null && !isLogoutDraftSpecStorageKey(event.key)) return;
+    disableDraftSpecPreferenceWrites();
+    // Drop a race rewrite that landed before this event was handled.
+    removeDraftSpecPreferenceKeys();
   });
 }

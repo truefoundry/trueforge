@@ -155,6 +155,48 @@ describe('draft preference storage', () => {
     expect(window.localStorage.getItem(AGENT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY)).toBeNull();
   });
 
+  it('ignores legacy-key removal from another tab (migration, not logout)', () => {
+    writeDraftSpecPreferences('chat', { model: { type: 'fixed' as const, name: 'chat/model' } });
+
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: DRAFT_SPEC_PREFERENCES_STORAGE_KEY,
+        newValue: null,
+        oldValue: '{}',
+        storageArea: window.localStorage,
+      }),
+    );
+
+    writeDraftSpecPreferences('chat', { model: { type: 'fixed' as const, name: 'still/writes' } });
+    expect(readDraftSpecPreferences('chat')).toEqual({ model: { type: 'fixed' as const, name: 'still/writes' } });
+  });
+
+  it('treats chat/agent key removal from another tab as logout and drops race rewrites', () => {
+    writeDraftSpecPreferences('chat', { model: { type: 'fixed' as const, name: 'prior/chat' } });
+    writeDraftSpecPreferences('agent', { model: { type: 'fixed' as const, name: 'prior/agent' } });
+
+    // Simulate a queued rememberDraftSpec that lands after the other tab cleared.
+    window.localStorage.setItem(
+      CHAT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY,
+      JSON.stringify({ version: 1, spec: { model: { type: 'fixed' as const, name: 'race/chat' } } }),
+    );
+
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: CHAT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY,
+        newValue: null,
+        oldValue: '{}',
+        storageArea: window.localStorage,
+      }),
+    );
+
+    expect(window.localStorage.getItem(CHAT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(AGENT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY)).toBeNull();
+
+    writeDraftSpecPreferences('chat', { model: { type: 'fixed' as const, name: 'blocked/chat' } });
+    expect(window.localStorage.getItem(CHAT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY)).toBeNull();
+  });
+
   it('stores chat and agent preferences separately', () => {
     writeDraftSpecPreferences('chat', {
       model: { type: 'fixed' as const, name: 'chat/model' },
