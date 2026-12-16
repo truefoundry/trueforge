@@ -165,9 +165,9 @@ describe('SessionArtifactsDrawerContainer', () => {
       readArtifactFile: async () => new Blob(['<p>hi</p>'], { type: 'text/html' }),
     });
 
-    const folderRow = await screen.findByRole('button', { name: /Dummy site/ });
+    const folderRow = await screen.findByRole('button', { name: 'Dummy site' });
     await waitFor(() => expect(folderRow).toHaveAttribute('aria-expanded', 'true'));
-    expect(folderRow).not.toHaveClass('bg-secondary-button-hover');
+    expect(folderRow.parentElement).not.toHaveClass('bg-secondary-button-hover');
     // Avoid the preview chrome "Download index.html" control; the tree row's name starts with the path.
     const entry = await screen.findByRole('button', { name: /^index\.html/ });
     expect(entry).toHaveAttribute('aria-current', 'true');

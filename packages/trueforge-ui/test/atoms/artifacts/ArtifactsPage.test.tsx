@@ -68,6 +68,19 @@ function renderWith(artifactServer: ArtifactServer | undefined, ui = <ArtifactsP
   );
 }
 
+function OpenArtifactRoute({ shared }: { shared: boolean }) {
+  const shell = useOptionalShellMode();
+  const opened = useRef(false);
+  useEffect(() => {
+    if (shell == null || opened.current) return;
+    opened.current = true;
+    shell.setArtifactsOpen(true);
+    if (shared) shell.setSharedArtifactRef('q4-brief--a1');
+    else shell.setArtifactRef('q4-brief--a1');
+  }, [shared, shell]);
+  return null;
+}
+
 beforeAll(() => {
   // jsdom has no <dialog> modal support, which the edit dialog relies on.
   HTMLDialogElement.prototype.showModal = function showModal() {
@@ -195,6 +208,63 @@ describe('ArtifactsPage', () => {
     expect(getArtifact).not.toHaveBeenCalled();
   });
 
+  it('opens normal artifact deep links in the panel presentation', async () => {
+    const getArtifact = vi.fn(async () => q4Brief);
+    renderWith(
+      createMockArtifactServer({
+        listArtifacts: async () => ({ data: sample }),
+        getArtifact,
+      }),
+      <>
+        <ArtifactsPage />
+        <OpenArtifactRoute shared={false} />
+      </>,
+    );
+
+    await waitFor(() => expect(getArtifact).toHaveBeenCalledWith({ id: 'a1' }));
+    expect(await screen.findByRole('complementary', { name: 'Preview of Q4 brief' })).toHaveAttribute(
+      'data-placement',
+      'fill',
+    );
+  });
+
+  it('hides the drawer and its backdrop behind a maximized shared preview', async () => {
+    renderWith(
+      createMockArtifactServer({
+        listArtifacts: async () => ({ data: sample }),
+        getArtifact: async () => q4Brief,
+      }),
+      <div data-slot="aui_main-pane">
+        <ArtifactsPage />
+        <OpenArtifactRoute shared />
+      </div>,
+    );
+
+    await screen.findByRole('complementary', { name: 'Preview of Q4 brief' });
+    const drawer = document.querySelector('dialog.aui-side-drawer');
+    expect(drawer).toHaveClass('invisible', 'backdrop:bg-transparent');
+  });
+
+  it('opens shared artifact deep links in the full presentation', async () => {
+    const getArtifact = vi.fn(async () => q4Brief);
+    renderWith(
+      createMockArtifactServer({
+        listArtifacts: async () => ({ data: sample }),
+        getArtifact,
+      }),
+      <>
+        <ArtifactsPage />
+        <OpenArtifactRoute shared />
+      </>,
+    );
+
+    await waitFor(() => expect(getArtifact).toHaveBeenCalledWith({ id: 'a1' }));
+    expect(await screen.findByRole('complementary', { name: 'Preview of Q4 brief' })).toHaveAttribute(
+      'data-placement',
+      'full',
+    );
+  });
+
   it('renames an artifact from the row menu and refetches the list', async () => {
     const listArtifacts = vi.fn(async () => ({ data: sample }));
     const updateArtifact = vi.fn(async ({ id, name }: { id: string; name: string }) => artifact({ id, name }));
@@ -211,13 +281,13 @@ describe('ArtifactsPage', () => {
     await waitFor(() => expect(listArtifacts.mock.calls.length).toBeGreaterThan(callsBefore));
   });
 
-  it('hides Share and Delete until the API supports them', async () => {
+  it('shows Share in row actions and still hides Delete until the API supports it', async () => {
     renderWith(createMockArtifactServer({ listArtifacts: async () => ({ data: sample }) }));
     await screen.findByText('Q4 brief');
     fireEvent.click(screen.getByRole('button', { name: 'Actions for Q4 brief' }));
-    await screen.findByRole('menuitem', { name: 'Edit' });
+    expect(await screen.findByRole('menuitem', { name: 'Share' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Open' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: 'Share' })).not.toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Delete' })).not.toBeInTheDocument();
   });
 });
