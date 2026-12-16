@@ -605,7 +605,7 @@ describe('settings configuration router', () => {
   });
 
   it('PATCH rejects Auto candidate_models outside models.names', async () => {
-    const { router } = await createRouter();
+    const { router } = await createRouter({ resolveModelRouting: availableModelRouting });
     const allowed = modelNames(4);
     const saved = await router.request('/', patchInit({ models: { names: allowed } }));
     expect(saved.status).toBe(200);
@@ -621,7 +621,7 @@ describe('settings configuration router', () => {
   });
 
   it('PATCH clears Auto candidates when Auto is turned off', async () => {
-    const { router } = await createRouter();
+    const { router } = await createRouter({ resolveModelRouting: availableModelRouting });
     const five = modelNames(5);
     const enabled = await router.request(
       '/',
@@ -641,7 +641,7 @@ describe('settings configuration router', () => {
   });
 
   it('PATCH drops Auto candidates removed from models.names when Auto is off', async () => {
-    const { router } = await createRouter();
+    const { router } = await createRouter({ resolveModelRouting: availableModelRouting });
     const initial = modelNames(5);
     const saved = await router.request(
       '/',
@@ -666,7 +666,7 @@ describe('settings configuration router', () => {
   });
 
   it('PATCH drops Auto candidates removed from models.names when Auto is on, and rejects if coverage breaks', async () => {
-    const { router } = await createRouter();
+    const { router } = await createRouter({ resolveModelRouting: availableModelRouting });
     // 5 models: model-0 and model-4 share the same routing tier, so removing model-4 keeps every tier covered.
     const five = modelNames(5);
     const enabled = await router.request(
@@ -696,7 +696,7 @@ describe('settings configuration router', () => {
   });
 
   it('PATCH models.names still drops Auto candidates when model routing was later disabled', async () => {
-    let routing: Awaited<ReturnType<ResolveModelRouting>> = await platformModelRouting('tenant');
+    let routing: Awaited<ReturnType<ResolveModelRouting>> = await availableModelRouting('tenant');
     const { router } = await createRouter({ resolveModelRouting: () => Promise.resolve(routing) });
     const five = modelNames(5);
     const enabled = await router.request(
@@ -705,7 +705,7 @@ describe('settings configuration router', () => {
     );
     expect(enabled.status).toBe(200);
 
-    routing = { status: 'unavailable', reason: 'disabled' };
+    routing = { status: 'unavailable', reason: 'not_enabled' };
     const shrunk = await router.request('/', patchInit({ models: { names: modelNames(4) } }));
     expect(shrunk.status).toBe(200);
     expect(await shrunk.json()).toMatchObject({
