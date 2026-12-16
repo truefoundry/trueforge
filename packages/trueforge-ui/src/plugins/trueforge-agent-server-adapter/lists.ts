@@ -6,7 +6,7 @@ import type { TrueForge, TrueForgeApi } from '@truefoundry/trueforge-sdk';
 
 export async function listModels(client: TrueForge): Promise<TrueForgeApi.AvailableModel[]> {
   const body = await client.models.list();
-  return body.data;
+  return body.data.filter(model => model.allowed);
 }
 
 export async function listConfiguredMcpServers(client: TrueForge): Promise<TrueForgeApi.AvailableMcpServer[]> {

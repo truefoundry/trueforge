@@ -94,10 +94,12 @@ export function createHarnessBuilderServer(
         ),
       ]);
       const logosByName = modelProviderLogosByName(catalogEntries);
-      return modelsBody.data.map(model => {
-        const logo = logosByName.get(model.provider.name);
-        return toModelSelection(logo === undefined ? { model } : { model, logo });
-      });
+      return modelsBody.data
+        .filter(model => model.allowed)
+        .map(model => {
+          const logo = logosByName.get(model.provider.name);
+          return toModelSelection(logo === undefined ? { model } : { model, logo });
+        });
     },
     // Skills require a configured sandbox provider; keep the picker empty when skill capability is off.
     // Catalog AvailableSkill.name is store identity (FQN in TFY). Picker `id` copies that
