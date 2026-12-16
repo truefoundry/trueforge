@@ -171,63 +171,6 @@ describe('AgentsLibrary', () => {
     expect(rowNames()).toEqual(['zulu-agent', 'mike-agent', 'alpha-agent']);
   });
 
-  it('keeps loading sessions rows after known counts while sorting', async () => {
-    const totals: Record<string, number | null> = {
-      'high-agent': 30,
-      'low-agent': 5,
-      'null-agent': null,
-    };
-    let releaseSlow!: () => void;
-    const slowGate = new Promise<void>(resolve => {
-      releaseSlow = resolve;
-    });
-    const getMeters = vi.fn(async ({ agentId }: { agentId: string }) => {
-      if (agentId === 'high-agent') await slowGate;
-      const total = totals[agentId] ?? null;
-      return [
-        {
-          name: 'total_sessions',
-          aggregateValue: total,
-          createdByMeAggregateValue: total ?? 0,
-          description: 'Total sessions',
-          unit: 'count',
-        },
-      ];
-    });
-    const server = createMockAgentUIServer({
-      searchAgents: vi.fn(async () => ({
-        data: [
-          { name: 'high-agent', agentId: 'high-agent' },
-          { name: 'low-agent', agentId: 'low-agent' },
-          { name: 'null-agent', agentId: 'null-agent' },
-        ],
-      })),
-      metrics: createMockAgentMetricsServer({ getMeters }),
-    });
-
-    renderLibrary(<LibraryHarness />, { server });
-    fireEvent.click(screen.getByRole('button', { name: 'Open library' }));
-    await screen.findByText('high-agent');
-    expect(await screen.findByLabelText('5 sessions')).toBeInTheDocument();
-
-    const rowNames = () =>
-      screen
-        .getAllByRole('row')
-        .slice(1)
-        .map(row => row.querySelector('td')?.textContent ?? '');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Sessions, 30d' }));
-    await waitFor(() => {
-      expect(rowNames()).toEqual(['null-agent', 'low-agent', 'high-agent']);
-    });
-
-    releaseSlow();
-    expect(await screen.findByLabelText('30 sessions')).toBeInTheDocument();
-    await waitFor(() => {
-      expect(rowNames()).toEqual(['null-agent', 'low-agent', 'high-agent']);
-    });
-  });
-
   it('shows a friendly load error instead of raw fetch failures', async () => {
     const server = createMockAgentUIServer({
       searchAgents: vi.fn(async () => {
@@ -1066,15 +1009,8 @@ describe('AgentsLibraryButton', () => {
     expect(document.querySelector('[data-slot="avatar-fallback"]')).not.toBeInTheDocument();
   });
 
-  it('shows sessions, spend, sparkline, and last run when metrics and sessions are available', async () => {
+  it('shows total spend and sessions sparkline when metrics are available', async () => {
     const getMeters = vi.fn(async () => [
-      {
-        name: 'total_sessions',
-        aggregateValue: 12,
-        createdByMeAggregateValue: 3,
-        description: 'Total sessions',
-        unit: 'count',
-      },
       {
         name: 'total_cost_in_usd',
         aggregateValue: 4.5,
@@ -1094,18 +1030,18 @@ describe('AgentsLibraryButton', () => {
       step: '86400',
       graphs: [
         {
-          name: 'sessions_cost_over_time',
-          displayName: 'Cost',
-          description: 'Daily spend',
-          unit: '$',
+          name: 'sessions_over_time',
+          displayName: 'Sessions',
+          description: 'Daily sessions',
+          unit: 'count',
           chartType: 'line' as const,
           graphLines: [
             {
-              name: 'cost',
+              name: 'sessions',
               values: [
-                { timestamp: '2026-10-01T00:00:00.000Z', value: 0.1 },
-                { timestamp: '2026-10-02T00:00:00.000Z', value: 0.4 },
-                { timestamp: '2026-10-03T00:00:00.000Z', value: 0.2 },
+                { timestamp: '2026-10-01T00:00:00.000Z', value: 1 },
+                { timestamp: '2026-10-02T00:00:00.000Z', value: 4 },
+                { timestamp: '2026-10-03T00:00:00.000Z', value: 2 },
               ],
             },
           ],
@@ -1140,22 +1076,31 @@ describe('AgentsLibraryButton', () => {
     renderLibrary(<LibraryHarness />, { server });
     fireEvent.click(screen.getByRole('button', { name: 'Open library' }));
 
-    expect(await screen.findByRole('columnheader', { name: 'Sessions, 30d' })).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: 'Your / Total Spend, 30d' })).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: 'Daily, 14d' })).toBeInTheDocument();
+    expect(await screen.findByRole('columnheader', { name: 'Total Spend' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Sessions, 30d' })).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Your / Total Spend, 30d' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Daily, 14d' })).not.toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'Last run' })).not.toBeInTheDocument();
 
     await waitFor(() => {
       expect(getMeters).toHaveBeenCalled();
-      expect(getChartData).toHaveBeenCalled();
+      expect(getChartData).toHaveBeenCalledWith(expect.objectContaining({ chartName: 'sessions_over_time' }));
     });
 
-    expect(await screen.findByLabelText('12 sessions')).toBeInTheDocument();
-    expect(screen.getByLabelText('Your spend $1.20')).toBeInTheDocument();
-    expect(screen.getByLabelText('Total spend $4.50')).toBeInTheDocument();
-    expect(screen.getByText('$0.38 per session')).toBeInTheDocument();
-    const sparkline = screen.getByRole('img', { name: 'Daily spend over 14 days for metrics-agent' });
+    const totalSpend = await screen.findByLabelText('Total spend $4.50');
+    expect(totalSpend).toHaveTextContent('$4.50');
+    expect(screen.queryByText('$0.38 per session')).not.toBeInTheDocument();
+    fireEvent.mouseEnter(totalSpend);
+    const spendTooltip = await screen.findByRole('tooltip');
+    expect(spendTooltip).toHaveTextContent('Your spend $1.20');
+    expect(spendTooltip).toHaveTextContent('Total spend $4.50');
+    expect(spendTooltip).toHaveTextContent('Cost per session $0.38');
+    expect(spendTooltip).toHaveTextContent("Your spend / spend across every user's sessions on this agent.");
+    fireEvent.mouseLeave(totalSpend);
+
+    const sparkline = screen.getByRole('img', { name: 'Daily sessions over 30 days for metrics-agent' });
     expect(sparkline).toHaveClass('text-indigo-500');
+    expect(sparkline.querySelector('linearGradient')).not.toBeNull();
     fireEvent.mouseMove(sparkline, { clientX: 0, clientY: 8 });
     const utcDay = new Intl.DateTimeFormat(undefined, {
       month: 'short',
@@ -1163,19 +1108,12 @@ describe('AgentsLibraryButton', () => {
       timeZone: 'UTC',
     }).format(new Date('2026-10-01T00:00:00.000Z'));
     expect(await screen.findByRole('tooltip')).toHaveTextContent(utcDay);
-    expect(screen.getByRole('tooltip')).toHaveTextContent('$0.10');
+    expect(screen.getByRole('tooltip')).toHaveTextContent('1 session');
     expect(listSessions).not.toHaveBeenCalledWith(expect.objectContaining({ agentId: 'metrics-agent', limit: 1 }));
   });
 
   it('dashes the total spend when the viewer may not see other users sessions', async () => {
     const getMeters = vi.fn(async () => [
-      {
-        name: 'total_sessions',
-        aggregateValue: null,
-        createdByMeAggregateValue: 3,
-        description: 'Total sessions',
-        unit: 'count',
-      },
       {
         name: 'total_cost_in_usd',
         aggregateValue: null,
@@ -1207,9 +1145,17 @@ describe('AgentsLibraryButton', () => {
     renderLibrary(<LibraryHarness />, { server });
     fireEvent.click(screen.getByRole('button', { name: 'Open library' }));
 
-    expect(await screen.findByLabelText('Your spend $1.20')).toBeInTheDocument();
-    expect(screen.getByLabelText('Total spend unavailable for metrics-agent')).toHaveTextContent('—');
-    expect(screen.getByLabelText('3 sessions')).toBeInTheDocument();
-    expect(screen.getByText('$0.40 per session')).toBeInTheDocument();
+    const totalSpend = await screen.findByLabelText('Total spend unavailable for metrics-agent');
+    expect(totalSpend).toHaveTextContent('—');
+    expect(screen.queryByLabelText('Your spend $1.20')).not.toBeInTheDocument();
+    expect(screen.queryByText('$0.40 per session')).not.toBeInTheDocument();
+    fireEvent.mouseEnter(totalSpend);
+    const spendTooltip = await screen.findByRole('tooltip');
+    expect(spendTooltip).toHaveTextContent('Your spend $1.20');
+    expect(spendTooltip).toHaveTextContent('Total spend —');
+    expect(spendTooltip).toHaveTextContent('Cost per session $0.40');
+    expect(spendTooltip).toHaveTextContent(
+      'Your spend. The agent-wide total is only visible to people who manage this agent.',
+    );
   });
 });

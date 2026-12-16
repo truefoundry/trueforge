@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../analytics/events.js';
@@ -19,12 +19,7 @@ import type { AgentLibraryEntry, AgentSpec, Schedule, Subject } from '../server/
 import { useSlot } from '../theme/SlotsProvider.js';
 import { readLibraryShareSearch, replaceLibraryShareSearch } from '../utils/libraryShareUrl.js';
 import { replaceScheduleShareSearch } from '../utils/scheduleShareUrl.js';
-import {
-  AgentLibrarySparklineCell,
-  AgentSessionsCell,
-  AgentSpendCell,
-  agentLibraryUsageLabels,
-} from './AgentLibraryUsage.js';
+import { AgentLibrarySparklineCell, AgentSpendCell, agentLibraryUsageLabels } from './AgentLibraryUsage.js';
 import { AgentOverflowMenu } from './AgentOverflowMenu.js';
 import { CreatedByCell } from './CreatedByCell.js';
 import { modelSelectionKey } from './draft/autoModel.js';
@@ -47,22 +42,6 @@ import { Tooltip } from './primitives/Tooltip.js';
 
 /** API max page size for agents list. */
 const AGENTS_PAGE_SIZE_OPTIONS = [10, 25] as const;
-
-type AgentLibraryTableRow = AgentLibraryEntry & {
-  sessionsCount: number | null | undefined;
-};
-
-/** Loading (`undefined`) sorts after known values; `null` stays comparable. */
-function compareSessionsCount({ a, b }: { a: number | null | undefined; b: number | null | undefined }): number {
-  if (a === undefined && b === undefined) return 0;
-  if (a === undefined) return 1;
-  if (b === undefined) return -1;
-  if (a === null && b === null) return 0;
-  if (a === null) return -1;
-  if (b === null) return 1;
-  if (a === b) return 0;
-  return a > b ? 1 : -1;
-}
 
 export type AgentsLibraryProps = {
   onSelectAgent?: (agentName: string) => void;
@@ -583,10 +562,7 @@ export function AgentLibraryRow({
       ) : null}
       {showMetricsColumns ? (
         <>
-          <TableCell>
-            <AgentSessionsCell usage={usage} loading={usageLoading} agentName={agent.name} />
-          </TableCell>
-          <TableCell>
+          <TableCell className="pl-8">
             <AgentSpendCell usage={usage} loading={usageLoading} agentName={agent.name} />
           </TableCell>
           <TableCell className="w-28">
@@ -824,20 +800,10 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
     shell.openLibraryAgent(agentId);
   };
 
-  // Own the Sessions value on each row so TanStack rebuilds sort caches when meters load.
-  const tableData = useMemo(
-    (): AgentLibraryTableRow[] =>
-      agents.map(agent => ({
-        ...agent,
-        sessionsCount: usageByAgentId.get(libraryAgentId(agent))?.totalSessions,
-      })),
-    [agents, usageByAgentId],
-  );
-
   if (!open) return null;
 
   // Headers + sort only; body cells come from SlottedAgentLibraryRow via renderRow.
-  const columns: ColumnDef<AgentLibraryTableRow>[] = [
+  const columns: ColumnDef<AgentLibraryEntry>[] = [
     {
       accessorKey: 'name',
       header: 'Agent',
@@ -857,32 +823,23 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
             header: 'Schedules',
             enableSorting: false,
             meta: { headerClassName: 'w-[9.1rem] max-w-[9.1rem]' },
-          } satisfies ColumnDef<AgentLibraryTableRow>,
+          } satisfies ColumnDef<AgentLibraryEntry>,
         ]
       : []),
     ...(showMetricsColumns
       ? [
           {
-            accessorKey: 'sessionsCount',
-            header: agentLibraryUsageLabels.sessions,
-            sortingFn: (rowA, rowB) =>
-              compareSessionsCount({
-                a: rowA.original.sessionsCount,
-                b: rowB.original.sessionsCount,
-              }),
-            sortDescFirst: false,
-          } satisfies ColumnDef<AgentLibraryTableRow>,
-          {
             id: 'spend',
             header: agentLibraryUsageLabels.spend,
             enableSorting: false,
-          } satisfies ColumnDef<AgentLibraryTableRow>,
+            meta: { headerClassName: 'pl-8' },
+          } satisfies ColumnDef<AgentLibraryEntry>,
           {
-            id: 'daily',
-            header: agentLibraryUsageLabels.daily,
+            id: 'sessionsSparkline',
+            header: agentLibraryUsageLabels.sessionsSparkline,
             enableSorting: false,
             meta: { headerClassName: 'w-28' },
-          } satisfies ColumnDef<AgentLibraryTableRow>,
+          } satisfies ColumnDef<AgentLibraryEntry>,
         ]
       : []),
     {
@@ -1003,7 +960,7 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
           ) : (
             <DataTable
               columns={columns}
-              data={tableData}
+              data={agents}
               getRowId={agent => libraryAgentId(agent)}
               renderRow={agent => renderAgent(agent, 'row')}
               className="bg-card-bg"
