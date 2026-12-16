@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 
+import { useCanManageArtifact } from '../../hooks/useCanManageArtifact.js';
 import { Icon } from '../../icons/Icon.js';
 import type { Artifact } from '../../server/types.js';
 import { useSlot } from '../../theme/SlotsProvider.js';
@@ -25,7 +26,7 @@ export type SessionArtifactsCardProps = {
   onToggleFolder?: (artifact: Artifact) => void;
   /** When a nested file is previewed (including auto-open), expand those folders so the tree can highlight it. */
   foldersWithOpenFile?: ReadonlySet<string>;
-  /** When false, hides the hover share control. Defaults to true. */
+  /** When false, hides the hover share control for every row. Rows also need artifact manage access. Defaults to true. */
   shareEnabled?: boolean;
   className?: string;
 };
@@ -43,6 +44,29 @@ function ArtifactRowsSkeleton() {
   );
 }
 
+/** Share stays hidden unless the viewer can manage this artifact; the session role does not decide it. */
+function ArtifactRowShare({ artifact }: { artifact: Artifact }) {
+  const ShareArtifactDialog = useSlot('ShareArtifactDialog');
+  const canManage = useCanManageArtifact(artifact);
+  if (!canManage) return null;
+  const trigger = (
+    <button
+      type="button"
+      aria-label={`Share ${artifact.name}`}
+      className="text-text-secondary hover:text-text-primary flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md focus-visible:opacity-100 aria-expanded:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
+    >
+      <Icon name="share" size={14} />
+    </button>
+  );
+  return (
+    <LightTooltip title="Share" side="bottom">
+      <span className="inline-flex">
+        <ShareArtifactDialog artifact={artifact} trigger={trigger} />
+      </span>
+    </LightTooltip>
+  );
+}
+
 export function SessionArtifactsCard({
   artifacts,
   selectedKey,
@@ -55,7 +79,6 @@ export function SessionArtifactsCard({
   shareEnabled = true,
   className,
 }: SessionArtifactsCardProps) {
-  const ShareArtifactDialog = useSlot('ShareArtifactDialog');
   const [expanded, setExpanded] = useState(false);
   const [openFolders, setOpenFolders] = useState<ReadonlySet<string>>(new Set());
   const hiddenCount = Math.max(artifacts.length - SESSION_ARTIFACTS_VISIBLE_COUNT, 0);
@@ -99,15 +122,6 @@ export function SessionArtifactsCard({
     const asTree = isDir && renderFolderFiles != null;
     const folderOpen = asTree && openFolders.has(artifact.id);
     const selected = artifactPreviewKey(artifact) === selectedKey;
-    const shareTrigger = (
-      <button
-        type="button"
-        aria-label={`Share ${artifact.name}`}
-        className="text-text-secondary hover:text-text-primary flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md focus-visible:opacity-100 aria-expanded:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
-      >
-        <Icon name="share" size={14} />
-      </button>
-    );
     return (
       <>
         <div
@@ -129,13 +143,7 @@ export function SessionArtifactsCard({
             <Icon name={type.icon} size={14} className="text-primary-button-bg" />
             <span className="min-w-0 flex-1 truncate">{artifact.name}</span>
           </button>
-          {shareEnabled ? (
-            <LightTooltip title="Share" side="bottom">
-              <span className="inline-flex">
-                <ShareArtifactDialog artifact={artifact} trigger={shareTrigger} />
-              </span>
-            </LightTooltip>
-          ) : null}
+          {shareEnabled ? <ArtifactRowShare artifact={artifact} /> : null}
         </div>
         {folderOpen ? <div className="pl-3">{renderFolderFiles(artifact)}</div> : null}
       </>

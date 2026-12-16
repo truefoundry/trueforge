@@ -1,10 +1,15 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { artifactPreviewKey } from '@/atoms/artifacts/artifactDisplay.js';
 import { SessionArtifactsCard } from '@/atoms/artifacts/SessionArtifactsCard.js';
-import type { Artifact } from '@/server/types.js';
+import { CurrentUserProvider } from '@/contexts/CurrentUserContext.js';
+import { createMockArtifactAccessServer } from '@/server/mockArtifactAccessServer.js';
+import { ServerProvider } from '@/server/ServerContext.js';
+import type { Artifact, ListPermissionsResponse } from '@/server/types.js';
+import { createMockAgentUIServer } from '../../server/mockServer.js';
 
 const subject = { subjectId: 'user-1', subjectType: 'user', subjectDisplayName: 'alice' };
 
@@ -17,6 +22,44 @@ function artifact(id: string, name: string): Artifact {
     updatedAt: '2024-01-02T00:00:00.000Z',
     filesMetadata: { isDir: false, sizeBytes: 10, entryPoint: name },
   };
+}
+
+// Share needs the access port and either ownership or MANAGE on the artifact itself.
+function WithShareAccess({
+  children,
+  subjectId = 'user-1',
+  manageIds,
+  accessPort = true,
+}: {
+  children: ReactNode;
+  subjectId?: string;
+  manageIds?: string[];
+  accessPort?: boolean;
+}) {
+  const server = createMockAgentUIServer({
+    ...(accessPort ? { artifactAccess: createMockArtifactAccessServer() } : {}),
+    ...(manageIds === undefined
+      ? {}
+      : {
+          permissions: {
+            listPermissions: vi.fn(
+              async ({ resourceIds }: { resourceIds: string[] }): Promise<ListPermissionsResponse> => ({
+                data: {
+                  type: 'artifact',
+                  permissions: Object.fromEntries(
+                    resourceIds.map(id => [id, manageIds.includes(id) ? ['MANAGE'] : []]),
+                  ),
+                },
+              }),
+            ),
+          },
+        }),
+  });
+  return (
+    <ServerProvider server={server}>
+      <CurrentUserProvider currentUser={{ displayName: 'someone', subjectId }}>{children}</CurrentUserProvider>
+    </ServerProvider>
+  );
 }
 
 const folderMetadata: Artifact['filesMetadata'] = { isDir: true, sizeBytes: 10, entryPoint: 'index.html' };
@@ -155,17 +198,54 @@ describe('SessionArtifactsCard', () => {
   it('shows a hover-only share button that opens the share popup', async () => {
     const first = artifacts[0];
     if (first === undefined) throw new Error('missing fixture');
-    render(<SessionArtifactsCard artifacts={[first]} selectedKey={undefined} onOpen={vi.fn()} />);
+    render(
+      <WithShareAccess>
+        <SessionArtifactsCard artifacts={[first]} selectedKey={undefined} onOpen={vi.fn()} />
+      </WithShareAccess>,
+    );
 
-    fireEvent.click(screen.getByRole('button', { name: `Share ${first.name}` }));
+    fireEvent.click(await screen.findByRole('button', { name: `Share ${first.name}` }));
     expect(await screen.findByText(`Share "${first.name}"`)).toBeInTheDocument();
   });
 
   it('hides the share control when shareEnabled is false', () => {
     const first = artifacts[0];
     if (first === undefined) throw new Error('missing fixture');
-    render(<SessionArtifactsCard artifacts={[first]} selectedKey={undefined} onOpen={vi.fn()} shareEnabled={false} />);
+    render(
+      <WithShareAccess>
+        <SessionArtifactsCard artifacts={[first]} selectedKey={undefined} onOpen={vi.fn()} shareEnabled={false} />
+      </WithShareAccess>,
+    );
 
     expect(screen.queryByRole('button', { name: `Share ${first.name}` })).not.toBeInTheDocument();
+  });
+
+  it('hides the share control when artifact sharing is unavailable', () => {
+    const first = artifacts[0];
+    if (first === undefined) throw new Error('missing fixture');
+    render(
+      <WithShareAccess accessPort={false}>
+        <SessionArtifactsCard artifacts={[first]} selectedKey={undefined} onOpen={vi.fn()} />
+      </WithShareAccess>,
+    );
+
+    expect(screen.queryByRole('button', { name: `Share ${first.name}` })).not.toBeInTheDocument();
+  });
+
+  it('shares only artifacts the viewer owns or can manage', async () => {
+    const [owned, managed, other] = [
+      artifact('id-owned', 'owned.png'),
+      { ...artifact('id-managed', 'managed.png'), createdBySubject: { ...subject, subjectId: 'user-2' } },
+      { ...artifact('id-other', 'other.png'), createdBySubject: { ...subject, subjectId: 'user-3' } },
+    ];
+    render(
+      <WithShareAccess manageIds={['id-managed']}>
+        <SessionArtifactsCard artifacts={[owned, managed, other]} selectedKey={undefined} onOpen={vi.fn()} />
+      </WithShareAccess>,
+    );
+
+    expect(await screen.findByRole('button', { name: 'Share managed.png' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Share owned.png' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Share other.png' })).not.toBeInTheDocument();
   });
 });
