@@ -4400,7 +4400,7 @@ await client.internal.schedules.executeRun({
 <dl>
 <dd>
 
-Idempotent get-or-create: returns the existing session for this `external_id`, or creates one
+Idempotent get-or-create: returns the existing session for this `external_id`, or creates one. Optional `metadata` is applied only on create and ignored for an existing session.
 </dd>
 </dl>
 </dd>
