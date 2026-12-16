@@ -291,6 +291,7 @@ describe('TrueFoundry naming vs NameSchema', () => {
         model_id: 'gpt-5.2',
         provider: { name: 'openai' },
         canonical_model: null,
+        allowed: true,
         properties: {
           auto_routing: { supported: false, unsupported_reason: 'The model has no canonical model mapping.' },
         },
@@ -302,6 +303,7 @@ describe('TrueFoundry naming vs NameSchema', () => {
         model_id: 'upstream/id.with.dots',
         provider: { name: PROVIDER_ACCOUNT },
         canonical_model: null,
+        allowed: true,
         properties: {
           auto_routing: { supported: false, unsupported_reason: 'The model has no canonical model mapping.' },
         },

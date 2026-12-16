@@ -95,7 +95,7 @@ export function createHarnessBuilderServer(
       ]);
       const logosByName = modelProviderLogosByName(catalogEntries);
       return modelsBody.data
-        .filter(model => model.allowed)
+        .filter(model => model.allowed !== false)
         .map(model => {
           const logo = logosByName.get(model.provider.name);
           return toModelSelection(logo === undefined ? { model } : { model, logo });
