@@ -55,25 +55,30 @@ function jsonRpcRequestId(body: unknown): string | number | undefined {
 const MAX_TRACKED_EVENT_IDS = 1_000;
 
 /**
- * A standalone GET SSE stream is long-lived and uncapped; every other body is capped at `maxBytes`.
+ * A standalone GET SSE stream is long-lived and uncapped, including when the SDK resumes it with a
+ * `last-event-id` that never appeared on a request's stream; every other body is capped at `maxBytes`.
  *
  * An SSE stream answering one request (a POST, or a GET resuming it with `last-event-id`) ends with an error
  * result for that request instead of a stream error: the SDK only reports stream errors to `onerror`, so the call
  * would hang until its timeout, and a resumable server would then replay the whole body over an uncapped GET.
  * A result also stops the SDK from reconnecting. The SDK does not rewrite ids on these resumes, so the request id
- * of a resumed stream is looked up from the event ids seen on its POST stream.
+ * of a resumed stream is looked up from the event ids seen on its POST stream. An event id seen on the streams of
+ * two different requests (the spec asks servers to keep them unique per session) is ambiguous: its resume stays
+ * capped but ends with a stream error rather than answering a request that may not be the one being replayed.
  */
 export function withMaxResponseBytes(fetchFn: FetchLike, maxBytes: number): FetchLike {
-  const requestIdByEventId = new Map<string, string | number>();
+  const requestIdByEventId = new Map<string, string | number | null>(); // null: seen for two different requests
   return async (url, init) => {
     const response = await fetchFn(url, init);
     const isGet = (init?.method ?? 'GET').toUpperCase() === 'GET';
     const isSse = (response.headers.get('content-type') ?? '').toLowerCase().includes('text/event-stream');
     const lastEventId = isGet ? new Headers(init?.headers).get('last-event-id') : null;
-    if ((isGet && isSse && lastEventId === null) || !response.body) {
+    const resumesRequest = lastEventId !== null && requestIdByEventId.has(lastEventId);
+    if ((isGet && isSse && !resumesRequest) || !response.body) {
       return response;
     }
-    const requestId = lastEventId === null ? jsonRpcRequestId(init?.body) : requestIdByEventId.get(lastEventId);
+    const requestId =
+      lastEventId === null ? jsonRpcRequestId(init?.body) : (requestIdByEventId.get(lastEventId) ?? undefined);
     const limitMessage = `MCP response exceeded max ${String(maxBytes)} bytes`;
     const decoder = new TextDecoder();
     let partialLine = '';
@@ -88,7 +93,9 @@ export function withMaxResponseBytes(fetchFn: FetchLike, maxBytes: number): Fetc
                 const lines = (partialLine + decoder.decode(chunk, { stream: true })).split(/\r?\n/);
                 partialLine = lines.pop() ?? '';
                 for (const line of lines.filter(item => item.startsWith('id:'))) {
-                  requestIdByEventId.set(line.slice(3).trimStart(), requestId);
+                  const eventId = line.slice(3).trimStart();
+                  const known = requestIdByEventId.get(eventId);
+                  requestIdByEventId.set(eventId, known === undefined || known === requestId ? requestId : null);
                   // ponytail: FIFO bound per connection; ids of long-finished requests are dropped first.
                   const oldest = requestIdByEventId.keys().next().value;
                   if (requestIdByEventId.size > MAX_TRACKED_EVENT_IDS && oldest !== undefined) {

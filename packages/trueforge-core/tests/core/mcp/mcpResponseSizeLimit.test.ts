@@ -129,4 +129,32 @@ describe('withMaxResponseBytes', () => {
     expect(result.isError).toBe(true);
     expect(JSON.stringify(result.content)).toContain('exceeded max 1000 bytes');
   });
+
+  it('does not cap a resumed standalone GET stream whose event id belongs to no request', async () => {
+    const fetchFn = withMaxResponseBytes(
+      async () => new Response(streamOf(new Uint8Array(80)), { headers: { 'content-type': 'text/event-stream' } }),
+      50,
+    );
+    const response = await fetchFn('https://mcp.example.com', { method: 'GET', headers: { 'last-event-id': 'n7' } });
+
+    expect((await response.arrayBuffer()).byteLength).toBe(80);
+  });
+
+  it('ends an ambiguous resume with a stream error instead of answering the wrong request', async () => {
+    const sse = (text: string): Response =>
+      new Response(streamOf(new TextEncoder().encode(text)), { headers: { 'content-type': 'text/event-stream' } });
+    const post = (id: number): RequestInit => ({
+      method: 'POST',
+      body: JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call' }),
+    });
+    let next = sse('id: dup\ndata: \n\n');
+    const fetchFn = withMaxResponseBytes(async () => next, 50);
+    await (await fetchFn('https://mcp.example.com', post(1))).text();
+    next = sse('id: dup\ndata: \n\n');
+    await (await fetchFn('https://mcp.example.com', post(2))).text();
+
+    next = sse('x'.repeat(80));
+    const resumed = await fetchFn('https://mcp.example.com', { method: 'GET', headers: { 'last-event-id': 'dup' } });
+    await expect(resumed.text()).rejects.toThrow(/exceeded max 50 bytes/);
+  });
 });
