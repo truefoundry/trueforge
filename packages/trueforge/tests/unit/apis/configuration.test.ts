@@ -328,7 +328,7 @@ describe('settings configuration router', () => {
         expect(await savedRouting(store)).toEqual(OFF_WITH_NO_LIST);
       });
 
-      it('turns off without checking the list or access, keeping the saved list', async () => {
+      it('turns off without checking the list or access, clearing the saved list', async () => {
         const { router, store, db } = await createRouter();
         await router.request('/', patchInit({ models: { auto_routing: { enabled: true, candidate_models: four } } }));
         const withNoModels = createConfigurationRouter({
@@ -344,7 +344,7 @@ describe('settings configuration router', () => {
         );
 
         expect(switchedOff.status).toBe(200);
-        expect(await savedRouting(store)).toEqual({ enabled: false, candidate_models: four });
+        expect(await savedRouting(store)).toEqual(OFF_WITH_NO_LIST);
       });
 
       it('replaces the list while on, and refuses a replacement that is invalid', async () => {
@@ -620,6 +620,26 @@ describe('settings configuration router', () => {
     });
   });
 
+  it('PATCH clears Auto candidates when Auto is turned off', async () => {
+    const { router } = await createRouter();
+    const five = modelNames(5);
+    const enabled = await router.request(
+      '/',
+      patchInit({ models: { names: five, auto_routing: { enabled: true, candidate_models: five } } }),
+    );
+    expect(enabled.status).toBe(200);
+
+    const disabled = await router.request('/', patchInit({ models: { auto_routing: { enabled: false } } }));
+    expect(disabled.status).toBe(200);
+    expect(await disabled.json()).toMatchObject({
+      data: {
+        manifest: {
+          models: { names: five, auto_routing: { enabled: false, candidate_models: [] } },
+        },
+      },
+    });
+  });
+
   it('PATCH drops Auto candidates removed from models.names when Auto is off', async () => {
     const { router } = await createRouter();
     const initial = modelNames(5);
@@ -673,5 +693,30 @@ describe('settings configuration router', () => {
     // Removing another model leaves a routing tier uncovered while Auto is on.
     const uncovered = await router.request('/', patchInit({ models: { names: modelNames(3) } }));
     expect(uncovered.status).toBe(400);
+  });
+
+  it('PATCH models.names still drops Auto candidates when model routing was later disabled', async () => {
+    let routing: Awaited<ReturnType<ResolveModelRouting>> = await platformModelRouting('tenant');
+    const { router } = await createRouter({ resolveModelRouting: () => Promise.resolve(routing) });
+    const five = modelNames(5);
+    const enabled = await router.request(
+      '/',
+      patchInit({ models: { names: five, auto_routing: { enabled: true, candidate_models: five } } }),
+    );
+    expect(enabled.status).toBe(200);
+
+    routing = { status: 'unavailable', reason: 'disabled' };
+    const shrunk = await router.request('/', patchInit({ models: { names: modelNames(4) } }));
+    expect(shrunk.status).toBe(200);
+    expect(await shrunk.json()).toMatchObject({
+      data: {
+        manifest: {
+          models: {
+            names: modelNames(4),
+            auto_routing: { enabled: true, candidate_models: modelNames(4) },
+          },
+        },
+      },
+    });
   });
 });

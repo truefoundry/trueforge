@@ -43,6 +43,10 @@ function applyAutoModelRoutingPatch({
   if (patch === undefined) {
     return current;
   }
+  // Turning Auto off clears its candidates unless the same patch sends a new list.
+  if (patch.enabled === false && patch.candidate_models === undefined) {
+    return { enabled: false, candidate_models: [] };
+  }
   return {
     enabled: patch.enabled ?? current.enabled,
     candidate_models: [...new Set(patch.candidate_models ?? current.candidate_models)],
@@ -118,18 +122,20 @@ export function createConfigurationRouter(deps: ConfigurationRouterDeps) {
     }
 
     // Auto is never on without a valid list; turning it off or patching other switches skips this check.
-    const shouldValidateAuto =
-      autoPatch?.candidate_models !== undefined ||
-      autoPatch?.enabled === true ||
-      (autoCandidatesDropped && manifest.models.auto_routing.enabled);
+    const isAutoChange = autoPatch?.candidate_models !== undefined || autoPatch?.enabled === true;
+    const shouldValidateAuto = isAutoChange || (autoCandidatesDropped && manifest.models.auto_routing.enabled);
     if (shouldValidateAuto) {
-      const routing = await deps.resolveModelRouting(requestContext.tenant_id);
-      if (routing.status === 'unavailable') {
-        const message =
-          routing.reason === 'no_decision_model'
-            ? 'Configure a decision model before changing auto model routing.'
-            : 'Model routing is not enabled for this tenant.';
-        return c.json({ error: { message } }, 400);
+      // Routing availability is only required when the caller explicitly changes Auto; a models.names-only
+      // update that drops candidates shouldn't be blocked if routing was later disabled for the tenant.
+      if (isAutoChange) {
+        const routing = await deps.resolveModelRouting(requestContext.tenant_id);
+        if (routing.status === 'unavailable') {
+          const message =
+            routing.reason === 'no_decision_model'
+              ? 'Configure a decision model before changing auto model routing.'
+              : 'Model routing is not enabled for this tenant.';
+          return c.json({ error: { message } }, 400);
+        }
       }
       const { candidate_models } = manifest.models.auto_routing;
       if (candidate_models.length < MIN_AUTO_CANDIDATE_MODELS) {
