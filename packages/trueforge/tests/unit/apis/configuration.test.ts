@@ -690,9 +690,9 @@ describe('settings configuration router', () => {
       },
     });
 
-    // Removing another model leaves a routing tier uncovered while Auto is on.
-    const uncovered = await router.request('/', patchInit({ models: { names: modelNames(3) } }));
-    expect(uncovered.status).toBe(400);
+    // Removing more models drops below the minimum required candidates while Auto is on.
+    const tooFew = await router.request('/', patchInit({ models: { names: modelNames(2) } }));
+    expect(tooFew.status).toBe(400);
   });
 
   it('PATCH models.names still drops Auto candidates when model routing was later disabled', async () => {
