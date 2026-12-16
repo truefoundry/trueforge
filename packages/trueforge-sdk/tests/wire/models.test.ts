@@ -12,6 +12,7 @@ describe("ModelsClient", () => {
         const rawResponseBody = {
             data: [
                 {
+                    allowed: true,
                     canonical_model: "canonical_model",
                     model_id: "model_id",
                     name: "name",
@@ -28,6 +29,7 @@ describe("ModelsClient", () => {
         expect(response).toEqual({
             data: [
                 {
+                    allowed: true,
                     canonicalModel: "canonical_model",
                     modelId: "model_id",
                     name: "name",

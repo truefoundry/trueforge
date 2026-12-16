@@ -2,9 +2,9 @@ import { OpenAPIHono } from '@hono/zod-openapi';
 import type { Context } from 'hono';
 import type { ResolveRequestContext } from '../auth/identity';
 import {
-  filterModelsForTenant,
   getAllowedModelNamesForTenant,
   getAutoModelRoutingForTenant,
+  isModelAllowedForTenant,
   type IConfigurationStore,
 } from '../db/configurationStore';
 import type { IModelProviderStore, ModelInfo } from '../db/modelProviderStore';
@@ -13,13 +13,15 @@ import { listAvailableModelsRoute } from '../routes/modelRoutes';
 import { describeAutoRouting } from '../runtime/autoModelRouting';
 import type { AvailableModel } from '../schemas/modelProvider';
 
-/** GET /models returns the picker fields plus Auto routing support, and omits cost. */
+/** GET /models returns the picker fields plus Auto routing support and allowlist status, and omits cost. */
 function toAvailableModel({
   model,
   enabledModelNames,
+  allowed,
 }: {
   model: ModelInfo;
   enabledModelNames: ReadonlySet<string>;
+  allowed: boolean;
 }): AvailableModel {
   return {
     name: model.name,
@@ -27,6 +29,7 @@ function toAvailableModel({
     provider: model.provider,
     properties: { ...model.properties, auto_routing: describeAutoRouting({ model, enabledModelNames }) },
     canonical_model: model.canonical_model,
+    allowed,
     ...(model.warning === undefined ? {} : { warning: model.warning }),
   };
 }
@@ -53,9 +56,19 @@ export function createModelsRouter<TTransaction>(deps: {
         store: deps.configurationStore,
       }),
     ]);
-    const allowedModels = filterModelsForTenant({ models, allowedModelNames });
     const enabledModelNames = new Set(autoModelRouting.candidate_models);
-    return c.json({ data: allowedModels.map(model => toAvailableModel({ model, enabledModelNames })) }, 200);
+    return c.json(
+      {
+        data: models.map(model =>
+          toAvailableModel({
+            model,
+            enabledModelNames,
+            allowed: isModelAllowedForTenant({ name: model.name, allowedModelNames }),
+          }),
+        ),
+      },
+      200,
+    );
   });
   return router;
 }

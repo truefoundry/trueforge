@@ -34,6 +34,7 @@ const model = (name: string, canonical_model: string | null): ModelInfo => ({
 interface ListedModel {
   name: string;
   canonical_model: string | null;
+  allowed: boolean;
   properties: { auto_routing: unknown };
 }
 
@@ -123,7 +124,7 @@ describe('GET /models auto_routing', () => {
     expect(listed.get('acct/custom')?.canonical_model).toBeNull();
   });
 
-  it('restricts listed models to tenant models.names when non-empty', async () => {
+  it('marks each model as allowed or disallowed based on tenant models.names', async () => {
     const listed = await listModels({
       models: [
         model('acct/sonnet', 'anthropic/claude-sonnet-5-5'),
@@ -134,6 +135,20 @@ describe('GET /models auto_routing', () => {
       allowed: ['acct/sonnet', 'acct/luna'],
     });
 
-    expect([...listed.keys()]).toEqual(['acct/sonnet', 'acct/luna']);
+    expect([...listed.keys()]).toEqual(['acct/sonnet', 'acct/fable', 'acct/luna']);
+    expect(listed.get('acct/sonnet')?.allowed).toBe(true);
+    expect(listed.get('acct/fable')?.allowed).toBe(false);
+    expect(listed.get('acct/luna')?.allowed).toBe(true);
+  });
+
+  it('marks every model as allowed when tenant models.names is empty', async () => {
+    const listed = await listModels({
+      models: [model('acct/sonnet', 'anthropic/claude-sonnet-5-5'), model('acct/fable', 'anthropic/claude-fable-5-2')],
+      enabled: [],
+      allowed: [],
+    });
+
+    expect(listed.get('acct/sonnet')?.allowed).toBe(true);
+    expect(listed.get('acct/fable')?.allowed).toBe(true);
   });
 });

@@ -320,6 +320,7 @@ describe('settings model-providers and models routers', () => {
           model_id: 'claude-sonnet-4-6',
           provider: { name: 'anthropic' },
           canonical_model: null,
+          allowed: true,
           properties: {
             ...model.properties,
             auto_routing: { supported: false, unsupported_reason: 'The model has no canonical model mapping.' },
@@ -330,6 +331,7 @@ describe('settings model-providers and models routers', () => {
           model_id: 'claude-sonnet-4-6',
           provider: { name: 'internal' },
           canonical_model: null,
+          allowed: true,
           properties: {
             ...model.properties,
             auto_routing: { supported: false, unsupported_reason: 'The model has no canonical model mapping.' },

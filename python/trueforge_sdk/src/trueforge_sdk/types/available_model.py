@@ -10,6 +10,11 @@ from .resolved_model_properties import ResolvedModelProperties
 
 
 class AvailableModel(UncheckedBaseModel):
+    allowed: bool = pydantic.Field()
+    """
+    Whether the model is allowed by the tenant's model settings.
+    """
+
     canonical_model: typing.Optional[str] = pydantic.Field(default=None)
     """
     Provider-neutral model id; null when unknown.

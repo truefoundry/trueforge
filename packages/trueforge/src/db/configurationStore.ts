@@ -89,21 +89,6 @@ export function isModelAllowedForTenant({
   return allowedModelNames.length === 0 || allowedModelNames.includes(name);
 }
 
-/** Narrows `models` to those in `allowedModelNames`; an empty allowlist leaves `models` unrestricted. */
-export function filterModelsForTenant<T extends { name: string }>({
-  models,
-  allowedModelNames,
-}: {
-  models: readonly T[];
-  allowedModelNames: readonly string[];
-}): T[] {
-  if (allowedModelNames.length === 0) {
-    return [...models];
-  }
-  const allowed = new Set(allowedModelNames);
-  return models.filter(model => allowed.has(model.name));
-}
-
 /** Whether agents in this tenant may use memory. Creates the row if missing: ingestion only sees tenants with one. */
 export async function isMemoryEnabledForTenant({
   tenant_id,

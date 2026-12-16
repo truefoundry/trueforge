@@ -724,6 +724,10 @@
       "AvailableModel": {
         "additionalProperties": false,
         "properties": {
+          "allowed": {
+            "description": "Whether the model is allowed by the tenant's model settings.",
+            "type": "boolean"
+          },
           "canonical_model": {
             "description": "Provider-neutral model id; null when unknown.",
             "minLength": 1,
@@ -757,7 +761,8 @@
           "model_id",
           "provider",
           "canonical_model",
-          "properties"
+          "properties",
+          "allowed"
         ],
         "type": "object"
       },
