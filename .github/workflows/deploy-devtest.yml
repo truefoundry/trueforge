@@ -14,7 +14,7 @@ permissions: {}
 jobs:
   sync:
     name: Pin SHA and push
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2604
     environment: trueforge-internal
     permissions:
       contents: read
@@ -37,7 +37,7 @@ jobs:
           owner: truefoundry
           repositories: trueforge-devtest-deployment
 
-      - uses: actions/checkout@v7
+      - uses: useblacksmith/checkout@v1
         with:
           repository: truefoundry/trueforge-devtest-deployment
           token: ${{ steps.app-token.outputs.token }}

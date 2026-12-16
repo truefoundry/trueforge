@@ -83,7 +83,7 @@
     "README.md"
   ],
   "engines": {
-    "node": ">=22.15.0"
+    "node": ">=24"
   },
   "scripts": {
     "build:gen": "node scripts/generate-sandbox-scripts.mjs",
