@@ -1593,7 +1593,7 @@ export interface SessionAccessServer {
 
 export type ArtifactAccessRole = 'artifact-viewer' | 'artifact-editor' | 'artifact-manager';
 
-export type ArtifactAccessSubjectType = 'user' | 'tenant';
+export type ArtifactAccessSubjectType = 'user' | 'team' | 'virtual_account' | 'tenant';
 
 export interface ArtifactAccessSubject {
   subjectType: ArtifactAccessSubjectType;
@@ -1602,8 +1602,9 @@ export interface ArtifactAccessSubject {
 }
 
 export interface ArtifactAccessGrant extends ArtifactAccessSubject {
-  /** Null for tenant grants or when the directory cannot resolve the user. */
+  /** Null for tenant grants. Teams and virtual accounts carry the name the server resolved. */
   displayName: string | null;
+  /** Only users have an email. */
   email: string | null;
   createdAt: string;
 }

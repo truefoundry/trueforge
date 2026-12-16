@@ -15,7 +15,7 @@ export type CreateHarnessArtifactAccessServerOptions = CreateTrueForgeClientOpti
 };
 
 function isArtifactAccessSubjectType(value: string): value is ArtifactAccessSubjectType {
-  return value === 'user' || value === 'tenant';
+  return value === 'user' || value === 'team' || value === 'virtual_account' || value === 'tenant';
 }
 
 function isArtifactAccessRole(value: string): value is ArtifactAccessRole {
@@ -42,7 +42,7 @@ async function toAccessGrants({
       subjectType,
       subjectId,
       role: assignment.role,
-      displayName: user?.displayName ?? (subjectType === 'user' ? subjectDisplayName : null),
+      displayName: user?.displayName ?? (subjectType === 'tenant' ? null : subjectDisplayName),
       email: user?.email ?? null,
       createdAt: assignment.createdAt.toISOString(),
     });
