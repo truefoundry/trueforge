@@ -28,6 +28,26 @@ describe('FilePreviewPanel', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it('renders svg in a script-free sandboxed frame without an object url', () => {
+    render(
+      <FilePreviewPanel
+        name="diagram.svg"
+        placement="side"
+        view={{ status: 'svg', text: '<svg xmlns="http://www.w3.org/2000/svg"></svg>' }}
+        onClose={vi.fn()}
+        onDownload={vi.fn()}
+      />,
+    );
+
+    const frame = screen.getByTitle('diagram.svg');
+    expect(frame.tagName).toBe('IFRAME');
+    expect(frame).toHaveAttribute('sandbox', '');
+    expect(frame.getAttribute('sandbox')).not.toContain('allow-scripts');
+    expect(frame.getAttribute('sandbox')).not.toContain('allow-same-origin');
+    expect(frame).toHaveAttribute('srcdoc', '<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+    expect(frame).not.toHaveAttribute('src');
+  });
+
   it('shows an image from the object url and downloads from the header', () => {
     const onDownload = vi.fn();
     render(

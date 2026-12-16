@@ -501,15 +501,76 @@ export class LocalSandboxProvider implements SandboxProvider {
   }
 
   /**
+   * Install/restore `.venv/bin/pip` under SRT. `ensurepip` exits 0 when the pip
+   * package is already in site-packages without recreating launchers, so a zero
+   * exit alone is not proof the launcher exists.
+   */
+  private async bootstrapVenvPip(params: {
+    sandboxRootPath: string;
+    relPython: string;
+    venvPip: string;
+  }): Promise<void> {
+    const { sandboxRootPath, relPython, venvPip } = params;
+    const runEnsurePip = (): Promise<SessionResult> =>
+      runSupervisorSession({
+        sandboxRootPath,
+        platform: this.support.platform,
+        shell: this.support.shell,
+        command: `${shellEscape(relPython)} -m ensurepip --default-pip`,
+        timeoutMs: VENV_PIP_TIMEOUT_MS,
+      });
+
+    const ensurePip = await runEnsurePip();
+    if (ensurePip.protocolError !== undefined || ensurePip.exitCode !== 0 || ensurePip.timedOut) {
+      throw new Error(`Failed to bootstrap pip in sandbox ${SANDBOX_VENV_DIR}: ${sessionFailDetail(ensurePip)}`);
+    }
+    if (existsSync(venvPip)) {
+      return;
+    }
+
+    // Pip left in site-packages (e.g. after --without-pip recreate) makes ensurepip a
+    // no-op. Uninstall via `python -m pip` (works without the launcher), then retry.
+    const uninstall = await runSupervisorSession({
+      sandboxRootPath,
+      platform: this.support.platform,
+      shell: this.support.shell,
+      command: `${shellEscape(relPython)} -m pip uninstall -y pip`,
+      timeoutMs: VENV_PIP_TIMEOUT_MS,
+    });
+    if (uninstall.protocolError !== undefined || uninstall.exitCode !== 0 || uninstall.timedOut) {
+      throw new Error(
+        `Failed to clear stale pip package before restoring sandbox ${SANDBOX_VENV_DIR}/bin/pip: ${sessionFailDetail(uninstall)}`,
+      );
+    }
+
+    const ensurePipAgain = await runEnsurePip();
+    if (ensurePipAgain.protocolError !== undefined || ensurePipAgain.exitCode !== 0 || ensurePipAgain.timedOut) {
+      throw new Error(
+        `Failed to restore pip launcher in sandbox ${SANDBOX_VENV_DIR}: ${sessionFailDetail(ensurePipAgain)}`,
+      );
+    }
+    if (!existsSync(venvPip)) {
+      throw new Error(
+        `Failed to restore pip launcher in sandbox ${SANDBOX_VENV_DIR}: ${join(SANDBOX_VENV_DIR, 'bin', 'pip')} still missing after ensurepip`,
+      );
+    }
+  }
+
+  /**
    * Host `python -m venv` (stdlib only), then sandboxed pip for pydantic.
-   * Idempotent: skip create when `.venv/bin/python` exists; skip pip when import works.
+   * Idempotent: skip create when `.venv/bin/python` exists; skip ensurepip when
+   * `.venv/bin/pip` exists; skip pydantic install when import works.
    */
   private async ensureVenv(sandboxRootPath: string): Promise<void> {
     const venvDir = join(sandboxRootPath, SANDBOX_VENV_DIR);
     const venvPython = join(venvDir, 'bin', 'python');
+    const venvPip = join(venvDir, 'bin', 'pip');
     if (!existsSync(venvPython)) {
       try {
-        await execFileAsync(this.support.python, ['-m', 'venv', venvDir], { timeout: VENV_CREATE_TIMEOUT_MS });
+        // No host-side pip bootstrap: it would run .pth hooks that sandbox commands can plant.
+        await execFileAsync(this.support.python, ['-m', 'venv', '--without-pip', venvDir], {
+          timeout: VENV_CREATE_TIMEOUT_MS,
+        });
       } catch (error) {
         throw new Error(`Failed to create sandbox ${SANDBOX_VENV_DIR}: ${execFileErrorDetail(error)}`, {
           cause: error,
@@ -519,6 +580,15 @@ export class LocalSandboxProvider implements SandboxProvider {
 
     const relPython = join(SANDBOX_VENV_DIR, 'bin', 'python');
     const relPip = join(SANDBOX_VENV_DIR, 'bin', 'pip');
+
+    // Bootstrapping pip inside the sandbox keeps venv startup under SRT. Must run whenever
+    // pip is missing - a --without-pip recreate can leave site-packages (pydantic) intact.
+    // --default-pip installs the unversioned `pip` launcher (venv's default); bare ensurepip
+    // only creates pip3 / pip3.X, so the later `.venv/bin/pip` install would fail.
+    if (!existsSync(venvPip)) {
+      await this.bootstrapVenvPip({ sandboxRootPath, relPython, venvPip });
+    }
+
     const check = await runSupervisorSession({
       sandboxRootPath,
       platform: this.support.platform,

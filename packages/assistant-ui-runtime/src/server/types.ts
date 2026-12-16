@@ -1515,7 +1515,7 @@ export interface ListArtifactsParams extends Pick<PageParams, 'limit' | 'pageTok
 }
 
 export interface ArtifactServer<TArtifact extends Artifact = Artifact> {
-  /** Caller's artifacts, most recently updated first. */
+  /** Artifacts the caller can read, most recently updated first. */
   listArtifacts(req?: ListArtifactsParams): Promise<ListResult<TArtifact>>;
   /** Artifacts with a version created in the session, most recently updated first. Not paginated. */
   listSessionArtifacts(req: { sessionId: string }): Promise<TArtifact[]>;
@@ -1533,7 +1533,7 @@ export interface ArtifactServer<TArtifact extends Artifact = Artifact> {
 
 export type PermissionResourceType = 'agent' | 'schedule' | 'session' | 'tenant' | 'sandbox_environment' | 'artifact';
 
-export type ResourcePermission = 'USE' | 'MANAGE' | 'DELETE' | 'CREATE' | 'READ' | 'WRITE';
+export type ResourcePermission = 'READ' | 'WRITE' | 'USE' | 'MANAGE' | 'DELETE' | 'CREATE';
 
 export interface ListPermissionsRequest {
   resourceType: PermissionResourceType;

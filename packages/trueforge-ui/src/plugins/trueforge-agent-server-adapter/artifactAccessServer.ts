@@ -54,7 +54,7 @@ async function toAccessGrants({
   assignments,
 }: {
   client: TrueForge;
-  assignments: TrueForgeApi.RoleAssignment[];
+  assignments: TrueForgeApi.ListRoleAssignmentsResponseItem[];
 }): Promise<ArtifactAccessGrant[]> {
   const userIds = assignments
     .filter(assignment => assignment.subject.subjectType === 'user')

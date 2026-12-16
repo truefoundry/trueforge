@@ -296,7 +296,7 @@ export class RemoteMCP implements ToolSource {
         const tools = await paginateWithCursorGuard(
           async cursor => {
             const page = await connection.listTools(cursor);
-            return { items: page.tools, nextCursor: page.nextCursor };
+            return { items: page.tools, nextCursor: page.nextCursor, byteLength: page.byteLength };
           },
           this.name,
           this.logger,
