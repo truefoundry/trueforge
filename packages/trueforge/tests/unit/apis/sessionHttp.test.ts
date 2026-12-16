@@ -1038,6 +1038,31 @@ describe('sessions HTTP agent binding', () => {
     });
   });
 
+  it('get-or-create-by-external-id applies metadata on create only', async () => {
+    const path = '/api/internal/sessions/get-or-create-by-external-id';
+    const created = await app.request(
+      path,
+      jsonInit('POST', { external_id: 'run-meta', agent: { spec: inlineSpec }, metadata: { env: 'dev' } }),
+    );
+    expect(created.status).toBe(201);
+    const createdJson = (await created.json()) as { data: { id: string; metadata: Record<string, string> } };
+    expect(createdJson.data.metadata).toEqual({ env: 'dev' });
+
+    const again = await app.request(
+      path,
+      jsonInit('POST', { external_id: 'run-meta', agent: { spec: inlineSpec }, metadata: { env: 'prod' } }),
+    );
+    expect(again.status).toBe(200);
+    const againJson = (await again.json()) as { data: { id: string; metadata: Record<string, string> } };
+    expect(againJson.data.id).toBe(createdJson.data.id);
+    expect(againJson.data.metadata).toEqual({ env: 'dev' });
+
+    const bare = await app.request(path, jsonInit('POST', { external_id: 'run-no-meta', agent: { spec: inlineSpec } }));
+    expect(bare.status).toBe(201);
+    const bareJson = (await bare.json()) as { data: { metadata: Record<string, string> } };
+    expect(bareJson.data.metadata).toEqual({});
+  });
+
   it('returns 404 when creating a session for a named agent the caller cannot use', async () => {
     deniedCanAccessAgent.mockClear();
     const agent = await agentStore.createAgent({

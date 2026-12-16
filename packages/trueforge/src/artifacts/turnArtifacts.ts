@@ -8,7 +8,6 @@ import { HTTPException } from 'hono/http-exception';
 import { toWireArtifact } from '../apis/artifacts';
 import { callerArtifactRoleGrantSubjects, type Authorizer } from '../auth/authorizer';
 import { createdBySubjectFromRequestContext, type RequestContext } from '../auth/identity';
-import type { ArtifactsConfig } from '../config';
 import type { IAccessControlStore } from '../db/accessControlStore';
 import type { IArtifactStore } from '../db/artifactStore';
 import type { ITeamStore } from '../db/teamStore';
@@ -51,6 +50,8 @@ export async function resolveAttachedArtifacts(input: {
   );
 }
 
+const ARTIFACT_LIMITS = { max_files: 25, max_total_bytes: 25 * 1024 * 1024 };
+
 /**
  * Artifact tools provider for one turn, or undefined when artifacts are off for the tenant. Records
  * are bound to the session's tenant and agent and to the caller, never to model input; the caller's
@@ -69,7 +70,7 @@ export function resolveTurnArtifactsProvider(input: {
     | Pick<IArtifactStore, 'getArtifact' | 'listArtifacts' | 'createVersion' | 'updateArtifact' | 'getOwnedIds'>
     | undefined;
   resolveObjectStore: ResolveObjectStore | undefined;
-  artifactsConfig: ArtifactsConfig | undefined;
+  artifactsEnabled: boolean;
 }): IArtifactsProvider | undefined {
   const {
     tenant_id,
@@ -81,7 +82,7 @@ export function resolveTurnArtifactsProvider(input: {
     teamStore,
     artifactStore,
     resolveObjectStore,
-    artifactsConfig,
+    artifactsEnabled,
   } = input;
   if (
     authorizer === undefined ||
@@ -89,7 +90,7 @@ export function resolveTurnArtifactsProvider(input: {
     teamStore === undefined ||
     artifactStore === undefined ||
     resolveObjectStore === undefined ||
-    artifactsConfig === undefined
+    !artifactsEnabled
   ) {
     return undefined;
   }
@@ -101,7 +102,7 @@ export function resolveTurnArtifactsProvider(input: {
   return {
     tenantId: tenant_id,
     objectStore,
-    limits: { max_files: artifactsConfig.max_files, max_total_bytes: artifactsConfig.max_total_bytes },
+    limits: ARTIFACT_LIMITS,
     getArtifactWithAccess: async ({ artifact_id }) => {
       const artifact = await artifactStore.getArtifact({ tenant_id, id: artifact_id });
       if (artifact === undefined) {

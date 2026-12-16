@@ -37,9 +37,11 @@ async function makeSandbox(): Promise<{
   const codeModeSocketParentPath = join(tmpdir(), 'cm');
   await mkdir(codeModeSocketParentPath, { recursive: true, mode: 0o700 });
   const sandboxRootPath = join(sandboxRootPathParent, 'sandbox');
-  // A present venv python skips the host `python -m venv` step.
+  // Present python + pip skip host `python -m venv` and sandboxed ensurepip so
+  // the mocked runSupervisorSession sequence stays: pydantic probe, then exec.
   await mkdir(join(sandboxRootPath, '.venv', 'bin'), { recursive: true });
   await writeFile(join(sandboxRootPath, '.venv', 'bin', 'python'), '');
+  await writeFile(join(sandboxRootPath, '.venv', 'bin', 'pip'), '');
   const provider = new LocalSandboxProvider({
     sandboxRootPathParent,
     codeModeSocketParentPath,

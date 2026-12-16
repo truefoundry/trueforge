@@ -71,7 +71,7 @@ import { resolveAttachedArtifacts, resolveTurnArtifactsProvider } from '../artif
 import { applyAssumeUserToContext, ASSUME_USER_HEADER } from '../auth/assumeUser';
 import type { Authorizer } from '../auth/authorizer';
 import { requestContextFromWire, type RequestContext, type ResolveRequestContext } from '../auth/identity';
-import configuration from '../config';
+import configuration, { artifactsEnabledForTenant } from '../config';
 import type { IAccessControlStore } from '../db/accessControlStore';
 import type { AgentRecord, IAgentStore } from '../db/agentStore';
 import type { IArtifactStore } from '../db/artifactStore';
@@ -841,7 +841,7 @@ async function prepareTurnExecution<TTransaction>(input: {
           teamStore: input.deps.teamStore,
           artifactStore: input.deps.artifactStore,
           resolveObjectStore: input.deps.resolveObjectStore,
-          artifactsConfig: configuration.STANDALONE ? undefined : configuration.ARTIFACTS,
+          artifactsEnabled: artifactsEnabledForTenant(input.session.tenant_id),
         });
   const resolver = createTurnResolver({
     mcpServerStore: input.deps.mcpServerStore,

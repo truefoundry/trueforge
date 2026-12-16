@@ -7,7 +7,6 @@ import type { IObjectStore } from '@truefoundry/trueforge-core/core';
 import { resolveAttachedArtifacts, resolveTurnArtifactsProvider } from '../../../src/artifacts/turnArtifacts';
 import { TrueForgeAuthorizer } from '../../../src/auth/authorizer';
 import type { RequestContext } from '../../../src/auth/identity';
-import type { ArtifactsConfig } from '../../../src/config';
 import type { RoleGrantRecord } from '../../../src/db/accessControlStore';
 import type {
   ArtifactRecord,
@@ -30,7 +29,6 @@ const OBJECT_STORE: IObjectStore = {
   listObjects: () => Promise.resolve([]),
 };
 const FILES_METADATA = { entry_point: 'index.html', total_bytes: 5, root_path: 'artifacts/t1/art-new/p1' };
-const ARTIFACTS_CONFIG: ArtifactsConfig = { tenants: { t1: { enabled: 'on' } }, max_files: 5, max_total_bytes: 100 };
 
 function artifactRecord(overrides: Partial<ArtifactRecord> = {}): ArtifactRecord {
   return {
@@ -117,7 +115,7 @@ function setup(
       updateArtifact,
     },
     resolveObjectStore: () => ('objectStore' in options ? options.objectStore : OBJECT_STORE),
-    artifactsConfig: ARTIFACTS_CONFIG,
+    artifactsEnabled: true,
     ...options.overrides,
   });
   return { provider, createVersion, listArtifacts, updateArtifact };
@@ -146,13 +144,13 @@ describe('resolveTurnArtifactsProvider', () => {
     ['team store', { teamStore: undefined }],
     ['artifact store', { artifactStore: undefined }],
     ['object store resolver', { resolveObjectStore: undefined }],
-    ['artifacts config', { artifactsConfig: undefined }],
+    ['artifacts off for the tenant', { artifactsEnabled: false }],
   ])('is undefined without an %s', (_name, overrides) => {
     expect(setup({ overrides }).provider).toBeUndefined();
   });
 
-  it('uses the configured limits', () => {
-    expect(setup().provider?.limits).toEqual({ max_files: 5, max_total_bytes: 100 });
+  it('uses the fixed limits', () => {
+    expect(setup().provider?.limits).toEqual({ max_files: 25, max_total_bytes: 25 * 1024 * 1024 });
   });
 
   const othersArtifact = artifactRecord({ created_by_subject: { ...SUBJECT, subject_id: 'u2' } });

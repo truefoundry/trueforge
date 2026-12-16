@@ -2473,6 +2473,9 @@
             "minLength": 1,
             "type": "string"
           },
+          "metadata": {
+            "$ref": "#/components/schemas/SessionMetadata"
+          },
           "source": {
             "$ref": "#/components/schemas/SessionSourceSchedule"
           }
@@ -8743,7 +8746,7 @@
     },
     "/api/internal/sessions/get-or-create-by-external-id": {
       "post": {
-        "description": "Idempotent get-or-create: returns the existing session for this `external_id`, or creates one",
+        "description": "Idempotent get-or-create: returns the existing session for this `external_id`, or creates one. Optional `metadata` is applied only on create and ignored for an existing session.",
         "requestBody": {
           "content": {
             "application/json": {
