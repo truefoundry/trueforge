@@ -188,7 +188,7 @@ export function runArtifactStoreContractSuite(
     expect(
       await getStore().getCreatorIds({
         tenant_id: TENANT,
-        artifact_ids: [owned.id, otherSubject.id, otherTenant.id, 'missing'],
+        resource_ids: [owned.id, otherSubject.id, otherTenant.id, 'missing'],
       }),
     ).toEqual(
       new Map([
@@ -196,7 +196,7 @@ export function runArtifactStoreContractSuite(
         [otherSubject.id, OTHER_SUBJECT.subject_id],
       ]),
     );
-    expect(await getStore().getCreatorIds({ tenant_id: TENANT, artifact_ids: [] })).toEqual(new Map());
+    expect(await getStore().getCreatorIds({ tenant_id: TENANT, resource_ids: [] })).toEqual(new Map());
   });
 
   it('gets an artifact only within its tenant', async () => {

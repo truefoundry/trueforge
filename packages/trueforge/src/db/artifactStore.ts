@@ -1,5 +1,6 @@
-import type { GetOwnedIdsInput, Subject, TokenPagination } from '@truefoundry/trueforge-core/agent-session';
+import type { Subject, TokenPagination } from '@truefoundry/trueforge-core/agent-session';
 import type { ArtifactFilesMetadata } from '@truefoundry/trueforge-core/core';
+import type { IResourceOwnershipStore } from './resourceOwnershipStore';
 
 export interface ArtifactRecord {
   id: string;
@@ -44,11 +45,6 @@ export interface GetArtifactInput {
   id: string;
 }
 
-export interface GetCreatorIdsInput {
-  tenant_id: string;
-  artifact_ids: readonly string[];
-}
-
 export interface UpdateArtifactInput {
   tenant_id: string;
   id: string;
@@ -69,7 +65,7 @@ export interface CreateArtifactVersionInput {
 }
 
 /** Reads skip artifacts without `latest_file_metadata`, treating them as missing. */
-export interface IArtifactStore {
+export interface IArtifactStore extends IResourceOwnershipStore {
   /** Undefined when the artifact is not in the tenant. */
   getArtifact(input: GetArtifactInput): Promise<ArtifactRecord | undefined>;
   /**
@@ -87,8 +83,4 @@ export interface IArtifactStore {
    * the artifact is missing, in another tenant, or not created by `created_by_subject`.
    */
   createVersion(input: CreateArtifactVersionInput): Promise<ArtifactVersionRecord | undefined>;
-  /** Subset of `ids` in the tenant created by `subject_id`. */
-  getOwnedIds(input: GetOwnedIdsInput): Promise<readonly string[]>;
-  /** Creator subject id by artifact id, for the subset of `artifact_ids` in the tenant. */
-  getCreatorIds(input: GetCreatorIdsInput): Promise<ReadonlyMap<string, string>>;
 }

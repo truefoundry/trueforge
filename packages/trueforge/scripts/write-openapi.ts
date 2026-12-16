@@ -44,6 +44,7 @@ import { SqliteOAuthTokenStore } from '../src/db/sqlite/token-store/SqliteOAuthT
 import { SqliteWebSearchProviderStore } from '../src/db/sqlite/web-search-provider-store/SqliteWebSearchProviderStore';
 import { EmptyTeamStore } from '../src/db/teamStore';
 import { EmptyUserStore } from '../src/db/userStore';
+import { EmptyVirtualAccountStore } from '../src/db/virtualAccountStore';
 import { createHttpMetrics } from '../src/http/prometheus';
 import { MemoryProviderCache } from '../src/memory/providers';
 import { ActiveTurnRegistry } from '../src/runtime/activeTurns';
@@ -124,6 +125,7 @@ const app = createServerApp({
   sessionMetricsStore: new SqliteSessionMetricsStore(db),
   teamStore: new EmptyTeamStore(),
   userStore: new EmptyUserStore(),
+  virtualAccountStore: new EmptyVirtualAccountStore(),
   sessions: new Sessions({ sessionStore }),
   activeTurns: new ActiveTurnRegistry({ logger: winston.createLogger({ silent: true }) }),
   requestReplyRouter: new RequestReplyRouter(),

@@ -1,10 +1,11 @@
 import type { GetUsersByIdsInput, IUserStore, ListUsersInput } from '../db/userStore';
 import type { User } from '../schemas/user';
 import { callerAccessToken } from './accessToken';
-import type { PeekUser, TrueFoundryServiceFoundryServerClient } from './TrueFoundryServiceFoundryServerClient';
-
-/** Ids travel in the `filter` query param; chunk so the URL stays well under server header limits. */
-const PEEK_IDS_CHUNK_SIZE = 50;
+import {
+  PEEK_IDS_CHUNK_SIZE,
+  type PeekUser,
+  type TrueFoundryServiceFoundryServerClient,
+} from './TrueFoundryServiceFoundryServerClient';
 
 function toUser(user: PeekUser): User {
   return {
