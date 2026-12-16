@@ -169,10 +169,34 @@ function AgentNameContent({
   openAgentId?: string;
 }) {
   const nameLabel = <span className="text-text-primary block truncate font-medium">{name}</span>;
-  // Tip anchors to the name text (not the full cell); sit below so it doesn't cover the row.
-  const namedLabel =
-    description == null ? (
+  // Keep the tip on the focusable control so keyboard focus still opens it; inline-flex +
+  // items-start keep the trigger sized to the name text instead of the full cell.
+  const nameNode =
+    onOpen == null ? (
       nameLabel
+    ) : openAgentId != null ? (
+      <ShellLink
+        place={{ type: 'libraryAgent', agentId: openAgentId }}
+        className="inline-flex min-w-0 max-w-full cursor-pointer text-left"
+        aria-label={`Open ${name}`}
+        onNavigate={onOpen}
+      >
+        {nameLabel}
+      </ShellLink>
+    ) : (
+      <button
+        type="button"
+        className="inline-flex min-w-0 max-w-full cursor-pointer text-left"
+        aria-label={`Open ${name}`}
+        onClick={onOpen}
+      >
+        {nameLabel}
+      </button>
+    );
+
+  const titledName =
+    description == null ? (
+      nameNode
     ) : (
       <Tooltip
         content={description}
@@ -180,36 +204,13 @@ function AgentNameContent({
         className="max-w-sm whitespace-normal text-left"
         triggerClassName="min-w-0 max-w-full"
       >
-        {nameLabel}
+        {nameNode}
       </Tooltip>
     );
 
-  const nameNode =
-    onOpen == null ? (
-      namedLabel
-    ) : openAgentId != null ? (
-      <ShellLink
-        place={{ type: 'libraryAgent', agentId: openAgentId }}
-        className="block max-w-full cursor-pointer text-left"
-        aria-label={`Open ${name}`}
-        onNavigate={onOpen}
-      >
-        {namedLabel}
-      </ShellLink>
-    ) : (
-      <button
-        type="button"
-        className="block max-w-full cursor-pointer text-left"
-        aria-label={`Open ${name}`}
-        onClick={onOpen}
-      >
-        {namedLabel}
-      </button>
-    );
-
   return (
-    <div className="flex min-w-0 flex-col gap-1">
-      {nameNode}
+    <div className="flex min-w-0 flex-col items-start gap-1">
+      {titledName}
       {createdBySubject != null ? <CreatedByCell subject={createdBySubject} /> : null}
     </div>
   );
