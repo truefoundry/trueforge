@@ -101,6 +101,7 @@ describe('buildPath', () => {
     expect(buildPath({ type: 'artifact', artifactRef: 'q4--a1' }, custom)).toBe('/files/q4--a1');
     expect(buildPath({ type: 'sharedArtifact', artifactRef: 'q4--a1' }, custom)).toBe('/files/share/q4--a1');
     expect(matchPath('/files/q4--a1', custom)).toEqual({ type: 'artifact', artifactRef: 'q4--a1' });
+    expect(matchPath('/files/share/q4--a1', custom)).toEqual({ type: 'sharedArtifact', artifactRef: 'q4--a1' });
   });
 
   it('honors an independently customized artifact share path', () => {
@@ -164,7 +165,7 @@ describe('buildPath', () => {
     ).toBe('https://app.example/embed?view=shared-session&theme=dark&sessionId=sess-1');
   });
 
-  it('builds routed and fallback artifact share hrefs', () => {
+  it('builds routed and query-fallback artifact share hrefs', () => {
     const withBasename = resolveRoutesConfig({ basename: '/trueforge' });
     expect(
       buildArtifactShareHref({
@@ -179,7 +180,14 @@ describe('buildPath', () => {
         routes: null,
         href: 'https://app.example/embed?theme=dark',
       }),
-    ).toBe('https://app.example/artifacts/share/dummy-file--01abc');
+    ).toBe('https://app.example/embed?theme=dark&sharedArtifact=dummy-file--01abc');
+    expect(
+      buildArtifactShareHref({
+        artifact: { id: '01abc', name: 'Dummy File' },
+        routes: null,
+        href: 'https://app.example/embed?theme=dark&view=sessions&agentId=agent-1&sessionId=s1',
+      }),
+    ).toBe('https://app.example/embed?theme=dark&sharedArtifact=dummy-file--01abc');
     const disabled = resolveRoutesConfig({ basename: '/trueforge', paths: { sharedArtifact: false } });
     expect(
       buildArtifactShareHref({
@@ -271,6 +279,10 @@ describe('matchPath', () => {
     expect(matchPath('/environments', routes)).toEqual({ type: 'environments' });
     expect(matchPath('/artifacts', routes)).toEqual({ type: 'artifacts' });
     expect(matchPath('/artifacts/q4-brief--a1', routes)).toEqual({ type: 'artifact', artifactRef: 'q4-brief--a1' });
+    expect(matchPath('/artifacts/share/q4-brief--a1', routes)).toEqual({
+      type: 'sharedArtifact',
+      artifactRef: 'q4-brief--a1',
+    });
     expect(matchPath('/build-agent', routes)).toEqual({ type: 'buildAgent' });
     expect(matchPath('/agents/a%2Fb', routes)).toEqual({ type: 'agent', agentName: 'a/b' });
     expect(matchPath('/sessions', routes)).toEqual({ type: 'sessionsBrowser' });
@@ -305,6 +317,7 @@ describe('matchPath', () => {
       { type: 'environments' as const },
       { type: 'artifacts' as const },
       { type: 'artifact' as const, artifactRef: 'q4-brief--a1' },
+      { type: 'sharedArtifact' as const, artifactRef: 'q4-brief--a1' },
       { type: 'buildAgent' as const },
       { type: 'agent' as const, agentName: 'weird name/1' },
       { type: 'session' as const, sessionId: 'sess 9' },

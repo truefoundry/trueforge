@@ -152,7 +152,9 @@ export function DropdownMenu({
     }
     if (pos == null || focusedOpenRef.current) return;
     const first = menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])');
-    first?.focus();
+    // Move focus into the portaled menu even when it has no menuitem (e.g. share panel) so Escape
+    // closes this menu instead of bubbling to an ancestor panel like FilePreviewPanel.
+    (first ?? menuRef.current)?.focus();
     focusedOpenRef.current = true;
   }, [open, pos]);
 
@@ -227,6 +229,7 @@ export function DropdownMenu({
             ref={menuRef}
             id={menuId}
             role="menu"
+            tabIndex={-1}
             style={{
               top: pos.top,
               left: pos.left,
