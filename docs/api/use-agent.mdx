@@ -235,7 +235,7 @@ for session in client.sessions.list():
 
 ## Turns
 
-A **turn** is one request/response cycle: you send a message, and the agent works until it has an answer. If it needs something from you along the way (an approval, an answer, or an MCP sign-in), the turn **pauses** and waits. You answer on the same turn and it carries on. Turns chain automatically (`previousTurnId` defaults to `"auto"`), so you never resend history.
+A **turn** is one request/response cycle: you send a message, and the agent works until it has an answer. The turn can **pause** for an approval, an answer or an MCP sign-in. [Code Mode approvals](#tool-approvals) can also arrive while the turn is running. In both cases, answer on the same turn. Turns chain automatically (`previousTurnId` defaults to `"auto"`), so you never resend history.
 
 ```mermaid
 stateDiagram-v2
@@ -592,13 +592,13 @@ with client.sessions.create_turn_stream(
 
 ## Handle pauses
 
-A turn **pauses** when the agent needs something from you. You'll first see an event saying what it needs, then a [`turn.update`](#turn-update) with `state.status: "paused"`. The turn isn't over. Read until that point and keep the id of the last event, then:
+A turn can **pause** when the agent needs something from you. You'll first see an event saying what it needs, then a [`turn.update`](#turn-update) with `state.status: "paused"`. The turn isn't over. Read until that point and keep the id of the last event, then:
 
-1. Open `subscribeToTurn` / `subscribe_to_turn` from that event id.
+1. Set up `subscribeToTurn` / `subscribe_to_turn` with `afterEventId` / `after_event_id` set to the pause event's id.
 2. Send your answers to the same turn with `createTurnEvents` / `create_turn_events`.
 3. Read the subscription. It carries everything your answer produces, through to `turn.done` or the next pause.
 
-Subscribe before you send, so the events the answer produces arrive on a stream you're about to read. A turn can pause more than once; each time, subscribe, send, then read.
+The Python SDK opens the connection when you start iterating. The cursor lets you replay events that arrived after the pause, even if the server already received your answer. Repeat these steps each time the turn pauses.
 
 | The agent emits | It's waiting for | You send |
 | --- | --- | --- |
@@ -608,9 +608,11 @@ Subscribe before you send, so the events the answer produces arrive on a stream 
 
 A turn can wait on several things at once (e.g. parallel subagents each hit a gate), so collect every prompt. The turn continues once everything it was waiting for is answered. You can send all the answers in one call, or a few at a time.
 
-For approvals and questions, each pending call in `tool_calls` has an `id` (the tool call you answer, as `tool_call_id`) and a `source_event_id` pointing at the [`model.message`](#model-message) that made the call. Look it up in the [event index](#create-and-stream-a-turn) to read the tool's name and arguments.
+For direct tool calls and questions, look up `source_event_id` in the [event index](#create-and-stream-a-turn) to find the [`model.message`](#model-message), then match the call by `id`. Use that call's `id` as `tool_call_id` in your reply.
 
-The answers you send also show up on the stream as events (`user.tool_approval`, `user.tool_response`, `user.tool_approval_policy`, `user.mcp_auth_continue`). So the stream always tells you what is still open: a call is waiting until a matching answer with its `tool_call_id` appears or a [session approval](#approve-a-tool-until-an-expiry) covers its tool, and an MCP sign-in is waiting until a `user.mcp_auth_continue` follows it.
+[Code Mode](/key-features/code-mode) works differently. With `CODE_MODE_APPROVALS_ENABLED` on, a script can request approval while the turn is **running**. The event carries the full calls, with no `source_event_id`. Answer on the same turn before the deadline in `expires_at`, if present, and keep reading the stream. Waiting for a pause can let these calls expire.
+
+Match each `user.tool_approval` or `user.tool_response` on the stream by `tool_call_id`. A [session approval](#approve-a-tool-until-an-expiry) can cover several calls. In Code Mode, a `tool.response` also closes the request, including when it expires. An MCP sign-in waits for `user.mcp_auth_continue`.
 
 <Note>
 `web-research-brief` won't pause on its own; it has no gated tool or clarifying-question step. The snippets below are **illustrative**: point them at an agent that has a `require_approval_for_tools` tool, uses `ask_user_question`, or connects to an MCP server needing OAuth.
@@ -618,7 +620,7 @@ The answers you send also show up on the stream as events (`user.tool_approval`,
 
 ### Tool approvals
 
-A gated tool ([human approval](/create-agent/overview#what’s-in-an-agent)) emits [`tool.approval_required`](#tool-approval-required). Read until the turn pauses and collect the pending calls. Then subscribe from the last event, send one `user.tool_approval` per call (allow, or deny with a reason), and read that subscription.
+A gated tool emits [`tool.approval_required`](#tool-approval-required). This example handles sandbox requests as they arrive and collects direct requests until the first pause. It defaults to `deny`. Use `allow` only when the user approves the call. If the resumed stream asks for more approvals, repeat the same handling there.
 
 <CodeGroup>
 ```typescript TypeScript wrap
@@ -640,13 +642,12 @@ const { data: session } = await client.sessions.create({
 const events = new Map<string, TrueForgeApi.TurnStreamingEvent>();
 const pendingApprovals: TrueForgeApi.ToolApprovalRequiredEvent[] = [];
 let turnId: string | undefined;
-let lastEventId: string | undefined;
+let pauseId: string | undefined;
 
 const stream = await client.sessions.createTurnStream(session.id, {
   input: [{ type: 'user.message', content: 'Restart the billing service.' }],
 });
 for await (const event of stream) {
-  lastEventId = event.id;
   if (isEventDelta(event)) {
     const base = events.get(event.id);
     if (base) mergeEventDelta(base, event);
@@ -654,13 +655,31 @@ for await (const event of stream) {
     events.set(event.id, event);
   }
   if (event.type === 'turn.created') turnId = event.turnId;
-  if (event.type === 'tool.approval_required') pendingApprovals.push(event);
-  if (event.type === 'turn.update' && event.state.status === 'paused') break;
+  if (event.type === 'tool.approval_required') {
+    if (event.sandboxSourceToolCallId !== undefined) {
+      if (!turnId) throw new Error('Missing turn id');
+      await client.sessions.createTurnEvents(session.id, turnId, {
+        events: event.toolCalls.map(call => ({
+          type: 'user.tool_approval',
+          threadId: event.threadId,
+          toolCallId: call.id,
+          approval: { status: 'deny', reason: 'No approval provided.' },
+        })),
+      });
+    } else {
+      pendingApprovals.push(event);
+    }
+  }
+  if (event.type === 'turn.update' && event.state.status === 'paused') {
+    pauseId = event.id;
+    break;
+  }
 }
 
 const approvals: TrueForgeApi.TurnUserEventMessage[] = [];
 for (const pending of pendingApprovals) {
   for (const ref of pending.toolCalls) {
+    if (!('sourceEventId' in ref)) continue;
     const msg = events.get(ref.sourceEventId);
     if (msg?.type !== 'model.message') continue;
     const call = msg.toolCalls?.find(tc => tc.id === ref.id);
@@ -672,31 +691,29 @@ for (const pending of pendingApprovals) {
       type: 'user.tool_approval',
       threadId: pending.threadId,
       toolCallId: ref.id,
-      // or { status: 'deny', reason: 'denied by user' }
-      approval: { status: 'allow' },
+      approval: { status: 'deny', reason: 'No approval provided.' },
     });
   }
 }
 
-// Subscribe first, then send, then read what the answer produces.
-const resume = await client.sessions.subscribeToTurn(
-  session.id,
-  turnId!,
-  { afterEventId: lastEventId },
-  { timeoutInSeconds: 600 },
-);
-await client.sessions.createTurnEvents(session.id, turnId!, {
-  events: approvals,
-});
-for await (const event of resume) {
-  if (event.type === 'turn.done') console.log('status:', event.state.status);
-  // Handle other event types.
+if (turnId && pauseId && approvals.length > 0) {
+  const resume = await client.sessions.subscribeToTurn(
+    session.id,
+    turnId,
+    { afterEventId: pauseId },
+    { timeoutInSeconds: 600 },
+  );
+  await client.sessions.createTurnEvents(session.id, turnId, { events: approvals });
+  for await (const event of resume) {
+    if (event.type === 'turn.done') console.log('status:', event.state.status);
+    // Handle other event types.
+  }
 }
 ```
 
 ```python Python wrap
 import os
-from trueforge_sdk import TrueForge
+from trueforge_sdk import ToolCallRef, TrueForge
 from trueforge_sdk.events import is_event_delta, merge_event_delta
 
 client = TrueForge(
@@ -708,14 +725,13 @@ session = client.sessions.create(agent={"name": "ops-bot"})
 events = {}
 pending_approvals = []
 turn_id = None
-last_event_id = None
+pause_id = None
 
 with client.sessions.create_turn_stream(
     session_id=session.data.id,
     input=[{"type": "user.message", "content": "Restart the billing service."}],
 ) as stream:
     for event in stream:
-        last_event_id = event.id
         if is_event_delta(event):
             base = events.get(event.id)
             if base is not None:
@@ -725,13 +741,33 @@ with client.sessions.create_turn_stream(
         if event.type == "turn.created":
             turn_id = event.turn_id
         if event.type == "tool.approval_required":
-            pending_approvals.append(event)
+            if event.sandbox_source_tool_call_id is not None:
+                if turn_id is None:
+                    raise RuntimeError("Missing turn id")
+                client.sessions.create_turn_events(
+                    session_id=session.data.id,
+                    turn_id=turn_id,
+                    events=[
+                        {
+                            "type": "user.tool_approval",
+                            "thread_id": event.thread_id,
+                            "tool_call_id": call.id,
+                            "approval": {"status": "deny", "reason": "No approval provided."},
+                        }
+                        for call in event.tool_calls
+                    ],
+                )
+            else:
+                pending_approvals.append(event)
         if event.type == "turn.update" and event.state.status == "paused":
+            pause_id = event.id
             break
 
 approvals = []
 for pending in pending_approvals:
     for ref in pending.tool_calls:
+        if not isinstance(ref, ToolCallRef):
+            continue
         msg = events.get(ref.source_event_id)
         if msg is None or msg.type != "model.message":
             continue
@@ -746,25 +782,24 @@ for pending in pending_approvals:
                 "type": "user.tool_approval",
                 "thread_id": pending.thread_id,
                 "tool_call_id": ref.id,
-                "approval": {
-                    "status": "allow"
-                },  # or {"status": "deny", "reason": "denied by user"}
+                "approval": {"status": "deny", "reason": "No approval provided."},
             }
         )
 
-with client.sessions.subscribe_to_turn(
-    session_id=session.data.id,
-    turn_id=turn_id,
-    after_event_id=last_event_id,
-    request_options={"timeout": 600},
-) as resume:
-    client.sessions.create_turn_events(
-        session_id=session.data.id, turn_id=turn_id, events=approvals
-    )
-    for event in resume:
-        if event.type == "turn.done":
-            print("status:", event.state.status)
-        # Handle other event types.
+if turn_id and pause_id and approvals:
+    with client.sessions.subscribe_to_turn(
+        session_id=session.data.id,
+        turn_id=turn_id,
+        after_event_id=pause_id,
+        request_options={"timeout": 600},
+    ) as resume:
+        client.sessions.create_turn_events(
+            session_id=session.data.id, turn_id=turn_id, events=approvals
+        )
+        for event in resume:
+            if event.type == "turn.done":
+                print("status:", event.state.status)
+            # Handle other event types.
 ```
 </CodeGroup>
 
@@ -777,7 +812,7 @@ Where you read the server and tool name depends on how the agent loads tools:
 - **Preloaded tools** arrive as the tool itself. `toolInfo` / `tool_info` has `type: "mcp"` with `serverName` / `server_name` and `name`.
 - **Deferred tools** (the default, see [Deferred tool loading](/key-features/deferred-tool-loading)) stream as a `call_tool` call whose `toolInfo` / `tool_info` is a system type (`"truefoundry-system"`, or its alias `"trueforge-system"`). The [last delta](#model-message-delta) of the message replaces it with the real `type: "mcp"` tool, so on a merged or listed message you read the server and tool the same way as for a preloaded call. `function.name` stays `call_tool`, and the real server and tool are also in its arguments as `mcp_server` and `tool_name`.
 
-In the recipe above, replace the `user.tool_approval` push with the following. A call that isn't an MCP tool falls back to a normal one-off approval.
+In the direct-call loop above, replace the `user.tool_approval` push with the following. A call that isn't an MCP tool falls back to a normal one-off approval.
 
 <CodeGroup>
 ```typescript TypeScript wrap
@@ -1338,7 +1373,7 @@ A turn stream interleaves the root agent and any parallel [subagents](/key-featu
 
 Keep a **per-thread** index (`Map<threadId, Map<id, event>>` in TypeScript; nested dicts in Python) and apply the same [event-index](#create-and-stream-a-turn) merge inside each thread's bucket.
 
-A subagent can need your approval or answer too. Its prompt carries the subagent's `thread_id`; send that same `thread_id` back with your answer. Other subagents may keep working while one waits, so a prompt can arrive while the turn is still running; the turn shows `paused` only once nothing else can move forward. Answer it the same way as any other pause: subscribe from the last event you saw, send, then read.
+A subagent can need your approval or answer too. Its prompt carries the subagent's `thread_id`; send that same `thread_id` back with your answer. Other subagents may keep working while one waits, so a prompt can arrive while the turn is still running; the turn shows `paused` only once nothing else can move forward. For a pause, subscribe from the last event you saw, send, then read. For a [Code Mode approval](#tool-approvals), answer on the running turn.
 
 ```mermaid
 sequenceDiagram
@@ -1793,11 +1828,13 @@ The result of a tool the harness executed, linked to its call by `tool_call_id`:
 
 #### `tool.approval_required`
 
-One or more tool calls need [human approval](/create-agent/overview#what’s-in-an-agent) before they can run. The turn waits for a `user.tool_approval` for each call (or a [session approval](#approve-a-tool-until-an-expiry) for the tool).
+One or more tool calls need [human approval](/create-agent/overview#what’s-in-an-agent) before they can run. Send a `user.tool_approval` for each call or a [session approval](#approve-a-tool-until-an-expiry) for the tool. See [Tool approvals](#tool-approvals) for both request types.
 
-| Field        | Description                                                                                                                                       |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tool_calls` | Pending calls: each `{ id, source_event_id }`, where `source_event_id` points at the `model.message` that contains the call's name and arguments. |
+| Field | Description |
+| --- | --- |
+| `tool_calls` | Direct calls reference a model message with `{ id, source_event_id }`. Code Mode sends full calls with `id`, `function` and `tool_info`. Answer each call using its own `id`. |
+| `sandbox_source_tool_call_id` | Identifies the sandbox execution that requested the calls. Absent for direct calls. |
+| `expires_at` | ISO 8601 deadline shared by the calls in this event. Absent when the wait is unbounded. |
 
 ```json wrap
 {
@@ -1811,7 +1848,7 @@ One or more tool calls need [human approval](/create-agent/overview#what’s-in-
 
 #### `tool.response_required`
 
-A client-side tool (e.g. [`ask_user_question`](/create-agent/overview#what’s-in-an-agent)) needs a result from your app. Same shape as `tool.approval_required`; the turn waits for a `user.tool_response` for each call.
+A client-side tool (e.g. [`ask_user_question`](/create-agent/overview#what’s-in-an-agent)) needs a result from your app. Each item in `tool_calls` is a reference with `id` and `source_event_id`. The turn waits for a `user.tool_response` for each call.
 
 ### Subagents
 
