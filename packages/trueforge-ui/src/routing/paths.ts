@@ -358,6 +358,10 @@ export function matchPath(pathname: string, routes: ResolvedRoutes): RoutePlace 
   if (routes.artifacts != null && normalized === routes.artifacts) {
     return { type: 'artifacts' };
   }
+  if (routes.sharedArtifact != null) {
+    const artifactRef = matchTemplate(routes.sharedArtifact, segments);
+    if (artifactRef != null) return { type: 'sharedArtifact', artifactRef };
+  }
   if (routes.artifact != null) {
     const artifactRef = matchTemplate(routes.artifact, segments);
     if (artifactRef != null) return { type: 'artifact', artifactRef };

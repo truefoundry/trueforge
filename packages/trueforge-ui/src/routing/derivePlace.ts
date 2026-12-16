@@ -37,6 +37,9 @@ export function derivePlace(snapshot: ShellSnapshot): RoutePlace {
   if (snapshot.settingsOpen) return { type: 'settings' };
   if (snapshot.schedulesOpen) return { type: 'schedules' };
   if (snapshot.environmentsOpen) return { type: 'environments' };
+  if (snapshot.artifactsOpen && snapshot.sharedArtifactRef != null) {
+    return { type: 'sharedArtifact', artifactRef: snapshot.sharedArtifactRef };
+  }
   if (snapshot.artifactsOpen && snapshot.artifactRef != null) {
     return { type: 'artifact', artifactRef: snapshot.artifactRef };
   }

@@ -108,6 +108,9 @@ Places mirrored to the URL:
 - `/library` — Agents
 - `/library/:agentId` — agent details. `?tab=overview|sessions|code|metrics` selects the tab (default Overview);
   Metrics is available when the server provides the optional `metrics` port
+- `/artifacts` — Artifacts list
+- `/artifacts/:artifactRef` — artifact preview drawer
+- `/artifacts/share/:artifactRef` — maximized artifact share view
 
 Customize the paths (only honored when `withRouter`). Set any entry to `false`
 to keep that place overlay-only with no URL:
@@ -122,6 +125,7 @@ to keep that place overlay-only with no URL:
       buildAgent: '/new-agent',
       session: '/chats/:sessionId',
       sharedSession: '/sessions/share/:sessionId',
+      sharedArtifact: '/files/share/:artifactRef',
       libraryAgent: '/library/:agentId',
       settings: false,
     },
@@ -129,8 +133,9 @@ to keep that place overlay-only with no URL:
 />
 ```
 
-Custom `agent` / `session` / `libraryAgent` templates must keep their `:param` segment, or the
-place can be written to the URL but not read back.
+Custom `agent` / `session` / `libraryAgent` / `sharedArtifact` templates must
+keep their `:param` segment, or the place can be written to the URL but not
+read back.
 
 Shell state stays the source of truth; the router mirrors it. Combining
 `withRouter` with `initialSessionId` is not supported — the URL wins.
@@ -154,6 +159,9 @@ Notes on behaviour:
 - A detail-only shared session is `/sessions/share/:sessionId` when
   `withRouter` is on. Without SDK routing, the same view uses
   `?view=shared-session&sessionId=:sessionId` on the host page.
+- Artifact row clicks and `/artifacts/:artifactRef` links open the preview
+  drawer. Copied share links use `/artifacts/share/:artifactRef` and open the
+  preview maximized.
 - A `/sessions/:sessionId` link is resolved through `getSession` so the chat
   opens with its own agent binding and mutability rather than as a new draft.
 - `/build-agent` is used for a fresh builder; after its draft session persists,
