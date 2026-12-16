@@ -122,6 +122,26 @@ describe('normalizeUsage', () => {
     expect(normalizeUsage(usage).cost_in_usd).toBe(0.0042);
   });
 
+  it('maps an OpenAI-compatible usage.cost (OpenRouter) onto cost_in_usd', () => {
+    const usage = makeUsage(10, 5);
+    usage.raw = { prompt_tokens: 10, completion_tokens: 5, cost: 0.00031 };
+    expect(normalizeUsage(usage).cost_in_usd).toBe(0.00031);
+  });
+
+  it('prefers costInUSD over cost when a gateway sends both', () => {
+    const usage = makeUsage(10, 5);
+    usage.raw = { costInUSD: 0.002, cost: 0.003 };
+    expect(normalizeUsage(usage).cost_in_usd).toBe(0.002);
+  });
+
+  it('ignores a cost that is not a finite, non-negative number', () => {
+    for (const cost of [-1, Number.NaN, '0.01', null]) {
+      const usage = makeUsage(10, 5);
+      usage.raw = { cost };
+      expect(normalizeUsage(usage).cost_in_usd).toBeUndefined();
+    }
+  });
+
   it('recovers gateway cache writes the openai-compatible adapter drops', () => {
     const usage = makeUsage(19478, 4);
     usage.inputTokenDetails.cacheReadTokens = 19475;
