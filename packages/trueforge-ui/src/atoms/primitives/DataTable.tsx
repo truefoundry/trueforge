@@ -6,6 +6,8 @@ import {
   useReactTable,
   type ColumnDef,
   type ColumnDefTemplate,
+  type ColumnSizingState,
+  type Header,
   type RowData,
   type SortingState,
 } from '@tanstack/react-table';
@@ -34,7 +36,7 @@ export type DataTableProps<TData> = {
   rowClassName?: string | ((row: TData) => string | undefined);
   /**
    * When set, replaces the default per-cell body. Caller owns the `<tr>` (and keys).
-   * Headers and sorting still come from `columns`.
+   * Headers, sorting, and column widths (via `<colgroup>`) still come from `columns`.
    */
   renderRow?: (row: TData) => ReactNode;
   className?: string;
@@ -58,7 +60,21 @@ function renderColumnTemplate<TContext extends object>({
   return typeof template === 'function' ? template(context) : template;
 }
 
-/** Shared sortable table; sorting only reorders the rows the caller already loaded. */
+function ColumnResizeHandle<TData>({ header }: { header: Header<TData, unknown> }): ReactNode {
+  if (!header.column.getCanResize()) return null;
+  return (
+    <div
+      // Mouse/touch grip only — keep it out of the columnheader accessible name.
+      aria-hidden
+      onMouseDown={header.getResizeHandler()}
+      onTouchStart={header.getResizeHandler()}
+      onClick={event => event.stopPropagation()}
+      className="absolute top-0 right-0 z-20 h-full w-1.5 cursor-col-resize touch-none select-none"
+    />
+  );
+}
+
+/** Shared sortable + resizable table; sorting only reorders the rows the caller already loaded. */
 export function DataTable<TData>({
   columns,
   data,
@@ -69,18 +85,35 @@ export function DataTable<TData>({
   className,
 }: DataTableProps<TData>) {
   const [sorting, setSorting] = useState<SortingState>([]);
+  const [columnSizing, setColumnSizing] = useState<ColumnSizingState>({});
   const table = useReactTable({
     data,
     columns,
-    state: { sorting },
+    state: { sorting, columnSizing },
     onSortingChange: setSorting,
+    onColumnSizingChange: setColumnSizing,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getRowId: originalRow => getRowId(originalRow),
+    enableColumnResizing: true,
+    columnResizeMode: 'onChange',
+    defaultColumn: {
+      minSize: 64,
+      size: 160,
+      maxSize: 640,
+    },
   });
 
+  const leafColumns = table.getAllLeafColumns();
+  const totalSize = table.getCenterTotalSize();
+
   return (
-    <Table className={className}>
+    <Table className={cn('table-fixed', className)} style={{ width: totalSize, minWidth: totalSize }}>
+      <colgroup>
+        {leafColumns.map(column => (
+          <col key={column.id} style={{ width: column.getSize() }} />
+        ))}
+      </colgroup>
       <TableHeader>
         {table.getHeaderGroups().map(headerGroup => (
           <TableRow key={headerGroup.id} className="hover:bg-transparent">
@@ -91,7 +124,8 @@ export function DataTable<TData>({
               return (
                 <TableHead
                   key={header.id}
-                  className={header.column.columnDef.meta?.headerClassName}
+                  className={cn('relative', header.column.columnDef.meta?.headerClassName)}
+                  style={{ width: header.getSize() }}
                   aria-sort={
                     canSort ? (sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : 'none') : undefined
                   }
@@ -114,6 +148,7 @@ export function DataTable<TData>({
                   ) : (
                     renderColumnTemplate({ template: header.column.columnDef.header, context: header.getContext() })
                   )}
+                  <ColumnResizeHandle header={header} />
                 </TableHead>
               );
             })}
@@ -136,7 +171,8 @@ export function DataTable<TData>({
               {row.getVisibleCells().map(cell => (
                 <TableCell
                   key={cell.id}
-                  className={cell.column.columnDef.meta?.cellClassName}
+                  className={cn('min-w-0 overflow-hidden', cell.column.columnDef.meta?.cellClassName)}
+                  style={{ width: cell.column.getSize() }}
                   onClick={cell.column.columnDef.meta?.cellStopPropagation ? stopCellClick : undefined}
                 >
                   {renderColumnTemplate({ template: cell.column.columnDef.cell, context: cell.getContext() })}

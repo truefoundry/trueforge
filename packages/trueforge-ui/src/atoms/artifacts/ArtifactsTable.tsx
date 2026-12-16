@@ -96,7 +96,8 @@ export function ArtifactsTable({ artifacts, selectedKey, onOpen, onDownload, onE
       id: 'actions',
       header: '',
       enableSorting: false,
-      meta: { headerClassName: 'w-16', cellStopPropagation: true },
+      enableResizing: false,
+      meta: { cellStopPropagation: true },
       cell: ({ row }) => (
         <ArtifactRowActions artifact={row.original} onDownload={onDownload} onEdit={onEdit} onShare={onShare} />
       ),
