@@ -61,7 +61,6 @@ const ModelNamesSchema = z
   .array(z.string().refine(name => parseModelFqn(name) !== undefined, 'Use the full model name, account/model.'))
   .describe('Full names (account/model) of the tenant’s models. Empty until models are added.');
 
-/** Auto routing lives under models: its candidates must come from the tenant's model names. */
 const ModelsConfigurationSchema = z
   .object({
     names: ModelNamesSchema,
@@ -141,7 +140,6 @@ export const DEFAULT_CONFIGURATION_MANIFEST: ConfigurationManifest = {
  */
 export function hasEveryConfigurationSwitch(manifest: ConfigurationManifest): boolean {
   return (
-    !('auto_model_routing' in manifest) &&
     Object.keys(DEFAULT_CONFIGURATION_MANIFEST).every(key => key in manifest) &&
     // Rows saved before Auto moved under models lack its nested keys.
     Object.keys(DEFAULT_CONFIGURATION_MANIFEST.models).every(key => key in manifest.models) &&
