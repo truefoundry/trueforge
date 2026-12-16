@@ -151,6 +151,7 @@ describe('validateAgentSpec', () => {
         tenant_id: 'default',
         name: 'test-provider/test-model',
         store: stores.modelProviderStore,
+        allowedModelNames: [],
       }),
     ).resolves.toMatchObject({
       providerConfig: {

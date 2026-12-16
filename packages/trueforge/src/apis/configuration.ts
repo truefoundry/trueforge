@@ -122,7 +122,8 @@ export function createConfigurationRouter(deps: ConfigurationRouterDeps) {
     }
 
     // Auto is never on without a valid list; turning it off or patching other switches skips this check.
-    const isAutoChange = autoPatch?.candidate_models !== undefined || autoPatch?.enabled === true;
+    const isAutoChange =
+      autoPatch?.enabled !== false && (autoPatch?.candidate_models !== undefined || autoPatch?.enabled === true);
     const shouldValidateAuto = isAutoChange || (autoCandidatesDropped && manifest.models.auto_routing.enabled);
     if (shouldValidateAuto) {
       // Routing availability is only required when the caller explicitly changes Auto; a models.names-only
