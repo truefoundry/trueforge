@@ -353,7 +353,6 @@ export {
 } from './server/CustomActionRenderersContext.js';
 export type { CustomActionRendererProps, CustomActionRenderers } from './server/CustomActionRenderersContext.js';
 export { clearDraftSpecPreferences } from './server/draftSpecPreferences.js';
-export { createMockArtifactAccessServer, resetMockArtifactAccessGrants } from './server/mockArtifactAccessServer.js';
 export {
   ServerProvider,
   useAgentMetricsServer,
