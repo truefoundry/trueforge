@@ -7,10 +7,13 @@ import { ToasterProvider } from '@/containers/ToasterContainer.js';
 import { CurrentUserProvider, type CurrentUser } from '@/contexts/CurrentUserContext.js';
 import { resolveRoutesConfig } from '@/routing/paths.js';
 import { ResolvedRoutesProvider } from '@/routing/ResolvedRoutesContext.js';
-import { createMockArtifactAccessServer, resetMockArtifactAccessGrants } from '@/server/mockArtifactAccessServer.js';
 import { ServerProvider } from '@/server/ServerContext.js';
 import type { Artifact, ArtifactAccessGrant, ArtifactAccessServer } from '@/server/types.js';
 import { SlotsProvider } from '@/theme/SlotsProvider.js';
+import {
+  createMockArtifactAccessServer,
+  resetMockArtifactAccessGrants,
+} from '../../server/mockArtifactAccessServer.js';
 import { createMockAgentUIServer } from '../../server/mockServer.js';
 import { allSettingsSections } from '../../server/settingsCapabilityFixture.js';
 

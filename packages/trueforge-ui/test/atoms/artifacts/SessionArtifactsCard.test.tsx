@@ -6,9 +6,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { artifactPreviewKey } from '@/atoms/artifacts/artifactDisplay.js';
 import { SessionArtifactsCard } from '@/atoms/artifacts/SessionArtifactsCard.js';
 import { CurrentUserProvider } from '@/contexts/CurrentUserContext.js';
-import { createMockArtifactAccessServer } from '@/server/mockArtifactAccessServer.js';
 import { ServerProvider } from '@/server/ServerContext.js';
 import type { Artifact, ListPermissionsResponse } from '@/server/types.js';
+import { createMockArtifactAccessServer } from '../../server/mockArtifactAccessServer.js';
 import { createMockAgentUIServer } from '../../server/mockServer.js';
 
 const subject = { subjectId: 'user-1', subjectType: 'user', subjectDisplayName: 'alice' };
