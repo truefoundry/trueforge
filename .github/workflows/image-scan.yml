@@ -15,7 +15,7 @@ env:
 jobs:
   upload-grype:
     name: Upload Grype results
-    runs-on: blacksmith-2vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     environment: trueforge-internal
     permissions:
       actions: read
@@ -23,7 +23,7 @@ jobs:
       id-token: write
       security-events: write
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v7
 
       - uses: docker/setup-buildx-action@v4
 

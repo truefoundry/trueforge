@@ -16,7 +16,7 @@ concurrency:
 jobs:
   detect-changes:
     name: Detect Changes
-    runs-on: blacksmith-2vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
@@ -28,7 +28,7 @@ jobs:
 
     steps:
       - name: Check out repository code
-        uses: useblacksmith/checkout@v1
+        uses: actions/checkout@v7
         with:
           # Full history so paths-filter can git-diff against the PR/merge-group base
           # without calling the GitHub API (org IP allowlists block api.github.com).
@@ -139,12 +139,12 @@ jobs:
   # - build last (full emit; SDK JS built once via the root graph, still always-on as a ship gate)
   migration-order:
     name: Migration Order
-    runs-on: blacksmith-2vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     timeout-minutes: 5
 
     steps:
       - name: Check out repository code
-        uses: useblacksmith/checkout@v1
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -161,12 +161,12 @@ jobs:
 
   typecheck-and-build:
     name: Format, Typecheck, Lint and Build
-    runs-on: blacksmith-2vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     timeout-minutes: 30
 
     steps:
       - name: Check out repository code
-        uses: useblacksmith/checkout@v1
+        uses: actions/checkout@v7
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
@@ -204,12 +204,12 @@ jobs:
     name: Test (Windows)
     # Not a required check; skip in the merge queue to save runner minutes.
     if: github.event_name != 'merge_group'
-    runs-on: blacksmith-4vcpu-windows-2025
+    runs-on: windows-latest
     timeout-minutes: 30
 
     steps:
       - name: Check out repository code
-        uses: useblacksmith/checkout@v1
+        uses: actions/checkout@v7
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
@@ -234,7 +234,7 @@ jobs:
     name: Package (${{ matrix.package }})
     needs: detect-changes
     if: needs.detect-changes.outputs.packages != '[]'
-    runs-on: blacksmith-2vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -243,7 +243,7 @@ jobs:
 
     steps:
       - name: Check out repository code
-        uses: useblacksmith/checkout@v1
+        uses: actions/checkout@v7
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
@@ -264,12 +264,12 @@ jobs:
     name: Helm Chart
     needs: detect-changes
     if: needs.detect-changes.outputs.chart == 'true'
-    runs-on: blacksmith-2vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     timeout-minutes: 10
 
     steps:
       - name: Check out repository code
-        uses: useblacksmith/checkout@v1
+        uses: actions/checkout@v7
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
@@ -295,7 +295,7 @@ jobs:
     name: Store Tests
     needs: detect-changes
     if: needs.detect-changes.outputs.store == 'true'
-    runs-on: blacksmith-2vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     timeout-minutes: 30
 
     services:
@@ -315,7 +315,7 @@ jobs:
 
     steps:
       - name: Check out repository code
-        uses: useblacksmith/checkout@v1
+        uses: actions/checkout@v7
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
@@ -341,11 +341,11 @@ jobs:
     name: SDK check
     needs: [detect-changes]
     if: needs.detect-changes.outputs.openapi == 'true'
-    runs-on: blacksmith-2vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - name: Check out repository code
-        uses: useblacksmith/checkout@v1
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
@@ -388,7 +388,7 @@ jobs:
       - chart-checks
       - store-tests
       - sdk-check
-    runs-on: blacksmith-2vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Decide whether the needed jobs succeeded or failed
