@@ -56,7 +56,9 @@ const MAX_TRACKED_EVENT_IDS = 1_000;
 
 /**
  * A standalone GET SSE stream is long-lived and uncapped, including when the SDK resumes it with a
- * `last-event-id` that never appeared on a request's stream; every other body is capped at `maxBytes`.
+ * `last-event-id` seen on that stream; every other body is capped at `maxBytes`. A resume whose event id is
+ * unknown (never seen, or dropped from the bounded maps) stays capped and ends with a stream error, so an
+ * evicted request id can never turn an oversized replay into an uncapped one.
  *
  * An SSE stream answering one request (a POST, or a GET resuming it with `last-event-id`) ends with an error
  * result for that request instead of a stream error: the SDK only reports stream errors to `onerror`, so the call
@@ -68,17 +70,39 @@ const MAX_TRACKED_EVENT_IDS = 1_000;
  */
 export function withMaxResponseBytes(fetchFn: FetchLike, maxBytes: number): FetchLike {
   const requestIdByEventId = new Map<string, string | number | null>(); // null: seen for two different requests
+  const standaloneEventIds = new Set<string>();
+  const remember = (eventId: string, requestId: string | number | undefined): void => {
+    // ponytail: FIFO bound per connection; the oldest ids (long-finished requests, old notifications) go first.
+    if (requestId === undefined) {
+      standaloneEventIds.delete(eventId);
+      standaloneEventIds.add(eventId);
+      const oldest = standaloneEventIds.values().next().value;
+      if (standaloneEventIds.size > MAX_TRACKED_EVENT_IDS && oldest !== undefined) {
+        standaloneEventIds.delete(oldest);
+      }
+      return;
+    }
+    const known = requestIdByEventId.get(eventId);
+    requestIdByEventId.set(eventId, known === undefined || known === requestId ? requestId : null);
+    const oldest = requestIdByEventId.keys().next().value;
+    if (requestIdByEventId.size > MAX_TRACKED_EVENT_IDS && oldest !== undefined) {
+      requestIdByEventId.delete(oldest);
+    }
+  };
   return async (url, init) => {
     const response = await fetchFn(url, init);
     const isGet = (init?.method ?? 'GET').toUpperCase() === 'GET';
     const isSse = (response.headers.get('content-type') ?? '').toLowerCase().includes('text/event-stream');
     const lastEventId = isGet ? new Headers(init?.headers).get('last-event-id') : null;
-    const resumesRequest = lastEventId !== null && requestIdByEventId.has(lastEventId);
-    if ((isGet && isSse && !resumesRequest) || !response.body) {
+    const standalone = isGet && isSse && (lastEventId === null || standaloneEventIds.has(lastEventId));
+    if (!response.body) {
       return response;
     }
-    const requestId =
-      lastEventId === null ? jsonRpcRequestId(init?.body) : (requestIdByEventId.get(lastEventId) ?? undefined);
+    const requestId = standalone
+      ? undefined
+      : lastEventId === null
+        ? jsonRpcRequestId(init?.body)
+        : (requestIdByEventId.get(lastEventId) ?? undefined);
     const limitMessage = `MCP response exceeded max ${String(maxBytes)} bytes`;
     const decoder = new TextDecoder();
     let partialLine = '';
@@ -88,19 +112,12 @@ export function withMaxResponseBytes(fetchFn: FetchLike, maxBytes: number): Fetc
         new TransformStream<Uint8Array, Uint8Array>({
           transform(chunk, controller) {
             seen += chunk.byteLength;
-            if (seen <= maxBytes) {
-              if (isSse && requestId !== undefined) {
+            if (standalone || seen <= maxBytes) {
+              if (isSse && (standalone || requestId !== undefined)) {
                 const lines = (partialLine + decoder.decode(chunk, { stream: true })).split(/\r?\n/);
                 partialLine = lines.pop() ?? '';
                 for (const line of lines.filter(item => item.startsWith('id:'))) {
-                  const eventId = line.slice(3).trimStart();
-                  const known = requestIdByEventId.get(eventId);
-                  requestIdByEventId.set(eventId, known === undefined || known === requestId ? requestId : null);
-                  // ponytail: FIFO bound per connection; ids of long-finished requests are dropped first.
-                  const oldest = requestIdByEventId.keys().next().value;
-                  if (requestIdByEventId.size > MAX_TRACKED_EVENT_IDS && oldest !== undefined) {
-                    requestIdByEventId.delete(oldest);
-                  }
+                  remember(line.slice(3).trimStart(), requestId);
                 }
               }
               controller.enqueue(chunk);
