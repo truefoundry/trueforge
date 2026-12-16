@@ -1,5 +1,6 @@
 import type { FinishReason } from '../llm/LLMTypes';
 import type { VercelAIProviderName } from '../llm/VercelAILLM';
+import type { CodeModeErrorSource, CodeModeRequest } from '../sandbox/codeMode/types';
 
 /** Which outbound undici pool served the call. The Prometheus label is `module`. */
 export type OutboundHttpModule = 'generic' | 'model' | 'mcp';
@@ -30,12 +31,6 @@ export type LlmFinishReason = FinishReason | 'none';
 
 /** Where a model stream failed. `abort` covers a cancelled call before a finish reason. */
 export type LlmStreamErrorKind = 'api_call' | 'stream_part' | 'abort' | 'unknown';
-
-/** Remote MCP transport probe. */
-export type McpTransport = 'streamable-http' | 'sse';
-
-/** Result of one transport probe. `success` is the probe that was kept. */
-export type McpConnectOutcome = 'success' | 'auth' | 'session_expired' | 'timeout' | 'other';
 
 /** MCP method. Server URL, server id, and tool name stay off the label. */
 export type McpMethod = 'initialize' | 'tools/list' | 'tools/call';
@@ -78,6 +73,16 @@ export type ParallelWebOperation = 'search' | 'extract';
 
 export type ParallelWebOutcome = 'success' | 'error';
 
+/** How a Code Mode approval ended. `denied_by_user` is a person's deny; the rest are host-side. */
+export type CodeModeApprovalWaitOutcome = 'allowed' | 'denied_by_user' | 'expired' | 'run_ended' | 'turn_ended';
+
+/**
+ * Why the host refused or cut short sandbox work. `no_route` and `outstanding_limit` refuse a
+ * gated Code Mode call before it reaches an approval card. `exec_timeout` is a sandbox exec that ran
+ * past its timeout, which covers every sandbox exec rather than only Code Mode scripts.
+ */
+export type SandboxInterruptionReason = 'no_route' | 'outstanding_limit' | 'exec_timeout';
+
 /** Fixed ServiceFoundry caller. The request URL is not a label. */
 export type ServiceFoundryOperation =
   | 'get_session'
@@ -89,7 +94,9 @@ export type ServiceFoundryOperation =
   | 'skills'
   | 'agent_permissions'
   | 'tenant_permissions'
-  | 'users';
+  | 'users'
+  | 'teams'
+  | 'virtual_accounts';
 
 export type ServiceFoundryOutcome = 'success' | 'error' | 'timeout';
 
@@ -121,7 +128,6 @@ export interface OperationMetrics {
     errorKind: LlmStreamErrorKind;
     statusClass: OutboundHttpStatusClass;
   }): void;
-  recordMcpConnect(options: { transport: McpTransport; outcome: McpConnectOutcome; durationSeconds: number }): void;
   recordMcpOperation(options: {
     method: McpMethod;
     serverClass: McpServerClass;
@@ -157,6 +163,11 @@ export interface OperationMetrics {
     durationSeconds: number;
   }): void;
   recordPostgresQuery(options: { outcome: PostgresQueryOutcome; durationSeconds: number }): void;
+  recordCodeModeApprovalWait(options: { outcome: CodeModeApprovalWaitOutcome; durationSeconds: number }): void;
+  /** `1` when a gated call is parked, `-1` when it settles. */
+  recordCodeModePendingApprovals(options: { delta: 1 | -1 }): void;
+  recordCodeModeDispatchFailure(options: { operation: CodeModeRequest['op']; source: CodeModeErrorSource }): void;
+  recordSandboxInterruption(options: { reason: SandboxInterruptionReason }): void;
 }
 
 let currentOperationMetrics: OperationMetrics | undefined;

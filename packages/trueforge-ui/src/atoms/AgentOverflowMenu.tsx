@@ -103,7 +103,7 @@ export function AgentOverflowMenu({
     setBusy(true);
     setCloneError(null);
     try {
-      await builder.saveAgent({
+      const result = await builder.saveAgent({
         agentName: normalizedName,
         description: normalizedDescription,
         agentSpec: cloneSpec,
@@ -116,6 +116,7 @@ export function AgentOverflowMenu({
       });
       setCloneOpen(false);
       setCloneSpec(null);
+      shell?.openLibraryAgent(result.agentId ?? normalizedName);
     } catch (caught) {
       setCloneError(getErrorMessage(caught, 'Could not clone agent'));
     } finally {

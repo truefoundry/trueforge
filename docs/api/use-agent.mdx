@@ -775,7 +775,7 @@ For a tool on an MCP server, you can approve every call to it until an expiry in
 Where you read the server and tool name depends on how the agent loads tools:
 
 - **Preloaded tools** arrive as the tool itself. `toolInfo` / `tool_info` has `type: "mcp"` with `serverName` / `server_name` and `name`.
-- **Deferred tools** (the default, see [Deferred tool loading](/key-features/deferred-tool-loading)) arrive as a `call_tool` call whose `toolInfo` / `tool_info` is a system type (`"truefoundry-system"`, or its alias `"trueforge-system"`). The real server and tool are in its arguments as `mcp_server` and `tool_name`.
+- **Deferred tools** (the default, see [Deferred tool loading](/key-features/deferred-tool-loading)) stream as a `call_tool` call whose `toolInfo` / `tool_info` is a system type (`"truefoundry-system"`, or its alias `"trueforge-system"`). The [last delta](#model-message-delta) of the message replaces it with the real `type: "mcp"` tool, so on a merged or listed message you read the server and tool the same way as for a preloaded call. `function.name` stays `call_tool`, and the real server and tool are also in its arguments as `mcp_server` and `tool_name`.
 
 In the recipe above, replace the `user.tool_approval` push with the following. A call that isn't an MCP tool falls back to a normal one-off approval.
 
@@ -868,6 +868,42 @@ else:
             ],
         }
     )
+```
+</CodeGroup>
+
+The subscription then carries your `user.tool_approval_policy`, followed by one `user.tool_approval` (allow) for each call that was already waiting on that tool. Close a waiting call when its own `user.tool_approval` arrives, the same as for a one-off approval. Later calls to the tool run without a `tool.approval_required`, so they add no `user.tool_approval`.
+
+<CodeGroup>
+```typescript TypeScript wrap
+// Ids of the calls still waiting for a decision.
+const waiting = new Set(
+  pendingApprovals.flatMap(pending => pending.toolCalls.map(ref => ref.id)),
+);
+
+for await (const event of resume) {
+  // Sent by the server for each waiting call the policy covers.
+  if (event.type === 'user.tool_approval') waiting.delete(event.toolCallId);
+  if (event.type === 'turn.update' && event.state.status === 'running') {
+    console.log('still waiting:', waiting.size); // 0 once every call is closed
+  }
+  if (event.type === 'turn.done') console.log('status:', event.state.status);
+}
+```
+
+```python Python wrap
+# Ids of the calls still waiting for a decision.
+waiting = {
+    ref.id for pending in pending_approvals for ref in pending.tool_calls
+}
+
+for event in resume:
+    # Sent by the server for each waiting call the policy covers.
+    if event.type == "user.tool_approval":
+        waiting.discard(event.tool_call_id)
+    if event.type == "turn.update" and event.state.status == "running":
+        print("still waiting:", len(waiting))  # 0 once every call is closed
+    if event.type == "turn.done":
+        print("status:", event.state.status)
 ```
 </CodeGroup>
 
@@ -1289,7 +1325,7 @@ else:
 </CodeGroup>
 
 <Tip>
-`subscribeToTurn` / `subscribe_to_turn` doesn't reconnect on its own. A subscription can also end before `turn.done`, for example after a long wait on a paused turn. Whenever it ends without `turn.done`, subscribe again from the last event id you saw.
+`subscribeToTurn` / `subscribe_to_turn` doesn't reconnect on its own. The server also closes each subscription after 5 minutes, so one can end before `turn.done`, for example during a long wait on a paused turn. The turn keeps running. Whenever a subscription ends without `turn.done`, subscribe again from the last event id you saw.
 </Tip>
 
 ### Subagent threads
@@ -1668,13 +1704,75 @@ An assistant message — text content and/or tool calls. On a live stream the ba
 | Field           | Description                                                                                                                                                                                    |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `content`       | Assistant text (may be empty when the message is only tool calls).                                                                                                                             |
-| `tool_calls`    | Tool invocations, each with an `id`, `function` (`name`, `arguments`), and `tool_info` (`{ type: "mcp", server_name, name }` or `{ type: "truefoundry-system" \| "trueforge-system", name }`). |
+| `tool_calls`    | Tool invocations, each with an `id`, `function` (`name`, `arguments`), and `tool_info` (`{ type: "mcp", server_name, name }` or `{ type: "truefoundry-system" \| "trueforge-system", name, server_name? }`). |
 | `finish_reason` | Why generation stopped (`stop`, `tool_calls`, ...), `null` mid-stream.                                                                                                                         |
 | `usage`         | Token usage for this model call: `input_tokens`, `output_tokens`, optional cache counters, and `input_tokens_breakdown` (`harness`, `skills`, `instructions`, `tool_definitions`, `messages`). |
+
+Built-in tool calls carry the `server_name` of the tool set that provides them. It is absent only on calls saved before the field existed.
+
+```json model.message — an MCP tool call and a built-in tool call wrap
+{
+  "type": "model.message",
+  "id": "msg-a1",
+  "thread_id": "main",
+  "created_at": "2026-06-24T10:00:03Z",
+  "content": "",
+  "finish_reason": "tool_calls",
+  "tool_calls": [
+    {
+      "id": "call-get-order-01",
+      "type": "function",
+      "function": {
+        "name": "get_order",
+        "arguments": "{\"order_id\":\"ORD-2031\"}"
+      },
+      "tool_info": {
+        "type": "mcp",
+        "server_id": "orders-api",
+        "server_name": "orders-api",
+        "name": "get_order"
+      }
+    },
+    {
+      "id": "call-datetime-01",
+      "type": "function",
+      "function": { "name": "get_current_datetime", "arguments": "{}" },
+      "tool_info": {
+        "type": "truefoundry-system",
+        "name": "get_current_datetime",
+        "server_name": "current-datetime"
+      }
+    }
+  ]
+}
+```
 
 #### `model.message.delta`
 
 An incremental fragment of a `model.message` — text and/or tool-call chunks. All deltas share the base event's `id`; append `content` chunks and merge tool-call fragments by index (`isEventDelta` / `mergeEventDelta` in TypeScript; `is_event_delta` / `merge_event_delta` from `trueforge_sdk.events` in Python). The most frequent event on a live stream. Not present when listing persisted events.
+
+For a [deferred](/key-features/deferred-tool-loading) tool call, the delta that carries `finish_reason` also names the real tool. It repeats the call's `index` and `id` with the resolved `tool_info`, and merging it replaces the `call_tool` wrapper's `tool_info`:
+
+```json model.message.delta — last delta of a deferred call wrap
+{
+  "type": "model.message.delta",
+  "id": "msg-b2",
+  "thread_id": "main",
+  "finish_reason": "tool_calls",
+  "tool_calls": [
+    {
+      "index": 0,
+      "id": "call-refund-01",
+      "tool_info": {
+        "type": "mcp",
+        "server_id": "orders-api",
+        "server_name": "orders-api",
+        "name": "process_refund"
+      }
+    }
+  ]
+}
+```
 
 ### Tool activity
 
@@ -1811,6 +1909,34 @@ Approve an MCP tool until an absolute expiry. This event omits `thread_id`. See 
 | Field      | Description                                                                                                                                                                  |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `policies` | Each `{ server_name, name, policy: { type: "allow_session", expire_at } }`. `expire_at` is an absolute ISO 8601 timestamp, such as 10 minutes from now.                     |
+
+On the stream and in the event list, the policy is followed by a `user.tool_approval` for each call that was waiting on that tool when it arrived:
+
+```json wrap
+{
+  "type": "user.tool_approval_policy",
+  "id": "01jc...",
+  "created_at": "2026-06-24T10:01:30Z",
+  "policies": [
+    {
+      "server_name": "orders-api",
+      "name": "process_refund",
+      "policy": { "type": "allow_session", "expire_at": "2026-06-24T10:11:30Z" }
+    }
+  ]
+}
+```
+
+```json wrap
+{
+  "type": "user.tool_approval",
+  "id": "01jc...",
+  "thread_id": "main",
+  "created_at": "2026-06-24T10:01:30Z",
+  "tool_call_id": "call-refund-01",
+  "approval": { "status": "allow" }
+}
+```
 
 #### `user.tool_response`
 

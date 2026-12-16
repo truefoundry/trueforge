@@ -302,6 +302,38 @@ describe('ShellRouteSync', () => {
     expect(pathname).toBe('/sessions/forbidden');
   });
 
+  it('ignores a late successful lookup after the user starts a New Chat', async () => {
+    let resolveLoad:
+      | ((value: { id: string; title: string; isMutable: boolean; createdAt: string; updatedAt: string }) => void)
+      | undefined;
+    renderSync({
+      initialEntries: ['/sessions/slow'],
+      getSession: () =>
+        new Promise(resolve => {
+          resolveLoad = resolve;
+        }),
+    });
+    await waitFor(() => expect(resolveLoad).toBeDefined());
+
+    act(() => {
+      shell.openDraft();
+    });
+
+    await act(async () => {
+      resolveLoad?.({
+        id: 'slow',
+        title: 'Slow',
+        isMutable: true,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+      });
+      await Promise.resolve();
+    });
+
+    expect(shell.pendingSessionId).toBeUndefined();
+    await waitFor(() => expect(pathname).toBe('/'));
+  });
+
   it('releases the boot URL wait when a superseded session load fails', async () => {
     const resolvers = new Map<
       string,
@@ -849,6 +881,32 @@ describe('ShellRouteSync', () => {
     expect(pathname).toBe('/artifacts');
     act(() => shell.setArtifactRef('eval-results-a2'));
     expect(pathname).toBe('/artifacts/eval-results-a2');
+  });
+
+  it('opens a shared artifact from its dedicated deep link and keeps refs exclusive', async () => {
+    renderSync({
+      initialEntries: ['/artifacts/share/q4-brief--a1'],
+      agentConfig: { mode: 'AgentLibraryWithComposer' },
+      includeArtifacts: true,
+    });
+    await waitFor(() => {
+      expect(shell.artifactsOpen).toBe(true);
+      expect(shell.sharedArtifactRef).toBe('q4-brief--a1');
+      expect(shell.artifactRef).toBeNull();
+      expect(pathname).toBe('/artifacts/share/q4-brief--a1');
+    });
+
+    act(() => shell.setArtifactRef('eval-results--a2'));
+    expect(shell.sharedArtifactRef).toBeNull();
+    expect(pathname).toBe('/artifacts/eval-results--a2');
+
+    act(() => shell.setSharedArtifactRef('shared-results--a3'));
+    expect(shell.artifactRef).toBeNull();
+    expect(pathname).toBe('/artifacts/share/shared-results--a3');
+
+    act(() => shell.setArtifactsOpen(false));
+    expect(shell.sharedArtifactRef).toBeNull();
+    expect(pathname).toBe('/');
   });
 
   it('opening artifacts closes environments', async () => {

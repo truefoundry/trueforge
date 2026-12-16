@@ -16,6 +16,7 @@ import { cn } from '../atoms/lib/cn.js';
 import { useCompactLayout } from '../atoms/lib/CompactLayoutContext.js';
 import { useFilePreview } from '../filePreview/FilePreviewContext.js';
 import { openFolderFilePath } from '../filePreview/folderFileTarget.js';
+import { useActiveSessionCanManage } from '../hooks/useResourcePermissions.js';
 import { useServerQueryClient } from '../server/queryClient.js';
 import { queryKeys } from '../server/queryKeys.js';
 import { isArtifactsChromeEnabled } from '../server/serverChrome.js';
@@ -86,6 +87,7 @@ export function SessionArtifactsContainer() {
   const { open: openFilePreview } = preview;
   const isRunning = useAuiState(state => state.thread.isRunning);
   const supported = useSessionArtifactsSupported();
+  const canManageSession = useActiveSessionCanManage();
   const { artifactServer, sessionId, artifacts, loading } = useSessionArtifactsQuery();
 
   // A turn can create artifacts, so the list is refreshed when the run ends rather than on every stream tick.
@@ -135,6 +137,7 @@ export function SessionArtifactsContainer() {
   // `invisible` drops the collapsed card from focus once the transition ends.
   return (
     <div
+      data-slot="aui_session-artifacts"
       data-state={open ? 'open' : 'closed'}
       className={cn(
         SESSION_ARTIFACTS_TRANSITION_CLASS,
@@ -148,6 +151,7 @@ export function SessionArtifactsContainer() {
           loading={loading}
           selectedKey={selectedArtifactKey({ target: preview.target, artifacts: artifacts ?? [] })}
           foldersWithOpenFile={foldersWithOpenFile}
+          shareEnabled={canManageSession}
           onOpen={artifact => openArtifact(artifact)}
           onShowMore={() => track(AnalyticsEvents.Artifact.SESSION_CARD_SHOW_MORE)}
           renderFolderFiles={renderFolderFiles}

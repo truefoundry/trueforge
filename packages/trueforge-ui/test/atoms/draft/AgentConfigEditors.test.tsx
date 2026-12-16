@@ -731,6 +731,44 @@ describe('AgentConfigEditors', () => {
     expect(screen.getByRole('button', { name: 'GitHub' })).toHaveAttribute('aria-current', 'true');
   });
 
+  it('selects the initial MCP connector when opened from a chip', async () => {
+    const loadMcpTools = vi.fn(async (connectorId: string) => [
+      { id: `${connectorId}.tool`, name: `${connectorId}.tool` },
+    ]);
+
+    render(
+      <SlotsProvider>
+        <AgentConfigEditors
+          editor="mcp"
+          initialMcpConnectorId="github"
+          spec={{
+            model: { type: 'fixed', name: 'openai/gpt' },
+            mcpServers: [
+              { id: 'slack', name: 'Slack', enableTools: ['@all'] },
+              { id: 'github', name: 'GitHub', enableTools: ['@all'] },
+            ],
+          }}
+          models={[]}
+          connectors={[
+            { id: 'github', name: 'GitHub', authenticated: true },
+            { id: 'slack', name: 'Slack', authenticated: true },
+            { id: 'linear', name: 'Linear', authenticated: true },
+          ]}
+          skills={[]}
+          loading={false}
+          error={null}
+          loadMcpTools={loadMcpTools}
+          onChange={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </SlotsProvider>,
+    );
+
+    await waitFor(() => expect(loadMcpTools).toHaveBeenCalledWith('github'));
+    expect(screen.getByRole('button', { name: 'GitHub' })).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByRole('button', { name: 'Slack' })).not.toHaveAttribute('aria-current', 'true');
+  });
+
   it('shows the API error message when loading MCP tools fails', async () => {
     const error = Object.assign(new Error('BadGatewayError Status code: 502 Body: <html>…</html>'), {
       statusCode: 502,
