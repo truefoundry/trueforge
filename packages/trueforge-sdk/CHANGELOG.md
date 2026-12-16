@@ -1,8 +1,45 @@
+## [0.190.0-rc.1] - 2026-12-16
+
 ## [0.189.0] - 2026-12-09
 
 ## [0.189.0-rc.1] - 2026-12-07
 
 ## [0.0.0] - 2026-12-03
+
+## 0.190.0-rc.1
+
+### Patch Changes
+
+- 8b11400: Store session shares as resource role grants (`resource_type`, `resource_id`, `role`) in `access_control`; tenant-wide shares are stored as a `user` grant on `*`. Session grants no longer include `granted_by_subject`.
+- 68978fb: Breaking: `POST /api/internal/list-permissions` changed its request and response shapes. Requests now send `resources: [{ resource_type, resource_ids }]` instead of a single top-level `resource_type` and `resource_ids`, and responses return `data` as an array with one `{ type, permissions }` entry per requested type instead of a single object, with per-type actions for sessions and artifacts. Direct callers of the internal SDK `listPermissions` method must update their requests and response handling.
+- fd02f31: Add access-control store reads and writes for role grants and `getOwnedIds` on the artifact store. `POST /api/internal/list-permissions` now takes `resources` and returns one `{ type, permissions }` per type, adds `artifact` resources (`READ`, `WRITE`, `MANAGE`), and resolves access shared through role grants, including artifact grants to the caller's teams and virtual account. Sessions report `USE` to their owner and to anyone they are shared with. Add `GET /api/v1/role-assignments` to list who holds a role on an artifact, and `POST /api/v1/role-assignments` to grant and revoke artifact roles; granting a role to the artifact creator is rejected. Artifact get, files, update and listing (API and agent tools) honour granted roles, so editors' agents can push versions to shared artifacts; artifacts the caller cannot read return 404 / "Artifact not found".
+- 5ee1b1d: Add `config.artifacts.enabled` to the agent spec (default `false`, requires the sandbox); when on, the agent gets `push_artifact`, `pull_artifact` and `list_artifacts`. Capabilities report artifacts as `disabled` when the feature flag is on but no sandbox is available.
+- d5bdd12: Tool calls made from inside a Code Mode script now ask for approval instead of being refused. A gated
+  call parks the script, raises an approval card naming the sandbox run that made it, and resumes with
+  the user's answer. The decision is made only on the host: the sandbox MCP client no longer runs its
+  own destructive-tool check, and the new `CODE_MODE_APPROVALS_ENABLED` flag (default off) turns the
+  wait on. The Sandbox owns the approval broker and enable flag; the orchestrator drains, settles, and
+  cancels through that shared reference.
+  
+  A refused call is an answer rather than a failure, so `call_tool` returns a `ToolCallDenied` instead
+  of raising: its `cause` separates a person's "no" from a wait that timed out, and a tool that ran and
+  genuinely broke still raises. The card counts down to the deadline so it is clear how long is left to
+  answer, and reads as expired once it passes. Approving a tool for the session also clears any other
+  calls already waiting on that tool. `tool.approval_required` gained `sandbox_source_tool_call_id` and
+  `expires_at`, and its `tool_calls` may now carry a whole tool call rather than a reference, since no
+  model message names a harness-minted call.
+  
+  A gated call waits `CODE_MODE_APPROVAL_TIMEOUT_MS` (default 1 minute) for an answer. The sandbox run
+  waiting on it now outlives the whole wait, covering the decision window and the MCP call an allow
+  replays, so it is no longer killed before the answer lands; an operator who configured a longer
+  `exec_timeout_ms` keeps it. The default `exec_timeout_ms` is also raised from 1 minute to 2 minutes.
+- decb216: Accept optional `metadata` on `POST /api/internal/sessions/get-or-create-by-external-id`. It is applied only when the session is created and ignored when the session already exists, so callers no longer need a follow-up `PATCH /api/v1/sessions/{id}`.
+- e126450: Auto model routing now works in open source mode. Configure a decision model under Settings → Models, then choose the models Auto may pick from.
+- Start the 0.190.0 release candidate line.
+- abdb45c: `server_name` on built-in tool info is optional, so tool calls saved before it was added still validate. New tool calls always include it.
+- 6cc7e81: Built-in tool calls now always include the name of the server that provides them.
+- 1e4d522: Add `models.names` to the tenant settings API so admins can save a list of model names. Saving the list does not change model selection for Auto, agents, or chats.
+- a0d68aa: Tool info accepts `trueforge-system` as an alias of `truefoundry-system` for built-in tools. The server continues emitting `truefoundry-system`, and the UI runtime treats both as the same type.
 
 ## 0.189.0
 
