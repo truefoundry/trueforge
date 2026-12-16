@@ -565,7 +565,7 @@ export function AgentLibraryRow({
           <TableCell className="pl-8">
             <AgentSpendCell usage={usage} loading={usageLoading} agentName={agent.name} />
           </TableCell>
-          <TableCell className="w-28">
+          <TableCell className="w-[9rem] min-w-[9rem]">
             <AgentLibrarySparklineCell points={usage?.dailyPoints} loading={usageLoading} agentName={agent.name} />
           </TableCell>
         </>
@@ -838,7 +838,7 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
             id: 'sessionsSparkline',
             header: agentLibraryUsageLabels.sessionsSparkline,
             enableSorting: false,
-            meta: { headerClassName: 'w-28' },
+            meta: { headerClassName: 'w-[9rem] min-w-[9rem] whitespace-nowrap' },
           } satisfies ColumnDef<AgentLibraryEntry>,
         ]
       : []),
