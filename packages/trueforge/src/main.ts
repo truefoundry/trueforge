@@ -408,6 +408,7 @@ async function createDistributedPersistence(options: {
     DATABASE_SSL: databaseSsl,
     DATABASE_POOL_MAX: databasePoolMax,
     POSTGRES_STATEMENT_TIMEOUT_MS: statementTimeoutMs,
+    POSTGRES_CONNECTION_TIMEOUT_MS: connectionTimeoutMs,
     POSTGRES_IDLE_IN_TRANSACTION_SESSION_TIMEOUT_MS: idleInTransactionSessionTimeoutMs,
     REDIS_CONNECTION: redisConnection,
     REDIS_CONNECT_TIMEOUT_MS: redisConnectTimeoutMs,
@@ -470,6 +471,7 @@ async function createDistributedPersistence(options: {
     poolMax: databasePoolMax,
     statementTimeoutMs,
     idleInTransactionSessionTimeoutMs,
+    connectionTimeoutMs,
     ssl: databaseSsl,
   });
   if (configuration.NODE_ENV === 'development') {
