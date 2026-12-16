@@ -12,7 +12,7 @@ import {
   TOOL_APPROVAL_OPTION_ID,
   type ToolApprovalChoice,
 } from '@/utils/toolApprovalOptions.js';
-import { parseMcpToolArgs } from '@/utils/toolCallParsing.js';
+import { approvalArgsPreview, parseMcpToolArgs } from '@/utils/toolCallParsing.js';
 import { useActiveSessionCanManage } from '../hooks/useResourcePermissions.js';
 import { useSlot } from '../theme/SlotsProvider.js';
 
@@ -50,6 +50,7 @@ export function ToolApprovalContainer({
   const canManageSession = useActiveSessionCanManage();
   const { mcpServer, innerToolName } = parseMcpToolArgs(argsText);
   const displayToolName = innerToolName && mcpServer ? `${innerToolName} (${mcpServer})` : toolName;
+  const args = useMemo(() => approvalArgsPreview(argsText), [argsText]);
   const [selectedDenyOptionId, setSelectedDenyOptionId] = useState<string | null>(null);
   const [denialReason, setDenialReason] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -127,6 +128,7 @@ export function ToolApprovalContainer({
   return (
     <ToolApprovalBar
       toolName={displayToolName}
+      args={args}
       expiresAt={expiresAt}
       approveOptions={approveOptions.length > 0 ? approveOptions : undefined}
       denyOptions={denyOptions.length > 0 ? denyOptions : undefined}

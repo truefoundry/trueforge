@@ -225,6 +225,34 @@ export function parseMcpToolArgs(argsText: string | undefined): {
   }
 }
 
+/** Longest argument text shown on an approval before it is cut, so a huge payload cannot push the buttons away. */
+export const APPROVAL_ARGS_MAX_CHARS = 2000;
+
+/**
+ * The arguments a reviewer approves, pretty-printed: for an MCP call the wrapped `input`, not the
+ * `{ mcp_server, tool_name, input }` envelope. Cut at {@link APPROVAL_ARGS_MAX_CHARS} with a note.
+ * Undefined when there is nothing to show.
+ */
+export function approvalArgsPreview(argsText: string | undefined): string | undefined {
+  if (!argsText?.trim()) return undefined;
+  let text = argsText.trim();
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    const isMcpEnvelope =
+      parsed !== null && typeof parsed === 'object' && 'mcp_server' in parsed && 'tool_name' in parsed;
+    const shown = isMcpEnvelope ? (parsed as { input?: unknown }).input : parsed;
+    if (shown === undefined || (typeof shown === 'object' && shown !== null && Object.keys(shown).length === 0)) {
+      return undefined;
+    }
+    text = JSON.stringify(shown, null, 2);
+  } catch {
+    // Not JSON: show the raw text as received.
+  }
+  return text.length > APPROVAL_ARGS_MAX_CHARS
+    ? `${text.slice(0, APPROVAL_ARGS_MAX_CHARS)}\n… ${text.length - APPROVAL_ARGS_MAX_CHARS} more characters`
+    : text;
+}
+
 export function getJsonDisplayValue(content: string | undefined): {
   value: string;
   isJson: boolean;
