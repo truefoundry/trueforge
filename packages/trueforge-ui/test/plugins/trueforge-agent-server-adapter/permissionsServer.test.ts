@@ -9,8 +9,8 @@ describe('createHarnessPermissionsServer', () => {
     const fetchMock: typeof fetch = vi.fn(async (input, init) => {
       expect(String(input)).toBe('https://trueforge.test/api/internal/list-permissions');
       expect(init?.method).toBe('POST');
-      expect(init?.body).toBe(JSON.stringify({ resource_type: 'agent', resource_ids: ['agent-1'] }));
-      return Response.json({ data: { type: 'agent', permissions: { 'agent-1': ['USE'] } } });
+      expect(init?.body).toBe(JSON.stringify({ resources: [{ resource_type: 'agent', resource_ids: ['agent-1'] }] }));
+      return Response.json({ data: [{ type: 'agent', permissions: { 'agent-1': ['USE'] } }] });
     });
     const server = createHarnessPermissionsServer({
       baseUrl: 'https://trueforge.test',
@@ -24,8 +24,13 @@ describe('createHarnessPermissionsServer', () => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
-  it('returns no artifact permissions without calling the pre-regeneration SDK', async () => {
-    const fetchMock: typeof fetch = vi.fn();
+  it('delegates artifact requests to the SDK', async () => {
+    const fetchMock: typeof fetch = vi.fn(async (_input, init) => {
+      expect(init?.body).toBe(
+        JSON.stringify({ resources: [{ resource_type: 'artifact', resource_ids: ['artifact-1'] }] }),
+      );
+      return Response.json({ data: [{ type: 'artifact', permissions: { 'artifact-1': ['READ', 'WRITE'] } }] });
+    });
     const server = createHarnessPermissionsServer({
       baseUrl: 'https://trueforge.test',
       token: 'test-token',
@@ -33,9 +38,8 @@ describe('createHarnessPermissionsServer', () => {
     });
 
     await expect(server.listPermissions({ resourceType: 'artifact', resourceIds: ['artifact-1'] })).resolves.toEqual({
-      data: { type: 'artifact', permissions: {} },
+      data: { type: 'artifact', permissions: { 'artifact-1': ['READ', 'WRITE'] } },
     });
-    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

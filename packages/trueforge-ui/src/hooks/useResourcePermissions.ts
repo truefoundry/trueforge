@@ -88,9 +88,7 @@ export function useResourcePermissions({
 
   const data =
     query.data ??
-    (lastSuccessRef.current != null &&
-    lastSuccessRef.current.server === server &&
-    lastSuccessRef.current.resourceType === resourceType
+    (lastSuccessRef.current?.server === server && lastSuccessRef.current.resourceType === resourceType
       ? lastSuccessRef.current.data
       : EMPTY_PERMISSIONS);
 

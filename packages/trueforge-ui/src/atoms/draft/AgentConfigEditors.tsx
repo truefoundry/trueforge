@@ -14,6 +14,8 @@ export type AgentConfigEditor = 'instructions' | 'model' | 'model-settings' | 'r
 
 export type AgentConfigEditorsProps = {
   editor: AgentConfigEditor | null;
+  /** When opening MCP from a chip, prefer this connector over the first mounted server. */
+  initialMcpConnectorId?: string | null;
   spec: AgentSpec;
   models: ModelSelection[];
   connectors: ConnectorState[];
@@ -33,6 +35,7 @@ export type AgentConfigEditorsProps = {
 
 export function AgentConfigEditors({
   editor,
+  initialMcpConnectorId = null,
   spec,
   models,
   connectors,
@@ -74,11 +77,24 @@ export function AgentConfigEditors({
   catalogConnectorsRef.current = catalogConnectors;
   const activeConnectorAvailable =
     activeConnectorId !== null && catalogConnectors.some(connector => connector.id === activeConnectorId);
+  const focusedConnectorId = useMemo(() => {
+    if (initialMcpConnectorId == null) return null;
+    const direct = catalogConnectors.find(
+      connector => connector.id === initialMcpConnectorId || connector.name === initialMcpConnectorId,
+    );
+    if (direct !== undefined) return direct.id;
+    const mount = mounts.find(item => item.id === initialMcpConnectorId || item.name === initialMcpConnectorId);
+    if (mount === undefined) return null;
+    return (
+      catalogConnectors.find(connector => connector.id === mount.id || connector.name === mount.name)?.id ?? mount.id
+    );
+  }, [catalogConnectors, initialMcpConnectorId, mounts]);
   const firstMountedConnectorId = mounts
     .map(mount => catalogConnectors.find(connector => connector.id === mount.id || connector.name === mount.name)?.id)
     .find((id): id is string => id !== undefined);
   const selectedConnectorId =
     (activeConnectorAvailable ? activeConnectorId : null) ??
+    focusedConnectorId ??
     firstMountedConnectorId ??
     catalogConnectors[0]?.id ??
     null;

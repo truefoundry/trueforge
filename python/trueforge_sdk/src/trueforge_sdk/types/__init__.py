@@ -12,6 +12,7 @@ if typing.TYPE_CHECKING:
     from .agent_code_snippet_sample_code import AgentCodeSnippetSampleCode
     from .agent_code_snippets import AgentCodeSnippets
     from .agent_info import AgentInfo
+    from .agent_list_permissions_data import AgentListPermissionsData
     from .agent_parent import AgentParent
     from .agent_spec import AgentSpec
     from .alibaba_model_provider import AlibabaModelProvider
@@ -23,6 +24,8 @@ if typing.TYPE_CHECKING:
     from .artifact_content import ArtifactContent
     from .artifact_file import ArtifactFile
     from .artifact_files_metadata import ArtifactFilesMetadata
+    from .artifact_list_permissions_data import ArtifactListPermissionsData
+    from .artifact_resource_permission import ArtifactResourcePermission
     from .artifacts_capability import ArtifactsCapability
     from .artifacts_capability_status import ArtifactsCapabilityStatus
     from .artifacts_config import ArtifactsConfig
@@ -156,7 +159,10 @@ if typing.TYPE_CHECKING:
     from .list_model_providers_response import ListModelProvidersResponse
     from .list_pending_sandbox_environment_versions_response import ListPendingSandboxEnvironmentVersionsResponse
     from .list_permissions_data import ListPermissionsData
+    from .list_permissions_resources import ListPermissionsResources
     from .list_permissions_response import ListPermissionsResponse
+    from .list_role_assignments_response import ListRoleAssignmentsResponse
+    from .list_role_assignments_response_item import ListRoleAssignmentsResponseItem
     from .list_sandbox_environments_response import ListSandboxEnvironmentsResponse
     from .list_schedule_runs_response import ListScheduleRunsResponse
     from .list_schedules_response import ListSchedulesResponse
@@ -230,6 +236,11 @@ if typing.TYPE_CHECKING:
     from .response_format_json_schema import ResponseFormatJsonSchema
     from .response_format_json_schema_json_schema import ResponseFormatJsonSchemaJsonSchema
     from .response_format_text import ResponseFormatText
+    from .role import Role
+    from .role_assignment_resource import RoleAssignmentResource
+    from .role_assignment_resource_type import RoleAssignmentResourceType
+    from .role_assignment_subject import RoleAssignmentSubject
+    from .role_assignment_subject_type import RoleAssignmentSubjectType
     from .runtime_config import RuntimeConfig
     from .sandbox_capability import SandboxCapability
     from .sandbox_config import SandboxConfig
@@ -237,6 +248,7 @@ if typing.TYPE_CHECKING:
     from .sandbox_environment import SandboxEnvironment
     from .sandbox_environment_image import SandboxEnvironmentImage
     from .sandbox_environment_lifecycle_stage import SandboxEnvironmentLifecycleStage
+    from .sandbox_environment_list_permissions_data import SandboxEnvironmentListPermissionsData
     from .sandbox_environment_manifest import SandboxEnvironmentManifest
     from .sandbox_environment_manifest_request import SandboxEnvironmentManifestRequest
     from .sandbox_environment_networking import SandboxEnvironmentNetworking
@@ -246,6 +258,7 @@ if typing.TYPE_CHECKING:
     from .sandbox_environments_capability import SandboxEnvironmentsCapability
     from .sandbox_provider_manifest import SandboxProviderManifest
     from .schedule import Schedule
+    from .schedule_list_permissions_data import ScheduleListPermissionsData
     from .schedule_manifest import ScheduleManifest
     from .schedule_run import ScheduleRun
     from .schedule_run_status import ScheduleRunStatus
@@ -263,6 +276,7 @@ if typing.TYPE_CHECKING:
     from .session_grant_subject_type import SessionGrantSubjectType
     from .session_last_turn_details import SessionLastTurnDetails
     from .session_last_turn_state import SessionLastTurnState
+    from .session_list_permissions_data import SessionListPermissionsData
     from .session_metadata import SessionMetadata
     from .session_metrics import SessionMetrics
     from .session_metrics_chart import SessionMetricsChart
@@ -275,6 +289,7 @@ if typing.TYPE_CHECKING:
     from .session_metrics_meter_name import SessionMetricsMeterName
     from .session_metrics_meter_response import SessionMetricsMeterResponse
     from .session_metrics_point import SessionMetricsPoint
+    from .session_resource_permission import SessionResourcePermission
     from .session_sharing_capability import SessionSharingCapability
     from .session_sharing_capability_granularity import SessionSharingCapabilityGranularity
     from .session_source import SessionSource
@@ -288,6 +303,7 @@ if typing.TYPE_CHECKING:
     from .skill_version import SkillVersion
     from .subject import Subject
     from .supported_auto_routing import SupportedAutoRouting
+    from .tenant_list_permissions_data import TenantListPermissionsData
     from .text_content import TextContent
     from .thread_context_compaction_finished_event import ThreadContextCompactionFinishedEvent
     from .thread_context_compaction_started_event import ThreadContextCompactionStartedEvent
@@ -333,6 +349,9 @@ if typing.TYPE_CHECKING:
     from .turn_user_event_message import TurnUserEventMessage
     from .unsupported_auto_routing import UnsupportedAutoRouting
     from .update_artifact_response import UpdateArtifactResponse
+    from .update_role_assignments_request_grant import UpdateRoleAssignmentsRequestGrant
+    from .update_role_assignments_request_revocation import UpdateRoleAssignmentsRequestRevocation
+    from .update_role_assignments_response import UpdateRoleAssignmentsResponse
     from .user import User
     from .user_mcp_auth_continue_event import UserMcpAuthContinueEvent
     from .user_mcp_auth_continue_input_event import UserMcpAuthContinueInputEvent
@@ -358,6 +377,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "AgentCodeSnippetSampleCode": ".agent_code_snippet_sample_code",
     "AgentCodeSnippets": ".agent_code_snippets",
     "AgentInfo": ".agent_info",
+    "AgentListPermissionsData": ".agent_list_permissions_data",
     "AgentParent": ".agent_parent",
     "AgentSpec": ".agent_spec",
     "AlibabaModelProvider": ".alibaba_model_provider",
@@ -369,6 +389,8 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ArtifactContent": ".artifact_content",
     "ArtifactFile": ".artifact_file",
     "ArtifactFilesMetadata": ".artifact_files_metadata",
+    "ArtifactListPermissionsData": ".artifact_list_permissions_data",
+    "ArtifactResourcePermission": ".artifact_resource_permission",
     "ArtifactsCapability": ".artifacts_capability",
     "ArtifactsCapabilityStatus": ".artifacts_capability_status",
     "ArtifactsConfig": ".artifacts_config",
@@ -502,7 +524,10 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ListModelProvidersResponse": ".list_model_providers_response",
     "ListPendingSandboxEnvironmentVersionsResponse": ".list_pending_sandbox_environment_versions_response",
     "ListPermissionsData": ".list_permissions_data",
+    "ListPermissionsResources": ".list_permissions_resources",
     "ListPermissionsResponse": ".list_permissions_response",
+    "ListRoleAssignmentsResponse": ".list_role_assignments_response",
+    "ListRoleAssignmentsResponseItem": ".list_role_assignments_response_item",
     "ListSandboxEnvironmentsResponse": ".list_sandbox_environments_response",
     "ListScheduleRunsResponse": ".list_schedule_runs_response",
     "ListSchedulesResponse": ".list_schedules_response",
@@ -576,6 +601,11 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ResponseFormatJsonSchema": ".response_format_json_schema",
     "ResponseFormatJsonSchemaJsonSchema": ".response_format_json_schema_json_schema",
     "ResponseFormatText": ".response_format_text",
+    "Role": ".role",
+    "RoleAssignmentResource": ".role_assignment_resource",
+    "RoleAssignmentResourceType": ".role_assignment_resource_type",
+    "RoleAssignmentSubject": ".role_assignment_subject",
+    "RoleAssignmentSubjectType": ".role_assignment_subject_type",
     "RuntimeConfig": ".runtime_config",
     "SandboxCapability": ".sandbox_capability",
     "SandboxConfig": ".sandbox_config",
@@ -583,6 +613,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "SandboxEnvironment": ".sandbox_environment",
     "SandboxEnvironmentImage": ".sandbox_environment_image",
     "SandboxEnvironmentLifecycleStage": ".sandbox_environment_lifecycle_stage",
+    "SandboxEnvironmentListPermissionsData": ".sandbox_environment_list_permissions_data",
     "SandboxEnvironmentManifest": ".sandbox_environment_manifest",
     "SandboxEnvironmentManifestRequest": ".sandbox_environment_manifest_request",
     "SandboxEnvironmentNetworking": ".sandbox_environment_networking",
@@ -592,6 +623,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "SandboxEnvironmentsCapability": ".sandbox_environments_capability",
     "SandboxProviderManifest": ".sandbox_provider_manifest",
     "Schedule": ".schedule",
+    "ScheduleListPermissionsData": ".schedule_list_permissions_data",
     "ScheduleManifest": ".schedule_manifest",
     "ScheduleRun": ".schedule_run",
     "ScheduleRunStatus": ".schedule_run_status",
@@ -609,6 +641,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "SessionGrantSubjectType": ".session_grant_subject_type",
     "SessionLastTurnDetails": ".session_last_turn_details",
     "SessionLastTurnState": ".session_last_turn_state",
+    "SessionListPermissionsData": ".session_list_permissions_data",
     "SessionMetadata": ".session_metadata",
     "SessionMetrics": ".session_metrics",
     "SessionMetricsChart": ".session_metrics_chart",
@@ -621,6 +654,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "SessionMetricsMeterName": ".session_metrics_meter_name",
     "SessionMetricsMeterResponse": ".session_metrics_meter_response",
     "SessionMetricsPoint": ".session_metrics_point",
+    "SessionResourcePermission": ".session_resource_permission",
     "SessionSharingCapability": ".session_sharing_capability",
     "SessionSharingCapabilityGranularity": ".session_sharing_capability_granularity",
     "SessionSource": ".session_source",
@@ -634,6 +668,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "SkillVersion": ".skill_version",
     "Subject": ".subject",
     "SupportedAutoRouting": ".supported_auto_routing",
+    "TenantListPermissionsData": ".tenant_list_permissions_data",
     "TextContent": ".text_content",
     "ThreadContextCompactionFinishedEvent": ".thread_context_compaction_finished_event",
     "ThreadContextCompactionStartedEvent": ".thread_context_compaction_started_event",
@@ -679,6 +714,9 @@ _dynamic_imports: typing.Dict[str, str] = {
     "TurnUserEventMessage": ".turn_user_event_message",
     "UnsupportedAutoRouting": ".unsupported_auto_routing",
     "UpdateArtifactResponse": ".update_artifact_response",
+    "UpdateRoleAssignmentsRequestGrant": ".update_role_assignments_request_grant",
+    "UpdateRoleAssignmentsRequestRevocation": ".update_role_assignments_request_revocation",
+    "UpdateRoleAssignmentsResponse": ".update_role_assignments_response",
     "User": ".user",
     "UserMcpAuthContinueEvent": ".user_mcp_auth_continue_event",
     "UserMcpAuthContinueInputEvent": ".user_mcp_auth_continue_input_event",
@@ -728,6 +766,7 @@ __all__ = [
     "AgentCodeSnippetSampleCode",
     "AgentCodeSnippets",
     "AgentInfo",
+    "AgentListPermissionsData",
     "AgentParent",
     "AgentSpec",
     "AlibabaModelProvider",
@@ -739,6 +778,8 @@ __all__ = [
     "ArtifactContent",
     "ArtifactFile",
     "ArtifactFilesMetadata",
+    "ArtifactListPermissionsData",
+    "ArtifactResourcePermission",
     "ArtifactsCapability",
     "ArtifactsCapabilityStatus",
     "ArtifactsConfig",
@@ -872,7 +913,10 @@ __all__ = [
     "ListModelProvidersResponse",
     "ListPendingSandboxEnvironmentVersionsResponse",
     "ListPermissionsData",
+    "ListPermissionsResources",
     "ListPermissionsResponse",
+    "ListRoleAssignmentsResponse",
+    "ListRoleAssignmentsResponseItem",
     "ListSandboxEnvironmentsResponse",
     "ListScheduleRunsResponse",
     "ListSchedulesResponse",
@@ -946,6 +990,11 @@ __all__ = [
     "ResponseFormatJsonSchema",
     "ResponseFormatJsonSchemaJsonSchema",
     "ResponseFormatText",
+    "Role",
+    "RoleAssignmentResource",
+    "RoleAssignmentResourceType",
+    "RoleAssignmentSubject",
+    "RoleAssignmentSubjectType",
     "RuntimeConfig",
     "SandboxCapability",
     "SandboxConfig",
@@ -953,6 +1002,7 @@ __all__ = [
     "SandboxEnvironment",
     "SandboxEnvironmentImage",
     "SandboxEnvironmentLifecycleStage",
+    "SandboxEnvironmentListPermissionsData",
     "SandboxEnvironmentManifest",
     "SandboxEnvironmentManifestRequest",
     "SandboxEnvironmentNetworking",
@@ -962,6 +1012,7 @@ __all__ = [
     "SandboxEnvironmentsCapability",
     "SandboxProviderManifest",
     "Schedule",
+    "ScheduleListPermissionsData",
     "ScheduleManifest",
     "ScheduleRun",
     "ScheduleRunStatus",
@@ -979,6 +1030,7 @@ __all__ = [
     "SessionGrantSubjectType",
     "SessionLastTurnDetails",
     "SessionLastTurnState",
+    "SessionListPermissionsData",
     "SessionMetadata",
     "SessionMetrics",
     "SessionMetricsChart",
@@ -991,6 +1043,7 @@ __all__ = [
     "SessionMetricsMeterName",
     "SessionMetricsMeterResponse",
     "SessionMetricsPoint",
+    "SessionResourcePermission",
     "SessionSharingCapability",
     "SessionSharingCapabilityGranularity",
     "SessionSource",
@@ -1004,6 +1057,7 @@ __all__ = [
     "SkillVersion",
     "Subject",
     "SupportedAutoRouting",
+    "TenantListPermissionsData",
     "TextContent",
     "ThreadContextCompactionFinishedEvent",
     "ThreadContextCompactionStartedEvent",
@@ -1049,6 +1103,9 @@ __all__ = [
     "TurnUserEventMessage",
     "UnsupportedAutoRouting",
     "UpdateArtifactResponse",
+    "UpdateRoleAssignmentsRequestGrant",
+    "UpdateRoleAssignmentsRequestRevocation",
+    "UpdateRoleAssignmentsResponse",
     "User",
     "UserMcpAuthContinueEvent",
     "UserMcpAuthContinueInputEvent",

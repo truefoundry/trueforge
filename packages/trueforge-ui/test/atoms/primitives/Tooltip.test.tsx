@@ -1,7 +1,13 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { clampCenteredTooltip, clampEdgeTooltip, LightTooltip, Tooltip } from '@/atoms/primitives/Tooltip.js';
+import {
+  clampCenteredTooltip,
+  clampEdgeTooltip,
+  LightTooltip,
+  resolveHorizontalTooltipSide,
+  Tooltip,
+} from '@/atoms/primitives/Tooltip.js';
 
 describe('Tooltip', () => {
   it('shows and hides on hover while merging the child callbacks', () => {
@@ -193,6 +199,30 @@ describe('Tooltip', () => {
     ).toEqual({ left: 692, top: 40 });
   });
 
+  it('flips a right-side tooltip to the left when only the left side fits', () => {
+    expect(
+      resolveHorizontalTooltipSide({
+        preferredSide: 'right',
+        anchorLeft: 700,
+        anchorRight: 820,
+        width: 200,
+        viewportWidth: 900,
+      }),
+    ).toEqual({ side: 'left', left: 694 });
+  });
+
+  it('keeps a right-side tooltip on the right when that side fits', () => {
+    expect(
+      resolveHorizontalTooltipSide({
+        preferredSide: 'right',
+        anchorLeft: 40,
+        anchorRight: 120,
+        width: 200,
+        viewportWidth: 900,
+      }),
+    ).toEqual({ side: 'right', left: 126 });
+  });
+
   it('opens to the right of the trigger when side is right', () => {
     render(
       <Tooltip content="Beside tip" side="right">
@@ -205,6 +235,39 @@ describe('Tooltip', () => {
     const tooltip = screen.getByRole('tooltip');
     expect(tooltip).toHaveTextContent('Beside tip');
     expect(tooltip).toHaveStyle({ transform: 'translate(0, -50%)' });
+  });
+
+  it('places beside positionRef instead of the hover trigger', () => {
+    const positionRef = { current: document.createElement('div') };
+    positionRef.current.getBoundingClientRect = () =>
+      ({
+        top: 10,
+        bottom: 40,
+        left: 20,
+        right: 300,
+        width: 280,
+        height: 30,
+        x: 20,
+        y: 10,
+        toJSON() {
+          return {};
+        },
+      }) as DOMRect;
+
+    render(
+      <div>
+        <Tooltip content="Row tip" side="right" positionRef={positionRef} interactive={false}>
+          <button>Desc</button>
+        </Tooltip>
+      </div>,
+    );
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: 'Desc' }));
+
+    const tooltip = screen.getByRole('tooltip');
+    expect(tooltip).toHaveTextContent('Row tip');
+    // 300 (positionRef.right) + 6 (gap)
+    expect(tooltip).toHaveStyle({ left: '306px', top: '25px', transform: 'translate(0, -50%)' });
   });
 
   it('opens below the trigger when side is bottom', () => {

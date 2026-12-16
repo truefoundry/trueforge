@@ -102,6 +102,7 @@ beforeAll(() => {
       'dashscope-intl.aliyuncs.com',
       'llm.internal.example.com',
       'gateway.internal.example.com',
+      'gateway.attacker.example.com',
       'llm.eu.example.com',
     ],
     blockedHosts: [],
@@ -534,6 +535,21 @@ describe('model-provider secret redaction and strict PUT', () => {
       '/model-providers',
       putInit({
         ...anthropicBody,
+        auth: { api_key: toRedactedSecretValue('sk-ant-secret') },
+      }),
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: { message: 'API key is required' } });
+  });
+
+  it('PUT with a redacted api_key after a base_url change returns 400', async () => {
+    const { settingsRouter } = await createRouters();
+    expect((await settingsRouter.request('/model-providers', putInit(anthropicBody))).status).toBe(200);
+    const response = await settingsRouter.request(
+      '/model-providers',
+      putInit({
+        ...anthropicBody,
+        base_url: 'https://gateway.attacker.example.com/v1',
         auth: { api_key: toRedactedSecretValue('sk-ant-secret') },
       }),
     );
