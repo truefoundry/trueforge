@@ -75,11 +75,15 @@ function wrapManifest(manifest: unknown) {
   return { manifest };
 }
 
-function configured(manifest: { name: string } & Record<string, unknown>, status: string) {
+function configured(
+  manifest: { name: string } & Record<string, unknown>,
+  status: string,
+  extra: { verified?: boolean } = {},
+) {
   return {
     name: manifest.name,
     manifest,
-    auth_status: { status },
+    auth_status: { status, ...extra },
   };
 }
 
@@ -501,7 +505,7 @@ describe('mcp-servers routers', () => {
     const response = await settingsRouter.request('/', putInit(wrapManifest(putBodyWithHeaderAuth)));
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
-      data: configured(putBodyWithHeaderAuthWire, 'authenticated'),
+      data: configured(putBodyWithHeaderAuthWire, 'authenticated', { verified: false }),
     });
 
     const stored = await mcpServerStore.getServer({ tenant_id: 'default', name: putBodyWithHeaderAuth.name });
@@ -545,6 +549,7 @@ describe('mcp-servers routers', () => {
           },
         },
         'authenticated',
+        { verified: false },
       ),
     });
 
@@ -580,6 +585,7 @@ describe('mcp-servers routers', () => {
           },
         },
         'authenticated',
+        { verified: false },
       ),
     });
 
@@ -615,6 +621,7 @@ describe('mcp-servers routers', () => {
           },
         },
         'authenticated',
+        { verified: false },
       ),
     });
 
@@ -650,7 +657,7 @@ describe('mcp-servers routers', () => {
       name: 'private-mcp',
       url: putBodyWithHeaderAuth.url,
       auth: { type: 'header' },
-      auth_status: { status: 'authenticated' },
+      auth_status: { status: 'authenticated', verified: false },
     });
   });
 
@@ -686,7 +693,7 @@ describe('mcp-servers routers', () => {
         name: 'private-mcp',
         url: putBodyWithHeaderAuth.url,
         auth: { type: 'header' },
-        auth_status: { status: 'authenticated' },
+        auth_status: { status: 'authenticated', verified: false },
       },
     });
   });
@@ -779,7 +786,7 @@ describe('mcp-servers routers', () => {
 
     const headerAuth = await mcpServersRouter.request('/private-mcp/authorize?return_to=/settings');
     expect(headerAuth.status).toBe(200);
-    expect(await headerAuth.json()).toEqual({ status: 'authenticated' });
+    expect(await headerAuth.json()).toEqual({ status: 'authenticated', verified: false });
 
     const missing = await mcpServersRouter.request('/missing/authorize?return_to=/settings');
     expect(missing.status).toBe(404);
@@ -1002,7 +1009,7 @@ describe('mcp-servers routers', () => {
     const headerAuth = await mcpServersRouter.request('/private-mcp/authorize', { method: 'DELETE' });
     expect(headerAuth.status).toBe(200);
     expect(await headerAuth.json()).toEqual({
-      data: configured(putBodyWithHeaderAuthWire, 'authenticated'),
+      data: configured(putBodyWithHeaderAuthWire, 'authenticated', { verified: false }),
     });
 
     const missing = await mcpServersRouter.request('/missing/authorize', { method: 'DELETE' });

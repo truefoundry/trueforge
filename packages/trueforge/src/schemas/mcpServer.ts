@@ -89,7 +89,13 @@ export const McpAuthStatusSchema = z
     status: z
       .enum(['authenticated', 'auth_required', 'not_required'])
       .describe(
-        'Current auth state for this MCP server. For `auth.type: "header"` servers, `authenticated` means a header credential is configured; it is not checked against the server. Call `GET /api/v1/mcp-servers/{name}/tools` to verify that the credential is accepted.',
+        'Current auth state for this MCP server. For `auth.type: "header"` servers, `authenticated` means a header credential is configured; it is not checked against the server (see `verified`).',
+      ),
+    verified: z
+      .boolean()
+      .optional()
+      .describe(
+        '`false` when `status` comes from configuration alone and the server was not contacted, as for `auth.type: "header"` servers. Call `GET /api/v1/mcp-servers/{name}/tools` to verify that the credential is accepted. Absent otherwise.',
       ),
     authorization_url: z
       .url()
@@ -203,8 +209,9 @@ export function resolveMcpAuthStatus({
   }
   if (manifest.auth?.type === 'header') {
     // A configured header is reported as authenticated without contacting the server, so a wrong or
-    // rotated credential still reads as authenticated here. Listing the server's tools verifies it.
-    return { status: 'authenticated' };
+    // rotated credential still reads as authenticated here. `verified: false` says so on the wire;
+    // listing the server's tools verifies it.
+    return { status: 'authenticated', verified: false };
   }
   return { status: 'not_required' };
 }
