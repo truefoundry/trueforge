@@ -224,4 +224,40 @@ describe('useShareArtifactDialog', () => {
     });
     expect(result.current.canShare).toBe(false);
   });
+
+  it('keeps sharing locked until grants load once MANAGE resolves after open', async () => {
+    useOptionalPermissionsServer.mockReturnValue({
+      listPermissions: vi.fn(async (): Promise<ListPermissionsResponse> => ({
+        data: { type: 'artifact', permissions: { art1: ['MANAGE'] } },
+      })),
+    });
+    let resolveGrants: (value: { data: ArtifactAccessGrant[] }) => void = () => undefined;
+    listAccess.mockReturnValue(
+      new Promise(resolve => {
+        resolveGrants = resolve;
+      }),
+    );
+
+    const { result } = renderHook(() => useShareArtifactDialog(artifact));
+    await act(() => result.current.load());
+
+    await waitFor(() => {
+      expect(listAccess).toHaveBeenCalled();
+    });
+    expect(result.current.canManage).toBe(true);
+    expect(result.current.loading).toBe(true);
+    expect(result.current.canShare).toBe(false);
+    expect(result.current.canChangePermission).toBe(false);
+
+    resolveGrants({
+      data: [
+        grant({ subjectType: 'tenant', subjectId: 't1', role: 'artifact-editor', displayName: null, email: null }),
+      ],
+    });
+    await waitFor(() => {
+      expect(result.current.canShare).toBe(true);
+    });
+    expect(result.current.loading).toBe(false);
+    expect(result.current.permission).toBe('tenant');
+  });
 });

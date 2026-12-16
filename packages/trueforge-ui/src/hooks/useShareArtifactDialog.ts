@@ -92,7 +92,7 @@ export function useShareArtifactDialog(
   );
   const { refetch: refetchGrants } = grantsQuery;
   const grants = grantsQuery.data;
-  const collaborators = (grants ?? []).filter(grant => grant.subjectType === 'user');
+  const collaborators = useMemo(() => (grants ?? []).filter(grant => grant.subjectType === 'user'), [grants]);
   const tenantGrant = grants?.find(grant => grant.subjectType === 'tenant');
   const serverPermission = tenantGrant != null ? ARTIFACT_SHARE_TENANT : ARTIFACT_SHARE_PRIVATE;
   const serverTenantRole: ArtifactAccessRole =
@@ -269,8 +269,9 @@ export function useShareArtifactDialog(
   const { mutateAsync: removeAsync } = removeMutation;
 
   const shareUrl = hasArtifact && artifact != null ? buildArtifactShareHref({ artifact, routes }) : '';
-  const canChangePermission = canManage && artifactAccess != null && tenantId != null;
-  const canShare = canManage && artifactAccess != null;
+  const grantsLoading = grantsEnabled && grantsQuery.isPending;
+  const canChangePermission = canManage && artifactAccess != null && tenantId != null && !grantsLoading;
+  const canShare = canManage && artifactAccess != null && !grantsLoading;
 
   const load = useCallback(async () => {
     if (!hasArtifact || server == null) return;
@@ -369,7 +370,7 @@ export function useShareArtifactDialog(
     canManage,
     canChangePermission,
     canShare,
-    loading,
+    loading: loading || grantsLoading,
     shareUrl,
     copied,
     tenantId,
