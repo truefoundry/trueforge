@@ -33,7 +33,9 @@ import {
 import type {
   AgentCapability,
   IArtifactsProvider,
+  ILLM,
   IWebSearchProvider,
+  LLMRequestOptions,
   McpConnection,
   ModelRouterDeps,
   ResolveHeadersResult,
@@ -87,7 +89,7 @@ import type { IModelProviderStore } from '../db/modelProviderStore';
 import type { ISandboxEnvironmentStore } from '../db/sandboxEnvironmentStore';
 import type { ISandboxProviderStore } from '../db/sandboxProviderStore';
 import type { ISkillStore } from '../db/skillStore';
-import type { TurnMetadata } from '../db/turnMetadata';
+import { withTurnTags, type TurnMetadata } from '../db/turnMetadata';
 import type { IWebSearchProviderStore } from '../db/webSearchProviderStore';
 import { createTlsFetch, normalizeTlsUrl } from '../http/tls';
 import { currentLogContext, runWithLogContext, updateLogContext } from '../logger';
@@ -471,11 +473,14 @@ function createTurnResolver(deps: {
         turnMetadata,
       });
       return {
-        modelClient: new VercelAILLM({
-          providerConfig: resolved.providerConfig,
-          logger,
-          signal,
-        }),
+        modelClient: withTurnCallTags(
+          new VercelAILLM({
+            providerConfig: resolved.providerConfig,
+            logger,
+            signal,
+          }),
+          turnMetadata,
+        ),
         defaultModelParams: resolved.defaultModelParams,
         modelProperties: resolved.modelProperties,
         providerType: resolved.providerConfig.provider.type,
@@ -901,6 +906,16 @@ const trueforgeMcpFetch = createTlsFetch({
   enabled: configuration.MTLS_ENABLED,
   dir: configuration.MTLS_CERTS_DIR,
 });
+
+/** Applies `withTurnTags` to every call the model client makes. */
+function withTurnCallTags(client: ILLM, turnMetadata: TurnMetadata): ILLM {
+  const withTags = (options: LLMRequestOptions | undefined): LLMRequestOptions | undefined =>
+    options?.metadata === undefined ? options : { ...options, metadata: withTurnTags(options.metadata, turnMetadata) };
+  return {
+    create: (body, options) => client.create(body, withTags(options)),
+    createNonStream: (body, options) => client.createNonStream(body, withTags(options)),
+  };
+}
 
 /**
  * Stamps the chat session id onto an MCP connection so every server (built-in and user-configured)

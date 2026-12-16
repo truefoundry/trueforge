@@ -17,14 +17,38 @@ describe('buildOutboundRequestHeaders', () => {
     });
   });
 
-  it('maps only tfg.thread_id to x-tfg-thread-id for non-TrueFoundry providers', () => {
+  it('sends only the id tags as x-tfg-* headers to non-TrueFoundry providers', () => {
     expect(
       buildOutboundRequestHeaders({
-        providerType: 'custom',
-        clientHeaders: { 'x-tfg-session-id': 'sess-1' },
-        options: { metadata: { 'tfg.thread_id': 'thread-child', 'tfg.usage_reason': 'session' } },
+        providerType: 'openai',
+        clientHeaders: {},
+        options: {
+          metadata: {
+            ...METADATA,
+            'tfg.session_id': 'sess-1',
+            'tfg.turn_id': 'turn-1',
+            'tfg.agent_id': 'agent-1',
+            'tfg.agent_name': 'support-bot',
+            'tfg.model_type': 'auto',
+          },
+        },
       }),
-    ).toEqual({ 'x-tfg-session-id': 'sess-1', 'x-tfg-thread-id': 'thread-child' });
+    ).toEqual({
+      'x-tfg-session-id': 'sess-1',
+      'x-tfg-turn-id': 'turn-1',
+      'x-tfg-thread-id': 'main',
+      'x-tfg-agent-id': 'agent-1',
+    });
+  });
+
+  it('sends the ids to TrueFoundry only in x-tfy-metadata, not as x-tfg-* headers', () => {
+    const headers = buildOutboundRequestHeaders({
+      providerType: 'truefoundry',
+      clientHeaders: {},
+      options: { metadata: { ...METADATA, 'tfg.session_id': 'sess-1' } },
+    });
+    expect(Object.keys(headers).filter(key => key.startsWith('x-tfg-'))).toEqual([]);
+    expect(JSON.parse(headers['x-tfy-metadata'] ?? '')).toEqual({ ...METADATA, 'tfg.session_id': 'sess-1' });
   });
 
   it('stamps TrueFoundry anthropic-beta and forward-pings', () => {

@@ -13,8 +13,8 @@ export interface LLMRequestOptions {
   /** Extra outbound headers for this call only. */
   headers?: Record<string, string> | undefined;
   /**
-   * Call tags merged into the TrueFoundry gateway `x-tfy-metadata` header for this call.
-   * Other providers get only `tfg.thread_id`, as the `x-tfg-thread-id` header.
+   * Call tags for this call. The TrueFoundry gateway gets all tags in `x-tfy-metadata`; other providers
+   * get the ids in `TFG_TAG_HEADERS` as plain headers.
    */
   metadata?: AgentMetadata | undefined;
 }
@@ -22,13 +22,17 @@ export interface LLMRequestOptions {
 /** Gateway header carrying stringified JSON metadata (TrueFoundry AI Gateway). */
 const X_TFY_METADATA = 'x-tfy-metadata';
 
-/** Plain thread header for non-TrueFoundry providers, so a proxy can tell subagent calls apart. */
-const X_TFG_THREAD_ID = 'x-tfg-thread-id';
+/** Call tags non-TrueFoundry providers get as plain headers, so a proxy can group a session's calls. */
+const TFG_TAG_HEADERS = {
+  'tfg.agent_id': 'x-tfg-agent-id',
+  'tfg.session_id': 'x-tfg-session-id',
+  'tfg.turn_id': 'x-tfg-turn-id',
+  'tfg.thread_id': 'x-tfg-thread-id',
+} as const;
 
 /**
- * Merge client defaults with per-call headers/metadata.
- * TrueFoundry also stamps anthropic-beta, forward-pings, and folds `metadata` into `x-tfy-metadata`.
- * Other providers get only `tfg.thread_id`, as `x-tfg-thread-id`.
+ * Merge client defaults with per-call headers/metadata. Other providers get the `TFG_TAG_HEADERS` ids as
+ * headers. TrueFoundry instead gets `metadata` folded into `x-tfy-metadata`, plus anthropic-beta and forward-pings.
  */
 export function buildOutboundRequestHeaders(input: {
   providerType: VercelAIProviderName;
@@ -40,9 +44,15 @@ export function buildOutboundRequestHeaders(input: {
     ...input.options?.headers,
   };
 
+  const metadata = input.options?.metadata;
   if (input.providerType !== 'truefoundry') {
-    const threadId = input.options?.metadata?.['tfg.thread_id'];
-    return threadId === undefined ? headers : { ...headers, [X_TFG_THREAD_ID]: threadId };
+    for (const [tag, header] of Object.entries(TFG_TAG_HEADERS)) {
+      const value = metadata?.[tag];
+      if (value !== undefined) {
+        headers[header] = value;
+      }
+    }
+    return headers;
   }
 
   // More straightforward than mutating tool definitions for fine-grained tool streaming.
@@ -53,7 +63,6 @@ export function buildOutboundRequestHeaders(input: {
     'x-tfy-forward-pings': 'true',
   };
 
-  const metadata = input.options?.metadata;
   if (metadata === undefined || Object.keys(metadata).length === 0) {
     return headers;
   }
