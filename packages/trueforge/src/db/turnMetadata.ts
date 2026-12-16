@@ -25,9 +25,6 @@ export function turnCorrelationHeaders(turnMetadata: TurnMetadata | undefined): 
   const { agent } = turnMetadata;
   if (agent !== undefined) {
     headers['x-tfg-agent-id'] = agent.id;
-    if (agent.name !== null) {
-      headers['x-tfg-agent-name'] = agent.name;
-    }
   }
   return headers;
 }

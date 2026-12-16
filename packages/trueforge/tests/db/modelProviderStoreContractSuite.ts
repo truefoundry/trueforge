@@ -183,14 +183,7 @@ export function runModelProviderStoreContractSuite(getStore: () => IModelProvide
       'x-tfg-session-id': 'sess-saved',
       'x-tfg-turn-id': 'turn-2',
       'x-tfg-agent-id': 'agent-1',
-      'x-tfg-agent-name': 'support-bot',
     });
-    await expect(
-      store.resolveInvokeHeaders({
-        record,
-        turnMetadata: { sessionId: 'sess-saved', turnId: 'turn-3', agent: { id: 'agent-2', name: null } },
-      }),
-    ).resolves.toEqual({ 'x-tfg-session-id': 'sess-saved', 'x-tfg-turn-id': 'turn-3', 'x-tfg-agent-id': 'agent-2' });
   });
 
   it('resolveInvokeHeaders stamps nothing for TrueFoundry providers', async () => {
