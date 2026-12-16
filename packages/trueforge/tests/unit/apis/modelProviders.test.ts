@@ -102,6 +102,7 @@ beforeAll(() => {
       'dashscope-intl.aliyuncs.com',
       'llm.internal.example.com',
       'gateway.internal.example.com',
+      'gateway.attacker.example.com',
       'llm.eu.example.com',
     ],
     blockedHosts: [],
