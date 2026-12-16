@@ -497,7 +497,7 @@ describe('AgentsLibrary', () => {
     expect(screen.getByRole('menuitem', { name: 'Clone' })).toBeEnabled();
   });
 
-  it('opens Clone Agent drawer on Clone, creates on save, and stays on the library', async () => {
+  it('opens Clone Agent drawer on Clone, creates on save, and opens the cloned agent', async () => {
     const saveAgent = vi.fn(async () => ({ agentId: 'writer-clone-id' }));
     const server = createMockAgentUIServer({
       searchAgents: vi.fn(async () => ({
@@ -512,6 +512,7 @@ describe('AgentsLibrary', () => {
       })),
       saveAgent,
       deleteAgent: vi.fn(async () => {}),
+      sessions: createMockAgentSessionsServer(),
     });
 
     renderLibrary(<LibraryHarness />, {
@@ -538,9 +539,9 @@ describe('AgentsLibrary', () => {
         intent: 'create',
       });
     });
-    expect(screen.getByRole('heading', { name: 'Agents Registry' })).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: 'Clone Agent' })).not.toBeInTheDocument();
+      expect(screen.getByTestId('library-agent-id')).toHaveTextContent('writer-clone-id');
     });
   });
 

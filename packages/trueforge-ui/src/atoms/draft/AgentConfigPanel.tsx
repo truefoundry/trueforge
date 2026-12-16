@@ -34,6 +34,10 @@ import { skillFamilyId, skillVersion } from './SkillVersionSelector.js';
 const DEFAULT_INSTRUCTIONS =
   'Enter detailed instructions for your agent. E.g. You are a helpful assistant that helps users plan trips. Always ask clarifying questions before making suggestions...';
 
+export type OpenAgentConfigEditorOptions = {
+  connectorId?: string;
+};
+
 export type AgentConfigPanelProps = {
   spec: AgentSpec;
   model?: ModelSelection;
@@ -45,8 +49,10 @@ export type AgentConfigPanelProps = {
   webSearchAvailable?: boolean;
   /** False hides memory from the runtime summary. */
   memoryOffered?: boolean;
+  /** False hides artifacts from the runtime summary. */
+  artifactsOffered?: boolean;
   instructions: string;
-  onOpenEditor: (editor: AgentConfigEditor) => void;
+  onOpenEditor: (editor: AgentConfigEditor, options?: OpenAgentConfigEditorOptions) => void;
   onChange?: (spec: AgentSpec) => void;
   onClose?: () => void;
   disabled?: boolean;
@@ -58,10 +64,12 @@ function formatTokens(value: number): string {
 
 function McpServerChip({
   item,
+  onOpen,
   onRemove,
   onTogglePreload,
 }: {
   item: EditableMount;
+  onOpen?: () => void;
   onRemove?: () => void;
   onTogglePreload?: () => void;
 }) {
@@ -111,8 +119,25 @@ function McpServerChip({
           </button>
         </Tooltip>
       ) : null}
-      <span className="py-1 pl-2">{item.name}</span>
-      <span className="text-text-secondary ml-1 py-1">{toolsLabel}</span>
+      {onOpen ? (
+        <button
+          type="button"
+          aria-label={`Configure ${item.name}`}
+          className="hover:bg-ghost-button-hover flex min-w-0 items-center py-1 pl-2 text-left transition-colors cursor-pointer"
+          onClick={event => {
+            event.stopPropagation();
+            onOpen();
+          }}
+        >
+          <span>{item.name}</span>
+          <span className="text-text-secondary ml-1">{toolsLabel}</span>
+        </button>
+      ) : (
+        <>
+          <span className="py-1 pl-2">{item.name}</span>
+          <span className="text-text-secondary ml-1 py-1">{toolsLabel}</span>
+        </>
+      )}
       {onRemove ? (
         <button
           type="button"
@@ -296,6 +321,7 @@ export function AgentConfigPanel({
   skillsAvailable,
   webSearchAvailable = false,
   memoryOffered = false,
+  artifactsOffered = false,
   instructions,
   onOpenEditor,
   onChange,
@@ -324,7 +350,7 @@ export function AgentConfigPanel({
       ? undefined
       : `Can't sync: workspace models aren't enough (${syncProblem}).`;
   const canEditModel = onChange !== undefined && !disabled;
-  const runtimeConfig = runtimeConfigSummary(spec.config, { webSearchAvailable, memoryOffered });
+  const runtimeConfig = runtimeConfigSummary(spec.config, { webSearchAvailable, memoryOffered, artifactsOffered });
   const instructionPreview = instructions.trim();
   const userMessageCount = initialUserMessagesFromSpec(spec).length;
   const modelInfo = [
@@ -550,6 +576,7 @@ export function AgentConfigPanel({
                 <McpServerChip
                   key={item.id}
                   item={item}
+                  onOpen={disabled ? undefined : () => onOpenEditor('mcp', { connectorId: item.id })}
                   onRemove={
                     onChange && !disabled
                       ? () =>

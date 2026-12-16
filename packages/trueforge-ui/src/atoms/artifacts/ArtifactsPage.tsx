@@ -1,25 +1,30 @@
 'use client';
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 
 import { useTrackAnalytics } from '../../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../../analytics/events.js';
 import { FilePreviewHost } from '../../containers/FilePreviewHost.js';
 import { useToasterOptional } from '../../containers/ToasterContainer.js';
-import { FilePreviewBoundary, useFilePreview } from '../../filePreview/FilePreviewContext.js';
+import {
+  FilePreviewBoundary,
+  useFilePreview,
+  type FilePreviewPresentation,
+} from '../../filePreview/FilePreviewContext.js';
+import { useArtifactRoutePreview } from '../../hooks/useArtifactRoutePreview.js';
 import { useServerQueryClient } from '../../server/queryClient.js';
 import { queryKeys } from '../../server/queryKeys.js';
 import { useArtifactServer } from '../../server/ServerContext.js';
-import { useOptionalShellMode } from '../../server/ShellModeContext.js';
 import type { Artifact, ListArtifactsParams } from '../../server/types.js';
-import { artifactIdFromRef, artifactRef } from '../../utils/artifactRef.js';
+import { useSlot } from '../../theme/SlotsProvider.js';
 import { getErrorMessage } from '../../utils/getErrorMessage.js';
 import { triggerBrowserDownload } from '../../utils/triggerBrowserDownload.js';
 import { EmptyScreen } from '../EmptyScreen.js';
 import { cn } from '../lib/cn.js';
 import { PageHeader } from '../PageHeader.js';
 import SearchInput from '../primitives/SearchInput.js';
+import { SideDrawer } from '../primitives/SideDrawer.js';
 import { Skeleton } from '../primitives/Skeleton.js';
 import { DEFAULT_TABLE_PAGE_SIZE, TableTokenPagination } from '../primitives/Table.js';
 import { artifactPreviewTarget } from './artifactDisplay.js';
@@ -52,15 +57,20 @@ function ArtifactsPageBody() {
   const track = useTrackAnalytics();
   const preview = useFilePreview();
   const { close: closePreview, open: openFilePreview } = preview;
-  const shell = useOptionalShellMode();
-  const setArtifactRef = shell?.setArtifactRef;
-  const urlArtifactRef = shell?.artifactRef ?? null;
-  // Ref of the artifact whose preview this page opened; keeps URL and preview in step.
-  const openedRefRef = useRef<string | null>(null);
+  const ShareArtifactDialog = useSlot('ShareArtifactDialog');
+  const portalAnchorRef = useRef<HTMLSpanElement>(null);
+  const [fullPagePortalTarget, setFullPagePortalTarget] = useState<HTMLElement | null>(null);
+
+  // Resolve the layout main pane so full-page expand covers the page up to the sidebar menu.
+  useLayoutEffect(() => {
+    const mainPane = portalAnchorRef.current?.closest('[data-slot="aui_main-pane"]');
+    setFullPagePortalTarget(mainPane instanceof HTMLElement ? mainPane : null);
+  }, []);
 
   const [searchInput, setSearchInput] = useState('');
   const [name, setName] = useState('');
   const [editing, setEditing] = useState<Artifact | null>(null);
+  const [sharing, setSharing] = useState<Artifact | null>(null);
   const [pageSize, setPageSize] = useState(DEFAULT_TABLE_PAGE_SIZE);
   const pageScope = JSON.stringify([pageSize, name]);
   const [pageCursor, setPageCursor] = useState<{ scope: string; token: string | undefined }>({
@@ -68,6 +78,8 @@ function ArtifactsPageBody() {
     token: undefined,
   });
   const pageToken = pageCursor.scope === pageScope ? pageCursor.token : undefined;
+  const previewOpen = preview.target != null;
+  const previewFullPage = preview.presentation === 'full' && fullPagePortalTarget != null;
 
   // The preview target outlives this page in a shared provider, so clear it on both ends.
   useEffect(() => {
@@ -108,51 +120,22 @@ function ArtifactsPageBody() {
       : null;
 
   const openPreview = useCallback(
-    (artifact: Artifact) => {
+    (artifact: Artifact, { presentation }: { presentation: FilePreviewPresentation }) => {
       const { id } = artifact;
       track(AnalyticsEvents.Artifact.PREVIEW_OPENED, { artifact_id: id });
-      const ref = artifactRef(artifact);
-      openedRefRef.current = ref;
-      setArtifactRef?.(ref);
-      openFilePreview(artifactPreviewTarget({ artifact, artifactServer }));
+      openFilePreview(artifactPreviewTarget({ artifact, artifactServer }), {
+        presentation,
+      });
     },
-    [artifactServer, openFilePreview, setArtifactRef, track],
+    [artifactServer, openFilePreview, track],
   );
 
-  // URL -> preview: deep link, or back to the list.
-  useEffect(() => {
-    if (urlArtifactRef == null) {
-      if (openedRefRef.current != null) {
-        openedRefRef.current = null;
-        closePreview();
-      }
-      return;
-    }
-    if (urlArtifactRef === openedRefRef.current) return;
-    let cancelled = false;
-    void artifactServer
-      .getArtifact({ id: artifactIdFromRef(urlArtifactRef) })
-      .then(artifact => {
-        if (!cancelled) openPreview(artifact);
-      })
-      .catch((caught: unknown) => {
-        if (cancelled) return;
-        toaster?.showError(caught);
-        setArtifactRef?.(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [urlArtifactRef, artifactServer, openPreview, closePreview, setArtifactRef, toaster]);
-
-  // Preview -> URL: closing the panel returns to the list URL.
-  const previewOpen = preview.target != null;
-  useEffect(() => {
-    if (!previewOpen && openedRefRef.current != null) {
-      openedRefRef.current = null;
-      setArtifactRef?.(null);
-    }
-  }, [previewOpen, setArtifactRef]);
+  const handleOpenPreview = useArtifactRoutePreview({
+    artifactServer,
+    closePreview,
+    openPreview,
+    previewOpen,
+  });
 
   const renameArtifact = useRenameArtifact();
 
@@ -177,8 +160,17 @@ function ArtifactsPageBody() {
     renameArtifact.mutate({ artifact: editing, name: nextName }, { onSuccess: () => setEditing(null) });
   };
 
+  const handlePreviewDrawerOpenChange = (open: boolean) => {
+    if (!open) closePreview();
+  };
+
+  const handleShareOpenChange = (next: boolean) => {
+    if (!next) setSharing(null);
+  };
+
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-primary-bg">
+      <span ref={portalAnchorRef} className="hidden" aria-hidden />
       <PageHeader
         title="Artifacts"
         end={
@@ -187,16 +179,10 @@ function ArtifactsPageBody() {
           </div>
         }
       />
-      <div data-slot="aui_file-preview-row" className="flex min-h-0 w-full min-w-0 flex-1">
-        <div
-          className={cn(
-            'flex min-h-0 min-w-0 flex-1 flex-col px-4 py-4',
-            // Empty / error states scroll on this pane; the table card owns its own overflow.
-            (error != null || showSkeleton || artifacts.length === 0) && 'overflow-auto',
-          )}
-        >
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className={cn('min-h-0 flex-1 overflow-auto', error != null ? 'flex flex-col' : undefined)}>
           {error != null ? (
-            <div role="alert" className="flex h-full flex-col items-center justify-center">
+            <div role="alert" className="flex flex-1 flex-col items-center justify-center">
               <EmptyScreen
                 title="Couldn't load artifacts"
                 description={error}
@@ -204,7 +190,7 @@ function ArtifactsPageBody() {
               />
             </div>
           ) : showSkeleton ? (
-            <div className="flex flex-col gap-2" role="status" aria-label="Loading artifacts">
+            <div className="flex flex-col gap-2 py-1" role="status" aria-label="Loading artifacts">
               {Array.from({ length: 5 }, (_, i) => (
                 <Skeleton key={i} className="h-12 w-full rounded-md" />
               ))}
@@ -212,35 +198,45 @@ function ArtifactsPageBody() {
           ) : artifacts.length === 0 ? (
             <ArtifactsEmptyState title={name} />
           ) : (
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border">
-              <div className="min-h-0 flex-1 overflow-auto">
-                <ArtifactsTable
-                  artifacts={artifacts}
-                  selectedKey={preview.target?.turnId}
-                  onOpen={openPreview}
-                  onDownload={artifact => void downloadArtifact(artifact)}
-                  onEdit={setEditing}
-                />
-              </div>
-              {hasPageNav ? (
-                <div className="shrink-0 border-t border-border">
-                  <TableTokenPagination
-                    pageSize={pageSize}
-                    rowCount={artifacts.length}
-                    canPrev={previousPageToken != null}
-                    canNext={nextPageToken != null}
-                    onPrev={() => setPageCursor({ scope: pageScope, token: previousPageToken })}
-                    onNext={handleNextPage}
-                    pageSizeOptions={PAGE_SIZE_OPTIONS}
-                    onPageSizeChange={setPageSize}
-                  />
-                </div>
-              ) : null}
-            </div>
+            <ArtifactsTable
+              artifacts={artifacts}
+              selectedKey={preview.target?.turnId}
+              onOpen={handleOpenPreview}
+              onDownload={downloadArtifact}
+              onEdit={setEditing}
+              onShare={setSharing}
+            />
           )}
         </div>
-        <FilePreviewHost />
+        {!showSkeleton && error == null && (artifacts.length > 0 || hasPageNav) ? (
+          <div className="shrink-0 border-t border-border">
+            <TableTokenPagination
+              pageSize={pageSize}
+              rowCount={artifacts.length}
+              canPrev={previousPageToken != null}
+              canNext={nextPageToken != null}
+              onPrev={() => setPageCursor({ scope: pageScope, token: previousPageToken })}
+              onNext={handleNextPage}
+              pageSizeOptions={PAGE_SIZE_OPTIONS}
+              onPageSizeChange={setPageSize}
+            />
+          </div>
+        ) : null}
       </div>
+      <SideDrawer
+        open={previewOpen}
+        onOpenChange={handlePreviewDrawerOpenChange}
+        title={preview.target?.name ?? 'Preview'}
+        hideHeader
+        size="2xl"
+        bodyClassName="overflow-hidden"
+        className={cn(
+          previewFullPage &&
+            'invisible backdrop:bg-transparent backdrop:backdrop-blur-none dark:backdrop:bg-transparent',
+        )}
+      >
+        <FilePreviewHost fillContainer fullPagePortalTarget={fullPagePortalTarget} />
+      </SideDrawer>
       {editing != null ? (
         <ArtifactEditDialog
           artifact={editing}
@@ -249,6 +245,7 @@ function ArtifactsPageBody() {
           onSave={handleSaveRename}
         />
       ) : null}
+      {sharing == null ? null : <ShareArtifactDialog artifact={sharing} open onOpenChange={handleShareOpenChange} />}
     </div>
   );
 }

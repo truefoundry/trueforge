@@ -94,6 +94,7 @@ describe('convertMCPServersToTools initialization aggregation', () => {
       ),
       callTool: jest.fn(),
       toolCallInfo: jest.fn(),
+      identifyToolCall: jest.fn(),
       setApprovalPolicy: jest.fn(),
       getApprovalPolicies: jest.fn(() => ({})),
       supportsApprovals: false,

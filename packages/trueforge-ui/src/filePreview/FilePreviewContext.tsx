@@ -3,7 +3,7 @@
 import { useAuiState } from '@assistant-ui/react';
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import type { ArtifactFile } from '../server/types.js';
+import type { Artifact, ArtifactFile } from '../server/types.js';
 import { isNewChatView } from '../utils/isNewChatView.js';
 
 /** Files of a folder artifact; paths are relative to the folder root and `''` is the top level. */
@@ -23,14 +23,21 @@ export type SandboxFilePreviewTarget = {
   /** For a folder target this reads the entry file; the panel itself previews files picked through `folder`. */
   load: () => Promise<Blob>;
   folder?: FilePreviewFolder;
+  /** Present for versioned artifacts so the preview header can offer Share. */
+  artifact?: Artifact;
 };
 
 export type FilePreviewPresentation = 'panel' | 'full';
 
+export type OpenFilePreviewOptions = {
+  /** Defaults to `panel`. Share deep links on the artifacts page open maximized. */
+  presentation?: FilePreviewPresentation;
+};
+
 type FilePreviewContextValue = {
   target: SandboxFilePreviewTarget | null;
   presentation: FilePreviewPresentation;
-  open: (target: SandboxFilePreviewTarget) => void;
+  open: (target: SandboxFilePreviewTarget, options?: OpenFilePreviewOptions) => void;
   close: () => void;
   setPresentation: (presentation: FilePreviewPresentation) => void;
 };
@@ -44,12 +51,6 @@ export function FilePreviewProvider({ children }: { children: ReactNode }) {
   const [presentation, setPresentation] = useState<FilePreviewPresentation>('panel');
   const threadId = useAuiState(state => state.threadListItem.id);
   const isNewChat = useAuiState(isNewChatView);
-  const targetKey = target == null ? null : `${target.turnId}:${target.path}`;
-  const previousTargetKey = useRef(targetKey);
-  if (previousTargetKey.current !== targetKey) {
-    previousTargetKey.current = targetKey;
-    if (presentation !== 'panel') setPresentation('panel');
-  }
 
   // Local id changes for unsaved threads too. remoteId stays null until the session is stored.
   const previousThreadId = useRef(threadId);
@@ -64,11 +65,13 @@ export function FilePreviewProvider({ children }: { children: ReactNode }) {
     if (isNewChat) setTarget(null);
   }
 
-  const open = useCallback((next: SandboxFilePreviewTarget) => {
+  const open = useCallback((next: SandboxFilePreviewTarget, options?: OpenFilePreviewOptions) => {
     setTarget(next);
+    setPresentation(options?.presentation ?? 'panel');
   }, []);
   const close = useCallback(() => {
     setTarget(null);
+    setPresentation('panel');
   }, []);
   const value = useMemo(
     () => ({ target, presentation, open, close, setPresentation }),

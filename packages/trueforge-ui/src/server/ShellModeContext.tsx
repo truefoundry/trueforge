@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { HistoryAgentIntent } from '../utils/historyAgentSearch.js';
 import { replaceSessionShareSearch } from '../utils/sessionShareUrl.js';
 import {
+  artifactsPreferenceToStore,
   freshAgentBuilderSeed,
   memoryPreferenceToStore,
   readDraftSpecPreferences,
@@ -133,6 +134,9 @@ type ShellModeContextValue = {
   /** Artifact whose preview is open (`name-id` URL segment); null on the list. */
   artifactRef: string | null;
   setArtifactRef: (ref: string | null) => void;
+  /** Artifact shown in the detail-only sharing surface. */
+  sharedArtifactRef: string | null;
+  setSharedArtifactRef: (ref: string | null) => void;
   /**
    * Bind from Agents (Try = immutable, Edit = mutable + agentSpec).
    * Prefer this over `selectAgent` / `openDraft` when both fields are available.
@@ -156,7 +160,12 @@ type ShellModeContextValue = {
    */
   resetAgentBuilder: (liveSpec?: AgentSpec) => void;
   /** Remember plain-draft composer choices as the seed for future New Chat / New Agent. */
-  rememberDraftSpec: (agentSpec: AgentSpec, kind?: DraftPreferenceKind) => void;
+  rememberDraftSpec: (
+    agentSpec: AgentSpec,
+    kind?: DraftPreferenceKind,
+    /** Set while an existing chat is open: its artifacts value must not replace the New Chat choice. */
+    options?: { editsStoredSpec?: boolean },
+  ) => void;
   /**
    * Open a history session without remounting the runtime.
    * Prefer explicit `isMutable`; otherwise agentName means immutable.
@@ -298,7 +307,16 @@ export function ShellModeProvider({
   const [libraryAgentId, setLibraryAgentId] = useState<string | null>(null);
   const [schedulesOpenState, setSchedulesOpenState] = useState(false);
   const [artifactsOpenState, setArtifactsOpenState] = useState(false);
-  const [artifactRefState, setArtifactRef] = useState<string | null>(null);
+  const [artifactRefState, setArtifactRefState] = useState<string | null>(null);
+  const [sharedArtifactRefState, setSharedArtifactRefState] = useState<string | null>(null);
+  const setArtifactRef = useCallback((ref: string | null) => {
+    setSharedArtifactRefState(null);
+    setArtifactRefState(ref);
+  }, []);
+  const setSharedArtifactRef = useCallback((ref: string | null) => {
+    setArtifactRefState(null);
+    setSharedArtifactRefState(ref);
+  }, []);
   const [historyAgentFilter, setHistoryAgentFilterState] = useState<HistoryAgentFilter | null>(null);
   // Keep in sync for stash logic — never mutate refs inside a setState updater (Strict Mode may retry).
   const historyAgentFilterRef = useRef<HistoryAgentFilter | null>(null);
@@ -346,6 +364,7 @@ export function ShellModeProvider({
   const artifactsEnabled = isArtifactsChromeEnabled({ artifacts: artifactServer, capabilities });
   const artifactsOpen = artifactsEnabled && artifactsOpenState;
   const artifactRef = artifactsOpen ? artifactRefState : null;
+  const sharedArtifactRef = artifactsOpen ? sharedArtifactRefState : null;
   const libraryOpen = isLibraryEnabled && libraryOpenState;
   const sessionsOpen = sessionsEnabled && sessionsOpenState;
   const setSessionsOpen = useCallback(
@@ -357,6 +376,8 @@ export function ShellModeProvider({
         setLibraryAgentId(null);
         setSchedulesOpenState(false);
         setArtifactsOpenState(false);
+        setArtifactRefState(null);
+        setSharedArtifactRefState(null);
       } else {
         replaceSessionShareSearch({
           view: null,
@@ -377,6 +398,8 @@ export function ShellModeProvider({
       setLibraryAgentId(null);
       setSchedulesOpenState(false);
       setArtifactsOpenState(false);
+      setArtifactRefState(null);
+      setSharedArtifactRefState(null);
       setSharedSessionId(sessionId);
       setSessionsOpenState(true);
     },
@@ -395,6 +418,8 @@ export function ShellModeProvider({
         setSessionsOpen(false);
         setSchedulesOpenState(false);
         setArtifactsOpenState(false);
+        setArtifactRefState(null);
+        setSharedArtifactRefState(null);
       }
       setLibraryAgentId(null);
       setLibraryOpenState(open);
@@ -409,6 +434,8 @@ export function ShellModeProvider({
       setSessionsOpen(false);
       setSchedulesOpenState(false);
       setArtifactsOpenState(false);
+      setArtifactRefState(null);
+      setSharedArtifactRefState(null);
       setLibraryOpenState(true);
       setLibraryAgentId(agentId);
     },
@@ -429,6 +456,8 @@ export function ShellModeProvider({
         setSessionsOpen(false);
         setSchedulesOpenState(false);
         setArtifactsOpenState(false);
+        setArtifactRefState(null);
+        setSharedArtifactRefState(null);
       }
       setSettingsOpenState(settingsEnabled && open);
     },
@@ -443,6 +472,8 @@ export function ShellModeProvider({
         setSessionsOpen(false);
         setSchedulesOpenState(false);
         setArtifactsOpenState(false);
+        setArtifactRefState(null);
+        setSharedArtifactRefState(null);
       }
       setAgentConfigOpenState(open);
     },
@@ -457,6 +488,8 @@ export function ShellModeProvider({
         setLibraryAgentId(null);
         setSessionsOpen(false);
         setArtifactsOpenState(false);
+        setArtifactRefState(null);
+        setSharedArtifactRefState(null);
       }
       setSchedulesOpenState(schedulesEnabled && open);
     },
@@ -486,7 +519,8 @@ export function ShellModeProvider({
         setSchedulesOpenState(false);
       }
       // Opening or closing the page always leaves any open preview.
-      setArtifactRef(null);
+      setArtifactRefState(null);
+      setSharedArtifactRefState(null);
       setArtifactsOpenState(artifactsEnabled && open);
     },
     [artifactsEnabled, setSessionsOpen],
@@ -521,6 +555,8 @@ export function ShellModeProvider({
   useEffect(() => {
     if (!artifactsEnabled) {
       setArtifactsOpenState(false);
+      setArtifactRefState(null);
+      setSharedArtifactRefState(null);
     }
   }, [artifactsEnabled]);
 
@@ -686,6 +722,7 @@ export function ShellModeProvider({
   const webSearchEnabled = capabilities?.webSearch?.enabled;
   // Capabilities omit memory when no provider is configured, which means unavailable.
   const memoryEnabled = capabilities == null ? undefined : (capabilities.memory?.enabled ?? false);
+  const artifactsCapable = sandboxEnabled === true && capabilities?.artifacts?.status === 'enabled';
 
   const openDraft = useCallback(() => {
     if (!isComposerEnabled) return;
@@ -770,10 +807,22 @@ export function ShellModeProvider({
   useEffect(() => {
     prevMemoryEnabledRef.current = memoryEnabled;
   }, [memoryEnabled]);
+  const prevArtifactsCapableRef = useRef(artifactsCapable);
+  useEffect(() => {
+    prevArtifactsCapableRef.current = artifactsCapable;
+  }, [artifactsCapable]);
   const rememberDraftSpec = useCallback(
-    (agentSpec: AgentSpec, kind: DraftPreferenceKind = 'chat') => {
+    (agentSpec: AgentSpec, kind: DraftPreferenceKind = 'chat', { editsStoredSpec = false } = {}) => {
       const previousWebSearchEnabled = prevWebSearchEnabledRef.current;
       const previousMemoryEnabled = prevMemoryEnabledRef.current;
+      // When the sandbox or capability just came back, the draft still holds the forced off until
+      // the bridge reconciles it, so only a draft that already had artifacts available is a choice.
+      const artifactsAvailable =
+        !editsStoredSpec &&
+        artifactsCapable &&
+        prevArtifactsCapableRef.current &&
+        !capabilitiesPending &&
+        agentSpec.config?.sandbox?.enabled === true;
       const selected = selectDraftSpecPreferences(agentSpec, kind);
       const withSandbox = kind === 'agent' ? withCapabilitiesSandbox(selected, sandboxEnabled) : selected;
       const aligned = withCapabilitiesWebSearch({
@@ -796,7 +845,7 @@ export function ShellModeProvider({
               previousMemoryEnabled,
               capabilitiesPending,
             })
-          : webSearchPreferences;
+          : artifactsPreferenceToStore({ spec: webSearchPreferences, artifactsAvailable });
       if (kind === 'chat') {
         chatSeedRef.current = preferences;
       } else {
@@ -821,7 +870,7 @@ export function ShellModeProvider({
       }
       writeDraftSpecPreferences(kind, preferences);
     },
-    [sandboxEnabled, webSearchEnabled, memoryEnabled, capabilitiesPending],
+    [sandboxEnabled, webSearchEnabled, memoryEnabled, artifactsCapable, capabilitiesPending],
   );
 
   const openHistorySession = useCallback(
@@ -1021,6 +1070,8 @@ export function ShellModeProvider({
       setArtifactsOpen,
       artifactRef,
       setArtifactRef,
+      sharedArtifactRef,
+      setSharedArtifactRef,
       selectLibraryAgent,
       bindMutableAgent,
       selectAgent,
@@ -1073,6 +1124,8 @@ export function ShellModeProvider({
       setArtifactsOpen,
       artifactRef,
       setArtifactRef,
+      sharedArtifactRef,
+      setSharedArtifactRef,
       selectLibraryAgent,
       bindMutableAgent,
       selectAgent,
