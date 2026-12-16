@@ -36,6 +36,8 @@ const TENANT_PUBLIC_CONFIG_PATH = 'v1/tenants/config/public';
 const AGENT_PERMISSIONS_PATH = 'v1/authorize/permissions';
 const VEND_TOKEN_PATH = 'internal/vend-token';
 const SUBJECTS_PEEK_PATH = 'v1/subjects/peek';
+/** Peek ids travel in the `filter` query param; chunk so the URL stays well under server header limits. */
+export const PEEK_IDS_CHUNK_SIZE = 50;
 const AGENT_SKILLS_PAGE_SIZE = 100;
 /** SFY resolve `@ArrayMaxSize(50)` — chunk larger AgentSpec skill lists. */
 const AGENT_SKILL_RESOLVE_CHUNK_SIZE = 50;
@@ -120,6 +122,8 @@ const SERVICE_FOUNDRY_OPERATIONS: {
   readonly getTenantPermissions: ServiceFoundryOperation;
   readonly vendToken: ServiceFoundryOperation;
   readonly peekUsers: ServiceFoundryOperation;
+  readonly peekTeams: ServiceFoundryOperation;
+  readonly peekVirtualAccounts: ServiceFoundryOperation;
 } = {
   listProviderIntegrations: 'model_providers',
   listGatewayInstallations: 'gateway_installations',
@@ -141,6 +145,8 @@ const SERVICE_FOUNDRY_OPERATIONS: {
   getTenantPermissions: 'tenant_permissions',
   vendToken: 'vend_token',
   peekUsers: 'users',
+  peekTeams: 'teams',
+  peekVirtualAccounts: 'virtual_accounts',
 };
 
 const ServiceFoundryErrorSchema = z.object({
@@ -188,6 +194,22 @@ const PeekUsersResponseSchema = z.object({
 
 export type PeekUser = z.infer<typeof PeekUserSchema>;
 export type PeekUsersResponse = z.infer<typeof PeekUsersResponseSchema>;
+
+/** Peeked teams and virtual accounts carry only an id and a name. */
+const PeekNamedSubjectSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+});
+
+const PeekTeamsResponseSchema = z.object({
+  teams: z.array(PeekNamedSubjectSchema),
+});
+
+const PeekVirtualAccountsResponseSchema = z.object({
+  virtualAccounts: z.array(PeekNamedSubjectSchema),
+});
+
+export type PeekNamedSubject = z.infer<typeof PeekNamedSubjectSchema>;
 
 export interface PutRemoteAgentInput {
   accessToken: string;
@@ -782,6 +804,56 @@ export class TrueFoundryServiceFoundryServerClient {
       method: 'GET',
     });
     const parsed = PeekUsersResponseSchema.safeParse(payload);
+    if (!parsed.success) {
+      this.#logger.error('TrueFoundry ServiceFoundry subjects response was malformed', {
+        ...extractErrorLogFields(parsed.error),
+      });
+      throw new HTTPException(424, {
+        message: 'TrueFoundry ServiceFoundry subjects response was malformed',
+        cause: parsed.error,
+      });
+    }
+    return parsed.data;
+  }
+
+  /** `GET v1/subjects/peek` for tenant teams by id, with the caller's token. */
+  async peekTeams(input: { accessToken: string; ids: readonly string[] }): Promise<PeekNamedSubject[]> {
+    const { teams } = await this.#peekSubjectsByIds({
+      ...input,
+      operation: SERVICE_FOUNDRY_OPERATIONS.peekTeams,
+      subjectType: 'team',
+      schema: PeekTeamsResponseSchema,
+    });
+    return teams;
+  }
+
+  /** `GET v1/subjects/peek` for tenant virtual accounts by id, with the caller's token. */
+  async peekVirtualAccounts(input: { accessToken: string; ids: readonly string[] }): Promise<PeekNamedSubject[]> {
+    const { virtualAccounts } = await this.#peekSubjectsByIds({
+      ...input,
+      operation: SERVICE_FOUNDRY_OPERATIONS.peekVirtualAccounts,
+      subjectType: 'virtualaccount',
+      schema: PeekVirtualAccountsResponseSchema,
+    });
+    return virtualAccounts;
+  }
+
+  async #peekSubjectsByIds<T>(input: {
+    accessToken: string;
+    ids: readonly string[];
+    operation: ServiceFoundryOperation;
+    subjectType: string;
+    schema: z.ZodType<T>;
+  }): Promise<T> {
+    const payload = await this.#requestJson({
+      operation: input.operation,
+      url: this.#url(SUBJECTS_PEEK_PATH, {
+        filter: JSON.stringify({ subjects: input.ids.map(id => ({ subjectType: input.subjectType, subjectId: id })) }),
+      }),
+      accessToken: input.accessToken,
+      method: 'GET',
+    });
+    const parsed = input.schema.safeParse(payload);
     if (!parsed.success) {
       this.#logger.error('TrueFoundry ServiceFoundry subjects response was malformed', {
         ...extractErrorLogFields(parsed.error),

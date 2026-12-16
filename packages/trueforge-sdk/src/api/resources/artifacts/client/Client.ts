@@ -24,7 +24,7 @@ export class ArtifactsClient {
     }
 
     /**
-     * List artifacts created by the caller, most recently updated first. Optionally filter by session or name substring.
+     * List artifacts the caller can read (created by them or shared with them), most recently updated first. Optionally filter by name substring.
      *
      * @param {TrueForge.ListArtifactsRequest} request
      * @param {ArtifactsClient.RequestOptions} requestOptions - Request-specific configuration.
