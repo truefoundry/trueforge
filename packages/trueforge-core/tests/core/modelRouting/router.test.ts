@@ -444,7 +444,7 @@ describe('classification', () => {
     expect(isTruncated).toBe(true);
     expect(Array.isArray(body.input) && body.input.length === 1).toBe(true);
     const kept = Array.isArray(body.input) ? body.input[0] : undefined;
-    expect(kept?.content).toEqual(expect.stringMatching(/^START[\s\S]*END$/));
+    expect(kept).toEqual({ role: 'user', content: expect.stringMatching(/^START[\s\S]*END$/) });
     expect(JSON.stringify(kept).length).toBeLessThanOrEqual(4_000 * 0.6 * 4);
   });
 
