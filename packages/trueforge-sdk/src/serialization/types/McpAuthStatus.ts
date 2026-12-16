@@ -9,11 +9,13 @@ export const McpAuthStatus: core.serialization.ObjectSchema<serializers.McpAuthS
     core.serialization.object({
         authorizationUrl: core.serialization.property("authorization_url", core.serialization.string().optional()),
         status: McpAuthStatusStatus,
+        verified: core.serialization.boolean().optional(),
     });
 
 export declare namespace McpAuthStatus {
     export interface Raw {
         authorization_url?: string | null;
         status: McpAuthStatusStatus.Raw;
+        verified?: boolean | null;
     }
 }
