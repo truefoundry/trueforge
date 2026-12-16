@@ -13,6 +13,7 @@ import { useFilePreview, type SandboxFilePreviewTarget } from '../filePreview/Fi
 import { folderFileTarget } from '../filePreview/folderFileTarget.js';
 import { clampPreviewWidth, defaultPreviewWidth, sessionArtifactsReservedPx } from '../filePreview/previewPaneWidth.js';
 import { useLoadedFilePreview } from '../filePreview/useLoadedFilePreview.js';
+import { useArtifactAllows } from '../hooks/useArtifactAllows.js';
 import { useCanManageArtifact } from '../hooks/useCanManageArtifact.js';
 import { Icon } from '../icons/Icon.js';
 import { useSlot } from '../theme/SlotsProvider.js';
@@ -69,6 +70,7 @@ export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }:
   const toaster = useToasterOptional();
   const track = useTrackAnalytics();
   const canManageArtifact = useCanManageArtifact(preview.target?.artifact);
+  const artifactAllows = useArtifactAllows(preview.target?.artifact);
   const artifactsListOpen = useSessionArtifactsVisible();
   const [reloadToken, setReloadToken] = useState(0);
   const [downloadBusy, setDownloadBusy] = useState(false);
@@ -155,13 +157,15 @@ export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }:
   // Chat side pane leaves the flex flow when full (`absolute`). Keep its width so chat/artifacts
   // do not expand, otherwise minimize clip-path ends on a layout that has already shifted (jitter).
   const reserveSideSlot = placement === 'full' && !fillContainer && !compact && !isMobile;
+  // Sandbox files have no artifact grants; an artifact's bytes need READ on that artifact.
+  const canDownload = shareArtifact == null || artifactAllows('READ');
   const panel = (
     <FilePreviewPanel
       name={folder == null || selectedPath == null ? target.name : filenameFromPath(selectedPath)}
       placement={placement}
       view={loaded.view}
       onClose={preview.close}
-      onDownload={handleDownload}
+      {...(canDownload ? { onDownload: handleDownload } : {})}
       onReload={reload}
       downloadBusy={downloadBusy}
       {...(shareControl === undefined ? {} : { shareControl })}

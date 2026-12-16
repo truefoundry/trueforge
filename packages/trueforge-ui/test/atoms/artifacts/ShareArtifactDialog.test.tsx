@@ -8,7 +8,13 @@ import { CurrentUserProvider, type CurrentUser } from '@/contexts/CurrentUserCon
 import { resolveRoutesConfig } from '@/routing/paths.js';
 import { ResolvedRoutesProvider } from '@/routing/ResolvedRoutesContext.js';
 import { ServerProvider } from '@/server/ServerContext.js';
-import type { Artifact, ArtifactAccessGrant, ArtifactAccessServer } from '@/server/types.js';
+import type {
+  Artifact,
+  ArtifactAccessGrant,
+  ArtifactAccessServer,
+  ListPermissionsResponse,
+  ResourcePermission,
+} from '@/server/types.js';
 import { SlotsProvider } from '@/theme/SlotsProvider.js';
 import {
   createMockArtifactAccessServer,
@@ -85,9 +91,14 @@ const aliceGrant: ArtifactAccessGrant = {
 function renderDialog({
   grants = [],
   currentUser = { displayName: 'Sajal Preet Singh', subjectId: 'owner' },
+  permissionsFrom,
+  onOpenChange = vi.fn(),
 }: {
   grants?: ArtifactAccessGrant[];
   currentUser?: CurrentUser;
+  /** Derives the viewer's artifact permissions from the grants the server holds right now. */
+  permissionsFrom?: (grants: ArtifactAccessGrant[]) => ResourcePermission[];
+  onOpenChange?: (open: boolean) => void;
 } = {}) {
   let serverGrants = grants;
   const listAccess = vi.fn(async () => ({ data: serverGrants }));
@@ -122,6 +133,15 @@ function renderDialog({
   const server = createMockAgentUIServer({
     getMe: vi.fn(async () => ({ tenantId: 'acme' })),
     artifactAccess,
+    ...(permissionsFrom === undefined
+      ? {}
+      : {
+          permissions: {
+            listPermissions: vi.fn(async (): Promise<ListPermissionsResponse> => ({
+              data: { type: 'artifact', permissions: { art1: permissionsFrom(serverGrants) } },
+            })),
+          },
+        }),
     getCapabilities: async () => ({
       data: {
         sandbox: { enabled: true, environments: { enabled: true } },
@@ -139,7 +159,7 @@ function renderDialog({
         <ServerProvider server={server}>
           <ResolvedRoutesProvider routes={resolveRoutesConfig()}>
             <CurrentUserProvider currentUser={currentUser}>
-              <ShareArtifactDialog artifact={artifact} open onOpenChange={vi.fn()} />
+              <ShareArtifactDialog artifact={artifact} open onOpenChange={onOpenChange} />
             </CurrentUserProvider>
           </ResolvedRoutesProvider>
         </ServerProvider>
@@ -235,6 +255,20 @@ describe('ShareArtifactDialog', () => {
     await waitFor(() => {
       expect(updateAccess).toHaveBeenCalledWith({ artifactId: 'art1', revoke: [{ subjectId: 'u1' }] });
     });
+  });
+
+  it('closes once the viewer removes their own manage access', async () => {
+    const selfGrant: ArtifactAccessGrant = { ...aliceGrant, role: 'artifact-manager' };
+    const onOpenChange = vi.fn();
+    renderDialog({
+      grants: [selfGrant],
+      currentUser: { displayName: 'Alice', subjectId: 'u1' },
+      permissionsFrom: grants => (grants.some(grant => grant.subjectId === 'u1') ? ['MANAGE'] : ['READ']),
+      onOpenChange,
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Access role for Alice' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove access' }));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   });
 
   it('copies the share URL once someone has access', async () => {

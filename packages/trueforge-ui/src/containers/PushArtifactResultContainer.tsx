@@ -10,6 +10,7 @@ import { PushArtifactStatus } from '../atoms/artifacts/PushArtifactResult.js';
 import { useOptionalFilePreview, type SandboxFilePreviewTarget } from '../filePreview/FilePreviewContext.js';
 import { inlinePreviewKind } from '../filePreview/readFilePreview.js';
 import { useLoadedFilePreview } from '../filePreview/useLoadedFilePreview.js';
+import { useArtifactAllows } from '../hooks/useArtifactAllows.js';
 import { saveArtifactKind, useSaveArtifactPrompt } from '../hooks/useSaveArtifactPrompt.js';
 import { useOptionalArtifactServer } from '../server/ServerContext.js';
 import type { Artifact } from '../server/types.js';
@@ -79,6 +80,7 @@ export function PushArtifactResultContainer({ toolCallId, artifactId, name }: Pu
   const [artifact, setArtifact] = useState<Artifact | null>(null);
   const [fetchFailed, setFetchFailed] = useState(false);
   const [downloadBusy, setDownloadBusy] = useState(false);
+  const artifactAllows = useArtifactAllows(artifact);
 
   // When ArtifactServer is missing or getArtifact failed, report unavailable so the
   // message can keep its sandbox_artifacts fence instead of hiding it behind a dead chip.
@@ -184,8 +186,8 @@ export function PushArtifactResultContainer({ toolCallId, artifactId, name }: Pu
   }
 
   const enlarged = preview?.target?.turnId === target.turnId && preview.target.path === target.path;
-  // Same rule as ArtifactsTable: no folder download until there is an archive route.
-  const canDownload = !artifact.filesMetadata.isDir;
+  // Same rules as ArtifactsTable: no folder download until there is an archive route, and reading needs READ.
+  const canDownload = !artifact.filesMetadata.isDir && artifactAllows('READ');
 
   return (
     <PushArtifactResult

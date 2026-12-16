@@ -388,6 +388,19 @@ describe('PushArtifactResultContainer', () => {
     expect(triggerBrowserDownload).toHaveBeenCalledWith(blob, artifact.name);
   });
 
+  it('hides download when the permissions server grants no read on the artifact', async () => {
+    const artifact = sampleArtifact();
+
+    renderPushArtifact({
+      result: { artifact_id: artifact.id, name: artifact.name },
+      artifacts: createMockArtifactServer({ getArtifact: async () => artifact }),
+      canManage: false,
+    });
+
+    await screen.findByRole('button', { name: new RegExp(artifact.name) });
+    expect(screen.queryByRole('button', { name: `Download ${artifact.name}` })).not.toBeInTheDocument();
+  });
+
   it('hides download for a folder artifact', async () => {
     const artifact = sampleArtifact({
       name: 'site',

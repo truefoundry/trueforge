@@ -16,6 +16,7 @@ import { cn } from '../atoms/lib/cn.js';
 import { useCompactLayout } from '../atoms/lib/CompactLayoutContext.js';
 import { useFilePreview } from '../filePreview/FilePreviewContext.js';
 import { openFolderFilePath } from '../filePreview/folderFileTarget.js';
+import { ArtifactPermissionsProvider } from '../hooks/useArtifactAllows.js';
 import { useActiveSessionCanManage } from '../hooks/useResourcePermissions.js';
 import { useServerQueryClient } from '../server/queryClient.js';
 import { queryKeys } from '../server/queryKeys.js';
@@ -146,19 +147,21 @@ export function SessionArtifactsContainer() {
       )}
     >
       <div className="w-[20rem] p-4">
-        <SessionArtifactsCard
-          artifacts={artifacts ?? []}
-          loading={loading}
-          selectedKey={selectedArtifactKey({ target: preview.target, artifacts: artifacts ?? [] })}
-          foldersWithOpenFile={foldersWithOpenFile}
-          shareEnabled={canManageSession}
-          onOpen={artifact => openArtifact(artifact)}
-          onShowMore={() => track(AnalyticsEvents.Artifact.SESSION_CARD_SHOW_MORE)}
-          renderFolderFiles={renderFolderFiles}
-          onToggleFolder={artifact =>
-            track(AnalyticsEvents.Artifact.SESSION_CARD_FOLDER_TOGGLED, { artifact_id: artifact.id })
-          }
-        />
+        <ArtifactPermissionsProvider artifacts={artifacts ?? []}>
+          <SessionArtifactsCard
+            artifacts={artifacts ?? []}
+            loading={loading}
+            selectedKey={selectedArtifactKey({ target: preview.target, artifacts: artifacts ?? [] })}
+            foldersWithOpenFile={foldersWithOpenFile}
+            shareEnabled={canManageSession}
+            onOpen={artifact => openArtifact(artifact)}
+            onShowMore={() => track(AnalyticsEvents.Artifact.SESSION_CARD_SHOW_MORE)}
+            renderFolderFiles={renderFolderFiles}
+            onToggleFolder={artifact =>
+              track(AnalyticsEvents.Artifact.SESSION_CARD_FOLDER_TOGGLED, { artifact_id: artifact.id })
+            }
+          />
+        </ArtifactPermissionsProvider>
       </div>
     </div>
   );

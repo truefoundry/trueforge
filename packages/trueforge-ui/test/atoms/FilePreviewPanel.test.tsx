@@ -70,6 +70,19 @@ describe('FilePreviewPanel', () => {
     expect(onDownload).toHaveBeenCalledOnce();
   });
 
+  it('hides the download control when no download handler is given', () => {
+    render(
+      <FilePreviewPanel
+        name="chart.png"
+        placement="overlay"
+        view={{ status: 'media', media: 'image', objectUrl: 'blob:chart' }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: /^Download/ })).not.toBeInTheDocument();
+  });
+
   it('shows a load error and closes on Escape', () => {
     const onClose = vi.fn();
     render(

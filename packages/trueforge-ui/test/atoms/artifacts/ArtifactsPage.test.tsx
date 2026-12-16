@@ -14,7 +14,9 @@ import type {
   Artifact,
   ArtifactFile,
   ArtifactServer,
+  ListPermissionsRequest,
   ListPermissionsResponse,
+  ResourcePermission,
 } from '@/server/types.js';
 import { createMockArtifactAccessServer } from '../../server/mockArtifactAccessServer.js';
 import {
@@ -65,28 +67,35 @@ function WithRuntime({ children }: { children: ReactNode }) {
 function renderWith(
   artifactServer: ArtifactServer | undefined,
   ui = <ArtifactsPage />,
-  { shareAs, manageIds }: { shareAs?: string; manageIds?: string[] } = {},
+  {
+    shareAs,
+    manageIds,
+    readIds = [],
+    listPermissions = vi.fn(async ({ resourceIds }: { resourceIds: string[] }): Promise<ListPermissionsResponse> => ({
+      data: {
+        type: 'artifact',
+        permissions: Object.fromEntries(
+          resourceIds.map(id => {
+            const granted: ResourcePermission[] = [];
+            if (manageIds?.includes(id) === true) granted.push('MANAGE');
+            if (readIds.includes(id)) granted.push('READ');
+            return [id, granted];
+          }),
+        ),
+      },
+    })),
+  }: {
+    shareAs?: string;
+    manageIds?: string[];
+    readIds?: string[];
+    listPermissions?: (request: ListPermissionsRequest) => Promise<ListPermissionsResponse>;
+  } = {},
 ) {
   const server = createMockAgentUIServer({
     catalog: createMockCatalog(),
     ...(artifactServer === undefined ? {} : { artifacts: artifactServer }),
     ...(shareAs === undefined ? {} : { artifactAccess: createMockArtifactAccessServer() }),
-    ...(manageIds === undefined
-      ? {}
-      : {
-          permissions: {
-            listPermissions: vi.fn(
-              async ({ resourceIds }: { resourceIds: string[] }): Promise<ListPermissionsResponse> => ({
-                data: {
-                  type: 'artifact',
-                  permissions: Object.fromEntries(
-                    resourceIds.map(id => [id, manageIds.includes(id) ? ['MANAGE'] : []]),
-                  ),
-                },
-              }),
-            ),
-          },
-        }),
+    ...(manageIds === undefined && readIds.length === 0 ? {} : { permissions: { listPermissions } }),
   });
   return render(
     <WithRuntime>
@@ -323,6 +332,41 @@ describe('ArtifactsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Actions for Q4 brief' }));
     expect(await screen.findByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Share' })).not.toBeInTheDocument();
+  });
+
+  it('requests grants for every listed artifact in one call', async () => {
+    const listPermissions = vi.fn(
+      async ({ resourceIds }: ListPermissionsRequest): Promise<ListPermissionsResponse> => ({
+        data: { type: 'artifact', permissions: Object.fromEntries(resourceIds.map(id => [id, ['READ']])) },
+      }),
+    );
+    renderWith(createMockArtifactServer({ listArtifacts: async () => ({ data: sample }) }), <ArtifactsPage />, {
+      shareAs: 'user-1',
+      readIds: ['a1', 'a2'],
+      listPermissions,
+    });
+    await screen.findByText('Q4 brief');
+    const artifactCalls = () => listPermissions.mock.calls.filter(([request]) => request.resourceType === 'artifact');
+    await waitFor(() => expect(artifactCalls()).toHaveLength(1));
+    expect(artifactCalls()[0]?.[0].resourceIds).toEqual(['a1', 'a2']);
+  });
+
+  it('hides Download in the row menu and the preview without read access', async () => {
+    renderWith(
+      createMockArtifactServer({
+        listArtifacts: async () => ({ data: sample }),
+        readArtifactFile: async () => new Blob(['# Hello'], { type: 'text/markdown' }),
+      }),
+      <ArtifactsPage />,
+      { readIds: ['a2'] },
+    );
+    fireEvent.click(await screen.findByText('Q4 brief'));
+    const panel = await screen.findByRole('complementary', { name: /Preview of/ });
+    expect(await within(panel).findByRole('button', { name: /^Close preview/ })).toBeInTheDocument();
+    expect(within(panel).queryByRole('button', { name: /^Download/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Eval results' }));
+    expect(await screen.findByRole('menuitem', { name: 'Download' })).toBeInTheDocument();
   });
 
   it('hides Share when the host provides no artifact access port', async () => {

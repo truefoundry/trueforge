@@ -106,10 +106,14 @@ export function useShareArtifactDialog(
   }, [copied]);
 
   // Inside onSettled the settling mutation still counts as pending, so one means it is the last grant write.
-  const revalidateGrantsWhenIdle = () =>
-    queryClient.isMutating({ mutationKey: grantsKey }) > 1
-      ? undefined
-      : queryClient.invalidateQueries({ queryKey: grantsKey });
+  // Grant writes can also change the viewer's own access (e.g. removing themselves), so permissions refresh too.
+  const revalidateGrantsWhenIdle = () => {
+    if (queryClient.isMutating({ mutationKey: grantsKey }) > 1) return undefined;
+    return Promise.all([
+      queryClient.invalidateQueries({ queryKey: grantsKey }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.permissions.all() }),
+    ]);
+  };
 
   const permissionMutation = useMutation(
     {
