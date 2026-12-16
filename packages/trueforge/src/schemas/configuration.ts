@@ -141,6 +141,7 @@ export const DEFAULT_CONFIGURATION_MANIFEST: ConfigurationManifest = {
  */
 export function hasEveryConfigurationSwitch(manifest: ConfigurationManifest): boolean {
   return (
+    !('auto_model_routing' in manifest) &&
     Object.keys(DEFAULT_CONFIGURATION_MANIFEST).every(key => key in manifest) &&
     // Rows saved before Auto moved under models lack its nested keys.
     Object.keys(DEFAULT_CONFIGURATION_MANIFEST.models).every(key => key in manifest.models) &&

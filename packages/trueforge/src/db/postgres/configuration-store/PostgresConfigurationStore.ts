@@ -24,7 +24,8 @@ function toRecord(row: Selectable<ConfigurationTable>): ConfigurationRecord {
 
 /**
  * Adds only the switches a row lacks, in one statement, so a concurrent save is never overwritten.
- * `||` is shallow, so `models` and its Auto routing are merged one level at a time.
+ * `||` is shallow, so `models` and its Auto routing are merged one level at a time, carrying over
+ * a legacy top-level `auto_model_routing` key if the row was written before migration or by an older server.
  */
 async function seedMissingSwitches({
   db,
@@ -40,13 +41,17 @@ async function seedMissingSwitches({
     .updateTable('configuration')
     .set({
       manifest: sql<ConfigurationManifest>`jsonb_set(
-        ${json(DEFAULT_CONFIGURATION_MANIFEST)} || manifest,
+        (${json(DEFAULT_CONFIGURATION_MANIFEST)} || manifest) - 'auto_model_routing',
         '{models}',
         (${json(DEFAULT_CONFIGURATION_MANIFEST.models)} || COALESCE(manifest -> 'models', '{}'::jsonb))
           || jsonb_build_object(
             'auto_routing',
             ${json(DEFAULT_CONFIGURATION_MANIFEST.models.auto_routing)}
-              || COALESCE(manifest -> 'models' -> 'auto_routing', '{}'::jsonb)
+              || COALESCE(
+                manifest -> 'models' -> 'auto_routing',
+                CASE WHEN jsonb_typeof(manifest -> 'auto_model_routing') = 'object' THEN manifest -> 'auto_model_routing' END,
+                '{}'::jsonb
+              )
           )
       )`,
     })

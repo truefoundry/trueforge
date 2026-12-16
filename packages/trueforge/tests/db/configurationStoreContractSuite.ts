@@ -107,6 +107,46 @@ export function runConfigurationStoreContractSuite(getEnv: () => ConfigurationSt
     expect(await readRawManifest('legacy')).toEqual(SEEDED);
   });
 
+  it('moves a legacy top-level auto_model_routing key under models.auto_routing on read', async () => {
+    const { store, insertRawManifest, readRawManifest } = getEnv();
+    await insertRawManifest({
+      tenant_id: 'pre-migration',
+      manifest_json:
+        '{"web_search":{"enabled":true},"memory":{"enabled":false},"auto_model_routing":{"enabled":true,"candidate_models":["acct/sonnet","acct/haiku"]},"models":{"names":["acct/sonnet","acct/haiku"]}}',
+    });
+
+    const expected = {
+      web_search: { enabled: true },
+      memory: { enabled: false },
+      models: {
+        names: ['acct/sonnet', 'acct/haiku'],
+        auto_routing: { enabled: true, candidate_models: ['acct/sonnet', 'acct/haiku'] },
+      },
+    };
+    expect((await store.getConfiguration('pre-migration'))?.manifest).toEqual(expected);
+    expect(await readRawManifest('pre-migration')).toEqual(expected);
+  });
+
+  it('prefers models.auto_routing and drops a stray top-level auto_model_routing key on read', async () => {
+    const { store, insertRawManifest, readRawManifest } = getEnv();
+    await insertRawManifest({
+      tenant_id: 'both-keys',
+      manifest_json:
+        '{"web_search":{"enabled":true},"memory":{"enabled":true},"auto_model_routing":{"enabled":false,"candidate_models":[]},"models":{"names":["acct/sonnet"],"auto_routing":{"enabled":true,"candidate_models":["acct/sonnet"]}}}',
+    });
+
+    const expected = {
+      web_search: { enabled: true },
+      memory: { enabled: true },
+      models: {
+        names: ['acct/sonnet'],
+        auto_routing: { enabled: true, candidate_models: ['acct/sonnet'] },
+      },
+    };
+    expect((await store.getConfiguration('both-keys'))?.manifest).toEqual(expected);
+    expect(await readRawManifest('both-keys')).toEqual(expected);
+  });
+
   it('leaves a complete row untouched on read', async () => {
     const { store, readRawManifest } = getEnv();
     const saved = await store.upsertConfiguration({

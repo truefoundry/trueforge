@@ -23,7 +23,11 @@ function recordColumns(eb: ExpressionBuilder<Database, 'configuration'>) {
   ];
 }
 
-/** Adds only the switches a row lacks, in one statement, so a concurrent save is never overwritten. */
+/**
+ * Adds only the switches a row lacks, in one statement, so a concurrent save is never overwritten.
+ * Carries over a legacy top-level `auto_model_routing` key if the row was written before migration
+ * or by an older server, then drops the old key.
+ */
 async function seedMissingSwitches({
   db,
   record,
@@ -36,7 +40,26 @@ async function seedMissingSwitches({
   }
   return await db
     .updateTable('configuration')
-    .set({ manifest: sql<string>`jsonb_patch(${jsonbBind(DEFAULT_CONFIGURATION_MANIFEST)}, manifest)` })
+    .set({
+      manifest: sql<string>`jsonb_remove(
+        jsonb_patch(
+          CASE
+            WHEN json_type(manifest, '$.auto_model_routing') = 'object'
+            THEN jsonb_set(
+              ${jsonbBind(DEFAULT_CONFIGURATION_MANIFEST)},
+              '$.models.auto_routing',
+              jsonb_patch(
+                ${jsonbBind(DEFAULT_CONFIGURATION_MANIFEST.models.auto_routing)},
+                jsonb_extract(manifest, '$.auto_model_routing')
+              )
+            )
+            ELSE ${jsonbBind(DEFAULT_CONFIGURATION_MANIFEST)}
+          END,
+          manifest
+        ),
+        '$.auto_model_routing'
+      )`,
+    })
     .where('tenant_id', '=', record.tenant_id)
     .returning(recordColumns)
     .executeTakeFirstOrThrow();
