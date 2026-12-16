@@ -2,7 +2,7 @@ import { OpenAPIHono } from '@hono/zod-openapi';
 import type { Context } from 'hono';
 import type { Logger } from 'winston';
 import { areCatalogSettingsAvailable, hasAdminRole, type ResolveRequestContext } from '../auth/identity';
-import { artifactsCapabilityForTenant } from '../config';
+import configuration, { artifactsCapabilityForTenant } from '../config';
 import {
   getAutoModelRoutingForTenant,
   isMemoryEnabledForTenant,
@@ -25,20 +25,35 @@ import {
 import { canRouteEveryCategory, listAutoCandidateModels } from '../runtime/autoModelRouting';
 import type { ResolveModelRouting } from '../runtime/modelRouting';
 import { sandboxEnvironmentsEnabled } from '../sandbox/environment/support';
-import { isLocalSandboxFallbackEnabled } from '../sandbox/localRuntime';
+import { SRT_HOST_BINARY_LABELS } from '../sandbox/local/core/hostRun';
+import { getCachedLocalSandboxSupport, isLocalSandboxFallbackEnabled } from '../sandbox/localRuntime';
 import type { SandboxEnvironmentVersionStatus } from '../schemas/sandboxEnvironment';
 import { hasTrueFoundrySandboxProviderConfig } from '../truefoundry/resolveTrueFoundrySandboxProviderConfig';
 import { hasConfiguredWebSearchProvider } from '../websearch/providers';
 
-/**
- * Why skills are unavailable, keyed off the default sandbox environment status.
- * `pending` is transient (retry); everything else (missing / failed) reads as not configured.
- */
-function skillDisabledReason(status: SandboxEnvironmentVersionStatus | undefined): string {
+function sandboxDisabledReasons(status: SandboxEnvironmentVersionStatus | undefined) {
   if (status === 'pending') {
-    return 'Skills run in a sandbox whose image is still being prepared — retry shortly.';
+    return {
+      sandbox: 'The sandbox image is still being prepared — retry shortly.',
+      skill: 'Skills run in a sandbox whose image is still being prepared — retry shortly.',
+    };
   }
-  return 'Skills run in a sandbox, which is not configured.';
+
+  const support = configuration.STANDALONE ? getCachedLocalSandboxSupport() : undefined;
+  if (support?.supported === false) {
+    // Probe diagnostics can contain host paths and process output. Only expose known package names.
+    const missing = Object.entries(SRT_HOST_BINARY_LABELS)
+      .filter(([name]) => support.attempts?.some(a => a.kind === 'host' && a.name === name && a.resolved === undefined))
+      .map(([, label]) => label);
+    const sandbox = missing.length
+      ? `Install the missing local sandbox packages (${missing.join(', ')}) or configure a hosted sandbox provider.`
+      : 'The local sandbox is unavailable on this host. Configure a hosted sandbox provider.';
+    return { sandbox, skill: `Skills require a sandbox. ${sandbox}` };
+  }
+  return {
+    sandbox: 'No sandbox provider is configured.',
+    skill: 'Skills run in a sandbox, which is not configured.',
+  };
 }
 
 /**
@@ -154,11 +169,10 @@ export function createCapabilitiesRouter<TTransaction>(deps: {
       hasTrueFoundrySandboxProviderConfig() ||
       isLocalSandboxFallbackEnabled() ||
       (await deps.sandboxEnvironmentStore.hasUsableEnvironment({ tenant_id: requestContext.tenant_id }));
-    // Only read the default row on the disabled path, where its status turns "not configured"
-    // into the more useful "still being prepared".
-    const skillDisabled = sandboxEnabled
+    // A pending image can become usable even when the local fallback is unavailable.
+    const disabledReasons = sandboxEnabled
       ? undefined
-      : skillDisabledReason(
+      : sandboxDisabledReasons(
           (await deps.sandboxEnvironmentStore.getDefaultEnvironment({ tenant_id: requestContext.tenant_id }))?.version
             .status,
         );
@@ -221,9 +235,10 @@ export function createCapabilitiesRouter<TTransaction>(deps: {
         data: {
           sandbox: {
             enabled: sandboxEnabled,
+            ...(disabledReasons && { reason: disabledReasons.sandbox }),
             environments: { enabled: sandboxEnvironmentsEnabled() },
           },
-          skill: skillDisabled === undefined ? { enabled: true } : { enabled: false, reason: skillDisabled },
+          skill: disabledReasons ? { enabled: false, reason: disabledReasons.skill } : { enabled: true },
           settings: settingsCapability({
             isAdmin: hasAdminRole(requestContext),
             ownsCatalogs: areCatalogSettingsAvailable(),

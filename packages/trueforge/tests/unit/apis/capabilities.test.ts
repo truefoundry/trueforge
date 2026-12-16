@@ -229,6 +229,7 @@ describe('capabilities routers', () => {
       data: {
         sandbox: {
           enabled: false,
+          reason: 'No sandbox provider is configured.',
           environments: { enabled: true },
         },
         skill: {
@@ -598,6 +599,31 @@ describe('capabilities routers', () => {
     expect(body).toHaveProperty('data.session_sharing', { granularity });
   });
 
+  it('names only missing host packages when the local sandbox probe fails', async () => {
+    disableOidcAuth();
+    setCachedLocalSandboxSupport({
+      supported: false,
+      platform: 'linux',
+      reason: 'probe output with local paths',
+      attempts: [
+        { kind: 'host', name: 'bwrap', resolved: undefined },
+        { kind: 'host', name: 'socat', resolved: '/usr/bin/socat' },
+        { kind: 'host', name: 'rg', resolved: undefined },
+      ],
+    });
+
+    const response = await makeRouter().request('/');
+    expect(response.status).toBe(200);
+    const reason =
+      'Install the missing local sandbox packages (bubblewrap, ripgrep) or configure a hosted sandbox provider.';
+    expect(await response.json()).toMatchObject({
+      data: {
+        sandbox: { enabled: false, reason },
+        skill: { enabled: false, reason: `Skills require a sandbox. ${reason}` },
+      },
+    });
+  });
+
   it('reports sandbox + skill enabled when local fallback is cached and no image status exists', async () => {
     disableOidcAuth();
     mockActiveDefaultStatus = undefined;
@@ -663,16 +689,21 @@ describe('capabilities routers', () => {
     });
   });
 
-  it('reports sandbox disabled with a "being prepared" skill reason while the image is still pending', async () => {
+  it('prioritizes a pending sandbox image over a failed local probe', async () => {
     disableOidcAuth();
     mockActiveDefaultStatus = 'pending';
+    setCachedLocalSandboxSupport({ supported: false, reason: 'local probe failed' });
     const router = makeRouter();
 
     const response = await router.request('/');
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
       data: {
-        sandbox: { enabled: false, environments: { enabled: true } },
+        sandbox: {
+          enabled: false,
+          reason: 'The sandbox image is still being prepared — retry shortly.',
+          environments: { enabled: true },
+        },
         skill: {
           enabled: false,
           reason: 'Skills run in a sandbox whose image is still being prepared — retry shortly.',
@@ -876,6 +907,7 @@ describe('capabilities routers', () => {
         data: {
           sandbox: {
             enabled: false,
+            reason: 'No sandbox provider is configured.',
             environments: { enabled: true },
           },
           skill: {
@@ -899,6 +931,7 @@ describe('capabilities routers', () => {
         data: {
           sandbox: {
             enabled: false,
+            reason: 'No sandbox provider is configured.',
             environments: { enabled: true },
           },
           skill: {
