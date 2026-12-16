@@ -229,19 +229,18 @@ export function parseMcpToolArgs(argsText: string | undefined): {
 export const APPROVAL_ARGS_MAX_CHARS = 2000;
 
 /**
- * The arguments a reviewer approves, pretty-printed: for an MCP call the wrapped `input`, not the
- * `{ mcp_server, tool_name, input }` envelope. Cut at {@link APPROVAL_ARGS_MAX_CHARS} with a note.
- * Undefined when there is nothing to show.
+ * The arguments a reviewer approves, pretty-printed. Only a `call_tool` call is unwrapped to the
+ * `input` it forwards; every other tool, including the other MCP meta tools and a direct tool whose
+ * own arguments happen to be named `mcp_server` or `tool_name`, shows its arguments as they are.
+ * Cut at {@link APPROVAL_ARGS_MAX_CHARS} with a note. Undefined when there is nothing to show.
  */
-export function approvalArgsPreview(argsText: string | undefined): string | undefined {
+export function approvalArgsPreview(argsText: string | undefined, toolName?: string): string | undefined {
   if (!argsText?.trim()) return undefined;
   let text = argsText.trim();
   try {
-    const parsed = JSON.parse(text) as unknown;
-    const isMcpEnvelope =
-      parsed !== null && typeof parsed === 'object' && 'mcp_server' in parsed && 'tool_name' in parsed;
-    const shown = isMcpEnvelope ? (parsed as { input?: unknown }).input : parsed;
-    if (shown === undefined || (typeof shown === 'object' && shown !== null && Object.keys(shown).length === 0)) {
+    const parsed: unknown = JSON.parse(text);
+    const shown = toolName === 'call_tool' && isUnknownRecord(parsed) && 'input' in parsed ? parsed.input : parsed;
+    if (shown === undefined || (isUnknownRecord(shown) && Object.keys(shown).length === 0)) {
       return undefined;
     }
     text = JSON.stringify(shown, null, 2);

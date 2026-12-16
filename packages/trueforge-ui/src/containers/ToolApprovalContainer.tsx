@@ -50,7 +50,7 @@ export function ToolApprovalContainer({
   const canManageSession = useActiveSessionCanManage();
   const { mcpServer, innerToolName } = parseMcpToolArgs(argsText);
   const displayToolName = innerToolName && mcpServer ? `${innerToolName} (${mcpServer})` : toolName;
-  const args = useMemo(() => approvalArgsPreview(argsText), [argsText]);
+  const args = useMemo(() => approvalArgsPreview(argsText, toolName), [argsText, toolName]);
   const [selectedDenyOptionId, setSelectedDenyOptionId] = useState<string | null>(null);
   const [denialReason, setDenialReason] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
