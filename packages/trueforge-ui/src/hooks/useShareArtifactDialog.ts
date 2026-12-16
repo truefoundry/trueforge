@@ -4,7 +4,6 @@ import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useToasterOptional } from '../containers/ToasterContainer.js';
-import { useOptionalCurrentUser } from '../contexts/CurrentUserContext.js';
 import { buildArtifactShareHref } from '../routing/paths.js';
 import { useOptionalResolvedRoutes } from '../routing/ResolvedRoutesContext.js';
 import { useServerQueryClient } from '../server/queryClient.js';
@@ -23,7 +22,7 @@ import {
   toUserSubjects,
   type ArtifactShareOwner,
 } from './shareArtifactDialogHelpers.js';
-import { useResourcePermissions } from './useResourcePermissions.js';
+import { useCanManageArtifact } from './useCanManageArtifact.js';
 
 export const ARTIFACT_SHARE_PRIVATE = 'private' as const;
 export const ARTIFACT_SHARE_TENANT = 'tenant' as const;
@@ -65,15 +64,7 @@ export function useShareArtifactDialog(
   const hasArtifact = artifactId != null && artifactId.length > 0;
   const artifactAccess = server?.artifactAccess;
   const owner = ownerFromSubject(artifact?.createdBySubject);
-  const currentUser = useOptionalCurrentUser();
-  const isOwner = owner != null && currentUser?.subjectId != null && currentUser.subjectId === owner.id;
-  const permissionResourceIds = useMemo(
-    () => (enabled && artifactAccess != null && artifactId != null && artifactId.length > 0 ? [artifactId] : []),
-    [artifactAccess, artifactId, enabled],
-  );
-  const { allows } = useResourcePermissions({ resourceType: 'artifact', resourceIds: permissionResourceIds });
-  // Creators and managers can update permissions; without a port the share UI stays hidden.
-  const canManage = artifactAccess != null && (isOwner || allows(artifactId, 'MANAGE'));
+  const canManage = useCanManageArtifact(artifact, { enabled });
   const [tenantId, setTenantId] = useState<string | undefined>();
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);

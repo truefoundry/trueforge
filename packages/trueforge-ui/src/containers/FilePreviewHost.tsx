@@ -13,7 +13,7 @@ import { useFilePreview, type SandboxFilePreviewTarget } from '../filePreview/Fi
 import { folderFileTarget } from '../filePreview/folderFileTarget.js';
 import { clampPreviewWidth, defaultPreviewWidth, sessionArtifactsReservedPx } from '../filePreview/previewPaneWidth.js';
 import { useLoadedFilePreview } from '../filePreview/useLoadedFilePreview.js';
-import { useActiveSessionCanManage } from '../hooks/useResourcePermissions.js';
+import { useCanManageArtifact } from '../hooks/useCanManageArtifact.js';
 import { Icon } from '../icons/Icon.js';
 import { useSlot } from '../theme/SlotsProvider.js';
 import { filenameFromPath, triggerBrowserDownload } from '../utils/triggerBrowserDownload.js';
@@ -68,7 +68,7 @@ export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }:
   const isMobile = useIsMobile();
   const toaster = useToasterOptional();
   const track = useTrackAnalytics();
-  const canManageSession = useActiveSessionCanManage();
+  const canManageArtifact = useCanManageArtifact(preview.target?.artifact);
   const artifactsListOpen = useSessionArtifactsVisible();
   const [reloadToken, setReloadToken] = useState(0);
   const [downloadBusy, setDownloadBusy] = useState(false);
@@ -132,9 +132,9 @@ export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }:
   const { folder } = target;
   // Fill without a portal target is already the whole drawer; expand would not change the layout.
   const canExpandFullPage = !fillContainer || fullPagePortalTarget != null;
-  // Session viewers/editors keep preview; only creators and managers can share artifacts.
+  // The previewed artifact decides Share, not the active chat session: the library opens artifacts of any session.
   const shareControl =
-    shareArtifact == null || !canManageSession ? undefined : (
+    shareArtifact == null || !canManageArtifact ? undefined : (
       <LightTooltip title="Share" side="bottom">
         <span className="inline-flex">
           <ShareArtifactDialog

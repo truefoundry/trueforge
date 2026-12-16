@@ -79,6 +79,7 @@ function ArtifactsPageBody() {
   });
   const pageToken = pageCursor.scope === pageScope ? pageCursor.token : undefined;
   const previewOpen = preview.target != null;
+  const previewFullPage = preview.presentation === 'full' && fullPagePortalTarget != null;
 
   // The preview target outlives this page in a shared provider, so clear it on both ends.
   useEffect(() => {
@@ -229,6 +230,10 @@ function ArtifactsPageBody() {
         hideHeader
         size="2xl"
         bodyClassName="overflow-hidden"
+        className={cn(
+          previewFullPage &&
+            'invisible backdrop:bg-transparent backdrop:backdrop-blur-none dark:backdrop:bg-transparent',
+        )}
       >
         <FilePreviewHost fillContainer fullPagePortalTarget={fullPagePortalTarget} />
       </SideDrawer>

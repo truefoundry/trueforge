@@ -161,7 +161,8 @@ Notes on behaviour:
   `?view=shared-session&sessionId=:sessionId` on the host page.
 - Artifact row clicks and `/artifacts/:artifactRef` links open the preview
   drawer. Copied share links use `/artifacts/share/:artifactRef` and open the
-  preview maximized.
+  preview maximized. Without `withRouter`, the link is `?sharedArtifact=:artifactRef`
+  on the host page; it opens the maximized preview once and is then removed from the URL.
 - A `/sessions/:sessionId` link is resolved through `getSession` so the chat
   opens with its own agent binding and mutability rather than as a new draft.
 - `/build-agent` is used for a fresh builder; after its draft session persists,

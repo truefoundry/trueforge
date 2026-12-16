@@ -1,4 +1,5 @@
 import { artifactRef } from '../utils/artifactRef.js';
+import { SHARED_ARTIFACT_QUERY } from '../utils/artifactShareUrl.js';
 import { clearEnvironmentShareSearch } from '../utils/environmentShareUrl.js';
 import { clearLibraryShareSearch } from '../utils/libraryShareUrl.js';
 import {
@@ -187,7 +188,7 @@ export function buildSharedSessionHref({
   return url.toString();
 }
 
-/** Absolute artifact preview URL for the share dialog copy action. */
+/** Absolute artifact preview URL for the share dialog copy action; a query link when the host has no router. */
 export function buildArtifactShareHref({
   artifact,
   routes,
@@ -198,19 +199,30 @@ export function buildArtifactShareHref({
   href?: string;
 }): string {
   const ref = artifactRef(artifact);
-  const place: RoutePlace = { type: 'sharedArtifact', artifactRef: ref };
   const url = new URL(href);
-  const artifactPath = routes == null ? null : buildPath(place, routes);
-  if (routes != null) {
-    if (artifactPath == null) return '';
-    const basename = routes.basename.endsWith('/') ? routes.basename.slice(0, -1) : routes.basename;
-    url.pathname = `${basename}${artifactPath}` || '/';
-    url.search = sanitizeSearchForPlace(place, url.search);
+  if (routes == null) {
+    // Another place's share query would open alongside the preview, so only host params survive.
+    writeSessionShareSearch(url.searchParams, {
+      sessionId: null,
+      agentId: null,
+      tab: null,
+      view: null,
+      timeRange: null,
+      createdByMe: null,
+    });
+    clearScheduleShareSearch(url.searchParams);
+    clearEnvironmentShareSearch(url.searchParams);
+    clearLibraryShareSearch(url.searchParams);
+    url.searchParams.set(SHARED_ARTIFACT_QUERY, ref);
     url.hash = '';
     return url.toString();
   }
-  url.pathname = `/artifacts/share/${encodeURIComponent(ref)}`;
-  url.search = '';
+  const place: RoutePlace = { type: 'sharedArtifact', artifactRef: ref };
+  const artifactPath = buildPath(place, routes);
+  if (artifactPath == null) return '';
+  const basename = routes.basename.endsWith('/') ? routes.basename.slice(0, -1) : routes.basename;
+  url.pathname = `${basename}${artifactPath}` || '/';
+  url.search = sanitizeSearchForPlace(place, url.search);
   url.hash = '';
   return url.toString();
 }

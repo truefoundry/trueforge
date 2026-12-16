@@ -165,7 +165,7 @@ describe('buildPath', () => {
     ).toBe('https://app.example/embed?view=shared-session&theme=dark&sessionId=sess-1');
   });
 
-  it('builds routed and fallback artifact share hrefs', () => {
+  it('builds routed and query-fallback artifact share hrefs', () => {
     const withBasename = resolveRoutesConfig({ basename: '/trueforge' });
     expect(
       buildArtifactShareHref({
@@ -180,7 +180,14 @@ describe('buildPath', () => {
         routes: null,
         href: 'https://app.example/embed?theme=dark',
       }),
-    ).toBe('https://app.example/artifacts/share/dummy-file--01abc');
+    ).toBe('https://app.example/embed?theme=dark&sharedArtifact=dummy-file--01abc');
+    expect(
+      buildArtifactShareHref({
+        artifact: { id: '01abc', name: 'Dummy File' },
+        routes: null,
+        href: 'https://app.example/embed?theme=dark&view=sessions&agentId=agent-1&sessionId=s1',
+      }),
+    ).toBe('https://app.example/embed?theme=dark&sharedArtifact=dummy-file--01abc');
     const disabled = resolveRoutesConfig({ basename: '/trueforge', paths: { sharedArtifact: false } });
     expect(
       buildArtifactShareHref({

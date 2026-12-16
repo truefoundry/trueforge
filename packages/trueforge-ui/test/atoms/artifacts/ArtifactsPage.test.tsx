@@ -228,6 +228,23 @@ describe('ArtifactsPage', () => {
     );
   });
 
+  it('hides the drawer and its backdrop behind a maximized shared preview', async () => {
+    renderWith(
+      createMockArtifactServer({
+        listArtifacts: async () => ({ data: sample }),
+        getArtifact: async () => q4Brief,
+      }),
+      <div data-slot="aui_main-pane">
+        <ArtifactsPage />
+        <OpenArtifactRoute shared />
+      </div>,
+    );
+
+    await screen.findByRole('complementary', { name: 'Preview of Q4 brief' });
+    const drawer = document.querySelector('dialog.aui-side-drawer');
+    expect(drawer).toHaveClass('invisible', 'backdrop:bg-transparent');
+  });
+
   it('opens shared artifact deep links in the full presentation', async () => {
     const getArtifact = vi.fn(async () => q4Brief);
     renderWith(
