@@ -11,6 +11,7 @@ import { Avatar, AvatarFallback } from './primitives/Avatar.js';
 import { Button } from './primitives/Button.js';
 import { DropdownMenu, DropdownMenuItem } from './primitives/DropdownMenu.js';
 import { MultiSelectInput } from './primitives/MultiSelectInput.js';
+import { Skeleton } from './primitives/Skeleton.js';
 import { getUserInitials } from './UserAvatar.js';
 
 export type ShareAccessPermission = 'private' | 'tenant';
@@ -61,8 +62,17 @@ export function RoleSelect({
   onRemove?: () => void;
   variant?: 'inline' | 'field';
 }) {
-  const selected = options.find(option => option.value === value) ?? options[0];
-  if (selected == null) return null;
+  const selected = options.find(option => option.value === value);
+  if (selected == null) {
+    return (
+      <Skeleton
+        role="status"
+        aria-busy="true"
+        aria-label={ariaLabel}
+        className={variant === 'field' ? 'h-8 w-24 shrink-0' : 'h-4 w-16 shrink-0'}
+      />
+    );
+  }
 
   return (
     <DropdownMenu

@@ -139,7 +139,9 @@ export function SharePermissionsContent({
           {collaborators.map(grant => {
             const label = grant.displayName ?? grant.email ?? grant.subjectId;
             const roleValue = grant.role;
-            const canEditRole = roleOptions != null && roleValue != null && onCollaboratorRoleChange != null;
+            const canEditRole =
+              roleOptions != null && roleOptions.length > 0 && roleValue != null && onCollaboratorRoleChange != null;
+            const roleLabel = roleOptions?.find(option => option.value === roleValue)?.label ?? FIXED_VIEW_ROLE.label;
             return (
               <PersonRow
                 key={grant.subjectId}
@@ -159,7 +161,7 @@ export function SharePermissionsContent({
                         />
                       ),
                     }
-                  : { roleLabel: FIXED_VIEW_ROLE.label })}
+                  : { roleLabel })}
               />
             );
           })}
