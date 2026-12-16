@@ -97,6 +97,15 @@ export class ToolSet implements IToolSet {
       );
     }
 
+    const unknownApprovalTools = this.toolSelectorPolicy.missingApprovalLiterals(tools);
+    if (unknownApprovalTools.length > 0) {
+      throw new McpConnectionError(
+        `Unknown tool(s) in require_approval_for_tools for MCP server ${this.name}: ${unknownApprovalTools.join(', ')}. ` +
+          `Available tools: ${tools.map(t => t.name).join(', ')}`,
+        422,
+      );
+    }
+
     return {
       result: { tools: this.toolSelectorPolicy.filterAndAnnotate(tools) },
       newConnectionInfo: this.withApprovalPolicies(response.newConnectionInfo),

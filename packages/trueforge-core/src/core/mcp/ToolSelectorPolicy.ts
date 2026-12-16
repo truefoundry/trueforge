@@ -52,6 +52,15 @@ export class ToolSelectorPolicy {
     return literalToolNames(this.enableTools).filter(name => !availableNames.has(name));
   }
 
+  /**
+   * Literal require_approval_for_tools names that are not present on the server (caller throws if
+   * non-empty). A misspelt name would otherwise match nothing and leave the real tool with no approval.
+   */
+  missingApprovalLiterals(tools: AgentToolSchema[]): string[] {
+    const availableNames = new Set(tools.map(t => t.name));
+    return literalToolNames(this.requireApprovalForTools).filter(name => !availableNames.has(name));
+  }
+
   /** Filter by enable/disable, record the resolved allow-list, and annotate per-tool preload. */
   filterAndAnnotate(tools: AgentToolSchema[]): AgentToolSchema[] {
     const filtered = tools.filter(tool =>

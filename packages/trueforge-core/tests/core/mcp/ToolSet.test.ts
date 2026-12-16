@@ -141,3 +141,28 @@ describe('ToolSet init info approval policies', () => {
     expect(initInfoOf(called)).toBeUndefined();
   });
 });
+
+describe('ToolSet require_approval_for_tools validation', () => {
+  function makeToolSetWithApproval(requireApprovalForTools: string[]): ToolSet {
+    return new ToolSet({
+      source: makeSource({}),
+      selectors: { ...SELECTORS, requireApprovalForTools },
+      preload: false,
+      approvalPolicies: undefined,
+    });
+  }
+
+  it('rejects a misspelt tool name instead of silently leaving the real tool without approval', async () => {
+    const toolSet = makeToolSetWithApproval(['fast_tme']);
+    await expect(toolSet.listTools()).rejects.toMatchObject({
+      statusCode: 422,
+      message: expect.stringMatching(/fast_tme[\s\S]*Available tools: fast_time/),
+    });
+  });
+
+  it('accepts a real tool name and the approval tags', async () => {
+    for (const selectors of [['fast_time'], ['@all'], ['@write', '@destructive'], []]) {
+      await expect(makeToolSetWithApproval(selectors).listTools()).resolves.toBeDefined();
+    }
+  });
+});
