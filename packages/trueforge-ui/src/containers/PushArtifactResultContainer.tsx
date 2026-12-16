@@ -80,7 +80,7 @@ export function PushArtifactResultContainer({ toolCallId, artifactId, name }: Pu
   const [artifact, setArtifact] = useState<Artifact | null>(null);
   const [fetchFailed, setFetchFailed] = useState(false);
   const [downloadBusy, setDownloadBusy] = useState(false);
-  const artifactAllows = useArtifactAllows(artifact);
+  const { allows: artifactAllows } = useArtifactAllows(artifact);
 
   // When ArtifactServer is missing or getArtifact failed, report unavailable so the
   // message can keep its sandbox_artifacts fence instead of hiding it behind a dead chip.

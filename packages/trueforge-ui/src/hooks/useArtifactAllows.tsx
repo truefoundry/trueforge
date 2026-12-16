@@ -8,6 +8,7 @@ import { useResourcePermissions, type UseResourcePermissionsResult } from './use
 type ArtifactListPermissions = {
   ids: ReadonlySet<string>;
   allows: UseResourcePermissionsResult['allows'];
+  loading: boolean;
 };
 
 const ArtifactListPermissionsContext = createContext<ArtifactListPermissions | null>(null);
@@ -24,16 +25,19 @@ export function ArtifactPermissionsProvider({
   children: ReactNode;
 }) {
   const resourceIds = useMemo(() => artifacts.map(artifact => artifact.id), [artifacts]);
-  const { allows } = useResourcePermissions({ resourceType: 'artifact', resourceIds });
-  const value = useMemo(() => ({ ids: new Set(resourceIds), allows }), [allows, resourceIds]);
+  const { allows, loading } = useResourcePermissions({ resourceType: 'artifact', resourceIds });
+  const value = useMemo(() => ({ ids: new Set(resourceIds), allows, loading }), [allows, loading, resourceIds]);
   return <ArtifactListPermissionsContext.Provider value={value}>{children}</ArtifactListPermissionsContext.Provider>;
 }
 
-/** Grant check for one artifact; it only requests its own grants when no list provider above includes it. */
+/**
+ * Grant check for one artifact; it only requests its own grants when no list provider above includes it.
+ * `loading` lets callers tell a denied grant from one that is still being fetched.
+ */
 export function useArtifactAllows(
   artifact: Artifact | null | undefined,
   options?: { enabled?: boolean },
-): (permission: ResourcePermission) => boolean {
+): { allows: (permission: ResourcePermission) => boolean; loading: boolean } {
   const enabled = options?.enabled ?? true;
   const listPermissions = useContext(ArtifactListPermissionsContext);
   const artifactId = artifact?.id;
@@ -43,6 +47,11 @@ export function useArtifactAllows(
     [artifactId, enabled, listProvidesGrants],
   );
   const singleFetch = useResourcePermissions({ resourceType: 'artifact', resourceIds: singleIds });
-  const allows = listProvidesGrants ? listPermissions.allows : singleFetch.allows;
-  return useCallback((permission: ResourcePermission) => allows(artifactId, permission), [allows, artifactId]);
+  const source = listProvidesGrants ? listPermissions : singleFetch;
+  const { allows: sourceAllows } = source;
+  const allows = useCallback(
+    (permission: ResourcePermission) => sourceAllows(artifactId, permission),
+    [artifactId, sourceAllows],
+  );
+  return { allows, loading: source.loading };
 }

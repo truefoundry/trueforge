@@ -38,6 +38,8 @@ export function useShareArtifactDialog(
   permission: ArtifactSharePermission;
   tenantRole: ArtifactAccessRole;
   canManage: boolean;
+  /** True while the viewer's grants load, when a missing manage grant does not yet mean access was lost. */
+  permissionsLoading: boolean;
   canChangePermission: boolean;
   canShare: boolean;
   loading: boolean;
@@ -65,7 +67,7 @@ export function useShareArtifactDialog(
   const hasArtifact = artifactId != null && artifactId.length > 0;
   const artifactAccess = server?.artifactAccess;
   const owner = ownerFromSubject(artifact?.createdBySubject);
-  const canManage = useCanManageArtifact(artifact, { enabled });
+  const { canManage, loading: permissionsLoading } = useCanManageArtifact(artifact, { enabled });
   const [tenantId, setTenantId] = useState<string | undefined>();
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -368,6 +370,7 @@ export function useShareArtifactDialog(
     permission,
     tenantRole,
     canManage,
+    permissionsLoading,
     canChangePermission,
     canShare,
     loading: loading || grantsLoading,

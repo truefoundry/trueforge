@@ -29,8 +29,8 @@ type ArtifactRowActionsProps = Pick<ArtifactsTableProps, 'onDownload' | 'onEdit'
 
 /** Share stays hidden unless the viewer can manage this artifact, because the dialog cannot load grants otherwise. */
 function ArtifactRowActions({ artifact, onDownload, onEdit, onShare }: ArtifactRowActionsProps) {
-  const canManage = useCanManageArtifact(artifact);
-  const allows = useArtifactAllows(artifact);
+  const { canManage } = useCanManageArtifact(artifact);
+  const { allows } = useArtifactAllows(artifact);
   return (
     <DropdownMenu
       align="end"
