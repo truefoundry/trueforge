@@ -1,5 +1,48 @@
 # @truefoundry/trueforge-core
 
+## 0.190.0-rc.1
+
+### Patch Changes
+
+- fd02f31: Add access-control store reads and writes for role grants and `getOwnedIds` on the artifact store. `POST /api/internal/list-permissions` now takes `resources` and returns one `{ type, permissions }` per type, adds `artifact` resources (`READ`, `WRITE`, `MANAGE`), and resolves access shared through role grants, including artifact grants to the caller's teams and virtual account. Sessions report `USE` to their owner and to anyone they are shared with. Add `GET /api/v1/role-assignments` to list who holds a role on an artifact, and `POST /api/v1/role-assignments` to grant and revoke artifact roles; granting a role to the artifact creator is rejected. Artifact get, files, update and listing (API and agent tools) honour granted roles, so editors' agents can push versions to shared artifacts; artifacts the caller cannot read return 404 / "Artifact not found".
+- 5ee1b1d: Add `config.artifacts.enabled` to the agent spec (default `false`, requires the sandbox); when on, the agent gets `push_artifact`, `pull_artifact` and `list_artifacts`. Capabilities report artifacts as `disabled` when the feature flag is on but no sandbox is available.
+- 563706b: Show calls made by a Code Mode script one level below the sandbox card that ran them, and add metrics for Code Mode approval wait time, pending approvals, refused calls, and dispatch failures.
+- 048903e: Retry the Code Mode NATS connect for about 16 seconds (15 attempts, 1s apart, 3s per attempt) instead of 3 attempts over 0.75s. A sandbox that just started or resumed serves exec before its NATS listener is up, and the preview proxy answers 502 until then, which made Code Mode fail the turn with "NATS bridge setup failed".
+- d5bdd12: Tool calls made from inside a Code Mode script now ask for approval instead of being refused. A gated
+  call parks the script, raises an approval card naming the sandbox run that made it, and resumes with
+  the user's answer. The decision is made only on the host: the sandbox MCP client no longer runs its
+  own destructive-tool check, and the new `CODE_MODE_APPROVALS_ENABLED` flag (default off) turns the
+  wait on. The Sandbox owns the approval broker and enable flag; the orchestrator drains, settles, and
+  cancels through that shared reference.
+
+  A refused call is an answer rather than a failure, so `call_tool` returns a `ToolCallDenied` instead
+  of raising: its `cause` separates a person's "no" from a wait that timed out, and a tool that ran and
+  genuinely broke still raises. The card counts down to the deadline so it is clear how long is left to
+  answer, and reads as expired once it passes. Approving a tool for the session also clears any other
+  calls already waiting on that tool. `tool.approval_required` gained `sandbox_source_tool_call_id` and
+  `expires_at`, and its `tool_calls` may now carry a whole tool call rather than a reference, since no
+  model message names a harness-minted call.
+
+  A gated call waits `CODE_MODE_APPROVAL_TIMEOUT_MS` (default 1 minute) for an answer. The sandbox run
+  waiting on it now outlives the whole wait, covering the decision window and the MCP call an allow
+  replays, so it is no longer killed before the answer lands; an operator who configured a longer
+  `exec_timeout_ms` keeps it. The default `exec_timeout_ms` is also raised from 1 minute to 2 minutes.
+
+- dff0eec: When Auto routing switches a thread to a model whose context window cannot hold the conversation, the context is now compacted on the previous model before the switch, instead of failing the summary call on the smaller model.
+- c67b6e4: Emit resolved MCP tool info for deferred `call_tool` invocations on their finish stream delta and persist the resolved tool info on the final `model.message` event.
+- 899fc38: A tool approved for the session, or for a number of minutes, now keeps that approval across later turns. When an MCP server first connected while running a tool, it recorded that connection without the tool's stored approval policies, which erased them from the session and made the next turn ask for approval again. This hit servers reached through deferred tool loading, where the tools are discovered on demand rather than preloaded.
+- 53e8b53: Security: refresh body-parser, cross-spawn, follow-redirects, node-forge and tar in the lockfile (pnpm up) and bump the direct ws dependency, fixing Critical/High advisories in the server image.
+- e126450: Auto model routing keeps only the offered categories, with scores between 0 and 1, from a decision model's response before recording it in session events.
+- 3368627: `pull_artifact` now writes to one sandbox directory per artifact, replacing the previous pull only after every file downloads, and is limited to 10 pulls per turn.
+- c6d548d: Clarify in the `push_artifact` tool description that it must be called only after sandbox file creation or modification completes, never in parallel.
+- Start the 0.190.0 release candidate line.
+- 1105244: Move model request options and outbound header building out of the LLM client files so LLM and decision models share one owner.
+- abdb45c: `server_name` on built-in tool info is optional, so tool calls saved before it was added still validate. New tool calls always include it.
+- 6cc7e81: Built-in tool calls now always include the name of the server that provides them.
+- a0d68aa: Tool info accepts `trueforge-system` as an alias of `truefoundry-system` for built-in tools. The server continues emitting `truefoundry-system`, and the UI runtime treats both as the same type.
+- f368cf0: Add the `update_artifact` tool to rename an artifact, returning it like the update artifact API. `push_artifact` now takes a file or directory `path` (`entry_point` is optional for a single file) and no longer returns a URL. The artifacts instructions tell the Agent to pull earlier work before editing it and to push files only when the user asks to save, keep, share, publish or export them, or to change an artifact, in any words (the user need not say "artifact"); a rename renames both the artifact and the file it names. A push path containing a symlink is rejected.
+- c5ed857: MCP tools/list pagination now fails once a listing exceeds aggregate page, item, or byte caps instead of walking fresh cursors indefinitely. The byte cap counts each full response, including fields such as `_meta` that the harness does not keep.
+
 ## 0.189.0
 
 ### Patch Changes
