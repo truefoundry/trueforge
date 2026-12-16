@@ -72,46 +72,78 @@ Changes to access take effect immediately. While general access is **Everyone wi
 
 ### Share from the SDK
 
-Grants are managed with [Update session grants](/api-reference/agent-sessions/update-session-grants), which adds and removes access in one request, and listed with [List session grants](/api-reference/agent-sessions/list-session-grants). Look up the people to share with through [List users](/api-reference/users/list-users).
+Grants are managed with [Update session grants](/api-reference/agent-sessions/update-session-grants), which adds and removes access in one request, and listed with [List session grants](/api-reference/agent-sessions/list-session-grants).
+
+Use a [connected client](/api/use-agent#install-and-connect) and the ID of a session you created (`sessionId` in TypeScript, `session_id` in Python). Choose one audience below.
+
+#### Share with one person
+
+[List users](/api-reference/users/list-users) searches for a substring in both email and display name. Check that the server supports individual sharing, then look across all pages for one exact email match. Stop if the result is missing or ambiguous.
 
 <CodeGroup>
 ```typescript TypeScript wrap
-import { TrueForge } from '@truefoundry/trueforge-sdk';
+const { data: capabilities } = await client.server.getCapabilities();
+if (capabilities.sessionSharing.granularity !== 'subject') {
+  throw new Error('This server only supports tenant-wide sharing.');
+}
 
-const client = new TrueForge({ baseUrl: process.env.TRUEFORGE_BASE_URL ?? 'http://localhost:8790' });
+const email = 'alice@example.com';
+const ids: string[] = [];
+for await (const user of await client.users.list({ query: email })) {
+  if (user.email.toLowerCase() === email.toLowerCase()) ids.push(user.id);
+}
+const [subjectId] = ids;
+if (ids.length !== 1 || !subjectId) throw new Error('Expected one matching user.');
 
-const { data: users } = await client.users.list({ query: 'alice@example.com' });
-const alice = { subjectType: 'user' as const, subjectId: users[0].id };
-
-// Share with Alice, then stop sharing with her.
+const alice = { subjectType: 'user' as const, subjectId };
 await client.sessions.updateGrants(sessionId, { grant: [alice] });
-await client.sessions.updateGrants(sessionId, { revoke: [alice] });
-
-// Share with everyone in the tenant, then make the session restricted again.
-const { data: me } = await client.auth.me();
-const everyone = { subjectType: 'tenant' as const, subjectId: me.tenantId };
-await client.sessions.updateGrants(sessionId, { grant: [everyone] });
-await client.sessions.updateGrants(sessionId, { revoke: [everyone] });
+// To remove access later:
+// await client.sessions.updateGrants(sessionId, { revoke: [alice] });
 ```
 
 ```python Python wrap
-import os
-from trueforge_sdk import SessionGrantSubject, TrueForge
+from trueforge_sdk import SessionGrantSubject
 
-client = TrueForge(base_url=os.environ.get("TRUEFORGE_BASE_URL", "http://localhost:8790"))
+capabilities = client.server.get_capabilities().data
+if capabilities.session_sharing.granularity != "subject":
+    raise ValueError("This server only supports tenant-wide sharing.")
 
-user = next(iter(client.users.list(query="alice@example.com")))
-alice = SessionGrantSubject(subject_type="user", subject_id=user.id)
+email = "alice@example.com"
+ids = [
+    user.id for user in client.users.list(query=email)
+    if user.email.lower() == email.lower()
+]
+if len(ids) != 1 or not ids[0]:
+    raise ValueError("Expected one matching user.")
 
-# Share with Alice, then stop sharing with her.
+alice = SessionGrantSubject(subject_type="user", subject_id=ids[0])
 client.sessions.update_grants(session_id=session_id, grant=[alice])
-client.sessions.update_grants(session_id=session_id, revoke=[alice])
+# To remove access later:
+# client.sessions.update_grants(session_id=session_id, revoke=[alice])
+```
+</CodeGroup>
 
-# Share with everyone in the tenant, then make the session restricted again.
+#### Share with everyone in the tenant
+
+Use this option only when the whole tenant should have access. It works with either sharing granularity.
+
+<CodeGroup>
+```typescript TypeScript wrap
+const { data: me } = await client.auth.me();
+const everyone = { subjectType: 'tenant' as const, subjectId: me.tenantId };
+await client.sessions.updateGrants(sessionId, { grant: [everyone] });
+// To remove tenant-wide access later:
+// await client.sessions.updateGrants(sessionId, { revoke: [everyone] });
+```
+
+```python Python wrap
+from trueforge_sdk import SessionGrantSubject
+
 me = client.auth.me().data
 everyone = SessionGrantSubject(subject_type="tenant", subject_id=me.tenant_id)
 client.sessions.update_grants(session_id=session_id, grant=[everyone])
-client.sessions.update_grants(session_id=session_id, revoke=[everyone])
+# To remove tenant-wide access later:
+# client.sessions.update_grants(session_id=session_id, revoke=[everyone])
 ```
 </CodeGroup>
 
