@@ -101,6 +101,32 @@ describe('useShareArtifactDialog', () => {
     expect(result.current.tenantId).toBe('t1');
   });
 
+  it('reads every grants page so a tenant grant on a later page is not missed', async () => {
+    listAccess.mockImplementation(async ({ pageToken }) =>
+      pageToken === 'page-2'
+        ? {
+            data: [
+              grant({
+                subjectType: 'tenant',
+                subjectId: 't1',
+                role: 'artifact-editor',
+                displayName: null,
+                email: null,
+              }),
+            ],
+          }
+        : { data: [grant({})], nextPageToken: 'page-2' },
+    );
+    const { result } = renderHook(() => useShareArtifactDialog(artifact));
+    await act(() => result.current.load());
+
+    expect(listAccess).toHaveBeenCalledWith({ artifactId: 'art1' });
+    expect(listAccess).toHaveBeenCalledWith({ artifactId: 'art1', pageToken: 'page-2' });
+    expect(result.current.collaborators.map(item => item.subjectId)).toEqual(['u1']);
+    expect(result.current.permission).toBe('tenant');
+    expect(result.current.tenantRole).toBe('artifact-editor');
+  });
+
   it('grants tenant access as viewer by default and updates the tenant role', async () => {
     listAccess.mockResolvedValue({ data: [] });
     const { result } = renderHook(() => useShareArtifactDialog(artifact));

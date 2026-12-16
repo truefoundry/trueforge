@@ -6,9 +6,17 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { ArtifactsButton } from '@/atoms/ArtifactsButton.js';
 import { ArtifactsPage } from '@/atoms/artifacts/ArtifactsPage.js';
+import { CurrentUserProvider } from '@/contexts/CurrentUserContext.js';
 import { ServerProvider } from '@/server/ServerContext.js';
 import { ShellModeProvider, useOptionalShellMode } from '@/server/ShellModeContext.js';
-import type { AgentBuilderCapabilitiesResponse, Artifact, ArtifactFile, ArtifactServer } from '@/server/types.js';
+import type {
+  AgentBuilderCapabilitiesResponse,
+  Artifact,
+  ArtifactFile,
+  ArtifactServer,
+  ListPermissionsResponse,
+} from '@/server/types.js';
+import { createMockArtifactAccessServer } from '../../server/mockArtifactAccessServer.js';
 import {
   createMockAgentUIServer,
   createMockArtifactServer,
@@ -54,15 +62,40 @@ function WithRuntime({ children }: { children: ReactNode }) {
   return <AssistantRuntimeProvider runtime={runtime}>{children}</AssistantRuntimeProvider>;
 }
 
-function renderWith(artifactServer: ArtifactServer | undefined, ui = <ArtifactsPage />) {
+function renderWith(
+  artifactServer: ArtifactServer | undefined,
+  ui = <ArtifactsPage />,
+  { shareAs, manageIds }: { shareAs?: string; manageIds?: string[] } = {},
+) {
   const server = createMockAgentUIServer({
     catalog: createMockCatalog(),
     ...(artifactServer === undefined ? {} : { artifacts: artifactServer }),
+    ...(shareAs === undefined ? {} : { artifactAccess: createMockArtifactAccessServer() }),
+    ...(manageIds === undefined
+      ? {}
+      : {
+          permissions: {
+            listPermissions: vi.fn(
+              async ({ resourceIds }: { resourceIds: string[] }): Promise<ListPermissionsResponse> => ({
+                data: {
+                  type: 'artifact',
+                  permissions: Object.fromEntries(
+                    resourceIds.map(id => [id, manageIds.includes(id) ? ['MANAGE'] : []]),
+                  ),
+                },
+              }),
+            ),
+          },
+        }),
   });
   return render(
     <WithRuntime>
       <ServerProvider server={server} capabilities={enabledCapabilities}>
-        <ShellModeProvider agentConfig={{ mode: 'AgentLibraryWithComposer' }}>{ui}</ShellModeProvider>
+        <CurrentUserProvider
+          currentUser={{ displayName: 'someone', ...(shareAs === undefined ? {} : { subjectId: shareAs }) }}
+        >
+          <ShellModeProvider agentConfig={{ mode: 'AgentLibraryWithComposer' }}>{ui}</ShellModeProvider>
+        </CurrentUserProvider>
       </ServerProvider>
     </WithRuntime>,
   );
@@ -281,8 +314,29 @@ describe('ArtifactsPage', () => {
     await waitFor(() => expect(listArtifacts.mock.calls.length).toBeGreaterThan(callsBefore));
   });
 
-  it('shows Share in row actions and still hides Delete until the API supports it', async () => {
+  it('hides Share from viewers who cannot manage the artifact', async () => {
+    renderWith(createMockArtifactServer({ listArtifacts: async () => ({ data: sample }) }), <ArtifactsPage />, {
+      shareAs: 'someone-else',
+      manageIds: [],
+    });
+    await screen.findByText('Q4 brief');
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Q4 brief' }));
+    expect(await screen.findByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Share' })).not.toBeInTheDocument();
+  });
+
+  it('hides Share when the host provides no artifact access port', async () => {
     renderWith(createMockArtifactServer({ listArtifacts: async () => ({ data: sample }) }));
+    await screen.findByText('Q4 brief');
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Q4 brief' }));
+    expect(await screen.findByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Share' })).not.toBeInTheDocument();
+  });
+
+  it('shows Share to the creator and still hides Delete until the API supports it', async () => {
+    renderWith(createMockArtifactServer({ listArtifacts: async () => ({ data: sample }) }), <ArtifactsPage />, {
+      shareAs: 'user-1',
+    });
     await screen.findByText('Q4 brief');
     fireEvent.click(screen.getByRole('button', { name: 'Actions for Q4 brief' }));
     expect(await screen.findByRole('menuitem', { name: 'Share' })).toBeInTheDocument();

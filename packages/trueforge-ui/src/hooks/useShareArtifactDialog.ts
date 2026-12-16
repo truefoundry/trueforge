@@ -16,6 +16,7 @@ import type {
   ArtifactAccessServer,
   DirectoryUser,
 } from '../server/types.js';
+import { drainListPages } from '../utils/drainListPages.js';
 import {
   isUserGrantFor,
   ownerFromSubject,
@@ -76,7 +77,11 @@ export function useShareArtifactDialog(
       queryKey: grantsKey,
       queryFn:
         grantsEnabled && artifactAccess != null
-          ? () => artifactAccess.listAccess({ artifactId }).then(result => result.data)
+          ? () =>
+              drainListPages({
+                fetchPage: pageToken =>
+                  artifactAccess.listAccess({ artifactId, ...(pageToken === undefined ? {} : { pageToken }) }),
+              })
           : skipToken,
     },
     queryClient,
