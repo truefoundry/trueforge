@@ -411,6 +411,43 @@ describe('classification', () => {
     );
   });
 
+  it('leaves headroom below the naive 4-chars-per-token context window', () => {
+    const task = `START${'x'.repeat(12_000)}END`;
+    const { body, isTruncated } = classificationRequest({
+      input: task,
+      prompt: DEFAULT_ROUTING_QUESTION.task,
+      contextLength: 4_000,
+    });
+    expect(isTruncated).toBe(true);
+    expect(typeof body.input === 'string' && body.input.length < 10_000).toBe(true);
+    expect(body.input).toEqual(expect.stringMatching(/^START[\s\S]*END$/));
+  });
+
+  it('truncates safely when the remaining character budget is tiny or zero', () => {
+    const task = `START${'x'.repeat(500)}END`;
+    const { body, isTruncated } = classificationRequest({
+      input: task,
+      prompt: DEFAULT_ROUTING_QUESTION.task,
+      contextLength: 100,
+    });
+    expect(isTruncated).toBe(true);
+    expect(body.input).toBe('');
+  });
+
+  it('truncates an oversized latest message including its JSON wrapper', () => {
+    const conversation = [{ role: 'user' as const, content: `START${'x'.repeat(20_000)}END` }];
+    const { body, isTruncated } = classificationRequest({
+      input: conversation,
+      prompt: DEFAULT_ROUTING_QUESTION.conversation,
+      contextLength: 4_000,
+    });
+    expect(isTruncated).toBe(true);
+    expect(Array.isArray(body.input) && body.input.length === 1).toBe(true);
+    const kept = Array.isArray(body.input) ? body.input[0] : undefined;
+    expect(kept?.content).toEqual(expect.stringMatching(/^START[\s\S]*END$/));
+    expect(JSON.stringify(kept).length).toBeLessThanOrEqual(4_000 * 0.6 * 4);
+  });
+
   it("offers the prompt's categories, so a task is never offered frontier", () => {
     const offered = (prompt: RoutingQuestion[keyof RoutingQuestion]) => {
       const question = classificationRequest({ input: 'task', prompt, contextLength: 16_000 }).body.questions[0];
