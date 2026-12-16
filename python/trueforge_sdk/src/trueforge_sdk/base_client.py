@@ -16,6 +16,7 @@ if typing.TYPE_CHECKING:
     from .internal.client import AsyncInternalClient, InternalClient
     from .mcp_servers.client import AsyncMcpServersClient, McpServersClient
     from .models.client import AsyncModelsClient, ModelsClient
+    from .role_assignments.client import AsyncRoleAssignmentsClient, RoleAssignmentsClient
     from .sandbox_environments.client import AsyncSandboxEnvironmentsClient, SandboxEnvironmentsClient
     from .schedules.client import AsyncSchedulesClient, SchedulesClient
     from .server.client import AsyncServerClient, ServerClient
@@ -107,6 +108,7 @@ class BaseTrueForge:
         self._server: typing.Optional[ServerClient] = None
         self._mcp_servers: typing.Optional[McpServersClient] = None
         self._models: typing.Optional[ModelsClient] = None
+        self._role_assignments: typing.Optional[RoleAssignmentsClient] = None
         self._sandbox_environments: typing.Optional[SandboxEnvironmentsClient] = None
         self._schedules: typing.Optional[SchedulesClient] = None
         self._sessions: typing.Optional[SessionsClient] = None
@@ -170,6 +172,14 @@ class BaseTrueForge:
 
             self._models = ModelsClient(client_wrapper=self._client_wrapper)
         return self._models
+
+    @property
+    def role_assignments(self):
+        if self._role_assignments is None:
+            from .role_assignments.client import RoleAssignmentsClient  # noqa: E402
+
+            self._role_assignments = RoleAssignmentsClient(client_wrapper=self._client_wrapper)
+        return self._role_assignments
 
     @property
     def sandbox_environments(self):
@@ -331,6 +341,7 @@ class AsyncBaseTrueForge:
         self._server: typing.Optional[AsyncServerClient] = None
         self._mcp_servers: typing.Optional[AsyncMcpServersClient] = None
         self._models: typing.Optional[AsyncModelsClient] = None
+        self._role_assignments: typing.Optional[AsyncRoleAssignmentsClient] = None
         self._sandbox_environments: typing.Optional[AsyncSandboxEnvironmentsClient] = None
         self._schedules: typing.Optional[AsyncSchedulesClient] = None
         self._sessions: typing.Optional[AsyncSessionsClient] = None
@@ -394,6 +405,14 @@ class AsyncBaseTrueForge:
 
             self._models = AsyncModelsClient(client_wrapper=self._client_wrapper)
         return self._models
+
+    @property
+    def role_assignments(self):
+        if self._role_assignments is None:
+            from .role_assignments.client import AsyncRoleAssignmentsClient  # noqa: E402
+
+            self._role_assignments = AsyncRoleAssignmentsClient(client_wrapper=self._client_wrapper)
+        return self._role_assignments
 
     @property
     def sandbox_environments(self):

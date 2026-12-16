@@ -8,12 +8,13 @@ import { AnalyticsEvents } from '../../analytics/events.js';
 import { useServerCapabilities } from '../../server/ServerContext.js';
 import type { AgentSkill, ConnectorState } from '../../server/types.js';
 import { useSlot } from '../../theme/SlotsProvider.js';
+import { useArtifactComposerAction } from '../artifacts/useArtifactComposerAction.js';
 import { modelSelectionKey } from './autoModel.js';
 import { enabledBuiltInTools } from './draftBuiltInTools.js';
 import type { DraftComposerAction } from './DraftComposerActionsMenu.js';
 import { DraftConnectorsPanel } from './DraftConnectorsPanel.js';
 import { DraftEnvironmentPanel } from './DraftEnvironmentPanel.js';
-import { draftMountsFromSpec, type DraftMount } from './draftMounts.js';
+import { draftMountsFromSpec, mergeDraftMcpMounts, type DraftMount } from './draftMounts.js';
 import { DraftSelectionChips } from './DraftSelectionChips.js';
 import { DraftSkillsPanel } from './DraftSkillsPanel.js';
 import { skillFamilyId } from './SkillVersionSelector.js';
@@ -33,6 +34,7 @@ export function DraftCompositeSelector({ disabled, onAttach }: DraftCompositeSel
   const DraftComposerActionsMenu = useSlot('DraftComposerActionsMenu');
   const capabilities = useServerCapabilities();
   const track = useTrackAnalytics();
+  const artifactAction = useArtifactComposerAction();
   const { agentSpec } = useTrueForgeAgentSpec();
   const updateAgentSpec = useTrueForgeUpdateAgentSpec();
   const [open, setOpen] = useState(false);
@@ -44,6 +46,8 @@ export function DraftCompositeSelector({ disabled, onAttach }: DraftCompositeSel
   const localSkillsRef = useRef(localSkills);
   localMcpRef.current = localMcp;
   localSkillsRef.current = localSkills;
+  const specMcpServersRef = useRef(agentSpec?.mcpServers);
+  specMcpServersRef.current = agentSpec?.mcpServers;
 
   const environmentsCapabilityEnabled = capabilities?.sandbox?.environments?.enabled === true;
   const hasValidModel = Boolean(agentSpec && modelSelectionKey(agentSpec.model).trim());
@@ -68,7 +72,7 @@ export function DraftCompositeSelector({ disabled, onAttach }: DraftCompositeSel
     if (!dirtyRef.current) return;
     dirtyRef.current = false;
     updateAgentSpec?.({
-      mcpServers: localMcpRef.current,
+      mcpServers: mergeDraftMcpMounts(localMcpRef.current, specMcpServersRef.current ?? []),
       skills: localSkillsRef.current,
     });
   }, [clearFlushTimer, updateAgentSpec]);
@@ -156,6 +160,7 @@ export function DraftCompositeSelector({ disabled, onAttach }: DraftCompositeSel
             },
           },
         ]),
+    ...(artifactAction == null ? [] : [artifactAction]),
     ...(hasValidModel
       ? [
           {

@@ -6,9 +6,17 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { ArtifactsButton } from '@/atoms/ArtifactsButton.js';
 import { ArtifactsPage } from '@/atoms/artifacts/ArtifactsPage.js';
+import { CurrentUserProvider } from '@/contexts/CurrentUserContext.js';
 import { ServerProvider } from '@/server/ServerContext.js';
 import { ShellModeProvider, useOptionalShellMode } from '@/server/ShellModeContext.js';
-import type { AgentBuilderCapabilitiesResponse, Artifact, ArtifactFile, ArtifactServer } from '@/server/types.js';
+import type {
+  AgentBuilderCapabilitiesResponse,
+  Artifact,
+  ArtifactFile,
+  ArtifactServer,
+  ListPermissionsResponse,
+} from '@/server/types.js';
+import { createMockArtifactAccessServer } from '../../server/mockArtifactAccessServer.js';
 import {
   createMockAgentUIServer,
   createMockArtifactServer,
@@ -54,18 +62,56 @@ function WithRuntime({ children }: { children: ReactNode }) {
   return <AssistantRuntimeProvider runtime={runtime}>{children}</AssistantRuntimeProvider>;
 }
 
-function renderWith(artifactServer: ArtifactServer | undefined, ui = <ArtifactsPage />) {
+function renderWith(
+  artifactServer: ArtifactServer | undefined,
+  ui = <ArtifactsPage />,
+  { shareAs, manageIds }: { shareAs?: string; manageIds?: string[] } = {},
+) {
   const server = createMockAgentUIServer({
     catalog: createMockCatalog(),
     ...(artifactServer === undefined ? {} : { artifacts: artifactServer }),
+    ...(shareAs === undefined ? {} : { artifactAccess: createMockArtifactAccessServer() }),
+    ...(manageIds === undefined
+      ? {}
+      : {
+          permissions: {
+            listPermissions: vi.fn(
+              async ({ resourceIds }: { resourceIds: string[] }): Promise<ListPermissionsResponse> => ({
+                data: {
+                  type: 'artifact',
+                  permissions: Object.fromEntries(
+                    resourceIds.map(id => [id, manageIds.includes(id) ? ['MANAGE'] : []]),
+                  ),
+                },
+              }),
+            ),
+          },
+        }),
   });
   return render(
     <WithRuntime>
       <ServerProvider server={server} capabilities={enabledCapabilities}>
-        <ShellModeProvider agentConfig={{ mode: 'AgentLibraryWithComposer' }}>{ui}</ShellModeProvider>
+        <CurrentUserProvider
+          currentUser={{ displayName: 'someone', ...(shareAs === undefined ? {} : { subjectId: shareAs }) }}
+        >
+          <ShellModeProvider agentConfig={{ mode: 'AgentLibraryWithComposer' }}>{ui}</ShellModeProvider>
+        </CurrentUserProvider>
       </ServerProvider>
     </WithRuntime>,
   );
+}
+
+function OpenArtifactRoute({ shared }: { shared: boolean }) {
+  const shell = useOptionalShellMode();
+  const opened = useRef(false);
+  useEffect(() => {
+    if (shell == null || opened.current) return;
+    opened.current = true;
+    shell.setArtifactsOpen(true);
+    if (shared) shell.setSharedArtifactRef('q4-brief--a1');
+    else shell.setArtifactRef('q4-brief--a1');
+  }, [shared, shell]);
+  return null;
 }
 
 beforeAll(() => {
@@ -147,11 +193,16 @@ describe('ArtifactsPage', () => {
     await waitFor(() => expect(listArtifacts).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'brief' })));
   });
 
-  it('opens the preview from a row click by reading the artifact file', async () => {
+  it('opens the preview in a drawer from a row click by reading the artifact file', async () => {
     const readArtifactFile = vi.fn(async () => new Blob(['# Hello'], { type: 'text/markdown' }));
     renderWith(createMockArtifactServer({ listArtifacts: async () => ({ data: sample }), readArtifactFile }));
     fireEvent.click(await screen.findByText('Q4 brief'));
     await waitFor(() => expect(readArtifactFile).toHaveBeenCalledWith({ id: 'a1' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Q4 brief' });
+    expect(drawer).toBeInTheDocument();
+    // Drawer already fills the pane; expand/compress would be a no-op, so they stay hidden.
+    expect(within(drawer).queryByRole('button', { name: 'Full page' })).not.toBeInTheDocument();
+    expect(within(drawer).queryByRole('button', { name: 'Exit full page' })).not.toBeInTheDocument();
   });
 
   it('puts the artifact in the URL on open, and deep-links by id', async () => {
@@ -190,6 +241,63 @@ describe('ArtifactsPage', () => {
     expect(getArtifact).not.toHaveBeenCalled();
   });
 
+  it('opens normal artifact deep links in the panel presentation', async () => {
+    const getArtifact = vi.fn(async () => q4Brief);
+    renderWith(
+      createMockArtifactServer({
+        listArtifacts: async () => ({ data: sample }),
+        getArtifact,
+      }),
+      <>
+        <ArtifactsPage />
+        <OpenArtifactRoute shared={false} />
+      </>,
+    );
+
+    await waitFor(() => expect(getArtifact).toHaveBeenCalledWith({ id: 'a1' }));
+    expect(await screen.findByRole('complementary', { name: 'Preview of Q4 brief' })).toHaveAttribute(
+      'data-placement',
+      'fill',
+    );
+  });
+
+  it('hides the drawer and its backdrop behind a maximized shared preview', async () => {
+    renderWith(
+      createMockArtifactServer({
+        listArtifacts: async () => ({ data: sample }),
+        getArtifact: async () => q4Brief,
+      }),
+      <div data-slot="aui_main-pane">
+        <ArtifactsPage />
+        <OpenArtifactRoute shared />
+      </div>,
+    );
+
+    await screen.findByRole('complementary', { name: 'Preview of Q4 brief' });
+    const drawer = document.querySelector('dialog.aui-side-drawer');
+    expect(drawer).toHaveClass('invisible', 'backdrop:bg-transparent');
+  });
+
+  it('opens shared artifact deep links in the full presentation', async () => {
+    const getArtifact = vi.fn(async () => q4Brief);
+    renderWith(
+      createMockArtifactServer({
+        listArtifacts: async () => ({ data: sample }),
+        getArtifact,
+      }),
+      <>
+        <ArtifactsPage />
+        <OpenArtifactRoute shared />
+      </>,
+    );
+
+    await waitFor(() => expect(getArtifact).toHaveBeenCalledWith({ id: 'a1' }));
+    expect(await screen.findByRole('complementary', { name: 'Preview of Q4 brief' })).toHaveAttribute(
+      'data-placement',
+      'full',
+    );
+  });
+
   it('renames an artifact from the row menu and refetches the list', async () => {
     const listArtifacts = vi.fn(async () => ({ data: sample }));
     const updateArtifact = vi.fn(async ({ id, name }: { id: string; name: string }) => artifact({ id, name }));
@@ -206,13 +314,34 @@ describe('ArtifactsPage', () => {
     await waitFor(() => expect(listArtifacts.mock.calls.length).toBeGreaterThan(callsBefore));
   });
 
-  it('hides Share and Delete until the API supports them', async () => {
+  it('hides Share from viewers who cannot manage the artifact', async () => {
+    renderWith(createMockArtifactServer({ listArtifacts: async () => ({ data: sample }) }), <ArtifactsPage />, {
+      shareAs: 'someone-else',
+      manageIds: [],
+    });
+    await screen.findByText('Q4 brief');
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Q4 brief' }));
+    expect(await screen.findByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Share' })).not.toBeInTheDocument();
+  });
+
+  it('hides Share when the host provides no artifact access port', async () => {
     renderWith(createMockArtifactServer({ listArtifacts: async () => ({ data: sample }) }));
     await screen.findByText('Q4 brief');
     fireEvent.click(screen.getByRole('button', { name: 'Actions for Q4 brief' }));
-    await screen.findByRole('menuitem', { name: 'Edit' });
-    expect(screen.queryByRole('menuitem', { name: 'Open' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Share' })).not.toBeInTheDocument();
+  });
+
+  it('shows Share to the creator and still hides Delete until the API supports it', async () => {
+    renderWith(createMockArtifactServer({ listArtifacts: async () => ({ data: sample }) }), <ArtifactsPage />, {
+      shareAs: 'user-1',
+    });
+    await screen.findByText('Q4 brief');
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Q4 brief' }));
+    expect(await screen.findByRole('menuitem', { name: 'Share' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Open' })).not.toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Delete' })).not.toBeInTheDocument();
   });
 });

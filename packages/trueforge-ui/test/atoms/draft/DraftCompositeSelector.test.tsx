@@ -290,6 +290,28 @@ describe('DraftCompositeSelector', () => {
     });
   });
 
+  it('keeps an existing connector tool policy when another connector is toggled', async () => {
+    const slackPolicy = {
+      id: 'slack',
+      name: 'Slack',
+      enable_tools: ['@read-only'],
+      require_approval_for_tools: ['@all'],
+    };
+    agentSpec = { ...agentSpec, mcpServers: [slackPolicy] };
+    renderSelector();
+    openAddMenu();
+    openSubmenu(/Connectors/);
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: /GitHub/ }));
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    expect(updateAgentSpec).toHaveBeenCalledWith({
+      mcpServers: [slackPolicy, { id: 'github', name: 'GitHub' }],
+      skills: [{ id: 'research', name: 'Research' }],
+    });
+  });
+
   it('focuses the connector search field when the keyboard opens Connectors', () => {
     renderSelector();
     openAddMenu();

@@ -19,6 +19,7 @@ import { auiInputClass } from '../lib/inputClasses.js';
 import { auiSelectMenuClass, auiSelectOptionClass, auiSelectTriggerClass } from '../lib/selectClasses.js';
 import { findLibraryAgent } from '../lib/useSearchAgentsList.js';
 import { Button } from '../primitives/Button.js';
+import { IconButton } from '../primitives/IconButton.js';
 import { PopoverSelect } from '../primitives/PopoverSelect.js';
 
 const SESSION_SCOPE_OPTIONS = [
@@ -123,16 +124,16 @@ export function AgentSessionsFilters({
   return (
     <div className="flex min-w-0 items-center gap-2">
       {onReload != null ? (
-        <Button.Secondary
+        <IconButton
           type="button"
-          size="icon"
+          variant="secondary"
           aria-label="Reload sessions"
-          title="Reload sessions"
+          tooltip="Reload sessions"
           disabled={isReloading}
           onClick={onReload}
         >
           <Icon name="refresh-cw" className={cn('size-3.5', isReloading && 'animate-spin')} />
-        </Button.Secondary>
+        </IconButton>
       ) : null}
       {showAgentFilter ? (
         <AgentSearchPicker

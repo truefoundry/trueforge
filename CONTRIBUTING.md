@@ -103,9 +103,10 @@ Terminal 1 - start Postgres (`:5432`) and Redis (`:6379`):
 pnpm dev:infra
 ```
 
-Terminal 2:
+Terminal 2 (distributed mode needs a service key; generate one once):
 
 ```bash
+echo "TRUEFORGE_API_KEY=$(openssl rand -hex 32)" >> packages/trueforge/.env
 pnpm dev
 ```
 

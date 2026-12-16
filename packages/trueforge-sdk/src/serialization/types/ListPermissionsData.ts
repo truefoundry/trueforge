@@ -3,20 +3,31 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
-import { PermissionResourceType } from "./PermissionResourceType.js";
-import { ResourcePermission } from "./ResourcePermission.js";
+import { AgentListPermissionsData } from "./AgentListPermissionsData.js";
+import { ArtifactListPermissionsData } from "./ArtifactListPermissionsData.js";
+import { SandboxEnvironmentListPermissionsData } from "./SandboxEnvironmentListPermissionsData.js";
+import { ScheduleListPermissionsData } from "./ScheduleListPermissionsData.js";
+import { SessionListPermissionsData } from "./SessionListPermissionsData.js";
+import { TenantListPermissionsData } from "./TenantListPermissionsData.js";
 
-export const ListPermissionsData: core.serialization.ObjectSchema<
+export const ListPermissionsData: core.serialization.Schema<
     serializers.ListPermissionsData.Raw,
     TrueForge.ListPermissionsData
-> = core.serialization.object({
-    permissions: core.serialization.record(core.serialization.string(), core.serialization.list(ResourcePermission)),
-    type: PermissionResourceType,
-});
+> = core.serialization.undiscriminatedUnion([
+    AgentListPermissionsData,
+    ArtifactListPermissionsData,
+    SandboxEnvironmentListPermissionsData,
+    ScheduleListPermissionsData,
+    SessionListPermissionsData,
+    TenantListPermissionsData,
+]);
 
 export declare namespace ListPermissionsData {
-    export interface Raw {
-        permissions: Record<string, ResourcePermission.Raw[]>;
-        type: PermissionResourceType.Raw;
-    }
+    export type Raw =
+        | AgentListPermissionsData.Raw
+        | ArtifactListPermissionsData.Raw
+        | SandboxEnvironmentListPermissionsData.Raw
+        | ScheduleListPermissionsData.Raw
+        | SessionListPermissionsData.Raw
+        | TenantListPermissionsData.Raw;
 }

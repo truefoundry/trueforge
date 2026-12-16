@@ -32,6 +32,7 @@ TrueForge runs in [two modes](/introduction#two-ways-to-run-it): **local mode** 
     ```bash
     git clone https://github.com/truefoundry/trueforge && cd trueforge
     cp packages/trueforge/.env.example packages/trueforge/.env
+    echo "TRUEFORGE_API_KEY=$(openssl rand -hex 32)" >> packages/trueforge/.env
     docker compose up --build
     ```
 

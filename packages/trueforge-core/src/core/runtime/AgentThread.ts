@@ -47,6 +47,7 @@ import type { LLMCreateParamsStreaming } from '../llm/ILLM';
 import {
   type CompletionUsage,
   type ExtendedChatCompletionChunk,
+  type ExtendedDeltaToolCall,
   type FinishReason,
   type InternalEnrichedAssistantMessage,
   type InternalEnrichedToolCall,
@@ -108,7 +109,7 @@ import {
   toEnrichedToolCall,
   toToolCallInfo,
 } from './contextUtils';
-import { DeferredTool } from './DeferredTool';
+import { CALL_TOOL_NAME, DeferredTool } from './DeferredTool';
 import { finishReasonErrorMessage } from './finishReasonError';
 import { createEmptyAgentThreadMetrics, updateMetricsFromUsage, type AgentThreadMetrics } from './metrics';
 import { getClosableOpenToolCallIds, OpenToolCallCloser } from './OpenToolCallCloser';
@@ -442,6 +443,28 @@ async function enrichAssistantMessage({
     enrichedToolCalls.push({ ...toolCall, tool_info });
   }
   return { ...assistantMessage, tool_calls: enrichedToolCalls };
+}
+
+// A tool call as assembled so far from its stream fragments.
+interface StreamedToolCall {
+  id: string;
+  name: string;
+  arguments: string;
+}
+
+function appendStreamedToolCallFragment({
+  streamedToolCalls,
+  fragment,
+}: {
+  streamedToolCalls: Map<number, StreamedToolCall>;
+  fragment: ExtendedDeltaToolCall;
+}): void {
+  const streamed = streamedToolCalls.get(fragment.index) ?? { id: '', name: '', arguments: '' };
+  streamedToolCalls.set(fragment.index, {
+    id: fragment.id ?? streamed.id,
+    name: fragment.function?.name ?? streamed.name,
+    arguments: streamed.arguments + (fragment.function?.arguments ?? ''),
+  });
 }
 
 function isJsonObject(value: unknown): value is Record<string, unknown> {
@@ -1317,6 +1340,39 @@ export class AgentThread {
     });
   }
 
+  /** Adds the in-memory server label of each deferred call to the finish delta, where its arguments are complete. */
+  private async withResolvedDeferredToolCalls({
+    delta,
+    streamedToolCalls,
+    toolMapping,
+  }: {
+    delta: ModelMessageDeltaEvent;
+    streamedToolCalls: Map<number, StreamedToolCall>;
+    toolMapping: Map<string, MappedMCPTool>;
+  }): Promise<ModelMessageDeltaEvent> {
+    const deferredTool = this.deferredTool;
+    if (deferredTool === undefined) {
+      return delta;
+    }
+    const resolvedToolCalls: ExtendedDeltaToolCall[] = [];
+    for (const [index, toolCall] of streamedToolCalls) {
+      const mapped = toolMapping.get(toolCall.name);
+      const isDeferredCall = mapped?.toolSet === deferredTool && mapped.originalToolName === CALL_TOOL_NAME;
+      if (!isDeferredCall || toolCall.id === '') {
+        continue;
+      }
+      const toolInfo = await deferredTool.displayToolInfo(tryParseToolArgs(toolCall.arguments));
+      if (toolInfo === undefined) {
+        continue;
+      }
+      resolvedToolCalls.push({ index, id: toolCall.id, tool_info: toolInfo });
+    }
+    if (resolvedToolCalls.length === 0) {
+      return delta;
+    }
+    return { ...delta, tool_calls: [...(delta.tool_calls ?? []), ...resolvedToolCalls] };
+  }
+
   private async *stepLLMCall(
     tools: ChatCompletionTool[],
     toolMapping: Map<string, MappedMCPTool>,
@@ -1355,6 +1411,7 @@ export class AgentThread {
 
     let firstDeltaTimestamped = false;
     let modelMessageUsage: ModelMessageUsage | undefined = undefined;
+    const streamedToolCalls = new Map<number, StreamedToolCall>();
     let result: Awaited<ReturnType<typeof llmStream.next>>;
     try {
       result = await llmStream.next();
@@ -1376,13 +1433,26 @@ export class AgentThread {
           logger: this.logger,
         });
         if (event) {
+          let deltaEvent = event;
           if (!firstDeltaTimestamped) {
             firstDeltaTimestamped = true;
             this.recordLlmTimeToFirstToken(requestStartedMs);
-            yield { ...event, created_at: new Date().toISOString() };
-          } else {
-            yield event;
+            deltaEvent = { ...event, created_at: new Date().toISOString() };
           }
+          for (const fragment of deltaEvent.tool_calls ?? []) {
+            appendStreamedToolCallFragment({
+              streamedToolCalls,
+              fragment,
+            });
+          }
+          if (deltaEvent.finish_reason != null) {
+            deltaEvent = await this.withResolvedDeferredToolCalls({
+              delta: deltaEvent,
+              streamedToolCalls,
+              toolMapping,
+            });
+          }
+          yield deltaEvent;
         }
         result = await llmStream.next();
       }
@@ -1429,12 +1499,7 @@ export class AgentThread {
     const contextAssistantMessage = toContextAssistantMessage(assistantMessage);
     const finishReason = result.value.finish_reason;
     const agentAssistantMessage = buildModelMessageEvent({
-      assistantMessage: await enrichAssistantMessage({
-        assistantMessage: result.value.output,
-        toolMapping,
-        // Same unresolved wrapper as SSE deltas so listTurnEvents matches a folded stream.
-        resolveUnderlyingTool: false,
-      }),
+      assistantMessage,
       threadId: this.threadId,
       finishReason,
       usage: modelMessageUsage,

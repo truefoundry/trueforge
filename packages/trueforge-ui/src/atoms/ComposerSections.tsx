@@ -6,6 +6,7 @@ import { Spinner } from '../atoms/primitives/Spinner.js';
 import { Tooltip } from '../atoms/primitives/Tooltip.js';
 import { Icon } from '../icons/Icon.js';
 import { useSlot } from '../theme/SlotsProvider.js';
+import { useArtifactComposerAction } from './artifacts/useArtifactComposerAction.js';
 import { Button } from './primitives/Button.js';
 
 export type ComposerLeftSectionProps = {
@@ -36,15 +37,21 @@ export type ComposerLeftSectionSlot = (props: ComposerLeftSectionProps) => React
 export type ComposerRightSectionSlot = (props: ComposerRightSectionProps) => ReactNode;
 export type ComposerSendButtonSlot = (props: ComposerSendButtonProps) => ReactNode;
 
-/** Direct Add Files control: thread composers without a mutable draft spec have no other sources. */
+/** Attach files (and artifacts when enabled) for thread composers without a mutable draft spec. */
 export function ComposerLeftSection({ disabled, onAttach }: ComposerLeftSectionProps) {
   const DraftComposerActionsMenu = useSlot('DraftComposerActionsMenu');
-  if (!onAttach) return null;
+  const artifactAction = useArtifactComposerAction();
+  if (!onAttach && artifactAction == null) return null;
 
   return (
     <DraftComposerActionsMenu
       disabled={disabled}
-      actions={[{ id: 'attach', label: 'Add Files or photos', icon: 'paperclip', onSelect: onAttach }]}
+      actions={[
+        ...(onAttach == null
+          ? []
+          : [{ id: 'attach', label: 'Add Files or photos', icon: 'paperclip', onSelect: onAttach }]),
+        ...(artifactAction == null ? [] : [artifactAction]),
+      ]}
     />
   );
 }
