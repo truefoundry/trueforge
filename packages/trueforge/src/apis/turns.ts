@@ -84,7 +84,6 @@ import type { ICapabilitiesStore } from '../db/capabilitiesStore';
 import {
   getAllowedModelNamesForTenant,
   getAutoModelRoutingForTenant,
-  isModelAllowedForTenant,
   type IConfigurationStore,
 } from '../db/configurationStore';
 import type { IMcpServerWithAuthStore } from '../db/mcpServerStore';
@@ -395,18 +394,13 @@ interface BeginTurnExecutionParams<TTransaction> {
 async function turnModelRouting(input: {
   resolveModelRouting: ResolveModelRouting;
   autoModelRouting: AutoModelRoutingConfiguration;
-  allowedModelNames: readonly string[];
   tenant_id: string;
   modelProviderStore: IModelProviderStore;
   turnMetadata: TurnMetadata;
 }): Promise<ModelRouterDeps | undefined> {
-  const { tenant_id, modelProviderStore, turnMetadata, allowedModelNames } = input;
+  const { tenant_id, modelProviderStore, turnMetadata } = input;
   const { enabled, candidate_models } = input.autoModelRouting;
-  const effectiveCandidates =
-    allowedModelNames.length === 0
-      ? candidate_models
-      : candidate_models.filter(name => isModelAllowedForTenant({ name, allowedModelNames }));
-  if (!enabled || effectiveCandidates.length === 0) {
+  if (!enabled || candidate_models.length === 0) {
     return undefined;
   }
   const resolution = await input.resolveModelRouting(tenant_id);
@@ -423,9 +417,8 @@ async function turnModelRouting(input: {
         tenant_id,
         modelProviderStore,
         autoModelRouting: input.autoModelRouting,
-        allowedModelNames,
       }),
-    candidateModels: effectiveCandidates,
+    candidateModels: candidate_models,
   };
 }
 
@@ -866,7 +859,6 @@ async function prepareTurnExecution<TTransaction>(input: {
     modelRouting: await turnModelRouting({
       resolveModelRouting: input.deps.resolveModelRouting,
       autoModelRouting,
-      allowedModelNames,
       tenant_id: input.session.tenant_id,
       modelProviderStore: input.deps.modelProviderStore,
       turnMetadata,

@@ -4,7 +4,6 @@ import type { Logger } from 'winston';
 import { areCatalogSettingsAvailable, hasAdminRole, type ResolveRequestContext } from '../auth/identity';
 import { artifactsCapabilityForTenant } from '../config';
 import {
-  getAllowedModelNamesForTenant,
   getAutoModelRoutingForTenant,
   isMemoryEnabledForTenant,
   isWebSearchEnabledForTenant,
@@ -113,10 +112,7 @@ async function autoCapability({
       ? { status: 'disabled', reason: AUTO_NEEDS_DECISION_MODEL_REASON }
       : { status: 'not_supported' };
   }
-  const [autoModelRouting, allowedModelNames] = await Promise.all([
-    getAutoModelRoutingForTenant({ tenant_id, store: configurationStore }),
-    getAllowedModelNamesForTenant({ tenant_id, store: configurationStore }),
-  ]);
+  const autoModelRouting = await getAutoModelRoutingForTenant({ tenant_id, store: configurationStore });
   if (!autoModelRouting.enabled) {
     return { status: 'disabled', reason: AUTO_TURNED_OFF_REASON };
   }
@@ -127,7 +123,6 @@ async function autoCapability({
     tenant_id,
     modelProviderStore,
     autoModelRouting,
-    allowedModelNames,
   });
   if (canRouteEveryCategory(candidateModels)) {
     return { status: 'enabled' };

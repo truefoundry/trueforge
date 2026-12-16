@@ -43,8 +43,8 @@ function applyAutoModelRoutingPatch({
   if (patch === undefined) {
     return current;
   }
-  // Turning Auto off clears its candidates unless the same patch sends a new list.
-  if (patch.enabled === false && patch.candidate_models === undefined) {
+  // Auto off means no candidates, even if the same patch sends a list.
+  if (patch.enabled === false) {
     return { enabled: false, candidate_models: [] };
   }
   return {

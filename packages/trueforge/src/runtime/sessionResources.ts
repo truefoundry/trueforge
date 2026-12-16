@@ -66,7 +66,7 @@ export async function getModelDetails({
   name: string;
   store: IModelProviderStore;
   turnMetadata?: TurnMetadata;
-  allowedModelNames?: readonly string[];
+  allowedModelNames: readonly string[];
 }): Promise<{
   providerConfig: VercelAIProviderConfig;
   defaultModelParams: ModelParams;
@@ -79,7 +79,7 @@ export async function getModelDetails({
       message: `Model name must be a fully qualified "provider/model": ${name}`,
     });
   }
-  if (allowedModelNames !== undefined && !isModelAllowedForTenant({ name, allowedModelNames })) {
+  if (!isModelAllowedForTenant({ name, allowedModelNames })) {
     throw new HTTPException(422, {
       message: `Model "${name}" is not allowed for this tenant`,
     });

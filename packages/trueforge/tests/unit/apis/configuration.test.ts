@@ -639,32 +639,6 @@ describe('settings configuration router', () => {
       },
     });
   });
-
-  it('PATCH drops Auto candidates removed from models.names when Auto is off', async () => {
-    const { router } = await createRouter({ resolveModelRouting: availableModelRouting });
-    const initial = modelNames(5);
-    const saved = await router.request(
-      '/',
-      patchInit({
-        models: { names: initial, auto_routing: { enabled: false, candidate_models: modelNames(4) } },
-      }),
-    );
-    expect(saved.status).toBe(200);
-
-    const shrunk = await router.request('/', patchInit({ models: { names: ['acct/model-0', 'acct/model-1'] } }));
-    expect(shrunk.status).toBe(200);
-    expect(await shrunk.json()).toMatchObject({
-      data: {
-        manifest: {
-          models: {
-            names: ['acct/model-0', 'acct/model-1'],
-            auto_routing: { enabled: false, candidate_models: ['acct/model-0', 'acct/model-1'] },
-          },
-        },
-      },
-    });
-  });
-
   it('PATCH drops Auto candidates removed from models.names when Auto is on, and rejects if coverage breaks', async () => {
     const { router } = await createRouter({ resolveModelRouting: availableModelRouting });
     // 5 models: model-0 and model-4 share the same routing tier, so removing model-4 keeps every tier covered.
