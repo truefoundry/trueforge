@@ -98,7 +98,13 @@ export function AgentsLibraryButton({ className, compact = false }: AgentsLibrar
 
   return (
     <div className={cn('relative min-w-0', compact ? 'flex justify-center' : 'w-full', className)}>
-      {compact ? <RailTooltip content="Agents">{control}</RailTooltip> : control}
+      {compact ? (
+        <RailTooltip content="Agents" side="bottom">
+          {control}
+        </RailTooltip>
+      ) : (
+        control
+      )}
     </div>
   );
 }

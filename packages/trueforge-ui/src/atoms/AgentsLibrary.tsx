@@ -168,9 +168,25 @@ function AgentNameContent({
   onOpen?: () => void;
   openAgentId?: string;
 }) {
+  const nameLabel = <span className="text-text-primary block truncate font-medium">{name}</span>;
+  // Tip anchors to the name text (not the full cell); sit below so it doesn't cover the row.
+  const namedLabel =
+    description == null ? (
+      nameLabel
+    ) : (
+      <Tooltip
+        content={description}
+        side="bottom"
+        className="max-w-sm whitespace-normal text-left"
+        triggerClassName="min-w-0 max-w-full"
+      >
+        {nameLabel}
+      </Tooltip>
+    );
+
   const nameNode =
     onOpen == null ? (
-      <span className="text-text-primary block truncate font-medium">{name}</span>
+      namedLabel
     ) : openAgentId != null ? (
       <ShellLink
         place={{ type: 'libraryAgent', agentId: openAgentId }}
@@ -178,7 +194,7 @@ function AgentNameContent({
         aria-label={`Open ${name}`}
         onNavigate={onOpen}
       >
-        <span className="text-text-primary block truncate font-medium">{name}</span>
+        {namedLabel}
       </ShellLink>
     ) : (
       <button
@@ -187,26 +203,13 @@ function AgentNameContent({
         aria-label={`Open ${name}`}
         onClick={onOpen}
       >
-        <span className="text-text-primary block truncate font-medium">{name}</span>
+        {namedLabel}
       </button>
-    );
-
-  const titledName =
-    description == null ? (
-      nameNode
-    ) : (
-      <Tooltip
-        content={description}
-        className="max-w-sm whitespace-normal text-left"
-        triggerClassName="block min-w-0 w-full max-w-full"
-      >
-        {nameNode}
-      </Tooltip>
     );
 
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      {titledName}
+      {nameNode}
       {createdBySubject != null ? <CreatedByCell subject={createdBySubject} /> : null}
     </div>
   );

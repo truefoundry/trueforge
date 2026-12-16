@@ -511,10 +511,18 @@ export function LightTooltip({
   );
 }
 
-/** Icon-rail label: pill tooltip anchored to the right of the control. */
-export function RailTooltip({ content, children }: { content: React.ReactNode; children: React.ReactElement }) {
+/** Icon-rail label: pill tooltip (default right). */
+export function RailTooltip({
+  content,
+  children,
+  side = 'right',
+}: {
+  content: React.ReactNode;
+  children: React.ReactElement;
+  side?: TooltipSide;
+}) {
   return (
-    <Tooltip content={content} side="right" interactive={false} className={shellRailTooltipClassName}>
+    <Tooltip content={content} side={side} interactive={false} className={shellRailTooltipClassName}>
       {children}
     </Tooltip>
   );
