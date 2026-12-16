@@ -165,7 +165,7 @@ describe('ShareSessionDialog', () => {
     await openSharePopover();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Session sharing' }));
-    fireEvent.click(await screen.findByRole('option', { name: 'Everyone within acme' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Everyone within acme' }));
 
     await waitFor(() => {
       expect(grantAccess).toHaveBeenCalledWith({
@@ -176,7 +176,7 @@ describe('ShareSessionDialog', () => {
     expect(screen.getByLabelText('Share URL')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Session sharing' }));
-    fireEvent.click(await screen.findByRole('option', { name: 'Restricted' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Restricted' }));
 
     await waitFor(() => {
       expect(revokeAccess).toHaveBeenCalledWith({ sessionId: 'session-1', subjectType: 'tenant', subjectId: 'acme' });
@@ -189,11 +189,11 @@ describe('ShareSessionDialog', () => {
     await openSharePopover();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Session sharing' }));
-    expect(await screen.findByRole('option', { name: 'Everyone within acme' })).toBeInTheDocument();
+    expect(await screen.findByRole('menuitem', { name: 'Everyone within acme' })).toBeInTheDocument();
 
     fireEvent.mouseDown(screen.getByText('Change permissions'));
 
-    expect(screen.queryByRole('option', { name: 'Everyone within acme' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Everyone within acme' })).not.toBeInTheDocument();
     expect(updateSession).not.toHaveBeenCalled();
   });
 
@@ -202,9 +202,9 @@ describe('ShareSessionDialog', () => {
     await openSharePopover();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Session sharing' }));
-    fireEvent.click(await screen.findByRole('option', { name: 'Restricted' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Restricted' }));
 
-    expect(screen.queryByRole('option', { name: 'Restricted' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Restricted' })).not.toBeInTheDocument();
     expect(updateSession).not.toHaveBeenCalled();
   });
 
@@ -213,7 +213,7 @@ describe('ShareSessionDialog', () => {
     await openSharePopover();
 
     expect(await screen.findByText('Alice')).toBeInTheDocument();
-    expect(screen.getByText('Can access')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Access role for Alice' })).toHaveTextContent('Can view');
     expect(screen.getByText('Sajal Preet Singh')).toBeInTheDocument();
     expect(screen.getByText('Owner')).toBeInTheDocument();
     expect(screen.getByLabelText('Share URL')).toBeInTheDocument();
@@ -233,7 +233,8 @@ describe('ShareSessionDialog', () => {
     const { revokeAccess } = renderDialog({ grants: [aliceGrant] });
     await openSharePopover();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Remove Alice' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Access role for Alice' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove access' }));
 
     await waitFor(() => {
       expect(revokeAccess).toHaveBeenCalledWith({ sessionId: 'session-1', subjectType: 'user', subjectId: 'u1' });

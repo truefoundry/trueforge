@@ -72,13 +72,8 @@ import { z } from 'zod';
 import { resolveAttachedArtifacts, resolveTurnArtifactsProvider } from '../artifacts/turnArtifacts';
 import { applyAssumeUserToContext, ASSUME_USER_HEADER } from '../auth/assumeUser';
 import type { Authorizer } from '../auth/authorizer';
-import {
-  createdBySubjectFromRequestContext,
-  requestContextFromWire,
-  type RequestContext,
-  type ResolveRequestContext,
-} from '../auth/identity';
-import configuration from '../config';
+import { requestContextFromWire, type RequestContext, type ResolveRequestContext } from '../auth/identity';
+import configuration, { artifactsEnabledForTenant } from '../config';
 import type { IAccessControlStore } from '../db/accessControlStore';
 import type { AgentRecord, IAgentStore } from '../db/agentStore';
 import type { IArtifactStore } from '../db/artifactStore';
@@ -89,6 +84,7 @@ import type { IModelProviderStore } from '../db/modelProviderStore';
 import type { ISandboxEnvironmentStore } from '../db/sandboxEnvironmentStore';
 import type { ISandboxProviderStore } from '../db/sandboxProviderStore';
 import type { ISkillStore } from '../db/skillStore';
+import type { ITeamStore } from '../db/teamStore';
 import { withTurnTags, type TurnMetadata } from '../db/turnMetadata';
 import type { IWebSearchProviderStore } from '../db/webSearchProviderStore';
 import { createTlsFetch, normalizeTlsUrl } from '../http/tls';
@@ -248,9 +244,12 @@ export interface TurnsRouterDeps<TTransaction = never> {
   sessionStore: ISessionStore<TTransaction>;
   /** `push_artifact` records; omitted where turns never push artifacts. */
   artifactStore?:
-    Pick<IArtifactStore, 'getArtifact' | 'listArtifacts' | 'createVersion' | 'updateArtifact'> | undefined;
+    | Pick<IArtifactStore, 'getArtifact' | 'listArtifacts' | 'createVersion' | 'updateArtifact' | 'getOwnedIds'>
+    | undefined;
   /** Object store for a tenant's artifacts; omitted where turns never push artifacts. */
   resolveObjectStore?: ResolveObjectStore | undefined;
+  /** Caller teams for artifact grants; omitted where turns never push artifacts. */
+  teamStore?: ITeamStore | undefined;
 }
 
 /**
@@ -267,22 +266,24 @@ export type BeginTurnExecutionDeps<TTransaction> = Pick<
   | 'logger'
   | 'resolveObjectStore'
   | 'sandboxEnvironmentStore'
-> & {
-  agentStore: IAgentStore;
-  capabilitiesStore: ICapabilitiesStore;
-  modelProviderStore: IModelProviderStore;
-  mcpServerStore: IMcpServerWithAuthStore;
-  requestContext?: RequestContext | undefined;
-  sandboxProviderStore: ISandboxProviderStore;
-  webSearchProviderStore: IWebSearchProviderStore;
-  skillStore: Pick<ISkillStore, 'resolveTurnSkills'>;
-  configurationStore: IConfigurationStore;
-  /** Undefined for sessions that never use memory (scheduled runs). */
-  memory: TenantMemoryDeps | undefined;
-  /** Previous-turn cancel, and rebuilding a missing event stream. */
-  sessionStore: Pick<ISessionStore, 'getTurn' | 'listTurnEvents'>;
-  redis?: RedisClient | undefined;
-};
+  | 'teamStore'
+> &
+  Partial<Pick<TurnsRouterDeps<TTransaction>, 'accessControlStore' | 'authorizer'>> & {
+    agentStore: IAgentStore;
+    capabilitiesStore: ICapabilitiesStore;
+    modelProviderStore: IModelProviderStore;
+    mcpServerStore: IMcpServerWithAuthStore;
+    requestContext?: RequestContext | undefined;
+    sandboxProviderStore: ISandboxProviderStore;
+    webSearchProviderStore: IWebSearchProviderStore;
+    skillStore: Pick<ISkillStore, 'resolveTurnSkills'>;
+    configurationStore: IConfigurationStore;
+    /** Undefined for sessions that never use memory (scheduled runs). */
+    memory: TenantMemoryDeps | undefined;
+    /** Previous-turn cancel, and rebuilding a missing event stream. */
+    sessionStore: Pick<ISessionStore, 'getTurn' | 'listTurnEvents'>;
+    redis?: RedisClient | undefined;
+  };
 
 async function referencedRunAsAgent<TTransaction>(input: {
   session: SessionHandle<TTransaction>;
@@ -363,14 +364,17 @@ async function executionDepsForCaller<TTransaction>(input: {
 }): Promise<BeginTurnExecutionDeps<TTransaction>> {
   const stores = await input.deps.resolveTurnExecutionStores(input);
   return {
+    accessControlStore: input.deps.accessControlStore,
     activeTurns: input.deps.activeTurns,
     artifactStore: input.deps.artifactStore,
+    authorizer: input.deps.authorizer,
     resolveModelRouting: input.deps.resolveModelRouting,
     eventSubscriptions: input.deps.eventSubscriptions,
     logger: input.deps.logger,
     resolveObjectStore: input.deps.resolveObjectStore,
     sandboxEnvironmentStore: input.deps.sandboxEnvironmentStore,
     sessionStore: input.deps.sessionStore,
+    teamStore: input.deps.teamStore,
     redis: input.deps.redis,
     // Carried so the per-turn resolver can mint the built-in TrueForge MCP headers.
     requestContext: input.requestContext,
@@ -836,10 +840,13 @@ async function prepareTurnExecution<TTransaction>(input: {
           tenant_id: input.session.tenant_id,
           session_id: input.session.session_id,
           agent_id: sessionAgent.type === 'reference' ? sessionAgent.id : null,
-          subject: createdBySubjectFromRequestContext(input.deps.requestContext),
+          requestContext: input.deps.requestContext,
+          authorizer: input.deps.authorizer,
+          accessControlStore: input.deps.accessControlStore,
+          teamStore: input.deps.teamStore,
           artifactStore: input.deps.artifactStore,
           resolveObjectStore: input.deps.resolveObjectStore,
-          artifactsConfig: configuration.STANDALONE ? undefined : configuration.ARTIFACTS,
+          artifactsEnabled: artifactsEnabledForTenant(input.session.tenant_id),
         });
   const resolver = createTurnResolver({
     mcpServerStore: input.deps.mcpServerStore,

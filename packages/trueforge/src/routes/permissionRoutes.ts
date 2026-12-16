@@ -24,7 +24,7 @@ export const listPermissionsRoute = createRoute({
   responses: {
     200: {
       content: { 'application/json': { schema: ListPermissionsResponseSchema } },
-      description: 'Permissions envelope: `{ type, permissions }`.',
+      description: 'One `{ type, permissions }` entry per requested resource type, in request order.',
     },
     400: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },

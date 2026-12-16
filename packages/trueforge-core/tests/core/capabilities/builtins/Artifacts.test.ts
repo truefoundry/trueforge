@@ -332,7 +332,7 @@ describe('push_artifact', () => {
       "another user's artifact",
       { existing: { name: 'Report', access: undefined, latest_file_metadata: LATEST_FILE_METADATA } },
       { artifact_id: 'art-1' },
-      'User does not have access to push to this artifact.',
+      'Artifact not found: art-1',
     ],
     [
       'read-only artifact',
@@ -477,7 +477,7 @@ describe('pull_artifact', () => {
     [
       "another user's artifact",
       { existing: { name: 'Report', access: undefined, latest_file_metadata: LATEST_FILE_METADATA } },
-      'User does not have access to pull this artifact.',
+      'Artifact not found: art-1',
     ],
     ['version without files', { stored: () => [] }, 'No files found for artifact: art-1'],
     [

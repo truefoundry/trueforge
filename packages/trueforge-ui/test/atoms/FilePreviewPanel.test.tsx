@@ -104,6 +104,21 @@ describe('FilePreviewPanel', () => {
     expect(onReload).toHaveBeenCalledOnce();
   });
 
+  it('renders a host-owned share control in the header', () => {
+    render(
+      <FilePreviewPanel
+        name="report.txt"
+        placement="side"
+        view={{ status: 'text', text: 'draft' }}
+        onClose={vi.fn()}
+        onDownload={vi.fn()}
+        shareControl={<button type="button" aria-label="Share report.txt" />}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Share report.txt' })).toBeInTheDocument();
+  });
+
   it('widens the side pane from the resize handle', () => {
     const onWidthChange = vi.fn();
     render(
