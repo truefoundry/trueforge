@@ -1,4 +1,9 @@
-import { SubjectSchema, type Subject, type TokenPagination } from '@truefoundry/trueforge-core/agent-session';
+import {
+  SubjectSchema,
+  type GetOwnedIdsInput,
+  type Subject,
+  type TokenPagination,
+} from '@truefoundry/trueforge-core/agent-session';
 import {
   decodeOffsetPageToken,
   paginateOffsetRows,
@@ -15,6 +20,7 @@ import {
   type ListSessionArtifactsInput,
   type UpdateArtifactInput,
 } from '../../artifactStore';
+import type { GetCreatorIdsInput } from '../../resourceOwnershipStore';
 import { jsonbBind, jsonText, nowIso } from '../sqlExpressions';
 import type { Database } from '../types';
 
@@ -194,5 +200,34 @@ export class SqliteArtifactStore implements IArtifactStore {
           .execute();
         return toVersionRecord(row);
       });
+  }
+
+  async getOwnedIds(input: GetOwnedIdsInput): Promise<readonly string[]> {
+    if (input.ids.length === 0) {
+      return [];
+    }
+    const rows = await this.#db
+      .selectFrom('artifact')
+      .select('id')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('latest_file_metadata', 'is not', null)
+      .where('id', 'in', [...input.ids])
+      .where(sql`json_extract(created_by_subject, '$.subject_id')`, '=', input.subject_id)
+      .execute();
+    return rows.map(row => row.id);
+  }
+
+  async getCreatorIds(input: GetCreatorIdsInput): Promise<ReadonlyMap<string, string>> {
+    if (input.resource_ids.length === 0) {
+      return new Map();
+    }
+    const rows = await this.#db
+      .selectFrom('artifact')
+      .select(['id', sql<string>`json_extract(created_by_subject, '$.subject_id')`.as('creator_id')])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('latest_file_metadata', 'is not', null)
+      .where('id', 'in', [...input.resource_ids])
+      .execute();
+    return new Map(rows.map(row => [row.id, row.creator_id]));
   }
 }

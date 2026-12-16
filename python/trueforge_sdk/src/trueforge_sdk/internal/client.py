@@ -6,8 +6,8 @@ import typing
 
 from ..core.client_wrapper import AsyncClientWrapper, SyncClientWrapper
 from ..core.request_options import RequestOptions
+from ..types.list_permissions_resources import ListPermissionsResources
 from ..types.list_permissions_response import ListPermissionsResponse
-from ..types.permission_resource_type import PermissionResourceType
 from .raw_client import AsyncRawInternalClient, RawInternalClient
 
 if typing.TYPE_CHECKING:
@@ -44,8 +44,7 @@ class InternalClient:
     def list_permissions(
         self,
         *,
-        resource_ids: typing.Sequence[str],
-        resource_type: PermissionResourceType,
+        resources: typing.Sequence[ListPermissionsResources],
         request_options: typing.Optional[RequestOptions] = None,
     ) -> ListPermissionsResponse:
         """
@@ -53,10 +52,8 @@ class InternalClient:
 
         Parameters
         ----------
-        resource_ids : typing.Sequence[str]
-            Resource ids of `resource_type` to evaluate.
-
-        resource_type : PermissionResourceType
+        resources : typing.Sequence[ListPermissionsResources]
+            Resources to evaluate, grouped by resource type.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -64,24 +61,30 @@ class InternalClient:
         Returns
         -------
         ListPermissionsResponse
-            Permissions envelope: `{ type, permissions }`.
+            One `{ type, permissions }` entry per requested resource type, in request order.
 
         Examples
         --------
-        from trueforge_sdk import PermissionResourceType, TrueForge
+        from trueforge_sdk import (
+            ListPermissionsResources,
+            PermissionResourceType,
+            TrueForge,
+        )
 
         client = TrueForge(
             token="YOUR_TOKEN",
             base_url="https://yourhost.com/path/to/api",
         )
         client.internal.list_permissions(
-            resource_ids=["resource_ids"],
-            resource_type=PermissionResourceType.AGENT,
+            resources=[
+                ListPermissionsResources(
+                    resource_ids=["resource_ids"],
+                    resource_type=PermissionResourceType.AGENT,
+                )
+            ],
         )
         """
-        _response = self._raw_client.list_permissions(
-            resource_ids=resource_ids, resource_type=resource_type, request_options=request_options
-        )
+        _response = self._raw_client.list_permissions(resources=resources, request_options=request_options)
         return _response.data
 
     @property
@@ -149,8 +152,7 @@ class AsyncInternalClient:
     async def list_permissions(
         self,
         *,
-        resource_ids: typing.Sequence[str],
-        resource_type: PermissionResourceType,
+        resources: typing.Sequence[ListPermissionsResources],
         request_options: typing.Optional[RequestOptions] = None,
     ) -> ListPermissionsResponse:
         """
@@ -158,10 +160,8 @@ class AsyncInternalClient:
 
         Parameters
         ----------
-        resource_ids : typing.Sequence[str]
-            Resource ids of `resource_type` to evaluate.
-
-        resource_type : PermissionResourceType
+        resources : typing.Sequence[ListPermissionsResources]
+            Resources to evaluate, grouped by resource type.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -169,13 +169,17 @@ class AsyncInternalClient:
         Returns
         -------
         ListPermissionsResponse
-            Permissions envelope: `{ type, permissions }`.
+            One `{ type, permissions }` entry per requested resource type, in request order.
 
         Examples
         --------
         import asyncio
 
-        from trueforge_sdk import AsyncTrueForge, PermissionResourceType
+        from trueforge_sdk import (
+            AsyncTrueForge,
+            ListPermissionsResources,
+            PermissionResourceType,
+        )
 
         client = AsyncTrueForge(
             token="YOUR_TOKEN",
@@ -185,16 +189,18 @@ class AsyncInternalClient:
 
         async def main() -> None:
             await client.internal.list_permissions(
-                resource_ids=["resource_ids"],
-                resource_type=PermissionResourceType.AGENT,
+                resources=[
+                    ListPermissionsResources(
+                        resource_ids=["resource_ids"],
+                        resource_type=PermissionResourceType.AGENT,
+                    )
+                ],
             )
 
 
         asyncio.run(main())
         """
-        _response = await self._raw_client.list_permissions(
-            resource_ids=resource_ids, resource_type=resource_type, request_options=request_options
-        )
+        _response = await self._raw_client.list_permissions(resources=resources, request_options=request_options)
         return _response.data
 
     @property

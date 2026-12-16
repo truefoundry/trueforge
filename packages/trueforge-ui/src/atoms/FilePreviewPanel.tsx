@@ -83,6 +83,19 @@ function PreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
     );
   }
 
+  if (view.status === 'svg') {
+    return (
+      <iframe
+        title={name}
+        // Scripts and same-origin stay omitted so SVG cannot run with the chat origin.
+        sandbox=""
+        referrerPolicy="no-referrer"
+        srcDoc={view.text}
+        className="absolute inset-0 h-full w-full border-0 bg-white"
+      />
+    );
+  }
+
   if (view.status === 'html') {
     return (
       <iframe
@@ -204,6 +217,7 @@ export function FilePreviewPanel({
   const expandFromRef = useRef<DOMRect | null>(null);
   const restoreToRef = useRef<DOMRect | null>(null);
   const exitingRef = useRef(false);
+  const lastPlacementRef = useRef<typeof placement | null>(null);
 
   useEffect(() => {
     panelRef.current?.focus();
@@ -211,10 +225,16 @@ export function FilePreviewPanel({
 
   useLayoutEffect(() => {
     exitingRef.current = false;
+    const el = panelRef.current;
+    const placementChanged = lastPlacementRef.current !== placement;
+    const isMount = lastPlacementRef.current == null;
+    lastPlacementRef.current = placement;
+    if (placementChanged && !isMount && el != null && typeof el.getAnimations === 'function') {
+      for (const anim of el.getAnimations()) anim.cancel();
+    }
     const from = expandFromRef.current;
     expandFromRef.current = null;
     if (from != null) restoreToRef.current = from;
-    const el = panelRef.current;
     if (from == null || el == null || placement !== 'full' || typeof el.animate !== 'function') return;
     if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       return;
@@ -429,7 +449,8 @@ export function FilePreviewPanel({
         <div
           className={cn(
             'relative h-full min-h-0 min-w-0 flex-1',
-            previewing && (view.status === 'html' || (view.status === 'media' && view.media === 'pdf'))
+            previewing &&
+              (view.status === 'html' || view.status === 'svg' || (view.status === 'media' && view.media === 'pdf'))
               ? 'overflow-hidden'
               : 'overflow-auto',
           )}

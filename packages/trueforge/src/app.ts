@@ -20,6 +20,7 @@ import { createMcpOAuthRouter } from './apis/mcpOAuth';
 import { createMcpServersRouter } from './apis/mcpServers';
 import { createModelsRouter } from './apis/models';
 import { createPermissionsRouter } from './apis/permissions';
+import { createRoleAssignmentsRouter } from './apis/roleAssignments';
 import { createSandboxEnvironmentBuildRouter } from './apis/sandboxEnvironmentBuild';
 import { createSandboxEnvironmentsRouter } from './apis/sandboxEnvironments';
 import { createScheduleExecutionRouter, createSchedulesRouter } from './apis/schedules';
@@ -60,8 +61,10 @@ import type { ISandboxProviderStore } from './db/sandboxProviderStore';
 import type { IScheduleStore } from './db/scheduleStore';
 import type { ISessionMetricsStore } from './db/sessionMetricsStore';
 import type { ISkillStore } from './db/skillStore';
+import type { ITeamStore } from './db/teamStore';
 import type { WithTransaction } from './db/transaction';
 import type { IUserStore } from './db/userStore';
+import type { IVirtualAccountStore } from './db/virtualAccountStore';
 import type { IWebSearchProviderStore } from './db/webSearchProviderStore';
 import type { HttpMetrics } from './http/prometheus';
 import { createServerTimingMiddleware } from './http/serverTiming';
@@ -353,8 +356,12 @@ export interface ServerDeps<TTransaction> {
   sessionStore: ISessionStore<TTransaction>;
   skillCatalog: SkillCatalog;
   tokenStore: IOAuthTokenStore<TTransaction>;
+  /** Tenant teams that artifacts can be shared with. */
+  teamStore: ITeamStore;
   /** Tenant users that sessions can be shared with. */
   userStore: IUserStore;
+  /** Tenant virtual accounts that artifacts can be shared with. */
+  virtualAccountStore: IVirtualAccountStore;
   webSearchCatalog: WebSearchCatalog;
   /** DB singleton, or the env-backed shared store in TrueFoundry mode. */
   webSearchProviderStore: IWebSearchProviderStore<TTransaction>;
@@ -406,6 +413,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
     createAuthRouter({
       oidcClient: deps.oidcClient,
       logger: deps.logger,
+      authenticator: deps.authenticator,
       authMiddleware,
     }),
   );
@@ -583,6 +591,22 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
       authMiddleware,
     ),
   );
+  app.route(
+    '/api/v1/role-assignments',
+    withAuth(
+      createRoleAssignmentsRouter({
+        authorizer: deps.authorizer,
+        accessControlStore: deps.accessControlStore,
+        resourceStores: { artifact: deps.artifactStore },
+        teamStore: deps.teamStore,
+        userStore: deps.userStore,
+        virtualAccountStore: deps.virtualAccountStore,
+        resolveRequestContext,
+        withTransaction: deps.withTransaction,
+      }),
+      authMiddleware,
+    ),
+  );
   // Registered before /api/v1/settings: tenant-wide switches are admin-gated in every mode,
   // while the catalog settings below stay closed in TrueFoundry mode.
   app.route(
@@ -661,6 +685,9 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
         scheduleStore: deps.scheduleStore,
         sandboxEnvironmentStore: deps.sandboxEnvironmentStore,
         sessionStore: deps.sessionStore,
+        artifactStore: deps.artifactStore,
+        accessControlStore: deps.accessControlStore,
+        teamStore: deps.teamStore,
         resolveRequestContext,
       }),
       authMiddleware,

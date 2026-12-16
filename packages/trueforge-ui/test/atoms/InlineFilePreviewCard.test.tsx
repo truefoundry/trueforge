@@ -29,6 +29,26 @@ describe('InlineFilePreviewCard', () => {
     expect(onEnlarge).toHaveBeenCalledOnce();
   });
 
+  it('shows an svg thumbnail in a script-free sandboxed frame', () => {
+    render(
+      <InlineFilePreviewCard
+        name="diagram.svg"
+        enlarged={false}
+        view={{ status: 'svg', text: '<svg xmlns="http://www.w3.org/2000/svg"></svg>' }}
+        onEnlarge={vi.fn()}
+        onDownload={vi.fn()}
+      />,
+    );
+
+    const thumbnail = screen.getByTitle('Thumbnail of diagram.svg');
+    expect(thumbnail.tagName).toBe('IFRAME');
+    expect(thumbnail).toHaveAttribute('sandbox', '');
+    expect(thumbnail.getAttribute('sandbox')).not.toContain('allow-scripts');
+    expect(thumbnail.getAttribute('sandbox')).not.toContain('allow-same-origin');
+    expect(thumbnail).toHaveAttribute('srcdoc', '<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+    expect(thumbnail).not.toHaveAttribute('src');
+  });
+
   it('saves from the header and still enlarges from the thumbnail', () => {
     const onEnlarge = vi.fn();
     const onSave = vi.fn();

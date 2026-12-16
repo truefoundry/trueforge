@@ -1,5 +1,6 @@
 import type { Subject, TokenPagination } from '@truefoundry/trueforge-core/agent-session';
 import type { ArtifactFilesMetadata } from '@truefoundry/trueforge-core/core';
+import type { IResourceOwnershipStore } from './resourceOwnershipStore';
 
 export interface ArtifactRecord {
   id: string;
@@ -64,7 +65,7 @@ export interface CreateArtifactVersionInput {
 }
 
 /** Reads skip artifacts without `latest_file_metadata`, treating them as missing. */
-export interface IArtifactStore {
+export interface IArtifactStore extends IResourceOwnershipStore {
   /** Undefined when the artifact is not in the tenant. */
   getArtifact(input: GetArtifactInput): Promise<ArtifactRecord | undefined>;
   /**

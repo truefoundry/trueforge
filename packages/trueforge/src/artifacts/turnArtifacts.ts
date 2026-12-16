@@ -7,7 +7,6 @@ import {
 import type { IArtifactsProvider } from '@truefoundry/trueforge-core/core';
 import { HTTPException } from 'hono/http-exception';
 import { toWireArtifact } from '../apis/artifacts';
-import type { ArtifactsConfig } from '../config';
 import type { IArtifactStore } from '../db/artifactStore';
 import type { ResolveObjectStore } from '../resolvers';
 
@@ -48,6 +47,8 @@ export async function resolveAttachedArtifacts(input: {
   );
 }
 
+const ARTIFACT_LIMITS = { max_files: 25, max_total_bytes: 25 * 1024 * 1024 };
+
 /**
  * Artifact tools provider for one turn, or undefined when artifacts are off for the tenant. Records
  * are bound to the session's tenant, creator and agent, never to model input.
@@ -60,10 +61,10 @@ export function resolveTurnArtifactsProvider(input: {
   subject: Subject;
   artifactStore: Pick<IArtifactStore, 'getArtifact' | 'listArtifacts' | 'createVersion' | 'updateArtifact'> | undefined;
   resolveObjectStore: ResolveObjectStore | undefined;
-  artifactsConfig: ArtifactsConfig | undefined;
+  artifactsEnabled: boolean;
 }): IArtifactsProvider | undefined {
-  const { tenant_id, session_id, agent_id, subject, artifactStore, resolveObjectStore, artifactsConfig } = input;
-  if (artifactStore === undefined || resolveObjectStore === undefined || artifactsConfig === undefined) {
+  const { tenant_id, session_id, agent_id, subject, artifactStore, resolveObjectStore, artifactsEnabled } = input;
+  if (artifactStore === undefined || resolveObjectStore === undefined || !artifactsEnabled) {
     return undefined;
   }
   const objectStore = resolveObjectStore(tenant_id);
@@ -73,7 +74,7 @@ export function resolveTurnArtifactsProvider(input: {
   return {
     tenantId: tenant_id,
     objectStore,
-    limits: { max_files: artifactsConfig.max_files, max_total_bytes: artifactsConfig.max_total_bytes },
+    limits: ARTIFACT_LIMITS,
     getArtifactWithAccess: async ({ artifact_id }) => {
       const artifact = await artifactStore.getArtifact({ tenant_id, id: artifact_id });
       if (artifact === undefined) {

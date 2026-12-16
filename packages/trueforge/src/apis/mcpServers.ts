@@ -495,6 +495,10 @@ export function createMcpServersRouter<TTransaction>(deps: McpServersRouterDeps<
       if (isAuthRequired(response)) {
         return c.json({ error: { message: `MCP server "${name}" requires authentication` } }, 422);
       }
+      // `@`-prefixed names are reserved for tool selectors (e.g. `@all`), so they cannot be picked as literal names.
+      if (response.result.tools.some(tool => tool.name.startsWith('@'))) {
+        return c.json({ error: { message: 'MCP tool names cannot start with @' } }, 422);
+      }
       const data = response.result.tools.map(tool => omitUndefinedEntries({ ...tool }));
       return c.json({ data }, 200);
     } catch (error) {
@@ -506,6 +510,8 @@ export function createMcpServersRouter<TTransaction>(deps: McpServersRouterDeps<
         return c.json({ error: { message: error.message } }, 502);
       }
       throw error;
+    } finally {
+      await remote.close();
     }
   };
 

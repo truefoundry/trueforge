@@ -70,7 +70,8 @@ export const getOrCreateSessionByExternalIdRoute = createRoute({
   path: '/get-or-create-by-external-id',
   tags: [OpenApiTag.INTERNAL],
   summary: 'Get or create a session by external id',
-  description: 'Idempotent get-or-create: returns the existing session for this `external_id`, or creates one',
+  description:
+    'Idempotent get-or-create: returns the existing session for this `external_id`, or creates one. Optional `metadata` is applied only on create and ignored for an existing session.',
   'x-fern-sdk-group-name': ['internal', 'sessions'],
   'x-fern-sdk-method-name': 'get_or_create_by_external_id',
   'x-excluded': true,
