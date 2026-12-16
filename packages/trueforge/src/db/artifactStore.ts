@@ -1,5 +1,6 @@
 import type { Subject, TokenPagination } from '@truefoundry/trueforge-core/agent-session';
 import type { ArtifactFilesMetadata } from '@truefoundry/trueforge-core/core';
+import type { RoleGrantSubject } from './accessControlStore';
 import type { IResourceOwnershipStore } from './resourceOwnershipStore';
 
 export interface ArtifactRecord {
@@ -26,9 +27,11 @@ export interface ArtifactVersionRecord {
   created_at: string;
 }
 
+/** Artifacts created by `created_by_subject_id` or granted to any of `granted_to_subjects` with a read role. */
 export interface ListArtifactsInput {
   tenant_id: string;
   created_by_subject_id: string;
+  granted_to_subjects: readonly RoleGrantSubject[];
   /** Case-insensitive substring match. */
   name: string | undefined;
   limit: number;
@@ -48,7 +51,6 @@ export interface GetArtifactInput {
 export interface UpdateArtifactInput {
   tenant_id: string;
   id: string;
-  created_by_subject_id: string;
   name: string;
 }
 
@@ -69,18 +71,18 @@ export interface IArtifactStore extends IResourceOwnershipStore {
   /** Undefined when the artifact is not in the tenant. */
   getArtifact(input: GetArtifactInput): Promise<ArtifactRecord | undefined>;
   /**
-   * Refreshes `updated_at`. Undefined when the artifact is missing, in another
-   * tenant, or not created by `created_by_subject_id`.
+   * Refreshes `updated_at`. Undefined when the artifact is missing or in another tenant. Callers check WRITE first.
    */
   updateArtifact(input: UpdateArtifactInput): Promise<ArtifactRecord | undefined>;
-  /** Most recently updated first. */
+  /** Most recently updated first, then by id. */
   listArtifacts(input: ListArtifactsInput): Promise<{ data: ArtifactRecord[]; pagination: TokenPagination }>;
   /** Artifacts with at least one version created in the session, most recently updated first. */
   listSessionArtifacts(input: ListSessionArtifactsInput): Promise<ArtifactRecord[]>;
   /**
    * Atomically creates the artifact when missing and `name` is set, inserts the next version for files already
    * uploaded for it and advances `latest_version`, `latest_file_metadata` and `updated_at`. Undefined when
-   * the artifact is missing, in another tenant, or not created by `created_by_subject`.
+   * the artifact is missing or in another tenant, or when `name` is set and another subject created it.
+   * Callers check WRITE before adding to an existing artifact.
    */
   createVersion(input: CreateArtifactVersionInput): Promise<ArtifactVersionRecord | undefined>;
 }

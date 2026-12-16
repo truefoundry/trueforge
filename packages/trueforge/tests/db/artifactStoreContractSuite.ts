@@ -1,5 +1,7 @@
 import type { Subject } from '@truefoundry/trueforge-core/agent-session';
+import type { IAccessControlStore, RoleGrantSubject } from '../../src/db/accessControlStore';
 import type { CreateArtifactVersionInput, IArtifactStore, ListArtifactsInput } from '../../src/db/artifactStore';
+import type { Role } from '../../src/schemas/roles';
 import { newId } from '../../src/utils/id';
 
 const TENANT = 'default';
@@ -7,10 +9,12 @@ const OTHER_TENANT = 'other';
 const SUBJECT: Subject = { subject_id: 'tester', subject_type: 'user', subject_display_name: 'tester' };
 const OTHER_SUBJECT: Subject = { ...SUBJECT, subject_id: 'someone-else' };
 const AGENT_ID = 'agent-1';
+const USER_GRANT_SUBJECT: RoleGrantSubject = { subject_type: 'user', subject_id: SUBJECT.subject_id };
 
 const LIST_DEFAULTS: ListArtifactsInput = {
   tenant_id: TENANT,
   created_by_subject_id: SUBJECT.subject_id,
+  granted_to_subjects: [USER_GRANT_SUBJECT],
   name: undefined,
   limit: 10,
   page_token: undefined,
@@ -35,10 +39,12 @@ function versionInput(
   };
 }
 
-export function runArtifactStoreContractSuite(
-  getStore: () => IArtifactStore,
-  clearLatestFileMetadata: (artifactId: string) => Promise<void>,
-): void {
+export function runArtifactStoreContractSuite(input: {
+  getStore: () => IArtifactStore;
+  getAccessControlStore: () => Pick<IAccessControlStore, 'createRoleGrants'>;
+  clearLatestFileMetadata: (artifactId: string) => Promise<void>;
+}): void {
+  const { getStore, getAccessControlStore, clearLatestFileMetadata } = input;
   async function createArtifact({
     tenantId = TENANT,
     name = 'Q3 report',
@@ -157,6 +163,69 @@ export function runArtifactStoreContractSuite(
     expect([...first.data, ...second.data].map(a => a.name).sort()).toEqual(names);
   });
 
+  it('lists artifacts created by the subject or granted to any of its subjects with a read role', async () => {
+    const own = await createArtifact({ name: 'own' });
+    const others = async (name: string) => {
+      await tick();
+      return createArtifact({ name, subject: OTHER_SUBJECT, sessionId: 'session-2' });
+    };
+    const toUser = await others('to user');
+    const toTeam = await others('to team');
+    const toTenant = await others('to tenant');
+    const toOtherUser = await others('to other user');
+    const ungranted = await others('ungranted');
+    const team: RoleGrantSubject = { subject_type: 'team', subject_id: 'eng' };
+    const tenant: RoleGrantSubject = { subject_type: 'tenant', subject_id: TENANT };
+    const grant = async (grant: {
+      resource_id: string;
+      subject: RoleGrantSubject;
+      role: Role;
+      resource_type?: string;
+      tenant_id?: string;
+    }) => {
+      const { tenant_id = TENANT, resource_type = 'artifact', ...rest } = grant;
+      await getAccessControlStore().createRoleGrants({ tenant_id, grants: [{ resource_type, ...rest }] });
+    };
+    await grant({ resource_id: toUser.id, subject: USER_GRANT_SUBJECT, role: 'artifact-viewer' });
+    await grant({ resource_id: toTeam.id, subject: team, role: 'artifact-editor' });
+    await grant({ resource_id: toTenant.id, subject: tenant, role: 'artifact-manager' });
+    await grant({
+      resource_id: toOtherUser.id,
+      subject: { subject_type: 'user', subject_id: 'nobody' },
+      role: 'artifact-viewer',
+    });
+    // None of these let the subject read `ungranted`: wrong resource type, non-artifact role, other tenant.
+    await grant({
+      resource_id: ungranted.id,
+      subject: USER_GRANT_SUBJECT,
+      role: 'session-viewer',
+      resource_type: 'session',
+    });
+    await grant({ resource_id: ungranted.id, subject: team, role: 'session-viewer' });
+    await grant({
+      resource_id: ungranted.id,
+      subject: USER_GRANT_SUBJECT,
+      role: 'artifact-viewer',
+      tenant_id: OTHER_TENANT,
+    });
+
+    const granted_to_subjects = [tenant, USER_GRANT_SUBJECT, team];
+    const { data } = await getStore().listArtifacts({ ...LIST_DEFAULTS, granted_to_subjects });
+    expect(data.map(a => a.id)).toEqual([toTenant.id, toTeam.id, toUser.id, own.id]);
+    expect(await listNames({})).toEqual(['own', 'to user']);
+    expect(await listNames({ granted_to_subjects: [] })).toEqual(['own']);
+    expect(await listNames({ granted_to_subjects, name: 'TO T' })).toEqual(['to team', 'to tenant']);
+    const first = await getStore().listArtifacts({ ...LIST_DEFAULTS, granted_to_subjects, limit: 3 });
+    const second = await getStore().listArtifacts({
+      ...LIST_DEFAULTS,
+      granted_to_subjects,
+      limit: 3,
+      page_token: first.pagination.next_page_token,
+    });
+    expect([...first.data, ...second.data].map(a => a.id)).toEqual(data.map(a => a.id));
+    expect(second.pagination.next_page_token).toBeUndefined();
+  });
+
   it('filters the list by case-insensitive name substring', async () => {
     await createArtifact({ name: 'Quarterly Report' });
     await createArtifact({ name: 'Roadmap' });
@@ -211,12 +280,7 @@ export function runArtifactStoreContractSuite(
     const store = getStore();
     const artifact = await createArtifact();
     await tick();
-    const renamed = await store.updateArtifact({
-      tenant_id: TENANT,
-      id: artifact.id,
-      created_by_subject_id: SUBJECT.subject_id,
-      name: 'Renamed',
-    });
+    const renamed = await store.updateArtifact({ tenant_id: TENANT, id: artifact.id, name: 'Renamed' });
     expect(renamed).toEqual({ ...artifact, name: 'Renamed', updated_at: renamed?.updated_at });
     expect(Date.parse(renamed?.updated_at ?? '')).toBeGreaterThan(Date.parse(artifact.updated_at));
     expect((await store.listArtifacts(LIST_DEFAULTS)).data).toEqual([renamed]);
@@ -226,29 +290,7 @@ export function runArtifactStoreContractSuite(
     const store = getStore();
     const artifact = await createArtifact();
     await tick();
-    expect(
-      await store.updateArtifact({
-        tenant_id: OTHER_TENANT,
-        id: artifact.id,
-        created_by_subject_id: SUBJECT.subject_id,
-        name: 'x',
-      }),
-    ).toBeUndefined();
-    expect((await store.listArtifacts(LIST_DEFAULTS)).data).toEqual([artifact]);
-  });
-
-  it('does not rename an artifact created by another subject', async () => {
-    const store = getStore();
-    const artifact = await createArtifact();
-    await tick();
-    expect(
-      await store.updateArtifact({
-        tenant_id: TENANT,
-        id: artifact.id,
-        created_by_subject_id: 'someone-else',
-        name: 'x',
-      }),
-    ).toBeUndefined();
+    expect(await store.updateArtifact({ tenant_id: OTHER_TENANT, id: artifact.id, name: 'x' })).toBeUndefined();
     expect((await store.listArtifacts(LIST_DEFAULTS)).data).toEqual([artifact]);
   });
 
@@ -322,13 +364,22 @@ export function runArtifactStoreContractSuite(
     expect(await store.getArtifact({ tenant_id: OTHER_TENANT, id: artifact.id })).toBeUndefined();
   });
 
-  it('rejects versions from another creator', async () => {
+  it("adds another subject's version to an existing artifact but never creates over it", async () => {
     const store = getStore();
     const artifact = await createArtifact();
     expect(
-      await store.createVersion(versionInput({ artifact_id: artifact.id, created_by_subject: OTHER_SUBJECT })),
+      await store.createVersion(
+        versionInput({ artifact_id: artifact.id, name: 'x', created_by_subject: OTHER_SUBJECT }),
+      ),
     ).toBeUndefined();
     expect(await store.getArtifact({ tenant_id: TENANT, id: artifact.id })).toEqual(artifact);
+    const version = await store.createVersion(
+      versionInput({ artifact_id: artifact.id, created_by_subject: OTHER_SUBJECT }),
+    );
+    expect(version).toEqual(expect.objectContaining({ version: 2, created_by_subject: OTHER_SUBJECT }));
+    expect(await store.getArtifact({ tenant_id: TENANT, id: artifact.id })).toEqual(
+      expect.objectContaining({ name: 'Q3 report', created_by_subject: SUBJECT }),
+    );
   });
 
   it('lists artifacts with a version created in the session', async () => {
@@ -357,14 +408,7 @@ export function runArtifactStoreContractSuite(
     await clearLatestFileMetadata(broken.id);
 
     expect(await store.getArtifact({ tenant_id: TENANT, id: broken.id })).toBeUndefined();
-    expect(
-      await store.updateArtifact({
-        tenant_id: TENANT,
-        id: broken.id,
-        created_by_subject_id: SUBJECT.subject_id,
-        name: 'x',
-      }),
-    ).toBeUndefined();
+    expect(await store.updateArtifact({ tenant_id: TENANT, id: broken.id, name: 'x' })).toBeUndefined();
     const first = await store.listArtifacts({ ...LIST_DEFAULTS, limit: 1 });
     expect(first.data).toEqual([kept]);
     expect(first.pagination.next_page_token).toBeUndefined();

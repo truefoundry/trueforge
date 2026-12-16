@@ -41,3 +41,10 @@ export function roleActions(input: { role: string; resource_type: PermissionReso
     (role): readonly ResolvedPermission[] => role.actions,
   );
 }
+
+/** Roles that grant `action` on `resource_type`. */
+export function rolesGranting(input: { resource_type: RoleResourceType; action: ResolvedPermission }): Role[] {
+  return ROLES.filter(role =>
+    roleActions({ role: role.name, resource_type: input.resource_type }).includes(input.action),
+  ).map(role => role.name);
+}

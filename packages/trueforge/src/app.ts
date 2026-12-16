@@ -584,7 +584,10 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
     '/api/v1/artifacts',
     withAuth(
       createArtifactsRouter({
+        authorizer: deps.authorizer,
+        accessControlStore: deps.accessControlStore,
         artifactStore: deps.artifactStore,
+        teamStore: deps.teamStore,
         resolveObjectStore: deps.resolveObjectStore,
         resolveRequestContext,
       }),
@@ -724,6 +727,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
       sandboxProviderStore: deps.sandboxProviderStore,
       sessions: deps.sessions,
       sessionStore: deps.sessionStore,
+      teamStore: deps.teamStore,
     }),
   );
   app.route('/api/v1/sessions', turnsRouter);
