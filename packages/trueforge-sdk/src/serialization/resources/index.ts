@@ -4,6 +4,8 @@ export * from "./artifacts/client/requests/index.js";
 export * as artifacts from "./artifacts/index.js";
 export * from "./internal/client/requests/index.js";
 export * as internal from "./internal/index.js";
+export * from "./roleAssignments/client/requests/index.js";
+export * as roleAssignments from "./roleAssignments/index.js";
 export * from "./sandboxEnvironments/client/requests/index.js";
 export * as sandboxEnvironments from "./sandboxEnvironments/index.js";
 export * from "./schedules/client/requests/index.js";

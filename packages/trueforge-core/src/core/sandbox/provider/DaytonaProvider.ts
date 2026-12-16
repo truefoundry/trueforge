@@ -1,5 +1,5 @@
 import type { CreateSandboxFromSnapshotParams, Sandbox, Snapshot } from '@daytona/sdk';
-import { Daytona, DaytonaError, DaytonaProcessExecutionTimeoutError } from '@daytona/sdk';
+import { Daytona, DaytonaError, DaytonaProcessExecutionTimeoutError, SandboxState } from '@daytona/sdk';
 import { context } from '@opentelemetry/api';
 import { suppressTracing } from '@opentelemetry/core';
 import { randomUUID } from 'node:crypto';
@@ -9,6 +9,9 @@ import { getOperationMetrics } from '../../observability/operationMetrics';
 import { extractErrorLogFields } from '../../util/errorLogFields';
 import { withTimeout } from '../../util/promiseUtils';
 import {
+  SandboxErrorBuildFailed,
+  SandboxErrorNotRecoverable,
+  SandboxErrorStartFailed,
   SandboxFileNotFoundError,
   SandboxFileTooLargeError,
   SandboxNotAvailableError,
@@ -32,7 +35,6 @@ import type {
 } from './Provider';
 
 const SANDBOX_NOT_FOUND_STATUS = 404;
-const SANDBOX_STATE_STARTED = 'started';
 /** Another replica already registered this build name; its create is the one that counts. */
 const SNAPSHOT_CONFLICT_STATUS = 409;
 
@@ -420,19 +422,74 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
   }
 
   /**
-   * Resume a non-started sandbox. Recoverable error → recover() (Daytona restores from backup);
-   * otherwise start() (stopped/archived). Throws on unrecoverable error/destroyed.
+   * Resume a non-started sandbox:
+   * - `error` + `recoverable: true` → `recover()` (Daytona rejects `recover()` in any other state).
+   * - `error` + `recoverable: false | undefined` → delete and throw `SandboxNotAvailableError` so callers recreate.
+   * - `build_failed` → evict cache and fail immediately without calling `recover()` or `start()`.
+   * - `destroying` / `destroyed` → evict cache and throw `SandboxNotAvailableError` so callers recreate.
+   * - `started` / `starting` / `creating` / `restoring` / `resuming` → `waitUntilStarted()`.
+   * - `stopped` / `paused` / `archived` → `start()`.
+   * - Any other state → fail immediately.
    */
-  private static async resumeSandbox(sandbox: Sandbox): Promise<void> {
-    if (sandbox.recoverable === true) {
+  private async resumeSandbox(sandbox: Sandbox): Promise<void> {
+    if (sandbox.state === SandboxState.ERROR && sandbox.recoverable === true) {
       await sandbox.recover();
       return;
+    } else if (
+      sandbox.state === SandboxState.ERROR &&
+      (sandbox.recoverable === false || sandbox.recoverable === undefined)
+    ) {
+      // Note, recoverable is treated as false if not present.
+      try {
+        await this.daytona.delete(sandbox);
+      } catch (deleteError) {
+        this.logger.warn('Failed to delete unrecoverable sandbox before recreating', {
+          sandboxName: sandbox.name,
+          ...extractErrorLogFields(deleteError),
+        });
+      }
+      DaytonaSandboxProvider.cachedSandboxes.delete(sandbox.name);
+      throw new SandboxErrorNotRecoverable(sandbox.name);
+    } else if (sandbox.state === SandboxState.BUILD_FAILED) {
+      DaytonaSandboxProvider.cachedSandboxes.delete(sandbox.name);
+      throw new SandboxErrorBuildFailed(sandbox.name);
+    } else if (sandbox.state === SandboxState.DESTROYED || sandbox.state === SandboxState.DESTROYING) {
+      DaytonaSandboxProvider.cachedSandboxes.delete(sandbox.name);
+      throw new SandboxNotAvailableError(sandbox.name);
+    } else if (
+      sandbox.state === SandboxState.STARTING ||
+      sandbox.state === SandboxState.STARTED ||
+      sandbox.state === SandboxState.CREATING ||
+      sandbox.state === SandboxState.RESTORING ||
+      sandbox.state === SandboxState.RESUMING
+    ) {
+      this.logger.info(`Sandbox '${sandbox.name}' is in state '${sandbox.state}'; waiting until started`);
+      try {
+        await sandbox.waitUntilStarted();
+      } catch (waitUntilStartedError) {
+        this.logger.error('Failed to wait for sandbox to start', {
+          sandboxName: sandbox.name,
+          ...extractErrorLogFields(waitUntilStartedError),
+        });
+        throw new SandboxErrorStartFailed({
+          sandboxId: sandbox.name,
+          state: sandbox.state,
+          cause: waitUntilStartedError,
+        });
+      }
+    } else if (
+      sandbox.state === SandboxState.STOPPED ||
+      sandbox.state === SandboxState.PAUSED ||
+      sandbox.state === SandboxState.ARCHIVED
+    ) {
+      await sandbox.start();
+    } else {
+      throw new Error(`Sandbox '${sandbox.name}' is in state '${String(sandbox.state)}' and cannot be resumed.`);
     }
-    await sandbox.start();
   }
 
   // Returns true iff the caller should retry: either we resumed the sandbox, or the cache entry is missing and the retry will rebuild it via the cold path.
-  private static recoverSandboxIfStopped(sandboxId: string): Promise<boolean> {
+  private recoverSandboxIfStopped(sandboxId: string): Promise<boolean> {
     const existing = DaytonaSandboxProvider.inFlightRecoveries.get(sandboxId);
     if (existing) {
       return existing;
@@ -446,10 +503,10 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
 
     const recovery = (async () => {
       await cached.sandbox.refreshData();
-      if (cached.sandbox.state === SANDBOX_STATE_STARTED) {
+      if (cached.sandbox.state === SandboxState.STARTED) {
         return false;
       }
-      await DaytonaSandboxProvider.resumeSandbox(cached.sandbox);
+      await this.resumeSandbox(cached.sandbox);
       return true;
     })().finally(() => {
       DaytonaSandboxProvider.inFlightRecoveries.delete(sandboxId);
@@ -470,8 +527,11 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
 
       let recovered: boolean;
       try {
-        recovered = await DaytonaSandboxProvider.recoverSandboxIfStopped(sandboxId);
+        recovered = await this.recoverSandboxIfStopped(sandboxId);
       } catch (recoveryError) {
+        if (recoveryError instanceof SandboxNotAvailableError) {
+          throw recoveryError;
+        }
         this.logger.error('Sandbox recovery failed', {
           ...extractErrorLogFields(recoveryError),
           originalError: extractErrorLogFields(originalError),
@@ -501,8 +561,8 @@ export class DaytonaSandboxProvider implements SandboxProvider<DaytonaSandboxEnv
   private async restoreExistingSandbox(sandboxId: string): Promise<Sandbox> {
     try {
       const sandbox = await this.daytona.get(sandboxId);
-      if (sandbox.state !== SANDBOX_STATE_STARTED) {
-        await DaytonaSandboxProvider.resumeSandbox(sandbox);
+      if (sandbox.state !== SandboxState.STARTED) {
+        await this.resumeSandbox(sandbox);
       }
       return sandbox;
     } catch (ex) {

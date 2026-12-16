@@ -157,10 +157,11 @@ export async function resolveSessionPermissions(
   });
 }
 
-/** Artifacts can also be shared with the caller's teams or virtual account. */
-export async function resolveArtifactPermissions(
-  input: Extract<GetPermissionsInput, { resourceType: 'artifact' }>,
-): Promise<ResolvedPermissions> {
+/** Artifact grant subjects matching the caller: the tenant, plus the user and their teams, or the virtual account. */
+export async function callerArtifactRoleGrantSubjects(input: {
+  requestContext: RequestContext;
+  teamStore: Pick<ITeamStore, 'getCallerTeamIds'>;
+}): Promise<RoleGrantSubject[]> {
   const { requestContext } = input;
   const subjects = tenantAndUserSubjects(requestContext);
   if (requestContext.subject.type === 'user') {
@@ -170,7 +171,18 @@ export async function resolveArtifactPermissions(
   if (requestContext.subject.type === TRUEFOUNDRY_VIRTUAL_ACCOUNT_SUBJECT_TYPE) {
     subjects.push({ subject_type: 'virtual_account', subject_id: requestContext.subject.id });
   }
-  return resolveRoleGrantPermissions({ ...input, ownerPermissions: ARTIFACT_OWNER_PERMISSIONS, subjects });
+  return subjects;
+}
+
+/** Artifacts can also be shared with the caller's teams or virtual account. */
+export async function resolveArtifactPermissions(
+  input: Extract<GetPermissionsInput, { resourceType: 'artifact' }>,
+): Promise<ResolvedPermissions> {
+  return resolveRoleGrantPermissions({
+    ...input,
+    ownerPermissions: ARTIFACT_OWNER_PERMISSIONS,
+    subjects: await callerArtifactRoleGrantSubjects(input),
+  });
 }
 
 function tenantCreatePermissions(requestContext: RequestContext): ResolvedPermissions {

@@ -16,7 +16,7 @@ export function RowActionItem({
   label: string;
   icon: string;
   /** Why the action is unavailable; when set the item is disabled and shows this on hover. */
-  reason: string | undefined;
+  reason?: string;
   className?: string;
   onClick: () => void;
 }) {

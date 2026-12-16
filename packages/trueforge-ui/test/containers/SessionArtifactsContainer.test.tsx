@@ -176,7 +176,7 @@ describe('SessionArtifactsContainer', () => {
       track,
     });
 
-    fireEvent.click(await screen.findByRole('button', { name: /Dummy site/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Dummy site' }));
     expect(screen.getByLabelText('Preview target')).toHaveTextContent('index.html');
     expect(await screen.findByRole('button', { name: /index\.html/ })).toBeInTheDocument();
     expect(listArtifactFiles).toHaveBeenCalledWith({ id: 'f1', path: '' });
@@ -197,18 +197,20 @@ describe('SessionArtifactsContainer', () => {
       artifacts: createMockArtifactServer({ listSessionArtifacts, listArtifactFiles: listSiteFiles }),
     });
 
-    const folderRow = await screen.findByRole('button', { name: /Dummy site/ });
+    const folderRow = await screen.findByRole('button', { name: 'Dummy site' });
     fireEvent.click(folderRow);
     const file = await screen.findByRole('button', { name: /index\.html/ });
     expect(file).toHaveAttribute('aria-current', 'true');
-    expect(folderRow).not.toHaveClass('bg-secondary-button-hover');
+    expect(folderRow.parentElement).not.toHaveClass('bg-secondary-button-hover');
 
     fireEvent.click(screen.getByRole('button', { name: /^assets$/ }));
     fireEvent.click(await screen.findByRole('button', { name: /app\.js/ }));
     expect(screen.getByLabelText('Preview target')).toHaveTextContent('app.js');
     expect(screen.getByRole('button', { name: /app\.js/ })).toHaveAttribute('aria-current', 'true');
     expect(screen.getByRole('button', { name: /index\.html/ })).not.toHaveAttribute('aria-current');
-    expect(screen.getByRole('button', { name: /Dummy site/ })).not.toHaveClass('bg-secondary-button-hover');
+    expect(screen.getByRole('button', { name: 'Dummy site' }).parentElement).not.toHaveClass(
+      'bg-secondary-button-hover',
+    );
   });
 
   it('drops expanded subfolders when a new version of the folder arrives while a run polls', async () => {
@@ -220,7 +222,7 @@ describe('SessionArtifactsContainer', () => {
       artifacts: createMockArtifactServer({ listSessionArtifacts, listArtifactFiles: listSiteFiles }),
     });
 
-    fireEvent.click(await screen.findByRole('button', { name: /Dummy site/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Dummy site' }));
     fireEvent.click(await screen.findByRole('button', { name: /^assets$/ }));
     expect(await screen.findByText('app.js')).toBeInTheDocument();
 

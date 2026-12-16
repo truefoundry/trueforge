@@ -116,6 +116,8 @@ export const queryKeys = {
     /** Prefix of every session card `session` key. */
     sessions: () => key('artifacts', 'session'),
     session: (sessionId: string) => key('artifacts', 'session', sessionId),
+    /** Access grants shown in the artifact share dialog. */
+    grants: (artifactId: string) => key('artifacts', 'grants', artifactId),
     /** One artifact's metadata; attachment chips use this when list caches miss. */
     detail: (artifactId: string) => key('artifacts', 'detail', artifactId),
     /** Prefix of every listing of one artifact version. */
