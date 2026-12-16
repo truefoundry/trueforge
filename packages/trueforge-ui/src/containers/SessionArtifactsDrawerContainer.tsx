@@ -13,6 +13,7 @@ import {
 } from '../atoms/artifacts/artifactDisplay.js';
 import { FilePreviewProvider, useFilePreview } from '../filePreview/FilePreviewContext.js';
 import { openFolderFilePath } from '../filePreview/folderFileTarget.js';
+import { ActiveSessionPermissionsProvider, useResourcePermissions } from '../hooks/useResourcePermissions.js';
 import { useServerQueryClient } from '../server/queryClient.js';
 import { queryKeys } from '../server/queryKeys.js';
 import { useOptionalArtifactServer } from '../server/ServerContext.js';
@@ -38,6 +39,9 @@ function SessionArtifactsDrawerBody({ sessionId, open, onOpenChange }: SessionAr
   const hasAutoSelectedRef = useRef(false);
   const anchorRef = useRef<HTMLSpanElement>(null);
   const [fullPagePortalTarget, setFullPagePortalTarget] = useState<HTMLElement | null>(null);
+  const sessionPermissionIds = useMemo(() => [sessionId], [sessionId]);
+  const { allows } = useResourcePermissions({ resourceType: 'session', resourceIds: sessionPermissionIds });
+  const canManageSession = allows(sessionId, 'MANAGE');
 
   // Resolve the layout main pane next to the sidebar so full-page expand covers the page up to the sidebar menu.
   useLayoutEffect(() => {
@@ -137,7 +141,7 @@ function SessionArtifactsDrawerBody({ sessionId, open, onOpenChange }: SessionAr
     );
 
   return (
-    <>
+    <ActiveSessionPermissionsProvider sessionId={sessionId}>
       <span ref={anchorRef} className="hidden" aria-hidden />
       <SessionArtifactsDrawer
         open={open}
@@ -147,6 +151,7 @@ function SessionArtifactsDrawerBody({ sessionId, open, onOpenChange }: SessionAr
         loading={loading}
         selectedKey={selectedArtifactKey({ target, artifacts })}
         foldersWithOpenFile={foldersWithOpenFile}
+        shareEnabled={canManageSession}
         onOpenArtifact={artifact => openArtifact(artifact)}
         onShowMore={() => track(AnalyticsEvents.Artifact.SESSIONS_DRAWER_SHOW_MORE)}
         renderFolderFiles={renderFolderFiles}
@@ -155,7 +160,7 @@ function SessionArtifactsDrawerBody({ sessionId, open, onOpenChange }: SessionAr
         }
         preview={previewPane}
       />
-    </>
+    </ActiveSessionPermissionsProvider>
   );
 }
 
