@@ -317,6 +317,7 @@ function ThreadListItemRow({
         title={displayTitle}
         active={id === mainThreadId && !sidebarNavOpen}
         {...(agentName != null && !threadListItemIsMutable(custom) ? { showTryAgentIcon: true } : {})}
+        {...(agentName == null ? {} : { agentName })}
         {...(lastTurnStatus == null ? {} : { lastTurnStatus })}
         {...(sessionHref == null ? {} : { href: sessionHref })}
         {...(activityAt == null ? {} : { lastMessageAt: activityAt })}

@@ -26,6 +26,8 @@ export type ThreadListRowProps = {
   href?: string;
   /** Try-agent rows: agent icon at rest, kebab on hover. */
   showTryAgentIcon?: boolean;
+  /** Shown under the title in the hover tip when set. */
+  agentName?: string;
   /** Last-turn status for trailing status dot / running title shimmer. */
   lastTurnStatus?: TurnStatus;
   /** Hover-tip age only (not shown in the row). */
@@ -57,13 +59,22 @@ function ThreadListRunningDots() {
   );
 }
 
-function ThreadListRowHoverTip({ title, age }: { title: string; age?: string }) {
+function ThreadListRowHoverTip({ title, age, agentName }: { title: string; age?: string; agentName?: string }) {
   return (
-    <span className="flex w-full min-w-0 items-start gap-3 text-left">
-      <span className="min-w-0 flex-1 overflow-y-auto whitespace-normal break-words font-medium text-text-primary">
-        {title}
+    <span className="flex w-full min-w-0 flex-col gap-1 text-left">
+      <span className="flex w-full min-w-0 items-start gap-3">
+        <span className="min-w-0 flex-1 overflow-y-auto whitespace-normal break-words font-medium text-text-primary">
+          {title}
+        </span>
+        {age != null ? <span className="shrink-0 text-xs text-text-secondary tabular-nums">{age}</span> : null}
       </span>
-      {age != null ? <span className="shrink-0 text-xs text-text-secondary tabular-nums">{age}</span> : null}
+      {/* Keep the agent row visible: max-height on the tip must not clip it under a long title. */}
+      {agentName != null && agentName.length > 0 ? (
+        <span className="flex shrink-0 min-w-0 items-center gap-1 text-xs text-text-secondary">
+          <Icon name="agent-2" className="size-3 shrink-0" />
+          <span className="min-w-0 truncate">{agentName}</span>
+        </span>
+      ) : null}
     </span>
   );
 }
@@ -74,6 +85,7 @@ export function ThreadListRow({
   onSelect,
   href,
   showTryAgentIcon = false,
+  agentName,
   lastTurnStatus,
   lastMessageAt,
   actions,
@@ -212,8 +224,14 @@ export function ThreadListRow({
       // Keep closed on mobile so the tip never covers the row on touch.
       {...(isMobile ? { open: false } : {})}
       triggerClassName="block min-w-0 w-full max-w-full"
-      className="box-border max-h-24 w-64 max-w-64 overflow-hidden whitespace-normal border border-border p-2.5 shadow-lg"
-      content={<ThreadListRowHoverTip title={title} {...(age == null ? {} : { age })} />}
+      className="box-border max-h-32 w-64 max-w-64 overflow-hidden whitespace-normal border border-border p-2.5 shadow-lg"
+      content={
+        <ThreadListRowHoverTip
+          title={title}
+          {...(age == null ? {} : { age })}
+          {...(agentName == null ? {} : { agentName })}
+        />
+      }
     >
       {row}
     </Tooltip>
