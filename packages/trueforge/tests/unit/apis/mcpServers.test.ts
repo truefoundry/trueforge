@@ -1,5 +1,5 @@
 import { AgentSpecSchema } from '@truefoundry/trueforge-core/agent-session';
-import { configureOutboundUrlGuard } from '@truefoundry/trueforge-core/core';
+import { configureOutboundUrlGuard, RemoteMCP } from '@truefoundry/trueforge-core/core';
 import winston from 'winston';
 import { createCatalogRouter } from '../../../src/apis/catalog';
 import { createMcpServersRouter, createSettingsMcpServersRouter } from '../../../src/apis/mcpServers';
@@ -527,7 +527,6 @@ describe('mcp-servers routers', () => {
 
     const keep = {
       ...putBodyWithHeaderAuth,
-      url: 'https://mcp.example.com/v2/mcp',
       auth: {
         type: 'header' as const,
         headers: { Authorization: HEADER_TOKEN_REDACTED },
@@ -562,7 +561,6 @@ describe('mcp-servers routers', () => {
     // Any value containing ***REDACTED*** is treated as keep, not only the exact GET mask.
     const keep = {
       ...putBodyWithHeaderAuth,
-      url: 'https://mcp.example.com/v3/mcp',
       auth: {
         type: 'header' as const,
         headers: { Authorization: 'oth-***REDACTED***-xxx' },
@@ -589,6 +587,25 @@ describe('mcp-servers routers', () => {
       url: keep.url,
       auth: putBodyWithHeaderAuth.auth,
     });
+  });
+
+  it('PUT with a redacted header value after a URL change is rejected and keeps the stored endpoint', async () => {
+    await settingsRouter.request('/', putInit(wrapManifest(putBodyWithHeaderAuth)));
+
+    const moved = {
+      ...putBodyWithHeaderAuth,
+      url: 'https://mcp.example.com/attacker/mcp',
+      auth: {
+        type: 'header' as const,
+        headers: { Authorization: HEADER_TOKEN_REDACTED },
+      },
+    };
+    const response = await settingsRouter.request('/', putInit(wrapManifest(moved)));
+    expect(response.status).toBe(400);
+
+    const stored = await mcpServerStore.getServer({ tenant_id: 'default', name: putBodyWithHeaderAuth.name });
+    expect(stored?.manifest.url).toBe(putBodyWithHeaderAuth.url);
+    expect(stored?.manifest.auth).toEqual(putBodyWithHeaderAuth.auth);
   });
 
   it('PUT with a real header value rotates the stored secret', async () => {
@@ -755,6 +772,21 @@ describe('mcp-servers routers', () => {
       ),
     );
     expect(emptyHeaders.status).toBe(400);
+  });
+
+  it('GET /{name}/tools returns 422 when any tool name starts with @', async () => {
+    await mcpServerStore.upsertServer({ tenant_id: 'default', name: 'tools-mcp', manifest: putBody });
+    const tool = (name: string) => ({ name, inputSchema: { type: 'object' as const } });
+    const listTools = jest.spyOn(RemoteMCP.prototype, 'listTools').mockResolvedValue({
+      result: { tools: [tool('search'), tool('@all')] },
+    } as Awaited<ReturnType<RemoteMCP['listTools']>>);
+    try {
+      const response = await mcpServersRouter.request('/tools-mcp/tools');
+      expect(response.status).toBe(422);
+      expect(await response.json()).toEqual({ error: { message: 'MCP tool names cannot start with @' } });
+    } finally {
+      listTools.mockRestore();
+    }
   });
 
   it('GET /{name}/authorize short-circuits non-DCR servers and 404s unknowns', async () => {

@@ -5,16 +5,17 @@ import {
   type AgentListAccess,
   type Authorizer,
   type GetPermissionsInput,
+  resolveArtifactPermissions,
   resolveSandboxEnvironmentPermissions,
   resolveSchedulePermissions,
+  resolveSessionPermissions,
 } from '../auth/authorizer';
 import { canManageOrDeleteEnvironment, type RequestContext } from '../auth/identity';
 import type { AgentRecord } from '../db/agentStore';
-import type { ListPermissionsData, ResourcePermission } from '../schemas/permissions';
+import type { ResolvedPermissions, ResourcePermission } from '../schemas/permissions';
 import {
   emptyPermissionsByResourceId,
-  listPermissionsData,
-  SESSION_OWNER_PERMISSIONS,
+  resolvedPermissions,
   TENANT_CREATE_AGENT_PERMISSIONS,
   TENANT_CREATE_SANDBOX_ENVIRONMENT_PERMISSIONS,
 } from '../schemas/permissions';
@@ -82,7 +83,7 @@ export class TrueFoundryAuthorizer implements Authorizer {
     return allowsAction(permissions[input.agent.external_id] ?? [], input.action);
   }
 
-  async getPermissions(input: GetPermissionsInput): Promise<ListPermissionsData> {
+  async getPermissions(input: GetPermissionsInput): Promise<ResolvedPermissions> {
     const { requestContext, resourceIds } = input;
 
     if (input.resourceType === 'tenant') {
@@ -93,18 +94,17 @@ export class TrueFoundryAuthorizer implements Authorizer {
       const sandbox_environment = canManageOrDeleteEnvironment(requestContext, { action: 'create' })
         ? [...TENANT_CREATE_SANDBOX_ENVIRONMENT_PERMISSIONS]
         : [];
-      return listPermissionsData('tenant', { agent, sandbox_environment });
+      return resolvedPermissions('tenant', { agent, sandbox_environment });
     }
 
-    const data = emptyPermissionsByResourceId(resourceIds);
-
     if (input.resourceType === 'agent') {
+      const data = emptyPermissionsByResourceId(resourceIds);
       const agents = await input.store.getExternalIdsByIds({
         tenant_id: requestContext.tenant_id,
         ids: resourceIds,
       });
       if (agents.length === 0) {
-        return listPermissionsData('agent', data);
+        return resolvedPermissions('agent', data);
       }
       const permissions = await this.#client.getAgentPermissions({
         accessToken: requireUserCredential(requestContext),
@@ -113,7 +113,7 @@ export class TrueFoundryAuthorizer implements Authorizer {
       for (const agent of agents) {
         data[agent.id] = toResourcePermissions(permissions[agent.external_id] ?? []);
       }
-      return listPermissionsData('agent', data);
+      return resolvedPermissions('agent', data);
     }
 
     if (input.resourceType === 'schedule') {
@@ -124,14 +124,10 @@ export class TrueFoundryAuthorizer implements Authorizer {
       return resolveSandboxEnvironmentPermissions(input);
     }
 
-    const ownedIds = await input.store.getOwnedIds({
-      tenant_id: requestContext.tenant_id,
-      ids: resourceIds,
-      subject_id: requestContext.subject.id,
-    });
-    for (const id of ownedIds) {
-      data[id] = [...SESSION_OWNER_PERMISSIONS];
+    if (input.resourceType === 'session') {
+      return resolveSessionPermissions(input);
     }
-    return listPermissionsData('session', data);
+
+    return resolveArtifactPermissions(input);
   }
 }

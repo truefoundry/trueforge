@@ -1,7 +1,10 @@
 import { OpenAPIHono, type RouteHandler } from '@hono/zod-openapi';
 import { InvalidPageTokenError } from '@truefoundry/trueforge-core/agent-session';
 import { HTTPException } from 'hono/http-exception';
+import { callerArtifactRoleGrantSubjects } from '../auth/authorizer';
 import type { RequestContext, ResolveRequestContext } from '../auth/identity';
+import type { RoleGrantDeps } from '../auth/roleGrants';
+import { artifactsEnabledForTenant } from '../config';
 import type { ArtifactRecord, IArtifactStore } from '../db/artifactStore';
 import type { ResolveObjectStore } from '../resolvers';
 import {
@@ -11,8 +14,12 @@ import {
   updateArtifactRoute,
 } from '../routes/artifactRoutes';
 import type { Artifact, ArtifactFile } from '../schemas/artifact';
+import type { ResolvedPermission } from '../schemas/permissions';
 
-export interface ArtifactsRouterDeps {
+export interface ArtifactsRouterDeps<TTransaction> extends Pick<
+  RoleGrantDeps<TTransaction>,
+  'authorizer' | 'accessControlStore' | 'teamStore'
+> {
   artifactStore: IArtifactStore;
   resolveObjectStore: ResolveObjectStore;
   resolveRequestContext: ResolveRequestContext;
@@ -30,18 +37,28 @@ export function toWireArtifact(record: ArtifactRecord): Artifact {
   };
 }
 
-export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
+export function createArtifactsRouter<TTransaction>(deps: ArtifactsRouterDeps<TTransaction>) {
+  /** The artifact when the caller holds `action` on it; 404 when missing, 403 without `action`. */
   async function getCallerArtifact(input: {
     requestContext: RequestContext;
     artifact_id: string;
+    action: Extract<ResolvedPermission, 'READ' | 'WRITE'>;
   }): Promise<ArtifactRecord> {
-    const { requestContext, artifact_id } = input;
+    const { requestContext, artifact_id, action } = input;
     const artifact = await deps.artifactStore.getArtifact({ tenant_id: requestContext.tenant_id, id: artifact_id });
     if (artifact === undefined) {
       throw new HTTPException(404, { message: `Artifact not found: ${artifact_id}` });
     }
-    if (artifact.created_by_subject.subject_id !== requestContext.subject.id) {
-      throw new HTTPException(403, { message: 'Only the artifact creator can access this artifact.' });
+    const { permissions } = await deps.authorizer.getPermissions({
+      requestContext,
+      resourceType: 'artifact',
+      resourceIds: [artifact_id],
+      store: deps.artifactStore,
+      accessControlStore: deps.accessControlStore,
+      teamStore: deps.teamStore,
+    });
+    if (!(permissions[artifact_id] ?? []).includes(action)) {
+      throw new HTTPException(403, { message: `You need ${action} access to this artifact.` });
     }
     return artifact;
   }
@@ -49,10 +66,15 @@ export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
   const listHandler: RouteHandler<typeof listArtifactsRoute> = async c => {
     const query = c.req.valid('query');
     const requestContext = deps.resolveRequestContext(c);
+    const granted_to_subjects = await callerArtifactRoleGrantSubjects({
+      requestContext,
+      teamStore: deps.teamStore,
+    });
     try {
       const { data, pagination } = await deps.artifactStore.listArtifacts({
         tenant_id: requestContext.tenant_id,
         created_by_subject_id: requestContext.subject.id,
+        granted_to_subjects,
         name: query.name,
         limit: query.limit,
         page_token: query.page_token,
@@ -68,7 +90,11 @@ export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
 
   const getHandler: RouteHandler<typeof getArtifactRoute> = async c => {
     const { artifact_id } = c.req.valid('param');
-    const artifact = await getCallerArtifact({ requestContext: deps.resolveRequestContext(c), artifact_id });
+    const artifact = await getCallerArtifact({
+      requestContext: deps.resolveRequestContext(c),
+      artifact_id,
+      action: 'READ',
+    });
     return c.json({ data: toWireArtifact(artifact) }, 200);
   };
 
@@ -77,10 +103,14 @@ export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
     const { path = '' } = c.req.valid('query');
     const requestContext = deps.resolveRequestContext(c);
     const { tenant_id } = requestContext;
-    const artifact = await getCallerArtifact({ requestContext, artifact_id });
+    const artifact = await getCallerArtifact({ requestContext, artifact_id, action: 'READ' });
+    // The object store is shared, so artifacts being off for the tenant must stop file URLs here.
+    if (!artifactsEnabledForTenant(tenant_id)) {
+      throw new HTTPException(404, { message: 'Artifacts are not enabled for this tenant.' });
+    }
     const objectStore = deps.resolveObjectStore(tenant_id);
     if (objectStore === undefined) {
-      throw new HTTPException(404, { message: `Artifact has no files: ${artifact_id}` });
+      throw new HTTPException(404, { message: 'Object store is not configured.' });
     }
     const dir = path === '' || path.endsWith('/') ? path : `${path}/`;
     const prefix = `${artifact.latest_file_metadata.root_path}/${dir}`;
@@ -109,11 +139,10 @@ export function createArtifactsRouter(deps: ArtifactsRouterDeps) {
     const { artifact_id } = c.req.valid('param');
     const { name } = c.req.valid('json');
     const requestContext = deps.resolveRequestContext(c);
-    await getCallerArtifact({ requestContext, artifact_id });
+    await getCallerArtifact({ requestContext, artifact_id, action: 'WRITE' });
     const updated = await deps.artifactStore.updateArtifact({
       tenant_id: requestContext.tenant_id,
       id: artifact_id,
-      created_by_subject_id: requestContext.subject.id,
       name,
     });
     if (updated === undefined) {

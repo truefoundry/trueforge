@@ -1,4 +1,4 @@
-import { CenteredModal, Icon } from '@truefoundry/trueforge-ui';
+import { CenteredModal, clearDraftSpecPreferences, Icon } from '@truefoundry/trueforge-ui';
 import { useEffect, useState } from 'react';
 import { getCachedIsOidcConnectedSession, isOidcConnectedSession, logout } from './authSession';
 import './LogoutButton.css';
@@ -44,6 +44,8 @@ export function LogoutButton() {
     setBusy(true);
     void logout()
       .then(() => {
+        // Draft agent preferences are origin-wide; drop them so the next account does not inherit them.
+        clearDraftSpecPreferences();
         // Land on the welcome gate under the UI public path (not site root).
         window.location.assign(UI_BASE_PATH);
       })

@@ -11,6 +11,7 @@
  * - `false`: Postgres; Redis required for the server (optional for controller / migrate).
  */
 import { existsSync, readFileSync } from 'node:fs';
+import { maxHeaderSize as nodeMaxHeaderSize } from 'node:http';
 import { isIPv6 } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -56,6 +57,8 @@ const POSTGRES_SCHEMA_NAME_RE = /^[a-z_][a-z0-9_]{0,62}$/;
  * Local testing only — not for distributed deployments.
  */
 export const STANDALONE_TRUEFORGE_API_KEY = 'trueforge-standalone';
+/** Chart default placeholder; distributed mode must not run with it. */
+const PLACEHOLDER_TRUEFORGE_API_KEY = 'placeholder-value-please-generate-your-own';
 
 const DEFAULT_OIDC_USER_REFERENCE_CLAIM = 'sub';
 const DEFAULT_OIDC_USER_DISPLAY_NAME_CLAIM = 'name';
@@ -226,63 +229,51 @@ export function parseTrueFoundryModelRouting(raw: string | undefined): TrueFound
 
 const S3ConfigSchema = z
   .object({
-    bucket: z.string().min(1),
+    type: z.literal('s3'),
+    /** `s3://<bucket>[/<prefix>]`. No path: the prefix is `trueforge`. A lone `/` means no prefix. */
+    uri: z.string().regex(/^s3:\/\/[^/]+(\/.*)?$/, 'must be s3://<bucket>[/<prefix>]'),
     region: z.string().min(1).optional(),
-    /** Prepended to every object key; leading and trailing slashes are dropped. */
-    prefix: z
-      .string()
-      .default('')
-      .transform(prefix => prefix.replace(/^\/+|\/+$/g, '')),
-    /** S3-compatible endpoint (e.g. MinIO); uses path-style addressing when set. */
-    endpoint: z.url().optional(),
     presign_ttl_seconds: z.number().int().positive().default(300),
   })
-  .strict();
+  .strict()
+  .transform(({ uri, ...settings }) => {
+    const [bucket = '', ...path] = uri.slice('s3://'.length).split('/');
+    const prefix = path.length === 0 ? 'trueforge' : path.join('/').replace(/^\/+|\/+$/g, '');
+    return { ...settings, bucket, prefix };
+  });
 
 export type S3Config = z.infer<typeof S3ConfigSchema>;
 
-/** Parses `S3_CONFIG` JSON. Empty / unset → undefined. */
-export function parseS3Config(raw: string | undefined): S3Config | undefined {
+const ObjectStoreConfigSchema = z.discriminatedUnion('type', [S3ConfigSchema]);
+
+export type ObjectStoreConfig = z.infer<typeof ObjectStoreConfigSchema>;
+
+/** Parses `OBJECT_STORE_SETTINGS` JSON; `type` picks the store. Empty / unset → undefined. */
+export function parseObjectStoreConfig(raw: string | undefined): ObjectStoreConfig | undefined {
   if (raw === undefined || raw.trim() === '') {
     return undefined;
   }
+  let json: unknown;
   try {
-    return S3ConfigSchema.parse(JSON.parse(raw));
+    json = JSON.parse(raw);
   } catch (error) {
-    throw new Error(
-      'Environment variable S3_CONFIG must be a JSON object with "bucket" and optional "region", "prefix", "endpoint", "presign_ttl_seconds" (e.g. {"bucket":"<bucket>","region":"us-east-1"})',
-      { cause: error },
-    );
+    throw new Error('Environment variable OBJECT_STORE_SETTINGS must be valid JSON', { cause: error });
   }
-}
-
-const ArtifactsConfigSchema = z.object({
-  tenants: z.record(z.string(), z.object({ enabled: z.enum(['off', 'on']).default('off') })),
-  /** Max files in one artifact version. */
-  max_files: z.number().int().positive().default(25),
-  /** Max total bytes in one artifact version. */
-  max_total_bytes: z
-    .number()
-    .int()
-    .positive()
-    .default(25 * 1024 * 1024),
-});
-
-export type ArtifactsConfig = z.infer<typeof ArtifactsConfigSchema>;
-
-/** Parses `ARTIFACTS` JSON. Empty / unset → undefined (artifacts off everywhere). */
-export function parseArtifactsConfig(raw: string | undefined): ArtifactsConfig | undefined {
-  if (raw === undefined || raw.trim() === '') {
-    return undefined;
+  const result = ObjectStoreConfigSchema.safeParse(json);
+  if (result.success) {
+    return result.data;
   }
-  try {
-    return ArtifactsConfigSchema.parse(JSON.parse(raw));
-  } catch (error) {
-    throw new Error(
-      'Environment variable ARTIFACTS must be a JSON object with per-tenant "tenants" entries and optional "max_files", "max_total_bytes" (e.g. {"tenants":{"<tenant_id>":{"enabled":"on"}}})',
-      { cause: error },
-    );
+  for (const issue of result.error.issues) {
+    if (issue.code === 'invalid_union' && 'options' in issue) {
+      throw new Error(`Environment variable OBJECT_STORE_SETTINGS "type" must be one of ${issue.options.join(', ')}`, {
+        cause: result.error,
+      });
+    }
   }
+  throw new Error(
+    'Environment variable OBJECT_STORE_SETTINGS must be a JSON object with "type" and "uri" and optional "region" and "presign_ttl_seconds" (e.g. {"type":"s3","uri":"s3://<bucket>/trueforge","region":"us-east-1"})',
+    { cause: result.error },
+  );
 }
 
 /**
@@ -907,6 +898,11 @@ export interface SharedServerConfiguration {
    */
   MAX_REQUEST_BODY_BYTES: number;
   /**
+   * Max bytes for incoming HTTP request headers. Env: `MAX_HTTP_HEADER_SIZE_BYTES`.
+   * Default: Node's own limit (16 KB unless `--max-http-header-size` is set).
+   */
+  MAX_HTTP_HEADER_SIZE_BYTES: number;
+  /**
    * Max seconds to wait for turn cancellation + connection drain on SIGTERM/SIGINT.
    * Env: `GRACEFUL_TIMEOUT_SECONDS`. Default 30.
    */
@@ -1139,16 +1135,18 @@ export type DistributedServerConfiguration = SharedServerConfiguration & {
   /** Max connections in the `pg` Pool. Env: `DATABASE_POOL_MAX`. Default 10. */
   DATABASE_POOL_MAX: number;
   /**
-   * S3 bucket settings (`bucket`, `region`, `prefix`, `endpoint`, `presign_ttl_seconds`). Credentials come
-   * from the standard AWS chain. Env: `S3_CONFIG`.
+   * Object storage for tenant files: JSON with `type` (`s3`), `uri` (`s3://<bucket>[/<prefix>]`, prefix
+   * default `trueforge`) and optional `region` and `presign_ttl_seconds` (default 300). Credentials
+   * come from the standard AWS chain. Env: `OBJECT_STORE_SETTINGS`. Unset → no object store.
    */
-  S3_CONFIG: S3Config | undefined;
+  OBJECT_STORE: ObjectStoreConfig | undefined;
+  /** Artifacts feature flag; needs an object store. Env: `ARTIFACTS_ENABLED`. Default false. */
+  ARTIFACTS_ENABLED: boolean;
   /**
-   * Artifacts: JSON with per-tenant `tenants` (`enabled`: `off` | `on`) and per-version limits
-   * `max_files` (default 25) and `max_total_bytes` (default 25 MB). A tenant that is on gets
-   * `push_artifact`. Unset, or a tenant not listed → off. Env: `ARTIFACTS`.
+   * Tenants that get artifacts while `ARTIFACTS_ENABLED`. JSON string array of tenant ids.
+   * Env: `ARTIFACTS_TENANT_ALLOWLIST`. Unset or empty: every tenant.
    */
-  ARTIFACTS: ArtifactsConfig | undefined;
+  ARTIFACTS_TENANT_ALLOWLIST: string[];
   /**
    * Postgres `statement_timeout` for app and migrations (same pool).
    * Env: `POSTGRES_STATEMENT_TIMEOUT_MS`. Default 60000.
@@ -1280,6 +1278,11 @@ export type DistributedServerConfiguration = SharedServerConfiguration & {
   TRUEFOUNDRY_AUTH_SERVER_URL: string | undefined;
   TRUEFOUNDRY_TENANT_NAME: string | undefined;
   /**
+   * Inbound header carrying the browser IP, forwarded on session refresh for ServiceFoundry's IP allowlist.
+   * MUST match ServiceFoundry's `CLIENT_IP_HEADER`. Env: `TRUEFOUNDRY_CLIENT_IP_HEADER`. Default `CF-Connecting-IP`.
+   */
+  TRUEFOUNDRY_CLIENT_IP_HEADER: string;
+  /**
    * When TrueFoundry mode is on, enable long-term memory: the controller's memory-ingest loop sends
    * chats to the shared memory provider. Env: `TRUEFOUNDRY_MEMORY_ENABLED`. Default false.
    */
@@ -1392,6 +1395,12 @@ const shared: SharedServerConfiguration = {
     envKey: 'MAX_REQUEST_BODY_BYTES',
     raw: getEnv('MAX_REQUEST_BODY_BYTES'),
     defaultValue: DEFAULT_MAX_REQUEST_BODY_BYTES,
+  }),
+  MAX_HTTP_HEADER_SIZE_BYTES: parsePositiveInt({
+    envKey: 'MAX_HTTP_HEADER_SIZE_BYTES',
+    raw: getEnv('MAX_HTTP_HEADER_SIZE_BYTES'),
+    // Follow Node's limit when unset so an existing `--max-http-header-size` still applies.
+    defaultValue: nodeMaxHeaderSize,
   }),
   GRACEFUL_TIMEOUT_SECONDS: parsePositiveInt({
     envKey: 'GRACEFUL_TIMEOUT_SECONDS',
@@ -1582,8 +1591,16 @@ const configuration: ServerConfiguration = standalone
         raw: getEnv('DATABASE_POOL_MAX'),
         defaultValue: 10,
       }),
-      S3_CONFIG: parseS3Config(getEnv('S3_CONFIG', { required: false })),
-      ARTIFACTS: parseArtifactsConfig(getEnv('ARTIFACTS', { required: false })),
+      OBJECT_STORE: parseObjectStoreConfig(getEnv('OBJECT_STORE_SETTINGS', { required: false })),
+      ARTIFACTS_ENABLED: parseBoolean({
+        envKey: 'ARTIFACTS_ENABLED',
+        raw: getEnv('ARTIFACTS_ENABLED'),
+        defaultValue: false,
+      }),
+      ARTIFACTS_TENANT_ALLOWLIST: parseJsonStringArrayEnv({
+        envKey: 'ARTIFACTS_TENANT_ALLOWLIST',
+        raw: getEnv('ARTIFACTS_TENANT_ALLOWLIST'),
+      }),
       POSTGRES_STATEMENT_TIMEOUT_MS: parsePositiveInt({
         envKey: 'POSTGRES_STATEMENT_TIMEOUT_MS',
         raw: getEnv('POSTGRES_STATEMENT_TIMEOUT_MS'),
@@ -1666,6 +1683,8 @@ const configuration: ServerConfiguration = standalone
       ),
       TRUEFOUNDRY_AUTH_SERVER_URL: getEnv('TRUEFOUNDRY_AUTH_SERVER_URL', { required: false }),
       TRUEFOUNDRY_TENANT_NAME: getEnv('TRUEFOUNDRY_TENANT_NAME', { required: false }),
+      TRUEFOUNDRY_CLIENT_IP_HEADER:
+        getEnv('TRUEFOUNDRY_CLIENT_IP_HEADER', { defaultValue: 'CF-Connecting-IP' }) ?? 'CF-Connecting-IP',
       TRUEFOUNDRY_MEMORY_ENABLED: parseBoolean({
         envKey: 'TRUEFOUNDRY_MEMORY_ENABLED',
         raw: getEnv('TRUEFOUNDRY_MEMORY_ENABLED'),
@@ -1721,15 +1740,19 @@ export function artifactsEnabledForTenant(tenantId: string, config: ServerConfig
 }
 
 /**
- * Artifacts availability from the `ARTIFACTS` env feature flag.
- * `enabled` only when the tenant is listed as on. Anything else (unset, standalone, unlisted, or off)
- * is `not_supported`. Never `disabled`; the capabilities API reports that when no sandbox is available.
+ * Artifacts availability from `ARTIFACTS_ENABLED` and `ARTIFACTS_TENANT_ALLOWLIST` (empty: every tenant).
+ * `enabled` only when the flag is on and the tenant is admitted. Anything else (off, standalone, or not
+ * admitted) is `not_supported`. Never `disabled`; the capabilities API reports that when no sandbox is available.
  */
 export function artifactsCapabilityForTenant(
   tenantId: string,
   config: ServerConfiguration = configuration,
 ): { status: 'not_supported' | 'disabled' | 'enabled'; reason?: string } {
-  if (!config.STANDALONE && config.ARTIFACTS?.tenants[tenantId]?.enabled === 'on') {
+  if (
+    !config.STANDALONE &&
+    config.ARTIFACTS_ENABLED &&
+    (config.ARTIFACTS_TENANT_ALLOWLIST.length === 0 || config.ARTIFACTS_TENANT_ALLOWLIST.includes(tenantId))
+  ) {
     return { status: 'enabled' };
   }
   return { status: 'not_supported' };
@@ -1841,8 +1864,16 @@ if (isTrueFoundryModeEnabled(configuration)) {
   }
 }
 
-if (!configuration.STANDALONE && configuration.TRUEFORGE_API_KEY.trim() === '') {
-  throw new Error('TRUEFORGE_API_KEY must not be empty when STANDALONE=false.');
+if (!configuration.STANDALONE && configuration.ARTIFACTS_ENABLED && configuration.OBJECT_STORE === undefined) {
+  throw new Error(
+    'ARTIFACTS_ENABLED is true but OBJECT_STORE_SETTINGS is not set. Set OBJECT_STORE_SETTINGS, or set ARTIFACTS_ENABLED=false.',
+  );
+}
+
+if (!configuration.STANDALONE && ['', PLACEHOLDER_TRUEFORGE_API_KEY].includes(configuration.TRUEFORGE_API_KEY.trim())) {
+  throw new Error(
+    'TRUEFORGE_API_KEY must be a non-placeholder secret when STANDALONE=false (generate one: openssl rand -hex 32).',
+  );
 }
 
 /**

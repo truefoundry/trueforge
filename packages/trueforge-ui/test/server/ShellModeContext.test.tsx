@@ -679,6 +679,50 @@ describe('ShellModeProvider', () => {
     });
   });
 
+  it('keeps the New Chat artifacts opt-out while an existing chat with artifacts on is open', async () => {
+    const getCapabilities = vi.fn(async () => ({
+      data: {
+        sandbox: { enabled: true, environments: { enabled: true } },
+        skill: { enabled: true },
+        autoModelRouting: autoNotConfigured,
+        sessionSharing: tenantSessionSharing,
+        settings: allSettingsSections(true),
+        artifacts: { status: 'enabled' as const },
+      },
+    }));
+    const server = createMockAgentUIServer({ catalog: createMockCatalog(), getCapabilities });
+    const { result } = renderHook(
+      () => ({
+        shell: useShellMode(),
+        capabilities: useServerCapabilities(),
+      }),
+      {
+        wrapper: wrapWithServer(server, {
+          mode: 'AgentComposer',
+          defaultAgentSpec: { model: { type: 'fixed' as const, name: 'openai-main/gpt-4.1' } },
+        }),
+      },
+    );
+    await waitFor(() => expect(result.current.capabilities?.artifacts?.status).toBe('enabled'));
+    const model = { type: 'fixed' as const, name: 'openai-main/gpt-4.1' };
+    act(() =>
+      result.current.shell.rememberDraftSpec(
+        { model, config: { sandbox: { enabled: true }, artifacts: { enabled: false } } },
+        'chat',
+      ),
+    );
+
+    act(() =>
+      result.current.shell.rememberDraftSpec(
+        { model, config: { sandbox: { enabled: true }, artifacts: { enabled: true } } },
+        'chat',
+        { editsStoredSpec: true },
+      ),
+    );
+
+    expect(readDraftSpecPreferences('chat')).toEqual({ model, config: { artifacts: { enabled: false } } });
+  });
+
   it('clearChat is a no-op while idle', () => {
     const { result } = renderHook(() => useShellMode(), {
       wrapper: wrap({ mode: 'AgentLibrary' }),

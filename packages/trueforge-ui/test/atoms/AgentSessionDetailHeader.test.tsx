@@ -34,6 +34,7 @@ describe('AgentSessionDetailHeader', () => {
 
     const heading = screen.getByRole('heading', { name: 'Help me find more details' });
     expect(heading.parentElement).toHaveClass('items-center');
+    expect(heading.parentElement).not.toHaveClass('flex-wrap');
     expect(heading.parentElement).toHaveTextContent('sess-1');
     const share = screen.getByRole('button', { name: 'Share' });
     expect(share).toBeInTheDocument();
@@ -70,6 +71,28 @@ describe('AgentSessionDetailHeader', () => {
     expect(artifacts.compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(artifacts);
     expect(onOpenArtifacts).toHaveBeenCalledOnce();
+  });
+
+  it('shows Reload before Artifacts and Share and calls onReload', () => {
+    const onReload = vi.fn();
+    const onOpenArtifacts = vi.fn();
+    render(
+      <AgentSessionDetailHeader
+        title="Help me find more details"
+        sessionId="sess-1"
+        onClose={() => undefined}
+        artifactsSupported
+        onOpenArtifacts={onOpenArtifacts}
+        onReload={onReload}
+      />,
+    );
+    const reload = screen.getByRole('button', { name: 'Reload session' });
+    const artifacts = screen.getByRole('button', { name: 'Artifacts' });
+    const share = screen.getByRole('button', { name: 'Share' });
+    expect(reload.compareDocumentPosition(artifacts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(artifacts.compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(reload);
+    expect(onReload).toHaveBeenCalledOnce();
   });
 
   it('shows Resume Chat as a new-tab link with an external icon', () => {
@@ -167,6 +190,47 @@ describe('AgentSessionDetailHeader', () => {
       <AgentSessionDetailHeader title="Help me find more details" sessionId="sess-1" onClose={() => undefined} />,
     );
     expect(container.querySelector('[data-slot="session-metadata-tags"]')).not.toBeInTheDocument();
+  });
+
+  it('shows a draft badge after the session id', () => {
+    render(
+      <AgentSessionDetailHeader
+        title="Help me find more details"
+        sessionId="sess-1"
+        onClose={() => undefined}
+        agentBinding="draft"
+        metadata={{ 'tfg.source': 'ui' }}
+      />,
+    );
+    const heading = screen.getByRole('heading', { name: 'Help me find more details' });
+    const badge = screen.getByText('draft');
+    expect(heading.parentElement?.parentElement).toContainElement(badge);
+    expect(heading.parentElement?.parentElement).toHaveClass('overflow-hidden');
+    expect(heading.parentElement?.parentElement).not.toHaveClass('flex-wrap');
+    expect(badge).toHaveClass('text-text-secondary');
+    expect(heading.parentElement).toHaveTextContent('sess-1');
+    expect(badge.compareDocumentPosition(screen.getByText('sess-1')) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    expect(screen.getByText('tfg.source').closest('[data-slot="session-metadata-tags"]')).not.toContainElement(badge);
+  });
+
+  it('shows a saved badge when the session used a saved agent', () => {
+    render(
+      <AgentSessionDetailHeader
+        title="Help me find more details"
+        sessionId="sess-1"
+        onClose={() => undefined}
+        agentBinding="saved"
+      />,
+    );
+    const badge = screen.getByText('saved');
+    expect(
+      screen.getByRole('heading', { name: 'Help me find more details' }).parentElement?.parentElement,
+    ).toContainElement(badge);
+    expect(
+      screen.getByRole('heading', { name: 'Help me find more details' }).parentElement?.parentElement,
+    ).not.toHaveClass('flex-wrap');
+    expect(screen.queryByText('draft')).not.toBeInTheDocument();
+    expect(document.querySelector('[data-slot="session-metadata-tags"]')).not.toBeInTheDocument();
   });
 
   it('hides create-agent intent keys from session metadata tags', () => {

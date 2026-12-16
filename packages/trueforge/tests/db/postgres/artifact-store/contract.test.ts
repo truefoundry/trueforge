@@ -1,5 +1,6 @@
 import { sql } from 'kysely';
 
+import { PostgresAccessControlStore } from '../../../../src/db/postgres/access-control-store/PostgresAccessControlStore';
 import { PostgresArtifactStore } from '../../../../src/db/postgres/artifact-store/PostgresArtifactStore';
 import { runArtifactStoreContractSuite } from '../../artifactStoreContractSuite';
 import { createPostgresTestDatabase, type PostgresTestDatabase } from '../testDatabase';
@@ -22,7 +23,7 @@ describePg('PostgresArtifactStore (IArtifactStore contract)', () => {
 
   beforeEach(async () => {
     if (env !== undefined) {
-      await sql`TRUNCATE TABLE artifact, artifact_version`.execute(env.db);
+      await sql`TRUNCATE TABLE artifact, artifact_version, access_control`.execute(env.db);
     }
   });
 
@@ -33,10 +34,11 @@ describePg('PostgresArtifactStore (IArtifactStore contract)', () => {
     return env.db;
   }
 
-  runArtifactStoreContractSuite(
-    () => new PostgresArtifactStore(getDb()),
-    async id => {
+  runArtifactStoreContractSuite({
+    getStore: () => new PostgresArtifactStore(getDb()),
+    getAccessControlStore: () => new PostgresAccessControlStore(getDb()),
+    clearLatestFileMetadata: async id => {
       await getDb().updateTable('artifact').set({ latest_file_metadata: null }).where('id', '=', id).execute();
     },
-  );
+  });
 });

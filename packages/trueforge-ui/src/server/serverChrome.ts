@@ -97,7 +97,6 @@ export function isArtifactsChromeEnabled({
   capabilities: { artifacts?: { status?: string } } | null | undefined;
 }): boolean {
   // Require an explicit capabilities.artifacts.status=enabled (same pattern as environments).
-  // TODO: decide the Artifacts UI behaviour when artifacts are `disabled` (no sandbox).
   return artifacts != null && capabilities?.artifacts?.status === 'enabled';
 }
 
@@ -145,5 +144,6 @@ export function toEffectiveRoutes({
     environments: isEnvironmentsChromeEnabled({ sandboxEnvironments, capabilities }) ? routes.environments : null,
     artifacts: isArtifactsChromeEnabled({ artifacts, capabilities }) ? routes.artifacts : null,
     artifact: isArtifactsChromeEnabled({ artifacts, capabilities }) ? routes.artifact : null,
+    sharedArtifact: isArtifactsChromeEnabled({ artifacts, capabilities }) ? routes.sharedArtifact : null,
   };
 }
