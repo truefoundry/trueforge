@@ -189,10 +189,11 @@ describe('ToolSet require_approval_for_tools validation', () => {
         Promise.resolve({
           result: {
             tools: [
-              { name: 'fast_time', inputSchema: { type: 'object' as const } },
-              { name: 'secret_admin', inputSchema: { type: 'object' as const } },
+              { name: 'fast_time', inputSchema: { type: 'object' as const }, preload: false },
+              { name: 'secret_admin', inputSchema: { type: 'object' as const }, preload: false },
             ],
           },
+          newConnectionInfo: undefined,
         }),
     };
     const toolSet = new ToolSet({
