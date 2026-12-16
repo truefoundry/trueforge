@@ -10,7 +10,7 @@ import {
   ListChannelsResponseSchema,
   UpdateChannelRequestSchema,
 } from '../schemas/channel';
-import { NameSchema, PAGE_LIMIT } from '../schemas/common';
+import { NameSchema, PAGE_LIMIT, parseCommaSeparatedQuery } from '../schemas/common';
 import { RequestErrorResponseSchema } from '../schemas/errors';
 import { TOKEN_PAGINATION } from './fernExtensions';
 import { OpenApiTag } from './openapiTags';
@@ -30,9 +30,12 @@ export const ListChannelsQuerySchema = z
       .default(PAGE_LIMIT)
       .describe(`Page size. Defaults to ${String(PAGE_LIMIT)}`),
     page_token: z.string().optional().describe('Opaque token from a previous response `next_page_token`.'),
-    agent_name: NameSchema.optional().openapi({
-      param: { description: 'Only channels connected to this agent.' },
-    }),
+    // comma-separated string -> array of names
+    agent_names: z
+      .string()
+      .openapi({ type: 'string', description: 'Agents whose channels to list (comma-separated names).' })
+      .transform(value => parseCommaSeparatedQuery(value))
+      .pipe(z.array(NameSchema).min(1)),
   })
   .openapi('ListChannelsQuery');
 
@@ -41,9 +44,14 @@ const unauthorized = {
   description: 'Unauthenticated.',
 };
 
-const forbidden = {
+const agentNotFound = {
   content: { 'application/json': { schema: RequestErrorResponseSchema } },
-  description: 'Admin access required.',
+  description: 'Agent not found, or you cannot manage it.',
+};
+
+const channelNotFound = {
+  content: { 'application/json': { schema: RequestErrorResponseSchema } },
+  description: 'Channel not found, or you cannot manage its agent.',
 };
 
 export const listChannelsRoute = createRoute({
@@ -51,7 +59,7 @@ export const listChannelsRoute = createRoute({
   path: '/',
   tags: [OpenApiTag.CHANNELS],
   summary: 'List channels',
-  description: 'List channels, newest first.',
+  description: 'List the channels of the given agents, newest first.',
   'x-fern-sdk-group-name': ['channels'],
   'x-fern-sdk-method-name': 'list',
   'x-fern-pagination': TOKEN_PAGINATION,
@@ -66,11 +74,7 @@ export const listChannelsRoute = createRoute({
       description: 'Invalid query parameters or page token.',
     },
     401: unauthorized,
-    403: forbidden,
-    404: {
-      content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Agent not found.',
-    },
+    404: agentNotFound,
   },
 });
 
@@ -89,11 +93,7 @@ export const getChannelRoute = createRoute({
       description: 'The channel.',
     },
     401: unauthorized,
-    403: forbidden,
-    404: {
-      content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Not found.',
-    },
+    404: channelNotFound,
   },
 });
 
@@ -120,15 +120,10 @@ export const createChannelRoute = createRoute({
       description: 'Invalid body, or a redacted secret on create.',
     },
     401: unauthorized,
-    403: forbidden,
-    404: {
-      content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Agent not found.',
-    },
+    404: agentNotFound,
     409: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description:
-        'The agent already has a channel of this type, the name is taken for this agent, or the app already backs a channel.',
+      description: 'The agent already has a channel of this type, or the app already backs a channel.',
     },
     422: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
@@ -142,7 +137,7 @@ export const updateChannelRoute = createRoute({
   path: '/{channel_id}',
   tags: [OpenApiTag.CHANNELS],
   summary: 'Update a channel',
-  description: 'Replace the name and manifest; the agent is fixed at create. A redacted secret keeps the stored value.',
+  description: 'Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value.',
   'x-fern-sdk-group-name': ['channels'],
   'x-fern-sdk-method-name': 'update',
   request: {
@@ -159,14 +154,10 @@ export const updateChannelRoute = createRoute({
       description: 'Invalid body, or a redacted secret with no stored value to keep.',
     },
     401: unauthorized,
-    403: forbidden,
-    404: {
-      content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Channel not found.',
-    },
+    404: channelNotFound,
     409: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Name taken for this agent, or the app already backs a channel.',
+      description: 'The app already backs another channel.',
     },
     422: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
@@ -190,10 +181,6 @@ export const deleteChannelRoute = createRoute({
       description: 'Channel deleted.',
     },
     401: unauthorized,
-    403: forbidden,
-    404: {
-      content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Not found.',
-    },
+    404: channelNotFound,
   },
 });

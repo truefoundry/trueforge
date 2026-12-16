@@ -14,7 +14,6 @@ export const Channel: core.serialization.ObjectSchema<serializers.Channel.Raw, T
         createdBySubject: core.serialization.property("created_by_subject", Subject),
         id: core.serialization.string(),
         manifest: SlackChannelManifest,
-        name: ResourceName,
         updatedAt: core.serialization.property("updated_at", core.serialization.date()),
     });
 
@@ -25,7 +24,6 @@ export declare namespace Channel {
         created_by_subject: Subject.Raw;
         id: string;
         manifest: SlackChannelManifest.Raw;
-        name: ResourceName.Raw;
         updated_at: string;
     }
 }

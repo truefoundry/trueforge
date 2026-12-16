@@ -578,14 +578,15 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
   );
   app.route(
     '/api/v1/channels',
-    withAdminAuth(
+    withAuth(
       createChannelsRouter({
         channelStore: deps.channelStore,
         resolveAgentStore: resolveHttpAgentStore,
         withTransaction: deps.withTransaction,
         resolveRequestContext,
+        authorizer: deps.authorizer,
       }),
-      adminAuthMiddleware,
+      authMiddleware,
     ),
   );
   app.route(

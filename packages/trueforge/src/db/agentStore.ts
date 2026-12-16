@@ -151,10 +151,6 @@ export interface IAgentStore<TTransaction = never> {
     transaction?: TTransaction,
   ): Promise<readonly AgentExternalIdRow[]>;
   getAgent(input: GetAgentInput, transaction?: TTransaction): Promise<AgentRecord | undefined>;
-  /*
-   * Load one agent while holding a row lock for the lifetime of `transaction`.
-   */
-  getAgentForUpdate(input: GetAgentInput, transaction: TTransaction): Promise<AgentRecord | undefined>;
   /** Inserts a new agent with a generated ULID. Throws AgentNameConflictError or AgentExternalIdConflictError on unique clash. */
   createAgent(input: CreateAgentInput, transaction?: TTransaction): Promise<AgentRecord>;
   /** Patches `manifest`, `description`, and/or `external_id`. Throws AgentExternalIdConflictError on unique clash. Returns undefined if missing. */

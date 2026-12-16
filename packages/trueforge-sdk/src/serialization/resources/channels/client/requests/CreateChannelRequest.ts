@@ -12,13 +12,11 @@ export const CreateChannelRequest: core.serialization.Schema<
 > = core.serialization.object({
     agentName: core.serialization.property("agent_name", ResourceName),
     manifest: SlackChannelManifest,
-    name: ResourceName,
 });
 
 export declare namespace CreateChannelRequest {
     export interface Raw {
         agent_name: ResourceName.Raw;
         manifest: SlackChannelManifest.Raw;
-        name: ResourceName.Raw;
     }
 }

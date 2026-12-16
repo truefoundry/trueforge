@@ -21,7 +21,6 @@ class Channel(UncheckedBaseModel):
     created_by_subject: Subject
     id: str
     manifest: SlackChannelManifest
-    name: ResourceName
     updated_at: dt.datetime = pydantic.Field()
     """
     ISO-8601 last update time.

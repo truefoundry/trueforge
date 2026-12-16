@@ -6,7 +6,6 @@ import {
   ChannelExternalRefConflictError,
   type IChannelStore,
 } from '../../src/db/channelStore';
-import type { WithTransaction } from '../../src/db/transaction';
 import type { ChannelManifest } from '../../src/schemas/channel';
 
 const TENANT = 'default';
@@ -26,7 +25,6 @@ function manifest(overrides: Partial<ChannelManifest> = {}): ChannelManifest {
 export function runChannelStoreContractSuite<TTransaction>(deps: {
   getAgentStore: () => IAgentStore<TTransaction>;
   getChannelStore: () => IChannelStore<TTransaction>;
-  withTransaction: WithTransaction<TTransaction>;
 }): void {
   async function seedAgent(): Promise<{ id: string; name: string }> {
     const agent = await deps.getAgentStore().createAgent({
@@ -47,7 +45,6 @@ export function runChannelStoreContractSuite<TTransaction>(deps: {
       tenant_id: TENANT,
       agent_id: agent.id,
       agent_name: agent.name,
-      name: 'slack',
       manifest: manifest(),
       created_by_subject: USER_SUBJECT,
     });
@@ -56,7 +53,6 @@ export function runChannelStoreContractSuite<TTransaction>(deps: {
       tenant_id: TENANT,
       type: 'slack',
       agent_id: agent.id,
-      name: 'slack',
       external_ref: 'A0APP',
       status: 'active',
       manifest: manifest(),
@@ -71,17 +67,17 @@ export function runChannelStoreContractSuite<TTransaction>(deps: {
     const agent = await seedAgent();
     const other = await seedAgent();
     const base = { tenant_id: TENANT, agent_id: agent.id, agent_name: agent.name, created_by_subject: USER_SUBJECT };
-    await store.createChannel({ ...base, name: 'slack', manifest: manifest() });
+    await store.createChannel({ ...base, manifest: manifest() });
 
+    await expect(store.createChannel({ ...base, manifest: manifest({ app_id: 'A0SECOND' }) })).rejects.toBeInstanceOf(
+      ChannelAgentTypeConflictError,
+    );
     await expect(
-      store.createChannel({ ...base, name: 'slack-two', manifest: manifest({ app_id: 'A0SECOND' }) }),
-    ).rejects.toBeInstanceOf(ChannelAgentTypeConflictError);
-    await expect(
-      store.createChannel({ ...base, agent_id: other.id, agent_name: other.name, name: 'slack', manifest: manifest() }),
+      store.createChannel({ ...base, agent_id: other.id, agent_name: other.name, manifest: manifest() }),
     ).rejects.toBeInstanceOf(ChannelExternalRefConflictError);
   });
 
-  it('updates the name and manifest, and lists by tenant or agent', async () => {
+  it('updates the manifest, and lists by agents', async () => {
     const store = deps.getChannelStore();
     const agent = await seedAgent();
     const other = await seedAgent();
@@ -89,7 +85,6 @@ export function runChannelStoreContractSuite<TTransaction>(deps: {
       tenant_id: TENANT,
       agent_id: agent.id,
       agent_name: agent.name,
-      name: 'slack',
       manifest: manifest(),
       created_by_subject: USER_SUBJECT,
     });
@@ -97,37 +92,17 @@ export function runChannelStoreContractSuite<TTransaction>(deps: {
     const paused = await store.updateChannel({
       tenant_id: TENANT,
       id: created.id,
-      name: 'slack-bot',
       manifest: manifest({ status: 'paused' }),
     });
-    expect(paused).toMatchObject({ agent_id: agent.id, name: 'slack-bot', status: 'paused' });
+    expect(paused).toMatchObject({ agent_id: agent.id, status: 'paused' });
 
-    const page = (agentId: string) =>
-      store.listChannels({ tenant_id: TENANT, agent_id: agentId, limit: 10, page_token: undefined });
-    expect((await page(agent.id)).data).toEqual([paused]);
-    expect((await page(other.id)).data).toEqual([]);
+    const page = (agentIds: string[]) =>
+      store.listChannels({ tenant_id: TENANT, agent_ids: agentIds, limit: 10, page_token: undefined });
+    expect((await page([agent.id, other.id])).data).toEqual([paused]);
+    expect((await page([other.id])).data).toEqual([]);
+    expect((await page([])).data).toEqual([]);
     expect(await store.listAgentChannels({ tenant_id: TENANT, agent_id: agent.id })).toEqual([paused]);
     expect(await store.listAgentChannels({ tenant_id: TENANT, agent_id: other.id })).toEqual([]);
-  });
-
-  it('reads an agent and its channels under locks inside a transaction', async () => {
-    const store = deps.getChannelStore();
-    const agent = await seedAgent();
-    const created = await store.createChannel({
-      tenant_id: TENANT,
-      agent_id: agent.id,
-      agent_name: agent.name,
-      name: 'slack',
-      manifest: manifest(),
-      created_by_subject: USER_SUBJECT,
-    });
-
-    const locked = await deps.withTransaction(async transaction => ({
-      agent: await deps.getAgentStore().getAgentForUpdate({ tenant_id: TENANT, id: agent.id }, transaction),
-      channels: await store.listAgentChannelsForUpdate({ tenant_id: TENANT, agent_id: agent.id }, transaction),
-    }));
-    expect(locked.agent?.id).toBe(agent.id);
-    expect(locked.channels).toEqual([created]);
   });
 
   it('rejects a channel for an agent that no longer exists', async () => {
@@ -140,7 +115,6 @@ export function runChannelStoreContractSuite<TTransaction>(deps: {
         tenant_id: TENANT,
         agent_id: agent.id,
         agent_name: agent.name,
-        name: 'slack',
         manifest: manifest(),
         created_by_subject: USER_SUBJECT,
       }),
@@ -151,12 +125,12 @@ export function runChannelStoreContractSuite<TTransaction>(deps: {
     const store = deps.getChannelStore();
     const agent = await seedAgent();
     const base = { tenant_id: TENANT, agent_id: agent.id, agent_name: agent.name, created_by_subject: USER_SUBJECT };
-    const first = await store.createChannel({ ...base, name: 'first', manifest: manifest({ app_id: 'A0FIRST' }) });
+    const first = await store.createChannel({ ...base, manifest: manifest({ app_id: 'A0FIRST' }) });
 
     expect(await store.deleteChannel({ tenant_id: TENANT, id: first.id })).toBe(true);
     expect(await store.deleteChannel({ tenant_id: TENANT, id: first.id })).toBe(false);
 
-    const second = await store.createChannel({ ...base, name: 'second', manifest: manifest({ app_id: 'A0SECOND' }) });
+    const second = await store.createChannel({ ...base, manifest: manifest({ app_id: 'A0SECOND' }) });
     await deps.getAgentStore().deleteAgent({ tenant_id: TENANT, id: agent.id });
     expect(await store.getChannel({ tenant_id: TENANT, id: second.id })).toBeUndefined();
   });

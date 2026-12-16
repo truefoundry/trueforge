@@ -188,11 +188,6 @@ export class SqliteAgentStore implements IAgentStore<Transaction<Database>> {
     return row === undefined ? undefined : toRecord(row);
   }
 
-  /** Kysely runs one SQLite transaction at a time on its single connection, so a plain read is enough. */
-  async getAgentForUpdate(input: GetAgentInput, transaction: Transaction<Database>): Promise<AgentRecord | undefined> {
-    return await this.getAgent(input, transaction);
-  }
-
   async createAgent(input: CreateAgentInput, transaction?: Transaction<Database>): Promise<AgentRecord> {
     const db = transaction ?? this.#db;
     const timestamp = nowIso();

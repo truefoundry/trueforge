@@ -10,11 +10,9 @@ import type * as TrueForge from "../../../../index.js";
  *             botToken: "bot_token",
  *             signingSecret: "signing_secret",
  *             type: "slack"
- *         },
- *         name: "name"
+ *         }
  *     }
  */
 export interface UpdateChannelRequest {
     manifest: TrueForge.SlackChannelManifest;
-    name: TrueForge.ResourceName;
 }

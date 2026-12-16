@@ -1167,9 +1167,6 @@
           "manifest": {
             "$ref": "#/components/schemas/SlackChannelManifest"
           },
-          "name": {
-            "$ref": "#/components/schemas/ResourceName"
-          },
           "updated_at": {
             "description": "ISO-8601 last update time.",
             "format": "date-time",
@@ -1179,7 +1176,6 @@
         "required": [
           "id",
           "agent_name",
-          "name",
           "manifest",
           "created_by_subject",
           "created_at",
@@ -1650,14 +1646,10 @@
           },
           "manifest": {
             "$ref": "#/components/schemas/SlackChannelManifest"
-          },
-          "name": {
-            "$ref": "#/components/schemas/ResourceName"
           }
         },
         "required": [
           "agent_name",
-          "name",
           "manifest"
         ],
         "type": "object"
@@ -7487,13 +7479,9 @@
         "properties": {
           "manifest": {
             "$ref": "#/components/schemas/SlackChannelManifest"
-          },
-          "name": {
-            "$ref": "#/components/schemas/ResourceName"
           }
         },
         "required": [
-          "name",
           "manifest"
         ],
         "type": "object"
@@ -8754,7 +8742,7 @@
     },
     "/api/v1/agents/{agent_id}": {
       "delete": {
-        "description": "Delete a configured agent by immutable id. Rejected while the agent has an active channel.",
+        "description": "Delete a configured agent by immutable id, along with its channels.",
         "parameters": [
           {
             "description": "Immutable agent identifier.",
@@ -8799,16 +8787,6 @@
               }
             },
             "description": "Agent not found."
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RequestErrorResponse"
-                }
-              }
-            },
-            "description": "The agent has an active channel; pause or delete it first."
           }
         },
         "summary": "Delete an agent",
@@ -9783,7 +9761,7 @@
     },
     "/api/v1/channels": {
       "get": {
-        "description": "List channels, newest first.",
+        "description": "List the channels of the given agents, newest first.",
         "parameters": [
           {
             "description": "Page size. Defaults to 25",
@@ -9809,12 +9787,13 @@
             }
           },
           {
-            "description": "Only channels connected to this agent.",
+            "description": "Agents whose channels to list (comma-separated names).",
             "in": "query",
-            "name": "agent_name",
-            "required": false,
+            "name": "agent_names",
+            "required": true,
             "schema": {
-              "$ref": "#/components/schemas/ResourceName"
+              "description": "Agents whose channels to list (comma-separated names).",
+              "type": "string"
             }
           }
         ],
@@ -9849,16 +9828,6 @@
             },
             "description": "Unauthenticated."
           },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RequestErrorResponse"
-                }
-              }
-            },
-            "description": "Admin access required."
-          },
           "404": {
             "content": {
               "application/json": {
@@ -9867,7 +9836,7 @@
                 }
               }
             },
-            "description": "Agent not found."
+            "description": "Agent not found, or you cannot manage it."
           }
         },
         "summary": "List channels",
@@ -9927,16 +9896,6 @@
             },
             "description": "Unauthenticated."
           },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RequestErrorResponse"
-                }
-              }
-            },
-            "description": "Admin access required."
-          },
           "404": {
             "content": {
               "application/json": {
@@ -9945,7 +9904,7 @@
                 }
               }
             },
-            "description": "Agent not found."
+            "description": "Agent not found, or you cannot manage it."
           },
           "409": {
             "content": {
@@ -9955,7 +9914,7 @@
                 }
               }
             },
-            "description": "The agent already has a channel of this type, the name is taken for this agent, or the app already backs a channel."
+            "description": "The agent already has a channel of this type, or the app already backs a channel."
           },
           "422": {
             "content": {
@@ -10016,16 +9975,6 @@
             },
             "description": "Unauthenticated."
           },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RequestErrorResponse"
-                }
-              }
-            },
-            "description": "Admin access required."
-          },
           "404": {
             "content": {
               "application/json": {
@@ -10034,7 +9983,7 @@
                 }
               }
             },
-            "description": "Not found."
+            "description": "Channel not found, or you cannot manage its agent."
           }
         },
         "summary": "Delete a channel",
@@ -10083,16 +10032,6 @@
             },
             "description": "Unauthenticated."
           },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RequestErrorResponse"
-                }
-              }
-            },
-            "description": "Admin access required."
-          },
           "404": {
             "content": {
               "application/json": {
@@ -10101,7 +10040,7 @@
                 }
               }
             },
-            "description": "Not found."
+            "description": "Channel not found, or you cannot manage its agent."
           }
         },
         "summary": "Get a channel",
@@ -10114,7 +10053,7 @@
         "x-fern-sdk-method-name": "get"
       },
       "put": {
-        "description": "Replace the name and manifest; the agent is fixed at create. A redacted secret keeps the stored value.",
+        "description": "Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value.",
         "parameters": [
           {
             "description": "Immutable channel identifier.",
@@ -10170,16 +10109,6 @@
             },
             "description": "Unauthenticated."
           },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RequestErrorResponse"
-                }
-              }
-            },
-            "description": "Admin access required."
-          },
           "404": {
             "content": {
               "application/json": {
@@ -10188,7 +10117,7 @@
                 }
               }
             },
-            "description": "Channel not found."
+            "description": "Channel not found, or you cannot manage its agent."
           },
           "409": {
             "content": {
@@ -10198,7 +10127,7 @@
                 }
               }
             },
-            "description": "Name taken for this agent, or the app already backs a channel."
+            "description": "The app already backs another channel."
           },
           "422": {
             "content": {

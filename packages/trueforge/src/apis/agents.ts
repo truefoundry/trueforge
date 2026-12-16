@@ -56,14 +56,6 @@ export interface AgentsRouterDeps<TTransaction> {
   channelStore: IChannelStore<TTransaction>;
 }
 
-/** Thrown inside the delete transaction so it rolls back without deleting. */
-class AgentHasActiveChannelsError extends Error {
-  constructor({ names }: { names: string[] }) {
-    super(`Agent has active channels (${names.join(', ')}); pause or delete them first`);
-    this.name = 'AgentHasActiveChannelsError';
-  }
-}
-
 /** Wire view: identity columns plus nested manifest. */
 function toWireAgent(record: AgentRecord): Agent {
   return {
@@ -204,29 +196,7 @@ export function createAgentsRouter<TTransaction>(deps: AgentsRouterDeps<TTransac
     if (existing === undefined) {
       return c.json({ error: { message: `Agent not found: ${agentId}` } }, 404);
     }
-    const key = { tenant_id: requestContext.tenant_id, id: agentId };
-    try {
-      await deps.withTransaction(async transaction => {
-        const agentStore = deps.resolveAgentStore(c);
-        // Locks come first so a channel created or re-activated meanwhile waits for this delete.
-        await agentStore.getAgentForUpdate(key, transaction);
-        const channels = await deps.channelStore.listAgentChannelsForUpdate(
-          { tenant_id: requestContext.tenant_id, agent_id: agentId },
-          transaction,
-        );
-        // Deleting would silently take a live bot offline; paused channels cascade with the agent.
-        const active = channels.filter(channel => channel.status === 'active');
-        if (active.length > 0) {
-          throw new AgentHasActiveChannelsError({ names: active.map(channel => channel.name) });
-        }
-        await agentStore.deleteAgent(key, transaction);
-      });
-    } catch (error) {
-      if (error instanceof AgentHasActiveChannelsError) {
-        return c.json({ error: { message: error.message } }, 409);
-      }
-      throw error;
-    }
+    await deps.resolveAgentStore(c).deleteAgent({ tenant_id: requestContext.tenant_id, id: agentId });
     return c.json({}, 200);
   };
 

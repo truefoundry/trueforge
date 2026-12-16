@@ -375,7 +375,7 @@ class RawAgentsClient:
         self, *, agent_id: str, request_options: typing.Optional[RequestOptions] = None
     ) -> HttpResponse[DeleteAgentResponse]:
         """
-        Delete a configured agent by immutable id. Rejected while the agent has an active channel.
+        Delete a configured agent by immutable id, along with its channels.
 
         Parameters
         ----------
@@ -418,17 +418,6 @@ class RawAgentsClient:
                 )
             if _response.status_code == 404:
                 raise NotFoundError(
-                    headers=dict(_response.headers),
-                    body=typing.cast(
-                        RequestErrorResponse,
-                        construct_type(
-                            type_=RequestErrorResponse,  # type: ignore
-                            object_=_response.json(),
-                        ),
-                    ),
-                )
-            if _response.status_code == 409:
-                raise ConflictError(
                     headers=dict(_response.headers),
                     body=typing.cast(
                         RequestErrorResponse,
@@ -796,7 +785,7 @@ class AsyncRawAgentsClient:
         self, *, agent_id: str, request_options: typing.Optional[RequestOptions] = None
     ) -> AsyncHttpResponse[DeleteAgentResponse]:
         """
-        Delete a configured agent by immutable id. Rejected while the agent has an active channel.
+        Delete a configured agent by immutable id, along with its channels.
 
         Parameters
         ----------
@@ -839,17 +828,6 @@ class AsyncRawAgentsClient:
                 )
             if _response.status_code == 404:
                 raise NotFoundError(
-                    headers=dict(_response.headers),
-                    body=typing.cast(
-                        RequestErrorResponse,
-                        construct_type(
-                            type_=RequestErrorResponse,  # type: ignore
-                            object_=_response.json(),
-                        ),
-                    ),
-                )
-            if _response.status_code == 409:
-                raise ConflictError(
                     headers=dict(_response.headers),
                     body=typing.cast(
                         RequestErrorResponse,

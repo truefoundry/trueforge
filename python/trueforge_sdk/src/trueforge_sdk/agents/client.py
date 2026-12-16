@@ -215,7 +215,7 @@ class AgentsClient:
 
     def delete(self, *, agent_id: str, request_options: typing.Optional[RequestOptions] = None) -> DeleteAgentResponse:
         """
-        Delete a configured agent by immutable id. Rejected while the agent has an active channel.
+        Delete a configured agent by immutable id, along with its channels.
 
         Parameters
         ----------
@@ -479,7 +479,7 @@ class AsyncAgentsClient:
         self, *, agent_id: str, request_options: typing.Optional[RequestOptions] = None
     ) -> DeleteAgentResponse:
         """
-        Delete a configured agent by immutable id. Rejected while the agent has an active channel.
+        Delete a configured agent by immutable id, along with its channels.
 
         Parameters
         ----------

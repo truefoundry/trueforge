@@ -438,16 +438,15 @@ export interface ScheduleRunTable {
 }
 
 /**
- * External messaging apps connected to an agent — mirrors the Postgres `agent_channel` table.
- * UNIQUE (tenant_id, agent_id, name); UNIQUE (type, external_ref)
+ * External messaging apps connected to an agent — mirrors the Postgres `channel` table.
+ * UNIQUE (tenant_id, agent_id, type); UNIQUE (type, external_ref)
  */
-export interface AgentChannelTable {
+export interface ChannelTable {
   id: string;
   tenant_id: string;
   type: ChannelType;
   agent_id: string;
   agent_name: string;
-  name: string;
   external_ref: string;
   manifest: JsonbColumn<ChannelManifest>;
   status: ChannelStatus;
@@ -559,7 +558,7 @@ export interface Database {
   sandbox_environment_secret: SandboxEnvironmentSecretTable;
   schedule: ScheduleTable;
   schedule_run: ScheduleRunTable;
-  agent_channel: AgentChannelTable;
+  channel: ChannelTable;
   mcp_server: McpServerTable;
   oauth_token: OAuthTokenTable;
   oauth_pending_authorization: OAuthPendingAuthorizationTable;

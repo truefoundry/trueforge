@@ -1,4 +1,4 @@
-/** DB-backed agent channels: one `agent_channel` row connects an external messaging app to an agent. */
+/** DB-backed agent channels: one `channel` row connects an external messaging app to an agent. */
 import type { Subject, TokenPagination } from '@truefoundry/trueforge-core/agent-session';
 import { ChannelManifestSchema, type ChannelManifest, type ChannelStatus, type ChannelType } from '../schemas/channel';
 
@@ -9,8 +9,6 @@ export interface ChannelRecord {
   agent_id: string;
   /** Create-time copy of the agent's name; agents cannot be renamed. */
   agent_name: string;
-  /** Slug-shaped label, unique per agent. */
-  name: string;
   /** The external app's id; the Slack app id for `slack`. */
   external_ref: string;
   manifest: ChannelManifest;
@@ -39,8 +37,7 @@ export interface GetChannelInput {
 
 export interface ListChannelsInput {
   tenant_id: string;
-  /** When set, only this agent's channels. */
-  agent_id: string | undefined;
+  agent_ids: readonly string[];
   limit: number;
   page_token: string | undefined;
 }
@@ -55,35 +52,20 @@ export interface CreateChannelInput {
   tenant_id: string;
   agent_id: string;
   agent_name: string;
-  name: string;
   manifest: ChannelManifest;
   created_by_subject: Subject;
 }
 
-/** Replaces the name and manifest of an existing channel; the agent is fixed at create. */
+/** Replaces the manifest of an existing channel; the agent is fixed at create. */
 export interface UpdateChannelInput {
   tenant_id: string;
   id: string;
-  name: string;
   manifest: ChannelManifest;
 }
 
 export interface DeleteChannelInput {
   tenant_id: string;
   id: string;
-}
-
-/** Channel name already taken for this agent. */
-export class ChannelNameConflictError extends Error {
-  readonly tenant_id: string;
-  readonly channel_name: string;
-
-  constructor({ tenant_id, name }: { tenant_id: string; name: string }, options?: ErrorOptions) {
-    super(`Channel name already exists for this agent: ${name}`, options);
-    this.name = 'ChannelNameConflictError';
-    this.tenant_id = tenant_id;
-    this.channel_name = name;
-  }
 }
 
 /** The agent already has a channel of this type. */
@@ -133,12 +115,7 @@ export interface IChannelStore<TTransaction = never> {
     transaction?: TTransaction,
   ): Promise<{ data: ChannelRecord[]; pagination: TokenPagination }>;
   listAgentChannels(input: ListAgentChannelsInput, transaction?: TTransaction): Promise<ChannelRecord[]>;
-  /** Same as listAgentChannels, holding row locks for the lifetime of `transaction` (Postgres `FOR UPDATE`). */
-  listAgentChannelsForUpdate(input: ListAgentChannelsInput, transaction: TTransaction): Promise<ChannelRecord[]>;
-  /**
-   * Throws ChannelAgentTypeConflictError, ChannelNameConflictError or ChannelExternalRefConflictError,
-   * and ChannelAgentNotFoundError when the agent is gone.
-   */
+  /** Throws ChannelAgentTypeConflictError or ChannelExternalRefConflictError, and ChannelAgentNotFoundError when the agent is gone. */
   createChannel(input: CreateChannelInput, transaction?: TTransaction): Promise<ChannelRecord>;
   /** Same conflicts as create. Returns undefined when the channel is gone. */
   updateChannel(input: UpdateChannelInput, transaction?: TTransaction): Promise<ChannelRecord | undefined>;

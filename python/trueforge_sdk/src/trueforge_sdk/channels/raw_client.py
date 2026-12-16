@@ -14,7 +14,6 @@ from ..core.serialization import convert_and_respect_annotation_metadata
 from ..core.unchecked_base_model import construct_type
 from ..errors.bad_request_error import BadRequestError
 from ..errors.conflict_error import ConflictError
-from ..errors.forbidden_error import ForbiddenError
 from ..errors.not_found_error import NotFoundError
 from ..errors.unauthorized_error import UnauthorizedError
 from ..errors.unprocessable_entity_error import UnprocessableEntityError
@@ -38,24 +37,24 @@ class RawChannelsClient:
     def list(
         self,
         *,
+        agent_names: str,
         limit: typing.Optional[int] = 25,
         page_token: typing.Optional[str] = None,
-        agent_name: typing.Optional[ResourceName] = None,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> SyncPager[Channel, ListChannelsResponse]:
         """
-        List channels, newest first.
+        List the channels of the given agents, newest first.
 
         Parameters
         ----------
+        agent_names : str
+            Agents whose channels to list (comma-separated names).
+
         limit : typing.Optional[int]
             Page size. Defaults to 25
 
         page_token : typing.Optional[str]
             Opaque token from a previous response `next_page_token`.
-
-        agent_name : typing.Optional[ResourceName]
-            Only channels connected to this agent.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -71,7 +70,7 @@ class RawChannelsClient:
             params={
                 "limit": limit,
                 "page_token": page_token,
-                "agent_name": agent_name,
+                "agent_names": agent_names,
             },
             request_options=request_options,
         )
@@ -91,9 +90,9 @@ class RawChannelsClient:
                     _parsed_next = _parsed_response.pagination.next_page_token
                     _has_next = _parsed_next is not None and _parsed_next != ""
                     _get_next = lambda: self.list(
+                        agent_names=agent_names,
                         limit=limit,
                         page_token=_parsed_next,
-                        agent_name=agent_name,
                         request_options=request_options,
                     )
                 return SyncPager(has_next=_has_next, items=_items, get_next=_get_next, response=_parsed_response)
@@ -110,17 +109,6 @@ class RawChannelsClient:
                 )
             if _response.status_code == 401:
                 raise UnauthorizedError(
-                    headers=dict(_response.headers),
-                    body=typing.cast(
-                        RequestErrorResponse,
-                        construct_type(
-                            type_=RequestErrorResponse,  # type: ignore
-                            object_=_response.json(),
-                        ),
-                    ),
-                )
-            if _response.status_code == 403:
-                raise ForbiddenError(
                     headers=dict(_response.headers),
                     body=typing.cast(
                         RequestErrorResponse,
@@ -155,7 +143,6 @@ class RawChannelsClient:
         *,
         agent_name: ResourceName,
         manifest: SlackChannelManifest,
-        name: ResourceName,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> HttpResponse[GetChannelResponse]:
         """
@@ -166,8 +153,6 @@ class RawChannelsClient:
         agent_name : ResourceName
 
         manifest : SlackChannelManifest
-
-        name : ResourceName
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -185,7 +170,6 @@ class RawChannelsClient:
                 "manifest": convert_and_respect_annotation_metadata(
                     object_=manifest, annotation=SlackChannelManifest, direction="write"
                 ),
-                "name": name,
             },
             headers={
                 "content-type": "application/json",
@@ -216,17 +200,6 @@ class RawChannelsClient:
                 )
             if _response.status_code == 401:
                 raise UnauthorizedError(
-                    headers=dict(_response.headers),
-                    body=typing.cast(
-                        RequestErrorResponse,
-                        construct_type(
-                            type_=RequestErrorResponse,  # type: ignore
-                            object_=_response.json(),
-                        ),
-                    ),
-                )
-            if _response.status_code == 403:
-                raise ForbiddenError(
                     headers=dict(_response.headers),
                     body=typing.cast(
                         RequestErrorResponse,
@@ -323,17 +296,6 @@ class RawChannelsClient:
                         ),
                     ),
                 )
-            if _response.status_code == 403:
-                raise ForbiddenError(
-                    headers=dict(_response.headers),
-                    body=typing.cast(
-                        RequestErrorResponse,
-                        construct_type(
-                            type_=RequestErrorResponse,  # type: ignore
-                            object_=_response.json(),
-                        ),
-                    ),
-                )
             if _response.status_code == 404:
                 raise NotFoundError(
                     headers=dict(_response.headers),
@@ -359,11 +321,10 @@ class RawChannelsClient:
         *,
         channel_id: str,
         manifest: SlackChannelManifest,
-        name: ResourceName,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> HttpResponse[GetChannelResponse]:
         """
-        Replace the name and manifest; the agent is fixed at create. A redacted secret keeps the stored value.
+        Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value.
 
         Parameters
         ----------
@@ -371,8 +332,6 @@ class RawChannelsClient:
             Immutable channel identifier.
 
         manifest : SlackChannelManifest
-
-        name : ResourceName
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -389,7 +348,6 @@ class RawChannelsClient:
                 "manifest": convert_and_respect_annotation_metadata(
                     object_=manifest, annotation=SlackChannelManifest, direction="write"
                 ),
-                "name": name,
             },
             headers={
                 "content-type": "application/json",
@@ -420,17 +378,6 @@ class RawChannelsClient:
                 )
             if _response.status_code == 401:
                 raise UnauthorizedError(
-                    headers=dict(_response.headers),
-                    body=typing.cast(
-                        RequestErrorResponse,
-                        construct_type(
-                            type_=RequestErrorResponse,  # type: ignore
-                            object_=_response.json(),
-                        ),
-                    ),
-                )
-            if _response.status_code == 403:
-                raise ForbiddenError(
                     headers=dict(_response.headers),
                     body=typing.cast(
                         RequestErrorResponse,
@@ -527,17 +474,6 @@ class RawChannelsClient:
                         ),
                     ),
                 )
-            if _response.status_code == 403:
-                raise ForbiddenError(
-                    headers=dict(_response.headers),
-                    body=typing.cast(
-                        RequestErrorResponse,
-                        construct_type(
-                            type_=RequestErrorResponse,  # type: ignore
-                            object_=_response.json(),
-                        ),
-                    ),
-                )
             if _response.status_code == 404:
                 raise NotFoundError(
                     headers=dict(_response.headers),
@@ -566,24 +502,24 @@ class AsyncRawChannelsClient:
     async def list(
         self,
         *,
+        agent_names: str,
         limit: typing.Optional[int] = 25,
         page_token: typing.Optional[str] = None,
-        agent_name: typing.Optional[ResourceName] = None,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> AsyncPager[Channel, ListChannelsResponse]:
         """
-        List channels, newest first.
+        List the channels of the given agents, newest first.
 
         Parameters
         ----------
+        agent_names : str
+            Agents whose channels to list (comma-separated names).
+
         limit : typing.Optional[int]
             Page size. Defaults to 25
 
         page_token : typing.Optional[str]
             Opaque token from a previous response `next_page_token`.
-
-        agent_name : typing.Optional[ResourceName]
-            Only channels connected to this agent.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -599,7 +535,7 @@ class AsyncRawChannelsClient:
             params={
                 "limit": limit,
                 "page_token": page_token,
-                "agent_name": agent_name,
+                "agent_names": agent_names,
             },
             request_options=request_options,
         )
@@ -621,9 +557,9 @@ class AsyncRawChannelsClient:
 
                     async def _get_next():
                         return await self.list(
+                            agent_names=agent_names,
                             limit=limit,
                             page_token=_parsed_next,
-                            agent_name=agent_name,
                             request_options=request_options,
                         )
 
@@ -641,17 +577,6 @@ class AsyncRawChannelsClient:
                 )
             if _response.status_code == 401:
                 raise UnauthorizedError(
-                    headers=dict(_response.headers),
-                    body=typing.cast(
-                        RequestErrorResponse,
-                        construct_type(
-                            type_=RequestErrorResponse,  # type: ignore
-                            object_=_response.json(),
-                        ),
-                    ),
-                )
-            if _response.status_code == 403:
-                raise ForbiddenError(
                     headers=dict(_response.headers),
                     body=typing.cast(
                         RequestErrorResponse,
@@ -686,7 +611,6 @@ class AsyncRawChannelsClient:
         *,
         agent_name: ResourceName,
         manifest: SlackChannelManifest,
-        name: ResourceName,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> AsyncHttpResponse[GetChannelResponse]:
         """
@@ -697,8 +621,6 @@ class AsyncRawChannelsClient:
         agent_name : ResourceName
 
         manifest : SlackChannelManifest
-
-        name : ResourceName
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -716,7 +638,6 @@ class AsyncRawChannelsClient:
                 "manifest": convert_and_respect_annotation_metadata(
                     object_=manifest, annotation=SlackChannelManifest, direction="write"
                 ),
-                "name": name,
             },
             headers={
                 "content-type": "application/json",
@@ -747,17 +668,6 @@ class AsyncRawChannelsClient:
                 )
             if _response.status_code == 401:
                 raise UnauthorizedError(
-                    headers=dict(_response.headers),
-                    body=typing.cast(
-                        RequestErrorResponse,
-                        construct_type(
-                            type_=RequestErrorResponse,  # type: ignore
-                            object_=_response.json(),
-                        ),
-                    ),
-                )
-            if _response.status_code == 403:
-                raise ForbiddenError(
                     headers=dict(_response.headers),
                     body=typing.cast(
                         RequestErrorResponse,
@@ -854,17 +764,6 @@ class AsyncRawChannelsClient:
                         ),
                     ),
                 )
-            if _response.status_code == 403:
-                raise ForbiddenError(
-                    headers=dict(_response.headers),
-                    body=typing.cast(
-                        RequestErrorResponse,
-                        construct_type(
-                            type_=RequestErrorResponse,  # type: ignore
-                            object_=_response.json(),
-                        ),
-                    ),
-                )
             if _response.status_code == 404:
                 raise NotFoundError(
                     headers=dict(_response.headers),
@@ -890,11 +789,10 @@ class AsyncRawChannelsClient:
         *,
         channel_id: str,
         manifest: SlackChannelManifest,
-        name: ResourceName,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> AsyncHttpResponse[GetChannelResponse]:
         """
-        Replace the name and manifest; the agent is fixed at create. A redacted secret keeps the stored value.
+        Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value.
 
         Parameters
         ----------
@@ -902,8 +800,6 @@ class AsyncRawChannelsClient:
             Immutable channel identifier.
 
         manifest : SlackChannelManifest
-
-        name : ResourceName
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -920,7 +816,6 @@ class AsyncRawChannelsClient:
                 "manifest": convert_and_respect_annotation_metadata(
                     object_=manifest, annotation=SlackChannelManifest, direction="write"
                 ),
-                "name": name,
             },
             headers={
                 "content-type": "application/json",
@@ -951,17 +846,6 @@ class AsyncRawChannelsClient:
                 )
             if _response.status_code == 401:
                 raise UnauthorizedError(
-                    headers=dict(_response.headers),
-                    body=typing.cast(
-                        RequestErrorResponse,
-                        construct_type(
-                            type_=RequestErrorResponse,  # type: ignore
-                            object_=_response.json(),
-                        ),
-                    ),
-                )
-            if _response.status_code == 403:
-                raise ForbiddenError(
                     headers=dict(_response.headers),
                     body=typing.cast(
                         RequestErrorResponse,
@@ -1049,17 +933,6 @@ class AsyncRawChannelsClient:
                 return AsyncHttpResponse(response=_response, data=_data)
             if _response.status_code == 401:
                 raise UnauthorizedError(
-                    headers=dict(_response.headers),
-                    body=typing.cast(
-                        RequestErrorResponse,
-                        construct_type(
-                            type_=RequestErrorResponse,  # type: ignore
-                            object_=_response.json(),
-                        ),
-                    ),
-                )
-            if _response.status_code == 403:
-                raise ForbiddenError(
                     headers=dict(_response.headers),
                     body=typing.cast(
                         RequestErrorResponse,

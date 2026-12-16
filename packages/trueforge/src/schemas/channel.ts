@@ -32,7 +32,6 @@ export const ChannelSchema = z
   .object({
     id: z.string(),
     agent_name: NameSchema,
-    name: NameSchema,
     manifest: ChannelManifestSchema,
     created_by_subject: SubjectSchema,
     created_at: z.iso.datetime().describe('ISO-8601 create time.'),
@@ -44,16 +43,14 @@ export const ChannelSchema = z
 export const CreateChannelRequestSchema = z
   .object({
     agent_name: NameSchema,
-    name: NameSchema,
     manifest: ChannelManifestSchema,
   })
   .strict()
   .openapi('CreateChannelRequest');
 
-/** The agent is fixed at create; only the label and the manifest change. */
+/** The agent is fixed at create; only the manifest changes. */
 export const UpdateChannelRequestSchema = z
   .object({
-    name: NameSchema,
     manifest: ChannelManifestSchema,
   })
   .strict()

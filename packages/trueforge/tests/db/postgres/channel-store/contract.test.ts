@@ -40,11 +40,5 @@ describePg('PostgresChannelStore (contract)', () => {
       }
       return new PostgresChannelStore(env.db);
     },
-    withTransaction: callback => {
-      if (env === undefined) {
-        throw new Error('Postgres test environment not initialized');
-      }
-      return env.db.transaction().execute(callback);
-    },
   });
 });

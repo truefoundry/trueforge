@@ -270,38 +270,24 @@ describe('agents router', () => {
     expect(deletedAgain.status).toBe(404);
   });
 
-  it('DELETE is rejected while the agent has an active channel; paused channels go with the agent', async () => {
+  it('DELETE removes the agent together with its channels', async () => {
     const created = await router.request('/', jsonInit('POST', { ...writeBody, name: 'slack-bound' }));
     expect(created.status).toBe(201);
     const { data } = (await created.json()) as { data: { id: string; name: string } };
-    const channelManifest = {
-      type: 'slack' as const,
-      app_id: 'A0SLACKBOUND',
-      signing_secret: 'test-signing-secret',
-      bot_token: 'xoxb-test',
-      status: 'active' as const,
-    };
     const channel = await channelStore.createChannel({
       tenant_id: 'default',
       agent_id: data.id,
       agent_name: data.name,
-      name: 'slack',
-      manifest: channelManifest,
+      manifest: {
+        type: 'slack',
+        app_id: 'A0SLACKBOUND',
+        signing_secret: 'test-signing-secret',
+        bot_token: 'xoxb-test',
+        status: 'active',
+      },
       created_by_subject: createdBySubjectFromRequestContext(STANDALONE_REQUEST_CONTEXT),
     });
 
-    const blocked = await router.request(`/${data.id}`, { method: 'DELETE' });
-    expect(blocked.status).toBe(409);
-    expect(await blocked.json()).toEqual({
-      error: { message: 'Agent has active channels (slack); pause or delete them first' },
-    });
-
-    await channelStore.updateChannel({
-      tenant_id: 'default',
-      id: channel.id,
-      name: 'slack',
-      manifest: { ...channelManifest, status: 'paused' },
-    });
     const deleted = await router.request(`/${data.id}`, { method: 'DELETE' });
     expect(deleted.status).toBe(200);
     expect(await channelStore.getChannel({ tenant_id: 'default', id: channel.id })).toBeUndefined();
@@ -330,7 +316,6 @@ describe('agents router', () => {
       tenant_id: 'default',
       agent_id: data.id,
       agent_name: data.name,
-      name: 'slack',
       manifest: channelManifest,
       created_by_subject: createdBySubjectFromRequestContext(STANDALONE_REQUEST_CONTEXT),
     });
@@ -349,7 +334,6 @@ describe('agents router', () => {
     await channelStore.updateChannel({
       tenant_id: 'default',
       id: channel.id,
-      name: 'slack',
       manifest: { ...channelManifest, status: 'paused' },
     });
     expect((await router.request(`/${data.id}`, jsonInit('PUT', { manifest: needsUi }))).status).toBe(200);

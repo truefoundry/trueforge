@@ -9,7 +9,6 @@ export interface Channel {
     createdBySubject: TrueForge.Subject;
     id: string;
     manifest: TrueForge.SlackChannelManifest;
-    name: TrueForge.ResourceName;
     /** ISO-8601 last update time. */
     updatedAt: Date;
 }

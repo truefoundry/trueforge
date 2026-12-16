@@ -24,34 +24,35 @@ export class ChannelsClient {
     }
 
     /**
-     * List channels, newest first.
+     * List the channels of the given agents, newest first.
      *
      * @param {TrueForge.ListChannelsRequest} request
      * @param {ChannelsClient.RequestOptions} requestOptions - Request-specific configuration.
      *
      * @throws {@link TrueForge.BadRequestError}
      * @throws {@link TrueForge.UnauthorizedError}
-     * @throws {@link TrueForge.ForbiddenError}
      * @throws {@link TrueForge.NotFoundError}
      * @throws {@link errors.TrueForgeError}
      * @throws {@link errors.TrueForgeTimeoutError}
      *
      * @example
-     *     await client.channels.list()
+     *     await client.channels.list({
+     *         agentNames: "agent_names"
+     *     })
      */
     public async list(
-        request: TrueForge.ListChannelsRequest = {},
+        request: TrueForge.ListChannelsRequest,
         requestOptions?: ChannelsClient.RequestOptions,
     ): Promise<core.Page<TrueForge.Channel, TrueForge.ListChannelsResponse>> {
         const list = core.HttpResponsePromise.interceptFunction(
             async (
                 request: TrueForge.ListChannelsRequest,
             ): Promise<core.WithRawResponse<TrueForge.ListChannelsResponse>> => {
-                const { limit = 25, pageToken, agentName } = request;
+                const { limit = 25, pageToken, agentNames } = request;
                 const _queryParams: Record<string, unknown> = {
                     limit,
                     page_token: pageToken,
-                    agent_name: agentName,
+                    agent_names: agentNames,
                 };
                 const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
                 const _headers: core.Fetcher.Args["headers"] = mergeHeaders(
@@ -114,17 +115,6 @@ export class ChannelsClient {
                                 }),
                                 _response.rawResponse,
                             );
-                        case 403:
-                            throw new TrueForge.ForbiddenError(
-                                serializers.RequestErrorResponse.parseOrThrow(_response.error.body, {
-                                    unrecognizedObjectKeys: "passthrough",
-                                    allowUnrecognizedUnionMembers: true,
-                                    allowUnrecognizedEnumValues: true,
-                                    skipValidation: true,
-                                    breadcrumbsPrefix: ["response"],
-                                }),
-                                _response.rawResponse,
-                            );
                         case 404:
                             throw new TrueForge.NotFoundError(
                                 serializers.RequestErrorResponse.parseOrThrow(_response.error.body, {
@@ -169,7 +159,6 @@ export class ChannelsClient {
      *
      * @throws {@link TrueForge.BadRequestError}
      * @throws {@link TrueForge.UnauthorizedError}
-     * @throws {@link TrueForge.ForbiddenError}
      * @throws {@link TrueForge.NotFoundError}
      * @throws {@link TrueForge.ConflictError}
      * @throws {@link TrueForge.UnprocessableEntityError}
@@ -184,8 +173,7 @@ export class ChannelsClient {
      *             botToken: "bot_token",
      *             signingSecret: "signing_secret",
      *             type: "slack"
-     *         },
-     *         name: "name"
+     *         }
      *     })
      */
     public create(
@@ -268,17 +256,6 @@ export class ChannelsClient {
                         }),
                         _response.rawResponse,
                     );
-                case 403:
-                    throw new TrueForge.ForbiddenError(
-                        serializers.RequestErrorResponse.parseOrThrow(_response.error.body, {
-                            unrecognizedObjectKeys: "passthrough",
-                            allowUnrecognizedUnionMembers: true,
-                            allowUnrecognizedEnumValues: true,
-                            skipValidation: true,
-                            breadcrumbsPrefix: ["response"],
-                        }),
-                        _response.rawResponse,
-                    );
                 case 404:
                     throw new TrueForge.NotFoundError(
                         serializers.RequestErrorResponse.parseOrThrow(_response.error.body, {
@@ -331,7 +308,6 @@ export class ChannelsClient {
      * @param {ChannelsClient.RequestOptions} requestOptions - Request-specific configuration.
      *
      * @throws {@link TrueForge.UnauthorizedError}
-     * @throws {@link TrueForge.ForbiddenError}
      * @throws {@link TrueForge.NotFoundError}
      * @throws {@link errors.TrueForgeError}
      * @throws {@link errors.TrueForgeTimeoutError}
@@ -397,17 +373,6 @@ export class ChannelsClient {
                         }),
                         _response.rawResponse,
                     );
-                case 403:
-                    throw new TrueForge.ForbiddenError(
-                        serializers.RequestErrorResponse.parseOrThrow(_response.error.body, {
-                            unrecognizedObjectKeys: "passthrough",
-                            allowUnrecognizedUnionMembers: true,
-                            allowUnrecognizedEnumValues: true,
-                            skipValidation: true,
-                            breadcrumbsPrefix: ["response"],
-                        }),
-                        _response.rawResponse,
-                    );
                 case 404:
                     throw new TrueForge.NotFoundError(
                         serializers.RequestErrorResponse.parseOrThrow(_response.error.body, {
@@ -432,7 +397,7 @@ export class ChannelsClient {
     }
 
     /**
-     * Replace the name and manifest; the agent is fixed at create. A redacted secret keeps the stored value.
+     * Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value.
      *
      * @param {string} channel_id - Immutable channel identifier.
      * @param {TrueForge.UpdateChannelRequest} request
@@ -440,7 +405,6 @@ export class ChannelsClient {
      *
      * @throws {@link TrueForge.BadRequestError}
      * @throws {@link TrueForge.UnauthorizedError}
-     * @throws {@link TrueForge.ForbiddenError}
      * @throws {@link TrueForge.NotFoundError}
      * @throws {@link TrueForge.ConflictError}
      * @throws {@link TrueForge.UnprocessableEntityError}
@@ -454,8 +418,7 @@ export class ChannelsClient {
      *             botToken: "bot_token",
      *             signingSecret: "signing_secret",
      *             type: "slack"
-     *         },
-     *         name: "name"
+     *         }
      *     })
      */
     public update(
@@ -540,17 +503,6 @@ export class ChannelsClient {
                         }),
                         _response.rawResponse,
                     );
-                case 403:
-                    throw new TrueForge.ForbiddenError(
-                        serializers.RequestErrorResponse.parseOrThrow(_response.error.body, {
-                            unrecognizedObjectKeys: "passthrough",
-                            allowUnrecognizedUnionMembers: true,
-                            allowUnrecognizedEnumValues: true,
-                            skipValidation: true,
-                            breadcrumbsPrefix: ["response"],
-                        }),
-                        _response.rawResponse,
-                    );
                 case 404:
                     throw new TrueForge.NotFoundError(
                         serializers.RequestErrorResponse.parseOrThrow(_response.error.body, {
@@ -603,7 +555,6 @@ export class ChannelsClient {
      * @param {ChannelsClient.RequestOptions} requestOptions - Request-specific configuration.
      *
      * @throws {@link TrueForge.UnauthorizedError}
-     * @throws {@link TrueForge.ForbiddenError}
      * @throws {@link TrueForge.NotFoundError}
      * @throws {@link errors.TrueForgeError}
      * @throws {@link errors.TrueForgeTimeoutError}
@@ -660,17 +611,6 @@ export class ChannelsClient {
             switch (_response.error.statusCode) {
                 case 401:
                     throw new TrueForge.UnauthorizedError(
-                        serializers.RequestErrorResponse.parseOrThrow(_response.error.body, {
-                            unrecognizedObjectKeys: "passthrough",
-                            allowUnrecognizedUnionMembers: true,
-                            allowUnrecognizedEnumValues: true,
-                            skipValidation: true,
-                            breadcrumbsPrefix: ["response"],
-                        }),
-                        _response.rawResponse,
-                    );
-                case 403:
-                    throw new TrueForge.ForbiddenError(
                         serializers.RequestErrorResponse.parseOrThrow(_response.error.body, {
                             unrecognizedObjectKeys: "passthrough",
                             allowUnrecognizedUnionMembers: true,

@@ -367,7 +367,7 @@ await client.agents.update("agent_id", {
 <dl>
 <dd>
 
-Delete a configured agent by immutable id. Rejected while the agent has an active channel.
+Delete a configured agent by immutable id, along with its channels.
 </dd>
 </dl>
 </dd>
@@ -826,7 +826,7 @@ await client.server.getCapabilities();
 <dl>
 <dd>
 
-List channels, newest first.
+List the channels of the given agents, newest first.
 </dd>
 </dl>
 </dd>
@@ -841,13 +841,17 @@ List channels, newest first.
 <dd>
 
 ```typescript
-const pageableResponse = await client.channels.list();
+const pageableResponse = await client.channels.list({
+    agentNames: "agent_names"
+});
 for await (const item of pageableResponse) {
     console.log(item);
 }
 
 // Or you can manually iterate page-by-page
-let page = await client.channels.list();
+let page = await client.channels.list({
+    agentNames: "agent_names"
+});
 while (page.hasNextPage()) {
     page = await page.getNextPage();
 }
@@ -923,8 +927,7 @@ await client.channels.create({
         botToken: "bot_token",
         signingSecret: "signing_secret",
         type: "slack"
-    },
-    name: "name"
+    }
 });
 
 ```
@@ -1036,7 +1039,7 @@ await client.channels.get("channel_id");
 <dl>
 <dd>
 
-Replace the name and manifest; the agent is fixed at create. A redacted secret keeps the stored value.
+Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value.
 </dd>
 </dl>
 </dd>
@@ -1057,8 +1060,7 @@ await client.channels.update("channel_id", {
         botToken: "bot_token",
         signingSecret: "signing_secret",
         type: "slack"
-    },
-    name: "name"
+    }
 });
 
 ```

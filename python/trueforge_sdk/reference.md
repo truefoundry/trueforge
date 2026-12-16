@@ -443,7 +443,7 @@ client.agents.update(
 <dl>
 <dd>
 
-Delete a configured agent by immutable id. Rejected while the agent has an active channel.
+Delete a configured agent by immutable id, along with its channels.
 </dd>
 </dl>
 </dd>
@@ -950,7 +950,7 @@ client.server.get_capabilities()
 </details>
 
 ## Channels
-<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L35-L82">list</a>(...) -> ListChannelsResponse</code></summary>
+<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L35-L84">list</a>(...) -> ListChannelsResponse</code></summary>
 <dl>
 <dd>
 
@@ -962,7 +962,7 @@ client.server.get_capabilities()
 <dl>
 <dd>
 
-List channels, newest first.
+List the channels of the given agents, newest first.
 </dd>
 </dl>
 </dd>
@@ -984,7 +984,9 @@ client = TrueForge(
     base_url="https://yourhost.com/path/to/api",
 )
 
-client.channels.list()
+client.channels.list(
+    agent_names="agent_names",
+)
 
 ```
 </dd>
@@ -996,6 +998,14 @@ client.channels.list()
 
 <dl>
 <dd>
+
+<dl>
+<dd>
+
+**agent_names:** `str` — Agents whose channels to list (comma-separated names).
+    
+</dd>
+</dl>
 
 <dl>
 <dd>
@@ -1016,14 +1026,6 @@ client.channels.list()
 <dl>
 <dd>
 
-**agent_name:** `typing.Optional[ResourceName]` — Only channels connected to this agent.
-    
-</dd>
-</dl>
-
-<dl>
-<dd>
-
 **request_options:** `typing.Optional[RequestOptions]` — Request-specific configuration.
     
 </dd>
@@ -1036,7 +1038,7 @@ client.channels.list()
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L84-L132">create</a>(...) -> GetChannelResponse</code></summary>
+<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L86-L128">create</a>(...) -> GetChannelResponse</code></summary>
 <dl>
 <dd>
 
@@ -1078,7 +1080,6 @@ client.channels.create(
         signing_secret="signing_secret",
         type="slack",
     ),
-    name="name",
 )
 
 ```
@@ -1111,14 +1112,6 @@ client.channels.create(
 <dl>
 <dd>
 
-**name:** `ResourceName` 
-    
-</dd>
-</dl>
-
-<dl>
-<dd>
-
 **request_options:** `typing.Optional[RequestOptions]` — Request-specific configuration.
     
 </dd>
@@ -1131,7 +1124,7 @@ client.channels.create(
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L134-L164">get</a>(...) -> GetChannelResponse</code></summary>
+<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L130-L160">get</a>(...) -> GetChannelResponse</code></summary>
 <dl>
 <dd>
 
@@ -1203,7 +1196,7 @@ client.channels.get(
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L166-L215">update</a>(...) -> GetChannelResponse</code></summary>
+<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L162-L205">update</a>(...) -> GetChannelResponse</code></summary>
 <dl>
 <dd>
 
@@ -1215,7 +1208,7 @@ client.channels.get(
 <dl>
 <dd>
 
-Replace the name and manifest; the agent is fixed at create. A redacted secret keeps the stored value.
+Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value.
 </dd>
 </dl>
 </dd>
@@ -1245,7 +1238,6 @@ client.channels.update(
         signing_secret="signing_secret",
         type="slack",
     ),
-    name="name",
 )
 
 ```
@@ -1278,14 +1270,6 @@ client.channels.update(
 <dl>
 <dd>
 
-**name:** `ResourceName` 
-    
-</dd>
-</dl>
-
-<dl>
-<dd>
-
 **request_options:** `typing.Optional[RequestOptions]` — Request-specific configuration.
     
 </dd>
@@ -1298,7 +1282,7 @@ client.channels.update(
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L217-L249">delete</a>(...) -> DeleteChannelResponse</code></summary>
+<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L207-L239">delete</a>(...) -> DeleteChannelResponse</code></summary>
 <dl>
 <dd>
 

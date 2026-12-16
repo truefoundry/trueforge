@@ -35,24 +35,24 @@ class ChannelsClient:
     def list(
         self,
         *,
+        agent_names: str,
         limit: typing.Optional[int] = 25,
         page_token: typing.Optional[str] = None,
-        agent_name: typing.Optional[ResourceName] = None,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> SyncPager[Channel, ListChannelsResponse]:
         """
-        List channels, newest first.
+        List the channels of the given agents, newest first.
 
         Parameters
         ----------
+        agent_names : str
+            Agents whose channels to list (comma-separated names).
+
         limit : typing.Optional[int]
             Page size. Defaults to 25
 
         page_token : typing.Optional[str]
             Opaque token from a previous response `next_page_token`.
-
-        agent_name : typing.Optional[ResourceName]
-            Only channels connected to this agent.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -70,7 +70,9 @@ class ChannelsClient:
             token="YOUR_TOKEN",
             base_url="https://yourhost.com/path/to/api",
         )
-        response = client.channels.list()
+        response = client.channels.list(
+            agent_names="agent_names",
+        )
         for item in response:
             yield item
         # alternatively, you can paginate page-by-page
@@ -78,7 +80,7 @@ class ChannelsClient:
             yield page
         """
         return self._raw_client.list(
-            limit=limit, page_token=page_token, agent_name=agent_name, request_options=request_options
+            agent_names=agent_names, limit=limit, page_token=page_token, request_options=request_options
         )
 
     def create(
@@ -86,7 +88,6 @@ class ChannelsClient:
         *,
         agent_name: ResourceName,
         manifest: SlackChannelManifest,
-        name: ResourceName,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> GetChannelResponse:
         """
@@ -97,8 +98,6 @@ class ChannelsClient:
         agent_name : ResourceName
 
         manifest : SlackChannelManifest
-
-        name : ResourceName
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -123,12 +122,9 @@ class ChannelsClient:
                 bot_token="bot_token",
                 signing_secret="signing_secret",
             ),
-            name="name",
         )
         """
-        _response = self._raw_client.create(
-            agent_name=agent_name, manifest=manifest, name=name, request_options=request_options
-        )
+        _response = self._raw_client.create(agent_name=agent_name, manifest=manifest, request_options=request_options)
         return _response.data
 
     def get(self, *, channel_id: str, request_options: typing.Optional[RequestOptions] = None) -> GetChannelResponse:
@@ -168,11 +164,10 @@ class ChannelsClient:
         *,
         channel_id: str,
         manifest: SlackChannelManifest,
-        name: ResourceName,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> GetChannelResponse:
         """
-        Replace the name and manifest; the agent is fixed at create. A redacted secret keeps the stored value.
+        Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value.
 
         Parameters
         ----------
@@ -180,8 +175,6 @@ class ChannelsClient:
             Immutable channel identifier.
 
         manifest : SlackChannelManifest
-
-        name : ResourceName
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -206,12 +199,9 @@ class ChannelsClient:
                 bot_token="bot_token",
                 signing_secret="signing_secret",
             ),
-            name="name",
         )
         """
-        _response = self._raw_client.update(
-            channel_id=channel_id, manifest=manifest, name=name, request_options=request_options
-        )
+        _response = self._raw_client.update(channel_id=channel_id, manifest=manifest, request_options=request_options)
         return _response.data
 
     def delete(
@@ -267,24 +257,24 @@ class AsyncChannelsClient:
     async def list(
         self,
         *,
+        agent_names: str,
         limit: typing.Optional[int] = 25,
         page_token: typing.Optional[str] = None,
-        agent_name: typing.Optional[ResourceName] = None,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> AsyncPager[Channel, ListChannelsResponse]:
         """
-        List channels, newest first.
+        List the channels of the given agents, newest first.
 
         Parameters
         ----------
+        agent_names : str
+            Agents whose channels to list (comma-separated names).
+
         limit : typing.Optional[int]
             Page size. Defaults to 25
 
         page_token : typing.Optional[str]
             Opaque token from a previous response `next_page_token`.
-
-        agent_name : typing.Optional[ResourceName]
-            Only channels connected to this agent.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -307,7 +297,9 @@ class AsyncChannelsClient:
 
 
         async def main() -> None:
-            response = await client.channels.list()
+            response = await client.channels.list(
+                agent_names="agent_names",
+            )
             async for item in response:
                 yield item
 
@@ -319,7 +311,7 @@ class AsyncChannelsClient:
         asyncio.run(main())
         """
         return await self._raw_client.list(
-            limit=limit, page_token=page_token, agent_name=agent_name, request_options=request_options
+            agent_names=agent_names, limit=limit, page_token=page_token, request_options=request_options
         )
 
     async def create(
@@ -327,7 +319,6 @@ class AsyncChannelsClient:
         *,
         agent_name: ResourceName,
         manifest: SlackChannelManifest,
-        name: ResourceName,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> GetChannelResponse:
         """
@@ -338,8 +329,6 @@ class AsyncChannelsClient:
         agent_name : ResourceName
 
         manifest : SlackChannelManifest
-
-        name : ResourceName
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -369,14 +358,13 @@ class AsyncChannelsClient:
                     bot_token="bot_token",
                     signing_secret="signing_secret",
                 ),
-                name="name",
             )
 
 
         asyncio.run(main())
         """
         _response = await self._raw_client.create(
-            agent_name=agent_name, manifest=manifest, name=name, request_options=request_options
+            agent_name=agent_name, manifest=manifest, request_options=request_options
         )
         return _response.data
 
@@ -427,11 +415,10 @@ class AsyncChannelsClient:
         *,
         channel_id: str,
         manifest: SlackChannelManifest,
-        name: ResourceName,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> GetChannelResponse:
         """
-        Replace the name and manifest; the agent is fixed at create. A redacted secret keeps the stored value.
+        Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value.
 
         Parameters
         ----------
@@ -439,8 +426,6 @@ class AsyncChannelsClient:
             Immutable channel identifier.
 
         manifest : SlackChannelManifest
-
-        name : ResourceName
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -470,14 +455,13 @@ class AsyncChannelsClient:
                     bot_token="bot_token",
                     signing_secret="signing_secret",
                 ),
-                name="name",
             )
 
 
         asyncio.run(main())
         """
         _response = await self._raw_client.update(
-            channel_id=channel_id, manifest=manifest, name=name, request_options=request_options
+            channel_id=channel_id, manifest=manifest, request_options=request_options
         )
         return _response.data
 

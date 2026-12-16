@@ -188,17 +188,6 @@ export class PostgresAgentStore implements IAgentStore<Transaction<Database>> {
     return row === undefined ? undefined : toRecord(row);
   }
 
-  async getAgentForUpdate(input: GetAgentInput, transaction: Transaction<Database>): Promise<AgentRecord | undefined> {
-    let query = transaction.selectFrom('agent').selectAll().where('tenant_id', '=', input.tenant_id);
-    if ('id' in input) {
-      query = query.where('id', '=', input.id);
-    } else {
-      query = query.where('name', '=', input.name);
-    }
-    const row = await query.forUpdate().executeTakeFirst();
-    return row === undefined ? undefined : toRecord(row);
-  }
-
   async createAgent(input: CreateAgentInput, transaction?: Transaction<Database>): Promise<AgentRecord> {
     const db = transaction ?? this.#db;
     try {

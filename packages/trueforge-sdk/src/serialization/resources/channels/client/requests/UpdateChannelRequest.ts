@@ -3,7 +3,6 @@
 import type * as TrueForge from "../../../../../api/index.js";
 import * as core from "../../../../../core/index.js";
 import type * as serializers from "../../../../index.js";
-import { ResourceName } from "../../../../types/ResourceName.js";
 import { SlackChannelManifest } from "../../../../types/SlackChannelManifest.js";
 
 export const UpdateChannelRequest: core.serialization.Schema<
@@ -11,12 +10,10 @@ export const UpdateChannelRequest: core.serialization.Schema<
     TrueForge.UpdateChannelRequest
 > = core.serialization.object({
     manifest: SlackChannelManifest,
-    name: ResourceName,
 });
 
 export declare namespace UpdateChannelRequest {
     export interface Raw {
         manifest: SlackChannelManifest.Raw;
-        name: ResourceName.Raw;
     }
 }

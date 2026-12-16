@@ -11,7 +11,6 @@ import {
   ChannelAgentTypeConflictError,
   channelExternalRef,
   ChannelExternalRefConflictError,
-  ChannelNameConflictError,
   parseStoredChannelManifest,
   type ChannelRecord,
   type CreateChannelInput,
@@ -27,14 +26,13 @@ import { jsonbBind, jsonText, nowIso } from '../sqlExpressions';
 import type { Database } from '../types';
 
 /** Column list projecting JSONB columns as parsed JSON (see JSON_RESULT_COLUMNS). */
-function channelColumns(eb: ExpressionBuilder<Database, 'agent_channel'>) {
+function channelColumns(eb: ExpressionBuilder<Database, 'channel'>) {
   return [
     'id' as const,
     'tenant_id' as const,
     'type' as const,
     'agent_id' as const,
     'agent_name' as const,
-    'name' as const,
     'external_ref' as const,
     jsonText<ChannelManifest>(eb.ref('manifest')).as('manifest'),
     'status' as const,
@@ -50,7 +48,6 @@ interface ChannelRow {
   type: ChannelType;
   agent_id: string;
   agent_name: string;
-  name: string;
   external_ref: string;
   manifest: ChannelManifest;
   status: ChannelStatus;
@@ -68,7 +65,7 @@ function toRecord(row: ChannelRow): ChannelRecord {
 }
 
 /**
- * better-sqlite3 names the violated columns in the message, e.g. `agent_channel.type, agent_channel.external_ref`.
+ * better-sqlite3 names the violated columns in the message, e.g. `channel.type, channel.external_ref`.
  * Read by shape like isUniqueViolation: the native error can come from another realm, so `instanceof Error` fails.
  */
 function violatedColumns(error: unknown): string {
@@ -78,18 +75,21 @@ function violatedColumns(error: unknown): string {
   return typeof error.message === 'string' ? error.message : '';
 }
 
-function toConflictError(input: { tenant_id: string; name: string; manifest: ChannelManifest }, error: unknown): Error {
-  const columns = violatedColumns(error);
-  if (columns.includes('agent_channel.agent_id, agent_channel.type')) {
-    return new ChannelAgentTypeConflictError({ type: input.manifest.type }, { cause: error });
+function toConflictError(manifest: ChannelManifest, error: unknown): Error | undefined {
+  if (!isUniqueViolation(error)) {
+    return undefined;
   }
-  if (columns.includes('agent_channel.external_ref')) {
+  const columns = violatedColumns(error);
+  if (columns.includes('channel.agent_id, channel.type')) {
+    return new ChannelAgentTypeConflictError({ type: manifest.type }, { cause: error });
+  }
+  if (columns.includes('channel.external_ref')) {
     return new ChannelExternalRefConflictError(
-      { type: input.manifest.type, external_ref: channelExternalRef(input.manifest) },
+      { type: manifest.type, external_ref: channelExternalRef(manifest) },
       { cause: error },
     );
   }
-  return new ChannelNameConflictError({ tenant_id: input.tenant_id, name: input.name }, { cause: error });
+  return undefined;
 }
 
 export class SqliteChannelStore implements IChannelStore<Transaction<Database>> {
@@ -102,7 +102,7 @@ export class SqliteChannelStore implements IChannelStore<Transaction<Database>> 
   async getChannel(input: GetChannelInput, transaction?: Transaction<Database>): Promise<ChannelRecord | undefined> {
     const db = transaction ?? this.#db;
     const row = await db
-      .selectFrom('agent_channel')
+      .selectFrom('channel')
       .select(channelColumns)
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.id)
@@ -124,11 +124,14 @@ export class SqliteChannelStore implements IChannelStore<Transaction<Database>> 
   ): Promise<{ data: ChannelRecord[]; pagination: TokenPagination }> {
     const offset = decodeOffsetPageToken(input.page_token);
     const db = transaction ?? this.#db;
-    let query = db.selectFrom('agent_channel').select(channelColumns).where('tenant_id', '=', input.tenant_id);
-    if (input.agent_id !== undefined) {
-      query = query.where('agent_id', '=', input.agent_id);
+    if (input.agent_ids.length === 0) {
+      return { data: [], pagination: { limit: input.limit } };
     }
-    const rows = await query
+    const rows = await db
+      .selectFrom('channel')
+      .select(channelColumns)
+      .where('tenant_id', '=', input.tenant_id)
+      .where('agent_id', 'in', [...input.agent_ids])
       .orderBy('created_at', 'desc')
       .orderBy('id')
       .limit(input.limit + 1)
@@ -144,7 +147,7 @@ export class SqliteChannelStore implements IChannelStore<Transaction<Database>> 
   ): Promise<ChannelRecord[]> {
     const db = transaction ?? this.#db;
     const rows = await db
-      .selectFrom('agent_channel')
+      .selectFrom('channel')
       .select(channelColumns)
       .where('tenant_id', '=', input.tenant_id)
       .where('agent_id', '=', input.agent_id)
@@ -153,27 +156,18 @@ export class SqliteChannelStore implements IChannelStore<Transaction<Database>> 
     return rows.map(toRecord);
   }
 
-  /** Kysely runs one SQLite transaction at a time on its single connection, so a plain read is enough. */
-  async listAgentChannelsForUpdate(
-    input: ListAgentChannelsInput,
-    transaction: Transaction<Database>,
-  ): Promise<ChannelRecord[]> {
-    return await this.listAgentChannels(input, transaction);
-  }
-
   async createChannel(input: CreateChannelInput, transaction?: Transaction<Database>): Promise<ChannelRecord> {
     const db = transaction ?? this.#db;
     const timestamp = nowIso();
     try {
       const row = await db
-        .insertInto('agent_channel')
+        .insertInto('channel')
         .values({
           id: newId(),
           tenant_id: input.tenant_id,
           type: input.manifest.type,
           agent_id: input.agent_id,
           agent_name: input.agent_name,
-          name: input.name,
           external_ref: channelExternalRef(input.manifest),
           manifest: jsonbBind(input.manifest),
           status: input.manifest.status,
@@ -188,10 +182,7 @@ export class SqliteChannelStore implements IChannelStore<Transaction<Database>> 
       if (isForeignKeyViolation(error)) {
         throw new ChannelAgentNotFoundError({ agent_id: input.agent_id }, { cause: error });
       }
-      if (isUniqueViolation(error)) {
-        throw toConflictError(input, error);
-      }
-      throw error;
+      throw toConflictError(input.manifest, error) ?? error;
     }
   }
 
@@ -202,10 +193,9 @@ export class SqliteChannelStore implements IChannelStore<Transaction<Database>> 
     const db = transaction ?? this.#db;
     try {
       const row = await db
-        .updateTable('agent_channel')
+        .updateTable('channel')
         .set({
           type: input.manifest.type,
-          name: input.name,
           external_ref: channelExternalRef(input.manifest),
           manifest: jsonbBind(input.manifest),
           status: input.manifest.status,
@@ -217,17 +207,14 @@ export class SqliteChannelStore implements IChannelStore<Transaction<Database>> 
         .executeTakeFirst();
       return row === undefined ? undefined : toRecord(row);
     } catch (error) {
-      if (isUniqueViolation(error)) {
-        throw toConflictError(input, error);
-      }
-      throw error;
+      throw toConflictError(input.manifest, error) ?? error;
     }
   }
 
   async deleteChannel(input: DeleteChannelInput, transaction?: Transaction<Database>): Promise<boolean> {
     const db = transaction ?? this.#db;
     const result = await db
-      .deleteFrom('agent_channel')
+      .deleteFrom('channel')
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.id)
       .executeTakeFirst();

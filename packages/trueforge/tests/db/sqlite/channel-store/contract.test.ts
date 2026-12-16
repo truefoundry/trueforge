@@ -17,6 +17,5 @@ describe('SqliteChannelStore (contract)', () => {
   runChannelStoreContractSuite({
     getAgentStore: () => new SqliteAgentStore(env.db),
     getChannelStore: () => new SqliteChannelStore(env.db),
-    withTransaction: callback => env.db.transaction().execute(callback),
   });
 });

@@ -607,17 +607,16 @@ export interface ScheduleRunTable {
 
 /**
  * External messaging apps connected to an agent — immutable ULID `id` PK.
- * UNIQUE (tenant_id, agent_id, name); UNIQUE (type, external_ref)
+ * UNIQUE (tenant_id, agent_id, type); UNIQUE (type, external_ref)
  * FK (agent_id) → agent(id) ON DELETE CASCADE
  */
-export interface AgentChannelTable {
+export interface ChannelTable {
   id: string;
   tenant_id: string;
   type: ChannelType;
   agent_id: string;
   /** Create-time copy of the agent's name. */
   agent_name: string;
-  name: string;
   /** Inbound routing key: the Slack app id for `slack`. */
   external_ref: string;
   manifest: JSONColumnType<ChannelManifest, ChannelManifest, ChannelManifest>;
@@ -757,7 +756,7 @@ export interface Database {
   sandbox_environment_secret: SandboxEnvironmentSecretTable;
   schedule: ScheduleTable;
   schedule_run: ScheduleRunTable;
-  agent_channel: AgentChannelTable;
+  channel: ChannelTable;
   mcp_server: McpServerTable;
   oauth_token: OAuthTokenTable;
   oauth_pending_authorization: OAuthPendingAuthorizationTable;

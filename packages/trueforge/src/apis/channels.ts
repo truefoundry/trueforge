@@ -1,18 +1,18 @@
 /**
- * Channels API (mounted at /api/v1/channels behind admin auth).
+ * Channels API (mounted at /api/v1/channels). Every operation needs manage access to the channel's agent.
  */
 import { OpenAPIHono, type RouteHandler } from '@hono/zod-openapi';
 import { InvalidPageTokenError } from '@truefoundry/trueforge-core/agent-session';
 import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
+import type { Authorizer } from '../auth/authorizer';
 import { createdBySubjectFromRequestContext, type ResolveRequestContext } from '../auth/identity';
 import { channelAgentRejection } from '../channels/agentValidation';
-import type { IAgentStore } from '../db/agentStore';
+import type { AgentRecord, GetAgentInput, IAgentStore } from '../db/agentStore';
 import {
   ChannelAgentNotFoundError,
   ChannelAgentTypeConflictError,
   ChannelExternalRefConflictError,
-  ChannelNameConflictError,
   type ChannelRecord,
   type IChannelStore,
 } from '../db/channelStore';
@@ -31,12 +31,14 @@ import {
   resolveStoredSecretValue,
   toRedactedSecretValue,
 } from '../utils/secretRedaction';
+import { agentIfAccessible } from './agentAccess';
 
 export interface ChannelsRouterDeps<TTransaction> {
   channelStore: IChannelStore<TTransaction>;
   resolveAgentStore: (c: Context) => IAgentStore<TTransaction>;
   withTransaction: WithTransaction<TTransaction>;
   resolveRequestContext: ResolveRequestContext;
+  authorizer: Authorizer;
 }
 
 const MISSING_SLACK_SECRETS = 'Slack signing secret and bot token are required';
@@ -53,7 +55,6 @@ function toWireChannel(record: ChannelRecord): Channel {
   return {
     id: record.id,
     agent_name: record.agent_name,
-    name: record.name,
     manifest: {
       ...record.manifest,
       signing_secret: toRedactedSecretValue(record.manifest.signing_secret),
@@ -66,21 +67,40 @@ function toWireChannel(record: ChannelRecord): Channel {
 }
 
 export function createChannelsRouter<TTransaction>(deps: ChannelsRouterDeps<TTransaction>) {
+  /** The agent only when the caller may manage it, so missing and forbidden both answer 404. */
+  const managedAgent = async (c: Context, input: GetAgentInput): Promise<AgentRecord | undefined> =>
+    agentIfAccessible({
+      authorizer: deps.authorizer,
+      context: deps.resolveRequestContext(c),
+      action: 'manage',
+      agent: await deps.resolveAgentStore(c).getAgent(input),
+    });
+
+  /** The channel only when the caller may manage its agent. */
+  const managedChannel = async (c: Context, id: string): Promise<ChannelRecord | undefined> => {
+    const tenantId = deps.resolveRequestContext(c).tenant_id;
+    const record = await deps.channelStore.getChannel({ tenant_id: tenantId, id });
+    if (record === undefined) {
+      return undefined;
+    }
+    const agent = await managedAgent(c, { tenant_id: tenantId, id: record.agent_id });
+    return agent === undefined ? undefined : record;
+  };
+
   const listHandler: RouteHandler<typeof listChannelsRoute> = async c => {
-    const { agent_name: agentName, limit, page_token: pageToken } = c.req.valid('query');
+    const { agent_names: agentNames, limit, page_token: pageToken } = c.req.valid('query');
     const requestContext = deps.resolveRequestContext(c);
-    let agentId: string | undefined;
-    if (agentName !== undefined) {
-      const agent = await deps.resolveAgentStore(c).getAgent({ tenant_id: requestContext.tenant_id, name: agentName });
-      if (agent === undefined) {
-        return c.json({ error: { message: `Agent not found: ${agentName}` } }, 404);
-      }
-      agentId = agent.id;
+    const agents = await Promise.all(
+      agentNames.map(name => managedAgent(c, { tenant_id: requestContext.tenant_id, name })),
+    );
+    const missing = agentNames.filter((_name, index) => agents[index] === undefined);
+    if (missing.length > 0) {
+      return c.json({ error: { message: `Agent not found: ${missing.join(', ')}` } }, 404);
     }
     try {
       const { data, pagination } = await deps.channelStore.listChannels({
         tenant_id: requestContext.tenant_id,
-        agent_id: agentId,
+        agent_ids: agents.flatMap(agent => (agent === undefined ? [] : [agent.id])),
         limit,
         page_token: pageToken,
       });
@@ -95,8 +115,7 @@ export function createChannelsRouter<TTransaction>(deps: ChannelsRouterDeps<TTra
 
   const getHandler: RouteHandler<typeof getChannelRoute> = async c => {
     const { channel_id: channelId } = c.req.valid('param');
-    const requestContext = deps.resolveRequestContext(c);
-    const record = await deps.channelStore.getChannel({ tenant_id: requestContext.tenant_id, id: channelId });
+    const record = await managedChannel(c, channelId);
     if (record === undefined) {
       return c.json({ error: { message: `Channel not found: ${channelId}` } }, 404);
     }
@@ -106,9 +125,7 @@ export function createChannelsRouter<TTransaction>(deps: ChannelsRouterDeps<TTra
   const createHandler: RouteHandler<typeof createChannelRoute> = async c => {
     const body = c.req.valid('json');
     const requestContext = deps.resolveRequestContext(c);
-    const agent = await deps
-      .resolveAgentStore(c)
-      .getAgent({ tenant_id: requestContext.tenant_id, name: body.agent_name });
+    const agent = await managedAgent(c, { tenant_id: requestContext.tenant_id, name: body.agent_name });
     if (agent === undefined) {
       return c.json({ error: { message: `Agent not found: ${body.agent_name}` } }, 404);
     }
@@ -126,7 +143,6 @@ export function createChannelsRouter<TTransaction>(deps: ChannelsRouterDeps<TTra
             tenant_id: requestContext.tenant_id,
             agent_id: agent.id,
             agent_name: agent.name,
-            name: body.name,
             manifest: body.manifest,
             created_by_subject: createdBySubjectFromRequestContext(requestContext),
           },
@@ -138,11 +154,7 @@ export function createChannelsRouter<TTransaction>(deps: ChannelsRouterDeps<TTra
       if (error instanceof ChannelAgentNotFoundError) {
         return c.json({ error: { message: `Agent not found: ${body.agent_name}` } }, 404);
       }
-      if (
-        error instanceof ChannelAgentTypeConflictError ||
-        error instanceof ChannelNameConflictError ||
-        error instanceof ChannelExternalRefConflictError
-      ) {
+      if (error instanceof ChannelAgentTypeConflictError || error instanceof ChannelExternalRefConflictError) {
         return c.json({ error: { message: error.message } }, 409);
       }
       throw error;
@@ -154,6 +166,10 @@ export function createChannelsRouter<TTransaction>(deps: ChannelsRouterDeps<TTra
     const body = c.req.valid('json');
     const requestContext = deps.resolveRequestContext(c);
     const key = { tenant_id: requestContext.tenant_id, id: channelId };
+    const notFound = () => c.json({ error: { message: `Channel not found: ${channelId}` } }, 404);
+    if ((await managedChannel(c, channelId)) === undefined) {
+      return notFound();
+    }
     try {
       const record = await deps.withTransaction(async transaction => {
         const existing = await deps.channelStore.getChannelForUpdate(key, transaction);
@@ -181,10 +197,10 @@ export function createChannelsRouter<TTransaction>(deps: ChannelsRouterDeps<TTra
             throw new ChannelAgentRejectedError(rejection);
           }
         }
-        return await deps.channelStore.updateChannel({ ...key, name: body.name, manifest }, transaction);
+        return await deps.channelStore.updateChannel({ ...key, manifest }, transaction);
       });
       if (record === undefined) {
-        return c.json({ error: { message: `Channel not found: ${channelId}` } }, 404);
+        return notFound();
       }
       return c.json({ data: toWireChannel(record) }, 200);
     } catch (error) {
@@ -194,11 +210,7 @@ export function createChannelsRouter<TTransaction>(deps: ChannelsRouterDeps<TTra
       if (error instanceof ChannelAgentRejectedError) {
         return c.json({ error: { message: error.message } }, 422);
       }
-      if (
-        error instanceof ChannelAgentTypeConflictError ||
-        error instanceof ChannelNameConflictError ||
-        error instanceof ChannelExternalRefConflictError
-      ) {
+      if (error instanceof ChannelAgentTypeConflictError || error instanceof ChannelExternalRefConflictError) {
         return c.json({ error: { message: error.message } }, 409);
       }
       throw error;
@@ -208,13 +220,14 @@ export function createChannelsRouter<TTransaction>(deps: ChannelsRouterDeps<TTra
   const deleteHandler: RouteHandler<typeof deleteChannelRoute> = async c => {
     const { channel_id: channelId } = c.req.valid('param');
     const requestContext = deps.resolveRequestContext(c);
+    const notFound = () => c.json({ error: { message: `Channel not found: ${channelId}` } }, 404);
+    if ((await managedChannel(c, channelId)) === undefined) {
+      return notFound();
+    }
     const deleted = await deps.withTransaction(transaction =>
       deps.channelStore.deleteChannel({ tenant_id: requestContext.tenant_id, id: channelId }, transaction),
     );
-    if (!deleted) {
-      return c.json({ error: { message: `Channel not found: ${channelId}` } }, 404);
-    }
-    return c.json({}, 200);
+    return deleted ? c.json({}, 200) : notFound();
   };
 
   const router = new OpenAPIHono();
