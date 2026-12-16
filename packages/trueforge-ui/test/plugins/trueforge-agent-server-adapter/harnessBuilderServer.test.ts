@@ -44,6 +44,7 @@ describe('harnessBuilderServer', () => {
           name: 'openai/o3',
           provider: { name: 'openai' },
           canonicalModel: 'openai/o3',
+          allowed: true,
           properties: {
             contextLength: 200_000,
             maxOutputTokens: 100_000,
@@ -74,6 +75,7 @@ describe('harnessBuilderServer', () => {
           name: 'openai/gpt-4o',
           provider: { name: 'openai' },
           canonicalModel: null,
+          allowed: true,
           properties: {
             autoRouting: { supported: false, unsupportedReason: 'The model has no canonical model mapping.' },
           },
