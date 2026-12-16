@@ -14,6 +14,9 @@ function truncateMiddle(text: string, maxChars: number): string {
   if (maxChars <= 0) {
     return '';
   }
+  if (text.length <= maxChars) {
+    return text;
+  }
   const half = Math.floor((maxChars - TRUNCATION_MARKER.length) / 2);
   if (half <= 0) {
     return text.slice(0, maxChars);
