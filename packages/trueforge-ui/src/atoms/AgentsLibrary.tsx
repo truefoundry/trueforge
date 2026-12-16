@@ -168,16 +168,16 @@ function AgentNameContent({
   onOpen?: () => void;
   openAgentId?: string;
 }) {
-  const nameLabel = <span className="text-text-primary block truncate font-medium">{name}</span>;
-  // Keep the tip on the focusable control so keyboard focus still opens it; inline-flex +
-  // items-start keep the trigger sized to the name text instead of the full cell.
+  // Full column width so long names / Created by still truncate; tip stays on the
+  // focusable control (keyboard) and opens below.
+  const nameLabel = <span className="text-text-primary block min-w-0 truncate font-medium">{name}</span>;
   const nameNode =
     onOpen == null ? (
       nameLabel
     ) : openAgentId != null ? (
       <ShellLink
         place={{ type: 'libraryAgent', agentId: openAgentId }}
-        className="inline-flex min-w-0 max-w-full cursor-pointer text-left"
+        className="block min-w-0 w-full max-w-full cursor-pointer text-left"
         aria-label={`Open ${name}`}
         onNavigate={onOpen}
       >
@@ -186,7 +186,7 @@ function AgentNameContent({
     ) : (
       <button
         type="button"
-        className="inline-flex min-w-0 max-w-full cursor-pointer text-left"
+        className="block min-w-0 w-full max-w-full cursor-pointer text-left"
         aria-label={`Open ${name}`}
         onClick={onOpen}
       >
@@ -202,14 +202,14 @@ function AgentNameContent({
         content={description}
         side="bottom"
         className="max-w-sm whitespace-normal text-left"
-        triggerClassName="min-w-0 max-w-full"
+        triggerClassName="block min-w-0 w-full max-w-full"
       >
         {nameNode}
       </Tooltip>
     );
 
   return (
-    <div className="flex min-w-0 flex-col items-start gap-1">
+    <div className="flex min-w-0 flex-col gap-1">
       {titledName}
       {createdBySubject != null ? <CreatedByCell subject={createdBySubject} /> : null}
     </div>
