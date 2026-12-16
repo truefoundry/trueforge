@@ -61,9 +61,20 @@ export class ToolSelectorPolicy {
     return literalToolNames(this.requireApprovalForTools).filter(name => !availableNames.has(name));
   }
 
+  /** Names that pass enable/disable filtering: the only tools an error message may name to the agent. */
+  allowedToolNames(tools: AgentToolSchema[]): string[] {
+    return this.allowedTools(tools).map(t => t.name);
+  }
+
   /** Filter by enable/disable, record the resolved allow-list, and annotate per-tool preload. */
   filterAndAnnotate(tools: AgentToolSchema[]): AgentToolSchema[] {
-    const filtered = tools.filter(tool =>
+    const filtered = this.allowedTools(tools);
+    this.resolvedAllowedToolNames = filtered.map(t => t.name);
+    return filtered.map(tool => ({ ...tool, preload: this.isToolPreloaded(tool.name, tool.annotations) }));
+  }
+
+  private allowedTools(tools: AgentToolSchema[]): AgentToolSchema[] {
+    return tools.filter(tool =>
       isToolAllowed({
         toolName: tool.name,
         annotations: tool.annotations,
@@ -71,8 +82,6 @@ export class ToolSelectorPolicy {
         disableSelectors: this.disableTools,
       }),
     );
-    this.resolvedAllowedToolNames = filtered.map(t => t.name);
-    return filtered.map(tool => ({ ...tool, preload: this.isToolPreloaded(tool.name, tool.annotations) }));
   }
 
   private isToolPreloaded(toolName: string, annotations: ToolAnnotations | undefined): boolean {

@@ -162,7 +162,8 @@ export class ToolSet implements IToolSet {
     if (unknownApprovalTools.length > 0) {
       throw new McpConnectionError(
         `Unknown tool(s) in require_approval_for_tools for MCP server ${this.name}: ${unknownApprovalTools.join(', ')}. ` +
-          `Available tools: ${tools.map(t => t.name).join(', ')}`,
+          // Only tools this agent may use are named: hidden ones (enable_tools/disable_tools) stay hidden.
+          `Available tools: ${this.toolSelectorPolicy.allowedToolNames(tools).join(', ')}`,
         422,
       );
     }

@@ -181,6 +181,34 @@ describe('ToolSet require_approval_for_tools validation', () => {
     expect(ran).toBe(false);
   });
 
+  it('names only the tools this agent may use, never ones hidden by enable_tools', async () => {
+    const base = makeSource({});
+    const source: ToolSource = {
+      ...base,
+      listTools: () =>
+        Promise.resolve({
+          result: {
+            tools: [
+              { name: 'fast_time', inputSchema: { type: 'object' as const } },
+              { name: 'secret_admin', inputSchema: { type: 'object' as const } },
+            ],
+          },
+        }),
+    };
+    const toolSet = new ToolSet({
+      source,
+      selectors: { ...SELECTORS, enableTools: ['fast_time'], requireApprovalForTools: ['fast_tme'] },
+      preload: false,
+      approvalPolicies: undefined,
+    });
+    const error: Error = await toolSet.listTools().then(
+      () => new Error('expected a rejection'),
+      (e: Error) => e,
+    );
+    expect(error.message).toMatch(/Available tools: fast_time$/);
+    expect(error.message).not.toMatch(/secret_admin/);
+  });
+
   it('a correct name still gates the deferred call', async () => {
     const response = await makeToolSetWithApproval(['fast_time']).callTool({ name: 'fast_time', arguments: {} });
     expect(response).toHaveProperty('approvalRequired');
