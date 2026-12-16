@@ -74,6 +74,59 @@ describe('executeToolCalls', () => {
     expect(toolCallResults[0]?.failure).toBe(false);
   });
 
+  it('keeps embedded resources and marks images when a result also has text', async () => {
+    const toolSet = makeMockIMCPServer({ name: 'srv', preload: true });
+    toolSet.callTool = jest.fn(() =>
+      Promise.resolve({
+        ...toolResultResponse({ text: 'downloaded file' }),
+        result: {
+          content: [
+            { type: 'text' as const, text: 'downloaded file' },
+            { type: 'resource' as const, resource: { uri: 'repo://README.md', text: 'FILE BODY' } },
+            { type: 'image' as const, data: 'aGVsbG8=', mimeType: 'image/png' },
+            {
+              type: 'resource_link' as const,
+              uri: 'repo://report.pdf',
+              name: 'report.pdf',
+              description: 'Quarterly report',
+              mimeType: 'application/pdf',
+              size: 2048,
+            },
+          ],
+        },
+      }),
+    );
+    const toolMapping = new Map<string, MappedMCPTool>([['fetch', { toolSet, originalToolName: 'fetch' }]]);
+
+    const { toolCallResults } = await executeToolCalls({
+      assistantMessage: {
+        role: 'assistant',
+        content: null,
+        tool_calls: [
+          {
+            id: 'call_1',
+            type: 'function',
+            function: { name: 'fetch', arguments: '{}' },
+            tool_info: { type: 'mcp', mcp_server_id: 'srv', mcp_server_name: 'srv', original_tool_name: 'fetch' },
+          },
+        ],
+      },
+      toolMapping,
+      threadId: 'thread-1',
+      approvalDecisions: new Map(),
+    });
+
+    const content = toolCallResults[0]?.message.content;
+    expect(content).toContain('downloaded file');
+    expect(content).toContain('FILE BODY');
+    expect(content).toContain('[image/png image omitted]');
+    expect(content).not.toContain('aGVsbG8=');
+    // A link is all the model gets (there is no resource-read path), so its metadata must reach it.
+    for (const field of ['repo://report.pdf', 'report.pdf', 'Quarterly report', 'application/pdf', '2048']) {
+      expect(content).toContain(field);
+    }
+  });
+
   // A deferred server is reached through deferred-tools' call_tool, so the init info and the tool
   // set in the mapping belong to different servers. The record must still carry the real server's
   // policies, since the durable write replaces the whole mcp_servers entry.

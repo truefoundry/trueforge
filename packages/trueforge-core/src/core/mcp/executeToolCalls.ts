@@ -1,3 +1,4 @@
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { RegisteredPassthroughEvent } from '../events/PassthroughEvents';
 import type { ApprovalDecision, MCPServerInitInfo } from '../events/schema';
 import type { InternalEnrichedAssistantMessage, InternalEnrichedToolCall, LLMToolMessage } from '../llm/LLMTypes';
@@ -20,6 +21,29 @@ import {
   isClientSideToolRequiredResponse,
   toolResultResponse,
 } from './IMCPServer';
+
+/**
+ * Text the model sees for one MCP content block. Embedded text resources are kept because tools often put the
+ * payload there next to a short status line; binary data is replaced by a short marker instead of base64.
+ */
+function contentBlockText(block: CallToolResult['content'][number]): string {
+  switch (block.type) {
+    case 'text':
+      return block.text;
+    case 'resource':
+      return 'text' in block.resource
+        ? block.resource.text
+        : `[${block.resource.mimeType ?? 'binary'} resource ${block.resource.uri} omitted]`;
+    case 'image':
+    case 'audio':
+      return `[${block.mimeType} ${block.type} omitted]`;
+    case 'resource_link':
+      // There is no resource-read path, so name/description/mimeType/size are the link's only usable payload.
+      return JSON.stringify(block);
+    default:
+      return JSON.stringify(block);
+  }
+}
 
 export interface ToolCallResult {
   message: LLMToolMessage;
@@ -237,11 +261,7 @@ export async function executeToolCalls({
       isStructuredContent = true;
       content = JSON.stringify(result.structuredContent);
     } else if (Array.isArray(result.content)) {
-      const textContent = result.content
-        .filter((c): c is { type: 'text'; text: string } => c.type === 'text')
-        .map(c => c.text)
-        .join('\n');
-      content = textContent || JSON.stringify(result.content);
+      content = result.content.map(contentBlockText).join('\n') || JSON.stringify(result.content);
     } else {
       content = JSON.stringify(result.content);
     }
