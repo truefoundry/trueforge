@@ -23,22 +23,43 @@ describe('TrueFoundryTeamStore.getCallerTeamIds', () => {
       ]),
     );
 
-    await expect(new TrueFoundryTeamStore({ getSession }).getCallerTeamIds({ context })).resolves.toEqual(['t1', 't2']);
+    await expect(
+      new TrueFoundryTeamStore({ getSession, peekTeams: jest.fn() }).getCallerTeamIds({ context }),
+    ).resolves.toEqual(['t1', 't2']);
     expect(getSession).toHaveBeenCalledWith('caller-token');
   });
 
   it('returns no teams for virtual accounts, whose session has null teams', async () => {
     const getSession = jest.fn().mockResolvedValue(session(null));
 
-    await expect(new TrueFoundryTeamStore({ getSession }).getCallerTeamIds({ context })).resolves.toEqual([]);
+    await expect(
+      new TrueFoundryTeamStore({ getSession, peekTeams: jest.fn() }).getCallerTeamIds({ context }),
+    ).resolves.toEqual([]);
   });
 
   it('returns no teams without a caller token', async () => {
     const getSession = jest.fn();
 
     await expect(
-      new TrueFoundryTeamStore({ getSession }).getCallerTeamIds({ context: { ...context, user_credential: null } }),
+      new TrueFoundryTeamStore({ getSession, peekTeams: jest.fn() }).getCallerTeamIds({
+        context: { ...context, user_credential: null },
+      }),
     ).resolves.toEqual([]);
     expect(getSession).not.toHaveBeenCalled();
+  });
+});
+
+describe('TrueFoundryTeamStore.getTeamsByIds', () => {
+  it('maps de-duplicated, chunked team lookups to display names', async () => {
+    const peekTeams = jest.fn(async ({ ids }: { ids: readonly string[] }) =>
+      ids.includes('t1') ? [{ id: 't1', name: 'eng' }] : [],
+    );
+    const ids = ['t1', 't1', ...Array.from({ length: 60 }, (_, i) => `x${String(i)}`)];
+
+    await expect(
+      new TrueFoundryTeamStore({ getSession: jest.fn(), peekTeams }).getTeamsByIds({ context, ids }),
+    ).resolves.toEqual([{ id: 't1', display_name: 'eng' }]);
+    expect(peekTeams).toHaveBeenCalledTimes(2);
+    expect(peekTeams.mock.calls[0]?.[0]).toMatchObject({ accessToken: 'caller-token' });
   });
 });

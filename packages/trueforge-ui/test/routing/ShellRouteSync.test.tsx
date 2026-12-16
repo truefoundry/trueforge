@@ -883,6 +883,32 @@ describe('ShellRouteSync', () => {
     expect(pathname).toBe('/artifacts/eval-results-a2');
   });
 
+  it('opens a shared artifact from its dedicated deep link and keeps refs exclusive', async () => {
+    renderSync({
+      initialEntries: ['/artifacts/share/q4-brief--a1'],
+      agentConfig: { mode: 'AgentLibraryWithComposer' },
+      includeArtifacts: true,
+    });
+    await waitFor(() => {
+      expect(shell.artifactsOpen).toBe(true);
+      expect(shell.sharedArtifactRef).toBe('q4-brief--a1');
+      expect(shell.artifactRef).toBeNull();
+      expect(pathname).toBe('/artifacts/share/q4-brief--a1');
+    });
+
+    act(() => shell.setArtifactRef('eval-results--a2'));
+    expect(shell.sharedArtifactRef).toBeNull();
+    expect(pathname).toBe('/artifacts/eval-results--a2');
+
+    act(() => shell.setSharedArtifactRef('shared-results--a3'));
+    expect(shell.artifactRef).toBeNull();
+    expect(pathname).toBe('/artifacts/share/shared-results--a3');
+
+    act(() => shell.setArtifactsOpen(false));
+    expect(shell.sharedArtifactRef).toBeNull();
+    expect(pathname).toBe('/');
+  });
+
   it('opening artifacts closes environments', async () => {
     renderSync({
       initialEntries: ['/environments'],

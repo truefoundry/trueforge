@@ -20,6 +20,8 @@ export type SessionArtifactsDrawerProps = {
   renderFolderFiles?: (artifact: Artifact) => ReactNode;
   onToggleFolder?: (artifact: Artifact) => void;
   foldersWithOpenFile?: ReadonlySet<string>;
+  /** When false, hides per-artifact share controls. Defaults to true. */
+  shareEnabled?: boolean;
   /** Right-pane preview (FilePreviewHost) or empty-state placeholder. */
   preview: ReactNode;
 };
@@ -37,6 +39,7 @@ export function SessionArtifactsDrawer({
   renderFolderFiles,
   onToggleFolder,
   foldersWithOpenFile,
+  shareEnabled = true,
   preview,
 }: SessionArtifactsDrawerProps) {
   const SessionArtifactsCard = useSlot('SessionArtifactsCard');
@@ -58,6 +61,7 @@ export function SessionArtifactsDrawer({
             loading={loading}
             selectedKey={selectedKey}
             onOpen={onOpenArtifact}
+            shareEnabled={shareEnabled}
             {...(onShowMore === undefined ? {} : { onShowMore })}
             {...(renderFolderFiles === undefined ? {} : { renderFolderFiles })}
             {...(onToggleFolder === undefined ? {} : { onToggleFolder })}

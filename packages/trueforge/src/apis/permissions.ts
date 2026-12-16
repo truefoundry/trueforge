@@ -31,52 +31,53 @@ export function createPermissionsRouter<TTransaction>(deps: PermissionsRouterDep
   const listHandler: RouteHandler<typeof listPermissionsRoute> = async c => {
     const body: ListPermissionsRequest = c.req.valid('json');
     const requestContext = deps.resolveRequestContext(c);
-    const { resource_type: resourceType, resource_ids: resourceIds } = body;
-
-    let input: GetPermissionsInput;
-    if (resourceType === 'tenant') {
-      input = { resourceType: 'tenant', requestContext, resourceIds };
-    } else if (resourceType === 'agent') {
-      input = {
-        resourceType: 'agent',
-        requestContext,
-        resourceIds,
-        store: deps.resolveAgentStore(c),
-      };
-    } else if (resourceType === 'schedule') {
-      input = {
-        resourceType: 'schedule',
-        requestContext,
-        resourceIds,
-        store: deps.scheduleStore,
-      };
-    } else if (resourceType === 'sandbox_environment') {
-      input = {
-        resourceType: 'sandbox_environment',
-        requestContext,
-        resourceIds,
-        store: deps.sandboxEnvironmentStore,
-      };
-    } else if (resourceType === 'session') {
-      input = {
-        resourceType: 'session',
-        requestContext,
-        resourceIds,
-        store: deps.sessionStore,
-        accessControlStore: deps.accessControlStore,
-      };
-    } else {
-      input = {
-        resourceType: 'artifact',
-        requestContext,
-        resourceIds,
-        store: deps.artifactStore,
-        accessControlStore: deps.accessControlStore,
-        teamStore: deps.teamStore,
-      };
-    }
-
-    const data = toListPermissionsData(await deps.authorizer.getPermissions(input));
+    const data = await Promise.all(
+      body.resources.map(async ({ resource_type: resourceType, resource_ids: resourceIds }) => {
+        let input: GetPermissionsInput;
+        if (resourceType === 'tenant') {
+          input = { resourceType: 'tenant', requestContext, resourceIds };
+        } else if (resourceType === 'agent') {
+          input = {
+            resourceType: 'agent',
+            requestContext,
+            resourceIds,
+            store: deps.resolveAgentStore(c),
+          };
+        } else if (resourceType === 'schedule') {
+          input = {
+            resourceType: 'schedule',
+            requestContext,
+            resourceIds,
+            store: deps.scheduleStore,
+          };
+        } else if (resourceType === 'sandbox_environment') {
+          input = {
+            resourceType: 'sandbox_environment',
+            requestContext,
+            resourceIds,
+            store: deps.sandboxEnvironmentStore,
+          };
+        } else if (resourceType === 'session') {
+          input = {
+            resourceType: 'session',
+            requestContext,
+            resourceIds,
+            store: deps.sessionStore,
+            accessControlStore: deps.accessControlStore,
+          };
+        } else {
+          input = {
+            resourceType: 'artifact',
+            requestContext,
+            resourceIds,
+            store: deps.artifactStore,
+            accessControlStore: deps.accessControlStore,
+            teamStore: deps.teamStore,
+          };
+        }
+        return toListPermissionsData(await deps.authorizer.getPermissions(input));
+      }),
+    );
     return c.json({ data }, 200);
   };
 

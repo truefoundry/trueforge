@@ -26,7 +26,7 @@ export const listArtifactsRoute = createRoute({
   tags: [OpenApiTag.ARTIFACTS],
   summary: 'List artifacts',
   description:
-    'List artifacts created by the caller, most recently updated first. Optionally filter by session or name substring.',
+    'List artifacts the caller can read (created by them or shared with them), most recently updated first. Optionally filter by name substring.',
   'x-fern-sdk-group-name': ['artifacts'],
   'x-fern-sdk-method-name': 'list',
   'x-fern-pagination': TOKEN_PAGINATION,
@@ -71,7 +71,7 @@ export const getArtifactRoute = createRoute({
     },
     403: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Caller is not the artifact creator.',
+      description: 'Caller does not have access to the artifact.',
     },
     404: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
@@ -108,7 +108,7 @@ export const listArtifactFilesRoute = createRoute({
     },
     403: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Caller is not the artifact creator.',
+      description: 'Caller does not have access to the artifact.',
     },
     404: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
@@ -147,7 +147,7 @@ export const updateArtifactRoute = createRoute({
     },
     403: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Caller is not the artifact creator.',
+      description: 'Caller lacks WRITE access to the artifact.',
     },
     404: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },

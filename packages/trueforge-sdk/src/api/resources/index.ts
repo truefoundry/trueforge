@@ -9,6 +9,8 @@ export * as internal from "./internal/index.js";
 export * from "./mcpServers/client/requests/index.js";
 export * as mcpServers from "./mcpServers/index.js";
 export * as models from "./models/index.js";
+export * from "./roleAssignments/client/requests/index.js";
+export * as roleAssignments from "./roleAssignments/index.js";
 export * from "./sandboxEnvironments/client/requests/index.js";
 export * as sandboxEnvironments from "./sandboxEnvironments/index.js";
 export * from "./schedules/client/requests/index.js";

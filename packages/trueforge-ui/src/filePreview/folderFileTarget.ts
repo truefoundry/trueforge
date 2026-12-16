@@ -20,6 +20,8 @@ export function folderFileTarget({
     path,
     turnId: folderFileTurnId({ folderTurnId: target.turnId, path }),
     load: () => folder.loadFile(path),
+    // Nested file previews keep the parent artifact so Share stays available in the header.
+    ...(target.artifact === undefined ? {} : { artifact: target.artifact }),
   };
 }
 
