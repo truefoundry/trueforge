@@ -4,6 +4,7 @@ import type * as TrueForge from "../../../../../../../api/index.js";
 import * as core from "../../../../../../../core/index.js";
 import type * as serializers from "../../../../../../index.js";
 import { CreateSessionAgent } from "../../../../../../types/CreateSessionAgent.js";
+import { SessionMetadata } from "../../../../../../types/SessionMetadata.js";
 import { SessionSourceSchedule } from "../../../../../../types/SessionSourceSchedule.js";
 
 export const GetOrCreateSessionByExternalIdRequest: core.serialization.Schema<
@@ -12,6 +13,7 @@ export const GetOrCreateSessionByExternalIdRequest: core.serialization.Schema<
 > = core.serialization.object({
     agent: CreateSessionAgent,
     externalId: core.serialization.property("external_id", core.serialization.string()),
+    metadata: SessionMetadata.optional(),
     source: SessionSourceSchedule.optional(),
 });
 
@@ -19,6 +21,7 @@ export declare namespace GetOrCreateSessionByExternalIdRequest {
     export interface Raw {
         agent: CreateSessionAgent.Raw;
         external_id: string;
+        metadata?: SessionMetadata.Raw | null;
         source?: SessionSourceSchedule.Raw | null;
     }
 }

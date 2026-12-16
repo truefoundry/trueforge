@@ -188,7 +188,7 @@ export function ShellRouteSync({
 
       void Promise.all([fetchSessionDetail({ queryClient, server, sessionId }), canManagePromise])
         .then(([session, canManage]) => {
-          if (requestedSessionRef.current !== sessionId) {
+          if (requestedSessionRef.current !== sessionId || chatIdentityRef.current !== requestedChatIdentity) {
             releaseAbandonedBootSession(sessionId);
             return;
           }

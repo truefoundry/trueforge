@@ -127,8 +127,10 @@ import type { IScheduleStore } from './db/scheduleStore';
 import type { ISessionMetricsStore } from './db/sessionMetricsStore';
 import type { ISkillStore } from './db/skillStore';
 import type { Database as SqliteDatabase } from './db/sqlite/types';
+import { EmptyTeamStore, type ITeamStore } from './db/teamStore';
 import type { WithTransaction } from './db/transaction';
 import { EmptyUserStore, type IUserStore } from './db/userStore';
+import { EmptyVirtualAccountStore, type IVirtualAccountStore } from './db/virtualAccountStore';
 import type { IWebSearchProviderStore } from './db/webSearchProviderStore';
 import { mountFrontend } from './frontend';
 import type { HttpMetrics } from './http/prometheus';
@@ -164,7 +166,9 @@ import { TrueFoundryMemoryProviderStore } from './truefoundry/TrueFoundryMemoryP
 import { TrueFoundrySandboxEnvironmentStore } from './truefoundry/TrueFoundrySandboxEnvironmentStore';
 import { TrueFoundrySandboxProviderStore } from './truefoundry/TrueFoundrySandboxProviderStore';
 import { TrueFoundryServiceFoundryServerClient } from './truefoundry/TrueFoundryServiceFoundryServerClient';
+import { TrueFoundryTeamStore } from './truefoundry/TrueFoundryTeamStore';
 import { TrueFoundryUserStore } from './truefoundry/TrueFoundryUserStore';
+import { TrueFoundryVirtualAccountStore } from './truefoundry/TrueFoundryVirtualAccountStore';
 import { TrueFoundryWebSearchProviderStore } from './truefoundry/TrueFoundryWebSearchProviderStore';
 
 /** Persistence + optional Redis wired for the selected topology. */
@@ -560,7 +564,7 @@ async function createDistributedPersistence(options: {
     resolveAgentStore,
     resolveMcpServerStore,
     resolveModelProviderStore,
-    resolveObjectStore: buildResolveObjectStore({ s3Config: configuration.S3_CONFIG }),
+    resolveObjectStore: buildResolveObjectStore({ objectStoreConfig: configuration.OBJECT_STORE }),
     resolveSkillStore,
     resolveTurnSkillsStore,
     sandboxEnvironmentStore,
@@ -628,7 +632,9 @@ async function createServerRuntime<TTransaction>(persistence: ServerPersistence<
 
   let authenticator;
   let authorizer: Authorizer;
+  let teamStore: ITeamStore;
   let userStore: IUserStore;
+  let virtualAccountStore: IVirtualAccountStore;
   const mode = getTrueForgeAuthMode(configuration);
   if (mode === TrueForgeAuthMode.TrueFoundry) {
     if (serviceFoundryClient === undefined || !isTrueFoundryModeEnabled(configuration)) {
@@ -640,15 +646,21 @@ async function createServerRuntime<TTransaction>(persistence: ServerPersistence<
       clientIpHeader: configuration.TRUEFOUNDRY_CLIENT_IP_HEADER,
     });
     authorizer = new TrueFoundryAuthorizer(serviceFoundryClient);
+    teamStore = new TrueFoundryTeamStore(serviceFoundryClient);
     userStore = new TrueFoundryUserStore(serviceFoundryClient);
+    virtualAccountStore = new TrueFoundryVirtualAccountStore(serviceFoundryClient);
   } else if (mode === TrueForgeAuthMode.Oidc) {
     authenticator = createAuthenticator({ mode: TrueForgeAuthMode.Oidc });
     authorizer = new TrueForgeAuthorizer();
+    teamStore = new EmptyTeamStore();
     userStore = new EmptyUserStore();
+    virtualAccountStore = new EmptyVirtualAccountStore();
   } else {
     authenticator = createAuthenticator({ mode: TrueForgeAuthMode.Standalone });
     authorizer = new TrueForgeAuthorizer();
+    teamStore = new EmptyTeamStore();
     userStore = new EmptyUserStore();
+    virtualAccountStore = new EmptyVirtualAccountStore();
   }
 
   // Standalone owns the control loops in-process; they hand off via HTTP loopback
@@ -719,8 +731,10 @@ async function createServerRuntime<TTransaction>(persistence: ServerPersistence<
     sessions,
     sessionStore,
     skillCatalog: SkillCatalog.load(),
+    teamStore,
     tokenStore,
     userStore,
+    virtualAccountStore,
     webSearchCatalog: WebSearchCatalog.load(),
     webSearchProviderStore,
     memoryCatalog: MemoryCatalog.load(),

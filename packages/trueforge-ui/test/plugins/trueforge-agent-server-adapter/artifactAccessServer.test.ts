@@ -52,6 +52,53 @@ describe('createHarnessArtifactAccessServer', () => {
     });
   });
 
+  it('keeps team and virtual account grants with the server-resolved name', async () => {
+    const fetchMock: typeof fetch = vi.fn(async input => {
+      expect(new URL(String(input)).pathname).toBe('/api/v1/role-assignments');
+      return jsonResponse({
+        data: [
+          {
+            subject: { subject_type: 'team', subject_id: 'team-1', subject_display_name: 'Platform' },
+            role: 'artifact-editor',
+            created_at: '2026-10-28T00:00:00.000Z',
+          },
+          {
+            subject: { subject_type: 'virtual_account', subject_id: 'va-1', subject_display_name: 'ci-bot' },
+            role: 'artifact-manager',
+            created_at: '2026-10-28T00:00:00.000Z',
+          },
+        ],
+        pagination: { limit: 25 },
+      });
+    });
+    const server = createHarnessArtifactAccessServer({
+      baseUrl: 'https://trueforge.test',
+      token: 'test-token',
+      fetch: fetchMock,
+    });
+
+    await expect(server.listAccess({ artifactId: 'art-1' })).resolves.toEqual({
+      data: [
+        {
+          subjectType: 'team',
+          subjectId: 'team-1',
+          role: 'artifact-editor',
+          displayName: 'Platform',
+          email: null,
+          createdAt: '2026-10-28T00:00:00.000Z',
+        },
+        {
+          subjectType: 'virtual_account',
+          subjectId: 'va-1',
+          role: 'artifact-manager',
+          displayName: 'ci-bot',
+          email: null,
+          createdAt: '2026-10-28T00:00:00.000Z',
+        },
+      ],
+    });
+  });
+
   it('preserves tenant grants without looking them up in the user directory', async () => {
     const fetchMock: typeof fetch = vi.fn(async input => {
       const url = new URL(String(input));

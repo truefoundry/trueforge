@@ -1,11 +1,14 @@
+import { StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { Logger } from 'winston';
 import { McpConnectionError, RemoteMCP, ToolSet } from '../../../src/core';
+import { McpListLimitExceededError } from '../../../src/core/errors';
 import {
   isApprovalRequiredResponse,
   isCallToolResponseResult,
   type MCPAuthRequired,
   type ToolSchema,
 } from '../../../src/core/mcp/IMCPServer';
+import { MCP_LIST_MAX_PAGES } from '../../../src/core/mcp/pagination';
 import type { RemoteMcpHeaders } from '../../../src/core/mcp/RemoteMCP';
 import { connectRemoteMcp, type RemoteMcpFetch } from '../../../src/core/mcp/remoteMcpClient';
 import type { ToolSelectorConfig } from '../../../src/core/mcp/ToolSelectorPolicy';
@@ -122,6 +125,7 @@ function installFakeConnection(
 }
 
 function makeServer(params: {
+  name?: string | undefined;
   selectors?: ToolSelectorConfig | undefined;
   preload?: boolean | undefined;
   sessionId?: string | undefined;
@@ -135,7 +139,7 @@ function makeServer(params: {
       url: 'https://mcp.example.com/mcp',
       headers: params.headers ?? {},
       ...(params.fetch === undefined ? {} : { fetchFn: params.fetch }),
-      name: 'my-inline',
+      name: params.name ?? 'my-inline',
       description: 'my-inline MCP server',
     },
     logger: noopLogger,
@@ -419,13 +423,44 @@ describe('RemoteMCP + ToolSet', () => {
     await server.listTools();
     expect(state.connectCalls).toBe(1);
 
-    state.queueCallToolError(new Error('session-expired'));
+    state.queueCallToolError(new StreamableHTTPError(404, 'Session not found'));
     const res = await server.callTool({ name: 'read_thing', arguments: {} });
     if (!isCallToolResponseResult(res)) throw new Error('expected result response');
     // First attempt failed with expiry, reset + reconnect, second attempt succeeded.
     expect(state.connectCalls).toBe(2);
     expect(state.callToolCalls).toBe(2);
   });
+
+  it.each(['session-HTTP 404', 'HTTP 401 server'])(
+    'does not reconnect or start auth when the aggregate-limit error embeds server name %p',
+    async serverName => {
+      let listCalls = 0;
+      let connects = 0;
+      mockConnect.mockImplementation(() => {
+        connects += 1;
+        return Promise.resolve({
+          transportType: 'streamable-http' as const,
+          sessionId: 'sess-1',
+          listTools: () => {
+            listCalls += 1;
+            return Promise.resolve({ tools: [], nextCursor: `cursor-${listCalls}` });
+          },
+          callTool: () => Promise.reject(new Error('unused')),
+          close: () => Promise.resolve(),
+        });
+      });
+      const onUnauthorized = jest.fn();
+      const server = makeServer({
+        name: serverName,
+        headers: () => Promise.resolve({ headers: {}, onUnauthorized }),
+      });
+
+      await expect(server.listTools()).rejects.toBeInstanceOf(McpListLimitExceededError);
+      expect(connects).toBe(1);
+      expect(listCalls).toBe(MCP_LIST_MAX_PAGES + 1);
+      expect(onUnauthorized).not.toHaveBeenCalled();
+    },
+  );
 
   it('does not close the shared transport while a sibling call is in flight', async () => {
     const state = installFakeConnection({ sessionId: 'sess-1' });
@@ -436,7 +471,7 @@ describe('RemoteMCP + ToolSet', () => {
     const hanging = server.callTool({ name: 'read_thing', arguments: {} });
     await hold.started;
 
-    state.queueCallToolError(new Error('session-expired'));
+    state.queueCallToolError(new StreamableHTTPError(404, 'Session not found'));
     const retried = await server.callTool({ name: 'write_thing', arguments: {} });
     if (!isCallToolResponseResult(retried)) throw new Error('expected result response');
     expect(retried.result.isError).toBeFalsy();
@@ -459,12 +494,12 @@ describe('RemoteMCP + ToolSet', () => {
     const hanging = server.callTool({ name: 'read_thing', arguments: {} });
     await hold.started;
 
-    state.queueCallToolError(new Error('session-expired'));
+    state.queueCallToolError(new StreamableHTTPError(404, 'Session not found'));
     const retried = await server.callTool({ name: 'write_thing', arguments: {} });
     if (!isCallToolResponseResult(retried)) throw new Error('expected result response');
     expect(state.connectCalls).toBe(2);
 
-    hold.fail(new Error('session-expired'));
+    hold.fail(new StreamableHTTPError(404, 'Session not found'));
     const hung = await hanging;
     if (!isCallToolResponseResult(hung)) throw new Error('expected result response');
     expect(hung.result.isError).toBeFalsy();

@@ -86,7 +86,7 @@ const FOLDER_TYPE: ArtifactType = { label: 'Folder', icon: 'folder' };
 export function artifactType({ name, isDir }: { name: string; isDir: boolean }): ArtifactType {
   if (isDir) return FOLDER_TYPE;
   const kind = inlinePreviewKind({ name, path: name });
-  if (kind === 'image') return { label: 'Image', icon: 'image' };
+  if (kind === 'image' || kind === 'svg') return { label: kind === 'svg' ? 'Svg' : 'Image', icon: 'image' };
   if (kind === 'html') return { label: 'Html', icon: 'file-code' };
   if (kind === 'pdf') return { label: 'Pdf', icon: 'file-text' };
   return FILE_TYPE;
