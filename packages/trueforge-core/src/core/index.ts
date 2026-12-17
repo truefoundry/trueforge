@@ -358,7 +358,8 @@ export type {
 } from './artifacts/ArtifactsProvider';
 
 // Channels
-export type { ChannelThreadPage, IChannelAdapter } from './channels/ChannelAdapter';
+export type { ChannelMessagesPage } from './capabilities/builtins/ChannelTools';
+export type { IChannelAdapter } from './channels/ChannelAdapter';
 
 // Skills: the ISkillMounter seam lets hosts plug in their own skill sources
 export { InstructionBuilder } from './InstructionBuilder';

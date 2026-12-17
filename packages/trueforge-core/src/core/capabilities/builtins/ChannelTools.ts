@@ -11,7 +11,7 @@ import type { AgentCapability } from '../AgentCapability';
 export const CHANNEL_TOOLS_SERVER_ID = 'built_in:channel';
 export const CHANNEL_REPLY_TOOL_NAME = 'reply';
 export const CHANNEL_REACT_TOOL_NAME = 'react';
-export const CHANNEL_FETCH_THREAD_TOOL_NAME = 'fetch_thread';
+export const CHANNEL_FETCH_MESSAGES_TOOL_NAME = 'fetch_messages';
 const CHANNEL_INSTRUCTION_TAG = 'channel';
 
 const DEFAULT_FETCH_LIMIT = 30;
@@ -26,7 +26,7 @@ const replyInputSchema = z
       .string()
       .min(1)
       .describe(
-        `The message, in Markdown. To mention someone, include their mention from ${CHANNEL_FETCH_THREAD_TOOL_NAME}.`,
+        `The message, in Markdown. To mention someone, include their mention from ${CHANNEL_FETCH_MESSAGES_TOOL_NAME}.`,
       ),
   })
   .strict();
@@ -37,7 +37,7 @@ const reactInputSchema = z
     message: z
       .string()
       .min(1)
-      .describe(`The message id from the [From: …] line or a ${CHANNEL_FETCH_THREAD_TOOL_NAME} result.`),
+      .describe(`The message id from the [From: …] line or a ${CHANNEL_FETCH_MESSAGES_TOOL_NAME} result.`),
     emoji: z
       .string()
       .min(1)
@@ -46,7 +46,7 @@ const reactInputSchema = z
   })
   .strict();
 
-const fetchThreadInputSchema = z
+const fetchMessagesInputSchema = z
   .object({
     thread: threadField,
     before: z.string().min(1).optional().describe('The before value from an earlier result, to read older messages.'),
@@ -60,17 +60,36 @@ const fetchThreadInputSchema = z
   })
   .strict();
 
+const channelMessageSchema = z.object({
+  id: z.string(),
+  /** The author's name as the channel shows it. */
+  author: z.string(),
+  /** Text that mentions the author in a reply, e.g. `<@U0HARY>` on Slack; absent when they cannot be mentioned. */
+  mention: z.string().optional(),
+  text: z.string(),
+  /** Posted by the agent itself, so it does not answer its own messages. */
+  from_agent: z.boolean(),
+});
+
+/** What fetch_messages returns: a thread's newest messages, oldest first. */
+const channelMessagesPageSchema = z.object({
+  messages: z.array(channelMessageSchema),
+  /** Pass back as `before` to read older messages; absent when there are none. */
+  before: z.string().optional(),
+});
+export type ChannelMessagesPage = z.infer<typeof channelMessagesPageSchema>;
+
 function buildChannelInstruction(builder: InstructionBuilder): void {
   builder.addSection(
     CHANNEL_INSTRUCTION_TAG,
     dedent`
       Messages from a thread, e.g. on Slack, start with a line the system writes:
       [From: hary in a Slack channel, thread slack:T0:C0ENG:1765371234.000100, message 1765371300.000100, mentioned you]
-      It names the sender, the thread (e.g. a Slack thread or a direct message), the message, and why it reached you. Pass the thread and message to ${CHANNEL_REPLY_TOOL_NAME}, ${CHANNEL_REACT_TOOL_NAME} and ${CHANNEL_FETCH_THREAD_TOOL_NAME}.
+      It names the sender, the thread (e.g. a Slack thread or a direct message), the message, and why it reached you. Pass the thread and message to ${CHANNEL_REPLY_TOOL_NAME}, ${CHANNEL_REACT_TOOL_NAME} and ${CHANNEL_FETCH_MESSAGES_TOOL_NAME}.
 
       Your final answer is not shown in the thread; post there with ${CHANNEL_REPLY_TOOL_NAME}. Always reply when mentioned or messaged directly. In a thread you follow, people may be talking to each other: reply only to messages meant for you, questions you can answer, or corrections to what you said; otherwise end your turn without replying. For thanks or a quick acknowledgement, ${CHANNEL_REACT_TOOL_NAME} instead.
 
-      You see only mentions, direct messages and replies in threads you follow; when the rest of a thread matters, read it with ${CHANNEL_FETCH_THREAD_TOOL_NAME}.
+      You see only mentions, direct messages and replies in threads you follow; when the rest of a thread matters, read it with ${CHANNEL_FETCH_MESSAGES_TOOL_NAME}.
     `.trim(),
   );
 }
@@ -107,28 +126,16 @@ class ChannelTools extends LocalToolMCP {
         },
       }),
       defineTool({
-        name: CHANNEL_FETCH_THREAD_TOOL_NAME,
+        name: CHANNEL_FETCH_MESSAGES_TOOL_NAME,
         description: 'Read the latest messages in a thread, oldest first.',
-        schema: fetchThreadInputSchema,
+        schema: fetchMessagesInputSchema,
         handler: async input => {
-          const page = await adapter.fetchThread({
+          const page = await adapter.fetchMessages({
             thread_ref: input.thread,
             before: input.before,
             limit: input.limit,
           });
-          return ok({
-            messages: page.messages.map(message =>
-              message.from_agent
-                ? { id: message.id, from: 'you', text: message.text }
-                : {
-                    id: message.id,
-                    from: message.author,
-                    ...(message.mention === undefined ? {} : { mention: message.mention }),
-                    text: message.text,
-                  },
-            ),
-            ...(page.before === undefined ? {} : { before: page.before }),
-          });
+          return ok(channelMessagesPageSchema.parse(page));
         },
       }),
     ];

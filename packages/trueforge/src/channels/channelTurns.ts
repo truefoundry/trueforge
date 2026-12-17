@@ -1,6 +1,6 @@
 import type { Sessions, Subject } from '@truefoundry/trueforge-core/agent-session';
 import type { IChannelAdapter } from '@truefoundry/trueforge-core/core';
-import { beginTurnExecution, drainTurnEvents, type BeginTurnExecutionDeps } from '../apis/turns';
+import { startTurnInProcess, type BeginTurnExecutionDeps } from '../apis/turns';
 import type { AgentRecord } from '../db/agentStore';
 import type { ChannelRecord, ChannelSubscriptionRecord, IChannelStore } from '../db/channelStore';
 import { newId } from '../utils/id';
@@ -44,15 +44,15 @@ function subscribedThreadsOnly<TTransaction>({
       await requireSubscribed(input.thread_ref);
       await adapter.react(input);
     },
-    fetchThread: async input => {
+    fetchMessages: async input => {
       await requireSubscribed(input.thread_ref);
-      return adapter.fetchThread(input);
+      return adapter.fetchMessages(input);
     },
   };
 }
 
 /** The session subscribed to the thread, or a new session that is then subscribed to it. */
-async function threadSession<TTransaction>({
+async function getOrCreateThreadSession<TTransaction>({
   channel,
   agent,
   threadRef,
@@ -65,7 +65,7 @@ async function threadSession<TTransaction>({
   threadRef: string;
   subscription: ChannelSubscriptionRecord | undefined;
   sessions: Sessions<TTransaction>;
-  channelStore: Pick<IChannelStore<TTransaction>, 'createChannelSubscription'>;
+  channelStore: Pick<IChannelStore<TTransaction>, 'getOrCreateChannelSubscription'>;
 }) {
   const tenant_id = channel.tenant_id;
   if (subscription !== undefined) {
@@ -83,7 +83,7 @@ async function threadSession<TTransaction>({
     agent: { type: 'reference', id: agent.id, name: agent.name },
     metadata: { 'tfg.source': 'channel' },
   });
-  const held = await channelStore.createChannelSubscription({
+  const held = await channelStore.getOrCreateChannelSubscription({
     tenant_id,
     channel_id: channel.id,
     thread_ref: threadRef,
@@ -94,7 +94,7 @@ async function threadSession<TTransaction>({
   }
   // Two first messages in a thread raced and the other subscribed its session first; continue that one so the
   // thread stays one conversation.
-  return threadSession({ channel, agent, threadRef, subscription: held, sessions, channelStore });
+  return getOrCreateThreadSession({ channel, agent, threadRef, subscription: held, sessions, channelStore });
 }
 
 /**
@@ -120,11 +120,11 @@ export async function startChannelTurn<TTransaction>({
   content: string;
   adapter: IChannelAdapter;
   sessions: Sessions<TTransaction>;
-  channelStore: Pick<IChannelStore<TTransaction>, 'createChannelSubscription' | 'getChannelSubscription'>;
+  channelStore: Pick<IChannelStore<TTransaction>, 'getOrCreateChannelSubscription' | 'getChannelSubscription'>;
   execution: BeginTurnExecutionDeps<TTransaction>;
 }): Promise<{ session_id: string; turn_id: string }> {
-  const session = await threadSession({ channel, agent, threadRef, subscription, sessions, channelStore });
-  const { turn, drainInput } = await beginTurnExecution({
+  const session = await getOrCreateThreadSession({ channel, agent, threadRef, subscription, sessions, channelStore });
+  const turn = await startTurnInProcess({
     session,
     input: [{ type: 'user.message', content }],
     previous_turn_id: 'auto',
@@ -134,6 +134,5 @@ export async function startChannelTurn<TTransaction>({
       channelAdapter: subscribedThreadsOnly({ adapter, channel, sessionId: session.session_id, channelStore }),
     },
   });
-  void drainTurnEvents(drainInput);
   return { session_id: session.session_id, turn_id: turn.id };
 }

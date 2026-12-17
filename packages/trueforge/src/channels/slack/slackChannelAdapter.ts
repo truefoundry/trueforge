@@ -1,6 +1,10 @@
 import { assertSlackOk, callSlackApi, fetchSlackThreadReplies, postSlackMessage } from '@chat-adapter/slack/api';
 import { formatSlackUser, slackMrkdwnToMarkdown } from '@chat-adapter/slack/format';
-import { extractErrorLogFields, type ChannelThreadPage, type IChannelAdapter } from '@truefoundry/trueforge-core/core';
+import {
+  extractErrorLogFields,
+  type ChannelMessagesPage,
+  type IChannelAdapter,
+} from '@truefoundry/trueforge-core/core';
 import type { Logger } from 'winston';
 import { z } from 'zod';
 import { slackApiOptions, slackUserName } from './api';
@@ -74,7 +78,7 @@ export class SlackChannelAdapter implements IChannelAdapter {
     assertSlackOk('reactions.add', response);
   }
 
-  async fetchThread({
+  async fetchMessages({
     thread_ref,
     before,
     limit,
@@ -82,7 +86,7 @@ export class SlackChannelAdapter implements IChannelAdapter {
     thread_ref: string;
     before?: string | undefined;
     limit: number;
-  }): Promise<ChannelThreadPage> {
+  }): Promise<ChannelMessagesPage> {
     const { channel, threadTs } = parseSlackThreadRef(thread_ref);
     const page =
       threadTs === ''

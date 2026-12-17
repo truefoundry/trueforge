@@ -1,6 +1,6 @@
 import { InstructionBuilder } from '../../../../src/core/InstructionBuilder';
 import {
-  CHANNEL_FETCH_THREAD_TOOL_NAME,
+  CHANNEL_FETCH_MESSAGES_TOOL_NAME,
   CHANNEL_REACT_TOOL_NAME,
   CHANNEL_REPLY_TOOL_NAME,
   channelTools,
@@ -15,7 +15,7 @@ const MESSAGE_ID = '105.0';
 function makeChannel() {
   const reply = jest.fn((_input: Parameters<IChannelAdapter['reply']>[0]) => Promise.resolve());
   const react = jest.fn((_input: Parameters<IChannelAdapter['react']>[0]) => Promise.resolve());
-  const fetchThread = jest.fn((_input: Parameters<IChannelAdapter['fetchThread']>[0]) =>
+  const fetchMessages = jest.fn((_input: Parameters<IChannelAdapter['fetchMessages']>[0]) =>
     Promise.resolve({
       messages: [
         { id: '100.0', author: 'hary', mention: '<@U0HARY>', text: 'deploy is failing', from_agent: false },
@@ -25,8 +25,8 @@ function makeChannel() {
       before: 'cursor-1',
     }),
   );
-  const channel: IChannelAdapter = { reply, react, fetchThread };
-  return { channel, reply, react, fetchThread };
+  const channel: IChannelAdapter = { reply, react, fetchMessages };
+  return { channel, reply, react, fetchMessages };
 }
 
 function toolSetFor(channel: IChannelAdapter) {
@@ -58,7 +58,7 @@ describe('channelTools', () => {
     expect(listed.result.tools.map(tool => tool.name)).toEqual([
       CHANNEL_REPLY_TOOL_NAME,
       CHANNEL_REACT_TOOL_NAME,
-      CHANNEL_FETCH_THREAD_TOOL_NAME,
+      CHANNEL_FETCH_MESSAGES_TOOL_NAME,
     ]);
     const builder = new InstructionBuilder('capabilities');
     capability.instructionBuilders?.[0]?.(builder);
@@ -76,16 +76,16 @@ describe('channelTools', () => {
     expect(react).toHaveBeenCalledWith({ thread_ref: THREAD_REF, message_id: MESSAGE_ID, emoji: 'eyes' });
   });
 
-  it('reads a thread with how to mention each author, its own posts as you', async () => {
-    const { channel, fetchThread } = makeChannel();
-    expect(await call(channel, CHANNEL_FETCH_THREAD_TOOL_NAME, { thread: THREAD_REF, before: 'cursor-0' })).toEqual({
+  it('reads a thread with how to mention each author, marking its own posts', async () => {
+    const { channel, fetchMessages } = makeChannel();
+    expect(await call(channel, CHANNEL_FETCH_MESSAGES_TOOL_NAME, { thread: THREAD_REF, before: 'cursor-0' })).toEqual({
       messages: [
-        { id: '100.0', from: 'hary', mention: '<@U0HARY>', text: 'deploy is failing' },
-        { id: '101.0', from: 'you', text: 'Looking' },
-        { id: MESSAGE_ID, from: 'hary', mention: '<@U0HARY>', text: '@support any update?' },
+        { id: '100.0', author: 'hary', mention: '<@U0HARY>', text: 'deploy is failing', from_agent: false },
+        { id: '101.0', author: 'support', mention: '<@U0BOT>', text: 'Looking', from_agent: true },
+        { id: MESSAGE_ID, author: 'hary', mention: '<@U0HARY>', text: '@support any update?', from_agent: false },
       ],
       before: 'cursor-1',
     });
-    expect(fetchThread).toHaveBeenCalledWith({ thread_ref: THREAD_REF, before: 'cursor-0', limit: 30 });
+    expect(fetchMessages).toHaveBeenCalledWith({ thread_ref: THREAD_REF, before: 'cursor-0', limit: 30 });
   });
 });

@@ -15,11 +15,11 @@ import {
   type ChannelRecord,
   type ChannelSubscriptionRecord,
   type CreateChannelInput,
-  type CreateChannelSubscriptionInput,
   type DeleteChannelInput,
   type GetChannelByExternalRefInput,
   type GetChannelInput,
   type GetChannelSubscriptionInput,
+  type GetOrCreateChannelSubscriptionInput,
   type IChannelStore,
   type ListChannelsInput,
   type UpdateChannelInput,
@@ -206,8 +206,8 @@ export class PostgresChannelStore implements IChannelStore<Transaction<Database>
       .executeTakeFirst();
   }
 
-  async createChannelSubscription(
-    input: CreateChannelSubscriptionInput,
+  async getOrCreateChannelSubscription(
+    input: GetOrCreateChannelSubscriptionInput,
     transaction?: Transaction<Database>,
   ): Promise<ChannelSubscriptionRecord> {
     const db = transaction ?? this.#db;

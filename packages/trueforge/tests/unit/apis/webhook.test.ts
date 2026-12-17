@@ -232,7 +232,7 @@ describe('slack webhook', () => {
       metadata: {},
       source: null,
     });
-    await subscribed.channelStore.createChannelSubscription({
+    await subscribed.channelStore.getOrCreateChannelSubscription({
       tenant_id: subscribed.channel.tenant_id,
       channel_id: subscribed.channel.id,
       thread_ref: THREAD_REF,

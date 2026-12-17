@@ -89,7 +89,7 @@ describe('SlackChannelAdapter', () => {
     });
     const slack = adapter();
 
-    expect(await slack.fetchThread({ thread_ref: THREAD_REF, limit: 3 })).toEqual({
+    expect(await slack.fetchMessages({ thread_ref: THREAD_REF, limit: 3 })).toEqual({
       messages: [
         { id: '1765371300.000100', author: 'support', mention: '<@U0BOT>', text: 'Looking.', from_agent: true },
         { id: '1765371400.000100', author: 'hary', mention: '<@U0HARY>', text: 'any luck?', from_agent: false },
@@ -122,7 +122,7 @@ describe('SlackChannelAdapter', () => {
       }),
     });
     const slack = adapter();
-    expect(await slack.fetchThread({ thread_ref: DM_REF, limit: 2 })).toEqual({
+    expect(await slack.fetchMessages({ thread_ref: DM_REF, limit: 2 })).toEqual({
       messages: [
         { id: '1765371300.000100', author: 'deploy-bot', text: 'first', from_agent: false },
         { id: '1765371400.000100', author: 'deploy-bot', text: 'second', from_agent: false },

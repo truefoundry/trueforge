@@ -1,7 +1,7 @@
 import { AgentSpecSchema, Sessions, type TurnStreamingEvent } from '@truefoundry/trueforge-core/agent-session';
 import type { IChannelAdapter } from '@truefoundry/trueforge-core/core';
 import { createLogger } from 'winston';
-import { beginTurnExecution } from '../../../src/apis/turns';
+import { startTurnInProcess } from '../../../src/apis/turns';
 import { createdBySubjectFromRequestContext, STANDALONE_REQUEST_CONTEXT } from '../../../src/auth/identity';
 import { channelTurnSubject, startChannelTurn } from '../../../src/channels/channelTurns';
 import { EmptyCapabilitiesStore } from '../../../src/db/capabilitiesStore';
@@ -26,10 +26,10 @@ import { noModelRouting } from '../modelRoutingHelpers';
 
 jest.mock('../../../src/apis/turns', () => {
   const actual = jest.requireActual<typeof import('../../../src/apis/turns')>('../../../src/apis/turns');
-  return { ...actual, beginTurnExecution: jest.fn() };
+  return { ...actual, startTurnInProcess: jest.fn() };
 });
 
-const mockedBegin = jest.mocked(beginTurnExecution);
+const mockedStart = jest.mocked(startTurnInProcess);
 
 const THREAD_REF = 'slack:T0TEAM:C0ENG:1765371234.000100';
 const MESSAGE_ID = '1765371300.000100';
@@ -107,7 +107,7 @@ async function setup() {
         execution,
       }),
     ).rejects.toThrow(TURN_ENGINE_STOPPED);
-    const session = mockedBegin.mock.lastCall?.[0].session;
+    const session = mockedStart.mock.lastCall?.[0].session;
     if (session === undefined) {
       throw new Error('No turn was started');
     }
@@ -123,14 +123,14 @@ function fakeAdapter() {
   const adapter: IChannelAdapter = {
     reply,
     react: () => Promise.resolve(),
-    fetchThread: () => Promise.resolve({ messages: [] }),
+    fetchMessages: () => Promise.resolve({ messages: [] }),
   };
   return { adapter, reply };
 }
 
 beforeEach(() => {
-  mockedBegin.mockReset();
-  mockedBegin.mockRejectedValue(new Error(TURN_ENGINE_STOPPED));
+  mockedStart.mockReset();
+  mockedStart.mockRejectedValue(new Error(TURN_ENGINE_STOPPED));
 });
 
 describe('startChannelTurn', () => {
@@ -148,7 +148,7 @@ describe('startChannelTurn', () => {
       metadata: { 'tfg.source': 'channel' },
     });
     expect(await channelStore.getChannelSubscription(subscriptionKey)).toMatchObject({ session_id: sessionId });
-    expect(mockedBegin).toHaveBeenCalledWith(
+    expect(mockedStart).toHaveBeenCalledWith(
       expect.objectContaining({
         input: [{ type: 'user.message', content: 'hary - why is the deploy failing?' }],
         previous_turn_id: 'auto',
@@ -175,7 +175,7 @@ describe('startChannelTurn', () => {
     const { start } = await setup();
     const { adapter, reply } = fakeAdapter();
     await start({ adapter });
-    const channelAdapter = mockedBegin.mock.lastCall?.[0].deps.channelAdapter;
+    const channelAdapter = mockedStart.mock.lastCall?.[0].deps.channelAdapter;
     if (channelAdapter === undefined) {
       throw new Error('expected a channel adapter');
     }
@@ -190,7 +190,9 @@ describe('startChannelTurn', () => {
     await expect(
       channelAdapter.react({ thread_ref: otherThread, message_id: MESSAGE_ID, emoji: 'eyes' }),
     ).rejects.toThrow('does not follow');
-    await expect(channelAdapter.fetchThread({ thread_ref: otherThread, limit: 10 })).rejects.toThrow('does not follow');
+    await expect(channelAdapter.fetchMessages({ thread_ref: otherThread, limit: 10 })).rejects.toThrow(
+      'does not follow',
+    );
     expect(reply).not.toHaveBeenCalledWith(expect.objectContaining({ thread_ref: otherThread }));
   });
 });

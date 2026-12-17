@@ -90,7 +90,7 @@ export interface GetChannelSubscriptionInput {
   thread_ref: string;
 }
 
-export interface CreateChannelSubscriptionInput {
+export interface GetOrCreateChannelSubscriptionInput {
   tenant_id: string;
   channel_id: string;
   thread_ref: string;
@@ -154,8 +154,8 @@ export interface IChannelStore<TTransaction = never> {
     transaction?: TTransaction,
   ): Promise<ChannelSubscriptionRecord | undefined>;
   /** Subscribes the session to the thread unless another session already is; returns the subscription that holds. */
-  createChannelSubscription(
-    input: CreateChannelSubscriptionInput,
+  getOrCreateChannelSubscription(
+    input: GetOrCreateChannelSubscriptionInput,
     transaction?: TTransaction,
   ): Promise<ChannelSubscriptionRecord>;
 }

@@ -221,7 +221,7 @@ describe('builtinsFromSpec channels', () => {
   const channelAdapter: IChannelAdapter = {
     reply: () => Promise.resolve(),
     react: () => Promise.resolve(),
-    fetchThread: () => Promise.resolve({ messages: [] }),
+    fetchMessages: () => Promise.resolve({ messages: [] }),
   };
   const hasChannelTools = (capabilities: ReturnType<typeof builtinsFromSpec>) =>
     capabilities.some(cap => cap.systemToolSets?.some(ts => ts.name === CHANNEL_TOOLS_SERVER_ID));
