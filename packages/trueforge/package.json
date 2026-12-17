@@ -25,7 +25,7 @@
     "README.md"
   ],
   "engines": {
-    "node": ">=24"
+    "node": ">=24.0.0"
   },
   "scripts": {
     "build:frontend-assets": "node scripts/copy-frontend.mjs",
