@@ -484,7 +484,7 @@ async function createDistributedPersistence(options: {
   } else {
     const migrationDb = createDb({
       connectionString: databaseUrl,
-      poolMax: 1,
+      poolMax: databasePoolMax,
       statementTimeoutMs: migrationStatementTimeoutMs,
       idleInTransactionSessionTimeoutMs,
       ssl: databaseSsl,
