@@ -26,8 +26,8 @@ image:
     type: dockerfile
     command: node dist/controller-main.js
     build_args:
-      BUILD_BASE_IMAGE: "526077812922.dkr.ecr.us-east-1.amazonaws.com/tfy-internal/node:24-dev"
-      RUNTIME_BASE_IMAGE: "526077812922.dkr.ecr.us-east-1.amazonaws.com/tfy-internal/node:24"
+      BUILD_BASE_IMAGE: "tfy.jfrog.io/tfy-images/node:24-dev"
+      RUNTIME_BASE_IMAGE: "tfy.jfrog.io/tfy-images/node:24"
     dockerfile_path: ./Dockerfile
     build_context_path: ./
   build_source:

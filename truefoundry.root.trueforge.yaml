@@ -43,8 +43,8 @@ image:
   build_spec:
     type: dockerfile
     build_args:
-      BUILD_BASE_IMAGE: "526077812922.dkr.ecr.us-east-1.amazonaws.com/tfy-internal/node:24-dev"
-      RUNTIME_BASE_IMAGE: "526077812922.dkr.ecr.us-east-1.amazonaws.com/tfy-internal/node:24"
+      BUILD_BASE_IMAGE: "tfy.jfrog.io/tfy-images/node:24-dev"
+      RUNTIME_BASE_IMAGE: "tfy.jfrog.io/tfy-images/node:24"
       VITE_SANDBOX_ENVIRONMENTS_ENABLED: "true"
     dockerfile_path: ./Dockerfile
     build_context_path: ./
