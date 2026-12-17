@@ -1158,7 +1158,7 @@ describe('AgentsLibraryButton', () => {
     expect(spendTooltip).toHaveTextContent('Total spend —');
     expect(spendTooltip).toHaveTextContent('Cost per session $0.40');
     expect(spendTooltip).toHaveTextContent(
-      'Your spend. The agent-wide total is only visible to people who manage this agent.',
+      'The agent-wide total is only visible to people who manage this agent.',
     );
   });
 });
