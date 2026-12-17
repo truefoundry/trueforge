@@ -1097,7 +1097,7 @@ describe('AgentsLibraryButton', () => {
     expect(spendTooltip).toHaveTextContent('Cost per session $0.38');
     expect(spendTooltip).not.toHaveTextContent("Your spend / spend across every user's sessions on this agent.");
     expect(spendTooltip).not.toHaveTextContent(
-      'Your spend. The agent-wide total is only visible to people who manage this agent.',
+      'The agent-wide total is only visible to people who manage this agent.',
     );
     fireEvent.mouseLeave(totalSpend);
 
