@@ -31,7 +31,7 @@ jest.mock('../../../src/apis/turns', () => {
 
 const mockedStart = jest.mocked(startTurnInProcess);
 
-const THREAD_REF = 'slack:T0TEAM:C0ENG:1765371234.000100';
+const THREAD_REF = 'slack:C0ENG:1765371234.000100';
 const MESSAGE_ID = '1765371300.000100';
 /** The turn engine is not under test: it stops each turn right after the session is chosen. */
 const TURN_ENGINE_STOPPED = 'turn engine not under test';
@@ -183,7 +183,7 @@ describe('startChannelTurn', () => {
     await channelAdapter.reply({ thread_ref: THREAD_REF, markdown: 'Rolled back.' });
     expect(reply).toHaveBeenCalledWith({ thread_ref: THREAD_REF, markdown: 'Rolled back.' });
 
-    const otherThread = 'slack:T0TEAM:C0PAYROLL:1765371999.000100';
+    const otherThread = 'slack:C0PAYROLL:1765371999.000100';
     await expect(channelAdapter.reply({ thread_ref: otherThread, markdown: 'hi' })).rejects.toThrow(
       `This conversation does not follow thread ${otherThread}.`,
     );

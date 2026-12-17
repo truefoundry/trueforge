@@ -45,7 +45,7 @@ const mockedSlackUserName = jest.mocked(slackUserName);
 const APP_ID = 'A0SLACKAPP';
 const SIGNING_SECRET = 'test-signing-secret';
 const THREAD_TS = '1765371234.000100';
-const THREAD_REF = `slack:T0TEAM:C0ENG:${THREAD_TS}`;
+const THREAD_REF = `slack:C0ENG:${THREAD_TS}`;
 
 function eventCallback({
   appId = APP_ID,

@@ -49,7 +49,7 @@ export function slackSender(message: {
 export interface SlackInboundEvent {
   message: InboundMessage;
   messageId: string;
-  /** `slack:<team>:<channel>:<thread_ts>`; a DM outside a Slack thread is one thread with an empty ts. */
+  /** `slack:<channel>:<thread_ts>`; a DM outside a Slack thread is one thread with an empty ts. */
   threadRef: string;
   sender: SlackSender;
   /** The text as Markdown; mentions stay as user ids. */
@@ -80,13 +80,7 @@ export async function isSignedSlackRequest({
 }
 
 /** The message in a verified Events API payload, or undefined when it is not a new message from someone else. */
-export function slackInboundEvent({
-  payload,
-  teamId,
-}: {
-  payload: unknown;
-  teamId: string;
-}): SlackInboundEvent | undefined {
+export function slackInboundEvent(payload: unknown): SlackInboundEvent | undefined {
   const parsed = SlackEventCallbackSchema.safeParse(payload);
   if (!parsed.success) {
     return undefined;
@@ -110,7 +104,7 @@ export function slackInboundEvent({
       isThreadReply: event.thread_ts !== undefined && event.thread_ts !== event.ts,
     },
     messageId: event.ts,
-    threadRef: `slack:${teamId}:${event.channel}:${threadTs}`,
+    threadRef: `slack:${event.channel}:${threadTs}`,
     sender,
     text: slackMrkdwnToMarkdown(event.text ?? ''),
     botUserId,

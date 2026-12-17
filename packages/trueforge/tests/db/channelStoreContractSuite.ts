@@ -193,7 +193,7 @@ export function runChannelStoreContractSuite<TTransaction>(deps: {
   });
 
   describe('subscriptions', () => {
-    const THREAD_REF = 'slack:T0TEAM:C0ENG:1765371234.000100';
+    const THREAD_REF = 'slack:C0ENG:1765371234.000100';
 
     async function seedSession(agent: { id: string; name: string }): Promise<string> {
       const session_id = `session-${String(Math.random()).slice(2, 12)}`;

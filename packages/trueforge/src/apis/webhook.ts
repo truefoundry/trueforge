@@ -106,7 +106,7 @@ export function createSlackWebhookRouter<TTransaction>(deps: SlackWebhookRouterD
       return c.body(null, 200);
     }
 
-    const inbound = slackInboundEvent({ payload, teamId: channel.manifest.team_id });
+    const inbound = slackInboundEvent(payload);
     if (inbound === undefined) {
       return c.body(null, 200);
     }

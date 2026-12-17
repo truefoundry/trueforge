@@ -10,11 +10,11 @@ import { z } from 'zod';
 import { slackApiOptions, slackUserName } from './api';
 import { slackSender } from './inbound';
 
-/** Slack's largest page; a thread is read to its end to return its newest messages. */
-const SLACK_MAX_PAGE_SIZE = 1000;
+/** Messages per Slack request; a thread is read to its end to return its newest messages. */
+const SLACK_MAX_PAGE_SIZE = 50;
 
-/** `slack:<team>:<channel>:<thread_ts>`, as built by the webhook; a DM outside a thread has an empty ts. */
-const THREAD_REF_PATTERN = /^slack:[^:]+:([^:]+):(.*)$/;
+/** `slack:<channel>:<thread_ts>`, as built by the webhook; a DM outside a thread has an empty ts. */
+const THREAD_REF_PATTERN = /^slack:([^:]+):(.*)$/;
 
 function parseSlackThreadRef(threadRef: string): { channel: string; threadTs: string } {
   const match = THREAD_REF_PATTERN.exec(threadRef);

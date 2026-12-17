@@ -79,7 +79,7 @@ export interface DeleteChannelInput {
 export interface ChannelSubscriptionRecord {
   tenant_id: string;
   channel_id: string;
-  /** Channel-specific thread key, e.g. `slack:<team>:<channel>:<thread_ts>`. */
+  /** Channel-specific thread key, e.g. `slack:<channel>:<thread_ts>`. */
   thread_ref: string;
   session_id: string;
 }

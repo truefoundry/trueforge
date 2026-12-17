@@ -2,8 +2,8 @@ import { createLogger } from 'winston';
 import { SlackChannelAdapter } from '../../../../src/channels/slack/slackChannelAdapter';
 
 const THREAD_TS = '1765371234.000100';
-const THREAD_REF = `slack:T0TEAM:C0ENG:${THREAD_TS}`;
-const DM_REF = 'slack:T0TEAM:D0DM:';
+const THREAD_REF = `slack:C0ENG:${THREAD_TS}`;
+const DM_REF = 'slack:D0DM:';
 const BOT_USER_ID = 'U0BOT';
 
 type SlackHandler = (params: URLSearchParams) => Record<string, unknown>;

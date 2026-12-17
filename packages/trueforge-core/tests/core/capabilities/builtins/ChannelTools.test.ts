@@ -9,7 +9,7 @@ import type { IChannelAdapter } from '../../../../src/core/channels/ChannelAdapt
 import { isCallToolResponseResult } from '../../../../src/core/mcp/IMCPServer';
 import { NOOP_AGENT_TRACING } from '../../../../src/core/tracing/NoopAgentTracing';
 
-const THREAD_REF = 'slack:T1:C1:100.0';
+const THREAD_REF = 'slack:C1:100.0';
 const MESSAGE_ID = '105.0';
 
 function makeChannel() {

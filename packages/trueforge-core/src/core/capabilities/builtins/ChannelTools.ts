@@ -84,7 +84,7 @@ function buildChannelInstruction(builder: InstructionBuilder): void {
     CHANNEL_INSTRUCTION_TAG,
     dedent`
       Messages from a thread, e.g. on Slack, start with a line the system writes:
-      [From: hary in a Slack channel, thread slack:T0:C0ENG:1765371234.000100, message 1765371300.000100, mentioned you]
+      [From: hary in a Slack channel, thread slack:C0ENG:1765371234.000100, message 1765371300.000100, mentioned you]
       It names the sender, the thread (e.g. a Slack thread or a direct message), the message, and why it reached you. Pass the thread and message to ${CHANNEL_REPLY_TOOL_NAME}, ${CHANNEL_REACT_TOOL_NAME} and ${CHANNEL_FETCH_MESSAGES_TOOL_NAME}.
 
       Your final answer is not shown in the thread; post there with ${CHANNEL_REPLY_TOOL_NAME}. Always reply when mentioned or messaged directly. In a thread you follow, people may be talking to each other: reply only to messages meant for you, questions you can answer, or corrections to what you said; otherwise end your turn without replying. For thanks or a quick acknowledgement, ${CHANNEL_REACT_TOOL_NAME} instead.
