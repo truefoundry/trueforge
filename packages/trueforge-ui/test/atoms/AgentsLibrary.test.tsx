@@ -1095,7 +1095,10 @@ describe('AgentsLibraryButton', () => {
     expect(spendTooltip).toHaveTextContent('Your spend $1.20');
     expect(spendTooltip).toHaveTextContent('Total spend $4.50');
     expect(spendTooltip).toHaveTextContent('Cost per session $0.38');
-    expect(spendTooltip).toHaveTextContent("Your spend / spend across every user's sessions on this agent.");
+    expect(spendTooltip).not.toHaveTextContent("Your spend / spend across every user's sessions on this agent.");
+    expect(spendTooltip).not.toHaveTextContent(
+      'Your spend. The agent-wide total is only visible to people who manage this agent.',
+    );
     fireEvent.mouseLeave(totalSpend);
 
     const sparkline = screen.getByRole('img', { name: 'Daily sessions over 30 days for metrics-agent' });

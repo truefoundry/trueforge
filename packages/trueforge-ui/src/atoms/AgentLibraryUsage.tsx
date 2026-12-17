@@ -40,12 +40,6 @@ export const agentLibraryUsageLabels = {
 /** Stands in for a value the server withheld or could not produce. */
 const UNAVAILABLE_VALUE = '—';
 
-function spendHelpText(hasTotal: boolean): string {
-  return hasTotal
-    ? "Your spend / spend across every user's sessions on this agent."
-    : 'Your spend. The agent-wide total is only visible to people who manage this agent.';
-}
-
 function formatSpendOrUnavailable(value: number | null | undefined): string {
   return value == null ? UNAVAILABLE_VALUE : formatLibraryCostUsd(value);
 }
@@ -67,7 +61,12 @@ function SpendTooltipBody({ usage }: { usage: AgentLibraryUsageStats }) {
           </span>
         ) : null}
       </span>
-      <span className="text-text-secondary text-xs whitespace-normal">{spendHelpText(hasTotal)}</span>
+      {/* Breakdown already labels your vs total spend; only explain when total is withheld. */}
+      {!hasTotal ? (
+        <span className="text-text-secondary text-xs whitespace-normal">
+          Your spend. The agent-wide total is only visible to people who manage this agent.
+        </span>
+      ) : null}
     </span>
   );
 }
