@@ -4,6 +4,7 @@ import { AgentsClient } from "./api/resources/agents/client/Client.js";
 import { ArtifactsClient } from "./api/resources/artifacts/client/Client.js";
 import { AuthClient } from "./api/resources/auth/client/Client.js";
 import { CatalogsClient } from "./api/resources/catalogs/client/Client.js";
+import { ChannelsClient } from "./api/resources/channels/client/Client.js";
 import { InternalClient } from "./api/resources/internal/client/Client.js";
 import { McpServersClient } from "./api/resources/mcpServers/client/Client.js";
 import { ModelsClient } from "./api/resources/models/client/Client.js";
@@ -32,6 +33,7 @@ export class TrueForge {
     protected _artifacts: ArtifactsClient | undefined;
     protected _auth: AuthClient | undefined;
     protected _server: ServerClient | undefined;
+    protected _channels: ChannelsClient | undefined;
     protected _mcpServers: McpServersClient | undefined;
     protected _models: ModelsClient | undefined;
     protected _roleAssignments: RoleAssignmentsClient | undefined;
@@ -65,6 +67,10 @@ export class TrueForge {
 
     public get server(): ServerClient {
         return (this._server ??= new ServerClient(this._options));
+    }
+
+    public get channels(): ChannelsClient {
+        return (this._channels ??= new ChannelsClient(this._options));
     }
 
     public get mcpServers(): McpServersClient {

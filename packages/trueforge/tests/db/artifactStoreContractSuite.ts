@@ -41,7 +41,7 @@ function versionInput(
 
 export function runArtifactStoreContractSuite(input: {
   getStore: () => IArtifactStore;
-  getAccessControlStore: () => Pick<IAccessControlStore, 'createRoleGrants'>;
+  getAccessControlStore: () => IAccessControlStore;
   clearLatestFileMetadata: (artifactId: string) => Promise<void>;
 }): void {
   const { getStore, getAccessControlStore, clearLatestFileMetadata } = input;
@@ -292,6 +292,43 @@ export function runArtifactStoreContractSuite(input: {
     await tick();
     expect(await store.updateArtifact({ tenant_id: OTHER_TENANT, id: artifact.id, name: 'x' })).toBeUndefined();
     expect((await store.listArtifacts(LIST_DEFAULTS)).data).toEqual([artifact]);
+  });
+
+  it('deletes an artifact with its versions and role grants, only within the tenant', async () => {
+    const store = getStore();
+    const artifact = await createArtifact();
+    const kept = await createArtifact({ name: 'kept' });
+    await createVersion({ artifactId: artifact.id, entryPoint: 'a.html' });
+    await getAccessControlStore().createRoleGrants({
+      tenant_id: TENANT,
+      grants: [artifact.id, kept.id].map(resource_id => ({
+        resource_type: 'artifact',
+        resource_id,
+        subject: { subject_type: 'team', subject_id: 'eng' },
+        role: 'artifact-viewer',
+      })),
+    });
+    const grants = (resource_id: string) =>
+      getAccessControlStore().listResourceRoleGrants({
+        tenant_id: TENANT,
+        resource_type: 'artifact',
+        resource_id,
+        limit: 10,
+        page_token: undefined,
+      });
+
+    await store.deleteArtifact({ tenant_id: OTHER_TENANT, artifact_id: artifact.id });
+    expect(await store.getArtifact({ tenant_id: TENANT, id: artifact.id })).toEqual(
+      expect.objectContaining({ id: artifact.id }),
+    );
+
+    await store.deleteArtifact({ tenant_id: TENANT, artifact_id: artifact.id });
+    expect(await store.getArtifact({ tenant_id: TENANT, id: artifact.id })).toBeUndefined();
+    expect(await store.listSessionArtifacts({ tenant_id: TENANT, session_id: 'session-1' })).toEqual([kept]);
+    expect((await grants(artifact.id)).data).toEqual([]);
+    expect((await grants(kept.id)).data).toHaveLength(1);
+    expect(await store.createVersion(versionInput({ artifact_id: artifact.id }))).toBeUndefined();
+    await store.deleteArtifact({ tenant_id: TENANT, artifact_id: artifact.id });
   });
 
   it('adds monotonic versions and advances latest_file_metadata and updated_at', async () => {

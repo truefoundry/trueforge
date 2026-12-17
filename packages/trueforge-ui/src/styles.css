@@ -177,9 +177,11 @@
     /* Dark: muted base + bright flash (same contrast direction as before). */
     --text-shimmer-base: var(--text-secondary);
     --text-shimmer-highlight: var(--text-primary);
-    /* Dark active chrome: solid fill + hairline border (no gradient stroke). */
+    /* Dark active chrome: gray-275 fill; gradient hairline uses start/end below. */
     --shell-selected-bg: var(--color-gray-275);
     --shell-selected-border: var(--color-gray-400);
+    --shell-selected-stroke-start: var(--color-gray-300);
+    --shell-selected-stroke-end: var(--color-gray-500);
     --shell-hover-bg: var(--color-gray-250);
     /* Figma composer stroke flipped 180°: zinc-600 (#52525B) → #3F3F46, top → bottom. */
     --composer-stroke-start: var(--color-gray-400);
@@ -278,10 +280,21 @@
   box-shadow: inset 0 0.25rem 0.375rem 0 rgb(255 255 255 / 0.25);
 }
 
+/**
+ * Dark sidebar selected (nav + chat history): solid gray-275 fill + 0.5px
+ * gradient stroke (#3F3F46 → zinc-500), same padding-box / border-box trick as the composer.
+ */
 .aui-theme-root.dark .aui-shell-nav-selected,
-.aui-theme-root.dark .aui-shell-nav-selected:hover {
-  background-color: #343439;
-  border-color: #71717a;
+.aui-theme-root.dark .aui-shell-nav-selected:hover,
+.aui-theme-root.dark .aui-shell-selected,
+.aui-theme-root.dark .aui-shell-selected:hover {
+  border: 0.03125rem solid transparent;
+  background-color: transparent;
+  background-image:
+    linear-gradient(var(--shell-selected-bg), var(--shell-selected-bg)),
+    linear-gradient(to bottom, var(--shell-selected-stroke-start), var(--shell-selected-stroke-end));
+  background-origin: border-box;
+  background-clip: padding-box, border-box;
   color: var(--text-primary);
 }
 

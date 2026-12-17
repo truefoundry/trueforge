@@ -13,6 +13,7 @@ if typing.TYPE_CHECKING:
     from .artifacts.client import ArtifactsClient, AsyncArtifactsClient
     from .auth.client import AsyncAuthClient, AuthClient
     from .catalogs.client import AsyncCatalogsClient, CatalogsClient
+    from .channels.client import AsyncChannelsClient, ChannelsClient
     from .internal.client import AsyncInternalClient, InternalClient
     from .mcp_servers.client import AsyncMcpServersClient, McpServersClient
     from .models.client import AsyncModelsClient, ModelsClient
@@ -106,6 +107,7 @@ class BaseTrueForge:
         self._artifacts: typing.Optional[ArtifactsClient] = None
         self._auth: typing.Optional[AuthClient] = None
         self._server: typing.Optional[ServerClient] = None
+        self._channels: typing.Optional[ChannelsClient] = None
         self._mcp_servers: typing.Optional[McpServersClient] = None
         self._models: typing.Optional[ModelsClient] = None
         self._role_assignments: typing.Optional[RoleAssignmentsClient] = None
@@ -156,6 +158,14 @@ class BaseTrueForge:
 
             self._server = ServerClient(client_wrapper=self._client_wrapper)
         return self._server
+
+    @property
+    def channels(self):
+        if self._channels is None:
+            from .channels.client import ChannelsClient  # noqa: E402
+
+            self._channels = ChannelsClient(client_wrapper=self._client_wrapper)
+        return self._channels
 
     @property
     def mcp_servers(self):
@@ -339,6 +349,7 @@ class AsyncBaseTrueForge:
         self._artifacts: typing.Optional[AsyncArtifactsClient] = None
         self._auth: typing.Optional[AsyncAuthClient] = None
         self._server: typing.Optional[AsyncServerClient] = None
+        self._channels: typing.Optional[AsyncChannelsClient] = None
         self._mcp_servers: typing.Optional[AsyncMcpServersClient] = None
         self._models: typing.Optional[AsyncModelsClient] = None
         self._role_assignments: typing.Optional[AsyncRoleAssignmentsClient] = None
@@ -389,6 +400,14 @@ class AsyncBaseTrueForge:
 
             self._server = AsyncServerClient(client_wrapper=self._client_wrapper)
         return self._server
+
+    @property
+    def channels(self):
+        if self._channels is None:
+            from .channels.client import AsyncChannelsClient  # noqa: E402
+
+            self._channels = AsyncChannelsClient(client_wrapper=self._client_wrapper)
+        return self._channels
 
     @property
     def mcp_servers(self):
