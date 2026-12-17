@@ -408,7 +408,7 @@ async function createDistributedPersistence(options: {
     DATABASE_SSL: databaseSsl,
     DATABASE_POOL_MAX: databasePoolMax,
     POSTGRES_STATEMENT_TIMEOUT_MS: statementTimeoutMs,
-    POSTGRES_CONNECTION_TIMEOUT_MS: connectionTimeoutMs,
+    POSTGRES_MIGRATION_STATEMENT_TIMEOUT_MS: migrationStatementTimeoutMs,
     POSTGRES_IDLE_IN_TRANSACTION_SESSION_TIMEOUT_MS: idleInTransactionSessionTimeoutMs,
     REDIS_CONNECTION: redisConnection,
     REDIS_CONNECT_TIMEOUT_MS: redisConnectTimeoutMs,
@@ -471,7 +471,6 @@ async function createDistributedPersistence(options: {
     poolMax: databasePoolMax,
     statementTimeoutMs,
     idleInTransactionSessionTimeoutMs,
-    connectionTimeoutMs,
     ssl: databaseSsl,
   });
   if (configuration.NODE_ENV === 'development') {
@@ -483,7 +482,18 @@ async function createDistributedPersistence(options: {
       );
     }
   } else {
-    await migratePostgres.migrateToLatest(db);
+    const migrationDb = createDb({
+      connectionString: databaseUrl,
+      poolMax: 1,
+      statementTimeoutMs: migrationStatementTimeoutMs,
+      idleInTransactionSessionTimeoutMs,
+      ssl: databaseSsl,
+    });
+    try {
+      await migratePostgres.migrateToLatest(migrationDb);
+    } finally {
+      await migrationDb.destroy();
+    }
   }
   logger.info(`Executor id: ${executorId}`);
   if (redisConnection === undefined) {

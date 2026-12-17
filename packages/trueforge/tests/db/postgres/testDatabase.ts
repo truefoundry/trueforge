@@ -75,7 +75,6 @@ export async function createPostgresTestDatabase(
     poolMax: 5,
     statementTimeoutMs: 60_000,
     idleInTransactionSessionTimeoutMs: 60_000,
-    connectionTimeoutMs: 10_000,
   });
   try {
     if (targetMigrationName === undefined) {

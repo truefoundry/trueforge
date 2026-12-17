@@ -20,7 +20,6 @@ describePg('createDb postgres session timeouts', () => {
       poolMax: 1,
       statementTimeoutMs,
       idleInTransactionSessionTimeoutMs,
-      connectionTimeoutMs: 10_000,
     });
     try {
       const { rows } = await sql<{ name: string; setting: string }>`

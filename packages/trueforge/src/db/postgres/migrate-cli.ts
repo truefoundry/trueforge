@@ -16,9 +16,8 @@ if (configuration.STANDALONE) {
 const db = createDb({
   connectionString: configuration.DATABASE_URL,
   poolMax: configuration.DATABASE_POOL_MAX,
-  statementTimeoutMs: configuration.POSTGRES_STATEMENT_TIMEOUT_MS,
+  statementTimeoutMs: configuration.POSTGRES_MIGRATION_STATEMENT_TIMEOUT_MS,
   idleInTransactionSessionTimeoutMs: configuration.POSTGRES_IDLE_IN_TRANSACTION_SESSION_TIMEOUT_MS,
-  connectionTimeoutMs: configuration.POSTGRES_CONNECTION_TIMEOUT_MS,
   ssl: configuration.DATABASE_SSL,
 });
 

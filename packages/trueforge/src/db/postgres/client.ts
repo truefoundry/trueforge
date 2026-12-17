@@ -44,19 +44,17 @@ export function createDb(options: {
   statementTimeoutMs: number;
   /** Postgres `idle_in_transaction_session_timeout` in ms. Applied to every pooled connection. */
   idleInTransactionSessionTimeoutMs: number;
-  /** `pg` Pool `connectionTimeoutMillis` in ms. Callers pass it from config; pg's default 0 waits forever. */
-  connectionTimeoutMs: number;
   /** Client TLS for the pg Pool (`false` | `true` | `{ cert, key, ca, rejectUnauthorized }`). */
   ssl?: boolean | PostgresSslConfig | undefined;
 }): Kysely<Database> {
-  const { connectionString, poolMax, statementTimeoutMs, idleInTransactionSessionTimeoutMs, connectionTimeoutMs, ssl } =
-    options;
+  const { connectionString, poolMax, statementTimeoutMs, idleInTransactionSessionTimeoutMs, ssl } = options;
   const schema = getTrueForgePostgresSchema();
   configurePgTypeParsers();
   const pool = new Pool({
     connectionString,
     max: poolMax,
-    connectionTimeoutMillis: connectionTimeoutMs,
+    // pg default 0 waits forever; 10s covers in-cluster TCP+auth and fails fast if Postgres is down.
+    connectionTimeoutMillis: 10_000,
     statement_timeout: statementTimeoutMs,
     idle_in_transaction_session_timeout: idleInTransactionSessionTimeoutMs,
     options: `-c search_path=${schema}`,

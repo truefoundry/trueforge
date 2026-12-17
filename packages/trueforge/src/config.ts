@@ -1148,15 +1148,15 @@ export type DistributedServerConfiguration = SharedServerConfiguration & {
    */
   ARTIFACTS_TENANT_ALLOWLIST: string[];
   /**
-   * Postgres `statement_timeout` for app and migrations (same pool).
+   * Postgres `statement_timeout` for the app pool.
    * Env: `POSTGRES_STATEMENT_TIMEOUT_MS`. Default 60000.
    */
   POSTGRES_STATEMENT_TIMEOUT_MS: number;
   /**
-   * Postgres `connectionTimeoutMillis` for app and migrations (same pool).
-   * Env: `POSTGRES_CONNECTION_TIMEOUT_MS`. Default 10000.
+   * Postgres `statement_timeout` for migrations.
+   * Env: `POSTGRES_MIGRATION_STATEMENT_TIMEOUT_MS`. Default 60000.
    */
-  POSTGRES_CONNECTION_TIMEOUT_MS: number;
+  POSTGRES_MIGRATION_STATEMENT_TIMEOUT_MS: number;
   /**
    * Postgres `idle_in_transaction_session_timeout` for app and migrations.
    * Env: `POSTGRES_IDLE_IN_TRANSACTION_SESSION_TIMEOUT_MS`. Default 60000.
@@ -1611,10 +1611,10 @@ const configuration: ServerConfiguration = standalone
         raw: getEnv('POSTGRES_STATEMENT_TIMEOUT_MS'),
         defaultValue: 60_000,
       }),
-      POSTGRES_CONNECTION_TIMEOUT_MS: parsePositiveInt({
-        envKey: 'POSTGRES_CONNECTION_TIMEOUT_MS',
-        raw: getEnv('POSTGRES_CONNECTION_TIMEOUT_MS'),
-        defaultValue: 10_000,
+      POSTGRES_MIGRATION_STATEMENT_TIMEOUT_MS: parsePositiveInt({
+        envKey: 'POSTGRES_MIGRATION_STATEMENT_TIMEOUT_MS',
+        raw: getEnv('POSTGRES_MIGRATION_STATEMENT_TIMEOUT_MS'),
+        defaultValue: 60_000,
       }),
       POSTGRES_IDLE_IN_TRANSACTION_SESSION_TIMEOUT_MS: parsePositiveInt({
         envKey: 'POSTGRES_IDLE_IN_TRANSACTION_SESSION_TIMEOUT_MS',
