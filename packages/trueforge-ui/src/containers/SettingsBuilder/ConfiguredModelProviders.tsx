@@ -84,45 +84,48 @@ const ConfiguredModelProviders = ({
             {headerActions == null ? null : (
               <div className="flex flex-wrap items-center gap-2.5 pr-4">{headerActions}</div>
             )}
-            <AccordionContent className="col-span-2 border-t border-border p-0">
-              {auto != null ? (
-                <div
-                  className="grid items-center gap-x-3 px-4 py-2 text-xs uppercase tracking-[0.08em] text-text-secondary"
-                  style={autoGridStyle}
-                >
-                  <div>Model</div>
-                  <div className="text-center">Use in Auto</div>
-                  <TierColumnHeaders />
-                  <div />
-                </div>
-              ) : null}
+            <AccordionContent className="col-span-2 px-4 pb-4">
+              {/* The model table is its own bordered box inside the card; the first row drops its divider so it doesn't double the box border. */}
+              <div className="overflow-hidden rounded-lg border border-border [&>*:first-child]:border-t-0">
+                {auto != null ? (
+                  <div
+                    className="grid items-center gap-x-3 px-4 py-2 text-xs uppercase tracking-[0.08em] text-text-secondary"
+                    style={autoGridStyle}
+                  >
+                    <div>Model</div>
+                    <div className="whitespace-nowrap text-center">Use in Auto</div>
+                    <TierColumnHeaders />
+                    <div />
+                  </div>
+                ) : null}
 
-              {group.rows.map(row => {
-                const guarded = guardAutoRemoval && auto != null && auto.selected.has(row.fullName);
-                const trash = row.removable ? (
-                  <TrashButton
-                    label={`Remove ${row.label}`}
-                    disabled={busy || guarded}
-                    tooltip={guarded ? GUARD_TOOLTIP : undefined}
-                    onClick={() => onRemoveModel({ group, row })}
-                  />
-                ) : null;
-
-                if (auto != null) {
-                  return (
-                    <AutoModelRow
-                      key={row.key}
-                      row={row}
-                      auto={auto}
-                      modelsLoading={modelsLoading}
-                      trash={trash ?? <div />}
+                {group.rows.map(row => {
+                  const guarded = guardAutoRemoval && auto != null && auto.selected.has(row.fullName);
+                  const trash = row.removable ? (
+                    <TrashButton
+                      label={`Remove ${row.label}`}
+                      disabled={busy || guarded}
+                      tooltip={guarded ? GUARD_TOOLTIP : undefined}
+                      onClick={() => onRemoveModel({ group, row })}
                     />
-                  );
-                }
-                return <PlainModelRow key={row.key} row={row} trash={trash} />;
-              })}
+                  ) : null;
 
-              {group.renderFooter?.()}
+                  if (auto != null) {
+                    return (
+                      <AutoModelRow
+                        key={row.key}
+                        row={row}
+                        auto={auto}
+                        modelsLoading={modelsLoading}
+                        trash={trash ?? <div />}
+                      />
+                    );
+                  }
+                  return <PlainModelRow key={row.key} row={row} trash={trash} />;
+                })}
+
+                {group.renderFooter?.()}
+              </div>
             </AccordionContent>
           </AccordionItem>
         );
