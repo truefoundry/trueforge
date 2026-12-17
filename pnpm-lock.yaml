@@ -11934,7 +11934,7 @@ snapshots:
       '@types/node': 20.19.43
       '@types/ws': 8.18.1
       eventemitter3: 5.0.4
-      ws: 8.23.2
+      ws: 8.23.3
     transitivePeerDependencies:
       - bufferutil
       - debug
