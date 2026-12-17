@@ -1,3 +1,4 @@
+import { DaytonaError } from '@daytona/sdk';
 import { DAYTONA_SNAPSHOT_NOT_STARTED_REASON } from '@truefoundry/trueforge-core/core';
 import { HTTPException } from 'hono/http-exception';
 import { createLogger } from 'winston';
@@ -306,18 +307,48 @@ describe('progressSandboxEnvironmentVersion', () => {
       expect(envStore.markVersionFailed).not.toHaveBeenCalled();
     });
 
-    // A delete that keeps failing (say the API key lacks `delete:snapshots`) must not poll forever.
-    it('gives up on a snapshot it still cannot delete long after the delete', async () => {
+    // Only an answer that retrying cannot change ends the cleanup: no time limit cuts off a long build.
+    it('keeps retrying a delete that fails for a transient reason, however long ago the delete was', async () => {
       const { run, deleteSnapshot, envStore } = deletedEnvironment({
         status: { status: 'ready', reason: null },
         deleted_at: LONG_AGO,
       });
-      deleteSnapshot.mockRejectedValue(Object.assign(new Error('Forbidden'), { statusCode: 403 }));
+      deleteSnapshot.mockRejectedValue(new DaytonaError('Bad gateway', 502));
       const warn = jest.spyOn(logger, 'warn');
 
       await run();
 
-      expect(deleteSnapshot).toHaveBeenCalledWith({ snapshotRef: 'trueforge-abc' });
+      expect(warn).toHaveBeenCalledWith(
+        'Sandbox environment snapshot delete failed',
+        expect.objectContaining({ snapshot_ref: 'trueforge-abc' }),
+      );
+      expect(envStore.markVersionFailed).not.toHaveBeenCalled();
+    });
+
+    it('keeps waiting on a build that is still running, however long ago the delete was', async () => {
+      const { run, envStore } = deletedEnvironment({
+        status: { status: 'pending', reason: 'Sandbox image build in progress (building).' },
+        deleted_at: LONG_AGO,
+      });
+
+      await run();
+
+      expect(envStore.markVersionFailed).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['rejects the API key', 401],
+      ['denies the delete', 403],
+    ])('gives up at once when Daytona %s', async (_label, statusCode) => {
+      const { run, deleteSnapshot, envStore } = deletedEnvironment({
+        status: { status: 'ready', reason: null },
+        deleted_at: JUST_NOW(),
+      });
+      deleteSnapshot.mockRejectedValue(new DaytonaError('Denied', statusCode));
+      const warn = jest.spyOn(logger, 'warn');
+
+      await run();
+
       expect(warn).toHaveBeenCalledWith(
         'Sandbox environment snapshot cleanup gave up',
         expect.objectContaining({ snapshot_ref: 'trueforge-abc' }),
@@ -328,10 +359,10 @@ describe('progressSandboxEnvironmentVersion', () => {
       });
     });
 
-    it('gives up when Daytona keeps refusing the status read long after the delete', async () => {
-      const { run, envStore } = deletedEnvironment({ status: NOT_FOUND, deleted_at: LONG_AGO });
+    it('gives up at once when Daytona rejects the status read for good', async () => {
+      const { run, envStore } = deletedEnvironment({ status: NOT_FOUND, deleted_at: JUST_NOW() });
       mockProvider({
-        getBuildStatus: jest.fn().mockRejectedValue(Object.assign(new Error('Unauthorized'), { statusCode: 401 })),
+        getBuildStatus: jest.fn().mockRejectedValue(new DaytonaError('Unauthorized', 401)),
         build: jest.fn(),
         deleteSnapshot: jest.fn(),
       });
@@ -342,6 +373,19 @@ describe('progressSandboxEnvironmentVersion', () => {
         environment_version_id: 'ver-1',
         status_reason: 'Sandbox environment deleted',
       });
+    });
+
+    it('retries a status read that fails for a transient reason', async () => {
+      const { run, envStore } = deletedEnvironment({ status: NOT_FOUND, deleted_at: LONG_AGO });
+      mockProvider({
+        getBuildStatus: jest.fn().mockRejectedValue(new DaytonaError('Bad gateway', 502)),
+        build: jest.fn(),
+        deleteSnapshot: jest.fn(),
+      });
+
+      await expect(run()).rejects.toThrow('Bad gateway');
+
+      expect(envStore.markVersionFailed).not.toHaveBeenCalled();
     });
 
     // A registration whose call timed out can still land after the delete.

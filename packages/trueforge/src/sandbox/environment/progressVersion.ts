@@ -5,6 +5,7 @@ import {
   withTimeout,
   type DaytonaSandboxEnvironment,
   type DaytonaSandboxProvider,
+  type SandboxBuild,
 } from '@truefoundry/trueforge-core/core';
 import { HTTPException } from 'hono/http-exception';
 import type { Logger } from 'winston';
@@ -12,6 +13,7 @@ import type { ISandboxEnvironmentStore, SandboxEnvironmentVersionForProgress } f
 import type { ISandboxProviderStore } from '../../db/sandboxProviderStore';
 import {
   DAYTONA_RPC_TIMEOUT_MS,
+  getDaytonaAuthorizationErrorMessage,
   getDaytonaBuildFailureMessage,
   toDaytonaSandboxProvider,
   toSandboxEnvironment,
@@ -22,8 +24,6 @@ import { deleteUnusedSnapshots } from './deleteSnapshots';
 const DELETED_ENVIRONMENT_STATUS_REASON = 'Sandbox environment deleted';
 /** A registration whose call timed out can still land this long after the environment was deleted. */
 const DELETED_ENVIRONMENT_SETTLE_MS = 10 * 60_000;
-/** After this, a snapshot that still can't be deleted (e.g. a key without `delete:snapshots`) is left for operators. */
-const DELETED_ENVIRONMENT_GIVE_UP_MS = 60 * 60_000;
 
 export async function progressSandboxEnvironmentVersion({
   sandboxEnvironmentStore,
@@ -141,7 +141,8 @@ export async function progressSandboxEnvironmentVersion({
  * The environment was deleted while this version was pending. Its build may still register the
  * snapshot after the delete's own cleanup, so delete whatever snapshot exists, in any state, on
  * every tick, and never start a build. The version leaves the queue once its snapshot stayed gone
- * for the settle window, when an active environment uses the same snapshot, or at the give-up limit.
+ * for the settle window, when an active environment uses the same snapshot, or when Daytona rejects
+ * the key or the permission, which no retry can change.
  */
 async function cleanUpDeletedEnvironmentBuild({
   sandboxEnvironmentStore,
@@ -158,42 +159,75 @@ async function cleanUpDeletedEnvironmentBuild({
   deleted_at: string;
   logger: Logger;
 }): Promise<void> {
-  const age_ms = Date.now() - Date.parse(deleted_at);
-  const giving_up = age_ms >= DELETED_ENVIRONMENT_GIVE_UP_MS;
   const inUse = await sandboxEnvironmentStore.listExternalRefsInUse({ external_refs: [pending.external_ref] });
   if (inUse.length === 0) {
-    let exists = true;
+    let status: SandboxBuild;
     try {
-      const status = await withTimeout(
+      status = await withTimeout(
         provider.getBuildStatus(environment),
         DAYTONA_RPC_TIMEOUT_MS,
         'sandbox environment getBuildStatus',
       );
-      exists = status.reason !== DAYTONA_SNAPSHOT_NOT_STARTED_REASON;
     } catch (error) {
-      if (!giving_up) {
+      if (getDaytonaAuthorizationErrorMessage(error) === undefined) {
         throw error;
       }
+      logCleanupGaveUp({ pending, error, logger });
+      return markDeletedEnvironmentVersionDone({ sandboxEnvironmentStore, pending });
     }
-    if (exists) {
-      // A delete Daytona refuses mid-build is logged and tried again on the next tick, until the give-up limit.
-      await deleteUnusedSnapshots({
-        candidate_refs: [pending.external_ref],
-        sandboxEnvironmentStore,
-        provider,
-        logger,
-      });
-      if (!giving_up) {
-        return;
+    if (status.reason !== DAYTONA_SNAPSHOT_NOT_STARTED_REASON) {
+      try {
+        await withTimeout(
+          provider.deleteSnapshot({ snapshotRef: pending.external_ref }),
+          DAYTONA_RPC_TIMEOUT_MS,
+          'sandbox environment snapshot delete',
+        );
+        logger.info('Deleted unused sandbox environment snapshot', { snapshot_ref: pending.external_ref });
+      } catch (error) {
+        // Only a rejected key or a missing permission ends the cleanup; anything else, a refusal
+        // mid-build included, is tried again on the next tick.
+        if (getDaytonaAuthorizationErrorMessage(error) !== undefined) {
+          logCleanupGaveUp({ pending, error, logger });
+          return markDeletedEnvironmentVersionDone({ sandboxEnvironmentStore, pending });
+        }
+        logger.warn('Sandbox environment snapshot delete failed', {
+          snapshot_ref: pending.external_ref,
+          ...extractErrorLogFields(error),
+        });
       }
-      logger.warn('Sandbox environment snapshot cleanup gave up', {
-        environment_version_id: pending.id,
-        snapshot_ref: pending.external_ref,
-      });
-    } else if (age_ms < DELETED_ENVIRONMENT_SETTLE_MS) {
+      return;
+    }
+    if (Date.now() - Date.parse(deleted_at) < DELETED_ENVIRONMENT_SETTLE_MS) {
       return;
     }
   }
+  return markDeletedEnvironmentVersionDone({ sandboxEnvironmentStore, pending });
+}
+
+function logCleanupGaveUp({
+  pending,
+  error,
+  logger,
+}: {
+  pending: SandboxEnvironmentVersionForProgress;
+  error: unknown;
+  logger: Logger;
+}): void {
+  logger.warn('Sandbox environment snapshot cleanup gave up', {
+    environment_version_id: pending.id,
+    snapshot_ref: pending.external_ref,
+    ...extractErrorLogFields(error),
+  });
+}
+
+/** Takes the version out of the build queue. */
+async function markDeletedEnvironmentVersionDone({
+  sandboxEnvironmentStore,
+  pending,
+}: {
+  sandboxEnvironmentStore: ISandboxEnvironmentStore;
+  pending: SandboxEnvironmentVersionForProgress;
+}): Promise<void> {
   await sandboxEnvironmentStore.markVersionFailed({
     environment_version_id: pending.id,
     status_reason: DELETED_ENVIRONMENT_STATUS_REASON,
