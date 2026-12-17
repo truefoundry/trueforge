@@ -200,8 +200,8 @@ describe('ArtifactsPage', () => {
     await waitFor(() => expect(readArtifactFile).toHaveBeenCalledWith({ id: 'a1' }));
     const drawer = await screen.findByRole('dialog', { name: 'Q4 brief' });
     expect(drawer).toBeInTheDocument();
-    // Drawer already fills the pane; expand/compress would be a no-op, so they stay hidden.
-    expect(within(drawer).queryByRole('button', { name: 'Full page' })).not.toBeInTheDocument();
+    // Full page opens a modal on top, so the drawer offers it even though its preview already fills the drawer.
+    expect(within(drawer).getByRole('button', { name: 'Full page' })).toBeInTheDocument();
     expect(within(drawer).queryByRole('button', { name: 'Exit full page' })).not.toBeInTheDocument();
   });
 
@@ -261,21 +261,33 @@ describe('ArtifactsPage', () => {
     );
   });
 
-  it('hides the drawer and its backdrop behind a maximized shared preview', async () => {
+  it('opens a maximized shared preview in a modal over the drawer and restores to it', async () => {
     renderWith(
       createMockArtifactServer({
         listArtifacts: async () => ({ data: sample }),
         getArtifact: async () => q4Brief,
       }),
-      <div data-slot="aui_main-pane">
+      <>
         <ArtifactsPage />
         <OpenArtifactRoute shared />
-      </div>,
+      </>,
     );
 
-    await screen.findByRole('complementary', { name: 'Preview of Q4 brief' });
-    const drawer = document.querySelector('dialog.aui-side-drawer');
-    expect(drawer).toHaveClass('invisible', 'backdrop:bg-transparent');
+    const modal = await screen.findByRole('dialog', { name: 'Full page preview of Q4 brief' });
+    expect(within(modal).getByRole('complementary', { name: 'Preview of Q4 brief' })).toHaveAttribute(
+      'data-placement',
+      'full',
+    );
+    // The drawer keeps its own preview underneath, so minimizing only closes the modal.
+    const drawer = screen.getByRole('dialog', { name: 'Q4 brief' });
+    // The modal is a DOM child of the drawer (top layer puts it above), so pick the drawer's own preview by placement.
+    const drawerPreview = drawer.querySelector('[data-slot="aui_file-preview"][data-placement="fill"]');
+    expect(drawerPreview).not.toBeNull();
+
+    fireEvent.click(within(modal).getByRole('button', { name: 'Exit full page' }));
+    await waitFor(() => expect(modal).not.toBeInTheDocument());
+    expect(drawer).toHaveAttribute('open');
+    expect(within(drawer).getByRole('complementary', { name: 'Preview of Q4 brief' })).toBe(drawerPreview);
   });
 
   it('opens shared artifact deep links in the full presentation', async () => {
@@ -292,7 +304,8 @@ describe('ArtifactsPage', () => {
     );
 
     await waitFor(() => expect(getArtifact).toHaveBeenCalledWith({ id: 'a1' }));
-    expect(await screen.findByRole('complementary', { name: 'Preview of Q4 brief' })).toHaveAttribute(
+    const modal = await screen.findByRole('dialog', { name: 'Full page preview of Q4 brief' });
+    expect(within(modal).getByRole('complementary', { name: 'Preview of Q4 brief' })).toHaveAttribute(
       'data-placement',
       'full',
     );

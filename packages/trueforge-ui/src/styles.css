@@ -610,6 +610,33 @@
   .aui-file-preview[data-mount-placement='side'] {
     animation-name: aui-file-preview-grow;
   }
+
+  /* Maximized preview opens as a modal that fades and scales in; the panel inside skips its own slide. Minimize
+     fades it out from FilePreviewPanel before it unmounts. */
+  .aui-file-preview[data-mount-placement='full'] {
+    animation: none;
+  }
+
+  .aui-file-preview-modal[open] {
+    animation: aui-file-preview-modal-enter 200ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .aui-file-preview-modal[open]::backdrop {
+    animation: aui-file-preview-modal-backdrop 200ms ease-out;
+  }
+}
+
+@keyframes aui-file-preview-modal-enter {
+  from {
+    opacity: 0;
+    scale: 0.98;
+  }
+}
+
+@keyframes aui-file-preview-modal-backdrop {
+  from {
+    opacity: 0;
+  }
 }
 
 @keyframes aui-file-preview-enter {

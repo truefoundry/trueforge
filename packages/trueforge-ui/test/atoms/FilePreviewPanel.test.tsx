@@ -1,8 +1,19 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { FilePreviewPanel } from '@/atoms/FilePreviewPanel.js';
+
+beforeAll(() => {
+  // jsdom has no <dialog> modal support, which the full-page preview relies on.
+  HTMLDialogElement.prototype.showModal = function showModal() {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function close() {
+    this.removeAttribute('open');
+    this.dispatchEvent(new Event('close'));
+  };
+});
 
 describe('FilePreviewPanel', () => {
   it('renders html in a sandboxed frame and closes from the header', () => {
@@ -178,9 +189,9 @@ describe('FilePreviewPanel', () => {
 
     const panel = screen.getByRole('complementary', { name: 'Preview of dashboard.html' });
     expect(panel).toHaveAttribute('data-placement', 'full');
-    expect(panel.parentElement).not.toBe(document.body);
-    expect(panel).toHaveClass('absolute', 'inset-0');
-    expect(panel).not.toHaveClass('fixed');
+    const modal = screen.getByRole('dialog', { name: 'Full page preview of dashboard.html' });
+    expect(modal).toHaveAttribute('open');
+    expect(modal).toContainElement(panel);
     expect(screen.queryByRole('separator', { name: 'Resize preview' })).not.toBeInTheDocument();
 
     const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
@@ -193,9 +204,15 @@ describe('FilePreviewPanel', () => {
     expect(onExitFullPage).toHaveBeenCalledTimes(2);
     expect(onClose).not.toHaveBeenCalled();
 
+    // A click on the backdrop minimizes; a click inside the preview does not.
+    fireEvent.click(modal);
+    expect(onExitFullPage).toHaveBeenCalledTimes(3);
+    fireEvent.click(panel);
+    expect(onExitFullPage).toHaveBeenCalledTimes(3);
+
     fireEvent.click(screen.getByRole('button', { name: 'Close preview' }));
     expect(onClose).toHaveBeenCalledOnce();
-    expect(onExitFullPage).toHaveBeenCalledTimes(2);
+    expect(onExitFullPage).toHaveBeenCalledTimes(3);
   });
 
   it('shows the folder files beside a hint, with no download or reload until a file is open', () => {

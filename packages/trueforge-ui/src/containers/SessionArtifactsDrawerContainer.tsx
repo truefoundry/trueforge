@@ -1,7 +1,7 @@
 'use client';
 
 import { skipToken, useQuery } from '@tanstack/react-query';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../analytics/events.js';
@@ -37,18 +37,9 @@ function SessionArtifactsDrawerBody({ sessionId, open, onOpenChange }: SessionAr
   const { open: openFilePreview, close: closePreview, target } = preview;
   const previousOpen = useRef(open);
   const hasAutoSelectedRef = useRef(false);
-  const anchorRef = useRef<HTMLSpanElement>(null);
-  const [fullPagePortalTarget, setFullPagePortalTarget] = useState<HTMLElement | null>(null);
   const sessionPermissionIds = useMemo(() => [sessionId], [sessionId]);
   const { allows } = useResourcePermissions({ resourceType: 'session', resourceIds: sessionPermissionIds });
   const canManageSession = allows(sessionId, 'MANAGE');
-
-  // Resolve the layout main pane next to the sidebar so full-page expand covers the page up to the sidebar menu.
-  useLayoutEffect(() => {
-    if (!open) return;
-    const mainPane = anchorRef.current?.closest('[data-slot="aui_main-pane"]');
-    setFullPagePortalTarget(mainPane instanceof HTMLElement ? mainPane : null);
-  }, [open]);
 
   const listQuery = useQuery(
     {
@@ -137,12 +128,11 @@ function SessionArtifactsDrawerBody({ sessionId, open, onOpenChange }: SessionAr
         Select an artifact to preview
       </div>
     ) : (
-      <FilePreviewHost fillContainer fullPagePortalTarget={fullPagePortalTarget} />
+      <FilePreviewHost fillContainer />
     );
 
   return (
     <ActiveSessionPermissionsProvider sessionId={sessionId}>
-      <span ref={anchorRef} className="hidden" aria-hidden />
       <SessionArtifactsDrawer
         open={open}
         onOpenChange={onOpenChange}

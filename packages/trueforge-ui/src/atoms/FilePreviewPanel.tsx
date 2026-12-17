@@ -6,10 +6,12 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
+  type RefObject,
+  type SyntheticEvent,
 } from 'react';
-import { createPortal } from 'react-dom';
 
 import { clampPreviewWidth, sessionArtifactsReservedPx } from '../filePreview/previewPaneWidth.js';
 import { FILE_PREVIEW_HIGHLIGHT_CHAR_LIMIT, type ReadFilePreviewResult } from '../filePreview/readFilePreview.js';
@@ -45,8 +47,6 @@ export type FilePreviewPanelProps = {
   /** Side-pane width in CSS pixels. Overlay, fill, and full-page placement ignore this. */
   widthPx?: number;
   onWidthChange?: (widthPx: number) => void;
-  /** When expanded to `full`, portal into this container (e.g. main pane next to the sidebar) instead of staying inside a drawer. */
-  fullPagePortalTarget?: HTMLElement | null;
 };
 
 function PreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
@@ -141,52 +141,56 @@ function PreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
   );
 }
 
-function FullPagePreviewDialog({
-  boundsTarget,
+function prefersReducedMotion(): boolean {
+  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+/** Maximized preview: a modal over the whole app, so the page and the pane it came from stay put underneath. */
+function FullPageDialog({
+  dialogRef,
+  name,
   onExit,
   children,
 }: {
-  boundsTarget: HTMLElement;
-  onExit?: () => void;
+  dialogRef: RefObject<HTMLDialogElement | null>;
+  name: string;
+  onExit: () => void;
   children: ReactNode;
 }) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const [rect, setRect] = useState(() => boundsTarget.getBoundingClientRect());
-
   useLayoutEffect(() => {
     const el = dialogRef.current;
     if (el != null && !el.open) el.showModal();
-    const sync = () => setRect(boundsTarget.getBoundingClientRect());
-    sync();
-    window.addEventListener('resize', sync);
     return () => {
-      window.removeEventListener('resize', sync);
       if (el?.open) el.close();
     };
-  }, [boundsTarget]);
+  }, [dialogRef]);
 
-  const handleCancel = (event: React.SyntheticEvent<HTMLDialogElement>) => {
+  const handleCancel = (event: SyntheticEvent<HTMLDialogElement>) => {
     event.preventDefault();
     event.stopPropagation();
-    onExit?.();
+    onExit();
   };
 
-  return createPortal(
+  // When the click lands on the backdrop (the dialog box itself, not its content), minimize like Escape does.
+  const handleBackdropClick = (event: ReactMouseEvent<HTMLDialogElement>) => {
+    if (event.target === event.currentTarget) onExit();
+  };
+
+  return (
     <dialog
       ref={dialogRef}
+      aria-label={`Full page preview of ${name}`}
       closedby="closerequest"
       onCancel={handleCancel}
-      style={{
-        left: `${rect.left}px`,
-        top: `${rect.top}px`,
-        width: `${rect.width}px`,
-        height: `${rect.height}px`,
-      }}
-      className="fixed m-0 max-h-none max-w-none overflow-hidden border-0 bg-transparent p-0 backdrop:bg-transparent"
+      onClick={handleBackdropClick}
+      className={cn(
+        'aui-file-preview-modal m-auto h-dvh max-h-none w-full max-w-none overflow-hidden border-0 bg-primary-bg p-0 open:flex',
+        'backdrop:bg-black/50 backdrop:backdrop-blur-[2px] dark:backdrop:bg-black/70',
+        'md:h-[calc(100%-3rem)] md:w-[calc(100%-3rem)] md:rounded-xl md:border md:border-border md:shadow-xl',
+      )}
     >
       {children}
-    </dialog>,
-    boundsTarget,
+    </dialog>
   );
 }
 
@@ -210,9 +214,10 @@ export function FilePreviewPanel({
   folder,
   widthPx,
   onWidthChange,
-  fullPagePortalTarget,
 }: FilePreviewPanelProps) {
   const panelRef = useRef<HTMLElement>(null);
+  const modalRef = useRef<HTMLDialogElement>(null);
+  const exitingRef = useRef(false);
   // A folder has nothing to reload or download until one of its files is open.
   const previewing = folder == null || folder.fileOpen;
   // Maximized, the preview gets the whole width; the list returns when the pane is restored.
@@ -220,37 +225,10 @@ export function FilePreviewPanel({
   const showResizeHandle = placement === 'side' && onWidthChange != null;
   // Fixed for the element's lifetime so a placement change never restarts the mount animation.
   const [mountPlacement] = useState(placement);
-  // Side-pane rectangle captured just before expanding, so the reveal starts from it and minimize returns to it.
-  const expandFromRef = useRef<DOMRect | null>(null);
-  const restoreToRef = useRef<DOMRect | null>(null);
-  const exitingRef = useRef(false);
-  const lastPlacementRef = useRef<typeof placement | null>(null);
 
   useEffect(() => {
     panelRef.current?.focus();
   }, [name, placement]);
-
-  useLayoutEffect(() => {
-    exitingRef.current = false;
-    const el = panelRef.current;
-    const placementChanged = lastPlacementRef.current !== placement;
-    const isMount = lastPlacementRef.current == null;
-    lastPlacementRef.current = placement;
-    if (placementChanged && !isMount && el != null && typeof el.getAnimations === 'function') {
-      for (const anim of el.getAnimations()) anim.cancel();
-    }
-    const from = expandFromRef.current;
-    expandFromRef.current = null;
-    if (from != null) restoreToRef.current = from;
-    if (from == null || el == null || placement !== 'full' || typeof el.animate !== 'function') return;
-    if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      return;
-    }
-    const to = el.getBoundingClientRect();
-    // Content is already laid out at full size; clip-path reveals it from the old rectangle outward.
-    const start = `inset(${from.top - to.top}px ${to.right - from.right}px ${to.bottom - from.bottom}px ${from.left - to.left}px)`;
-    el.animate({ clipPath: [start, 'inset(0px)'] }, { duration: 280, easing: 'cubic-bezier(0.2, 0, 0, 1)' });
-  }, [placement]);
 
   const onResizePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (onWidthChange == null) return;
@@ -278,25 +256,21 @@ export function FilePreviewPanel({
     handle.addEventListener('pointercancel', end);
   };
 
+  // When minimizing, the modal fades out first so it does not vanish in one frame; the pane underneath never moved.
   const handleExitFullPage = () => {
     if (onExitFullPage == null || exitingRef.current) return;
-    const el = panelRef.current;
-    const targetRect = restoreToRef.current;
-    restoreToRef.current = null;
-    const reducedMotion =
-      typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (el == null || targetRect == null || typeof el.animate !== 'function' || reducedMotion) {
+    const dialog = modalRef.current;
+    if (dialog == null || typeof dialog.animate !== 'function' || prefersReducedMotion()) {
       onExitFullPage();
       return;
     }
     exitingRef.current = true;
-    const from = el.getBoundingClientRect();
-    const end = `inset(${targetRect.top - from.top}px ${from.right - targetRect.right}px ${from.bottom - targetRect.bottom}px ${targetRect.left - from.left}px)`;
-    const anim = el.animate(
-      { clipPath: ['inset(0px)', end] },
-      { duration: 220, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' },
-    );
-    void anim.finished
+    const timing: KeyframeAnimationOptions = { duration: 150, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' };
+    const fades = [
+      dialog.animate({ opacity: [1, 0], scale: [1, 0.98] }, timing),
+      dialog.animate({ opacity: [1, 0] }, { ...timing, pseudoElement: '::backdrop' }),
+    ];
+    void Promise.all(fades.map(fade => fade.finished))
       .catch(() => undefined)
       .finally(() => {
         exitingRef.current = false;
@@ -324,12 +298,6 @@ export function FilePreviewPanel({
     resizePreview(panelRef.current, origin + delta, onWidthChange);
   };
 
-  const handleEnterFullPage = () => {
-    if (onEnterFullPage == null) return;
-    expandFromRef.current = panelRef.current?.getBoundingClientRect() ?? null;
-    onEnterFullPage();
-  };
-
   const panel = (
     <aside
       ref={panelRef}
@@ -343,8 +311,7 @@ export function FilePreviewPanel({
       className={cn(
         'aui-file-preview relative flex min-h-0 min-w-0 flex-col bg-primary-bg outline-none',
         placement === 'overlay' && 'absolute inset-0 z-30',
-        // Fills the chat pane only. The app sidebar and top bar stay visible.
-        placement === 'full' && 'absolute inset-0 z-30 overflow-hidden rounded-xl',
+        placement === 'full' && 'h-full w-full flex-1 overflow-hidden',
         placement === 'side' && 'h-full shrink-0 border-l border-border',
         placement === 'side' && widthPx == null && 'w-1/2',
         placement === 'fill' && 'h-full w-full flex-1',
@@ -416,7 +383,7 @@ export function FilePreviewPanel({
           <LightTooltip title="Full page" side="bottom">
             <button
               type="button"
-              onClick={handleEnterFullPage}
+              onClick={onEnterFullPage}
               aria-label="Full page"
               className={auiButtonClass({ variant: 'ghost', size: 'icon', className: 'h-7 w-7' })}
             >
@@ -478,18 +445,12 @@ export function FilePreviewPanel({
     </aside>
   );
 
-  if (placement === 'full' && fullPagePortalTarget != null) {
-    return (
-      <FullPagePreviewDialog
-        boundsTarget={fullPagePortalTarget}
-        {...(onExitFullPage != null ? { onExit: handleExitFullPage } : {})}
-      >
-        {panel}
-      </FullPagePreviewDialog>
-    );
-  }
-
-  return panel;
+  if (placement !== 'full') return panel;
+  return (
+    <FullPageDialog dialogRef={modalRef} name={name} onExit={handleExitFullPage}>
+      {panel}
+    </FullPageDialog>
+  );
 }
 
 declare module '../theme/SlotsProvider.js' {

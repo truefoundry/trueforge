@@ -4,8 +4,8 @@ import { useLayoutEffect, useMemo, useState } from 'react';
 
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../analytics/events.js';
+import type { FilePreviewPanelProps } from '../atoms/FilePreviewPanel.js';
 import { auiButtonClass } from '../atoms/lib/buttonClasses.js';
-import { cn } from '../atoms/lib/cn.js';
 import { useCompactLayout } from '../atoms/lib/CompactLayoutContext.js';
 import { useIsMobile } from '../atoms/lib/useIsMobile.js';
 import { LightTooltip } from '../atoms/primitives/Tooltip.js';
@@ -55,12 +55,10 @@ function activeFileTarget(
 export type FilePreviewHostProps = {
   /** Fill the parent container instead of rendering as a resizable side pane. */
   fillContainer?: boolean;
-  /** Portal target when expanded to full page (e.g. the layout main pane next to the sidebar). */
-  fullPagePortalTarget?: HTMLElement | null;
 };
 
-/** Side pane, or a preview that fills the chat column without covering the app sidebar. */
-export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }: FilePreviewHostProps = {}) {
+/** Side pane, or a preview that fills its container; full page opens the same preview in a modal on top. */
+export function FilePreviewHost({ fillContainer = false }: FilePreviewHostProps = {}) {
   const preview = useFilePreview();
   const FilePreviewPanel = useSlot('FilePreviewPanel');
   const ShareArtifactDialog = useSlot('ShareArtifactDialog');
@@ -83,8 +81,7 @@ export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }:
   const selectedPath = picked ?? target?.folder?.entryPoint ?? null;
   const activeTarget = useMemo(() => activeFileTarget(target, selectedPath), [target, selectedPath]);
   const loaded = useLoadedFilePreview(activeTarget, reloadToken);
-  const placement =
-    preview.presentation === 'full' ? 'full' : fillContainer ? 'fill' : compact || isMobile ? 'overlay' : 'side';
+  const placement = fillContainer ? 'fill' : compact || isMobile ? 'overlay' : 'side';
 
   useLayoutEffect(() => {
     if (target == null || placement !== 'side') return;
@@ -130,8 +127,6 @@ export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }:
   };
 
   const { folder } = target;
-  // Fill without a portal target is already the whole drawer; expand would not change the layout.
-  const canExpandFullPage = !fillContainer || fullPagePortalTarget != null;
   // The previewed artifact decides Share, not the active chat session: the library opens artifacts of any session.
   const shareControl =
     shareArtifact == null || !canManageArtifact ? undefined : (
@@ -152,64 +147,50 @@ export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }:
         </span>
       </LightTooltip>
     );
-  // Chat side pane leaves the flex flow when full (`absolute`). Keep its width so chat/artifacts
-  // do not expand, otherwise minimize clip-path ends on a layout that has already shifted (jitter).
-  const reserveSideSlot = placement === 'full' && !fillContainer && !compact && !isMobile;
-  const panel = (
-    <FilePreviewPanel
-      name={folder == null || selectedPath == null ? target.name : filenameFromPath(selectedPath)}
-      placement={placement}
-      view={loaded.view}
-      onClose={preview.close}
-      onDownload={handleDownload}
-      onReload={reload}
-      downloadBusy={downloadBusy}
-      {...(shareControl === undefined ? {} : { shareControl })}
-      {...(canExpandFullPage
-        ? {
-            onEnterFullPage: () => preview.setPresentation('full'),
-            onExitFullPage: () => preview.setPresentation('panel'),
-          }
-        : {})}
-      {...(fullPagePortalTarget !== undefined ? { fullPagePortalTarget } : {})}
-      {...(folder == null
-        ? {}
-        : {
-            folder: {
-              browser: (
-                <FilePreviewFolderBrowserContainer
-                  key={targetKey}
-                  folder={folder}
-                  selectedPath={selectedPath}
-                  onSelect={handleSelectFile}
-                />
-              ),
-              fileOpen: selectedPath != null,
-            },
-          })}
-      {...(placement === 'side' && widthPx != null ? { widthPx } : {})}
-      {...(placement === 'side'
-        ? {
-            onWidthChange: (next: number) => {
-              setWidthPx(next);
-              storePreviewWidth(next);
-            },
-          }
-        : {})}
-    />
-  );
+  const panelProps: Omit<FilePreviewPanelProps, 'placement'> = {
+    name: folder == null || selectedPath == null ? target.name : filenameFromPath(selectedPath),
+    view: loaded.view,
+    onClose: preview.close,
+    onDownload: handleDownload,
+    onReload: reload,
+    downloadBusy,
+    onEnterFullPage: () => preview.setPresentation('full'),
+    onExitFullPage: () => preview.setPresentation('panel'),
+    ...(shareControl === undefined ? {} : { shareControl }),
+    ...(folder == null
+      ? {}
+      : {
+          folder: {
+            browser: (
+              <FilePreviewFolderBrowserContainer
+                key={targetKey}
+                folder={folder}
+                selectedPath={selectedPath}
+                onSelect={handleSelectFile}
+              />
+            ),
+            fileOpen: selectedPath != null,
+          },
+        }),
+  };
 
   return (
     <>
-      {reserveSideSlot ? (
-        <div
-          aria-hidden
-          data-slot="aui_file-preview-slot"
-          className={cn('pointer-events-none invisible h-full shrink-0', widthPx == null && 'w-1/2')}
-          style={widthPx != null ? { width: `${widthPx}px` } : undefined}
-        />
-      ) : null}
-      {panel}
+      <FilePreviewPanel
+        {...panelProps}
+        placement={placement}
+        {...(placement === 'side' && widthPx != null ? { widthPx } : {})}
+        {...(placement === 'side'
+          ? {
+              onWidthChange: (next: number) => {
+                setWidthPx(next);
+                storePreviewWidth(next);
+              },
+            }
+          : {})}
+      />
+      {/* When maximized, a second panel opens in a modal so the pane underneath keeps its loaded frame and layout. */}
+      {preview.presentation === 'full' ? <FilePreviewPanel {...panelProps} placement="full" /> : null}
     </>
   );
 }

@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { AssistantRuntimeProvider, useExternalStoreRuntime, type ThreadMessageLike } from '@assistant-ui/react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { trueForgeExtras } from '@truefoundry/trueforge-assistant-ui-runtime';
 import type { ReactNode } from 'react';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 import { AgentConfigInstructionsProvider } from '@/atoms/draft/AgentConfigInstructionsContext.js';
 import { SidebarLayout } from '@/layouts/SidebarLayout.js';
@@ -11,6 +11,17 @@ import { ServerProvider } from '@/server/ServerContext.js';
 import { ShellModeProvider } from '@/server/ShellModeContext.js';
 import { SlotsProvider } from '@/theme/SlotsProvider.js';
 import { createMockAgentUIServer } from '../server/mockServer.js';
+
+beforeAll(() => {
+  // jsdom has no <dialog> modal support, which the full-page preview relies on.
+  HTMLDialogElement.prototype.showModal = function showModal() {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function close() {
+    this.removeAttribute('open');
+    this.dispatchEvent(new Event('close'));
+  };
+});
 
 const htmlMessage = {
   role: 'assistant',
@@ -77,15 +88,15 @@ describe('SidebarLayout file preview', () => {
     expect(screen.getByRole('complementary', { name: 'Recent chats' })).toBeInTheDocument();
 
     fireEvent.click(within(panel).getByRole('button', { name: 'Full page' }));
-    await waitFor(() => {
-      expect(screen.getByRole('complementary', { name: 'Preview of Metrics redesign' })).toHaveAttribute(
-        'data-placement',
-        'full',
-      );
-    });
+    const modal = await screen.findByRole('dialog', { name: 'Full page preview of Metrics redesign' });
+    expect(within(modal).getByRole('complementary', { name: 'Preview of Metrics redesign' })).toHaveAttribute(
+      'data-placement',
+      'full',
+    );
     expect(screen.getByRole('complementary', { name: 'Recent chats' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Exit full page' }));
+    fireEvent.click(within(modal).getByRole('button', { name: 'Exit full page' }));
+    expect(modal).not.toBeInTheDocument();
     expect(screen.getByRole('complementary', { name: 'Recent chats' })).toBeInTheDocument();
   });
 });
