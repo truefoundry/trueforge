@@ -1,10 +1,11 @@
 import type { TrueForge, TrueForgeApi } from '@truefoundry/trueforge-sdk';
 
-import type {
-  ArtifactAccessGrant,
-  ArtifactAccessRole,
-  ArtifactAccessServer,
-  ArtifactAccessSubjectType,
+import {
+  ARTIFACT_ACCESS_TENANT_SUBJECT_ID,
+  type ArtifactAccessGrant,
+  type ArtifactAccessRole,
+  type ArtifactAccessServer,
+  type ArtifactAccessSubjectType,
 } from '../../server/types.js';
 import { toListResult } from './chatServer.js';
 import { createTrueForgeClient, type CreateTrueForgeClientOptions } from './client.js';
@@ -15,7 +16,7 @@ export type CreateHarnessArtifactAccessServerOptions = CreateTrueForgeClientOpti
 };
 
 function isArtifactAccessSubjectType(value: string): value is ArtifactAccessSubjectType {
-  return value === 'user' || value === 'team' || value === 'virtual_account' || value === 'tenant';
+  return value === 'user' || value === 'team' || value === 'virtual_account';
 }
 
 function isArtifactAccessRole(value: string): value is ArtifactAccessRole {
@@ -30,7 +31,7 @@ async function toAccessGrants({
   assignments: TrueForgeApi.ListRoleAssignmentsResponseItem[];
 }): Promise<ArtifactAccessGrant[]> {
   const userIds = assignments
-    .filter(assignment => assignment.subject.subjectType === 'user')
+    .filter(({ subject }) => subject.subjectType === 'user' && subject.subjectId !== ARTIFACT_ACCESS_TENANT_SUBJECT_ID)
     .map(assignment => assignment.subject.subjectId);
   const users = await usersById({ client, ids: userIds });
   const grants: ArtifactAccessGrant[] = [];
@@ -42,7 +43,7 @@ async function toAccessGrants({
       subjectType,
       subjectId,
       role: assignment.role,
-      displayName: user?.displayName ?? (subjectType === 'tenant' ? null : subjectDisplayName),
+      displayName: user?.displayName ?? subjectDisplayName,
       email: user?.email ?? null,
       createdAt: assignment.createdAt.toISOString(),
     });

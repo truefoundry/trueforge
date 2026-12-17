@@ -137,7 +137,7 @@ describe('TrueFoundryAuthorizer.getPermissions session and artifact', () => {
     expect(accessControlStore.listSubjectRoleGrants).toHaveBeenLastCalledWith(
       expect.objectContaining({
         subjects: [
-          { subject_type: 'tenant', subject_id: 'default' },
+          { subject_type: 'user', subject_id: '*' },
           { subject_type: 'user', subject_id: 'alice' },
         ],
       }),
@@ -159,7 +159,7 @@ describe('TrueFoundryAuthorizer.getPermissions session and artifact', () => {
     expect(accessControlStore.listSubjectRoleGrants).toHaveBeenLastCalledWith(
       expect.objectContaining({
         subjects: [
-          { subject_type: 'tenant', subject_id: 'default' },
+          { subject_type: 'user', subject_id: '*' },
           { subject_type: 'user', subject_id: 'alice' },
           { subject_type: 'team', subject_id: 'eng' },
         ],

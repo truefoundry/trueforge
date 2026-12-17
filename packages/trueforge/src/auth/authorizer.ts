@@ -1,5 +1,5 @@
 import type { ISessionStore } from '@truefoundry/trueforge-core/agent-session';
-import type { IAccessControlStore, RoleGrantSubject } from '../db/accessControlStore';
+import { ALL_USERS_SUBJECT_ID, type IAccessControlStore, type RoleGrantSubject } from '../db/accessControlStore';
 import type { AgentRecord, IAgentStore } from '../db/agentStore';
 import type { IArtifactStore } from '../db/artifactStore';
 import type { ISandboxEnvironmentStore } from '../db/sandboxEnvironmentStore';
@@ -114,9 +114,9 @@ export async function resolveSandboxEnvironmentPermissions(input: {
   return resolvedPermissions('sandbox_environment', data);
 }
 
-/** The tenant, plus the caller when the caller is a user. */
+/** Everyone in the tenant, plus the caller when the caller is a user. */
 function tenantAndUserSubjects(requestContext: RequestContext): RoleGrantSubject[] {
-  const subjects: RoleGrantSubject[] = [{ subject_type: 'tenant', subject_id: requestContext.tenant_id }];
+  const subjects: RoleGrantSubject[] = [{ subject_type: 'user', subject_id: ALL_USERS_SUBJECT_ID }];
   if (requestContext.subject.type === 'user') {
     subjects.push({ subject_type: 'user', subject_id: requestContext.subject.id });
   }

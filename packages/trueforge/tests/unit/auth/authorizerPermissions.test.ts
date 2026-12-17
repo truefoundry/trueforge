@@ -215,8 +215,8 @@ describe('TrueForgeAuthorizer.getPermissions', () => {
       listSubjectRoleGrants: jest.fn(async () => [
         {
           resource_id: 's-own-shared',
-          subject_type: 'tenant' as const,
-          subject_id: 'default',
+          subject_type: 'user' as const,
+          subject_id: '*',
           role: 'session-viewer',
           created_at: '',
         },
@@ -229,8 +229,8 @@ describe('TrueForgeAuthorizer.getPermissions', () => {
         },
         {
           resource_id: 's-tenant',
-          subject_type: 'tenant' as const,
-          subject_id: 'default',
+          subject_type: 'user' as const,
+          subject_id: '*',
           role: 'session-viewer',
           created_at: '',
         },
@@ -260,7 +260,7 @@ describe('TrueForgeAuthorizer.getPermissions', () => {
       resource_type: 'session',
       resource_ids: ['s-own', 's-own-shared', 's-user', 's-tenant', 's-none'],
       subjects: [
-        { subject_type: 'tenant', subject_id: 'default' },
+        { subject_type: 'user', subject_id: '*' },
         { subject_type: 'user', subject_id: 'alice' },
       ],
     });
@@ -283,8 +283,8 @@ describe('TrueForgeAuthorizer.getPermissions', () => {
         grant('a-unknown', 'admin'),
         {
           resource_id: 'a-tenant',
-          subject_type: 'tenant' as const,
-          subject_id: 'default',
+          subject_type: 'user' as const,
+          subject_id: '*',
           role: 'artifact-editor',
           created_at: '',
         },
@@ -327,7 +327,7 @@ describe('TrueForgeAuthorizer.getPermissions', () => {
       ]),
     };
     const teamStore = { getCallerTeamIds: jest.fn(async () => ['eng']) };
-    const tenantWide = { subject_type: 'tenant', subject_id: 'default' };
+    const tenantWide = { subject_type: 'user', subject_id: '*' };
 
     expect(
       await authorizer.getPermissions({
@@ -388,7 +388,7 @@ describe('TrueForgeAuthorizer.getPermissions', () => {
       1,
       expect.objectContaining({
         subjects: [
-          { subject_type: 'tenant', subject_id: 'default' },
+          { subject_type: 'user', subject_id: '*' },
           { subject_type: 'user', subject_id: 'alice' },
           { subject_type: 'team', subject_id: 'eng' },
           { subject_type: 'team', subject_id: 'ops' },
@@ -399,7 +399,7 @@ describe('TrueForgeAuthorizer.getPermissions', () => {
       2,
       expect.objectContaining({
         subjects: [
-          { subject_type: 'tenant', subject_id: 'default' },
+          { subject_type: 'user', subject_id: '*' },
           { subject_type: 'user', subject_id: 'alice' },
         ],
       }),

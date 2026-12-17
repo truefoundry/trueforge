@@ -1,6 +1,11 @@
 import type { GetOwnedIdsInput } from '@truefoundry/trueforge-core/agent-session';
 import { HTTPException } from 'hono/http-exception';
-import type { IAccessControlStore, ListSubjectRoleGrantsInput } from '../db/accessControlStore';
+import {
+  ALL_USERS_SUBJECT_ID,
+  type IAccessControlStore,
+  type ListSubjectRoleGrantsInput,
+  type RoleGrantSubject,
+} from '../db/accessControlStore';
 import type { IResourceOwnershipStore } from '../db/resourceOwnershipStore';
 import type { ITeamStore } from '../db/teamStore';
 import type { WithTransaction } from '../db/transaction';
@@ -90,6 +95,23 @@ function revocationKey(input: UpdateRoleAssignmentsRequestRevocation) {
   return JSON.stringify([input.resource_id, input.subject_id]);
 }
 
+/** Distinct ids of `subjects` of `subject_type` to look up; a `user` `*` is everyone, not a user. */
+function subjectIdsOfType(input: {
+  subjects: readonly RoleGrantSubject[];
+  subject_type: RoleGrantSubject['subject_type'];
+}) {
+  return [
+    ...new Set(
+      input.subjects.flatMap(subject =>
+        subject.subject_type === input.subject_type &&
+        !(subject.subject_type === 'user' && subject.subject_id === ALL_USERS_SUBJECT_ID)
+          ? [subject.subject_id]
+          : [],
+      ),
+    ),
+  ];
+}
+
 /** 404 when a resource is not visible to the caller, 403 when it is visible without MANAGE. */
 function requireManage(input: { permissions: Record<string, ResolvedPermission[]>; resource_ids: readonly string[] }) {
   for (const resource_id of input.resource_ids) {
@@ -105,10 +127,9 @@ function requireManage(input: { permissions: Record<string, ResolvedPermission[]
 
 /**
  * Rejects grants on an unsupported resource type, with a role or subject type foreign to the resource type,
- * a foreign tenant, or two roles for one subject.
+ * or two roles for one subject.
  */
 function validateGrants(input: {
-  context: RequestContext;
   resourceStores: RoleGrantDeps<unknown>['resourceStores'];
   grants: readonly RoleGrant[];
 }): void {
@@ -124,9 +145,6 @@ function validateGrants(input: {
       throw new HTTPException(422, {
         message: `A ${subject.subject_type} cannot be granted a role on resource type ${resource.resource_type}.`,
       });
-    }
-    if (subject.subject_type === 'tenant' && subject.subject_id !== input.context.tenant_id) {
-      throw new HTTPException(422, { message: 'A tenant subject must be your own tenant.' });
     }
     const key = grantKey({ ...resource, ...subject });
     if ((rolesBySubjectResource.get(key) ?? role) !== role) {
@@ -149,7 +167,7 @@ export async function updateRoleGrants<TTransaction>(input: {
   const { deps, context, grants, revocations } = input;
   const { tenant_id } = context;
   // Reject malformed grants before any lookup.
-  validateGrants({ context, resourceStores: deps.resourceStores, grants });
+  validateGrants({ resourceStores: deps.resourceStores, grants });
 
   // Revocations carry no resource type, so each store is asked which revoked ids it holds; an id held by
   // several types needs MANAGE on each. The same per-type lookup returns the granted resources' creators.
@@ -209,10 +227,9 @@ export async function updateRoleGrants<TTransaction>(input: {
     requireManage(check);
   }
 
-  // Granted users, teams, and virtual accounts must exist in the tenant.
-  const idsOfType = (subject_type: RoleAssignmentSubject['subject_type']) => [
-    ...new Set(grants.flatMap(({ subject }) => (subject.subject_type === subject_type ? [subject.subject_id] : []))),
-  ];
+  // Granted users, teams, and virtual accounts must exist in the tenant; `*` is everyone, not a user.
+  const idsOfType = (subject_type: RoleAssignmentSubject['subject_type']) =>
+    subjectIdsOfType({ subjects: grants.map(({ subject }) => subject), subject_type });
   const lookups = [
     { label: 'users', ids: idsOfType('user'), find: deps.userStore.getUsersByIds.bind(deps.userStore) },
     { label: 'teams', ids: idsOfType('team'), find: deps.teamStore.getTeamsByIds.bind(deps.teamStore) },
@@ -333,7 +350,7 @@ export async function listRoleAssignments<TTransaction>(input: {
     return role.success ? [{ ...grant, role: role.data }] : [];
   });
   const idsOfType = (subject_type: RoleAssignmentSubject['subject_type']) =>
-    grants.flatMap(grant => (grant.subject_type === subject_type ? [grant.subject_id] : []));
+    subjectIdsOfType({ subjects: grants, subject_type });
   const userIds = idsOfType('user');
   const teamIds = idsOfType('team');
   const virtualAccountIds = idsOfType('virtual_account');
@@ -356,8 +373,7 @@ export async function listRoleAssignments<TTransaction>(input: {
     subject: {
       subject_type,
       subject_id,
-      subject_display_name:
-        (subject_type === 'tenant' ? undefined : displayNames[subject_type].get(subject_id)) ?? subject_id,
+      subject_display_name: displayNames[subject_type].get(subject_id) ?? subject_id,
     },
     role,
     created_at,

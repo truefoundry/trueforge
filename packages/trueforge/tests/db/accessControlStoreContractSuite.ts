@@ -3,7 +3,7 @@
  * Runs under jest against a fresh store per test (see backend test files).
  */
 import { AgentSpecSchema, type ISessionStore, type Subject } from '@truefoundry/trueforge-core/agent-session';
-import type { IAccessControlStore, StoredGrantSubject } from '../../src/db/accessControlStore';
+import type { IAccessControlStore, RoleGrantSubject } from '../../src/db/accessControlStore';
 import type { WithTransaction } from '../../src/db/transaction';
 import { ROLE_GRANT_MAX_RESOURCE_IDS } from '../../src/schemas/roles';
 
@@ -24,7 +24,7 @@ export interface AccessControlStoreContractEnv<TTransaction> {
   deleteSession: (input: { tenant_id: string; session_id: string }) => Promise<void>;
   /** Inserts a raw `access_control` row, for resources without a grant writer. */
   seedRoleGrant: (
-    input: { tenant_id: string; resource_type: string; resource_id: string; role: string } & StoredGrantSubject,
+    input: { tenant_id: string; resource_type: string; resource_id: string; role: string } & RoleGrantSubject,
   ) => Promise<void>;
 }
 
@@ -55,14 +55,13 @@ function user(subject_id: string) {
   return { subject_type: 'user' as const, subject_id };
 }
 
-function tenant(subject_id: string) {
-  return { subject_type: 'tenant' as const, subject_id };
-}
+/** The tenant-wide grant subject. */
+const EVERYONE = user('*');
 
 export function runAccessControlStoreContractSuite<TTransaction>(
   getEnv: () => AccessControlStoreContractEnv<TTransaction>,
 ): void {
-  async function grant(session_id: string, subjects: ReturnType<typeof user | typeof tenant>[]) {
+  async function grant(session_id: string, subjects: RoleGrantSubject[]) {
     await getEnv().store.createAccessGrants({ tenant_id: TENANT, session_id, subjects });
   }
 
@@ -136,16 +135,16 @@ export function runAccessControlStoreContractSuite<TTransaction>(
       for (const session_id of ['s1', 's2', 's3']) {
         await seedSession({ tenant_id: TENANT, session_id });
       }
-      await grant('s1', [user('alice'), tenant(TENANT)]);
+      await grant('s1', [user('alice'), EVERYONE]);
       await grant('s2', [user('bob')]);
-      await grant('s3', [tenant(TENANT)]);
+      await grant('s3', [EVERYONE]);
     });
 
     it('returns grants for every requested session, ordered by session', async () => {
       const grants = await getEnv().store.listAccessGrants({ tenant_id: TENANT, session_ids: ['s2', 's1'] });
 
       expect(grants.map(record => [record.session_id, record.subject_type, record.subject_id])).toEqual([
-        ['s1', 'tenant', TENANT],
+        ['s1', 'user', '*'],
         ['s1', 'user', 'alice'],
         ['s2', 'user', 'bob'],
       ]);
@@ -155,13 +154,13 @@ export function runAccessControlStoreContractSuite<TTransaction>(
       const grants = await getEnv().store.listAccessGrants({
         tenant_id: TENANT,
         session_ids: ['s1', 's2', 's3'],
-        subjects: [tenant(TENANT), user('bob'), tenant('alice')],
+        subjects: [EVERYONE, user('bob'), { subject_type: 'team', subject_id: 'alice' }],
       });
 
       expect(grants.map(record => [record.session_id, record.subject_type, record.subject_id])).toEqual([
-        ['s1', 'tenant', TENANT],
+        ['s1', 'user', '*'],
         ['s2', 'user', 'bob'],
-        ['s3', 'tenant', TENANT],
+        ['s3', 'user', '*'],
       ]);
     });
 
@@ -180,7 +179,7 @@ export function runAccessControlStoreContractSuite<TTransaction>(
       }
       await grant('s1', [user('alice')]);
       await grant('s1', [user('bob')]);
-      await grant('s1', [tenant(TENANT)]);
+      await grant('s1', [EVERYONE]);
       await grant('s2', [user('alice')]);
     });
 
@@ -203,21 +202,19 @@ export function runAccessControlStoreContractSuite<TTransaction>(
       }
     });
 
-    it('matches a tenant-wide grant through the tenant subject and returns it as that subject', async () => {
+    it('matches the tenant-wide grant through the `user` / `*` subject', async () => {
       const { store } = getEnv();
       const input = { tenant_id: TENANT, resource_type: 'session', resource_ids: ['s1', 's2'] };
 
-      const grants = await store.listSubjectRoleGrants({ ...input, subjects: [tenant(TENANT)] });
+      const grants = await store.listSubjectRoleGrants({ ...input, subjects: [EVERYONE] });
       expect(grants.map(record => [record.resource_id, record.subject_type, record.subject_id, record.role])).toEqual([
-        ['s1', 'tenant', TENANT, 'session-viewer'],
+        ['s1', 'user', '*', 'session-viewer'],
       ]);
-      expect(await store.listSubjectRoleGrants({ ...input, subjects: [tenant(OTHER_TENANT)] })).toEqual([]);
     });
 
     it('reads tenant-wide and other subjects on artifacts', async () => {
       const { store, seedRoleGrant } = getEnv();
       const artifactGrant = { tenant_id: TENANT, resource_type: 'artifact', resource_id: 'a1' };
-      // Tenant-wide grants are stored as `user` / `*`.
       await seedRoleGrant({ ...artifactGrant, subject_type: 'user', subject_id: '*', role: 'artifact-viewer' });
       await seedRoleGrant({ ...artifactGrant, subject_type: 'team', subject_id: 'eng', role: 'artifact-editor' });
 
@@ -225,16 +222,16 @@ export function runAccessControlStoreContractSuite<TTransaction>(
         tenant_id: TENANT,
         resource_type: 'artifact',
         resource_ids: ['a1'],
-        subjects: [tenant(TENANT), user('alice')],
+        subjects: [EVERYONE, user('alice')],
       });
       expect(shared.map(record => [record.subject_type, record.subject_id, record.role])).toEqual([
-        ['tenant', TENANT, 'artifact-viewer'],
+        ['user', '*', 'artifact-viewer'],
       ]);
 
       const { data } = await store.listResourceRoleGrants({ ...artifactGrant, limit: 10, page_token: undefined });
       expect(data.map(record => [record.subject_type, record.subject_id, record.role]).sort()).toEqual([
         ['team', 'eng', 'artifact-editor'],
-        ['tenant', TENANT, 'artifact-viewer'],
+        ['user', '*', 'artifact-viewer'],
       ]);
     });
 
@@ -244,7 +241,7 @@ export function runAccessControlStoreContractSuite<TTransaction>(
         tenant_id: TENANT,
         resource_type: 'session',
         resource_ids: ['s2', 's1', 's2'],
-        subjects: [user('alice'), tenant(TENANT)],
+        subjects: [user('alice'), EVERYONE],
       };
 
       const [first, again] = await withTransaction(async transaction => [
@@ -318,15 +315,14 @@ export function runAccessControlStoreContractSuite<TTransaction>(
       expect(await store.listSubjectRoleGrants({ ...input, subjects: [] })).toEqual([]);
     });
 
-    it('creates role grants, stores a tenant subject as tenant-wide, and keeps existing grants', async () => {
+    it('creates role grants, including the tenant-wide one, and keeps existing grants', async () => {
       const { store } = getEnv();
       const resource = { resource_type: 'artifact', resource_id: 'a1' };
       await store.createRoleGrants({
         tenant_id: TENANT,
         grants: [
           { ...resource, subject: user('alice'), role: 'artifact-editor' },
-          { ...resource, subject: tenant(TENANT), role: 'artifact-viewer' },
-          { ...resource, subject: tenant(OTHER_TENANT), role: 'artifact-viewer' },
+          { ...resource, subject: EVERYONE, role: 'artifact-viewer' },
         ],
       });
       const page = { tenant_id: TENANT, ...resource, limit: 10, page_token: undefined };
@@ -339,14 +335,14 @@ export function runAccessControlStoreContractSuite<TTransaction>(
 
       expect(await store.listResourceRoleGrants(page)).toEqual(original);
       expect(original.data.map(record => [record.subject_type, record.subject_id, record.role]).sort()).toEqual([
-        ['tenant', TENANT, 'artifact-viewer'],
+        ['user', '*', 'artifact-viewer'],
         ['user', 'alice', 'artifact-editor'],
       ]);
       const shared = await store.listSubjectRoleGrants({
         tenant_id: TENANT,
         resource_type: 'artifact',
         resource_ids: ['a1'],
-        subjects: [tenant(TENANT)],
+        subjects: [EVERYONE],
       });
       expect(shared.map(record => record.role)).toEqual(['artifact-viewer']);
     });
@@ -374,7 +370,7 @@ export function runAccessControlStoreContractSuite<TTransaction>(
       expect(data).toEqual([]);
     });
 
-    it('deletes every role a subject id holds on a resource id of any type, matching the tenant ID to the tenant-wide grant', async () => {
+    it('deletes every role a subject id holds on a resource id of any type, including the tenant-wide grant', async () => {
       const { store, seedRoleGrant } = getEnv();
       const artifact = { tenant_id: TENANT, resource_type: 'artifact', resource_id: 'a1' };
       await seedRoleGrant({ ...artifact, subject_type: 'user', subject_id: 'alice', role: 'artifact-viewer' });
@@ -395,24 +391,21 @@ export function runAccessControlStoreContractSuite<TTransaction>(
       });
 
       const remaining = await store.listResourceRoleGrants({ ...artifact, limit: 10, page_token: undefined });
-      expect(remaining.data.map(record => [record.subject_type, record.subject_id]).sort()).toEqual([
-        ['team', 'eng'],
-        ['tenant', TENANT],
-      ]);
+      expect(remaining.data.map(record => [record.subject_type, record.subject_id]).sort()).toEqual([['team', 'eng']]);
       // The id matches grants of every resource type.
       expect((await store.listResourceRoleGrants({ ...artifactS1, limit: 10, page_token: undefined })).data).toEqual(
         [],
       );
-      expect((await subjectIds('s1')).sort()).toEqual(['bob', TENANT]);
+      expect((await subjectIds('s1')).sort()).toEqual(['*', 'bob']);
       expect(await subjectIds('s2')).toEqual(['alice']);
 
       await store.deleteRoleGrants({
         tenant_id: OTHER_TENANT,
-        revocations: [{ resource_id: 'a1', subject_id: OTHER_TENANT }],
+        revocations: [{ resource_id: 'a1', subject_id: 'eng' }],
       });
-      await store.deleteRoleGrants({ tenant_id: TENANT, revocations: [{ resource_id: 's1', subject_id: TENANT }] });
+      await store.deleteRoleGrants({ tenant_id: TENANT, revocations: [{ resource_id: 's1', subject_id: '*' }] });
       expect((await store.listResourceRoleGrants({ ...artifact, limit: 10, page_token: undefined })).data).toHaveLength(
-        2,
+        1,
       );
       expect(await subjectIds('s1')).toEqual(['bob']);
     });
@@ -431,7 +424,7 @@ export function runAccessControlStoreContractSuite<TTransaction>(
 
       const all = [...first.data, ...second.data];
       expect(all.map(record => [record.subject_type, record.subject_id]).sort()).toEqual([
-        ['tenant', TENANT],
+        ['user', '*'],
         ['user', 'alice'],
         ['user', 'bob'],
       ]);

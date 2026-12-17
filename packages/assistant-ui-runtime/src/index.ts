@@ -91,6 +91,7 @@ export { useTrueForgeAgentRuntime } from './useTrueForgeAgentRuntime.js';
 
 export {
   APPROVAL_DECISION_STATUS,
+  ARTIFACT_ACCESS_TENANT_SUBJECT_ID,
   EVENT_TYPE,
   SYSTEM_TOOL_NAME,
   TOOL_APPROVAL_POLICY_ACTION_TYPE,

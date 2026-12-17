@@ -7,8 +7,8 @@ import type * as serializers from "../index.js";
 export const RoleAssignmentSubjectType: core.serialization.Schema<
     serializers.RoleAssignmentSubjectType.Raw,
     TrueForge.RoleAssignmentSubjectType
-> = core.serialization.enum_(["user", "team", "virtual_account", "tenant"]);
+> = core.serialization.enum_(["user", "team", "virtual_account"]);
 
 export declare namespace RoleAssignmentSubjectType {
-    export type Raw = "user" | "team" | "virtual_account" | "tenant";
+    export type Raw = "user" | "team" | "virtual_account";
 }

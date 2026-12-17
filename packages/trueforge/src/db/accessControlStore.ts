@@ -1,71 +1,24 @@
 import type { TokenPagination } from '@truefoundry/trueforge-core/agent-session';
 import type { ResolvedPermission } from '../schemas/permissions';
 import { ROLE_GRANT_MAX_RESOURCE_IDS, type Role, type RoleResourceType } from '../schemas/roles';
-import type { SessionGrantSubject, SessionGrantSubjectType } from '../schemas/sessionGrant';
 
 export const SESSION_RESOURCE_TYPE = 'session';
 /** `subject_id` of a `user` row that grants everyone in the tenant. */
-const ALL_USERS_SUBJECT_ID = '*';
+export const ALL_USERS_SUBJECT_ID = '*';
 
 export const ACCESS_CONTROL_SUBJECT_TYPES = ['user', 'team', 'virtual_account'] as const;
 export type AccessControlSubjectType = (typeof ACCESS_CONTROL_SUBJECT_TYPES)[number];
 
-export interface StoredGrantSubject {
-  subject_type: AccessControlSubjectType;
-  subject_id: string;
-}
-
-/** A `tenant` subject is everyone in the tenant. */
+/** A subject as stored: `user` with `ALL_USERS_SUBJECT_ID` is everyone in the tenant. */
 export interface RoleGrantSubject {
-  subject_type: AccessControlSubjectType | 'tenant';
-  subject_id: string;
-}
-
-/** Tenant subjects are stored as `user` / `*`; another tenant's subject matches nothing and is dropped. */
-export function toStoredGrantSubjects(input: {
-  tenant_id: string;
-  subjects: readonly RoleGrantSubject[];
-}): StoredGrantSubject[] {
-  return input.subjects.flatMap((subject): StoredGrantSubject[] => {
-    if (subject.subject_type !== 'tenant') {
-      return [{ subject_type: subject.subject_type, subject_id: subject.subject_id }];
-    }
-    return subject.subject_id === input.tenant_id ? [{ subject_type: 'user', subject_id: ALL_USERS_SUBJECT_ID }] : [];
-  });
-}
-
-/** A tenant ID stands for the tenant-wide grant; a raw `*` matches nothing. */
-export function toStoredSubjectId(input: { tenant_id: string; subject_id: string }): string | undefined {
-  if (input.subject_id === ALL_USERS_SUBJECT_ID) {
-    return undefined;
-  }
-  return input.subject_id === input.tenant_id ? ALL_USERS_SUBJECT_ID : input.subject_id;
-}
-
-/** Session grants only expose user and tenant subjects, so other subject types are skipped. */
-export function fromStoredGrantSubject(input: {
-  tenant_id: string;
   subject_type: AccessControlSubjectType;
   subject_id: string;
-}): SessionGrantSubject | undefined {
-  if (input.subject_type !== 'user') {
-    return undefined;
-  }
-  return input.subject_id === ALL_USERS_SUBJECT_ID
-    ? { subject_type: 'tenant', subject_id: input.tenant_id }
-    : { subject_type: 'user', subject_id: input.subject_id };
-}
-
-export function fromStoredRoleGrantSubject(input: { tenant_id: string } & StoredGrantSubject): RoleGrantSubject {
-  return input.subject_type === 'user' && input.subject_id === ALL_USERS_SUBJECT_ID
-    ? { subject_type: 'tenant', subject_id: input.tenant_id }
-    : { subject_type: input.subject_type, subject_id: input.subject_id };
 }
 
 export interface AccessGrantRecord {
   tenant_id: string;
   session_id: string;
-  subject_type: SessionGrantSubjectType;
+  subject_type: AccessControlSubjectType;
   subject_id: string;
   /** ISO-8601 UTC instant. */
   created_at: string;
@@ -75,21 +28,21 @@ export interface CreateAccessGrantsInput {
   tenant_id: string;
   session_id: string;
   /** Non-empty and de-duplicated by the caller. */
-  subjects: SessionGrantSubject[];
+  subjects: RoleGrantSubject[];
 }
 
 export interface ListAccessGrantsInput {
   tenant_id: string;
   session_ids: readonly string[];
   /** When set, only grants for these subjects. */
-  subjects?: readonly SessionGrantSubject[];
+  subjects?: readonly RoleGrantSubject[];
 }
 
 export interface DeleteAccessGrantsInput {
   tenant_id: string;
   session_id: string;
   /** Non-empty and de-duplicated by the caller. */
-  subjects: SessionGrantSubject[];
+  subjects: RoleGrantSubject[];
 }
 
 export interface RoleGrantRecord extends RoleGrantSubject {

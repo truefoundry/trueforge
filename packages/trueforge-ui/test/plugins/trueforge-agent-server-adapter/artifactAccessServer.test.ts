@@ -108,9 +108,9 @@ describe('createHarnessArtifactAccessServer', () => {
             ASSIGNMENT,
             {
               subject: {
-                subject_type: 'tenant',
-                subject_id: 'tenant-1',
-                subject_display_name: 'tenant-1',
+                subject_type: 'user',
+                subject_id: '*',
+                subject_display_name: '*',
               },
               role: 'artifact-editor',
               created_at: '2026-10-28T00:00:00.000Z',
@@ -139,10 +139,10 @@ describe('createHarnessArtifactAccessServer', () => {
           createdAt: '2026-10-28T00:00:00.000Z',
         },
         {
-          subjectType: 'tenant',
-          subjectId: 'tenant-1',
+          subjectType: 'user',
+          subjectId: '*',
           role: 'artifact-editor',
-          displayName: null,
+          displayName: '*',
           email: null,
           createdAt: '2026-10-28T00:00:00.000Z',
         },

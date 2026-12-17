@@ -9,13 +9,12 @@ T_Result = typing.TypeVar("T_Result")
 
 class RoleAssignmentSubjectType(enum.StrEnum):
     """
-    Kind of subject. A `tenant` subject is everyone in the tenant.
+    Kind of subject.
     """
 
     USER = "user"
     TEAM = "team"
     VIRTUAL_ACCOUNT = "virtual_account"
-    TENANT = "tenant"
     _UNKNOWN = "__ROLEASSIGNMENTSUBJECTTYPE_UNKNOWN__"
     """
     This member is used for forward compatibility. If the value is not recognized by the enum, it will be stored here, and the raw value is accessible through `.value`.
@@ -32,7 +31,6 @@ class RoleAssignmentSubjectType(enum.StrEnum):
         user: typing.Callable[[], T_Result],
         team: typing.Callable[[], T_Result],
         virtual_account: typing.Callable[[], T_Result],
-        tenant: typing.Callable[[], T_Result],
         _unknown_member: typing.Callable[[str], T_Result],
     ) -> T_Result:
         if self is RoleAssignmentSubjectType.USER:
@@ -41,6 +39,4 @@ class RoleAssignmentSubjectType(enum.StrEnum):
             return team()
         if self is RoleAssignmentSubjectType.VIRTUAL_ACCOUNT:
             return virtual_account()
-        if self is RoleAssignmentSubjectType.TENANT:
-            return tenant()
         return _unknown_member(self._value_)
