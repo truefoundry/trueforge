@@ -1,3 +1,4 @@
+import { S3Client } from '@aws-sdk/client-s3';
 import {
   type CreateTurnUserMessage,
   InvalidPageTokenError,
@@ -13,7 +14,7 @@ import type {
   ListArtifactsInput,
   UpdateArtifactInput,
 } from '../../../src/db/artifactStore';
-import type { IServerObjectStore } from '../../../src/objectStore/IServerObjectStore';
+import { S3ObjectStore } from '../../../src/objectStore/S3ObjectStore';
 import type { Role } from '../../../src/schemas/roles';
 
 const SUBJECT: Subject = { subject_id: 'u1', subject_type: 'user', subject_display_name: 'User' };
@@ -23,12 +24,12 @@ const REQUEST_CONTEXT: RequestContext = {
   roles: [],
   user_credential: 'token',
 };
-const OBJECT_STORE: IServerObjectStore = {
-  presignPut: () => Promise.resolve({ url: 'https://s3.test/a', headers: {} }),
-  presignGet: () => Promise.resolve('https://s3.test/a'),
-  listObjects: () => Promise.resolve([]),
-  deleteObjects: () => Promise.resolve(),
-};
+const OBJECT_STORE = new S3ObjectStore({
+  client: new S3Client({ region: 'us-east-1', credentials: { accessKeyId: 'AKIAFAKE', secretAccessKey: 'fake' } }),
+  bucket: 'bucket',
+  prefix: '',
+  presignTtlSeconds: 300,
+});
 const FILES_METADATA = { entry_point: 'index.html', total_bytes: 5, root_path: 'artifacts/t1/art-new/p1' };
 
 function artifactRecord(overrides: Partial<ArtifactRecord> = {}): ArtifactRecord {
@@ -50,7 +51,7 @@ function setup(
     teamRole?: Role;
     nextPageToken?: string;
     listError?: Error;
-    objectStore?: IServerObjectStore | undefined;
+    objectStore?: S3ObjectStore | undefined;
     overrides?: Partial<Parameters<typeof resolveTurnArtifactsProvider>[0]>;
   } = {},
 ) {

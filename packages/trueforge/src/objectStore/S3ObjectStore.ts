@@ -6,13 +6,12 @@ import {
   S3Client,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import type { ArtifactFile, ObjectStoreEntry } from '@truefoundry/trueforge-core/core';
+import type { ArtifactFile, IObjectStore, ObjectStoreEntry } from '@truefoundry/trueforge-core/core';
 import type { S3Config } from '../config';
-import type { IServerObjectStore } from './IServerObjectStore';
 
 const DELETE_OBJECTS_MAX_KEYS = 1000;
 
-export class S3ObjectStore implements IServerObjectStore {
+export class S3ObjectStore implements IObjectStore {
   readonly #client: S3Client;
   readonly #bucket: string;
   readonly #prefix: string;
@@ -80,6 +79,7 @@ export class S3ObjectStore implements IServerObjectStore {
     return [...files, ...dirs];
   }
 
+  /** Deletes every file whose path starts with `prefix`. */
   async deleteObjects({ prefix }: { prefix: string }) {
     const keys = (await this.listObjects({ prefix, single_level: false })).map(file => this.#key(file.relative_path));
     for (let start = 0; start < keys.length; start += DELETE_OBJECTS_MAX_KEYS) {

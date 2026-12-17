@@ -1,3 +1,4 @@
+import { S3Client } from '@aws-sdk/client-s3';
 import type { Subject } from '@truefoundry/trueforge-core/agent-session';
 import { MAX_ARTIFACT_NAME_LENGTH, type ObjectStoreEntry } from '@truefoundry/trueforge-core/core';
 import { createArtifactsRouter } from '../../../src/apis/artifacts';
@@ -14,7 +15,7 @@ import { SqliteAccessControlStore } from '../../../src/db/sqlite/access-control-
 import { SqliteArtifactStore } from '../../../src/db/sqlite/artifact-store/SqliteArtifactStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
 import type { ITeamStore } from '../../../src/db/teamStore';
-import type { IServerObjectStore } from '../../../src/objectStore/IServerObjectStore';
+import { S3ObjectStore } from '../../../src/objectStore/S3ObjectStore';
 import type { ResolveObjectStore } from '../../../src/resolvers';
 import {
   GetArtifactResponseSchema,
@@ -39,17 +40,24 @@ const DIRECTORIES: Record<string, ObjectStoreEntry[]> = {
     { is_dir: false, relative_path: `${ROOT_PATH}/data/a.csv`, size_bytes: 3, last_modified: LAST_MODIFIED },
   ],
 };
-const deletedPrefixes: string[] = [];
-const OBJECT_STORE: IServerObjectStore = {
-  presignPut: () => Promise.reject(new Error('unused')),
-  presignGet: ({ relative_path }) => Promise.resolve(`https://s3.test/${relative_path}`),
-  listObjects: ({ prefix, single_level }) =>
-    single_level ? Promise.resolve(DIRECTORIES[prefix] ?? []) : Promise.reject(new Error('unused')),
-  deleteObjects: ({ prefix }) => {
-    deletedPrefixes.push(prefix);
-    return Promise.resolve();
-  },
-};
+function createObjectStore() {
+  const store = new S3ObjectStore({
+    client: new S3Client({ region: 'us-east-1', credentials: { accessKeyId: 'AKIAFAKE', secretAccessKey: 'fake' } }),
+    bucket: 'bucket',
+    prefix: '',
+    presignTtlSeconds: 300,
+  });
+  jest
+    .spyOn(store, 'presignGet')
+    .mockImplementation(({ relative_path }) => Promise.resolve(`https://s3.test/${relative_path}`));
+  jest
+    .spyOn(store, 'listObjects')
+    .mockImplementation(({ prefix, single_level }) =>
+      single_level ? Promise.resolve(DIRECTORIES[prefix] ?? []) : Promise.reject(new Error('unused')),
+    );
+  return { store, deleteObjects: jest.spyOn(store, 'deleteObjects').mockResolvedValue() };
+}
+const { store: OBJECT_STORE, deleteObjects } = createObjectStore();
 
 const TEAMS: ITeamStore = {
   getCallerTeamIds: ({ context }) => Promise.resolve(context.subject.id === 'team-member' ? ['eng'] : []),
@@ -332,17 +340,18 @@ describe('artifacts router', () => {
     const response = await app.request(`/${artifact.id}`, { method: 'DELETE' });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({});
-    expect(deletedPrefixes).toContain(`artifacts/${STANDALONE_REQUEST_CONTEXT.tenant_id}/${artifact.id}/`);
+    expect(deleteObjects).toHaveBeenCalledWith({
+      prefix: `artifacts/${STANDALONE_REQUEST_CONTEXT.tenant_id}/${artifact.id}/`,
+    });
     expect((await app.request(`/${artifact.id}`)).status).toBe(404);
     expect((await app.request(`/${artifact.id}`, { method: 'DELETE' })).status).toBe(404);
   });
 
   it('keeps the artifact when deleting its files fails', async () => {
     const artifact = await createArtifact({ name: 'Kept' });
-    const failing = appAs(STANDALONE_REQUEST_CONTEXT, () => ({
-      ...OBJECT_STORE,
-      deleteObjects: () => Promise.reject(new Error('object store down')),
-    }));
+    const { store: failingStore, deleteObjects: failingDelete } = createObjectStore();
+    failingDelete.mockRejectedValue(new Error('object store down'));
+    const failing = appAs(STANDALONE_REQUEST_CONTEXT, () => failingStore);
     expect((await failing.request(`/${artifact.id}`, { method: 'DELETE' })).status).toBe(500);
     expect((await app.request(`/${artifact.id}`)).status).toBe(200);
   });
