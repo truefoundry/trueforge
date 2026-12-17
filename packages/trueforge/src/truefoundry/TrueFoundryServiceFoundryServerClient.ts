@@ -869,13 +869,14 @@ export class TrueFoundryServiceFoundryServerClient {
   /**
    * Exchange a TrueFoundry API key for dual agent-scoped tokens.
    * Wire `actorToken` is the agent identity. Wire `subjectToken` is the user with the agent in `act`.
+   * Without a `subject` (the agent acting on its own), both are the agent identity's token.
    * Authenticated with the server API key, not the user bearer.
    *
    * This is where agent access is enforced for saved-agent turns (including schedules): ServiceFoundry
    * checks the subject's USE_AGENT grant (agent RBAC lives there) before minting tokens.
    */
   async vendToken(input: {
-    subject: { id: string; type: string; display_name: string };
+    subject?: { id: string; type: string; display_name: string };
     agentId: string;
     tenantName: string;
   }): Promise<VendedTokens> {
@@ -887,7 +888,7 @@ export class TrueFoundryServiceFoundryServerClient {
       body: {
         identity: {
           tenantName: input.tenantName,
-          subject: { id: input.subject.id, type: input.subject.type },
+          ...(input.subject === undefined ? {} : { subject: { id: input.subject.id, type: input.subject.type } }),
           actor: { id: input.agentId, type: 'agent' },
         },
       },

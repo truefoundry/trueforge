@@ -75,6 +75,28 @@ export interface DeleteChannelInput {
   id: string;
 }
 
+/** A session's subscription to a conversation thread on a channel: the thread's messages continue that session. */
+export interface ChannelSubscriptionRecord {
+  tenant_id: string;
+  channel_id: string;
+  /** Channel-specific thread key, e.g. `slack:<team>:<channel>:<thread_ts>`. */
+  thread_ref: string;
+  session_id: string;
+}
+
+export interface GetChannelSubscriptionInput {
+  tenant_id: string;
+  channel_id: string;
+  thread_ref: string;
+}
+
+export interface CreateChannelSubscriptionInput {
+  tenant_id: string;
+  channel_id: string;
+  thread_ref: string;
+  session_id: string;
+}
+
 /** The agent already has a channel of this type. */
 export class ChannelAgentTypeConflictError extends Error {
   readonly type: ChannelType;
@@ -127,4 +149,13 @@ export interface IChannelStore<TTransaction = never> {
   updateChannel(input: UpdateChannelInput, transaction?: TTransaction): Promise<ChannelRecord | undefined>;
   /** Returns whether a row was removed. */
   deleteChannel(input: DeleteChannelInput, transaction?: TTransaction): Promise<boolean>;
+  getChannelSubscription(
+    input: GetChannelSubscriptionInput,
+    transaction?: TTransaction,
+  ): Promise<ChannelSubscriptionRecord | undefined>;
+  /** Subscribes the session to the thread unless another session already is; returns the subscription that holds. */
+  createChannelSubscription(
+    input: CreateChannelSubscriptionInput,
+    transaction?: TTransaction,
+  ): Promise<ChannelSubscriptionRecord>;
 }

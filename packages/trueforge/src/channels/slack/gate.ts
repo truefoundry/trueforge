@@ -12,8 +12,10 @@ export interface InboundMessage {
   isThreadReply: boolean;
 }
 
+export type InboundRespondReason = 'mention' | 'dm' | 'thread_reply';
+
 export type InboundDecision =
-  | { action: 'respond'; reason: 'mention' | 'dm' | 'thread_reply' }
+  | { action: 'respond'; reason: InboundRespondReason }
   | {
       action: 'ignore';
       reason:

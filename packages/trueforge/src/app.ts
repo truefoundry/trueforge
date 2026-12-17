@@ -555,6 +555,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
     sessionStore: deps.sessionStore,
     webSearchProviderStore: deps.webSearchProviderStore,
     configurationStore: deps.configurationStore,
+    redis: deps.redis,
   };
   app.route(
     '/api/internal/schedules',
@@ -600,8 +601,8 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
   app.route(
     SLACK_WEBHOOK_PATH,
     createSlackWebhookRouter({
+      ...scheduleTurnExecutionRouterDeps,
       channelStore: deps.channelStore,
-      logger: deps.logger,
     }),
   );
   app.route(
