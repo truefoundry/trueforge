@@ -11,12 +11,12 @@ import { DEFAULT_SESSION_TIME_WINDOW_MS } from '../../utils/sessionShareUrl.js';
 
 const MS_PER_MINUTE = 60 * 1000;
 const MS_PER_DAY = 24 * 60 * MS_PER_MINUTE;
-/** Daily cost series length. Meters use the session time window below. */
-export const AGENT_LIBRARY_SPARKLINE_DAYS = 14;
 /** Day count of `DEFAULT_SESSION_TIME_WINDOW_MS`, which the library meters query uses. */
 export const AGENT_LIBRARY_METERS_WINDOW_DAYS = DEFAULT_SESSION_TIME_WINDOW_MS / MS_PER_DAY;
+/** Daily sessions series length; matches the meters window. */
+export const AGENT_LIBRARY_SPARKLINE_DAYS = AGENT_LIBRARY_METERS_WINDOW_DAYS;
 const SPARKLINE_WINDOW_MS = AGENT_LIBRARY_SPARKLINE_DAYS * MS_PER_DAY;
-const CHART_NAME = 'sessions_cost_over_time';
+const CHART_NAME = 'sessions_over_time';
 
 export type AgentLibraryDailyPoint = {
   timestamp: string;
@@ -24,7 +24,6 @@ export type AgentLibraryDailyPoint = {
 };
 
 export type AgentLibraryUsageStats = {
-  totalSessions: number | null;
   /** Spend on the sessions the viewer created. */
   createdByMeCostUsd: number | null;
   /** Spend across every user's sessions; null when the viewer may not see it. */
@@ -46,7 +45,7 @@ function meterPair(
   return { createdByMe: finite(match.createdByMeAggregateValue), total: finite(match.aggregateValue) };
 }
 
-/** Columns that show one number per agent prefer the agent-wide figure. */
+/** Prefer the agent-wide figure when the viewer can see it. */
 function meterValue(meters: readonly AgentMetricMeter[], name: string): number | null {
   const { createdByMe, total } = meterPair(meters, name);
   return total ?? createdByMe;
@@ -71,7 +70,6 @@ function usageFromQueries({ meters, chart }: UsageQueries): AgentLibraryUsageSta
   const meterRows = meters?.data;
   const cost = meterRows == null ? { createdByMe: null, total: null } : meterPair(meterRows, 'total_cost_in_usd');
   return {
-    totalSessions: meterRows == null ? null : meterValue(meterRows, 'total_sessions'),
     createdByMeCostUsd: cost.createdByMe,
     totalCostUsd: cost.total,
     costPerSessionUsd: meterRows == null ? null : meterValue(meterRows, 'cost_per_session_in_usd'),
@@ -95,7 +93,7 @@ function usageWindow(): { metersStart: string; sparklineStart: string; end: stri
 }
 
 /**
- * Loads per-agent spend/session meters and a 14d cost sparkline for the
+ * Loads per-agent spend meters and a 30d sessions sparkline for the
  * visible library page. Each agent paints as its own requests finish.
  * ponytail: two requests per agent (N+1). Replace with one batched metrics
  * call if the library page grows past a few dozen rows.
