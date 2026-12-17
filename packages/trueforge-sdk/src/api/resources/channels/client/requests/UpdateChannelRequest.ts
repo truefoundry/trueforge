@@ -9,6 +9,7 @@ import type * as TrueForge from "../../../../index.js";
  *             appId: "app_id",
  *             botToken: "bot_token",
  *             signingSecret: "signing_secret",
+ *             teamId: "team_id",
  *             type: "slack"
  *         }
  *     }

@@ -91,7 +91,7 @@ class ChannelsClient:
         request_options: typing.Optional[RequestOptions] = None,
     ) -> GetChannelResponse:
         """
-        Connect an external messaging app to an agent, at most one per channel type.
+        Connect an external messaging app to an agent, at most one per channel type. The app's credentials are checked before saving.
 
         Parameters
         ----------
@@ -121,6 +121,7 @@ class ChannelsClient:
                 app_id="app_id",
                 bot_token="bot_token",
                 signing_secret="signing_secret",
+                team_id="team_id",
             ),
         )
         """
@@ -163,7 +164,7 @@ class ChannelsClient:
         self, *, channel_id: str, manifest: ChannelManifest, request_options: typing.Optional[RequestOptions] = None
     ) -> GetChannelResponse:
         """
-        Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value.
+        Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.
 
         Parameters
         ----------
@@ -194,6 +195,7 @@ class ChannelsClient:
                 app_id="app_id",
                 bot_token="bot_token",
                 signing_secret="signing_secret",
+                team_id="team_id",
             ),
         )
         """
@@ -318,7 +320,7 @@ class AsyncChannelsClient:
         request_options: typing.Optional[RequestOptions] = None,
     ) -> GetChannelResponse:
         """
-        Connect an external messaging app to an agent, at most one per channel type.
+        Connect an external messaging app to an agent, at most one per channel type. The app's credentials are checked before saving.
 
         Parameters
         ----------
@@ -353,6 +355,7 @@ class AsyncChannelsClient:
                     app_id="app_id",
                     bot_token="bot_token",
                     signing_secret="signing_secret",
+                    team_id="team_id",
                 ),
             )
 
@@ -410,7 +413,7 @@ class AsyncChannelsClient:
         self, *, channel_id: str, manifest: ChannelManifest, request_options: typing.Optional[RequestOptions] = None
     ) -> GetChannelResponse:
         """
-        Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value.
+        Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.
 
         Parameters
         ----------
@@ -446,6 +449,7 @@ class AsyncChannelsClient:
                     app_id="app_id",
                     bot_token="bot_token",
                     signing_secret="signing_secret",
+                    team_id="team_id",
                 ),
             )
 

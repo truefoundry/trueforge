@@ -16,8 +16,15 @@ const SlackChannelManifestSchema = z
   .object({
     type: z.literal('slack').describe('Channel type.'),
     app_id: z.string().trim().min(1).describe('Slack app id (`api_app_id`). A Slack app can back one channel.'),
+    team_id: z.string().trim().min(1).describe('Slack workspace id (`T…`) the app is installed in.'),
     signing_secret: z.string().min(1).describe(`Slack signing secret. ${SecretFieldDescription}`),
     bot_token: z.string().min(1).describe(`Slack bot token (xoxb-…). ${SecretFieldDescription}`),
+    continues_conversation: z
+      .boolean()
+      .default(true)
+      .describe(
+        'After the agent is mentioned in a thread, keep listening to that thread and reply without being mentioned again when a message is meant for it.',
+      ),
     status: ChannelStatusSchema.default('active'),
   })
   .strict();

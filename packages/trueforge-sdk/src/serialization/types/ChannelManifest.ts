@@ -11,8 +11,13 @@ export const ChannelManifest: core.serialization.ObjectSchema<
 > = core.serialization.object({
     appId: core.serialization.property("app_id", core.serialization.string()),
     botToken: core.serialization.property("bot_token", core.serialization.string()),
+    continuesConversation: core.serialization.property(
+        "continues_conversation",
+        core.serialization.boolean().optional(),
+    ),
     signingSecret: core.serialization.property("signing_secret", core.serialization.string()),
     status: ChannelStatus.optional(),
+    teamId: core.serialization.property("team_id", core.serialization.string()),
     type: core.serialization.stringLiteral("slack"),
 });
 
@@ -20,8 +25,10 @@ export declare namespace ChannelManifest {
     export interface Raw {
         app_id: string;
         bot_token: string;
+        continues_conversation?: boolean | null;
         signing_secret: string;
         status?: ChannelStatus.Raw | null;
+        team_id: string;
         type: "slack";
     }
 }

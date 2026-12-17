@@ -140,7 +140,7 @@ export class ChannelsClient {
     }
 
     /**
-     * Connect an external messaging app to an agent, at most one per channel type.
+     * Connect an external messaging app to an agent, at most one per channel type. The app's credentials are checked before saving.
      *
      * @param {TrueForge.CreateChannelRequest} request
      * @param {ChannelsClient.RequestOptions} requestOptions - Request-specific configuration.
@@ -149,6 +149,7 @@ export class ChannelsClient {
      * @throws {@link TrueForge.UnauthorizedError}
      * @throws {@link TrueForge.NotFoundError}
      * @throws {@link TrueForge.ConflictError}
+     * @throws {@link TrueForge.BadGatewayError}
      * @throws {@link errors.TrueForgeError}
      * @throws {@link errors.TrueForgeTimeoutError}
      *
@@ -159,6 +160,7 @@ export class ChannelsClient {
      *             appId: "app_id",
      *             botToken: "bot_token",
      *             signingSecret: "signing_secret",
+     *             teamId: "team_id",
      *             type: "slack"
      *         }
      *     })
@@ -256,6 +258,17 @@ export class ChannelsClient {
                     );
                 case 409:
                     throw new TrueForge.ConflictError(
+                        serializers.RequestErrorResponse.parseOrThrow(_response.error.body, {
+                            unrecognizedObjectKeys: "passthrough",
+                            allowUnrecognizedUnionMembers: true,
+                            allowUnrecognizedEnumValues: true,
+                            skipValidation: true,
+                            breadcrumbsPrefix: ["response"],
+                        }),
+                        _response.rawResponse,
+                    );
+                case 502:
+                    throw new TrueForge.BadGatewayError(
                         serializers.RequestErrorResponse.parseOrThrow(_response.error.body, {
                             unrecognizedObjectKeys: "passthrough",
                             allowUnrecognizedUnionMembers: true,
@@ -373,7 +386,7 @@ export class ChannelsClient {
     }
 
     /**
-     * Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value.
+     * Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.
      *
      * @param {string} channel_id - Immutable channel identifier.
      * @param {TrueForge.UpdateChannelRequest} request
@@ -383,6 +396,7 @@ export class ChannelsClient {
      * @throws {@link TrueForge.UnauthorizedError}
      * @throws {@link TrueForge.NotFoundError}
      * @throws {@link TrueForge.ConflictError}
+     * @throws {@link TrueForge.BadGatewayError}
      * @throws {@link errors.TrueForgeError}
      * @throws {@link errors.TrueForgeTimeoutError}
      *
@@ -392,6 +406,7 @@ export class ChannelsClient {
      *             appId: "app_id",
      *             botToken: "bot_token",
      *             signingSecret: "signing_secret",
+     *             teamId: "team_id",
      *             type: "slack"
      *         }
      *     })
@@ -491,6 +506,17 @@ export class ChannelsClient {
                     );
                 case 409:
                     throw new TrueForge.ConflictError(
+                        serializers.RequestErrorResponse.parseOrThrow(_response.error.body, {
+                            unrecognizedObjectKeys: "passthrough",
+                            allowUnrecognizedUnionMembers: true,
+                            allowUnrecognizedEnumValues: true,
+                            skipValidation: true,
+                            breadcrumbsPrefix: ["response"],
+                        }),
+                        _response.rawResponse,
+                    );
+                case 502:
+                    throw new TrueForge.BadGatewayError(
                         serializers.RequestErrorResponse.parseOrThrow(_response.error.body, {
                             unrecognizedObjectKeys: "passthrough",
                             allowUnrecognizedUnionMembers: true,

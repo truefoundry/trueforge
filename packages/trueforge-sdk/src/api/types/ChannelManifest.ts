@@ -7,9 +7,13 @@ export interface ChannelManifest {
     appId: string;
     /** Slack bot token (xoxb-…). Responses are redacted; on PUT, a real value sets/rotates and a redacted value keeps the stored secret. */
     botToken: string;
+    /** After the agent is mentioned in a thread, keep listening to that thread and reply without being mentioned again when a message is meant for it. */
+    continuesConversation?: boolean;
     /** Slack signing secret. Responses are redacted; on PUT, a real value sets/rotates and a redacted value keeps the stored secret. */
     signingSecret: string;
     status?: TrueForge.ChannelStatus;
+    /** Slack workspace id (`T…`) the app is installed in. */
+    teamId: string;
     /** Channel type. */
     type: "slack";
 }

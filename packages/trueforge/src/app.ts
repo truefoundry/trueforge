@@ -31,6 +31,7 @@ import { createSettingsRouter } from './apis/settings';
 import { createAvailableSkillsRouter } from './apis/skills';
 import { createTurnsRouter, type ResolveTurnExecutionStoresInput, type TurnExecutionStores } from './apis/turns';
 import { createUsersRouter } from './apis/users';
+import { createSlackWebhookRouter, SLACK_WEBHOOK_PATH } from './apis/webhook';
 import type { Authenticator } from './auth/authenticator';
 import type { Authorizer } from './auth/authorizer';
 import { areCatalogSettingsAvailable, resolveRequestContext, type RequestContext } from './auth/identity';
@@ -595,6 +596,13 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
       }),
       authMiddleware,
     ),
+  );
+  app.route(
+    SLACK_WEBHOOK_PATH,
+    createSlackWebhookRouter({
+      channelStore: deps.channelStore,
+      logger: deps.logger,
+    }),
   );
   app.route(
     '/api/v1/artifacts',
