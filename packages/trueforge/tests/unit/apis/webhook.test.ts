@@ -46,11 +46,19 @@ const SIGNING_SECRET = 'test-signing-secret';
 const THREAD_TS = '1765371234.000100';
 const THREAD_REF = `slack:T0TEAM:C0ENG:${THREAD_TS}`;
 
-function eventCallback({ appId = APP_ID, event = {} }: { appId?: string; event?: Record<string, unknown> } = {}) {
+function eventCallback({
+  appId = APP_ID,
+  teamId = 'T0TEAM',
+  event = {},
+}: {
+  appId?: string;
+  teamId?: string;
+  event?: Record<string, unknown>;
+} = {}) {
   return {
     type: 'event_callback',
     api_app_id: appId,
-    team_id: 'T0TEAM',
+    team_id: teamId,
     authorizations: [{ user_id: 'U0BOT', is_bot: true }],
     event: { type: 'app_mention', channel: 'C0ENG', user: 'U0HUMAN', ts: THREAD_TS, text: '<@U0BOT> hi', ...event },
   };
@@ -144,7 +152,13 @@ async function setup({ status = 'active' }: { status?: 'active' | 'paused' } = {
     channelStore,
     sessions: new Sessions({ sessionStore }),
   });
-  return { router, agent, channel, channelStore, sessionStore, resolveModelProviderStore, info };
+  /** Posts to the webhook, then lets the turn it starts after answering run. */
+  const send = async (init: RequestInit) => {
+    const response = await router.request('/', init);
+    await new Promise(resolve => setImmediate(resolve));
+    return response;
+  };
+  return { send, agent, channel, channelStore, sessionStore, resolveModelProviderStore, info };
 }
 
 const CLASSIFIED = 'Slack webhook: message classified';
@@ -158,15 +172,15 @@ beforeEach(() => {
 
 describe('slack webhook', () => {
   it('echoes the url_verification challenge', async () => {
-    const { router } = await setup();
-    const response = await router.request('/', signedPost({ body: { type: 'url_verification', challenge: 'c-123' } }));
+    const { send } = await setup();
+    const response = await send(signedPost({ body: { type: 'url_verification', challenge: 'c-123' } }));
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ challenge: 'c-123' });
   });
 
   it('starts a turn for a mention, running as the agent and naming the speaker', async () => {
-    const { router, agent, channel, resolveModelProviderStore, info } = await setup();
-    const response = await router.request('/', signedPost({ body: eventCallback() }));
+    const { send, agent, channel, resolveModelProviderStore, info } = await setup();
+    const response = await send(signedPost({ body: eventCallback() }));
 
     expect(response.status).toBe(200);
     expect(info).toHaveBeenCalledWith(
@@ -181,22 +195,28 @@ describe('slack webhook', () => {
       display_name: 'support',
     });
     expect(mockedStartChannelTurn).toHaveBeenCalledWith(
-      expect.objectContaining({ threadRef: THREAD_REF, subscription: undefined, content: 'hary - @U0BOT hi' }),
+      expect.objectContaining({
+        threadRef: THREAD_REF,
+        subscription: undefined,
+        content: `[From: hary in a Slack channel, thread ${THREAD_REF}, mentioned you]\n@U0BOT hi`,
+      }),
     );
     expect(mockedStartChannelTurn.mock.calls[0]?.[0].channel.id).toBe(channel.id);
     expect(info).toHaveBeenCalledWith('Slack webhook: turn started', expect.objectContaining({ turn_id: 'turn-1' }));
   });
 
   it('names the speaker by user id when Slack cannot look them up', async () => {
-    const { router } = await setup();
+    const { send } = await setup();
     mockedSlackUserName.mockRejectedValueOnce(new Error('users.info failed'));
-    await router.request('/', signedPost({ body: eventCallback() }));
-    expect(mockedStartChannelTurn).toHaveBeenCalledWith(expect.objectContaining({ content: 'U0HUMAN - @U0BOT hi' }));
+    await send(signedPost({ body: eventCallback() }));
+    expect(mockedStartChannelTurn).toHaveBeenCalledWith(
+      expect.objectContaining({ content: expect.stringMatching(/^\[From: U0HUMAN in a Slack channel,/) }),
+    );
   });
 
   it('continues a subscribed thread on a plain reply and ignores replies elsewhere', async () => {
     const unsubscribed = await setup();
-    await unsubscribed.router.request('/', signedPost({ body: eventCallback({ event: threadReply }) }));
+    await unsubscribed.send(signedPost({ body: eventCallback({ event: threadReply }) }));
     expect(mockedStartChannelTurn).not.toHaveBeenCalled();
 
     const subscribed = await setup();
@@ -216,7 +236,7 @@ describe('slack webhook', () => {
       thread_ref: THREAD_REF,
       session_id: 'session-1',
     });
-    await subscribed.router.request('/', signedPost({ body: eventCallback({ event: threadReply }) }));
+    await subscribed.send(signedPost({ body: eventCallback({ event: threadReply }) }));
     expect(mockedStartChannelTurn).toHaveBeenCalledWith(
       expect.objectContaining({ subscription: expect.objectContaining({ session_id: 'session-1' }) }),
     );
@@ -224,49 +244,55 @@ describe('slack webhook', () => {
 
   it('rejects a request not signed with the channel signing secret, even for a paused channel', async () => {
     const active = await setup();
-    const response = await active.router.request('/', signedPost({ body: eventCallback(), secret: 'wrong-secret' }));
+    const response = await active.send(signedPost({ body: eventCallback(), secret: 'wrong-secret' }));
     expect(response.status).toBe(401);
     expect(active.info).not.toHaveBeenCalledWith(CLASSIFIED, expect.anything());
 
     const paused = await setup({ status: 'paused' });
-    const unsigned = await paused.router.request('/', signedPost({ body: eventCallback(), secret: 'wrong-secret' }));
+    const unsigned = await paused.send(signedPost({ body: eventCallback(), secret: 'wrong-secret' }));
     expect(unsigned.status).toBe(401);
     expect(paused.info).not.toHaveBeenCalledWith('Slack webhook: channel paused', expect.anything());
     expect(mockedStartChannelTurn).not.toHaveBeenCalled();
   });
 
+  it('ignores a signed event from another workspace the app is installed in', async () => {
+    const { send, info } = await setup();
+    const response = await send(signedPost({ body: eventCallback({ teamId: 'T0OTHER' }) }));
+    expect(response.status).toBe(200);
+    expect(info).not.toHaveBeenCalledWith(CLASSIFIED, expect.anything());
+    expect(mockedStartChannelTurn).not.toHaveBeenCalled();
+  });
+
   it('handles a timed-out retry like a new delivery', async () => {
-    const { router } = await setup();
+    const { send } = await setup();
     const retry = signedPost({
       body: eventCallback(),
       headers: { 'x-slack-retry-num': '1', 'x-slack-retry-reason': 'http_timeout' },
     });
-    expect((await router.request('/', retry)).status).toBe(200);
+    expect((await send(retry)).status).toBe(200);
     expect(mockedStartChannelTurn).toHaveBeenCalledTimes(1);
   });
 
   it('acknowledges unknown apps, paused channels and app-less payloads without handling them', async () => {
     const active = await setup();
-    expect((await active.router.request('/', signedPost({ body: eventCallback({ appId: 'A0UNKNOWN' }) }))).status).toBe(
-      200,
-    );
-    expect((await active.router.request('/', signedPost({ body: { type: 'app_rate_limited' } }))).status).toBe(200);
+    expect((await active.send(signedPost({ body: eventCallback({ appId: 'A0UNKNOWN' }) }))).status).toBe(200);
+    expect((await active.send(signedPost({ body: { type: 'app_rate_limited' } }))).status).toBe(200);
     expect(active.info).not.toHaveBeenCalledWith(CLASSIFIED, expect.anything());
 
     const paused = await setup({ status: 'paused' });
-    expect((await paused.router.request('/', signedPost({ body: eventCallback() }))).status).toBe(200);
+    expect((await paused.send(signedPost({ body: eventCallback() }))).status).toBe(200);
     expect(paused.info).not.toHaveBeenCalledWith(CLASSIFIED, expect.anything());
     expect(mockedStartChannelTurn).not.toHaveBeenCalled();
   });
 
   it('acknowledges a turn that could not start', async () => {
-    const { router } = await setup();
+    const { send } = await setup();
     mockedStartChannelTurn.mockRejectedValueOnce(new Error('boom'));
-    expect((await router.request('/', signedPost({ body: eventCallback() }))).status).toBe(200);
+    expect((await send(signedPost({ body: eventCallback() }))).status).toBe(200);
   });
 
   it('rejects a body that is not a Slack JSON payload', async () => {
-    const { router } = await setup();
-    expect((await router.request('/', signedPost({ body: 'not json' }))).status).toBe(400);
+    const { send } = await setup();
+    expect((await send(signedPost({ body: 'not json' }))).status).toBe(400);
   });
 });

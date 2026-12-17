@@ -555,6 +555,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
     sessionStore: deps.sessionStore,
     webSearchProviderStore: deps.webSearchProviderStore,
     configurationStore: deps.configurationStore,
+    redis: deps.redis,
   };
   app.route(
     '/api/internal/schedules',

@@ -1,7 +1,7 @@
 import { slackMrkdwnToMarkdown } from '@chat-adapter/slack/format';
 import { isBotMention, SlackWebhookVerificationError, verifySlackSignature } from '@chat-adapter/slack/webhook';
 import { z } from 'zod';
-import type { InboundMessage } from './gate';
+import type { InboundMessage, InboundRespondReason } from './gate';
 
 /** Message subtypes that carry a new message; edits, deletions and channel notices are not conversation. */
 const CONVERSATION_SUBTYPES = new Set(['bot_message', 'file_share', 'thread_broadcast']);
@@ -91,4 +91,30 @@ export function slackInboundEvent({
     author: event.user === undefined ? { name: event.username ?? event.bot_id ?? 'unknown' } : { user_id: event.user },
     text: slackMrkdwnToMarkdown(event.text ?? ''),
   };
+}
+
+const REASON_LABELS: Record<InboundRespondReason, string> = {
+  mention: 'mentioned you',
+  dm: 'direct message',
+  thread_reply: 'thread you follow',
+};
+
+/** Strips brackets and line breaks from a display name, so it cannot close the `[From: …]` line or start a fake one. */
+function headerSafe(value: string): string {
+  return value.replace(/[[\]\r\n]+/g, ' ').trim();
+}
+
+/** The turn input: a system-written `[From: …]` line naming the sender and thread, then the message text. */
+export function slackTurnContent({
+  speaker,
+  inbound,
+  reason,
+}: {
+  speaker: string;
+  inbound: SlackInboundEvent;
+  reason: InboundRespondReason;
+}): string {
+  const conversation = inbound.message.route === 'direct_message' ? 'a Slack DM' : 'a Slack channel';
+  const header = `[From: ${headerSafe(speaker)} in ${conversation}, thread ${inbound.threadRef}, ${REASON_LABELS[reason]}]`;
+  return `${header}\n${inbound.text}`;
 }

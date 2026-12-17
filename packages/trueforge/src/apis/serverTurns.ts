@@ -1,4 +1,5 @@
 import type { ISessionStore, TurnStreamingEvent } from '@truefoundry/trueforge-core/agent-session';
+import type { RedisClient } from '@truefoundry/trueforge-core/request-reply';
 import type { Context } from 'hono';
 import type { Logger } from 'winston';
 import type { ResolveTurnSkillsStoreInput } from '../app';
@@ -36,6 +37,8 @@ export interface ServerTurnExecutionDeps<TTransaction> {
   sessionStore: Pick<ISessionStore<TTransaction>, 'getTurn' | 'listTurnEvents'>;
   webSearchProviderStore: IWebSearchProviderStore<TTransaction>;
   configurationStore: IConfigurationStore;
+  /** Cancels a previous turn running on another replica. Unset in standalone. */
+  redis?: RedisClient | undefined;
 }
 
 /**
@@ -67,5 +70,6 @@ export function serverTurnExecutionDeps<TTransaction>({
     memory: undefined,
     logger: deps.logger,
     sessionStore: deps.sessionStore,
+    redis: deps.redis,
   };
 }

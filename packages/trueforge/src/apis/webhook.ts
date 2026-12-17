@@ -12,7 +12,12 @@ import { requestContextFromCreatedBySubject } from '../auth/identity';
 import { channelTurnSubject, startChannelTurn } from '../channels/channelTurns';
 import { slackUserName } from '../channels/slack/api';
 import { decideInbound } from '../channels/slack/gate';
-import { isSignedSlackRequest, slackInboundEvent, type SlackInboundEvent } from '../channels/slack/inbound';
+import {
+  isSignedSlackRequest,
+  slackInboundEvent,
+  slackTurnContent,
+  type SlackInboundEvent,
+} from '../channels/slack/inbound';
 import type { ChannelRecord, IChannelStore } from '../db/channelStore';
 import { updateLogContext } from '../logger';
 import { serverTurnExecutionDeps, type ServerTurnExecutionDeps } from './serverTurns';
@@ -23,6 +28,7 @@ const SlackEnvelopeSchema = z.looseObject({
   type: z.string(),
   challenge: z.string().optional(),
   api_app_id: z.string().optional(),
+  team_id: z.string().optional(),
 });
 
 export interface SlackWebhookRouterDeps<TTransaction> extends ServerTurnExecutionDeps<TTransaction> {
@@ -98,6 +104,11 @@ export function createSlackWebhookRouter<TTransaction>(deps: SlackWebhookRouterD
       logger.info('Slack webhook: channel paused', eventLog);
       return c.body(null, 200);
     }
+    // Every workspace the app is installed in signs with the same secret; only the channel's workspace may reach it.
+    if (envelope.data.team_id !== channel.manifest.team_id) {
+      logger.warn('Slack webhook: event from another workspace', { ...eventLog, team_id: envelope.data.team_id });
+      return c.body(null, 200);
+    }
 
     const inbound = slackInboundEvent({ payload, teamId: channel.manifest.team_id });
     if (inbound === undefined) {
@@ -121,9 +132,9 @@ export function createSlackWebhookRouter<TTransaction>(deps: SlackWebhookRouterD
 
     const agent = await deps.agentStore.getAgent({ tenant_id: channel.tenant_id, id: channel.agent_id });
     if (agent === undefined) {
-      logger.warn('Slack webhook: channel agent not found', messageLog);
-      return c.body(null, 200);
+      throw new Error(`Agent ${channel.agent_id} of channel ${channel.id} not found`);
     }
+    // Bound before answering Slack, so the turn never reads this request after it ends.
     c.set(
       'request_context',
       requestContextFromCreatedBySubject({
@@ -132,22 +143,27 @@ export function createSlackWebhookRouter<TTransaction>(deps: SlackWebhookRouterD
         user_credential: null,
       }),
     );
-    try {
-      const speaker = await speakerName({ author: inbound.author, channel, logger });
-      const started = await startChannelTurn({
-        channel,
-        agent,
-        threadRef: inbound.threadRef,
-        subscription,
-        content: `${speaker} - ${inbound.text}`,
-        sessions: deps.sessions,
-        channelStore,
-        execution: serverTurnExecutionDeps({ c, agent, deps }),
-      });
-      logger.info('Slack webhook: turn started', { ...messageLog, ...started });
-    } catch (error) {
-      logger.error('Slack webhook: turn could not start', { ...messageLog, ...extractErrorLogFields(error) });
-    }
+    const execution = serverTurnExecutionDeps({ c, agent, deps });
+    const startTurn = async () => {
+      try {
+        const speaker = await speakerName({ author: inbound.author, channel, logger });
+        const started = await startChannelTurn({
+          channel,
+          agent,
+          threadRef: inbound.threadRef,
+          subscription,
+          content: slackTurnContent({ speaker, inbound, reason: decision.reason }),
+          sessions: deps.sessions,
+          channelStore,
+          execution,
+        });
+        logger.info('Slack webhook: turn started', { ...messageLog, ...started });
+      } catch (error) {
+        logger.error('Slack webhook: turn could not start', { ...messageLog, ...extractErrorLogFields(error) });
+      }
+    };
+    // Slack retries anything not answered within 3 seconds, so the turn starts after the reply.
+    void startTurn();
     return c.body(null, 200);
   });
   return router;
