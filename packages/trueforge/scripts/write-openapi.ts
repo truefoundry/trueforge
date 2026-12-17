@@ -28,6 +28,7 @@ import { McpServerWithAuthStore } from '../src/db/McpServerWithAuthStore';
 import { SqliteAccessControlStore } from '../src/db/sqlite/access-control-store/SqliteAccessControlStore';
 import { SqliteAgentStore } from '../src/db/sqlite/agent-store/SqliteAgentStore';
 import { SqliteArtifactStore } from '../src/db/sqlite/artifact-store/SqliteArtifactStore';
+import { SqliteChannelStore } from '../src/db/sqlite/channel-store/SqliteChannelStore';
 import { createSqliteDb } from '../src/db/sqlite/client';
 import { SqliteConfigurationStore } from '../src/db/sqlite/configuration-store/SqliteConfigurationStore';
 import { SqliteDecisionModelStore } from '../src/db/sqlite/decision-model-store/SqliteDecisionModelStore';
@@ -118,6 +119,7 @@ const app = createServerApp({
   configurationStore,
   withTransaction: callback => db.transaction().execute(callback),
   scheduleStore: new SqliteScheduleStore(db),
+  channelStore: new SqliteChannelStore(db),
   artifactStore: new SqliteArtifactStore(db),
   tokenStore,
   sessionStore,

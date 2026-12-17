@@ -6,6 +6,7 @@ import type { Logger } from 'winston';
 import { z } from 'zod';
 import type { ArtifactFilesMetadata } from '../../artifacts/artifactFilesMetadata';
 import { ArtifactNameSchema } from '../../artifacts/artifactName';
+import { artifactFilesPrefix } from '../../artifacts/artifactPath';
 import type { IArtifactsProvider } from '../../artifacts/ArtifactsProvider';
 import { checkArtifactPush } from '../../artifacts/pushChecks';
 import { MAX_ATTACHED_ARTIFACTS } from '../../events/schema';
@@ -252,7 +253,7 @@ class ArtifactTools extends LocalToolMCP {
       }
 
       const pushId = randomUUID();
-      const rootPath = `artifacts/${provider.tenantId}/${artifactId}/${pushId}`;
+      const rootPath = `${artifactFilesPrefix({ tenant_id: provider.tenantId, artifact_id: artifactId })}${pushId}`;
       const keyOf = (relativePath: string) => `${rootPath}/${relativePath}`;
 
       const files = await Promise.all(
