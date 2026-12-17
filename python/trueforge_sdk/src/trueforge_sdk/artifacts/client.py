@@ -115,7 +115,7 @@ class ArtifactsClient:
         self, *, artifact_id: str, request_options: typing.Optional[RequestOptions] = None
     ) -> DeleteArtifactResponse:
         """
-        Delete an artifact with its versions, stored files and access grants. Only its creator or a manager may delete it.
+        Delete an artifact.
 
         Parameters
         ----------
@@ -128,7 +128,7 @@ class ArtifactsClient:
         Returns
         -------
         DeleteArtifactResponse
-            Artifact and its files deleted.
+            Artifact deleted.
 
         Examples
         --------
@@ -344,7 +344,7 @@ class AsyncArtifactsClient:
         self, *, artifact_id: str, request_options: typing.Optional[RequestOptions] = None
     ) -> DeleteArtifactResponse:
         """
-        Delete an artifact with its versions, stored files and access grants. Only its creator or a manager may delete it.
+        Delete an artifact.
 
         Parameters
         ----------
@@ -357,7 +357,7 @@ class AsyncArtifactsClient:
         Returns
         -------
         DeleteArtifactResponse
-            Artifact and its files deleted.
+            Artifact deleted.
 
         Examples
         --------

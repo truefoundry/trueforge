@@ -162,8 +162,7 @@ export const deleteArtifactRoute = createRoute({
   path: '/{artifact_id}',
   tags: [OpenApiTag.ARTIFACTS],
   summary: 'Delete an artifact',
-  description:
-    'Delete an artifact with its versions, stored files and access grants. Only its creator or a manager may delete it.',
+  description: 'Delete an artifact.',
   'x-fern-sdk-group-name': ['artifacts'],
   'x-fern-sdk-method-name': 'delete',
   request: {
@@ -172,7 +171,7 @@ export const deleteArtifactRoute = createRoute({
   responses: {
     200: {
       content: { 'application/json': { schema: DeleteArtifactResponseSchema } },
-      description: 'Artifact and its files deleted.',
+      description: 'Artifact deleted.',
     },
     401: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },

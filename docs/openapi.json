@@ -9496,7 +9496,7 @@
     },
     "/api/v1/artifacts/{artifact_id}": {
       "delete": {
-        "description": "Delete an artifact with its versions, stored files and access grants. Only its creator or a manager may delete it.",
+        "description": "Delete an artifact.",
         "parameters": [
           {
             "description": "Artifact identifier.",
@@ -9519,7 +9519,7 @@
                 }
               }
             },
-            "description": "Artifact and its files deleted."
+            "description": "Artifact deleted."
           },
           "401": {
             "content": {

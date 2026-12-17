@@ -41,7 +41,7 @@ function versionInput(
 
 export function runArtifactStoreContractSuite(input: {
   getStore: () => IArtifactStore;
-  getAccessControlStore: () => Pick<IAccessControlStore, 'createRoleGrants' | 'listResourceRoleGrants'>;
+  getAccessControlStore: () => IAccessControlStore;
   clearLatestFileMetadata: (artifactId: string) => Promise<void>;
 }): void {
   const { getStore, getAccessControlStore, clearLatestFileMetadata } = input;

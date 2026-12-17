@@ -670,7 +670,7 @@ client.artifacts.get(
 <dl>
 <dd>
 
-Delete an artifact with its versions, stored files and access grants. Only its creator or a manager may delete it.
+Delete an artifact.
 </dd>
 </dl>
 </dd>

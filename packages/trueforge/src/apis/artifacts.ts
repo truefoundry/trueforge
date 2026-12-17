@@ -16,7 +16,7 @@ import {
   updateArtifactRoute,
 } from '../routes/artifactRoutes';
 import type { Artifact, ArtifactFile } from '../schemas/artifact';
-import type { ResolvedPermission } from '../schemas/permissions';
+import type { ArtifactResourcePermission } from '../schemas/permissions';
 
 export interface ArtifactsRouterDeps<TTransaction> extends Pick<
   RoleGrantDeps<TTransaction>,
@@ -44,7 +44,7 @@ export function createArtifactsRouter<TTransaction>(deps: ArtifactsRouterDeps<TT
   async function getCallerArtifact(input: {
     requestContext: RequestContext;
     artifact_id: string;
-    action: Extract<ResolvedPermission, 'READ' | 'WRITE' | 'MANAGE'>;
+    action: ArtifactResourcePermission;
   }): Promise<ArtifactRecord> {
     const { requestContext, artifact_id, action } = input;
     const artifact = await deps.artifactStore.getArtifact({ tenant_id: requestContext.tenant_id, id: artifact_id });
