@@ -5,18 +5,29 @@ import {
 } from '@truefoundry/trueforge-core/agent-session';
 import type { IObjectStore } from '@truefoundry/trueforge-core/core';
 import { resolveAttachedArtifacts, resolveTurnArtifactsProvider } from '../../../src/artifacts/turnArtifacts';
+import { TrueForgeAuthorizer } from '../../../src/auth/authorizer';
+import type { RequestContext } from '../../../src/auth/identity';
+import type { RoleGrantRecord } from '../../../src/db/accessControlStore';
 import type {
   ArtifactRecord,
   ArtifactVersionRecord,
   ListArtifactsInput,
   UpdateArtifactInput,
 } from '../../../src/db/artifactStore';
+import type { Role } from '../../../src/schemas/roles';
 
 const SUBJECT: Subject = { subject_id: 'u1', subject_type: 'user', subject_display_name: 'User' };
+const REQUEST_CONTEXT: RequestContext = {
+  tenant_id: 't1',
+  subject: { id: 'u1', type: 'user', display_name: 'User' },
+  roles: [],
+  user_credential: 'token',
+};
 const OBJECT_STORE: IObjectStore = {
   presignPut: () => Promise.resolve({ url: 'https://s3.test/a', headers: {} }),
   presignGet: () => Promise.resolve('https://s3.test/a'),
   listObjects: () => Promise.resolve([]),
+  deleteObjects: () => Promise.resolve(),
 };
 const FILES_METADATA = { entry_point: 'index.html', total_bytes: 5, root_path: 'artifacts/t1/art-new/p1' };
 
@@ -35,6 +46,8 @@ function artifactRecord(overrides: Partial<ArtifactRecord> = {}): ArtifactRecord
 function setup(
   options: {
     existing?: ArtifactRecord;
+    /** Role the caller's team holds on `existing`. */
+    teamRole?: Role;
     nextPageToken?: string;
     listError?: Error;
     objectStore?: IObjectStore | undefined;
@@ -63,13 +76,41 @@ function setup(
   const updateArtifact = jest.fn((input: UpdateArtifactInput): Promise<ArtifactRecord | undefined> =>
     Promise.resolve(options.existing?.id === input.id ? { ...options.existing, name: input.name } : undefined),
   );
+  const { existing, teamRole } = options;
   const provider = resolveTurnArtifactsProvider({
     tenant_id: 't1',
     session_id: 's1',
     agent_id: 'agent-1',
-    subject: SUBJECT,
+    requestContext: REQUEST_CONTEXT,
+    authorizer: new TrueForgeAuthorizer(),
+    accessControlStore: {
+      listSubjectRoleGrants: ({ resource_ids, subjects }) =>
+        Promise.resolve(
+          existing !== undefined &&
+            teamRole !== undefined &&
+            resource_ids.includes(existing.id) &&
+            subjects.some(s => s.subject_type === 'team' && s.subject_id === 'eng')
+            ? [
+                {
+                  resource_id: existing.id,
+                  subject_type: 'team',
+                  subject_id: 'eng',
+                  role: teamRole,
+                  created_at: '2026-11-26T00:00:00.000Z',
+                } satisfies RoleGrantRecord,
+              ]
+            : [],
+        ),
+    },
+    teamStore: { getCallerTeamIds: () => Promise.resolve(['eng']) },
     artifactStore: {
-      getArtifact: ({ id }) => Promise.resolve(options.existing?.id === id ? options.existing : undefined),
+      getArtifact: ({ id }) => Promise.resolve(existing?.id === id ? existing : undefined),
+      getOwnedIds: ({ ids, subject_id }) =>
+        Promise.resolve(
+          existing !== undefined && ids.includes(existing.id) && existing.created_by_subject.subject_id === subject_id
+            ? [existing.id]
+            : [],
+        ),
       listArtifacts,
       createVersion,
       updateArtifact,
@@ -82,6 +123,16 @@ function setup(
 }
 
 const CREATED_BY = { created_by_subject: SUBJECT, created_by_session_id: 's1', created_by_agent_id: 'agent-1' };
+/** The caller's own artifacts plus those granted to the tenant, the user or their team. */
+const LIST_CALLER = {
+  tenant_id: 't1',
+  created_by_subject_id: 'u1',
+  granted_to_subjects: [
+    { subject_type: 'tenant', subject_id: 't1' },
+    { subject_type: 'user', subject_id: 'u1' },
+    { subject_type: 'team', subject_id: 'eng' },
+  ],
+};
 
 describe('resolveTurnArtifactsProvider', () => {
   it('is undefined when the tenant has no object store', () => {
@@ -89,6 +140,9 @@ describe('resolveTurnArtifactsProvider', () => {
   });
 
   it.each([
+    ['authorizer', { authorizer: undefined }],
+    ['access control store', { accessControlStore: undefined }],
+    ['team store', { teamStore: undefined }],
     ['artifact store', { artifactStore: undefined }],
     ['object store resolver', { resolveObjectStore: undefined }],
     ['artifacts off for the tenant', { artifactsEnabled: false }],
@@ -100,24 +154,35 @@ describe('resolveTurnArtifactsProvider', () => {
     expect(setup().provider?.limits).toEqual({ max_files: 25, max_total_bytes: 25 * 1024 * 1024 });
   });
 
-  it.each([
-    ['a missing artifact', undefined, undefined],
-    [
-      "another user's artifact",
-      artifactRecord({ created_by_subject: { ...SUBJECT, subject_id: 'u2' } }),
-      { name: 'Report', access: undefined, latest_file_metadata: FILES_METADATA },
-    ],
-    [
-      "the user's own artifact",
-      artifactRecord(),
-      { name: 'Report', access: 'write', latest_file_metadata: FILES_METADATA },
-    ],
-  ])('returns the access to %s', async (_name, existing, expected) => {
-    const { provider } = setup(existing === undefined ? {} : { existing });
-    await expect(provider?.getArtifactWithAccess({ artifact_id: 'art-1' })).resolves.toEqual(expected);
+  const othersArtifact = artifactRecord({ created_by_subject: { ...SUBJECT, subject_id: 'u2' } });
+  const withAccess = (access: 'read' | 'write' | undefined) => ({
+    name: 'Report',
+    access,
+    latest_file_metadata: FILES_METADATA,
   });
+  it.each([
+    ['a missing artifact', {}, undefined],
+    ["another user's ungranted artifact", { existing: othersArtifact }, withAccess(undefined)],
+    [
+      "another user's artifact the team can view",
+      { existing: othersArtifact, teamRole: 'artifact-viewer' },
+      withAccess('read'),
+    ],
+    [
+      "another user's artifact the team can edit",
+      { existing: othersArtifact, teamRole: 'artifact-editor' },
+      withAccess('write'),
+    ],
+    ["the user's own artifact", { existing: artifactRecord() }, withAccess('write')],
+  ] satisfies [string, Parameters<typeof setup>[0], ReturnType<typeof withAccess> | undefined][])(
+    'returns the access to %s',
+    async (_name, options, expected) => {
+      const { provider } = setup(options);
+      await expect(provider?.getArtifactWithAccess({ artifact_id: 'art-1' })).resolves.toEqual(expected);
+    },
+  );
 
-  it("lists a page of the user's artifacts in the tool's output shape", async () => {
+  it("lists a page of the user's readable artifacts in the tool's output shape", async () => {
     const { provider, listArtifacts } = setup({ existing: artifactRecord(), nextPageToken: 'page-3' });
 
     await expect(provider?.listArtifacts({ limit: 3, page_token: 'page-2' })).resolves.toEqual({
@@ -137,7 +202,7 @@ describe('resolveTurnArtifactsProvider', () => {
       },
     });
     expect(listArtifacts.mock.calls).toStrictEqual([
-      [{ tenant_id: 't1', created_by_subject_id: 'u1', name: undefined, limit: 3, page_token: 'page-2' }],
+      [{ ...LIST_CALLER, name: undefined, limit: 3, page_token: 'page-2' }],
     ]);
   });
 
@@ -149,7 +214,7 @@ describe('resolveTurnArtifactsProvider', () => {
       page: { artifacts: [], next_page_token: null },
     });
     expect(listArtifacts.mock.calls).toStrictEqual([
-      [{ tenant_id: 't1', created_by_subject_id: 'u1', name: undefined, limit: 25, page_token: undefined }],
+      [{ ...LIST_CALLER, name: undefined, limit: 25, page_token: undefined }],
     ]);
   });
 
@@ -208,7 +273,6 @@ describe('resolveTurnArtifactsProvider', () => {
     expect(updateArtifact).toHaveBeenCalledWith({
       tenant_id: 't1',
       id: 'art-1',
-      created_by_subject_id: 'u1',
       name: 'Renamed',
     });
   });
@@ -229,11 +293,23 @@ describe('resolveAttachedArtifacts', () => {
     },
   ];
 
-  it('adds the stored artifact name', async () => {
-    const { provider } = setup({ existing: artifactRecord() });
+  it.each([
+    ['own', { existing: artifactRecord() }],
+    [
+      'team-viewable',
+      {
+        existing: artifactRecord({ created_by_subject: { ...SUBJECT, subject_id: 'u2' } }),
+        teamRole: 'artifact-viewer',
+      },
+    ],
+  ] satisfies [string, Parameters<typeof setup>[0]][])(
+    'adds the stored name of an %s artifact',
+    async (_name, options) => {
+      const { provider } = setup(options);
 
-    await expect(resolveAttachedArtifacts({ messages: attach('art-1'), artifactsProvider: provider })).resolves.toEqual(
-      [
+      await expect(
+        resolveAttachedArtifacts({ messages: attach('art-1'), artifactsProvider: provider }),
+      ).resolves.toEqual([
         {
           type: 'user.message',
           content: [
@@ -241,13 +317,13 @@ describe('resolveAttachedArtifacts', () => {
             { type: 'artifact', name: 'Report', artifact_id: 'art-1' },
           ],
         },
-      ],
-    );
-  });
+      ]);
+    },
+  );
 
   it.each([
     ['a missing artifact', undefined],
-    ["another user's artifact", artifactRecord({ created_by_subject: { ...SUBJECT, subject_id: 'u2' } })],
+    ["another user's ungranted artifact", artifactRecord({ created_by_subject: { ...SUBJECT, subject_id: 'u2' } })],
   ])('rejects %s as not found', async (_name, existing) => {
     const { provider } = setup(existing === undefined ? {} : { existing });
 

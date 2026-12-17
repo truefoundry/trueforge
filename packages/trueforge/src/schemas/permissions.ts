@@ -1,5 +1,6 @@
 /** Wire schemas for POST /api/internal/list-permissions. */
 import { z } from '@hono/zod-openapi';
+import { ROLE_GRANT_MAX_RESOURCE_IDS } from './roles';
 
 export const PermissionResourceTypeSchema = z
   .enum(['agent', 'schedule', 'session', 'tenant', 'sandbox_environment', 'artifact'])
@@ -46,10 +47,23 @@ export const ResourcePermissionSchema = z
 /** Actions the authorizer resolves; session and artifact actions are mapped by `toListPermissionsData`. */
 export const ResolvedPermissionSchema = z.enum(['READ', 'WRITE', 'USE', 'MANAGE', 'DELETE', 'CREATE']);
 
-export const ListPermissionsRequestSchema = z
+export const ListPermissionsResourcesSchema = z
   .object({
     resource_type: PermissionResourceTypeSchema,
-    resource_ids: z.array(z.string().min(1)).max(100).describe('Resource ids of `resource_type` to evaluate.'),
+    resource_ids: z
+      .array(z.string().min(1))
+      .max(ROLE_GRANT_MAX_RESOURCE_IDS)
+      .describe('Resource ids of `resource_type` to evaluate.'),
+  })
+  .openapi('ListPermissionsResources');
+
+export const ListPermissionsRequestSchema = z
+  .object({
+    resources: z
+      .array(ListPermissionsResourcesSchema)
+      .min(1)
+      .max(PermissionResourceTypeSchema.options.length)
+      .describe('Resources to evaluate, grouped by resource type.'),
   })
   .openapi('ListPermissionsRequest');
 
@@ -107,7 +121,7 @@ export const ListPermissionsDataSchema = z
 
 export const ListPermissionsResponseSchema = z
   .object({
-    data: ListPermissionsDataSchema,
+    data: z.array(ListPermissionsDataSchema),
   })
   .openapi('ListPermissionsResponse');
 
@@ -116,9 +130,11 @@ export type AgentResourcePermission = z.infer<typeof AgentResourcePermissionSche
 export type ScheduleResourcePermission = z.infer<typeof ScheduleResourcePermissionSchema>;
 export type SandboxEnvironmentResourcePermission = z.infer<typeof SandboxEnvironmentResourcePermissionSchema>;
 export type SessionResourcePermission = z.infer<typeof SessionResourcePermissionSchema>;
+export type ArtifactResourcePermission = z.infer<typeof ArtifactResourcePermissionSchema>;
 export type TenantScopedResourcePermission = z.infer<typeof TenantScopedResourcePermissionSchema>;
 export type ResourcePermission = z.infer<typeof ResourcePermissionSchema>;
 export type ResolvedPermission = z.infer<typeof ResolvedPermissionSchema>;
+export type ListPermissionsResources = z.infer<typeof ListPermissionsResourcesSchema>;
 export type ListPermissionsRequest = z.infer<typeof ListPermissionsRequestSchema>;
 export type ListPermissionsData = z.infer<typeof ListPermissionsDataSchema>;
 export type ListPermissionsResponse = z.infer<typeof ListPermissionsResponseSchema>;

@@ -14,13 +14,15 @@ import {
   type ArtifactRecord,
   type ArtifactVersionRecord,
   type CreateArtifactVersionInput,
+  type DeleteArtifactInput,
   type GetArtifactInput,
-  type GetCreatorIdsInput,
   type IArtifactStore,
   type ListArtifactsInput,
   type ListSessionArtifactsInput,
   type UpdateArtifactInput,
 } from '../../artifactStore';
+import type { GetCreatorIdsInput } from '../../resourceOwnershipStore';
+import { listGrantedResourceIds } from '../access-control-store/SqliteAccessControlStore';
 import { jsonbBind, jsonText, nowIso } from '../sqlExpressions';
 import type { Database } from '../types';
 
@@ -89,20 +91,48 @@ export class SqliteArtifactStore implements IArtifactStore {
       .where('tenant_id', '=', input.tenant_id)
       .where('latest_file_metadata', 'is not', null)
       .where('id', '=', input.id)
-      .where(sql`json_extract(created_by_subject, '$.subject_id')`, '=', input.created_by_subject_id)
       .returning(recordColumns)
       .executeTakeFirst();
     return row === undefined ? undefined : toArtifactRecord(row);
   }
 
+  async deleteArtifact(input: DeleteArtifactInput): Promise<void> {
+    await this.#db.transaction().execute(async trx => {
+      await trx
+        .deleteFrom('access_control')
+        .where('tenant_id', '=', input.tenant_id)
+        .where('resource_type', '=', 'artifact')
+        .where('resource_id', '=', input.artifact_id)
+        .execute();
+      await trx
+        .deleteFrom('artifact')
+        .where('tenant_id', '=', input.tenant_id)
+        .where('id', '=', input.artifact_id)
+        .execute();
+    });
+  }
+
   async listArtifacts(input: ListArtifactsInput): Promise<{ data: ArtifactRecord[]; pagination: TokenPagination }> {
     const offset = decodeOffsetPageToken(input.page_token);
+    const grantedIds = await listGrantedResourceIds(this.#db, {
+      tenant_id: input.tenant_id,
+      resource_type: 'artifact',
+      action: 'READ',
+      subjects: input.granted_to_subjects,
+    });
     let query = this.#db
       .selectFrom('artifact')
       .select(recordColumns)
       .where('tenant_id', '=', input.tenant_id)
       .where('latest_file_metadata', 'is not', null)
-      .where(sql`json_extract(created_by_subject, '$.subject_id')`, '=', input.created_by_subject_id);
+      .where(eb => {
+        const createdByCaller = eb(
+          sql`json_extract(created_by_subject, '$.subject_id')`,
+          '=',
+          input.created_by_subject_id,
+        );
+        return grantedIds.length === 0 ? createdByCaller : eb.or([createdByCaller, eb('id', 'in', grantedIds)]);
+      });
     if (input.name !== undefined) {
       // Case-insensitive name substring search.
       query = query.where(sql<boolean>`instr(lower(name), lower(${input.name})) > 0`);
@@ -163,14 +193,21 @@ export class SqliteArtifactStore implements IArtifactStore {
             .onConflict(oc => oc.column('id').doNothing())
             .execute();
         }
-        // No row when the artifact is missing, in another tenant, or not the caller's.
-        const artifact = await db
+        // No row when the artifact is missing or in another tenant.
+        let artifactQuery = db
           .selectFrom('artifact')
           .select('latest_version')
           .where('tenant_id', '=', input.tenant_id)
-          .where('id', '=', input.artifact_id)
-          .where(sql`json_extract(created_by_subject, '$.subject_id')`, '=', input.created_by_subject.subject_id)
-          .executeTakeFirst();
+          .where('id', '=', input.artifact_id);
+        if (input.name !== null) {
+          // A create never adds a version to an artifact another subject created under the same id.
+          artifactQuery = artifactQuery.where(
+            sql`json_extract(created_by_subject, '$.subject_id')`,
+            '=',
+            input.created_by_subject.subject_id,
+          );
+        }
+        const artifact = await artifactQuery.executeTakeFirst();
         if (artifact === undefined) {
           return undefined;
         }
@@ -218,7 +255,7 @@ export class SqliteArtifactStore implements IArtifactStore {
   }
 
   async getCreatorIds(input: GetCreatorIdsInput): Promise<ReadonlyMap<string, string>> {
-    if (input.artifact_ids.length === 0) {
+    if (input.resource_ids.length === 0) {
       return new Map();
     }
     const rows = await this.#db
@@ -226,7 +263,7 @@ export class SqliteArtifactStore implements IArtifactStore {
       .select(['id', sql<string>`json_extract(created_by_subject, '$.subject_id')`.as('creator_id')])
       .where('tenant_id', '=', input.tenant_id)
       .where('latest_file_metadata', 'is not', null)
-      .where('id', 'in', [...input.artifact_ids])
+      .where('id', 'in', [...input.resource_ids])
       .execute();
     return new Map(rows.map(row => [row.id, row.creator_id]));
   }

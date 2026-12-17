@@ -168,26 +168,29 @@ function AgentNameContent({
   onOpen?: () => void;
   openAgentId?: string;
 }) {
+  // inline-* + max-w-full: tip anchors to the name text when short, still ellipsizes when long.
+  // Tip wraps the focusable control so keyboard focus still opens it.
+  const nameLabel = <span className="text-text-primary inline-block max-w-full truncate font-medium">{name}</span>;
   const nameNode =
     onOpen == null ? (
-      <span className="text-text-primary block truncate font-medium">{name}</span>
+      nameLabel
     ) : openAgentId != null ? (
       <ShellLink
         place={{ type: 'libraryAgent', agentId: openAgentId }}
-        className="block max-w-full cursor-pointer text-left"
+        className="inline-flex min-w-0 max-w-full cursor-pointer text-left"
         aria-label={`Open ${name}`}
         onNavigate={onOpen}
       >
-        <span className="text-text-primary block truncate font-medium">{name}</span>
+        <span className="text-text-primary min-w-0 truncate font-medium">{name}</span>
       </ShellLink>
     ) : (
       <button
         type="button"
-        className="block max-w-full cursor-pointer text-left"
+        className="inline-flex min-w-0 max-w-full cursor-pointer text-left"
         aria-label={`Open ${name}`}
         onClick={onOpen}
       >
-        <span className="text-text-primary block truncate font-medium">{name}</span>
+        <span className="text-text-primary min-w-0 truncate font-medium">{name}</span>
       </button>
     );
 
@@ -197,8 +200,9 @@ function AgentNameContent({
     ) : (
       <Tooltip
         content={description}
+        side="bottom"
         className="max-w-sm whitespace-normal text-left"
-        triggerClassName="block min-w-0 w-full max-w-full"
+        triggerClassName="inline-flex min-w-0 max-w-full"
       >
         {nameNode}
       </Tooltip>
@@ -206,8 +210,12 @@ function AgentNameContent({
 
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      {titledName}
-      {createdBySubject != null ? <CreatedByCell subject={createdBySubject} /> : null}
+      <div className="min-w-0 w-full">{titledName}</div>
+      {createdBySubject != null ? (
+        <div className="min-w-0 w-full">
+          <CreatedByCell subject={createdBySubject} />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -559,11 +567,11 @@ export function AgentLibraryRow({
 
   return (
     <TableRow className={hasNoSchedules ? 'group' : undefined}>
-      {/* Fixed width so truncate works; 11.7rem = 65% of prior w-72. */}
-      <TableCell className="w-[11.7rem] max-w-[11.7rem]">{nameContent}</TableCell>
-      <TableCell>{configurationSummary}</TableCell>
+      {/* Widths come from DataTable `<colgroup>`; min-w-0 keeps truncate working while resizing. */}
+      <TableCell className="min-w-0 overflow-hidden">{nameContent}</TableCell>
+      <TableCell className="min-w-0 overflow-hidden">{configurationSummary}</TableCell>
       {scheduleSummary !== undefined ? (
-        <TableCell className="w-[9.1rem] max-w-[9.1rem]">
+        <TableCell className="min-w-0 overflow-hidden">
           <AgentSchedulesContent
             scheduleSummary={scheduleSummary}
             agentName={agent.name}
@@ -575,18 +583,18 @@ export function AgentLibraryRow({
       ) : null}
       {showMetricsColumns ? (
         <>
-          <TableCell>
+          <TableCell className="min-w-0 overflow-hidden">
             <AgentSessionsCell usage={usage} loading={usageLoading} agentName={agent.name} />
           </TableCell>
-          <TableCell>
+          <TableCell className="min-w-0 overflow-hidden">
             <AgentSpendCell usage={usage} loading={usageLoading} agentName={agent.name} />
           </TableCell>
-          <TableCell className="w-28">
+          <TableCell className="min-w-0 overflow-hidden">
             <AgentLibrarySparklineCell points={usage?.dailyPoints} loading={usageLoading} agentName={agent.name} />
           </TableCell>
         </>
       ) : null}
-      <TableCell className="w-px">
+      <TableCell className="min-w-0 overflow-hidden">
         <div className="flex items-center justify-end gap-1">
           {tryButton}
           {overflowMenu}
@@ -828,14 +836,14 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
 
   if (!open) return null;
 
-  // Headers + sort only; body cells come from SlottedAgentLibraryRow via renderRow.
+  // Headers + sort; body cells come from SlottedAgentLibraryRow via renderRow.
+  // Column widths come from DataTable defaults / user resize — no per-column size literals.
   const columns: ColumnDef<AgentLibraryTableRow>[] = [
     {
       accessorKey: 'name',
       header: 'Agent',
       sortingFn: 'alphanumeric',
       sortDescFirst: false,
-      meta: { headerClassName: 'w-[11.7rem] min-w-[11.7rem]' },
     },
     {
       id: 'configuration',
@@ -848,7 +856,6 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
             id: 'schedules',
             header: 'Schedules',
             enableSorting: false,
-            meta: { headerClassName: 'w-[9.1rem] max-w-[9.1rem]' },
           } satisfies ColumnDef<AgentLibraryTableRow>,
         ]
       : []),
@@ -873,7 +880,6 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
             id: 'daily',
             header: agentLibraryUsageLabels.daily,
             enableSorting: false,
-            meta: { headerClassName: 'w-28' },
           } satisfies ColumnDef<AgentLibraryTableRow>,
         ]
       : []),
@@ -881,7 +887,7 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
       id: 'actions',
       header: () => <span className="sr-only">Actions</span>,
       enableSorting: false,
-      meta: { headerClassName: 'w-px' },
+      enableResizing: false,
     },
   ];
 

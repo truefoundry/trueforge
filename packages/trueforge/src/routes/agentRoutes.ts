@@ -175,7 +175,7 @@ export const deleteAgentRoute = createRoute({
   path: '/{agent_id}',
   tags: [OpenApiTag.AGENTS],
   summary: 'Delete an agent',
-  description: 'Delete a configured agent by immutable id.',
+  description: 'Delete a configured agent by immutable id, along with its channels.',
   'x-fern-sdk-group-name': ['agents'],
   'x-fern-sdk-method-name': 'delete',
   request: {
@@ -236,7 +236,8 @@ export const putAgentRoute = createRoute({
     422: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
       description:
-        'The agent spec is valid but requires a capability this server does not provide (e.g. sandbox or skills).',
+        'The agent spec is valid but requires a capability this server does not provide (e.g. sandbox or skills), ' +
+        'or the agent has an active channel and the spec needs a person in the UI.',
     },
   },
 });

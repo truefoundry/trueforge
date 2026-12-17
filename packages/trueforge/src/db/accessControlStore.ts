@@ -1,6 +1,6 @@
-/** Role grants on resources. Session grants are removed with their session; artifacts are never deleted. */
 import type { TokenPagination } from '@truefoundry/trueforge-core/agent-session';
-import { ROLE_GRANT_MAX_RESOURCE_IDS, type Role } from '../schemas/roles';
+import type { ResolvedPermission } from '../schemas/permissions';
+import { ROLE_GRANT_MAX_RESOURCE_IDS, type Role, type RoleResourceType } from '../schemas/roles';
 import type { SessionGrantSubject, SessionGrantSubjectType } from '../schemas/sessionGrant';
 
 export const SESSION_RESOURCE_TYPE = 'session';
@@ -115,6 +115,14 @@ export function distinctRoleGrantResourceIds(resource_ids: readonly string[]): s
     );
   }
   return distinct;
+}
+
+export interface ListGrantedResourceIdsInput {
+  tenant_id: string;
+  resource_type: Extract<RoleResourceType, 'artifact'>;
+  /** Only grants whose role allows this action. */
+  action: ResolvedPermission;
+  subjects: readonly RoleGrantSubject[];
 }
 
 export interface ListResourceRoleGrantsInput {

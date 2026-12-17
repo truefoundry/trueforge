@@ -24,7 +24,7 @@ export class SessionsClient {
     }
 
     /**
-     * Idempotent get-or-create: returns the existing session for this `external_id`, or creates one
+     * Idempotent get-or-create: returns the existing session for this `external_id`, or creates one. Optional `metadata` is applied only on create and ignored for an existing session.
      *
      * @param {TrueForge.internal.GetOrCreateSessionByExternalIdRequest} request
      * @param {SessionsClient.RequestOptions} requestOptions - Request-specific configuration.

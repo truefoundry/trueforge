@@ -4,7 +4,7 @@ import {
   paginateOffsetRows,
 } from '@truefoundry/trueforge-core/agent-session/store/OffsetPageToken';
 import type { Kysely, Selectable, Transaction } from 'kysely';
-import { RoleSchema } from '../../../schemas/roles';
+import { RoleSchema, rolesGranting } from '../../../schemas/roles';
 import { newId } from '../../../utils/id';
 import {
   ACCESS_CONTROL_SUBJECT_TYPES,
@@ -21,6 +21,7 @@ import {
   type DeleteRoleGrantsInput,
   type IAccessControlStore,
   type ListAccessGrantsInput,
+  type ListGrantedResourceIdsInput,
   type ListResourceRoleGrantsInput,
   type ListSubjectRoleGrantsInput,
   type RoleGrantRecord,
@@ -35,6 +36,34 @@ function toRoleGrantRecord(row: Selectable<AccessControlTable>): RoleGrantRecord
     role: row.role,
     created_at: row.created_at,
   };
+}
+
+/** Ids of `resource_type` resources granted to any of `subjects` with a role allowing `action`. */
+export async function listGrantedResourceIds(
+  db: Kysely<Database>,
+  input: ListGrantedResourceIdsInput,
+): Promise<string[]> {
+  const subjects = toStoredGrantSubjects(input);
+  const roles = rolesGranting({ resource_type: input.resource_type, action: input.action });
+  if (subjects.length === 0 || roles.length === 0) {
+    return [];
+  }
+  const rows = await db
+    .selectFrom('access_control')
+    .select('resource_id')
+    .distinct()
+    .where('tenant_id', '=', input.tenant_id)
+    .where('resource_type', '=', input.resource_type)
+    .where('role', 'in', roles)
+    .where(eb =>
+      eb.or(
+        subjects.map(subject =>
+          eb.and([eb('subject_type', '=', subject.subject_type), eb('subject_id', '=', subject.subject_id)]),
+        ),
+      ),
+    )
+    .execute();
+  return rows.map(row => row.resource_id);
 }
 
 export class SqliteAccessControlStore implements IAccessControlStore<Transaction<Database>> {

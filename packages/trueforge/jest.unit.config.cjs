@@ -1,6 +1,7 @@
 /** @type {import('jest').Config} */
 module.exports = {
   testEnvironment: 'node',
+  resolver: '<rootDir>/jest.resolver.cjs',
   transform: {
     '^.+\\.tsx?$': [
       '@swc/jest',

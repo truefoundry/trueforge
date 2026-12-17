@@ -15,11 +15,13 @@ import { createArtifactsRouter } from './apis/artifacts';
 import { createAuthRouter } from './apis/auth';
 import { createCapabilitiesRouter } from './apis/capabilities';
 import { createCatalogRouter } from './apis/catalog';
+import { createChannelsRouter } from './apis/channels';
 import { createConfigurationRouter } from './apis/configuration';
 import { createMcpOAuthRouter } from './apis/mcpOAuth';
 import { createMcpServersRouter } from './apis/mcpServers';
 import { createModelsRouter } from './apis/models';
 import { createPermissionsRouter } from './apis/permissions';
+import { createRoleAssignmentsRouter } from './apis/roleAssignments';
 import { createSandboxEnvironmentBuildRouter } from './apis/sandboxEnvironmentBuild';
 import { createSandboxEnvironmentsRouter } from './apis/sandboxEnvironments';
 import { createScheduleExecutionRouter, createSchedulesRouter } from './apis/schedules';
@@ -29,6 +31,7 @@ import { createSettingsRouter } from './apis/settings';
 import { createAvailableSkillsRouter } from './apis/skills';
 import { createTurnsRouter, type ResolveTurnExecutionStoresInput, type TurnExecutionStores } from './apis/turns';
 import { createUsersRouter } from './apis/users';
+import { createSlackWebhookRouter, SLACK_WEBHOOK_PATH } from './apis/webhook';
 import type { Authenticator } from './auth/authenticator';
 import type { Authorizer } from './auth/authorizer';
 import { areCatalogSettingsAvailable, resolveRequestContext, type RequestContext } from './auth/identity';
@@ -50,6 +53,7 @@ import configuration, { getPublicUiBasePath, getTrueForgeAuthMode, TrueForgeAuth
 import type { IAccessControlStore } from './db/accessControlStore';
 import type { AgentRecord, IAgentStore } from './db/agentStore';
 import type { IArtifactStore } from './db/artifactStore';
+import type { IChannelStore } from './db/channelStore';
 import type { IConfigurationStore } from './db/configurationStore';
 import type { IDecisionModelStore } from './db/decisionModelStore';
 import type { IMcpServerWithAuthStore } from './db/mcpServerStore';
@@ -63,6 +67,7 @@ import type { ISkillStore } from './db/skillStore';
 import type { ITeamStore } from './db/teamStore';
 import type { WithTransaction } from './db/transaction';
 import type { IUserStore } from './db/userStore';
+import type { IVirtualAccountStore } from './db/virtualAccountStore';
 import type { IWebSearchProviderStore } from './db/webSearchProviderStore';
 import type { HttpMetrics } from './http/prometheus';
 import { createServerTimingMiddleware } from './http/serverTiming';
@@ -348,6 +353,7 @@ export interface ServerDeps<TTransaction> {
   /** DB singleton, or the env-backed shared store in TrueFoundry mode. */
   sandboxProviderStore: ISandboxProviderStore<TTransaction>;
   scheduleStore: IScheduleStore<TTransaction>;
+  channelStore: IChannelStore<TTransaction>;
   artifactStore: IArtifactStore;
   sessionMetricsStore: ISessionMetricsStore;
   sessions: Sessions<TTransaction>;
@@ -358,6 +364,8 @@ export interface ServerDeps<TTransaction> {
   teamStore: ITeamStore;
   /** Tenant users that sessions can be shared with. */
   userStore: IUserStore;
+  /** Tenant virtual accounts that artifacts can be shared with. */
+  virtualAccountStore: IVirtualAccountStore;
   webSearchCatalog: WebSearchCatalog;
   /** DB singleton, or the env-backed shared store in TrueFoundry mode. */
   webSearchProviderStore: IWebSearchProviderStore<TTransaction>;
@@ -547,6 +555,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
     sessionStore: deps.sessionStore,
     webSearchProviderStore: deps.webSearchProviderStore,
     configurationStore: deps.configurationStore,
+    redis: deps.redis,
   };
   app.route(
     '/api/internal/schedules',
@@ -577,12 +586,51 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
     ),
   );
   app.route(
+    '/api/v1/channels',
+    withAuth(
+      createChannelsRouter({
+        channelStore: deps.channelStore,
+        resolveAgentStore: resolveHttpAgentStore,
+        withTransaction: deps.withTransaction,
+        resolveRequestContext,
+        authorizer: deps.authorizer,
+      }),
+      authMiddleware,
+    ),
+  );
+  app.route(
+    SLACK_WEBHOOK_PATH,
+    createSlackWebhookRouter({
+      ...scheduleTurnExecutionRouterDeps,
+      channelStore: deps.channelStore,
+    }),
+  );
+  app.route(
     '/api/v1/artifacts',
     withAuth(
       createArtifactsRouter({
+        authorizer: deps.authorizer,
+        accessControlStore: deps.accessControlStore,
         artifactStore: deps.artifactStore,
+        teamStore: deps.teamStore,
         resolveObjectStore: deps.resolveObjectStore,
         resolveRequestContext,
+      }),
+      authMiddleware,
+    ),
+  );
+  app.route(
+    '/api/v1/role-assignments',
+    withAuth(
+      createRoleAssignmentsRouter({
+        authorizer: deps.authorizer,
+        accessControlStore: deps.accessControlStore,
+        resourceStores: { artifact: deps.artifactStore },
+        teamStore: deps.teamStore,
+        userStore: deps.userStore,
+        virtualAccountStore: deps.virtualAccountStore,
+        resolveRequestContext,
+        withTransaction: deps.withTransaction,
       }),
       authMiddleware,
     ),
@@ -704,6 +752,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
       sandboxProviderStore: deps.sandboxProviderStore,
       sessions: deps.sessions,
       sessionStore: deps.sessionStore,
+      teamStore: deps.teamStore,
     }),
   );
   app.route('/api/v1/sessions', turnsRouter);

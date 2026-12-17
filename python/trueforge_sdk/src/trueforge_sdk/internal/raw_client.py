@@ -8,11 +8,12 @@ from ..core.client_wrapper import AsyncClientWrapper, SyncClientWrapper
 from ..core.http_response import AsyncHttpResponse, HttpResponse
 from ..core.parse_error import ParsingError
 from ..core.request_options import RequestOptions
+from ..core.serialization import convert_and_respect_annotation_metadata
 from ..core.unchecked_base_model import construct_type
 from ..errors.bad_request_error import BadRequestError
 from ..errors.unauthorized_error import UnauthorizedError
+from ..types.list_permissions_resources import ListPermissionsResources
 from ..types.list_permissions_response import ListPermissionsResponse
-from ..types.permission_resource_type import PermissionResourceType
 from ..types.request_error_response import RequestErrorResponse
 from pydantic import ValidationError
 
@@ -27,8 +28,7 @@ class RawInternalClient:
     def list_permissions(
         self,
         *,
-        resource_ids: typing.Sequence[str],
-        resource_type: PermissionResourceType,
+        resources: typing.Sequence[ListPermissionsResources],
         request_options: typing.Optional[RequestOptions] = None,
     ) -> HttpResponse[ListPermissionsResponse]:
         """
@@ -36,10 +36,8 @@ class RawInternalClient:
 
         Parameters
         ----------
-        resource_ids : typing.Sequence[str]
-            Resource ids of `resource_type` to evaluate.
-
-        resource_type : PermissionResourceType
+        resources : typing.Sequence[ListPermissionsResources]
+            Resources to evaluate, grouped by resource type.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -47,14 +45,15 @@ class RawInternalClient:
         Returns
         -------
         HttpResponse[ListPermissionsResponse]
-            Permissions envelope: `{ type, permissions }`.
+            One `{ type, permissions }` entry per requested resource type, in request order.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/internal/list-permissions",
             method="POST",
             json={
-                "resource_ids": resource_ids,
-                "resource_type": resource_type,
+                "resources": convert_and_respect_annotation_metadata(
+                    object_=resources, annotation=typing.Sequence[ListPermissionsResources], direction="write"
+                ),
             },
             headers={
                 "content-type": "application/json",
@@ -111,8 +110,7 @@ class AsyncRawInternalClient:
     async def list_permissions(
         self,
         *,
-        resource_ids: typing.Sequence[str],
-        resource_type: PermissionResourceType,
+        resources: typing.Sequence[ListPermissionsResources],
         request_options: typing.Optional[RequestOptions] = None,
     ) -> AsyncHttpResponse[ListPermissionsResponse]:
         """
@@ -120,10 +118,8 @@ class AsyncRawInternalClient:
 
         Parameters
         ----------
-        resource_ids : typing.Sequence[str]
-            Resource ids of `resource_type` to evaluate.
-
-        resource_type : PermissionResourceType
+        resources : typing.Sequence[ListPermissionsResources]
+            Resources to evaluate, grouped by resource type.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -131,14 +127,15 @@ class AsyncRawInternalClient:
         Returns
         -------
         AsyncHttpResponse[ListPermissionsResponse]
-            Permissions envelope: `{ type, permissions }`.
+            One `{ type, permissions }` entry per requested resource type, in request order.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/internal/list-permissions",
             method="POST",
             json={
-                "resource_ids": resource_ids,
-                "resource_type": resource_type,
+                "resources": convert_and_respect_annotation_metadata(
+                    object_=resources, annotation=typing.Sequence[ListPermissionsResources], direction="write"
+                ),
             },
             headers={
                 "content-type": "application/json",

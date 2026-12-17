@@ -28,6 +28,7 @@ import { McpServerWithAuthStore } from '../src/db/McpServerWithAuthStore';
 import { SqliteAccessControlStore } from '../src/db/sqlite/access-control-store/SqliteAccessControlStore';
 import { SqliteAgentStore } from '../src/db/sqlite/agent-store/SqliteAgentStore';
 import { SqliteArtifactStore } from '../src/db/sqlite/artifact-store/SqliteArtifactStore';
+import { SqliteChannelStore } from '../src/db/sqlite/channel-store/SqliteChannelStore';
 import { createSqliteDb } from '../src/db/sqlite/client';
 import { SqliteConfigurationStore } from '../src/db/sqlite/configuration-store/SqliteConfigurationStore';
 import { SqliteDecisionModelStore } from '../src/db/sqlite/decision-model-store/SqliteDecisionModelStore';
@@ -44,6 +45,7 @@ import { SqliteOAuthTokenStore } from '../src/db/sqlite/token-store/SqliteOAuthT
 import { SqliteWebSearchProviderStore } from '../src/db/sqlite/web-search-provider-store/SqliteWebSearchProviderStore';
 import { EmptyTeamStore } from '../src/db/teamStore';
 import { EmptyUserStore } from '../src/db/userStore';
+import { EmptyVirtualAccountStore } from '../src/db/virtualAccountStore';
 import { createHttpMetrics } from '../src/http/prometheus';
 import { MemoryProviderCache } from '../src/memory/providers';
 import { ActiveTurnRegistry } from '../src/runtime/activeTurns';
@@ -117,6 +119,7 @@ const app = createServerApp({
   configurationStore,
   withTransaction: callback => db.transaction().execute(callback),
   scheduleStore: new SqliteScheduleStore(db),
+  channelStore: new SqliteChannelStore(db),
   artifactStore: new SqliteArtifactStore(db),
   tokenStore,
   sessionStore,
@@ -124,6 +127,7 @@ const app = createServerApp({
   sessionMetricsStore: new SqliteSessionMetricsStore(db),
   teamStore: new EmptyTeamStore(),
   userStore: new EmptyUserStore(),
+  virtualAccountStore: new EmptyVirtualAccountStore(),
   sessions: new Sessions({ sessionStore }),
   activeTurns: new ActiveTurnRegistry({ logger: winston.createLogger({ silent: true }) }),
   requestReplyRouter: new RequestReplyRouter(),

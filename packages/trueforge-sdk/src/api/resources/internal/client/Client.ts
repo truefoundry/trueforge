@@ -66,8 +66,10 @@ export class InternalClient {
      *
      * @example
      *     await client.internal.listPermissions({
-     *         resourceIds: ["resource_ids"],
-     *         resourceType: "agent"
+     *         resources: [{
+     *                 resourceIds: ["resource_ids"],
+     *                 resourceType: "agent"
+     *             }]
      *     })
      */
     public listPermissions(

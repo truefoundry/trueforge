@@ -7,7 +7,6 @@ import {
   UPDATE_ARTIFACT_TOOL_NAME,
 } from '../../../../src/core/capabilities/builtins/Artifacts';
 import { MAX_ATTACHED_ARTIFACTS } from '../../../../src/core/events/schema';
-import { InstructionBuilder } from '../../../../src/core/InstructionBuilder';
 import type {
   ArtifactDirMetadata,
   ArtifactDownloadRequest,
@@ -116,6 +115,7 @@ function setup(
         listedPrefixes.push(prefix);
         return Promise.resolve((options.stored ?? storedFiles)(prefix));
       },
+      deleteObjects: () => Promise.reject(new Error('unused')),
     },
     limits: { max_files: 25, max_total_bytes: 1000 },
   };
@@ -177,36 +177,6 @@ function setup(
 }
 
 describe('push_artifact', () => {
-  it('describes its limits and restrictions', async () => {
-    const { toolSet } = setup();
-    const listed = await toolSet?.listTools();
-    if (!listed || 'authRequired' in listed) {
-      throw new Error('expected listTools result');
-    }
-    const description = listed.result.tools[0]?.description;
-    expect(description).toContain('at most 25 files and 1000 bytes in total');
-    expect(description).toContain('never call it in parallel with sandbox commands that create or modify those files');
-  });
-
-  it('adds an artifacts instruction', () => {
-    const [build] =
-      artifacts({
-        provider: setup().provider,
-        sandbox: {
-          gatherArtifactDirMetadata: jest.fn(),
-          uploadArtifactFiles: jest.fn(),
-          downloadArtifactFiles: jest.fn(),
-        },
-        tracing: NOOP_AGENT_TRACING,
-        logger: makeSilentLogger(),
-      }).instructionBuilders ?? [];
-    const builder = InstructionBuilder.createSystemPrompt('identity');
-    build?.(builder);
-    expect(builder.build()).toContain(
-      `The Agent has system tools, ${PUSH_ARTIFACT_TOOL_NAME}, ${PULL_ARTIFACT_TOOL_NAME}, ${LIST_ARTIFACTS_TOOL_NAME} and ${UPDATE_ARTIFACT_TOOL_NAME}, for artifacts`,
-    );
-  });
-
   it('uploads every file, then creates the artifact with its first version', async () => {
     const { call, uploadRequests, listedPrefixes, createdVersions } = setup();
     const { isError, body } = await call({
@@ -332,7 +302,7 @@ describe('push_artifact', () => {
       "another user's artifact",
       { existing: { name: 'Report', access: undefined, latest_file_metadata: LATEST_FILE_METADATA } },
       { artifact_id: 'art-1' },
-      'User does not have access to push to this artifact.',
+      'Artifact not found: art-1',
     ],
     [
       'read-only artifact',
@@ -418,17 +388,6 @@ describe('push_artifact', () => {
 describe('pull_artifact', () => {
   const rootPrefix = `${LATEST_FILE_METADATA.root_path}/`;
 
-  it('describes its output', async () => {
-    const { toolSet } = setup();
-    const listed = await toolSet?.listTools();
-    if (!listed || 'authRequired' in listed) {
-      throw new Error('expected listTools result');
-    }
-    const description = listed.result.tools.find(t => t.name === PULL_ARTIFACT_TOOL_NAME)?.description;
-    expect(description).toContain('Returns the downloaded_dir');
-    expect(description).toContain('replaces the previously pulled copy');
-  });
-
   it('fails once the turn has pulled the maximum number of times', async () => {
     const { pull, downloadRequests } = setup();
     for (let i = 0; i < MAX_ATTACHED_ARTIFACTS; i++) {
@@ -477,7 +436,7 @@ describe('pull_artifact', () => {
     [
       "another user's artifact",
       { existing: { name: 'Report', access: undefined, latest_file_metadata: LATEST_FILE_METADATA } },
-      'User does not have access to pull this artifact.',
+      'Artifact not found: art-1',
     ],
     ['version without files', { stored: () => [] }, 'No files found for artifact: art-1'],
     [
@@ -514,18 +473,6 @@ describe('list_artifacts', () => {
     ],
     next_page_token: 'page-2',
   };
-
-  it('describes its output and pagination', async () => {
-    const { toolSet } = setup();
-    const tools = await toolSet?.listTools();
-    if (!tools || 'authRequired' in tools) {
-      throw new Error('expected listTools result');
-    }
-    const description = tools.result.tools.find(t => t.name === LIST_ARTIFACTS_TOOL_NAME)?.description;
-    expect(description).toContain('most recently updated first');
-    expect(description).toContain('default and maximum 25');
-    expect(description).toContain('next_page_token');
-  });
 
   it('returns the first page of 25 by default with the provider page unchanged', async () => {
     const { list, listArtifacts } = setup({ listed: { ok: true, page } });

@@ -62,6 +62,9 @@ if typing.TYPE_CHECKING:
     from .catalog_well_known_decision_model_type import CatalogWellKnownDecisionModelType
     from .catalog_well_known_model_provider import CatalogWellKnownModelProvider
     from .catalog_well_known_model_provider_type import CatalogWellKnownModelProviderType
+    from .channel import Channel
+    from .channel_manifest import ChannelManifest
+    from .channel_status import ChannelStatus
     from .chat_completion_chunk_delta_tool_call import ChatCompletionChunkDeltaToolCall
     from .chat_completion_chunk_delta_tool_call_function import ChatCompletionChunkDeltaToolCallFunction
     from .chat_completion_content_part_refusal import ChatCompletionContentPartRefusal
@@ -98,6 +101,8 @@ if typing.TYPE_CHECKING:
     from .decision_model_choice_probability_value import DecisionModelChoiceProbabilityValue
     from .decision_model_manifest import DecisionModelManifest
     from .delete_agent_response import DeleteAgentResponse
+    from .delete_artifact_response import DeleteArtifactResponse
+    from .delete_channel_response import DeleteChannelResponse
     from .delete_decision_model_response import DeleteDecisionModelResponse
     from .delete_mcp_server_response import DeleteMcpServerResponse
     from .delete_model_provider_response import DeleteModelProviderResponse
@@ -116,6 +121,7 @@ if typing.TYPE_CHECKING:
     from .get_artifact_response import GetArtifactResponse
     from .get_available_mcp_server_response import GetAvailableMcpServerResponse
     from .get_capabilities_response import GetCapabilitiesResponse
+    from .get_channel_response import GetChannelResponse
     from .get_configuration_response import GetConfigurationResponse
     from .get_decision_model_catalog_response import GetDecisionModelCatalogResponse
     from .get_decision_model_response import GetDecisionModelResponse
@@ -153,13 +159,17 @@ if typing.TYPE_CHECKING:
     from .list_available_mcp_servers_response import ListAvailableMcpServersResponse
     from .list_available_models_response import ListAvailableModelsResponse
     from .list_available_skills_response import ListAvailableSkillsResponse
+    from .list_channels_response import ListChannelsResponse
     from .list_decision_models_response import ListDecisionModelsResponse
     from .list_mcp_server_tools_response import ListMcpServerToolsResponse
     from .list_mcp_servers_response import ListMcpServersResponse
     from .list_model_providers_response import ListModelProvidersResponse
     from .list_pending_sandbox_environment_versions_response import ListPendingSandboxEnvironmentVersionsResponse
     from .list_permissions_data import ListPermissionsData
+    from .list_permissions_resources import ListPermissionsResources
     from .list_permissions_response import ListPermissionsResponse
+    from .list_role_assignments_response import ListRoleAssignmentsResponse
+    from .list_role_assignments_response_item import ListRoleAssignmentsResponseItem
     from .list_sandbox_environments_response import ListSandboxEnvironmentsResponse
     from .list_schedule_runs_response import ListScheduleRunsResponse
     from .list_schedules_response import ListSchedulesResponse
@@ -233,6 +243,11 @@ if typing.TYPE_CHECKING:
     from .response_format_json_schema import ResponseFormatJsonSchema
     from .response_format_json_schema_json_schema import ResponseFormatJsonSchemaJsonSchema
     from .response_format_text import ResponseFormatText
+    from .role import Role
+    from .role_assignment_resource import RoleAssignmentResource
+    from .role_assignment_resource_type import RoleAssignmentResourceType
+    from .role_assignment_subject import RoleAssignmentSubject
+    from .role_assignment_subject_type import RoleAssignmentSubjectType
     from .runtime_config import RuntimeConfig
     from .sandbox_capability import SandboxCapability
     from .sandbox_config import SandboxConfig
@@ -341,6 +356,9 @@ if typing.TYPE_CHECKING:
     from .turn_user_event_message import TurnUserEventMessage
     from .unsupported_auto_routing import UnsupportedAutoRouting
     from .update_artifact_response import UpdateArtifactResponse
+    from .update_role_assignments_request_grant import UpdateRoleAssignmentsRequestGrant
+    from .update_role_assignments_request_revocation import UpdateRoleAssignmentsRequestRevocation
+    from .update_role_assignments_response import UpdateRoleAssignmentsResponse
     from .user import User
     from .user_mcp_auth_continue_event import UserMcpAuthContinueEvent
     from .user_mcp_auth_continue_input_event import UserMcpAuthContinueInputEvent
@@ -416,6 +434,9 @@ _dynamic_imports: typing.Dict[str, str] = {
     "CatalogWellKnownDecisionModelType": ".catalog_well_known_decision_model_type",
     "CatalogWellKnownModelProvider": ".catalog_well_known_model_provider",
     "CatalogWellKnownModelProviderType": ".catalog_well_known_model_provider_type",
+    "Channel": ".channel",
+    "ChannelManifest": ".channel_manifest",
+    "ChannelStatus": ".channel_status",
     "ChatCompletionChunkDeltaToolCall": ".chat_completion_chunk_delta_tool_call",
     "ChatCompletionChunkDeltaToolCallFunction": ".chat_completion_chunk_delta_tool_call_function",
     "ChatCompletionContentPartRefusal": ".chat_completion_content_part_refusal",
@@ -452,6 +473,8 @@ _dynamic_imports: typing.Dict[str, str] = {
     "DecisionModelChoiceProbabilityValue": ".decision_model_choice_probability_value",
     "DecisionModelManifest": ".decision_model_manifest",
     "DeleteAgentResponse": ".delete_agent_response",
+    "DeleteArtifactResponse": ".delete_artifact_response",
+    "DeleteChannelResponse": ".delete_channel_response",
     "DeleteDecisionModelResponse": ".delete_decision_model_response",
     "DeleteMcpServerResponse": ".delete_mcp_server_response",
     "DeleteModelProviderResponse": ".delete_model_provider_response",
@@ -470,6 +493,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "GetArtifactResponse": ".get_artifact_response",
     "GetAvailableMcpServerResponse": ".get_available_mcp_server_response",
     "GetCapabilitiesResponse": ".get_capabilities_response",
+    "GetChannelResponse": ".get_channel_response",
     "GetConfigurationResponse": ".get_configuration_response",
     "GetDecisionModelCatalogResponse": ".get_decision_model_catalog_response",
     "GetDecisionModelResponse": ".get_decision_model_response",
@@ -507,13 +531,17 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ListAvailableMcpServersResponse": ".list_available_mcp_servers_response",
     "ListAvailableModelsResponse": ".list_available_models_response",
     "ListAvailableSkillsResponse": ".list_available_skills_response",
+    "ListChannelsResponse": ".list_channels_response",
     "ListDecisionModelsResponse": ".list_decision_models_response",
     "ListMcpServerToolsResponse": ".list_mcp_server_tools_response",
     "ListMcpServersResponse": ".list_mcp_servers_response",
     "ListModelProvidersResponse": ".list_model_providers_response",
     "ListPendingSandboxEnvironmentVersionsResponse": ".list_pending_sandbox_environment_versions_response",
     "ListPermissionsData": ".list_permissions_data",
+    "ListPermissionsResources": ".list_permissions_resources",
     "ListPermissionsResponse": ".list_permissions_response",
+    "ListRoleAssignmentsResponse": ".list_role_assignments_response",
+    "ListRoleAssignmentsResponseItem": ".list_role_assignments_response_item",
     "ListSandboxEnvironmentsResponse": ".list_sandbox_environments_response",
     "ListScheduleRunsResponse": ".list_schedule_runs_response",
     "ListSchedulesResponse": ".list_schedules_response",
@@ -587,6 +615,11 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ResponseFormatJsonSchema": ".response_format_json_schema",
     "ResponseFormatJsonSchemaJsonSchema": ".response_format_json_schema_json_schema",
     "ResponseFormatText": ".response_format_text",
+    "Role": ".role",
+    "RoleAssignmentResource": ".role_assignment_resource",
+    "RoleAssignmentResourceType": ".role_assignment_resource_type",
+    "RoleAssignmentSubject": ".role_assignment_subject",
+    "RoleAssignmentSubjectType": ".role_assignment_subject_type",
     "RuntimeConfig": ".runtime_config",
     "SandboxCapability": ".sandbox_capability",
     "SandboxConfig": ".sandbox_config",
@@ -695,6 +728,9 @@ _dynamic_imports: typing.Dict[str, str] = {
     "TurnUserEventMessage": ".turn_user_event_message",
     "UnsupportedAutoRouting": ".unsupported_auto_routing",
     "UpdateArtifactResponse": ".update_artifact_response",
+    "UpdateRoleAssignmentsRequestGrant": ".update_role_assignments_request_grant",
+    "UpdateRoleAssignmentsRequestRevocation": ".update_role_assignments_request_revocation",
+    "UpdateRoleAssignmentsResponse": ".update_role_assignments_response",
     "User": ".user",
     "UserMcpAuthContinueEvent": ".user_mcp_auth_continue_event",
     "UserMcpAuthContinueInputEvent": ".user_mcp_auth_continue_input_event",
@@ -794,6 +830,9 @@ __all__ = [
     "CatalogWellKnownDecisionModelType",
     "CatalogWellKnownModelProvider",
     "CatalogWellKnownModelProviderType",
+    "Channel",
+    "ChannelManifest",
+    "ChannelStatus",
     "ChatCompletionChunkDeltaToolCall",
     "ChatCompletionChunkDeltaToolCallFunction",
     "ChatCompletionContentPartRefusal",
@@ -830,6 +869,8 @@ __all__ = [
     "DecisionModelChoiceProbabilityValue",
     "DecisionModelManifest",
     "DeleteAgentResponse",
+    "DeleteArtifactResponse",
+    "DeleteChannelResponse",
     "DeleteDecisionModelResponse",
     "DeleteMcpServerResponse",
     "DeleteModelProviderResponse",
@@ -848,6 +889,7 @@ __all__ = [
     "GetArtifactResponse",
     "GetAvailableMcpServerResponse",
     "GetCapabilitiesResponse",
+    "GetChannelResponse",
     "GetConfigurationResponse",
     "GetDecisionModelCatalogResponse",
     "GetDecisionModelResponse",
@@ -885,13 +927,17 @@ __all__ = [
     "ListAvailableMcpServersResponse",
     "ListAvailableModelsResponse",
     "ListAvailableSkillsResponse",
+    "ListChannelsResponse",
     "ListDecisionModelsResponse",
     "ListMcpServerToolsResponse",
     "ListMcpServersResponse",
     "ListModelProvidersResponse",
     "ListPendingSandboxEnvironmentVersionsResponse",
     "ListPermissionsData",
+    "ListPermissionsResources",
     "ListPermissionsResponse",
+    "ListRoleAssignmentsResponse",
+    "ListRoleAssignmentsResponseItem",
     "ListSandboxEnvironmentsResponse",
     "ListScheduleRunsResponse",
     "ListSchedulesResponse",
@@ -965,6 +1011,11 @@ __all__ = [
     "ResponseFormatJsonSchema",
     "ResponseFormatJsonSchemaJsonSchema",
     "ResponseFormatText",
+    "Role",
+    "RoleAssignmentResource",
+    "RoleAssignmentResourceType",
+    "RoleAssignmentSubject",
+    "RoleAssignmentSubjectType",
     "RuntimeConfig",
     "SandboxCapability",
     "SandboxConfig",
@@ -1073,6 +1124,9 @@ __all__ = [
     "TurnUserEventMessage",
     "UnsupportedAutoRouting",
     "UpdateArtifactResponse",
+    "UpdateRoleAssignmentsRequestGrant",
+    "UpdateRoleAssignmentsRequestRevocation",
+    "UpdateRoleAssignmentsResponse",
     "User",
     "UserMcpAuthContinueEvent",
     "UserMcpAuthContinueInputEvent",
