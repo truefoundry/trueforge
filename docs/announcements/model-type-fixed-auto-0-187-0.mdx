@@ -12,6 +12,18 @@ To support [Auto model routing](/models#auto-model-routing), the `model` in an a
 
 ## Fixed
 
+**Before**
+
+```json wrap
+{
+  "model": {
+    "name": "anthropic/claude-sonnet-4-6"
+  }
+}
+```
+
+**Now**
+
 ```json wrap
 {
   "model": {
@@ -21,9 +33,21 @@ To support [Auto model routing](/models#auto-model-routing), the `model` in an a
 }
 ```
 
-`params` is optional. A model sent without `type`, such as `{ "name": "anthropic/claude-sonnet-4-6" }`, is still accepted and read as `fixed`, but it is deprecated.
+`params` is optional. The old shape is still accepted and read as `fixed`, but it is deprecated.
 
 ## Auto
+
+**Before.** Auto was only available on inline session specs, as a model named `auto`. It used all the models enabled for Auto.
+
+```json wrap
+{
+  "model": {
+    "name": "auto"
+  }
+}
+```
+
+**Now**
 
 ```json wrap
 {
@@ -38,4 +62,4 @@ To support [Auto model routing](/models#auto-model-routing), the `model` in an a
 }
 ```
 
-`candidate_models` takes 3 to 10 models that are enabled for Auto. See [Auto model routing](/models#auto-model-routing) for how to turn it on.
+`candidate_models` takes 3 to 10 models that are enabled for Auto. An inline session spec can leave it empty to use all the models enabled for Auto. See [Auto model routing](/models#auto-model-routing) for how to turn it on.
