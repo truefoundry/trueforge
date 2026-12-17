@@ -1,19 +1,9 @@
-import {
-  AgentSpecSchema,
-  EventType,
-  Sessions,
-  TurnDoneEventSchema,
-  type TurnStreamingEvent,
-} from '@truefoundry/trueforge-core/agent-session';
+import { AgentSpecSchema, Sessions, type TurnStreamingEvent } from '@truefoundry/trueforge-core/agent-session';
+import type { IChannelAdapter } from '@truefoundry/trueforge-core/core';
 import { createLogger } from 'winston';
 import { beginTurnExecution } from '../../../src/apis/turns';
 import { createdBySubjectFromRequestContext, STANDALONE_REQUEST_CONTEXT } from '../../../src/auth/identity';
-import {
-  channelTurnEventHandler,
-  channelTurnSubject,
-  startChannelTurn,
-  type ChannelTurnClient,
-} from '../../../src/channels/channelTurns';
+import { channelTurnSubject, startChannelTurn } from '../../../src/channels/channelTurns';
 import { EmptyCapabilitiesStore } from '../../../src/db/capabilitiesStore';
 import type { ChannelSubscriptionRecord } from '../../../src/db/channelStore';
 import { McpServerWithAuthStore } from '../../../src/db/McpServerWithAuthStore';
@@ -43,8 +33,6 @@ const mockedBegin = jest.mocked(beginTurnExecution);
 
 const THREAD_REF = 'slack:T0TEAM:C0ENG:1765371234.000100';
 const MESSAGE_ID = '1765371300.000100';
-const FAILED_NOTICE = 'Something went wrong. Please try again in a moment.';
-const LOGGER = createLogger({ silent: true });
 /** The turn engine is not under test: it stops each turn right after the session is chosen. */
 const TURN_ENGINE_STOPPED = 'turn engine not under test';
 
@@ -104,7 +92,7 @@ async function setup() {
   /** Starts a turn and returns the id of the session it started on. */
   const startWith = async (
     subscription: ChannelSubscriptionRecord | undefined,
-    { client = fakeClient().client }: { client?: ChannelTurnClient } = {},
+    { adapter = fakeAdapter().adapter }: { adapter?: IChannelAdapter } = {},
   ) => {
     await expect(
       startChannelTurn({
@@ -113,9 +101,7 @@ async function setup() {
         threadRef: THREAD_REF,
         subscription,
         content: 'hary - why is the deploy failing?',
-        client,
-        messageId: MESSAGE_ID,
-        mustAnswer: true,
+        adapter,
         sessions,
         channelStore,
         execution,
@@ -127,58 +113,19 @@ async function setup() {
     }
     return session.session_id;
   };
-  const start = async (options: { client?: ChannelTurnClient } = {}) =>
+  const start = async (options: { adapter?: IChannelAdapter } = {}) =>
     startWith(await channelStore.getChannelSubscription(subscriptionKey), options);
   return { agent, channel, channelStore, sessions, subscriptionKey, start, startWith };
 }
 
-function fakeClient({ posted = false }: { posted?: boolean } = {}) {
-  const postInThread = jest.fn((_input: { thread_ref: string; markdown: string }) => Promise.resolve());
-  const client: ChannelTurnClient = {
-    name: 'slack',
-    postInThread,
-    postedIn: () => posted,
+function fakeAdapter() {
+  const reply = jest.fn((_input: { thread_ref: string; markdown: string }) => Promise.resolve());
+  const adapter: IChannelAdapter = {
+    reply,
     react: () => Promise.resolve(),
     fetchThread: () => Promise.resolve({ messages: [] }),
   };
-  return { client, postInThread };
-}
-
-function turnDone(state: Record<string, unknown>) {
-  return TurnDoneEventSchema.parse({
-    type: EventType.TURN_DONE,
-    id: '01KTURNDONE',
-    created_at: '2026-12-17T10:00:00.000Z',
-    thread_id: null,
-    state: { completed_at: '2026-12-17T10:00:00.000Z', ...state },
-  });
-}
-
-const doneWithAnswer = turnDone({
-  status: 'done',
-  output: {
-    type: EventType.MODEL_MESSAGE,
-    id: '01KMODELMESSAGE',
-    thread_id: 'main',
-    created_at: '2026-12-17T10:00:00.000Z',
-    content: [{ type: 'text', text: 'The 2pm deploy failed on migrations.' }],
-  },
-  required_actions: [],
-});
-
-/** Feeds a turn's end to the channel's event handler and lets the posts it triggers settle. */
-async function endTurn({
-  event,
-  client,
-  mustAnswer = true,
-}: {
-  event: TurnStreamingEvent;
-  client: ChannelTurnClient;
-  mustAnswer?: boolean;
-}) {
-  const onEvent = channelTurnEventHandler({ mustAnswer, client, threadRef: THREAD_REF, logger: LOGGER });
-  await onEvent(event);
-  await new Promise(resolve => setImmediate(resolve));
+  return { adapter, reply };
 }
 
 beforeEach(() => {
@@ -224,60 +171,27 @@ describe('startChannelTurn', () => {
     expect(raced).toBe(first);
   });
 
-  it('gives the turn channel tools for the message it answers', async () => {
+  it("gives the turn channel tools that act only in the session's subscribed threads", async () => {
     const { start } = await setup();
-    const { client } = fakeClient();
-    await start({ client });
-    expect(mockedBegin.mock.lastCall?.[0].deps.channelContext).toEqual({
-      channels: [client],
-      origin: { channel: client, thread_ref: THREAD_REF, message_id: MESSAGE_ID },
-    });
-  });
+    const { adapter, reply } = fakeAdapter();
+    await start({ adapter });
+    const channelAdapter = mockedBegin.mock.lastCall?.[0].deps.channelAdapter;
+    if (channelAdapter === undefined) {
+      throw new Error('expected a channel adapter');
+    }
 
-  it('tells a mention when its turn cannot start', async () => {
-    const { start } = await setup();
-    const { client, postInThread } = fakeClient();
-    await start({ client });
-    expect(postInThread).toHaveBeenCalledWith({ thread_ref: THREAD_REF, markdown: FAILED_NOTICE });
-  });
-});
+    await channelAdapter.reply({ thread_ref: THREAD_REF, markdown: 'Rolled back.' });
+    expect(reply).toHaveBeenCalledWith({ thread_ref: THREAD_REF, markdown: 'Rolled back.' });
 
-describe('channelTurnEventHandler', () => {
-  it('posts the final answer when a mention gets no reply from the agent', async () => {
-    const { client, postInThread } = fakeClient();
-    await endTurn({ event: doneWithAnswer, client });
-    expect(postInThread).toHaveBeenCalledWith({
-      thread_ref: THREAD_REF,
-      markdown: 'The 2pm deploy failed on migrations.',
-    });
-  });
-
-  it('tells a mention when its turn fails', async () => {
-    const { client, postInThread } = fakeClient();
-    await endTurn({ event: turnDone({ status: 'error', message: 'model unavailable' }), client });
-    expect(postInThread).toHaveBeenCalledWith({ thread_ref: THREAD_REF, markdown: FAILED_NOTICE });
-  });
-
-  it('posts nothing more once the agent replied, for a cancelled turn, or in a subscribed thread', async () => {
-    const replied = fakeClient({ posted: true });
-    await endTurn({ event: doneWithAnswer, client: replied.client });
-    expect(replied.postInThread).not.toHaveBeenCalled();
-
-    const cancelled = fakeClient();
-    await endTurn({
-      event: turnDone({ status: 'cancelled', reason: 'cancelled-for-next-turn' }),
-      client: cancelled.client,
-    });
-    expect(cancelled.postInThread).not.toHaveBeenCalled();
-
-    const threadReply = fakeClient();
-    await endTurn({ event: doneWithAnswer, client: threadReply.client, mustAnswer: false });
-    await endTurn({
-      event: turnDone({ status: 'error', message: 'model unavailable' }),
-      client: threadReply.client,
-      mustAnswer: false,
-    });
-    expect(threadReply.postInThread).not.toHaveBeenCalled();
+    const otherThread = 'slack:T0TEAM:C0PAYROLL:1765371999.000100';
+    await expect(channelAdapter.reply({ thread_ref: otherThread, markdown: 'hi' })).rejects.toThrow(
+      `This conversation does not follow thread ${otherThread}.`,
+    );
+    await expect(
+      channelAdapter.react({ thread_ref: otherThread, message_id: MESSAGE_ID, emoji: 'eyes' }),
+    ).rejects.toThrow('does not follow');
+    await expect(channelAdapter.fetchThread({ thread_ref: otherThread, limit: 10 })).rejects.toThrow('does not follow');
+    expect(reply).not.toHaveBeenCalledWith(expect.objectContaining({ thread_ref: otherThread }));
   });
 });
 

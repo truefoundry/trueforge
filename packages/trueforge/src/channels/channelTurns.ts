@@ -1,23 +1,9 @@
-import {
-  EventType,
-  type Sessions,
-  type Subject,
-  type TurnDoneEvent,
-  type TurnStreamingEvent,
-} from '@truefoundry/trueforge-core/agent-session';
-import { extractErrorLogFields, type IChannelClient } from '@truefoundry/trueforge-core/core';
-import type { Logger } from 'winston';
+import type { Sessions, Subject } from '@truefoundry/trueforge-core/agent-session';
+import type { IChannelAdapter } from '@truefoundry/trueforge-core/core';
 import { beginTurnExecution, drainTurnEvents, type BeginTurnExecutionDeps } from '../apis/turns';
 import type { AgentRecord } from '../db/agentStore';
 import type { ChannelRecord, ChannelSubscriptionRecord, IChannelStore } from '../db/channelStore';
 import { newId } from '../utils/id';
-
-const TURN_FAILED_NOTICE = 'Something went wrong. Please try again in a moment.';
-
-/** A channel client that also knows whether this turn has posted in a thread. */
-export interface ChannelTurnClient extends IChannelClient {
-  postedIn(threadRef: string): boolean;
-}
 
 /**
  * The identity channel turns run as and channel sessions are owned by: the channel's agent, so TrueFoundry
@@ -27,83 +13,41 @@ export function channelTurnSubject(agent: AgentRecord): Subject {
   return { subject_id: agent.external_id ?? agent.id, subject_type: 'agent', subject_display_name: agent.name };
 }
 
-type TurnEndState = TurnDoneEvent['state'];
-
-function finalAnswerText(output: Extract<TurnEndState, { status: 'done' }>['output']): string {
-  const content = output?.content;
-  if (typeof content === 'string') {
-    return content.trim();
-  }
-  return (content ?? [])
-    .map(part => (part.type === 'text' ? part.text : ''))
-    .join('')
-    .trim();
-}
-
-/** Logs instead of throwing: a failed post must not fail the turn. */
-async function postToThread({
-  client,
-  threadRef,
-  markdown,
-  logger,
+/** The model names the thread, so the agent may act only in threads its session is subscribed to. */
+function subscribedThreadsOnly<TTransaction>({
+  adapter,
+  channel,
+  sessionId,
+  channelStore,
 }: {
-  client: ChannelTurnClient;
-  threadRef: string;
-  markdown: string;
-  logger: Logger;
-}): Promise<void> {
-  try {
-    await client.postInThread({ thread_ref: threadRef, markdown });
-  } catch (error) {
-    logger.warn('Channel: could not post in the thread', { thread_ref: threadRef, ...extractErrorLogFields(error) });
-  }
-}
-
-/**
- * A message that must be answered always gets something: the final answer when the agent never replied
- * with its tool, or a failure notice. A cancelled turn was replaced by a newer message, which answers instead.
- */
-async function answerIfSilent({
-  state,
-  client,
-  threadRef,
-  logger,
-}: {
-  state: TurnEndState;
-  client: ChannelTurnClient;
-  threadRef: string;
-  logger: Logger;
-}): Promise<void> {
-  if (state.status === 'error') {
-    await postToThread({ client, threadRef, markdown: TURN_FAILED_NOTICE, logger });
-    return;
-  }
-  if (state.status !== 'done' || client.postedIn(threadRef)) {
-    return;
-  }
-  const answer = finalAnswerText(state.output);
-  if (answer !== '') {
-    await postToThread({ client, threadRef, markdown: answer, logger });
-  }
-}
-
-/** Watches a channel turn's events; runs inside the drain, so it must not wait on the channel. */
-export function channelTurnEventHandler({
-  mustAnswer,
-  client,
-  threadRef,
-  logger,
-}: {
-  mustAnswer: boolean;
-  client: ChannelTurnClient;
-  threadRef: string;
-  logger: Logger;
-}): (event: TurnStreamingEvent) => Promise<void> {
-  return event => {
-    if (mustAnswer && event.type === EventType.TURN_DONE) {
-      void answerIfSilent({ state: event.state, client, threadRef, logger });
+  adapter: IChannelAdapter;
+  channel: ChannelRecord;
+  sessionId: string;
+  channelStore: Pick<IChannelStore<TTransaction>, 'getChannelSubscription'>;
+}): IChannelAdapter {
+  const requireSubscribed = async (threadRef: string) => {
+    const subscription = await channelStore.getChannelSubscription({
+      tenant_id: channel.tenant_id,
+      channel_id: channel.id,
+      thread_ref: threadRef,
+    });
+    if (subscription?.session_id !== sessionId) {
+      throw new Error(`This conversation does not follow thread ${threadRef}.`);
     }
-    return Promise.resolve();
+  };
+  return {
+    reply: async input => {
+      await requireSubscribed(input.thread_ref);
+      await adapter.reply(input);
+    },
+    react: async input => {
+      await requireSubscribed(input.thread_ref);
+      await adapter.react(input);
+    },
+    fetchThread: async input => {
+      await requireSubscribed(input.thread_ref);
+      return adapter.fetchThread(input);
+    },
   };
 }
 
@@ -155,7 +99,7 @@ async function threadSession<TTransaction>({
 
 /**
  * Starts a turn for one channel message on its thread's session. Chains to the session's last turn, cancelling it
- * if it is still running. The turn gets channel tools for the message's thread.
+ * if it is still running. The turn gets channel tools for the threads its session is subscribed to.
  */
 export async function startChannelTurn<TTransaction>({
   channel,
@@ -163,9 +107,7 @@ export async function startChannelTurn<TTransaction>({
   threadRef,
   subscription,
   content,
-  client,
-  messageId,
-  mustAnswer,
+  adapter,
   sessions,
   channelStore,
   execution,
@@ -176,39 +118,22 @@ export async function startChannelTurn<TTransaction>({
   subscription: ChannelSubscriptionRecord | undefined;
   /** The message as the agent sees it. */
   content: string;
-  client: ChannelTurnClient;
-  messageId: string;
-  /** The message mentioned the agent or was a direct message, rather than a reply in a subscribed thread. */
-  mustAnswer: boolean;
+  adapter: IChannelAdapter;
   sessions: Sessions<TTransaction>;
-  channelStore: Pick<IChannelStore<TTransaction>, 'createChannelSubscription'>;
+  channelStore: Pick<IChannelStore<TTransaction>, 'createChannelSubscription' | 'getChannelSubscription'>;
   execution: BeginTurnExecutionDeps<TTransaction>;
 }): Promise<{ session_id: string; turn_id: string }> {
-  const { logger } = execution;
-  try {
-    const session = await threadSession({ channel, agent, threadRef, subscription, sessions, channelStore });
-    const { turn, drainInput } = await beginTurnExecution({
-      session,
-      input: [{ type: 'user.message', content }],
-      previous_turn_id: 'auto',
-      userRef: channelTurnSubject(agent).subject_id,
-      deps: {
-        ...execution,
-        channelContext: {
-          channels: [client],
-          origin: { channel: client, thread_ref: threadRef, message_id: messageId },
-        },
-      },
-    });
-    void drainTurnEvents({
-      ...drainInput,
-      onEvent: channelTurnEventHandler({ mustAnswer, client, threadRef, logger }),
-    });
-    return { session_id: session.session_id, turn_id: turn.id };
-  } catch (error) {
-    if (mustAnswer) {
-      await postToThread({ client, threadRef, markdown: TURN_FAILED_NOTICE, logger });
-    }
-    throw error;
-  }
+  const session = await threadSession({ channel, agent, threadRef, subscription, sessions, channelStore });
+  const { turn, drainInput } = await beginTurnExecution({
+    session,
+    input: [{ type: 'user.message', content }],
+    previous_turn_id: 'auto',
+    userRef: channelTurnSubject(agent).subject_id,
+    deps: {
+      ...execution,
+      channelAdapter: subscribedThreadsOnly({ adapter, channel, sessionId: session.session_id, channelStore }),
+    },
+  });
+  void drainTurnEvents(drainInput);
+  return { session_id: session.session_id, turn_id: turn.id };
 }

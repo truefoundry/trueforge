@@ -14,7 +14,7 @@ import { dynamicSubAgents } from '../core/capabilities/builtins/DynamicSubAgents
 import { largeToolResponse } from '../core/capabilities/builtins/LargeToolResponse';
 import { openUI } from '../core/capabilities/builtins/OpenUI';
 import { webSearch } from '../core/capabilities/builtins/WebSearch';
-import type { ChannelContext } from '../core/channels/ChannelClient';
+import type { IChannelAdapter } from '../core/channels/ChannelAdapter';
 import type { HarnessSandbox } from '../core/sandbox/Sandbox';
 import type { AgentTracing } from '../core/tracing/AgentTracing';
 import type { IWebSearchProvider } from '../core/web-search/WebSearchProvider';
@@ -28,10 +28,10 @@ export function builtinsFromSpec(input: {
   tracing: AgentTracing;
   webSearchProvider: IWebSearchProvider | undefined;
   artifactsProvider: IArtifactsProvider | undefined;
-  channelContext: ChannelContext | undefined;
+  channelAdapter: IChannelAdapter | undefined;
   logger: Logger;
 }): AgentCapability[] {
-  const { spec, isChild, sandbox, tracing, webSearchProvider, artifactsProvider, channelContext, logger } = input;
+  const { spec, isChild, sandbox, tracing, webSearchProvider, artifactsProvider, channelAdapter, logger } = input;
   const config = spec.config;
   const capabilities: AgentCapability[] = [currentDateTime({ tracing })];
 
@@ -78,8 +78,8 @@ export function builtinsFromSpec(input: {
     capabilities.push(artifacts({ provider: artifactsProvider, sandbox, tracing, logger }));
   }
 
-  if (!isChild && channelContext !== undefined) {
-    capabilities.push(channelTools({ context: channelContext, tracing }));
+  if (!isChild && channelAdapter !== undefined) {
+    capabilities.push(channelTools({ adapter: channelAdapter, tracing }));
   }
 
   return capabilities;

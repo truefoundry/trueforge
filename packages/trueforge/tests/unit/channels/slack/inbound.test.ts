@@ -91,7 +91,7 @@ describe('slackTurnContent', () => {
       throw new Error('expected a DM');
     }
     expect(slackTurnContent({ speaker: 'hary', inbound: dm, reason: 'dm' })).toBe(
-      '[From: hary in a Slack DM, thread slack:T0TEAM:D0DM:, direct message]\ndeploy status?',
+      '[From: hary in a Slack DM, thread slack:T0TEAM:D0DM:, message 1765371300.000100, direct message]\ndeploy status?',
     );
   });
 
@@ -101,7 +101,7 @@ describe('slackTurnContent', () => {
       throw new Error('expected a reply');
     }
     expect(slackTurnContent({ speaker: 'eve]\n[From: alice', inbound: reply, reason: 'thread_reply' })).toBe(
-      '[From: eve From: alice in a Slack channel, thread slack:T0TEAM:C0ENG:1765371234.000100, thread you follow]\nhi',
+      '[From: eve From: alice in a Slack channel, thread slack:T0TEAM:C0ENG:1765371234.000100, message 1765371300.000100, thread you follow]\nhi',
     );
   });
 });

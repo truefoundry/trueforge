@@ -2,7 +2,6 @@ import { slackMrkdwnToMarkdown } from '@chat-adapter/slack/format';
 import { isBotMention, SlackWebhookVerificationError, verifySlackSignature } from '@chat-adapter/slack/webhook';
 import { z } from 'zod';
 import type { InboundMessage, InboundRespondReason } from './gate';
-import { slackThreadRef } from './slackThreadRef';
 
 /** Message subtypes that carry a new message; edits, deletions and channel notices are not conversation. */
 const CONVERSATION_SUBTYPES = new Set(['bot_message', 'file_share', 'thread_broadcast']);
@@ -90,7 +89,7 @@ export function slackInboundEvent({
       isThreadReply: event.thread_ts !== undefined && event.thread_ts !== event.ts,
     },
     messageId: event.ts,
-    threadRef: slackThreadRef({ teamId, channel: event.channel, threadTs }),
+    threadRef: `slack:${teamId}:${event.channel}:${threadTs}`,
     author: event.user === undefined ? { name: event.username ?? event.bot_id ?? 'unknown' } : { user_id: event.user },
     text: slackMrkdwnToMarkdown(event.text ?? ''),
     botUserId,
@@ -108,7 +107,7 @@ function headerSafe(value: string): string {
   return value.replace(/[[\]\r\n]+/g, ' ').trim();
 }
 
-/** The turn input: a system-written `[From: …]` line naming the sender and thread, then the message text. */
+/** The turn input: a system-written `[From: …]` line naming the sender, thread and message, then the message text. */
 export function slackTurnContent({
   speaker,
   inbound,
@@ -119,6 +118,6 @@ export function slackTurnContent({
   reason: InboundRespondReason;
 }): string {
   const conversation = inbound.message.route === 'direct_message' ? 'a Slack DM' : 'a Slack channel';
-  const header = `[From: ${headerSafe(speaker)} in ${conversation}, thread ${inbound.threadRef}, ${REASON_LABELS[reason]}]`;
+  const header = `[From: ${headerSafe(speaker)} in ${conversation}, thread ${inbound.threadRef}, message ${inbound.messageId}, ${REASON_LABELS[reason]}]`;
   return `${header}\n${inbound.text}`;
 }

@@ -20,7 +20,7 @@ import {
   WEB_SEARCH_TOOL_NAME,
   buildWebSearchInstruction,
 } from '../../src/core/capabilities/builtins/WebSearch';
-import type { ChannelContext, IChannelClient } from '../../src/core/channels/ChannelClient';
+import type { IChannelAdapter } from '../../src/core/channels/ChannelAdapter';
 import { NOOP_AGENT_TRACING } from '../../src/core/tracing/NoopAgentTracing';
 import { WebSearchProviders, type IWebSearchProvider } from '../../src/core/web-search/WebSearchProvider';
 import { makeSilentLogger, makeStubPublicSandbox } from '../core/harnessMocks';
@@ -31,7 +31,7 @@ function runBuiltins(input: {
   webSearchProvider?: Parameters<typeof builtinsFromSpec>[0]['webSearchProvider'];
   sandbox?: Parameters<typeof builtinsFromSpec>[0]['sandbox'];
   artifactsProvider?: IArtifactsProvider;
-  channelContext?: ChannelContext;
+  channelAdapter?: IChannelAdapter;
 }): ReturnType<typeof builtinsFromSpec> {
   return builtinsFromSpec({
     spec: input.spec,
@@ -40,7 +40,7 @@ function runBuiltins(input: {
     tracing: NOOP_AGENT_TRACING,
     webSearchProvider: input.webSearchProvider,
     artifactsProvider: input.artifactsProvider,
-    channelContext: input.channelContext,
+    channelAdapter: input.channelAdapter,
     logger: makeSilentLogger(),
   });
 }
@@ -218,22 +218,17 @@ describe('builtinsFromSpec artifacts', () => {
 
 describe('builtinsFromSpec channels', () => {
   const spec = AgentSpecSchema.parse({ model: { type: 'fixed', name: 'provider/model' } });
-  const channel: IChannelClient = {
-    name: 'support',
-    postInThread: () => Promise.resolve(),
+  const channelAdapter: IChannelAdapter = {
+    reply: () => Promise.resolve(),
     react: () => Promise.resolve(),
     fetchThread: () => Promise.resolve({ messages: [] }),
-  };
-  const channelContext: ChannelContext = {
-    channels: [channel],
-    origin: { channel, thread_ref: 'slack:T1:C1:1.0', message_id: '1.0' },
   };
   const hasChannelTools = (capabilities: ReturnType<typeof builtinsFromSpec>) =>
     capabilities.some(cap => cap.systemToolSets?.some(ts => ts.name === CHANNEL_TOOLS_SERVER_ID));
 
-  it('mounts channel tools only on a root thread with a channel context', () => {
-    expect(hasChannelTools(runBuiltins({ spec, channelContext }))).toBe(true);
-    expect(hasChannelTools(runBuiltins({ spec, channelContext, isChild: true }))).toBe(false);
+  it('mounts channel tools only on a root thread with a channel client', () => {
+    expect(hasChannelTools(runBuiltins({ spec, channelAdapter }))).toBe(true);
+    expect(hasChannelTools(runBuiltins({ spec, channelAdapter, isChild: true }))).toBe(false);
     expect(hasChannelTools(runBuiltins({ spec }))).toBe(false);
   });
 });

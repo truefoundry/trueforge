@@ -1,14 +1,24 @@
 import { assertSlackOk, callSlackApi, fetchSlackThreadReplies, postSlackMessage } from '@chat-adapter/slack/api';
 import { formatSlackUser, slackMrkdwnToMarkdown } from '@chat-adapter/slack/format';
-import { extractErrorLogFields, type ChannelThreadPage } from '@truefoundry/trueforge-core/core';
+import { extractErrorLogFields, type ChannelThreadPage, type IChannelAdapter } from '@truefoundry/trueforge-core/core';
 import type { Logger } from 'winston';
 import { z } from 'zod';
-import type { ChannelTurnClient } from '../channelTurns';
 import { slackApiOptions, slackUserName } from './api';
-import { parseSlackThreadRef } from './slackThreadRef';
 
 /** Slack's largest page; a thread is read to its end to return its newest messages. */
 const SLACK_MAX_PAGE_SIZE = 1000;
+
+/** `slack:<team>:<channel>:<thread_ts>`, as built by the webhook; a DM outside a thread has an empty ts. */
+const THREAD_REF_PATTERN = /^slack:[^:]+:([^:]+):(.*)$/;
+
+function parseSlackThreadRef(threadRef: string): { channel: string; threadTs: string } {
+  const match = THREAD_REF_PATTERN.exec(threadRef);
+  const [channel, threadTs] = [match?.[1], match?.[2]];
+  if (channel === undefined || threadTs === undefined) {
+    throw new Error(`Not a Slack thread ref: ${threadRef}`);
+  }
+  return { channel, threadTs };
+}
 
 const SlackMessageSchema = z.looseObject({
   ts: z.string(),
@@ -32,32 +42,19 @@ interface SlackMessagePage {
 }
 
 /** A Slack channel acting for one turn with the channel's bot token. */
-export class SlackChannelClient implements ChannelTurnClient {
-  readonly name: string;
+export class SlackChannelAdapter implements IChannelAdapter {
   readonly #botToken: string;
   readonly #botUserId: string | undefined;
   readonly #logger: Logger;
-  readonly #postedThreads = new Set<string>();
   readonly #userNames = new Map<string, Promise<string>>();
 
-  constructor({
-    name,
-    botToken,
-    botUserId,
-    logger,
-  }: {
-    name: string;
-    botToken: string;
-    botUserId: string | undefined;
-    logger: Logger;
-  }) {
-    this.name = name;
+  constructor({ botToken, botUserId, logger }: { botToken: string; botUserId: string | undefined; logger: Logger }) {
     this.#botToken = botToken;
     this.#botUserId = botUserId;
     this.#logger = logger;
   }
 
-  async postInThread({ thread_ref, markdown }: { thread_ref: string; markdown: string }): Promise<void> {
+  async reply({ thread_ref, markdown }: { thread_ref: string; markdown: string }): Promise<void> {
     const { channel, threadTs } = parseSlackThreadRef(thread_ref);
     await postSlackMessage({
       ...slackApiOptions(this.#botToken),
@@ -65,11 +62,6 @@ export class SlackChannelClient implements ChannelTurnClient {
       markdownText: markdown,
       ...(threadTs === '' ? {} : { threadTs }),
     });
-    this.#postedThreads.add(thread_ref);
-  }
-
-  postedIn(threadRef: string): boolean {
-    return this.#postedThreads.has(threadRef);
   }
 
   async react({ thread_ref, message_id, emoji }: { thread_ref: string; message_id: string; emoji: string }) {
