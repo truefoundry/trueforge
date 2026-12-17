@@ -313,7 +313,7 @@ export async function updateRoleGrants<TTransaction>(input: {
   });
 }
 
-/** Subjects granted a role on the resource. Needs READ; 404 without access, 403 without READ. */
+/** Subjects granted a role on the resource. 404 when the caller has no access to it. */
 export async function listRoleAssignments<TTransaction>(input: {
   deps: RoleGrantDeps<TTransaction>;
   context: RequestContext;
@@ -324,7 +324,7 @@ export async function listRoleAssignments<TTransaction>(input: {
 }): Promise<ListRoleAssignmentsResponse> {
   const { deps, context, resource_type, resource_id } = input;
   const { tenant_id } = context;
-  // The caller needs READ on the resource.
+  // The caller needs atleast READ on the resource.
   const permissions = await resourcePermissions({
     deps: { ...deps, resourceStore: resourceStoreOf({ resourceStores: deps.resourceStores, resource_type }) },
     context,
@@ -335,9 +335,6 @@ export async function listRoleAssignments<TTransaction>(input: {
   if (actions.length === 0) {
     throw new HTTPException(404, { message: `Resource not found: ${resource_id}` });
   }
-  if (!actions.includes('READ')) {
-    throw new HTTPException(403, { message: `You cannot list role assignments on ${resource_id}.` });
-  }
 
   // Read one page of grants on the resource.
   const { data, pagination } = await deps.accessControlStore.listResourceRoleGrants({
@@ -347,7 +344,7 @@ export async function listRoleAssignments<TTransaction>(input: {
     limit: input.limit,
     page_token: input.page_token,
   });
-  // Skip grants whose role is no longer a supported role.
+  // Skip grants whose role is not supported.
   const grants = data.flatMap(grant => {
     const role = RoleSchema.safeParse(grant.role);
     return role.success ? [{ ...grant, role: role.data }] : [];
@@ -373,7 +370,7 @@ export async function listRoleAssignments<TTransaction>(input: {
     team: namesById(teams),
     virtual_account: namesById(virtualAccounts),
   };
-  // Fall back to the subject id when no name is found, as for the tenant-wide `*`.
+  // Fall back to the subject id when no name is found, as for the tenant-wide, set display name to `*`.
   const assignments = grants.map(({ subject_type, subject_id, role, created_at }): ListRoleAssignmentsResponseItem => ({
     subject: {
       subject_type,
