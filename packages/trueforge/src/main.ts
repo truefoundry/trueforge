@@ -114,6 +114,7 @@ import { memoryIngestFromConfig } from './controller/memoryIngest';
 import type { IAccessControlStore } from './db/accessControlStore';
 import type { IAgentStore } from './db/agentStore';
 import type { IArtifactStore } from './db/artifactStore';
+import type { IChannelStore } from './db/channelStore';
 import type { IConfigurationStore } from './db/configurationStore';
 import type { IDecisionModelStore } from './db/decisionModelStore';
 import type { IMcpServerWithAuthStore } from './db/mcpServerStore';
@@ -193,6 +194,7 @@ interface ServerPersistence<TTransaction> {
   sandboxEnvironmentStore: ISandboxEnvironmentStore<TTransaction>;
   sandboxProviderStore: ISandboxProviderStore<TTransaction>;
   scheduleStore: IScheduleStore<TTransaction>;
+  channelStore: IChannelStore<TTransaction>;
   /** One shared client for TrueFoundry store resolvers + auth; undefined when TrueFoundry mode is off. */
   serviceFoundryClient: TrueFoundryServiceFoundryServerClient | undefined;
   sessionMetricsStore: ISessionMetricsStore;
@@ -305,6 +307,7 @@ async function createStandalonePersistence(options: {
       import('./db/sqlite/configuration-store/SqliteConfigurationStore'),
       import('./db/sqlite/agent-store/SqliteAgentStore'),
       import('./db/sqlite/schedule-store/SqliteScheduleStore'),
+      import('./db/sqlite/channel-store/SqliteChannelStore'),
       import('./db/sqlite/sandbox-environment-store/SqliteSandboxEnvironmentStore'),
       import('./db/sqlite/access-control-store/SqliteAccessControlStore'),
       import('./db/sqlite/artifact-store/SqliteArtifactStore'),
@@ -325,6 +328,7 @@ async function createStandalonePersistence(options: {
     { SqliteConfigurationStore },
     { SqliteAgentStore },
     { SqliteScheduleStore },
+    { SqliteChannelStore },
     { SqliteSandboxEnvironmentStore },
     { SqliteAccessControlStore },
     { SqliteArtifactStore },
@@ -384,6 +388,7 @@ async function createStandalonePersistence(options: {
     sandboxEnvironmentStore,
     sandboxProviderStore,
     scheduleStore: new SqliteScheduleStore(db),
+    channelStore: new SqliteChannelStore(db),
     serviceFoundryClient: undefined,
     sessionMetricsStore: new SqliteSessionMetricsStore(db),
     sessionStore: new SqliteSessionStore(db),
@@ -440,6 +445,7 @@ async function createDistributedPersistence(options: {
       import('./db/postgres/configuration-store/PostgresConfigurationStore'),
       import('./db/postgres/agent-store/PostgresAgentStore'),
       import('./db/postgres/schedule-store/PostgresScheduleStore'),
+      import('./db/postgres/channel-store/PostgresChannelStore'),
       import('./db/postgres/sandbox-environment-store/PostgresSandboxEnvironmentStore'),
       import('./db/postgres/access-control-store/PostgresAccessControlStore'),
       import('./db/postgres/artifact-store/PostgresArtifactStore'),
@@ -459,6 +465,7 @@ async function createDistributedPersistence(options: {
     { PostgresConfigurationStore },
     { PostgresAgentStore },
     { PostgresScheduleStore },
+    { PostgresChannelStore },
     { PostgresSandboxEnvironmentStore },
     { PostgresAccessControlStore },
     { PostgresArtifactStore },
@@ -570,6 +577,7 @@ async function createDistributedPersistence(options: {
     sandboxEnvironmentStore,
     sandboxProviderStore,
     scheduleStore: new PostgresScheduleStore(db),
+    channelStore: new PostgresChannelStore(db),
     serviceFoundryClient,
     sessionMetricsStore: new PostgresSessionMetricsStore(db),
     sessionStore: new PostgresSessionStore(db),
@@ -596,6 +604,7 @@ async function createServerRuntime<TTransaction>(persistence: ServerPersistence<
     sandboxEnvironmentStore,
     sandboxProviderStore,
     scheduleStore,
+    channelStore,
     serviceFoundryClient,
     sessionMetricsStore,
     sessionStore,
@@ -727,6 +736,7 @@ async function createServerRuntime<TTransaction>(persistence: ServerPersistence<
     sandboxEnvironmentStore,
     sandboxProviderStore,
     scheduleStore,
+    channelStore,
     sessionMetricsStore,
     sessions,
     sessionStore,
