@@ -317,18 +317,18 @@ export function runArtifactStoreContractSuite(input: {
         page_token: undefined,
       });
 
-    await store.deleteArtifact({ tenant_id: OTHER_TENANT, id: artifact.id });
+    await store.deleteArtifact({ tenant_id: OTHER_TENANT, artifact_id: artifact.id });
     expect(await store.getArtifact({ tenant_id: TENANT, id: artifact.id })).toEqual(
       expect.objectContaining({ id: artifact.id }),
     );
 
-    await store.deleteArtifact({ tenant_id: TENANT, id: artifact.id });
+    await store.deleteArtifact({ tenant_id: TENANT, artifact_id: artifact.id });
     expect(await store.getArtifact({ tenant_id: TENANT, id: artifact.id })).toBeUndefined();
     expect(await store.listSessionArtifacts({ tenant_id: TENANT, session_id: 'session-1' })).toEqual([kept]);
     expect((await grants(artifact.id)).data).toEqual([]);
     expect((await grants(kept.id)).data).toHaveLength(1);
     expect(await store.createVersion(versionInput({ artifact_id: artifact.id }))).toBeUndefined();
-    await store.deleteArtifact({ tenant_id: TENANT, id: artifact.id });
+    await store.deleteArtifact({ tenant_id: TENANT, artifact_id: artifact.id });
   });
 
   it('adds monotonic versions and advances latest_file_metadata and updated_at', async () => {

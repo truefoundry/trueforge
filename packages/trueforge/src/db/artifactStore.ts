@@ -56,7 +56,7 @@ export interface UpdateArtifactInput {
 
 export interface DeleteArtifactInput {
   tenant_id: string;
-  id: string;
+  artifact_id: string;
 }
 
 export interface CreateArtifactVersionInput {

@@ -157,7 +157,7 @@ export function createArtifactsRouter<TTransaction>(deps: ArtifactsRouterDeps<TT
     const { artifact_id } = c.req.valid('param');
     const requestContext = deps.resolveRequestContext(c);
     await getCallerArtifact({ requestContext, artifact_id, action: 'MANAGE' });
-    await deps.artifactStore.deleteArtifact({ tenant_id: requestContext.tenant_id, id: artifact_id });
+    await deps.artifactStore.deleteArtifact({ tenant_id: requestContext.tenant_id, artifact_id });
     return c.json({}, 200);
   };
 

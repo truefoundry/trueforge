@@ -102,9 +102,13 @@ export class SqliteArtifactStore implements IArtifactStore {
         .deleteFrom('access_control')
         .where('tenant_id', '=', input.tenant_id)
         .where('resource_type', '=', 'artifact')
-        .where('resource_id', '=', input.id)
+        .where('resource_id', '=', input.artifact_id)
         .execute();
-      await trx.deleteFrom('artifact').where('tenant_id', '=', input.tenant_id).where('id', '=', input.id).execute();
+      await trx
+        .deleteFrom('artifact')
+        .where('tenant_id', '=', input.tenant_id)
+        .where('id', '=', input.artifact_id)
+        .execute();
     });
   }
 
