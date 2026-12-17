@@ -7,11 +7,12 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
 from .configured_model import ConfiguredModel
 from .model_provider_auth import ModelProviderAuth
+from .resource_name import ResourceName
 
 
 class TrueFoundryModelProvider(UncheckedBaseModel):
     auth: typing.Optional[ModelProviderAuth] = None
-    base_url: str = pydantic.Field()
+    base_url: typing.Optional[str] = pydantic.Field(default=None)
     """
     Base URL of the TrueFoundry AI gateway the models are invoked against.
     """
@@ -21,6 +22,7 @@ class TrueFoundryModelProvider(UncheckedBaseModel):
     Models exposed by this provider (at least one).
     """
 
+    name: ResourceName
     type: typing.Literal["truefoundry"] = "truefoundry"
 
     if IS_PYDANTIC_V2:

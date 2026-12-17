@@ -999,6 +999,10 @@
       "CatalogModel": {
         "additionalProperties": false,
         "properties": {
+          "available": {
+            "description": "False when a selected TrueFoundry model is no longer available in the gateway.",
+            "type": "boolean"
+          },
           "canonical_model": {
             "description": "Provider-neutral model id, e.g. \"openai/gpt-5-4-mini\".",
             "minLength": 1,
@@ -1030,6 +1034,9 @@
           },
           {
             "$ref": "#/components/schemas/CatalogCustomModelProvider"
+          },
+          {
+            "$ref": "#/components/schemas/CatalogTrueFoundryModelProvider"
           }
         ]
       },
@@ -1120,6 +1127,40 @@
           "git"
         ],
         "type": "string"
+      },
+      "CatalogTrueFoundryModelProvider": {
+        "additionalProperties": false,
+        "properties": {
+          "models": {
+            "description": "Models available in this gateway account.",
+            "items": {
+              "$ref": "#/components/schemas/CatalogModel"
+            },
+            "type": "array"
+          },
+          "name": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ResourceName"
+              },
+              {
+                "description": "TrueFoundry gateway provider account name."
+              }
+            ]
+          },
+          "type": {
+            "enum": [
+              "truefoundry"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "name",
+          "models"
+        ],
+        "type": "object"
       },
       "CatalogWebSearchProvider": {
         "additionalProperties": false,
@@ -1623,6 +1664,10 @@
       "ConfiguredModel": {
         "additionalProperties": false,
         "properties": {
+          "available": {
+            "description": "False when a selected TrueFoundry model is no longer available in the gateway.",
+            "type": "boolean"
+          },
           "canonical_model": {
             "description": "Provider-neutral model id, e.g. \"openai/gpt-5-4-mini\".",
             "minLength": 1,
@@ -7088,6 +7133,9 @@
             "minItems": 1,
             "type": "array"
           },
+          "name": {
+            "$ref": "#/components/schemas/ResourceName"
+          },
           "type": {
             "enum": [
               "truefoundry"
@@ -7098,7 +7146,7 @@
         "required": [
           "models",
           "type",
-          "base_url"
+          "name"
         ],
         "type": "object"
       },
@@ -7869,6 +7917,22 @@
         },
         "required": [
           "manifest"
+        ],
+        "type": "object"
+      },
+      "UpdateModelSelectionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "names": {
+            "description": "Full names (account/model) of the tenant’s selected models. Empty resets to all gateway models.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "names"
         ],
         "type": "object"
       },
@@ -15096,6 +15160,82 @@
           "modelProviders"
         ],
         "x-fern-sdk-method-name": "delete"
+      }
+    },
+    "/api/v1/settings/models": {
+      "put": {
+        "description": "Replaces the tenant’s selected TrueFoundry models across all gateway accounts in one transaction.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateModelSelectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListModelProvidersResponse"
+                }
+              }
+            },
+            "description": "Updated configured model providers"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid request body or inaccessible model name."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "OIDC is configured and the request has no valid session cookie."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "OIDC is configured and the caller is authenticated but not an admin."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "A removed model is still referenced by a saved agent or an active Auto candidate list."
+          }
+        },
+        "summary": "Set selected models across accounts",
+        "tags": [
+          "Models"
+        ],
+        "x-fern-sdk-group-name": [
+          "settings",
+          "models"
+        ],
+        "x-fern-sdk-method-name": "set_selection"
       }
     },
     "/api/v1/settings/sandbox-providers": {

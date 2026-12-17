@@ -7,6 +7,7 @@ import {
   ROOT_ROUTING_CATEGORIES,
   SUPPORTED_REASONING_EFFORTS,
   VERCEL_AI_PROVIDER_NAMES,
+  parseModelFqn,
 } from '@truefoundry/trueforge-core/core';
 import { NameSchema, uniqueNames, type ResourceName } from './common';
 
@@ -72,6 +73,10 @@ export const ConfiguredModelSchema = z
     name: NameSchema,
     canonical_model: z.string().min(1).optional().describe('Provider-neutral model id, e.g. "openai/gpt-5-4-mini".'),
     properties: ModelPropertiesSchema,
+    available: z
+      .boolean()
+      .optional()
+      .describe('False when a selected TrueFoundry model is no longer available in the gateway.'),
   })
   .strict()
   .openapi('ConfiguredModel');
@@ -171,13 +176,13 @@ const AlibabaModelProviderSchema = wellKnownProviderSchema({
 }).openapi('AlibabaModelProvider');
 
 /**
- * Managed by TrueFoundry: modelled like `custom` (its own `base_url` + `auth`), but unnamed like a
- * well-known type. The gateway endpoint and passthrough token are populated by the store at runtime;
- * `auth` is stripped from API responses.
+ * TrueFoundry gateway provider account. Stored rows hold only `name` and selected `models`;
+ * `base_url` and `auth` are populated from the gateway at read time and never persisted.
  */
 const TrueFoundryModelProviderSchema = ModelProviderManifestBaseSchema.extend({
   type: z.literal('truefoundry'),
-  base_url: z.url().describe('Base URL of the TrueFoundry AI gateway the models are invoked against.'),
+  name: NameSchema,
+  base_url: z.url().optional().describe('Base URL of the TrueFoundry AI gateway the models are invoked against.'),
   auth: ModelProviderAuthSchema.optional(),
 })
   .strict()
@@ -223,9 +228,9 @@ const ModelProviderBodySchema = z
 
 export const ModelProviderManifestSchema = ModelProviderBodySchema.openapi('ModelProviderManifest');
 
-/** The row's key: only `custom` carries a name of its own. */
+/** The row's key: `custom` and `truefoundry` carry a name of their own. */
 export function modelProviderName(provider: ModelProviderManifest): ResourceName {
-  return provider.type === 'custom' ? provider.name : provider.type;
+  return provider.type === 'custom' || provider.type === 'truefoundry' ? provider.name : provider.type;
 }
 
 /** Settings wire item: identity column plus nested manifest. */
@@ -265,6 +270,15 @@ export const ListModelProvidersResponseSchema = z
 
 export const DeleteModelProviderResponseSchema = z.object({}).openapi('DeleteModelProviderResponse');
 
+export const UpdateModelSelectionRequestSchema = z
+  .object({
+    names: z
+      .array(z.string().refine(name => parseModelFqn(name) !== undefined, 'Use the full model name, account/model.'))
+      .describe('Full names (account/model) of the tenant’s selected models. Empty resets to all gateway models.'),
+  })
+  .strict()
+  .openapi('UpdateModelSelectionRequest');
+
 /** Provider identity on the models list read view. */
 export const AvailableModelProviderSchema = z
   .object({
@@ -303,6 +317,7 @@ export type ModelProviderManifest = z.infer<typeof ModelProviderManifestSchema>;
 export type ConfiguredModelProvider = z.infer<typeof ConfiguredModelProviderSchema>;
 export type CreateModelProviderRequest = z.infer<typeof CreateModelProviderRequestSchema>;
 export type UpdateModelProviderRequest = z.infer<typeof UpdateModelProviderRequestSchema>;
+export type UpdateModelSelectionRequest = z.infer<typeof UpdateModelSelectionRequestSchema>;
 export type AvailableModelProvider = z.infer<typeof AvailableModelProviderSchema>;
 export type AutoRouting = z.infer<typeof AutoRoutingSchema>;
 export type AvailableModel = z.infer<typeof AvailableModelSchema>;

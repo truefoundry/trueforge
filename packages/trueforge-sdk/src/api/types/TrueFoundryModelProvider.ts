@@ -5,8 +5,9 @@ import type * as TrueForge from "../index.js";
 export interface TrueFoundryModelProvider {
     auth?: TrueForge.ModelProviderAuth;
     /** Base URL of the TrueFoundry AI gateway the models are invoked against. */
-    baseUrl: string;
+    baseUrl?: string;
     /** Models exposed by this provider (at least one). */
     models: TrueForge.ConfiguredModel[];
+    name: TrueForge.ResourceName;
     type: "truefoundry";
 }

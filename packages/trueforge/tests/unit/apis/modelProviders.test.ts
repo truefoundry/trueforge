@@ -163,6 +163,8 @@ async function createRouters(): Promise<{
       webSearchCatalog: WebSearchCatalog.load(),
       memoryCatalog: MemoryCatalog.load(),
       decisionModelCatalog: DecisionModelCatalog.load(),
+      resolveModelProviderStore: () => modelProviderStore,
+      resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
     }),
     modelsRouter: createModelsRouter({
       resolveModelProviderStore: () => modelProviderStore,

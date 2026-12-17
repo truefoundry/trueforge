@@ -5,22 +5,25 @@ import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
 import { ConfiguredModel } from "./ConfiguredModel.js";
 import { ModelProviderAuth } from "./ModelProviderAuth.js";
+import { ResourceName } from "./ResourceName.js";
 
 export const TrueFoundryModelProvider: core.serialization.ObjectSchema<
     serializers.TrueFoundryModelProvider.Raw,
     TrueForge.TrueFoundryModelProvider
 > = core.serialization.object({
     auth: ModelProviderAuth.optional(),
-    baseUrl: core.serialization.property("base_url", core.serialization.string()),
+    baseUrl: core.serialization.property("base_url", core.serialization.string().optional()),
     models: core.serialization.list(ConfiguredModel),
+    name: ResourceName,
     type: core.serialization.stringLiteral("truefoundry"),
 });
 
 export declare namespace TrueFoundryModelProvider {
     export interface Raw {
         auth?: ModelProviderAuth.Raw | null;
-        base_url: string;
+        base_url?: string | null;
         models: ConfiguredModel.Raw[];
+        name: ResourceName.Raw;
         type: "truefoundry";
     }
 }

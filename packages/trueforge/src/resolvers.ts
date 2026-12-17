@@ -97,6 +97,7 @@ export function buildResolveModelProviderStore<TTransaction>(options: {
     const { persistenceStore, client } = options;
     if (client) {
       const store = new TrueFoundryModelProviderStore<TTransaction>({
+        inner: persistenceStore,
         client,
         requestContext: input.rc,
         agent: input.runAsAgent,

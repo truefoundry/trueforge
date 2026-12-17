@@ -14,6 +14,7 @@ import {
   type UpsertModelProviderInput,
 } from '../db/modelProviderStore';
 import type { TurnMetadata } from '../db/turnMetadata';
+import type { CatalogModelProvider } from '../schemas/modelCatalog';
 import type { ModelProviderManifest } from '../schemas/modelProvider';
 import {
   accessTokenForRequest,
@@ -32,17 +33,40 @@ import {
 } from './mapEnabledModels';
 import { TrueFoundryServiceFoundryServerClient } from './TrueFoundryServiceFoundryServerClient';
 
+/**
+ * Only gateway-account selections are stored; the gateway URL and credentials are runtime-only and never persisted.
+ * Other provider types stay platform-managed so a stray row cannot switch the tenant into selected-only mode.
+ */
+function toStoredManifest(manifest: ModelProviderManifest): ModelProviderManifest {
+  if (manifest.type !== 'truefoundry') {
+    return trueFoundryManaged();
+  }
+  return {
+    type: 'truefoundry',
+    name: manifest.name,
+    models: manifest.models.map(model => ({
+      name: model.name,
+      model_id: model.model_id,
+      properties: model.properties,
+      ...(model.canonical_model === undefined ? {} : { canonical_model: model.canonical_model }),
+    })),
+  };
+}
+
 export class TrueFoundryModelProviderStore<TTransaction = never> implements IModelProviderStore<TTransaction> {
+  readonly #inner: IModelProviderStore<TTransaction>;
   readonly #client: TrueFoundryServiceFoundryServerClient;
   readonly #resolveServiceFoundryAuthorization: ResolveServiceFoundryAuthorization;
   readonly #resolveGatewayAuthorization: ResolveGatewayAuthorization;
 
   constructor(input: {
+    inner: IModelProviderStore<TTransaction>;
     client: TrueFoundryServiceFoundryServerClient;
     requestContext: RequestContext;
     agent: AgentRecord | undefined;
     logger: Logger;
   }) {
+    this.#inner = input.inner;
     this.#client = input.client;
     const tokens = accessTokenForRequest({
       client: input.client,
@@ -55,60 +79,118 @@ export class TrueFoundryModelProviderStore<TTransaction = never> implements IMod
   }
 
   async listProviders(input: ListModelProvidersInput, transaction?: TTransaction): Promise<ModelProviderRecord[]> {
-    void transaction;
-    return (await this.#records(input)).records;
+    const [persisted, gateway] = await Promise.all([
+      this.#inner.listProviders(input, transaction),
+      this.#records({ tenant_id: input.tenant_id }),
+    ]);
+    if (persisted.length === 0) {
+      return gateway.records;
+    }
+    const gatewayByFqn = new Map(gateway.models.map(model => [`${model.accountName}/${model.modelName}`, model]));
+    return persisted.map(record => {
+      if (record.manifest.type !== 'truefoundry') {
+        return record;
+      }
+      return {
+        ...record,
+        manifest: {
+          type: 'truefoundry',
+          name: record.manifest.name,
+          base_url: gateway.gatewayUrl,
+          auth: { api_key: gateway.accessToken },
+          models: record.manifest.models.map(model => {
+            const gatewayModel = gatewayByFqn.get(`${record.name}/${model.name}`);
+            if (gatewayModel === undefined) {
+              return { ...model, available: false };
+            }
+            return {
+              name: gatewayModel.modelName,
+              model_id: `${gatewayModel.accountName}/${gatewayModel.modelName}`,
+              properties: gatewayModel.properties,
+              ...(gatewayModel.canonical_model === null ? {} : { canonical_model: gatewayModel.canonical_model }),
+            };
+          }),
+        },
+      };
+    });
   }
 
   async getProvider(
     input: GetModelProviderInput,
     transaction?: TTransaction,
   ): Promise<ModelProviderRecord | undefined> {
-    void transaction;
-    const { records } = await this.#records({
-      tenant_id: input.tenant_id,
-      filter: { provider_account_name: input.name, name: input.model_name },
-    });
-    return records.find(record => record.name === input.name);
+    const [persisted, gateway] = await Promise.all([
+      this.#inner.listProviders({ tenant_id: input.tenant_id }, transaction),
+      this.#records({
+        tenant_id: input.tenant_id,
+        filter: { provider_account_name: input.name, name: input.model_name },
+      }),
+    ]);
+    if (persisted.length > 0) {
+      const selected = persisted.some(
+        row => row.name === input.name && row.manifest.models.some(model => model.name === input.model_name),
+      );
+      if (!selected) {
+        return undefined;
+      }
+    }
+    return gateway.records.find(record => record.name === input.name);
   }
 
   getProviderForUpdate(
     input: GetModelProviderForUpdateInput,
     transaction: TTransaction,
   ): Promise<ModelProviderRecord | undefined> {
-    void input;
-    void transaction;
-    return trueFoundryManaged();
+    return this.#inner.getProviderForUpdate(input, transaction);
   }
 
   createProvider(input: CreateModelProviderInput, transaction?: TTransaction): Promise<ModelProviderRecord> {
-    void input;
-    void transaction;
-    return trueFoundryManaged();
+    return this.#inner.createProvider({ ...input, manifest: toStoredManifest(input.manifest) }, transaction);
   }
 
   upsertProvider(input: UpsertModelProviderInput, transaction?: TTransaction): Promise<ModelProviderRecord> {
-    void input;
-    void transaction;
-    return trueFoundryManaged();
+    return this.#inner.upsertProvider({ ...input, manifest: toStoredManifest(input.manifest) }, transaction);
   }
 
   deleteProvider(input: DeleteModelProviderInput, transaction?: TTransaction): Promise<boolean> {
-    void input;
-    void transaction;
-    return trueFoundryManaged();
+    return this.#inner.deleteProvider(input, transaction);
   }
 
   async listModels(input: ListModelProvidersInput, transaction?: TTransaction): Promise<ModelInfo[]> {
-    void transaction;
-    const { records, models } = await this.#records({ tenant_id: input.tenant_id });
-    const listed = flattenProviderModels(records);
+    const [persisted, gateway] = await Promise.all([
+      this.#inner.listProviders(input, transaction),
+      this.#records({ tenant_id: input.tenant_id }),
+    ]);
+    const listed = flattenProviderModels(gateway.records);
     const infoByName = new Map(
-      models.map(model => [
+      gateway.models.map(model => [
         `${model.accountName}/${model.modelName}`,
         { canonical_model: model.canonical_model, cost: model.cost },
       ]),
     );
-    return listed.map(model => ({ ...model, ...infoByName.get(model.name) }));
+    const enriched = listed.map(model => ({ ...model, ...infoByName.get(model.name) }));
+    if (persisted.length === 0) {
+      return enriched;
+    }
+    const selectedNames = new Set(
+      persisted.flatMap(row => row.manifest.models.map(model => `${row.name}/${model.name}`)),
+    );
+    return enriched.filter(model => selectedNames.has(model.name));
+  }
+
+  /** Full caller-accessible gateway catalog, unfiltered by DB selection (for the Settings picker). */
+  async listGatewayCatalog(input: ListModelProvidersInput): Promise<CatalogModelProvider[]> {
+    const { models } = await this.#records({ tenant_id: input.tenant_id });
+    return groupModelsByAccount(models).map(([accountName, accountModels]) => ({
+      type: 'truefoundry' as const,
+      name: accountName,
+      models: accountModels.map(model => ({
+        name: model.modelName,
+        model_id: `${model.accountName}/${model.modelName}`,
+        properties: model.properties,
+        ...(model.canonical_model === null ? {} : { canonical_model: model.canonical_model }),
+      })),
+    }));
   }
 
   async resolveInvokeHeaders(input: {
@@ -124,10 +206,12 @@ export class TrueFoundryModelProviderStore<TTransaction = never> implements IMod
   }
 
   /** The caller's provider records, and the parsed models they're built from. */
-  async #records(input: {
-    tenant_id: string;
-    filter?: { provider_account_name: string; name: string };
-  }): Promise<{ records: ModelProviderRecord[]; models: TrueFoundryEnabledModel[] }> {
+  async #records(input: { tenant_id: string; filter?: { provider_account_name: string; name: string } }): Promise<{
+    records: ModelProviderRecord[];
+    models: TrueFoundryEnabledModel[];
+    gatewayUrl: string;
+    accessToken: string;
+  }> {
     const [serviceFoundryAccessToken, gatewayAuthorization] = await Promise.all([
       this.#resolveServiceFoundryAuthorization(),
       this.#resolveGatewayAuthorization(),
@@ -150,7 +234,7 @@ export class TrueFoundryModelProviderStore<TTransaction = never> implements IMod
       accessToken: gatewayAuthorization.subjectToken,
       models,
     });
-    return { records, models };
+    return { records, models, gatewayUrl, accessToken: gatewayAuthorization.subjectToken };
   }
 }
 
@@ -160,8 +244,25 @@ function toRecords(input: {
   accessToken: string;
   models: TrueFoundryEnabledModel[];
 }): ModelProviderRecord[] {
+  const now = new Date().toISOString();
+  return groupModelsByAccount(input.models).map(([accountName, models]) => ({
+    tenant_id: input.tenant_id,
+    name: accountName,
+    manifest: toManifest({
+      accountName,
+      models,
+      gatewayUrl: input.gatewayUrl,
+      accessToken: input.accessToken,
+    }),
+    created_at: now,
+    updated_at: now,
+  }));
+}
+
+/** Gateway accounts in name order, each with its models. */
+function groupModelsByAccount(models: TrueFoundryEnabledModel[]): [string, TrueFoundryEnabledModel[]][] {
   const byAccount = new Map<string, TrueFoundryEnabledModel[]>();
-  for (const model of input.models) {
+  for (const model of models) {
     const existing = byAccount.get(model.accountName);
     if (existing === undefined) {
       byAccount.set(model.accountName, [model]);
@@ -169,25 +270,18 @@ function toRecords(input: {
       existing.push(model);
     }
   }
-  const now = new Date().toISOString();
-  return [...byAccount.entries()]
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([accountName, models]) => ({
-      tenant_id: input.tenant_id,
-      name: accountName,
-      manifest: toManifest({ models, gatewayUrl: input.gatewayUrl, accessToken: input.accessToken }),
-      created_at: now,
-      updated_at: now,
-    }));
+  return [...byAccount.entries()].sort(([left], [right]) => left.localeCompare(right));
 }
 
 function toManifest(input: {
+  accountName: string;
   models: TrueFoundryEnabledModel[];
   gatewayUrl: string;
   accessToken: string;
 }): ModelProviderManifest {
   return {
     type: 'truefoundry',
+    name: input.accountName,
     base_url: input.gatewayUrl,
     auth: { api_key: input.accessToken },
     models: input.models.map(model => ({

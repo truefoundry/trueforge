@@ -7,6 +7,7 @@ import { DecisionModelsClient } from "../resources/decisionModels/client/Client.
 import { McpServersClient } from "../resources/mcpServers/client/Client.js";
 import { MemoryProvidersClient } from "../resources/memoryProviders/client/Client.js";
 import { ModelProvidersClient } from "../resources/modelProviders/client/Client.js";
+import { ModelsClient } from "../resources/models/client/Client.js";
 import { SandboxProvidersClient } from "../resources/sandboxProviders/client/Client.js";
 import { SkillsClient } from "../resources/skills/client/Client.js";
 import { WebSearchProvidersClient } from "../resources/webSearchProviders/client/Client.js";
@@ -22,6 +23,7 @@ export class SettingsClient {
     protected _mcpServers: McpServersClient | undefined;
     protected _memoryProviders: MemoryProvidersClient | undefined;
     protected _modelProviders: ModelProvidersClient | undefined;
+    protected _models: ModelsClient | undefined;
     protected _sandboxProviders: SandboxProvidersClient | undefined;
     protected _skills: SkillsClient | undefined;
     protected _webSearchProviders: WebSearchProvidersClient | undefined;
@@ -48,6 +50,10 @@ export class SettingsClient {
 
     public get modelProviders(): ModelProvidersClient {
         return (this._modelProviders ??= new ModelProvidersClient(this._options));
+    }
+
+    public get models(): ModelsClient {
+        return (this._models ??= new ModelsClient(this._options));
     }
 
     public get sandboxProviders(): SandboxProvidersClient {

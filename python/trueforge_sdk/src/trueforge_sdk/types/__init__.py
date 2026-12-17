@@ -57,6 +57,7 @@ if typing.TYPE_CHECKING:
     from .catalog_sandbox_provider import CatalogSandboxProvider
     from .catalog_skill import CatalogSkill
     from .catalog_skill_type import CatalogSkillType
+    from .catalog_true_foundry_model_provider import CatalogTrueFoundryModelProvider
     from .catalog_web_search_provider import CatalogWebSearchProvider
     from .catalog_well_known_decision_model_provider import CatalogWellKnownDecisionModelProvider
     from .catalog_well_known_decision_model_type import CatalogWellKnownDecisionModelType
@@ -428,6 +429,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "CatalogSandboxProvider": ".catalog_sandbox_provider",
     "CatalogSkill": ".catalog_skill",
     "CatalogSkillType": ".catalog_skill_type",
+    "CatalogTrueFoundryModelProvider": ".catalog_true_foundry_model_provider",
     "CatalogWebSearchProvider": ".catalog_web_search_provider",
     "CatalogWellKnownDecisionModelProvider": ".catalog_well_known_decision_model_provider",
     "CatalogWellKnownDecisionModelType": ".catalog_well_known_decision_model_type",
@@ -823,6 +825,7 @@ __all__ = [
     "CatalogSandboxProvider",
     "CatalogSkill",
     "CatalogSkillType",
+    "CatalogTrueFoundryModelProvider",
     "CatalogWebSearchProvider",
     "CatalogWellKnownDecisionModelProvider",
     "CatalogWellKnownDecisionModelType",

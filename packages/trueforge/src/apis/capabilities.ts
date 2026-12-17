@@ -73,7 +73,7 @@ function settingsCapability({
     manage_providers: isAdmin && autoConfigured,
   };
   return {
-    model_providers: catalogSection,
+    model_providers: { enabled: isAdmin, manage_providers: isAdmin },
     mcp_servers: catalogSection,
     skills: catalogSection,
     sandbox_providers: catalogSection,

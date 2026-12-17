@@ -49,6 +49,7 @@ export * from "./CatalogModelProvider.js";
 export * from "./CatalogSandboxProvider.js";
 export * from "./CatalogSkill.js";
 export * from "./CatalogSkillType.js";
+export * from "./CatalogTrueFoundryModelProvider.js";
 export * from "./CatalogWebSearchProvider.js";
 export * from "./CatalogWellKnownDecisionModelProvider.js";
 export * from "./CatalogWellKnownDecisionModelType.js";

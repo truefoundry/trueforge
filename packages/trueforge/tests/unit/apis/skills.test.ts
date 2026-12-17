@@ -13,6 +13,7 @@ import type { IAgentStore } from '../../../src/db/agentStore';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import { SqliteAgentStore } from '../../../src/db/sqlite/agent-store/SqliteAgentStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
+import { SqliteModelProviderStore } from '../../../src/db/sqlite/model-provider-store/SqliteModelProviderStore';
 import { SqliteSkillStore } from '../../../src/db/sqlite/skill-store/SqliteSkillStore';
 import { TRUEFOUNDRY_MANAGED_MESSAGE, trueFoundryManaged } from '../../../src/truefoundry/errors';
 
@@ -81,6 +82,7 @@ describe('skills routers', () => {
       withTransaction: callback => db.transaction().execute(callback),
       resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
     });
+    const modelProviderStore = new SqliteModelProviderStore(db);
     catalogRouter = createCatalogRouter({
       modelCatalog: ModelCatalog.load(),
       mcpCatalog: McpCatalog.load(),
@@ -89,6 +91,8 @@ describe('skills routers', () => {
       webSearchCatalog: WebSearchCatalog.load(),
       memoryCatalog: MemoryCatalog.load(),
       decisionModelCatalog: DecisionModelCatalog.load(),
+      resolveModelProviderStore: () => modelProviderStore,
+      resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
     });
     availableRouter = createAvailableSkillsRouter({
       resolveSkillStore: () => skillStore,

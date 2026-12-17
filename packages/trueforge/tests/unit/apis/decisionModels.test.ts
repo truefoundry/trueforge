@@ -12,10 +12,12 @@ import { WebSearchCatalog } from '../../../src/catalog/WebSearchCatalog';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
 import { SqliteDecisionModelStore } from '../../../src/db/sqlite/decision-model-store/SqliteDecisionModelStore';
+import { SqliteModelProviderStore } from '../../../src/db/sqlite/model-provider-store/SqliteModelProviderStore';
 import { DecisionModelManifestSchema, DecisionModelTypeSchema } from '../../../src/schemas/decisionModel';
 import { toRedactedSecretValue } from '../../../src/utils/secretRedaction';
 
 describe('decision model catalog', () => {
+  const modelProviderStore = new SqliteModelProviderStore(createSqliteDb(':memory:'));
   const catalogRouter = createCatalogRouter({
     modelCatalog: ModelCatalog.load(),
     mcpCatalog: McpCatalog.load(),
@@ -24,6 +26,8 @@ describe('decision model catalog', () => {
     webSearchCatalog: WebSearchCatalog.load(),
     memoryCatalog: MemoryCatalog.load(),
     decisionModelCatalog: DecisionModelCatalog.load(),
+    resolveModelProviderStore: () => modelProviderStore,
+    resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
   });
 
   it('ships well-known providers with preset models and no credentials or endpoint', () => {

@@ -8,6 +8,8 @@ export * from "./memoryProviders/client/requests/index.js";
 export * as memoryProviders from "./memoryProviders/index.js";
 export * from "./modelProviders/client/requests/index.js";
 export * as modelProviders from "./modelProviders/index.js";
+export * from "./models/client/requests/index.js";
+export * as models from "./models/index.js";
 export * from "./sandboxProviders/client/requests/index.js";
 export * as sandboxProviders from "./sandboxProviders/index.js";
 export * from "./skills/client/requests/index.js";

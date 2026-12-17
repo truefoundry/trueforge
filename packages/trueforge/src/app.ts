@@ -19,6 +19,8 @@ import { createChannelsRouter } from './apis/channels';
 import { createConfigurationRouter } from './apis/configuration';
 import { createMcpOAuthRouter } from './apis/mcpOAuth';
 import { createMcpServersRouter } from './apis/mcpServers';
+import { createModelProvidersRouter } from './apis/modelProviders';
+import { createModelSelectionRouter } from './apis/modelSelection';
 import { createModelsRouter } from './apis/models';
 import { createPermissionsRouter } from './apis/permissions';
 import { createRoleAssignmentsRouter } from './apis/roleAssignments';
@@ -466,6 +468,8 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
         webSearchCatalog: deps.webSearchCatalog,
         memoryCatalog: deps.memoryCatalog,
         decisionModelCatalog: deps.decisionModelCatalog,
+        resolveModelProviderStore: c => deps.resolveModelProviderStore({ c }),
+        resolveRequestContext,
       }),
       authMiddleware,
     ),
@@ -644,6 +648,31 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
         resolveConfigurationStore: () => deps.configurationStore,
         resolveModelProviderStore: c => deps.resolveModelProviderStore({ c }),
         resolveModelRouting: deps.resolveModelRouting,
+        resolveRequestContext,
+      }),
+      adminAuthMiddleware,
+    ),
+  );
+  app.route(
+    '/api/v1/settings/model-providers',
+    withAuth(
+      createModelProvidersRouter({
+        resolveModelProviderStore: c => deps.resolveModelProviderStore({ c }),
+        resolveAgentStore: resolveHttpAgentStore,
+        withTransaction: deps.withTransaction,
+        resolveRequestContext,
+      }),
+      adminAuthMiddleware,
+    ),
+  );
+  app.route(
+    '/api/v1/settings/models',
+    withAuth(
+      createModelSelectionRouter({
+        resolveModelProviderStore: c => deps.resolveModelProviderStore({ c }),
+        resolveAgentStore: resolveHttpAgentStore,
+        configurationStore: deps.configurationStore,
+        withTransaction: deps.withTransaction,
         resolveRequestContext,
       }),
       adminAuthMiddleware,

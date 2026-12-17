@@ -1,5 +1,7 @@
 import { OpenAPIHono, type RouteHandler } from '@hono/zod-openapi';
 import { SUPPORTED_REASONING_EFFORTS } from '@truefoundry/trueforge-core/core';
+import type { Context } from 'hono';
+import type { ResolveRequestContext } from '../auth/identity';
 import type { DecisionModelCatalog } from '../catalog/DecisionModelCatalog';
 import type { McpCatalog } from '../catalog/McpCatalog';
 import type { MemoryCatalog } from '../catalog/MemoryCatalog';
@@ -7,6 +9,7 @@ import type { ModelCatalog } from '../catalog/ModelCatalog';
 import type { SandboxCatalog } from '../catalog/SandboxCatalog';
 import type { SkillCatalog } from '../catalog/SkillCatalog';
 import type { WebSearchCatalog } from '../catalog/WebSearchCatalog';
+import type { IModelProviderStore } from '../db/modelProviderStore';
 import {
   listDecisionModelCatalogRoute,
   listMcpServerCatalogRoute,
@@ -18,6 +21,7 @@ import {
 } from '../routes/catalogRoutes';
 import type { CatalogDecisionModelProvider } from '../schemas/decisionModelCatalog';
 import type { CatalogModelProvider } from '../schemas/modelCatalog';
+import { TrueFoundryModelProviderStore } from '../truefoundry/TrueFoundryModelProviderStore';
 
 export interface CatalogRouterDeps {
   modelCatalog: ModelCatalog;
@@ -27,10 +31,18 @@ export interface CatalogRouterDeps {
   webSearchCatalog: WebSearchCatalog;
   memoryCatalog: MemoryCatalog;
   decisionModelCatalog: DecisionModelCatalog;
+  resolveModelProviderStore: (c: Context) => IModelProviderStore;
+  resolveRequestContext: ResolveRequestContext;
 }
 
 export function createCatalogRouter(deps: CatalogRouterDeps) {
-  const listModelProvidersHandler: RouteHandler<typeof listModelProviderCatalogRoute> = c => {
+  const listModelProvidersHandler: RouteHandler<typeof listModelProviderCatalogRoute> = async c => {
+    const store = deps.resolveModelProviderStore(c);
+    if (store instanceof TrueFoundryModelProviderStore) {
+      const { tenant_id } = deps.resolveRequestContext(c);
+      const data = await store.listGatewayCatalog({ tenant_id });
+      return c.json({ data }, 200);
+    }
     const loadedProvidersCatalog = deps.modelCatalog.list();
     // make a copy of the loaded providers catalog and add the custom provider sentinel
     const providersCatalog: CatalogModelProvider[] = [...loadedProvidersCatalog];

@@ -18,6 +18,7 @@ import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import { SqliteAgentStore } from '../../../src/db/sqlite/agent-store/SqliteAgentStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
 import { SqliteMcpServerStore } from '../../../src/db/sqlite/mcp-server-store/SqliteMcpServerStore';
+import { SqliteModelProviderStore } from '../../../src/db/sqlite/model-provider-store/SqliteModelProviderStore';
 import { SqliteOAuthTokenStore } from '../../../src/db/sqlite/token-store/SqliteOAuthTokenStore';
 import { mcpOAuthCallbackUrl } from '../../../src/mcp/auth/mcpOAuthHelpers';
 import { mountWithErrorHandler } from '../mountWithErrorHandler';
@@ -149,6 +150,7 @@ describe('mcp-servers routers', () => {
         resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
       }),
     );
+    const modelProviderStore = new SqliteModelProviderStore(db);
     catalogRouter = createCatalogRouter({
       modelCatalog: ModelCatalog.load(),
       mcpCatalog: McpCatalog.load(),
@@ -157,6 +159,8 @@ describe('mcp-servers routers', () => {
       webSearchCatalog: WebSearchCatalog.load(),
       memoryCatalog: MemoryCatalog.load(),
       decisionModelCatalog: DecisionModelCatalog.load(),
+      resolveModelProviderStore: () => modelProviderStore,
+      resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
     });
     mcpServersRouter = createMcpServersRouter({
       resolveMcpServerStore: () => mcpServerStore,
