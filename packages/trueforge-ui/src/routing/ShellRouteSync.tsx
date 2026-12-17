@@ -85,6 +85,7 @@ export function ShellRouteSync({
     effectiveRoutes.environments,
     effectiveRoutes.artifacts,
     effectiveRoutes.artifact,
+    effectiveRoutes.sharedArtifact,
   ].join('\0');
 
   const snapshot: ShellSnapshot = {
@@ -98,6 +99,7 @@ export function ShellRouteSync({
     environmentsOpen: shell.environmentsOpen,
     artifactsOpen: shell.artifactsOpen,
     artifactRef: shell.artifactRef,
+    sharedArtifactRef: shell.sharedArtifactRef,
     pendingSessionId: shell.pendingSessionId,
     activeRemoteId,
     sessionAccessError: shell.sessionAccessError,
@@ -186,7 +188,7 @@ export function ShellRouteSync({
 
       void Promise.all([fetchSessionDetail({ queryClient, server, sessionId }), canManagePromise])
         .then(([session, canManage]) => {
-          if (requestedSessionRef.current !== sessionId) {
+          if (requestedSessionRef.current !== sessionId || chatIdentityRef.current !== requestedChatIdentity) {
             releaseAbandonedBootSession(sessionId);
             return;
           }
@@ -311,6 +313,10 @@ export function ShellRouteSync({
           shell.setArtifactsOpen(true);
           shell.setArtifactRef(target.artifactRef);
           return;
+        case 'sharedArtifact':
+          shell.setArtifactsOpen(true);
+          shell.setSharedArtifactRef(target.artifactRef);
+          return;
         case 'buildAgent':
           shell.openAgentBuilder();
           return;
@@ -347,7 +353,8 @@ export function ShellRouteSync({
       (configuredUrlPlace?.type === 'settings' ||
         configuredUrlPlace?.type === 'environments' ||
         configuredUrlPlace?.type === 'artifacts' ||
-        configuredUrlPlace?.type === 'artifact')
+        configuredUrlPlace?.type === 'artifact' ||
+        configuredUrlPlace?.type === 'sharedArtifact')
     ) {
       return;
     }
@@ -379,7 +386,7 @@ export function ShellRouteSync({
       shell.setSchedulesOpen(true);
     } else if (urlPlace.type === 'environments') {
       shell.setEnvironmentsOpen(true);
-    } else if (urlPlace.type === 'artifacts' || urlPlace.type === 'artifact') {
+    } else if (urlPlace.type === 'artifacts' || urlPlace.type === 'artifact' || urlPlace.type === 'sharedArtifact') {
       applyPlace(urlPlace);
     } else {
       const chatPlace = deriveChatPlace(snapshot);
@@ -512,7 +519,12 @@ export function ShellRouteSync({
       if (urlPlace.type !== 'environments' && shell.environmentsOpen) {
         shell.setEnvironmentsOpen(false);
       }
-      if (urlPlace.type !== 'artifacts' && urlPlace.type !== 'artifact' && shell.artifactsOpen) {
+      if (
+        urlPlace.type !== 'artifacts' &&
+        urlPlace.type !== 'artifact' &&
+        urlPlace.type !== 'sharedArtifact' &&
+        shell.artifactsOpen
+      ) {
         shell.setArtifactsOpen(false);
       }
       applyPlace(urlPlace);

@@ -2,8 +2,10 @@
 
 import type * as TrueForge from "../index.js";
 
-export interface ListPermissionsData {
-    /** Keyed by resource id for resource types, or by entity kind for `tenant` (e.g. `agent` → `CREATE`). */
-    permissions: Record<string, TrueForge.ResourcePermission[]>;
-    type: TrueForge.PermissionResourceType;
-}
+export type ListPermissionsData =
+    | TrueForge.AgentListPermissionsData
+    | TrueForge.ArtifactListPermissionsData
+    | TrueForge.SandboxEnvironmentListPermissionsData
+    | TrueForge.ScheduleListPermissionsData
+    | TrueForge.SessionListPermissionsData
+    | TrueForge.TenantListPermissionsData;

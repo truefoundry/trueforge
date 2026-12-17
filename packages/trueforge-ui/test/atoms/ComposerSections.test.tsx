@@ -2,6 +2,17 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ComposerLeftSection, ComposerRightSection, ComposerSendButton } from '@/atoms/ComposerSections.js';
+import { ServerProvider } from '@/server/ServerContext.js';
+import type { AgentBuilderCapabilitiesResponse } from '@/server/types.js';
+import { createMockAgentUIServer, createMockArtifactServer, tenantSessionSharing } from '../server/mockServer.js';
+
+const enabledCapabilities: AgentBuilderCapabilitiesResponse['data'] = {
+  sandbox: { enabled: true },
+  skill: { enabled: true },
+  autoModelRouting: { status: 'disabled' },
+  sessionSharing: tenantSessionSharing,
+  artifacts: { status: 'enabled' },
+};
 
 describe('ComposerLeftSection', () => {
   it('renders an attachment button that adds files or photos directly', () => {
@@ -23,6 +34,21 @@ describe('ComposerLeftSection', () => {
   it('renders nothing when attachment handling is unavailable', () => {
     const { container } = render(<ComposerLeftSection disabled isRunning />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('shows Add artifact after Add Files when artifacts are enabled', () => {
+    const onAttach = vi.fn();
+    const server = createMockAgentUIServer({ artifacts: createMockArtifactServer() });
+
+    render(
+      <ServerProvider server={server} capabilities={enabledCapabilities}>
+        <ComposerLeftSection disabled={false} isRunning={false} onAttach={onAttach} />
+      </ServerProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    const items = screen.getAllByRole('menuitem');
+    expect(items.map(item => item.textContent)).toEqual(['Add Files or photos', 'Add artifact']);
   });
 });
 

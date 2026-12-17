@@ -69,6 +69,8 @@ export type AgentSessionDetailHeaderProps = {
   onClose: () => void;
   /** Session metadata key-value pairs. */
   metadata?: Record<string, string>;
+  /** `draft` for an inline agent spec; `saved` for a named registry agent. */
+  agentBinding?: 'draft' | 'saved';
   /**
    * When set with `resumeLabel`, shows Resume Chat / Resume Agent building as a
    * new-tab link (session deep link). Preferred over `onResume` when both are set.
@@ -86,6 +88,10 @@ export type AgentSessionDetailHeaderProps = {
   artifactsSupported?: boolean;
   /** Opens the session artifacts drawer. */
   onOpenArtifacts?: () => void;
+  /** Refetches the open session detail and event timeline. */
+  onReload?: () => void;
+  /** True while the session detail or events query is refetching. */
+  isReloading?: boolean;
 };
 
 export type AgentSessionTurnHeaderProps = {

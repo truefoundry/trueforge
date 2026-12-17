@@ -23,6 +23,11 @@ const ESCAPABLE_DELIMITERS = new Set(['[', ']', '(', ')', '\\']);
 const PATH_TRAVERSAL_RE = /(?:^|[\\/])\.\.(?:[\\/]|$)/;
 /** Matches server PATH_MAX usable length (NUL-terminated 4096). */
 const MAX_PATH_LENGTH = 4095;
+/**
+ * Upper bound on fence size. The link scan retries from every `[`, so unbounded input
+ * (e.g. author-controlled agent instructions) makes parsing quadratic and can freeze the tab.
+ */
+const MAX_ARTIFACTS_INPUT_LENGTH = 8192;
 
 /**
  * Model-authored paths feed download hrefs and API calls. Drop anything that is not a
@@ -114,6 +119,7 @@ function parseMarkdownLink(body: string, start: number): { name: string; path: s
  * Primary format: `[file.js](/tmp/file.js)`. Fallback: `name: path` per line.
  */
 export function parseSandboxArtifacts(raw: string): SandboxArtifact[] {
+  if (raw.length > MAX_ARTIFACTS_INPUT_LENGTH) return [];
   const trimmed = raw.trim();
   const body = trimmed.startsWith(PREFIX) ? trimmed.slice(PREFIX.length).trimStart() : trimmed;
 

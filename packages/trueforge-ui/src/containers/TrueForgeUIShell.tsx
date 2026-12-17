@@ -17,6 +17,7 @@ import { IS_CREATE_AGENT_METADATA_KEY, isCreateAgentMetadataValue } from '../ato
 import { preloadMonaco } from '../atoms/monacoPreload.js';
 import { CurrentUserProvider, type CurrentUser } from '../contexts/CurrentUserContext.js';
 import { WidgetVisibilityProvider } from '../layouts/WidgetVisibilityContext.js';
+import { ArtifactShareBoot } from '../routing/ArtifactShareBoot.js';
 import { HistorySessionSwitchBridge } from '../routing/HistorySessionSwitchBridge.js';
 import { LibrarySessionShareBoot } from '../routing/LibrarySessionShareBoot.js';
 import { RemoteIdRouteBridge } from '../routing/RemoteIdRouteBridge.js';
@@ -354,6 +355,7 @@ export function TrueForgeUIShell(props: TrueForgeUIShellProps) {
       <ToasterProvider>
         <ShellModeProvider agentConfig={agentConfig}>
           <LibrarySessionShareBoot />
+          {resolvedRoutes == null ? <ArtifactShareBoot /> : null}
           {resolvedRoutes != null ? (
             <Suspense fallback={null}>
               <ShellRouteSync routes={resolvedRoutes} activeRemoteId={activeRemoteId} />
