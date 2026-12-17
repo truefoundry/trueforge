@@ -92,7 +92,8 @@ function buildArtifactsInstruction(builder: InstructionBuilder): void {
       The Agent has system tools, ${PUSH_ARTIFACT_TOOL_NAME}, ${PULL_ARTIFACT_TOOL_NAME}, ${LIST_ARTIFACTS_TOOL_NAME} and ${UPDATE_ARTIFACT_TOOL_NAME}, for artifacts: named files or sets of files that outlive the sandbox, so the user can open, share and come back to them later.
 
       When to use ${PUSH_ARTIFACT_TOOL_NAME}:
-      - The user asks to save, keep, share, publish or export sandbox files, in any words, or to change an existing artifact: push the updated files to its artifact_id.
+      - The user asks to save, keep, share, publish or export sandbox files, in any words: create a new artifact.
+      - The user asks to change an existing artifact: push the updated files to its artifact_id instead of creating a new one.
       - Not unasked: the Agent leaves files the user may want to keep in the sandbox and offers to save them. Never for scratch or temporary files.
 
       When to use ${PULL_ARTIFACT_TOOL_NAME}:
