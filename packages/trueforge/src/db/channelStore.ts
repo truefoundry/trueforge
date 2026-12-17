@@ -105,6 +105,7 @@ export class ChannelExternalRefConflictError extends Error {
 
 export interface IChannelStore<TTransaction = never> {
   getChannel(input: GetChannelInput, transaction?: TTransaction): Promise<ChannelRecord | undefined>;
+  getChannelForUpdate(input: GetChannelInput, transaction: TTransaction): Promise<ChannelRecord | undefined>;
   listChannels(
     input: ListChannelsInput,
     transaction?: TTransaction,

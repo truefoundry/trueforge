@@ -6,6 +6,7 @@ import {
   ChannelExternalRefConflictError,
   type IChannelStore,
 } from '../../src/db/channelStore';
+import type { WithTransaction } from '../../src/db/transaction';
 import type { ChannelManifest } from '../../src/schemas/channel';
 
 const TENANT = 'default';
@@ -25,6 +26,7 @@ function manifest(overrides: Partial<ChannelManifest> = {}): ChannelManifest {
 export function runChannelStoreContractSuite<TTransaction>(deps: {
   getAgentStore: () => IAgentStore<TTransaction>;
   getChannelStore: () => IChannelStore<TTransaction>;
+  getWithTransaction: () => WithTransaction<TTransaction>;
 }): void {
   async function seedAgent(): Promise<{ id: string; name: string }> {
     const agent = await deps.getAgentStore().createAgent({
@@ -133,5 +135,46 @@ export function runChannelStoreContractSuite<TTransaction>(deps: {
     const second = await store.createChannel({ ...base, manifest: manifest({ app_id: 'A0SECOND' }) });
     await deps.getAgentStore().deleteAgent({ tenant_id: TENANT, id: agent.id });
     expect(await store.getChannel({ tenant_id: TENANT, id: second.id })).toBeUndefined();
+  });
+
+  it('holds a channel locked for update until the transaction ends', async () => {
+    const store = deps.getChannelStore();
+    const withTransaction = deps.getWithTransaction();
+    const agent = await seedAgent();
+    const channel = await store.createChannel({
+      tenant_id: TENANT,
+      agent_id: agent.id,
+      agent_name: agent.name,
+      manifest: manifest(),
+      created_by_subject: USER_SUBJECT,
+    });
+    const key = { tenant_id: TENANT, id: channel.id };
+    const events: string[] = [];
+    const { promise: firstLocked, resolve: markLocked } = Promise.withResolvers<null>();
+    const { promise: released, resolve: release } = Promise.withResolvers<null>();
+
+    const first = withTransaction(async transaction => {
+      expect(await store.getChannelForUpdate(key, transaction)).toMatchObject({ id: channel.id });
+      events.push('first locked');
+      markLocked(null);
+      await released;
+      events.push('first done');
+    });
+    await firstLocked;
+    const second = withTransaction(async transaction => {
+      await store.getChannelForUpdate(key, transaction);
+      events.push('second locked');
+    });
+    await new Promise(resolve => setTimeout(resolve, 100));
+    expect(events).toEqual(['first locked']);
+
+    release(null);
+    await Promise.all([first, second]);
+    expect(events).toEqual(['first locked', 'first done', 'second locked']);
+    expect(
+      await withTransaction(transaction =>
+        store.getChannelForUpdate({ tenant_id: TENANT, id: 'missing' }, transaction),
+      ),
+    ).toBeUndefined();
   });
 }

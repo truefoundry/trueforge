@@ -73,6 +73,20 @@ export class PostgresChannelStore implements IChannelStore<Transaction<Database>
     return row === undefined ? undefined : toRecord(row);
   }
 
+  async getChannelForUpdate(
+    input: GetChannelInput,
+    transaction: Transaction<Database>,
+  ): Promise<ChannelRecord | undefined> {
+    const row = await transaction
+      .selectFrom('channel')
+      .selectAll()
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .forUpdate()
+      .executeTakeFirst();
+    return row === undefined ? undefined : toRecord(row);
+  }
+
   async listChannels(
     input: ListChannelsInput,
     transaction?: Transaction<Database>,

@@ -110,6 +110,14 @@ export class SqliteChannelStore implements IChannelStore<Transaction<Database>> 
     return row === undefined ? undefined : toRecord(row);
   }
 
+  /** SQLite has no row-level FOR UPDATE; the write transaction (BEGIN IMMEDIATE) serializes writers. */
+  async getChannelForUpdate(
+    input: GetChannelInput,
+    transaction: Transaction<Database>,
+  ): Promise<ChannelRecord | undefined> {
+    return await this.getChannel(input, transaction);
+  }
+
   async listChannels(
     input: ListChannelsInput,
     transaction?: Transaction<Database>,

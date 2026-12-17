@@ -161,27 +161,30 @@ export function createChannelsRouter<TTransaction>(deps: ChannelsRouterDeps<TTra
     const { channel_id: channelId } = c.req.valid('param');
     const body = c.req.valid('json');
     const requestContext = deps.resolveRequestContext(c);
+    const key = { tenant_id: requestContext.tenant_id, id: channelId };
     const notFound = () => c.json({ error: { message: `Channel not found: ${channelId}` } }, 404);
-    const existing = await managedChannel(c, channelId);
-    if (existing === undefined) {
+    if ((await managedChannel(c, channelId)) === undefined) {
       return notFound();
     }
     try {
-      const manifest: ChannelManifest = {
-        ...body.manifest,
-        signing_secret: resolveStoredSecretValue({
-          incoming: body.manifest.signing_secret,
-          existing: existing.manifest.signing_secret,
-        }),
-        bot_token: resolveStoredSecretValue({
-          incoming: body.manifest.bot_token,
-          existing: existing.manifest.bot_token,
-        }),
-      };
-      const record = await deps.channelStore.updateChannel({
-        tenant_id: requestContext.tenant_id,
-        id: channelId,
-        manifest,
+      // Kept secrets come from the locked row, so a concurrent rotation is never overwritten with an older value.
+      const record = await deps.withTransaction(async transaction => {
+        const existing = await deps.channelStore.getChannelForUpdate(key, transaction);
+        if (existing === undefined) {
+          return undefined;
+        }
+        const manifest: ChannelManifest = {
+          ...body.manifest,
+          signing_secret: resolveStoredSecretValue({
+            incoming: body.manifest.signing_secret,
+            existing: existing.manifest.signing_secret,
+          }),
+          bot_token: resolveStoredSecretValue({
+            incoming: body.manifest.bot_token,
+            existing: existing.manifest.bot_token,
+          }),
+        };
+        return await deps.channelStore.updateChannel({ ...key, manifest }, transaction);
       });
       if (record === undefined) {
         return notFound();
