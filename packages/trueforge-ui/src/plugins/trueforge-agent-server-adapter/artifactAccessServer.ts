@@ -1,7 +1,7 @@
 import type { TrueForge, TrueForgeApi } from '@truefoundry/trueforge-sdk';
 
 import {
-  ARTIFACT_ACCESS_TENANT_SUBJECT_ID,
+  TENANT_ACCESS_SUBJECT_ID,
   type ArtifactAccessGrant,
   type ArtifactAccessRole,
   type ArtifactAccessServer,
@@ -31,7 +31,7 @@ async function toAccessGrants({
   assignments: TrueForgeApi.ListRoleAssignmentsResponseItem[];
 }): Promise<ArtifactAccessGrant[]> {
   const userIds = assignments
-    .filter(({ subject }) => subject.subjectType === 'user' && subject.subjectId !== ARTIFACT_ACCESS_TENANT_SUBJECT_ID)
+    .filter(({ subject }) => subject.subjectType === 'user' && subject.subjectId !== TENANT_ACCESS_SUBJECT_ID)
     .map(assignment => assignment.subject.subjectId);
   const users = await usersById({ client, ids: userIds });
   const grants: ArtifactAccessGrant[] = [];

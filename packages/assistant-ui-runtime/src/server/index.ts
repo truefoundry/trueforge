@@ -253,7 +253,7 @@ export { EVENT_TYPE, SYSTEM_TOOL_NAME, TOOL_INFO_TYPE, isPendingApprovalToolCall
 export { isEventDelta, isSystemToolInfoType, mergeEventDelta } from './eventUtils.js';
 export {
   APPROVAL_DECISION_STATUS,
-  ARTIFACT_ACCESS_TENANT_SUBJECT_ID,
+  TENANT_ACCESS_SUBJECT_ID,
   TOOL_APPROVAL_POLICY_ACTION_TYPE,
   TURN_CANCELLATION_REASON,
   TURN_STATUS,

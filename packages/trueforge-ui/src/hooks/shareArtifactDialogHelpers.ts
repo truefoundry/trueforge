@@ -1,5 +1,5 @@
 import {
-  ARTIFACT_ACCESS_TENANT_SUBJECT_ID,
+  TENANT_ACCESS_SUBJECT_ID,
   type ArtifactAccessGrant,
   type ArtifactAccessSubject,
   type Subject,
@@ -15,7 +15,7 @@ export function isUserGrantFor(subjectId: string) {
 }
 
 export function isTenantGrant(grant: ArtifactAccessGrant) {
-  return isUserGrantFor(ARTIFACT_ACCESS_TENANT_SUBJECT_ID)(grant);
+  return isUserGrantFor(TENANT_ACCESS_SUBJECT_ID)(grant);
 }
 
 export function ownerFromSubject(subject: Subject | undefined): ArtifactShareOwner | undefined {

@@ -1594,7 +1594,7 @@ export interface SessionAccessServer {
 export type ArtifactAccessRole = 'artifact-viewer' | 'artifact-editor' | 'artifact-manager';
 
 /** `subjectId` of the `user` subject that stands for everyone in the tenant. */
-export const ARTIFACT_ACCESS_TENANT_SUBJECT_ID = '*';
+export const TENANT_ACCESS_SUBJECT_ID = '*';
 
 export type ArtifactAccessSubjectType = 'user' | 'team' | 'virtual_account';
 

@@ -137,7 +137,7 @@ export async function canReadSession<TTransaction>(input: {
   if (input.created_by_subject_id === context.subject.id) {
     return true;
   }
-  // A `user` grant only matches user callers; service accounts and agents read through the tenant-wide grant.
+  // A `user` grant only matches individual user callers; service accounts and agents read through the tenant-wide grant.
   const subjects: RoleGrantSubject[] = [{ subject_type: 'user', subject_id: ALL_USERS_SUBJECT_ID }];
   if (context.subject.type === 'user') {
     subjects.push({ subject_type: 'user', subject_id: context.subject.id });
