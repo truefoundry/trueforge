@@ -66,6 +66,7 @@ describe('WebSearchSettings tenant switch', () => {
       getConfiguration: async () => ({
         webSearch: { enabled: true },
         memory: { enabled: true },
+        allowedModels: [],
         autoModelRouting: { enabled: true, candidateModels: [] },
       }),
       updateConfiguration: unavailable,
@@ -81,6 +82,7 @@ describe('WebSearchSettings tenant switch', () => {
       getConfiguration: async () => ({
         webSearch: { enabled: false },
         memory: { enabled: true },
+        allowedModels: [],
         autoModelRouting: { enabled: true, candidateModels: [] },
       }),
       updateConfiguration: unavailable,
@@ -98,6 +100,7 @@ describe('WebSearchSettings tenant switch', () => {
       getConfiguration: async () => ({
         webSearch: { enabled: false },
         memory: { enabled: true },
+        allowedModels: [],
         autoModelRouting: { enabled: true, candidateModels: [] },
       }),
       updateConfiguration: unavailable,
@@ -115,6 +118,7 @@ describe('WebSearchSettings tenant switch', () => {
         getConfiguration: async () => ({
           webSearch: { enabled: false },
           memory: { enabled: true },
+          allowedModels: [],
           autoModelRouting: { enabled: true, candidateModels: [] },
         }),
         updateConfiguration: unavailable,
@@ -130,12 +134,14 @@ describe('WebSearchSettings tenant switch', () => {
     const updateConfiguration = vi.fn(async () => ({
       webSearch: { enabled: false },
       memory: { enabled: true },
+      allowedModels: [],
       autoModelRouting: { enabled: true, candidateModels: [] },
     }));
     renderSettings({
       getConfiguration: async () => ({
         webSearch: { enabled: true },
         memory: { enabled: true },
+        allowedModels: [],
         autoModelRouting: { enabled: true, candidateModels: [] },
       }),
       updateConfiguration,
@@ -166,6 +172,7 @@ describe('WebSearchSettings tenant switch', () => {
       getConfiguration: async () => ({
         webSearch: { enabled: true },
         memory: { enabled: true },
+        allowedModels: [],
         autoModelRouting: { enabled: true, candidateModels: [] },
       }),
       updateConfiguration,
@@ -184,12 +191,14 @@ describe('WebSearchSettings tenant switch', () => {
     const updateConfiguration = vi.fn(async () => ({
       webSearch: { enabled: true },
       memory: { enabled: true },
+      allowedModels: [],
       autoModelRouting: { enabled: true, candidateModels: [] },
     }));
     renderSettings({
       getConfiguration: async () => ({
         webSearch: { enabled: false },
         memory: { enabled: true },
+        allowedModels: [],
         autoModelRouting: { enabled: true, candidateModels: [] },
       }),
       updateConfiguration,
@@ -221,6 +230,7 @@ describe('WebSearchSettings tenant switch', () => {
         getConfiguration: async () => ({
           webSearch: { enabled: true },
           memory: { enabled: true },
+          allowedModels: [],
           autoModelRouting: { enabled: true, candidateModels: [] },
         }),
         updateConfiguration: unavailable,
@@ -239,6 +249,7 @@ describe('WebSearchSettings tenant switch', () => {
     let resolveConfiguration: (value: {
       webSearch: { enabled: boolean };
       memory: { enabled: boolean };
+      allowedModels: string[];
       autoModelRouting: { enabled: boolean; candidateModels: string[] };
     }) => void = () => undefined;
     renderSettings({
@@ -256,6 +267,7 @@ describe('WebSearchSettings tenant switch', () => {
     resolveConfiguration({
       webSearch: { enabled: true },
       memory: { enabled: true },
+      allowedModels: [],
       autoModelRouting: { enabled: true, candidateModels: [] },
     });
     expect(await screen.findByText('Parallel')).toBeInTheDocument();

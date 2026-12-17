@@ -438,6 +438,7 @@ export type {
   DecisionModelType,
   DefinedSkill,
   FixedModel,
+  GetModelsOptions,
   GithubSkill,
   ImportGithubSkillRequest,
   ListArtifactsParams,

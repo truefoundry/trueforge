@@ -75,6 +75,8 @@ export const queryKeys = {
     configuration: () => key('settings', 'configuration'),
     modelProviderCatalog: () => key('settings', 'model-provider-catalog'),
     modelProviders: () => key('settings', 'model-providers'),
+    /** Every model the caller can reach, including ones tenant settings exclude; `catalog.models` omits those. */
+    availableModels: () => key('settings', 'available-models'),
     connectors: (query?: string) => key('settings', 'connectors', query ?? ''),
     connector: (id: string) => key('settings', 'connector', id),
     connectorToolsAll: () => key('settings', 'connector-tools'),

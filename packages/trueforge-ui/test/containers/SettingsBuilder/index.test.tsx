@@ -285,6 +285,7 @@ describe('TruefoundrySettingsBuilder', () => {
         getConfiguration: async () => ({
           webSearch: { enabled: true },
           memory: { enabled: true },
+          allowedModels: [],
           autoModelRouting: { enabled: true, candidateModels: [] },
         }),
         updateConfiguration: unavailable,
@@ -319,6 +320,7 @@ describe('TruefoundrySettingsBuilder', () => {
         getConfiguration: async () => ({
           webSearch: { enabled: true },
           memory: { enabled: true },
+          allowedModels: [],
           autoModelRouting: { enabled: true, candidateModels: [] },
         }),
         updateConfiguration: unavailable,
@@ -338,6 +340,7 @@ describe('TruefoundrySettingsBuilder', () => {
         getConfiguration: async () => ({
           webSearch: { enabled: true },
           memory: { enabled: true },
+          allowedModels: [],
           autoModelRouting: { enabled: true, candidateModels: [] },
         }),
         updateConfiguration: unavailable,

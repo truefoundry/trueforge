@@ -63,6 +63,7 @@ export function toModelSelection({
       ...(reasoningEfforts === undefined ? {} : { reasoningEfforts: [...reasoningEfforts] }),
       autoRouting: toModelAutoRouting(autoRouting),
     },
+    allowed: model.allowed,
     ...(model.warning === undefined ? {} : { warning: model.warning }),
   };
 }
@@ -84,7 +85,7 @@ export function createHarnessBuilderServer(
 
   return {
     getCapabilities: () => client.server.getCapabilities(),
-    getModels: async () => {
+    getModels: async options => {
       // Catalog logos are optional UI enrichment — a catalog failure must not blank the picker.
       const [modelsBody, catalogEntries] = await Promise.all([
         client.models.list(),
@@ -94,8 +95,9 @@ export function createHarnessBuilderServer(
         ),
       ]);
       const logosByName = modelProviderLogosByName(catalogEntries);
+      // Settings lists excluded models too so an admin can add them; pickers only offer allowed ones.
       return modelsBody.data
-        .filter(model => model.allowed !== false)
+        .filter(model => options?.includeDisallowed === true || model.allowed !== false)
         .map(model => {
           const logo = logosByName.get(model.provider.name);
           return toModelSelection(logo === undefined ? { model } : { model, logo });

@@ -5,25 +5,17 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useTrackAnalytics } from '@/analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '@/analytics/events.js';
-import { MAX_AUTO_CANDIDATE_MODELS, MIN_AUTO_CANDIDATE_MODELS } from '@/atoms/draft/autoModel.js';
-import { cn } from '@/atoms/lib/cn.js';
 import { Button } from '@/atoms/primitives/Button.js';
 import { CatalogLogo } from '@/atoms/primitives/CatalogLogo.js';
 import ConfirmDeleteDialog from '@/atoms/primitives/ConfirmDeleteDialog.js';
 import SearchInput from '@/atoms/primitives/SearchInput.js';
-import { Skeleton } from '@/atoms/primitives/Skeleton.js';
-import { Spinner } from '@/atoms/primitives/Spinner.js';
-import { Switch } from '@/atoms/primitives/Switch.js';
-import AutoModeSetting from '@/containers/SettingsBuilder/AutoModeSetting.js';
-import {
-  canSaveSelection,
-  describeSelection,
-  tierCoverageCounts,
-  uncoveredTiers,
-} from '@/containers/SettingsBuilder/autoRoutingTiers.js';
+import AutoModelRoutingBanner from '@/containers/SettingsBuilder/AutoModelRoutingBanner.js';
+import AutoTurnOnBar from '@/containers/SettingsBuilder/AutoTurnOnBar.js';
+import { fullModelName, toProviderModelRow } from '@/containers/SettingsBuilder/configuredModelGroups.js';
 import ConfiguredModelProviders, {
-  type AutoColumnState,
+  type ConfiguredProviderGroup,
 } from '@/containers/SettingsBuilder/ConfiguredModelProviders.js';
+import type { ConfiguredModelRow } from '@/containers/SettingsBuilder/ConfiguredModelRows.js';
 import ConfigureModelProviderForm, {
   type ModelProviderKeyDraft,
 } from '@/containers/SettingsBuilder/ConfigureModelProviderForm.js';
@@ -32,8 +24,14 @@ import CustomModelProviderForm, {
 } from '@/containers/SettingsBuilder/CustomModelProviderForm.js';
 import DecisionModelSetting from '@/containers/SettingsBuilder/DecisionModelSetting.js';
 import { buildCreateModelProviderRequest } from '@/containers/SettingsBuilder/modelProviderRequest.js';
+import {
+  AvailableModelsToAdd,
+  StandaloneProviderActions,
+} from '@/containers/SettingsBuilder/StandaloneProviderParts.js';
+import TenantModelSettings from '@/containers/SettingsBuilder/TenantModelSettings.js';
 import { useAutoModelRouting } from '@/containers/SettingsBuilder/useAutoModelRouting.js';
-import { useDecisionModelServer, useDecisionModelsQuery } from '@/containers/SettingsBuilder/useDecisionModel.js';
+import { useAutoSelection } from '@/containers/SettingsBuilder/useAutoSelection.js';
+import { useDecisionModelServer } from '@/containers/SettingsBuilder/useDecisionModel.js';
 import { useToasterOptional } from '@/containers/ToasterContainer.js';
 import { Icon } from '@/icons/Icon.js';
 import { useServerQueryClient } from '@/server/queryClient.js';
@@ -86,10 +84,6 @@ const ModelSettings = () => {
   const track = useTrackAnalytics();
   const auto = useAutoModelRouting();
   const decisionModelServer = useDecisionModelServer();
-  const decisionModelsQuery = useDecisionModelsQuery(decisionModelServer);
-  // Without a default decision model the server refuses to turn Auto on, so the switch waits for one.
-  const missingDecisionModel =
-    decisionModelServer !== null && decisionModelsQuery.data?.some(model => model.isDefault) === false;
 
   // Providers belong to the platform when `manageProviders` is false, so only the Auto mode
   // switch is the caller's to change. Unsettled capabilities withhold the provider calls.
@@ -115,64 +109,8 @@ const ModelSettings = () => {
   const models = useMemo(() => modelsQuery.data ?? [], [modelsQuery.data]);
   const modelsByFullName = useMemo(() => new Map(models.map(model => [model.name, model])), [models]);
 
-  // While turning Auto on with no saved list, the chosen models live in a local draft until "Turn on Auto" saves them.
-  const [draft, setDraft] = useState<string[] | null>(null);
-  useEffect(() => {
-    if (auto.turningOn) setDraft(prev => prev ?? [...(auto.routing?.candidateModels ?? [])]);
-    else setDraft(null);
-  }, [auto.turningOn, auto.routing]);
-
-  // The names shown as "in Auto": the draft while turning on, the in-flight list while saving, else the saved list.
-  const autoSelectedNames = auto.turningOn
-    ? (draft ?? [])
-    : (auto.pendingCandidateModels ?? auto.routing?.candidateModels ?? []);
-
-  const handleToggleAutoModel = (fullName: string) => {
-    if (auto.turningOn) {
-      setDraft(prev => {
-        const base = prev ?? [];
-        return base.includes(fullName) ? base.filter(name => name !== fullName) : [...base, fullName];
-      });
-    } else {
-      const current = auto.routing?.candidateModels ?? [];
-      const next = current.includes(fullName) ? current.filter(name => name !== fullName) : [...current, fullName];
-      auto.saveCandidates(next);
-    }
-  };
-
   // Standalone Auto columns are shown only once the capability is on and the switch is on (or being turned on).
-  const autoColumns: AutoColumnState | null =
-    showAutoMode && auto.switchedOn
-      ? {
-          selected: new Set(autoSelectedNames),
-          turningOn: auto.turningOn,
-          saving: auto.saving,
-          atLimit: autoSelectedNames.length >= MAX_AUTO_CANDIDATE_MODELS,
-          onToggle: handleToggleAutoModel,
-        }
-      : null;
-
-  // The draft's validity: enough models, no flagged ones, and every tier covered.
-  const draftCategories = autoSelectedNames.map(name => {
-    const routing = modelsByFullName.get(name)?.properties.autoRouting;
-    return routing?.supported === true ? routing.categories : [];
-  });
-  const draftGaps = uncoveredTiers(tierCoverageCounts(draftCategories));
-  const draftHasProblem = autoSelectedNames.some(
-    name => modelsByFullName.get(name)?.properties.autoRouting?.supported !== true,
-  );
-  const draftStatus = describeSelection({
-    selectedCount: autoSelectedNames.length,
-    gaps: draftGaps,
-    hasProblem: draftHasProblem,
-    belowMinimum: autoSelectedNames.length < MIN_AUTO_CANDIDATE_MODELS,
-    action: 'turn on Auto',
-  });
-  const draftCanTurnOn = canSaveSelection({
-    selectedCount: autoSelectedNames.length,
-    gaps: draftGaps,
-    hasProblem: draftHasProblem,
-  });
+  const { columns: autoColumns, turnOn } = useAutoSelection({ auto, modelsByFullName, active: showAutoMode });
 
   const [query, setQuery] = useState('');
   const [configured, setConfigured] = useState<ModelProviderBase[]>([]);
@@ -458,8 +396,63 @@ const ModelSettings = () => {
     editingCatalogType != null ? (catalog.find(item => item.type === editingCatalogType) ?? null) : null;
   const keyModalOpen = editingProvider != null || editingCatalogEntry != null;
 
-  // A switch that is already on stays usable so it can be turned off.
-  const switchLocked = missingDecisionModel && !auto.switchedOn;
+  // The platform owns the providers, so the admin curates which of its models TrueForge may use instead.
+  if (providersOwnedByPlatform && auto.available) {
+    return <TenantModelSettings auto={auto} showAutoMode={showAutoMode} />;
+  }
+
+  const canDeleteProvider = modelCatalog.deleteModelProvider != null;
+
+  const handleRemoveProvider = (provider: ModelProviderBase) => {
+    setRemoveError(null);
+    setPendingRemoval({ kind: 'provider', provider });
+  };
+
+  const handleRemoveModel = ({ group, row }: { group: ConfiguredProviderGroup; row: ConfiguredModelRow }) => {
+    const provider = matchingConfigured.find(item => item.id === group.key);
+    const model = provider?.models.find(item => item.id === row.key);
+    if (provider === undefined || model === undefined) return;
+    setRemoveError(null);
+    setPendingRemoval({ kind: 'model', provider, model });
+  };
+
+  const handleAddModel = ({ provider, model }: { provider: ModelProviderBase; model: ModelEntry }) => {
+    void updateModels({ provider, models: [...provider.models, model] }).catch(() => {});
+  };
+
+  const configuredGroups: ConfiguredProviderGroup[] = matchingConfigured.map(provider => {
+    const configuredIds = new Set(provider.models.map(model => model.id));
+    const availableModels = (catalogModelsByType.get(provider.type) ?? []).filter(
+      model => !configuredIds.has(model.id),
+    );
+    return {
+      key: provider.id,
+      name: provider.name,
+      logo: modelProviderIconMap[provider.name],
+      rows: provider.models.map(model =>
+        toProviderModelRow({
+          provider,
+          model,
+          selection: modelsByFullName.get(fullModelName({ provider, model })),
+          modelsLoading: modelsQuery.isPending,
+          removable: provider.models.length > 1 || canDeleteProvider,
+        }),
+      ),
+      renderHeaderActions: ({ inAuto }) => (
+        <StandaloneProviderActions
+          provider={provider}
+          inAuto={inAuto}
+          canDeleteProvider={canDeleteProvider}
+          busy={busy}
+          onEdit={handleEditProvider}
+          onRemove={handleRemoveProvider}
+        />
+      ),
+      renderFooter: () => (
+        <AvailableModelsToAdd provider={provider} models={availableModels} busy={busy} onAdd={handleAddModel} />
+      ),
+    };
+  });
 
   return (
     <>
@@ -478,12 +471,8 @@ const ModelSettings = () => {
         </p>
       ) : null}
 
-      {/* Hosted mode hides the provider controls but still needs the decision model picker, since AutoModeSetting's
-          switch stays locked until a default decision model exists. */}
+      {/* Hosted mode without a configuration port has no list to curate but still needs the decision model picker. */}
       {providersOwnedByPlatform && decisionModelServer ? <DecisionModelSetting server={decisionModelServer} /> : null}
-
-      {/* TrueFoundry mode keeps the header + picker; standalone gets the switch under Search and a floating turn-on bar. */}
-      {!canManageProviders && showAutoMode ? <AutoModeSetting /> : null}
 
       {canManageProviders ? (
         <div className="mt-4 flex min-h-0 min-w-0 flex-1 flex-col">
@@ -506,45 +495,7 @@ const ModelSettings = () => {
               </Button.Secondary>
             </div>
 
-            {showAutoMode && auto.available ? (
-              <div className="flex flex-col gap-3">
-                {auto.errorMessage ? (
-                  <p className="rounded-md border border-failure-bg/30 bg-failure-bg/10 px-3 py-2 text-sm text-failure-bg">
-                    {auto.errorMessage}
-                  </p>
-                ) : null}
-                {auto.loading ? (
-                  <Skeleton data-testid="auto-mode-setting-skeleton" className="h-16 w-full rounded-xl" />
-                ) : null}
-                {auto.enabled !== undefined ? (
-                  <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card-bg px-4 py-3.5">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <Icon name="shuffle" size="1rem" className="shrink-0 text-text-secondary" aria-hidden />
-                      <span className="text-md font-semibold text-text-primary">Auto model routing</span>
-                    </div>
-                    <div className="flex items-center gap-2.5">
-                      <span className="text-xs text-text-secondary">
-                        {switchLocked
-                          ? 'Set up a decision model below to turn on Auto.'
-                          : auto.switchedOn
-                            ? 'Auto routing enabled'
-                            : 'Auto routing disabled'}
-                      </span>
-                      <Switch
-                        size="md"
-                        checked={auto.switchedOn}
-                        disabled={auto.saving || switchLocked}
-                        // Held while saving without dimming, so the switch doesn't flash.
-                        className="disabled:opacity-100"
-                        aria-label="Auto model routing"
-                        onCheckedChange={auto.toggle}
-                      />
-                      {auto.saving ? <Spinner size={16} className="text-text-secondary" /> : null}
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
+            {showAutoMode ? <AutoModelRoutingBanner auto={auto} /> : null}
 
             <div className="flex flex-col gap-2">
               {loading ? <p className="py-8 text-center text-sm text-text-secondary">Loading…</p> : null}
@@ -559,25 +510,11 @@ const ModelSettings = () => {
                   </div>
 
                   <ConfiguredModelProviders
-                    providers={matchingConfigured}
-                    models={models}
+                    groups={configuredGroups}
                     modelsLoading={modelsQuery.isPending}
-                    logos={modelProviderIconMap}
-                    catalogModelsByType={catalogModelsByType}
-                    canDeleteProvider={modelCatalog.deleteModelProvider != null}
                     busy={busy}
-                    onEditProvider={handleEditProvider}
-                    onRemoveProvider={provider => {
-                      setRemoveError(null);
-                      setPendingRemoval({ kind: 'provider', provider });
-                    }}
-                    onRemoveModel={({ provider, model }) => {
-                      setRemoveError(null);
-                      setPendingRemoval({ kind: 'model', provider, model });
-                    }}
-                    onAddModel={({ provider, model }) => {
-                      void updateModels({ provider, models: [...provider.models, model] }).catch(() => {});
-                    }}
+                    guardAutoRemoval
+                    onRemoveModel={handleRemoveModel}
                     auto={autoColumns}
                   />
                 </section>
@@ -704,30 +641,7 @@ const ModelSettings = () => {
             />
           </div>
 
-          {showAutoMode && auto.available && auto.turningOn ? (
-            <div className="sticky bottom-0 z-10 mt-auto flex items-center justify-between gap-4 rounded-xl border border-border bg-card-bg px-4 py-3 shadow-md">
-              <div className="flex min-w-0 flex-col gap-0.5">
-                <p className="text-xs text-text-secondary">
-                  {autoSelectedNames.length} of {MAX_AUTO_CANDIDATE_MODELS} selected
-                </p>
-                {draftStatus.text ? (
-                  <p
-                    role="status"
-                    className={cn('text-xs', draftStatus.warning ? 'text-warning-bg' : 'text-text-secondary')}
-                  >
-                    {draftStatus.text}
-                  </p>
-                ) : null}
-              </div>
-              <Button.Primary
-                type="button"
-                disabled={!draftCanTurnOn}
-                onClick={() => auto.saveCandidates([...autoSelectedNames])}
-              >
-                Turn on Auto
-              </Button.Primary>
-            </div>
-          ) : null}
+          {turnOn === null ? null : <AutoTurnOnBar turnOn={turnOn} />}
         </div>
       ) : null}
     </>

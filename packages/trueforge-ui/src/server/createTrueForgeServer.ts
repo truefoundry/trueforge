@@ -11,6 +11,7 @@ import type {
   CatalogServer,
   ConfigurationServer,
   ConnectorState,
+  GetModelsOptions,
   ListResult,
   ModelSelection,
   PermissionsServer,
@@ -41,7 +42,7 @@ export type CreateTrueForgeServerOptions<
   /** Chat port — e.g. from `@truefoundry/agent-server-adapter`. */
   chatServer: AgentChatServer<TSpec>;
   getCapabilities: () => Promise<TCapabilities>;
-  getModels: () => Promise<TModel[]>;
+  getModels: (options?: GetModelsOptions) => Promise<TModel[]>;
   getSkills: () => Promise<TSkill[]>;
   getMcp: () => Promise<TMcp[]>;
   getMcpConnector?: AgentBuilderServer<TSpec, TModel, TSkill, TMcp, TAgent, TSave, TCapabilities>['getMcpConnector'];
