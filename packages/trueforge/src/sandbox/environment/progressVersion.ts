@@ -22,6 +22,8 @@ import { deleteUnusedSnapshots } from './deleteSnapshots';
 const DELETED_ENVIRONMENT_STATUS_REASON = 'Sandbox environment deleted';
 /** A registration whose call timed out can still land this long after the environment was deleted. */
 const DELETED_ENVIRONMENT_SETTLE_MS = 10 * 60_000;
+/** After this, a snapshot that still can't be deleted (e.g. a key without `delete:snapshots`) is left for operators. */
+const DELETED_ENVIRONMENT_GIVE_UP_MS = 60 * 60_000;
 
 export async function progressSandboxEnvironmentVersion({
   sandboxEnvironmentStore,
@@ -139,7 +141,7 @@ export async function progressSandboxEnvironmentVersion({
  * The environment was deleted while this version was pending. Its build may still register the
  * snapshot after the delete's own cleanup, so delete whatever snapshot exists, in any state, on
  * every tick, and never start a build. The version leaves the queue once its snapshot stayed gone
- * for the settle window, or when an active environment uses the same snapshot.
+ * for the settle window, when an active environment uses the same snapshot, or at the give-up limit.
  */
 async function cleanUpDeletedEnvironmentBuild({
   sandboxEnvironmentStore,
@@ -156,24 +158,39 @@ async function cleanUpDeletedEnvironmentBuild({
   deleted_at: string;
   logger: Logger;
 }): Promise<void> {
+  const age_ms = Date.now() - Date.parse(deleted_at);
+  const giving_up = age_ms >= DELETED_ENVIRONMENT_GIVE_UP_MS;
   const inUse = await sandboxEnvironmentStore.listExternalRefsInUse({ external_refs: [pending.external_ref] });
   if (inUse.length === 0) {
-    const status = await withTimeout(
-      provider.getBuildStatus(environment),
-      DAYTONA_RPC_TIMEOUT_MS,
-      'sandbox environment getBuildStatus',
-    );
-    if (status.reason !== DAYTONA_SNAPSHOT_NOT_STARTED_REASON) {
-      // A delete Daytona refuses mid-build is logged and tried again on the next tick.
+    let exists = true;
+    try {
+      const status = await withTimeout(
+        provider.getBuildStatus(environment),
+        DAYTONA_RPC_TIMEOUT_MS,
+        'sandbox environment getBuildStatus',
+      );
+      exists = status.reason !== DAYTONA_SNAPSHOT_NOT_STARTED_REASON;
+    } catch (error) {
+      if (!giving_up) {
+        throw error;
+      }
+    }
+    if (exists) {
+      // A delete Daytona refuses mid-build is logged and tried again on the next tick, until the give-up limit.
       await deleteUnusedSnapshots({
         candidate_refs: [pending.external_ref],
         sandboxEnvironmentStore,
         provider,
         logger,
       });
-      return;
-    }
-    if (Date.now() - Date.parse(deleted_at) < DELETED_ENVIRONMENT_SETTLE_MS) {
+      if (!giving_up) {
+        return;
+      }
+      logger.warn('Sandbox environment snapshot cleanup gave up', {
+        environment_version_id: pending.id,
+        snapshot_ref: pending.external_ref,
+      });
+    } else if (age_ms < DELETED_ENVIRONMENT_SETTLE_MS) {
       return;
     }
   }

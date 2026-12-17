@@ -296,7 +296,7 @@ describe('progressSandboxEnvironmentVersion', () => {
       ['ready', { status: 'ready', reason: null }],
       ['failed', { status: 'failed', reason: 'pip blew up' }],
     ])('deletes a snapshot that exists (%s) and keeps the version queued', async (_label, status) => {
-      const { run, build, deleteSnapshot, envStore } = deletedEnvironment({ status, deleted_at: LONG_AGO });
+      const { run, build, deleteSnapshot, envStore } = deletedEnvironment({ status, deleted_at: JUST_NOW() });
 
       await run();
 
@@ -304,6 +304,44 @@ describe('progressSandboxEnvironmentVersion', () => {
       expect(envStore.markVersionReady).not.toHaveBeenCalled();
       expect(deleteSnapshot).toHaveBeenCalledWith({ snapshotRef: 'trueforge-abc' });
       expect(envStore.markVersionFailed).not.toHaveBeenCalled();
+    });
+
+    // A delete that keeps failing (say the API key lacks `delete:snapshots`) must not poll forever.
+    it('gives up on a snapshot it still cannot delete long after the delete', async () => {
+      const { run, deleteSnapshot, envStore } = deletedEnvironment({
+        status: { status: 'ready', reason: null },
+        deleted_at: LONG_AGO,
+      });
+      deleteSnapshot.mockRejectedValue(Object.assign(new Error('Forbidden'), { statusCode: 403 }));
+      const warn = jest.spyOn(logger, 'warn');
+
+      await run();
+
+      expect(deleteSnapshot).toHaveBeenCalledWith({ snapshotRef: 'trueforge-abc' });
+      expect(warn).toHaveBeenCalledWith(
+        'Sandbox environment snapshot cleanup gave up',
+        expect.objectContaining({ snapshot_ref: 'trueforge-abc' }),
+      );
+      expect(envStore.markVersionFailed).toHaveBeenCalledWith({
+        environment_version_id: 'ver-1',
+        status_reason: 'Sandbox environment deleted',
+      });
+    });
+
+    it('gives up when Daytona keeps refusing the status read long after the delete', async () => {
+      const { run, envStore } = deletedEnvironment({ status: NOT_FOUND, deleted_at: LONG_AGO });
+      mockProvider({
+        getBuildStatus: jest.fn().mockRejectedValue(Object.assign(new Error('Unauthorized'), { statusCode: 401 })),
+        build: jest.fn(),
+        deleteSnapshot: jest.fn(),
+      });
+
+      await run();
+
+      expect(envStore.markVersionFailed).toHaveBeenCalledWith({
+        environment_version_id: 'ver-1',
+        status_reason: 'Sandbox environment deleted',
+      });
     });
 
     // A registration whose call timed out can still land after the delete.
