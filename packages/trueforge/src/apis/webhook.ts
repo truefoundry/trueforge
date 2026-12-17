@@ -24,14 +24,6 @@ export interface SlackWebhookRouterDeps<TTransaction> {
   logger: Logger;
 }
 
-function parseJson(body: string): unknown {
-  try {
-    return JSON.parse(body);
-  } catch {
-    return undefined;
-  }
-}
-
 /**
  * Anything Slack cannot act on gets 200: a 4xx/5xx makes Slack retry and eventually disable the app's
  * event subscription. A bad signature gets 401.
@@ -41,7 +33,7 @@ export function createSlackWebhookRouter<TTransaction>(deps: SlackWebhookRouterD
   const router = new Hono();
   router.post('/', async c => {
     const body = await c.req.text();
-    const payload = parseJson(body);
+    const payload: unknown = await c.req.json().catch(() => undefined);
     const envelope = SlackEnvelopeSchema.safeParse(payload);
     if (!envelope.success) {
       return c.body(null, 400);
