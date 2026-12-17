@@ -31,6 +31,15 @@ export const SCHEDULE_CREATED_BY_SUBJECT_ID_IDX = 'schedule_created_by_subject_i
 /** `(tenant_id, agent_id)` on schedule — list schedules for one agent by id. */
 export const SCHEDULE_AGENT_ID_IDX = 'schedule_agent_id_idx';
 
+/** Unique `(type, external_ref)` on channel — one row per Slack app. */
+export const CHANNEL_EXTERNAL_REF_UQ = 'channel_external_ref_uq';
+
+/** Unique `(tenant_id, agent_id, type)` on channel — one channel per type per agent. */
+export const CHANNEL_AGENT_TYPE_UQ = 'channel_agent_type_uq';
+
+/** Foreign key `channel.agent_id → agent.id` (Postgres constraint name). */
+export const CHANNEL_AGENT_ID_FK = 'channel_agent_id_fk';
+
 /** `(tenant_id, created_by_subject.subject_id)` on schedule_run. */
 export const SCHEDULE_RUN_CREATED_BY_SUBJECT_ID_IDX = 'schedule_run_created_by_subject_id_idx';
 
