@@ -21,6 +21,12 @@ const SlackAuthTestResponseSchema = z.object({
 const SlackBotsInfoResponseSchema = z.object({
   bot: z.object({ app_id: z.string().min(1) }),
 });
+const SlackUsersInfoResponseSchema = z.object({
+  user: z.object({
+    name: z.string(),
+    profile: z.object({ display_name: z.string().optional(), real_name: z.string().optional() }).optional(),
+  }),
+});
 
 /** Slack refused the bot token, or it belongs to another app or workspace than the manifest names. */
 export class SlackManifestRejectedError extends Error {
@@ -56,6 +62,16 @@ async function slackBotIdentity(botToken: string): Promise<{ app_id: string; tea
   assertSlackOk('bots.info', botResponse);
   const bot = SlackBotsInfoResponseSchema.parse(botResponse);
   return { app_id: bot.bot.app_id, team_id: auth.team_id };
+}
+
+/** The name Slack shows for a user (`users.info`, `users:read` scope). */
+export async function slackUserName({ botToken, userId }: { botToken: string; userId: string }): Promise<string> {
+  const response = await callSlackApi('users.info', { user: userId }, slackApiOptions(botToken));
+  assertSlackOk('users.info', response);
+  const { user } = SlackUsersInfoResponseSchema.parse(response);
+  // Slack sends an empty display name when the user has not set one.
+  const names = [user.profile?.display_name, user.profile?.real_name];
+  return names.find(name => name !== undefined && name !== '') ?? user.name;
 }
 
 /** Checks with Slack that the bot token is valid and belongs to the manifest's app and workspace. */

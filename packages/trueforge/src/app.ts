@@ -600,8 +600,8 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
   app.route(
     SLACK_WEBHOOK_PATH,
     createSlackWebhookRouter({
+      ...scheduleTurnExecutionRouterDeps,
       channelStore: deps.channelStore,
-      logger: deps.logger,
     }),
   );
   app.route(

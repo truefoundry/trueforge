@@ -1,3 +1,4 @@
+import { slackMrkdwnToMarkdown } from '@chat-adapter/slack/format';
 import { isBotMention, SlackWebhookVerificationError, verifySlackSignature } from '@chat-adapter/slack/webhook';
 import { z } from 'zod';
 import type { InboundMessage } from './gate';
@@ -16,17 +17,24 @@ const SlackEventCallbackSchema = z.looseObject({
     ts: z.string(),
     thread_ts: z.string().optional(),
     user: z.string().optional(),
+    /** Display name of a bot message, which may have no user. */
+    username: z.string().optional(),
     bot_id: z.string().optional(),
     subtype: z.string().optional(),
+    text: z.string().optional(),
   }),
 });
 
-/** One Slack message for the gate; its thread is keyed `slack:<channel>:<thread_ts>`. */
+/** One Slack message for the gate. */
 export interface SlackInboundEvent {
   message: InboundMessage;
   messageId: string;
-  /** A DM outside a Slack thread is one thread with an empty ts. */
-  threadId: string;
+  /** `slack:<team>:<channel>:<thread_ts>`; a DM outside a Slack thread is one thread with an empty ts. */
+  threadRef: string;
+  /** A Slack user id, or only a name for a bot message without a user. */
+  author: { user_id: string } | { name: string };
+  /** The text as Markdown; mentions stay as user ids. */
+  text: string;
 }
 
 /** Checks the request was signed with the channel's signing secret, without calling Slack. */
@@ -51,7 +59,13 @@ export async function isSignedSlackRequest({
 }
 
 /** The message in a verified Events API payload, or undefined when it is not a new message from someone else. */
-export function slackInboundEvent(payload: unknown): SlackInboundEvent | undefined {
+export function slackInboundEvent({
+  payload,
+  teamId,
+}: {
+  payload: unknown;
+  teamId: string;
+}): SlackInboundEvent | undefined {
   const parsed = SlackEventCallbackSchema.safeParse(payload);
   if (!parsed.success) {
     return undefined;
@@ -73,6 +87,8 @@ export function slackInboundEvent(payload: unknown): SlackInboundEvent | undefin
       isThreadReply: event.thread_ts !== undefined && event.thread_ts !== event.ts,
     },
     messageId: event.ts,
-    threadId: `slack:${event.channel}:${threadTs}`,
+    threadRef: `slack:${teamId}:${event.channel}:${threadTs}`,
+    author: event.user === undefined ? { name: event.username ?? event.bot_id ?? 'unknown' } : { user_id: event.user },
+    text: slackMrkdwnToMarkdown(event.text ?? ''),
   };
 }

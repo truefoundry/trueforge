@@ -3,18 +3,12 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
+import { SessionSourceChannel } from "./SessionSourceChannel.js";
+import { SessionSourceSchedule } from "./SessionSourceSchedule.js";
 
-export const SessionSource: core.serialization.ObjectSchema<serializers.SessionSource.Raw, TrueForge.SessionSource> =
-    core.serialization.object({
-        id: core.serialization.string(),
-        runId: core.serialization.property("run_id", core.serialization.string()),
-        type: core.serialization.stringLiteral("schedule"),
-    });
+export const SessionSource: core.serialization.Schema<serializers.SessionSource.Raw, TrueForge.SessionSource> =
+    core.serialization.undiscriminatedUnion([SessionSourceSchedule, SessionSourceChannel]);
 
 export declare namespace SessionSource {
-    export interface Raw {
-        id: string;
-        run_id: string;
-        type: "schedule";
-    }
+    export type Raw = SessionSourceSchedule.Raw | SessionSourceChannel.Raw;
 }

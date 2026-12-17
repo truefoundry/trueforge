@@ -13,18 +13,21 @@ import {
   ChannelExternalRefConflictError,
   parseStoredChannelManifest,
   type ChannelRecord,
+  type ChannelThreadRecord,
   type CreateChannelInput,
   type DeleteChannelInput,
   type GetChannelByExternalRefInput,
   type GetChannelInput,
+  type GetChannelThreadInput,
   type IChannelStore,
   type ListChannelsInput,
+  type SubscribeChannelThreadInput,
   type UpdateChannelInput,
 } from '../../channelStore';
 import { CHANNEL_AGENT_ID_FK, CHANNEL_AGENT_TYPE_UQ, CHANNEL_EXTERNAL_REF_UQ } from '../../indexes';
 import { isPgConstraint } from '../client';
 import { json, now, whereCreatedByOrAgentIds } from '../sqlExpressions';
-import type { ChannelTable, Database } from '../types';
+import type { ChannelTable, ChannelThreadTable, Database } from '../types';
 
 function toRecord(row: Selectable<ChannelTable>): ChannelRecord {
   return {
@@ -188,4 +191,46 @@ export class PostgresChannelStore implements IChannelStore<Transaction<Database>
       .executeTakeFirst();
     return result.numDeletedRows > 0n;
   }
+
+  async getChannelThread(
+    input: GetChannelThreadInput,
+    transaction?: Transaction<Database>,
+  ): Promise<ChannelThreadRecord | undefined> {
+    const db = transaction ?? this.#db;
+    const row = await db
+      .selectFrom('channel_thread')
+      .selectAll()
+      .where('channel_id', '=', input.channel_id)
+      .where('thread_ref', '=', input.thread_ref)
+      .executeTakeFirst();
+    return row === undefined ? undefined : toThreadRecord(row);
+  }
+
+  async subscribeChannelThread(
+    input: SubscribeChannelThreadInput,
+    transaction?: Transaction<Database>,
+  ): Promise<ChannelThreadRecord> {
+    const db = transaction ?? this.#db;
+    await db
+      .insertInto('channel_thread')
+      .values({ ...input, created_at: now() })
+      .onConflict(oc => oc.columns(['channel_id', 'thread_ref']).doNothing())
+      .execute();
+    const row = await db
+      .selectFrom('channel_thread')
+      .selectAll()
+      .where('channel_id', '=', input.channel_id)
+      .where('thread_ref', '=', input.thread_ref)
+      .executeTakeFirstOrThrow();
+    return toThreadRecord(row);
+  }
+}
+
+function toThreadRecord(row: Selectable<ChannelThreadTable>): ChannelThreadRecord {
+  return {
+    channel_id: row.channel_id,
+    thread_ref: row.thread_ref,
+    session_id: row.session_id,
+    created_at: row.created_at.toISOString(),
+  };
 }

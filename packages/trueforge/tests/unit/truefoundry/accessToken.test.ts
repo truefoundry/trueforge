@@ -99,6 +99,28 @@ describe('savedAgentAccess', () => {
     expect(client.vendToken).toHaveBeenCalledTimes(1);
   });
 
+  it('vends without a subject when the agent acts on its own', async () => {
+    const client = {
+      vendToken: jest.fn().mockResolvedValue({ subjectToken: 'agent-token', actorToken: 'agent-token' }),
+    };
+    const access = savedAgentAccess({
+      client,
+      requestContext: {
+        ...CONTEXT,
+        subject: { id: 'ext-agent', type: 'agent', display_name: 'named' },
+        user_credential: null,
+      },
+      agent: AGENT,
+      logger: LOGGER,
+    });
+
+    await expect(access.resolveGatewayAuthorization()).resolves.toEqual({
+      type: 'exchanged',
+      subjectToken: 'agent-token',
+    });
+    expect(client.vendToken).toHaveBeenCalledWith({ agentId: 'ext-agent', tenantName: 'acme' });
+  });
+
   it('vends again after a failed exchange', async () => {
     const client = {
       vendToken: jest.fn().mockRejectedValueOnce(new Error('vend failed')).mockResolvedValue(VENDED),

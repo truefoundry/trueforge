@@ -90,27 +90,30 @@ export const SessionAgentSchema = z
   .discriminatedUnion('type', [SessionAgentReferenceSchema, SessionAgentInlineSchema])
   .openapi('SessionAgent');
 
-export const SessionSourceTypeSchema = z.enum(['schedule']).openapi('SessionSourceType');
+export const SessionSourceTypeSchema = z.enum(['schedule', 'channel']).openapi('SessionSourceType');
 
 export type SessionSourceType = z.infer<typeof SessionSourceTypeSchema>;
 
-function sessionSourceScheduleObject() {
-  return z
-    .object({
-      type: z.literal(SessionSourceTypeSchema.enum.schedule).describe('Session was created by a schedule run.'),
-      id: z.string().min(1).describe('Schedule id.'),
-      run_id: z.string().min(1).describe('Schedule run id.'),
-    })
-    .strict();
-}
+export const SessionSourceScheduleSchema = z
+  .object({
+    type: z.literal(SessionSourceTypeSchema.enum.schedule).describe('Session was created by a schedule run.'),
+    id: z.string().min(1).describe('Schedule id.'),
+    run_id: z.string().min(1).describe('Schedule run id.'),
+  })
+  .strict()
+  .openapi('SessionSourceSchedule');
 
-export const SessionSourceScheduleSchema = sessionSourceScheduleObject().openapi('SessionSourceSchedule');
+export const SessionSourceChannelSchema = z
+  .object({
+    type: z.literal(SessionSourceTypeSchema.enum.channel).describe('Session was created by a message on a channel.'),
+    id: z.string().min(1).describe('Channel id.'),
+    thread_ref: z.string().min(1).describe('The conversation thread on the channel that the session continues.'),
+  })
+  .strict()
+  .openapi('SessionSourceChannel');
 
-/**
- * How a session was created. Same shape as {@link SessionSourceScheduleSchema} today;
- * switch to `discriminatedUnion('type', …)` when a second source arm lands.
- */
-export const SessionSourceSchema = sessionSourceScheduleObject()
+export const SessionSourceSchema = z
+  .discriminatedUnion('type', [SessionSourceScheduleSchema, SessionSourceChannelSchema])
   .describe('How this session was created (e.g. a schedule run). Null for interactive sessions.')
   .openapi('SessionSource');
 
