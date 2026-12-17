@@ -190,6 +190,26 @@ export function runSandboxEnvironmentStoreContractSuite<TTransaction>(
     await expect(store.listLatestPendingVersions()).resolves.toEqual([created.version.id]);
     await expect(
       store.getSandboxEnvironmentVersion({ environment_version_id: created.version.id }),
-    ).resolves.toMatchObject({ external_ref: 'ref-first-env', environment_deleted: true });
+    ).resolves.toMatchObject({ external_ref: 'ref-first-env', environment_deleted_at: expect.any(String) });
+  });
+
+  // The build loop then still owns this version and deletes the snapshot the build registered.
+  it('markVersionReady leaves the version of a deleted environment pending', async () => {
+    const store = getStore();
+    const created = await createEnvironment(store, 'first-env');
+    await store.deleteEnvironment({ tenant_id: TENANT, name: 'first-env' });
+
+    await expect(store.markVersionReady({ environment_version_id: created.version.id })).resolves.toBeUndefined();
+
+    await expect(store.listLatestPendingVersions()).resolves.toEqual([created.version.id]);
+  });
+
+  it('reports no delete time for a version of an active environment', async () => {
+    const store = getStore();
+    const created = await createEnvironment(store, 'first-env');
+
+    await expect(
+      store.getSandboxEnvironmentVersion({ environment_version_id: created.version.id }),
+    ).resolves.toMatchObject({ environment_deleted_at: null });
   });
 }

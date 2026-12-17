@@ -542,6 +542,7 @@ export class SqliteSandboxEnvironmentStore implements ISandboxEnvironmentStore<T
         'ver.version',
         'ver.external_ref',
         'env.lifecycle_stage',
+        'env.updated_at as environment_updated_at',
         jsonText<StoredSandboxEnvironmentManifest>(sql.ref('ver.manifest')).as('manifest'),
         jsonText<SandboxEnvironmentVersionInternalMetadata>(sql.ref('ver.internal_metadata')).as('internal_metadata'),
       ])
@@ -557,7 +558,7 @@ export class SqliteSandboxEnvironmentStore implements ISandboxEnvironmentStore<T
       environment_name: row.environment_name,
       version: row.version,
       external_ref: row.external_ref,
-      environment_deleted: row.lifecycle_stage === 'deleted',
+      environment_deleted_at: row.lifecycle_stage === 'deleted' ? row.environment_updated_at : null,
       manifest: parseStoredSandboxEnvironmentManifest(row.manifest),
       internal_metadata: SandboxEnvironmentVersionInternalMetadataSchema.parse(row.internal_metadata),
     };
@@ -738,10 +739,13 @@ export class SqliteSandboxEnvironmentStore implements ISandboxEnvironmentStore<T
     db: Transaction<Database>,
   ): Promise<SandboxEnvironmentWithVersion | undefined> {
     const updated_at = nowIso();
+    // A deleted environment's version stays pending, so the build loop still deletes its snapshot.
     const versionRow = await db
-      .selectFrom('sandbox_environment_version')
-      .select(['id', 'environment_id', 'version'])
-      .where('id', '=', input.environment_version_id)
+      .selectFrom('sandbox_environment_version as ver')
+      .innerJoin('sandbox_environment as env', 'env.id', 'ver.environment_id')
+      .select(['ver.id', 'ver.environment_id', 'ver.version'])
+      .where('ver.id', '=', input.environment_version_id)
+      .where('env.lifecycle_stage', '=', 'active')
       .executeTakeFirst();
     if (!versionRow) {
       return undefined;

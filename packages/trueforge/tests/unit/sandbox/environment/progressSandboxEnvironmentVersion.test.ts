@@ -30,7 +30,7 @@ const PENDING = {
     image: { type: 'build' as const, build_script: 'pip install pyjokes' },
   },
   internal_metadata: { secrets: [] as { key: string; id: string }[] },
-  environment_deleted: false,
+  environment_deleted_at: null as string | null,
 };
 
 const PROVIDER_RECORD = {
@@ -261,8 +261,18 @@ describe('progressSandboxEnvironmentVersion', () => {
   });
 
   describe('pending version of a deleted environment', () => {
-    function deletedEnvironment(status: { status: string; reason: string | null }) {
-      const stores = makeStores({ pending: { ...PENDING, environment_deleted: true } });
+    const NOT_FOUND = { status: 'pending', reason: DAYTONA_SNAPSHOT_NOT_STARTED_REASON };
+    const JUST_NOW = () => new Date().toISOString();
+    const LONG_AGO = '2026-01-01T00:00:00.000Z';
+
+    function deletedEnvironment({
+      status,
+      deleted_at,
+    }: {
+      status: { status: string; reason: string | null };
+      deleted_at: string;
+    }) {
+      const stores = makeStores({ pending: { ...PENDING, environment_deleted_at: deleted_at } });
       const build = jest.fn();
       const deleteSnapshot = jest.fn().mockResolvedValue(undefined);
       mockProvider({
@@ -280,42 +290,54 @@ describe('progressSandboxEnvironmentVersion', () => {
       return { ...stores, build, deleteSnapshot, run };
     }
 
-    it('waits for a build that is still running, so its snapshot is not registered after cleanup', async () => {
-      const { run, build, deleteSnapshot, envStore } = deletedEnvironment({
-        status: 'pending',
-        reason: 'Snapshot building',
-      });
-
-      await run();
-
-      expect(build).not.toHaveBeenCalled();
-      expect(deleteSnapshot).not.toHaveBeenCalled();
-      expect(envStore.markVersionFailed).not.toHaveBeenCalled();
-    });
-
-    it('deletes the snapshot once the build has finished, then leaves the queue', async () => {
-      const { run, build, deleteSnapshot, envStore } = deletedEnvironment({ status: 'ready', reason: null });
+    it.each([
+      ['still building', { status: 'pending', reason: 'Sandbox image build in progress (building).' }],
+      ['inactive', { status: 'pending', reason: 'Sandbox image build in progress (inactive).' }],
+      ['ready', { status: 'ready', reason: null }],
+      ['failed', { status: 'failed', reason: 'pip blew up' }],
+    ])('deletes a snapshot that exists (%s) and keeps the version queued', async (_label, status) => {
+      const { run, build, deleteSnapshot, envStore } = deletedEnvironment({ status, deleted_at: LONG_AGO });
 
       await run();
 
       expect(build).not.toHaveBeenCalled();
       expect(envStore.markVersionReady).not.toHaveBeenCalled();
       expect(deleteSnapshot).toHaveBeenCalledWith({ snapshotRef: 'trueforge-abc' });
+      expect(envStore.markVersionFailed).not.toHaveBeenCalled();
+    });
+
+    // A registration whose call timed out can still land after the delete.
+    it('keeps a missing snapshot queued for a while after the delete, and never builds it', async () => {
+      const { run, build, envStore } = deletedEnvironment({ status: NOT_FOUND, deleted_at: JUST_NOW() });
+
+      await run();
+
+      expect(build).not.toHaveBeenCalled();
+      expect(envStore.markVersionFailed).not.toHaveBeenCalled();
+    });
+
+    it('takes the version out of the queue once the snapshot stayed gone long enough', async () => {
+      const { run, build, envStore } = deletedEnvironment({ status: NOT_FOUND, deleted_at: LONG_AGO });
+
+      await run();
+
+      expect(build).not.toHaveBeenCalled();
       expect(envStore.markVersionFailed).toHaveBeenCalledWith({
         environment_version_id: 'ver-1',
         status_reason: 'Sandbox environment deleted',
       });
     });
 
-    it('never starts a build that had not started', async () => {
-      const { run, build, envStore } = deletedEnvironment({
-        status: 'pending',
-        reason: DAYTONA_SNAPSHOT_NOT_STARTED_REASON,
+    it('takes the version out of the queue when an active environment uses the same snapshot', async () => {
+      const { run, deleteSnapshot, envStore } = deletedEnvironment({
+        status: { status: 'ready', reason: null },
+        deleted_at: JUST_NOW(),
       });
+      envStore.listExternalRefsInUse.mockResolvedValue(['trueforge-abc']);
 
       await run();
 
-      expect(build).not.toHaveBeenCalled();
+      expect(deleteSnapshot).not.toHaveBeenCalled();
       expect(envStore.markVersionFailed).toHaveBeenCalledWith({
         environment_version_id: 'ver-1',
         status_reason: 'Sandbox environment deleted',

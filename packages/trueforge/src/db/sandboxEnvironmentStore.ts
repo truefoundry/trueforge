@@ -115,8 +115,8 @@ export interface SandboxEnvironmentVersionForProgress {
   external_ref: string;
   manifest: StoredSandboxEnvironmentManifest;
   internal_metadata: SandboxEnvironmentVersionInternalMetadata;
-  /** The environment was deleted while this version was pending; its build is only cleaned up. */
-  environment_deleted: boolean;
+  /** When the environment was deleted while this version was pending; its build is then only cleaned up. */
+  environment_deleted_at: string | null;
 }
 
 export interface GetSandboxEnvironmentVersionInput {

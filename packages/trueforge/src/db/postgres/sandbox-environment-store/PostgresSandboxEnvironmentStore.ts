@@ -470,6 +470,7 @@ export class PostgresSandboxEnvironmentStore implements ISandboxEnvironmentStore
         'ver.version',
         'ver.external_ref',
         'env.lifecycle_stage',
+        'env.updated_at as environment_updated_at',
         'ver.manifest',
         'ver.internal_metadata',
       ])
@@ -485,7 +486,7 @@ export class PostgresSandboxEnvironmentStore implements ISandboxEnvironmentStore
       environment_name: row.environment_name,
       version: row.version,
       external_ref: row.external_ref,
-      environment_deleted: row.lifecycle_stage === 'deleted',
+      environment_deleted_at: row.lifecycle_stage === 'deleted' ? row.environment_updated_at.toISOString() : null,
       manifest: parseStoredSandboxEnvironmentManifest(row.manifest),
       internal_metadata: SandboxEnvironmentVersionInternalMetadataSchema.parse(row.internal_metadata),
     };
@@ -635,6 +636,19 @@ export class PostgresSandboxEnvironmentStore implements ISandboxEnvironmentStore
     input: MarkSandboxEnvironmentVersionReadyInput,
     db: Transaction<Database>,
   ): Promise<SandboxEnvironmentWithVersion | undefined> {
+    // Locks the parent against a concurrent delete. A deleted environment's version stays pending,
+    // so the build loop still deletes its snapshot.
+    const parent = await db
+      .selectFrom('sandbox_environment as env')
+      .innerJoin('sandbox_environment_version as ver', 'ver.environment_id', 'env.id')
+      .select('env.id')
+      .where('ver.id', '=', input.environment_version_id)
+      .where('env.lifecycle_stage', '=', 'active')
+      .forUpdate('env')
+      .executeTakeFirst();
+    if (!parent) {
+      return undefined;
+    }
     const versionRow = await db
       .updateTable('sandbox_environment_version')
       .set({

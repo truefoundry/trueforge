@@ -854,7 +854,7 @@ describe('sandbox environments API → build controller path', () => {
       );
     });
 
-    it('deletes the snapshot of a build still running at delete time once it finishes', async () => {
+    it('deletes the snapshot of a build still running at delete time', async () => {
       const { db, publicRouter, buildRouter } = await setup();
       const deleteSnapshot = jest.fn().mockResolvedValue(undefined);
       const { getBuildStatus, build } = mockSnapshotProvider(deleteSnapshot);
@@ -867,17 +867,43 @@ describe('sandbox environments API → build controller path', () => {
 
       deleteSnapshot.mockClear();
       build.mockClear();
-      getBuildStatus.mockResolvedValue({ status: 'pending', reason: 'Snapshot building', metadata: null });
-      await progressPending(buildRouter);
-      expect(build).not.toHaveBeenCalled();
-      expect(deleteSnapshot).not.toHaveBeenCalled();
-
       getBuildStatus.mockResolvedValue({ status: 'ready', reason: null, metadata: null });
       await progressPending(buildRouter);
+      expect(build).not.toHaveBeenCalled();
       expect(deleteSnapshot.mock.calls).toEqual([[{ snapshotRef: ref }]]);
 
+      getBuildStatus.mockResolvedValue({
+        status: 'pending',
+        reason: DAYTONA_SNAPSHOT_NOT_STARTED_REASON,
+        metadata: null,
+      });
+      await db
+        .updateTable('sandbox_environment')
+        .set({ updated_at: '2026-01-01T00:00:00.000Z' })
+        .where('name', '=', 'gone-env')
+        .execute();
+      await progressPending(buildRouter);
       const pendingAfter = (await (await buildRouter.request('/pending')).json()) as { data: unknown[] };
       expect(pendingAfter.data).toEqual([]);
+    });
+
+    it('does not activate a build that finishes while its environment is being deleted', async () => {
+      const { db, publicRouter, buildRouter } = await setup();
+      const deleteSnapshot = jest.fn().mockResolvedValue(undefined);
+      const { getBuildStatus } = mockSnapshotProvider(deleteSnapshot);
+      await putEnv(publicRouter, { name: 'race-env', build_script: 'pip install pyjokes' });
+      const [ref] = await versionRefs(db, 'race-env');
+      getBuildStatus.mockImplementationOnce(async () => {
+        expect((await publicRouter.request('/race-env', { method: 'DELETE' })).status).toBe(200);
+        return { status: 'ready', reason: null, metadata: null };
+      });
+
+      await progressPending(buildRouter);
+      deleteSnapshot.mockClear();
+      getBuildStatus.mockResolvedValue({ status: 'ready', reason: null, metadata: null });
+      await progressPending(buildRouter);
+
+      expect(deleteSnapshot.mock.calls).toEqual([[{ snapshotRef: ref }]]);
     });
 
     it('keeps a snapshot that another active environment still uses', async () => {
