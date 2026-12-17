@@ -18,6 +18,7 @@ import {
   slackTurnContent,
   type SlackInboundEvent,
 } from '../channels/slack/inbound';
+import { SlackChannelClient } from '../channels/slack/slackChannelClient';
 import type { ChannelRecord, IChannelStore } from '../db/channelStore';
 import { updateLogContext } from '../logger';
 import { serverTurnExecutionDeps, type ServerTurnExecutionDeps } from './serverTurns';
@@ -154,6 +155,14 @@ export function createSlackWebhookRouter<TTransaction>(deps: SlackWebhookRouterD
           threadRef: inbound.threadRef,
           subscription,
           content: slackTurnContent({ speaker, inbound, reason: decision.reason }),
+          client: new SlackChannelClient({
+            name: channel.type,
+            botToken: channel.manifest.bot_token,
+            botUserId: inbound.botUserId,
+            logger,
+          }),
+          messageId: inbound.messageId,
+          mustAnswer: decision.reason !== 'thread_reply',
           sessions: deps.sessions,
           channelStore,
           execution,

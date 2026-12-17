@@ -44,6 +44,7 @@ describe('slackInboundEvent', () => {
       threadRef: 'slack:T0TEAM:C0ENG:1765371300.000100',
       author: { user_id: 'U0HUMAN' },
       text: `@${BOT_USER_ID} why is **deploy** failing & stuck?`,
+      botUserId: BOT_USER_ID,
     });
   });
 

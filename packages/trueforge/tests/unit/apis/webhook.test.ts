@@ -6,6 +6,7 @@ import { createSlackWebhookRouter } from '../../../src/apis/webhook';
 import { createdBySubjectFromRequestContext, STANDALONE_REQUEST_CONTEXT } from '../../../src/auth/identity';
 import { startChannelTurn } from '../../../src/channels/channelTurns';
 import { slackUserName } from '../../../src/channels/slack/api';
+import { SlackChannelClient } from '../../../src/channels/slack/slackChannelClient';
 import type { AgentRecord } from '../../../src/db/agentStore';
 import { McpServerWithAuthStore } from '../../../src/db/McpServerWithAuthStore';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
@@ -199,6 +200,9 @@ describe('slack webhook', () => {
         threadRef: THREAD_REF,
         subscription: undefined,
         content: `[From: hary in a Slack channel, thread ${THREAD_REF}, mentioned you]\n@U0BOT hi`,
+        client: expect.any(SlackChannelClient),
+        messageId: THREAD_TS,
+        mustAnswer: true,
       }),
     );
     expect(mockedStartChannelTurn.mock.calls[0]?.[0].channel.id).toBe(channel.id);
@@ -238,7 +242,11 @@ describe('slack webhook', () => {
     });
     await subscribed.send(signedPost({ body: eventCallback({ event: threadReply }) }));
     expect(mockedStartChannelTurn).toHaveBeenCalledWith(
-      expect.objectContaining({ subscription: expect.objectContaining({ session_id: 'session-1' }) }),
+      expect.objectContaining({
+        subscription: expect.objectContaining({ session_id: 'session-1' }),
+        messageId: threadReply.ts,
+        mustAnswer: false,
+      }),
     );
   });
 

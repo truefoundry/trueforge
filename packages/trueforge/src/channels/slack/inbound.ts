@@ -2,6 +2,7 @@ import { slackMrkdwnToMarkdown } from '@chat-adapter/slack/format';
 import { isBotMention, SlackWebhookVerificationError, verifySlackSignature } from '@chat-adapter/slack/webhook';
 import { z } from 'zod';
 import type { InboundMessage, InboundRespondReason } from './gate';
+import { slackThreadRef } from './slackThreadRef';
 
 /** Message subtypes that carry a new message; edits, deletions and channel notices are not conversation. */
 const CONVERSATION_SUBTYPES = new Set(['bot_message', 'file_share', 'thread_broadcast']);
@@ -35,6 +36,8 @@ export interface SlackInboundEvent {
   author: { user_id: string } | { name: string };
   /** The text as Markdown; mentions stay as user ids. */
   text: string;
+  /** The bot user the event was delivered to, which marks the agent's own messages in a thread. */
+  botUserId: string | undefined;
 }
 
 /** Checks the request was signed with the channel's signing secret, without calling Slack. */
@@ -87,9 +90,10 @@ export function slackInboundEvent({
       isThreadReply: event.thread_ts !== undefined && event.thread_ts !== event.ts,
     },
     messageId: event.ts,
-    threadRef: `slack:${teamId}:${event.channel}:${threadTs}`,
+    threadRef: slackThreadRef({ teamId, channel: event.channel, threadTs }),
     author: event.user === undefined ? { name: event.username ?? event.bot_id ?? 'unknown' } : { user_id: event.user },
     text: slackMrkdwnToMarkdown(event.text ?? ''),
+    botUserId,
   };
 }
 
