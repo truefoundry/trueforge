@@ -57,7 +57,7 @@ Open a feature request in the issue tracker, or upvote an existing request that 
 
 Source development (`pnpm install`, `pnpm dev`, `pnpm standalone:dev`, `pnpm build`) is supported on **macOS, Linux, and Windows via WSL2**. Native Windows (PowerShell / cmd) is not supported at this time.
 
-- **Node.js 22.14+** (see [`.nvmrc`](.nvmrc); pnpm 11.16 needs 22.13+, and `better-sqlite3` v13 needs Node-API 10)
+- **Node.js 24+** (see [`.nvmrc`](.nvmrc))
 - **pnpm** (version pinned via `packageManager` in [`package.json`](package.json); `corepack enable` handles it)
 - **Docker** - only needed for Postgres/Redis dev infra, the smoke test, and local SDK generation (maintainers). Fork contributors do not generate the SDK.
 
@@ -103,9 +103,10 @@ Terminal 1 - start Postgres (`:5432`) and Redis (`:6379`):
 pnpm dev:infra
 ```
 
-Terminal 2:
+Terminal 2 (distributed mode needs a service key; generate one once):
 
 ```bash
+echo "TRUEFORGE_API_KEY=$(openssl rand -hex 32)" >> packages/trueforge/.env
 pnpm dev
 ```
 

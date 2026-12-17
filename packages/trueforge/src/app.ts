@@ -15,11 +15,13 @@ import { createArtifactsRouter } from './apis/artifacts';
 import { createAuthRouter } from './apis/auth';
 import { createCapabilitiesRouter } from './apis/capabilities';
 import { createCatalogRouter } from './apis/catalog';
+import { createChannelsRouter } from './apis/channels';
 import { createConfigurationRouter } from './apis/configuration';
 import { createMcpOAuthRouter } from './apis/mcpOAuth';
 import { createMcpServersRouter } from './apis/mcpServers';
 import { createModelsRouter } from './apis/models';
 import { createPermissionsRouter } from './apis/permissions';
+import { createRoleAssignmentsRouter } from './apis/roleAssignments';
 import { createSandboxEnvironmentBuildRouter } from './apis/sandboxEnvironmentBuild';
 import { createSandboxEnvironmentsRouter } from './apis/sandboxEnvironments';
 import { createScheduleExecutionRouter, createSchedulesRouter } from './apis/schedules';
@@ -50,6 +52,7 @@ import configuration, { getPublicUiBasePath, getTrueForgeAuthMode, TrueForgeAuth
 import type { IAccessControlStore } from './db/accessControlStore';
 import type { AgentRecord, IAgentStore } from './db/agentStore';
 import type { IArtifactStore } from './db/artifactStore';
+import type { IChannelStore } from './db/channelStore';
 import type { IConfigurationStore } from './db/configurationStore';
 import type { IDecisionModelStore } from './db/decisionModelStore';
 import type { IMcpServerWithAuthStore } from './db/mcpServerStore';
@@ -60,8 +63,10 @@ import type { ISandboxProviderStore } from './db/sandboxProviderStore';
 import type { IScheduleStore } from './db/scheduleStore';
 import type { ISessionMetricsStore } from './db/sessionMetricsStore';
 import type { ISkillStore } from './db/skillStore';
+import type { ITeamStore } from './db/teamStore';
 import type { WithTransaction } from './db/transaction';
 import type { IUserStore } from './db/userStore';
+import type { IVirtualAccountStore } from './db/virtualAccountStore';
 import type { IWebSearchProviderStore } from './db/webSearchProviderStore';
 import type { HttpMetrics } from './http/prometheus';
 import { createServerTimingMiddleware } from './http/serverTiming';
@@ -347,14 +352,19 @@ export interface ServerDeps<TTransaction> {
   /** DB singleton, or the env-backed shared store in TrueFoundry mode. */
   sandboxProviderStore: ISandboxProviderStore<TTransaction>;
   scheduleStore: IScheduleStore<TTransaction>;
+  channelStore: IChannelStore<TTransaction>;
   artifactStore: IArtifactStore;
   sessionMetricsStore: ISessionMetricsStore;
   sessions: Sessions<TTransaction>;
   sessionStore: ISessionStore<TTransaction>;
   skillCatalog: SkillCatalog;
   tokenStore: IOAuthTokenStore<TTransaction>;
+  /** Tenant teams that artifacts can be shared with. */
+  teamStore: ITeamStore;
   /** Tenant users that sessions can be shared with. */
   userStore: IUserStore;
+  /** Tenant virtual accounts that artifacts can be shared with. */
+  virtualAccountStore: IVirtualAccountStore;
   webSearchCatalog: WebSearchCatalog;
   /** DB singleton, or the env-backed shared store in TrueFoundry mode. */
   webSearchProviderStore: IWebSearchProviderStore<TTransaction>;
@@ -406,6 +416,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
     createAuthRouter({
       oidcClient: deps.oidcClient,
       logger: deps.logger,
+      authenticator: deps.authenticator,
       authMiddleware,
     }),
   );
@@ -573,12 +584,44 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
     ),
   );
   app.route(
+    '/api/v1/channels',
+    withAuth(
+      createChannelsRouter({
+        channelStore: deps.channelStore,
+        resolveAgentStore: resolveHttpAgentStore,
+        withTransaction: deps.withTransaction,
+        resolveRequestContext,
+        authorizer: deps.authorizer,
+      }),
+      authMiddleware,
+    ),
+  );
+  app.route(
     '/api/v1/artifacts',
     withAuth(
       createArtifactsRouter({
+        authorizer: deps.authorizer,
+        accessControlStore: deps.accessControlStore,
         artifactStore: deps.artifactStore,
+        teamStore: deps.teamStore,
         resolveObjectStore: deps.resolveObjectStore,
         resolveRequestContext,
+      }),
+      authMiddleware,
+    ),
+  );
+  app.route(
+    '/api/v1/role-assignments',
+    withAuth(
+      createRoleAssignmentsRouter({
+        authorizer: deps.authorizer,
+        accessControlStore: deps.accessControlStore,
+        resourceStores: { artifact: deps.artifactStore },
+        teamStore: deps.teamStore,
+        userStore: deps.userStore,
+        virtualAccountStore: deps.virtualAccountStore,
+        resolveRequestContext,
+        withTransaction: deps.withTransaction,
       }),
       authMiddleware,
     ),
@@ -661,6 +704,9 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
         scheduleStore: deps.scheduleStore,
         sandboxEnvironmentStore: deps.sandboxEnvironmentStore,
         sessionStore: deps.sessionStore,
+        artifactStore: deps.artifactStore,
+        accessControlStore: deps.accessControlStore,
+        teamStore: deps.teamStore,
         resolveRequestContext,
       }),
       authMiddleware,
@@ -697,6 +743,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
       sandboxProviderStore: deps.sandboxProviderStore,
       sessions: deps.sessions,
       sessionStore: deps.sessionStore,
+      teamStore: deps.teamStore,
     }),
   );
   app.route('/api/v1/sessions', turnsRouter);

@@ -158,6 +158,31 @@ describe('GET /{session_id}/turns/{turn_id}/download-sandbox-file', () => {
 
     expect(response.status).toBe(404);
   });
+
+  it('returns 403 when the agent disables sandbox file downloads', async () => {
+    const { app, sessions } = await buildApp();
+    const session = await sessions.create({
+      tenant_id: 'default',
+      session_id: 'downloads-off',
+      created_by_subject: {
+        subject_id: STANDALONE_REQUEST_CONTEXT.subject.id,
+        subject_type: STANDALONE_REQUEST_CONTEXT.subject.type,
+        subject_display_name: STANDALONE_REQUEST_CONTEXT.subject.display_name,
+      },
+      agent: {
+        type: 'inline',
+        spec: AgentSpecSchema.parse({
+          model: { type: 'fixed', name: 'openai/gpt-4o' },
+          config: { sandbox: { enabled: true, file_downloads: false } },
+        }),
+      },
+      external_id: null,
+    });
+
+    const response = await app.request(downloadUrl({ sessionId: session.session_id, path: '/workspace/report.pdf' }));
+
+    expect(response.status).toBe(403);
+  });
 });
 
 describe('toContentDisposition', () => {

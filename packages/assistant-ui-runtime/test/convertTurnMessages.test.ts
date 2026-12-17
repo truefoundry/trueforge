@@ -460,6 +460,63 @@ describe('convertTurnMessages', () => {
         },
       ]);
     });
+
+    it('forwards artifact attachments as gateway artifact parts', () => {
+      expect(
+        buildUserMessageContent(
+          appendUserMessage(
+            [{ type: 'text', text: 'use this' }],
+            [
+              {
+                id: 'att-art',
+                type: 'file',
+                name: 'Q3 report',
+                contentType: 'application/vnd.trueforge.artifact',
+                status: { type: 'complete' },
+                content: [
+                  {
+                    type: 'file',
+                    mimeType: 'application/vnd.trueforge.artifact',
+                    filename: 'Q3 report',
+                    data: 'art-1',
+                  },
+                ],
+              },
+            ],
+          ),
+        ),
+      ).toEqual([
+        { type: 'text', text: 'use this' },
+        { type: 'artifact', artifactId: 'art-1', name: 'Q3 report' },
+      ]);
+    });
+
+    it('forwards artifact-only messages without requiring text', () => {
+      expect(
+        buildUserMessageContent(
+          appendUserMessage(
+            [],
+            [
+              {
+                id: 'att-art',
+                type: 'file',
+                name: 'Q3 report',
+                contentType: 'application/vnd.trueforge.artifact',
+                status: { type: 'complete' },
+                content: [
+                  {
+                    type: 'file',
+                    mimeType: 'application/vnd.trueforge.artifact',
+                    filename: 'Q3 report',
+                    data: 'art-1',
+                  },
+                ],
+              },
+            ],
+          ),
+        ),
+      ).toEqual([{ type: 'artifact', artifactId: 'art-1', name: 'Q3 report' }]);
+    });
   });
 
   describe('buildUserMessageFromTurnInput', () => {
@@ -519,6 +576,40 @@ describe('convertTurnMessages', () => {
       expect(message.attachments[0]?.content[0]).toMatchObject({
         type: 'image',
         image: 'data:image/jpeg;base64,/9j/4AAQ',
+      });
+    });
+
+    it('maps gateway artifact parts to assistant-ui attachments', () => {
+      const message = buildUserMessageFromTurnInput(
+        'turn-1',
+        [
+          {
+            type: 'user.message',
+            content: [
+              { type: 'text', text: 'see attached' },
+              { type: 'artifact', artifactId: 'art-1', name: 'Q3 report' },
+            ],
+          },
+        ],
+        createdAt,
+      );
+
+      if (message.role !== 'user') {
+        throw new Error('expected user message');
+      }
+      expect(message.attachments).toHaveLength(1);
+      expect(message.attachments[0]).toMatchObject({
+        type: 'file',
+        name: 'Q3 report',
+        contentType: 'application/vnd.trueforge.artifact',
+        content: [
+          {
+            type: 'file',
+            mimeType: 'application/vnd.trueforge.artifact',
+            filename: 'Q3 report',
+            data: 'art-1',
+          },
+        ],
       });
     });
   });

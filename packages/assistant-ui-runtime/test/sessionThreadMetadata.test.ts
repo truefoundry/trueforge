@@ -38,6 +38,22 @@ describe('sessionToThreadMetadata', () => {
     const result = sessionToThreadMetadata(session({ id: 'chat-session', metadata: {} }), 'Chat');
     expect(result.custom).toEqual({ isMutable: true });
   });
+
+  it('copies agentName onto thread custom for named agent chats', () => {
+    const result = sessionToThreadMetadata(
+      session({ id: 'named', isMutable: false, title: 'Hello', agentName: 'writer' }),
+      'Hello',
+    );
+    expect(result.custom).toEqual({ isMutable: false, agentName: 'writer' });
+  });
+
+  it('omits blank agentName', () => {
+    const result = sessionToThreadMetadata(
+      session({ id: 'named', isMutable: false, title: 'Hello', agentName: '' }),
+      'Hello',
+    );
+    expect(result.custom).toEqual({ isMutable: false });
+  });
 });
 
 describe('sessionDisplayTitle', () => {

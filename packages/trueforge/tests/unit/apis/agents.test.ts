@@ -4,6 +4,7 @@ import { createdBySubjectFromRequestContext, STANDALONE_REQUEST_CONTEXT } from '
 import configuration from '../../../src/config';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import { SqliteAgentStore } from '../../../src/db/sqlite/agent-store/SqliteAgentStore';
+import { SqliteChannelStore } from '../../../src/db/sqlite/channel-store/SqliteChannelStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
 import { SqliteConfigurationStore } from '../../../src/db/sqlite/configuration-store/SqliteConfigurationStore';
 import { SqliteMcpServerStore } from '../../../src/db/sqlite/mcp-server-store/SqliteMcpServerStore';
@@ -101,6 +102,7 @@ describe('agents router', () => {
   let webSearchProviderStore: SqliteWebSearchProviderStore;
   let memoryProviderStore: SqliteMemoryProviderStore;
   let configurationStore: SqliteConfigurationStore;
+  let channelStore: SqliteChannelStore;
 
   beforeAll(async () => {
     const db = createSqliteDb(':memory:');
@@ -113,6 +115,7 @@ describe('agents router', () => {
     const modelProviderStore = new SqliteModelProviderStore(db);
     await modelProviderStore.upsertProvider({ tenant_id: 'default', name: 'anthropic', manifest: modelProvider });
     const agentStore = new SqliteAgentStore(db);
+    channelStore = new SqliteChannelStore(db);
     router = createAgentsRouter({
       resolveModelRouting: noModelRouting,
       resolveAgentStore: () => agentStore,
@@ -265,6 +268,29 @@ describe('agents router', () => {
     expect(deletedAgain.status).toBe(404);
   });
 
+  it('DELETE removes the agent together with its channels', async () => {
+    const created = await router.request('/', jsonInit('POST', { ...writeBody, name: 'slack-bound' }));
+    expect(created.status).toBe(201);
+    const { data } = (await created.json()) as { data: { id: string; name: string } };
+    const channel = await channelStore.createChannel({
+      tenant_id: 'default',
+      agent_id: data.id,
+      agent_name: data.name,
+      manifest: {
+        type: 'slack',
+        app_id: 'A0SLACKBOUND',
+        signing_secret: 'test-signing-secret',
+        bot_token: 'xoxb-test',
+        status: 'active',
+      },
+      created_by_subject: createdBySubjectFromRequestContext(STANDALONE_REQUEST_CONTEXT),
+    });
+
+    const deleted = await router.request(`/${data.id}`, { method: 'DELETE' });
+    expect(deleted.status).toBe(200);
+    expect(await channelStore.getChannel({ tenant_id: 'default', id: channel.id })).toBeUndefined();
+  });
+
   it('POST rejects invalid bodies, unknown models, and duplicate names', async () => {
     const badName = await router.request('/', jsonInit('POST', { ...writeBody, name: 'Not A Name' }));
     expect(badName.status).toBe(400);
@@ -333,6 +359,14 @@ describe('agents router', () => {
       'manage',
       'delete',
     ]);
+  });
+
+  it('POST returns 403 and stores nothing when the caller lacks tenant agent CREATE', async () => {
+    const denied = await deniedRouter.request('/', jsonInit('POST', { ...writeBody, name: 'no-create' }));
+    expect(denied.status).toBe(403);
+
+    const listed = await router.request('/?agent_name=no-create');
+    expect(ListAgentsResponseSchema.parse(await listed.json()).data).toEqual([]);
   });
 
   it('lists agents with pagination envelope and rejects an invalid page_token', async () => {
@@ -481,6 +515,7 @@ describe('agents router', () => {
         web_search: { enabled: true },
         memory: { enabled: false },
         auto_model_routing: { enabled: true, candidate_models: [] },
+        models: { names: [] },
       },
     });
     const webSearchManifest = {
@@ -500,6 +535,7 @@ describe('agents router', () => {
         web_search: { enabled: false },
         memory: { enabled: false },
         auto_model_routing: { enabled: true, candidate_models: [] },
+        models: { names: [] },
       },
     });
 
@@ -522,6 +558,7 @@ describe('agents router', () => {
         web_search: { enabled: false },
         memory: { enabled: true },
         auto_model_routing: { enabled: true, candidate_models: [] },
+        models: { names: [] },
       },
     });
     const memoryManifest = {
@@ -541,6 +578,7 @@ describe('agents router', () => {
         web_search: { enabled: false },
         memory: { enabled: false },
         auto_model_routing: { enabled: true, candidate_models: [] },
+        models: { names: [] },
       },
     });
 

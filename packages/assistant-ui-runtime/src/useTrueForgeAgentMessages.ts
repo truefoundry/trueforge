@@ -730,7 +730,10 @@ export function useTrueForgeAgentMessages({
             lastSequenceNumber = update.sequenceNumber;
             consecutiveFailures = 0;
           }
-          pendingStreamUpdate = update;
+          pendingStreamUpdate =
+            update.turnState == null && pendingStreamUpdate?.turnState != null
+              ? { ...update, turnState: pendingStreamUpdate.turnState }
+              : update;
           streamUpdateRaf ??= requestAnimationFrame(flushPendingStreamUpdate);
         };
 

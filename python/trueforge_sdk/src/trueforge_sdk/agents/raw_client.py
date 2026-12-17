@@ -375,7 +375,7 @@ class RawAgentsClient:
         self, *, agent_id: str, request_options: typing.Optional[RequestOptions] = None
     ) -> HttpResponse[DeleteAgentResponse]:
         """
-        Delete a configured agent by immutable id.
+        Delete a configured agent by immutable id, along with its channels.
 
         Parameters
         ----------
@@ -785,7 +785,7 @@ class AsyncRawAgentsClient:
         self, *, agent_id: str, request_options: typing.Optional[RequestOptions] = None
     ) -> AsyncHttpResponse[DeleteAgentResponse]:
         """
-        Delete a configured agent by immutable id.
+        Delete a configured agent by immutable id, along with its channels.
 
         Parameters
         ----------

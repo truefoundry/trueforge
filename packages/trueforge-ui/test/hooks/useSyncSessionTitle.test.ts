@@ -1,23 +1,21 @@
 // @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const useThreadIsRunning = vi.fn(() => false);
 const useAuiState = vi.fn();
+const itemState = { title: undefined as string | undefined };
 const generateTitle = vi.fn(async () => undefined);
-const rename = vi.fn(async () => undefined);
-const fetchSessionDetail = vi.fn(async (_options?: unknown) => undefined);
+const getState = vi.fn(() => itemState);
+const item = vi.fn((_options: { id: string }) => ({ generateTitle, getState }));
+const fetchSessionDetail = vi.fn(async (_options?: unknown): Promise<{ title?: string } | undefined> => undefined);
+const reload = vi.fn(async () => undefined);
 const invalidateSessionLists = vi.fn(async (_queryClient?: unknown) => undefined);
 const mockServer = { getSession: vi.fn() };
 const mockQueryClient = {};
 
-vi.mock('@assistant-ui/core/react', () => ({
-  useThreadIsRunning: () => useThreadIsRunning(),
-}));
-
 vi.mock('@/assistant-ui.js', () => ({
   useAui: () => ({
-    threadListItem: () => ({ generateTitle, rename }),
+    threads: () => ({ item, reload }),
   }),
   useAuiState: (selector: (state: unknown) => unknown) => useAuiState(selector),
 }));
@@ -38,44 +36,74 @@ vi.mock('@/server/sessionQueries.js', () => ({
 
 import { useSyncSessionTitle } from '@/hooks/useSyncSessionTitle.js';
 
-function mockThreadListItem(item: {
+const POLL_INTERVAL_MS = 3_000;
+const MAX_ATTEMPTS = 20;
+
+type Row = {
+  id: string;
   remoteId: string | undefined;
   title: string | undefined;
-  firstUserMessageId?: string;
-}) {
+  status: 'new' | 'regular';
+  lastMessageAt?: Date;
+};
+
+function mockThreadItems(rows: Row[], newThreadId: string | null = null) {
   useAuiState.mockImplementation((selector: (state: unknown) => unknown) =>
-    selector({
-      threadListItem: { remoteId: item.remoteId, title: item.title },
-      thread: {
-        messages: item.firstUserMessageId == null ? [] : [{ id: item.firstUserMessageId, role: 'user' }],
-      },
-    }),
+    selector({ threads: { threadItems: rows, newThreadId } }),
   );
 }
 
-async function finishTurn() {
-  useThreadIsRunning.mockReturnValue(true);
-  const { rerender } = renderHook(() => useSyncSessionTitle());
-  useThreadIsRunning.mockReturnValue(false);
-  rerender();
+/** A local row that already has its session id and no title (the state right after the turn is accepted). */
+function sessionRow(overrides: Partial<Row> = {}): Row {
+  return { id: 'item-1', remoteId: 'sess-1', title: undefined, status: 'regular', ...overrides };
+}
+
+/** Render the row as a fresh local chat first, then as an accepted session, like the real thread-list item. */
+function renderFromNewChat(row: Row = sessionRow()) {
+  mockThreadItems([{ ...row, remoteId: undefined, status: 'new' }]);
+  const view = renderHook(() => useSyncSessionTitle());
+  mockThreadItems([row]);
+  view.rerender();
+  return view;
+}
+
+async function flush() {
   await act(async () => {
-    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+}
+
+async function advance(ms: number) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
   });
 }
 
 describe('useSyncSessionTitle', () => {
   beforeEach(() => {
-    useThreadIsRunning.mockReturnValue(false);
+    vi.useFakeTimers();
+    itemState.title = undefined;
     generateTitle.mockClear();
-    rename.mockClear();
-    fetchSessionDetail.mockClear();
+    getState.mockClear();
+    item.mockClear();
+    fetchSessionDetail.mockReset();
+    fetchSessionDetail.mockResolvedValue(undefined);
+    reload.mockClear();
     invalidateSessionLists.mockClear();
-    mockThreadListItem({ remoteId: 'sess-1', title: undefined });
   });
 
-  it('generates the title without renaming after a turn finishes', async () => {
-    await finishTurn();
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
+  it('reads a fresh session and applies the title once an untitled local row gets a session id', async () => {
+    generateTitle.mockImplementationOnce(async () => {
+      itemState.title = 'Derived title';
+    });
+    renderFromNewChat();
+    await flush();
+
+    expect(item).toHaveBeenCalledWith({ id: 'item-1' });
     expect(fetchSessionDetail).toHaveBeenCalledWith({
       queryClient: mockQueryClient,
       server: mockServer,
@@ -83,156 +111,144 @@ describe('useSyncSessionTitle', () => {
       fresh: true,
     });
     expect(generateTitle).toHaveBeenCalledTimes(1);
-    expect(rename).not.toHaveBeenCalled();
+    expect(invalidateSessionLists).toHaveBeenCalledWith(mockQueryClient);
+
+    await advance(POLL_INTERVAL_MS * 3);
+    expect(generateTitle).toHaveBeenCalledTimes(1);
   });
 
-  it('attempts only once per session even when no title arrives', async () => {
-    useThreadIsRunning.mockReturnValue(true);
-    const { rerender } = renderHook(() => useSyncSessionTitle());
-    for (let i = 0; i < 2; i++) {
-      useThreadIsRunning.mockReturnValue(false);
-      rerender();
-      useThreadIsRunning.mockReturnValue(true);
-      rerender();
-    }
-    useThreadIsRunning.mockReturnValue(false);
-    rerender();
-    await act(async () => {
-      await Promise.resolve();
+  it('keeps polling until the server title arrives', async () => {
+    renderFromNewChat();
+    await flush();
+    expect(generateTitle).toHaveBeenCalledTimes(1);
+    expect(invalidateSessionLists).not.toHaveBeenCalled();
+
+    generateTitle.mockImplementationOnce(async () => {
+      itemState.title = 'Late title';
     });
+    await advance(POLL_INTERVAL_MS);
+    expect(generateTitle).toHaveBeenCalledTimes(2);
+    expect(invalidateSessionLists).toHaveBeenCalledTimes(1);
+
+    await advance(POLL_INTERVAL_MS * 3);
+    expect(generateTitle).toHaveBeenCalledTimes(2);
+  });
+
+  it('tracks a session that was accepted after the user already opened another chat', async () => {
+    mockThreadItems([
+      sessionRow({ remoteId: undefined, status: 'new' }),
+      sessionRow({ id: 'item-2', remoteId: 'sess-2', title: 'Other' }),
+    ]);
+    const { rerender } = renderHook(() => useSyncSessionTitle());
+    await flush();
+
+    mockThreadItems([sessionRow(), sessionRow({ id: 'item-2', remoteId: 'sess-2', title: 'Other' })]);
+    rerender();
+    generateTitle.mockImplementationOnce(async () => {
+      itemState.title = 'Background title';
+    });
+    await flush();
+
+    expect(item).toHaveBeenCalledWith({ id: 'item-1' });
+    expect(fetchSessionDetail).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'sess-1' }));
+    expect(invalidateSessionLists).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries when a read fails', async () => {
+    generateTitle.mockRejectedValueOnce(new Error('row not initialized'));
+    renderFromNewChat();
+    await flush();
+    expect(generateTitle).toHaveBeenCalledTimes(1);
+
+    generateTitle.mockImplementationOnce(async () => {
+      itemState.title = 'Recovered';
+    });
+    await advance(POLL_INTERVAL_MS);
+
+    expect(generateTitle).toHaveBeenCalledTimes(2);
+    expect(invalidateSessionLists).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts only one poll per session', async () => {
+    const { rerender } = renderFromNewChat();
+    await flush();
+
+    mockThreadItems([sessionRow({ title: undefined })]);
+    rerender();
+    await flush();
 
     expect(generateTitle).toHaveBeenCalledTimes(1);
   });
 
-  it('attempts again after switching to another session', async () => {
-    useThreadIsRunning.mockReturnValue(true);
-    const { rerender } = renderHook(() => useSyncSessionTitle());
-    useThreadIsRunning.mockReturnValue(false);
-    rerender();
+  it('gives up after the attempt limit', async () => {
+    renderFromNewChat();
+    await advance(POLL_INTERVAL_MS * (MAX_ATTEMPTS + 5));
 
-    mockThreadListItem({ remoteId: 'sess-2', title: undefined });
-    useThreadIsRunning.mockReturnValue(true);
-    rerender();
-    useThreadIsRunning.mockReturnValue(false);
-    rerender();
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    expect(generateTitle).toHaveBeenCalledTimes(2);
+    expect(generateTitle).toHaveBeenCalledTimes(MAX_ATTEMPTS);
+    expect(invalidateSessionLists).not.toHaveBeenCalled();
   });
 
-  it('does not treat leaving a running thread as the next session finishing a turn', async () => {
-    mockThreadListItem({ remoteId: 'sess-1', title: 'Running thread' });
-    useThreadIsRunning.mockReturnValue(true);
+  it('stops polling when the container unmounts', async () => {
+    const { unmount } = renderFromNewChat();
+    await flush();
+    expect(generateTitle).toHaveBeenCalledTimes(1);
+
+    unmount();
+    await advance(POLL_INTERVAL_MS * 3);
+
+    expect(generateTitle).toHaveBeenCalledTimes(1);
+  });
+
+  it('tracks the unsent chat even when it is never listed as a new row', async () => {
+    mockThreadItems([], 'item-1');
     const { rerender } = renderHook(() => useSyncSessionTitle());
+    mockThreadItems([sessionRow()]);
+    rerender();
+    await flush();
 
-    mockThreadListItem({ remoteId: 'sess-2', title: undefined });
-    useThreadIsRunning.mockReturnValue(false);
-    rerender();
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(generateTitle).not.toHaveBeenCalled();
-
-    useThreadIsRunning.mockReturnValue(true);
-    rerender();
-    useThreadIsRunning.mockReturnValue(false);
-    rerender();
-    await act(async () => {
-      await Promise.resolve();
-    });
     expect(generateTitle).toHaveBeenCalledTimes(1);
   });
 
   it('skips rows that already have a title', async () => {
-    mockThreadListItem({ remoteId: 'sess-1', title: 'Existing title' });
-
-    await finishTurn();
+    renderFromNewChat(sessionRow({ title: 'Existing title' }));
+    await flush();
 
     expect(generateTitle).not.toHaveBeenCalled();
+  });
+
+  it('skips old untitled history rows', async () => {
+    mockThreadItems([sessionRow({ lastMessageAt: new Date(Date.now() - 60 * 60_000) })]);
+    renderHook(() => useSyncSessionTitle());
+    await flush();
+
+    expect(fetchSessionDetail).not.toHaveBeenCalled();
+    expect(generateTitle).not.toHaveBeenCalled();
+  });
+
+  it('reloads the list for a recent untitled history row once the server has its title', async () => {
+    // New Chat remounts the runtime, so the session returns as a history row with no live thread.
+    mockThreadItems([sessionRow({ id: 'sess-1', lastMessageAt: new Date() })]);
+    renderHook(() => useSyncSessionTitle());
+    await flush();
+    expect(fetchSessionDetail).toHaveBeenCalledTimes(1);
+    expect(reload).not.toHaveBeenCalled();
+
+    fetchSessionDetail.mockResolvedValue({ title: 'Derived title' });
+    await advance(POLL_INTERVAL_MS);
+
+    expect(invalidateSessionLists).toHaveBeenCalledTimes(1);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(generateTitle).not.toHaveBeenCalled();
+
+    await advance(POLL_INTERVAL_MS * 3);
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it('skips rows without a remote id', async () => {
-    mockThreadListItem({ remoteId: undefined, title: undefined });
-
-    await finishTurn();
-
-    expect(generateTitle).not.toHaveBeenCalled();
-  });
-
-  it('does nothing while the turn is still running', async () => {
-    useThreadIsRunning.mockReturnValue(true);
+    mockThreadItems([sessionRow({ remoteId: undefined, status: 'new' })]);
     renderHook(() => useSyncSessionTitle());
-
-    await act(async () => {
-      await Promise.resolve();
-    });
+    await flush();
 
     expect(generateTitle).not.toHaveBeenCalled();
-  });
-
-  it('does not read the title for the optimistic user message', async () => {
-    useThreadIsRunning.mockReturnValue(true);
-    mockThreadListItem({ remoteId: 'sess-1', title: undefined, firstUserMessageId: 'local-turn:user' });
-    renderHook(() => useSyncSessionTitle());
-
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    expect(generateTitle).not.toHaveBeenCalled();
-  });
-
-  it('reads the title once the server turn id replaces the optimistic message', async () => {
-    useThreadIsRunning.mockReturnValue(true);
-    mockThreadListItem({ remoteId: 'sess-1', title: undefined, firstUserMessageId: 'local-turn:user' });
-    const { rerender } = renderHook(() => useSyncSessionTitle());
-
-    mockThreadListItem({ remoteId: 'sess-1', title: undefined, firstUserMessageId: 'gateway-turn:user' });
-    rerender();
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    expect(generateTitle).toHaveBeenCalledTimes(1);
-    expect(rename).not.toHaveBeenCalled();
-  });
-
-  it('does not read the title again when the accept sync already filled it', async () => {
-    useThreadIsRunning.mockReturnValue(true);
-    mockThreadListItem({ remoteId: 'sess-1', title: undefined, firstUserMessageId: 'local-turn:user' });
-    const { rerender } = renderHook(() => useSyncSessionTitle());
-
-    mockThreadListItem({ remoteId: 'sess-1', title: undefined, firstUserMessageId: 'gateway-turn:user' });
-    rerender();
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    mockThreadListItem({ remoteId: 'sess-1', title: 'Derived title', firstUserMessageId: 'gateway-turn:user' });
-    useThreadIsRunning.mockReturnValue(false);
-    rerender();
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    expect(generateTitle).toHaveBeenCalledTimes(1);
-  });
-
-  it('retries once when the turn ends and the row is still untitled', async () => {
-    useThreadIsRunning.mockReturnValue(true);
-    mockThreadListItem({ remoteId: 'sess-1', title: undefined, firstUserMessageId: 'local-turn:user' });
-    const { rerender } = renderHook(() => useSyncSessionTitle());
-
-    mockThreadListItem({ remoteId: 'sess-1', title: undefined, firstUserMessageId: 'gateway-turn:user' });
-    rerender();
-    useThreadIsRunning.mockReturnValue(false);
-    rerender();
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    expect(generateTitle).toHaveBeenCalledTimes(2);
   });
 });

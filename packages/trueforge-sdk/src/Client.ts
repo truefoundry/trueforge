@@ -4,9 +4,11 @@ import { AgentsClient } from "./api/resources/agents/client/Client.js";
 import { ArtifactsClient } from "./api/resources/artifacts/client/Client.js";
 import { AuthClient } from "./api/resources/auth/client/Client.js";
 import { CatalogsClient } from "./api/resources/catalogs/client/Client.js";
+import { ChannelsClient } from "./api/resources/channels/client/Client.js";
 import { InternalClient } from "./api/resources/internal/client/Client.js";
 import { McpServersClient } from "./api/resources/mcpServers/client/Client.js";
 import { ModelsClient } from "./api/resources/models/client/Client.js";
+import { RoleAssignmentsClient } from "./api/resources/roleAssignments/client/Client.js";
 import { SandboxEnvironmentsClient } from "./api/resources/sandboxEnvironments/client/Client.js";
 import { SchedulesClient } from "./api/resources/schedules/client/Client.js";
 import { ServerClient } from "./api/resources/server/client/Client.js";
@@ -31,8 +33,10 @@ export class TrueForge {
     protected _artifacts: ArtifactsClient | undefined;
     protected _auth: AuthClient | undefined;
     protected _server: ServerClient | undefined;
+    protected _channels: ChannelsClient | undefined;
     protected _mcpServers: McpServersClient | undefined;
     protected _models: ModelsClient | undefined;
+    protected _roleAssignments: RoleAssignmentsClient | undefined;
     protected _sandboxEnvironments: SandboxEnvironmentsClient | undefined;
     protected _schedules: SchedulesClient | undefined;
     protected _sessions: SessionsClient | undefined;
@@ -65,12 +69,20 @@ export class TrueForge {
         return (this._server ??= new ServerClient(this._options));
     }
 
+    public get channels(): ChannelsClient {
+        return (this._channels ??= new ChannelsClient(this._options));
+    }
+
     public get mcpServers(): McpServersClient {
         return (this._mcpServers ??= new McpServersClient(this._options));
     }
 
     public get models(): ModelsClient {
         return (this._models ??= new ModelsClient(this._options));
+    }
+
+    public get roleAssignments(): RoleAssignmentsClient {
+        return (this._roleAssignments ??= new RoleAssignmentsClient(this._options));
     }
 
     public get sandboxEnvironments(): SandboxEnvironmentsClient {

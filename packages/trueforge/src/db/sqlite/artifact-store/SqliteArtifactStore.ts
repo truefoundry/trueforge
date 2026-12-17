@@ -1,4 +1,9 @@
-import { SubjectSchema, type Subject, type TokenPagination } from '@truefoundry/trueforge-core/agent-session';
+import {
+  SubjectSchema,
+  type GetOwnedIdsInput,
+  type Subject,
+  type TokenPagination,
+} from '@truefoundry/trueforge-core/agent-session';
 import {
   decodeOffsetPageToken,
   paginateOffsetRows,
@@ -15,6 +20,8 @@ import {
   type ListSessionArtifactsInput,
   type UpdateArtifactInput,
 } from '../../artifactStore';
+import type { GetCreatorIdsInput } from '../../resourceOwnershipStore';
+import { listGrantedResourceIds } from '../access-control-store/SqliteAccessControlStore';
 import { jsonbBind, jsonText, nowIso } from '../sqlExpressions';
 import type { Database } from '../types';
 
@@ -83,7 +90,6 @@ export class SqliteArtifactStore implements IArtifactStore {
       .where('tenant_id', '=', input.tenant_id)
       .where('latest_file_metadata', 'is not', null)
       .where('id', '=', input.id)
-      .where(sql`json_extract(created_by_subject, '$.subject_id')`, '=', input.created_by_subject_id)
       .returning(recordColumns)
       .executeTakeFirst();
     return row === undefined ? undefined : toArtifactRecord(row);
@@ -91,12 +97,25 @@ export class SqliteArtifactStore implements IArtifactStore {
 
   async listArtifacts(input: ListArtifactsInput): Promise<{ data: ArtifactRecord[]; pagination: TokenPagination }> {
     const offset = decodeOffsetPageToken(input.page_token);
+    const grantedIds = await listGrantedResourceIds(this.#db, {
+      tenant_id: input.tenant_id,
+      resource_type: 'artifact',
+      action: 'READ',
+      subjects: input.granted_to_subjects,
+    });
     let query = this.#db
       .selectFrom('artifact')
       .select(recordColumns)
       .where('tenant_id', '=', input.tenant_id)
       .where('latest_file_metadata', 'is not', null)
-      .where(sql`json_extract(created_by_subject, '$.subject_id')`, '=', input.created_by_subject_id);
+      .where(eb => {
+        const createdByCaller = eb(
+          sql`json_extract(created_by_subject, '$.subject_id')`,
+          '=',
+          input.created_by_subject_id,
+        );
+        return grantedIds.length === 0 ? createdByCaller : eb.or([createdByCaller, eb('id', 'in', grantedIds)]);
+      });
     if (input.name !== undefined) {
       // Case-insensitive name substring search.
       query = query.where(sql<boolean>`instr(lower(name), lower(${input.name})) > 0`);
@@ -157,14 +176,21 @@ export class SqliteArtifactStore implements IArtifactStore {
             .onConflict(oc => oc.column('id').doNothing())
             .execute();
         }
-        // No row when the artifact is missing, in another tenant, or not the caller's.
-        const artifact = await db
+        // No row when the artifact is missing or in another tenant.
+        let artifactQuery = db
           .selectFrom('artifact')
           .select('latest_version')
           .where('tenant_id', '=', input.tenant_id)
-          .where('id', '=', input.artifact_id)
-          .where(sql`json_extract(created_by_subject, '$.subject_id')`, '=', input.created_by_subject.subject_id)
-          .executeTakeFirst();
+          .where('id', '=', input.artifact_id);
+        if (input.name !== null) {
+          // A create never adds a version to an artifact another subject created under the same id.
+          artifactQuery = artifactQuery.where(
+            sql`json_extract(created_by_subject, '$.subject_id')`,
+            '=',
+            input.created_by_subject.subject_id,
+          );
+        }
+        const artifact = await artifactQuery.executeTakeFirst();
         if (artifact === undefined) {
           return undefined;
         }
@@ -194,5 +220,34 @@ export class SqliteArtifactStore implements IArtifactStore {
           .execute();
         return toVersionRecord(row);
       });
+  }
+
+  async getOwnedIds(input: GetOwnedIdsInput): Promise<readonly string[]> {
+    if (input.ids.length === 0) {
+      return [];
+    }
+    const rows = await this.#db
+      .selectFrom('artifact')
+      .select('id')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('latest_file_metadata', 'is not', null)
+      .where('id', 'in', [...input.ids])
+      .where(sql`json_extract(created_by_subject, '$.subject_id')`, '=', input.subject_id)
+      .execute();
+    return rows.map(row => row.id);
+  }
+
+  async getCreatorIds(input: GetCreatorIdsInput): Promise<ReadonlyMap<string, string>> {
+    if (input.resource_ids.length === 0) {
+      return new Map();
+    }
+    const rows = await this.#db
+      .selectFrom('artifact')
+      .select(['id', sql<string>`json_extract(created_by_subject, '$.subject_id')`.as('creator_id')])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('latest_file_metadata', 'is not', null)
+      .where('id', 'in', [...input.resource_ids])
+      .execute();
+    return new Map(rows.map(row => [row.id, row.creator_id]));
   }
 }

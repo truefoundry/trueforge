@@ -168,26 +168,29 @@ function AgentNameContent({
   onOpen?: () => void;
   openAgentId?: string;
 }) {
+  // inline-* + max-w-full: tip anchors to the name text when short, still ellipsizes when long.
+  // Tip wraps the focusable control so keyboard focus still opens it.
+  const nameLabel = <span className="text-text-primary inline-block max-w-full truncate font-medium">{name}</span>;
   const nameNode =
     onOpen == null ? (
-      <span className="text-text-primary block truncate font-medium">{name}</span>
+      nameLabel
     ) : openAgentId != null ? (
       <ShellLink
         place={{ type: 'libraryAgent', agentId: openAgentId }}
-        className="block max-w-full cursor-pointer text-left"
+        className="inline-flex min-w-0 max-w-full cursor-pointer text-left"
         aria-label={`Open ${name}`}
         onNavigate={onOpen}
       >
-        <span className="text-text-primary block truncate font-medium">{name}</span>
+        <span className="text-text-primary min-w-0 truncate font-medium">{name}</span>
       </ShellLink>
     ) : (
       <button
         type="button"
-        className="block max-w-full cursor-pointer text-left"
+        className="inline-flex min-w-0 max-w-full cursor-pointer text-left"
         aria-label={`Open ${name}`}
         onClick={onOpen}
       >
-        <span className="text-text-primary block truncate font-medium">{name}</span>
+        <span className="text-text-primary min-w-0 truncate font-medium">{name}</span>
       </button>
     );
 
@@ -197,8 +200,9 @@ function AgentNameContent({
     ) : (
       <Tooltip
         content={description}
+        side="bottom"
         className="max-w-sm whitespace-normal text-left"
-        triggerClassName="block min-w-0 w-full max-w-full"
+        triggerClassName="inline-flex min-w-0 max-w-full"
       >
         {nameNode}
       </Tooltip>
@@ -206,8 +210,12 @@ function AgentNameContent({
 
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      {titledName}
-      {createdBySubject != null ? <CreatedByCell subject={createdBySubject} /> : null}
+      <div className="min-w-0 w-full">{titledName}</div>
+      {createdBySubject != null ? (
+        <div className="min-w-0 w-full">
+          <CreatedByCell subject={createdBySubject} />
+        </div>
+      ) : null}
     </div>
   );
 }

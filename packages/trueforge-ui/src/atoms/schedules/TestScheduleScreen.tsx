@@ -42,11 +42,17 @@ function ScheduleMcpConnect({
   return <ConnectorConnectButton connector={connector} onConnected={onConnected} />;
 }
 
-function DetailRow({ label, children }: { label: string; children: ReactNode }) {
+// Long multi-line values (the task) read poorly right-aligned beside the label, so `stacked` puts them below it.
+function DetailRow({ label, children, stacked = false }: { label: string; children: ReactNode; stacked?: boolean }) {
   return (
-    <div className="flex items-start justify-between gap-3 border-b border-border px-3 py-2.5 last:border-b-0">
+    <div
+      className={cn(
+        'flex gap-3 border-b border-border px-3 py-2.5 last:border-b-0',
+        stacked ? 'flex-col' : 'items-start justify-between',
+      )}
+    >
       <span className="text-text-secondary shrink-0 text-[10px] font-semibold tracking-wide uppercase">{label}</span>
-      <div className="min-w-0 text-right text-sm text-text-primary">{children}</div>
+      <div className={cn('min-w-0 text-sm text-text-primary', stacked ? 'text-left' : 'text-right')}>{children}</div>
     </div>
   );
 }
@@ -88,7 +94,7 @@ export function TestScheduleScreen({ schedule, agentName, mcpMounts, onEditConfi
         <DetailRow label="Status">
           <ScheduleStatusBadge status={schedule.status} />
         </DetailRow>
-        <DetailRow label="Task">
+        <DetailRow label="Task" stacked>
           <span className="whitespace-pre-wrap break-words">{schedule.task}</span>
         </DetailRow>
         <DetailRow label="Frequency">

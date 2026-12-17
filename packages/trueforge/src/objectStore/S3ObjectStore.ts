@@ -80,7 +80,6 @@ export function createS3ObjectStore(config: S3Config): S3ObjectStore {
   return new S3ObjectStore({
     client: new S3Client({
       ...(config.region !== undefined ? { region: config.region } : {}),
-      ...(config.endpoint !== undefined ? { endpoint: config.endpoint, forcePathStyle: true } : {}),
     }),
     bucket: config.bucket,
     prefix: config.prefix,

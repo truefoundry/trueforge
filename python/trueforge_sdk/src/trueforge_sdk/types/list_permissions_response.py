@@ -9,7 +9,7 @@ from .list_permissions_data import ListPermissionsData
 
 
 class ListPermissionsResponse(UncheckedBaseModel):
-    data: ListPermissionsData
+    data: typing.List[ListPermissionsData]
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow")  # type: ignore # Pydantic v2
