@@ -64,7 +64,7 @@ function SpendTooltipBody({ usage }: { usage: AgentLibraryUsageStats }) {
       {/* Breakdown already labels your vs total spend; only explain when total is withheld. */}
       {!hasTotal ? (
         <span className="text-text-secondary text-xs whitespace-normal">
-          Your spend. The agent-wide total is only visible to people who manage this agent.
+          The agent-wide total is only visible to people who manage this agent.
         </span>
       ) : null}
     </span>
