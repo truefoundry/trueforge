@@ -3,7 +3,6 @@ import {
   InvalidPageTokenError,
   type Subject,
 } from '@truefoundry/trueforge-core/agent-session';
-import type { IObjectStore } from '@truefoundry/trueforge-core/core';
 import { resolveAttachedArtifacts, resolveTurnArtifactsProvider } from '../../../src/artifacts/turnArtifacts';
 import { TrueForgeAuthorizer } from '../../../src/auth/authorizer';
 import type { RequestContext } from '../../../src/auth/identity';
@@ -14,6 +13,7 @@ import type {
   ListArtifactsInput,
   UpdateArtifactInput,
 } from '../../../src/db/artifactStore';
+import type { IServerObjectStore } from '../../../src/objectStore/IServerObjectStore';
 import type { Role } from '../../../src/schemas/roles';
 
 const SUBJECT: Subject = { subject_id: 'u1', subject_type: 'user', subject_display_name: 'User' };
@@ -23,7 +23,7 @@ const REQUEST_CONTEXT: RequestContext = {
   roles: [],
   user_credential: 'token',
 };
-const OBJECT_STORE: IObjectStore = {
+const OBJECT_STORE: IServerObjectStore = {
   presignPut: () => Promise.resolve({ url: 'https://s3.test/a', headers: {} }),
   presignGet: () => Promise.resolve('https://s3.test/a'),
   listObjects: () => Promise.resolve([]),
@@ -50,7 +50,7 @@ function setup(
     teamRole?: Role;
     nextPageToken?: string;
     listError?: Error;
-    objectStore?: IObjectStore | undefined;
+    objectStore?: IServerObjectStore | undefined;
     overrides?: Partial<Parameters<typeof resolveTurnArtifactsProvider>[0]>;
   } = {},
 ) {

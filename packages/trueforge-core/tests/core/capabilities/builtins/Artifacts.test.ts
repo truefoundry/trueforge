@@ -116,7 +116,6 @@ function setup(
         listedPrefixes.push(prefix);
         return Promise.resolve((options.stored ?? storedFiles)(prefix));
       },
-      deleteObjects: () => Promise.reject(new Error('unused')),
     },
     limits: { max_files: 25, max_total_bytes: 1000 },
   };

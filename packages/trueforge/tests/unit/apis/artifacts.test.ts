@@ -1,5 +1,5 @@
 import type { Subject } from '@truefoundry/trueforge-core/agent-session';
-import { MAX_ARTIFACT_NAME_LENGTH, type IObjectStore, type ObjectStoreEntry } from '@truefoundry/trueforge-core/core';
+import { MAX_ARTIFACT_NAME_LENGTH, type ObjectStoreEntry } from '@truefoundry/trueforge-core/core';
 import { createArtifactsRouter } from '../../../src/apis/artifacts';
 import { TrueForgeAuthorizer } from '../../../src/auth/authorizer';
 import {
@@ -14,6 +14,7 @@ import { SqliteAccessControlStore } from '../../../src/db/sqlite/access-control-
 import { SqliteArtifactStore } from '../../../src/db/sqlite/artifact-store/SqliteArtifactStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
 import type { ITeamStore } from '../../../src/db/teamStore';
+import type { IServerObjectStore } from '../../../src/objectStore/IServerObjectStore';
 import type { ResolveObjectStore } from '../../../src/resolvers';
 import {
   GetArtifactResponseSchema,
@@ -39,7 +40,7 @@ const DIRECTORIES: Record<string, ObjectStoreEntry[]> = {
   ],
 };
 const deletedPrefixes: string[] = [];
-const OBJECT_STORE: IObjectStore = {
+const OBJECT_STORE: IServerObjectStore = {
   presignPut: () => Promise.reject(new Error('unused')),
   presignGet: ({ relative_path }) => Promise.resolve(`https://s3.test/${relative_path}`),
   listObjects: ({ prefix, single_level }) =>
