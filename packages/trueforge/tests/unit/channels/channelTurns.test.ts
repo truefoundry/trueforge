@@ -139,7 +139,6 @@ function fakeClient({ posted = false }: { posted?: boolean } = {}) {
     postInThread,
     postedIn: () => posted,
     react: () => Promise.resolve(),
-    setStatus: () => Promise.resolve(),
     fetchThread: () => Promise.resolve({ messages: [] }),
   };
   return { client, postInThread };

@@ -3,6 +3,8 @@ interface ChannelMessage {
   id: string;
   /** The author's name as the channel shows it. */
   author: string;
+  /** Text that mentions the author in a reply, e.g. `<@U0HARY>` on Slack; absent when they cannot be mentioned. */
+  mention?: string | undefined;
   text: string;
   /** Posted by the agent's own bot. */
   from_agent: boolean;
@@ -21,8 +23,6 @@ export interface IChannelClient {
   readonly name: string;
   postInThread(input: { thread_ref: string; markdown: string }): Promise<void>;
   react(input: { thread_ref: string; message_id: string; emoji: string }): Promise<void>;
-  /** A short "working on it" line under the thread; platforms without one ignore it. */
-  setStatus(input: { thread_ref: string; text: string }): Promise<void>;
   fetchThread(input: { thread_ref: string; before?: string | undefined; limit: number }): Promise<ChannelThreadPage>;
 }
 

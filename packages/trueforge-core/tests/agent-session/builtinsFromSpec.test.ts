@@ -222,7 +222,6 @@ describe('builtinsFromSpec channels', () => {
     name: 'support',
     postInThread: () => Promise.resolve(),
     react: () => Promise.resolve(),
-    setStatus: () => Promise.resolve(),
     fetchThread: () => Promise.resolve({ messages: [] }),
   };
   const channelContext: ChannelContext = {

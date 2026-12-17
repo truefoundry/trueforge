@@ -24,11 +24,7 @@ function fakeSlackApi(handlers: Record<string, SlackHandler>) {
 
 function client() {
   const logger = createLogger({ silent: true });
-  const warn = jest.spyOn(logger, 'warn');
-  return {
-    warn,
-    client: new SlackChannelClient({ name: 'slack', botToken: 'xoxb-test', botUserId: BOT_USER_ID, logger }),
-  };
+  return new SlackChannelClient({ name: 'slack', botToken: 'xoxb-test', botUserId: BOT_USER_ID, logger });
 }
 
 afterEach(() => {
@@ -45,42 +41,31 @@ describe('slackThreadRef', () => {
 });
 
 describe('SlackChannelClient', () => {
-  it('posts, reacts and sets status in the thread, remembering where it posted', async () => {
+  it('posts and reacts in the thread, remembering where it posted', async () => {
     const calls = fakeSlackApi({
       'chat.postMessage': () => ({ ok: true, ts: '1765371400.000100' }),
       'reactions.add': () => ({ ok: true }),
-      'assistant.threads.setStatus': () => ({ ok: true }),
     });
-    const { client: slack } = client();
+    const slack = client();
     expect(slack.postedIn(THREAD_REF)).toBe(false);
 
     await slack.postInThread({ thread_ref: THREAD_REF, markdown: 'Rolled **back**.' });
     await slack.react({ thread_ref: THREAD_REF, message_id: '1765371300.000100', emoji: 'eyes' });
-    await slack.setStatus({ thread_ref: THREAD_REF, text: 'Checking…' });
 
     expect(calls.map(({ method, params }) => [method, Object.fromEntries(params)])).toEqual([
       ['chat.postMessage', { channel: 'C0ENG', markdown_text: 'Rolled **back**.', thread_ts: THREAD_TS }],
       ['reactions.add', { channel: 'C0ENG', timestamp: '1765371300.000100', name: 'eyes' }],
-      ['assistant.threads.setStatus', { channel_id: 'C0ENG', thread_ts: THREAD_TS, status: 'Checking…' }],
     ]);
     expect(slack.postedIn(THREAD_REF)).toBe(true);
   });
 
-  it('answers a DM outside a thread at the top level, with no status line', async () => {
+  it('answers a DM outside a thread at the top level', async () => {
     const calls = fakeSlackApi({ 'chat.postMessage': () => ({ ok: true, ts: '1765371400.000100' }) });
-    const { client: slack } = client();
+    const slack = client();
     await slack.postInThread({ thread_ref: DM_REF, markdown: 'Hi.' });
-    await slack.setStatus({ thread_ref: DM_REF, text: 'Checking…' });
     expect(calls.map(({ method, params }) => [method, Object.fromEntries(params)])).toEqual([
       ['chat.postMessage', { channel: 'D0DM', markdown_text: 'Hi.' }],
     ]);
-  });
-
-  it('logs a status Slack refuses instead of failing the tool', async () => {
-    fakeSlackApi({ 'assistant.threads.setStatus': () => ({ ok: false, error: 'not_allowed' }) });
-    const { client: slack, warn } = client();
-    await expect(slack.setStatus({ thread_ref: THREAD_REF, text: 'Checking…' })).resolves.toBeUndefined();
-    expect(warn).toHaveBeenCalledWith('Slack: could not set the thread status', expect.anything());
   });
 
   it("reads a thread's newest messages across pages, naming authors once and marking the bot's own", async () => {
@@ -106,13 +91,19 @@ describe('SlackChannelClient', () => {
         user: { name: 'hary.a', profile: { display_name: params.get('user') === BOT_USER_ID ? 'support' : 'hary' } },
       }),
     });
-    const { client: slack } = client();
+    const slack = client();
 
     expect(await slack.fetchThread({ thread_ref: THREAD_REF, limit: 3 })).toEqual({
       messages: [
-        { id: '1765371300.000100', author: 'support', text: 'Looking.', from_agent: true },
-        { id: '1765371400.000100', author: 'hary', text: 'any luck?', from_agent: false },
-        { id: '1765371500.000100', author: 'deploy-bot', text: 'Deploy rolled back.', from_agent: false },
+        { id: '1765371300.000100', author: 'support', mention: '<@U0BOT>', text: 'Looking.', from_agent: true },
+        { id: '1765371400.000100', author: 'hary', mention: '<@U0HARY>', text: 'any luck?', from_agent: false },
+        {
+          id: '1765371500.000100',
+          author: 'deploy-bot',
+          mention: undefined,
+          text: 'Deploy rolled back.',
+          from_agent: false,
+        },
       ],
       before: '1765371300.000100',
     });
@@ -134,7 +125,7 @@ describe('SlackChannelClient', () => {
         has_more: true,
       }),
     });
-    const { client: slack } = client();
+    const slack = client();
     expect(await slack.fetchThread({ thread_ref: DM_REF, limit: 2 })).toEqual({
       messages: [
         { id: '1765371300.000100', author: 'deploy-bot', text: 'first', from_agent: false },

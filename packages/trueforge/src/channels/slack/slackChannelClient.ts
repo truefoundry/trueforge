@@ -1,5 +1,5 @@
 import { assertSlackOk, callSlackApi, fetchSlackThreadReplies, postSlackMessage } from '@chat-adapter/slack/api';
-import { slackMrkdwnToMarkdown } from '@chat-adapter/slack/format';
+import { formatSlackUser, slackMrkdwnToMarkdown } from '@chat-adapter/slack/format';
 import { extractErrorLogFields, type ChannelThreadPage } from '@truefoundry/trueforge-core/core';
 import type { Logger } from 'winston';
 import { z } from 'zod';
@@ -82,24 +82,6 @@ export class SlackChannelClient implements ChannelTurnClient {
     assertSlackOk('reactions.add', response);
   }
 
-  /** Best effort: Slack clears the status when the bot posts, and a DM outside a thread has none. */
-  async setStatus({ thread_ref, text }: { thread_ref: string; text: string }): Promise<void> {
-    const { channel, threadTs } = parseSlackThreadRef(thread_ref);
-    if (threadTs === '') {
-      return;
-    }
-    try {
-      const response = await callSlackApi(
-        'assistant.threads.setStatus',
-        { channel_id: channel, thread_ts: threadTs, status: text },
-        slackApiOptions(this.#botToken),
-      );
-      assertSlackOk('assistant.threads.setStatus', response);
-    } catch (error) {
-      this.#logger.warn('Slack: could not set the thread status', { thread_ref, ...extractErrorLogFields(error) });
-    }
-  }
-
   async fetchThread({
     thread_ref,
     before,
@@ -119,6 +101,7 @@ export class SlackChannelClient implements ChannelTurnClient {
         page.messages.map(async message => ({
           id: message.ts,
           author: await this.#authorName(message),
+          mention: message.user === undefined ? undefined : formatSlackUser(message.user),
           text: slackMrkdwnToMarkdown(message.text ?? ''),
           from_agent: message.user !== undefined && message.user === this.#botUserId,
         })),
