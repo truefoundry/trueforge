@@ -101,6 +101,7 @@ if typing.TYPE_CHECKING:
     from .decision_model_choice_probability_value import DecisionModelChoiceProbabilityValue
     from .decision_model_manifest import DecisionModelManifest
     from .delete_agent_response import DeleteAgentResponse
+    from .delete_artifact_response import DeleteArtifactResponse
     from .delete_channel_response import DeleteChannelResponse
     from .delete_decision_model_response import DeleteDecisionModelResponse
     from .delete_mcp_server_response import DeleteMcpServerResponse
@@ -472,6 +473,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "DecisionModelChoiceProbabilityValue": ".decision_model_choice_probability_value",
     "DecisionModelManifest": ".decision_model_manifest",
     "DeleteAgentResponse": ".delete_agent_response",
+    "DeleteArtifactResponse": ".delete_artifact_response",
     "DeleteChannelResponse": ".delete_channel_response",
     "DeleteDecisionModelResponse": ".delete_decision_model_response",
     "DeleteMcpServerResponse": ".delete_mcp_server_response",
@@ -867,6 +869,7 @@ __all__ = [
     "DecisionModelChoiceProbabilityValue",
     "DecisionModelManifest",
     "DeleteAgentResponse",
+    "DeleteArtifactResponse",
     "DeleteChannelResponse",
     "DeleteDecisionModelResponse",
     "DeleteMcpServerResponse",

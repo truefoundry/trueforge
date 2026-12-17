@@ -1,20 +1,22 @@
 import { OpenAPIHono, type RouteHandler } from '@hono/zod-openapi';
 import { InvalidPageTokenError } from '@truefoundry/trueforge-core/agent-session';
+import { artifactFilesPrefix } from '@truefoundry/trueforge-core/core';
 import { HTTPException } from 'hono/http-exception';
-import { callerArtifactRoleGrantSubjects } from '../auth/authorizer';
+import { callerArtifactRoleGrantSubjects, hasPermission } from '../auth/authorizer';
 import type { RequestContext, ResolveRequestContext } from '../auth/identity';
 import type { RoleGrantDeps } from '../auth/roleGrants';
 import { artifactsEnabledForTenant } from '../config';
 import type { ArtifactRecord, IArtifactStore } from '../db/artifactStore';
 import type { ResolveObjectStore } from '../resolvers';
 import {
+  deleteArtifactRoute,
   getArtifactRoute,
   listArtifactFilesRoute,
   listArtifactsRoute,
   updateArtifactRoute,
 } from '../routes/artifactRoutes';
 import type { Artifact, ArtifactFile } from '../schemas/artifact';
-import type { ResolvedPermission } from '../schemas/permissions';
+import type { ArtifactResourcePermission } from '../schemas/permissions';
 
 export interface ArtifactsRouterDeps<TTransaction> extends Pick<
   RoleGrantDeps<TTransaction>,
@@ -42,22 +44,24 @@ export function createArtifactsRouter<TTransaction>(deps: ArtifactsRouterDeps<TT
   async function getCallerArtifact(input: {
     requestContext: RequestContext;
     artifact_id: string;
-    action: Extract<ResolvedPermission, 'READ' | 'WRITE'>;
+    action: ArtifactResourcePermission;
   }): Promise<ArtifactRecord> {
     const { requestContext, artifact_id, action } = input;
     const artifact = await deps.artifactStore.getArtifact({ tenant_id: requestContext.tenant_id, id: artifact_id });
     if (artifact === undefined) {
       throw new HTTPException(404, { message: `Artifact not found: ${artifact_id}` });
     }
-    const { permissions } = await deps.authorizer.getPermissions({
+    const allowed = await hasPermission({
+      authorizer: deps.authorizer,
       requestContext,
       resourceType: 'artifact',
       resourceIds: [artifact_id],
+      action,
       store: deps.artifactStore,
       accessControlStore: deps.accessControlStore,
       teamStore: deps.teamStore,
     });
-    if (!(permissions[artifact_id] ?? []).includes(action)) {
+    if (!allowed) {
       throw new HTTPException(403, { message: `You need ${action} access to this artifact.` });
     }
     return artifact;
@@ -151,10 +155,24 @@ export function createArtifactsRouter<TTransaction>(deps: ArtifactsRouterDeps<TT
     return c.json({ data: toWireArtifact(updated) }, 200);
   };
 
+  const deleteHandler: RouteHandler<typeof deleteArtifactRoute> = async c => {
+    const { artifact_id } = c.req.valid('param');
+    const requestContext = deps.resolveRequestContext(c);
+    const { tenant_id } = requestContext;
+    await getCallerArtifact({ requestContext, artifact_id, action: 'MANAGE' });
+    // Files go first so a failed file delete leaves the artifact in place to retry.
+    await deps
+      .resolveObjectStore(tenant_id)
+      ?.deleteObjects({ prefix: artifactFilesPrefix({ tenant_id, artifact_id }) });
+    await deps.artifactStore.deleteArtifact({ tenant_id, artifact_id });
+    return c.json({}, 200);
+  };
+
   const router = new OpenAPIHono();
   router.openapi(listArtifactsRoute, listHandler);
   router.openapi(getArtifactRoute, getHandler);
   router.openapi(listArtifactFilesRoute, listFilesHandler);
   router.openapi(updateArtifactRoute, updateHandler);
+  router.openapi(deleteArtifactRoute, deleteHandler);
   return router;
 }
