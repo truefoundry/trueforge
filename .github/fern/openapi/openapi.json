@@ -1165,7 +1165,7 @@
             "type": "string"
           },
           "manifest": {
-            "$ref": "#/components/schemas/SlackChannelManifest"
+            "$ref": "#/components/schemas/ChannelManifest"
           },
           "updated_at": {
             "description": "ISO-8601 last update time.",
@@ -1182,6 +1182,47 @@
           "updated_at"
         ],
         "type": "object"
+      },
+      "ChannelManifest": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "app_id": {
+                "description": "Slack app id (`api_app_id`). A Slack app can back one channel.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "bot_token": {
+                "description": "Slack bot token (xoxb-…). Responses are redacted; on PUT, a real value sets/rotates and a redacted value keeps the stored secret.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "signing_secret": {
+                "description": "Slack signing secret. Responses are redacted; on PUT, a real value sets/rotates and a redacted value keeps the stored secret.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "status": {
+                "$ref": "#/components/schemas/ChannelStatus"
+              },
+              "type": {
+                "description": "Channel type.",
+                "enum": [
+                  "slack"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "app_id",
+              "signing_secret",
+              "bot_token"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "ChannelStatus": {
         "default": "active",
@@ -1645,7 +1686,7 @@
             "$ref": "#/components/schemas/ResourceName"
           },
           "manifest": {
-            "$ref": "#/components/schemas/SlackChannelManifest"
+            "$ref": "#/components/schemas/ChannelManifest"
           }
         },
         "required": [
@@ -6016,43 +6057,6 @@
         ],
         "type": "object"
       },
-      "SlackChannelManifest": {
-        "additionalProperties": false,
-        "properties": {
-          "app_id": {
-            "description": "Slack app id (`api_app_id`). A Slack app can back one channel.",
-            "minLength": 1,
-            "type": "string"
-          },
-          "bot_token": {
-            "description": "Slack bot token (xoxb-…). Responses are redacted; on PUT, a real value sets/rotates and a redacted value keeps the stored secret.",
-            "minLength": 1,
-            "type": "string"
-          },
-          "signing_secret": {
-            "description": "Slack signing secret. Responses are redacted; on PUT, a real value sets/rotates and a redacted value keeps the stored secret.",
-            "minLength": 1,
-            "type": "string"
-          },
-          "status": {
-            "$ref": "#/components/schemas/ChannelStatus"
-          },
-          "type": {
-            "description": "Channel kind.",
-            "enum": [
-              "slack"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "type",
-          "app_id",
-          "signing_secret",
-          "bot_token"
-        ],
-        "type": "object"
-      },
       "Subject": {
         "additionalProperties": false,
         "description": "Identity of a subject.",
@@ -7478,7 +7482,7 @@
         "additionalProperties": false,
         "properties": {
           "manifest": {
-            "$ref": "#/components/schemas/SlackChannelManifest"
+            "$ref": "#/components/schemas/ChannelManifest"
           }
         },
         "required": [
@@ -9854,7 +9858,7 @@
         "x-fern-sdk-method-name": "list"
       },
       "post": {
-        "description": "Connect an external messaging app to an agent, at most one per channel type. The agent must be able to run without a person answering it.",
+        "description": "Connect an external messaging app to an agent, at most one per channel type.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -9915,16 +9919,6 @@
               }
             },
             "description": "The agent already has a channel of this type, or the app already backs a channel."
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RequestErrorResponse"
-                }
-              }
-            },
-            "description": "The agent cannot run from a channel."
           }
         },
         "summary": "Create a channel",
@@ -10128,16 +10122,6 @@
               }
             },
             "description": "The app already backs another channel."
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RequestErrorResponse"
-                }
-              }
-            },
-            "description": "The agent cannot run from a channel. Pause the channel, or change the agent's settings."
           }
         },
         "summary": "Update a channel",

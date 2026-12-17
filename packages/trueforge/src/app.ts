@@ -513,7 +513,6 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
         withTransaction: deps.withTransaction,
         resolveRequestContext,
         authorizer: deps.authorizer,
-        channelStore: deps.channelStore,
       }),
       authMiddleware,
     ),

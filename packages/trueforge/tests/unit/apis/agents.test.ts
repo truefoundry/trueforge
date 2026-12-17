@@ -130,7 +130,6 @@ describe('agents router', () => {
       withTransaction: callback => db.transaction().execute(callback),
       resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
       authorizer: new TrueForgeAuthorizer(),
-      channelStore,
     });
     deniedRouter = createAgentsRouter({
       resolveModelRouting: noModelRouting,
@@ -146,7 +145,6 @@ describe('agents router', () => {
       withTransaction: callback => db.transaction().execute(callback),
       resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
       authorizer: denyAllAuthorizer,
-      channelStore,
     });
   });
 
@@ -291,52 +289,6 @@ describe('agents router', () => {
     const deleted = await router.request(`/${data.id}`, { method: 'DELETE' });
     expect(deleted.status).toBe(200);
     expect(await channelStore.getChannel({ tenant_id: 'default', id: channel.id })).toBeUndefined();
-  });
-
-  it('PUT rejects a spec that cannot run from a channel while the agent has an active channel', async () => {
-    const channelReady = {
-      model: { type: 'fixed', name: 'anthropic/claude-sonnet-4-6' },
-      instructions: 'Be helpful.',
-      config: { generative_ui: { enabled: false }, ask_user_questions: { enabled: false } },
-    };
-    const needsUi = { ...channelReady, config: { ...channelReady.config, generative_ui: { enabled: true } } };
-    const created = await router.request(
-      '/',
-      jsonInit('POST', { ...writeBody, name: 'slack-ready', manifest: channelReady }),
-    );
-    const { data } = (await created.json()) as { data: { id: string; name: string } };
-    const channelManifest = {
-      type: 'slack' as const,
-      app_id: 'A0SLACKREADY',
-      signing_secret: 'test-signing-secret',
-      bot_token: 'xoxb-test',
-      status: 'active' as const,
-    };
-    const channel = await channelStore.createChannel({
-      tenant_id: 'default',
-      agent_id: data.id,
-      agent_name: data.name,
-      manifest: channelManifest,
-      created_by_subject: createdBySubjectFromRequestContext(STANDALONE_REQUEST_CONTEXT),
-    });
-
-    const blocked = await router.request(`/${data.id}`, jsonInit('PUT', { manifest: needsUi }));
-    expect(blocked.status).toBe(422);
-    const { error } = (await blocked.json()) as { error: { message: string } };
-    expect(error.message).toContain('Generative UI');
-
-    const stillReady = await router.request(
-      `/${data.id}`,
-      jsonInit('PUT', { manifest: { ...channelReady, instructions: 'Still fine.' } }),
-    );
-    expect(stillReady.status).toBe(200);
-
-    await channelStore.updateChannel({
-      tenant_id: 'default',
-      id: channel.id,
-      manifest: { ...channelManifest, status: 'paused' },
-    });
-    expect((await router.request(`/${data.id}`, jsonInit('PUT', { manifest: needsUi }))).status).toBe(200);
   });
 
   it('POST rejects invalid bodies, unknown models, and duplicate names', async () => {

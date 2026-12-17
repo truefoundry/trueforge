@@ -102,9 +102,7 @@ export const createChannelRoute = createRoute({
   path: '/',
   tags: [OpenApiTag.CHANNELS],
   summary: 'Create a channel',
-  description:
-    'Connect an external messaging app to an agent, at most one per channel type. The agent must be able to ' +
-    'run without a person answering it.',
+  description: 'Connect an external messaging app to an agent, at most one per channel type.',
   'x-fern-sdk-group-name': ['channels'],
   'x-fern-sdk-method-name': 'create',
   request: {
@@ -124,10 +122,6 @@ export const createChannelRoute = createRoute({
     409: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
       description: 'The agent already has a channel of this type, or the app already backs a channel.',
-    },
-    422: {
-      content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'The agent cannot run from a channel.',
     },
   },
 });
@@ -158,10 +152,6 @@ export const updateChannelRoute = createRoute({
     409: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
       description: 'The app already backs another channel.',
-    },
-    422: {
-      content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: "The agent cannot run from a channel. Pause the channel, or change the agent's settings.",
     },
   },
 });

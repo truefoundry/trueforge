@@ -3,8 +3,8 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
+import { ChannelManifest } from "./ChannelManifest.js";
 import { ResourceName } from "./ResourceName.js";
-import { SlackChannelManifest } from "./SlackChannelManifest.js";
 import { Subject } from "./Subject.js";
 
 export const Channel: core.serialization.ObjectSchema<serializers.Channel.Raw, TrueForge.Channel> =
@@ -13,7 +13,7 @@ export const Channel: core.serialization.ObjectSchema<serializers.Channel.Raw, T
         createdAt: core.serialization.property("created_at", core.serialization.date()),
         createdBySubject: core.serialization.property("created_by_subject", Subject),
         id: core.serialization.string(),
-        manifest: SlackChannelManifest,
+        manifest: ChannelManifest,
         updatedAt: core.serialization.property("updated_at", core.serialization.date()),
     });
 
@@ -23,7 +23,7 @@ export declare namespace Channel {
         created_at: string;
         created_by_subject: Subject.Raw;
         id: string;
-        manifest: SlackChannelManifest.Raw;
+        manifest: ChannelManifest.Raw;
         updated_at: string;
     }
 }

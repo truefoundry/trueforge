@@ -3,20 +3,20 @@
 import type * as TrueForge from "../../../../../api/index.js";
 import * as core from "../../../../../core/index.js";
 import type * as serializers from "../../../../index.js";
+import { ChannelManifest } from "../../../../types/ChannelManifest.js";
 import { ResourceName } from "../../../../types/ResourceName.js";
-import { SlackChannelManifest } from "../../../../types/SlackChannelManifest.js";
 
 export const CreateChannelRequest: core.serialization.Schema<
     serializers.CreateChannelRequest.Raw,
     TrueForge.CreateChannelRequest
 > = core.serialization.object({
     agentName: core.serialization.property("agent_name", ResourceName),
-    manifest: SlackChannelManifest,
+    manifest: ChannelManifest,
 });
 
 export declare namespace CreateChannelRequest {
     export interface Raw {
         agent_name: ResourceName.Raw;
-        manifest: SlackChannelManifest.Raw;
+        manifest: ChannelManifest.Raw;
     }
 }

@@ -905,7 +905,7 @@ const response = page.response;
 <dl>
 <dd>
 
-Connect an external messaging app to an agent, at most one per channel type. The agent must be able to run without a person answering it.
+Connect an external messaging app to an agent, at most one per channel type.
 </dd>
 </dl>
 </dd>

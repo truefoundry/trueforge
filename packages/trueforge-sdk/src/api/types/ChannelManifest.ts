@@ -2,7 +2,7 @@
 
 import type * as TrueForge from "../index.js";
 
-export interface SlackChannelManifest {
+export interface ChannelManifest {
     /** Slack app id (`api_app_id`). A Slack app can back one channel. */
     appId: string;
     /** Slack bot token (xoxb-…). Responses are redacted; on PUT, a real value sets/rotates and a redacted value keeps the stored secret. */
@@ -10,6 +10,6 @@ export interface SlackChannelManifest {
     /** Slack signing secret. Responses are redacted; on PUT, a real value sets/rotates and a redacted value keeps the stored secret. */
     signingSecret: string;
     status?: TrueForge.ChannelStatus;
-    /** Channel kind. */
+    /** Channel type. */
     type: "slack";
 }

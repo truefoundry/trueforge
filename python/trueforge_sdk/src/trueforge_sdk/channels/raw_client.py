@@ -16,14 +16,13 @@ from ..errors.bad_request_error import BadRequestError
 from ..errors.conflict_error import ConflictError
 from ..errors.not_found_error import NotFoundError
 from ..errors.unauthorized_error import UnauthorizedError
-from ..errors.unprocessable_entity_error import UnprocessableEntityError
 from ..types.channel import Channel
+from ..types.channel_manifest import ChannelManifest
 from ..types.delete_channel_response import DeleteChannelResponse
 from ..types.get_channel_response import GetChannelResponse
 from ..types.list_channels_response import ListChannelsResponse
 from ..types.request_error_response import RequestErrorResponse
 from ..types.resource_name import ResourceName
-from ..types.slack_channel_manifest import SlackChannelManifest
 from pydantic import ValidationError
 
 # this is used as the default value for optional parameters
@@ -142,17 +141,17 @@ class RawChannelsClient:
         self,
         *,
         agent_name: ResourceName,
-        manifest: SlackChannelManifest,
+        manifest: ChannelManifest,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> HttpResponse[GetChannelResponse]:
         """
-        Connect an external messaging app to an agent, at most one per channel type. The agent must be able to run without a person answering it.
+        Connect an external messaging app to an agent, at most one per channel type.
 
         Parameters
         ----------
         agent_name : ResourceName
 
-        manifest : SlackChannelManifest
+        manifest : ChannelManifest
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -168,7 +167,7 @@ class RawChannelsClient:
             json={
                 "agent_name": agent_name,
                 "manifest": convert_and_respect_annotation_metadata(
-                    object_=manifest, annotation=SlackChannelManifest, direction="write"
+                    object_=manifest, annotation=ChannelManifest, direction="write"
                 ),
             },
             headers={
@@ -222,17 +221,6 @@ class RawChannelsClient:
                 )
             if _response.status_code == 409:
                 raise ConflictError(
-                    headers=dict(_response.headers),
-                    body=typing.cast(
-                        RequestErrorResponse,
-                        construct_type(
-                            type_=RequestErrorResponse,  # type: ignore
-                            object_=_response.json(),
-                        ),
-                    ),
-                )
-            if _response.status_code == 422:
-                raise UnprocessableEntityError(
                     headers=dict(_response.headers),
                     body=typing.cast(
                         RequestErrorResponse,
@@ -317,11 +305,7 @@ class RawChannelsClient:
         raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response_json)
 
     def update(
-        self,
-        *,
-        channel_id: str,
-        manifest: SlackChannelManifest,
-        request_options: typing.Optional[RequestOptions] = None,
+        self, *, channel_id: str, manifest: ChannelManifest, request_options: typing.Optional[RequestOptions] = None
     ) -> HttpResponse[GetChannelResponse]:
         """
         Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value.
@@ -331,7 +315,7 @@ class RawChannelsClient:
         channel_id : str
             Immutable channel identifier.
 
-        manifest : SlackChannelManifest
+        manifest : ChannelManifest
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -346,7 +330,7 @@ class RawChannelsClient:
             method="PUT",
             json={
                 "manifest": convert_and_respect_annotation_metadata(
-                    object_=manifest, annotation=SlackChannelManifest, direction="write"
+                    object_=manifest, annotation=ChannelManifest, direction="write"
                 ),
             },
             headers={
@@ -400,17 +384,6 @@ class RawChannelsClient:
                 )
             if _response.status_code == 409:
                 raise ConflictError(
-                    headers=dict(_response.headers),
-                    body=typing.cast(
-                        RequestErrorResponse,
-                        construct_type(
-                            type_=RequestErrorResponse,  # type: ignore
-                            object_=_response.json(),
-                        ),
-                    ),
-                )
-            if _response.status_code == 422:
-                raise UnprocessableEntityError(
                     headers=dict(_response.headers),
                     body=typing.cast(
                         RequestErrorResponse,
@@ -610,17 +583,17 @@ class AsyncRawChannelsClient:
         self,
         *,
         agent_name: ResourceName,
-        manifest: SlackChannelManifest,
+        manifest: ChannelManifest,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> AsyncHttpResponse[GetChannelResponse]:
         """
-        Connect an external messaging app to an agent, at most one per channel type. The agent must be able to run without a person answering it.
+        Connect an external messaging app to an agent, at most one per channel type.
 
         Parameters
         ----------
         agent_name : ResourceName
 
-        manifest : SlackChannelManifest
+        manifest : ChannelManifest
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -636,7 +609,7 @@ class AsyncRawChannelsClient:
             json={
                 "agent_name": agent_name,
                 "manifest": convert_and_respect_annotation_metadata(
-                    object_=manifest, annotation=SlackChannelManifest, direction="write"
+                    object_=manifest, annotation=ChannelManifest, direction="write"
                 ),
             },
             headers={
@@ -690,17 +663,6 @@ class AsyncRawChannelsClient:
                 )
             if _response.status_code == 409:
                 raise ConflictError(
-                    headers=dict(_response.headers),
-                    body=typing.cast(
-                        RequestErrorResponse,
-                        construct_type(
-                            type_=RequestErrorResponse,  # type: ignore
-                            object_=_response.json(),
-                        ),
-                    ),
-                )
-            if _response.status_code == 422:
-                raise UnprocessableEntityError(
                     headers=dict(_response.headers),
                     body=typing.cast(
                         RequestErrorResponse,
@@ -785,11 +747,7 @@ class AsyncRawChannelsClient:
         raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response_json)
 
     async def update(
-        self,
-        *,
-        channel_id: str,
-        manifest: SlackChannelManifest,
-        request_options: typing.Optional[RequestOptions] = None,
+        self, *, channel_id: str, manifest: ChannelManifest, request_options: typing.Optional[RequestOptions] = None
     ) -> AsyncHttpResponse[GetChannelResponse]:
         """
         Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value.
@@ -799,7 +757,7 @@ class AsyncRawChannelsClient:
         channel_id : str
             Immutable channel identifier.
 
-        manifest : SlackChannelManifest
+        manifest : ChannelManifest
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -814,7 +772,7 @@ class AsyncRawChannelsClient:
             method="PUT",
             json={
                 "manifest": convert_and_respect_annotation_metadata(
-                    object_=manifest, annotation=SlackChannelManifest, direction="write"
+                    object_=manifest, annotation=ChannelManifest, direction="write"
                 ),
             },
             headers={
@@ -868,17 +826,6 @@ class AsyncRawChannelsClient:
                 )
             if _response.status_code == 409:
                 raise ConflictError(
-                    headers=dict(_response.headers),
-                    body=typing.cast(
-                        RequestErrorResponse,
-                        construct_type(
-                            type_=RequestErrorResponse,  # type: ignore
-                            object_=_response.json(),
-                        ),
-                    ),
-                )
-            if _response.status_code == 422:
-                raise UnprocessableEntityError(
                     headers=dict(_response.headers),
                     body=typing.cast(
                         RequestErrorResponse,

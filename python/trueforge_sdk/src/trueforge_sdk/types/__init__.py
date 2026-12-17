@@ -60,6 +60,7 @@ if typing.TYPE_CHECKING:
     from .catalog_well_known_model_provider import CatalogWellKnownModelProvider
     from .catalog_well_known_model_provider_type import CatalogWellKnownModelProviderType
     from .channel import Channel
+    from .channel_manifest import ChannelManifest
     from .channel_status import ChannelStatus
     from .chat_completion_chunk_delta_tool_call import ChatCompletionChunkDeltaToolCall
     from .chat_completion_chunk_delta_tool_call_function import ChatCompletionChunkDeltaToolCallFunction
@@ -290,7 +291,6 @@ if typing.TYPE_CHECKING:
     from .skill_capability import SkillCapability
     from .skill_manifest import SkillManifest
     from .skill_version import SkillVersion
-    from .slack_channel_manifest import SlackChannelManifest
     from .subject import Subject
     from .supported_auto_routing import SupportedAutoRouting
     from .text_content import TextContent
@@ -411,6 +411,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "CatalogWellKnownModelProvider": ".catalog_well_known_model_provider",
     "CatalogWellKnownModelProviderType": ".catalog_well_known_model_provider_type",
     "Channel": ".channel",
+    "ChannelManifest": ".channel_manifest",
     "ChannelStatus": ".channel_status",
     "ChatCompletionChunkDeltaToolCall": ".chat_completion_chunk_delta_tool_call",
     "ChatCompletionChunkDeltaToolCallFunction": ".chat_completion_chunk_delta_tool_call_function",
@@ -641,7 +642,6 @@ _dynamic_imports: typing.Dict[str, str] = {
     "SkillCapability": ".skill_capability",
     "SkillManifest": ".skill_manifest",
     "SkillVersion": ".skill_version",
-    "SlackChannelManifest": ".slack_channel_manifest",
     "Subject": ".subject",
     "SupportedAutoRouting": ".supported_auto_routing",
     "TextContent": ".text_content",
@@ -786,6 +786,7 @@ __all__ = [
     "CatalogWellKnownModelProvider",
     "CatalogWellKnownModelProviderType",
     "Channel",
+    "ChannelManifest",
     "ChannelStatus",
     "ChatCompletionChunkDeltaToolCall",
     "ChatCompletionChunkDeltaToolCallFunction",
@@ -1016,7 +1017,6 @@ __all__ = [
     "SkillCapability",
     "SkillManifest",
     "SkillVersion",
-    "SlackChannelManifest",
     "Subject",
     "SupportedAutoRouting",
     "TextContent",

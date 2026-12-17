@@ -6,11 +6,11 @@ from ..core.client_wrapper import AsyncClientWrapper, SyncClientWrapper
 from ..core.pagination import AsyncPager, SyncPager
 from ..core.request_options import RequestOptions
 from ..types.channel import Channel
+from ..types.channel_manifest import ChannelManifest
 from ..types.delete_channel_response import DeleteChannelResponse
 from ..types.get_channel_response import GetChannelResponse
 from ..types.list_channels_response import ListChannelsResponse
 from ..types.resource_name import ResourceName
-from ..types.slack_channel_manifest import SlackChannelManifest
 from .raw_client import AsyncRawChannelsClient, RawChannelsClient
 
 # this is used as the default value for optional parameters
@@ -87,17 +87,17 @@ class ChannelsClient:
         self,
         *,
         agent_name: ResourceName,
-        manifest: SlackChannelManifest,
+        manifest: ChannelManifest,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> GetChannelResponse:
         """
-        Connect an external messaging app to an agent, at most one per channel type. The agent must be able to run without a person answering it.
+        Connect an external messaging app to an agent, at most one per channel type.
 
         Parameters
         ----------
         agent_name : ResourceName
 
-        manifest : SlackChannelManifest
+        manifest : ChannelManifest
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -109,7 +109,7 @@ class ChannelsClient:
 
         Examples
         --------
-        from trueforge_sdk import SlackChannelManifest, TrueForge
+        from trueforge_sdk import ChannelManifest, TrueForge
 
         client = TrueForge(
             token="YOUR_TOKEN",
@@ -117,7 +117,7 @@ class ChannelsClient:
         )
         client.channels.create(
             agent_name="agent_name",
-            manifest=SlackChannelManifest(
+            manifest=ChannelManifest(
                 app_id="app_id",
                 bot_token="bot_token",
                 signing_secret="signing_secret",
@@ -160,11 +160,7 @@ class ChannelsClient:
         return _response.data
 
     def update(
-        self,
-        *,
-        channel_id: str,
-        manifest: SlackChannelManifest,
-        request_options: typing.Optional[RequestOptions] = None,
+        self, *, channel_id: str, manifest: ChannelManifest, request_options: typing.Optional[RequestOptions] = None
     ) -> GetChannelResponse:
         """
         Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value.
@@ -174,7 +170,7 @@ class ChannelsClient:
         channel_id : str
             Immutable channel identifier.
 
-        manifest : SlackChannelManifest
+        manifest : ChannelManifest
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -186,7 +182,7 @@ class ChannelsClient:
 
         Examples
         --------
-        from trueforge_sdk import SlackChannelManifest, TrueForge
+        from trueforge_sdk import ChannelManifest, TrueForge
 
         client = TrueForge(
             token="YOUR_TOKEN",
@@ -194,7 +190,7 @@ class ChannelsClient:
         )
         client.channels.update(
             channel_id="channel_id",
-            manifest=SlackChannelManifest(
+            manifest=ChannelManifest(
                 app_id="app_id",
                 bot_token="bot_token",
                 signing_secret="signing_secret",
@@ -318,17 +314,17 @@ class AsyncChannelsClient:
         self,
         *,
         agent_name: ResourceName,
-        manifest: SlackChannelManifest,
+        manifest: ChannelManifest,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> GetChannelResponse:
         """
-        Connect an external messaging app to an agent, at most one per channel type. The agent must be able to run without a person answering it.
+        Connect an external messaging app to an agent, at most one per channel type.
 
         Parameters
         ----------
         agent_name : ResourceName
 
-        manifest : SlackChannelManifest
+        manifest : ChannelManifest
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -342,7 +338,7 @@ class AsyncChannelsClient:
         --------
         import asyncio
 
-        from trueforge_sdk import AsyncTrueForge, SlackChannelManifest
+        from trueforge_sdk import AsyncTrueForge, ChannelManifest
 
         client = AsyncTrueForge(
             token="YOUR_TOKEN",
@@ -353,7 +349,7 @@ class AsyncChannelsClient:
         async def main() -> None:
             await client.channels.create(
                 agent_name="agent_name",
-                manifest=SlackChannelManifest(
+                manifest=ChannelManifest(
                     app_id="app_id",
                     bot_token="bot_token",
                     signing_secret="signing_secret",
@@ -411,11 +407,7 @@ class AsyncChannelsClient:
         return _response.data
 
     async def update(
-        self,
-        *,
-        channel_id: str,
-        manifest: SlackChannelManifest,
-        request_options: typing.Optional[RequestOptions] = None,
+        self, *, channel_id: str, manifest: ChannelManifest, request_options: typing.Optional[RequestOptions] = None
     ) -> GetChannelResponse:
         """
         Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value.
@@ -425,7 +417,7 @@ class AsyncChannelsClient:
         channel_id : str
             Immutable channel identifier.
 
-        manifest : SlackChannelManifest
+        manifest : ChannelManifest
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -439,7 +431,7 @@ class AsyncChannelsClient:
         --------
         import asyncio
 
-        from trueforge_sdk import AsyncTrueForge, SlackChannelManifest
+        from trueforge_sdk import AsyncTrueForge, ChannelManifest
 
         client = AsyncTrueForge(
             token="YOUR_TOKEN",
@@ -450,7 +442,7 @@ class AsyncChannelsClient:
         async def main() -> None:
             await client.channels.update(
                 channel_id="channel_id",
-                manifest=SlackChannelManifest(
+                manifest=ChannelManifest(
                     app_id="app_id",
                     bot_token="bot_token",
                     signing_secret="signing_secret",

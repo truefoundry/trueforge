@@ -105,11 +105,6 @@ export class ChannelExternalRefConflictError extends Error {
 
 export interface IChannelStore<TTransaction = never> {
   getChannel(input: GetChannelInput, transaction?: TTransaction): Promise<ChannelRecord | undefined>;
-  /**
-   * Load one channel while holding a row lock for the lifetime of `transaction`.
-   * Postgres: `SELECT … FOR UPDATE`. SQLite: plain read under a write txn.
-   */
-  getChannelForUpdate(input: GetChannelInput, transaction: TTransaction): Promise<ChannelRecord | undefined>;
   listChannels(
     input: ListChannelsInput,
     transaction?: TTransaction,

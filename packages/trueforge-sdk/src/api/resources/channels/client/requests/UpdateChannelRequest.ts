@@ -14,5 +14,5 @@ import type * as TrueForge from "../../../../index.js";
  *     }
  */
 export interface UpdateChannelRequest {
-    manifest: TrueForge.SlackChannelManifest;
+    manifest: TrueForge.ChannelManifest;
 }

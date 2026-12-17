@@ -12,21 +12,20 @@ export const ChannelStatusSchema = z
 const SecretFieldDescription =
   'Responses are redacted; on PUT, a real value sets/rotates and a redacted value keeps the stored secret.';
 
-export const SlackChannelManifestSchema = z
+const SlackChannelManifestSchema = z
   .object({
-    type: z.literal('slack').describe('Channel kind.'),
+    type: z.literal('slack').describe('Channel type.'),
     app_id: z.string().trim().min(1).describe('Slack app id (`api_app_id`). A Slack app can back one channel.'),
     signing_secret: z.string().min(1).describe(`Slack signing secret. ${SecretFieldDescription}`),
     bot_token: z.string().min(1).describe(`Slack bot token (xoxb-…). ${SecretFieldDescription}`),
     status: ChannelStatusSchema.default('active'),
   })
-  .strict()
-  .openapi('SlackChannelManifest');
+  .strict();
 
-/**
- * Channel document sent by clients, stored as is, and returned with secrets redacted.
- */
-export const ChannelManifestSchema = SlackChannelManifestSchema;
+/** Channel document sent by clients, stored as is, and returned with secrets redacted; one member per channel type. */
+export const ChannelManifestSchema = z
+  .discriminatedUnion('type', [SlackChannelManifestSchema])
+  .openapi('ChannelManifest');
 
 export const ChannelSchema = z
   .object({

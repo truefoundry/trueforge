@@ -8,7 +8,7 @@ export interface Channel {
     createdAt: Date;
     createdBySubject: TrueForge.Subject;
     id: string;
-    manifest: TrueForge.SlackChannelManifest;
+    manifest: TrueForge.ChannelManifest;
     /** ISO-8601 last update time. */
     updatedAt: Date;
 }

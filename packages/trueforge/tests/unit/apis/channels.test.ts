@@ -27,10 +27,9 @@ const BOB: RequestContext = {
   user_credential: null,
 };
 
-const channelReadySpec = {
+const AGENT_SPEC = {
   model: { type: 'fixed', name: 'anthropic/claude-sonnet-4-6' },
   instructions: 'Be helpful.',
-  config: { generative_ui: { enabled: false }, ask_user_questions: { enabled: false } },
 };
 
 function slackManifest(overrides: Record<string, unknown> = {}) {
@@ -68,13 +67,13 @@ async function setup() {
       authorizer: new TrueForgeAuthorizer(),
     }),
   );
-  async function seedAgent({ name, spec = channelReadySpec }: { name: string; spec?: unknown }) {
+  async function seedAgent({ name }: { name: string }) {
     return agentStore.createAgent({
       tenant_id: TENANT,
       created_by_subject: createdBySubjectFromRequestContext(ALICE),
       name,
       description: 'Test agent.',
-      manifest: AgentSpecSchema.parse(spec),
+      manifest: AgentSpecSchema.parse(AGENT_SPEC),
       external_id: null,
     });
   }
@@ -84,7 +83,7 @@ async function setup() {
   const actAs = (next: RequestContext) => {
     caller = next;
   };
-  return { router, agentStore, channelStore, seedAgent, createChannel, actAs };
+  return { router, channelStore, seedAgent, createChannel, actAs };
 }
 
 describe('channels router', () => {
@@ -134,23 +133,6 @@ describe('channels router', () => {
     expect(named.status).toBe(400);
   });
 
-  it('rejects agents that need someone in the TrueForge UI', async () => {
-    const { seedAgent, createChannel } = await setup();
-    await seedAgent({
-      name: 'chatty',
-      spec: {
-        model: { type: 'fixed', name: 'anthropic/claude-sonnet-4-6' },
-        mcp_servers: [{ name: 'github' }],
-      },
-    });
-    const response = await createChannel({ agent_name: 'chatty', manifest: slackManifest() });
-    expect(response.status).toBe(422);
-    const { error } = (await response.json()) as { error: { message: string } };
-    expect(error.message).toContain('Generative UI');
-    expect(error.message).toContain('Ask-user questions');
-    expect(error.message).toContain('MCP server "github"');
-  });
-
   it('allows one channel per Slack app and one Slack channel per agent', async () => {
     const { seedAgent, createChannel } = await setup();
     await seedAgent({ name: 'support' });
@@ -191,32 +173,6 @@ describe('channels router', () => {
     expect(rotated.status).toBe(200);
     const afterRotation = await channelStore.getChannel({ tenant_id: TENANT, id: data.id });
     expect(afterRotation?.manifest.bot_token).toBe('xoxb-test-rotated');
-  });
-
-  it('PUT re-checks the agent whenever the channel ends up active', async () => {
-    const { router, agentStore, seedAgent, createChannel } = await setup();
-    const agent = await seedAgent({ name: 'support' });
-    const created = await createChannel({ agent_name: 'support', manifest: slackManifest({ status: 'paused' }) });
-    const { data } = (await created.json()) as { data: WireChannel };
-    await agentStore.updateAgent({
-      tenant_id: TENANT,
-      id: agent.id,
-      manifest: AgentSpecSchema.parse({ ...channelReadySpec, config: { generative_ui: { enabled: true } } }),
-    });
-
-    const stillPaused = await router.request(
-      `/${data.id}`,
-      jsonInit({ method: 'PUT', body: { manifest: data.manifest } }),
-    );
-    expect(stillPaused.status).toBe(200);
-
-    const reactivated = await router.request(
-      `/${data.id}`,
-      jsonInit({ method: 'PUT', body: { manifest: { ...data.manifest, status: 'active' } } }),
-    );
-    expect(reactivated.status).toBe(422);
-    const { error } = (await reactivated.json()) as { error: { message: string } };
-    expect(error.message).toContain('Generative UI');
   });
 
   it('PUT cannot move a channel to another agent', async () => {

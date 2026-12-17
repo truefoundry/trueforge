@@ -7,7 +7,6 @@ import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { Authorizer } from '../auth/authorizer';
 import { createdBySubjectFromRequestContext, type ResolveRequestContext } from '../auth/identity';
-import { channelAgentRejection } from '../channels/agentValidation';
 import configuration from '../config';
 import {
   AgentExternalIdConflictError,
@@ -15,7 +14,6 @@ import {
   type AgentRecord,
   type IAgentStore,
 } from '../db/agentStore';
-import type { IChannelStore } from '../db/channelStore';
 import type { IConfigurationStore } from '../db/configurationStore';
 import type { IMcpServerStore } from '../db/mcpServerStore';
 import type { IMemoryProviderStore } from '../db/memoryProviderStore';
@@ -53,7 +51,6 @@ export interface AgentsRouterDeps<TTransaction> {
   withTransaction: WithTransaction<TTransaction>;
   resolveRequestContext: ResolveRequestContext;
   authorizer: Authorizer;
-  channelStore: IChannelStore<TTransaction>;
 }
 
 /** Wire view: identity columns plus nested manifest. */
@@ -229,16 +226,6 @@ export function createAgentsRouter<TTransaction>(deps: AgentsRouterDeps<TTransac
       agentId: undefined,
       resolveModelRouting: deps.resolveModelRouting,
     });
-    const channels = await deps.channelStore.listAgentChannels({
-      tenant_id: requestContext.tenant_id,
-      agent_id: agentId,
-    });
-    if (channels.some(channel => channel.status === 'active')) {
-      const rejection = channelAgentRejection({ agentName: existing.name, spec: body.manifest });
-      if (rejection !== undefined) {
-        return c.json({ error: { message: rejection } }, 422);
-      }
-    }
     const record = await deps.resolveAgentStore(c).updateAgent({
       tenant_id: requestContext.tenant_id,
       id: agentId,

@@ -1050,7 +1050,7 @@ client.channels.list(
 <dl>
 <dd>
 
-Connect an external messaging app to an agent, at most one per channel type. The agent must be able to run without a person answering it.
+Connect an external messaging app to an agent, at most one per channel type.
 </dd>
 </dl>
 </dd>
@@ -1065,7 +1065,7 @@ Connect an external messaging app to an agent, at most one per channel type. The
 <dd>
 
 ```python
-from trueforge_sdk import TrueForge, SlackChannelManifest
+from trueforge_sdk import TrueForge, ChannelManifest
 
 client = TrueForge(
     token="<token>",
@@ -1074,7 +1074,7 @@ client = TrueForge(
 
 client.channels.create(
     agent_name="agent_name",
-    manifest=SlackChannelManifest(
+    manifest=ChannelManifest(
         app_id="app_id",
         bot_token="bot_token",
         signing_secret="signing_secret",
@@ -1104,7 +1104,7 @@ client.channels.create(
 <dl>
 <dd>
 
-**manifest:** `SlackChannelManifest` 
+**manifest:** `ChannelManifest` 
     
 </dd>
 </dl>
@@ -1196,7 +1196,7 @@ client.channels.get(
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L162-L205">update</a>(...) -> GetChannelResponse</code></summary>
+<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L162-L201">update</a>(...) -> GetChannelResponse</code></summary>
 <dl>
 <dd>
 
@@ -1223,7 +1223,7 @@ Replace the manifest; the agent is fixed at create. A redacted secret keeps the 
 <dd>
 
 ```python
-from trueforge_sdk import TrueForge, SlackChannelManifest
+from trueforge_sdk import TrueForge, ChannelManifest
 
 client = TrueForge(
     token="<token>",
@@ -1232,7 +1232,7 @@ client = TrueForge(
 
 client.channels.update(
     channel_id="channel_id",
-    manifest=SlackChannelManifest(
+    manifest=ChannelManifest(
         app_id="app_id",
         bot_token="bot_token",
         signing_secret="signing_secret",
@@ -1262,7 +1262,7 @@ client.channels.update(
 <dl>
 <dd>
 
-**manifest:** `SlackChannelManifest` 
+**manifest:** `ChannelManifest` 
     
 </dd>
 </dl>
@@ -1282,7 +1282,7 @@ client.channels.update(
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L207-L239">delete</a>(...) -> DeleteChannelResponse</code></summary>
+<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L203-L235">delete</a>(...) -> DeleteChannelResponse</code></summary>
 <dl>
 <dd>
 

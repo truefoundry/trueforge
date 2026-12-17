@@ -8,7 +8,7 @@ from ..core.unchecked_base_model import UncheckedBaseModel
 from .channel_status import ChannelStatus
 
 
-class SlackChannelManifest(UncheckedBaseModel):
+class ChannelManifest(UncheckedBaseModel):
     app_id: str = pydantic.Field()
     """
     Slack app id (`api_app_id`). A Slack app can back one channel.
@@ -27,7 +27,7 @@ class SlackChannelManifest(UncheckedBaseModel):
     status: typing.Optional[ChannelStatus] = None
     type: typing.Literal["slack"] = pydantic.Field(default="slack")
     """
-    Channel kind.
+    Channel type.
     """
 
     if IS_PYDANTIC_V2:
