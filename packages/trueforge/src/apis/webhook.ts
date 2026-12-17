@@ -132,7 +132,8 @@ export function createSlackWebhookRouter<TTransaction>(deps: SlackWebhookRouterD
 
     const agent = await deps.agentStore.getAgent({ tenant_id: channel.tenant_id, id: channel.agent_id });
     if (agent === undefined) {
-      throw new Error(`Agent ${channel.agent_id} of channel ${channel.id} not found`);
+      logger.warn('Slack webhook: channel agent not found', messageLog);
+      return c.body(null, 200);
     }
     // Bound before answering Slack, so the turn never reads this request after it ends.
     c.set(

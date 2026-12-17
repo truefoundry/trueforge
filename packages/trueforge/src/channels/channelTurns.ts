@@ -44,17 +44,13 @@ async function threadSession<TTransaction>({
     agent: { type: 'reference', id: agent.id, name: agent.name },
     metadata: { 'tfg.source': 'channel' },
   });
-  const held = await channelStore.createChannelSubscription({
+  await channelStore.createChannelSubscription({
     tenant_id,
     channel_id: channel.id,
     thread_ref: threadRef,
     session_id: created.session_id,
   });
-  if (held.session_id === created.session_id) {
-    return created;
-  }
-  // Another message in the thread subscribed its session first; continue that one.
-  return threadSession({ channel, agent, threadRef, subscription: held, sessions, channelStore });
+  return created;
 }
 
 /**

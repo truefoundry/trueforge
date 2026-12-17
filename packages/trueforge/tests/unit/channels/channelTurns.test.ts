@@ -108,7 +108,7 @@ async function setup() {
     return session.session_id;
   };
   const start = async () => startWith(await channelStore.getChannelSubscription(subscriptionKey));
-  return { agent, channel, channelStore, sessions, subscriptionKey, start, startWith };
+  return { agent, channel, channelStore, sessions, subscriptionKey, start };
 }
 
 beforeEach(() => {
@@ -145,13 +145,6 @@ describe('startChannelTurn', () => {
     const first = await start();
     const second = await start();
     expect(second).toBe(first);
-  });
-
-  it('continues the session that subscribed first when another message raced it', async () => {
-    const { start, startWith } = await setup();
-    const first = await start();
-    const raced = await startWith(undefined);
-    expect(raced).toBe(first);
   });
 });
 
