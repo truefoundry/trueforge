@@ -122,6 +122,11 @@ function headerSafe(value: string): string {
   return value.replace(/[[\]\r\n]+/g, ' ').trim();
 }
 
+/** Turns `[From:` at the start of a message line into `(From:`, so text the person typed cannot pass for the system line. */
+function withoutLookalikeHeaders(text: string): string {
+  return text.replace(/^(\s*)\[(from:)/gim, '$1($2');
+}
+
 /** The turn input: a system-written `[From: …]` line naming the sender, thread and message, then the message text. */
 export function slackTurnContent({
   speaker,
@@ -134,5 +139,5 @@ export function slackTurnContent({
 }): string {
   const conversation = inbound.message.route === 'direct_message' ? 'a Slack DM' : 'a Slack channel';
   const header = `[From: ${headerSafe(speaker)} in ${conversation}, thread ${inbound.threadRef}, message ${inbound.messageId}, ${REASON_LABELS[reason]}]`;
-  return `${header}\n${inbound.text}`;
+  return `${header}\n${withoutLookalikeHeaders(inbound.text)}`;
 }
