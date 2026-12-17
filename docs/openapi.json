@@ -1257,6 +1257,11 @@
                 "minLength": 1,
                 "type": "string"
               },
+              "continues_conversation": {
+                "default": true,
+                "description": "After the agent is mentioned in a thread, keep listening to that thread and reply without being mentioned again when a message is meant for it.",
+                "type": "boolean"
+              },
               "signing_secret": {
                 "description": "Slack signing secret. Responses are redacted; on PUT, a real value sets/rotates and a redacted value keeps the stored secret.",
                 "minLength": 1,
@@ -1264,6 +1269,11 @@
               },
               "status": {
                 "$ref": "#/components/schemas/ChannelStatus"
+              },
+              "team_id": {
+                "description": "Slack workspace id (`T…`) the app is installed in.",
+                "minLength": 1,
+                "type": "string"
               },
               "type": {
                 "description": "Channel type.",
@@ -1276,6 +1286,7 @@
             "required": [
               "type",
               "app_id",
+              "team_id",
               "signing_secret",
               "bot_token"
             ],
@@ -10273,7 +10284,7 @@
         "x-fern-sdk-method-name": "list"
       },
       "post": {
-        "description": "Connect an external messaging app to an agent, at most one per channel type.",
+        "description": "Connect an external messaging app to an agent, at most one per channel type. The app's credentials are checked before saving.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -10303,7 +10314,7 @@
                 }
               }
             },
-            "description": "Invalid body, or a redacted secret on create."
+            "description": "Invalid body, a redacted secret on create, or credentials the app rejects."
           },
           "401": {
             "content": {
@@ -10334,6 +10345,16 @@
               }
             },
             "description": "The agent already has a channel of this type, or the app already backs a channel."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Slack could not check the credentials right now; retry."
           }
         },
         "summary": "Create a channel",
@@ -10462,7 +10483,7 @@
         "x-fern-sdk-method-name": "get"
       },
       "put": {
-        "description": "Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value.",
+        "description": "Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.",
         "parameters": [
           {
             "description": "Immutable channel identifier.",
@@ -10506,7 +10527,7 @@
                 }
               }
             },
-            "description": "Invalid body, or a redacted secret with no stored value to keep."
+            "description": "Invalid body, a redacted secret with no stored value to keep, or credentials the app rejects."
           },
           "401": {
             "content": {
@@ -10536,7 +10557,17 @@
                 }
               }
             },
-            "description": "The app already backs another channel."
+            "description": "The app already backs another channel, or the channel changed while saving."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Slack could not check the credentials right now; retry."
           }
         },
         "summary": "Update a channel",

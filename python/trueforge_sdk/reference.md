@@ -1034,7 +1034,7 @@ client.channels.list(
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L86-L128">create</a>(...) -> GetChannelResponse</code></summary>
+<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L86-L129">create</a>(...) -> GetChannelResponse</code></summary>
 <dl>
 <dd>
 
@@ -1046,7 +1046,7 @@ client.channels.list(
 <dl>
 <dd>
 
-Connect an external messaging app to an agent, at most one per channel type.
+Connect an external messaging app to an agent, at most one per channel type. The app's credentials are checked before saving.
 </dd>
 </dl>
 </dd>
@@ -1074,6 +1074,7 @@ client.channels.create(
         app_id="app_id",
         bot_token="bot_token",
         signing_secret="signing_secret",
+        team_id="team_id",
         type="slack",
     ),
 )
@@ -1120,7 +1121,7 @@ client.channels.create(
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L130-L160">get</a>(...) -> GetChannelResponse</code></summary>
+<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L131-L161">get</a>(...) -> GetChannelResponse</code></summary>
 <dl>
 <dd>
 
@@ -1192,7 +1193,7 @@ client.channels.get(
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L162-L201">update</a>(...) -> GetChannelResponse</code></summary>
+<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L163-L203">update</a>(...) -> GetChannelResponse</code></summary>
 <dl>
 <dd>
 
@@ -1204,7 +1205,7 @@ client.channels.get(
 <dl>
 <dd>
 
-Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value.
+Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.
 </dd>
 </dl>
 </dd>
@@ -1232,6 +1233,7 @@ client.channels.update(
         app_id="app_id",
         bot_token="bot_token",
         signing_secret="signing_secret",
+        team_id="team_id",
         type="slack",
     ),
 )
@@ -1278,7 +1280,7 @@ client.channels.update(
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L203-L235">delete</a>(...) -> DeleteChannelResponse</code></summary>
+<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L205-L237">delete</a>(...) -> DeleteChannelResponse</code></summary>
 <dl>
 <dd>
 

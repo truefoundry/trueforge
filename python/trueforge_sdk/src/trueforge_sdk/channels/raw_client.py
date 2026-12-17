@@ -12,6 +12,7 @@ from ..core.parse_error import ParsingError
 from ..core.request_options import RequestOptions
 from ..core.serialization import convert_and_respect_annotation_metadata
 from ..core.unchecked_base_model import construct_type
+from ..errors.bad_gateway_error import BadGatewayError
 from ..errors.bad_request_error import BadRequestError
 from ..errors.conflict_error import ConflictError
 from ..errors.not_found_error import NotFoundError
@@ -134,7 +135,7 @@ class RawChannelsClient:
         request_options: typing.Optional[RequestOptions] = None,
     ) -> HttpResponse[GetChannelResponse]:
         """
-        Connect an external messaging app to an agent, at most one per channel type.
+        Connect an external messaging app to an agent, at most one per channel type. The app's credentials are checked before saving.
 
         Parameters
         ----------
@@ -210,6 +211,17 @@ class RawChannelsClient:
                 )
             if _response.status_code == 409:
                 raise ConflictError(
+                    headers=dict(_response.headers),
+                    body=typing.cast(
+                        RequestErrorResponse,
+                        construct_type(
+                            type_=RequestErrorResponse,  # type: ignore
+                            object_=_response.json(),
+                        ),
+                    ),
+                )
+            if _response.status_code == 502:
+                raise BadGatewayError(
                     headers=dict(_response.headers),
                     body=typing.cast(
                         RequestErrorResponse,
@@ -297,7 +309,7 @@ class RawChannelsClient:
         self, *, channel_id: str, manifest: ChannelManifest, request_options: typing.Optional[RequestOptions] = None
     ) -> HttpResponse[GetChannelResponse]:
         """
-        Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value.
+        Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.
 
         Parameters
         ----------
@@ -373,6 +385,17 @@ class RawChannelsClient:
                 )
             if _response.status_code == 409:
                 raise ConflictError(
+                    headers=dict(_response.headers),
+                    body=typing.cast(
+                        RequestErrorResponse,
+                        construct_type(
+                            type_=RequestErrorResponse,  # type: ignore
+                            object_=_response.json(),
+                        ),
+                    ),
+                )
+            if _response.status_code == 502:
+                raise BadGatewayError(
                     headers=dict(_response.headers),
                     body=typing.cast(
                         RequestErrorResponse,
@@ -565,7 +588,7 @@ class AsyncRawChannelsClient:
         request_options: typing.Optional[RequestOptions] = None,
     ) -> AsyncHttpResponse[GetChannelResponse]:
         """
-        Connect an external messaging app to an agent, at most one per channel type.
+        Connect an external messaging app to an agent, at most one per channel type. The app's credentials are checked before saving.
 
         Parameters
         ----------
@@ -641,6 +664,17 @@ class AsyncRawChannelsClient:
                 )
             if _response.status_code == 409:
                 raise ConflictError(
+                    headers=dict(_response.headers),
+                    body=typing.cast(
+                        RequestErrorResponse,
+                        construct_type(
+                            type_=RequestErrorResponse,  # type: ignore
+                            object_=_response.json(),
+                        ),
+                    ),
+                )
+            if _response.status_code == 502:
+                raise BadGatewayError(
                     headers=dict(_response.headers),
                     body=typing.cast(
                         RequestErrorResponse,
@@ -728,7 +762,7 @@ class AsyncRawChannelsClient:
         self, *, channel_id: str, manifest: ChannelManifest, request_options: typing.Optional[RequestOptions] = None
     ) -> AsyncHttpResponse[GetChannelResponse]:
         """
-        Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value.
+        Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.
 
         Parameters
         ----------
@@ -804,6 +838,17 @@ class AsyncRawChannelsClient:
                 )
             if _response.status_code == 409:
                 raise ConflictError(
+                    headers=dict(_response.headers),
+                    body=typing.cast(
+                        RequestErrorResponse,
+                        construct_type(
+                            type_=RequestErrorResponse,  # type: ignore
+                            object_=_response.json(),
+                        ),
+                    ),
+                )
+            if _response.status_code == 502:
+                raise BadGatewayError(
                     headers=dict(_response.headers),
                     body=typing.cast(
                         RequestErrorResponse,

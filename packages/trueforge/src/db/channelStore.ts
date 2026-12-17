@@ -35,6 +35,12 @@ export interface GetChannelInput {
   id: string;
 }
 
+/** Inbound lookup; external refs are globally unique per type, so no tenant is needed. */
+export interface GetChannelByExternalRefInput {
+  type: ChannelType;
+  external_ref: string;
+}
+
 export interface ListChannelsInput {
   tenant_id: string;
   agent_names: readonly string[];
@@ -107,6 +113,10 @@ export class ChannelExternalRefConflictError extends Error {
 export interface IChannelStore<TTransaction = never> {
   getChannel(input: GetChannelInput, transaction?: TTransaction): Promise<ChannelRecord | undefined>;
   getChannelForUpdate(input: GetChannelInput, transaction: TTransaction): Promise<ChannelRecord | undefined>;
+  getChannelByExternalRef(
+    input: GetChannelByExternalRefInput,
+    transaction?: TTransaction,
+  ): Promise<ChannelRecord | undefined>;
   listChannels(
     input: ListChannelsInput,
     transaction?: TTransaction,

@@ -907,7 +907,7 @@ const response = page.response;
 <dl>
 <dd>
 
-Connect an external messaging app to an agent, at most one per channel type.
+Connect an external messaging app to an agent, at most one per channel type. The app's credentials are checked before saving.
 </dd>
 </dl>
 </dd>
@@ -928,6 +928,7 @@ await client.channels.create({
         appId: "app_id",
         botToken: "bot_token",
         signingSecret: "signing_secret",
+        teamId: "team_id",
         type: "slack"
     }
 });
@@ -1041,7 +1042,7 @@ await client.channels.get("channel_id");
 <dl>
 <dd>
 
-Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value.
+Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.
 </dd>
 </dl>
 </dd>
@@ -1061,6 +1062,7 @@ await client.channels.update("channel_id", {
         appId: "app_id",
         botToken: "bot_token",
         signingSecret: "signing_secret",
+        teamId: "team_id",
         type: "slack"
     }
 });

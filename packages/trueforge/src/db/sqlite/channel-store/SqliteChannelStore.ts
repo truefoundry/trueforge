@@ -15,6 +15,7 @@ import {
   type ChannelRecord,
   type CreateChannelInput,
   type DeleteChannelInput,
+  type GetChannelByExternalRefInput,
   type GetChannelInput,
   type IChannelStore,
   type ListChannelsInput,
@@ -115,6 +116,20 @@ export class SqliteChannelStore implements IChannelStore<Transaction<Database>> 
     transaction: Transaction<Database>,
   ): Promise<ChannelRecord | undefined> {
     return await this.getChannel(input, transaction);
+  }
+
+  async getChannelByExternalRef(
+    input: GetChannelByExternalRefInput,
+    transaction?: Transaction<Database>,
+  ): Promise<ChannelRecord | undefined> {
+    const db = transaction ?? this.#db;
+    const row = await db
+      .selectFrom('channel')
+      .select(channelColumns)
+      .where('type', '=', input.type)
+      .where('external_ref', '=', input.external_ref)
+      .executeTakeFirst();
+    return row === undefined ? undefined : toRecord(row);
   }
 
   async listChannels(

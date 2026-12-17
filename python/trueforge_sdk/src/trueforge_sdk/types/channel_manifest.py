@@ -19,12 +19,22 @@ class ChannelManifest(UncheckedBaseModel):
     Slack bot token (xoxb-…). Responses are redacted; on PUT, a real value sets/rotates and a redacted value keeps the stored secret.
     """
 
+    continues_conversation: typing.Optional[bool] = pydantic.Field(default=True)
+    """
+    After the agent is mentioned in a thread, keep listening to that thread and reply without being mentioned again when a message is meant for it.
+    """
+
     signing_secret: str = pydantic.Field()
     """
     Slack signing secret. Responses are redacted; on PUT, a real value sets/rotates and a redacted value keeps the stored secret.
     """
 
     status: typing.Optional[ChannelStatus] = None
+    team_id: str = pydantic.Field()
+    """
+    Slack workspace id (`T…`) the app is installed in.
+    """
+
     type: typing.Literal["slack"] = pydantic.Field(default="slack")
     """
     Channel type.

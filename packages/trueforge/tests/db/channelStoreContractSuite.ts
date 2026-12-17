@@ -18,7 +18,9 @@ function manifest(overrides: Partial<ChannelManifest> = {}): ChannelManifest {
     app_id: 'A0APP',
     signing_secret: 'test-signing-secret',
     bot_token: 'xoxb-test',
+    continues_conversation: true,
     status: 'active',
+    team_id: 'T0TEAM',
     ...overrides,
   };
 }
@@ -40,7 +42,7 @@ export function runChannelStoreContractSuite<TTransaction>(deps: {
     return { id: agent.id, name: agent.name };
   }
 
-  it('creates a channel and finds it by id', async () => {
+  it('creates a channel and finds it by id and by Slack app id', async () => {
     const store = deps.getChannelStore();
     const agent = await seedAgent();
     const created = await store.createChannel({
@@ -62,6 +64,8 @@ export function runChannelStoreContractSuite<TTransaction>(deps: {
     });
     expect(await store.getChannel({ tenant_id: TENANT, id: created.id })).toEqual(created);
     expect(await store.getChannel({ tenant_id: TENANT, id: 'missing' })).toBeUndefined();
+    expect(await store.getChannelByExternalRef({ type: 'slack', external_ref: 'A0APP' })).toEqual(created);
+    expect(await store.getChannelByExternalRef({ type: 'slack', external_ref: 'A0OTHER' })).toBeUndefined();
   });
 
   it('rejects a second Slack channel for one agent and a second channel for one Slack app', async () => {

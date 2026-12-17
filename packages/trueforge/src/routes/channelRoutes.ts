@@ -54,6 +54,11 @@ const channelNotFound = {
   description: 'Channel not found, or you cannot manage its agent.',
 };
 
+const slackUnavailable = {
+  content: { 'application/json': { schema: RequestErrorResponseSchema } },
+  description: 'Slack could not check the credentials right now; retry.',
+};
+
 export const listChannelsRoute = createRoute({
   method: 'get',
   path: '/',
@@ -102,7 +107,9 @@ export const createChannelRoute = createRoute({
   path: '/',
   tags: [OpenApiTag.CHANNELS],
   summary: 'Create a channel',
-  description: 'Connect an external messaging app to an agent, at most one per channel type.',
+  description:
+    "Connect an external messaging app to an agent, at most one per channel type. The app's credentials are " +
+    'checked before saving.',
   'x-fern-sdk-group-name': ['channels'],
   'x-fern-sdk-method-name': 'create',
   request: {
@@ -115,7 +122,7 @@ export const createChannelRoute = createRoute({
     },
     400: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Invalid body, or a redacted secret on create.',
+      description: 'Invalid body, a redacted secret on create, or credentials the app rejects.',
     },
     401: unauthorized,
     404: agentNotFound,
@@ -123,6 +130,7 @@ export const createChannelRoute = createRoute({
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
       description: 'The agent already has a channel of this type, or the app already backs a channel.',
     },
+    502: slackUnavailable,
   },
 });
 
@@ -131,7 +139,9 @@ export const updateChannelRoute = createRoute({
   path: '/{channel_id}',
   tags: [OpenApiTag.CHANNELS],
   summary: 'Update a channel',
-  description: 'Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value.',
+  description:
+    'Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value, and ' +
+    'changed credentials are checked again.',
   'x-fern-sdk-group-name': ['channels'],
   'x-fern-sdk-method-name': 'update',
   request: {
@@ -145,14 +155,15 @@ export const updateChannelRoute = createRoute({
     },
     400: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Invalid body, or a redacted secret with no stored value to keep.',
+      description: 'Invalid body, a redacted secret with no stored value to keep, or credentials the app rejects.',
     },
     401: unauthorized,
     404: channelNotFound,
     409: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'The app already backs another channel.',
+      description: 'The app already backs another channel, or the channel changed while saving.',
     },
+    502: slackUnavailable,
   },
 });
 

@@ -2,6 +2,11 @@ import { AgentSpecSchema } from '@truefoundry/trueforge-core/agent-session';
 import { createChannelsRouter } from '../../../src/apis/channels';
 import { TrueForgeAuthorizer } from '../../../src/auth/authorizer';
 import { createdBySubjectFromRequestContext, type RequestContext } from '../../../src/auth/identity';
+import {
+  SlackManifestRejectedError,
+  SlackUnavailableError,
+  verifySlackManifest,
+} from '../../../src/channels/slack/api';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import { SqliteAgentStore } from '../../../src/db/sqlite/agent-store/SqliteAgentStore';
 import { SqliteChannelStore } from '../../../src/db/sqlite/channel-store/SqliteChannelStore';
@@ -9,8 +14,18 @@ import { createSqliteDb } from '../../../src/db/sqlite/client';
 import { toRedactedSecretValue } from '../../../src/utils/secretRedaction';
 import { mountWithErrorHandler } from '../mountWithErrorHandler';
 
+jest.mock('../../../src/channels/slack/api', () => {
+  const actual = jest.requireActual<typeof import('../../../src/channels/slack/api')>(
+    '../../../src/channels/slack/api',
+  );
+  return { ...actual, verifySlackManifest: jest.fn() };
+});
+
+const mockedVerifySlackManifest = jest.mocked(verifySlackManifest);
+
 const TENANT = 'default';
 const APP_ID = 'A0SLACKAPP';
+const TEAM_ID = 'T0TEAM';
 const SIGNING_SECRET = 'test-signing-secret';
 const BOT_TOKEN = 'xoxb-test';
 
@@ -27,6 +42,27 @@ const BOB: RequestContext = {
   user_credential: null,
 };
 
+/** The app and workspace Slack reports for each test token; any other token is refused. */
+const SLACK_IDENTITIES: Record<string, { app_id: string; team_id: string }> = {
+  [BOT_TOKEN]: { app_id: APP_ID, team_id: TEAM_ID },
+  'xoxb-test-rotated': { app_id: APP_ID, team_id: TEAM_ID },
+  'xoxb-test-second': { app_id: 'A0SECOND', team_id: 'T0OTHER' },
+};
+
+beforeEach(() => {
+  mockedVerifySlackManifest.mockReset();
+  mockedVerifySlackManifest.mockImplementation(({ app_id, team_id, bot_token }) => {
+    const identity = SLACK_IDENTITIES[bot_token];
+    if (identity === undefined) {
+      return Promise.reject(new SlackManifestRejectedError('Slack rejected the bot token: invalid_auth'));
+    }
+    if (identity.app_id !== app_id || identity.team_id !== team_id) {
+      return Promise.reject(new SlackManifestRejectedError('The bot token belongs to another Slack app'));
+    }
+    return Promise.resolve();
+  });
+});
+
 const AGENT_SPEC = {
   model: { type: 'fixed', name: 'anthropic/claude-sonnet-4-6' },
   instructions: 'Be helpful.',
@@ -36,6 +72,7 @@ function slackManifest(overrides: Record<string, unknown> = {}) {
   return {
     type: 'slack',
     app_id: APP_ID,
+    team_id: TEAM_ID,
     signing_secret: SIGNING_SECRET,
     bot_token: BOT_TOKEN,
     ...overrides,
@@ -87,13 +124,14 @@ async function setup() {
 }
 
 describe('channels router', () => {
-  it('creates a Slack channel, storing the manifest as sent and returning secrets redacted', async () => {
+  it('creates a Slack channel checked with Slack, storing the manifest as sent and returning secrets redacted', async () => {
     const { channelStore, seedAgent, createChannel } = await setup();
     await seedAgent({ name: 'support' });
 
     const response = await createChannel({ agent_name: 'support', manifest: slackManifest() });
 
     expect(response.status).toBe(201);
+    expect(mockedVerifySlackManifest).toHaveBeenCalledWith(expect.objectContaining({ bot_token: BOT_TOKEN }));
     const { data } = (await response.json()) as { data: WireChannel };
     expect(Object.keys(data).sort()).toEqual([
       'agent_name',
@@ -107,15 +145,17 @@ describe('channels router', () => {
     expect(data.manifest).toEqual({
       type: 'slack',
       app_id: APP_ID,
+      team_id: TEAM_ID,
       signing_secret: toRedactedSecretValue(SIGNING_SECRET),
       bot_token: toRedactedSecretValue(BOT_TOKEN),
+      continues_conversation: true,
       status: 'active',
     });
     const stored = await channelStore.getChannel({ tenant_id: TENANT, id: data.id });
-    expect(stored?.manifest).toEqual({ ...slackManifest(), status: 'active' });
+    expect(stored?.manifest).toEqual({ ...slackManifest(), continues_conversation: true, status: 'active' });
   });
 
-  it('rejects redacted secrets on create and unknown fields', async () => {
+  it('rejects redacted secrets on create and unknown manifest fields', async () => {
     const { seedAgent, createChannel } = await setup();
     await seedAgent({ name: 'support' });
     const redacted = await createChannel({
@@ -126,11 +166,35 @@ describe('channels router', () => {
 
     const unknownField = await createChannel({
       agent_name: 'support',
-      manifest: slackManifest({ bot_user_id: 'U0BOT' }),
+      manifest: slackManifest({ respond_to: ['mention'] }),
     });
     expect(unknownField.status).toBe(400);
-    const named = await createChannel({ agent_name: 'support', name: 'slack', manifest: slackManifest() });
-    expect(named.status).toBe(400);
+    expect(mockedVerifySlackManifest).not.toHaveBeenCalled();
+  });
+
+  it('rejects a token Slack refuses or that belongs to another app, and answers 502 when Slack is unavailable', async () => {
+    const { seedAgent, createChannel } = await setup();
+    await seedAgent({ name: 'support' });
+
+    const refused = await createChannel({
+      agent_name: 'support',
+      manifest: slackManifest({ bot_token: 'xoxb-test-revoked' }),
+    });
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toEqual({ error: { message: 'Slack rejected the bot token: invalid_auth' } });
+
+    const otherApp = await createChannel({
+      agent_name: 'support',
+      manifest: slackManifest({ bot_token: 'xoxb-test-second' }),
+    });
+    expect(otherApp.status).toBe(400);
+    expect(await otherApp.json()).toEqual({ error: { message: 'The bot token belongs to another Slack app' } });
+
+    mockedVerifySlackManifest.mockRejectedValueOnce(
+      new SlackUnavailableError('Slack could not check the bot token: ratelimited'),
+    );
+    const unavailable = await createChannel({ agent_name: 'support', manifest: slackManifest() });
+    expect(unavailable.status).toBe(502);
   });
 
   it('allows one channel per Slack app and one Slack channel per agent', async () => {
@@ -144,17 +208,18 @@ describe('channels router', () => {
 
     const secondSlack = await createChannel({
       agent_name: 'support',
-      manifest: slackManifest({ app_id: 'A0SECOND' }),
+      manifest: slackManifest({ app_id: 'A0SECOND', team_id: 'T0OTHER', bot_token: 'xoxb-test-second' }),
     });
     expect(secondSlack.status).toBe(409);
     expect(await secondSlack.json()).toEqual({ error: { message: 'Agent already has a slack channel' } });
   });
 
-  it('PUT takes a GET result back unchanged, keeps redacted secrets, and stores a rotated token', async () => {
+  it('PUT takes a GET result back unchanged without asking Slack, and re-checks a rotated token', async () => {
     const { router, channelStore, seedAgent, createChannel } = await setup();
     await seedAgent({ name: 'support' });
     const created = await createChannel({ agent_name: 'support', manifest: slackManifest() });
     const { data } = (await created.json()) as { data: WireChannel };
+    mockedVerifySlackManifest.mockClear();
 
     const paused = await router.request(
       `/${data.id}`,
@@ -162,17 +227,31 @@ describe('channels router', () => {
     );
 
     expect(paused.status).toBe(200);
+    expect(mockedVerifySlackManifest).not.toHaveBeenCalled();
     const stored = await channelStore.getChannel({ tenant_id: TENANT, id: data.id });
     expect(stored).toMatchObject({ agent_name: 'support', status: 'paused' });
-    expect(stored?.manifest).toMatchObject({ signing_secret: SIGNING_SECRET, bot_token: BOT_TOKEN });
+    expect(stored?.manifest).toMatchObject({ signing_secret: SIGNING_SECRET, bot_token: BOT_TOKEN, team_id: TEAM_ID });
 
     const rotated = await router.request(
       `/${data.id}`,
-      jsonInit({ method: 'PUT', body: { manifest: slackManifest({ bot_token: 'xoxb-test-rotated' }) } }),
+      jsonInit({
+        method: 'PUT',
+        body: { manifest: slackManifest({ bot_token: 'xoxb-test-rotated' }) },
+      }),
     );
     expect(rotated.status).toBe(200);
+    expect(mockedVerifySlackManifest).toHaveBeenCalledWith(expect.objectContaining({ bot_token: 'xoxb-test-rotated' }));
     const afterRotation = await channelStore.getChannel({ tenant_id: TENANT, id: data.id });
     expect(afterRotation?.manifest.bot_token).toBe('xoxb-test-rotated');
+
+    const refused = await router.request(
+      `/${data.id}`,
+      jsonInit({
+        method: 'PUT',
+        body: { manifest: slackManifest({ bot_token: 'xoxb-test-revoked' }) },
+      }),
+    );
+    expect(refused.status).toBe(400);
   });
 
   it('PUT cannot move a channel to another agent', async () => {
@@ -194,7 +273,10 @@ describe('channels router', () => {
     await seedAgent({ name: 'billing' });
     await seedAgent({ name: 'sales' });
     const support = await createChannel({ agent_name: 'support', manifest: slackManifest() });
-    const billing = await createChannel({ agent_name: 'billing', manifest: slackManifest({ app_id: 'A0BILLING' }) });
+    const billing = await createChannel({
+      agent_name: 'billing',
+      manifest: slackManifest({ app_id: 'A0SECOND', team_id: 'T0OTHER', bot_token: 'xoxb-test-second' }),
+    });
     const { data } = (await support.json()) as { data: WireChannel };
     const { data: billingChannel } = (await billing.json()) as { data: WireChannel };
 
@@ -219,9 +301,10 @@ describe('channels router', () => {
     const { data } = (await created.json()) as { data: WireChannel };
 
     actAs(BOB);
-    expect((await createChannel({ agent_name: 'support', manifest: slackManifest({ app_id: 'A0BOB' }) })).status).toBe(
-      404,
-    );
+    expect(
+      (await createChannel({ agent_name: 'support', manifest: slackManifest({ bot_token: 'xoxb-test-rotated' }) }))
+        .status,
+    ).toBe(404);
     const listed = await router.request('/?agent_names=support');
     expect(listed.status).toBe(200);
     expect(((await listed.json()) as { data: WireChannel[] }).data).toEqual([]);

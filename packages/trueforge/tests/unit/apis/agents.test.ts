@@ -281,7 +281,9 @@ describe('agents router', () => {
         app_id: 'A0SLACKBOUND',
         signing_secret: 'test-signing-secret',
         bot_token: 'xoxb-test',
+        continues_conversation: true,
         status: 'active',
+        team_id: 'T0TEAM',
       },
       created_by_subject: createdBySubjectFromRequestContext(STANDALONE_REQUEST_CONTEXT),
     });

@@ -24,6 +24,7 @@ describe("ChannelsClient", () => {
                         app_id: "app_id",
                         bot_token: "bot_token",
                         signing_secret: "signing_secret",
+                        team_id: "team_id",
                         type: "slack",
                     },
                     updated_at: "2024-01-15T09:30:00Z",
@@ -55,6 +56,7 @@ describe("ChannelsClient", () => {
                         appId: "app_id",
                         botToken: "bot_token",
                         signingSecret: "signing_secret",
+                        teamId: "team_id",
                         type: "slack",
                     },
                     updatedAt: new Date("2024-01-15T09:30:00.000Z"),
@@ -111,7 +113,13 @@ describe("ChannelsClient", () => {
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
         const rawRequestBody = {
             agent_name: "agent_name",
-            manifest: { app_id: "app_id", bot_token: "bot_token", signing_secret: "signing_secret", type: "slack" },
+            manifest: {
+                app_id: "app_id",
+                bot_token: "bot_token",
+                signing_secret: "signing_secret",
+                team_id: "team_id",
+                type: "slack",
+            },
         };
         const rawResponseBody = {
             data: {
@@ -126,8 +134,10 @@ describe("ChannelsClient", () => {
                 manifest: {
                     app_id: "app_id",
                     bot_token: "bot_token",
+                    continues_conversation: true,
                     signing_secret: "signing_secret",
                     status: "active",
+                    team_id: "team_id",
                     type: "slack",
                 },
                 updated_at: "2024-01-15T09:30:00Z",
@@ -149,6 +159,7 @@ describe("ChannelsClient", () => {
                 appId: "app_id",
                 botToken: "bot_token",
                 signingSecret: "signing_secret",
+                teamId: "team_id",
                 type: "slack",
             },
         });
@@ -165,8 +176,10 @@ describe("ChannelsClient", () => {
                 manifest: {
                     appId: "app_id",
                     botToken: "bot_token",
+                    continuesConversation: true,
                     signingSecret: "signing_secret",
                     status: "active",
+                    teamId: "team_id",
                     type: "slack",
                 },
                 updatedAt: new Date("2024-01-15T09:30:00.000Z"),
@@ -179,7 +192,7 @@ describe("ChannelsClient", () => {
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
         const rawRequestBody = {
             agent_name: "xy",
-            manifest: { app_id: "x", bot_token: "x", signing_secret: "x", type: "slack" },
+            manifest: { app_id: "x", bot_token: "x", signing_secret: "x", team_id: "x", type: "slack" },
         };
         const rawResponseBody = { error: { message: "message" } };
 
@@ -199,6 +212,7 @@ describe("ChannelsClient", () => {
                     appId: "x",
                     botToken: "x",
                     signingSecret: "x",
+                    teamId: "x",
                     type: "slack",
                 },
             });
@@ -210,7 +224,7 @@ describe("ChannelsClient", () => {
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
         const rawRequestBody = {
             agent_name: "xy",
-            manifest: { app_id: "x", bot_token: "x", signing_secret: "x", type: "slack" },
+            manifest: { app_id: "x", bot_token: "x", signing_secret: "x", team_id: "x", type: "slack" },
         };
         const rawResponseBody = { error: { message: "message" } };
 
@@ -230,6 +244,7 @@ describe("ChannelsClient", () => {
                     appId: "x",
                     botToken: "x",
                     signingSecret: "x",
+                    teamId: "x",
                     type: "slack",
                 },
             });
@@ -241,7 +256,7 @@ describe("ChannelsClient", () => {
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
         const rawRequestBody = {
             agent_name: "xy",
-            manifest: { app_id: "x", bot_token: "x", signing_secret: "x", type: "slack" },
+            manifest: { app_id: "x", bot_token: "x", signing_secret: "x", team_id: "x", type: "slack" },
         };
         const rawResponseBody = { error: { message: "message" } };
 
@@ -261,6 +276,7 @@ describe("ChannelsClient", () => {
                     appId: "x",
                     botToken: "x",
                     signingSecret: "x",
+                    teamId: "x",
                     type: "slack",
                 },
             });
@@ -272,7 +288,7 @@ describe("ChannelsClient", () => {
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
         const rawRequestBody = {
             agent_name: "xy",
-            manifest: { app_id: "x", bot_token: "x", signing_secret: "x", type: "slack" },
+            manifest: { app_id: "x", bot_token: "x", signing_secret: "x", team_id: "x", type: "slack" },
         };
         const rawResponseBody = { error: { message: "message" } };
 
@@ -292,10 +308,43 @@ describe("ChannelsClient", () => {
                     appId: "x",
                     botToken: "x",
                     signingSecret: "x",
+                    teamId: "x",
                     type: "slack",
                 },
             });
         }).rejects.toThrow(TrueForgeTypes.ConflictError);
+    });
+
+    test("create (6)", async () => {
+        const server = mockServerPool.createServer();
+        const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
+        const rawRequestBody = {
+            agent_name: "xy",
+            manifest: { app_id: "x", bot_token: "x", signing_secret: "x", team_id: "x", type: "slack" },
+        };
+        const rawResponseBody = { error: { message: "message" } };
+
+        server
+            .mockEndpoint()
+            .post("/api/v1/channels")
+            .jsonBody(rawRequestBody)
+            .respondWith()
+            .statusCode(502)
+            .jsonBody(rawResponseBody)
+            .build();
+
+        await expect(async () => {
+            return await client.channels.create({
+                agentName: "xy",
+                manifest: {
+                    appId: "x",
+                    botToken: "x",
+                    signingSecret: "x",
+                    teamId: "x",
+                    type: "slack",
+                },
+            });
+        }).rejects.toThrow(TrueForgeTypes.BadGatewayError);
     });
 
     test("get (1)", async () => {
@@ -315,8 +364,10 @@ describe("ChannelsClient", () => {
                 manifest: {
                     app_id: "app_id",
                     bot_token: "bot_token",
+                    continues_conversation: true,
                     signing_secret: "signing_secret",
                     status: "active",
+                    team_id: "team_id",
                     type: "slack",
                 },
                 updated_at: "2024-01-15T09:30:00Z",
@@ -345,8 +396,10 @@ describe("ChannelsClient", () => {
                 manifest: {
                     appId: "app_id",
                     botToken: "bot_token",
+                    continuesConversation: true,
                     signingSecret: "signing_secret",
                     status: "active",
+                    teamId: "team_id",
                     type: "slack",
                 },
                 updatedAt: new Date("2024-01-15T09:30:00.000Z"),
@@ -396,7 +449,13 @@ describe("ChannelsClient", () => {
         const server = mockServerPool.createServer();
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
         const rawRequestBody = {
-            manifest: { app_id: "app_id", bot_token: "bot_token", signing_secret: "signing_secret", type: "slack" },
+            manifest: {
+                app_id: "app_id",
+                bot_token: "bot_token",
+                signing_secret: "signing_secret",
+                team_id: "team_id",
+                type: "slack",
+            },
         };
         const rawResponseBody = {
             data: {
@@ -411,8 +470,10 @@ describe("ChannelsClient", () => {
                 manifest: {
                     app_id: "app_id",
                     bot_token: "bot_token",
+                    continues_conversation: true,
                     signing_secret: "signing_secret",
                     status: "active",
+                    team_id: "team_id",
                     type: "slack",
                 },
                 updated_at: "2024-01-15T09:30:00Z",
@@ -433,6 +494,7 @@ describe("ChannelsClient", () => {
                 appId: "app_id",
                 botToken: "bot_token",
                 signingSecret: "signing_secret",
+                teamId: "team_id",
                 type: "slack",
             },
         });
@@ -449,8 +511,10 @@ describe("ChannelsClient", () => {
                 manifest: {
                     appId: "app_id",
                     botToken: "bot_token",
+                    continuesConversation: true,
                     signingSecret: "signing_secret",
                     status: "active",
+                    teamId: "team_id",
                     type: "slack",
                 },
                 updatedAt: new Date("2024-01-15T09:30:00.000Z"),
@@ -461,7 +525,9 @@ describe("ChannelsClient", () => {
     test("update (2)", async () => {
         const server = mockServerPool.createServer();
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
-        const rawRequestBody = { manifest: { app_id: "x", bot_token: "x", signing_secret: "x", type: "slack" } };
+        const rawRequestBody = {
+            manifest: { app_id: "x", bot_token: "x", signing_secret: "x", team_id: "x", type: "slack" },
+        };
         const rawResponseBody = { error: { message: "message" } };
 
         server
@@ -479,6 +545,7 @@ describe("ChannelsClient", () => {
                     appId: "x",
                     botToken: "x",
                     signingSecret: "x",
+                    teamId: "x",
                     type: "slack",
                 },
             });
@@ -488,7 +555,9 @@ describe("ChannelsClient", () => {
     test("update (3)", async () => {
         const server = mockServerPool.createServer();
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
-        const rawRequestBody = { manifest: { app_id: "x", bot_token: "x", signing_secret: "x", type: "slack" } };
+        const rawRequestBody = {
+            manifest: { app_id: "x", bot_token: "x", signing_secret: "x", team_id: "x", type: "slack" },
+        };
         const rawResponseBody = { error: { message: "message" } };
 
         server
@@ -506,6 +575,7 @@ describe("ChannelsClient", () => {
                     appId: "x",
                     botToken: "x",
                     signingSecret: "x",
+                    teamId: "x",
                     type: "slack",
                 },
             });
@@ -515,7 +585,9 @@ describe("ChannelsClient", () => {
     test("update (4)", async () => {
         const server = mockServerPool.createServer();
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
-        const rawRequestBody = { manifest: { app_id: "x", bot_token: "x", signing_secret: "x", type: "slack" } };
+        const rawRequestBody = {
+            manifest: { app_id: "x", bot_token: "x", signing_secret: "x", team_id: "x", type: "slack" },
+        };
         const rawResponseBody = { error: { message: "message" } };
 
         server
@@ -533,6 +605,7 @@ describe("ChannelsClient", () => {
                     appId: "x",
                     botToken: "x",
                     signingSecret: "x",
+                    teamId: "x",
                     type: "slack",
                 },
             });
@@ -542,7 +615,9 @@ describe("ChannelsClient", () => {
     test("update (5)", async () => {
         const server = mockServerPool.createServer();
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
-        const rawRequestBody = { manifest: { app_id: "x", bot_token: "x", signing_secret: "x", type: "slack" } };
+        const rawRequestBody = {
+            manifest: { app_id: "x", bot_token: "x", signing_secret: "x", team_id: "x", type: "slack" },
+        };
         const rawResponseBody = { error: { message: "message" } };
 
         server
@@ -560,10 +635,41 @@ describe("ChannelsClient", () => {
                     appId: "x",
                     botToken: "x",
                     signingSecret: "x",
+                    teamId: "x",
                     type: "slack",
                 },
             });
         }).rejects.toThrow(TrueForgeTypes.ConflictError);
+    });
+
+    test("update (6)", async () => {
+        const server = mockServerPool.createServer();
+        const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
+        const rawRequestBody = {
+            manifest: { app_id: "x", bot_token: "x", signing_secret: "x", team_id: "x", type: "slack" },
+        };
+        const rawResponseBody = { error: { message: "message" } };
+
+        server
+            .mockEndpoint()
+            .put("/api/v1/channels/channel_id")
+            .jsonBody(rawRequestBody)
+            .respondWith()
+            .statusCode(502)
+            .jsonBody(rawResponseBody)
+            .build();
+
+        await expect(async () => {
+            return await client.channels.update("channel_id", {
+                manifest: {
+                    appId: "x",
+                    botToken: "x",
+                    signingSecret: "x",
+                    teamId: "x",
+                    type: "slack",
+                },
+            });
+        }).rejects.toThrow(TrueForgeTypes.BadGatewayError);
     });
 
     test("delete (1)", async () => {
