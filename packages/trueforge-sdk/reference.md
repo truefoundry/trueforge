@@ -559,6 +559,69 @@ await client.artifacts.get("artifact_id");
 </dl>
 </details>
 
+<details><summary><code>client.artifacts.<a href="/src/api/resources/artifacts/client/Client.ts">delete</a>(artifact_id) -> TrueForge.DeleteArtifactResponse</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Delete an artifact with its versions and access grants. Only its creator or a manager may delete it.
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```typescript
+await client.artifacts.delete("artifact_id");
+
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**artifact_id:** `string` — Artifact identifier.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**requestOptions:** `ArtifactsClient.RequestOptions` 
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
 <details><summary><code>client.artifacts.<a href="/src/api/resources/artifacts/client/Client.ts">listFiles</a>(artifact_id, { ...params }) -> TrueForge.ListArtifactFilesResponse</code></summary>
 <dl>
 <dd>

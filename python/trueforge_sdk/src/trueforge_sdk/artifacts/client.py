@@ -6,6 +6,7 @@ from ..core.client_wrapper import AsyncClientWrapper, SyncClientWrapper
 from ..core.pagination import AsyncPager, SyncPager
 from ..core.request_options import RequestOptions
 from ..types.artifact import Artifact
+from ..types.delete_artifact_response import DeleteArtifactResponse
 from ..types.get_artifact_response import GetArtifactResponse
 from ..types.list_artifact_files_response import ListArtifactFilesResponse
 from ..types.list_artifacts_response import ListArtifactsResponse
@@ -108,6 +109,40 @@ class ArtifactsClient:
         )
         """
         _response = self._raw_client.get(artifact_id=artifact_id, request_options=request_options)
+        return _response.data
+
+    def delete(
+        self, *, artifact_id: str, request_options: typing.Optional[RequestOptions] = None
+    ) -> DeleteArtifactResponse:
+        """
+        Delete an artifact with its versions and access grants. Only its creator or a manager may delete it.
+
+        Parameters
+        ----------
+        artifact_id : str
+            Artifact identifier.
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
+
+        Returns
+        -------
+        DeleteArtifactResponse
+            Artifact deleted.
+
+        Examples
+        --------
+        from trueforge_sdk import TrueForge
+
+        client = TrueForge(
+            token="YOUR_TOKEN",
+            base_url="https://yourhost.com/path/to/api",
+        )
+        client.artifacts.delete(
+            artifact_id="artifact_id",
+        )
+        """
+        _response = self._raw_client.delete(artifact_id=artifact_id, request_options=request_options)
         return _response.data
 
     def list_files(
@@ -303,6 +338,48 @@ class AsyncArtifactsClient:
         asyncio.run(main())
         """
         _response = await self._raw_client.get(artifact_id=artifact_id, request_options=request_options)
+        return _response.data
+
+    async def delete(
+        self, *, artifact_id: str, request_options: typing.Optional[RequestOptions] = None
+    ) -> DeleteArtifactResponse:
+        """
+        Delete an artifact with its versions and access grants. Only its creator or a manager may delete it.
+
+        Parameters
+        ----------
+        artifact_id : str
+            Artifact identifier.
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
+
+        Returns
+        -------
+        DeleteArtifactResponse
+            Artifact deleted.
+
+        Examples
+        --------
+        import asyncio
+
+        from trueforge_sdk import AsyncTrueForge
+
+        client = AsyncTrueForge(
+            token="YOUR_TOKEN",
+            base_url="https://yourhost.com/path/to/api",
+        )
+
+
+        async def main() -> None:
+            await client.artifacts.delete(
+                artifact_id="artifact_id",
+            )
+
+
+        asyncio.run(main())
+        """
+        _response = await self._raw_client.delete(artifact_id=artifact_id, request_options=request_options)
         return _response.data
 
     async def list_files(

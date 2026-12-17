@@ -90,6 +90,7 @@ export * from "./DecisionModelChoiceProbability.js";
 export * from "./DecisionModelChoiceProbabilityValue.js";
 export * from "./DecisionModelManifest.js";
 export * from "./DeleteAgentResponse.js";
+export * from "./DeleteArtifactResponse.js";
 export * from "./DeleteDecisionModelResponse.js";
 export * from "./DeleteMcpServerResponse.js";
 export * from "./DeleteModelProviderResponse.js";

@@ -16,6 +16,7 @@ from ..errors.forbidden_error import ForbiddenError
 from ..errors.not_found_error import NotFoundError
 from ..errors.unauthorized_error import UnauthorizedError
 from ..types.artifact import Artifact
+from ..types.delete_artifact_response import DeleteArtifactResponse
 from ..types.get_artifact_response import GetArtifactResponse
 from ..types.list_artifact_files_response import ListArtifactFilesResponse
 from ..types.list_artifacts_response import ListArtifactsResponse
@@ -154,6 +155,82 @@ class RawArtifactsClient:
                     GetArtifactResponse,
                     construct_type(
                         type_=GetArtifactResponse,  # type: ignore
+                        object_=_response.json(),
+                    ),
+                )
+                return HttpResponse(response=_response, data=_data)
+            if _response.status_code == 401:
+                raise UnauthorizedError(
+                    headers=dict(_response.headers),
+                    body=typing.cast(
+                        RequestErrorResponse,
+                        construct_type(
+                            type_=RequestErrorResponse,  # type: ignore
+                            object_=_response.json(),
+                        ),
+                    ),
+                )
+            if _response.status_code == 403:
+                raise ForbiddenError(
+                    headers=dict(_response.headers),
+                    body=typing.cast(
+                        RequestErrorResponse,
+                        construct_type(
+                            type_=RequestErrorResponse,  # type: ignore
+                            object_=_response.json(),
+                        ),
+                    ),
+                )
+            if _response.status_code == 404:
+                raise NotFoundError(
+                    headers=dict(_response.headers),
+                    body=typing.cast(
+                        RequestErrorResponse,
+                        construct_type(
+                            type_=RequestErrorResponse,  # type: ignore
+                            object_=_response.json(),
+                        ),
+                    ),
+                )
+            _response_json = _response.json()
+        except JSONDecodeError:
+            raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response.text)
+        except ValidationError as e:
+            raise ParsingError(
+                status_code=_response.status_code, headers=dict(_response.headers), body=_response.json(), cause=e
+            )
+        raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response_json)
+
+    def delete(
+        self, *, artifact_id: str, request_options: typing.Optional[RequestOptions] = None
+    ) -> HttpResponse[DeleteArtifactResponse]:
+        """
+        Delete an artifact with its versions and access grants. Only its creator or a manager may delete it.
+
+        Parameters
+        ----------
+        artifact_id : str
+            Artifact identifier.
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
+
+        Returns
+        -------
+        HttpResponse[DeleteArtifactResponse]
+            Artifact deleted.
+        """
+        _response = self._client_wrapper.httpx_client.request(
+            f"api/v1/artifacts/{encode_path_param(artifact_id)}",
+            method="DELETE",
+            request_options=request_options,
+        )
+        try:
+            if 200 <= _response.status_code < 300:
+                _data = typing.cast(
+                    DeleteArtifactResponse,
+                    construct_type(
+                        type_=DeleteArtifactResponse,  # type: ignore
                         object_=_response.json(),
                     ),
                 )
@@ -525,6 +602,82 @@ class AsyncRawArtifactsClient:
                     GetArtifactResponse,
                     construct_type(
                         type_=GetArtifactResponse,  # type: ignore
+                        object_=_response.json(),
+                    ),
+                )
+                return AsyncHttpResponse(response=_response, data=_data)
+            if _response.status_code == 401:
+                raise UnauthorizedError(
+                    headers=dict(_response.headers),
+                    body=typing.cast(
+                        RequestErrorResponse,
+                        construct_type(
+                            type_=RequestErrorResponse,  # type: ignore
+                            object_=_response.json(),
+                        ),
+                    ),
+                )
+            if _response.status_code == 403:
+                raise ForbiddenError(
+                    headers=dict(_response.headers),
+                    body=typing.cast(
+                        RequestErrorResponse,
+                        construct_type(
+                            type_=RequestErrorResponse,  # type: ignore
+                            object_=_response.json(),
+                        ),
+                    ),
+                )
+            if _response.status_code == 404:
+                raise NotFoundError(
+                    headers=dict(_response.headers),
+                    body=typing.cast(
+                        RequestErrorResponse,
+                        construct_type(
+                            type_=RequestErrorResponse,  # type: ignore
+                            object_=_response.json(),
+                        ),
+                    ),
+                )
+            _response_json = _response.json()
+        except JSONDecodeError:
+            raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response.text)
+        except ValidationError as e:
+            raise ParsingError(
+                status_code=_response.status_code, headers=dict(_response.headers), body=_response.json(), cause=e
+            )
+        raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response_json)
+
+    async def delete(
+        self, *, artifact_id: str, request_options: typing.Optional[RequestOptions] = None
+    ) -> AsyncHttpResponse[DeleteArtifactResponse]:
+        """
+        Delete an artifact with its versions and access grants. Only its creator or a manager may delete it.
+
+        Parameters
+        ----------
+        artifact_id : str
+            Artifact identifier.
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
+
+        Returns
+        -------
+        AsyncHttpResponse[DeleteArtifactResponse]
+            Artifact deleted.
+        """
+        _response = await self._client_wrapper.httpx_client.request(
+            f"api/v1/artifacts/{encode_path_param(artifact_id)}",
+            method="DELETE",
+            request_options=request_options,
+        )
+        try:
+            if 200 <= _response.status_code < 300:
+                _data = typing.cast(
+                    DeleteArtifactResponse,
+                    construct_type(
+                        type_=DeleteArtifactResponse,  # type: ignore
                         object_=_response.json(),
                     ),
                 )

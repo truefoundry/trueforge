@@ -4,6 +4,7 @@
  */
 import { createRoute, z } from '@hono/zod-openapi';
 import {
+  DeleteArtifactResponseSchema,
   GetArtifactResponseSchema,
   ListArtifactFilesRequestQuerySchema,
   ListArtifactFilesResponseSchema,
@@ -148,6 +149,37 @@ export const updateArtifactRoute = createRoute({
     403: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
       description: 'Caller lacks WRITE access to the artifact.',
+    },
+    404: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: 'Artifact not found.',
+    },
+  },
+});
+
+export const deleteArtifactRoute = createRoute({
+  method: 'delete',
+  path: '/{artifact_id}',
+  tags: [OpenApiTag.ARTIFACTS],
+  summary: 'Delete an artifact',
+  description: 'Delete an artifact with its versions and access grants. Only its creator or a manager may delete it.',
+  'x-fern-sdk-group-name': ['artifacts'],
+  'x-fern-sdk-method-name': 'delete',
+  request: {
+    params: ArtifactIdParamsSchema,
+  },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: DeleteArtifactResponseSchema } },
+      description: 'Artifact deleted.',
+    },
+    401: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: 'Unauthenticated.',
+    },
+    403: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: 'Caller lacks MANAGE access to the artifact.',
     },
     404: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },

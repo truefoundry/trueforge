@@ -321,6 +321,15 @@ describe('artifacts router', () => {
     expect((await update({ id: 'missing', body: { name: 'Gone' } })).status).toBe(404);
   });
 
+  it("deletes the caller's artifact", async () => {
+    const artifact = await createArtifact({ name: 'Temp' });
+    const response = await app.request(`/${artifact.id}`, { method: 'DELETE' });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({});
+    expect((await app.request(`/${artifact.id}`)).status).toBe(404);
+    expect((await app.request(`/${artifact.id}`, { method: 'DELETE' })).status).toBe(404);
+  });
+
   describe('access control', () => {
     // Standalone context carries an admin role, so this also checks that admins get no special access.
     const otherUser: RequestContext = {
@@ -396,6 +405,30 @@ describe('artifacts router', () => {
         expect(response.status).toBe(200);
         expect(UpdateArtifactResponseSchema.parse(await response.json()).data.name).toBe('Roadmap v2');
         expect((await update({ id: roadmapId, body: { name: 'Roadmap' } })).status).toBe(200);
+      });
+
+      it('lets only MANAGE holders delete an artifact they did not create', async () => {
+        const artifact = await createArtifact({ name: 'Shared' });
+        await accessControlStore.createRoleGrants({
+          tenant_id: STANDALONE_REQUEST_CONTEXT.tenant_id,
+          grants: (
+            [
+              ['editor', 'artifact-editor'],
+              ['manager', 'artifact-manager'],
+            ] satisfies [string, Role][]
+          ).map(([subject_id, role]) => ({
+            subject: user(subject_id),
+            role,
+            resource_type: 'artifact',
+            resource_id: artifact.id,
+          })),
+        });
+        const remove = (caller: RequestContext) => appAs(caller).request(`/${artifact.id}`, { method: 'DELETE' });
+        const denied = await remove(editor);
+        expect(denied.status).toBe(403);
+        expect(await denied.json()).toEqual({ error: { message: 'You need MANAGE access to this artifact.' } });
+        expect((await remove(callerAs('manager'))).status).toBe(200);
+        expect((await app.request(`/${artifact.id}`)).status).toBe(404);
       });
     });
   });

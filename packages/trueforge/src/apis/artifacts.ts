@@ -8,6 +8,7 @@ import { artifactsEnabledForTenant } from '../config';
 import type { ArtifactRecord, IArtifactStore } from '../db/artifactStore';
 import type { ResolveObjectStore } from '../resolvers';
 import {
+  deleteArtifactRoute,
   getArtifactRoute,
   listArtifactFilesRoute,
   listArtifactsRoute,
@@ -42,7 +43,7 @@ export function createArtifactsRouter<TTransaction>(deps: ArtifactsRouterDeps<TT
   async function getCallerArtifact(input: {
     requestContext: RequestContext;
     artifact_id: string;
-    action: Extract<ResolvedPermission, 'READ' | 'WRITE'>;
+    action: Extract<ResolvedPermission, 'READ' | 'WRITE' | 'MANAGE'>;
   }): Promise<ArtifactRecord> {
     const { requestContext, artifact_id, action } = input;
     const artifact = await deps.artifactStore.getArtifact({ tenant_id: requestContext.tenant_id, id: artifact_id });
@@ -151,10 +152,20 @@ export function createArtifactsRouter<TTransaction>(deps: ArtifactsRouterDeps<TT
     return c.json({ data: toWireArtifact(updated) }, 200);
   };
 
+  // Creators hold MANAGE through ownership, so this admits the creator or a manager.
+  const deleteHandler: RouteHandler<typeof deleteArtifactRoute> = async c => {
+    const { artifact_id } = c.req.valid('param');
+    const requestContext = deps.resolveRequestContext(c);
+    await getCallerArtifact({ requestContext, artifact_id, action: 'MANAGE' });
+    await deps.artifactStore.deleteArtifact({ tenant_id: requestContext.tenant_id, id: artifact_id });
+    return c.json({}, 200);
+  };
+
   const router = new OpenAPIHono();
   router.openapi(listArtifactsRoute, listHandler);
   router.openapi(getArtifactRoute, getHandler);
   router.openapi(listArtifactFilesRoute, listFilesHandler);
   router.openapi(updateArtifactRoute, updateHandler);
+  router.openapi(deleteArtifactRoute, deleteHandler);
   return router;
 }

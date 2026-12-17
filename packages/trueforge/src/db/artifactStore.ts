@@ -54,6 +54,11 @@ export interface UpdateArtifactInput {
   name: string;
 }
 
+export interface DeleteArtifactInput {
+  tenant_id: string;
+  id: string;
+}
+
 export interface CreateArtifactVersionInput {
   tenant_id: string;
   artifact_id: string;
@@ -74,6 +79,8 @@ export interface IArtifactStore extends IResourceOwnershipStore {
    * Refreshes `updated_at`. Undefined when the artifact is missing or in another tenant. Callers check WRITE first.
    */
   updateArtifact(input: UpdateArtifactInput): Promise<ArtifactRecord | undefined>;
+  /** Deletes the artifact with its versions and role grants; a no-op when missing. Callers check MANAGE first. */
+  deleteArtifact(input: DeleteArtifactInput): Promise<void>;
   /** Most recently updated first, then by id. */
   listArtifacts(input: ListArtifactsInput): Promise<{ data: ArtifactRecord[]; pagination: TokenPagination }>;
   /** Artifacts with at least one version created in the session, most recently updated first. */

@@ -14,6 +14,7 @@ import {
   type ArtifactRecord,
   type ArtifactVersionRecord,
   type CreateArtifactVersionInput,
+  type DeleteArtifactInput,
   type GetArtifactInput,
   type IArtifactStore,
   type ListArtifactsInput,
@@ -93,6 +94,18 @@ export class SqliteArtifactStore implements IArtifactStore {
       .returning(recordColumns)
       .executeTakeFirst();
     return row === undefined ? undefined : toArtifactRecord(row);
+  }
+
+  async deleteArtifact(input: DeleteArtifactInput): Promise<void> {
+    await this.#db.transaction().execute(async trx => {
+      await trx
+        .deleteFrom('access_control')
+        .where('tenant_id', '=', input.tenant_id)
+        .where('resource_type', '=', 'artifact')
+        .where('resource_id', '=', input.id)
+        .execute();
+      await trx.deleteFrom('artifact').where('tenant_id', '=', input.tenant_id).where('id', '=', input.id).execute();
+    });
   }
 
   async listArtifacts(input: ListArtifactsInput): Promise<{ data: ArtifactRecord[]; pagination: TokenPagination }> {
