@@ -42,7 +42,9 @@ const pushArtifactInputSchema = z
       .min(1)
       .transform(p => normalize(p))
       .optional()
-      .describe('Main file, relative to the pushed directory (e.g. index.html). Optional when pushing a single file.'),
+      .describe(
+        'Main file, relative to the pushed directory (e.g. index.html for a web page, report.md for a report). Optional when pushing a single file.',
+      ),
   })
   .strict();
 
@@ -98,6 +100,7 @@ function buildArtifactsInstruction(builder: InstructionBuilder): void {
       - The user asks to change an existing artifact: push the updated files to its artifact_id instead of creating a new artifact.
       - Not unasked: when the Agent creates files the user may want to keep (e.g. a report or dashboard), it leaves them in the sandbox and offers to save them as an artifact.
       - Not for scratch, intermediate or temporary files.
+      - A pushed artifact is private to the user until they share it from the artifact's Share menu; the Agent must not say that others can already open it.
 
       When to use ${PULL_ARTIFACT_TOOL_NAME}:
       - Before reading or editing files the user refers to from earlier work or attaches (e.g. "update the report", "add a chart to the dashboard"); edit the pulled copy, then push it back.
@@ -123,7 +126,8 @@ function pushArtifactToolDescription(limits: IArtifactsProvider['limits']): stri
     '- To create an artifact, the Agent must omit artifact_id and set name; to update one, the Agent must set its artifact_id.',
     `- The Agent must push at most ${String(limits.max_files)} files and ${String(limits.max_total_bytes)} bytes in total; empty files are rejected.`,
     '- Symlinks and special files are skipped; a path containing a symlink is rejected.',
-    '- When pushing a directory, the Agent must set entry_point to the main file the user sees first when opening the artifact (e.g. index.html for a web page or report.md for a report), given as a path relative to the directory.',
+    '- When pushing a directory, the Agent must set entry_point to the main file the user sees first when opening the artifact (e.g. index.html for a web page, report.md for a report or data.csv for a dataset), given as a path relative to the directory.',
+    "- A new artifact is private to the user until they share it from the artifact's Share menu. The Agent must not tell the user that others can already open it.",
   ].join('\n');
 }
 
