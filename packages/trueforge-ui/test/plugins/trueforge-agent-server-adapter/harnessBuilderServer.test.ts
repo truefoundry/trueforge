@@ -56,6 +56,7 @@ describe('harnessBuilderServer', () => {
         logo: 'https://assets.example/openai.svg',
       }),
       {
+        allowed: true,
         id: 'o3',
         name: 'openai/o3',
         provider: { name: 'openai', logo: 'https://assets.example/openai.svg' },
@@ -82,6 +83,7 @@ describe('harnessBuilderServer', () => {
         },
       }),
       {
+        allowed: true,
         id: 'gpt-4o',
         name: 'openai/gpt-4o',
         provider: { name: 'openai' },
@@ -140,12 +142,14 @@ describe('harnessBuilderServer', () => {
     const builder = createHarnessBuilderServer({ fetch: fetchMock });
     assert.deepEqual(await builder.getModels(), [
       {
+        allowed: true,
         id: 'gpt-5-6-sol',
         name: 'openai/gpt-5-6-sol',
         provider: { name: 'openai', logo: 'https://assets.example/openai.svg' },
         properties: { autoRouting: SUPPORTED_UI },
       },
       {
+        allowed: true,
         id: 'local-llama',
         name: 'internal/local-llama',
         provider: { name: 'internal' },
@@ -164,6 +168,7 @@ describe('harnessBuilderServer', () => {
               model_id: 'gpt-5-6-sol',
               name: 'openai/gpt-5-6-sol',
               provider: { name: 'openai' },
+              allowed: true,
               properties: { auto_routing: SUPPORTED_WIRE },
             },
           ],
@@ -178,12 +183,56 @@ describe('harnessBuilderServer', () => {
     const builder = createHarnessBuilderServer({ fetch: fetchMock });
     assert.deepEqual(await builder.getModels(), [
       {
+        allowed: true,
         id: 'gpt-5-6-sol',
         name: 'openai/gpt-5-6-sol',
         provider: { name: 'openai' },
         properties: { autoRouting: SUPPORTED_UI },
       },
     ]);
+  });
+
+  it('getModels includes models the platform disallows only when asked', async () => {
+    const fetchMock: typeof fetch = async input => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (url.endsWith('/api/v1/models')) {
+        return Response.json({
+          data: [
+            {
+              model_id: 'ok',
+              name: 'openai/ok',
+              provider: { name: 'openai' },
+              allowed: true,
+              properties: { auto_routing: SUPPORTED_WIRE },
+            },
+            {
+              model_id: 'blocked',
+              name: 'openai/blocked',
+              provider: { name: 'openai' },
+              allowed: false,
+              properties: { auto_routing: SUPPORTED_WIRE },
+            },
+          ],
+        });
+      }
+      if (url.endsWith('/api/v1/catalogs/model-providers')) {
+        return Response.json({ data: [] });
+      }
+      return new Response(`Unexpected request: ${url}`, { status: 500 });
+    };
+
+    const builder = createHarnessBuilderServer({ fetch: fetchMock });
+    assert.deepEqual(
+      (await builder.getModels()).map(model => model.name),
+      ['openai/ok'],
+    );
+    assert.deepEqual(
+      (await builder.getModels({ includeDisallowed: true })).map(model => [model.name, model.allowed]),
+      [
+        ['openai/ok', true],
+        ['openai/blocked', false],
+      ],
+    );
   });
 
   it('getMcpConnector loads the live per-user auth status', async () => {

@@ -48,6 +48,8 @@ export interface ModelSelectorEntry<
   id: string;
   provider: TProvider;
   properties: TProperties;
+  /** False when tenant settings exclude the model; omitted when the host does not report it. */
+  allowed?: boolean;
   /** Backend notice when reasoning effort or context length is not configured. */
   warning?: string;
 }
@@ -646,6 +648,11 @@ export interface AgentBuilderCapabilitiesResponse {
   };
 }
 
+export interface GetModelsOptions {
+  /** Settings pages list models that tenant settings exclude; pickers leave this off. */
+  includeDisallowed?: boolean;
+}
+
 /**
  * Builder catalog + persist port — atoms call these.
  * Passed separately from the runtime's chat server.
@@ -661,7 +668,7 @@ export interface AgentBuilderServer<
   TMcpTool extends McpToolSelection = McpToolSelection,
 > {
   getCapabilities(): Promise<TCapabilities>;
-  getModels(): Promise<TModel[]>;
+  getModels(options?: GetModelsOptions): Promise<TModel[]>;
   getSkills(): Promise<TSkill[]>;
   getMcp(): Promise<TMcp[]>;
   getMcpConnector?(req: { connectorId: string }): Promise<TMcp>;
@@ -1198,12 +1205,16 @@ export interface TenantConfiguration {
   webSearch: TenantConfigurationSwitch;
   memory: TenantConfigurationSwitch;
   autoModelRouting: TenantAutoModelRouting;
+  /** Full model names (account/model) the tenant allows. Empty means every model is allowed. */
+  allowedModels: string[];
 }
 
 export interface UpdateTenantConfigurationRequest {
   /** Omit a switch to leave it as stored. */
   webSearch?: TenantConfigurationSwitch;
   memory?: TenantConfigurationSwitch;
+  /** Replaces the whole allowed list; omit to keep it. */
+  allowedModels?: string[];
   /** Fields left out keep their stored value. */
   autoModelRouting?: { enabled?: boolean; candidateModels?: string[] };
 }

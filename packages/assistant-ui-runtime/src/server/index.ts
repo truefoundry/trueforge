@@ -74,6 +74,7 @@ export type {
   DefinedSkill,
   DirectoryUser,
   FixedModel,
+  GetModelsOptions,
   GithubSkill,
   ImportGithubSkillRequest,
   ListArtifactsParams,

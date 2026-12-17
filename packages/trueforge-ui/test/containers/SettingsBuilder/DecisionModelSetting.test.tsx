@@ -53,6 +53,7 @@ const builtInProvider: ModelProviderBase = {
 const autoOff: TenantConfiguration = {
   webSearch: { enabled: true },
   memory: { enabled: true },
+  allowedModels: [],
   autoModelRouting: { enabled: false, candidateModels: [] },
 };
 const autoOn: TenantConfiguration = { ...autoOff, autoModelRouting: { enabled: true, candidateModels: [] } };
