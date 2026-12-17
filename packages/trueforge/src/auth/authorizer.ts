@@ -61,7 +61,7 @@ export interface Authorizer {
 
 /** Whether the caller may perform `action` on every resource in `resourceIds`. */
 export async function hasPermission(
-  input: GetPermissionsInput & { authorizer: Pick<Authorizer, 'getPermissions'>; action: ResolvedPermission },
+  input: GetPermissionsInput & { authorizer: Authorizer; action: ResolvedPermission },
 ): Promise<boolean> {
   const { authorizer, action, ...permissionsInput } = input;
   const { permissions } = await authorizer.getPermissions(permissionsInput);
