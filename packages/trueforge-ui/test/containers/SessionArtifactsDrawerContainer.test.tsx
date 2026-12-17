@@ -153,7 +153,7 @@ describe('SessionArtifactsDrawerContainer', () => {
     const listSessionArtifacts = vi.fn(async () => []);
     renderDrawer({ listSessionArtifacts });
     await waitFor(() => expect(listSessionArtifacts).toHaveBeenCalled());
-    expect(await screen.findByText('No artifacts yet')).toBeInTheDocument();
+    expect(await screen.findByText('No saved artifacts yet')).toBeInTheDocument();
     expect(screen.getByText('Select an artifact to preview')).toBeInTheDocument();
   });
 

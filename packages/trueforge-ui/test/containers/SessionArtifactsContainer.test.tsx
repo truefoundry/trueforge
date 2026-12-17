@@ -160,7 +160,7 @@ describe('SessionArtifactsContainer', () => {
     renderContainer({ artifacts: createMockArtifactServer({ listSessionArtifacts }) });
 
     expect(await screen.findByRole('status', { name: 'Loading artifacts' })).toBeInTheDocument();
-    expect(screen.queryByText('No artifacts yet')).not.toBeInTheDocument();
+    expect(screen.queryByText('No saved artifacts yet')).not.toBeInTheDocument();
 
     resolveList([artifact('a1', 'report.html')]);
     expect(await screen.findByText('report.html')).toBeInTheDocument();
@@ -283,7 +283,7 @@ describe('SessionArtifactsContainer', () => {
     renderContainer({ artifacts: createMockArtifactServer({ listSessionArtifacts }), withToggle: true });
 
     expect(screen.getByRole('button', { name: 'Artifacts' })).toBeInTheDocument();
-    expect(await screen.findByText('No artifacts yet')).toBeInTheDocument();
+    expect(await screen.findByText('No saved artifacts yet')).toBeInTheDocument();
   });
 
   it('does not list or poll while closed, and refetches each time it is opened', async () => {

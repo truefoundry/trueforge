@@ -74,7 +74,7 @@ describe('SessionArtifactsCard', () => {
       <SessionArtifactsCard artifacts={artifacts} selectedKey={undefined} onOpen={vi.fn()} onShowMore={onShowMore} />,
     );
 
-    expect(screen.getByRole('heading', { name: 'Artifacts' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Saved artifacts' })).toBeInTheDocument();
     // One separator between each consecutive pair of the six visible rows.
     expect(screen.getAllByRole('separator')).toHaveLength(5);
     expect(screen.getByText('a.png')).toBeInTheDocument();
@@ -107,8 +107,8 @@ describe('SessionArtifactsCard', () => {
     render(<SessionArtifactsCard artifacts={[]} loading selectedKey={undefined} onOpen={vi.fn()} />);
 
     expect(screen.getByRole('status', { name: 'Loading artifacts' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Artifacts' })).toBeInTheDocument();
-    expect(screen.queryByText('No artifacts yet')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Saved artifacts' })).toBeInTheDocument();
+    expect(screen.queryByText('No saved artifacts yet')).not.toBeInTheDocument();
   });
 
   it('expands folders that already have an open nested file', () => {
@@ -176,7 +176,28 @@ describe('SessionArtifactsCard', () => {
 
   it('shows an empty state without rows', () => {
     render(<SessionArtifactsCard artifacts={[]} selectedKey={undefined} onOpen={vi.fn()} />);
-    expect(screen.getByText('No artifacts yet')).toBeInTheDocument();
+    expect(screen.getByText('No saved artifacts yet')).toBeInTheDocument();
+  });
+
+  it('lists sandbox output files above saved artifacts', () => {
+    const onOpenOutput = vi.fn();
+    render(
+      <SessionArtifactsCard
+        artifacts={artifacts.slice(0, 1)}
+        selectedKey={undefined}
+        onOpen={vi.fn()}
+        outputFiles={[
+          { name: 'report.csv', path: '/tmp/report.csv' },
+          { name: 'notes.txt', path: '/tmp/notes.txt' },
+        ]}
+        onOpenOutput={onOpenOutput}
+      />,
+    );
+
+    expect(screen.getByRole('region', { name: 'Output' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Saved artifacts' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'report.csv' }));
+    expect(onOpenOutput).toHaveBeenCalledWith({ name: 'report.csv', path: '/tmp/report.csv' });
   });
 
   it('hides the toggle when everything fits', () => {
