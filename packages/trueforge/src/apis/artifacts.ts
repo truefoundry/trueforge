@@ -1,5 +1,6 @@
 import { OpenAPIHono, type RouteHandler } from '@hono/zod-openapi';
 import { InvalidPageTokenError } from '@truefoundry/trueforge-core/agent-session';
+import { artifactFilesPrefix } from '@truefoundry/trueforge-core/core';
 import { HTTPException } from 'hono/http-exception';
 import { callerArtifactRoleGrantSubjects } from '../auth/authorizer';
 import type { RequestContext, ResolveRequestContext } from '../auth/identity';
@@ -156,8 +157,13 @@ export function createArtifactsRouter<TTransaction>(deps: ArtifactsRouterDeps<TT
   const deleteHandler: RouteHandler<typeof deleteArtifactRoute> = async c => {
     const { artifact_id } = c.req.valid('param');
     const requestContext = deps.resolveRequestContext(c);
+    const { tenant_id } = requestContext;
     await getCallerArtifact({ requestContext, artifact_id, action: 'MANAGE' });
-    await deps.artifactStore.deleteArtifact({ tenant_id: requestContext.tenant_id, artifact_id });
+    // Files go first so a failed file delete leaves the artifact in place to retry.
+    await deps
+      .resolveObjectStore(tenant_id)
+      ?.deleteObjects({ prefix: artifactFilesPrefix({ tenant_id, artifact_id }) });
+    await deps.artifactStore.deleteArtifact({ tenant_id, artifact_id });
     return c.json({}, 200);
   };
 

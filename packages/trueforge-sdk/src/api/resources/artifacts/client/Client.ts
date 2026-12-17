@@ -250,7 +250,7 @@ export class ArtifactsClient {
     }
 
     /**
-     * Delete an artifact with its versions and access grants. Only its creator or a manager may delete it.
+     * Delete an artifact with its versions, stored files and access grants. Only its creator or a manager may delete it.
      *
      * @param {string} artifact_id - Artifact identifier.
      * @param {ArtifactsClient.RequestOptions} requestOptions - Request-specific configuration.

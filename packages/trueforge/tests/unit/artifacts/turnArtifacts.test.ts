@@ -27,6 +27,7 @@ const OBJECT_STORE: IObjectStore = {
   presignPut: () => Promise.resolve({ url: 'https://s3.test/a', headers: {} }),
   presignGet: () => Promise.resolve('https://s3.test/a'),
   listObjects: () => Promise.resolve([]),
+  deleteObjects: () => Promise.resolve(),
 };
 const FILES_METADATA = { entry_point: 'index.html', total_bytes: 5, root_path: 'artifacts/t1/art-new/p1' };
 

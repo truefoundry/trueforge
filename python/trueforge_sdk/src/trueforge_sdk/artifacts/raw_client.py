@@ -205,7 +205,7 @@ class RawArtifactsClient:
         self, *, artifact_id: str, request_options: typing.Optional[RequestOptions] = None
     ) -> HttpResponse[DeleteArtifactResponse]:
         """
-        Delete an artifact with its versions and access grants. Only its creator or a manager may delete it.
+        Delete an artifact with its versions, stored files and access grants. Only its creator or a manager may delete it.
 
         Parameters
         ----------
@@ -218,7 +218,7 @@ class RawArtifactsClient:
         Returns
         -------
         HttpResponse[DeleteArtifactResponse]
-            Artifact deleted.
+            Artifact and its files deleted.
         """
         _response = self._client_wrapper.httpx_client.request(
             f"api/v1/artifacts/{encode_path_param(artifact_id)}",
@@ -652,7 +652,7 @@ class AsyncRawArtifactsClient:
         self, *, artifact_id: str, request_options: typing.Optional[RequestOptions] = None
     ) -> AsyncHttpResponse[DeleteArtifactResponse]:
         """
-        Delete an artifact with its versions and access grants. Only its creator or a manager may delete it.
+        Delete an artifact with its versions, stored files and access grants. Only its creator or a manager may delete it.
 
         Parameters
         ----------
@@ -665,7 +665,7 @@ class AsyncRawArtifactsClient:
         Returns
         -------
         AsyncHttpResponse[DeleteArtifactResponse]
-            Artifact deleted.
+            Artifact and its files deleted.
         """
         _response = await self._client_wrapper.httpx_client.request(
             f"api/v1/artifacts/{encode_path_param(artifact_id)}",

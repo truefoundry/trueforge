@@ -38,11 +38,16 @@ const DIRECTORIES: Record<string, ObjectStoreEntry[]> = {
     { is_dir: false, relative_path: `${ROOT_PATH}/data/a.csv`, size_bytes: 3, last_modified: LAST_MODIFIED },
   ],
 };
+const deletedPrefixes: string[] = [];
 const OBJECT_STORE: IObjectStore = {
   presignPut: () => Promise.reject(new Error('unused')),
   presignGet: ({ relative_path }) => Promise.resolve(`https://s3.test/${relative_path}`),
   listObjects: ({ prefix, single_level }) =>
     single_level ? Promise.resolve(DIRECTORIES[prefix] ?? []) : Promise.reject(new Error('unused')),
+  deleteObjects: ({ prefix }) => {
+    deletedPrefixes.push(prefix);
+    return Promise.resolve();
+  },
 };
 
 const TEAMS: ITeamStore = {
@@ -321,13 +326,24 @@ describe('artifacts router', () => {
     expect((await update({ id: 'missing', body: { name: 'Gone' } })).status).toBe(404);
   });
 
-  it("deletes the caller's artifact", async () => {
+  it("deletes the caller's artifact with its files", async () => {
     const artifact = await createArtifact({ name: 'Temp' });
     const response = await app.request(`/${artifact.id}`, { method: 'DELETE' });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({});
+    expect(deletedPrefixes).toContain(`artifacts/${STANDALONE_REQUEST_CONTEXT.tenant_id}/${artifact.id}/`);
     expect((await app.request(`/${artifact.id}`)).status).toBe(404);
     expect((await app.request(`/${artifact.id}`, { method: 'DELETE' })).status).toBe(404);
+  });
+
+  it('keeps the artifact when deleting its files fails', async () => {
+    const artifact = await createArtifact({ name: 'Kept' });
+    const failing = appAs(STANDALONE_REQUEST_CONTEXT, () => ({
+      ...OBJECT_STORE,
+      deleteObjects: () => Promise.reject(new Error('object store down')),
+    }));
+    expect((await failing.request(`/${artifact.id}`, { method: 'DELETE' })).status).toBe(500);
+    expect((await app.request(`/${artifact.id}`)).status).toBe(200);
   });
 
   describe('access control', () => {
