@@ -790,6 +790,7 @@ describe('sandbox environments API → build controller path', () => {
       } as never;
       jest.mocked(providerUtils.toDaytonaSandboxProvider).mockReturnValue(provider);
       jest.mocked(providerUtils.toSandboxProviderFromRecord).mockReturnValue(provider);
+      return provider as { getBuildStatus: jest.Mock; build: jest.Mock };
     }
 
     async function putEnv(
@@ -829,27 +830,54 @@ describe('sandbox environments API → build controller path', () => {
       return rows.map(row => row.external_ref);
     }
 
-    it('deletes the replaced snapshot on rebuild and the remaining one on delete', async () => {
+    it('keeps the replaced snapshot for one rebuild, then deletes it; delete removes the rest', async () => {
       const { db, publicRouter, buildRouter } = await setup();
       const deleteSnapshot = jest.fn().mockResolvedValue(undefined);
       mockSnapshotProvider(deleteSnapshot);
 
       await putEnv(publicRouter, { name: 'snap-env', build_script: 'pip install pyjokes' });
       await progressPending(buildRouter);
-      expect(deleteSnapshot).not.toHaveBeenCalled();
-
       await putEnv(publicRouter, { name: 'snap-env', build_script: 'pip install requests' });
       await progressPending(buildRouter);
-      const [firstRef, secondRef] = await versionRefs(db, 'snap-env');
-      expect(firstRef).not.toBe(secondRef);
+      expect(deleteSnapshot).not.toHaveBeenCalled();
+
+      await putEnv(publicRouter, { name: 'snap-env', build_script: 'pip install httpx' });
+      await progressPending(buildRouter);
+      const [firstRef, secondRef, thirdRef] = await versionRefs(db, 'snap-env');
+      expect(new Set([firstRef, secondRef, thirdRef]).size).toBe(3);
       expect(deleteSnapshot.mock.calls).toEqual([[{ snapshotRef: firstRef }]]);
 
       deleteSnapshot.mockClear();
       expect((await publicRouter.request('/snap-env', { method: 'DELETE' })).status).toBe(200);
       expect(deleteSnapshot.mock.calls).toEqual(
-        expect.arrayContaining([[{ snapshotRef: firstRef }], [{ snapshotRef: secondRef }]]),
+        expect.arrayContaining([[{ snapshotRef: secondRef }], [{ snapshotRef: thirdRef }]]),
       );
-      expect(deleteSnapshot).toHaveBeenCalledTimes(2);
+    });
+
+    it('deletes the snapshot of a build still running at delete time once it finishes', async () => {
+      const { db, publicRouter, buildRouter } = await setup();
+      const deleteSnapshot = jest.fn().mockResolvedValue(undefined);
+      const { getBuildStatus, build } = mockSnapshotProvider(deleteSnapshot);
+      build.mockResolvedValue({ status: 'pending', reason: 'Snapshot building', metadata: null });
+
+      await putEnv(publicRouter, { name: 'gone-env', build_script: 'pip install pyjokes' });
+      await progressPending(buildRouter);
+      const [ref] = await versionRefs(db, 'gone-env');
+      expect((await publicRouter.request('/gone-env', { method: 'DELETE' })).status).toBe(200);
+
+      deleteSnapshot.mockClear();
+      build.mockClear();
+      getBuildStatus.mockResolvedValue({ status: 'pending', reason: 'Snapshot building', metadata: null });
+      await progressPending(buildRouter);
+      expect(build).not.toHaveBeenCalled();
+      expect(deleteSnapshot).not.toHaveBeenCalled();
+
+      getBuildStatus.mockResolvedValue({ status: 'ready', reason: null, metadata: null });
+      await progressPending(buildRouter);
+      expect(deleteSnapshot.mock.calls).toEqual([[{ snapshotRef: ref }]]);
+
+      const pendingAfter = (await (await buildRouter.request('/pending')).json()) as { data: unknown[] };
+      expect(pendingAfter.data).toEqual([]);
     });
 
     it('keeps a snapshot that another active environment still uses', async () => {

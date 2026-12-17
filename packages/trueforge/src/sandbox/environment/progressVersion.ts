@@ -1,8 +1,14 @@
 /** Progress pending env version: snapshot build only (secrets sync on PUT). */
-import { DAYTONA_SNAPSHOT_NOT_STARTED_REASON, withTimeout } from '@truefoundry/trueforge-core/core';
+import {
+  DAYTONA_SNAPSHOT_NOT_STARTED_REASON,
+  extractErrorLogFields,
+  withTimeout,
+  type DaytonaSandboxEnvironment,
+  type DaytonaSandboxProvider,
+} from '@truefoundry/trueforge-core/core';
 import { HTTPException } from 'hono/http-exception';
 import type { Logger } from 'winston';
-import type { ISandboxEnvironmentStore } from '../../db/sandboxEnvironmentStore';
+import type { ISandboxEnvironmentStore, SandboxEnvironmentVersionForProgress } from '../../db/sandboxEnvironmentStore';
 import type { ISandboxProviderStore } from '../../db/sandboxProviderStore';
 import {
   DAYTONA_RPC_TIMEOUT_MS,
@@ -12,6 +18,8 @@ import {
   toSandboxStatus,
 } from '../providerUtils';
 import { deleteUnusedSnapshots } from './deleteSnapshots';
+
+const DELETED_ENVIRONMENT_STATUS_REASON = 'Sandbox environment deleted';
 
 export async function progressSandboxEnvironmentVersion({
   sandboxEnvironmentStore,
@@ -48,8 +56,13 @@ export async function progressSandboxEnvironmentVersion({
     manifest: pending.manifest,
   });
 
-  // Set once this version replaces an active one built on a different snapshot.
-  let superseded_ref: string | undefined;
+  if (pending.environment_deleted) {
+    await cleanUpDeletedEnvironmentBuild({ sandboxEnvironmentStore, provider, environment, pending, logger });
+    return;
+  }
+
+  // Set once this version replaces the active one: the snapshots to keep through the cleanup.
+  let kept_refs: Set<string> | undefined;
   try {
     const status = await withTimeout(
       provider.getBuildStatus(environment),
@@ -68,8 +81,8 @@ export async function progressSandboxEnvironmentVersion({
       });
       const activated = await sandboxEnvironmentStore.markVersionReady({ environment_version_id });
       if (activated?.version.id === environment_version_id && previous?.version.id !== environment_version_id) {
-        const previous_ref = previous?.version.external_ref;
-        superseded_ref = previous_ref !== pending.external_ref ? previous_ref : undefined;
+        // The replaced snapshot stays: a turn that resolved it before this switch may still create a sandbox from it.
+        kept_refs = new Set([pending.external_ref, ...(previous ? [previous.version.external_ref] : [])]);
       }
     } else if (built.status === 'failed') {
       await sandboxEnvironmentStore.markVersionFailed({
@@ -92,12 +105,61 @@ export async function progressSandboxEnvironmentVersion({
   }
 
   // After activation, so new sessions already resolve the new snapshot.
-  if (superseded_ref !== undefined) {
+  if (kept_refs !== undefined) {
+    const keep = kept_refs;
+    let refs: string[];
+    try {
+      refs = await sandboxEnvironmentStore.listVersionExternalRefs({ environment_id: pending.environment_id });
+    } catch (error) {
+      logger.warn('Sandbox environment snapshot cleanup skipped', {
+        environment_id: pending.environment_id,
+        ...extractErrorLogFields(error),
+      });
+      return;
+    }
     await deleteUnusedSnapshots({
-      candidate_refs: [superseded_ref],
+      candidate_refs: refs.filter(ref => !keep.has(ref)),
       sandboxEnvironmentStore,
       provider,
       logger,
     });
   }
+}
+
+/**
+ * The environment was deleted while this version was pending. Its build may still register the
+ * snapshot after the delete's own cleanup, so wait for the build to end, delete the snapshot, and
+ * take the version out of the build queue. A build that never started is not started now.
+ */
+async function cleanUpDeletedEnvironmentBuild({
+  sandboxEnvironmentStore,
+  provider,
+  environment,
+  pending,
+  logger,
+}: {
+  sandboxEnvironmentStore: ISandboxEnvironmentStore;
+  provider: DaytonaSandboxProvider;
+  environment: DaytonaSandboxEnvironment;
+  pending: SandboxEnvironmentVersionForProgress;
+  logger: Logger;
+}): Promise<void> {
+  const status = await withTimeout(
+    provider.getBuildStatus(environment),
+    DAYTONA_RPC_TIMEOUT_MS,
+    'sandbox environment getBuildStatus',
+  );
+  if (status.status === 'pending' && status.reason !== DAYTONA_SNAPSHOT_NOT_STARTED_REASON) {
+    return;
+  }
+  await deleteUnusedSnapshots({
+    candidate_refs: [pending.external_ref],
+    sandboxEnvironmentStore,
+    provider,
+    logger,
+  });
+  await sandboxEnvironmentStore.markVersionFailed({
+    environment_version_id: pending.id,
+    status_reason: DELETED_ENVIRONMENT_STATUS_REASON,
+  });
 }

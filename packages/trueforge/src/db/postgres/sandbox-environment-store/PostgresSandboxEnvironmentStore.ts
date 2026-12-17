@@ -449,7 +449,6 @@ export class PostgresSandboxEnvironmentStore implements ISandboxEnvironmentStore
         ON tip.environment_id = version.environment_id
        AND tip.version = version.version
       WHERE version.status = 'pending'
-        AND environment.lifecycle_stage = 'active'
       ORDER BY version.created_at ASC
     `.execute(db);
     return rows.rows.map(row => row.id);
@@ -470,11 +469,11 @@ export class PostgresSandboxEnvironmentStore implements ISandboxEnvironmentStore
         'ver.environment_id',
         'ver.version',
         'ver.external_ref',
+        'env.lifecycle_stage',
         'ver.manifest',
         'ver.internal_metadata',
       ])
       .where('ver.id', '=', input.environment_version_id)
-      .where('env.lifecycle_stage', '=', 'active')
       .executeTakeFirst();
     if (!row) {
       return undefined;
@@ -486,6 +485,7 @@ export class PostgresSandboxEnvironmentStore implements ISandboxEnvironmentStore
       environment_name: row.environment_name,
       version: row.version,
       external_ref: row.external_ref,
+      environment_deleted: row.lifecycle_stage === 'deleted',
       manifest: parseStoredSandboxEnvironmentManifest(row.manifest),
       internal_metadata: SandboxEnvironmentVersionInternalMetadataSchema.parse(row.internal_metadata),
     };

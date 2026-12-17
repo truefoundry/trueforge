@@ -30,6 +30,7 @@ const PENDING = {
     image: { type: 'build' as const, build_script: 'pip install pyjokes' },
   },
   internal_metadata: { secrets: [] as { key: string; id: string }[] },
+  environment_deleted: false,
 };
 
 const PROVIDER_RECORD = {
@@ -53,6 +54,7 @@ function makeStores(options?: { pending?: typeof PENDING | null; provider?: type
     getSandboxEnvironmentVersion: jest.fn().mockResolvedValue(pending),
     getActiveEnvironment: jest.fn().mockResolvedValue(undefined),
     markVersionReady: jest.fn().mockResolvedValue(undefined),
+    listVersionExternalRefs: jest.fn().mockResolvedValue([]),
     listExternalRefsInUse: jest.fn().mockResolvedValue([]),
     markVersionFailed: jest.fn().mockResolvedValue(undefined),
     listSecretsByEnvironment: jest.fn().mockResolvedValue([]),
@@ -186,38 +188,31 @@ describe('progressSandboxEnvironmentVersion', () => {
       return { ...stores, deleteSnapshot, run };
     }
 
-    it('deletes the previous active snapshot once the rebuilt version is active', async () => {
+    it('keeps the snapshot it replaced for turns that resolved it, and deletes older ones', async () => {
       const { run, deleteSnapshot, envStore } = rebuild({
         previous: activeVersion({ id: 'ver-1', external_ref: 'trueforge-old' }),
         activated: activeVersion({ id: 'ver-2', external_ref: 'trueforge-new' }),
       });
+      envStore.listVersionExternalRefs.mockResolvedValue(['trueforge-oldest', 'trueforge-old', 'trueforge-new']);
 
       await run();
 
-      expect(envStore.listExternalRefsInUse).toHaveBeenCalledWith({ external_refs: ['trueforge-old'] });
-      expect(deleteSnapshot).toHaveBeenCalledWith({ snapshotRef: 'trueforge-old' });
+      expect(envStore.listVersionExternalRefs).toHaveBeenCalledWith({ environment_id: 'env-1' });
+      expect(envStore.listExternalRefsInUse).toHaveBeenCalledWith({ external_refs: ['trueforge-oldest'] });
+      expect(deleteSnapshot).toHaveBeenCalledTimes(1);
+      expect(deleteSnapshot).toHaveBeenCalledWith({ snapshotRef: 'trueforge-oldest' });
       expect(deleteSnapshot.mock.invocationCallOrder[0]).toBeGreaterThan(
         envStore.markVersionReady.mock.invocationCallOrder[0] ?? Infinity,
       );
     });
 
-    it('keeps a previous snapshot that another active environment still uses', async () => {
+    it('keeps an older snapshot that another active environment still uses', async () => {
       const { run, deleteSnapshot, envStore } = rebuild({
         previous: activeVersion({ id: 'ver-1', external_ref: 'trueforge-old' }),
         activated: activeVersion({ id: 'ver-2', external_ref: 'trueforge-new' }),
       });
-      envStore.listExternalRefsInUse.mockResolvedValue(['trueforge-old']);
-
-      await run();
-
-      expect(deleteSnapshot).not.toHaveBeenCalled();
-    });
-
-    it('keeps the snapshot when the new version reuses it', async () => {
-      const { run, deleteSnapshot } = rebuild({
-        previous: activeVersion({ id: 'ver-1', external_ref: 'trueforge-new' }),
-        activated: activeVersion({ id: 'ver-2', external_ref: 'trueforge-new' }),
-      });
+      envStore.listVersionExternalRefs.mockResolvedValue(['trueforge-oldest', 'trueforge-old', 'trueforge-new']);
+      envStore.listExternalRefsInUse.mockResolvedValue(['trueforge-oldest']);
 
       await run();
 
@@ -226,7 +221,8 @@ describe('progressSandboxEnvironmentVersion', () => {
 
     it('deletes nothing for the first version of an environment', async () => {
       const first = activeVersion({ id: 'ver-2', external_ref: 'trueforge-new' });
-      const { run, deleteSnapshot } = rebuild({ previous: first, activated: first });
+      const { run, deleteSnapshot, envStore } = rebuild({ previous: first, activated: first });
+      envStore.listVersionExternalRefs.mockResolvedValue(['trueforge-new']);
 
       await run();
 
@@ -234,10 +230,11 @@ describe('progressSandboxEnvironmentVersion', () => {
     });
 
     it('deletes nothing when a newer version is already active', async () => {
-      const { run, deleteSnapshot } = rebuild({
+      const { run, deleteSnapshot, envStore } = rebuild({
         previous: activeVersion({ id: 'ver-3', external_ref: 'trueforge-newer' }),
         activated: activeVersion({ id: 'ver-3', external_ref: 'trueforge-newer' }),
       });
+      envStore.listVersionExternalRefs.mockResolvedValue(['trueforge-oldest', 'trueforge-new', 'trueforge-newer']);
 
       await run();
 
@@ -249,6 +246,7 @@ describe('progressSandboxEnvironmentVersion', () => {
         previous: activeVersion({ id: 'ver-1', external_ref: 'trueforge-old' }),
         activated: activeVersion({ id: 'ver-2', external_ref: 'trueforge-new' }),
       });
+      envStore.listVersionExternalRefs.mockResolvedValue(['trueforge-oldest', 'trueforge-old', 'trueforge-new']);
       deleteSnapshot.mockRejectedValue(Object.assign(new Error('Access denied'), { statusCode: 403 }));
       const warn = jest.spyOn(logger, 'warn');
 
@@ -257,8 +255,71 @@ describe('progressSandboxEnvironmentVersion', () => {
       expect(envStore.markVersionFailed).not.toHaveBeenCalled();
       expect(warn).toHaveBeenCalledWith(
         'Sandbox environment snapshot delete failed',
-        expect.objectContaining({ snapshot_ref: 'trueforge-old' }),
+        expect.objectContaining({ snapshot_ref: 'trueforge-oldest' }),
       );
+    });
+  });
+
+  describe('pending version of a deleted environment', () => {
+    function deletedEnvironment(status: { status: string; reason: string | null }) {
+      const stores = makeStores({ pending: { ...PENDING, environment_deleted: true } });
+      const build = jest.fn();
+      const deleteSnapshot = jest.fn().mockResolvedValue(undefined);
+      mockProvider({
+        getBuildStatus: jest.fn().mockResolvedValue({ ...status, metadata: null }),
+        build,
+        deleteSnapshot,
+      });
+      const run = () =>
+        progressSandboxEnvironmentVersion({
+          sandboxEnvironmentStore: stores.sandboxEnvironmentStore,
+          sandboxProviderStore: stores.sandboxProviderStore,
+          environment_version_id: 'ver-1',
+          logger,
+        });
+      return { ...stores, build, deleteSnapshot, run };
+    }
+
+    it('waits for a build that is still running, so its snapshot is not registered after cleanup', async () => {
+      const { run, build, deleteSnapshot, envStore } = deletedEnvironment({
+        status: 'pending',
+        reason: 'Snapshot building',
+      });
+
+      await run();
+
+      expect(build).not.toHaveBeenCalled();
+      expect(deleteSnapshot).not.toHaveBeenCalled();
+      expect(envStore.markVersionFailed).not.toHaveBeenCalled();
+    });
+
+    it('deletes the snapshot once the build has finished, then leaves the queue', async () => {
+      const { run, build, deleteSnapshot, envStore } = deletedEnvironment({ status: 'ready', reason: null });
+
+      await run();
+
+      expect(build).not.toHaveBeenCalled();
+      expect(envStore.markVersionReady).not.toHaveBeenCalled();
+      expect(deleteSnapshot).toHaveBeenCalledWith({ snapshotRef: 'trueforge-abc' });
+      expect(envStore.markVersionFailed).toHaveBeenCalledWith({
+        environment_version_id: 'ver-1',
+        status_reason: 'Sandbox environment deleted',
+      });
+    });
+
+    it('never starts a build that had not started', async () => {
+      const { run, build, envStore } = deletedEnvironment({
+        status: 'pending',
+        reason: DAYTONA_SNAPSHOT_NOT_STARTED_REASON,
+      });
+
+      await run();
+
+      expect(build).not.toHaveBeenCalled();
+      expect(envStore.markVersionFailed).toHaveBeenCalledWith({
+        environment_version_id: 'ver-1',
+        status_reason: 'Sandbox environment deleted',
+      });
     });
   });
 });

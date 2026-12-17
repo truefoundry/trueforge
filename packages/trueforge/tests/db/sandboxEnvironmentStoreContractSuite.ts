@@ -180,4 +180,16 @@ export function runSandboxEnvironmentStoreContractSuite<TTransaction>(
     expect([...inUse].sort()).toEqual(['ref-first-env', 'ref-first-pending']);
     await expect(store.listExternalRefsInUse({ external_refs: [] })).resolves.toEqual([]);
   });
+
+  // A build still running at delete time would otherwise register its snapshot after cleanup.
+  it('keeps the pending tip of a deleted environment in the build queue, marked as deleted', async () => {
+    const store = getStore();
+    const created = await createEnvironment(store, 'first-env');
+    await store.deleteEnvironment({ tenant_id: TENANT, name: 'first-env' });
+
+    await expect(store.listLatestPendingVersions()).resolves.toEqual([created.version.id]);
+    await expect(
+      store.getSandboxEnvironmentVersion({ environment_version_id: created.version.id }),
+    ).resolves.toMatchObject({ external_ref: 'ref-first-env', environment_deleted: true });
+  });
 }

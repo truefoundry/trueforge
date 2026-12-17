@@ -115,6 +115,8 @@ export interface SandboxEnvironmentVersionForProgress {
   external_ref: string;
   manifest: StoredSandboxEnvironmentManifest;
   internal_metadata: SandboxEnvironmentVersionInternalMetadata;
+  /** The environment was deleted while this version was pending; its build is only cleaned up. */
+  environment_deleted: boolean;
 }
 
 export interface GetSandboxEnvironmentVersionInput {
@@ -303,9 +305,12 @@ export interface ISandboxEnvironmentStore<TTransaction = never> {
     input: UpsertSandboxEnvironmentInput,
     transaction?: TTransaction,
   ): Promise<SandboxEnvironmentWithVersion>;
-  /** Latest pending version id per environment across tenants (oldest first). */
+  /**
+   * Latest pending version id per environment across tenants (oldest first), deleted environments
+   * included so a build still running at delete time gets its snapshot cleaned up.
+   */
   listLatestPendingVersions(transaction?: TTransaction): Promise<string[]>;
-  /** Version row + parent fields for controller progress. */
+  /** Version row + parent fields for controller progress, also when the environment was deleted. */
   getSandboxEnvironmentVersion(
     input: GetSandboxEnvironmentVersionInput,
     transaction?: TTransaction,
