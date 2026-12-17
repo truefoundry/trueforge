@@ -1,5 +1,273 @@
 # @truefoundry/trueforge
 
+## 0.190.0
+
+### Patch Changes
+
+- 8b11400: Store session shares as resource role grants (`resource_type`, `resource_id`, `role`) in `access_control`; tenant-wide shares are stored as a `user` grant on `*`. Session grants no longer include `granted_by_subject`.
+- 68978fb: Breaking: `POST /api/internal/list-permissions` changed its request and response shapes. Requests now send `resources: [{ resource_type, resource_ids }]` instead of a single top-level `resource_type` and `resource_ids`, and responses return `data` as an array with one `{ type, permissions }` entry per requested type instead of a single object, with per-type actions for sessions and artifacts. Direct callers of the internal SDK `listPermissions` method must update their requests and response handling.
+- fd02f31: Add access-control store reads and writes for role grants and `getOwnedIds` on the artifact store. `POST /api/internal/list-permissions` now takes `resources` and returns one `{ type, permissions }` per type, adds `artifact` resources (`READ`, `WRITE`, `MANAGE`), and resolves access shared through role grants, including artifact grants to the caller's teams and virtual account. Sessions report `USE` to their owner and to anyone they are shared with. Add `GET /api/v1/role-assignments` to list who holds a role on an artifact, and `POST /api/v1/role-assignments` to grant and revoke artifact roles; granting a role to the artifact creator is rejected. Artifact get, files, update and listing (API and agent tools) honour granted roles, so editors' agents can push versions to shared artifacts; artifacts the caller cannot read return 404 / "Artifact not found".
+- 7953662: Set `canonical_model` on model-catalog presets that were missing it so Auto routing can resolve provider-neutral ids.
+- 35958e3: Open the clicked MCP server from agent config chips instead of always selecting the first mounted server.
+- d3cb9f3: Let users drag a divider to resize Agent Config beside the chat pane.
+- 62148d9: Enforce the tenant agent create permission on `POST /agents`.
+- 412ee3d: Keep an existing MCP connector's tool and approval policy when another connector or skill is toggled in the draft composer.
+- 7af1f77: Add a refresh button to the Agent Details tab bar that reloads the sessions list on the Sessions tab.
+- 2ec802b: Show the wall-clock time of each Agent steps group on the right of its header.
+- 8973d91: Replace the maximize icon on chat artifact cards with a save icon that asks the agent to push that sandbox path as a new artifact.
+- c49373d: Add an Artifacts switch to agent runtime config and a New Chat Artifacts toggle that remembers when the user turns it off.
+- 13bc4e5: Open Artifacts page previews in a large side drawer instead of a resizable split pane, and lay out the artifacts list like Agents and Schedules (full-bleed table on card background).
+- 5ee1b1d: Add `config.artifacts.enabled` to the agent spec (default `false`, requires the sandbox); when on, the agent gets `push_artifact`, `pull_artifact` and `list_artifacts`. Capabilities report artifacts as `disabled` when the feature flag is on but no sandbox is available.
+- 55d0481: Redesign the Auto model routing picker as a centered modal with a provider pane on the left and that provider's models on the right. Each model's tier coverage (Basic, Standard, Advanced, Frontier) now shows as a green check or a muted dash instead of the slider, on both the picker and the saved-models card. The picker's footer shows the selection count alongside what still blocks saving (too few models, an uncovered tier, or a flagged model), and its Save commits the chosen list via the API; closing the modal any other way discards the edits.
+
+  Redesign the Auto model routing settings screen: a header carries the title, the on/off switch, a short explanation, and an "Add Models" button, and the chosen models are listed below in a per-provider accordion where each row shows its tier coverage and a trash button that removes it and saves immediately. Flipping the switch on opens the picker, whose Save turns Auto on together with the chosen list.
+
+  Bring Auto model routing to the standalone Models settings. When the capability is enabled, a header carries the Auto switch, and the configured providers become accordion cards whose model rows gain a "Use in Auto" switch and per-tier coverage. With Auto on, each toggle saves the candidate list right away (reverting with an error if the server refuses), turning on with no saved list builds the first list as a draft that a "Turn on Auto" button commits once valid, and a model can't be removed while Auto still uses it.
+
+- d386d1c: The Auto model routing settings card links to the Auto routing docs with a Learn more link after its description.
+- d80865a: Show catalog row descriptions beside the row on hover (clear of trailing controls, flip when needed) and fix row padding.
+- 4429070: Ellipsize long chat header titles in the available space instead of overflowing the action row.
+- 3653b1a: Animate chat artifact preview maximize and minimize transitions.
+- 563706b: Show calls made by a Code Mode script one level below the sandbox card that ran them, and add metrics for Code Mode approval wait time, pending approvals, refused calls, and dispatch failures.
+- d5bdd12: Tool calls made from inside a Code Mode script now ask for approval instead of being refused. A gated
+  call parks the script, raises an approval card naming the sandbox run that made it, and resumes with
+  the user's answer. The decision is made only on the host: the sandbox MCP client no longer runs its
+  own destructive-tool check, and the new `CODE_MODE_APPROVALS_ENABLED` flag (default off) turns the
+  wait on. The Sandbox owns the approval broker and enable flag; the orchestrator drains, settles, and
+  cancels through that shared reference.
+
+  A refused call is an answer rather than a failure, so `call_tool` returns a `ToolCallDenied` instead
+  of raising: its `cause` separates a person's "no" from a wait that timed out, and a tool that ran and
+  genuinely broke still raises. The card counts down to the deadline so it is clear how long is left to
+  answer, and reads as expired once it passes. Approving a tool for the session also clears any other
+  calls already waiting on that tool. `tool.approval_required` gained `sandbox_source_tool_call_id` and
+  `expires_at`, and its `tool_calls` may now carry a whole tool call rather than a reference, since no
+  model message names a harness-minted call.
+
+  A gated call waits `CODE_MODE_APPROVAL_TIMEOUT_MS` (default 1 minute) for an answer. The sandbox run
+  waiting on it now outlives the whole wait, covering the decision window and the MCP call an allow
+  replays, so it is no longer killed before the answer lands; an operator who configured a longer
+  `exec_timeout_ms` keeps it. The default `exec_timeout_ms` is also raised from 1 minute to 2 minutes.
+
+- 5d5cb73: Add capability-gated artifact attachment in the composer plus menu, with a searchable infinite-scroll picker, file/folder attachment icons, and a session artifacts panel header separator.
+- 2eff0f7: Make incoming HTTP request header size configurable via `MAX_HTTP_HEADER_SIZE_BYTES`, passed to the Node HTTP(S) server `maxHeaderSize` option. When unset, Node's own limit applies (16 KB unless `--max-http-header-size` is set).
+- 23caeb8: Stop alerting on control loop failures the server already reports (its 5xx responses and database connection errors); the controller still logs them and alerts on the rest.
+- 9a8a7eb: Show the Created by username tooltip below the label so it no longer blocks clicks on the agent name in the Agents Registry.
+- 38d50e2: Add column sorting to the Artifacts, Environments, Schedules, and Agents list tables through a shared `DataTable` built on TanStack Table. Clicking a sortable header cycles ascending, descending, then unsorted, reordering only the rows already loaded on the current page.
+- c67b6e4: Emit resolved MCP tool info for deferred `call_tool` invocations on their finish stream delta and persist the resolved tool info on the final `model.message` event.
+- ed57ff1: Match deny reason input height and radius to the submit button in tool approval.
+- d4f704f: Clarify the locked-environment hint once a chat has started.
+- 0ca37fc: Drop chat history title hover scroll, and give the session artifacts column a full-height left edge.
+- decb216: Accept optional `metadata` on `POST /api/internal/sessions/get-or-create-by-external-id`. It is applied only when the session is created and ignored when the session already exists, so callers no longer need a follow-up `PATCH /api/v1/sessions/{id}`.
+- 257315f: Keep composer draft text when switching between Assistant and a saved agent.
+- 99b108d: Convert very large pasted text in the composer into a text attachment with a paste icon. Clicking a pasted-text attachment chip opens it in the file preview panel.
+- 19149ac: Return users to the page they opened after login.
+- d4eb3c4: Reload MCP connector auth and tools after Connect Now instead of reusing a cached unauthenticated connector.
+- 3e208c4: New chats with a sandbox send `config.artifacts.enabled: true` when artifacts are enabled for the tenant.
+- 53e8b53: Security: refresh body-parser, cross-spawn, follow-redirects, node-forge and tar in the lockfile (pnpm up) and bump the direct ws dependency, fixing Critical/High advisories in the server image.
+- f174912: Split the object store from artifacts in server config. `S3_CONFIG` becomes `OBJECT_STORE_SETTINGS`, a JSON object with `type` and `uri` (`s3://<bucket>[/<prefix>]`; the prefix defaults to `trueforge`). `ARTIFACTS` becomes `ARTIFACTS_ENABLED` and `ARTIFACTS_TENANT_ALLOWLIST`; the per-version limits are fixed at 25 files and 25 MB.
+- c2cd435: Open the cloned agent after a successful Clone.
+- e126450: Auto model routing now works in open source mode. Configure a decision model under Settings → Models, then choose the models Auto may pick from.
+- b896c81: Tool calls covered by an approval policy now clear from their own user.tool_approval events instead of the client matching the policy against pending calls. A call that already has a result is no longer shown as waiting for approval.
+- 0df0369: Capture PostHog web vitals
+- 0b0a4d3: Keep chat readable beside a file preview by clamping preview width to different floors when the session artifacts list is open or closed.
+- f0125fc: Render successful `push_artifact` tool results in chat as a sandbox-like file chip/thumbnail that opens the shared artifact FilePreview, instead of raw tool JSON.
+- 00021b5: Pin the draft model Reasoning effort menu to the bottom of the model popover so it stays on screen instead of overflowing past the viewport.
+- 3e208c4: Start the 0.190.0 release candidate line.
+- abdb45c: Built-in tool calls saved before server names were added are left as they are. The server no longer rewrites them when it starts.
+- a1788dc: Replace deprecated `prom-client` (and `@hono/prometheus`, which peer-depends on it) with `@prometheus-io/client`.
+- d3e5d8e: Show the running loader after a paused turn is resumed.
+- cae6c86: Add a Reload button in the session details header so users can refetch events, timeline, and metrics without a full page refresh.
+- 5e993f9: Mark timed-out sandbox calls and other tool results with error payloads as failed in the agent step UI.
+- fdc4979: Add a full-screen view for the Task field in the New and Edit Schedule drawer so longer task text is easier to read and edit.
+- 848fe0b: Keep the session timeline mounted and scroll position intact when reloading a running turn.
+- 506e5d0: Add an Artifacts control on the sessions detail header (with icon-only Share) that opens a drawer listing that session's artifacts beside a file preview.
+- 8431dd8: Show a draft or saved badge on the session share screen.
+- d65a7ec: Keep Chat heading and history titles blank until the server-derived first-turn title syncs, instead of filling them with a model-name fallback that blocked the update.
+- abdb45c: `server_name` on built-in tool info is optional, so tool calls saved before it was added still validate. New tool calls always include it.
+- 6cc7e81: Built-in tool calls now always include the name of the server that provides them.
+- 1e4d522: Add `models.names` to the tenant settings API so admins can save a list of model names. Saving the list does not change model selection for Auto, agents, or chats.
+- 32218a0: Align success and error toast status icons with the title on one centered row.
+- a0d68aa: Tool info accepts `trueforge-system` as an alias of `truefoundry-system` for built-in tools. The server continues emitting `truefoundry-system`, and the UI runtime treats both as the same type.
+- 545aa59: On HTTP 401 the UI now pauses API calls, renews the session once via `POST /api/v1/auth/refresh` (shared across tabs), and retries the failed request; it redirects to login only when renewal fails. In TrueFoundry mode the server renews the session through ServiceFoundry; set `TRUEFOUNDRY_CLIENT_IP_HEADER` to match ServiceFoundry's `CLIENT_IP_HEADER` when it is not `CF-Connecting-IP`.
+- 5cb8985: Render unlabeled triple-backtick fences as code blocks (with copy) in agent instructions and chat, instead of treating missing language tags as inline code.
+- f368cf0: Add the `update_artifact` tool to rename an artifact, returning it like the update artifact API. `push_artifact` now takes a file or directory `path` (`entry_point` is optional for a single file) and no longer returns a URL. The artifacts instructions tell the Agent to pull earlier work before editing it and to push files only when the user asks to save, keep, share, publish or export them, or to change an artifact, in any words (the user need not say "artifact"); a rename renames both the artifact and the file it names. A push path containing a symlink is rejected.
+- 343deb4: Let users vertically resize the message edit prompt box so long prompts are easier to review before Save & Rerun.
+- 51819c5: Require the secret again when a model provider or MCP server URL changes, and clear user OAuth tokens on every MCP URL change.
+- 812e1dc: Enforce an agent's `sandbox.file_downloads` setting on the sandbox file download endpoint.
+- 0094f48: Preview sandbox SVG files in a script-free sandboxed iframe (srcdoc) instead of an app-origin image/svg+xml object URL.
+- 36c73f4: Local sandbox commands drop caller-supplied loader and shell startup env vars (LD__, DYLD__, BASH_ENV, ENV, SHELLOPTS, PS4) before the SRT wrapper starts.
+- ad15ceb: Sandbox venv creation no longer bootstraps pip on the host; pip is installed inside the sandbox so venv startup code cannot run outside SRT. ensureVenv re-runs ensurepip when `.venv/bin/pip` is missing, and uses `ensurepip --default-pip` so the unversioned `pip` launcher exists for the pydantic install step.
+- 55e7aa2: Clear saved draft agent preferences on logout so a different account on the same browser does not inherit another user's connector and tool-approval settings.
+- 126ed8e: Close the request-owned MCP connection after `GET /api/v1/mcp-servers/{name}/tools`, so legacy SSE streams no longer outlive the request.
+- f4c1494: Reject MCP tool names that start with `@` so they cannot be confused with tool selectors such as `@all`.
+- c447448: Keep existing memory opt-outs when the memory configuration migration runs.
+- 7cafbb9: Stop a late successful session lookup from opening a shared session after the user starts New Chat.
+- 8958228: Reject the shipped placeholder TrueForge API key when STANDALONE=false.
+- 1b6f75d: Ignore oversized `sandbox_artifacts` fences (> 8 KiB) so malformed input cannot trigger quadratic parsing in the browser.
+- 3655f69: Sanitize PostgreSQL JSON writes containing lone UTF-16 surrogates or NUL characters so turn persistence no longer fails.
+- Updated dependencies [8b11400]
+- Updated dependencies [68978fb]
+- Updated dependencies [fd02f31]
+- Updated dependencies [5ee1b1d]
+- Updated dependencies [563706b]
+- Updated dependencies [048903e]
+- Updated dependencies [d5bdd12]
+- Updated dependencies [dff0eec]
+- Updated dependencies [024d5f4]
+- Updated dependencies [c67b6e4]
+- Updated dependencies [decb216]
+- Updated dependencies [899fc38]
+- Updated dependencies [53e8b53]
+- Updated dependencies [e126450]
+- Updated dependencies [e126450]
+- Updated dependencies [3368627]
+- Updated dependencies [c6d548d]
+- Updated dependencies [3e208c4]
+- Updated dependencies [1105244]
+- Updated dependencies [abdb45c]
+- Updated dependencies [6cc7e81]
+- Updated dependencies [1e4d522]
+- Updated dependencies [a0d68aa]
+- Updated dependencies [f368cf0]
+- Updated dependencies [c5ed857]
+  - @truefoundry/trueforge-sdk@0.190.0
+  - @truefoundry/trueforge-core@0.190.0
+
+## 0.190.0-rc.1
+
+### Patch Changes
+
+- 8b11400: Store session shares as resource role grants (`resource_type`, `resource_id`, `role`) in `access_control`; tenant-wide shares are stored as a `user` grant on `*`. Session grants no longer include `granted_by_subject`.
+- 68978fb: Breaking: `POST /api/internal/list-permissions` changed its request and response shapes. Requests now send `resources: [{ resource_type, resource_ids }]` instead of a single top-level `resource_type` and `resource_ids`, and responses return `data` as an array with one `{ type, permissions }` entry per requested type instead of a single object, with per-type actions for sessions and artifacts. Direct callers of the internal SDK `listPermissions` method must update their requests and response handling.
+- fd02f31: Add access-control store reads and writes for role grants and `getOwnedIds` on the artifact store. `POST /api/internal/list-permissions` now takes `resources` and returns one `{ type, permissions }` per type, adds `artifact` resources (`READ`, `WRITE`, `MANAGE`), and resolves access shared through role grants, including artifact grants to the caller's teams and virtual account. Sessions report `USE` to their owner and to anyone they are shared with. Add `GET /api/v1/role-assignments` to list who holds a role on an artifact, and `POST /api/v1/role-assignments` to grant and revoke artifact roles; granting a role to the artifact creator is rejected. Artifact get, files, update and listing (API and agent tools) honour granted roles, so editors' agents can push versions to shared artifacts; artifacts the caller cannot read return 404 / "Artifact not found".
+- 7953662: Set `canonical_model` on model-catalog presets that were missing it so Auto routing can resolve provider-neutral ids.
+- 35958e3: Open the clicked MCP server from agent config chips instead of always selecting the first mounted server.
+- d3cb9f3: Let users drag a divider to resize Agent Config beside the chat pane.
+- 62148d9: Enforce the tenant agent create permission on `POST /agents`.
+- 412ee3d: Keep an existing MCP connector's tool and approval policy when another connector or skill is toggled in the draft composer.
+- 7af1f77: Add a refresh button to the Agent Details tab bar that reloads the sessions list on the Sessions tab.
+- 2ec802b: Show the wall-clock time of each Agent steps group on the right of its header.
+- 8973d91: Replace the maximize icon on chat artifact cards with a save icon that asks the agent to push that sandbox path as a new artifact.
+- c49373d: Add an Artifacts switch to agent runtime config and a New Chat Artifacts toggle that remembers when the user turns it off.
+- 13bc4e5: Open Artifacts page previews in a large side drawer instead of a resizable split pane, and lay out the artifacts list like Agents and Schedules (full-bleed table on card background).
+- 5ee1b1d: Add `config.artifacts.enabled` to the agent spec (default `false`, requires the sandbox); when on, the agent gets `push_artifact`, `pull_artifact` and `list_artifacts`. Capabilities report artifacts as `disabled` when the feature flag is on but no sandbox is available.
+- 55d0481: Redesign the Auto model routing picker as a centered modal with a provider pane on the left and that provider's models on the right. Each model's tier coverage (Basic, Standard, Advanced, Frontier) now shows as a green check or a muted dash instead of the slider, on both the picker and the saved-models card. The picker's footer shows the selection count alongside what still blocks saving (too few models, an uncovered tier, or a flagged model), and its Save commits the chosen list via the API; closing the modal any other way discards the edits.
+
+  Redesign the Auto model routing settings screen: a header carries the title, the on/off switch, a short explanation, and an "Add Models" button, and the chosen models are listed below in a per-provider accordion where each row shows its tier coverage and a trash button that removes it and saves immediately. Flipping the switch on opens the picker, whose Save turns Auto on together with the chosen list.
+
+  Bring Auto model routing to the standalone Models settings. When the capability is enabled, a header carries the Auto switch, and the configured providers become accordion cards whose model rows gain a "Use in Auto" switch and per-tier coverage. With Auto on, each toggle saves the candidate list right away (reverting with an error if the server refuses), turning on with no saved list builds the first list as a draft that a "Turn on Auto" button commits once valid, and a model can't be removed while Auto still uses it.
+
+- d386d1c: The Auto model routing settings card links to the Auto routing docs with a Learn more link after its description.
+- d80865a: Show catalog row descriptions beside the row on hover (clear of trailing controls, flip when needed) and fix row padding.
+- 4429070: Ellipsize long chat header titles in the available space instead of overflowing the action row.
+- 3653b1a: Animate chat artifact preview maximize and minimize transitions.
+- 563706b: Show calls made by a Code Mode script one level below the sandbox card that ran them, and add metrics for Code Mode approval wait time, pending approvals, refused calls, and dispatch failures.
+- d5bdd12: Tool calls made from inside a Code Mode script now ask for approval instead of being refused. A gated
+  call parks the script, raises an approval card naming the sandbox run that made it, and resumes with
+  the user's answer. The decision is made only on the host: the sandbox MCP client no longer runs its
+  own destructive-tool check, and the new `CODE_MODE_APPROVALS_ENABLED` flag (default off) turns the
+  wait on. The Sandbox owns the approval broker and enable flag; the orchestrator drains, settles, and
+  cancels through that shared reference.
+
+  A refused call is an answer rather than a failure, so `call_tool` returns a `ToolCallDenied` instead
+  of raising: its `cause` separates a person's "no" from a wait that timed out, and a tool that ran and
+  genuinely broke still raises. The card counts down to the deadline so it is clear how long is left to
+  answer, and reads as expired once it passes. Approving a tool for the session also clears any other
+  calls already waiting on that tool. `tool.approval_required` gained `sandbox_source_tool_call_id` and
+  `expires_at`, and its `tool_calls` may now carry a whole tool call rather than a reference, since no
+  model message names a harness-minted call.
+
+  A gated call waits `CODE_MODE_APPROVAL_TIMEOUT_MS` (default 1 minute) for an answer. The sandbox run
+  waiting on it now outlives the whole wait, covering the decision window and the MCP call an allow
+  replays, so it is no longer killed before the answer lands; an operator who configured a longer
+  `exec_timeout_ms` keeps it. The default `exec_timeout_ms` is also raised from 1 minute to 2 minutes.
+
+- 5d5cb73: Add capability-gated artifact attachment in the composer plus menu, with a searchable infinite-scroll picker, file/folder attachment icons, and a session artifacts panel header separator.
+- 2eff0f7: Make incoming HTTP request header size configurable via `MAX_HTTP_HEADER_SIZE_BYTES`, passed to the Node HTTP(S) server `maxHeaderSize` option. When unset, Node's own limit applies (16 KB unless `--max-http-header-size` is set).
+- 23caeb8: Stop alerting on control loop failures the server already reports (its 5xx responses and database connection errors); the controller still logs them and alerts on the rest.
+- 9a8a7eb: Show the Created by username tooltip below the label so it no longer blocks clicks on the agent name in the Agents Registry.
+- 38d50e2: Add column sorting to the Artifacts, Environments, Schedules, and Agents list tables through a shared `DataTable` built on TanStack Table. Clicking a sortable header cycles ascending, descending, then unsorted, reordering only the rows already loaded on the current page.
+- c67b6e4: Emit resolved MCP tool info for deferred `call_tool` invocations on their finish stream delta and persist the resolved tool info on the final `model.message` event.
+- ed57ff1: Match deny reason input height and radius to the submit button in tool approval.
+- d4f704f: Clarify the locked-environment hint once a chat has started.
+- 0ca37fc: Drop chat history title hover scroll, and give the session artifacts column a full-height left edge.
+- decb216: Accept optional `metadata` on `POST /api/internal/sessions/get-or-create-by-external-id`. It is applied only when the session is created and ignored when the session already exists, so callers no longer need a follow-up `PATCH /api/v1/sessions/{id}`.
+- 257315f: Keep composer draft text when switching between Assistant and a saved agent.
+- 99b108d: Convert very large pasted text in the composer into a text attachment with a paste icon. Clicking a pasted-text attachment chip opens it in the file preview panel.
+- 19149ac: Return users to the page they opened after login.
+- d4eb3c4: Reload MCP connector auth and tools after Connect Now instead of reusing a cached unauthenticated connector.
+- 3e208c4: New chats with a sandbox send `config.artifacts.enabled: true` when artifacts are enabled for the tenant.
+- 53e8b53: Security: refresh body-parser, cross-spawn, follow-redirects, node-forge and tar in the lockfile (pnpm up) and bump the direct ws dependency, fixing Critical/High advisories in the server image.
+- f174912: Split the object store from artifacts in server config. `S3_CONFIG` becomes `OBJECT_STORE_SETTINGS`, a JSON object with `type` and `uri` (`s3://<bucket>[/<prefix>]`; the prefix defaults to `trueforge`). `ARTIFACTS` becomes `ARTIFACTS_ENABLED` and `ARTIFACTS_TENANT_ALLOWLIST`; the per-version limits are fixed at 25 files and 25 MB.
+- c2cd435: Open the cloned agent after a successful Clone.
+- e126450: Auto model routing now works in open source mode. Configure a decision model under Settings → Models, then choose the models Auto may pick from.
+- b896c81: Tool calls covered by an approval policy now clear from their own user.tool_approval events instead of the client matching the policy against pending calls. A call that already has a result is no longer shown as waiting for approval.
+- 0df0369: Capture PostHog web vitals
+- 0b0a4d3: Keep chat readable beside a file preview by clamping preview width to different floors when the session artifacts list is open or closed.
+- f0125fc: Render successful `push_artifact` tool results in chat as a sandbox-like file chip/thumbnail that opens the shared artifact FilePreview, instead of raw tool JSON.
+- 00021b5: Pin the draft model Reasoning effort menu to the bottom of the model popover so it stays on screen instead of overflowing past the viewport.
+- Start the 0.190.0 release candidate line.
+- abdb45c: Built-in tool calls saved before server names were added are left as they are. The server no longer rewrites them when it starts.
+- a1788dc: Replace deprecated `prom-client` (and `@hono/prometheus`, which peer-depends on it) with `@prometheus-io/client`.
+- d3e5d8e: Show the running loader after a paused turn is resumed.
+- cae6c86: Add a Reload button in the session details header so users can refetch events, timeline, and metrics without a full page refresh.
+- 5e993f9: Mark timed-out sandbox calls and other tool results with error payloads as failed in the agent step UI.
+- fdc4979: Add a full-screen view for the Task field in the New and Edit Schedule drawer so longer task text is easier to read and edit.
+- 848fe0b: Keep the session timeline mounted and scroll position intact when reloading a running turn.
+- 506e5d0: Add an Artifacts control on the sessions detail header (with icon-only Share) that opens a drawer listing that session's artifacts beside a file preview.
+- 8431dd8: Show a draft or saved badge on the session share screen.
+- d65a7ec: Keep Chat heading and history titles blank until the server-derived first-turn title syncs, instead of filling them with a model-name fallback that blocked the update.
+- abdb45c: `server_name` on built-in tool info is optional, so tool calls saved before it was added still validate. New tool calls always include it.
+- 6cc7e81: Built-in tool calls now always include the name of the server that provides them.
+- 1e4d522: Add `models.names` to the tenant settings API so admins can save a list of model names. Saving the list does not change model selection for Auto, agents, or chats.
+- 32218a0: Align success and error toast status icons with the title on one centered row.
+- a0d68aa: Tool info accepts `trueforge-system` as an alias of `truefoundry-system` for built-in tools. The server continues emitting `truefoundry-system`, and the UI runtime treats both as the same type.
+- 545aa59: On HTTP 401 the UI now pauses API calls, renews the session once via `POST /api/v1/auth/refresh` (shared across tabs), and retries the failed request; it redirects to login only when renewal fails. In TrueFoundry mode the server renews the session through ServiceFoundry; set `TRUEFOUNDRY_CLIENT_IP_HEADER` to match ServiceFoundry's `CLIENT_IP_HEADER` when it is not `CF-Connecting-IP`.
+- 5cb8985: Render unlabeled triple-backtick fences as code blocks (with copy) in agent instructions and chat, instead of treating missing language tags as inline code.
+- f368cf0: Add the `update_artifact` tool to rename an artifact, returning it like the update artifact API. `push_artifact` now takes a file or directory `path` (`entry_point` is optional for a single file) and no longer returns a URL. The artifacts instructions tell the Agent to pull earlier work before editing it and to push files only when the user asks to save, keep, share, publish or export them, or to change an artifact, in any words (the user need not say "artifact"); a rename renames both the artifact and the file it names. A push path containing a symlink is rejected.
+- 343deb4: Let users vertically resize the message edit prompt box so long prompts are easier to review before Save & Rerun.
+- 51819c5: Require the secret again when a model provider or MCP server URL changes, and clear user OAuth tokens on every MCP URL change.
+- 812e1dc: Enforce an agent's `sandbox.file_downloads` setting on the sandbox file download endpoint.
+- 0094f48: Preview sandbox SVG files in a script-free sandboxed iframe (srcdoc) instead of an app-origin image/svg+xml object URL.
+- 36c73f4: Local sandbox commands drop caller-supplied loader and shell startup env vars (LD__, DYLD__, BASH_ENV, ENV, SHELLOPTS, PS4) before the SRT wrapper starts.
+- ad15ceb: Sandbox venv creation no longer bootstraps pip on the host; pip is installed inside the sandbox so venv startup code cannot run outside SRT. ensureVenv re-runs ensurepip when `.venv/bin/pip` is missing, and uses `ensurepip --default-pip` so the unversioned `pip` launcher exists for the pydantic install step.
+- 55e7aa2: Clear saved draft agent preferences on logout so a different account on the same browser does not inherit another user's connector and tool-approval settings.
+- 126ed8e: Close the request-owned MCP connection after `GET /api/v1/mcp-servers/{name}/tools`, so legacy SSE streams no longer outlive the request.
+- f4c1494: Reject MCP tool names that start with `@` so they cannot be confused with tool selectors such as `@all`.
+- c447448: Keep existing memory opt-outs when the memory configuration migration runs.
+- 7cafbb9: Stop a late successful session lookup from opening a shared session after the user starts New Chat.
+- 8958228: Reject the shipped placeholder TrueForge API key when STANDALONE=false.
+- 1b6f75d: Ignore oversized `sandbox_artifacts` fences (> 8 KiB) so malformed input cannot trigger quadratic parsing in the browser.
+- 3655f69: Sanitize PostgreSQL JSON writes containing lone UTF-16 surrogates or NUL characters so turn persistence no longer fails.
+- Updated dependencies [8b11400]
+- Updated dependencies [68978fb]
+- Updated dependencies [fd02f31]
+- Updated dependencies [5ee1b1d]
+- Updated dependencies [563706b]
+- Updated dependencies [048903e]
+- Updated dependencies [d5bdd12]
+- Updated dependencies [dff0eec]
+- Updated dependencies [024d5f4]
+- Updated dependencies [c67b6e4]
+- Updated dependencies [decb216]
+- Updated dependencies [899fc38]
+- Updated dependencies [53e8b53]
+- Updated dependencies [e126450]
+- Updated dependencies [e126450]
+- Updated dependencies [3368627]
+- Updated dependencies [c6d548d]
+- Updated dependencies
+- Updated dependencies [1105244]
+- Updated dependencies [abdb45c]
+- Updated dependencies [6cc7e81]
+- Updated dependencies [1e4d522]
+- Updated dependencies [a0d68aa]
+- Updated dependencies [f368cf0]
+- Updated dependencies [c5ed857]
+  - @truefoundry/trueforge-sdk@0.190.0-rc.1
+  - @truefoundry/trueforge-core@0.190.0-rc.1
+
 ## 0.189.0
 
 ### Patch Changes
