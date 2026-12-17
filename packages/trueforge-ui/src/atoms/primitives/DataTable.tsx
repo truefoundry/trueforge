@@ -108,10 +108,11 @@ export function DataTable<TData>({
   const totalSize = table.getCenterTotalSize();
 
   return (
-    <Table className={cn('table-fixed', className)} style={{ width: totalSize, minWidth: totalSize }}>
+    // Keep `w-full` from Table so lists fill the page; minWidth grows when columns are dragged wider.
+    <Table className={cn('table-fixed', className)} style={{ minWidth: totalSize }}>
       <colgroup>
         {leafColumns.map(column => (
-          <col key={column.id} style={{ width: column.getSize() }} />
+          <col key={column.id} style={{ width: `${(column.getSize() / totalSize) * 100}%` }} />
         ))}
       </colgroup>
       <TableHeader>
@@ -125,7 +126,6 @@ export function DataTable<TData>({
                 <TableHead
                   key={header.id}
                   className={cn('relative', header.column.columnDef.meta?.headerClassName)}
-                  style={{ width: header.getSize() }}
                   aria-sort={
                     canSort ? (sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : 'none') : undefined
                   }
@@ -172,7 +172,6 @@ export function DataTable<TData>({
                 <TableCell
                   key={cell.id}
                   className={cn('min-w-0 overflow-hidden', cell.column.columnDef.meta?.cellClassName)}
-                  style={{ width: cell.column.getSize() }}
                   onClick={cell.column.columnDef.meta?.cellStopPropagation ? stopCellClick : undefined}
                 >
                   {renderColumnTemplate({ template: cell.column.columnDef.cell, context: cell.getContext() })}

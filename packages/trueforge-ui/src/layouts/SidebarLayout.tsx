@@ -205,6 +205,10 @@ function SidebarNav({ compact = false }: { compact?: boolean }): ReactNode {
   const ArtifactsButton = useSlot('ArtifactsButton');
   // Owned here so New Chat / New Agent stay unselected while the collapsed history flyout is open.
   const [chatHistoryOpen, setChatHistoryOpen] = useState(false);
+  // Expanding unmounts the flyout without its outside-click closer — clear so selection and reopen stay correct.
+  useEffect(() => {
+    if (!compact) setChatHistoryOpen(false);
+  }, [compact]);
   const showNewActions = shell?.isNewChatEnabled !== false;
   const overlayOpen =
     shell?.settingsOpen === true ||
@@ -220,16 +224,18 @@ function SidebarNav({ compact = false }: { compact?: boolean }): ReactNode {
     return (mainItem?.remoteId ?? s.threadListItem.remoteId) != null;
   });
   const onPersistedChat = viewingHistorySession || shell?.pendingSessionId != null;
+  // Only the collapsed flyout counts — ignore stale open state while expanded.
+  const historyFlyoutOpen = compact && chatHistoryOpen;
   const newChatSelected =
     !overlayOpen &&
-    !chatHistoryOpen &&
+    !historyFlyoutOpen &&
     !onPersistedChat &&
     mode?.status === 'active' &&
     !mode.isCreateAgent &&
     shell?.historyAgentFilter?.intent !== 'try-agent';
   // Mirror New Chat: leave New Agent when a persisted history session is active.
   const newAgentSelected =
-    !overlayOpen && !chatHistoryOpen && !onPersistedChat && mode != null && shellIsCreateAgent(mode);
+    !overlayOpen && !historyFlyoutOpen && !onPersistedChat && mode != null && shellIsCreateAgent(mode);
 
   const handleNewChat = () => {
     shell?.setLibraryOpen(false);
