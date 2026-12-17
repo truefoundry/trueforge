@@ -184,9 +184,6 @@ importers:
       '@chat-adapter/slack':
         specifier: ^4.47.0
         version: 4.49.0(@opentelemetry/api@1.10.0)(ai@7.0.118(zod@4.6.7))(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)(zod@4.6.7)
-      '@chat-adapter/state-memory':
-        specifier: ^4.47.0
-        version: 4.49.0(@opentelemetry/api@1.10.0)(ai@7.0.118(zod@4.6.7))(supports-color@8.1.1)(zod@4.6.7)
       '@daytona/sdk':
         specifier: ^0.240.0
         version: 0.240.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
@@ -232,9 +229,6 @@ importers:
       better-sqlite3:
         specifier: ^13.0.3
         version: 13.0.3
-      chat:
-        specifier: ^4.47.0
-        version: 4.49.0(@opentelemetry/api@1.10.0)(ai@7.0.118(zod@4.6.7))(supports-color@8.1.1)(zod@4.6.7)
       cron-parser:
         specifier: ^5.10.1
         version: 5.10.1
@@ -1140,10 +1134,6 @@ packages:
 
   '@chat-adapter/slack@4.49.0':
     resolution: {integrity: sha512-/Fe2RK4GpjaUdZ1d1eA/BBRPAKOQulcXYnfW+AOYH+FJQ7fQjJcf+nfbqrTmowp3u7vFEcz3sXStlUGIXWi+/g==}
-    engines: {node: '>=20'}
-
-  '@chat-adapter/state-memory@4.49.0':
-    resolution: {integrity: sha512-Wx4dKleclpZzOCvCtlxmWc2AUsj4eIkDFtS+jKDCjz5Ca6i7UjivjnTCNEhHV6eGdI/xJk+qDsh+JgM3OwTwew==}
     engines: {node: '>=20'}
 
   '@chevrotain/types@11.1.2':
@@ -9482,16 +9472,6 @@ snapshots:
       - debug
       - supports-color
       - utf-8-validate
-      - workflow
-      - zod
-
-  '@chat-adapter/state-memory@4.49.0(@opentelemetry/api@1.10.0)(ai@7.0.118(zod@4.6.7))(supports-color@8.1.1)(zod@4.6.7)':
-    dependencies:
-      chat: 4.49.0(@opentelemetry/api@1.10.0)(ai@7.0.118(zod@4.6.7))(supports-color@8.1.1)(zod@4.6.7)
-    transitivePeerDependencies:
-      - '@opentelemetry/api'
-      - ai
-      - supports-color
       - workflow
       - zod
 

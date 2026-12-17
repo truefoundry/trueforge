@@ -1,0 +1,78 @@
+import { isBotMention, SlackWebhookVerificationError, verifySlackSignature } from '@chat-adapter/slack/webhook';
+import { z } from 'zod';
+import type { InboundMessage } from './gate';
+
+/** Message subtypes that carry a new message; edits, deletions and channel notices are not conversation. */
+const CONVERSATION_SUBTYPES = new Set(['bot_message', 'file_share', 'thread_broadcast']);
+
+const SlackEventCallbackSchema = z.looseObject({
+  type: z.literal('event_callback'),
+  /** The bot user the event is delivered for. */
+  authorizations: z.array(z.looseObject({ user_id: z.string() })).optional(),
+  event: z.looseObject({
+    type: z.enum(['app_mention', 'message']),
+    channel: z.string(),
+    channel_type: z.string().optional(),
+    ts: z.string(),
+    thread_ts: z.string().optional(),
+    user: z.string().optional(),
+    bot_id: z.string().optional(),
+    subtype: z.string().optional(),
+  }),
+});
+
+/** One Slack message for the gate; its thread is keyed `slack:<channel>:<thread_ts>`. */
+export interface SlackInboundEvent {
+  message: InboundMessage;
+  messageId: string;
+  /** A DM outside a Slack thread is one thread with an empty ts. */
+  threadId: string;
+}
+
+/** Checks the request was signed with the channel's signing secret, without calling Slack. */
+export async function isSignedSlackRequest({
+  body,
+  headers,
+  signingSecret,
+}: {
+  body: string;
+  headers: Headers;
+  signingSecret: string;
+}): Promise<boolean> {
+  try {
+    await verifySlackSignature(body, headers, { signingSecret });
+    return true;
+  } catch (error) {
+    if (error instanceof SlackWebhookVerificationError) {
+      return false;
+    }
+    throw error;
+  }
+}
+
+/** The message in a verified Events API payload, or undefined when it is not a new message from someone else. */
+export function slackInboundEvent(payload: unknown): SlackInboundEvent | undefined {
+  const parsed = SlackEventCallbackSchema.safeParse(payload);
+  if (!parsed.success) {
+    return undefined;
+  }
+  const { event, authorizations } = parsed.data;
+  const botUserId = authorizations?.[0]?.user_id;
+  const isConversation = event.subtype === undefined || CONVERSATION_SUBTYPES.has(event.subtype);
+  if (!isConversation || (botUserId !== undefined && event.user === botUserId)) {
+    return undefined;
+  }
+  const isDirectMessage = event.channel_type === 'im';
+  const threadTs = event.thread_ts ?? (isDirectMessage ? '' : event.ts);
+  return {
+    message: {
+      // Slack sends no app_mention for DMs, so a DM stays a DM even when it mentions the bot.
+      route: isDirectMessage ? 'direct_message' : event.type,
+      mentionsBot: event.type === 'app_mention' || (botUserId !== undefined && isBotMention(event, botUserId)),
+      fromBot: event.bot_id !== undefined || event.subtype === 'bot_message',
+      isThreadReply: event.thread_ts !== undefined && event.thread_ts !== event.ts,
+    },
+    messageId: event.ts,
+    threadId: `slack:${event.channel}:${threadTs}`,
+  };
+}

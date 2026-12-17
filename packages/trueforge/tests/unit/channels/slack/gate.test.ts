@@ -1,13 +1,7 @@
 import { decideInbound, type InboundMessage } from '../../../../src/channels/slack/gate';
 
 function message(overrides: Partial<InboundMessage> = {}): InboundMessage {
-  return {
-    route: 'mention',
-    isMention: true,
-    fromBot: false,
-    event: { type: 'app_mention', ts: '1765371234.000100' },
-    ...overrides,
-  };
+  return { route: 'app_mention', mentionsBot: true, fromBot: false, isThreadReply: false, ...overrides };
 }
 
 function decide({
@@ -22,12 +16,8 @@ function decide({
   return decideInbound({ message: inbound, continuesConversation, subscribedThread });
 }
 
-const dm = message({ route: 'direct_message', isMention: false, event: { type: 'message', ts: '1765371234.000100' } });
-const threadReply = message({
-  route: 'other',
-  isMention: false,
-  event: { type: 'message', ts: '1765371300.000100', thread_ts: '1765371234.000100' },
-});
+const dm = message({ route: 'direct_message', mentionsBot: false });
+const threadReply = message({ route: 'message', mentionsBot: false, isThreadReply: true });
 
 describe('decideInbound', () => {
   it('responds to an app mention and a direct message, whether or not the conversation continues', () => {
@@ -41,7 +31,7 @@ describe('decideInbound', () => {
   });
 
   it('leaves a mention delivered as a plain message to its app_mention twin', () => {
-    expect(decide({ inbound: message({ event: { type: 'message', ts: '1765371234.000100' } }) })).toEqual({
+    expect(decide({ inbound: message({ route: 'message' }) })).toEqual({
       action: 'ignore',
       reason: 'duplicate_of_app_mention',
     });
@@ -65,10 +55,9 @@ describe('decideInbound', () => {
   });
 
   it('ignores top-level channel chatter', () => {
-    expect(
-      decide({
-        inbound: message({ route: 'other', isMention: false, event: { type: 'message', ts: '1765371234.000100' } }),
-      }),
-    ).toEqual({ action: 'ignore', reason: 'not_addressed' });
+    expect(decide({ inbound: message({ route: 'message', mentionsBot: false }) })).toEqual({
+      action: 'ignore',
+      reason: 'not_addressed',
+    });
   });
 });
