@@ -9,7 +9,7 @@ import {
   type ResolveTurnSkillsStoreInput,
 } from './app';
 import { resolveRequestContext, type RequestContext } from './auth/identity';
-import configuration, { artifactsEnabledForTenant, type S3Config } from './config';
+import configuration, { type ObjectStoreConfig } from './config';
 import type { AgentRecord, IAgentStore } from './db/agentStore';
 import { EmptyCapabilitiesStore } from './db/capabilitiesStore';
 import type { IConfigurationStore } from './db/configurationStore';
@@ -81,7 +81,7 @@ export type ResolveTurnSkillsStore<TTransaction> = (input: {
 /** Per-request agent store decorator over DB persistence, else the persistence store. */
 export type ResolveAgentStore<TTransaction> = (rc: RequestContext) => IAgentStore<TTransaction>;
 
-/** Object store for a tenant's artifacts; undefined when artifacts are off for the tenant. */
+/** Object store for a tenant; undefined when none is configured. */
 export type ResolveObjectStore = (tenant_id: string) => IObjectStore | undefined;
 
 /**
@@ -171,14 +171,23 @@ export function buildResolveSkillStore<TTransaction>(options: {
   return () => persistenceStore;
 }
 
-/** Shared S3 object store for enabled tenants; undefined for all when S3 is not configured. */
-export function buildResolveObjectStore(options: { s3Config: S3Config | undefined }): ResolveObjectStore {
-  const { s3Config } = options;
-  if (s3Config === undefined) {
+/** Shared object store for every tenant; undefined when none is configured. */
+export function buildResolveObjectStore(options: {
+  objectStoreConfig: ObjectStoreConfig | undefined;
+}): ResolveObjectStore {
+  const { objectStoreConfig } = options;
+  if (objectStoreConfig === undefined) {
     return () => undefined;
   }
-  const objectStore = createS3ObjectStore(s3Config);
-  return tenant_id => (artifactsEnabledForTenant(tenant_id) ? objectStore : undefined);
+  switch (objectStoreConfig.type) {
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- one provider today; more get a case here
+    case 's3': {
+      const objectStore = createS3ObjectStore(objectStoreConfig);
+      return () => objectStore;
+    }
+    default:
+      throw new Error('Unsupported object store provider');
+  }
 }
 
 /**

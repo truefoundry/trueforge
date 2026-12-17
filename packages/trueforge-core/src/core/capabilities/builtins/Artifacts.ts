@@ -220,7 +220,7 @@ class ArtifactTools extends LocalToolMCP {
     let name: string;
     if (input.artifact_id !== undefined) {
       const artifact = await provider.getArtifactWithAccess({ artifact_id: input.artifact_id });
-      if (artifact === undefined) {
+      if (artifact?.access === undefined) {
         return failure(`Artifact not found: ${input.artifact_id}`, undefined);
       }
       if (artifact.access !== 'write') {
@@ -325,11 +325,8 @@ class ArtifactTools extends LocalToolMCP {
       return failure(`Pull limit reached: at most ${String(MAX_ATTACHED_ARTIFACTS)} pulls per turn.`, undefined);
     }
     const artifact = await provider.getArtifactWithAccess({ artifact_id: input.artifact_id });
-    if (artifact === undefined) {
+    if (artifact?.access === undefined) {
       return failure(`Artifact not found: ${input.artifact_id}`, undefined);
-    }
-    if (artifact.access === undefined) {
-      return failure('User does not have access to pull this artifact.', undefined);
     }
     const filesMetadata = artifact.latest_file_metadata;
 

@@ -2,6 +2,7 @@
 
 import type { ColumnDef } from '@tanstack/react-table';
 
+import { useCanManageArtifact } from '../../hooks/useCanManageArtifact.js';
 import { Icon } from '../../icons/Icon.js';
 import type { Artifact } from '../../server/types.js';
 import { formatFileSize } from '../../utils/formatFileSize.js';
@@ -18,9 +19,41 @@ export type ArtifactsTableProps = {
   onOpen: (artifact: Artifact) => void;
   onDownload: (artifact: Artifact) => void;
   onEdit: (artifact: Artifact) => void;
+  onShare: (artifact: Artifact) => void;
 };
 
-export function ArtifactsTable({ artifacts, selectedKey, onOpen, onDownload, onEdit }: ArtifactsTableProps) {
+type ArtifactRowActionsProps = Pick<ArtifactsTableProps, 'onDownload' | 'onEdit' | 'onShare'> & {
+  artifact: Artifact;
+};
+
+/** Share stays hidden unless the viewer can manage this artifact, because the dialog cannot load grants otherwise. */
+function ArtifactRowActions({ artifact, onDownload, onEdit, onShare }: ArtifactRowActionsProps) {
+  const canManage = useCanManageArtifact(artifact);
+  return (
+    <DropdownMenu
+      align="end"
+      className="min-w-44"
+      trigger={
+        <button
+          type="button"
+          className={auiButtonClass({ variant: 'ghost', size: 'icon' })}
+          aria-label={`Actions for ${artifact.name}`}
+        >
+          <Icon name="ellipsis-vertical" className="size-3.5" />
+        </button>
+      }
+    >
+      {canManage ? <RowActionItem label="Share" icon="share" onClick={() => onShare(artifact)} /> : null}
+      <RowActionItem label="Edit" icon="pencil" onClick={() => onEdit(artifact)} />
+      {/* The API serves files one by one and has no archive route, so a folder has nothing to download. */}
+      {artifact.filesMetadata.isDir ? null : (
+        <RowActionItem label="Download" icon="download" onClick={() => onDownload(artifact)} />
+      )}
+    </DropdownMenu>
+  );
+}
+
+export function ArtifactsTable({ artifacts, selectedKey, onOpen, onDownload, onEdit, onShare }: ArtifactsTableProps) {
   const columns: ColumnDef<Artifact>[] = [
     {
       accessorKey: 'name',
@@ -64,30 +97,9 @@ export function ArtifactsTable({ artifacts, selectedKey, onOpen, onDownload, onE
       header: '',
       enableSorting: false,
       meta: { headerClassName: 'w-16', cellStopPropagation: true },
-      cell: ({ row }) => {
-        const artifact = row.original;
-        return (
-          <DropdownMenu
-            align="end"
-            className="min-w-44"
-            trigger={
-              <button
-                type="button"
-                className={auiButtonClass({ variant: 'ghost', size: 'icon' })}
-                aria-label={`Actions for ${artifact.name}`}
-              >
-                <Icon name="ellipsis-vertical" className="size-3.5" />
-              </button>
-            }
-          >
-            <RowActionItem label="Edit" icon="pencil" reason={undefined} onClick={() => onEdit(artifact)} />
-            {/* The API serves files one by one and has no archive route, so a folder has nothing to download. */}
-            {artifact.filesMetadata.isDir ? null : (
-              <RowActionItem label="Download" icon="download" reason={undefined} onClick={() => onDownload(artifact)} />
-            )}
-          </DropdownMenu>
-        );
-      },
+      cell: ({ row }) => (
+        <ArtifactRowActions artifact={row.original} onDownload={onDownload} onEdit={onEdit} onShare={onShare} />
+      ),
     },
   ];
 

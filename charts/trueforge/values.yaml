@@ -172,6 +172,10 @@ apiKey: "placeholder-value-please-generate-your-own"
 #   TRUEFOUNDRY_MEMORY_SETTINGS: '{"interval_ms":300000}'   # optional loop settings, see .env.example
 # Model routing for every tenant (TrueFoundry mode only; a tenants entry of "off" still excludes one):
 #   TRUEFOUNDRY_MODEL_ROUTING: '{"decision_model":{"name":"acct/model","api_key":"..."},"all_tenants":"on"}'
+# Object store and artifacts (off by default; see packages/trueforge/.env.example):
+#   OBJECT_STORE_SETTINGS: '{"type":"s3","uri":"s3://my-bucket/trueforge","region":"us-east-1"}'
+#   ARTIFACTS_ENABLED: "true"   # needs the object store
+#   ARTIFACTS_TENANT_ALLOWLIST: '["tenant-a"]'   # unset or empty: every tenant
 env: {}
 # Application feature config (maps to env vars in packages/trueforge/src/config.ts).
 # clientSecret (and other secret-like fields) accept a string or

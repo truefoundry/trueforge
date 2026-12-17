@@ -1,7 +1,7 @@
 'use client';
 
 import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useToasterOptional } from '../containers/ToasterContainer.js';
 import { buildSharedSessionHref } from '../routing/paths.js';
@@ -81,7 +81,7 @@ export function useShareSessionDialog(sessionId: string | null | undefined): {
   );
   const { refetch: refetchGrants } = grantsQuery;
   const grants = grantsQuery.data;
-  const collaborators = (grants ?? []).filter(grant => grant.subjectType === 'user');
+  const collaborators = useMemo(() => (grants ?? []).filter(grant => grant.subjectType === 'user'), [grants]);
   const serverPermission = grants?.some(grant => grant.subjectType === 'tenant')
     ? SESSION_SHARE_TENANT
     : SESSION_SHARE_PRIVATE;

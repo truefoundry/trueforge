@@ -70,7 +70,9 @@ function resolveModelProviderManifestForWrite({
   if (!('auth' in incoming) || incoming.auth === undefined) {
     return incoming;
   }
-  const existingApiKey = existing && 'auth' in existing ? existing.auth?.api_key : undefined;
+  // A stored API key belongs to its endpoint: a changed base_url must receive the key again.
+  const existingApiKey =
+    existing && 'auth' in existing && existing.base_url === incoming.base_url ? existing.auth?.api_key : undefined;
   return {
     ...incoming,
     auth: {

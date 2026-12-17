@@ -332,6 +332,8 @@ export type {
 } from '@truefoundry/trueforge-assistant-ui-runtime';
 
 // Server port types + factory
+export { ShareArtifactDialog } from './atoms/artifacts/ShareArtifactDialog.js';
+export type { ShareArtifactDialogProps } from './atoms/artifacts/ShareArtifactDialog.js';
 export { ClearChatButton } from './atoms/ClearChatButton.js';
 export {
   IS_CREATE_AGENT_METADATA_KEY,
@@ -342,6 +344,14 @@ export {
 export { ResetAgentBuilderButton } from './atoms/ResetAgentBuilderButton.js';
 export { SelectAgentEmptyState } from './atoms/SelectAgentEmptyState.js';
 export { ShareChatButton } from './atoms/ShareChatButton.js';
+export { SharePermissionsContent } from './atoms/SharePermissionsContent.js';
+export type {
+  ShareAccessPermission,
+  ShareCollaborator,
+  ShareOwner,
+  SharePermissionsContentProps,
+  ShareRoleOption,
+} from './atoms/SharePermissionsContent.js';
 export { ShareSessionDialog } from './atoms/ShareSessionDialog.js';
 export type { ShareSessionDialogProps } from './atoms/ShareSessionDialog.js';
 export { ShellActionsActionSlot } from './atoms/ShellActionsActionSlot.js';
@@ -352,6 +362,7 @@ export {
   useOptionalCustomActionRenderers,
 } from './server/CustomActionRenderersContext.js';
 export type { CustomActionRendererProps, CustomActionRenderers } from './server/CustomActionRenderersContext.js';
+export { clearDraftSpecPreferences } from './server/draftSpecPreferences.js';
 export {
   ServerProvider,
   useAgentMetricsServer,
@@ -399,6 +410,11 @@ export type {
   AgentUIServer,
   ApprovalDecision,
   Artifact,
+  ArtifactAccessGrant,
+  ArtifactAccessRole,
+  ArtifactAccessServer,
+  ArtifactAccessSubject,
+  ArtifactAccessSubjectType,
   ArtifactFile,
   ArtifactServer,
   AuthenticateConnectorRequest,
@@ -569,7 +585,7 @@ export type { ApprovalNavBannerProps } from './atoms/ApprovalNavBanner.js';
 export { AgentConfigEditors } from './atoms/draft/AgentConfigEditors.js';
 export type { AgentConfigEditor, AgentConfigEditorsProps } from './atoms/draft/AgentConfigEditors.js';
 export { AgentConfigPanel, AgentConfigSection } from './atoms/draft/AgentConfigPanel.js';
-export type { AgentConfigPanelProps } from './atoms/draft/AgentConfigPanel.js';
+export type { AgentConfigPanelProps, OpenAgentConfigEditorOptions } from './atoms/draft/AgentConfigPanel.js';
 export { AgentCustomParametersEditor } from './atoms/draft/AgentCustomParametersEditor.js';
 export type { AgentCustomParametersEditorProps } from './atoms/draft/AgentCustomParametersEditor.js';
 export { AgentInstructionsDrawer } from './atoms/draft/AgentInstructionsDrawer.js';

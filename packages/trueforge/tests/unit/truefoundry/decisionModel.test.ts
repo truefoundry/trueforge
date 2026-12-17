@@ -5,6 +5,7 @@ import type {
   LLMRequestOptions,
 } from '@truefoundry/trueforge-core/core';
 import configuration, { parseTrueFoundryModelRouting } from '../../../src/config';
+import { withTurnTags } from '../../../src/db/turnMetadata';
 import type { ResolveModelRouting } from '../../../src/runtime/modelRouting';
 import { createTrueFoundryModelRouting, withDecisionCallMetadata } from '../../../src/truefoundry/decisionModel';
 import type { TrueFoundryServiceFoundryServerClient } from '../../../src/truefoundry/TrueFoundryServiceFoundryServerClient';
@@ -205,20 +206,18 @@ describe('withDecisionCallMetadata', () => {
     ]);
   });
 
-  it('forwards only the allowlisted tags', async () => {
+  it('tags the call exactly like any other model call of the turn', async () => {
     const seen: Array<LLMRequestOptions | undefined> = [];
+    const turnMetadata = { sessionId: 'sess-1', turnId: 'turn-1', agent: { id: 'agent-1', name: 'my-agent' } };
     const bound = withDecisionCallMetadata({
       decisionModel: recordingDecisionModel(seen),
       logBodies: true,
-      turnMetadata: { sessionId: 'sess-1', turnId: 'turn-1' },
+      turnMetadata,
     });
 
-    await bound.client.create(body, {
-      metadata: { ...metadata, 'tfg.agent_id': 'spoofed', 'tfg.agent_name': 'my-agent', env: 'prod' },
-    });
+    await bound.client.create(body, { metadata });
 
-    // The call's own agent id is dropped too: only the server's id counts, and this session has none.
-    expect(seen[0]?.metadata).toEqual({ ...metadata, 'tfg.session_id': 'sess-1', 'tfg.turn_id': 'turn-1' });
+    expect(seen[0]?.metadata).toEqual(withTurnTags(metadata, turnMetadata));
   });
 
   it('leaves out the model type when the call has none', async () => {

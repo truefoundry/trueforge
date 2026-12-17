@@ -6,10 +6,21 @@ import type { RoutingQuestion } from './question';
 const TRUNCATION_MARKER = '\n\n[…]\n\n';
 /** Context window assumed when the catalog does not list the decision model's. */
 const DEFAULT_CONTEXT_TOKENS = 64_000;
+/** Leaves headroom for dense tokenization (code/JSON/logs) and the decision API's own prompt framing. */
+const CONTEXT_BUDGET_RATIO = 0.6;
 
 /** Keeps the start and the end of a long text, where its setup and its actual request usually are. */
 function truncateMiddle(text: string, maxChars: number): string {
+  if (maxChars <= 0) {
+    return '';
+  }
+  if (text.length <= maxChars) {
+    return text;
+  }
   const half = Math.floor((maxChars - TRUNCATION_MARKER.length) / 2);
+  if (half <= 0) {
+    return text.slice(0, maxChars);
+  }
   return `${text.slice(0, half)}${TRUNCATION_MARKER}${text.slice(-half)}`;
 }
 
@@ -33,11 +44,12 @@ function truncateMessages(messages: DecisionInputMessage[], maxChars: number): D
       break;
     }
     if (kept.length === 0 && size > maxChars && typeof message.content === 'string') {
-      message = { ...message, content: truncateMiddle(message.content, maxChars) };
+      const wrapperSize = JSON.stringify({ ...message, content: '' }).length;
+      message = { ...message, content: truncateMiddle(message.content, Math.max(0, maxChars - wrapperSize)) };
       truncated = true;
     }
     kept.unshift(message);
-    used += size;
+    used += truncated && kept.length === 1 ? JSON.stringify(message).length : size;
   }
   return truncated ? kept : messages;
 }
@@ -63,8 +75,10 @@ export function classificationRequest({
       choices: Object.entries(prompt.categories).map(([value, description]) => ({ value, description })),
     },
   ];
-  const maxChars = estimateCharactersForTokens(
-    (contextLength ?? DEFAULT_CONTEXT_TOKENS) - estimateTokensForString(JSON.stringify(questions)),
+  const budgetTokens = Math.floor((contextLength ?? DEFAULT_CONTEXT_TOKENS) * CONTEXT_BUDGET_RATIO);
+  const maxChars = Math.max(
+    0,
+    estimateCharactersForTokens(budgetTokens - estimateTokensForString(JSON.stringify(questions))),
   );
   const fitted = typeof input === 'string' ? truncateTask(input, maxChars) : truncateMessages(input, maxChars);
   return { body: { input: fitted, questions }, isTruncated: fitted !== input };

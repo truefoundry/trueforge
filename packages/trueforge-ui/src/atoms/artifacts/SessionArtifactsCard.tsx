@@ -2,10 +2,13 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 
+import { useCanManageArtifact } from '../../hooks/useCanManageArtifact.js';
 import { Icon } from '../../icons/Icon.js';
 import type { Artifact } from '../../server/types.js';
+import { useSlot } from '../../theme/SlotsProvider.js';
 import { cn } from '../lib/cn.js';
 import { Skeleton } from '../primitives/Skeleton.js';
+import { LightTooltip } from '../primitives/Tooltip.js';
 import { artifactPreviewKey, artifactType } from './artifactDisplay.js';
 
 /** Rows shown before "Show N more", so a long session does not cover the chat. */
@@ -23,6 +26,8 @@ export type SessionArtifactsCardProps = {
   onToggleFolder?: (artifact: Artifact) => void;
   /** When a nested file is previewed (including auto-open), expand those folders so the tree can highlight it. */
   foldersWithOpenFile?: ReadonlySet<string>;
+  /** When false, hides the hover share control for every row. Rows also need artifact manage access. Defaults to true. */
+  shareEnabled?: boolean;
   className?: string;
 };
 
@@ -39,6 +44,29 @@ function ArtifactRowsSkeleton() {
   );
 }
 
+/** Share stays hidden unless the viewer can manage this artifact; the session role does not decide it. */
+function ArtifactRowShare({ artifact }: { artifact: Artifact }) {
+  const ShareArtifactDialog = useSlot('ShareArtifactDialog');
+  const canManage = useCanManageArtifact(artifact);
+  if (!canManage) return null;
+  const trigger = (
+    <button
+      type="button"
+      aria-label={`Share ${artifact.name}`}
+      className="text-text-secondary hover:text-text-primary flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md focus-visible:opacity-100 aria-expanded:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
+    >
+      <Icon name="share" size={14} />
+    </button>
+  );
+  return (
+    <LightTooltip title="Share" side="bottom">
+      <span className="inline-flex">
+        <ShareArtifactDialog artifact={artifact} trigger={trigger} />
+      </span>
+    </LightTooltip>
+  );
+}
+
 export function SessionArtifactsCard({
   artifacts,
   selectedKey,
@@ -48,6 +76,7 @@ export function SessionArtifactsCard({
   renderFolderFiles,
   onToggleFolder,
   foldersWithOpenFile,
+  shareEnabled = true,
   className,
 }: SessionArtifactsCardProps) {
   const [expanded, setExpanded] = useState(false);
@@ -92,24 +121,30 @@ export function SessionArtifactsCard({
     const type = artifactType({ name: artifact.name, isDir });
     const asTree = isDir && renderFolderFiles != null;
     const folderOpen = asTree && openFolders.has(artifact.id);
+    const selected = artifactPreviewKey(artifact) === selectedKey;
     return (
       <>
-        <button
-          type="button"
-          title={artifact.name}
-          {...(asTree ? { 'aria-expanded': folderOpen } : {})}
-          onClick={() => (asTree ? toggleFolder(artifact) : onOpen(artifact))}
+        <div
           className={cn(
-            'flex w-full cursor-pointer items-center gap-2 rounded-md px-1 py-1.5 text-left text-xs text-text-primary hover:bg-secondary-button-hover',
-            artifactPreviewKey(artifact) === selectedKey && 'bg-secondary-button-hover',
+            'group flex w-full items-center gap-1 rounded-md py-1.5 pl-1 pr-2 hover:bg-secondary-button-hover',
+            selected && 'bg-secondary-button-hover',
           )}
         >
-          {asTree ? (
-            <Icon name={folderOpen ? 'chevron-down' : 'chevron-right'} size={14} className="text-text-secondary" />
-          ) : null}
-          <Icon name={type.icon} size={14} className="text-primary-button-bg" />
-          <span className="min-w-0 flex-1 truncate">{artifact.name}</span>
-        </button>
+          <button
+            type="button"
+            title={artifact.name}
+            {...(asTree ? { 'aria-expanded': folderOpen } : {})}
+            onClick={() => (asTree ? toggleFolder(artifact) : onOpen(artifact))}
+            className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left text-xs text-text-primary"
+          >
+            {asTree ? (
+              <Icon name={folderOpen ? 'chevron-down' : 'chevron-right'} size={14} className="text-text-secondary" />
+            ) : null}
+            <Icon name={type.icon} size={14} className="text-primary-button-bg" />
+            <span className="min-w-0 flex-1 truncate">{artifact.name}</span>
+          </button>
+          {shareEnabled ? <ArtifactRowShare artifact={artifact} /> : null}
+        </div>
         {folderOpen ? <div className="pl-3">{renderFolderFiles(artifact)}</div> : null}
       </>
     );

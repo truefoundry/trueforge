@@ -64,7 +64,13 @@ export function SchedulesButton({ className, compact = false }: SchedulesButtonP
 
   return (
     <div className={cn('relative min-w-0', compact ? 'flex justify-center' : 'w-full', className)}>
-      {compact ? <RailTooltip content="Schedules">{control}</RailTooltip> : control}
+      {compact ? (
+        <RailTooltip content="Schedules" side="bottom">
+          {control}
+        </RailTooltip>
+      ) : (
+        control
+      )}
     </div>
   );
 }

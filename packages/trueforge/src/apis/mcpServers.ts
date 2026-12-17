@@ -101,7 +101,9 @@ function resolveMcpServerManifestForWrite({
   if (incoming.auth?.type !== 'header') {
     return incoming;
   }
-  const existingHeaders = existing?.auth?.type === 'header' ? existing.auth.headers : undefined;
+  // A stored header secret belongs to its endpoint: it is only reused while the URL is unchanged.
+  const existingHeaders =
+    existing?.auth?.type === 'header' && existing.url === incoming.url ? existing.auth.headers : undefined;
   const headers: Record<string, string> = {};
   for (const [name, value] of Object.entries(incoming.auth.headers)) {
     headers[name] = resolveStoredSecretValue({
@@ -308,8 +310,7 @@ export function createSettingsMcpServersRouter<TTransaction>(deps: SettingsMcpSe
         });
 
         let dcrClientToSave: OAuthClientRecord | undefined;
-        const urlChanged =
-          existing !== undefined && existing.manifest.url !== manifest.url && manifest.auth?.type === 'dcr';
+        const urlChanged = existing !== undefined && existing.manifest.url !== manifest.url;
         if (manifest.auth?.type === 'dcr') {
           const existingClient = existing
             ? await deps.resolveMcpServerStore(c).getClient({ id: existing.id }, transaction)
@@ -509,6 +510,8 @@ export function createMcpServersRouter<TTransaction>(deps: McpServersRouterDeps<
         return c.json({ error: { message: error.message } }, 502);
       }
       throw error;
+    } finally {
+      await remote.close();
     }
   };
 
