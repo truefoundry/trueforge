@@ -1206,6 +1206,92 @@
         ],
         "type": "string"
       },
+      "Channel": {
+        "additionalProperties": false,
+        "properties": {
+          "agent_name": {
+            "$ref": "#/components/schemas/ResourceName"
+          },
+          "created_at": {
+            "description": "ISO-8601 create time.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by_subject": {
+            "$ref": "#/components/schemas/Subject"
+          },
+          "id": {
+            "type": "string"
+          },
+          "manifest": {
+            "$ref": "#/components/schemas/ChannelManifest"
+          },
+          "updated_at": {
+            "description": "ISO-8601 last update time.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "agent_name",
+          "manifest",
+          "created_by_subject",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "ChannelManifest": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "app_id": {
+                "description": "Slack app id (`api_app_id`). A Slack app can back one channel.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "bot_token": {
+                "description": "Slack bot token (xoxb-…). Responses are redacted; on PUT, a real value sets/rotates and a redacted value keeps the stored secret.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "signing_secret": {
+                "description": "Slack signing secret. Responses are redacted; on PUT, a real value sets/rotates and a redacted value keeps the stored secret.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "status": {
+                "$ref": "#/components/schemas/ChannelStatus"
+              },
+              "type": {
+                "description": "Channel type.",
+                "enum": [
+                  "slack"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "app_id",
+              "signing_secret",
+              "bot_token"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "ChannelStatus": {
+        "default": "active",
+        "description": "`paused` switches the channel off: inbound events are acknowledged and ignored.",
+        "enum": [
+          "active",
+          "paused"
+        ],
+        "type": "string"
+      },
       "ChatCompletionChunkDeltaToolCall": {
         "properties": {
           "function": {
@@ -1659,6 +1745,22 @@
         ],
         "type": "object"
       },
+      "CreateChannelRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "agent_name": {
+            "$ref": "#/components/schemas/ResourceName"
+          },
+          "manifest": {
+            "$ref": "#/components/schemas/ChannelManifest"
+          }
+        },
+        "required": [
+          "agent_name",
+          "manifest"
+        ],
+        "type": "object"
+      },
       "CreateDecisionModelRequest": {
         "additionalProperties": false,
         "properties": {
@@ -2083,6 +2185,10 @@
         "properties": {},
         "type": "object"
       },
+      "DeleteChannelResponse": {
+        "properties": {},
+        "type": "object"
+      },
       "DeleteDecisionModelResponse": {
         "properties": {},
         "type": "object"
@@ -2310,6 +2416,17 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/CapabilitiesData"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "GetChannelResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Channel"
           }
         },
         "required": [
@@ -2902,6 +3019,24 @@
         },
         "required": [
           "data"
+        ],
+        "type": "object"
+      },
+      "ListChannelsResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/Channel"
+            },
+            "type": "array"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/TokenPagination"
+          }
+        },
+        "required": [
+          "data",
+          "pagination"
         ],
         "type": "object"
       },
@@ -7673,6 +7808,18 @@
         ],
         "type": "object"
       },
+      "UpdateChannelRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "manifest": {
+            "$ref": "#/components/schemas/ChannelManifest"
+          }
+        },
+        "required": [
+          "manifest"
+        ],
+        "type": "object"
+      },
       "UpdateConfigurationRequest": {
         "additionalProperties": false,
         "properties": {
@@ -8998,7 +9145,7 @@
     },
     "/api/v1/agents/{agent_id}": {
       "delete": {
-        "description": "Delete a configured agent by immutable id.",
+        "description": "Delete a configured agent by immutable id, along with its channels.",
         "parameters": [
           {
             "description": "Immutable agent identifier.",
@@ -9173,7 +9320,7 @@
                 }
               }
             },
-            "description": "The agent spec is valid but requires a capability this server does not provide (e.g. sandbox or skills)."
+            "description": "The agent spec is valid but requires a capability this server does not provide (e.g. sandbox or skills), or the agent has an active channel and the spec needs a person in the UI."
           }
         },
         "summary": "Update an agent",
@@ -10039,6 +10186,367 @@
           "webSearchProviders"
         ],
         "x-fern-sdk-method-name": "list"
+      }
+    },
+    "/api/v1/channels": {
+      "get": {
+        "description": "List the channels of the given agents that the caller created or whose agent they manage, newest first.",
+        "parameters": [
+          {
+            "description": "Page size. Defaults to 25",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "description": "Page size. Defaults to 25",
+              "maximum": 25,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque token from a previous response `next_page_token`.",
+            "in": "query",
+            "name": "page_token",
+            "required": false,
+            "schema": {
+              "description": "Opaque token from a previous response `next_page_token`.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Agents whose channels to list (comma-separated names).",
+            "in": "query",
+            "name": "agent_names",
+            "required": true,
+            "schema": {
+              "description": "Agents whose channels to list (comma-separated names).",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListChannelsResponse"
+                }
+              }
+            },
+            "description": "Paginated matching channels. Secrets are redacted."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid query parameters or page token."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthenticated."
+          }
+        },
+        "summary": "List channels",
+        "tags": [
+          "Channels"
+        ],
+        "x-fern-pagination": {
+          "cursor": "$request.page_token",
+          "next_cursor": "$response.pagination.next_page_token",
+          "results": "$response.data"
+        },
+        "x-fern-sdk-group-name": [
+          "channels"
+        ],
+        "x-fern-sdk-method-name": "list"
+      },
+      "post": {
+        "description": "Connect an external messaging app to an agent, at most one per channel type.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateChannelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetChannelResponse"
+                }
+              }
+            },
+            "description": "The created channel."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid body, or a redacted secret on create."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthenticated."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Agent not found, or you cannot manage it."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "The agent already has a channel of this type, or the app already backs a channel."
+          }
+        },
+        "summary": "Create a channel",
+        "tags": [
+          "Channels"
+        ],
+        "x-fern-sdk-group-name": [
+          "channels"
+        ],
+        "x-fern-sdk-method-name": "create"
+      }
+    },
+    "/api/v1/channels/{channel_id}": {
+      "delete": {
+        "description": "Delete a channel. Its app stops reaching the agent.",
+        "parameters": [
+          {
+            "description": "Immutable channel identifier.",
+            "in": "path",
+            "name": "channel_id",
+            "required": true,
+            "schema": {
+              "description": "Immutable channel identifier.",
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteChannelResponse"
+                }
+              }
+            },
+            "description": "Channel deleted."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthenticated."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Channel not found, or you cannot manage its agent."
+          }
+        },
+        "summary": "Delete a channel",
+        "tags": [
+          "Channels"
+        ],
+        "x-fern-sdk-group-name": [
+          "channels"
+        ],
+        "x-fern-sdk-method-name": "delete"
+      },
+      "get": {
+        "description": "A single channel. Secrets are redacted.",
+        "parameters": [
+          {
+            "description": "Immutable channel identifier.",
+            "in": "path",
+            "name": "channel_id",
+            "required": true,
+            "schema": {
+              "description": "Immutable channel identifier.",
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetChannelResponse"
+                }
+              }
+            },
+            "description": "The channel."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthenticated."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Channel not found, or you cannot manage its agent."
+          }
+        },
+        "summary": "Get a channel",
+        "tags": [
+          "Channels"
+        ],
+        "x-fern-sdk-group-name": [
+          "channels"
+        ],
+        "x-fern-sdk-method-name": "get"
+      },
+      "put": {
+        "description": "Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value.",
+        "parameters": [
+          {
+            "description": "Immutable channel identifier.",
+            "in": "path",
+            "name": "channel_id",
+            "required": true,
+            "schema": {
+              "description": "Immutable channel identifier.",
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateChannelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetChannelResponse"
+                }
+              }
+            },
+            "description": "The updated channel."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid body, or a redacted secret with no stored value to keep."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthenticated."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Channel not found, or you cannot manage its agent."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "The app already backs another channel."
+          }
+        },
+        "summary": "Update a channel",
+        "tags": [
+          "Channels"
+        ],
+        "x-fern-sdk-group-name": [
+          "channels"
+        ],
+        "x-fern-sdk-method-name": "update"
       }
     },
     "/api/v1/mcp-servers": {
@@ -15174,6 +15682,9 @@
     },
     {
       "name": "Schedules"
+    },
+    {
+      "name": "Channels"
     },
     {
       "name": "Agent Sessions"
