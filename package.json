@@ -3,7 +3,7 @@
   "private": true,
   "packageManager": "pnpm@11.16.0+sha512.b767e9a98fc87aec0f42daefcd0e84941c2cdb45d73c4e1e68860fb2bdfdbe032ab592105479e5e05c237f740c8a5ffdbbb52385797ddc2296745a1bbb883e8d",
   "engines": {
-    "node": ">=22.14.0"
+    "node": ">=24"
   },
   "scripts": {
     "build": "pnpm --filter @truefoundry/trueforge-core build && pnpm --filter @truefoundry/trueforge-sdk build && pnpm --filter @truefoundry/trueforge-assistant-ui-runtime build && pnpm --filter @truefoundry/trueforge-ui build && pnpm --filter frontend build && pnpm --filter @truefoundry/trueforge build",
@@ -22,7 +22,7 @@
     "format:check": "prettier --check \"**/*.{js,jsx,ts,tsx,json,md}\" \"!data/**\" --cache --cache-location .prettiercache --cache-strategy content --error-on-unmatched-pattern --config .prettierrc",
     "format:fix": "prettier --write \"**/*.{js,jsx,ts,tsx,json,md}\" \"!data/**\" --cache --cache-location .prettiercache --cache-strategy content --config .prettierrc",
     "format": "prettier --write . --cache --cache-location .prettiercache --cache-strategy content --config .prettierrc",
-    "lint:ci": "eslint . --cache --cache-location .eslintcache",
+    "lint:ci": "cross-env NODE_OPTIONS=--max-old-space-size=4096 eslint . --cache --cache-location .eslintcache",
     "migrate": "pnpm --filter @truefoundry/trueforge migrate",
     "lint": "eslint . --fix --cache --cache-location .eslintcache --cache-strategy content",
     "openapi:write": "pnpm --filter @truefoundry/trueforge openapi:write",

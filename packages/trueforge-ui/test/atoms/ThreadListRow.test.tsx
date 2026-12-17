@@ -233,11 +233,17 @@ describe('ThreadListRow', () => {
     expect(container.querySelector('[data-slot="aui_thread-list-item-age"]')).not.toBeInTheDocument();
   });
 
-  it('shows a desktop hover tip with the full title and relative age', () => {
+  it('shows a desktop hover tip with the full title, relative age, and agent name when set', () => {
     const lastMessageAt = new Date(Date.now() - 18 * 60 * 60_000);
     const { container } = render(
       <SlotsProvider>
-        <ThreadListRow title="Hello what can youndo" active={false} onSelect={() => {}} lastMessageAt={lastMessageAt} />
+        <ThreadListRow
+          title="Hello what can youndo"
+          active={false}
+          onSelect={() => {}}
+          lastMessageAt={lastMessageAt}
+          agentName="writer"
+        />
       </SlotsProvider>,
     );
 
@@ -247,6 +253,7 @@ describe('ThreadListRow', () => {
     fireEvent.mouseEnter(row);
     const tip = screen.getByRole('tooltip');
     expect(tip).toHaveTextContent('Hello what can youndo');
+    expect(tip).toHaveTextContent('writer');
     expect(tip).toHaveTextContent('18h');
   });
 

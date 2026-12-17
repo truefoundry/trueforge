@@ -594,8 +594,9 @@ export function SchedulesPage({ agentId }: SchedulesPageProps) {
       cell: ({ row }) => (
         <Tooltip
           content={row.original.task}
+          side="bottom"
           className="max-w-sm whitespace-normal text-left"
-          triggerClassName="block min-w-0 w-full max-w-full"
+          triggerClassName="min-w-0 max-w-full"
         >
           <span className="block truncate">{row.original.task}</span>
         </Tooltip>
