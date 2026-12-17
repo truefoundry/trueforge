@@ -17,7 +17,6 @@ const SlackEventCallbackSchema = z.looseObject({
     ts: z.string(),
     thread_ts: z.string().optional(),
     user: z.string().optional(),
-    /** Display name of a bot message, which may have no user. */
     username: z.string().optional(),
     bot_id: z.string().optional(),
     subtype: z.string().optional(),
@@ -25,17 +24,37 @@ const SlackEventCallbackSchema = z.looseObject({
   }),
 });
 
+/** Who posted a Slack message: a Slack user, or an integration that posts without one. */
+export type SlackSender = { type: 'user'; user_id: string } | { type: 'integration'; name: string };
+
+/**
+ * Reads who posted a Slack message from Slack's three sender fields:
+ * - `user` is a Slack user id. People post as a user, and so do apps, through their bot user.
+ * - `username` is set only when there is no user: integrations such as incoming webhooks and Workflow Builder post
+ *   without one, under a display name they choose, e.g. "Deploy Bot".
+ * - `bot_id` identifies the integration, and names it when it chose no display name.
+ */
+export function slackSender(message: {
+  user?: string | undefined;
+  username?: string | undefined;
+  bot_id?: string | undefined;
+}): SlackSender {
+  if (message.user !== undefined) {
+    return { type: 'user', user_id: message.user };
+  }
+  return { type: 'integration', name: message.username ?? message.bot_id ?? 'unknown' };
+}
+
 /** One Slack message for the gate. */
 export interface SlackInboundEvent {
   message: InboundMessage;
   messageId: string;
   /** `slack:<team>:<channel>:<thread_ts>`; a DM outside a Slack thread is one thread with an empty ts. */
   threadRef: string;
-  /** A Slack user id, or only a name for a bot message without a user. */
-  author: { user_id: string } | { name: string };
+  sender: SlackSender;
   /** The text as Markdown; mentions stay as user ids. */
   text: string;
-  /** The bot user the event was delivered to, which marks the agent's own messages in a thread. */
+  /** The agent's Slack user id (`U…`, not Slack's `bot_id`), which marks its own messages in a thread. */
   botUserId: string | undefined;
 }
 
@@ -74,8 +93,10 @@ export function slackInboundEvent({
   }
   const { event, authorizations } = parsed.data;
   const botUserId = authorizations?.[0]?.user_id;
+  const sender = slackSender(event);
   const isConversation = event.subtype === undefined || CONVERSATION_SUBTYPES.has(event.subtype);
-  if (!isConversation || (botUserId !== undefined && event.user === botUserId)) {
+  const isOwnMessage = sender.type === 'user' && sender.user_id === botUserId;
+  if (!isConversation || isOwnMessage) {
     return undefined;
   }
   const isDirectMessage = event.channel_type === 'im';
@@ -90,7 +111,7 @@ export function slackInboundEvent({
     },
     messageId: event.ts,
     threadRef: `slack:${teamId}:${event.channel}:${threadTs}`,
-    author: event.user === undefined ? { name: event.username ?? event.bot_id ?? 'unknown' } : { user_id: event.user },
+    sender,
     text: slackMrkdwnToMarkdown(event.text ?? ''),
     botUserId,
   };

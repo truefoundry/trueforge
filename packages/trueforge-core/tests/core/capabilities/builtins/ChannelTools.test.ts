@@ -62,7 +62,7 @@ describe('channelTools', () => {
     ]);
     const builder = new InstructionBuilder('capabilities');
     capability.instructionBuilders?.[0]?.(builder);
-    expect(builder.build()).toContain(`post with ${CHANNEL_REPLY_TOOL_NAME}`);
+    expect(builder.build()).toContain(`post there with ${CHANNEL_REPLY_TOOL_NAME}`);
   });
 
   it('replies in and reacts on the thread and message the model names', async () => {

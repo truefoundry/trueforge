@@ -31,7 +31,7 @@ export interface ITurnResourceResolver<TTurnCustom extends object = Record<strin
   /** Host artifacts provider for this turn. When set, a root thread with a sandbox gets `push_artifact`. */
   readonly artifactsProvider?: IArtifactsProvider | undefined;
   /** Set for a turn started from a channel message; the root thread then gets channel tools. */
-  readonly channelAdapter?: IChannelAdapter | undefined;
+  readonly channelAdapter: IChannelAdapter | undefined;
   /** Forwarded to AgentThread / orchestrator / RemoteMCP. */
   readonly logger: Logger;
   /** Whether model routing is available for this turn's tenant. A spec whose model is `auto` needs it. */

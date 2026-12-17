@@ -42,7 +42,7 @@ describe('slackInboundEvent', () => {
       message: { route: 'app_mention', mentionsBot: true, fromBot: false, isThreadReply: false },
       messageId: '1765371300.000100',
       threadRef: 'slack:T0TEAM:C0ENG:1765371300.000100',
-      author: { user_id: 'U0HUMAN' },
+      sender: { type: 'user', user_id: 'U0HUMAN' },
       text: `@${BOT_USER_ID} why is **deploy** failing & stuck?`,
       botUserId: BOT_USER_ID,
     });
@@ -71,10 +71,13 @@ describe('slackInboundEvent', () => {
     });
   });
 
-  it("marks other bots' messages, named when they have no user, and drops the bot's own, edits and non-message events", () => {
+  it("marks other bots' messages, naming integrations that post without a user, and drops the bot's own, edits and non-message events", () => {
     expect(
       inbound({ type: 'message', subtype: 'bot_message', user: undefined, username: 'deploy-bot', bot_id: 'B0' }),
-    ).toMatchObject({ message: { fromBot: true }, author: { name: 'deploy-bot' } });
+    ).toMatchObject({ message: { fromBot: true }, sender: { type: 'integration', name: 'deploy-bot' } });
+    expect(inbound({ type: 'message', subtype: 'bot_message', user: undefined, bot_id: 'B0' })).toMatchObject({
+      sender: { type: 'integration', name: 'B0' },
+    });
     expect(inbound({ type: 'message', user: BOT_USER_ID, text: 'done' })).toBeUndefined();
     expect(inbound({ type: 'message', subtype: 'message_changed' })).toBeUndefined();
     expect(inbound({ type: 'reaction_added' })).toBeUndefined();

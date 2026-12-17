@@ -4,6 +4,7 @@ import { extractErrorLogFields, type ChannelThreadPage, type IChannelAdapter } f
 import type { Logger } from 'winston';
 import { z } from 'zod';
 import { slackApiOptions, slackUserName } from './api';
+import { slackSender } from './inbound';
 
 /** Slack's largest page; a thread is read to its end to return its newest messages. */
 const SLACK_MAX_PAGE_SIZE = 1000;
@@ -23,7 +24,6 @@ function parseSlackThreadRef(threadRef: string): { channel: string; threadTs: st
 const SlackMessageSchema = z.looseObject({
   ts: z.string(),
   user: z.string().optional(),
-  /** Display name of a bot message, which may have no user. */
   username: z.string().optional(),
   bot_id: z.string().optional(),
   text: z.string().optional(),
@@ -161,10 +161,11 @@ export class SlackChannelAdapter implements IChannelAdapter {
   }
 
   #authorName(message: SlackMessage): Promise<string> {
-    if (message.user === undefined) {
-      return Promise.resolve(message.username ?? message.bot_id ?? 'unknown');
+    const sender = slackSender(message);
+    if (sender.type === 'integration') {
+      return Promise.resolve(sender.name);
     }
-    const userId = message.user;
+    const userId = sender.user_id;
     const cached = this.#userNames.get(userId);
     if (cached !== undefined) {
       return cached;

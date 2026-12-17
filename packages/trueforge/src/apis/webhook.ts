@@ -12,12 +12,7 @@ import { requestContextFromCreatedBySubject } from '../auth/identity';
 import { channelTurnSubject, startChannelTurn } from '../channels/channelTurns';
 import { slackUserName } from '../channels/slack/api';
 import { decideInbound } from '../channels/slack/gate';
-import {
-  isSignedSlackRequest,
-  slackInboundEvent,
-  slackTurnContent,
-  type SlackInboundEvent,
-} from '../channels/slack/inbound';
+import { isSignedSlackRequest, slackInboundEvent, slackTurnContent, type SlackSender } from '../channels/slack/inbound';
 import { SlackChannelAdapter } from '../channels/slack/slackChannelAdapter';
 import type { ChannelRecord, IChannelStore } from '../db/channelStore';
 import { updateLogContext } from '../logger';
@@ -39,25 +34,25 @@ export interface SlackWebhookRouterDeps<TTransaction> extends ServerTurnExecutio
 
 /** Falls back to the user id when Slack cannot say who wrote the message. */
 async function speakerName({
-  author,
+  sender,
   channel,
   logger,
 }: {
-  author: SlackInboundEvent['author'];
+  sender: SlackSender;
   channel: ChannelRecord;
   logger: Logger;
 }): Promise<string> {
-  if ('name' in author) {
-    return author.name;
+  if (sender.type === 'integration') {
+    return sender.name;
   }
   try {
-    return await slackUserName({ botToken: channel.manifest.bot_token, userId: author.user_id });
+    return await slackUserName({ botToken: channel.manifest.bot_token, userId: sender.user_id });
   } catch (error) {
     logger.warn('Slack webhook: could not look up the speaker', {
       channel_id: channel.id,
       ...extractErrorLogFields(error),
     });
-    return author.user_id;
+    return sender.user_id;
   }
 }
 
@@ -148,7 +143,7 @@ export function createSlackWebhookRouter<TTransaction>(deps: SlackWebhookRouterD
     const execution = serverTurnExecutionDeps({ c, agent, deps });
     const startTurn = async () => {
       try {
-        const speaker = await speakerName({ author: inbound.author, channel, logger });
+        const speaker = await speakerName({ sender: inbound.sender, channel, logger });
         const started = await startChannelTurn({
           channel,
           agent,
