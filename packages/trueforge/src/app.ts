@@ -15,6 +15,7 @@ import { createArtifactsRouter } from './apis/artifacts';
 import { createAuthRouter } from './apis/auth';
 import { createCapabilitiesRouter } from './apis/capabilities';
 import { createCatalogRouter } from './apis/catalog';
+import { createChannelsRouter } from './apis/channels';
 import { createConfigurationRouter } from './apis/configuration';
 import { createMcpOAuthRouter } from './apis/mcpOAuth';
 import { createMcpServersRouter } from './apis/mcpServers';
@@ -51,6 +52,7 @@ import configuration, { getPublicUiBasePath, getTrueForgeAuthMode, TrueForgeAuth
 import type { IAccessControlStore } from './db/accessControlStore';
 import type { AgentRecord, IAgentStore } from './db/agentStore';
 import type { IArtifactStore } from './db/artifactStore';
+import type { IChannelStore } from './db/channelStore';
 import type { IConfigurationStore } from './db/configurationStore';
 import type { IDecisionModelStore } from './db/decisionModelStore';
 import type { IMcpServerWithAuthStore } from './db/mcpServerStore';
@@ -350,6 +352,7 @@ export interface ServerDeps<TTransaction> {
   /** DB singleton, or the env-backed shared store in TrueFoundry mode. */
   sandboxProviderStore: ISandboxProviderStore<TTransaction>;
   scheduleStore: IScheduleStore<TTransaction>;
+  channelStore: IChannelStore<TTransaction>;
   artifactStore: IArtifactStore;
   sessionMetricsStore: ISessionMetricsStore;
   sessions: Sessions<TTransaction>;
@@ -576,6 +579,19 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
         resolveAgentStore: resolveHttpAgentStore,
         resolveRequestContext,
         withTransaction: deps.withTransaction,
+      }),
+      authMiddleware,
+    ),
+  );
+  app.route(
+    '/api/v1/channels',
+    withAuth(
+      createChannelsRouter({
+        channelStore: deps.channelStore,
+        resolveAgentStore: resolveHttpAgentStore,
+        withTransaction: deps.withTransaction,
+        resolveRequestContext,
+        authorizer: deps.authorizer,
       }),
       authMiddleware,
     ),

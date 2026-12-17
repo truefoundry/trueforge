@@ -62,6 +62,9 @@ if typing.TYPE_CHECKING:
     from .catalog_well_known_decision_model_type import CatalogWellKnownDecisionModelType
     from .catalog_well_known_model_provider import CatalogWellKnownModelProvider
     from .catalog_well_known_model_provider_type import CatalogWellKnownModelProviderType
+    from .channel import Channel
+    from .channel_manifest import ChannelManifest
+    from .channel_status import ChannelStatus
     from .chat_completion_chunk_delta_tool_call import ChatCompletionChunkDeltaToolCall
     from .chat_completion_chunk_delta_tool_call_function import ChatCompletionChunkDeltaToolCallFunction
     from .chat_completion_content_part_refusal import ChatCompletionContentPartRefusal
@@ -99,6 +102,7 @@ if typing.TYPE_CHECKING:
     from .decision_model_manifest import DecisionModelManifest
     from .delete_agent_response import DeleteAgentResponse
     from .delete_artifact_response import DeleteArtifactResponse
+    from .delete_channel_response import DeleteChannelResponse
     from .delete_decision_model_response import DeleteDecisionModelResponse
     from .delete_mcp_server_response import DeleteMcpServerResponse
     from .delete_model_provider_response import DeleteModelProviderResponse
@@ -117,6 +121,7 @@ if typing.TYPE_CHECKING:
     from .get_artifact_response import GetArtifactResponse
     from .get_available_mcp_server_response import GetAvailableMcpServerResponse
     from .get_capabilities_response import GetCapabilitiesResponse
+    from .get_channel_response import GetChannelResponse
     from .get_configuration_response import GetConfigurationResponse
     from .get_decision_model_catalog_response import GetDecisionModelCatalogResponse
     from .get_decision_model_response import GetDecisionModelResponse
@@ -154,6 +159,7 @@ if typing.TYPE_CHECKING:
     from .list_available_mcp_servers_response import ListAvailableMcpServersResponse
     from .list_available_models_response import ListAvailableModelsResponse
     from .list_available_skills_response import ListAvailableSkillsResponse
+    from .list_channels_response import ListChannelsResponse
     from .list_decision_models_response import ListDecisionModelsResponse
     from .list_mcp_server_tools_response import ListMcpServerToolsResponse
     from .list_mcp_servers_response import ListMcpServersResponse
@@ -428,6 +434,9 @@ _dynamic_imports: typing.Dict[str, str] = {
     "CatalogWellKnownDecisionModelType": ".catalog_well_known_decision_model_type",
     "CatalogWellKnownModelProvider": ".catalog_well_known_model_provider",
     "CatalogWellKnownModelProviderType": ".catalog_well_known_model_provider_type",
+    "Channel": ".channel",
+    "ChannelManifest": ".channel_manifest",
+    "ChannelStatus": ".channel_status",
     "ChatCompletionChunkDeltaToolCall": ".chat_completion_chunk_delta_tool_call",
     "ChatCompletionChunkDeltaToolCallFunction": ".chat_completion_chunk_delta_tool_call_function",
     "ChatCompletionContentPartRefusal": ".chat_completion_content_part_refusal",
@@ -465,6 +474,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "DecisionModelManifest": ".decision_model_manifest",
     "DeleteAgentResponse": ".delete_agent_response",
     "DeleteArtifactResponse": ".delete_artifact_response",
+    "DeleteChannelResponse": ".delete_channel_response",
     "DeleteDecisionModelResponse": ".delete_decision_model_response",
     "DeleteMcpServerResponse": ".delete_mcp_server_response",
     "DeleteModelProviderResponse": ".delete_model_provider_response",
@@ -483,6 +493,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "GetArtifactResponse": ".get_artifact_response",
     "GetAvailableMcpServerResponse": ".get_available_mcp_server_response",
     "GetCapabilitiesResponse": ".get_capabilities_response",
+    "GetChannelResponse": ".get_channel_response",
     "GetConfigurationResponse": ".get_configuration_response",
     "GetDecisionModelCatalogResponse": ".get_decision_model_catalog_response",
     "GetDecisionModelResponse": ".get_decision_model_response",
@@ -520,6 +531,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ListAvailableMcpServersResponse": ".list_available_mcp_servers_response",
     "ListAvailableModelsResponse": ".list_available_models_response",
     "ListAvailableSkillsResponse": ".list_available_skills_response",
+    "ListChannelsResponse": ".list_channels_response",
     "ListDecisionModelsResponse": ".list_decision_models_response",
     "ListMcpServerToolsResponse": ".list_mcp_server_tools_response",
     "ListMcpServersResponse": ".list_mcp_servers_response",
@@ -818,6 +830,9 @@ __all__ = [
     "CatalogWellKnownDecisionModelType",
     "CatalogWellKnownModelProvider",
     "CatalogWellKnownModelProviderType",
+    "Channel",
+    "ChannelManifest",
+    "ChannelStatus",
     "ChatCompletionChunkDeltaToolCall",
     "ChatCompletionChunkDeltaToolCallFunction",
     "ChatCompletionContentPartRefusal",
@@ -855,6 +870,7 @@ __all__ = [
     "DecisionModelManifest",
     "DeleteAgentResponse",
     "DeleteArtifactResponse",
+    "DeleteChannelResponse",
     "DeleteDecisionModelResponse",
     "DeleteMcpServerResponse",
     "DeleteModelProviderResponse",
@@ -873,6 +889,7 @@ __all__ = [
     "GetArtifactResponse",
     "GetAvailableMcpServerResponse",
     "GetCapabilitiesResponse",
+    "GetChannelResponse",
     "GetConfigurationResponse",
     "GetDecisionModelCatalogResponse",
     "GetDecisionModelResponse",
@@ -910,6 +927,7 @@ __all__ = [
     "ListAvailableMcpServersResponse",
     "ListAvailableModelsResponse",
     "ListAvailableSkillsResponse",
+    "ListChannelsResponse",
     "ListDecisionModelsResponse",
     "ListMcpServerToolsResponse",
     "ListMcpServersResponse",
