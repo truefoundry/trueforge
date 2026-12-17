@@ -42,9 +42,7 @@ const pushArtifactInputSchema = z
       .min(1)
       .transform(p => normalize(p))
       .optional()
-      .describe(
-        'Main file, relative to the pushed directory (e.g. index.html for a web page, report.md for a report). Optional when pushing a single file.',
-      ),
+      .describe('Main file, relative to the pushed directory. Optional when pushing a single file.'),
   })
   .strict();
 
@@ -126,7 +124,7 @@ function pushArtifactToolDescription(limits: IArtifactsProvider['limits']): stri
     '- To create an artifact, the Agent must omit artifact_id and set name; to update one, the Agent must set its artifact_id.',
     `- The Agent must push at most ${String(limits.max_files)} files and ${String(limits.max_total_bytes)} bytes in total; empty files are rejected.`,
     '- Symlinks and special files are skipped; a path containing a symlink is rejected.',
-    '- When pushing a directory, the Agent must set entry_point to the main file the user sees first when opening the artifact (e.g. index.html for a web page, report.md for a report or data.csv for a dataset), given as a path relative to the directory.',
+    '- When pushing a directory, the Agent must set entry_point to the main file the user sees first when opening the artifact, given as a path relative to the directory.',
     "- A new artifact is private to the user until they share it from the artifact's Share menu. The Agent must not tell the user that others can already open it.",
   ].join('\n');
 }

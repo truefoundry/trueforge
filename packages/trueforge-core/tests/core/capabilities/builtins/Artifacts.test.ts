@@ -188,7 +188,6 @@ describe('push_artifact', () => {
     expect(description).toContain('at most 25 files and 1000 bytes in total');
     expect(description).toContain('never call it in parallel with sandbox commands that create or modify those files');
     expect(description).toContain('private to the user until they share it');
-    expect(description).toContain('data.csv for a dataset');
   });
 
   it('adds an artifacts instruction', () => {
