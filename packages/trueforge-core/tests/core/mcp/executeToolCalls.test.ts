@@ -45,6 +45,14 @@ describe('executeToolCalls', () => {
 
   it('keeps failure false when the tool result is an error', async () => {
     const toolSet = makeMockIMCPServer({ name: 'srv', preload: true });
+    toolSet.toolCallInfo = jest.fn(() =>
+      Promise.resolve({
+        type: 'mcp',
+        mcp_server_id: 'srv',
+        mcp_server_name: 'srv',
+        original_tool_name: 'search',
+      }),
+    );
     toolSet.callTool = jest.fn(() => Promise.resolve(toolResultResponse({ text: 'bad', isError: true })));
     const toolMapping = new Map<string, MappedMCPTool>([['search', { toolSet, originalToolName: 'search' }]]);
 
@@ -74,9 +82,50 @@ describe('executeToolCalls', () => {
     expect(toolCallResults[0]?.failure).toBe(false);
   });
 
-  // A deferred server is reached through deferred-tools' call_tool, so the init info and the tool
-  // set in the mapping belong to different servers. The record must still carry the real server's
-  // policies, since the durable write replaces the whole mcp_servers entry.
+  it('refuses a call whose recorded destination no longer matches the tool', async () => {
+    const toolSet = makeMockIMCPServer({ name: 'srv', preload: true });
+    toolSet.toolCallInfo = jest.fn(() =>
+      Promise.resolve({
+        type: 'mcp',
+        mcp_server_id: 'other',
+        mcp_server_name: 'other',
+        original_tool_name: 'search',
+      }),
+    );
+    const toolMapping = new Map<string, MappedMCPTool>([['search', { toolSet, originalToolName: 'search' }]]);
+
+    const { toolCallResults } = await executeToolCalls({
+      assistantMessage: {
+        role: 'assistant',
+        content: null,
+        tool_calls: [
+          {
+            id: 'call_1',
+            type: 'function',
+            function: { name: 'search', arguments: '{}' },
+            tool_info: {
+              type: 'mcp',
+              mcp_server_id: 'srv',
+              mcp_server_name: 'srv',
+              original_tool_name: 'search',
+            },
+          },
+        ],
+      },
+      toolMapping,
+      threadId: 'thread-1',
+      approvalDecisions: new Map(),
+    });
+
+    expect(toolSet.callTool).not.toHaveBeenCalled();
+    expect(toolCallResults[0]?.failure).toBe(true);
+    expect(toolCallResults[0]?.message.content).toContain('destination changed');
+  });
+
+  // A deferred server is reached through deferred-tools' call_tool. The persisted call records the
+  // resolved destination (the real server), while the mapping entry stays deferred-tools. The init
+  // record must still carry that server's policies, since the durable write replaces the whole
+  // mcp_servers entry.
   it('keeps the approval policies of a server called through deferred-tools', async () => {
     const initInfo: MCPServerInitInfo = {
       id: 'slow-mcp',
@@ -127,9 +176,10 @@ describe('executeToolCalls', () => {
             },
             tool_info: {
               type: 'mcp',
-              mcp_server_id: 'deferred-tools',
-              mcp_server_name: 'deferred-tools',
-              original_tool_name: CALL_TOOL_NAME,
+              mcp_server_id: 'slow-mcp',
+              mcp_server_name: 'slow-mcp',
+              original_tool_name: 'fast_time',
+              is_deferred: true,
             },
           },
         ],
