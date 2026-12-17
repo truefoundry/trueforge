@@ -86,6 +86,7 @@ async function setup() {
     skillStore: new SqliteSkillStore(db),
     capabilitiesStore: new EmptyCapabilitiesStore(),
     memory: undefined,
+    channelAdapter: undefined,
     sessionStore,
   };
   const subscriptionKey = { tenant_id: channel.tenant_id, channel_id: channel.id, thread_ref: THREAD_REF };

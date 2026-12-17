@@ -282,7 +282,7 @@ export type BeginTurnExecutionDeps<TTransaction> = Pick<
     /** Undefined for sessions that never use memory (scheduled runs). */
     memory: TenantMemoryDeps | undefined;
     /** Set for a turn started from a channel message. */
-    channelAdapter?: IChannelAdapter | undefined;
+    channelAdapter: IChannelAdapter | undefined;
     /** Previous-turn cancel, and rebuilding a missing event stream. */
     sessionStore: Pick<ISessionStore, 'getTurn' | 'listTurnEvents'>;
     redis?: RedisClient | undefined;
@@ -381,6 +381,7 @@ async function executionDepsForCaller<TTransaction>(input: {
     redis: input.deps.redis,
     // Carried so the per-turn resolver can mint the built-in TrueForge MCP headers.
     requestContext: input.requestContext,
+    channelAdapter: undefined,
     ...stores,
   };
 }
