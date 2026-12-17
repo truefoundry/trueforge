@@ -1,12 +1,13 @@
 /**
- * Channels API (mounted at /api/v1/channels). Every operation needs manage access to the channel's agent.
+ * Channels API (mounted at /api/v1/channels). List shows channels the caller created or whose agent they manage;
+ * every other operation needs manage access to the channel's agent.
  */
 import { OpenAPIHono, type RouteHandler } from '@hono/zod-openapi';
 import { InvalidPageTokenError } from '@truefoundry/trueforge-core/agent-session';
 import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { Authorizer } from '../auth/authorizer';
-import { createdBySubjectFromRequestContext, type ResolveRequestContext } from '../auth/identity';
+import { createdBySubjectFromRequestContext, hasAdminRole, type ResolveRequestContext } from '../auth/identity';
 import type { IAgentStore } from '../db/agentStore';
 import {
   ChannelAgentNotFoundError,
@@ -30,7 +31,7 @@ import {
   resolveStoredSecretValue,
   toRedactedSecretValue,
 } from '../utils/secretRedaction';
-import { agentIfAccessible } from './agentAccess';
+import { agentIfAccessible, resolveManagedAgentIds } from './agentAccess';
 
 export interface ChannelsRouterDeps<TTransaction> {
   channelStore: IChannelStore<TTransaction>;
@@ -77,25 +78,22 @@ export function createChannelsRouter<TTransaction>(deps: ChannelsRouterDeps<TTra
   const listHandler: RouteHandler<typeof listChannelsRoute> = async c => {
     const { agent_names: agentNames, limit, page_token: pageToken } = c.req.valid('query');
     const requestContext = deps.resolveRequestContext(c);
-    const agentStore = deps.resolveAgentStore(c);
-    const agents = await Promise.all(
-      agentNames.map(async name =>
-        agentIfAccessible({
-          authorizer: deps.authorizer,
-          context: requestContext,
-          action: 'manage',
-          agent: await agentStore.getAgent({ tenant_id: requestContext.tenant_id, name }),
-        }),
-      ),
-    );
-    const missing = agentNames.filter((_name, index) => agents[index] === undefined);
-    if (missing.length > 0) {
-      return c.json({ error: { message: `Agent not found: ${missing.join(', ')}` } }, 404);
-    }
     try {
+      // Admins see every channel of the named agents. Everyone else: own + managed-agent.
+      const created_by_or_agent_ids = hasAdminRole(requestContext)
+        ? undefined
+        : {
+            created_by_subject_id: requestContext.subject.id,
+            agent_ids: await resolveManagedAgentIds({
+              store: deps.resolveAgentStore(c),
+              context: requestContext,
+              authorizer: deps.authorizer,
+            }),
+          };
       const { data, pagination } = await deps.channelStore.listChannels({
         tenant_id: requestContext.tenant_id,
-        agent_ids: agents.flatMap(agent => (agent === undefined ? [] : [agent.id])),
+        agent_names: agentNames,
+        created_by_or_agent_ids,
         limit,
         page_token: pageToken,
       });

@@ -24,14 +24,13 @@ export class ChannelsClient {
     }
 
     /**
-     * List the channels of the given agents, newest first.
+     * List the channels of the given agents that the caller created or whose agent they manage, newest first.
      *
      * @param {TrueForge.ListChannelsRequest} request
      * @param {ChannelsClient.RequestOptions} requestOptions - Request-specific configuration.
      *
      * @throws {@link TrueForge.BadRequestError}
      * @throws {@link TrueForge.UnauthorizedError}
-     * @throws {@link TrueForge.NotFoundError}
      * @throws {@link errors.TrueForgeError}
      * @throws {@link errors.TrueForgeTimeoutError}
      *
@@ -106,17 +105,6 @@ export class ChannelsClient {
                             );
                         case 401:
                             throw new TrueForge.UnauthorizedError(
-                                serializers.RequestErrorResponse.parseOrThrow(_response.error.body, {
-                                    unrecognizedObjectKeys: "passthrough",
-                                    allowUnrecognizedUnionMembers: true,
-                                    allowUnrecognizedEnumValues: true,
-                                    skipValidation: true,
-                                    breadcrumbsPrefix: ["response"],
-                                }),
-                                _response.rawResponse,
-                            );
-                        case 404:
-                            throw new TrueForge.NotFoundError(
                                 serializers.RequestErrorResponse.parseOrThrow(_response.error.body, {
                                     unrecognizedObjectKeys: "passthrough",
                                     allowUnrecognizedUnionMembers: true,

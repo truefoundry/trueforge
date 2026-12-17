@@ -59,7 +59,8 @@ export const listChannelsRoute = createRoute({
   path: '/',
   tags: [OpenApiTag.CHANNELS],
   summary: 'List channels',
-  description: 'List the channels of the given agents, newest first.',
+  description:
+    'List the channels of the given agents that the caller created or whose agent they manage, newest first.',
   'x-fern-sdk-group-name': ['channels'],
   'x-fern-sdk-method-name': 'list',
   'x-fern-pagination': TOKEN_PAGINATION,
@@ -74,7 +75,6 @@ export const listChannelsRoute = createRoute({
       description: 'Invalid query parameters or page token.',
     },
     401: unauthorized,
-    404: agentNotFound,
   },
 });
 

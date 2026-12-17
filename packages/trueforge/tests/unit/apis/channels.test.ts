@@ -204,9 +204,7 @@ describe('channels router', () => {
     expect((await ids('/?agent_names=support,billing')).sort()).toEqual([data.id, billingChannel.id].sort());
     expect(await ids('/?agent_names=sales')).toEqual([]);
     expect((await router.request('/')).status).toBe(400);
-    const missing = await router.request('/?agent_names=support,missing');
-    expect(missing.status).toBe(404);
-    expect(await missing.json()).toEqual({ error: { message: 'Agent not found: missing' } });
+    expect(await ids('/?agent_names=support,missing')).toEqual([data.id]);
 
     expect((await router.request(`/${data.id}`)).status).toBe(200);
     expect((await router.request(`/${data.id}`, { method: 'DELETE' })).status).toBe(200);
@@ -214,7 +212,7 @@ describe('channels router', () => {
     expect((await router.request(`/${data.id}`, { method: 'DELETE' })).status).toBe(404);
   });
 
-  it('answers 404 to a caller who cannot manage the agent', async () => {
+  it('hides channels from a caller who neither created them nor manages the agent', async () => {
     const { router, channelStore, seedAgent, createChannel, actAs } = await setup();
     await seedAgent({ name: 'support' });
     const created = await createChannel({ agent_name: 'support', manifest: slackManifest() });
@@ -224,7 +222,9 @@ describe('channels router', () => {
     expect((await createChannel({ agent_name: 'support', manifest: slackManifest({ app_id: 'A0BOB' }) })).status).toBe(
       404,
     );
-    expect((await router.request('/?agent_names=support')).status).toBe(404);
+    const listed = await router.request('/?agent_names=support');
+    expect(listed.status).toBe(200);
+    expect(((await listed.json()) as { data: WireChannel[] }).data).toEqual([]);
     expect((await router.request(`/${data.id}`)).status).toBe(404);
     const put = await router.request(`/${data.id}`, jsonInit({ method: 'PUT', body: { manifest: data.manifest } }));
     expect(put.status).toBe(404);

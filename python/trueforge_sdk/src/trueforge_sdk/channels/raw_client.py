@@ -42,7 +42,7 @@ class RawChannelsClient:
         request_options: typing.Optional[RequestOptions] = None,
     ) -> SyncPager[Channel, ListChannelsResponse]:
         """
-        List the channels of the given agents, newest first.
+        List the channels of the given agents that the caller created or whose agent they manage, newest first.
 
         Parameters
         ----------
@@ -108,17 +108,6 @@ class RawChannelsClient:
                 )
             if _response.status_code == 401:
                 raise UnauthorizedError(
-                    headers=dict(_response.headers),
-                    body=typing.cast(
-                        RequestErrorResponse,
-                        construct_type(
-                            type_=RequestErrorResponse,  # type: ignore
-                            object_=_response.json(),
-                        ),
-                    ),
-                )
-            if _response.status_code == 404:
-                raise NotFoundError(
                     headers=dict(_response.headers),
                     body=typing.cast(
                         RequestErrorResponse,
@@ -481,7 +470,7 @@ class AsyncRawChannelsClient:
         request_options: typing.Optional[RequestOptions] = None,
     ) -> AsyncPager[Channel, ListChannelsResponse]:
         """
-        List the channels of the given agents, newest first.
+        List the channels of the given agents that the caller created or whose agent they manage, newest first.
 
         Parameters
         ----------
@@ -550,17 +539,6 @@ class AsyncRawChannelsClient:
                 )
             if _response.status_code == 401:
                 raise UnauthorizedError(
-                    headers=dict(_response.headers),
-                    body=typing.cast(
-                        RequestErrorResponse,
-                        construct_type(
-                            type_=RequestErrorResponse,  # type: ignore
-                            object_=_response.json(),
-                        ),
-                    ),
-                )
-            if _response.status_code == 404:
-                raise NotFoundError(
                     headers=dict(_response.headers),
                     body=typing.cast(
                         RequestErrorResponse,

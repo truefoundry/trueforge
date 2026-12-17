@@ -828,7 +828,7 @@ await client.server.getCapabilities();
 <dl>
 <dd>
 
-List the channels of the given agents, newest first.
+List the channels of the given agents that the caller created or whose agent they manage, newest first.
 </dd>
 </dl>
 </dd>

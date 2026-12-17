@@ -106,21 +106,6 @@ describe("ChannelsClient", () => {
         }).rejects.toThrow(TrueForgeTypes.UnauthorizedError);
     });
 
-    test("list (4)", async () => {
-        const server = mockServerPool.createServer();
-        const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
-
-        const rawResponseBody = { error: { message: "message" } };
-
-        server.mockEndpoint().get("/api/v1/channels").respondWith().statusCode(404).jsonBody(rawResponseBody).build();
-
-        await expect(async () => {
-            return await client.channels.list({
-                agentNames: "agent_names",
-            });
-        }).rejects.toThrow(TrueForgeTypes.NotFoundError);
-    });
-
     test("create (1)", async () => {
         const server = mockServerPool.createServer();
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });

@@ -37,15 +37,16 @@ export interface GetChannelInput {
 
 export interface ListChannelsInput {
   tenant_id: string;
-  agent_ids: readonly string[];
+  agent_names: readonly string[];
+  /** When set, match creator or agent binding. Empty `agent_ids` means creator-only. */
+  created_by_or_agent_ids:
+    | {
+        created_by_subject_id: string;
+        agent_ids: readonly string[];
+      }
+    | undefined;
   limit: number;
   page_token: string | undefined;
-}
-
-/** All of one agent's channels; at most one per type, so unpaginated. */
-export interface ListAgentChannelsInput {
-  tenant_id: string;
-  agent_id: string;
 }
 
 export interface CreateChannelInput {
@@ -110,7 +111,6 @@ export interface IChannelStore<TTransaction = never> {
     input: ListChannelsInput,
     transaction?: TTransaction,
   ): Promise<{ data: ChannelRecord[]; pagination: TokenPagination }>;
-  listAgentChannels(input: ListAgentChannelsInput, transaction?: TTransaction): Promise<ChannelRecord[]>;
   /** Throws ChannelAgentTypeConflictError or ChannelExternalRefConflictError, and ChannelAgentNotFoundError when the agent is gone. */
   createChannel(input: CreateChannelInput, transaction?: TTransaction): Promise<ChannelRecord>;
   /** Same conflicts as create. Returns undefined when the channel is gone. */

@@ -10190,7 +10190,7 @@
     },
     "/api/v1/channels": {
       "get": {
-        "description": "List the channels of the given agents, newest first.",
+        "description": "List the channels of the given agents that the caller created or whose agent they manage, newest first.",
         "parameters": [
           {
             "description": "Page size. Defaults to 25",
@@ -10256,16 +10256,6 @@
               }
             },
             "description": "Unauthenticated."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RequestErrorResponse"
-                }
-              }
-            },
-            "description": "Agent not found, or you cannot manage it."
           }
         },
         "summary": "List channels",

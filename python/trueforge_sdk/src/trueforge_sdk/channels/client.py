@@ -41,7 +41,7 @@ class ChannelsClient:
         request_options: typing.Optional[RequestOptions] = None,
     ) -> SyncPager[Channel, ListChannelsResponse]:
         """
-        List the channels of the given agents, newest first.
+        List the channels of the given agents that the caller created or whose agent they manage, newest first.
 
         Parameters
         ----------
@@ -259,7 +259,7 @@ class AsyncChannelsClient:
         request_options: typing.Optional[RequestOptions] = None,
     ) -> AsyncPager[Channel, ListChannelsResponse]:
         """
-        List the channels of the given agents, newest first.
+        List the channels of the given agents that the caller created or whose agent they manage, newest first.
 
         Parameters
         ----------

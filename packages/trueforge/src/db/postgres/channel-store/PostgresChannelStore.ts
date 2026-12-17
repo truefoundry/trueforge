@@ -17,13 +17,12 @@ import {
   type DeleteChannelInput,
   type GetChannelInput,
   type IChannelStore,
-  type ListAgentChannelsInput,
   type ListChannelsInput,
   type UpdateChannelInput,
 } from '../../channelStore';
 import { CHANNEL_AGENT_ID_FK, CHANNEL_AGENT_TYPE_UQ, CHANNEL_EXTERNAL_REF_UQ } from '../../indexes';
 import { isPgConstraint } from '../client';
-import { json, now } from '../sqlExpressions';
+import { json, now, whereCreatedByOrAgentIds } from '../sqlExpressions';
 import type { ChannelTable, Database } from '../types';
 
 function toRecord(row: Selectable<ChannelTable>): ChannelRecord {
@@ -93,14 +92,15 @@ export class PostgresChannelStore implements IChannelStore<Transaction<Database>
   ): Promise<{ data: ChannelRecord[]; pagination: TokenPagination }> {
     const offset = decodeOffsetPageToken(input.page_token);
     const db = transaction ?? this.#db;
-    if (input.agent_ids.length === 0) {
+    if (input.agent_names.length === 0) {
       return { data: [], pagination: { limit: input.limit } };
     }
-    const rows = await db
+    const query = db
       .selectFrom('channel')
       .selectAll()
       .where('tenant_id', '=', input.tenant_id)
-      .where('agent_id', 'in', [...input.agent_ids])
+      .where('agent_name', 'in', [...input.agent_names]);
+    const rows = await whereCreatedByOrAgentIds(query, input.created_by_or_agent_ids)
       .orderBy('created_at', 'desc')
       .orderBy('id')
       .limit(input.limit + 1)
@@ -108,21 +108,6 @@ export class PostgresChannelStore implements IChannelStore<Transaction<Database>
       .execute();
     const { data, pagination } = paginateOffsetRows(rows, input.limit, offset);
     return { data: data.map(toRecord), pagination };
-  }
-
-  async listAgentChannels(
-    input: ListAgentChannelsInput,
-    transaction?: Transaction<Database>,
-  ): Promise<ChannelRecord[]> {
-    const db = transaction ?? this.#db;
-    const rows = await db
-      .selectFrom('channel')
-      .selectAll()
-      .where('tenant_id', '=', input.tenant_id)
-      .where('agent_id', '=', input.agent_id)
-      .orderBy('id')
-      .execute();
-    return rows.map(toRecord);
   }
 
   async createChannel(input: CreateChannelInput, transaction?: Transaction<Database>): Promise<ChannelRecord> {

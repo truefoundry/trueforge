@@ -79,7 +79,7 @@ export function runChannelStoreContractSuite<TTransaction>(deps: {
     ).rejects.toBeInstanceOf(ChannelExternalRefConflictError);
   });
 
-  it('updates the manifest, and lists by agents', async () => {
+  it('updates the manifest, and lists by agent names within the visibility filter', async () => {
     const store = deps.getChannelStore();
     const agent = await seedAgent();
     const other = await seedAgent();
@@ -98,13 +98,22 @@ export function runChannelStoreContractSuite<TTransaction>(deps: {
     });
     expect(paused).toMatchObject({ agent_id: agent.id, status: 'paused' });
 
-    const page = (agentIds: string[]) =>
-      store.listChannels({ tenant_id: TENANT, agent_ids: agentIds, limit: 10, page_token: undefined });
-    expect((await page([agent.id, other.id])).data).toEqual([paused]);
-    expect((await page([other.id])).data).toEqual([]);
+    const page = (agentNames: string[], createdByOrAgentIds?: { created_by_subject_id: string; agent_ids: string[] }) =>
+      store.listChannels({
+        tenant_id: TENANT,
+        agent_names: agentNames,
+        created_by_or_agent_ids: createdByOrAgentIds,
+        limit: 10,
+        page_token: undefined,
+      });
+    expect((await page([agent.name, other.name])).data).toEqual([paused]);
+    expect((await page([other.name])).data).toEqual([]);
     expect((await page([])).data).toEqual([]);
-    expect(await store.listAgentChannels({ tenant_id: TENANT, agent_id: agent.id })).toEqual([paused]);
-    expect(await store.listAgentChannels({ tenant_id: TENANT, agent_id: other.id })).toEqual([]);
+    expect((await page([agent.name], { created_by_subject_id: 'tester', agent_ids: [] })).data).toEqual([paused]);
+    expect((await page([agent.name], { created_by_subject_id: 'someone', agent_ids: [agent.id] })).data).toEqual([
+      paused,
+    ]);
+    expect((await page([agent.name], { created_by_subject_id: 'someone', agent_ids: [other.id] })).data).toEqual([]);
   });
 
   it('rejects a channel for an agent that no longer exists', async () => {
