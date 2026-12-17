@@ -23,6 +23,8 @@ type TenantModelPickerModalProps = {
   listboxId: string;
   /** Every model the caller can reach, including ones the allowed list does not hold yet. */
   models: readonly ModelSelection[];
+  /** False while the model listing has not loaded yet, so saved names are not treated as unavailable. */
+  modelsReady?: boolean;
   /** The saved allowed names; the modal edits a copy and saves it only on Save. */
   initialSelected: readonly string[];
   /** Saves the chosen names; a rejection is shown in the footer and keeps the modal open. */
@@ -78,13 +80,22 @@ const TenantModelPickerModal = ({
   onOpenChange,
   listboxId,
   models,
+  modelsReady = true,
   initialSelected,
   onSave,
 }: TenantModelPickerModalProps) => {
+  const reachableNames = useMemo(() => new Set(models.map(model => model.name)), [models]);
+  const unavailableCount = useMemo(
+    () => (modelsReady ? initialSelected.filter(name => !reachableNames.has(name)).length : 0),
+    [modelsReady, initialSelected, reachableNames],
+  );
   const [query, setQuery] = useState('');
   // The provider the admin last clicked; null until then, when the default below is used instead.
   const [activeName, setActiveName] = useState<string | null>(null);
-  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set(initialSelected));
+  // Drop names the platform no longer lists so the PATCH is not rejected with 400.
+  const [selected, setSelected] = useState<ReadonlySet<string>>(
+    () => new Set(modelsReady ? initialSelected.filter(name => reachableNames.has(name)) : initialSelected),
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -132,7 +143,10 @@ const TenantModelPickerModal = ({
       : (sections.find(section => section.selectedCount > 0)?.name ?? providerNames[0] ?? null);
   const activeSection = sections.find(section => section.name === activeProvider);
 
-  const unchanged = selected.size === initialSelected.length && initialSelected.every(name => selected.has(name));
+  const unchanged =
+    unavailableCount === 0 &&
+    selected.size === initialSelected.length &&
+    initialSelected.every(name => selected.has(name));
 
   return (
     <CenteredModal
@@ -146,6 +160,11 @@ const TenantModelPickerModal = ({
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-0.5">
             <p className="text-xs text-text-secondary">{selected.size} selected</p>
+            {unavailableCount > 0 ? (
+              <p className="text-xs text-warning-bg">
+                {unavailableCount} unavailable {unavailableCount === 1 ? 'model' : 'models'} will be removed on save.
+              </p>
+            ) : null}
             {error === null ? null : (
               <p role="alert" className="text-xs text-failure-bg">
                 {error}

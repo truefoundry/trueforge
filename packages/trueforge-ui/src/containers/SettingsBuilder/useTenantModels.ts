@@ -19,7 +19,7 @@ const NO_MODELS: ModelSelection[] = [];
 
 export type UseTenantModels = {
   /** False when the host exposes no configuration port; the other fields are then meaningless. */
-  available: boolean;
+  configurationAvailable: boolean;
   /** The saved allowed model names (account/model), undefined until the configuration loads. Empty allows every model. */
   allowedModels: string[] | undefined;
   /** Every model the caller can reach, including ones the allowed list excludes. */
@@ -74,6 +74,8 @@ export function useTenantModels({ enabled }: { enabled: boolean }): UseTenantMod
 
   const saveMutation = useMutation(
     {
+      // Serialize with Auto routing saves so concurrent PATCHes cannot overwrite each other.
+      scope: { id: 'tenant-configuration' },
       mutationFn: (names: string[]) =>
         configuration == null
           ? Promise.reject(new Error('Configuration server is not configured.'))
@@ -104,7 +106,7 @@ export function useTenantModels({ enabled }: { enabled: boolean }): UseTenantMod
   };
 
   return {
-    available: configuration != null,
+    configurationAvailable: configuration != null,
     allowedModels: configurationQuery.data?.allowedModels,
     models: modelsQuery.data ?? NO_MODELS,
     modelsReady: modelsQuery.isSuccess,

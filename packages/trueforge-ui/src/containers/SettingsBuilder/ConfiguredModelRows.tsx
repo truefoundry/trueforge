@@ -48,7 +48,7 @@ const LIMIT_TOOLTIP = `Auto can use at most ${String(MAX_AUTO_CANDIDATE_MODELS)}
 
 /** Model name, Use-in-Auto switch, one cell per tier, then the trash button. Header and rows share it so columns line up. */
 export const autoGridStyle = {
-  gridTemplateColumns: `minmax(0,1fr) 6.5rem repeat(${AUTO_ROUTING_TIERS.length},4.5rem) 2.5rem`,
+  gridTemplateColumns: `minmax(10rem,1fr) 6.5rem repeat(${AUTO_ROUTING_TIERS.length},4.5rem) 2.5rem`,
 };
 
 export function ProviderLogo({ logo, name }: { logo?: string | undefined; name: string }) {
@@ -166,7 +166,7 @@ export function AutoModelRow({
   );
 
   return (
-    <div className="grid min-h-14 items-center gap-x-3 border-t border-border px-4" style={autoGridStyle}>
+    <div className="grid min-h-14 min-w-fit items-center gap-x-3 border-t border-border px-4" style={autoGridStyle}>
       <ModelRowLabel row={row} showAutoStatus />
       <div className="flex items-center justify-center">
         {hint !== undefined ? (

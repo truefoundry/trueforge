@@ -126,6 +126,13 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
     expect(screen.getByRole('button', { name: 'Add Models' })).toBeEnabled();
   });
 
+  it('locks the Auto switch while the allowed list is empty, since Auto has no models to choose from', async () => {
+    renderTenant({ config: configuration({ allowed: [], enabled: false }) });
+
+    expect(await screen.findByText('Add models to the allow-list before turning on Auto.')).toBeInTheDocument();
+    expect(await autoSwitch()).toBeDisabled();
+  });
+
   it('narrows the list with search and says when nothing matches', async () => {
     renderTenant({ config: configuration({ allowed: ['acct/haiku', 'acct/sonnet'], enabled: false }) });
     await screen.findByRole('button', { name: 'Remove haiku' });
@@ -198,7 +205,7 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
       await waitFor(() => expect(getCapabilities.mock.calls.length).toBeGreaterThan(callsBeforeSave));
     });
 
-    it('keeps a saved model the platform no longer lists in the selection it saves', async () => {
+    it('warns and drops a saved model the platform no longer lists on save', async () => {
       const updateConfiguration = echoing({ enabled: false });
       renderTenant({
         config: configuration({ allowed: ['acct/gone'], enabled: false }),
@@ -206,12 +213,11 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
       });
       await openPicker();
 
+      expect(within(dialog()).getByText('1 unavailable model will be removed on save.')).toBeInTheDocument();
       fireEvent.click(option('haiku'));
       fireEvent.click(save());
 
-      await waitFor(() =>
-        expect(updateConfiguration).toHaveBeenCalledWith({ allowedModels: ['acct/gone', 'acct/haiku'] }),
-      );
+      await waitFor(() => expect(updateConfiguration).toHaveBeenCalledWith({ allowedModels: ['acct/haiku'] }));
     });
 
     it('shows the refusal in the footer and keeps the picker open', async () => {

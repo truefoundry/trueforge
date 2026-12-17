@@ -7,17 +7,27 @@ import { Icon } from '../../icons/Icon.js';
 import type { UseAutoModelRouting } from './useAutoModelRouting.js';
 import { useDecisionModelServer, useDecisionModelsQuery } from './useDecisionModel.js';
 
-/** The Auto model routing switch row shared by standalone and TrueFoundry mode; renders nothing without a configuration port. */
-const AutoModelRoutingBanner = ({ auto }: { auto: UseAutoModelRouting }) => {
+/**
+ * The Auto model routing switch row shared by standalone and TrueFoundry mode; renders nothing without a configuration
+ * port. `turnOnBlockedReason` locks turning Auto on for a page-specific reason; an Auto that is already on can still be turned off.
+ */
+const AutoModelRoutingBanner = ({
+  auto,
+  turnOnBlockedReason,
+}: {
+  auto: UseAutoModelRouting;
+  turnOnBlockedReason?: string | undefined;
+}) => {
   const decisionModelServer = useDecisionModelServer();
   const decisionModelsQuery = useDecisionModelsQuery(decisionModelServer);
   // Without a default decision model the server refuses to turn Auto on, so the switch waits for one.
   const missingDecisionModel =
     decisionModelServer !== null && decisionModelsQuery.data?.some(model => model.isDefault) === false;
+  const blockedReason = missingDecisionModel ? 'Set up a decision model below to turn on Auto.' : turnOnBlockedReason;
   // A switch that is already on stays usable so it can be turned off.
-  const switchLocked = missingDecisionModel && !auto.switchedOn;
+  const switchLocked = blockedReason !== undefined && !auto.switchedOn;
 
-  if (!auto.available) return null;
+  if (!auto.configurationAvailable) return null;
 
   return (
     <div className="flex flex-col gap-3">
@@ -35,11 +45,7 @@ const AutoModelRoutingBanner = ({ auto }: { auto: UseAutoModelRouting }) => {
           </div>
           <div className="flex items-center gap-2.5">
             <span className="text-xs text-text-secondary">
-              {switchLocked
-                ? 'Set up a decision model below to turn on Auto.'
-                : auto.switchedOn
-                  ? 'Auto routing enabled'
-                  : 'Auto routing disabled'}
+              {switchLocked ? blockedReason : auto.switchedOn ? 'Auto routing enabled' : 'Auto routing disabled'}
             </span>
             <Switch
               size="md"

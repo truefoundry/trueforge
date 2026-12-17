@@ -397,7 +397,8 @@ const ModelSettings = () => {
   const keyModalOpen = editingProvider != null || editingCatalogEntry != null;
 
   // The platform owns the providers, so the admin curates which of its models TrueForge may use instead.
-  if (providersOwnedByPlatform && auto.available) {
+  // The allow-list and Auto both live in tenant configuration, so without that port there is nothing to edit.
+  if (providersOwnedByPlatform && auto.configurationAvailable) {
     return <TenantModelSettings auto={auto} showAutoMode={showAutoMode} />;
   }
 

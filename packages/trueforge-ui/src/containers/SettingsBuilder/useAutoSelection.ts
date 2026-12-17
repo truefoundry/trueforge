@@ -24,10 +24,13 @@ export function useAutoSelection({
   auto,
   modelsByFullName,
   active,
+  allowedNames,
 }: {
   auto: UseAutoModelRouting;
   modelsByFullName: ReadonlyMap<string, ModelSelection>;
   active: boolean;
+  /** When set, turn-on draft picks outside this set are dropped (e.g. after removing an allowed model). */
+  allowedNames?: ReadonlySet<string> | undefined;
 }): { columns: AutoColumnState | null; turnOn: AutoTurnOnState | null } {
   const [draft, setDraft] = useState<string[] | null>(null);
   useEffect(() => {
@@ -36,9 +39,13 @@ export function useAutoSelection({
   }, [auto.turningOn, auto.routing]);
 
   // The names shown as "in Auto": the draft while turning on, the in-flight list while saving, else the saved list.
-  const selectedNames = auto.turningOn
+  const rawSelectedNames = auto.turningOn
     ? (draft ?? [])
     : (auto.pendingCandidateModels ?? auto.routing?.candidateModels ?? []);
+  const selectedNames =
+    auto.turningOn && allowedNames !== undefined
+      ? rawSelectedNames.filter(name => allowedNames.has(name))
+      : rawSelectedNames;
 
   const handleToggle = (fullName: string) => {
     if (auto.turningOn) {
@@ -84,7 +91,7 @@ export function useAutoSelection({
   });
 
   const turnOn: AutoTurnOnState | null =
-    active && auto.available && auto.turningOn
+    active && auto.configurationAvailable && auto.turningOn
       ? {
           selectedCount: selectedNames.length,
           status,
