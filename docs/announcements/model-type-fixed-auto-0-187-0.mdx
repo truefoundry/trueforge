@@ -10,9 +10,9 @@ description: "TrueForge 0.187.0 adds a `type` to an agent's model to support Aut
 
 To support [Auto model routing](/models#auto-model-routing), the `model` in an agent spec now has a `type`: `fixed` runs every turn on one model, and `auto` lets TrueForge pick a model for each turn from a list of candidates. This applies to saved agents and to inline session specs.
 
-## Fixed
+## Before
 
-**Before**
+An agent's `model` had only a name.
 
 ```json wrap
 {
@@ -22,7 +22,9 @@ To support [Auto model routing](/models#auto-model-routing), the `model` in an a
 }
 ```
 
-**Now**
+## Now
+
+### Fixed
 
 ```json wrap
 {
@@ -35,19 +37,7 @@ To support [Auto model routing](/models#auto-model-routing), the `model` in an a
 
 `params` is optional. The old shape is still accepted and read as `fixed`, but it is deprecated.
 
-## Auto
-
-**Before.** Auto was only available on inline session specs, as a model named `auto`. It used all the models enabled for Auto.
-
-```json wrap
-{
-  "model": {
-    "name": "auto"
-  }
-}
-```
-
-**Now**
+### Auto
 
 ```json wrap
 {
@@ -62,4 +52,4 @@ To support [Auto model routing](/models#auto-model-routing), the `model` in an a
 }
 ```
 
-`candidate_models` takes 3 to 10 models that are enabled for Auto. An inline session spec can leave it empty to use all the models enabled for Auto. See [Auto model routing](/models#auto-model-routing) for how to turn it on.
+`candidate_models` takes 3 to 10 models that are enabled for Auto. See [Auto model routing](/models#auto-model-routing) for how to turn it on.
