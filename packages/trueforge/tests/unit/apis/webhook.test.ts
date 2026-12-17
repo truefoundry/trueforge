@@ -105,11 +105,16 @@ describe('slack webhook', () => {
     );
   });
 
-  it('rejects a request not signed with the channel signing secret', async () => {
-    const { router, info } = await setup();
-    const response = await router.request('/', signedPost({ body: eventCallback(), secret: 'wrong-secret' }));
+  it('rejects a request not signed with the channel signing secret, even for a paused channel', async () => {
+    const active = await setup();
+    const response = await active.router.request('/', signedPost({ body: eventCallback(), secret: 'wrong-secret' }));
     expect(response.status).toBe(401);
-    expect(info).not.toHaveBeenCalledWith(CLASSIFIED, expect.anything());
+    expect(active.info).not.toHaveBeenCalledWith(CLASSIFIED, expect.anything());
+
+    const paused = await setup({ status: 'paused' });
+    const unsigned = await paused.router.request('/', signedPost({ body: eventCallback(), secret: 'wrong-secret' }));
+    expect(unsigned.status).toBe(401);
+    expect(paused.info).not.toHaveBeenCalledWith('Slack webhook: channel paused', expect.anything());
   });
 
   it('handles a timed-out retry like a new delivery', async () => {

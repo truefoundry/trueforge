@@ -55,10 +55,6 @@ export function createSlackWebhookRouter<TTransaction>(deps: SlackWebhookRouterD
     }
     updateLogContext({ tenant_id: channel.tenant_id });
     const eventLog = { channel_id: channel.id, agent_id: channel.agent_id };
-    if (channel.status !== 'active') {
-      logger.info('Slack webhook: channel paused', eventLog);
-      return c.body(null, 200);
-    }
     if (
       !(await isSignedSlackRequest({
         body,
@@ -67,6 +63,10 @@ export function createSlackWebhookRouter<TTransaction>(deps: SlackWebhookRouterD
       }))
     ) {
       return c.body(null, 401);
+    }
+    if (channel.status !== 'active') {
+      logger.info('Slack webhook: channel paused', eventLog);
+      return c.body(null, 200);
     }
 
     const inbound = slackInboundEvent(payload);
