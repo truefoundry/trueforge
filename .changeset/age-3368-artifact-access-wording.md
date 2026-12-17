@@ -3,4 +3,4 @@
 '@truefoundry/trueforge': patch
 ---
 
-`push_artifact` tells the Agent that a new artifact is private until the user shares it, drops the `entry_point` examples, and the artifacts instruction is shorter.
+`push_artifact` tells the Agent that a new artifact is private until the user shares it. The artifacts instruction and `push_artifact` description are shorter and drop their examples.

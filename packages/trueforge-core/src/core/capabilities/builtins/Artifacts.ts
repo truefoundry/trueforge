@@ -116,7 +116,6 @@ function buildArtifactsInstruction(builder: InstructionBuilder): void {
 function pushArtifactToolDescription(limits: IArtifactsProvider['limits']): string {
   return [
     'Save a sandbox file or directory as an artifact the user can open and share: a new artifact, or an update to an existing one. Returns the artifact id and name.',
-    'Call it only when the user asks, in any words, to save, keep, share, publish or export files, or to change or rename an existing artifact; the user does not need to say "artifact". Never push new files unasked.',
     '',
     'Rules:',
     '- The Agent must call this tool only after creating or updating the files in the sandbox has finished; never call it in parallel with sandbox commands that create or modify those files.',
@@ -124,7 +123,7 @@ function pushArtifactToolDescription(limits: IArtifactsProvider['limits']): stri
     `- The Agent must push at most ${String(limits.max_files)} files and ${String(limits.max_total_bytes)} bytes in total; empty files are rejected.`,
     '- Symlinks and special files are skipped; a path containing a symlink is rejected.',
     '- When pushing a directory, the Agent must set entry_point to the main file the user sees first when opening the artifact, given as a path relative to the directory.',
-    "- A new artifact is private to the user until they share it from the artifact's Share menu; the Agent must not say others can already open it. Updating an artifact keeps its existing sharing.",
+    "- A new artifact is private to the user until they share it from the artifact's Share menu.",
   ].join('\n');
 }
 
