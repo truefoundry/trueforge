@@ -40,9 +40,6 @@ export const CHANNEL_AGENT_TYPE_UQ = 'channel_agent_type_uq';
 /** Foreign key `channel.agent_id → agent.id` (Postgres constraint name). */
 export const CHANNEL_AGENT_ID_FK = 'channel_agent_id_fk';
 
-/** `(session_id)` on channel_thread — the threads a session is subscribed to. */
-export const CHANNEL_THREAD_SESSION_ID_IDX = 'channel_thread_session_id_idx';
-
 /** `(tenant_id, created_by_subject.subject_id)` on schedule_run. */
 export const SCHEDULE_RUN_CREATED_BY_SUBJECT_ID_IDX = 'schedule_run_created_by_subject_id_idx';
 

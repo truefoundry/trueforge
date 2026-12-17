@@ -627,12 +627,12 @@ export interface ChannelTable {
   updated_at: Date;
 }
 
-/** PRIMARY KEY (channel_id, thread_ref): which session an external conversation thread continues. */
-export interface ChannelThreadTable {
+/** PRIMARY KEY (tenant_id, channel_id, thread_ref): which session an external conversation thread continues. */
+export interface ChannelSubscriptionTable {
+  tenant_id: string;
   channel_id: string;
   thread_ref: string;
   session_id: string;
-  created_at: Date;
 }
 
 /**
@@ -765,7 +765,7 @@ export interface Database {
   schedule: ScheduleTable;
   schedule_run: ScheduleRunTable;
   channel: ChannelTable;
-  channel_thread: ChannelThreadTable;
+  channel_subscription: ChannelSubscriptionTable;
   mcp_server: McpServerTable;
   oauth_token: OAuthTokenTable;
   oauth_pending_authorization: OAuthPendingAuthorizationTable;

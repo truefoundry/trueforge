@@ -6169,36 +6169,23 @@
         "type": "object"
       },
       "SessionSource": {
-        "description": "How this session was created (e.g. a schedule run). Null for interactive sessions.",
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/SessionSourceSchedule"
-          },
-          {
-            "$ref": "#/components/schemas/SessionSourceChannel"
-          },
-          {
-            "type": "null"
-          }
-        ]
-      },
-      "SessionSourceChannel": {
         "additionalProperties": false,
+        "description": "How this session was created (e.g. a schedule run). Null for interactive sessions.",
         "properties": {
           "id": {
-            "description": "Channel id.",
+            "description": "Schedule id.",
             "minLength": 1,
             "type": "string"
           },
-          "thread_ref": {
-            "description": "The conversation thread on the channel that the session continues.",
+          "run_id": {
+            "description": "Schedule run id.",
             "minLength": 1,
             "type": "string"
           },
           "type": {
-            "description": "Session was created by a message on a channel.",
+            "description": "Session was created by a schedule run.",
             "enum": [
-              "channel"
+              "schedule"
             ],
             "type": "string"
           }
@@ -6206,9 +6193,12 @@
         "required": [
           "type",
           "id",
-          "thread_ref"
+          "run_id"
         ],
-        "type": "object"
+        "type": [
+          "object",
+          "null"
+        ]
       },
       "SessionSourceSchedule": {
         "additionalProperties": false,
@@ -6241,8 +6231,7 @@
       "SessionSourceType": {
         "description": "When set, returns only sessions created by this source type.",
         "enum": [
-          "schedule",
-          "channel"
+          "schedule"
         ],
         "type": "string"
       },

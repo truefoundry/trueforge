@@ -181,7 +181,7 @@ describe('slack webhook', () => {
       display_name: 'support',
     });
     expect(mockedStartChannelTurn).toHaveBeenCalledWith(
-      expect.objectContaining({ threadRef: THREAD_REF, subscribed: undefined, content: 'hary - @U0BOT hi' }),
+      expect.objectContaining({ threadRef: THREAD_REF, subscription: undefined, content: 'hary - @U0BOT hi' }),
     );
     expect(mockedStartChannelTurn.mock.calls[0]?.[0].channel.id).toBe(channel.id);
     expect(info).toHaveBeenCalledWith('Slack webhook: turn started', expect.objectContaining({ turn_id: 'turn-1' }));
@@ -210,14 +210,15 @@ describe('slack webhook', () => {
       metadata: {},
       source: null,
     });
-    await subscribed.channelStore.subscribeChannelThread({
+    await subscribed.channelStore.createChannelSubscription({
+      tenant_id: subscribed.channel.tenant_id,
       channel_id: subscribed.channel.id,
       thread_ref: THREAD_REF,
       session_id: 'session-1',
     });
     await subscribed.router.request('/', signedPost({ body: eventCallback({ event: threadReply }) }));
     expect(mockedStartChannelTurn).toHaveBeenCalledWith(
-      expect.objectContaining({ subscribed: expect.objectContaining({ session_id: 'session-1' }) }),
+      expect.objectContaining({ subscription: expect.objectContaining({ session_id: 'session-1' }) }),
     );
   });
 

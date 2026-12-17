@@ -7,8 +7,8 @@ import type * as serializers from "../index.js";
 export const SessionSourceType: core.serialization.Schema<
     serializers.SessionSourceType.Raw,
     TrueForge.SessionSourceType
-> = core.serialization.enum_(["schedule", "channel"]);
+> = core.serialization.stringLiteral("schedule");
 
 export declare namespace SessionSourceType {
-    export type Raw = "schedule" | "channel";
+    export type Raw = "schedule";
 }

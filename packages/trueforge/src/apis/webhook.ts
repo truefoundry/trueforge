@@ -104,11 +104,15 @@ export function createSlackWebhookRouter<TTransaction>(deps: SlackWebhookRouterD
       return c.body(null, 200);
     }
     const messageLog = { ...eventLog, message_id: inbound.messageId, thread_ref: inbound.threadRef };
-    const subscribed = await channelStore.getChannelThread({ channel_id: channel.id, thread_ref: inbound.threadRef });
+    const subscription = await channelStore.getChannelSubscription({
+      tenant_id: channel.tenant_id,
+      channel_id: channel.id,
+      thread_ref: inbound.threadRef,
+    });
     const decision = decideInbound({
       message: inbound.message,
       continuesConversation: channel.manifest.continues_conversation,
-      subscribedThread: subscribed !== undefined,
+      subscribedThread: subscription !== undefined,
     });
     logger.info('Slack webhook: message classified', { ...messageLog, route: inbound.message.route, ...decision });
     if (decision.action !== 'respond') {
@@ -134,7 +138,7 @@ export function createSlackWebhookRouter<TTransaction>(deps: SlackWebhookRouterD
         channel,
         agent,
         threadRef: inbound.threadRef,
-        subscribed,
+        subscription,
         content: `${speaker} - ${inbound.text}`,
         sessions: deps.sessions,
         channelStore,

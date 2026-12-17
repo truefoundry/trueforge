@@ -192,7 +192,7 @@ export function runChannelStoreContractSuite<TTransaction>(deps: {
     ).toBeUndefined();
   });
 
-  describe('threads', () => {
+  describe('subscriptions', () => {
     const THREAD_REF = 'slack:T0TEAM:C0ENG:1765371234.000100';
 
     async function seedSession(agent: { id: string; name: string }): Promise<string> {
@@ -227,25 +227,28 @@ export function runChannelStoreContractSuite<TTransaction>(deps: {
       const { agent, channel } = await seedChannel();
       const first = await seedSession(agent);
       const second = await seedSession(agent);
-      const key = { channel_id: channel.id, thread_ref: THREAD_REF };
-      expect(await store.getChannelThread(key)).toBeUndefined();
+      const key = { tenant_id: TENANT, channel_id: channel.id, thread_ref: THREAD_REF };
+      expect(await store.getChannelSubscription(key)).toBeUndefined();
 
-      expect(await store.subscribeChannelThread({ ...key, session_id: first })).toMatchObject({
+      expect(await store.createChannelSubscription({ ...key, session_id: first })).toMatchObject({
         ...key,
         session_id: first,
       });
-      expect(await store.subscribeChannelThread({ ...key, session_id: second })).toMatchObject({ session_id: first });
-      expect(await store.getChannelThread(key)).toMatchObject({ session_id: first });
+      expect(await store.createChannelSubscription({ ...key, session_id: second })).toMatchObject({
+        session_id: first,
+      });
+      expect(await store.getChannelSubscription(key)).toMatchObject({ session_id: first });
+      expect(await store.getChannelSubscription({ ...key, tenant_id: 'other-tenant' })).toBeUndefined();
     });
 
-    it('forgets a channel’s threads when the channel is deleted', async () => {
+    it('forgets a channel’s subscriptions when the channel is deleted', async () => {
       const store = deps.getChannelStore();
       const { agent, channel } = await seedChannel();
-      const key = { channel_id: channel.id, thread_ref: THREAD_REF };
-      await store.subscribeChannelThread({ ...key, session_id: await seedSession(agent) });
+      const key = { tenant_id: TENANT, channel_id: channel.id, thread_ref: THREAD_REF };
+      await store.createChannelSubscription({ ...key, session_id: await seedSession(agent) });
 
       await store.deleteChannel({ tenant_id: TENANT, id: channel.id });
-      expect(await store.getChannelThread(key)).toBeUndefined();
+      expect(await store.getChannelSubscription(key)).toBeUndefined();
     });
   });
 }

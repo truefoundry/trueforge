@@ -13,15 +13,15 @@ import {
   ChannelExternalRefConflictError,
   parseStoredChannelManifest,
   type ChannelRecord,
-  type ChannelThreadRecord,
+  type ChannelSubscriptionRecord,
   type CreateChannelInput,
+  type CreateChannelSubscriptionInput,
   type DeleteChannelInput,
   type GetChannelByExternalRefInput,
   type GetChannelInput,
-  type GetChannelThreadInput,
+  type GetChannelSubscriptionInput,
   type IChannelStore,
   type ListChannelsInput,
-  type SubscribeChannelThreadInput,
   type UpdateChannelInput,
 } from '../../channelStore';
 import { isForeignKeyViolation, isUniqueViolation } from '../client';
@@ -224,32 +224,34 @@ export class SqliteChannelStore implements IChannelStore<Transaction<Database>> 
     return result.numDeletedRows > 0n;
   }
 
-  async getChannelThread(
-    input: GetChannelThreadInput,
+  async getChannelSubscription(
+    input: GetChannelSubscriptionInput,
     transaction?: Transaction<Database>,
-  ): Promise<ChannelThreadRecord | undefined> {
+  ): Promise<ChannelSubscriptionRecord | undefined> {
     const db = transaction ?? this.#db;
     return await db
-      .selectFrom('channel_thread')
+      .selectFrom('channel_subscription')
       .selectAll()
+      .where('tenant_id', '=', input.tenant_id)
       .where('channel_id', '=', input.channel_id)
       .where('thread_ref', '=', input.thread_ref)
       .executeTakeFirst();
   }
 
-  async subscribeChannelThread(
-    input: SubscribeChannelThreadInput,
+  async createChannelSubscription(
+    input: CreateChannelSubscriptionInput,
     transaction?: Transaction<Database>,
-  ): Promise<ChannelThreadRecord> {
+  ): Promise<ChannelSubscriptionRecord> {
     const db = transaction ?? this.#db;
     await db
-      .insertInto('channel_thread')
-      .values({ ...input, created_at: nowIso() })
-      .onConflict(oc => oc.columns(['channel_id', 'thread_ref']).doNothing())
+      .insertInto('channel_subscription')
+      .values(input)
+      .onConflict(oc => oc.columns(['tenant_id', 'channel_id', 'thread_ref']).doNothing())
       .execute();
     return await db
-      .selectFrom('channel_thread')
+      .selectFrom('channel_subscription')
       .selectAll()
+      .where('tenant_id', '=', input.tenant_id)
       .where('channel_id', '=', input.channel_id)
       .where('thread_ref', '=', input.thread_ref)
       .executeTakeFirstOrThrow();

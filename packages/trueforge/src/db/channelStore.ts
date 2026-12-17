@@ -75,22 +75,23 @@ export interface DeleteChannelInput {
   id: string;
 }
 
-/** A conversation thread on a channel that a session is subscribed to: its messages continue that session. */
-export interface ChannelThreadRecord {
+/** A session's subscription to a conversation thread on a channel: the thread's messages continue that session. */
+export interface ChannelSubscriptionRecord {
+  tenant_id: string;
   channel_id: string;
   /** Channel-specific thread key, e.g. `slack:<team>:<channel>:<thread_ts>`. */
   thread_ref: string;
   session_id: string;
-  /** ISO-8601 UTC instant. */
-  created_at: string;
 }
 
-export interface GetChannelThreadInput {
+export interface GetChannelSubscriptionInput {
+  tenant_id: string;
   channel_id: string;
   thread_ref: string;
 }
 
-export interface SubscribeChannelThreadInput {
+export interface CreateChannelSubscriptionInput {
+  tenant_id: string;
   channel_id: string;
   thread_ref: string;
   session_id: string;
@@ -148,7 +149,13 @@ export interface IChannelStore<TTransaction = never> {
   updateChannel(input: UpdateChannelInput, transaction?: TTransaction): Promise<ChannelRecord | undefined>;
   /** Returns whether a row was removed. */
   deleteChannel(input: DeleteChannelInput, transaction?: TTransaction): Promise<boolean>;
-  getChannelThread(input: GetChannelThreadInput, transaction?: TTransaction): Promise<ChannelThreadRecord | undefined>;
-  /** Maps the thread to the session unless another session is already subscribed; returns the mapping that holds. */
-  subscribeChannelThread(input: SubscribeChannelThreadInput, transaction?: TTransaction): Promise<ChannelThreadRecord>;
+  getChannelSubscription(
+    input: GetChannelSubscriptionInput,
+    transaction?: TTransaction,
+  ): Promise<ChannelSubscriptionRecord | undefined>;
+  /** Subscribes the session to the thread unless another session already is; returns the subscription that holds. */
+  createChannelSubscription(
+    input: CreateChannelSubscriptionInput,
+    transaction?: TTransaction,
+  ): Promise<ChannelSubscriptionRecord>;
 }

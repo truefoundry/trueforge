@@ -48,20 +48,20 @@ async function setup() {
     created_by_subject: createdBySubjectFromRequestContext(STANDALONE_REQUEST_CONTEXT),
   });
   const sessions = new Sessions({ sessionStore: new SqliteSessionStore(db) });
-  const start = () =>
-    channelStore.getChannelThread({ channel_id: channel.id, thread_ref: THREAD_REF }).then(subscribed =>
-      startChannelTurn({
-        channel,
-        agent,
-        threadRef: THREAD_REF,
-        subscribed,
-        content: 'hary - why is the deploy failing?',
-        sessions,
-        channelStore,
-        execution: EXECUTION,
-      }),
-    );
-  return { agent, channel, channelStore, sessions, start };
+  const subscriptionKey = { tenant_id: channel.tenant_id, channel_id: channel.id, thread_ref: THREAD_REF };
+  const startWith = (subscription: Awaited<ReturnType<typeof channelStore.getChannelSubscription>>) =>
+    startChannelTurn({
+      channel,
+      agent,
+      threadRef: THREAD_REF,
+      subscription,
+      content: 'hary - why is the deploy failing?',
+      sessions,
+      channelStore,
+      execution: EXECUTION,
+    });
+  const start = async () => startWith(await channelStore.getChannelSubscription(subscriptionKey));
+  return { agent, channel, channelStore, sessions, subscriptionKey, start, startWith };
 }
 
 beforeEach(() => {
@@ -78,18 +78,19 @@ beforeEach(() => {
 
 describe('startChannelTurn', () => {
   it('starts a new thread on a session owned by the agent and subscribes to the thread', async () => {
-    const { agent, channel, channelStore, sessions, start } = await setup();
+    const { agent, channel, channelStore, sessions, subscriptionKey, start } = await setup();
 
     const started = await start();
 
     const session = await sessions.get({ tenant_id: channel.tenant_id, session_id: started.session_id });
     expect(session?.record).toMatchObject({
+      external_id: null,
       created_by_subject: channelTurnSubject(agent),
       agent: { type: 'reference', id: agent.id, name: agent.name },
-      source: { type: 'channel', id: channel.id, thread_ref: THREAD_REF },
+      source: null,
       metadata: { 'tfg.source': 'channel' },
     });
-    expect(await channelStore.getChannelThread({ channel_id: channel.id, thread_ref: THREAD_REF })).toMatchObject({
+    expect(await channelStore.getChannelSubscription(subscriptionKey)).toMatchObject({
       session_id: started.session_id,
     });
     expect(mockedBegin).toHaveBeenCalledWith(
@@ -106,6 +107,13 @@ describe('startChannelTurn', () => {
     const first = await start();
     const second = await start();
     expect(second.session_id).toBe(first.session_id);
+  });
+
+  it('continues the session that subscribed first when another message raced it', async () => {
+    const { start, startWith } = await setup();
+    const first = await start();
+    const raced = await startWith(undefined);
+    expect(raced.session_id).toBe(first.session_id);
   });
 });
 
