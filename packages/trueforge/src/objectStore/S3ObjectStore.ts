@@ -79,7 +79,6 @@ export class S3ObjectStore implements IObjectStore {
     return [...files, ...dirs];
   }
 
-  /** Deletes every file whose path starts with `prefix`. */
   async deleteObjects({ prefix }: { prefix: string }) {
     const keys = (await this.listObjects({ prefix, single_level: false })).map(file => this.#key(file.relative_path));
     for (let start = 0; start < keys.length; start += DELETE_OBJECTS_MAX_KEYS) {

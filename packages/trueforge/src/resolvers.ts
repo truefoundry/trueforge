@@ -1,3 +1,4 @@
+import type { IObjectStore } from '@truefoundry/trueforge-core/core';
 import type { Kysely, Transaction } from 'kysely';
 import type { Logger } from 'winston';
 import type { ResolveTurnExecutionStoresInput, TurnExecutionStores } from './apis/turns';
@@ -23,7 +24,7 @@ import type { ISkillStore } from './db/skillStore';
 import type { IWebSearchProviderStore } from './db/webSearchProviderStore';
 import type { IOAuthTokenStore } from './mcp/auth/types';
 import type { MemoryProviderCache, TenantMemoryDeps } from './memory/providers';
-import { createS3ObjectStore, type S3ObjectStore } from './objectStore/S3ObjectStore';
+import { createS3ObjectStore } from './objectStore/S3ObjectStore';
 import { parsePerServerMcpHeaders, X_TFG_MCP_HEADERS } from './runtime/perServerMcpHeaders';
 import { headerValue } from './truefoundry/gatewayMetadata';
 import { InlineMcpServerStore } from './truefoundry/InlineMcpServerStore';
@@ -81,7 +82,7 @@ export type ResolveTurnSkillsStore<TTransaction> = (input: {
 export type ResolveAgentStore<TTransaction> = (rc: RequestContext) => IAgentStore<TTransaction>;
 
 /** Object store for a tenant; undefined when none is configured. */
-export type ResolveObjectStore = (tenant_id: string) => S3ObjectStore | undefined;
+export type ResolveObjectStore = (tenant_id: string) => IObjectStore | undefined;
 
 /**
  * Per-request model-provider store over a shared ServiceFoundry client, else the persistence store.

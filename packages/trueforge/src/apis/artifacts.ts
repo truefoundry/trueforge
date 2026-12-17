@@ -2,7 +2,7 @@ import { OpenAPIHono, type RouteHandler } from '@hono/zod-openapi';
 import { InvalidPageTokenError } from '@truefoundry/trueforge-core/agent-session';
 import { artifactFilesPrefix } from '@truefoundry/trueforge-core/core';
 import { HTTPException } from 'hono/http-exception';
-import { callerArtifactRoleGrantSubjects } from '../auth/authorizer';
+import { callerArtifactRoleGrantSubjects, hasPermission } from '../auth/authorizer';
 import type { RequestContext, ResolveRequestContext } from '../auth/identity';
 import type { RoleGrantDeps } from '../auth/roleGrants';
 import { artifactsEnabledForTenant } from '../config';
@@ -51,15 +51,17 @@ export function createArtifactsRouter<TTransaction>(deps: ArtifactsRouterDeps<TT
     if (artifact === undefined) {
       throw new HTTPException(404, { message: `Artifact not found: ${artifact_id}` });
     }
-    const { permissions } = await deps.authorizer.getPermissions({
+    const allowed = await hasPermission({
+      authorizer: deps.authorizer,
       requestContext,
       resourceType: 'artifact',
       resourceIds: [artifact_id],
+      action,
       store: deps.artifactStore,
       accessControlStore: deps.accessControlStore,
       teamStore: deps.teamStore,
     });
-    if (!(permissions[artifact_id] ?? []).includes(action)) {
+    if (!allowed) {
       throw new HTTPException(403, { message: `You need ${action} access to this artifact.` });
     }
     return artifact;
@@ -153,7 +155,6 @@ export function createArtifactsRouter<TTransaction>(deps: ArtifactsRouterDeps<TT
     return c.json({ data: toWireArtifact(updated) }, 200);
   };
 
-  // Creators hold MANAGE through ownership, so this admits the creator or a manager.
   const deleteHandler: RouteHandler<typeof deleteArtifactRoute> = async c => {
     const { artifact_id } = c.req.valid('param');
     const requestContext = deps.resolveRequestContext(c);
