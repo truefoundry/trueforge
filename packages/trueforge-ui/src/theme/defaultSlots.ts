@@ -44,6 +44,7 @@ import { PushArtifactResult } from '../atoms/artifacts/PushArtifactResult.js';
 import { SessionArtifactsCard } from '../atoms/artifacts/SessionArtifactsCard.js';
 import { SessionArtifactsDrawer } from '../atoms/artifacts/SessionArtifactsDrawer.js';
 import { SessionArtifactsToggleButton } from '../atoms/artifacts/SessionArtifactsToggleButton.js';
+import { ShareArtifactDialog } from '../atoms/artifacts/ShareArtifactDialog.js';
 import { ArtifactsButton } from '../atoms/ArtifactsButton.js';
 import { AssistantMessageBubble } from '../atoms/AssistantMessageBubble.js';
 import { AttachmentCard } from '../atoms/AttachmentCard.js';
@@ -54,6 +55,7 @@ import { ChatFileDownload } from '../atoms/ChatFileDownload.js';
 import { ChatHistorySearchButton } from '../atoms/ChatHistorySearchButton.js';
 import { ClearChatButton } from '../atoms/ClearChatButton.js';
 import { CodeEditor } from '../atoms/CodeEditor.js';
+import { CodeModeCallsCard } from '../atoms/CodeModeCallsCard.js';
 import { ComposerAssistantAgentsPicker } from '../atoms/ComposerAssistantAgentsPicker.js';
 import { ComposerLeftSection, ComposerRightSection, ComposerSendButton } from '../atoms/ComposerSections.js';
 import { ComposerShell } from '../atoms/ComposerShell.js';
@@ -111,6 +113,7 @@ import { SandboxToolCallCard } from '../atoms/SandboxToolCallCard.js';
 import { SaveAgentButton } from '../atoms/SaveAgentButton.js';
 import { SaveAgentForm } from '../atoms/SaveAgentForm.js';
 import type { SchedulesPageProps } from '../atoms/schedules/SchedulesPage.js';
+import { ScheduleTaskFullScreenEditor } from '../atoms/schedules/ScheduleTaskFullScreenEditor.js';
 import { SchedulesButton } from '../atoms/SchedulesButton.js';
 import { ScrollToBottomButton } from '../atoms/ScrollToBottomButton.js';
 import { SelectAgentEmptyState } from '../atoms/SelectAgentEmptyState.js';
@@ -248,6 +251,7 @@ export const defaultSlots = {
   SandboxArtifactDownload,
   PushArtifactResult,
   ChatFileDownload,
+  CodeModeCallsCard,
   FilePreviewPanel,
   FilePreviewFolderBrowser,
   MonacoEditorCore,
@@ -312,6 +316,7 @@ export const defaultSlots = {
   AgentCodeSnippets,
   AgentCodeBlock,
   SchedulesPage,
+  ScheduleTaskFullScreenEditor,
   SchedulesButton,
   EnvironmentsPage,
   EnvironmentsButton,
@@ -322,6 +327,7 @@ export const defaultSlots = {
   SessionArtifactsDrawer,
   SessionArtifactsDrawerContainer,
   SessionArtifactsToggleButton,
+  ShareArtifactDialog,
   SaveAgentButton,
   AgentUnsavedChangesStatus,
   SaveAgentForm,

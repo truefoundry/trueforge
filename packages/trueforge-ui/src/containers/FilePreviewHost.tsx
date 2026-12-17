@@ -4,12 +4,17 @@ import { useLayoutEffect, useMemo, useState } from 'react';
 
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../analytics/events.js';
+import { auiButtonClass } from '../atoms/lib/buttonClasses.js';
+import { cn } from '../atoms/lib/cn.js';
 import { useCompactLayout } from '../atoms/lib/CompactLayoutContext.js';
 import { useIsMobile } from '../atoms/lib/useIsMobile.js';
+import { LightTooltip } from '../atoms/primitives/Tooltip.js';
 import { useFilePreview, type SandboxFilePreviewTarget } from '../filePreview/FilePreviewContext.js';
 import { folderFileTarget } from '../filePreview/folderFileTarget.js';
 import { clampPreviewWidth, defaultPreviewWidth, sessionArtifactsReservedPx } from '../filePreview/previewPaneWidth.js';
 import { useLoadedFilePreview } from '../filePreview/useLoadedFilePreview.js';
+import { useCanManageArtifact } from '../hooks/useCanManageArtifact.js';
+import { Icon } from '../icons/Icon.js';
 import { useSlot } from '../theme/SlotsProvider.js';
 import { filenameFromPath, triggerBrowserDownload } from '../utils/triggerBrowserDownload.js';
 import { FilePreviewFolderBrowserContainer } from './FilePreviewFolderBrowserContainer.js';
@@ -58,10 +63,12 @@ export type FilePreviewHostProps = {
 export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }: FilePreviewHostProps = {}) {
   const preview = useFilePreview();
   const FilePreviewPanel = useSlot('FilePreviewPanel');
+  const ShareArtifactDialog = useSlot('ShareArtifactDialog');
   const compact = useCompactLayout();
   const isMobile = useIsMobile();
   const toaster = useToasterOptional();
   const track = useTrackAnalytics();
+  const canManageArtifact = useCanManageArtifact(preview.target?.artifact);
   const artifactsListOpen = useSessionArtifactsVisible();
   const [reloadToken, setReloadToken] = useState(0);
   const [downloadBusy, setDownloadBusy] = useState(false);
@@ -94,6 +101,7 @@ export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }:
   }, [artifactsListOpen, placement, target, widthPx]);
 
   if (target == null) return null;
+  const shareArtifact = target.artifact;
   const reload = () => {
     track(AnalyticsEvents.FilePreview.RELOADED);
     setReloadToken(token => token + 1);
@@ -124,7 +132,30 @@ export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }:
   const { folder } = target;
   // Fill without a portal target is already the whole drawer; expand would not change the layout.
   const canExpandFullPage = !fillContainer || fullPagePortalTarget != null;
-  return (
+  // The previewed artifact decides Share, not the active chat session: the library opens artifacts of any session.
+  const shareControl =
+    shareArtifact == null || !canManageArtifact ? undefined : (
+      <LightTooltip title="Share" side="bottom">
+        <span className="inline-flex">
+          <ShareArtifactDialog
+            artifact={shareArtifact}
+            trigger={
+              <button
+                type="button"
+                aria-label={`Share ${shareArtifact.name}`}
+                className={auiButtonClass({ variant: 'ghost', size: 'icon', className: 'h-7 w-7' })}
+              >
+                <Icon name="share" size={14} />
+              </button>
+            }
+          />
+        </span>
+      </LightTooltip>
+    );
+  // Chat side pane leaves the flex flow when full (`absolute`). Keep its width so chat/artifacts
+  // do not expand, otherwise minimize clip-path ends on a layout that has already shifted (jitter).
+  const reserveSideSlot = placement === 'full' && !fillContainer && !compact && !isMobile;
+  const panel = (
     <FilePreviewPanel
       name={folder == null || selectedPath == null ? target.name : filenameFromPath(selectedPath)}
       placement={placement}
@@ -133,6 +164,7 @@ export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }:
       onDownload={handleDownload}
       onReload={reload}
       downloadBusy={downloadBusy}
+      {...(shareControl === undefined ? {} : { shareControl })}
       {...(canExpandFullPage
         ? {
             onEnterFullPage: () => preview.setPresentation('full'),
@@ -165,5 +197,19 @@ export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }:
           }
         : {})}
     />
+  );
+
+  return (
+    <>
+      {reserveSideSlot ? (
+        <div
+          aria-hidden
+          data-slot="aui_file-preview-slot"
+          className={cn('pointer-events-none invisible h-full shrink-0', widthPx == null && 'w-1/2')}
+          style={widthPx != null ? { width: `${widthPx}px` } : undefined}
+        />
+      ) : null}
+      {panel}
+    </>
   );
 }

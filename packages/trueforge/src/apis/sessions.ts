@@ -505,6 +505,7 @@ function createGetOrCreateSessionByExternalIdHandler<TTransaction>(
       external_id: body.external_id,
       created_by_subject: createdBySubjectFromRequestContext(requestContext),
       agent: resolved.agent,
+      metadata: body.metadata,
       source: body.source ?? null,
     });
     if (created) {

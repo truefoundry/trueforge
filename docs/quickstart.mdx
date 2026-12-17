@@ -10,7 +10,7 @@ TrueForge runs in [two modes](/introduction#two-ways-to-run-it): **local mode** 
 
 <Tabs>
   <Tab title="npx (Local)">
-    Requires [Node.js](https://nodejs.org) 22.14 or newer on macOS, Linux, or Windows. One command, no other infrastructure — the UI and backend run locally, and data is stored in a local SQLite file:
+    Requires [Node.js](https://nodejs.org) 24 or newer on macOS, Linux, or Windows. One command, no other infrastructure — the UI and backend run locally, and data is stored in a local SQLite file:
 
     ```bash
     npx @truefoundry/trueforge@latest
@@ -32,6 +32,7 @@ TrueForge runs in [two modes](/introduction#two-ways-to-run-it): **local mode** 
     ```bash
     git clone https://github.com/truefoundry/trueforge && cd trueforge
     cp packages/trueforge/.env.example packages/trueforge/.env
+    echo "TRUEFORGE_API_KEY=$(openssl rand -hex 32)" >> packages/trueforge/.env
     docker compose up --build
     ```
 

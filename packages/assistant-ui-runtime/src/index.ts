@@ -58,9 +58,10 @@ export {
   CANCELLATION_REASON_CUSTOM_KEY,
   MESSAGE_CUSTOM_KEY,
   isMcpServerAuthInfoList,
-  parallelToolGroupsCustom,
+  toolCallGroupingCustom,
 } from './messageCustomMetadata.js';
 export type {
+  CodeModeParents,
   McpAuthMessageCustomMetadata,
   ParallelToolGroups,
   SandboxMessageCustomMetadata,
@@ -131,6 +132,11 @@ export type {
   AgentUIServerPort,
   ApprovalDecision,
   Artifact,
+  ArtifactAccessGrant,
+  ArtifactAccessRole,
+  ArtifactAccessServer,
+  ArtifactAccessSubject,
+  ArtifactAccessSubjectType,
   ArtifactFile,
   ArtifactServer,
   AuthenticateConnectorRequest,

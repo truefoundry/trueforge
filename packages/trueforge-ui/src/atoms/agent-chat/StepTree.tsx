@@ -68,7 +68,7 @@ export type StepTreeProps = {
 
 // This happens when GroupedParts passes a group's parts inside a Fragment; Children.toArray keeps that as one
 // node, so we unwrap it to give every part its own branch.
-function flattenFragments(children: ReactNode): ReactNode[] {
+export function flattenFragments(children: ReactNode): ReactNode[] {
   return Children.toArray(children).flatMap(child =>
     isValidElement<{ children?: ReactNode }>(child) && child.type === Fragment
       ? flattenFragments(child.props.children)

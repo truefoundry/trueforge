@@ -2,7 +2,7 @@
 
 import { ComposerPrimitive, useAui, useAuiState } from '@assistant-ui/react';
 import { useTrueForgeAgentSpec, useTrueForgeCancel } from '@truefoundry/trueforge-assistant-ui-runtime';
-import { useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../analytics/events.js';
@@ -17,6 +17,7 @@ import { useActiveSessionCanManage } from '../hooks/useResourcePermissions.js';
 import { useServerCapabilities } from '../server/ServerContext.js';
 import { useOptionalShellMode } from '../server/ShellModeContext.js';
 import { SlotsProvider, useSlot, useSlotIsDefault } from '../theme/SlotsProvider.js';
+import { takeComposerDraftHandoff } from '../utils/composerDraftHandoff.js';
 import { partitionDroppedFiles } from '../utils/partitionDroppedFiles.js';
 import { ApprovalNavContainer } from './ApprovalNavContainer.js';
 import { AskUserContainer } from './AskUserContainer.js';
@@ -63,6 +64,11 @@ function ComposerBody({
   const ComposerShell = useSlot('ComposerShell');
   const aui = useAui();
   const shell = useOptionalShellMode();
+  useLayoutEffect(() => {
+    // This happens when Assistant / a saved agent is selected and the runtime remounts with an empty composer.
+    const text = takeComposerDraftHandoff();
+    if (text != null) aui.composer().setText(text);
+  }, [aui]);
   const track = useTrackAnalytics();
   const sessionId = useAuiState(s => s.threadListItem.remoteId);
   const hasText = useAuiState(s => s.composer.text.trim().length > 0);

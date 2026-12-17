@@ -1,10 +1,14 @@
 'use client';
 
+import { useId, useState } from 'react';
+
 import { Icon } from '../../icons/Icon.js';
 import type { AgentLibraryEntry } from '../../server/types.js';
+import { useSlot } from '../../theme/SlotsProvider.js';
 import { AgentSearchPicker } from '../AgentSearchPicker.js';
 import { cn } from '../lib/cn.js';
 import { auiInputClass } from '../lib/inputClasses.js';
+import { Button } from '../primitives/Button.js';
 import { PopoverSelect } from '../primitives/PopoverSelect.js';
 import {
   WEEKDAY_OPTIONS,
@@ -41,7 +45,10 @@ export type ScheduleFormFieldsProps = {
   onAgentPicked?: (agent: AgentLibraryEntry) => void;
   agentPickerDisabled?: boolean;
   onBuildAgent?: () => void;
+  onTaskFullScreenOpen?: () => void;
 };
+
+const TASK_PLACEHOLDER = "Summarise yesterday's harness runs and post the digest…";
 
 export function ScheduleFormFields({
   values,
@@ -52,7 +59,11 @@ export function ScheduleFormFields({
   onAgentPicked,
   agentPickerDisabled = false,
   onBuildAgent,
+  onTaskFullScreenOpen,
 }: ScheduleFormFieldsProps) {
+  const ScheduleTaskFullScreenEditor = useSlot('ScheduleTaskFullScreenEditor');
+  const taskFieldId = useId();
+  const [taskFullScreen, setTaskFullScreen] = useState(false);
   const cron = valuesToCron(values);
   const cadence = formatCadenceSummary({ cron, timezone: values.timezone });
   const timezoneOptions = getTimezoneOptions(values.timezone);
@@ -66,6 +77,15 @@ export function ScheduleFormFields({
     const customCron = recurrence === 'custom' && values.recurrence !== 'custom' ? cron : values.customCron;
     onChange({ ...values, recurrence, customCron });
   };
+
+  const handleTaskChange = (task: string) => set('task', task);
+
+  const handleOpenTaskFullScreen = () => {
+    setTaskFullScreen(true);
+    onTaskFullScreenOpen?.();
+  };
+
+  const handleCloseTaskFullScreen = () => setTaskFullScreen(false);
 
   const toggleWeekday = (day: number) => {
     const has = values.weekdays.includes(day);
@@ -100,17 +120,39 @@ export function ScheduleFormFields({
         />
       </label>
 
-      <label className="block">
-        <span className="mb-1.5 block text-sm font-medium">Task</span>
+      <div className="block">
+        <div className="mb-1.5 flex items-center justify-between gap-3">
+          <label htmlFor={taskFieldId} className="text-sm font-medium">
+            Task
+          </label>
+          <Button.Ghost
+            type="button"
+            size="icon"
+            aria-label="Edit task full screen"
+            title="Full screen"
+            className="size-7 shrink-0"
+            onClick={handleOpenTaskFullScreen}
+          >
+            <Icon name="expand" className="size-4" />
+          </Button.Ghost>
+        </div>
         <textarea
+          id={taskFieldId}
           value={values.task}
           onChange={e => set('task', e.target.value)}
           rows={3}
-          placeholder="Summarise yesterday's harness runs and post the digest…"
+          placeholder={TASK_PLACEHOLDER}
           className={auiInputClass('resize-y py-2')}
           required
         />
-      </label>
+        <ScheduleTaskFullScreenEditor
+          open={taskFullScreen}
+          value={values.task}
+          onChange={handleTaskChange}
+          onClose={handleCloseTaskFullScreen}
+          placeholder={TASK_PLACEHOLDER}
+        />
+      </div>
 
       <fieldset>
         <legend className="mb-1.5 text-sm font-medium">Frequency</legend>
