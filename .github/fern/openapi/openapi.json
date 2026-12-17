@@ -1537,9 +1537,6 @@
           "memory": {
             "$ref": "#/components/schemas/MemoryConfiguration"
           },
-          "models": {
-            "$ref": "#/components/schemas/ModelsConfiguration"
-          },
           "web_search": {
             "$ref": "#/components/schemas/WebSearchConfiguration"
           }
@@ -1547,8 +1544,7 @@
         "required": [
           "web_search",
           "memory",
-          "auto_model_routing",
-          "models"
+          "auto_model_routing"
         ],
         "type": "object"
       },
@@ -1560,9 +1556,6 @@
           },
           "memory": {
             "$ref": "#/components/schemas/MemoryConfiguration"
-          },
-          "models": {
-            "$ref": "#/components/schemas/ModelsConfiguration"
           },
           "web_search": {
             "$ref": "#/components/schemas/WebSearchConfiguration"
@@ -4341,22 +4334,6 @@
             "$ref": "#/components/schemas/CustomModelProvider"
           }
         ]
-      },
-      "ModelsConfiguration": {
-        "additionalProperties": false,
-        "properties": {
-          "names": {
-            "description": "Full names (account/model) of the tenant’s models. Empty until models are added.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "names"
-        ],
-        "type": "object"
       },
       "MoonshotModelProvider": {
         "additionalProperties": false,

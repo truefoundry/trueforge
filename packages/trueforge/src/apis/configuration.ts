@@ -62,7 +62,6 @@ function applyPatch({
       current: current.auto_model_routing,
       patch: patch.auto_model_routing,
     }),
-    models: patch.models === undefined ? current.models : { names: [...new Set(patch.models.names)] },
   };
 }
 
@@ -117,17 +116,6 @@ export function createConfigurationRouter(deps: ConfigurationRouterDeps) {
         return c.json({ error: { message: rejection.message } }, 400);
       }
     }
-
-    if (body.manifest.models !== undefined) {
-      const accessibleModels = await deps.resolveModelProviderStore(c).listModels({
-        tenant_id: requestContext.tenant_id,
-      });
-      const accessibleNames = new Set(accessibleModels.map(model => model.name));
-      if (manifest.models.names.some(name => !accessibleNames.has(name))) {
-        return c.json({ error: { message: 'You do not have access to all models in the provided list.' } }, 400);
-      }
-    }
-
     const record = await store.upsertConfiguration({ tenant_id: requestContext.tenant_id, manifest });
     return c.json({ data: toConfiguration(record) }, 200);
   };

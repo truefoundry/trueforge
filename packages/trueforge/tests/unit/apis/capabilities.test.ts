@@ -187,7 +187,6 @@ describe('capabilities routers', () => {
         web_search: { enabled: tenantWebSearchEnabled },
         memory: { enabled: tenantMemoryEnabled },
         auto_model_routing: { enabled: tenantAutoEnabled, candidate_models: tenantAutoCandidateModels },
-        models: { names: [] },
       },
       updated_at: '2026-01-01T00:00:00.000Z',
     };
