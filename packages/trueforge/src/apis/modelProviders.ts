@@ -176,9 +176,6 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
         }
       }
     } else {
-      if (provider.base_url === undefined) {
-        throw new HTTPException(400, { message: 'base_url is required.' });
-      }
       try {
         await assertSafeOutboundUrl(provider.base_url);
       } catch (error) {
@@ -224,9 +221,6 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
         allowedGatewayModels = allowedGatewayModelNames({ catalog: gatewayCatalog, accountName: name });
       }
     } else {
-      if (provider.base_url === undefined) {
-        throw new HTTPException(400, { message: 'base_url is required.' });
-      }
       try {
         await assertSafeOutboundUrl(provider.base_url);
       } catch (error) {
