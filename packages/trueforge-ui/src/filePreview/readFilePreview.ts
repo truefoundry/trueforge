@@ -106,7 +106,7 @@ export function previewExtension({ name, path }: { name: string; path: string })
   return fileExtension(path) || fileExtension(name);
 }
 
-/** Files that can paint a thumbnail in the message. Source and markdown stay as chips. */
+/** Media / document kind used for type labels; chat cards are shown for every file when preview is available. */
 export function inlinePreviewKind(source: { name: string; path: string }): 'html' | 'svg' | 'image' | 'pdf' | null {
   const extension = previewExtension(source);
   if (HTML_EXT.has(extension)) return 'html';
