@@ -30,6 +30,12 @@ export type SessionArtifactsDrawerContainerProps = {
   onOpenChange: (open: boolean) => void;
   /** Session timeline events; used to list sandbox Outputs in the drawer. */
   events?: readonly SessionEventItem[];
+  /**
+   * False while the session timeline is still loading. Auto-preview waits so a late
+   * Outputs list can win over the first saved artifact. Defaults to true for callers
+   * that already have a final events list (or none).
+   */
+  eventsReady?: boolean;
 };
 
 function SessionArtifactsDrawerBody({
@@ -37,6 +43,7 @@ function SessionArtifactsDrawerBody({
   open,
   onOpenChange,
   events = [],
+  eventsReady = true,
 }: SessionArtifactsDrawerContainerProps) {
   const SessionArtifactsDrawer = useSlot('SessionArtifactsDrawer');
   const artifactServer = useOptionalArtifactServer();
@@ -128,7 +135,8 @@ function SessionArtifactsDrawerBody({
     [downloadSandboxFile, openFilePreview, sessionId, track],
   );
 
-  // Prefer the first Output when present; otherwise wait for the saved list and open the first artifact.
+  // Prefer the first Output when present. Wait for eventsReady before falling back to a saved
+  // artifact so a still-loading timeline cannot lock auto-preview onto the wrong row.
   useEffect(() => {
     if (!open || target != null || hasAutoSelectedRef.current) return;
 
@@ -139,7 +147,7 @@ function SessionArtifactsDrawerBody({
       return;
     }
 
-    if (loading || artifactServer == null) return;
+    if (!eventsReady || loading || artifactServer == null) return;
     const first = artifacts[0];
     if (first == null) return;
     hasAutoSelectedRef.current = true;
@@ -156,6 +164,7 @@ function SessionArtifactsDrawerBody({
   }, [
     open,
     loading,
+    eventsReady,
     artifacts,
     outputFiles,
     target,

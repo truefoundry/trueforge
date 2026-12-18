@@ -96,6 +96,7 @@ function renderDrawer({
   readArtifactFile,
   downloadSandboxFile,
   events,
+  eventsReady,
   open = true,
   onOpenChange = () => undefined,
   sessionId = 'sess-1',
@@ -109,6 +110,7 @@ function renderDrawer({
   readArtifactFile?: (args: { id: string; path?: string }) => Promise<Blob>;
   downloadSandboxFile?: (args: { sessionId: string; turnId: string; path: string }) => Promise<Blob>;
   events?: SessionArtifactsDrawerContainerProps['events'];
+  eventsReady?: boolean;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   sessionId?: string;
@@ -133,6 +135,7 @@ function renderDrawer({
             open={open}
             onOpenChange={onOpenChange}
             {...(events === undefined ? {} : { events })}
+            {...(eventsReady === undefined ? {} : { eventsReady })}
           />
         </ServerProvider>
       </AnalyticsProvider>
@@ -212,6 +215,69 @@ describe('SessionArtifactsDrawerContainer', () => {
         turnId: 't1',
         path: '/tmp/report.csv',
       }),
+    );
+  });
+
+  it('waits for session events before auto-previewing a saved artifact so late Outputs can win', async () => {
+    const listSessionArtifacts = vi.fn(async () => [artifact('a1', 'saved.html')]);
+    const downloadSandboxFile = vi.fn(async () => new Blob(['csv'], { type: 'text/csv' }));
+    const track = vi.fn();
+    const artifacts = createMockArtifactServer({ listSessionArtifacts });
+    const server = createMockAgentUIServer({
+      catalog: createMockCatalog(),
+      artifacts,
+      downloadSandboxFile,
+    });
+    const { rerender } = render(
+      <SlotsProvider>
+        <AnalyticsProvider track={track}>
+          <ServerProvider server={server} capabilities={artifactsCapabilities()}>
+            <SessionArtifactsDrawerContainer
+              sessionId="sess-1"
+              open
+              onOpenChange={() => undefined}
+              events={[]}
+              eventsReady={false}
+            />
+          </ServerProvider>
+        </AnalyticsProvider>
+      </SlotsProvider>,
+    );
+
+    expect(await screen.findByRole('button', { name: 'saved.html' })).toBeInTheDocument();
+    await waitFor(() => expect(listSessionArtifacts).toHaveBeenCalled());
+    expect(track).not.toHaveBeenCalledWith(AnalyticsEvents.Artifact.SESSIONS_DRAWER_PREVIEW_OPENED, expect.anything());
+    expect(track).not.toHaveBeenCalledWith(
+      AnalyticsEvents.Artifact.SESSIONS_DRAWER_OUTPUT_PREVIEW_OPENED,
+      expect.anything(),
+    );
+
+    rerender(
+      <SlotsProvider>
+        <AnalyticsProvider track={track}>
+          <ServerProvider server={server} capabilities={artifactsCapabilities()}>
+            <SessionArtifactsDrawerContainer
+              sessionId="sess-1"
+              open
+              onOpenChange={() => undefined}
+              events={[outputEvent('t1', 'report.csv', '/tmp/report.csv')]}
+              eventsReady
+            />
+          </ServerProvider>
+        </AnalyticsProvider>
+      </SlotsProvider>,
+    );
+
+    expect(await screen.findByRole('region', { name: 'Outputs' })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(track).toHaveBeenCalledWith(
+        AnalyticsEvents.Artifact.SESSIONS_DRAWER_OUTPUT_PREVIEW_OPENED,
+        expect.objectContaining({ turn_id: 't1' }),
+      ),
+    );
+    expect(track).not.toHaveBeenCalledWith(
+      AnalyticsEvents.Artifact.SESSIONS_DRAWER_PREVIEW_OPENED,
+      expect.objectContaining({ artifact_id: 'a1' }),
     );
   });
 

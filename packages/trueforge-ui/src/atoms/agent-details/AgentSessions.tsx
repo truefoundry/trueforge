@@ -464,6 +464,7 @@ export function AgentSessions({
               open={artifactsDrawerOpen}
               onOpenChange={setArtifactsDrawerOpen}
               events={detailEvents ?? []}
+              eventsReady={detailEvents != null}
             />
           ) : null}
         </>
