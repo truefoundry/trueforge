@@ -5,7 +5,7 @@
  * Implementations: PostgresAgentStore and SqliteAgentStore.
  */
 import {
-  AgentSpecSchema,
+  parseStoredAgentSpec as parseCoreStoredAgentSpec,
   type AgentSpec,
   type Subject,
   type TokenPagination,
@@ -31,7 +31,7 @@ export interface AgentRecord {
  * Rows written before a config field existed omit it on disk; readers must not assume presence.
  */
 export function parseStoredAgentSpec(manifest: unknown): AgentSpec {
-  return AgentSpecSchema.parse(manifest);
+  return parseCoreStoredAgentSpec(manifest);
 }
 
 /** Look up by immutable id or unique name within a tenant. */
