@@ -298,20 +298,6 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
           incoming: provider,
           existing: existing?.manifest,
         });
-        // Only models dropped from this account's stored row can block the write; agents that lose any other
-        // model fail when their session starts.
-        const conflict = await findCatalogUsageConflict(
-          {
-            agentStore: deps.resolveAgentStore(c),
-            tenant_id: requestContext.tenant_id,
-            entity: 'model',
-            names: droppedModelNames({ provider_name: name, existing: existing?.manifest, incoming: manifest }),
-          },
-          transaction,
-        );
-        if (conflict !== undefined) {
-          throw new ModelProviderInUseError(conflict);
-        }
         await pruneAutoCandidates({
           store,
           configurationStore: deps.configurationStore,
@@ -334,9 +320,6 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
     } catch (error) {
       if (error instanceof MissingStoredSecretError) {
         throw new HTTPException(400, { message: 'API key is required', cause: error });
-      }
-      if (error instanceof ModelProviderInUseError) {
-        return c.json({ error: { message: error.message } }, 409);
       }
       throw error;
     }

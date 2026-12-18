@@ -207,13 +207,17 @@ describe('TrueFoundry refused writes store nothing', () => {
     return routers;
   }
 
-  it('PUT that drops a model an agent uses returns 409 and stores no rows', async () => {
-    const { router, inner } = await createRouterWithAgentUsing({ modelName: `${ACCOUNT}/gpt-5` });
+  it('PUT that drops a stored model an agent uses still succeeds', async () => {
+    const { router, inner } = await createRouterWithAgentUsing({
+      modelName: `${ACCOUNT}/gpt-5`,
+      storedModels: ['gpt-4', 'gpt-5'],
+    });
 
     const response = await router.request('/', putInit(['gpt-4']));
 
-    expect(response.status).toBe(409);
-    expect(await inner.listProviders({ tenant_id: TENANT })).toEqual([]);
+    expect(response.status).toBe(200);
+    const rows = await inner.listProviders({ tenant_id: TENANT });
+    expect(rows.map(row => row.manifest.models.map(model => model.name))).toEqual([['gpt-4']]);
   });
 
   it('DELETE of an account an agent uses returns 409 and keeps the stored row', async () => {
