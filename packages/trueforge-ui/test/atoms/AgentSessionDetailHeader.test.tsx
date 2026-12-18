@@ -55,7 +55,7 @@ describe('AgentSessionDetailHeader', () => {
     expect(screen.getByRole('button', { name: 'Share' })).toBeDisabled();
   });
 
-  it('shows Artifacts before Share when supported and opens via onOpenArtifacts', () => {
+  it('shows Artifacts with count before Share when supported and opens via onOpenArtifacts', () => {
     const onOpenArtifacts = vi.fn();
     render(
       <AgentSessionDetailHeader
@@ -63,14 +63,30 @@ describe('AgentSessionDetailHeader', () => {
         sessionId="sess-1"
         onClose={() => undefined}
         artifactsSupported
+        artifactCount={3}
         onOpenArtifacts={onOpenArtifacts}
       />,
     );
-    const artifacts = screen.getByRole('button', { name: 'Artifacts' });
+    const artifacts = screen.getByRole('button', { name: 'Artifacts (3)' });
     const share = screen.getByRole('button', { name: 'Share' });
+    expect(artifacts).toHaveTextContent('3');
     expect(artifacts.compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(artifacts);
     expect(onOpenArtifacts).toHaveBeenCalledOnce();
+  });
+
+  it('hides Artifacts when the session has no artifacts', () => {
+    render(
+      <AgentSessionDetailHeader
+        title="Help me find more details"
+        sessionId="sess-1"
+        onClose={() => undefined}
+        artifactsSupported
+        artifactCount={0}
+        onOpenArtifacts={() => undefined}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: /Artifacts/ })).not.toBeInTheDocument();
   });
 
   it('shows Reload before Artifacts and Share and calls onReload', () => {
@@ -82,12 +98,13 @@ describe('AgentSessionDetailHeader', () => {
         sessionId="sess-1"
         onClose={() => undefined}
         artifactsSupported
+        artifactCount={2}
         onOpenArtifacts={onOpenArtifacts}
         onReload={onReload}
       />,
     );
     const reload = screen.getByRole('button', { name: 'Reload session' });
-    const artifacts = screen.getByRole('button', { name: 'Artifacts' });
+    const artifacts = screen.getByRole('button', { name: 'Artifacts (2)' });
     const share = screen.getByRole('button', { name: 'Share' });
     expect(reload.compareDocumentPosition(artifacts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(artifacts.compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

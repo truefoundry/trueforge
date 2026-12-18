@@ -1,6 +1,6 @@
 'use client';
 
-import { useInfiniteQuery, useQuery, type InfiniteData } from '@tanstack/react-query';
+import { skipToken, useInfiniteQuery, useQuery, type InfiniteData } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { Group, Panel, Separator } from 'react-resizable-panels';
 
@@ -378,8 +378,23 @@ export function AgentSessions({
   const artifactsSupported =
     selectedSessionId != null && isArtifactsChromeEnabled({ artifacts: artifactServer, capabilities });
 
+  // Prefetch on detail open so the header can hide the control when the session has no artifacts.
+  const sessionArtifactsQuery = useQuery(
+    {
+      queryKey: queryKeys.artifacts.session(selectedSessionId ?? ''),
+      queryFn:
+        artifactServer == null || selectedSessionId == null
+          ? skipToken
+          : () => artifactServer.listSessionArtifacts({ sessionId: selectedSessionId }),
+      enabled: artifactsSupported,
+    },
+    queryClient,
+  );
+  const artifactCount = sessionArtifactsQuery.data?.length ?? 0;
+  const showArtifactsControl = artifactsSupported && sessionArtifactsQuery.isSuccess && artifactCount > 0;
+
   useEffect(() => {
-    if (selectedSessionId == null) setArtifactsDrawerOpen(false);
+    setArtifactsDrawerOpen(false);
   }, [selectedSessionId]);
 
   const handleOpenArtifacts = () => {
@@ -406,7 +421,8 @@ export function AgentSessions({
             onClose={clearSelectedSession}
             canResume={canResume}
             canShare={canResume}
-            artifactsSupported={artifactsSupported}
+            artifactsSupported={showArtifactsControl}
+            artifactCount={artifactCount}
             onOpenArtifacts={handleOpenArtifacts}
             onReload={handleReloadSessionDetail}
             isReloading={isDetailReloading}
@@ -424,7 +440,7 @@ export function AgentSessions({
               {...(detailOnly ? { contentMaxWidth: '60rem' } : {})}
             />
           )}
-          {artifactsSupported ? (
+          {showArtifactsControl ? (
             <SessionArtifactsDrawerContainer
               sessionId={selectedSessionId}
               open={artifactsDrawerOpen}

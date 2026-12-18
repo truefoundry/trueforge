@@ -33,6 +33,7 @@ export function AgentSessionDetailHeader({
   canResume = true,
   canShare = true,
   artifactsSupported = false,
+  artifactCount = 0,
   onOpenArtifacts,
   onReload,
   isReloading = false,
@@ -43,7 +44,8 @@ export function AgentSessionDetailHeader({
     Object.entries(metadata ?? {}).filter(([key]) => !HIDDEN_METADATA_KEYS.has(key)),
   );
   const hasMetadata = Object.keys(visibleMetadata).length > 0;
-  const showArtifacts = artifactsSupported && onOpenArtifacts != null;
+  const showArtifacts = artifactsSupported && onOpenArtifacts != null && artifactCount > 0;
+  const artifactsLabel = `Artifacts (${artifactCount})`;
 
   return (
     <div className="flex shrink-0 flex-col border-b border-border">
@@ -75,11 +77,18 @@ export function AgentSessionDetailHeader({
           <IconButton
             type="button"
             variant="secondary"
-            aria-label="Artifacts"
-            tooltip="Artifacts"
+            className="relative"
+            aria-label={artifactsLabel}
+            tooltip={artifactsLabel}
             onClick={onOpenArtifacts}
           >
             <Icon name="gallery-horizontal-end" />
+            <span
+              aria-hidden
+              className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full border border-border bg-secondary-bg px-1 text-[0.625rem] font-medium leading-none text-text-primary"
+            >
+              {artifactCount}
+            </span>
           </IconButton>
         ) : null}
         {canShare ? (
