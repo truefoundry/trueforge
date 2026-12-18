@@ -1,4 +1,7 @@
 import { OpenAPIHono, type RouteHandler } from '@hono/zod-openapi';
+import { SseError } from '@modelcontextprotocol/sdk/client/sse.js';
+import { StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { McpError } from '@modelcontextprotocol/sdk/types.js';
 import {
   assertSafeOutboundUrl,
   extractErrorLogFields,
@@ -420,6 +423,18 @@ export function createSettingsMcpServersRouter<TTransaction>(deps: SettingsMcpSe
 }
 
 /** Chat list, tools, and authorize. */
+/**
+ * HTTP status for a tools/list failure on a server that connected: 502 for an upstream error from either MCP
+ * transport (the client falls back from streamable HTTP to SSE), 422 when the upstream answered 401, and undefined
+ * for anything else (our own bug, rethrown as a 500).
+ */
+export function toolsListFailureStatus(error: unknown): 422 | 502 | undefined {
+  if (error instanceof StreamableHTTPError || error instanceof SseError) {
+    return error.code === 401 ? 422 : 502;
+  }
+  return error instanceof McpError ? 502 : undefined;
+}
+
 export function createMcpServersRouter<TTransaction>(deps: McpServersRouterDeps<TTransaction>) {
   const authorizeHandler: RouteHandler<typeof authorizeMcpServerRoute> = async c => {
     const { name } = c.req.valid('param');
@@ -508,6 +523,13 @@ export function createMcpServersRouter<TTransaction>(deps: McpServersRouterDeps<
           return c.json({ error: { message: error.message } }, 422);
         }
         return c.json({ error: { message: error.message } }, 502);
+      }
+      // The server connected but rejected or timed out on tools/list: an upstream failure, not ours.
+      const status = toolsListFailureStatus(error);
+      if (status !== undefined && error instanceof Error) {
+        deps.logger.warn(`MCP tools/list failed for "${name}"`, extractErrorLogFields(error));
+        const message = `MCP server "${name}" failed to list tools: ${error.message}`;
+        return c.json({ error: { message } }, status);
       }
       throw error;
     } finally {

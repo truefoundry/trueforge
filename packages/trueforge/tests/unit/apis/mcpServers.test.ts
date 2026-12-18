@@ -1,8 +1,15 @@
+import { SseError } from '@modelcontextprotocol/sdk/client/sse.js';
+import { StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { McpError } from '@modelcontextprotocol/sdk/types.js';
 import { AgentSpecSchema } from '@truefoundry/trueforge-core/agent-session';
 import { configureOutboundUrlGuard, RemoteMCP } from '@truefoundry/trueforge-core/core';
 import winston from 'winston';
 import { createCatalogRouter } from '../../../src/apis/catalog';
-import { createMcpServersRouter, createSettingsMcpServersRouter } from '../../../src/apis/mcpServers';
+import {
+  createMcpServersRouter,
+  createSettingsMcpServersRouter,
+  toolsListFailureStatus,
+} from '../../../src/apis/mcpServers';
 import { createdBySubjectFromRequestContext, STANDALONE_REQUEST_CONTEXT } from '../../../src/auth/identity';
 import { DecisionModelCatalog } from '../../../src/catalog/DecisionModelCatalog';
 import { McpCatalog } from '../../../src/catalog/McpCatalog';
@@ -751,6 +758,55 @@ describe('mcp-servers routers', () => {
     });
 
     await tokenStore.deleteToken({ id: record.id, userRef: STANDALONE_REQUEST_CONTEXT.subject.id });
+  });
+
+  it('maps tools/list failures from either transport to 502, and 401s to 422', () => {
+    const sse = (code: number | undefined) => new SseError(code, 'rejected', {} as ErrorEvent);
+    expect(toolsListFailureStatus(new McpError(-32603, 'down'))).toBe(502);
+    expect(toolsListFailureStatus(new StreamableHTTPError(500, 'down'))).toBe(502);
+    expect(toolsListFailureStatus(new StreamableHTTPError(401, 'unauthorized'))).toBe(422);
+    expect(toolsListFailureStatus(sse(500))).toBe(502);
+    expect(toolsListFailureStatus(sse(401))).toBe(422);
+    expect(toolsListFailureStatus(sse(undefined))).toBe(502);
+    expect(toolsListFailureStatus(new Error('bug in our code'))).toBeUndefined();
+  });
+
+  it('GET /{name}/tools returns 502 when the server rejects tools/list after connecting', async () => {
+    await mcpServerStore.upsertServer({
+      tenant_id: 'default',
+      name: 'broken-tools',
+      manifest: {
+        type: 'remote',
+        name: 'broken-tools',
+        url: 'https://mcp-failure.example.com/mcp',
+        description: 'Fails tools/list.',
+      },
+    });
+    const disabledFetch = globalThis.fetch;
+    globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
+      const message: unknown = JSON.parse(typeof init?.body === 'string' ? init.body : '{}');
+      if (typeof message !== 'object' || message === null || !('id' in message)) {
+        return new Response(null, { status: 202 });
+      }
+      const reply =
+        'method' in message && message.method === 'initialize'
+          ? {
+              result: {
+                protocolVersion: '2025-06-18',
+                capabilities: { tools: {} },
+                serverInfo: { name: 'broken', version: '1.0.0' },
+              },
+            }
+          : { error: { code: -32603, message: 'tools backend down' } };
+      return Response.json({ jsonrpc: '2.0', id: message.id, ...reply });
+    }) as typeof fetch;
+    try {
+      const response = await mountWithErrorHandler(mcpServersRouter).request('/broken-tools/tools');
+      expect(response.status).toBe(502);
+      expect(await response.text()).toContain('tools backend down');
+    } finally {
+      globalThis.fetch = disabledFetch;
+    }
   });
 
   it('PUT rejects invalid bodies at the Zod layer', async () => {
