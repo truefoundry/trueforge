@@ -24,8 +24,11 @@ vi.mock('@assistant-ui/react', () => ({
     }),
 }));
 
-// jsdom does not implement HTMLDialogElement showModal/close.
+// jsdom does not implement HTMLDialogElement show/showModal/close.
 HTMLDialogElement.prototype.showModal = function showModal() {
+  this.open = true;
+};
+HTMLDialogElement.prototype.show = function show() {
   this.open = true;
 };
 HTMLDialogElement.prototype.close = function close() {

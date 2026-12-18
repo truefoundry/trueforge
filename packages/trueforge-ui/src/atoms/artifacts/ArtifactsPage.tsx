@@ -259,12 +259,10 @@ function ArtifactsPageBody() {
         hideHeader
         size="2xl"
         bodyClassName="overflow-hidden"
-        className={cn(
-          previewFullPage &&
-            'invisible backdrop:bg-transparent backdrop:backdrop-blur-none dark:backdrop:bg-transparent',
-        )}
+        modal={!previewFullPage}
+        className={cn(previewFullPage && 'invisible')}
       >
-        <FilePreviewHost fillContainer fullPagePortalTarget={fullPagePortalTarget} />
+        <FilePreviewHost fillContainer fullPagePortalTarget={fullPagePortalTarget} fullPageEdgeToEdge />
       </SideDrawer>
       {editing != null ? (
         <ArtifactEditDialog

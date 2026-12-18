@@ -623,6 +623,12 @@
   .aui-file-preview[data-mount-placement='side'] {
     animation-name: aui-file-preview-grow;
   }
+
+  /* Maximize and restore swap instantly; a remount after a placement change must not replay the enter. */
+  .aui-file-preview[data-placement-changed],
+  .aui-file-preview[data-placement='full'] {
+    animation: none;
+  }
 }
 
 @keyframes aui-file-preview-enter {
