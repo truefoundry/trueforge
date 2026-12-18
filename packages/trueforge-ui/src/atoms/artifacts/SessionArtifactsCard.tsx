@@ -49,7 +49,7 @@ function ArtifactRowsSkeleton() {
 /** Share stays hidden unless the viewer can manage this artifact; the session role does not decide it. */
 function ArtifactRowShare({ artifact }: { artifact: Artifact }) {
   const ShareArtifactDialog = useSlot('ShareArtifactDialog');
-  const canManage = useCanManageArtifact(artifact);
+  const { canManage } = useCanManageArtifact(artifact);
   if (!canManage) return null;
   const trigger = (
     <button

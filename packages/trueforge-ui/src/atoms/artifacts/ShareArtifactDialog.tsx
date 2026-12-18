@@ -57,6 +57,8 @@ export function ShareArtifactDialog({ artifact, trigger, open, onOpenChange }: S
   const {
     permission,
     tenantRole,
+    canManage,
+    permissionsLoading,
     canChangePermission,
     canShare,
     loading,
@@ -96,6 +98,24 @@ export function ShareArtifactDialog({ artifact, trigger, open, onOpenChange }: S
     loadedOpen.current = true;
     loadShareDialog().catch(() => undefined);
   }, [loadShareDialog, open]);
+
+  // This happens when the viewer removes or downgrades their own access while the popup is open;
+  // the popup closes once, only after manage access was seen and permissions settled, so a reload
+  const hadManageRef = useRef(false);
+  useEffect(() => {
+    if (!isOpen) {
+      hadManageRef.current = false;
+      return;
+    }
+    if (canManage) {
+      hadManageRef.current = true;
+      return;
+    }
+    if (permissionsLoading || !hadManageRef.current) return;
+    hadManageRef.current = false;
+    setUncontrolledOpen(false);
+    onOpenChange?.(false);
+  }, [canManage, isOpen, onOpenChange, permissionsLoading]);
 
   const handleOpenChange = (next: boolean) => {
     if (open === undefined) setUncontrolledOpen(next);

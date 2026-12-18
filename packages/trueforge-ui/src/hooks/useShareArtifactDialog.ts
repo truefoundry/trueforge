@@ -38,6 +38,8 @@ export function useShareArtifactDialog(
   permission: ArtifactSharePermission;
   tenantRole: ArtifactAccessRole;
   canManage: boolean;
+  /** True while the viewer's grants load, when a missing manage grant does not yet mean access was lost. */
+  permissionsLoading: boolean;
   canChangePermission: boolean;
   canShare: boolean;
   loading: boolean;
@@ -65,7 +67,7 @@ export function useShareArtifactDialog(
   const hasArtifact = artifactId != null && artifactId.length > 0;
   const artifactAccess = server?.artifactAccess;
   const owner = ownerFromSubject(artifact?.createdBySubject);
-  const canManage = useCanManageArtifact(artifact, { enabled });
+  const { canManage, loading: permissionsLoading } = useCanManageArtifact(artifact, { enabled });
   const [tenantId, setTenantId] = useState<string | undefined>();
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -106,10 +108,14 @@ export function useShareArtifactDialog(
   }, [copied]);
 
   // Inside onSettled the settling mutation still counts as pending, so one means it is the last grant write.
-  const revalidateGrantsWhenIdle = () =>
-    queryClient.isMutating({ mutationKey: grantsKey }) > 1
-      ? undefined
-      : queryClient.invalidateQueries({ queryKey: grantsKey });
+  // Grant writes can also change the viewer's own access (e.g. removing themselves), so permissions refresh too.
+  const revalidateGrantsWhenIdle = () => {
+    if (queryClient.isMutating({ mutationKey: grantsKey }) > 1) return undefined;
+    return Promise.all([
+      queryClient.invalidateQueries({ queryKey: grantsKey }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.permissions.all() }),
+    ]);
+  };
 
   const permissionMutation = useMutation(
     {
@@ -364,6 +370,7 @@ export function useShareArtifactDialog(
     permission,
     tenantRole,
     canManage,
+    permissionsLoading,
     canChangePermission,
     canShare,
     loading: loading || grantsLoading,

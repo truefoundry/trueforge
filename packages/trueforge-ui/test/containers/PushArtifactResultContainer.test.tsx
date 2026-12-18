@@ -8,7 +8,7 @@ import { AnalyticsEvents } from '@/analytics/events.js';
 import { AssistantMessageContainer } from '@/containers/AssistantMessageContainer.js';
 import { FilePreviewProvider, useFilePreview } from '@/filePreview/FilePreviewContext.js';
 import { ServerProvider } from '@/server/ServerContext.js';
-import type { Artifact } from '@/server/types.js';
+import type { Artifact, ListPermissionsResponse, PermissionsServer } from '@/server/types.js';
 import { SlotsProvider } from '@/theme/SlotsProvider.js';
 import { triggerBrowserDownload } from '@/utils/triggerBrowserDownload.js';
 
@@ -44,14 +44,17 @@ function renderPushArtifact({
   artifacts,
   track,
   path = '/opt/tf/outputs/basic-html/index.html',
+  permissions,
 }: {
   result: unknown;
   artifacts?: ReturnType<typeof createMockArtifactServer>;
   track?: (eventName: string, data?: Record<string, string | number | boolean | undefined>) => void;
   path?: string;
+  permissions?: PermissionsServer;
 }) {
   const server = createMockAgentUIServer({
     ...(artifacts === undefined ? {} : { artifacts }),
+    ...(permissions === undefined ? {} : { permissions }),
   });
   return render(
     <SlotsProvider>
@@ -396,6 +399,28 @@ describe('PushArtifactResultContainer', () => {
       expect(readArtifactFile).toHaveBeenCalledWith({ id: artifact.id });
     });
     expect(triggerBrowserDownload).toHaveBeenCalledWith(blob, artifact.name);
+  });
+
+  it('hides download when the permissions server grants no read on the artifact', async () => {
+    const artifact = sampleArtifact();
+
+    renderPushArtifact({
+      result: { artifact_id: artifact.id, name: artifact.name },
+      artifacts: createMockArtifactServer({ getArtifact: async () => artifact }),
+      permissions: {
+        listPermissions: vi.fn(
+          async ({ resourceIds }: { resourceIds: string[] }): Promise<ListPermissionsResponse> => ({
+            data: {
+              type: 'artifact',
+              permissions: Object.fromEntries(resourceIds.map(id => [id, []])),
+            },
+          }),
+        ),
+      },
+    });
+
+    await screen.findByRole('button', { name: new RegExp(artifact.name) });
+    expect(screen.queryByRole('button', { name: `Download ${artifact.name}` })).not.toBeInTheDocument();
   });
 
   it('hides download for a folder artifact', async () => {
