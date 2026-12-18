@@ -11,7 +11,7 @@ import { UserEditComposerContainer } from './UserEditComposerContainer.js';
 import { UserMessageContainer } from './UserMessageContainer.js';
 
 /** Below this many messages the full list stays mounted, so short chats keep plain DOM and animations. */
-export const VIRTUALIZE_MESSAGE_THRESHOLD = 40;
+export const VIRTUALIZE_MESSAGE_THRESHOLD = 20;
 
 const ESTIMATED_MESSAGE_HEIGHT_REM = 8;
 const MESSAGE_GAP_REM = 1;
