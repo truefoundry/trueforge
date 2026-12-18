@@ -8,7 +8,7 @@ import { AnalyticsEvents } from '@/analytics/events.js';
 import { AssistantMessageContainer } from '@/containers/AssistantMessageContainer.js';
 import { FilePreviewProvider, useFilePreview } from '@/filePreview/FilePreviewContext.js';
 import { ServerProvider } from '@/server/ServerContext.js';
-import type { Artifact } from '@/server/types.js';
+import type { Artifact, ListPermissionsResponse, PermissionsServer } from '@/server/types.js';
 import { SlotsProvider } from '@/theme/SlotsProvider.js';
 import { triggerBrowserDownload } from '@/utils/triggerBrowserDownload.js';
 
@@ -44,14 +44,17 @@ function renderPushArtifact({
   artifacts,
   track,
   path = '/opt/tf/outputs/basic-html/index.html',
+  permissions,
 }: {
   result: unknown;
   artifacts?: ReturnType<typeof createMockArtifactServer>;
   track?: (eventName: string, data?: Record<string, string | number | boolean | undefined>) => void;
   path?: string;
+  permissions?: PermissionsServer;
 }) {
   const server = createMockAgentUIServer({
     ...(artifacts === undefined ? {} : { artifacts }),
+    ...(permissions === undefined ? {} : { permissions }),
   });
   return render(
     <SlotsProvider>
@@ -362,7 +365,16 @@ describe('PushArtifactResultContainer', () => {
     renderPushArtifact({
       result: { artifact_id: artifact.id, name: artifact.name },
       artifacts: createMockArtifactServer({ getArtifact: async () => artifact }),
-      canManage: false,
+      permissions: {
+        listPermissions: vi.fn(
+          async ({ resourceIds }: { resourceIds: string[] }): Promise<ListPermissionsResponse> => ({
+            data: {
+              type: 'artifact',
+              permissions: Object.fromEntries(resourceIds.map(id => [id, []])),
+            },
+          }),
+        ),
+      },
     });
 
     await screen.findByRole('button', { name: new RegExp(artifact.name) });
