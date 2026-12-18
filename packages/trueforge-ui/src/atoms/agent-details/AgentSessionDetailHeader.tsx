@@ -85,7 +85,7 @@ export function AgentSessionDetailHeader({
             <Icon name="gallery-horizontal-end" />
             <span
               aria-hidden
-              className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full border border-border bg-secondary-bg px-1 text-[0.625rem] font-medium leading-none text-text-primary"
+              className="absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary-button-bg px-1 text-[0.625rem] font-medium leading-none text-primary-button-text"
             >
               {artifactCount}
             </span>
