@@ -1,4 +1,3 @@
-/** Role grants on resources. Session grants are removed with their session; artifacts are never deleted. */
 import type { TokenPagination } from '@truefoundry/trueforge-core/agent-session';
 import type { ResolvedPermission } from '../schemas/permissions';
 import { ROLE_GRANT_MAX_RESOURCE_IDS, type Role, type RoleResourceType } from '../schemas/roles';

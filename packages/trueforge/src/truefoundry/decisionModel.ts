@@ -1,15 +1,16 @@
-import type { AgentMetadata, DecisionModel } from '@truefoundry/trueforge-core/core';
+import type { DecisionModel } from '@truefoundry/trueforge-core/core';
 import { parseModelFqn } from '@truefoundry/trueforge-core/core';
 import { enabledTenantModelRouting, globalModelLoggingEnabled, trueFoundryModelRouting } from '../config';
-import type { TurnMetadata } from '../db/turnMetadata';
+import { withTurnTags, type TurnMetadata } from '../db/turnMetadata';
 import { buildDecisionModel, type ResolveModelRouting } from '../runtime/modelRouting';
-import { TFG_METADATA_PREFIX, withGlobalModelLogging } from './gatewayMetadata';
+import { withGlobalModelLogging } from './gatewayMetadata';
 import { mapEnabledModels, resolveDefaultGatewayUrl } from './mapEnabledModels';
 import type { TrueFoundryServiceFoundryServerClient } from './TrueFoundryServiceFoundryServerClient';
 
 /**
- * Server-generated ids for one classifier call. The model is shared across tenants, so names and
- * caller metadata stay off the call. `logBodies` false tells the gateway not to store the bodies.
+ * Tags a classifier call the same way as every other model call of the turn (`withTurnTags`). The model
+ * is shared across tenants, and neither adds names or caller metadata. `logBodies` false tells the
+ * gateway not to store the bodies.
  */
 export function withDecisionCallMetadata(input: {
   decisionModel: DecisionModel;
@@ -17,9 +18,6 @@ export function withDecisionCallMetadata(input: {
   logBodies: boolean;
 }): DecisionModel {
   const { decisionModel, turnMetadata, logBodies } = input;
-  const sessionKey = `${TFG_METADATA_PREFIX}.session_id`;
-  const turnKey = `${TFG_METADATA_PREFIX}.turn_id`;
-  const agentKey = `${TFG_METADATA_PREFIX}.agent_id`;
   return {
     properties: decisionModel.properties,
     client: {
@@ -28,16 +26,7 @@ export function withDecisionCallMetadata(input: {
         if (callMetadata === undefined) {
           throw new Error('Unreachable: classifier call without metadata');
         }
-        const modelType = callMetadata['tfg.model_type'];
-        const agentId = turnMetadata.agent?.id;
-        const metadata: AgentMetadata = {
-          'tfg.thread_id': callMetadata['tfg.thread_id'],
-          'tfg.usage_reason': callMetadata['tfg.usage_reason'],
-          ...(modelType === undefined ? {} : { 'tfg.model_type': modelType }),
-          [sessionKey]: turnMetadata.sessionId,
-          [turnKey]: turnMetadata.turnId,
-          ...(agentId === undefined ? {} : { [agentKey]: agentId }),
-        };
+        const metadata = withTurnTags(callMetadata, turnMetadata);
         const headers = withGlobalModelLogging({ headers: options?.headers, logBodies });
         return decisionModel.client.create(body, { ...options, metadata, headers });
       },

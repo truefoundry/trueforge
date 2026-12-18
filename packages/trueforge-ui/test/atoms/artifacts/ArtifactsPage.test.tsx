@@ -135,13 +135,13 @@ beforeAll(() => {
 });
 
 describe('ArtifactsPage', () => {
-  it('lists artifacts with their size and without creator, type or version', async () => {
+  it('lists artifacts with their size and creator, without type or version', async () => {
     renderWith(createMockArtifactServer({ listArtifacts: vi.fn(async () => ({ data: sample })) }));
     expect(await screen.findByText('Q4 brief')).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Size' })).toBeInTheDocument();
     expect(screen.getAllByText('0.01 KB')).toHaveLength(2);
-    expect(screen.queryByRole('columnheader', { name: 'Created by' })).not.toBeInTheDocument();
-    expect(screen.queryByText('alice')).not.toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Created by' })).toBeInTheDocument();
+    expect(screen.getAllByText('alice').length).toBeGreaterThan(0);
     expect(screen.queryByRole('columnheader', { name: 'Type' })).not.toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'Version' })).not.toBeInTheDocument();
     expect(screen.queryByText('v2')).not.toBeInTheDocument();

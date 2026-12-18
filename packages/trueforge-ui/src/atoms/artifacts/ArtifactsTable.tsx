@@ -7,6 +7,7 @@ import { useCanManageArtifact } from '../../hooks/useCanManageArtifact.js';
 import { Icon } from '../../icons/Icon.js';
 import type { Artifact } from '../../server/types.js';
 import { formatFileSize } from '../../utils/formatFileSize.js';
+import { CreatedByCell } from '../CreatedByCell.js';
 import { auiButtonClass } from '../lib/buttonClasses.js';
 import { formatRelativeTime } from '../lib/dateFormat.js';
 import { DataTable } from '../primitives/DataTable.js';
@@ -95,10 +96,17 @@ export function ArtifactsTable({ artifacts, selectedKey, onOpen, onDownload, onE
       cell: ({ row }) => formatRelativeTime(row.original.updatedAt),
     },
     {
+      id: 'createdBy',
+      header: 'Created by',
+      enableSorting: false,
+      cell: ({ row }) => <CreatedByCell subject={row.original.createdBySubject} />,
+    },
+    {
       id: 'actions',
       header: '',
       enableSorting: false,
-      meta: { headerClassName: 'w-16', cellStopPropagation: true },
+      enableResizing: false,
+      meta: { cellStopPropagation: true },
       cell: ({ row }) => (
         <ArtifactRowActions artifact={row.original} onDownload={onDownload} onEdit={onEdit} onShare={onShare} />
       ),

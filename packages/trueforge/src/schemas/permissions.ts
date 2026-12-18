@@ -130,6 +130,7 @@ export type AgentResourcePermission = z.infer<typeof AgentResourcePermissionSche
 export type ScheduleResourcePermission = z.infer<typeof ScheduleResourcePermissionSchema>;
 export type SandboxEnvironmentResourcePermission = z.infer<typeof SandboxEnvironmentResourcePermissionSchema>;
 export type SessionResourcePermission = z.infer<typeof SessionResourcePermissionSchema>;
+export type ArtifactResourcePermission = z.infer<typeof ArtifactResourcePermissionSchema>;
 export type TenantScopedResourcePermission = z.infer<typeof TenantScopedResourcePermissionSchema>;
 export type ResourcePermission = z.infer<typeof ResourcePermissionSchema>;
 export type ResolvedPermission = z.infer<typeof ResolvedPermissionSchema>;

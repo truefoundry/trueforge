@@ -476,7 +476,7 @@ export class AgentsClient {
     }
 
     /**
-     * Delete a configured agent by immutable id.
+     * Delete a configured agent by immutable id, along with its channels.
      *
      * @param {string} agent_id - Immutable agent identifier.
      * @param {AgentsClient.RequestOptions} requestOptions - Request-specific configuration.

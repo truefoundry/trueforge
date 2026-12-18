@@ -337,10 +337,6 @@ export function EnvironmentsPage({ embedded = false }: EnvironmentsPageProps) {
       header: 'Name',
       sortingFn: 'alphanumeric',
       sortDescFirst: false,
-      meta: {
-        headerClassName: 'w-[15.6rem] max-w-[15.6rem]',
-        cellClassName: 'w-[15.6rem] max-w-[15.6rem]',
-      },
       cell: ({ row }) => {
         const env = row.original;
         return (
@@ -422,9 +418,10 @@ export function EnvironmentsPage({ embedded = false }: EnvironmentsPageProps) {
       id: 'actions',
       header: '',
       enableSorting: false,
+      enableResizing: false,
       // Swallow here, not on the trigger: the trigger's own click must reach
       // the menu wrapper, and portal menu items still bubble through React.
-      meta: { headerClassName: 'w-16', cellStopPropagation: true },
+      meta: { cellStopPropagation: true },
       cell: ({ row }) => {
         const env = row.original;
         const actions = environmentRowActionReasons({

@@ -24,6 +24,7 @@ import { isArtifactsChromeEnabled } from '../server/serverChrome.js';
 import { useOptionalArtifactServer, useServerCapabilities } from '../server/ServerContext.js';
 import type { Artifact } from '../server/types.js';
 import { useSlot } from '../theme/SlotsProvider.js';
+import { sessionOutputFilesFromMessages } from '../utils/sessionSandboxOutputs.js';
 import { FilePreviewFolderBrowserContainer } from './FilePreviewFolderBrowserContainer.js';
 import { useOptionalSessionArtifactsPanel } from './SessionArtifactsPanelContext.js';
 
@@ -87,9 +88,14 @@ export function SessionArtifactsContainer() {
   const panel = useOptionalSessionArtifactsPanel();
   const { open: openFilePreview } = preview;
   const isRunning = useAuiState(state => state.thread.isRunning);
+  const messages = useAuiState(state => state.thread.messages);
   const supported = useSessionArtifactsSupported();
   const canManageSession = useActiveSessionCanManage();
   const { artifactServer, sessionId, artifacts, loading } = useSessionArtifactsQuery();
+
+  // Output mirrors the loaded chat window only. Older turns stay out until history
+  // pages in (scroll-up); Saved artifacts still cover the whole session via the API.
+  const outputFiles = useMemo(() => sessionOutputFilesFromMessages(messages), [messages]);
 
   // A turn can create artifacts, so the list is refreshed when the run ends rather than on every stream tick.
   const wasRunning = useRef(isRunning);
@@ -146,7 +152,7 @@ export function SessionArtifactsContainer() {
         open ? 'w-[20rem] border-l border-border opacity-100' : 'invisible h-0 w-0 overflow-hidden opacity-0',
       )}
     >
-      <div className="w-[20rem] p-4">
+      <div className="flex h-full min-h-0 w-[20rem] flex-col p-2">
         <ArtifactPermissionsProvider artifacts={artifacts ?? []}>
           <SessionArtifactsCard
             artifacts={artifacts ?? []}
@@ -160,6 +166,7 @@ export function SessionArtifactsContainer() {
             onToggleFolder={artifact =>
               track(AnalyticsEvents.Artifact.SESSION_CARD_FOLDER_TOGGLED, { artifact_id: artifact.id })
             }
+            outputFiles={outputFiles}
           />
         </ArtifactPermissionsProvider>
       </div>

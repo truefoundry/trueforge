@@ -43,7 +43,7 @@ export function isoMsAgo(ms: number): string {
 }
 
 /** Creator match, or creator OR `agent_id IN agent_ids` when the list is non-empty. */
-export function whereCreatedByOrAgentIds<TB extends 'session' | 'schedule', O>(
+export function whereCreatedByOrAgentIds<TB extends 'session' | 'schedule' | 'channel', O>(
   query: SelectQueryBuilder<Database, TB, O>,
   filter:
     | {

@@ -11,7 +11,7 @@
  */
 import { parseArgs } from 'node:util';
 
-import { PACKAGE_VERSION } from './packageVersion';
+import { NODE_ENGINE, PACKAGE_VERSION, unsupportedNodeMessage } from './packageVersion';
 
 function printUsage(): void {
   console.log(`Usage:
@@ -37,6 +37,13 @@ function applyPort(raw: string | undefined): void {
     throw new Error(`Invalid --port "${raw}" (expected integer 1–65535)`);
   }
   process.env['PORT'] = String(port);
+}
+
+// Older Node versions can crash natively while loading the server (a bare segfault on 22.13).
+const nodeMessage = unsupportedNodeMessage({ engine: NODE_ENGINE, current: process.versions.node });
+if (nodeMessage !== undefined) {
+  console.error(nodeMessage);
+  process.exit(1);
 }
 
 try {

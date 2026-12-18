@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../analytics/events.js';
@@ -19,12 +19,7 @@ import type { AgentLibraryEntry, AgentSpec, Schedule, Subject } from '../server/
 import { useSlot } from '../theme/SlotsProvider.js';
 import { readLibraryShareSearch, replaceLibraryShareSearch } from '../utils/libraryShareUrl.js';
 import { replaceScheduleShareSearch } from '../utils/scheduleShareUrl.js';
-import {
-  AgentLibrarySparklineCell,
-  AgentSessionsCell,
-  AgentSpendCell,
-  agentLibraryUsageLabels,
-} from './AgentLibraryUsage.js';
+import { AgentLibrarySparklineCell, AgentSpendCell, agentLibraryUsageLabels } from './AgentLibraryUsage.js';
 import { AgentOverflowMenu } from './AgentOverflowMenu.js';
 import { CreatedByCell } from './CreatedByCell.js';
 import { modelSelectionKey } from './draft/autoModel.js';
@@ -47,22 +42,6 @@ import { Tooltip } from './primitives/Tooltip.js';
 
 /** API max page size for agents list. */
 const AGENTS_PAGE_SIZE_OPTIONS = [10, 25] as const;
-
-type AgentLibraryTableRow = AgentLibraryEntry & {
-  sessionsCount: number | null | undefined;
-};
-
-/** Loading (`undefined`) sorts after known values; `null` stays comparable. */
-function compareSessionsCount({ a, b }: { a: number | null | undefined; b: number | null | undefined }): number {
-  if (a === undefined && b === undefined) return 0;
-  if (a === undefined) return 1;
-  if (b === undefined) return -1;
-  if (a === null && b === null) return 0;
-  if (a === null) return -1;
-  if (b === null) return 1;
-  if (a === b) return 0;
-  return a > b ? 1 : -1;
-}
 
 export type AgentsLibraryProps = {
   onSelectAgent?: (agentName: string) => void;
@@ -168,26 +147,29 @@ function AgentNameContent({
   onOpen?: () => void;
   openAgentId?: string;
 }) {
+  // inline-* + max-w-full: tip anchors to the name text when short, still ellipsizes when long.
+  // Tip wraps the focusable control so keyboard focus still opens it.
+  const nameLabel = <span className="text-text-primary inline-block max-w-full truncate font-medium">{name}</span>;
   const nameNode =
     onOpen == null ? (
-      <span className="text-text-primary block truncate font-medium">{name}</span>
+      nameLabel
     ) : openAgentId != null ? (
       <ShellLink
         place={{ type: 'libraryAgent', agentId: openAgentId }}
-        className="block max-w-full cursor-pointer text-left"
+        className="inline-flex min-w-0 max-w-full cursor-pointer text-left"
         aria-label={`Open ${name}`}
         onNavigate={onOpen}
       >
-        <span className="text-text-primary block truncate font-medium">{name}</span>
+        <span className="text-text-primary min-w-0 truncate font-medium">{name}</span>
       </ShellLink>
     ) : (
       <button
         type="button"
-        className="block max-w-full cursor-pointer text-left"
+        className="inline-flex min-w-0 max-w-full cursor-pointer text-left"
         aria-label={`Open ${name}`}
         onClick={onOpen}
       >
-        <span className="text-text-primary block truncate font-medium">{name}</span>
+        <span className="text-text-primary min-w-0 truncate font-medium">{name}</span>
       </button>
     );
 
@@ -197,8 +179,9 @@ function AgentNameContent({
     ) : (
       <Tooltip
         content={description}
+        side="bottom"
         className="max-w-sm whitespace-normal text-left"
-        triggerClassName="block min-w-0 w-full max-w-full"
+        triggerClassName="inline-flex min-w-0 max-w-full"
       >
         {nameNode}
       </Tooltip>
@@ -206,8 +189,12 @@ function AgentNameContent({
 
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      {titledName}
-      {createdBySubject != null ? <CreatedByCell subject={createdBySubject} /> : null}
+      <div className="min-w-0 w-full">{titledName}</div>
+      {createdBySubject != null ? (
+        <div className="min-w-0 w-full">
+          <CreatedByCell subject={createdBySubject} />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -559,11 +546,11 @@ export function AgentLibraryRow({
 
   return (
     <TableRow className={hasNoSchedules ? 'group' : undefined}>
-      {/* Fixed width so truncate works; 11.7rem = 65% of prior w-72. */}
-      <TableCell className="w-[11.7rem] max-w-[11.7rem]">{nameContent}</TableCell>
-      <TableCell>{configurationSummary}</TableCell>
+      {/* Widths come from DataTable `<colgroup>`; min-w-0 keeps truncate working while resizing. */}
+      <TableCell className="min-w-0 overflow-hidden">{nameContent}</TableCell>
+      <TableCell className="min-w-0 overflow-hidden">{configurationSummary}</TableCell>
       {scheduleSummary !== undefined ? (
-        <TableCell className="w-[9.1rem] max-w-[9.1rem]">
+        <TableCell className="min-w-0 overflow-hidden">
           <AgentSchedulesContent
             scheduleSummary={scheduleSummary}
             agentName={agent.name}
@@ -575,18 +562,15 @@ export function AgentLibraryRow({
       ) : null}
       {showMetricsColumns ? (
         <>
-          <TableCell>
-            <AgentSessionsCell usage={usage} loading={usageLoading} agentName={agent.name} />
-          </TableCell>
-          <TableCell>
+          <TableCell className="min-w-0 overflow-hidden">
             <AgentSpendCell usage={usage} loading={usageLoading} agentName={agent.name} />
           </TableCell>
-          <TableCell className="w-28">
+          <TableCell className="min-w-0 overflow-hidden">
             <AgentLibrarySparklineCell points={usage?.dailyPoints} loading={usageLoading} agentName={agent.name} />
           </TableCell>
         </>
       ) : null}
-      <TableCell className="w-px">
+      <TableCell className="min-w-0 overflow-hidden">
         <div className="flex items-center justify-end gap-1">
           {tryButton}
           {overflowMenu}
@@ -816,26 +800,16 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
     shell.openLibraryAgent(agentId);
   };
 
-  // Own the Sessions value on each row so TanStack rebuilds sort caches when meters load.
-  const tableData = useMemo(
-    (): AgentLibraryTableRow[] =>
-      agents.map(agent => ({
-        ...agent,
-        sessionsCount: usageByAgentId.get(libraryAgentId(agent))?.totalSessions,
-      })),
-    [agents, usageByAgentId],
-  );
-
   if (!open) return null;
 
-  // Headers + sort only; body cells come from SlottedAgentLibraryRow via renderRow.
-  const columns: ColumnDef<AgentLibraryTableRow>[] = [
+  // Headers + sort; body cells come from SlottedAgentLibraryRow via renderRow.
+  // Column widths come from DataTable defaults / user resize — no per-column size literals.
+  const columns: ColumnDef<AgentLibraryEntry>[] = [
     {
       accessorKey: 'name',
       header: 'Agent',
       sortingFn: 'alphanumeric',
       sortDescFirst: false,
-      meta: { headerClassName: 'w-[11.7rem] min-w-[11.7rem]' },
     },
     {
       id: 'configuration',
@@ -848,40 +822,29 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
             id: 'schedules',
             header: 'Schedules',
             enableSorting: false,
-            meta: { headerClassName: 'w-[9.1rem] max-w-[9.1rem]' },
-          } satisfies ColumnDef<AgentLibraryTableRow>,
+          } satisfies ColumnDef<AgentLibraryEntry>,
         ]
       : []),
     ...(showMetricsColumns
       ? [
           {
-            accessorKey: 'sessionsCount',
-            header: agentLibraryUsageLabels.sessions,
-            sortingFn: (rowA, rowB) =>
-              compareSessionsCount({
-                a: rowA.original.sessionsCount,
-                b: rowB.original.sessionsCount,
-              }),
-            sortDescFirst: false,
-          } satisfies ColumnDef<AgentLibraryTableRow>,
-          {
             id: 'spend',
             header: agentLibraryUsageLabels.spend,
             enableSorting: false,
-          } satisfies ColumnDef<AgentLibraryTableRow>,
+          } satisfies ColumnDef<AgentLibraryEntry>,
           {
-            id: 'daily',
-            header: agentLibraryUsageLabels.daily,
+            id: 'sessionsSparkline',
+            header: agentLibraryUsageLabels.sessionsSparkline,
             enableSorting: false,
-            meta: { headerClassName: 'w-28' },
-          } satisfies ColumnDef<AgentLibraryTableRow>,
+            meta: { headerClassName: 'whitespace-nowrap' },
+          } satisfies ColumnDef<AgentLibraryEntry>,
         ]
       : []),
     {
       id: 'actions',
       header: () => <span className="sr-only">Actions</span>,
       enableSorting: false,
-      meta: { headerClassName: 'w-px' },
+      enableResizing: false,
     },
   ];
 
@@ -995,7 +958,7 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
           ) : (
             <DataTable
               columns={columns}
-              data={tableData}
+              data={agents}
               getRowId={agent => libraryAgentId(agent)}
               renderRow={agent => renderAgent(agent, 'row')}
               className="bg-card-bg"
