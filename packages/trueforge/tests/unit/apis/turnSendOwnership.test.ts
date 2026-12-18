@@ -3,6 +3,8 @@ import {
   AgentSpecSchema,
   CancellationReason,
   Sessions,
+  TurnOffloadReason,
+  type TurnHandle,
   type TurnRecord,
 } from '@truefoundry/trueforge-core/agent-session';
 import {
@@ -24,7 +26,7 @@ import {
   makeTurnUpdateEvent,
   TEST_ACTIVE_EXECUTOR_ID,
 } from '../../../../trueforge-core/tests/agent-session/testHelpers';
-import { createTurnsRouter } from '../../../src/apis/turns';
+import { createTurnsRouter, turnCallerKey } from '../../../src/apis/turns';
 import { TrueForgeAuthorizer } from '../../../src/auth/authorizer';
 import { STANDALONE_REQUEST_CONTEXT } from '../../../src/auth/identity';
 import configuration from '../../../src/config';
@@ -79,6 +81,7 @@ class RacingSessionStore extends SqliteSessionStore {
 
 interface Harness {
   app: OpenAPIHono;
+  activeTurns: ActiveTurnRegistry;
   sessionStore: RacingSessionStore;
   requestReplyRouter: RequestReplyRouter;
   executorOf: () => Promise<string | undefined>;
@@ -132,13 +135,14 @@ async function createHarness(initial: { executorId: string; state: 'paused' | 'r
   );
   const sessions = new Sessions({ sessionStore });
   const requestReplyRouter = new RequestReplyRouter();
+  const activeTurns = new ActiveTurnRegistry({ logger: createLogger({ silent: true }) });
   const app = new OpenAPIHono();
   app.route(
     '/',
     createTurnsRouter({
       resolveModelRouting: noModelRouting,
       accessControlStore: new SqliteAccessControlStore(db),
-      activeTurns: new ActiveTurnRegistry({ logger: createLogger({ silent: true }) }),
+      activeTurns,
       authorizer: new TrueForgeAuthorizer(),
       eventSubscriptions: new EventSubscriptionRegistry(undefined),
       logger: createLogger({ silent: true }),
@@ -181,6 +185,7 @@ async function createHarness(initial: { executorId: string; state: 'paused' | 'r
   }
   return {
     app,
+    activeTurns,
     sessionStore,
     requestReplyRouter,
     turnOf,
@@ -198,14 +203,17 @@ async function createHarness(initial: { executorId: string; state: 'paused' | 'r
   };
 }
 
-async function postEvents(app: OpenAPIHono): Promise<Response> {
+const TURN_HEADERS = { 'x-tfg-tools': '[]' };
+
+async function postEvents(app: OpenAPIHono, extraHeaders: Record<string, string> = {}): Promise<Response> {
   return await app.request(`/${SESSION_ID}/turns/${TURN_ID}/events`, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       authorization: 'Bearer secret',
       cookie: 'session=1',
-      'x-tfg-tools': '[]',
+      ...TURN_HEADERS,
+      ...extraHeaders,
     },
     body: JSON.stringify({
       events: [
@@ -218,6 +226,41 @@ async function postEvents(app: OpenAPIHono): Promise<Response> {
       ],
     }),
   });
+}
+
+/** A paused turn kept in this process, resolved for the standalone caller with `TURN_HEADERS`. */
+function keepPausedRun(activeTurns: ActiveTurnRegistry) {
+  const abortController = new AbortController();
+  const send = jest.fn(async function* (): AsyncGenerator<never> {});
+  const turn = {
+    session_id: SESSION_ID,
+    id: TURN_ID,
+    state: { status: 'paused' },
+    record: { active_executor_id: configuration.EXECUTOR_ID },
+    send,
+  } as unknown as TurnHandle;
+  const tracked = activeTurns.track({
+    turn,
+    abortController,
+    callerKey: turnCallerKey({
+      userRef: STANDALONE_REQUEST_CONTEXT.subject.id,
+      userCredential: STANDALONE_REQUEST_CONTEXT.user_credential,
+      requestHeaders: TURN_HEADERS,
+    }),
+    stream: (async function* () {
+      yield 'paused';
+      await new Promise<void>(resolve => {
+        abortController.signal.addEventListener('abort', () => resolve(), { once: true });
+      });
+    })(),
+  });
+  // The drain: consume until the run is offloaded.
+  void (async () => {
+    for await (const event of tracked) {
+      void event;
+    }
+  })();
+  return { send, signal: abortController.signal };
 }
 
 function peerAccepted(): Awaited<ReturnType<typeof redisRequest>> {
@@ -398,6 +441,28 @@ describe('POST /events across replicas', () => {
 
       expect(response.status).toBe(409);
       expect(redisRequestMock).not.toHaveBeenCalled();
+    });
+
+    it('applies an approval from the same caller to the paused turn it keeps in memory', async () => {
+      const h = await createHarness({ executorId: configuration.EXECUTOR_ID, state: 'paused' });
+      const kept = keepPausedRun(h.activeTurns);
+
+      const response = await postEvents(h.app);
+
+      expect(response.status).toBe(201);
+      expect(kept.send).toHaveBeenCalledTimes(1);
+      expect(kept.signal.aborted).toBe(false);
+    });
+
+    it('rebuilds instead of reusing the kept paused turn when the approver sends other MCP headers', async () => {
+      const h = await createHarness({ executorId: configuration.EXECUTOR_ID, state: 'paused' });
+      const kept = keepPausedRun(h.activeTurns);
+
+      await postEvents(h.app, { 'x-tfg-mcp-headers': '{"splitit":{"Authorization":"Bearer approver"}}' });
+
+      // Rebuilding the turn needs a real model, so only the hand-off from the kept run is asserted here.
+      expect(kept.send).not.toHaveBeenCalled();
+      expect(kept.signal.reason).toBe(TurnOffloadReason);
     });
   });
 });

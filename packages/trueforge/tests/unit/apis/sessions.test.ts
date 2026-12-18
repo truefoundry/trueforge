@@ -98,6 +98,7 @@ function trackRun(registry: ActiveTurnRegistry, turnId: string): AbortController
   registry.track({
     turn: { session_id: SESSION_ID, id: turnId, state: { status: 'running' } } as TurnHandle,
     abortController,
+    callerKey: 'caller',
     stream: (async function* () {
       await new Promise(() => undefined);
       yield 'never';
@@ -155,6 +156,7 @@ describe('cancelSessionTurn', () => {
     const tracked = activeTurns.track({
       turn: { session_id: SESSION_ID, id: turnId, state: { status: 'paused' } } as TurnHandle,
       abortController,
+      callerKey: 'caller',
       stream: (async function* () {
         yield 'paused';
         parked.resolve(undefined);
