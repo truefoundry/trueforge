@@ -3,4 +3,4 @@
 '@truefoundry/trueforge': patch
 ---
 
-Show a draft or saved badge on the session share screen.
+The artifacts listing table shows a Created by column after Updated.
