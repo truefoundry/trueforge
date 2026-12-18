@@ -84,9 +84,9 @@ export type AgentSessionDetailHeaderProps = {
   canResume?: boolean;
   /** Whether the current user may share this session. Defaults to true. */
   canShare?: boolean;
-  /** When true with `onOpenArtifacts` and a positive `artifactCount`, shows the Artifacts header control. */
+  /** When true with `onOpenArtifacts`, shows the Artifacts header control (caller decides empty vs failed list). */
   artifactsSupported?: boolean;
-  /** Session artifact count; the Artifacts control is hidden until this is greater than zero. */
+  /** Session artifact count shown as a badge when greater than zero. */
   artifactCount?: number;
   /** Opens the session artifacts drawer. */
   onOpenArtifacts?: () => void;

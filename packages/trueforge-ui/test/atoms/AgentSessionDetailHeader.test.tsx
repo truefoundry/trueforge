@@ -75,7 +75,21 @@ describe('AgentSessionDetailHeader', () => {
     expect(onOpenArtifacts).toHaveBeenCalledOnce();
   });
 
-  it('hides Artifacts when the session has no artifacts', () => {
+  it('hides Artifacts when the caller marks them unsupported', () => {
+    render(
+      <AgentSessionDetailHeader
+        title="Help me find more details"
+        sessionId="sess-1"
+        onClose={() => undefined}
+        artifactsSupported={false}
+        artifactCount={0}
+        onOpenArtifacts={() => undefined}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: /Artifacts/ })).not.toBeInTheDocument();
+  });
+
+  it('shows Artifacts without a count badge when the list failed and count is unknown', () => {
     render(
       <AgentSessionDetailHeader
         title="Help me find more details"
@@ -86,7 +100,8 @@ describe('AgentSessionDetailHeader', () => {
         onOpenArtifacts={() => undefined}
       />,
     );
-    expect(screen.queryByRole('button', { name: /Artifacts/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Artifacts' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Artifacts' })).not.toHaveTextContent('0');
   });
 
   it('shows Reload before Artifacts and Share and calls onReload', () => {

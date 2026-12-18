@@ -244,7 +244,29 @@ export function AgentSessions({
     void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all() });
   }, [queryClient, refreshKey]);
 
-  const isDetailReloading = hasSelection && (detailQuery.isFetching || eventsQuery.isFetching);
+  const artifactsSupported =
+    selectedSessionId != null && isArtifactsChromeEnabled({ artifacts: artifactServer, capabilities });
+
+  // Prefetch on detail open so the header can hide the control when the session has no artifacts.
+  const sessionArtifactsQuery = useQuery(
+    {
+      queryKey: queryKeys.artifacts.session(selectedSessionId ?? ''),
+      queryFn:
+        artifactServer == null || selectedSessionId == null
+          ? skipToken
+          : () => artifactServer.listSessionArtifacts({ sessionId: selectedSessionId }),
+      enabled: artifactsSupported,
+    },
+    queryClient,
+  );
+  const artifactCount = sessionArtifactsQuery.data?.length ?? 0;
+  // Keep the control on a failed list so reload (or opening the drawer) can retry; hide only on a successful empty list.
+  const showArtifactsControl =
+    artifactsSupported && ((sessionArtifactsQuery.isSuccess && artifactCount > 0) || sessionArtifactsQuery.isError);
+
+  const isDetailReloading =
+    hasSelection &&
+    (detailQuery.isFetching || eventsQuery.isFetching || (artifactsSupported && sessionArtifactsQuery.isFetching));
   const handleReloadSessionDetail = useCallback(async () => {
     if (selectedSessionId == null || selectedSessionId.length === 0) return;
     track(
@@ -256,6 +278,7 @@ export function AgentSessions({
       queryClient.invalidateQueries({
         queryKey: [...queryKeys.sessions.all(), 'events', selectedSessionId],
       }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.artifacts.session(selectedSessionId) }),
     ]);
   }, [agentId, queryClient, selectedSessionId, track]);
 
@@ -374,24 +397,6 @@ export function AgentSessions({
 
   const resumeProps =
     resumeHref != null ? { resumeHref, resumeLabel } : shell != null ? { onResume: handleResume, resumeLabel } : {};
-
-  const artifactsSupported =
-    selectedSessionId != null && isArtifactsChromeEnabled({ artifacts: artifactServer, capabilities });
-
-  // Prefetch on detail open so the header can hide the control when the session has no artifacts.
-  const sessionArtifactsQuery = useQuery(
-    {
-      queryKey: queryKeys.artifacts.session(selectedSessionId ?? ''),
-      queryFn:
-        artifactServer == null || selectedSessionId == null
-          ? skipToken
-          : () => artifactServer.listSessionArtifacts({ sessionId: selectedSessionId }),
-      enabled: artifactsSupported,
-    },
-    queryClient,
-  );
-  const artifactCount = sessionArtifactsQuery.data?.length ?? 0;
-  const showArtifactsControl = artifactsSupported && sessionArtifactsQuery.isSuccess && artifactCount > 0;
 
   useEffect(() => {
     setArtifactsDrawerOpen(false);

@@ -44,8 +44,9 @@ export function AgentSessionDetailHeader({
     Object.entries(metadata ?? {}).filter(([key]) => !HIDDEN_METADATA_KEYS.has(key)),
   );
   const hasMetadata = Object.keys(visibleMetadata).length > 0;
-  const showArtifacts = artifactsSupported && onOpenArtifacts != null && artifactCount > 0;
-  const artifactsLabel = `Artifacts (${artifactCount})`;
+  // Caller gates visibility (empty vs failed list); count badge is only for a known positive total.
+  const showArtifacts = artifactsSupported && onOpenArtifacts != null;
+  const artifactsLabel = artifactCount > 0 ? `Artifacts (${artifactCount})` : 'Artifacts';
 
   return (
     <div className="flex shrink-0 flex-col border-b border-border">
@@ -83,12 +84,14 @@ export function AgentSessionDetailHeader({
             onClick={onOpenArtifacts}
           >
             <Icon name="gallery-horizontal-end" />
-            <span
-              aria-hidden
-              className="absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary-button-bg px-1 text-[0.625rem] font-medium leading-none text-primary-button-text"
-            >
-              {artifactCount}
-            </span>
+            {artifactCount > 0 ? (
+              <span
+                aria-hidden
+                className="absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary-button-bg px-1 text-[0.625rem] font-medium leading-none text-primary-button-text"
+              >
+                {artifactCount}
+              </span>
+            ) : null}
           </IconButton>
         ) : null}
         {canShare ? (
