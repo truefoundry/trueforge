@@ -1,6 +1,6 @@
 'use client';
 
-import { useInfiniteQuery, useQuery, type InfiniteData } from '@tanstack/react-query';
+import { skipToken, useInfiniteQuery, useQuery, type InfiniteData } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { Group, Panel, Separator } from 'react-resizable-panels';
 
@@ -244,7 +244,34 @@ export function AgentSessions({
     void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all() });
   }, [queryClient, refreshKey]);
 
-  const isDetailReloading = hasSelection && (detailQuery.isFetching || eventsQuery.isFetching);
+  const artifactsSupported =
+    selectedSessionId != null && isArtifactsChromeEnabled({ artifacts: artifactServer, capabilities });
+
+  // Prefetch on detail open so the header can hide the control when the session has no artifacts.
+  const sessionArtifactsQuery = useQuery(
+    {
+      queryKey: queryKeys.artifacts.session(selectedSessionId ?? ''),
+      queryFn:
+        artifactServer == null || selectedSessionId == null
+          ? skipToken
+          : () => artifactServer.listSessionArtifacts({ sessionId: selectedSessionId }),
+      enabled: artifactsSupported,
+    },
+    queryClient,
+  );
+  const artifactCount = sessionArtifactsQuery.data?.length ?? 0;
+  // Keep the control on a failed list and while that failed query retries. TanStack clears isError and
+  // goes pending when refetching with no data; errorUpdateCount stays so we do not unmount mid-retry.
+  // Hide only after a successful empty list.
+  const showArtifactsControl =
+    artifactsSupported &&
+    ((sessionArtifactsQuery.isSuccess && artifactCount > 0) ||
+      sessionArtifactsQuery.isError ||
+      (sessionArtifactsQuery.isPending && sessionArtifactsQuery.errorUpdateCount > 0));
+
+  const isDetailReloading =
+    hasSelection &&
+    (detailQuery.isFetching || eventsQuery.isFetching || (artifactsSupported && sessionArtifactsQuery.isFetching));
   const handleReloadSessionDetail = useCallback(async () => {
     if (selectedSessionId == null || selectedSessionId.length === 0) return;
     track(
@@ -256,6 +283,7 @@ export function AgentSessions({
       queryClient.invalidateQueries({
         queryKey: [...queryKeys.sessions.all(), 'events', selectedSessionId],
       }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.artifacts.session(selectedSessionId) }),
     ]);
   }, [agentId, queryClient, selectedSessionId, track]);
 
@@ -375,12 +403,14 @@ export function AgentSessions({
   const resumeProps =
     resumeHref != null ? { resumeHref, resumeLabel } : shell != null ? { onResume: handleResume, resumeLabel } : {};
 
-  const artifactsSupported =
-    selectedSessionId != null && isArtifactsChromeEnabled({ artifacts: artifactServer, capabilities });
-
   useEffect(() => {
-    if (selectedSessionId == null) setArtifactsDrawerOpen(false);
+    setArtifactsDrawerOpen(false);
   }, [selectedSessionId]);
+
+  // Drop a stale open flag when the control hides (e.g. retry succeeds empty) so a later remount stays closed.
+  useEffect(() => {
+    if (!showArtifactsControl) setArtifactsDrawerOpen(false);
+  }, [showArtifactsControl]);
 
   const handleOpenArtifacts = () => {
     setArtifactsDrawerOpen(true);
@@ -406,7 +436,8 @@ export function AgentSessions({
             onClose={clearSelectedSession}
             canResume={canResume}
             canShare={canResume}
-            artifactsSupported={artifactsSupported}
+            artifactsSupported={showArtifactsControl}
+            artifactCount={artifactCount}
             onOpenArtifacts={handleOpenArtifacts}
             onReload={handleReloadSessionDetail}
             isReloading={isDetailReloading}
@@ -424,7 +455,7 @@ export function AgentSessions({
               {...(detailOnly ? { contentMaxWidth: '60rem' } : {})}
             />
           )}
-          {artifactsSupported ? (
+          {showArtifactsControl ? (
             <SessionArtifactsDrawerContainer
               sessionId={selectedSessionId}
               open={artifactsDrawerOpen}

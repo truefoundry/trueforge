@@ -68,30 +68,17 @@ const names = ['a.png', 'b.html', 'c.csv', 'd.md', 'e.pdf', 'f.txt', 'g.png', 'h
 const artifacts = names.map((name, index) => artifact(`id-${String(index)}`, name));
 
 describe('SessionArtifactsCard', () => {
-  it('shows six rows without type labels and a "Show N more" toggle', () => {
-    const onShowMore = vi.fn();
-    render(
-      <SessionArtifactsCard artifacts={artifacts} selectedKey={undefined} onOpen={vi.fn()} onShowMore={onShowMore} />,
-    );
+  it('lists every saved artifact without type labels or a show-more control', () => {
+    render(<SessionArtifactsCard artifacts={artifacts} selectedKey={undefined} onOpen={vi.fn()} />);
 
-    expect(screen.getByRole('heading', { name: 'Artifacts' })).toBeInTheDocument();
-    // One separator between each consecutive pair of the six visible rows.
-    expect(screen.getAllByRole('separator')).toHaveLength(5);
+    expect(screen.getByRole('heading', { name: 'Saved artifacts' })).toBeInTheDocument();
+    expect(screen.getAllByRole('separator')).toHaveLength(7);
     expect(screen.getByText('a.png')).toBeInTheDocument();
-    expect(screen.getByText('f.txt')).toBeInTheDocument();
-    expect(screen.queryByText('g.png')).not.toBeInTheDocument();
+    expect(screen.getByText('h.png')).toBeInTheDocument();
     for (const label of ['Image', 'Html', 'Pdf', 'File']) {
       expect(screen.queryByText(label)).not.toBeInTheDocument();
     }
-
-    fireEvent.click(screen.getByRole('button', { name: 'Show 2 more' }));
-    expect(onShowMore).toHaveBeenCalledTimes(1);
-    expect(screen.getByText('g.png')).toBeInTheDocument();
-    expect(screen.getByText('h.png')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Show less' }));
-    expect(screen.queryByText('g.png')).not.toBeInTheDocument();
-    expect(onShowMore).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: /Show more/ })).not.toBeInTheDocument();
   });
 
   it('shows a folder icon, not a type label, for a folder artifact', () => {
@@ -107,8 +94,8 @@ describe('SessionArtifactsCard', () => {
     render(<SessionArtifactsCard artifacts={[]} loading selectedKey={undefined} onOpen={vi.fn()} />);
 
     expect(screen.getByRole('status', { name: 'Loading artifacts' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Artifacts' })).toBeInTheDocument();
-    expect(screen.queryByText('No artifacts yet')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Saved artifacts' })).toBeInTheDocument();
+    expect(screen.queryByText('No saved artifacts yet')).not.toBeInTheDocument();
   });
 
   it('expands folders that already have an open nested file', () => {
@@ -176,12 +163,31 @@ describe('SessionArtifactsCard', () => {
 
   it('shows an empty state without rows', () => {
     render(<SessionArtifactsCard artifacts={[]} selectedKey={undefined} onOpen={vi.fn()} />);
-    expect(screen.getByText('No artifacts yet')).toBeInTheDocument();
+    expect(screen.getByText('No saved artifacts yet')).toBeInTheDocument();
   });
 
-  it('hides the toggle when everything fits', () => {
+  it('lists sandbox output files above saved artifacts', () => {
+    render(
+      <SessionArtifactsCard
+        artifacts={artifacts.slice(0, 1)}
+        selectedKey={undefined}
+        onOpen={vi.fn()}
+        outputFiles={[
+          { name: 'report.csv', path: '/tmp/report.csv' },
+          { name: 'notes.txt', path: '/tmp/notes.txt' },
+        ]}
+      />,
+    );
+
+    expect(screen.getByRole('region', { name: 'Outputs' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Saved artifacts' })).toBeInTheDocument();
+    expect(screen.getByText('report.csv')).toBeInTheDocument();
+    expect(screen.getByText('notes.txt')).toBeInTheDocument();
+  });
+
+  it('does not show a scroll arrow when the list fits', () => {
     render(<SessionArtifactsCard artifacts={artifacts.slice(0, 3)} selectedKey={undefined} onOpen={vi.fn()} />);
-    expect(screen.queryByRole('button', { name: /Show/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Show more/ })).not.toBeInTheDocument();
   });
 
   it('opens an artifact on row click and marks the selected one', () => {
