@@ -30,10 +30,10 @@ export type SessionArtifactsDrawerContainerProps = {
   /** Session timeline events; used to list sandbox Outputs in the drawer. */
   events?: readonly SessionEventItem[];
   /**
-   * False until the current session timeline request has data (not retained/stale
-   * events while `updatedAt` refetch is in flight). Auto-preview waits so a late
-   * Outputs list can win over the first saved artifact. Defaults to true for callers
-   * that already have a final events list (or none).
+   * False while the current timeline request is still in flight. True once it has
+   * data, or once it has failed (callers may keep retained events). Auto-preview
+   * waits so a late Outputs list can win over the first saved artifact. Defaults
+   * to true for callers that already have a final events list (or none).
    */
   eventsReady?: boolean;
 };

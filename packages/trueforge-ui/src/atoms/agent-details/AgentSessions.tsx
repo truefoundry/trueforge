@@ -194,6 +194,9 @@ export function AgentSessions({
       ? lastEvents.events
       : undefined;
   const detailEvents = detailSession == null ? undefined : (eventsQuery.data ?? retainedEvents);
+  // Ready on fresh data, or when the current request has failed so retained events can still drive auto-preview.
+  // Stay false while a versioned refetch is in flight — that is when retained must not lock the drawer early.
+  const eventsReady = eventsQuery.data != null || (eventsQuery.isError && !eventsQuery.isFetching);
   // An error only blocks the panel when nothing is cached; a failed background refetch keeps the last view.
   const detailLoadError = !hasSelection
     ? null
@@ -464,9 +467,7 @@ export function AgentSessions({
               open={artifactsDrawerOpen}
               onOpenChange={setArtifactsDrawerOpen}
               events={detailEvents ?? []}
-              // Only the current `updatedAt` timeline counts as ready — retained events while
-              // that request is in flight must not lock auto-preview onto a saved artifact.
-              eventsReady={eventsQuery.data != null}
+              eventsReady={eventsReady}
             />
           ) : null}
         </>

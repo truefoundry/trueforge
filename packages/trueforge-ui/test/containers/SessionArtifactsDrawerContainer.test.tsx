@@ -282,6 +282,65 @@ describe('SessionArtifactsDrawerContainer', () => {
     );
   });
 
+  it('auto-previews retained Outputs once eventsReady after a failed timeline refresh', async () => {
+    const listSessionArtifacts = vi.fn(async () => [artifact('a1', 'saved.html')]);
+    const downloadSandboxFile = vi.fn(async () => new Blob(['csv'], { type: 'text/csv' }));
+    const track = vi.fn();
+    const artifacts = createMockArtifactServer({ listSessionArtifacts });
+    const server = createMockAgentUIServer({
+      catalog: createMockCatalog(),
+      artifacts,
+      downloadSandboxFile,
+    });
+    const retainedOutputs = [outputEvent('t1', 'report.csv', '/tmp/report.csv')];
+    const { rerender } = render(
+      <SlotsProvider>
+        <AnalyticsProvider track={track}>
+          <ServerProvider server={server} capabilities={artifactsCapabilities()}>
+            <SessionArtifactsDrawerContainer
+              sessionId="sess-1"
+              open
+              onOpenChange={() => undefined}
+              events={retainedOutputs}
+              eventsReady={false}
+            />
+          </ServerProvider>
+        </AnalyticsProvider>
+      </SlotsProvider>,
+    );
+
+    expect(await screen.findByRole('region', { name: 'Outputs' })).toBeInTheDocument();
+    await waitFor(() => expect(listSessionArtifacts).toHaveBeenCalled());
+    expect(track).not.toHaveBeenCalledWith(
+      AnalyticsEvents.Artifact.SESSIONS_DRAWER_OUTPUT_PREVIEW_OPENED,
+      expect.anything(),
+    );
+
+    // Refresh failed; caller keeps retained events and marks the timeline settled.
+    rerender(
+      <SlotsProvider>
+        <AnalyticsProvider track={track}>
+          <ServerProvider server={server} capabilities={artifactsCapabilities()}>
+            <SessionArtifactsDrawerContainer
+              sessionId="sess-1"
+              open
+              onOpenChange={() => undefined}
+              events={retainedOutputs}
+              eventsReady
+            />
+          </ServerProvider>
+        </AnalyticsProvider>
+      </SlotsProvider>,
+    );
+
+    await waitFor(() =>
+      expect(track).toHaveBeenCalledWith(
+        AnalyticsEvents.Artifact.SESSIONS_DRAWER_OUTPUT_PREVIEW_OPENED,
+        expect.objectContaining({ turn_id: 't1' }),
+      ),
+    );
+  });
+
   it('auto-previews a folder entry file and expands the folder so the file is selected', async () => {
     const listSessionArtifacts = vi.fn(async () => [siteFolder()]);
     renderDrawer({
