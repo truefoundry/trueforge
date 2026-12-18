@@ -186,7 +186,9 @@ describe('settings decision-models router', () => {
       putInit({ ...manifest, base_url: 'http://169.254.169.254/v1', auth: { api_key: 'secret-key' } }),
     );
     expect(response.status).toBe(400);
-    expect(await response.text()).toBe('Outbound URL blocked for host "169.254.169.254"');
+    expect(await response.text()).toBe(
+      'Outbound URL blocked for host "169.254.169.254"; to allow it, add the host to OUTBOUND_URL_ALLOWED_HOSTS',
+    );
     expect(await store.listDecisionModels({ tenant_id: 'default' })).toEqual([]);
   });
 

@@ -452,7 +452,10 @@ describe('custom providers may omit auth', () => {
     const put = await settingsRouter.request('/model-providers', putInit(blocked));
     expect(put.status).toBe(400);
     expect(await put.json()).toEqual({
-      error: { message: 'Outbound URL blocked for host "169.254.169.254"' },
+      error: {
+        message:
+          'Outbound URL blocked for host "169.254.169.254"; to allow it, add the host to OUTBOUND_URL_ALLOWED_HOSTS',
+      },
     });
 
     const post = await settingsRouter.request(
@@ -461,7 +464,9 @@ describe('custom providers may omit auth', () => {
     );
     expect(post.status).toBe(400);
     expect(await post.json()).toEqual({
-      error: { message: 'Outbound URL blocked for host "127.0.0.1"' },
+      error: {
+        message: 'Outbound URL blocked for host "127.0.0.1"; to allow it, add the host to OUTBOUND_URL_ALLOWED_HOSTS',
+      },
     });
     const list = await settingsRouter.request('/model-providers');
     expect(list.status).toBe(200);

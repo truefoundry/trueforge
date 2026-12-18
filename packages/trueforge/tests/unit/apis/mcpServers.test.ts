@@ -251,7 +251,10 @@ describe('mcp-servers routers', () => {
     const put = await settingsRouter.request('/', putInit(wrapManifest(blocked)));
     expect(put.status).toBe(400);
     expect(await put.json()).toEqual({
-      error: { message: 'Outbound URL blocked for host "169.254.169.254"' },
+      error: {
+        message:
+          'Outbound URL blocked for host "169.254.169.254"; to allow it, add the host to OUTBOUND_URL_ALLOWED_HOSTS',
+      },
     });
 
     const post = await settingsRouter.request(
@@ -260,7 +263,9 @@ describe('mcp-servers routers', () => {
     );
     expect(post.status).toBe(400);
     expect(await post.json()).toEqual({
-      error: { message: 'Outbound URL blocked for host "127.0.0.1"' },
+      error: {
+        message: 'Outbound URL blocked for host "127.0.0.1"; to allow it, add the host to OUTBOUND_URL_ALLOWED_HOSTS',
+      },
     });
     expect((await settingsRouter.request('/ssrf-mcp')).status).toBe(404);
     expect((await settingsRouter.request('/ssrf-mcp-post')).status).toBe(404);
