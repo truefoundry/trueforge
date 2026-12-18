@@ -398,23 +398,23 @@ describe('PushArtifactResultContainer', () => {
     expect(triggerBrowserDownload).toHaveBeenCalledWith(blob, artifact.name);
   });
 
-  it('hides download for a folder artifact', async () => {
+  it('thumbnails a folder artifact from its entry file and hides download', async () => {
     const artifact = sampleArtifact({
       name: 'site',
       filesMetadata: { isDir: true, sizeBytes: 10, entryPoint: 'index.html' },
     });
+    const readArtifactFile = vi.fn(async () => new Blob(['<!doctype html><p>hi</p>'], { type: 'text/html' }));
 
     renderPushArtifact({
       result: { artifact_id: artifact.id, name: artifact.name },
       artifacts: createMockArtifactServer({
         getArtifact: async () => artifact,
-        readArtifactFile: async () => new Blob(['<p>hi</p>'], { type: 'text/html' }),
+        readArtifactFile,
       }),
     });
 
-    await waitFor(() => {
-      expect(screen.getByTestId('aui-push-artifact-result')).toBeInTheDocument();
-    });
+    expect(await screen.findByRole('button', { name: `Enlarge preview of ${artifact.name}` })).toBeInTheDocument();
+    expect(readArtifactFile).toHaveBeenCalledWith({ id: artifact.id, path: 'index.html' });
     expect(screen.queryByRole('button', { name: `Download ${artifact.name}` })).not.toBeInTheDocument();
   });
 

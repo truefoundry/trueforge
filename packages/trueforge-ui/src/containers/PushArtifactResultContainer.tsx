@@ -88,10 +88,9 @@ export function PushArtifactResultContainer({ toolCallId, artifactId, name }: Pu
     return artifactPreviewTarget({ artifact, artifactServer });
   }, [artifact, artifactServer]);
 
-  // Folders stay chips (no single entry file to thumbnail). Files try to load a card thumbnail.
-  const mayPreview = artifact != null && !artifact.filesMetadata.isDir;
+  // Files and folders both thumbnail when the entry file loads (`artifactPreviewTarget.load` reads it).
+  const mayPreview = artifact != null && artifact.filesMetadata.entryPoint.length > 0;
 
-  // Skip the blob load for folders so chip-only artifacts do not fetch for a card we never show.
   const loaded = useLoadedFilePreview(mayPreview ? target : null, 0);
   const previewView = mayPreview && isLoadedPreviewView(loaded.view) ? loaded.view : undefined;
 

@@ -1,12 +1,6 @@
 'use client';
 
-import {
-  AssistantRuntimeProvider,
-  ThreadPrimitive,
-  useAuiState,
-  useExternalStoreRuntime,
-  type ThreadMessageLike,
-} from '@assistant-ui/react';
+import { ThreadPrimitive, useAuiState, type ThreadMessageLike } from '@assistant-ui/react';
 import {
   CANCELLATION_REASON_CUSTOM_KEY,
   convertTurnsToThreadMessages,
@@ -20,7 +14,7 @@ import { MessageActionBar } from '../atoms/MessageActionBar.js';
 import { ToolApprovalBar, type ToolApprovalBarProps } from '../atoms/ToolApprovalBar.js';
 import { ToolCallCard, type ToolCallCardProps } from '../atoms/ToolCallCard.js';
 import type { UserMessageActionBarProps } from '../atoms/UserMessageActionBar.js';
-import { StandaloneFilePreviewProvider, useFilePreview } from '../filePreview/FilePreviewContext.js';
+import { StandaloneFilePreviewProvider } from '../filePreview/FilePreviewContext.js';
 import { useServer } from '../server/ServerContext.js';
 import type { AgentChatServer, SessionEventItem } from '../server/types.js';
 import type { SlotOverrides } from '../theme/SlotsProvider.js';
@@ -46,29 +40,12 @@ function ReadOnlyMarkdown(props: MarkdownProps) {
   );
 }
 
-/** FilePreviewHost reads chat AUI for layout; session detail sits outside Thread, so give it a blank runtime. */
-function SessionDetailPreviewHost() {
-  const runtime = useExternalStoreRuntime({
-    messages: [] as ThreadMessageLike[],
-    isRunning: false,
-    convertMessage: (message: ThreadMessageLike) => message,
-    onNew: async () => {},
-  });
-  return (
-    <AssistantRuntimeProvider runtime={runtime}>
-      <FilePreviewHost />
-    </AssistantRuntimeProvider>
-  );
-}
-
 /** Side preview for session detail; Thread's host is unmounted while this page is open. */
 function SessionDetailPreviewLayout({ children }: { children: ReactNode }) {
-  const preview = useFilePreview();
-  const previewOpen = preview.target != null;
   return (
-    <div className="relative flex min-h-0 flex-1" data-slot="aui_session-detail-preview-row">
+    <div className="relative flex min-h-0 flex-1" data-slot="aui_file-preview-row">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">{children}</div>
-      {previewOpen ? <SessionDetailPreviewHost /> : null}
+      <FilePreviewHost />
     </div>
   );
 }
@@ -391,7 +368,6 @@ export function AgentSessionTimelineContainer({
               {renderableTurnViews.map(turn => (
                 <SessionTurnSection
                   key={turn.turnId}
-                  sessionId={sessionId}
                   turn={aggregateSessionTurnBand(allTurnViews, turn.turnNumber) ?? turn}
                   messages={messagesForTurn(messages, turn)}
                   AgentSessionTurnHeader={AgentSessionTurnHeader}
@@ -410,13 +386,11 @@ export function AgentSessionTimelineContainer({
 }
 
 function SessionTurnSection({
-  sessionId,
   turn,
   messages,
   AgentSessionTurnHeader,
   onMount,
 }: {
-  sessionId: string;
   turn: SessionTurnView;
   messages: ThreadMessageLike[];
   AgentSessionTurnHeader: ComponentType<{
@@ -457,7 +431,7 @@ function SessionTurnSection({
         />
       ) : null}
       {messages.length > 0 ? (
-        <ReadOnlySessionTurnRuntime sessionId={sessionId} slotOverrides={READ_ONLY_SLOT_OVERRIDES} messages={messages}>
+        <ReadOnlySessionTurnRuntime slotOverrides={READ_ONLY_SLOT_OVERRIDES} messages={messages}>
           <ThreadPrimitive.Root asChild>
             <div className="aui-root aui-thread-root flex w-full flex-col">
               <ThreadPrimitive.Messages>

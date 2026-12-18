@@ -18,7 +18,6 @@ import { Icon } from '../icons/Icon.js';
 import { useSlot } from '../theme/SlotsProvider.js';
 import { filenameFromPath, triggerBrowserDownload } from '../utils/triggerBrowserDownload.js';
 import { FilePreviewFolderBrowserContainer } from './FilePreviewFolderBrowserContainer.js';
-import { useSessionArtifactsVisible } from './SessionArtifactsContainer.js';
 import { useToasterOptional } from './ToasterContainer.js';
 
 const PREVIEW_WIDTH_KEY = 'trueforge.file-preview-width';
@@ -69,7 +68,6 @@ export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }:
   const toaster = useToasterOptional();
   const track = useTrackAnalytics();
   const canManageArtifact = useCanManageArtifact(preview.target?.artifact);
-  const artifactsListOpen = useSessionArtifactsVisible();
   const [reloadToken, setReloadToken] = useState(0);
   const [downloadBusy, setDownloadBusy] = useState(false);
   const [widthPx, setWidthPx] = useState<number | null>(readStoredPreviewWidth);
@@ -86,19 +84,35 @@ export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }:
   const placement =
     preview.presentation === 'full' ? 'full' : fillContainer ? 'fill' : compact || isMobile ? 'overlay' : 'side';
 
+  // Side width comes from the row DOM. Remeasure when the chat artifacts sibling opens/closes — do not
+  // observe the whole row (our pane is inside it and would ResizeObserver-loop). No AUI dependency so
+  // session detail / artifacts pages can mount this host without a blank runtime.
   useLayoutEffect(() => {
     if (target == null || placement !== 'side') return;
     const row = document.querySelector('[data-slot="aui_file-preview-row"]');
-    const rowWidth = row?.getBoundingClientRect().width ?? 0;
-    if (rowWidth <= 0) return;
-    const reservedPx = sessionArtifactsReservedPx(row);
-    const next = clampPreviewWidth({
-      requested: widthPx ?? defaultPreviewWidth(rowWidth),
-      rowWidth,
-      reservedPx,
-    });
-    if (widthPx == null || Math.abs(next - widthPx) > 1) setWidthPx(next);
-  }, [artifactsListOpen, placement, target, widthPx]);
+    if (row == null) return;
+
+    const measure = () => {
+      const rowWidth = row.getBoundingClientRect().width;
+      if (rowWidth <= 0) return;
+      const reservedPx = sessionArtifactsReservedPx(row);
+      setWidthPx(prev => {
+        const next = clampPreviewWidth({
+          requested: prev ?? defaultPreviewWidth(rowWidth),
+          rowWidth,
+          reservedPx,
+        });
+        return prev != null && Math.abs(next - prev) <= 1 ? prev : next;
+      });
+    };
+
+    measure();
+    const artifactsCol = row.querySelector('[data-slot="aui_session-artifacts"]');
+    if (artifactsCol == null || typeof MutationObserver !== 'function') return;
+    const observer = new MutationObserver(measure);
+    observer.observe(artifactsCol, { attributes: true, attributeFilter: ['data-state'] });
+    return () => observer.disconnect();
+  }, [placement, target]);
 
   if (target == null) return null;
   const shareArtifact = target.artifact;
