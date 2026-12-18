@@ -116,6 +116,7 @@ export const AnalyticsEvents = {
     PREVIEW_OPENED: 'trueforge.artifact.preview_opened',
     DOWNLOADED: 'trueforge.artifact.downloaded',
     EDITED: 'trueforge.artifact.edited',
+    DELETED: 'trueforge.artifact.deleted',
     CHAT_PREVIEW_OPENED: 'trueforge.artifact.chat_preview_opened',
     SAVE_REQUESTED: 'trueforge.artifact.save_requested',
     SESSION_CARD_FOLDER_TOGGLED: 'trueforge.artifact.session_card_folder_toggled',
