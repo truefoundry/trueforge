@@ -142,7 +142,7 @@ export function SessionArtifactsCard({
     >
       {hasOutput ? (
         <SessionArtifactsListPanel
-          title="Output"
+          title="Outputs"
           className={className}
           {...(onShowMore === undefined ? {} : { onScrollMore: onShowMore })}
         >

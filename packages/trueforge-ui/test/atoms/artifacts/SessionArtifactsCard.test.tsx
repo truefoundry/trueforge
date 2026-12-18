@@ -179,7 +179,7 @@ describe('SessionArtifactsCard', () => {
       />,
     );
 
-    expect(screen.getByRole('region', { name: 'Output' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Outputs' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Saved artifacts' })).toBeInTheDocument();
     expect(screen.getByText('report.csv')).toBeInTheDocument();
     expect(screen.getByText('notes.txt')).toBeInTheDocument();

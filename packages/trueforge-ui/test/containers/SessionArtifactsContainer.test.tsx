@@ -258,7 +258,7 @@ describe('SessionArtifactsContainer', () => {
     });
 
     expect(await screen.findByText('report.html')).toBeInTheDocument();
-    const toggle = screen.getByRole('button', { name: 'Artifacts' });
+    const toggle = screen.getByRole('button', { name: 'Outputs' });
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
 
     const column = () => screen.getByLabelText('Session artifacts').closest('[data-state]');
@@ -270,10 +270,10 @@ describe('SessionArtifactsContainer', () => {
     expect(column()).toHaveClass('invisible');
     // Collapsed height keeps the column from holding vertical space while closed.
     expect(column()).toHaveClass('h-0');
-    expect(screen.getByRole('button', { name: 'Artifacts' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Outputs' })).toHaveAttribute('aria-pressed', 'false');
     expect(track).toHaveBeenCalledWith(AnalyticsEvents.Artifact.SESSION_CARD_TOGGLED, { open: false });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Artifacts' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Outputs' }));
     expect(column()).toHaveAttribute('data-state', 'open');
     expect(track).toHaveBeenCalledWith(AnalyticsEvents.Artifact.SESSION_CARD_TOGGLED, { open: true });
   });
@@ -282,7 +282,7 @@ describe('SessionArtifactsContainer', () => {
     const listSessionArtifacts = vi.fn(async () => []);
     renderContainer({ artifacts: createMockArtifactServer({ listSessionArtifacts }), withToggle: true });
 
-    expect(screen.getByRole('button', { name: 'Artifacts' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Outputs' })).toBeInTheDocument();
     expect(await screen.findByText('No saved artifacts yet')).toBeInTheDocument();
   });
 
@@ -299,16 +299,16 @@ describe('SessionArtifactsContainer', () => {
     await act(() => vi.advanceTimersByTimeAsync(SESSION_ARTIFACTS_RUN_POLL_MS * 2));
     expect(listSessionArtifacts).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Artifacts' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Outputs' }));
     expect(await screen.findByText('report.html')).toBeInTheDocument();
     expect(listSessionArtifacts).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Artifacts' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Outputs' }));
     const callsWhileClosed = listSessionArtifacts.mock.calls.length;
     await act(() => vi.advanceTimersByTimeAsync(SESSION_ARTIFACTS_RUN_POLL_MS * 2));
     expect(listSessionArtifacts).toHaveBeenCalledTimes(callsWhileClosed);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Artifacts' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Outputs' }));
     await waitFor(() => expect(listSessionArtifacts.mock.calls.length).toBeGreaterThan(callsWhileClosed));
   });
 
@@ -320,7 +320,7 @@ describe('SessionArtifactsContainer', () => {
       compact: true,
     });
 
-    expect(screen.queryByRole('button', { name: 'Artifacts' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Outputs' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Session artifacts')).not.toBeInTheDocument();
     expect(listSessionArtifacts).not.toHaveBeenCalled();
   });
@@ -333,7 +333,7 @@ describe('SessionArtifactsContainer', () => {
       status: 'not_supported',
     });
 
-    expect(screen.queryByRole('button', { name: 'Artifacts' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Outputs' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Session artifacts')).not.toBeInTheDocument();
     expect(listSessionArtifacts).not.toHaveBeenCalled();
   });
@@ -342,7 +342,7 @@ describe('SessionArtifactsContainer', () => {
     runtimeState.remoteId = null;
     renderContainer({ artifacts: createMockArtifactServer(), withToggle: true });
 
-    expect(screen.queryByRole('button', { name: 'Artifacts' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Outputs' })).not.toBeInTheDocument();
   });
 
   it('renders nothing without an artifact server or a stored session', async () => {
