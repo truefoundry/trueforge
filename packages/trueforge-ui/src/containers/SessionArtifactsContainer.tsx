@@ -117,7 +117,7 @@ export function SessionArtifactsContainer() {
     (file: SessionOutputFile) => {
       const extras = tryGetTrueForgeExtras(aui);
       if (extras == null) return;
-      track(AnalyticsEvents.Artifact.SESSION_CARD_OUTPUT_PREVIEW_OPENED, { path: file.path });
+      track(AnalyticsEvents.Artifact.SESSION_CARD_OUTPUT_PREVIEW_OPENED, { turn_id: file.turnId });
       openFilePreview({
         name: file.name,
         path: file.path,
