@@ -97,6 +97,7 @@ async function getOrCreateThreadSession<TTransaction>({
   return getOrCreateThreadSession({ channel, agent, threadRef, subscription: held, sessions, channelStore });
 }
 
+// TODO: share one turn-trigger interface with schedules once schedule turns get channel tools.
 /**
  * Starts a turn for one channel message on its thread's session. Chains to the session's last turn, cancelling it
  * if it is still running. The turn gets channel tools for the threads its session is subscribed to.
