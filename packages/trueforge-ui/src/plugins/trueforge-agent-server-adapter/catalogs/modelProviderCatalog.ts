@@ -149,6 +149,32 @@ export function createModelProviderCatalog(
     return existing.manifest.auth?.apiKey ?? '';
   }
 
+  // The selection is tenant-wide, so a change to one gateway account is merged into the whole selection.
+  async function saveTrueFoundrySelection({
+    account,
+    models,
+  }: {
+    account: string;
+    models: string[];
+  }): Promise<TrueForgeApi.ConfiguredModelProvider[]> {
+    const listed = await client.settings.modelProviders.list();
+    const names = models.map(model => `${account}/${model}`);
+    for (const provider of listed.data) {
+      if (provider.manifest.type !== 'truefoundry' || provider.name === account) {
+        continue;
+      }
+      for (const model of provider.manifest.models) {
+        // A model the gateway no longer offers cannot be re-selected, so saving drops it.
+        if (model.available !== false) {
+          names.push(`${provider.name}/${model.name}`);
+        }
+      }
+    }
+    // Removing the last selected model sends an empty list, which resets the tenant to every gateway model.
+    const body = await client.settings.models.setSelection({ names });
+    return body.data;
+  }
+
   return {
     getModelProviderCatalog: async () => {
       const body = await client.catalogs.modelProviders.list();
@@ -172,6 +198,15 @@ export function createModelProviderCatalog(
       return toUiModelProvider(body.data);
     },
     updateModelProvider: async req => {
+      if (req.type === 'truefoundry') {
+        const saved = (
+          await saveTrueFoundrySelection({ account: req.id, models: req.models.map(model => model.name) })
+        ).find(provider => provider.name === req.id);
+        if (saved === undefined) {
+          throw new Error(`Model provider "${req.id}" not found`);
+        }
+        return toUiModelProvider(saved);
+      }
       // UI sends apiKey: "" when only models change; reuse the stored key.
       const apiKey = await resolveApiKey({ id: req.id, type: req.type, apiKey: req.apiKey });
       const body = await client.settings.modelProviders.createOrUpdate({
@@ -186,6 +221,11 @@ export function createModelProviderCatalog(
       return toUiModelProvider(body.data);
     },
     deleteModelProvider: async ({ id }) => {
+      const listed = await client.settings.modelProviders.list();
+      if (listed.data.find(provider => provider.name === id)?.manifest.type === 'truefoundry') {
+        await saveTrueFoundrySelection({ account: id, models: [] });
+        return;
+      }
       await client.settings.modelProviders.delete(id);
     },
   };

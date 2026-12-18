@@ -156,13 +156,14 @@ export class TrueFoundryModelProviderStore<TTransaction = never> implements IMod
   /**
    * Replaces the stored selection with one row per gateway account. Generic provider writes stay closed so the
    * selection endpoint, which runs the agent and Auto checks first, is the only way to narrow or widen it.
+   * Rows that are not TrueFoundry selections are left untouched.
    */
   async replaceSelection(
     input: { tenant_id: string; accounts: { name: string; modelNames: string[] }[] },
     transaction?: TTransaction,
   ): Promise<void> {
     const keep = new Set(input.accounts.map(account => account.name));
-    for (const row of await this.#inner.listProviders({ tenant_id: input.tenant_id }, transaction)) {
+    for (const row of await this.listSelection({ tenant_id: input.tenant_id }, transaction)) {
       if (!keep.has(row.name)) {
         await this.#inner.deleteProvider({ tenant_id: input.tenant_id, name: row.name }, transaction);
       }

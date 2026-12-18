@@ -103,11 +103,12 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
     const requestContext = deps.resolveRequestContext(c);
     const provider = body.manifest;
     const name = modelProviderName(provider);
+    // Optional on the wire only for TrueFoundry selections, which the generic write path never accepts.
+    if (provider.base_url === undefined) {
+      throw new HTTPException(400, { message: 'base_url is required.' });
+    }
     try {
-      // TrueFoundry selections carry no base_url; the gateway URL is resolved at read time.
-      if (provider.base_url !== undefined) {
-        await assertSafeOutboundUrl(provider.base_url);
-      }
+      await assertSafeOutboundUrl(provider.base_url);
     } catch (error) {
       const message = error instanceof Error ? error.message : OUTBOUND_URL_BLOCKED;
       throw new HTTPException(400, { message: message, cause: error });
@@ -138,10 +139,11 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
     const requestContext = deps.resolveRequestContext(c);
     const provider = body.manifest;
     const name = modelProviderName(provider);
+    if (provider.base_url === undefined) {
+      throw new HTTPException(400, { message: 'base_url is required.' });
+    }
     try {
-      if (provider.base_url !== undefined) {
-        await assertSafeOutboundUrl(provider.base_url);
-      }
+      await assertSafeOutboundUrl(provider.base_url);
     } catch (error) {
       const message = error instanceof Error ? error.message : OUTBOUND_URL_BLOCKED;
       throw new HTTPException(400, { message: message, cause: error });
