@@ -426,6 +426,22 @@ describe('ArtifactsPage', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
+  it('ignores Escape while a delete is in flight and still cleans up when it finishes', async () => {
+    const listArtifacts = vi.fn(async () => ({ data: sample }));
+    let finish: () => void = () => undefined;
+    const deleteArtifact = vi.fn(() => new Promise<void>(resolve => (finish = resolve)));
+    renderWith(createMockArtifactServer({ listArtifacts, deleteArtifact }), <ArtifactsPage />, { shareAs: 'user-1' });
+    const dialog = await openDeleteDialog();
+    const callsBefore = listArtifacts.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(deleteArtifact).toHaveBeenCalled());
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    finish();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(listArtifacts.mock.calls.length).toBeGreaterThan(callsBefore));
+  });
+
   it('keeps the dialog open with the reason when the delete is refused', async () => {
     const deleteArtifact = vi.fn(async () => {
       throw new Error('Caller lacks MANAGE access');

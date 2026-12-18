@@ -148,6 +148,10 @@ function ArtifactsPageBody() {
     deleteArtifact.reset();
   };
 
+  const handleCancelDelete = () => {
+    if (!deleteArtifact.isPending) closeDeleteDialog();
+  };
+
   const handleConfirmDelete = () => {
     if (pendingDelete == null) return;
     const target = pendingDelete;
@@ -283,7 +287,7 @@ function ArtifactsPageBody() {
           confirmLabel="Delete"
           busy={deleteArtifact.isPending}
           error={deleteArtifact.error == null ? null : getErrorMessage(deleteArtifact.error, 'Try again.')}
-          onCancel={closeDeleteDialog}
+          onCancel={handleCancelDelete}
           onConfirm={handleConfirmDelete}
         />
       ) : null}
