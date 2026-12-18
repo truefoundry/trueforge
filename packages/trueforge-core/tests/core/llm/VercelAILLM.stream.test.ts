@@ -230,6 +230,64 @@ describe('describeStreamError', () => {
     });
   });
 
+  describe('connection closed after a 2xx', () => {
+    // The AI SDK wraps a failed body read in an APICallError that keeps the 2xx status; undici
+    // reports the hang-up as `TypeError: terminated` over the socket error.
+    function bodyReadError({ statusCode, cause }: { statusCode: number; cause: unknown }): APICallError {
+      return new APICallError({
+        message: 'Failed to process successful response',
+        url: 'https://example.com',
+        requestBodyValues: {},
+        statusCode,
+        cause,
+      });
+    }
+
+    it.each([
+      { name: 'undici socket close', code: 'UND_ERR_SOCKET', message: 'other side closed' },
+      { name: 'connection reset', code: 'ECONNRESET', message: 'read ECONNRESET' },
+    ])('reports the $name as an interrupted response', ({ code, message }) => {
+      const socketError = Object.assign(new Error(message), { code });
+      const raw = bodyReadError({ statusCode: 200, cause: new TypeError('terminated', { cause: socketError }) });
+      expect(describeStreamError(raw)).toBe(INTERRUPTED_RESPONSE_MESSAGE);
+    });
+
+    it('keeps the status text for a socket close under a non-2xx status', () => {
+      const socketError = Object.assign(new Error('other side closed'), { code: 'UND_ERR_SOCKET' });
+      const raw = new APICallError({
+        message: 'Failed to process error response',
+        url: 'https://example.com',
+        requestBodyValues: {},
+        statusCode: 503,
+        cause: new TypeError('terminated', { cause: socketError }),
+      });
+      expect(describeStreamError(raw)).toBe('Request failed (503): Failed to process error response');
+    });
+
+    // A body timeout is our own deadline, not the provider hanging up.
+    it.each([
+      { name: 'malformed JSON', cause: new SyntaxError('Unexpected token } in JSON') },
+      {
+        name: 'body timeout',
+        cause: new TypeError('terminated', {
+          cause: Object.assign(new Error('Body Timeout Error'), { code: 'UND_ERR_BODY_TIMEOUT' }),
+        }),
+      },
+    ])('keeps the status text for a 2xx body that failed with $name', ({ cause }) => {
+      const raw = bodyReadError({ statusCode: 200, cause });
+      expect(describeStreamError(raw)).toBe('Request failed (200): Failed to process successful response');
+    });
+
+    it('surfaces as the interrupted message once wrapped for the turn', () => {
+      const socketError = Object.assign(new Error('other side closed'), { code: 'UND_ERR_SOCKET' });
+      const raw = bodyReadError({ statusCode: 200, cause: new TypeError('terminated', { cause: socketError }) });
+      const wrapped = toStreamError(raw);
+      expect(wrapped).toBeInstanceOf(ModelProviderError);
+      expect(wrapped.message).toBe(`[Model Error] ${INTERRUPTED_RESPONSE_MESSAGE}`);
+      expect(wrapped.cause).toBe(raw);
+    });
+  });
+
   describe('fallback', () => {
     it('uses Error.message', () => {
       expect(describeStreamError(new Error('upstream error'))).toBe('upstream error');

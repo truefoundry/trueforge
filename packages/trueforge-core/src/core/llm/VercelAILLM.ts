@@ -37,7 +37,7 @@ import type {
 import type { Logger } from 'winston';
 import { ModelProviderError } from '../errors';
 import { getOperationMetrics, httpStatusClass, type OutboundHttpStatusClass } from '../observability/operationMetrics';
-import { describeUnknownError, extractErrorLogFields, isReportableError } from '../util/errorLogFields';
+import { causeChain, describeUnknownError, extractErrorLogFields, isReportableError } from '../util/errorLogFields';
 import { modelSsrfFetch } from '../util/outboundFetch';
 import type { ILLM, LLMCreateParams, LLMCreateParamsStreaming } from './ILLM';
 import {
@@ -1038,6 +1038,30 @@ export function normalizeUsage(usage: {
 }
 
 /**
+ * Replaces the SDK's wording when the provider hung up mid-answer: a stream that closed with no
+ * finish reason reads as a harness bug, and a connection dropped after a 2xx reads as
+ * "Request failed (200)".
+ */
+export const INTERRUPTED_RESPONSE_MESSAGE =
+  'Response interrupted: the model provider closed the stream before the response finished. Retry the request.';
+
+/** Codes undici and Node set on the socket error when the peer closes or resets the connection. */
+const CONNECTION_CLOSED_CODES: ReadonlySet<string> = new Set(['UND_ERR_SOCKET', 'ECONNRESET']);
+
+/**
+ * A body read that fails after the headers arrived keeps the 2xx status on the AI SDK's
+ * `APICallError`, so only the socket error underneath shows the provider dropped the connection.
+ */
+function isConnectionClosedMidResponse(error: APICallError): boolean {
+  if (httpStatusClass(error.statusCode) !== '2xx') {
+    return false;
+  }
+  return causeChain(error.cause).some(
+    cause => 'code' in cause && typeof cause.code === 'string' && CONNECTION_CLOSED_CODES.has(cause.code),
+  );
+}
+
+/**
  * Prefer AI SDK `APICallError` (`message` / `statusCode`):
  * https://ai-sdk.dev/docs/reference/ai-sdk-errors/ai-api-call-error#properties
  * Fallback is required because stream `error` parts are typed `unknown` (not only
@@ -1045,6 +1069,9 @@ export function normalizeUsage(usage: {
  */
 export function describeStreamError(raw: unknown): string {
   if (APICallError.isInstance(raw)) {
+    if (isConnectionClosedMidResponse(raw)) {
+      return INTERRUPTED_RESPONSE_MESSAGE;
+    }
     if (raw.statusCode != null) {
       return `Request failed (${String(raw.statusCode)}): ${raw.message}`;
     }
@@ -1052,14 +1079,6 @@ export function describeStreamError(raw: unknown): string {
   }
   return describeUnknownError(raw);
 }
-
-/**
- * Replaces the adapter's wording for a stream that closed with no finish reason. Its own text
- * ("Response stream ended without a finish reason") reads as a harness bug rather than what it is:
- * the provider hung up mid-answer.
- */
-export const INTERRUPTED_RESPONSE_MESSAGE =
-  'Response interrupted: the model provider closed the stream before the response finished. Retry the request.';
 
 /**
  * Adapters raise `InvalidResponseDataError` for malformed deltas too, so the error type alone does
