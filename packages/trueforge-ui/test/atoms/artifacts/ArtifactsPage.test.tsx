@@ -333,7 +333,7 @@ describe('ArtifactsPage', () => {
     expect(screen.queryByRole('menuitem', { name: 'Share' })).not.toBeInTheDocument();
   });
 
-  it('shows Share to the creator and still hides Delete until the API supports it', async () => {
+  it('shows Share and Delete to the creator', async () => {
     renderWith(createMockArtifactServer({ listArtifacts: async () => ({ data: sample }) }), <ArtifactsPage />, {
       shareAs: 'user-1',
     });
@@ -341,8 +341,69 @@ describe('ArtifactsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Actions for Q4 brief' }));
     expect(await screen.findByRole('menuitem', { name: 'Share' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: 'Open' })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument();
+  });
+
+  it('hides Delete from viewers who cannot manage the artifact', async () => {
+    renderWith(createMockArtifactServer({ listArtifacts: async () => ({ data: sample }) }), <ArtifactsPage />, {
+      shareAs: 'someone-else',
+      manageIds: [],
+    });
+    await screen.findByText('Q4 brief');
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Q4 brief' }));
+    expect(await screen.findByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Delete' })).not.toBeInTheDocument();
+  });
+
+  async function openDeleteDialog() {
+    await screen.findByText('Q4 brief');
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Q4 brief' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+    return screen.findByRole('dialog');
+  }
+
+  it('asks before deleting and makes no call on cancel', async () => {
+    const deleteArtifact = vi.fn(async () => undefined);
+    renderWith(
+      createMockArtifactServer({ listArtifacts: async () => ({ data: sample }), deleteArtifact }),
+      <ArtifactsPage />,
+      {
+        shareAs: 'user-1',
+      },
+    );
+    const dialog = await openDeleteDialog();
+    expect(dialog).toHaveTextContent('This cannot be undone');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(deleteArtifact).not.toHaveBeenCalled();
+  });
+
+  it('deletes on confirm and refetches the list', async () => {
+    const listArtifacts = vi.fn(async () => ({ data: sample }));
+    const deleteArtifact = vi.fn(async () => undefined);
+    renderWith(createMockArtifactServer({ listArtifacts, deleteArtifact }), <ArtifactsPage />, { shareAs: 'user-1' });
+    await openDeleteDialog();
+    const callsBefore = listArtifacts.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(deleteArtifact).toHaveBeenCalledWith({ id: 'a1' }));
+    await waitFor(() => expect(listArtifacts.mock.calls.length).toBeGreaterThan(callsBefore));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('keeps the dialog open with the reason when the delete is refused', async () => {
+    const deleteArtifact = vi.fn(async () => {
+      throw new Error('Caller lacks MANAGE access');
+    });
+    renderWith(
+      createMockArtifactServer({ listArtifacts: async () => ({ data: sample }), deleteArtifact }),
+      <ArtifactsPage />,
+      {
+        shareAs: 'user-1',
+      },
+    );
+    await openDeleteDialog();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
   });
 });
 

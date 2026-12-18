@@ -20,14 +20,15 @@ export type ArtifactsTableProps = {
   onDownload: (artifact: Artifact) => void;
   onEdit: (artifact: Artifact) => void;
   onShare: (artifact: Artifact) => void;
+  onDelete: (artifact: Artifact) => void;
 };
 
-type ArtifactRowActionsProps = Pick<ArtifactsTableProps, 'onDownload' | 'onEdit' | 'onShare'> & {
+type ArtifactRowActionsProps = Pick<ArtifactsTableProps, 'onDownload' | 'onEdit' | 'onShare' | 'onDelete'> & {
   artifact: Artifact;
 };
 
-/** Share stays hidden unless the viewer can manage this artifact, because the dialog cannot load grants otherwise. */
-function ArtifactRowActions({ artifact, onDownload, onEdit, onShare }: ArtifactRowActionsProps) {
+/** Share and Delete stay hidden unless the viewer can manage this artifact: grants cannot load and the API refuses the delete. */
+function ArtifactRowActions({ artifact, onDownload, onEdit, onShare, onDelete }: ArtifactRowActionsProps) {
   const canManage = useCanManageArtifact(artifact);
   return (
     <DropdownMenu
@@ -49,11 +50,22 @@ function ArtifactRowActions({ artifact, onDownload, onEdit, onShare }: ArtifactR
       {artifact.filesMetadata.isDir ? null : (
         <RowActionItem label="Download" icon="download" onClick={() => onDownload(artifact)} />
       )}
+      {canManage ? (
+        <RowActionItem label="Delete" icon="trash" className="text-failure-bg" onClick={() => onDelete(artifact)} />
+      ) : null}
     </DropdownMenu>
   );
 }
 
-export function ArtifactsTable({ artifacts, selectedKey, onOpen, onDownload, onEdit, onShare }: ArtifactsTableProps) {
+export function ArtifactsTable({
+  artifacts,
+  selectedKey,
+  onOpen,
+  onDownload,
+  onEdit,
+  onShare,
+  onDelete,
+}: ArtifactsTableProps) {
   const columns: ColumnDef<Artifact>[] = [
     {
       accessorKey: 'name',
@@ -99,7 +111,13 @@ export function ArtifactsTable({ artifacts, selectedKey, onOpen, onDownload, onE
       enableResizing: false,
       meta: { cellStopPropagation: true },
       cell: ({ row }) => (
-        <ArtifactRowActions artifact={row.original} onDownload={onDownload} onEdit={onEdit} onShare={onShare} />
+        <ArtifactRowActions
+          artifact={row.original}
+          onDownload={onDownload}
+          onEdit={onEdit}
+          onShare={onShare}
+          onDelete={onDelete}
+        />
       ),
     },
   ];

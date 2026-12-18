@@ -1523,6 +1523,8 @@ export interface ArtifactServer<TArtifact extends Artifact = Artifact> {
   /** One folder level of the latest version; `path` is a folder relative to the artifact files, default the top level. */
   listArtifactFiles(req: { id: string; path?: string }): Promise<ArtifactFile[]>;
   updateArtifact(req: { id: string; name: string }): Promise<TArtifact>;
+  /** Removes the artifact with its versions and files; needs MANAGE access. */
+  deleteArtifact(req: { id: string }): Promise<void>;
   /** Reads the latest version. Without `path`, reads the file of a single-file artifact; a folder needs a `path`. */
   readArtifactFile(req: { id: string; path?: string }): Promise<Blob>;
 }
