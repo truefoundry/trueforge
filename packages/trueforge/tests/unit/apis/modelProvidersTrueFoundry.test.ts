@@ -15,18 +15,19 @@ import { mountWithErrorHandler } from '../mountWithErrorHandler';
 
 const TENANT = 'acme';
 const ACCOUNT = 'openai-main';
+const OTHER_ACCOUNT = 'anthropic-main';
 /** Stored as selected, but the mocked gateway does not offer it. */
 const UNAVAILABLE_MODEL = 'gpt-retired';
 
-function integration(modelName: string) {
-  return { name: modelName, manifest: { model_types: ['chat'] }, providerAccount: { name: ACCOUNT } };
+function integration({ modelName, accountName }: { modelName: string; accountName: string }) {
+  return { name: modelName, manifest: { model_types: ['chat'] }, providerAccount: { name: accountName } };
 }
 
 function gatewayModel(modelName: string) {
   return { name: modelName, model_id: `${ACCOUNT}/${modelName}`, properties: {} };
 }
 
-/** `storedModels` seeds the selection row; leave it out to start from the implicit "everything" state. */
+/** `storedModels` stores the account's selection row; leave it out to start with nothing stored. */
 async function createRouter({ candidateModels, storedModels }: { candidateModels: string[]; storedModels?: string[] }) {
   const db = createSqliteDb(':memory:');
   await migrateSqliteToLatest(db);
@@ -47,7 +48,13 @@ async function createRouter({ candidateModels, storedModels }: { candidateModels
     });
   }
   const client = {
-    listProviderIntegrations: jest.fn().mockResolvedValue([integration('gpt-4'), integration('gpt-5')]),
+    listProviderIntegrations: jest
+      .fn()
+      .mockResolvedValue([
+        integration({ modelName: 'gpt-4', accountName: ACCOUNT }),
+        integration({ modelName: 'gpt-5', accountName: ACCOUNT }),
+        integration({ modelName: 'claude', accountName: OTHER_ACCOUNT }),
+      ]),
     listGatewayInstallations: jest
       .fn()
       .mockResolvedValue([{ isDefault: true, manifest: { url: 'https://gateway.example' } }]),
@@ -108,9 +115,41 @@ describe('TrueFoundry model provider writes and Auto candidates', () => {
     });
   });
 
+  it('the first PUT also drops the models of the accounts it does not name', async () => {
+    const { router, configurationStore } = await createRouter({
+      candidateModels: [`${ACCOUNT}/gpt-4`, `${OTHER_ACCOUNT}/claude`, 'other/model'],
+    });
+
+    const response = await router.request('/', putInit(['gpt-4']));
+
+    expect(response.status).toBe(200);
+    expect(await autoRouting(configurationStore)).toEqual({
+      enabled: true,
+      candidate_models: [`${ACCOUNT}/gpt-4`, 'other/model'],
+    });
+  });
+
+  it('the first PUT is not blocked by an agent that uses another account model', async () => {
+    const { router, inner, agentStore, requestContext } = await createRouter({ candidateModels: [] });
+    await agentStore.createAgent({
+      tenant_id: TENANT,
+      created_by_subject: createdBySubjectFromRequestContext(requestContext),
+      name: 'support',
+      description: 'Test agent.',
+      manifest: AgentSpecSchema.parse({ model: { type: 'fixed', name: `${OTHER_ACCOUNT}/claude` } }),
+      external_id: null,
+    });
+
+    const response = await router.request('/', putInit(['gpt-4', 'gpt-5']));
+
+    expect(response.status).toBe(200);
+    expect((await inner.listProviders({ tenant_id: TENANT })).map(row => row.name)).toEqual([ACCOUNT]);
+  });
+
   it('DELETE drops every model of the account from the Auto candidates', async () => {
     const { router, configurationStore } = await createRouter({
       candidateModels: [`${ACCOUNT}/gpt-4`, `${ACCOUNT}/gpt-5`, 'other/model'],
+      storedModels: ['gpt-4', 'gpt-5'],
     });
 
     const response = await router.request(`/${ACCOUNT}`, { method: 'DELETE' });
@@ -119,7 +158,7 @@ describe('TrueFoundry model provider writes and Auto candidates', () => {
     expect(await autoRouting(configurationStore)).toEqual({ enabled: true, candidate_models: ['other/model'] });
   });
 
-  it('PUT that keeps every model leaves the offered Auto candidates alone', async () => {
+  it('PUT that keeps every model of the account leaves the offered Auto candidates alone', async () => {
     const candidates = [`${ACCOUNT}/gpt-4`, `${ACCOUNT}/gpt-5`];
     const { router, configurationStore } = await createRouter({ candidateModels: candidates });
 
@@ -145,9 +184,18 @@ describe('TrueFoundry model provider writes and Auto candidates', () => {
   });
 });
 
-describe('TrueFoundry refused writes leave the implicit selection alone', () => {
-  async function createRouterWithAgentUsing(modelName: string) {
-    const routers = await createRouter({ candidateModels: [] });
+describe('TrueFoundry refused writes store nothing', () => {
+  async function createRouterWithAgentUsing({
+    modelName,
+    storedModels,
+  }: {
+    modelName: string;
+    storedModels?: string[];
+  }) {
+    const routers = await createRouter({
+      candidateModels: [],
+      ...(storedModels === undefined ? {} : { storedModels }),
+    });
     await routers.agentStore.createAgent({
       tenant_id: TENANT,
       created_by_subject: createdBySubjectFromRequestContext(routers.requestContext),
@@ -160,7 +208,7 @@ describe('TrueFoundry refused writes leave the implicit selection alone', () => 
   }
 
   it('PUT that drops a model an agent uses returns 409 and stores no rows', async () => {
-    const { router, inner } = await createRouterWithAgentUsing(`${ACCOUNT}/gpt-5`);
+    const { router, inner } = await createRouterWithAgentUsing({ modelName: `${ACCOUNT}/gpt-5` });
 
     const response = await router.request('/', putInit(['gpt-4']));
 
@@ -168,12 +216,24 @@ describe('TrueFoundry refused writes leave the implicit selection alone', () => 
     expect(await inner.listProviders({ tenant_id: TENANT })).toEqual([]);
   });
 
-  it('DELETE of an account an agent uses returns 409 and stores no rows', async () => {
-    const { router, inner } = await createRouterWithAgentUsing(`${ACCOUNT}/gpt-4`);
+  it('DELETE of an account an agent uses returns 409 and keeps the stored row', async () => {
+    const { router, inner } = await createRouterWithAgentUsing({
+      modelName: `${ACCOUNT}/gpt-4`,
+      storedModels: ['gpt-4', 'gpt-5'],
+    });
 
     const response = await router.request(`/${ACCOUNT}`, { method: 'DELETE' });
 
     expect(response.status).toBe(409);
+    expect((await inner.listProviders({ tenant_id: TENANT })).map(row => row.name)).toEqual([ACCOUNT]);
+  });
+
+  it('DELETE of an account that is not stored returns 404 and stores no rows', async () => {
+    const { router, inner } = await createRouter({ candidateModels: [] });
+
+    const response = await router.request(`/${ACCOUNT}`, { method: 'DELETE' });
+
+    expect(response.status).toBe(404);
     expect(await inner.listProviders({ tenant_id: TENANT })).toEqual([]);
   });
 });

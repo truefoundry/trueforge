@@ -37,7 +37,7 @@ export interface ModelProvidersRouterDeps<TTransaction> {
   resolveRequestContext: ResolveRequestContext;
 }
 
-/** Thrown inside a transaction so a refused write rolls back what it already saved, such as the seeded selection. */
+/** Thrown inside a transaction so a refused write rolls back what it already saved, such as pruned Auto candidates. */
 class ModelProviderInUseError extends Error {
   constructor(message: string) {
     super(message);
@@ -125,21 +125,37 @@ function allowedGatewayModelNames({
   return new Set(account?.models.map(model => model.name) ?? []);
 }
 
-/** Persists the implicit "everything selected" state so the first write does not shrink it to one account. */
-async function persistImplicitSelection<TTransaction>({
+/**
+ * Names a write removes from the selection. With nothing stored every gateway model is selected, so the first
+ * write also removes the models of every other account.
+ */
+async function removedSelectionNames<TTransaction>({
   store,
   tenant_id,
   catalog,
+  name,
+  existing,
+  incoming,
   transaction,
 }: {
   store: IModelProviderStore<TTransaction>;
   tenant_id: string;
   catalog: CatalogTrueFoundryModelProvider[] | undefined;
+  name: string;
+  existing: ModelProviderManifest | undefined;
+  incoming: ModelProviderManifest;
   transaction: TTransaction;
-}): Promise<void> {
+}): Promise<string[]> {
   if (store instanceof TrueFoundryModelProviderStore && catalog !== undefined) {
-    await store.seedSelection({ tenant_id, catalog }, transaction);
+    const stored = await store.listSelection({ tenant_id }, transaction);
+    if (stored.length === 0) {
+      const kept = new Set(incoming.models.map(model => `${name}/${model.name}`));
+      return catalog
+        .flatMap(account => account.models.map(model => `${account.name}/${model.name}`))
+        .filter(fqn => !kept.has(fqn));
+    }
   }
+  return droppedModelNames({ provider_name: name, existing, incoming });
 }
 
 /**
@@ -216,9 +232,19 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
       // Create has no prior row; redacted keep resolves to MissingStoredSecretError → 400.
       const manifest = resolveModelProviderManifestForWrite({ incoming: provider, existing: undefined });
       const record = await deps.withTransaction(async transaction => {
-        await persistImplicitSelection({
+        await pruneAutoCandidates({
           store,
+          configurationStore: deps.configurationStore,
           tenant_id: requestContext.tenant_id,
+          names: await removedSelectionNames({
+            store,
+            tenant_id: requestContext.tenant_id,
+            catalog: gatewayCatalog,
+            name,
+            existing: undefined,
+            incoming: manifest,
+            transaction,
+          }),
           catalog: gatewayCatalog,
           transaction,
         });
@@ -261,12 +287,6 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
       // Lock → resolve secret from that snapshot → upsert, all in one txn so concurrent keep
       // cannot re-write a secret over a rotate that committed in between.
       const record = await deps.withTransaction(async transaction => {
-        await persistImplicitSelection({
-          store,
-          tenant_id: requestContext.tenant_id,
-          catalog: gatewayCatalog,
-          transaction,
-        });
         const existing = await store.getProviderForUpdate({ tenant_id: requestContext.tenant_id, name }, transaction);
         if (allowedGatewayModels !== undefined) {
           const existingNames = new Set(existing?.manifest.models.map(model => model.name) ?? []);
@@ -278,17 +298,14 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
           incoming: provider,
           existing: existing?.manifest,
         });
-        const droppedNames = droppedModelNames({
-          provider_name: name,
-          existing: existing?.manifest,
-          incoming: manifest,
-        });
+        // Only models dropped from this account's stored row can block the write; agents that lose any other
+        // model fail when their session starts.
         const conflict = await findCatalogUsageConflict(
           {
             agentStore: deps.resolveAgentStore(c),
             tenant_id: requestContext.tenant_id,
             entity: 'model',
-            names: droppedNames,
+            names: droppedModelNames({ provider_name: name, existing: existing?.manifest, incoming: manifest }),
           },
           transaction,
         );
@@ -299,7 +316,15 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
           store,
           configurationStore: deps.configurationStore,
           tenant_id: requestContext.tenant_id,
-          names: droppedNames,
+          names: await removedSelectionNames({
+            store,
+            tenant_id: requestContext.tenant_id,
+            catalog: gatewayCatalog,
+            name,
+            existing: existing?.manifest,
+            incoming: manifest,
+            transaction,
+          }),
           catalog: gatewayCatalog,
           transaction,
         });
@@ -324,13 +349,6 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
     const gatewayCatalog = await gatewayCatalogFor({ store, tenant_id: requestContext.tenant_id });
     try {
       const deleted = await deps.withTransaction(async transaction => {
-        // An unknown name must stay a 404 without writing the implicit selection.
-        await persistImplicitSelection({
-          store,
-          tenant_id: requestContext.tenant_id,
-          catalog: gatewayCatalog?.some(account => account.name === name) ? gatewayCatalog : undefined,
-          transaction,
-        });
         const existing = await store.getProviderForUpdate({ tenant_id: requestContext.tenant_id, name }, transaction);
         if (existing === undefined) {
           return false;

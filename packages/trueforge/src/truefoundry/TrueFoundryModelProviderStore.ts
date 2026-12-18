@@ -146,31 +146,6 @@ export class TrueFoundryModelProviderStore<TTransaction = never> implements IMod
     return this.#inner.deleteProvider(input, transaction);
   }
 
-  /**
-   * With no stored rows every gateway account counts as selected. Writing that state out before the first edit
-   * keeps the other accounts selected once a stored row turns the rows into the whole selection.
-   * `catalog` is fetched by the caller because a transaction must not wait on the gateway.
-   */
-  async seedSelection(
-    input: { tenant_id: string; catalog: CatalogTrueFoundryModelProvider[] },
-    transaction: TTransaction,
-  ): Promise<void> {
-    const stored = await this.listSelection({ tenant_id: input.tenant_id }, transaction);
-    if (stored.length > 0) {
-      return;
-    }
-    for (const account of input.catalog) {
-      await this.#inner.upsertProvider(
-        {
-          tenant_id: input.tenant_id,
-          name: account.name,
-          manifest: toStoredManifest({ type: 'truefoundry', name: account.name, models: account.models }),
-        },
-        transaction,
-      );
-    }
-  }
-
   async listModels(input: ListModelProvidersInput, transaction?: TTransaction): Promise<ModelInfo[]> {
     const [persisted, gateway] = await Promise.all([
       this.listSelection(input, transaction),

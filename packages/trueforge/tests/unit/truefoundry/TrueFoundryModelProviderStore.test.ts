@@ -4,7 +4,6 @@ import type { AgentRecord } from '../../../src/db/agentStore';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
 import { SqliteModelProviderStore } from '../../../src/db/sqlite/model-provider-store/SqliteModelProviderStore';
-import type { CatalogTrueFoundryModelProvider } from '../../../src/schemas/modelCatalog';
 import { ACTOR_AUTHORIZATION_HEADER, createTrueFoundryRequestContext } from '../../../src/truefoundry/accessToken';
 import { X_TFY_CONVERSATION_ID, X_TFY_METADATA } from '../../../src/truefoundry/gatewayMetadata';
 import { TrueFoundryModelProviderStore } from '../../../src/truefoundry/TrueFoundryModelProviderStore';
@@ -131,79 +130,5 @@ describe('TrueFoundryModelProviderStore authorization', () => {
     }
     await expect(store.resolveInvokeHeaders({ record: provider })).resolves.toEqual({});
     expect(client.vendToken).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('TrueFoundryModelProviderStore seedSelection', () => {
-  const catalog: CatalogTrueFoundryModelProvider[] = [
-    {
-      type: 'truefoundry',
-      name: 'acct-a',
-      models: [
-        { name: 'a1', model_id: 'acct-a/a1', properties: { context_length: 1000 } },
-        { name: 'a2', model_id: 'acct-a/a2', properties: {} },
-      ],
-    },
-    { type: 'truefoundry', name: 'acct-b', models: [{ name: 'b1', model_id: 'acct-b/b1', properties: {} }] },
-  ];
-
-  async function createSeedableStore() {
-    const db = createSqliteDb(':memory:');
-    await migrateSqliteToLatest(db);
-    const inner = new SqliteModelProviderStore(db);
-    const client = {
-      listProviderIntegrations: jest.fn(),
-      listGatewayInstallations: jest.fn(),
-      vendToken: jest.fn(),
-    } as unknown as TrueFoundryServiceFoundryServerClient;
-    const store = new TrueFoundryModelProviderStore({
-      inner,
-      client,
-      requestContext: createTrueFoundryRequestContext({
-        tenant_id: TENANT,
-        subject: { id: 'user-1', type: 'user', display_name: 'User' },
-        roles: [],
-        user_credential: CALLER_TOKEN,
-      }),
-      agent: undefined,
-      logger: createLogger({ silent: true }),
-    });
-    return { db, inner, store };
-  }
-
-  it('stores every gateway account with its models when nothing is stored yet', async () => {
-    const { db, inner, store } = await createSeedableStore();
-
-    await db.transaction().execute(transaction => store.seedSelection({ tenant_id: TENANT, catalog }, transaction));
-
-    const rows = await inner.listProviders({ tenant_id: TENANT });
-    expect(rows.map(row => row.name)).toEqual(['acct-a', 'acct-b']);
-    expect(rows[0]?.manifest).toEqual({
-      type: 'truefoundry',
-      name: 'acct-a',
-      models: [
-        { name: 'a1', model_id: 'acct-a/a1', properties: {} },
-        { name: 'a2', model_id: 'acct-a/a2', properties: {} },
-      ],
-    });
-  });
-
-  it('leaves an existing selection untouched', async () => {
-    const { db, inner, store } = await createSeedableStore();
-    await inner.upsertProvider({
-      tenant_id: TENANT,
-      name: 'acct-a',
-      manifest: {
-        type: 'truefoundry',
-        name: 'acct-a',
-        models: [{ name: 'a1', model_id: 'acct-a/a1', properties: {} }],
-      },
-    });
-
-    await db.transaction().execute(transaction => store.seedSelection({ tenant_id: TENANT, catalog }, transaction));
-
-    const rows = await inner.listProviders({ tenant_id: TENANT });
-    expect(rows.map(row => row.name)).toEqual(['acct-a']);
-    expect(rows[0]?.manifest.models.map(model => model.name)).toEqual(['a1']);
   });
 });
