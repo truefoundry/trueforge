@@ -89,9 +89,14 @@ function writeSidebarCollapsed(collapsed: boolean): void {
 }
 
 /** Collapsed-rail Chat History: flyout to the right with list + filter (keeps the rail collapsed). */
-function CollapsedChatHistoryButton(): ReactNode {
+function CollapsedChatHistoryButton({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}): ReactNode {
   const shell = useOptionalShellMode();
-  const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -122,13 +127,13 @@ function CollapsedChatHistoryButton(): ReactNode {
       const target = event.target;
       if (!(target instanceof Node)) return;
       if (buttonRef.current?.contains(target) || panelRef.current?.contains(target)) return;
-      setOpen(false);
+      onOpenChange(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
       event.stopPropagation();
-      setOpen(false);
+      onOpenChange(false);
       buttonRef.current?.focus();
     };
     document.addEventListener('mousedown', onPointerDown);
@@ -137,14 +142,14 @@ function CollapsedChatHistoryButton(): ReactNode {
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown, true);
     };
-  }, [open]);
+  }, [open, onOpenChange]);
 
   const toggleOpen = () => {
     shell?.setSettingsOpen(false);
     shell?.setLibraryOpen(false);
     shell?.setSessionsOpen(false);
     shell?.setSchedulesOpen(false);
-    setOpen(value => !value);
+    onOpenChange(!open);
   };
 
   const trigger = (
@@ -177,7 +182,7 @@ function CollapsedChatHistoryButton(): ReactNode {
             className="aui-collapsed-chat-history-popover aui-popup-enter fixed z-[200] flex flex-col overflow-hidden border border-border bg-card-bg text-text-primary"
             onMouseDown={event => event.stopPropagation()}
           >
-            <ThreadListContainer variant="recent-history" onThreadOpen={() => setOpen(false)} />
+            <ThreadListContainer variant="recent-history" onThreadOpen={() => onOpenChange(false)} />
           </div>,
           themePortalRoot(buttonRef.current),
         )
@@ -198,6 +203,12 @@ function SidebarNav({ compact = false }: { compact?: boolean }): ReactNode {
   const SessionsBrowserButton = useSlot('SessionsBrowserButton');
   const SchedulesButton = useSlot('SchedulesButton');
   const ArtifactsButton = useSlot('ArtifactsButton');
+  // Owned here so New Chat / New Agent stay unselected while the collapsed history flyout is open.
+  const [chatHistoryOpen, setChatHistoryOpen] = useState(false);
+  // Expanding unmounts the flyout without its outside-click closer — clear so selection and reopen stay correct.
+  useEffect(() => {
+    if (!compact) setChatHistoryOpen(false);
+  }, [compact]);
   const showNewActions = shell?.isNewChatEnabled !== false;
   const overlayOpen =
     shell?.settingsOpen === true ||
@@ -213,14 +224,18 @@ function SidebarNav({ compact = false }: { compact?: boolean }): ReactNode {
     return (mainItem?.remoteId ?? s.threadListItem.remoteId) != null;
   });
   const onPersistedChat = viewingHistorySession || shell?.pendingSessionId != null;
+  // Only the collapsed flyout counts — ignore stale open state while expanded.
+  const historyFlyoutOpen = compact && chatHistoryOpen;
   const newChatSelected =
     !overlayOpen &&
+    !historyFlyoutOpen &&
     !onPersistedChat &&
     mode?.status === 'active' &&
     !mode.isCreateAgent &&
     shell?.historyAgentFilter?.intent !== 'try-agent';
   // Mirror New Chat: leave New Agent when a persisted history session is active.
-  const newAgentSelected = !overlayOpen && !onPersistedChat && mode != null && shellIsCreateAgent(mode);
+  const newAgentSelected =
+    !overlayOpen && !historyFlyoutOpen && !onPersistedChat && mode != null && shellIsCreateAgent(mode);
 
   const handleNewChat = () => {
     shell?.setLibraryOpen(false);
@@ -295,7 +310,7 @@ function SidebarNav({ compact = false }: { compact?: boolean }): ReactNode {
       <SessionsBrowserButton compact={compact} />
       <SchedulesButton compact={compact} />
       <ArtifactsButton compact={compact} />
-      {compact ? <CollapsedChatHistoryButton /> : null}
+      {compact ? <CollapsedChatHistoryButton open={chatHistoryOpen} onOpenChange={setChatHistoryOpen} /> : null}
     </nav>
   );
 }

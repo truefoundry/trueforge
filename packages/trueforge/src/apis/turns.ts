@@ -33,6 +33,7 @@ import {
 import type {
   AgentCapability,
   IArtifactsProvider,
+  IChannelAdapter,
   ILLM,
   IWebSearchProvider,
   LLMRequestOptions,
@@ -280,6 +281,8 @@ export type BeginTurnExecutionDeps<TTransaction> = Pick<
     configurationStore: IConfigurationStore;
     /** Undefined for sessions that never use memory (scheduled runs). */
     memory: TenantMemoryDeps | undefined;
+    /** Set for a turn started from a channel message. */
+    channelAdapter: IChannelAdapter | undefined;
     /** Previous-turn cancel, and rebuilding a missing event stream. */
     sessionStore: Pick<ISessionStore, 'getTurn' | 'listTurnEvents'>;
     redis?: RedisClient | undefined;
@@ -378,6 +381,7 @@ async function executionDepsForCaller<TTransaction>(input: {
     redis: input.deps.redis,
     // Carried so the per-turn resolver can mint the built-in TrueForge MCP headers.
     requestContext: input.requestContext,
+    channelAdapter: undefined,
     ...stores,
   };
 }
@@ -444,6 +448,7 @@ function createTurnResolver(deps: {
   trueforgeMcp: McpConnection | undefined;
   /** `push_artifact` provider; undefined when artifacts are off for the tenant. */
   artifactsProvider: IArtifactsProvider | undefined;
+  channelAdapter: IChannelAdapter | undefined;
 }): TurnResourceResolver {
   const {
     mcpServerStore,
@@ -463,6 +468,7 @@ function createTurnResolver(deps: {
     capabilitiesStore,
     trueforgeMcp,
     artifactsProvider,
+    channelAdapter,
   } = deps;
   const tenant_id = session.tenant_id;
   const sessionId = session.session_id;
@@ -571,6 +577,7 @@ function createTurnResolver(deps: {
     },
     webSearchProvider,
     artifactsProvider,
+    channelAdapter,
     logger,
     // Client-side tools and memory belong only to the root thread.
     rootCapabilities: () => [
@@ -872,6 +879,7 @@ async function prepareTurnExecution<TTransaction>(input: {
     capabilitiesStore: input.deps.capabilitiesStore,
     trueforgeMcp,
     artifactsProvider,
+    channelAdapter: input.deps.channelAdapter,
   });
   let executionTimer: NodeJS.Timeout | undefined;
   const executionTimeout: TurnExecutionTimeout = {

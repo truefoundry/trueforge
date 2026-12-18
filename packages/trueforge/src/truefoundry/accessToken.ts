@@ -81,6 +81,8 @@ export function savedAgentAccess(input: {
   const { client, requestContext: context } = input;
   const agentId = requireTrueFoundryAgentExternalId(input.agent);
   const callerAuthorization = context.user_credential;
+  // A turn the agent runs on its own (e.g. a channel turn) has the agent as its subject and needs only its token.
+  const actsAsItself = context.subject.type === 'agent' && context.subject.id === agentId;
   let pending: Promise<VendedTokens> | undefined;
 
   const vendToken = (): Promise<VendedTokens> => {
@@ -90,7 +92,11 @@ export function savedAgentAccess(input: {
         agentId,
       });
       pending = client
-        .vendToken({ subject: context.subject, agentId, tenantName: context.tenant_id })
+        .vendToken({
+          ...(actsAsItself ? {} : { subject: context.subject }),
+          agentId,
+          tenantName: context.tenant_id,
+        })
         .catch((error: unknown) => {
           pending = undefined;
           throw error;

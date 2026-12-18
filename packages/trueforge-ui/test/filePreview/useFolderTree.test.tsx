@@ -52,9 +52,7 @@ describe('useFolderTree', () => {
     await waitFor(() => expect(result.current.levels['']?.status).toBe('ready'));
 
     act(() => result.current.toggle('data/'));
-    await waitFor(() =>
-      expect(result.current.levels['data/']).toEqual({ status: 'error', message: "Couldn't load these files." }),
-    );
+    await waitFor(() => expect(result.current.levels['data/']).toEqual({ status: 'error', message: 'boom' }));
 
     act(() => result.current.toggle('data/'));
     act(() => result.current.toggle('data/'));
@@ -62,7 +60,7 @@ describe('useFolderTree', () => {
     expect(list).toHaveBeenCalledTimes(3);
   });
 
-  it('explains a refused listing with the access message', async () => {
+  it('shows the API message for a refused listing', async () => {
     const forbidden = Object.assign(new Error('Forbidden'), { statusCode: 403 });
     const list = vi
       .fn<(path: string) => Promise<ArtifactFile[]>>()
@@ -75,7 +73,7 @@ describe('useFolderTree', () => {
     await waitFor(() =>
       expect(result.current.levels['data/']).toEqual({
         status: 'error',
-        message: "You don't have access to open this artifact.",
+        message: 'Forbidden',
       }),
     );
   });

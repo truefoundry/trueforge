@@ -186,7 +186,7 @@ describe('SchedulesPage', () => {
     });
 
     expect(await screen.findByRole('button', { name: 'New Schedule' })).toBeDisabled();
-    expect(await screen.findByRole('button', { name: 'Run now daily-digest' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Run daily-digest' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Actions for daily-digest' }));
     await waitFor(() => {
       expect(screen.getByRole('menuitem', { name: 'Edit' })).toBeDisabled();
@@ -213,7 +213,7 @@ describe('SchedulesPage', () => {
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'New Schedule' })).toBeEnabled();
     });
-    expect(screen.getByRole('button', { name: 'Run now daily-digest' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Run daily-digest' })).toBeDisabled();
   });
 
   it('leaves Create enabled for All agents and gates USE when a specific agent is selected', async () => {
@@ -656,7 +656,7 @@ describe('SchedulesPage', () => {
       ]);
     const { scheduleServer } = renderPage(sampleSchedules, { createScheduleRun, listScheduleRuns });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Run now daily-digest' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Run daily-digest' }));
 
     await waitFor(() => {
       expect(createScheduleRun).toHaveBeenCalledWith({ scheduleId: 's1' });

@@ -17,19 +17,20 @@ export enum PushArtifactStatus {
 export type PushArtifactResultProps = {
   name: string;
   status: PushArtifactStatus;
+  /** The API's error for an unavailable artifact, shown as its tooltip. */
+  unavailableReason?: string;
   /** When set, render a thumbnail card instead of a chip (image / html / pdf entry files). */
   previewView?: FilePreviewView;
   enlarged?: boolean;
   onOpen?: () => void;
   onDownload?: () => void;
-  onSave?: () => void;
-  saveDisabled?: boolean;
   downloadBusy?: boolean;
 };
 
 function ArtifactChip({
   name,
   status,
+  unavailableReason,
   enlarged,
   onOpen,
   onDownload,
@@ -37,6 +38,7 @@ function ArtifactChip({
 }: {
   name: string;
   status: PushArtifactStatus;
+  unavailableReason: string | undefined;
   enlarged: boolean;
   onOpen?: () => void;
   onDownload?: () => void;
@@ -58,7 +60,7 @@ function ArtifactChip({
     if (status === PushArtifactStatus.Unavailable) {
       return (
         <Tooltip
-          content="Artifact preview is unavailable"
+          content={unavailableReason ?? 'Artifact preview is unavailable'}
           triggerClassName="mr-3 inline-flex min-h-7 items-center border-r border-border pr-3 text-xs text-text-secondary last:mr-0 last:border-r-0 last:pr-0"
         >
           {label}
@@ -114,12 +116,11 @@ function ArtifactChip({
 export function PushArtifactResult({
   name,
   status,
+  unavailableReason,
   previewView,
   enlarged = false,
   onOpen,
   onDownload,
-  onSave,
-  saveDisabled = false,
   downloadBusy = false,
 }: PushArtifactResultProps) {
   if (previewView != null && status === PushArtifactStatus.Ready && onOpen != null) {
@@ -130,8 +131,8 @@ export function PushArtifactResult({
           view={previewView}
           enlarged={enlarged}
           onEnlarge={onOpen}
+          showArtifactBadge
           downloadBusy={downloadBusy}
-          {...(onSave != null ? { onSave, saveDisabled } : {})}
           {...(onDownload != null ? { onDownload } : {})}
         />
       </div>
@@ -153,6 +154,7 @@ export function PushArtifactResult({
         <ArtifactChip
           name={name}
           status={status}
+          unavailableReason={unavailableReason}
           enlarged={enlarged}
           downloadBusy={downloadBusy}
           {...(onOpen != null ? { onOpen } : {})}

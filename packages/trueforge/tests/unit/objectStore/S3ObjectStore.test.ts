@@ -1,4 +1,4 @@
-import { ListObjectsV2Command, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectsCommand, ListObjectsV2Command, S3Client } from '@aws-sdk/client-s3';
 import { S3ObjectStore } from '../../../src/objectStore/S3ObjectStore';
 
 const SHA256_B64 = 'jNu2+qtXI4r4KfDiYJuqkhR0bqxH82xwinR2S54qVEM=';
@@ -146,6 +146,56 @@ describe('S3ObjectStore', () => {
       { Bucket: 'bucket', Prefix: 'trueforge/artifacts/t1/a1/p1/', Delimiter: '/' },
       { Bucket: 'bucket', Prefix: 'trueforge/artifacts/t1/a1/p1/', Delimiter: '/', ContinuationToken: 'next' },
     ]);
+  });
+
+  it('deletes every object under the prefix in batches of 1000', async () => {
+    const { client, store } = createStore();
+    const keys = Array.from({ length: 1001 }, (_, i) => `trueforge/artifacts/t1/a1/p${String(i)}/index.html`);
+    const send = jest
+      .spyOn(client, 'send')
+      .mockImplementationOnce(() =>
+        Promise.resolve({
+          $metadata: {},
+          Contents: keys.map(Key => ({ Key, Size: 1, LastModified: LAST_MODIFIED })),
+        }),
+      )
+      .mockImplementation(() => Promise.resolve({ $metadata: {} }));
+
+    await store.deleteObjects({ prefix: 'artifacts/t1/a1/' });
+
+    const [list, ...deletes] = send.mock.calls.map(([command]) => command);
+    expect(list?.input).toEqual({ Bucket: 'bucket', Prefix: 'trueforge/artifacts/t1/a1/' });
+    const deleteCommands = deletes.filter(command => command instanceof DeleteObjectsCommand);
+    expect(deletes).toHaveLength(2);
+    expect(deleteCommands).toHaveLength(2);
+    expect(deleteCommands.flatMap(command => (command.input.Delete?.Objects ?? []).map(({ Key }) => Key))).toEqual(
+      keys,
+    );
+  });
+
+  it('throws when S3 reports per-key delete errors', async () => {
+    const { client, store } = createStore();
+    jest
+      .spyOn(client, 'send')
+      .mockImplementationOnce(() =>
+        Promise.resolve({
+          $metadata: {},
+          Contents: [{ Key: 'trueforge/artifacts/t1/a1/p1/index.html', Size: 1, LastModified: LAST_MODIFIED }],
+        }),
+      )
+      .mockImplementationOnce(() =>
+        Promise.resolve({ $metadata: {}, Errors: [{ Key: 'x', Code: 'AccessDenied', Message: 'Access Denied' }] }),
+      );
+
+    await expect(store.deleteObjects({ prefix: 'artifacts/t1/a1/' })).rejects.toThrow('Access Denied');
+  });
+
+  it('sends no delete when nothing is stored under the prefix', async () => {
+    const { client, store } = createStore();
+    const send = jest.spyOn(client, 'send').mockImplementation(() => Promise.resolve({ $metadata: {}, KeyCount: 0 }));
+
+    await store.deleteObjects({ prefix: 'artifacts/t1/a1/' });
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it('lists nothing when no object was uploaded', async () => {

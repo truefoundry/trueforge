@@ -348,7 +348,7 @@ export type { MemoryFact, ScopedMemory } from './memory/ScopedMemory';
 // Artifacts
 export { ArtifactFilesMetadataSchema, type ArtifactFilesMetadata } from './artifacts/artifactFilesMetadata';
 export { ArtifactNameSchema, MAX_ARTIFACT_NAME_LENGTH } from './artifacts/artifactName';
-export { isSafeRelativePath } from './artifacts/artifactPath';
+export { artifactFilesPrefix, isSafeRelativePath } from './artifacts/artifactPath';
 export type {
   ArtifactFile,
   ArtifactPushLimits,
@@ -356,6 +356,10 @@ export type {
   IObjectStore,
   ObjectStoreEntry,
 } from './artifacts/ArtifactsProvider';
+
+// Channels
+export type { ChannelMessagesPage } from './capabilities/builtins/ChannelTools';
+export type { IChannelAdapter } from './channels/ChannelAdapter';
 
 // Skills: the ISkillMounter seam lets hosts plug in their own skill sources
 export { InstructionBuilder } from './InstructionBuilder';
