@@ -1,5 +1,5 @@
 /**
- * Harness ArtifactServer adapter over the artifacts API: get, list, list files, session list, rename and file reads.
+ * Harness ArtifactServer adapter over the artifacts API: get, list, list files, session list, rename, delete and file reads.
  */
 import type { TrueForge, TrueForgeApi } from '@truefoundry/trueforge-sdk';
 import type { Artifact, ArtifactFile, ArtifactServer, ListArtifactsParams } from '../../server/types.js';
@@ -78,6 +78,9 @@ export function createArtifactServer(client: TrueForge): ArtifactServer {
     async updateArtifact({ id, name }) {
       const response = await client.artifacts.update(id, { name });
       return toUiArtifact(response.data);
+    },
+    async deleteArtifact({ id }) {
+      await client.artifacts.delete(id);
     },
     async readArtifactFile({ id, path }) {
       // The API only hands out a download url per listed file, so the file is found in a folder listing.
