@@ -11,8 +11,14 @@ import type { IArtifactsProvider } from '../../artifacts/ArtifactsProvider';
 import { checkArtifactPush } from '../../artifacts/pushChecks';
 import { MAX_ATTACHED_ARTIFACTS } from '../../events/schema';
 import type { InstructionBuilder } from '../../InstructionBuilder';
-import { type CallToolResponse, toolResultResponse } from '../../mcp/IMCPServer';
+import { type CallToolResponse, isCallToolResponseResult, toolResultResponse } from '../../mcp/IMCPServer';
 import { defineTool, LocalToolMCP, type ToolDefinition } from '../../mcp/LocalToolMCP';
+import {
+  type ArtifactOperation,
+  type ArtifactOperationOutcome,
+  elapsedSeconds,
+  getOperationMetrics,
+} from '../../observability/operationMetrics';
 import type { ArtifactTransferFileResult } from '../../sandbox/artifacts/artifactTransfer';
 import { ArtifactTransferError, type HarnessSandbox, type SandboxInfo } from '../../sandbox/Sandbox';
 import type { AgentTracing } from '../../tracing/AgentTracing';
@@ -179,31 +185,47 @@ class ArtifactTools extends LocalToolMCP {
         name: PUSH_ARTIFACT_TOOL_NAME,
         description: pushArtifactToolDescription(options.provider.limits),
         schema: pushArtifactInputSchema,
-        handler: input => this.push(input),
+        handler: input => this.observe('push', () => this.push(input)),
       }),
       defineTool({
         name: PULL_ARTIFACT_TOOL_NAME,
         description: PULL_ARTIFACT_TOOL_DESCRIPTION,
         schema: pullArtifactInputSchema,
-        handler: input => this.pull(input),
+        handler: input => this.observe('pull', () => this.pull(input)),
       }),
       defineTool({
         name: LIST_ARTIFACTS_TOOL_NAME,
         description: LIST_ARTIFACTS_TOOL_DESCRIPTION,
         schema: listArtifactsInputSchema,
-        handler: input => this.list(input),
+        handler: input => this.observe('list', () => this.list(input)),
       }),
       defineTool({
         name: UPDATE_ARTIFACT_TOOL_NAME,
         description: UPDATE_ARTIFACT_TOOL_DESCRIPTION,
         schema: updateArtifactInputSchema,
-        handler: input => this.update(input),
+        handler: input => this.observe('update', () => this.update(input)),
       }),
     ];
   }
 
   protected getTools(): ToolDefinition[] {
     return this.#tools;
+  }
+
+  private async observe(operation: ArtifactOperation, run: () => Promise<CallToolResponse>): Promise<CallToolResponse> {
+    const metrics = getOperationMetrics();
+    if (metrics === undefined) {
+      return run();
+    }
+    const startedMs = performance.now();
+    let outcome: ArtifactOperationOutcome = 'error';
+    try {
+      const response = await run();
+      outcome = isCallToolResponseResult(response) && response.result.isError === true ? 'error' : 'success';
+      return response;
+    } finally {
+      metrics.recordArtifactOperation({ operation, outcome, durationSeconds: elapsedSeconds(startedMs) });
+    }
   }
 
   private async push(input: PushArtifactInput): Promise<CallToolResponse> {
