@@ -12,9 +12,42 @@ export interface ArtifactFile {
   sha256_b64: string;
 }
 
+export interface ObjectStorePutInput {
+  relative_path: string;
+  body: Uint8Array;
+  content_type: string;
+  /** Metadata keys and values must be portable across object-store providers. */
+  metadata: Record<string, string>;
+}
+
+export interface ObjectStoreObjectMetadata {
+  size_bytes: number;
+  content_type: string | undefined;
+  metadata: Record<string, string>;
+}
+
+export interface ObjectStoreObject extends ObjectStoreObjectMetadata {
+  body: Uint8Array;
+}
+
+export class ObjectStoreObjectTooLargeError extends Error {
+  constructor({ size_bytes, max_bytes }: { size_bytes: number; max_bytes: number }) {
+    super(`Object is ${String(size_bytes)} bytes, exceeding the ${String(max_bytes)} byte limit`);
+    this.name = 'ObjectStoreObjectTooLargeError';
+  }
+}
+
 // TODO: make this generic enough for a local file system store.
-/** Object storage that clients read from and write to directly with presigned URLs. */
+/** Object storage used through backend operations and direct client presigned URLs. */
 export interface IObjectStore {
+  /** Creates an object without replacing an existing object at the same path. */
+  putObject(input: ObjectStorePutInput): Promise<void>;
+  /** Metadata for an object, or undefined when it does not exist. */
+  headObject(input: { relative_path: string }): Promise<ObjectStoreObjectMetadata | undefined>;
+  /** An object bounded by `max_bytes`, or undefined when it does not exist. */
+  getObject(input: { relative_path: string; max_bytes: number }): Promise<ObjectStoreObject | undefined>;
+  /** Deletes one object; deleting a missing object succeeds. */
+  deleteObject(input: { relative_path: string }): Promise<void>;
   /** PUT URL signed to the file's size and sha256; `headers` must be sent unchanged. */
   presignPut(file: ArtifactFile): Promise<{ url: string; headers: Record<string, string> }>;
   /** Short-lived GET URL for the file. */

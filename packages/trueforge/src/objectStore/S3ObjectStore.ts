@@ -1,15 +1,52 @@
 import {
+  DeleteObjectCommand,
   DeleteObjectsCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import type { ArtifactFile, IObjectStore, ObjectStoreEntry } from '@truefoundry/trueforge-core/core';
+import {
+  type ArtifactFile,
+  type IObjectStore,
+  type ObjectStoreEntry,
+  type ObjectStoreObjectMetadata,
+  ObjectStoreObjectTooLargeError,
+  type ObjectStorePutInput,
+} from '@truefoundry/trueforge-core/core';
+import { createHash } from 'node:crypto';
 import type { S3Config } from '../config';
 
 const DELETE_OBJECTS_MAX_KEYS = 1000;
+
+function isNotFound(error: unknown): boolean {
+  if (!(error instanceof Object)) {
+    return false;
+  }
+  const name: unknown = Reflect.get(error, 'name');
+  if (name === 'NotFound' || name === 'NoSuchKey') {
+    return true;
+  }
+  const metadata: unknown = Reflect.get(error, '$metadata');
+  return metadata instanceof Object && Reflect.get(metadata, 'httpStatusCode') === 404;
+}
+
+function objectMetadata(input: {
+  ContentLength?: number | undefined;
+  ContentType?: string | undefined;
+  Metadata?: Record<string, string> | undefined;
+}): ObjectStoreObjectMetadata {
+  if (input.ContentLength === undefined) {
+    throw new Error('Object-store response did not include content length');
+  }
+  return {
+    size_bytes: input.ContentLength,
+    content_type: input.ContentType,
+    metadata: input.Metadata ?? {},
+  };
+}
 
 export class S3ObjectStore implements IObjectStore {
   readonly #client: S3Client;
@@ -22,6 +59,67 @@ export class S3ObjectStore implements IObjectStore {
     this.#bucket = input.bucket;
     this.#prefix = input.prefix;
     this.#presignTtlSeconds = input.presignTtlSeconds;
+  }
+
+  async putObject({ relative_path, body, content_type, metadata }: ObjectStorePutInput): Promise<void> {
+    await this.#client.send(
+      new PutObjectCommand({
+        Bucket: this.#bucket,
+        Key: this.#key(relative_path),
+        Body: body,
+        ContentLength: body.byteLength,
+        ContentType: content_type,
+        ChecksumSHA256: createHash('sha256').update(body).digest('base64'),
+        IfNoneMatch: '*',
+        Metadata: metadata,
+      }),
+    );
+  }
+
+  async headObject({ relative_path }: { relative_path: string }) {
+    try {
+      const response = await this.#client.send(
+        new HeadObjectCommand({ Bucket: this.#bucket, Key: this.#key(relative_path) }),
+      );
+      return objectMetadata(response);
+    } catch (error) {
+      if (isNotFound(error)) {
+        return undefined;
+      }
+      throw error;
+    }
+  }
+
+  async getObject({ relative_path, max_bytes }: { relative_path: string; max_bytes: number }) {
+    if (!Number.isSafeInteger(max_bytes) || max_bytes < 0) {
+      throw new RangeError('max_bytes must be a non-negative safe integer');
+    }
+    try {
+      const response = await this.#client.send(
+        new GetObjectCommand({ Bucket: this.#bucket, Key: this.#key(relative_path) }),
+      );
+      const metadata = objectMetadata(response);
+      if (metadata.size_bytes > max_bytes) {
+        throw new ObjectStoreObjectTooLargeError({ size_bytes: metadata.size_bytes, max_bytes });
+      }
+      if (response.Body === undefined) {
+        throw new Error('Object-store response did not include a body');
+      }
+      const body = await response.Body.transformToByteArray();
+      if (body.byteLength > max_bytes) {
+        throw new ObjectStoreObjectTooLargeError({ size_bytes: body.byteLength, max_bytes });
+      }
+      return { ...metadata, body };
+    } catch (error) {
+      if (isNotFound(error)) {
+        return undefined;
+      }
+      throw error;
+    }
+  }
+
+  async deleteObject({ relative_path }: { relative_path: string }): Promise<void> {
+    await this.#client.send(new DeleteObjectCommand({ Bucket: this.#bucket, Key: this.#key(relative_path) }));
   }
 
   async presignPut({ relative_path, size_bytes, sha256_b64 }: ArtifactFile) {

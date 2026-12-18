@@ -40,6 +40,10 @@ const DIRECTORIES: Record<string, ObjectStoreEntry[]> = {
 };
 const deletedPrefixes: string[] = [];
 const OBJECT_STORE: IObjectStore = {
+  putObject: () => Promise.reject(new Error('unused')),
+  headObject: () => Promise.reject(new Error('unused')),
+  getObject: () => Promise.reject(new Error('unused')),
+  deleteObject: () => Promise.reject(new Error('unused')),
   presignPut: () => Promise.reject(new Error('unused')),
   presignGet: ({ relative_path }) => Promise.resolve(`https://s3.test/${relative_path}`),
   listObjects: ({ prefix, single_level }) =>
