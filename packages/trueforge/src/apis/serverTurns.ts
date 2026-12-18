@@ -68,6 +68,7 @@ export function serverTurnExecutionDeps<TTransaction>({
     skillStore: deps.resolveTurnSkillsStore({}),
     capabilitiesStore: new EmptyCapabilitiesStore(),
     memory: undefined,
+    channelAdapter: undefined,
     logger: deps.logger,
     sessionStore: deps.sessionStore,
     redis: deps.redis,
