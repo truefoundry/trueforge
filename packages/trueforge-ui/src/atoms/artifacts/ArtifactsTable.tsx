@@ -6,6 +6,7 @@ import { useCanManageArtifact } from '../../hooks/useCanManageArtifact.js';
 import { Icon } from '../../icons/Icon.js';
 import type { Artifact } from '../../server/types.js';
 import { formatFileSize } from '../../utils/formatFileSize.js';
+import { CreatedByCell } from '../CreatedByCell.js';
 import { auiButtonClass } from '../lib/buttonClasses.js';
 import { formatRelativeTime } from '../lib/dateFormat.js';
 import { DataTable } from '../primitives/DataTable.js';
@@ -103,6 +104,12 @@ export function ArtifactsTable({
       sortDescFirst: false,
       meta: { cellClassName: 'text-sm text-text-secondary' },
       cell: ({ row }) => formatRelativeTime(row.original.updatedAt),
+    },
+    {
+      id: 'createdBy',
+      header: 'Created by',
+      enableSorting: false,
+      cell: ({ row }) => <CreatedByCell subject={row.original.createdBySubject} />,
     },
     {
       id: 'actions',
