@@ -108,7 +108,7 @@ describe('readFilePreview', () => {
     expect(languageForFileName('notes.txt')).toBeUndefined();
   });
 
-  it('picks a chat thumbnail for pages and images, and a chip for source', () => {
+  it('maps media and document extensions for type labels', () => {
     expect(inlinePreviewKind(source('Metrics', '/tmp/metrics.html'))).toBe('html');
     expect(inlinePreviewKind(source('chart.png'))).toBe('image');
     expect(inlinePreviewKind(source('brief.pdf'))).toBe('pdf');

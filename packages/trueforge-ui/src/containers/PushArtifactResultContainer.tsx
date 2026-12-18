@@ -6,8 +6,8 @@ import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../analytics/events.js';
 import { artifactPreviewTarget } from '../atoms/artifacts/artifactDisplay.js';
 import { PushArtifactStatus } from '../atoms/artifacts/PushArtifactResult.js';
+import type { FilePreviewView } from '../atoms/FilePreviewPanel.js';
 import { useOptionalFilePreview, type SandboxFilePreviewTarget } from '../filePreview/FilePreviewContext.js';
-import { inlinePreviewKind } from '../filePreview/readFilePreview.js';
 import { useLoadedFilePreview } from '../filePreview/useLoadedFilePreview.js';
 import { useOptionalArtifactServer } from '../server/ServerContext.js';
 import type { Artifact } from '../server/types.js';
@@ -16,6 +16,17 @@ import { getErrorMessage } from '../utils/getErrorMessage.js';
 import { triggerBrowserDownload } from '../utils/triggerBrowserDownload.js';
 import { usePushArtifactSandboxCoverage } from './PushArtifactSandboxCoverage.js';
 import { useToasterOptional } from './ToasterContainer.js';
+
+/** Only paint an inline card after the entry file actually loads; otherwise keep the chip. */
+function isLoadedPreviewView(view: FilePreviewView): boolean {
+  return (
+    view.status === 'html' ||
+    view.status === 'svg' ||
+    view.status === 'text' ||
+    view.status === 'markdown' ||
+    view.status === 'media'
+  );
+}
 
 export type PushArtifactResultContainerProps = {
   toolCallId: string;
@@ -77,12 +88,12 @@ export function PushArtifactResultContainer({ toolCallId, artifactId, name }: Pu
     return artifactPreviewTarget({ artifact, artifactServer });
   }, [artifact, artifactServer]);
 
-  // Only image/html/pdf entry points get an inline thumbnail; everything else stays a chip.
-  const previewable =
-    artifact != null && inlinePreviewKind({ name: artifact.name, path: artifact.filesMetadata.entryPoint }) != null;
+  // Folders stay chips (no single entry file to thumbnail). Files try to load a card thumbnail.
+  const mayPreview = artifact != null && !artifact.filesMetadata.isDir;
 
-  // Skip the blob load when not previewable so chip-only artifacts do not fetch for a card we never show.
-  const loaded = useLoadedFilePreview(previewable ? target : null, 0);
+  // Skip the blob load for folders so chip-only artifacts do not fetch for a card we never show.
+  const loaded = useLoadedFilePreview(mayPreview ? target : null, 0);
+  const previewView = mayPreview && isLoadedPreviewView(loaded.view) ? loaded.view : undefined;
 
   const handleOpen = useCallback(() => {
     if (preview == null || target == null || artifact == null) return;
@@ -136,7 +147,7 @@ export function PushArtifactResultContainer({ toolCallId, artifactId, name }: Pu
       onOpen={handleOpen}
       downloadBusy={downloadBusy}
       {...(canDownload ? { onDownload: handleDownload } : {})}
-      {...(previewable ? { previewView: loaded.view } : {})}
+      {...(previewView != null ? { previewView } : {})}
     />
   );
 }

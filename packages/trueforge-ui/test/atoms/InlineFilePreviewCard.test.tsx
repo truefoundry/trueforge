@@ -49,7 +49,7 @@ describe('InlineFilePreviewCard', () => {
     expect(thumbnail).not.toHaveAttribute('src');
   });
 
-  it('saves from the header and still enlarges from the thumbnail', () => {
+  it('saves from the header and still enlarges from the thumbnail', async () => {
     const onEnlarge = vi.fn();
     const onSave = vi.fn();
     render(
@@ -64,7 +64,11 @@ describe('InlineFilePreviewCard', () => {
     );
 
     expect(screen.queryByRole('button', { name: 'Enlarge Metrics redesign' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Save Metrics redesign' }));
+    const save = screen.getByRole('button', { name: 'Save Metrics redesign' });
+    expect(save).toHaveTextContent('Save');
+    fireEvent.mouseEnter(save);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Save as artifact');
+    fireEvent.click(save);
     expect(onSave).toHaveBeenCalledOnce();
     expect(onEnlarge).not.toHaveBeenCalled();
 
@@ -94,6 +98,23 @@ describe('InlineFilePreviewCard', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Available after the response is complete');
   });
 
+  it('shows a markdown-rendered source thumbnail for text files', () => {
+    render(
+      <InlineFilePreviewCard
+        name="styles.css"
+        enlarged={false}
+        view={{ status: 'text', text: 'body { color: red; }', language: 'css' }}
+        onEnlarge={vi.fn()}
+        onDownload={vi.fn()}
+      />,
+    );
+
+    const thumbnail = screen.getByTitle('Thumbnail of styles.css');
+    expect(thumbnail).toHaveClass('overflow-hidden', 'bg-card-bg');
+    expect(thumbnail).toHaveTextContent('body { color: red; }');
+    expect(screen.getByText('styles.css')).toBeInTheDocument();
+  });
+
   it('shows an Artifact badge instead of save when the card is already saved', () => {
     const onSave = vi.fn();
     render(
@@ -108,7 +129,9 @@ describe('InlineFilePreviewCard', () => {
       />,
     );
 
-    expect(screen.getByText('Artifact')).toBeInTheDocument();
+    const badge = screen.getByText('Artifact').closest('[data-slot="badge"]');
+    expect(badge).not.toBeNull();
+    expect(badge?.querySelector('svg')).not.toBeNull();
     expect(screen.queryByRole('button', { name: 'Save Metrics redesign' })).not.toBeInTheDocument();
   });
 });
