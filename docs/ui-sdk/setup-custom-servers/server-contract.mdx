@@ -326,11 +326,20 @@ It is fetched once when the server resolves. `skill.reason` is shown to the user
 
 `autoModelRouting` controls [Auto model routing](/models#auto-model-routing). `not_supported` means the host does not offer Auto. It hides Auto everywhere, including its settings card. `disabled` shows Auto as unselectable and `reason` explains why, for example that the tenant switch is off. `enabled` lets the user pick Auto. The settings card also needs the `configuration` port, and it is hidden when `settings.autoModelRouting` is closed for the caller.
 
+`sessionSharing.granularity` is required even when the optional `sessionAccess` port is absent. Use `tenant` for tenant-wide sharing or `subject` when the host also supports individual recipients.
+
 `settings` reports one entry per settings section rather than a single switch, so you can open the sections a caller may use and close the rest. A section you omit stays **visible**, which is what keeps servers written before this existed working. Set `enabled: false` on a section to hide it; the settings control itself disappears once every section is closed. Use `manageProviders: false` for a section whose providers your platform owns centrally - the section still opens, but the controls that add or edit providers do not render.
 
 ```ts
 async getCapabilities() {
-  return { data: { sandbox: { enabled: false }, skill: { enabled: true } } };
+  return {
+    data: {
+      sandbox: { enabled: false },
+      skill: { enabled: true },
+      autoModelRouting: { status: "not_supported" },
+      sessionSharing: { granularity: "tenant" },
+    },
+  };
 }
 ```
 
