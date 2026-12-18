@@ -310,14 +310,22 @@ function validateUserMessage(
   }
 }
 
-function validateToolMessage(
-  message: LLMToolMessage | UserToolResponseMessage,
-  openToolCallIds: Set<string>,
-  index: number,
-): void {
+function validateToolMessage(message: LLMToolMessage, openToolCallIds: Set<string>, index: number): void {
   if (!openToolCallIds.has(message.tool_call_id)) {
     throw new InvalidAgentSendInputError(
       `messages[${String(index)}] no open tool call for tool_call_id '${message.tool_call_id}'`,
+    );
+  }
+}
+
+function validateClientSideToolResponse(
+  message: UserToolResponseMessage,
+  pendingClientSideIds: Set<string>,
+  index: number,
+): void {
+  if (!pendingClientSideIds.has(message.tool_call_id)) {
+    throw new InvalidAgentSendInputError(
+      `messages[${String(index)}] no pending client-side tool call for tool_call_id '${message.tool_call_id}'`,
     );
   }
 }
@@ -954,6 +962,8 @@ export class AgentThread {
     // during preSend, so a dangling regular tool call doesn't reject a user message it will repair.
     const blockingOpenToolCallIds = getUnclosableOpenToolCallIds(this.context, openToolCallIds);
     const pendingApprovalIds = new Set(getPendingApprovalToolCalls(this.context).map(tc => tc.id));
+    // A client answer may only close a call the client owns; server tools resolve through approval or execution.
+    const pendingClientSideIds = new Set(getPendingClientSideToolCalls(this.context).map(tc => tc.id));
 
     for (let i = 0; i < messages.length; i++) {
       const m = messages[i];
@@ -965,7 +975,12 @@ export class AgentThread {
         pendingApprovalIds.delete(m.tool_call_id);
       } else if (isUserMessage(m)) {
         validateUserMessage(m, blockingOpenToolCallIds, i);
-      } else if (isClientSideToolResponseEvent(m) || isLLMToolMessage(m)) {
+      } else if (isClientSideToolResponseEvent(m)) {
+        validateClientSideToolResponse(m, pendingClientSideIds, i);
+        pendingClientSideIds.delete(m.tool_call_id);
+        openToolCallIds.delete(m.tool_call_id);
+        blockingOpenToolCallIds.delete(m.tool_call_id);
+      } else if (isLLMToolMessage(m)) {
         validateToolMessage(m, openToolCallIds, i);
         openToolCallIds.delete(m.tool_call_id);
         blockingOpenToolCallIds.delete(m.tool_call_id);
