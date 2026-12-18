@@ -33,26 +33,6 @@ import {
 } from './mapEnabledModels';
 import { TrueFoundryServiceFoundryServerClient } from './TrueFoundryServiceFoundryServerClient';
 
-/**
- * Only gateway-account selections are stored; the gateway URL and credentials are runtime-only and never persisted.
- * Other provider types stay platform-managed so a stray row cannot switch the tenant into selected-only mode.
- */
-function toStoredManifest(manifest: ModelProviderManifest): ModelProviderManifest {
-  if (manifest.type !== 'truefoundry') {
-    return trueFoundryManaged();
-  }
-  return {
-    type: 'truefoundry',
-    name: manifest.name,
-    models: manifest.models.map(model => ({
-      name: model.name,
-      model_id: model.model_id,
-      properties: model.properties,
-      ...(model.canonical_model === undefined ? {} : { canonical_model: model.canonical_model }),
-    })),
-  };
-}
-
 export class TrueFoundryModelProviderStore<TTransaction = never> implements IModelProviderStore<TTransaction> {
   readonly #inner: IModelProviderStore<TTransaction>;
   readonly #client: TrueFoundryServiceFoundryServerClient;
@@ -80,7 +60,7 @@ export class TrueFoundryModelProviderStore<TTransaction = never> implements IMod
 
   async listProviders(input: ListModelProvidersInput, transaction?: TTransaction): Promise<ModelProviderRecord[]> {
     const [persisted, gateway] = await Promise.all([
-      this.#inner.listProviders(input, transaction),
+      this.listSelection(input, transaction),
       this.#records({ tenant_id: input.tenant_id }),
     ]);
     if (persisted.length === 0) {
@@ -115,12 +95,21 @@ export class TrueFoundryModelProviderStore<TTransaction = never> implements IMod
     });
   }
 
+  /**
+   * The stored TrueFoundry selection rows. Other provider rows are not a selection, so a leftover one cannot hide
+   * gateway models. Makes no gateway call, so it is safe to use inside a transaction.
+   */
+  async listSelection(input: ListModelProvidersInput, transaction?: TTransaction): Promise<ModelProviderRecord[]> {
+    const rows = await this.#inner.listProviders(input, transaction);
+    return rows.filter(row => row.manifest.type === 'truefoundry');
+  }
+
   async getProvider(
     input: GetModelProviderInput,
     transaction?: TTransaction,
   ): Promise<ModelProviderRecord | undefined> {
     const [persisted, gateway] = await Promise.all([
-      this.#inner.listProviders({ tenant_id: input.tenant_id }, transaction),
+      this.listSelection({ tenant_id: input.tenant_id }, transaction),
       this.#records({
         tenant_id: input.tenant_id,
         filter: { provider_account_name: input.name, name: input.model_name },
@@ -141,24 +130,66 @@ export class TrueFoundryModelProviderStore<TTransaction = never> implements IMod
     input: GetModelProviderForUpdateInput,
     transaction: TTransaction,
   ): Promise<ModelProviderRecord | undefined> {
-    return this.#inner.getProviderForUpdate(input, transaction);
+    void input;
+    void transaction;
+    return trueFoundryManaged();
   }
 
   createProvider(input: CreateModelProviderInput, transaction?: TTransaction): Promise<ModelProviderRecord> {
-    return this.#inner.createProvider({ ...input, manifest: toStoredManifest(input.manifest) }, transaction);
+    void input;
+    void transaction;
+    return trueFoundryManaged();
   }
 
   upsertProvider(input: UpsertModelProviderInput, transaction?: TTransaction): Promise<ModelProviderRecord> {
-    return this.#inner.upsertProvider({ ...input, manifest: toStoredManifest(input.manifest) }, transaction);
+    void input;
+    void transaction;
+    return trueFoundryManaged();
   }
 
   deleteProvider(input: DeleteModelProviderInput, transaction?: TTransaction): Promise<boolean> {
-    return this.#inner.deleteProvider(input, transaction);
+    void input;
+    void transaction;
+    return trueFoundryManaged();
+  }
+
+  /**
+   * Replaces the stored selection with one row per gateway account. Generic provider writes stay closed so the
+   * selection endpoint, which runs the agent and Auto checks first, is the only way to narrow or widen it.
+   */
+  async replaceSelection(
+    input: { tenant_id: string; accounts: { name: string; modelNames: string[] }[] },
+    transaction?: TTransaction,
+  ): Promise<void> {
+    const keep = new Set(input.accounts.map(account => account.name));
+    for (const row of await this.#inner.listProviders({ tenant_id: input.tenant_id }, transaction)) {
+      if (!keep.has(row.name)) {
+        await this.#inner.deleteProvider({ tenant_id: input.tenant_id, name: row.name }, transaction);
+      }
+    }
+    for (const account of input.accounts) {
+      await this.#inner.upsertProvider(
+        {
+          tenant_id: input.tenant_id,
+          name: account.name,
+          manifest: {
+            type: 'truefoundry',
+            name: account.name,
+            models: account.modelNames.map(modelName => ({
+              name: modelName,
+              model_id: `${account.name}/${modelName}`,
+              properties: {},
+            })),
+          },
+        },
+        transaction,
+      );
+    }
   }
 
   async listModels(input: ListModelProvidersInput, transaction?: TTransaction): Promise<ModelInfo[]> {
     const [persisted, gateway] = await Promise.all([
-      this.#inner.listProviders(input, transaction),
+      this.listSelection(input, transaction),
       this.#records({ tenant_id: input.tenant_id }),
     ]);
     const listed = flattenProviderModels(gateway.records);

@@ -379,7 +379,7 @@ export interface ServerDeps<TTransaction> {
   /** Shared across turns so memory providers keep their caches. */
   memoryProviders: MemoryProviderCache;
   /** Tenant-wide feature switches; DB-backed in every mode. */
-  configurationStore: IConfigurationStore;
+  configurationStore: IConfigurationStore<TTransaction>;
   withTransaction: WithTransaction<TTransaction>;
   /** Shared scrape target. HTTP middleware and `GET /metrics` use this registry. */
   httpMetrics: HttpMetrics;

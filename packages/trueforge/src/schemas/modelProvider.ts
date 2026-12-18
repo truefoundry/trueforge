@@ -67,6 +67,17 @@ export const ResolvedModelPropertiesSchema = z
   .describe('Model capability metadata and Auto routing support.')
   .openapi('ResolvedModelProperties');
 
+/**
+ * Gateway account and model names keep the spelling TrueFoundry gives them (dots and underscores included),
+ * so they cannot use the local resource-name rule. Only `/` is reserved, for the `account/model` full name.
+ */
+export const GatewayNameSchema = z
+  .string()
+  .min(1)
+  .regex(/^[^/\s]+$/, 'must not contain "/" or whitespace')
+  .describe('Name as spelled on the TrueFoundry gateway.')
+  .openapi('GatewayName');
+
 export const ConfiguredModelSchema = z
   .object({
     model_id: z.string().min(1).describe('Upstream, provider-specific identifier sent to the provider API.'),
@@ -80,6 +91,11 @@ export const ConfiguredModelSchema = z
   })
   .strict()
   .openapi('ConfiguredModel');
+
+/** A gateway model: a configured model named the way the gateway spells it. */
+export const TrueFoundryConfiguredModelSchema = ConfiguredModelSchema.extend({ name: GatewayNameSchema })
+  .strict()
+  .openapi('TrueFoundryConfiguredModel');
 
 /** Adds issues when two models share a `model_id` or a `name`. */
 export function refineUniqueModels(models: { model_id: string; name: string }[], ctx: z.RefinementCtx): void {
@@ -181,7 +197,11 @@ const AlibabaModelProviderSchema = wellKnownProviderSchema({
  */
 const TrueFoundryModelProviderSchema = ModelProviderManifestBaseSchema.extend({
   type: z.literal('truefoundry'),
-  name: NameSchema,
+  name: GatewayNameSchema,
+  models: z
+    .array(TrueFoundryConfiguredModelSchema)
+    .min(1)
+    .describe('Models selected from this gateway account (at least one).'),
   base_url: z.url().optional().describe('Base URL of the TrueFoundry AI gateway the models are invoked against.'),
   auth: ModelProviderAuthSchema.optional(),
 })
@@ -236,7 +256,7 @@ export function modelProviderName(provider: ModelProviderManifest): ResourceName
 /** Settings wire item: identity column plus nested manifest. */
 export const ConfiguredModelProviderSchema = z
   .object({
-    name: NameSchema,
+    name: GatewayNameSchema,
     manifest: ModelProviderManifestSchema,
   })
   .strict()

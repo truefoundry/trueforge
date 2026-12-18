@@ -263,13 +263,14 @@ const ModelSettings = () => {
     return catalog.find(provider => provider.type === 'custom')?.supportedReasoningEfforts;
   }, [catalog]);
 
-  const catalogModelsByType = useMemo(() => {
-    const map = new Map<string, ModelEntry[]>();
-    for (const entry of catalog) {
-      map.set(entry.type, entry.models);
-    }
-    return map;
-  }, [catalog]);
+  // Gateway accounts all share the `truefoundry` type, so they are told apart by name.
+  const catalogModelsFor = useCallback(
+    (provider: ModelProviderBase): ModelEntry[] =>
+      catalog.find(
+        entry => entry.type === provider.type && (provider.type !== 'truefoundry' || entry.name === provider.name),
+      )?.models ?? [],
+    [catalog],
+  );
 
   const closeKeyEditor = () => {
     setEditingProviderId(null);
@@ -563,7 +564,7 @@ const ModelSettings = () => {
                     models={models}
                     modelsLoading={modelsQuery.isPending}
                     logos={modelProviderIconMap}
-                    catalogModelsByType={catalogModelsByType}
+                    catalogModelsFor={catalogModelsFor}
                     canDeleteProvider={modelCatalog.deleteModelProvider != null}
                     busy={busy}
                     onEditProvider={handleEditProvider}

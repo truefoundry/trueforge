@@ -206,7 +206,7 @@ interface ServerPersistence<TTransaction> {
   /** Stores the in-process memory-ingest loop reads; undefined where the dedicated controller owns it. */
   memoryIngest: (Omit<TenantMemoryDeps, 'providers'> & { store: IMemoryIngestStore }) | undefined;
   /** Tenant-wide feature switches; DB-backed in every mode. */
-  configurationStore: IConfigurationStore;
+  configurationStore: IConfigurationStore<TTransaction>;
   withTransaction: WithTransaction<TTransaction>;
 }
 

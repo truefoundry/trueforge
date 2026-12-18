@@ -3,12 +3,14 @@
  * configured provider manifests in modelProvider.ts.
  */
 import { z } from '@hono/zod-openapi';
-import { NameSchema, uniqueTypes } from './common';
+import { uniqueTypes } from './common';
 import {
   ConfiguredModelSchema,
+  GatewayNameSchema,
   ModelProviderTypeSchema,
   ReasoningEffortSchema,
   refineUniqueModels,
+  TrueFoundryConfiguredModelSchema,
 } from './modelProvider';
 
 /**
@@ -46,8 +48,8 @@ export const CatalogCustomModelProviderSchema = z
 export const CatalogTrueFoundryModelProviderSchema = z
   .object({
     type: z.literal('truefoundry'),
-    name: NameSchema.describe('TrueFoundry gateway provider account name.'),
-    models: z.array(CatalogModelSchema).describe('Models available in this gateway account.'),
+    name: GatewayNameSchema,
+    models: z.array(TrueFoundryConfiguredModelSchema).describe('Models available in this gateway account.'),
   })
   .strict()
   .openapi('CatalogTrueFoundryModelProvider');

@@ -3,7 +3,7 @@ import { parseModelFqn } from '@truefoundry/trueforge-core/core';
 import type { Context } from 'hono';
 import type { ResolveRequestContext } from '../auth/identity';
 import type { IAgentStore } from '../db/agentStore';
-import { getAutoModelRoutingForTenant, type IConfigurationStore } from '../db/configurationStore';
+import type { IConfigurationStore } from '../db/configurationStore';
 import type { IModelProviderStore } from '../db/modelProviderStore';
 import type { WithTransaction } from '../db/transaction';
 import { putModelSelectionRoute } from '../routes/modelProviderRoutes';
@@ -16,7 +16,7 @@ import { toWireProvider } from './modelProviders';
 export interface ModelSelectionRouterDeps<TTransaction> {
   resolveModelProviderStore: (c: Context) => IModelProviderStore<TTransaction>;
   resolveAgentStore: (c: Context) => IAgentStore<TTransaction>;
-  configurationStore: IConfigurationStore;
+  configurationStore: IConfigurationStore<TTransaction>;
   withTransaction: WithTransaction<TTransaction>;
   resolveRequestContext: ResolveRequestContext;
 }
@@ -78,11 +78,15 @@ export function createModelSelectionRouter<TTransaction>(deps: ModelSelectionRou
     }
 
     const result = await deps.withTransaction(async tx => {
-      const existingProviders = await store.listProviders({ tenant_id }, tx);
-      const existingTfProviders = existingProviders.filter(row => row.manifest.type === 'truefoundry');
-      const removedFqns = existingTfProviders.flatMap(row =>
-        row.manifest.models.map(model => `${row.name}/${model.name}`).filter(fqn => !desiredSet.has(fqn)),
-      );
+      // Stored rows only: the gateway was already read above, and no remote call may run inside the transaction.
+      const storedRows = await store.listSelection({ tenant_id }, tx);
+      // With no stored selection every gateway model is available, so narrowing removes whatever is left out.
+      const previousFqns =
+        storedRows.length === 0
+          ? [...gatewayModelByFqn.keys()]
+          : storedRows.flatMap(row => row.manifest.models.map(model => `${row.name}/${model.name}`));
+      // An empty list clears the selection, which makes every gateway model available again, so nothing is removed.
+      const removedFqns = desiredNames.length === 0 ? [] : previousFqns.filter(fqn => !desiredSet.has(fqn));
 
       if (removedFqns.length > 0) {
         const usageConflict = await findCatalogUsageConflict(
@@ -95,50 +99,32 @@ export function createModelSelectionRouter<TTransaction>(deps: ModelSelectionRou
 
         // Removing a model also drops it from the Auto candidates. The Auto switch is left alone: if the remaining
         // candidates no longer cover every tier, Auto capability reports why it is unavailable.
-        const autoModelRouting = await getAutoModelRoutingForTenant({ tenant_id, store: deps.configurationStore });
+        const currentConfig =
+          (await deps.configurationStore.getConfiguration(tenant_id, tx))?.manifest ?? DEFAULT_CONFIGURATION_MANIFEST;
         const removedSet = new Set(removedFqns);
-        if (autoModelRouting.candidate_models.some(name => removedSet.has(name))) {
-          const currentConfig =
-            (await deps.configurationStore.getConfiguration(tenant_id))?.manifest ?? DEFAULT_CONFIGURATION_MANIFEST;
-          await deps.configurationStore.upsertConfiguration({
-            tenant_id,
-            manifest: {
-              ...currentConfig,
-              auto_model_routing: {
-                ...currentConfig.auto_model_routing,
-                candidate_models: currentConfig.auto_model_routing.candidate_models.filter(
-                  name => !removedSet.has(name),
-                ),
+        if (currentConfig.auto_model_routing.candidate_models.some(name => removedSet.has(name))) {
+          await deps.configurationStore.upsertConfiguration(
+            {
+              tenant_id,
+              manifest: {
+                ...currentConfig,
+                auto_model_routing: {
+                  ...currentConfig.auto_model_routing,
+                  candidate_models: currentConfig.auto_model_routing.candidate_models.filter(
+                    name => !removedSet.has(name),
+                  ),
+                },
               },
             },
-          });
+            tx,
+          );
         }
       }
 
-      for (const existing of existingTfProviders) {
-        if (!byAccount.has(existing.name)) {
-          await store.deleteProvider({ tenant_id, name: existing.name }, tx);
-        }
-      }
-
-      for (const [accountName, modelNames] of byAccount.entries()) {
-        await store.upsertProvider(
-          {
-            tenant_id,
-            name: accountName,
-            manifest: {
-              type: 'truefoundry',
-              name: accountName,
-              models: modelNames.map(modelName => ({
-                name: modelName,
-                model_id: `${accountName}/${modelName}`,
-                properties: {},
-              })),
-            },
-          },
-          tx,
-        );
-      }
+      await store.replaceSelection(
+        { tenant_id, accounts: [...byAccount.entries()].map(([name, modelNames]) => ({ name, modelNames })) },
+        tx,
+      );
 
       return { status: 200 as const };
     });

@@ -6,8 +6,8 @@ export interface TrueFoundryModelProvider {
     auth?: TrueForge.ModelProviderAuth;
     /** Base URL of the TrueFoundry AI gateway the models are invoked against. */
     baseUrl?: string;
-    /** Models exposed by this provider (at least one). */
-    models: TrueForge.ConfiguredModel[];
-    name: TrueForge.ResourceName;
+    /** Models selected from this gateway account (at least one). */
+    models: TrueForge.TrueFoundryConfiguredModel[];
+    name: TrueForge.GatewayName;
     type: "truefoundry";
 }

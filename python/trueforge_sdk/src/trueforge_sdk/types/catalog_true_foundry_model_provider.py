@@ -5,20 +5,17 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
-from .catalog_model import CatalogModel
+from .gateway_name import GatewayName
+from .true_foundry_configured_model import TrueFoundryConfiguredModel
 
 
 class CatalogTrueFoundryModelProvider(UncheckedBaseModel):
-    models: typing.List[CatalogModel] = pydantic.Field()
+    models: typing.List[TrueFoundryConfiguredModel] = pydantic.Field()
     """
     Models available in this gateway account.
     """
 
-    name: str = pydantic.Field()
-    """
-    TrueFoundry gateway provider account name.
-    """
-
+    name: GatewayName
     type: typing.Literal["truefoundry"] = "truefoundry"
 
     if IS_PYDANTIC_V2:

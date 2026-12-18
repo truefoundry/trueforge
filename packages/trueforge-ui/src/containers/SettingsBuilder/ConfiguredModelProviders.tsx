@@ -39,7 +39,7 @@ type ConfiguredModelProvidersProps = {
   models: readonly ModelSelection[];
   modelsLoading: boolean;
   logos: Record<string, string>;
-  catalogModelsByType: ReadonlyMap<string, ModelEntry[]>;
+  catalogModelsFor: (provider: ModelProviderBase) => ModelEntry[];
   canDeleteProvider: boolean;
   busy: boolean;
   onEditProvider: (provider: ModelProviderBase) => void;
@@ -215,7 +215,7 @@ const ConfiguredModelProviders = ({
   models,
   modelsLoading,
   logos,
-  catalogModelsByType,
+  catalogModelsFor,
   canDeleteProvider,
   busy,
   onEditProvider,
@@ -230,7 +230,7 @@ const ConfiguredModelProviders = ({
   return (
     <AccordionRoot type="multiple" defaultValue={allProviderIds} className="flex flex-col gap-3 border-0">
       {providers.map(provider => {
-        const catalogModels = catalogModelsByType.get(provider.type) ?? [];
+        const catalogModels = catalogModelsFor(provider);
         const configuredIds = new Set(provider.models.map(model => model.id));
         const availableModels = catalogModels.filter(model => !configuredIds.has(model.id));
         const providerInAuto =

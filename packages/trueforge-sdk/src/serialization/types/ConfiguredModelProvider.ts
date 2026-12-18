@@ -3,20 +3,20 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
+import { GatewayName } from "./GatewayName.js";
 import { ModelProviderManifest } from "./ModelProviderManifest.js";
-import { ResourceName } from "./ResourceName.js";
 
 export const ConfiguredModelProvider: core.serialization.ObjectSchema<
     serializers.ConfiguredModelProvider.Raw,
     TrueForge.ConfiguredModelProvider
 > = core.serialization.object({
     manifest: ModelProviderManifest,
-    name: ResourceName,
+    name: GatewayName,
 });
 
 export declare namespace ConfiguredModelProvider {
     export interface Raw {
         manifest: ModelProviderManifest.Raw;
-        name: ResourceName.Raw;
+        name: GatewayName.Raw;
     }
 }

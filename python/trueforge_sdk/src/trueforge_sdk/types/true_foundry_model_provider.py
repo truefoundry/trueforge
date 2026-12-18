@@ -5,9 +5,9 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
-from .configured_model import ConfiguredModel
+from .gateway_name import GatewayName
 from .model_provider_auth import ModelProviderAuth
-from .resource_name import ResourceName
+from .true_foundry_configured_model import TrueFoundryConfiguredModel
 
 
 class TrueFoundryModelProvider(UncheckedBaseModel):
@@ -17,12 +17,12 @@ class TrueFoundryModelProvider(UncheckedBaseModel):
     Base URL of the TrueFoundry AI gateway the models are invoked against.
     """
 
-    models: typing.List[ConfiguredModel] = pydantic.Field()
+    models: typing.List[TrueFoundryConfiguredModel] = pydantic.Field()
     """
-    Models exposed by this provider (at least one).
+    Models selected from this gateway account (at least one).
     """
 
-    name: ResourceName
+    name: GatewayName
     type: typing.Literal["truefoundry"] = "truefoundry"
 
     if IS_PYDANTIC_V2:
