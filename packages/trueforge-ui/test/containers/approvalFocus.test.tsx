@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const useAuiState = vi.hoisted(() => vi.fn());
@@ -104,6 +104,49 @@ describe('ApprovalFocusProvider', () => {
     act(() => vi.advanceTimersByTime(50));
     act(() => vi.advanceTimersByTime(50));
 
+    expect(screen.getByText('approval target')).toBeInTheDocument();
+    expect(scrollIntoView).toHaveBeenCalledOnce();
+  });
+
+  it('asks a windowed list to scroll the owning message into view before focusing', () => {
+    const offscreenMessages = [
+      { role: 'user', content: [] },
+      {
+        role: 'assistant',
+        content: [{ type: 'tool-call', toolCallId: 'tool', toolName: 'call_tool', approval: { id: 'approval' } }],
+      },
+    ];
+    useAuiState.mockReturnValue(offscreenMessages);
+    const scrollToMessage = vi.fn();
+
+    function OffscreenTarget() {
+      const { registerScrollToMessage } = useApprovalFocus();
+      const [mounted, setMounted] = useState(false);
+      const targetRef = useRef<HTMLDivElement>(null);
+      useRegisterApprovalTarget('approval', targetRef);
+      useEffect(
+        () =>
+          registerScrollToMessage(messageIndex => {
+            scrollToMessage(messageIndex);
+            setMounted(true);
+          }),
+        [registerScrollToMessage],
+      );
+
+      return mounted ? <div ref={targetRef}>approval target</div> : null;
+    }
+
+    render(
+      <ApprovalFocusProvider>
+        <FocusButton />
+        <OffscreenTarget />
+      </ApprovalFocusProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Focus approval' }));
+    act(() => vi.advanceTimersByTime(50));
+
+    expect(scrollToMessage).toHaveBeenCalledExactlyOnceWith(1);
     expect(screen.getByText('approval target')).toBeInTheDocument();
     expect(scrollIntoView).toHaveBeenCalledOnce();
   });

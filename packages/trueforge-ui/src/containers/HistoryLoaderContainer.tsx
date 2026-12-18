@@ -3,12 +3,11 @@
 import { useTrueForgeHistoryPagination } from '@truefoundry/trueforge-assistant-ui-runtime';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { THREAD_VIEWPORT_SELECTOR } from '../atoms/ThreadShell.js';
 import { useSlot } from '../theme/SlotsProvider.js';
 
 /** How close to the viewport top (px) before the next older page is fetched. */
 const TOP_THRESHOLD_PX = 200;
-
-const VIEWPORT_SELECTOR = '[data-slot="aui_thread-viewport"]';
 
 /**
  * Renders `HistoryLoader` at the top of the message list and fetches
@@ -29,7 +28,7 @@ export function HistoryLoaderContainer() {
     if (inflightRef.current) return;
     inflightRef.current = true;
 
-    const viewport = sentinel?.closest<HTMLElement>(VIEWPORT_SELECTOR) ?? null;
+    const viewport = sentinel?.closest<HTMLElement>(THREAD_VIEWPORT_SELECTOR) ?? null;
     const prevScrollHeight = viewport?.scrollHeight ?? 0;
     const prevScrollTop = viewport?.scrollTop ?? 0;
 
@@ -54,7 +53,7 @@ export function HistoryLoaderContainer() {
   useEffect(() => {
     if (sentinel == null || !hasOlderHistory) return;
 
-    const viewport = sentinel.closest<HTMLElement>(VIEWPORT_SELECTOR);
+    const viewport = sentinel.closest<HTMLElement>(THREAD_VIEWPORT_SELECTOR);
     const observer = new IntersectionObserver(
       entries => {
         if (entries.some(entry => entry.isIntersecting)) {
