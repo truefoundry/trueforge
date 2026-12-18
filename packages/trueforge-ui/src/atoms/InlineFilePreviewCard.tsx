@@ -4,6 +4,7 @@ import { Icon } from '../icons/Icon.js';
 import type { FilePreviewView } from './FilePreviewPanel.js';
 import { auiButtonClass } from './lib/buttonClasses.js';
 import { cn } from './lib/cn.js';
+import { Badge } from './primitives/Badge.js';
 import { Spinner } from './primitives/Spinner.js';
 import { Tooltip } from './primitives/Tooltip.js';
 
@@ -14,6 +15,8 @@ export type InlineFilePreviewCardProps = {
   onEnlarge: () => void;
   onSave?: () => void;
   saveDisabled?: boolean;
+  /** When true, show an Artifact badge instead of a save control (already-saved push results). */
+  showArtifactBadge?: boolean;
   onDownload?: () => void;
   downloadHref?: string;
   downloadBusy?: boolean;
@@ -180,6 +183,7 @@ export function InlineFilePreviewCard({
   onEnlarge,
   onSave,
   saveDisabled = false,
+  showArtifactBadge = false,
   onDownload,
   downloadHref,
   downloadBusy = false,
@@ -203,7 +207,13 @@ export function InlineFilePreviewCard({
       </button>
       <footer className="flex items-center gap-1 border-t border-border px-2.5 py-1.5">
         <span className="min-w-0 flex-1 truncate text-sm text-text-primary">{name}</span>
-        {onSave != null ? <SaveArtifactButton name={name} onSave={onSave} disabled={saveDisabled} /> : null}
+        {showArtifactBadge ? (
+          <Badge variant="secondary" shape="pill" size="sm">
+            Artifact
+          </Badge>
+        ) : onSave != null ? (
+          <SaveArtifactButton name={name} onSave={onSave} disabled={saveDisabled} />
+        ) : null}
         <DownloadControl
           name={name}
           downloadBusy={downloadBusy}
