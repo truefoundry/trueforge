@@ -100,6 +100,11 @@ export interface SandboxDeleteSecretParams {
   secretId: string;
 }
 
+/** Delete an env snapshot by its provider name. */
+export interface SandboxDeleteSnapshotParams {
+  snapshotRef: string;
+}
+
 /**
  * Sandbox backend. `TEnvironment` is provider-specific create/build input
  * (`DaytonaSandboxEnvironment` for Daytona; `undefined` when the provider has none).
@@ -126,6 +131,8 @@ export interface SandboxProvider<TEnvironment = undefined> {
   /** Env snapshot/image build. Only providers that have environments implement these. */
   build?(environment: TEnvironment): Promise<SandboxBuild>;
   getBuildStatus?(environment: TEnvironment): Promise<SandboxBuild>;
+  /** Deletes an env snapshot by name. Resolves when it is already gone. */
+  deleteSnapshot?(params: SandboxDeleteSnapshotParams): Promise<void>;
   /** Provider-managed secrets for env networking mounts. Unsupported providers throw. */
   createSecret(params: SandboxCreateSecretParams): Promise<{ id: string; name: string }>;
   updateSecret(params: SandboxUpdateSecretParams): Promise<void>;

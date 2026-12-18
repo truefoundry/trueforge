@@ -10,6 +10,8 @@ import { createSqliteDb } from '../../../src/db/sqlite/client';
 import { SqliteSandboxEnvironmentStore } from '../../../src/db/sqlite/sandbox-environment-store/SqliteSandboxEnvironmentStore';
 import { SqliteSandboxProviderStore } from '../../../src/db/sqlite/sandbox-provider-store/SqliteSandboxProviderStore';
 import * as providerUtils from '../../../src/sandbox/providerUtils';
+import { NameSchema } from '../../../src/schemas/common';
+import { StoredSandboxEnvironmentManifestSchema } from '../../../src/schemas/sandboxEnvironment';
 
 jest.mock('../../../src/sandbox/providerUtils', () => {
   const actual = jest.requireActual<typeof import('../../../src/sandbox/providerUtils')>(
@@ -33,6 +35,8 @@ jest.mock('../../../src/config', () => {
 });
 
 const logger = createLogger({ silent: true });
+
+const SYSTEM_SUBJECT = { subject_id: 'trueforge-system', subject_type: 'user' as const, subject_display_name: 'TF' };
 
 const daytonaManifest = {
   type: 'daytona' as const,
@@ -767,5 +771,202 @@ describe('sandbox environments API → build controller path', () => {
     expect((await patchFlags(publicRouter, 'missing-env', { enabled: true })).status).toBe(404);
     expect((await patchFlags(publicRouter, 'missing-env', { enabled: false })).status).toBe(404);
     expect((await patchFlags(publicRouter, 'missing-env', { is_default: true })).status).toBe(404);
+  });
+
+  describe('snapshot cleanup', () => {
+    function mockSnapshotProvider(deleteSnapshot: jest.Mock) {
+      const provider = {
+        envSupported: true,
+        createSecret: jest.fn(),
+        updateSecret: jest.fn(),
+        deleteSecret: jest.fn(),
+        getBuildStatus: jest.fn().mockResolvedValue({
+          status: 'pending',
+          reason: DAYTONA_SNAPSHOT_NOT_STARTED_REASON,
+          metadata: null,
+        }),
+        build: jest.fn().mockResolvedValue({ status: 'ready', reason: null, metadata: null }),
+        deleteSnapshot,
+      } as never;
+      jest.mocked(providerUtils.toDaytonaSandboxProvider).mockReturnValue(provider);
+      jest.mocked(providerUtils.toSandboxProviderFromRecord).mockReturnValue(provider);
+      return provider as { getBuildStatus: jest.Mock; build: jest.Mock };
+    }
+
+    async function putEnv(
+      publicRouter: Awaited<ReturnType<typeof setup>>['publicRouter'],
+      { name, build_script }: { name: string; build_script: string },
+    ) {
+      const res = await publicRouter.request('/', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ manifest: { name, image: { type: 'build', build_script } } }),
+      });
+      expect(res.status).toBe(200);
+    }
+
+    async function progressPending(buildRouter: Awaited<ReturnType<typeof setup>>['buildRouter']) {
+      const pending = (await (await buildRouter.request('/pending')).json()) as {
+        data: { environment_version_id: string }[];
+      };
+      for (const { environment_version_id } of pending.data) {
+        const res = await buildRouter.request('/progress', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ environment_version_id }),
+        });
+        expect(res.status).toBe(204);
+      }
+    }
+
+    async function versionRefs(db: Awaited<ReturnType<typeof setup>>['db'], name: string): Promise<string[]> {
+      const rows = await db
+        .selectFrom('sandbox_environment_version as ver')
+        .innerJoin('sandbox_environment as env', 'env.id', 'ver.environment_id')
+        .select('ver.external_ref')
+        .where('env.name', '=', name)
+        .orderBy('ver.version')
+        .execute();
+      return rows.map(row => row.external_ref);
+    }
+
+    it('keeps the replaced snapshot for one rebuild, then deletes it; delete removes the rest', async () => {
+      const { db, publicRouter, buildRouter } = await setup();
+      const deleteSnapshot = jest.fn().mockResolvedValue(undefined);
+      mockSnapshotProvider(deleteSnapshot);
+
+      await putEnv(publicRouter, { name: 'snap-env', build_script: 'pip install pyjokes' });
+      await progressPending(buildRouter);
+      await putEnv(publicRouter, { name: 'snap-env', build_script: 'pip install requests' });
+      await progressPending(buildRouter);
+      expect(deleteSnapshot).not.toHaveBeenCalled();
+
+      await putEnv(publicRouter, { name: 'snap-env', build_script: 'pip install httpx' });
+      await progressPending(buildRouter);
+      const [firstRef, secondRef, thirdRef] = await versionRefs(db, 'snap-env');
+      expect(new Set([firstRef, secondRef, thirdRef]).size).toBe(3);
+      expect(deleteSnapshot.mock.calls).toEqual([[{ snapshotRef: firstRef }]]);
+
+      deleteSnapshot.mockClear();
+      expect((await publicRouter.request('/snap-env', { method: 'DELETE' })).status).toBe(200);
+      expect(deleteSnapshot.mock.calls).toEqual(
+        expect.arrayContaining([[{ snapshotRef: secondRef }], [{ snapshotRef: thirdRef }]]),
+      );
+    });
+
+    it('deletes the snapshot of a build still running at delete time', async () => {
+      const { db, publicRouter, buildRouter } = await setup();
+      const deleteSnapshot = jest.fn().mockResolvedValue(undefined);
+      const { getBuildStatus, build } = mockSnapshotProvider(deleteSnapshot);
+      build.mockResolvedValue({ status: 'pending', reason: 'Snapshot building', metadata: null });
+
+      await putEnv(publicRouter, { name: 'gone-env', build_script: 'pip install pyjokes' });
+      await progressPending(buildRouter);
+      const [ref] = await versionRefs(db, 'gone-env');
+      expect((await publicRouter.request('/gone-env', { method: 'DELETE' })).status).toBe(200);
+
+      deleteSnapshot.mockClear();
+      build.mockClear();
+      getBuildStatus.mockResolvedValue({ status: 'ready', reason: null, metadata: null });
+      await progressPending(buildRouter);
+      expect(build).not.toHaveBeenCalled();
+      expect(deleteSnapshot.mock.calls).toEqual([[{ snapshotRef: ref }]]);
+
+      getBuildStatus.mockResolvedValue({
+        status: 'pending',
+        reason: DAYTONA_SNAPSHOT_NOT_STARTED_REASON,
+        metadata: null,
+      });
+      await db
+        .updateTable('sandbox_environment')
+        .set({ updated_at: '2026-01-01T00:00:00.000Z' })
+        .where('name', '=', 'gone-env')
+        .execute();
+      await progressPending(buildRouter);
+      const pendingAfter = (await (await buildRouter.request('/pending')).json()) as { data: unknown[] };
+      expect(pendingAfter.data).toEqual([]);
+    });
+
+    it('does not activate a build that finishes while its environment is being deleted', async () => {
+      const { db, publicRouter, buildRouter } = await setup();
+      const deleteSnapshot = jest.fn().mockResolvedValue(undefined);
+      const { getBuildStatus } = mockSnapshotProvider(deleteSnapshot);
+      await putEnv(publicRouter, { name: 'race-env', build_script: 'pip install pyjokes' });
+      const [ref] = await versionRefs(db, 'race-env');
+      getBuildStatus.mockImplementationOnce(async () => {
+        expect((await publicRouter.request('/race-env', { method: 'DELETE' })).status).toBe(200);
+        return { status: 'ready', reason: null, metadata: null };
+      });
+
+      await progressPending(buildRouter);
+      deleteSnapshot.mockClear();
+      getBuildStatus.mockResolvedValue({ status: 'ready', reason: null, metadata: null });
+      await progressPending(buildRouter);
+
+      expect(deleteSnapshot.mock.calls).toEqual([[{ snapshotRef: ref }]]);
+    });
+
+    it('keeps a snapshot that another active environment still uses', async () => {
+      const { db, publicRouter, sandboxEnvironmentStore } = await setup();
+      const deleteSnapshot = jest.fn().mockResolvedValue(undefined);
+      mockSnapshotProvider(deleteSnapshot);
+      await putEnv(publicRouter, { name: 'leaving-env', build_script: 'pip install httpx' });
+      const [sharedRef] = await versionRefs(db, 'leaving-env');
+      expect(sharedRef).toBeDefined();
+      await sandboxEnvironmentStore.createEnvironment({
+        tenant_id: STANDALONE_REQUEST_CONTEXT.tenant_id,
+        name: NameSchema.parse('staying-env'),
+        description: '',
+        created_by_subject: SYSTEM_SUBJECT,
+        synced_secrets: [],
+        buildVersion: () =>
+          Promise.resolve({
+            version: 1,
+            manifest: StoredSandboxEnvironmentManifestSchema.parse({
+              name: 'staying-env',
+              type: 'daytona',
+              sandbox_provider: 'daytona',
+            }),
+            status: 'ready',
+            status_reason: null,
+            external_ref: sharedRef ?? '',
+            created_by_subject: SYSTEM_SUBJECT,
+          }),
+      });
+
+      expect((await publicRouter.request('/leaving-env', { method: 'DELETE' })).status).toBe(200);
+
+      expect(deleteSnapshot).not.toHaveBeenCalled();
+    });
+
+    it('still deletes the environment when the snapshot delete fails', async () => {
+      const { publicRouter } = await setup();
+      mockSnapshotProvider(jest.fn().mockRejectedValue(new Error('Access denied')));
+      await putEnv(publicRouter, { name: 'denied-env', build_script: 'pip install httpx' });
+      const warn = jest.spyOn(logger, 'warn');
+
+      expect((await publicRouter.request('/denied-env', { method: 'DELETE' })).status).toBe(200);
+
+      expect((await publicRouter.request('/denied-env')).status).toBe(404);
+      expect(warn).toHaveBeenCalledWith('Sandbox environment snapshot delete failed', expect.anything());
+    });
+
+    it('skips snapshot cleanup for a provider without environment snapshots', async () => {
+      const { publicRouter } = await setup();
+      mockSnapshotProvider(jest.fn());
+      await putEnv(publicRouter, { name: 'tfy-env', build_script: 'pip install httpx' });
+      const deleteSecret = jest.fn();
+      jest.mocked(providerUtils.toSandboxProviderFromRecord).mockReturnValue({
+        envSupported: false,
+        createSecret: jest.fn(),
+        updateSecret: jest.fn(),
+        deleteSecret,
+      } as never);
+      const warn = jest.spyOn(logger, 'warn');
+
+      expect((await publicRouter.request('/tfy-env', { method: 'DELETE' })).status).toBe(200);
+
+      expect(warn).not.toHaveBeenCalled();
+    });
   });
 });
