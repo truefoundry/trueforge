@@ -23,7 +23,9 @@ function recordColumns(eb: ExpressionBuilder<Database, 'configuration'>) {
   ];
 }
 
-/** Adds only the switches a row lacks, in one statement, so a concurrent save is never overwritten. */
+/**
+ * Adds only the switches a row lacks, in one statement, so a concurrent save is never overwritten.
+ */
 async function seedMissingSwitches({
   db,
   record,

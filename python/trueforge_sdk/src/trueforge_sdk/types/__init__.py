@@ -222,6 +222,7 @@ if typing.TYPE_CHECKING:
     from .model_provider_auth import ModelProviderAuth
     from .model_provider_manifest import ModelProviderManifest
     from .models_configuration import ModelsConfiguration
+    from .models_configuration_patch import ModelsConfigurationPatch
     from .moonshot_model_provider import MoonshotModelProvider
     from .open_ai_decision_model import OpenAiDecisionModel
     from .open_ai_model_provider import OpenAiModelProvider
@@ -594,6 +595,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ModelProviderAuth": ".model_provider_auth",
     "ModelProviderManifest": ".model_provider_manifest",
     "ModelsConfiguration": ".models_configuration",
+    "ModelsConfigurationPatch": ".models_configuration_patch",
     "MoonshotModelProvider": ".moonshot_model_provider",
     "OpenAiDecisionModel": ".open_ai_decision_model",
     "OpenAiModelProvider": ".open_ai_model_provider",
@@ -990,6 +992,7 @@ __all__ = [
     "ModelProviderAuth",
     "ModelProviderManifest",
     "ModelsConfiguration",
+    "ModelsConfigurationPatch",
     "MoonshotModelProvider",
     "OpenAiDecisionModel",
     "OpenAiModelProvider",

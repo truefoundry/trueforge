@@ -3,26 +3,23 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
-import { AutoModelRoutingConfigurationPatch } from "./AutoModelRoutingConfigurationPatch.js";
 import { MemoryConfiguration } from "./MemoryConfiguration.js";
-import { ModelsConfiguration } from "./ModelsConfiguration.js";
+import { ModelsConfigurationPatch } from "./ModelsConfigurationPatch.js";
 import { WebSearchConfiguration } from "./WebSearchConfiguration.js";
 
 export const ConfigurationManifestPatch: core.serialization.ObjectSchema<
     serializers.ConfigurationManifestPatch.Raw,
     TrueForge.ConfigurationManifestPatch
 > = core.serialization.object({
-    autoModelRouting: core.serialization.property("auto_model_routing", AutoModelRoutingConfigurationPatch.optional()),
     memory: MemoryConfiguration.optional(),
-    models: ModelsConfiguration.optional(),
+    models: ModelsConfigurationPatch.optional(),
     webSearch: core.serialization.property("web_search", WebSearchConfiguration.optional()),
 });
 
 export declare namespace ConfigurationManifestPatch {
     export interface Raw {
-        auto_model_routing?: AutoModelRoutingConfigurationPatch.Raw | null;
         memory?: MemoryConfiguration.Raw | null;
-        models?: ModelsConfiguration.Raw | null;
+        models?: ModelsConfigurationPatch.Raw | null;
         web_search?: WebSearchConfiguration.Raw | null;
     }
 }

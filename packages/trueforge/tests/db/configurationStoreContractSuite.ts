@@ -21,8 +21,7 @@ function manifest({ webSearch, memory }: { webSearch: boolean; memory: boolean }
   return {
     web_search: { enabled: webSearch },
     memory: { enabled: memory },
-    auto_model_routing: { enabled: false, candidate_models: [] },
-    models: { names: [] },
+    models: { names: [], auto_routing: { enabled: false, candidate_models: [] } },
   };
 }
 
@@ -30,8 +29,7 @@ const LEGACY_MANIFEST_JSON = '{"web_search":{"enabled":false}}';
 const SEEDED = {
   web_search: { enabled: false },
   memory: { enabled: true },
-  auto_model_routing: { enabled: false, candidate_models: [] },
-  models: { names: [] },
+  models: { names: [], auto_routing: { enabled: false, candidate_models: [] } },
 };
 
 export function runConfigurationStoreContractSuite(getEnv: () => ConfigurationStoreContractEnv): void {
@@ -70,14 +68,14 @@ export function runConfigurationStoreContractSuite(getEnv: () => ConfigurationSt
     const { store, insertRawManifest, readRawManifest } = getEnv();
     await insertRawManifest({
       tenant_id: 'toggle-only',
-      manifest_json: '{"web_search":{"enabled":true},"memory":{"enabled":true},"auto_model_routing":{"enabled":false}}',
+      manifest_json:
+        '{"web_search":{"enabled":true},"memory":{"enabled":true},"models":{"names":[],"auto_routing":{"enabled":false}}}',
     });
 
     const expected = {
       web_search: { enabled: true },
       memory: { enabled: true },
-      auto_model_routing: { enabled: false, candidate_models: [] },
-      models: { names: [] },
+      models: { names: [], auto_routing: { enabled: false, candidate_models: [] } },
     };
     expect((await store.getConfiguration('toggle-only'))?.manifest).toEqual(expected);
     expect(await readRawManifest('toggle-only')).toEqual(expected);
@@ -87,10 +85,10 @@ export function runConfigurationStoreContractSuite(getEnv: () => ConfigurationSt
     const { store, insertRawManifest } = getEnv();
     await insertRawManifest({
       tenant_id: 'listed',
-      manifest_json: '{"auto_model_routing":{"enabled":true,"candidate_models":["acct/sonnet"]}}',
+      manifest_json: '{"models":{"auto_routing":{"enabled":true,"candidate_models":["acct/sonnet"]}}}',
     });
 
-    expect((await store.getConfiguration('listed'))?.manifest.auto_model_routing).toEqual({
+    expect((await store.getConfiguration('listed'))?.manifest.models.auto_routing).toEqual({
       enabled: true,
       candidate_models: ['acct/sonnet'],
     });

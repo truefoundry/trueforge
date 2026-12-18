@@ -10,8 +10,8 @@ function toUiConfiguration(manifest: TrueForgeApi.ConfigurationManifest): Tenant
     webSearch: { enabled: manifest.webSearch.enabled },
     memory: { enabled: manifest.memory.enabled },
     autoModelRouting: {
-      enabled: manifest.autoModelRouting.enabled,
-      candidateModels: manifest.autoModelRouting.candidateModels,
+      enabled: manifest.models.autoRouting.enabled,
+      candidateModels: manifest.models.autoRouting.candidateModels,
     },
   };
 }
@@ -38,7 +38,7 @@ export function createConfigurationServer(client: TrueForge): ConfigurationServe
           ...(req.memory === undefined ? {} : { memory: { enabled: req.memory.enabled } }),
           ...(req.autoModelRouting === undefined
             ? {}
-            : { autoModelRouting: toWireAutoModelRouting(req.autoModelRouting) }),
+            : { models: { autoRouting: toWireAutoModelRouting(req.autoModelRouting) } }),
         },
       });
       return toUiConfiguration(body.data.manifest);

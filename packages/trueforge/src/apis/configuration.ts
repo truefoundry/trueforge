@@ -14,6 +14,8 @@ import {
   type Configuration,
   type ConfigurationManifest,
   type ConfigurationManifestPatch,
+  type ModelsConfiguration,
+  type ModelsConfigurationPatch,
   type UpdateConfigurationRequest,
 } from '../schemas/configuration';
 
@@ -47,6 +49,22 @@ function applyAutoModelRoutingPatch({
   };
 }
 
+function applyModelsPatch({
+  current,
+  patch,
+}: {
+  current: ModelsConfiguration;
+  patch: ModelsConfigurationPatch | undefined;
+}): ModelsConfiguration {
+  if (patch === undefined) {
+    return current;
+  }
+  return {
+    names: patch.names === undefined ? current.names : [...new Set(patch.names)],
+    auto_routing: applyAutoModelRoutingPatch({ current: current.auto_routing, patch: patch.auto_routing }),
+  };
+}
+
 /** Listed per switch so a new switch cannot be silently dropped from a patch. */
 function applyPatch({
   current,
@@ -58,11 +76,7 @@ function applyPatch({
   return {
     web_search: patch.web_search ?? current.web_search,
     memory: patch.memory ?? current.memory,
-    auto_model_routing: applyAutoModelRoutingPatch({
-      current: current.auto_model_routing,
-      patch: patch.auto_model_routing,
-    }),
-    models: patch.models === undefined ? current.models : { names: [...new Set(patch.models.names)] },
+    models: applyModelsPatch({ current: current.models, patch: patch.models }),
   };
 }
 
@@ -88,7 +102,7 @@ export function createConfigurationRouter(deps: ConfigurationRouterDeps) {
     const manifest = applyPatch({ current, patch: body.manifest });
 
     // Auto is never on without a valid list; turning it off or patching other switches skips this check.
-    const autoPatch = body.manifest.auto_model_routing;
+    const autoPatch = body.manifest.models?.auto_routing;
     if (autoPatch?.candidate_models !== undefined || autoPatch?.enabled === true) {
       const routing = await deps.resolveModelRouting(requestContext.tenant_id);
       if (routing.status === 'unavailable') {
@@ -98,7 +112,7 @@ export function createConfigurationRouter(deps: ConfigurationRouterDeps) {
             : 'Model routing is not enabled for this tenant.';
         return c.json({ error: { message } }, 400);
       }
-      const { candidate_models } = manifest.auto_model_routing;
+      const { candidate_models } = manifest.models.auto_routing;
       if (candidate_models.length < MIN_AUTO_CANDIDATE_MODELS) {
         return c.json({ error: { message: MIN_CANDIDATE_MODELS_TO_ENABLE_MESSAGE } }, 400);
       }
@@ -118,7 +132,8 @@ export function createConfigurationRouter(deps: ConfigurationRouterDeps) {
       }
     }
 
-    if (body.manifest.models !== undefined) {
+    // Checked only when names are sent, so an Auto-only patch is not blocked by a name that became unavailable.
+    if (body.manifest.models?.names !== undefined) {
       const accessibleModels = await deps.resolveModelProviderStore(c).listModels({
         tenant_id: requestContext.tenant_id,
       });

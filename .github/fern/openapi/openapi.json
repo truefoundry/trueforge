@@ -1531,9 +1531,6 @@
       "ConfigurationManifest": {
         "additionalProperties": false,
         "properties": {
-          "auto_model_routing": {
-            "$ref": "#/components/schemas/AutoModelRoutingConfiguration"
-          },
           "memory": {
             "$ref": "#/components/schemas/MemoryConfiguration"
           },
@@ -1547,7 +1544,6 @@
         "required": [
           "web_search",
           "memory",
-          "auto_model_routing",
           "models"
         ],
         "type": "object"
@@ -1555,14 +1551,11 @@
       "ConfigurationManifestPatch": {
         "additionalProperties": false,
         "properties": {
-          "auto_model_routing": {
-            "$ref": "#/components/schemas/AutoModelRoutingConfigurationPatch"
-          },
           "memory": {
             "$ref": "#/components/schemas/MemoryConfiguration"
           },
           "models": {
-            "$ref": "#/components/schemas/ModelsConfiguration"
+            "$ref": "#/components/schemas/ModelsConfigurationPatch"
           },
           "web_search": {
             "$ref": "#/components/schemas/WebSearchConfiguration"
@@ -4345,6 +4338,9 @@
       "ModelsConfiguration": {
         "additionalProperties": false,
         "properties": {
+          "auto_routing": {
+            "$ref": "#/components/schemas/AutoModelRoutingConfiguration"
+          },
           "names": {
             "description": "Full names (account/model) of the tenant’s models. Empty until models are added.",
             "items": {
@@ -4354,8 +4350,25 @@
           }
         },
         "required": [
-          "names"
+          "names",
+          "auto_routing"
         ],
+        "type": "object"
+      },
+      "ModelsConfigurationPatch": {
+        "additionalProperties": false,
+        "properties": {
+          "auto_routing": {
+            "$ref": "#/components/schemas/AutoModelRoutingConfigurationPatch"
+          },
+          "names": {
+            "description": "Full names (account/model) of the tenant’s models. Empty until models are added.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
         "type": "object"
       },
       "MoonshotModelProvider": {
