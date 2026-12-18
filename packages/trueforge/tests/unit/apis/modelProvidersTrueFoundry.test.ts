@@ -1,5 +1,7 @@
+import { AgentSpecSchema } from '@truefoundry/trueforge-core/agent-session';
 import { createLogger } from 'winston';
 import { createModelProvidersRouter } from '../../../src/apis/modelProviders';
+import { createdBySubjectFromRequestContext } from '../../../src/auth/identity';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import { SqliteAgentStore } from '../../../src/db/sqlite/agent-store/SqliteAgentStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
@@ -46,8 +48,9 @@ async function createRouter(candidateModels: string[]) {
     roles: [],
     user_credential: 'caller-token',
   });
+  const inner = new SqliteModelProviderStore(db);
   const store = new TrueFoundryModelProviderStore({
-    inner: new SqliteModelProviderStore(db),
+    inner,
     client,
     requestContext,
     agent: undefined,
@@ -63,7 +66,7 @@ async function createRouter(candidateModels: string[]) {
       resolveRequestContext: () => requestContext,
     }),
   );
-  return { router, configurationStore };
+  return { router, configurationStore, inner, agentStore, requestContext };
 }
 
 async function autoRouting(configurationStore: SqliteConfigurationStore) {
@@ -110,5 +113,42 @@ describe('TrueFoundry model provider writes and Auto candidates', () => {
 
     expect(response.status).toBe(200);
     expect(await autoRouting(configurationStore)).toEqual({ enabled: true, candidate_models: candidates });
+  });
+});
+
+describe('TrueFoundry refused writes leave the implicit selection alone', () => {
+  async function createRouterWithAgentUsing(modelName: string) {
+    const routers = await createRouter([]);
+    await routers.agentStore.createAgent({
+      tenant_id: TENANT,
+      created_by_subject: createdBySubjectFromRequestContext(routers.requestContext),
+      name: 'support',
+      description: 'Test agent.',
+      manifest: AgentSpecSchema.parse({ model: { type: 'fixed', name: modelName } }),
+      external_id: null,
+    });
+    return routers;
+  }
+
+  it('PUT that drops a model an agent uses returns 409 and stores no rows', async () => {
+    const { router, inner } = await createRouterWithAgentUsing(`${ACCOUNT}/gpt-5`);
+
+    const response = await router.request('/', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ manifest: { type: 'truefoundry', name: ACCOUNT, models: [gatewayModel('gpt-4')] } }),
+    });
+
+    expect(response.status).toBe(409);
+    expect(await inner.listProviders({ tenant_id: TENANT })).toEqual([]);
+  });
+
+  it('DELETE of an account an agent uses returns 409 and stores no rows', async () => {
+    const { router, inner } = await createRouterWithAgentUsing(`${ACCOUNT}/gpt-4`);
+
+    const response = await router.request(`/${ACCOUNT}`, { method: 'DELETE' });
+
+    expect(response.status).toBe(409);
+    expect(await inner.listProviders({ tenant_id: TENANT })).toEqual([]);
   });
 });

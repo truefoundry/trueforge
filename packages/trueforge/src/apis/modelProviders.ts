@@ -37,6 +37,14 @@ export interface ModelProvidersRouterDeps<TTransaction> {
   resolveRequestContext: ResolveRequestContext;
 }
 
+/** Thrown inside a transaction so a refused write rolls back what it already saved, such as the seeded selection. */
+class ModelProviderInUseError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ModelProviderInUseError';
+  }
+}
+
 /** Fully-qualified names an upsert would drop, so agents pointing at them can be caught first. */
 function droppedModelNames({
   provider_name,
@@ -231,64 +239,57 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
     try {
       // Lock → resolve secret from that snapshot → upsert, all in one txn so concurrent keep
       // cannot re-write a secret over a rotate that committed in between.
-      const outcome = await deps.withTransaction(
-        async (transaction): Promise<{ conflict: string } | { conflict: undefined; record: ModelProviderRecord }> => {
-          await persistImplicitSelection({
-            store,
-            tenant_id: requestContext.tenant_id,
-            catalog: gatewayCatalog,
-            transaction,
-          });
-          const existing = await store.getProviderForUpdate({ tenant_id: requestContext.tenant_id, name }, transaction);
-          if (allowedGatewayModels !== undefined) {
-            const existingNames = new Set(existing?.manifest.models.map(model => model.name) ?? []);
-            if (
-              provider.models.some(model => !allowedGatewayModels.has(model.name) && !existingNames.has(model.name))
-            ) {
-              throw new HTTPException(400, { message: 'You do not have access to all models in the provided list.' });
-            }
+      const record = await deps.withTransaction(async transaction => {
+        await persistImplicitSelection({
+          store,
+          tenant_id: requestContext.tenant_id,
+          catalog: gatewayCatalog,
+          transaction,
+        });
+        const existing = await store.getProviderForUpdate({ tenant_id: requestContext.tenant_id, name }, transaction);
+        if (allowedGatewayModels !== undefined) {
+          const existingNames = new Set(existing?.manifest.models.map(model => model.name) ?? []);
+          if (provider.models.some(model => !allowedGatewayModels.has(model.name) && !existingNames.has(model.name))) {
+            throw new HTTPException(400, { message: 'You do not have access to all models in the provided list.' });
           }
-          const manifest = resolveModelProviderManifestForWrite({
-            incoming: provider,
-            existing: existing?.manifest,
-          });
-          const droppedNames = droppedModelNames({
-            provider_name: name,
-            existing: existing?.manifest,
-            incoming: manifest,
-          });
-          const conflict = await findCatalogUsageConflict(
-            {
-              agentStore: deps.resolveAgentStore(c),
-              tenant_id: requestContext.tenant_id,
-              entity: 'model',
-              names: droppedNames,
-            },
-            transaction,
-          );
-          if (conflict !== undefined) {
-            return { conflict };
-          }
-          await pruneAutoCandidates({
-            store,
-            configurationStore: deps.configurationStore,
+        }
+        const manifest = resolveModelProviderManifestForWrite({
+          incoming: provider,
+          existing: existing?.manifest,
+        });
+        const droppedNames = droppedModelNames({
+          provider_name: name,
+          existing: existing?.manifest,
+          incoming: manifest,
+        });
+        const conflict = await findCatalogUsageConflict(
+          {
+            agentStore: deps.resolveAgentStore(c),
             tenant_id: requestContext.tenant_id,
+            entity: 'model',
             names: droppedNames,
-            transaction,
-          });
-          return {
-            conflict: undefined,
-            record: await store.upsertProvider({ tenant_id: requestContext.tenant_id, name, manifest }, transaction),
-          };
-        },
-      );
-      if (outcome.conflict !== undefined) {
-        return c.json({ error: { message: outcome.conflict } }, 409);
-      }
-      return c.json({ data: toWireProvider(outcome.record) }, 200);
+          },
+          transaction,
+        );
+        if (conflict !== undefined) {
+          throw new ModelProviderInUseError(conflict);
+        }
+        await pruneAutoCandidates({
+          store,
+          configurationStore: deps.configurationStore,
+          tenant_id: requestContext.tenant_id,
+          names: droppedNames,
+          transaction,
+        });
+        return store.upsertProvider({ tenant_id: requestContext.tenant_id, name, manifest }, transaction);
+      });
+      return c.json({ data: toWireProvider(record) }, 200);
     } catch (error) {
       if (error instanceof MissingStoredSecretError) {
         throw new HTTPException(400, { message: 'API key is required', cause: error });
+      }
+      if (error instanceof ModelProviderInUseError) {
+        return c.json({ error: { message: error.message } }, 409);
       }
       throw error;
     }
@@ -299,48 +300,51 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
     const { name } = c.req.valid('param');
     const requestContext = deps.resolveRequestContext(c);
     const gatewayCatalog = await gatewayCatalogFor({ store, tenant_id: requestContext.tenant_id });
-    const outcome = await deps.withTransaction(async transaction => {
-      // An unknown name must stay a 404 without writing the implicit selection.
-      await persistImplicitSelection({
-        store,
-        tenant_id: requestContext.tenant_id,
-        catalog: gatewayCatalog?.some(account => account.name === name) ? gatewayCatalog : undefined,
-        transaction,
-      });
-      const existing = await store.getProviderForUpdate({ tenant_id: requestContext.tenant_id, name }, transaction);
-      if (existing === undefined) {
-        return { deleted: false, conflict: undefined };
-      }
-      // Agents name a model, not a provider, so the provider itself is the reference to check.
-      const conflict = await findCatalogUsageConflict(
-        {
-          agentStore: deps.resolveAgentStore(c),
+    try {
+      const deleted = await deps.withTransaction(async transaction => {
+        // An unknown name must stay a 404 without writing the implicit selection.
+        await persistImplicitSelection({
+          store,
           tenant_id: requestContext.tenant_id,
-          entity: 'model_provider',
-          names: [name],
-        },
-        transaction,
-      );
-      if (conflict !== undefined) {
-        return { deleted: false, conflict };
-      }
-      await pruneAutoCandidates({
-        store,
-        configurationStore: deps.configurationStore,
-        tenant_id: requestContext.tenant_id,
-        names: existing.manifest.models.map(model => `${name}/${model.name}`),
-        transaction,
+          catalog: gatewayCatalog?.some(account => account.name === name) ? gatewayCatalog : undefined,
+          transaction,
+        });
+        const existing = await store.getProviderForUpdate({ tenant_id: requestContext.tenant_id, name }, transaction);
+        if (existing === undefined) {
+          return false;
+        }
+        // Agents name a model, not a provider, so the provider itself is the reference to check.
+        const conflict = await findCatalogUsageConflict(
+          {
+            agentStore: deps.resolveAgentStore(c),
+            tenant_id: requestContext.tenant_id,
+            entity: 'model_provider',
+            names: [name],
+          },
+          transaction,
+        );
+        if (conflict !== undefined) {
+          throw new ModelProviderInUseError(conflict);
+        }
+        await pruneAutoCandidates({
+          store,
+          configurationStore: deps.configurationStore,
+          tenant_id: requestContext.tenant_id,
+          names: existing.manifest.models.map(model => `${name}/${model.name}`),
+          transaction,
+        });
+        return store.deleteProvider({ tenant_id: requestContext.tenant_id, name }, transaction);
       });
-      const deleted = await store.deleteProvider({ tenant_id: requestContext.tenant_id, name }, transaction);
-      return { deleted, conflict: undefined };
-    });
-    if (outcome.conflict !== undefined) {
-      return c.json({ error: { message: outcome.conflict } }, 409);
+      if (!deleted) {
+        return c.json({ error: { message: `Model provider not found: ${name}` } }, 404);
+      }
+      return c.json({}, 200);
+    } catch (error) {
+      if (error instanceof ModelProviderInUseError) {
+        return c.json({ error: { message: error.message } }, 409);
+      }
+      throw error;
     }
-    if (!outcome.deleted) {
-      return c.json({ error: { message: `Model provider not found: ${name}` } }, 404);
-    }
-    return c.json({}, 200);
   };
 
   const router = new OpenAPIHono();
