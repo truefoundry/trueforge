@@ -133,7 +133,7 @@
         "groups": [
           {
             "group": "Announcements",
-            "pages": ["announcements/turn-lifecycle-0-185-0"]
+            "pages": ["announcements/model-type-fixed-auto-0-187-0", "announcements/turn-lifecycle-0-185-0"]
           }
         ]
       }
