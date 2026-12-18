@@ -101,13 +101,9 @@ export function ArtifactsTable({ artifacts, selectedKey, onOpen, onDownload, onE
     },
     {
       id: 'actions',
-      header: () => <span className="sr-only">Actions</span>,
+      header: '',
       enableSorting: false,
       enableResizing: false,
-      size: 64,
-      maxSize: 64,
-      // Narrow + right-aligned so the menu sits on the table edge, not mid-column
-      // under DataTable's default 160 size.
       meta: { cellClassName: 'text-right', cellStopPropagation: true },
       cell: ({ row }) => (
         <ArtifactRowActions artifact={row.original} onDownload={onDownload} onEdit={onEdit} onShare={onShare} />
