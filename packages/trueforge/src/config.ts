@@ -12,7 +12,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { maxHeaderSize as nodeMaxHeaderSize } from 'node:http';
-import { isIPv6 } from 'node:net';
+import { isIP, isIPv6 } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -153,6 +153,25 @@ export function parseJsonStringArrayEnv({ envKey, raw }: { envKey: string; raw: 
   } catch (error) {
     throw new Error(`Environment variable ${envKey} must be a JSON string array`, { cause: error });
   }
+}
+
+const OUTBOUND_HOSTNAME = /^[a-z0-9_-]+(\.[a-z0-9_-]+)*\.?$/i;
+
+/**
+ * Parses `OUTBOUND_URL_ALLOWED_HOSTS` / `OUTBOUND_URL_BLOCKED_HOSTS`. The guard compares bare hostnames, so an
+ * entry with a scheme, port, path or wildcard would never match; reject it at boot instead of ignoring it.
+ */
+export function parseOutboundHostsEnv({ envKey, raw }: { envKey: string; raw: string | undefined }): string[] {
+  const hosts = parseJsonStringArrayEnv({ envKey, raw });
+  for (const host of hosts) {
+    const bare = host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host;
+    if (isIP(bare) === 0 && !OUTBOUND_HOSTNAME.test(bare)) {
+      throw new Error(
+        `Environment variable ${envKey} entry "${host}" is not a hostname or IP address; list bare hosts such as "localhost" (no scheme, port, path or wildcard)`,
+      );
+    }
+  }
+  return hosts;
 }
 
 /**
@@ -1480,11 +1499,11 @@ const shared: SharedServerConfiguration = {
     raw: getEnv('NETWORK_POLICY_ENABLED'),
     defaultValue: true,
   }),
-  OUTBOUND_URL_ALLOWED_HOSTS: parseJsonStringArrayEnv({
+  OUTBOUND_URL_ALLOWED_HOSTS: parseOutboundHostsEnv({
     envKey: 'OUTBOUND_URL_ALLOWED_HOSTS',
     raw: getEnv('OUTBOUND_URL_ALLOWED_HOSTS'),
   }),
-  OUTBOUND_URL_BLOCKED_HOSTS: parseJsonStringArrayEnv({
+  OUTBOUND_URL_BLOCKED_HOSTS: parseOutboundHostsEnv({
     envKey: 'OUTBOUND_URL_BLOCKED_HOSTS',
     raw: getEnv('OUTBOUND_URL_BLOCKED_HOSTS'),
   }),
