@@ -1,0 +1,7 @@
+---
+"@truefoundry/trueforge": patch
+"@truefoundry/trueforge-sdk": patch
+"@truefoundry/trueforge-ui": patch
+---
+
+Persist TrueFoundry tenant model selection in `model_provider` rows via `/api/v1/settings/model-providers` and expose gateway models via `GET /api/v1/catalogs/model-providers`.

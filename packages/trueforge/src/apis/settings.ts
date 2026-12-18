@@ -8,6 +8,7 @@ import type { Context } from 'hono';
 import type { Logger } from 'winston';
 import type { ResolveRequestContext } from '../auth/identity';
 import type { IAgentStore } from '../db/agentStore';
+import type { IConfigurationStore } from '../db/configurationStore';
 import type { IDecisionModelStore } from '../db/decisionModelStore';
 import type { IMcpServerWithAuthStore } from '../db/mcpServerStore';
 import type { IMemoryProviderStore } from '../db/memoryProviderStore';
@@ -35,6 +36,8 @@ export interface SettingsRouterDeps<TTransaction> {
   webSearchProviderStore: IWebSearchProviderStore<TTransaction>;
   memoryProviderStore: IMemoryProviderStore<TTransaction>;
   decisionModelStore: IDecisionModelStore<TTransaction>;
+  /** Removing a model also removes it from the tenant's Auto candidates. */
+  configurationStore: IConfigurationStore<TTransaction>;
   /** Delete routes refuse to remove a catalog entry an agent still references. */
   resolveAgentStore: (c: Context) => IAgentStore<TTransaction>;
   withTransaction: WithTransaction<TTransaction>;
@@ -48,7 +51,7 @@ export function createSettingsRouter<TTransaction>(deps: SettingsRouterDeps<TTra
     '/model-providers',
     createModelProvidersRouter({
       resolveModelProviderStore: c => deps.resolveModelProviderStore({ c }),
-      resolveAgentStore: deps.resolveAgentStore,
+      configurationStore: deps.configurationStore,
       withTransaction: deps.withTransaction,
       resolveRequestContext: deps.resolveRequestContext,
     }),

@@ -1,6 +1,9 @@
 import { AgentSpecSchema } from '@truefoundry/trueforge-core/agent-session';
 import { createLogger } from 'winston';
 import type { AgentRecord } from '../../../src/db/agentStore';
+import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
+import { createSqliteDb } from '../../../src/db/sqlite/client';
+import { SqliteModelProviderStore } from '../../../src/db/sqlite/model-provider-store/SqliteModelProviderStore';
 import { ACTOR_AUTHORIZATION_HEADER, createTrueFoundryRequestContext } from '../../../src/truefoundry/accessToken';
 import { X_TFY_CONVERSATION_ID, X_TFY_METADATA } from '../../../src/truefoundry/gatewayMetadata';
 import { TrueFoundryModelProviderStore } from '../../../src/truefoundry/TrueFoundryModelProviderStore';
@@ -23,6 +26,13 @@ const AGENT: AgentRecord = {
   updated_at: '2026-01-01T00:00:00.000Z',
 };
 
+/** A DB store with no selection rows, so the gateway list is returned unfiltered. */
+async function createEmptySelectionStore(): Promise<SqliteModelProviderStore> {
+  const db = createSqliteDb(':memory:');
+  await migrateSqliteToLatest(db);
+  return new SqliteModelProviderStore(db);
+}
+
 describe('TrueFoundryModelProviderStore authorization', () => {
   it('lists with the actor token and invokes with the caller credential when delegated', async () => {
     const client = {
@@ -40,6 +50,7 @@ describe('TrueFoundryModelProviderStore authorization', () => {
     } as unknown as TrueFoundryServiceFoundryServerClient;
 
     const store = new TrueFoundryModelProviderStore({
+      inner: await createEmptySelectionStore(),
       client,
       requestContext: createTrueFoundryRequestContext({
         tenant_id: TENANT,
@@ -98,6 +109,7 @@ describe('TrueFoundryModelProviderStore authorization', () => {
     } as unknown as TrueFoundryServiceFoundryServerClient;
 
     const store = new TrueFoundryModelProviderStore({
+      inner: await createEmptySelectionStore(),
       client,
       requestContext: createTrueFoundryRequestContext({
         tenant_id: TENANT,

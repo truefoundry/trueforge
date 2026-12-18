@@ -6,12 +6,12 @@ import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
 from .model_provider_manifest import ModelProviderManifest
-from .resource_name import ResourceName
+from .true_foundry_model_name import TrueFoundryModelName
 
 
 class ConfiguredModelProvider(UncheckedBaseModel):
     manifest: ModelProviderManifest
-    name: ResourceName
+    name: TrueFoundryModelName
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow")  # type: ignore # Pydantic v2

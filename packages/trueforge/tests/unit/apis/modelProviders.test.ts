@@ -28,6 +28,7 @@ import { SqliteSandboxProviderStore } from '../../../src/db/sqlite/sandbox-provi
 import { SqliteSkillStore } from '../../../src/db/sqlite/skill-store/SqliteSkillStore';
 import { SqliteOAuthTokenStore } from '../../../src/db/sqlite/token-store/SqliteOAuthTokenStore';
 import { SqliteWebSearchProviderStore } from '../../../src/db/sqlite/web-search-provider-store/SqliteWebSearchProviderStore';
+import { buildListModelProviderCatalog } from '../../../src/resolvers';
 import { toRedactedSecretValue } from '../../../src/utils/secretRedaction';
 import { mountWithErrorHandler } from '../mountWithErrorHandler';
 
@@ -149,6 +150,7 @@ async function createRouters(): Promise<{
         webSearchProviderStore: new SqliteWebSearchProviderStore(db),
         memoryProviderStore: new SqliteMemoryProviderStore(db),
         decisionModelStore: new SqliteDecisionModelStore(db),
+        configurationStore: new SqliteConfigurationStore(db),
         resolveAgentStore: () => agentStore,
         withTransaction: callback => db.transaction().execute(callback),
         logger: winston.createLogger({ silent: true }),
@@ -156,7 +158,12 @@ async function createRouters(): Promise<{
       }),
     ),
     catalogRouter: createCatalogRouter({
-      modelCatalog: ModelCatalog.load(),
+      listModelProviderCatalog: buildListModelProviderCatalog({
+        modelCatalog: ModelCatalog.load(),
+        persistenceStore: modelProviderStore,
+        client: undefined,
+        logger: winston.createLogger({ silent: true }),
+      }),
       mcpCatalog: McpCatalog.load(),
       skillCatalog: SkillCatalog.load(),
       sandboxCatalog: SandboxCatalog.load(),
@@ -208,7 +215,7 @@ describe('settings model-providers and models routers', () => {
     expect(await list.json()).toEqual({ data: [configured('anthropic', anthropicProviderWire)] });
   });
 
-  describe('delete and in-use guards', () => {
+  describe('delete and in-use models', () => {
     const secondModel = { model_id: 'claude-haiku-4-6', name: 'claude-haiku-4-6', properties: {} };
 
     async function setup(modelName: string) {
@@ -245,33 +252,20 @@ describe('settings model-providers and models routers', () => {
       expect(await missing.json()).toEqual({ error: { message: 'Model provider not found: anthropic' } });
     });
 
-    it('DELETE returns 409 naming the agents that still use one of its models', async () => {
+    it('DELETE still removes a provider an agent uses; the UI shows the warning', async () => {
       const { settingsRouter: fresh } = await setup('anthropic/claude-sonnet-4-6');
 
-      const blocked = await fresh.request('/model-providers/anthropic', { method: 'DELETE' });
-      expect(blocked.status).toBe(409);
-      expect(await blocked.json()).toEqual({
-        error: {
-          message:
-            'Still in use — model provider "anthropic" is used by agent support. Update or delete those agents first.',
-        },
-      });
-      expect(await (await fresh.request('/model-providers')).json()).toEqual({
-        data: [configured('anthropic', { ...anthropicProviderWire, models: [model, secondModel] })],
-      });
+      const deleted = await fresh.request('/model-providers/anthropic', { method: 'DELETE' });
+      expect(deleted.status).toBe(200);
+      expect(await (await fresh.request('/model-providers')).json()).toEqual({ data: [] });
     });
 
-    it('PUT returns 409 when it would drop a model an agent still uses', async () => {
+    it('PUT still drops a model an agent uses; the UI shows the warning', async () => {
       const { settingsRouter: fresh } = await setup('anthropic/claude-haiku-4-6');
 
-      const blocked = await fresh.request('/model-providers', putInit(anthropicBody));
-      expect(blocked.status).toBe(409);
-      expect(await blocked.json()).toEqual({
-        error: {
-          message:
-            'Still in use — model "anthropic/claude-haiku-4-6" is used by agent support. Update or delete those agents first.',
-        },
-      });
+      const shrunk = await fresh.request('/model-providers', putInit(anthropicBody));
+      expect(shrunk.status).toBe(200);
+      expect(await shrunk.json()).toEqual({ data: configured('anthropic', anthropicProviderWire) });
     });
 
     it('PUT still drops a model no agent references', async () => {

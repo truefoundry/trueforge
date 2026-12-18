@@ -64,6 +64,13 @@ export function toUiCatalogModelProviderEntry(
       models: [],
     };
   }
+  if (provider.type === 'truefoundry') {
+    return {
+      type: provider.type,
+      name: provider.name,
+      models: provider.models.map(toUiModelEntry),
+    };
+  }
   return {
     type: provider.type,
     name: provider.type,
@@ -86,6 +93,9 @@ export function toHarnessModelProvider(req: {
   models: UiModelEntry[];
 }): TrueForgeApi.ModelProviderManifest {
   const models = req.models.map(toHarnessModelEntry);
+  if (req.type === 'truefoundry') {
+    return { type: 'truefoundry', name: req.name, models };
+  }
   if (!isProviderType(req.type)) {
     throw new Error(`Unsupported model provider type: ${req.type}`);
   }
@@ -152,7 +162,7 @@ export function createModelProviderCatalog(
       return body.data.map(toUiModelProvider);
     },
     createModelProvider: async req => {
-      const apiKey = await resolveApiKey({ type: req.type, apiKey: req.apiKey });
+      const apiKey = req.type === 'truefoundry' ? '' : await resolveApiKey({ type: req.type, apiKey: req.apiKey });
       const body = await client.settings.modelProviders.create({
         manifest: toHarnessModelProvider({
           type: req.type,
@@ -166,7 +176,8 @@ export function createModelProviderCatalog(
     },
     updateModelProvider: async req => {
       // UI sends apiKey: "" when only models change; reuse the stored key.
-      const apiKey = await resolveApiKey({ id: req.id, type: req.type, apiKey: req.apiKey });
+      const apiKey =
+        req.type === 'truefoundry' ? '' : await resolveApiKey({ id: req.id, type: req.type, apiKey: req.apiKey });
       const body = await client.settings.modelProviders.createOrUpdate({
         manifest: toHarnessModelProvider({
           type: req.type,

@@ -57,6 +57,7 @@ if typing.TYPE_CHECKING:
     from .catalog_sandbox_provider import CatalogSandboxProvider
     from .catalog_skill import CatalogSkill
     from .catalog_skill_type import CatalogSkillType
+    from .catalog_true_foundry_model_provider import CatalogTrueFoundryModelProvider
     from .catalog_web_search_provider import CatalogWebSearchProvider
     from .catalog_well_known_decision_model_provider import CatalogWellKnownDecisionModelProvider
     from .catalog_well_known_decision_model_type import CatalogWellKnownDecisionModelType
@@ -331,7 +332,9 @@ if typing.TYPE_CHECKING:
     from .tool_response_event import ToolResponseEvent
     from .tool_response_required_event import ToolResponseRequiredEvent
     from .true_forge_system_tool_info import TrueForgeSystemToolInfo
+    from .true_foundry_configured_model import TrueFoundryConfiguredModel
     from .true_foundry_mcp_server_manifest import TrueFoundryMcpServerManifest
+    from .true_foundry_model_name import TrueFoundryModelName
     from .true_foundry_model_provider import TrueFoundryModelProvider
     from .true_foundry_registry_skill import TrueFoundryRegistrySkill
     from .true_foundry_system_tool_info import TrueFoundrySystemToolInfo
@@ -428,6 +431,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "CatalogSandboxProvider": ".catalog_sandbox_provider",
     "CatalogSkill": ".catalog_skill",
     "CatalogSkillType": ".catalog_skill_type",
+    "CatalogTrueFoundryModelProvider": ".catalog_true_foundry_model_provider",
     "CatalogWebSearchProvider": ".catalog_web_search_provider",
     "CatalogWellKnownDecisionModelProvider": ".catalog_well_known_decision_model_provider",
     "CatalogWellKnownDecisionModelType": ".catalog_well_known_decision_model_type",
@@ -702,7 +706,9 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ToolResponseEvent": ".tool_response_event",
     "ToolResponseRequiredEvent": ".tool_response_required_event",
     "TrueForgeSystemToolInfo": ".true_forge_system_tool_info",
+    "TrueFoundryConfiguredModel": ".true_foundry_configured_model",
     "TrueFoundryMcpServerManifest": ".true_foundry_mcp_server_manifest",
+    "TrueFoundryModelName": ".true_foundry_model_name",
     "TrueFoundryModelProvider": ".true_foundry_model_provider",
     "TrueFoundryRegistrySkill": ".true_foundry_registry_skill",
     "TrueFoundrySystemToolInfo": ".true_foundry_system_tool_info",
@@ -823,6 +829,7 @@ __all__ = [
     "CatalogSandboxProvider",
     "CatalogSkill",
     "CatalogSkillType",
+    "CatalogTrueFoundryModelProvider",
     "CatalogWebSearchProvider",
     "CatalogWellKnownDecisionModelProvider",
     "CatalogWellKnownDecisionModelType",
@@ -1097,7 +1104,9 @@ __all__ = [
     "ToolResponseEvent",
     "ToolResponseRequiredEvent",
     "TrueForgeSystemToolInfo",
+    "TrueFoundryConfiguredModel",
     "TrueFoundryMcpServerManifest",
+    "TrueFoundryModelName",
     "TrueFoundryModelProvider",
     "TrueFoundryRegistrySkill",
     "TrueFoundrySystemToolInfo",

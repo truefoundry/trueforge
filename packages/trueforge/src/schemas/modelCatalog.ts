@@ -9,6 +9,8 @@ import {
   ModelProviderTypeSchema,
   ReasoningEffortSchema,
   refineUniqueModels,
+  TrueFoundryConfiguredModelSchema,
+  TrueFoundryModelNameSchema,
 } from './modelProvider';
 
 /**
@@ -43,8 +45,17 @@ export const CatalogCustomModelProviderSchema = z
   .strict()
   .openapi('CatalogCustomModelProvider');
 
+export const CatalogTrueFoundryModelProviderSchema = z
+  .object({
+    type: z.literal('truefoundry'),
+    name: TrueFoundryModelNameSchema,
+    models: z.array(TrueFoundryConfiguredModelSchema).describe('Models available in this gateway account.'),
+  })
+  .strict()
+  .openapi('CatalogTrueFoundryModelProvider');
+
 export const CatalogModelProviderSchema = z
-  .union([CatalogWellKnownModelProviderSchema, CatalogCustomModelProviderSchema])
+  .union([CatalogWellKnownModelProviderSchema, CatalogCustomModelProviderSchema, CatalogTrueFoundryModelProviderSchema])
   .openapi('CatalogModelProvider');
 
 export const ModelCatalogFileSchema = z
@@ -66,5 +77,6 @@ export const GetModelProviderCatalogResponseSchema = z
   .openapi('GetModelProviderCatalogResponse');
 
 export type CatalogWellKnownModelProvider = z.infer<typeof CatalogWellKnownModelProviderSchema>;
+export type CatalogTrueFoundryModelProvider = z.infer<typeof CatalogTrueFoundryModelProviderSchema>;
 export type CatalogModelProvider = z.infer<typeof CatalogModelProviderSchema>;
 export type ModelCatalogFile = z.infer<typeof ModelCatalogFileSchema>;

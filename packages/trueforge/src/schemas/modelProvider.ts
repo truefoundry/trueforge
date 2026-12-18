@@ -66,6 +66,17 @@ export const ResolvedModelPropertiesSchema = z
   .describe('Model capability metadata and Auto routing support.')
   .openapi('ResolvedModelProperties');
 
+/**
+ * One half of a fully qualified `account/model` name, as TrueFoundry spells it (dots and underscores included),
+ * so it cannot use the local resource-name rule. Only `/` is reserved, since it separates the two halves.
+ */
+export const TrueFoundryModelNameSchema = z
+  .string()
+  .min(1)
+  .regex(/^[^/\s]+$/, 'must not contain "/" or whitespace')
+  .describe('Name as spelled on the TrueFoundry gateway.')
+  .openapi('TrueFoundryModelName');
+
 export const ConfiguredModelSchema = z
   .object({
     model_id: z.string().min(1).describe('Upstream, provider-specific identifier sent to the provider API.'),
@@ -75,6 +86,14 @@ export const ConfiguredModelSchema = z
   })
   .strict()
   .openapi('ConfiguredModel');
+
+/** A gateway model: a configured model named the way the gateway spells it. */
+export const TrueFoundryConfiguredModelSchema = ConfiguredModelSchema.extend({
+  name: TrueFoundryModelNameSchema,
+  available: z.boolean().optional().describe('False when a selected model is no longer available in the gateway.'),
+})
+  .strict()
+  .openapi('TrueFoundryConfiguredModel');
 
 /** Adds issues when two models share a `model_id` or a `name`. */
 export function refineUniqueModels(models: { model_id: string; name: string }[], ctx: z.RefinementCtx): void {
@@ -171,13 +190,17 @@ const AlibabaModelProviderSchema = wellKnownProviderSchema({
 }).openapi('AlibabaModelProvider');
 
 /**
- * Managed by TrueFoundry: modelled like `custom` (its own `base_url` + `auth`), but unnamed like a
- * well-known type. The gateway endpoint and passthrough token are populated by the store at runtime;
- * `auth` is stripped from API responses.
+ * TrueFoundry gateway provider account. Stored rows hold only `name` and selected `models`;
+ * `base_url` and `auth` are populated from the gateway at read time and never persisted.
  */
 const TrueFoundryModelProviderSchema = ModelProviderManifestBaseSchema.extend({
   type: z.literal('truefoundry'),
-  base_url: z.url().describe('Base URL of the TrueFoundry AI gateway the models are invoked against.'),
+  name: TrueFoundryModelNameSchema,
+  models: z
+    .array(TrueFoundryConfiguredModelSchema)
+    .min(1)
+    .describe('Models selected from this gateway account (at least one).'),
+  base_url: z.url().optional().describe('Base URL of the TrueFoundry AI gateway the models are invoked against.'),
   auth: ModelProviderAuthSchema.optional(),
 })
   .strict()
@@ -223,15 +246,15 @@ const ModelProviderBodySchema = z
 
 export const ModelProviderManifestSchema = ModelProviderBodySchema.openapi('ModelProviderManifest');
 
-/** The row's key: only `custom` carries a name of its own. */
+/** The row's key: `custom` and `truefoundry` carry a name of their own. */
 export function modelProviderName(provider: ModelProviderManifest): ResourceName {
-  return provider.type === 'custom' ? provider.name : provider.type;
+  return provider.type === 'custom' || provider.type === 'truefoundry' ? provider.name : provider.type;
 }
 
 /** Settings wire item: identity column plus nested manifest. */
 export const ConfiguredModelProviderSchema = z
   .object({
-    name: NameSchema,
+    name: TrueFoundryModelNameSchema,
     manifest: ModelProviderManifestSchema,
   })
   .strict()
