@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 
 import type { Artifact } from '../../server/types.js';
 import { useSlot } from '../../theme/SlotsProvider.js';
-import type { SandboxArtifact } from '../SandboxArtifactDownload.js';
+import type { SessionOutputFile } from '../../utils/sessionSandboxOutputs.js';
 import { SideDrawer } from '../primitives/SideDrawer.js';
 
 export type SessionArtifactsDrawerProps = {
@@ -23,9 +23,9 @@ export type SessionArtifactsDrawerProps = {
   /** When false, hides per-artifact share controls. Defaults to true. */
   shareEnabled?: boolean;
   /** Sandbox-generated files for this session (same Outputs list as the chat panel). */
-  outputFiles?: readonly SandboxArtifact[];
+  outputFiles?: readonly SessionOutputFile[];
   selectedOutputPath?: string;
-  onOpenOutput?: (file: SandboxArtifact) => void;
+  onOpenOutput?: (file: SessionOutputFile) => void;
   /** Right-pane preview (FilePreviewHost) or empty-state placeholder. */
   preview: ReactNode;
 };

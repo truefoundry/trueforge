@@ -11,7 +11,6 @@ import {
   folderIdsWithOpenFile,
   selectedArtifactKey,
 } from '../atoms/artifacts/artifactDisplay.js';
-import type { SandboxArtifact } from '../atoms/SandboxArtifactDownload.js';
 import { FilePreviewProvider, useFilePreview } from '../filePreview/FilePreviewContext.js';
 import { openFolderFilePath } from '../filePreview/folderFileTarget.js';
 import { ActiveSessionPermissionsProvider, useResourcePermissions } from '../hooks/useResourcePermissions.js';
@@ -20,7 +19,7 @@ import { queryKeys } from '../server/queryKeys.js';
 import { useOptionalArtifactServer, useServer } from '../server/ServerContext.js';
 import type { Artifact, SessionEventItem } from '../server/types.js';
 import { useSlot } from '../theme/SlotsProvider.js';
-import { sessionOutputFilesFromEvents } from '../utils/sessionSandboxOutputs.js';
+import { sessionOutputFilesFromEvents, type SessionOutputFile } from '../utils/sessionSandboxOutputs.js';
 import { FilePreviewFolderBrowserContainer } from './FilePreviewFolderBrowserContainer.js';
 import { FilePreviewHost } from './FilePreviewHost.js';
 
@@ -121,16 +120,14 @@ function SessionArtifactsDrawerBody({
   };
 
   const openOutput = useCallback(
-    (file: SandboxArtifact) => {
+    (file: SessionOutputFile) => {
       if (downloadSandboxFile == null) return;
-      const turnId: unknown = Reflect.get(file, 'turnId');
-      if (typeof turnId !== 'string' || turnId.length === 0) return;
-      track(AnalyticsEvents.Artifact.SESSIONS_DRAWER_OUTPUT_PREVIEW_OPENED, { turn_id: turnId });
+      track(AnalyticsEvents.Artifact.SESSIONS_DRAWER_OUTPUT_PREVIEW_OPENED, { turn_id: file.turnId });
       openFilePreview({
         name: file.name,
         path: file.path,
-        turnId,
-        load: () => downloadSandboxFile({ sessionId, turnId, path: file.path }),
+        turnId: file.turnId,
+        load: () => downloadSandboxFile({ sessionId, turnId: file.turnId, path: file.path }),
       });
     },
     [downloadSandboxFile, openFilePreview, sessionId, track],
