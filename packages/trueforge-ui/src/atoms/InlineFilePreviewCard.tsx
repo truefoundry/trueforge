@@ -263,15 +263,18 @@ export function InlineFilePreviewCard({
         enlarged ? 'border-primary-button-bg' : 'border-border',
       )}
     >
-      <button
-        type="button"
-        onClick={onEnlarge}
-        aria-pressed={enlarged}
-        aria-label={`Enlarge preview of ${name}`}
-        className="block w-full cursor-pointer text-left"
-      >
-        <Thumbnail name={name} view={view} />
-      </button>
+      <div className="relative">
+        <div aria-hidden="true" inert>
+          <Thumbnail name={name} view={view} />
+        </div>
+        <button
+          type="button"
+          onClick={onEnlarge}
+          aria-pressed={enlarged}
+          aria-label={`Enlarge preview of ${name}`}
+          className="absolute inset-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-button-bg"
+        />
+      </div>
       <footer className="flex items-center gap-1 border-t border-border px-2.5 py-1.5">
         <span className="min-w-0 flex-1 truncate text-sm text-text-primary">{name}</span>
         {showArtifactBadge ? (
