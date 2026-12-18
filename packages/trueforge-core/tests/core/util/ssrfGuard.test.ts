@@ -1,5 +1,6 @@
+import type { LookupAddress, LookupAllOptions } from 'node:dns';
 import http from 'node:http';
-import { fetch as undiciFetch, Response as UndiciResponse } from 'undici';
+import { Agent, fetch as undiciFetch, Response as UndiciResponse } from 'undici';
 import {
   configureOutboundFetches,
   defaultMcpOutboundFetchOptions,
@@ -9,17 +10,41 @@ import {
   modelSsrfFetch,
   ssrfFetch,
 } from '../../../src/core/util/outboundFetch';
-import { assertSafeOutboundUrl, configureOutboundUrlGuard } from '../../../src/core/util/ssrfGuard';
+import {
+  assertSafeOutboundUrl,
+  configureOutboundUrlGuard,
+  createOutboundFetch,
+} from '../../../src/core/util/ssrfGuard';
 
 jest.mock('undici', () => {
   const actual = jest.requireActual<typeof import('undici')>('undici');
   return {
     ...actual,
+    Agent: jest.fn((...args: ConstructorParameters<typeof actual.Agent>) => new actual.Agent(...args)),
     fetch: jest.fn((...args: Parameters<typeof actual.fetch>) => actual.fetch(...args)),
   };
 });
 
+jest.mock('node:dns', () => {
+  const actual = jest.requireActual<typeof import('node:dns')>('node:dns');
+  return { ...actual, lookup: jest.fn(actual.lookup) };
+});
+
+jest.mock('node:dns/promises', () => ({
+  ...jest.requireActual<typeof import('node:dns/promises')>('node:dns/promises'),
+  lookup: jest.fn(),
+}));
+
 const mockedUndiciFetch = jest.mocked(undiciFetch);
+const mockedDnsLookup = jest.requireMock<{ lookup: jest.Mock<Promise<LookupAddress[]>, []> }>(
+  'node:dns/promises',
+).lookup;
+const mockedSocketDnsLookup = jest.requireMock<{
+  lookup: jest.Mock<
+    void,
+    [string, LookupAllOptions, (error: NodeJS.ErrnoException | null, addresses: LookupAddress[]) => void]
+  >;
+}>('node:dns').lookup;
 
 function resetOutbound(): void {
   configureOutboundUrlGuard({ allowedHosts: [], blockedHosts: [] });
@@ -31,6 +56,7 @@ function resetOutbound(): void {
 }
 
 afterEach(() => {
+  mockedDnsLookup.mockReset();
   mockedUndiciFetch.mockReset();
   mockedUndiciFetch.mockImplementation((...args) =>
     jest.requireActual<typeof import('undici')>('undici').fetch(...args),
@@ -57,6 +83,26 @@ async function closeServer(server: http.Server): Promise<void> {
 }
 
 describe('assertSafeOutboundUrl', () => {
+  it('applies IPv4 rules to well-known NAT64 literals', async () => {
+    for (const address of ['64:ff9b::808:808', '64:ff9b:0:0:0:0:808:808', '64:ff9b::0808:0808']) {
+      await expect(assertSafeOutboundUrl(`https://[${address}]/`)).resolves.toBeUndefined();
+    }
+    for (const address of ['64:ff9b::a00:1', '64:ff9b::7f00:1', '64:ff9b::', '64:ff9b::1', '64:ff9b:1::808:808']) {
+      await expect(assertSafeOutboundUrl(`https://[${address}]/`)).rejects.toThrow(/blocked/);
+    }
+  });
+
+  it('applies IPv4 rules to all DNS64 answers', async () => {
+    mockedDnsLookup.mockResolvedValueOnce([{ address: '64:ff9b::808:808', family: 6 }]);
+    await expect(assertSafeOutboundUrl('https://provider.example.com/')).resolves.toBeUndefined();
+
+    mockedDnsLookup.mockResolvedValueOnce([
+      { address: '64:ff9b::808:808', family: 6 },
+      { address: '64:ff9b::a00:1', family: 6 },
+    ]);
+    await expect(assertSafeOutboundUrl('https://provider.example.com/')).rejects.toThrow(/OUTBOUND_URL_ALLOWED_HOSTS/);
+  });
+
   it('rejects private, loopback, and link-local literals', async () => {
     await expect(assertSafeOutboundUrl('http://10.0.0.1/')).rejects.toThrow(/blocked/);
     await expect(assertSafeOutboundUrl('http://192.168.1.1/')).rejects.toThrow(/blocked/);
@@ -103,6 +149,32 @@ describe('assertSafeOutboundUrl', () => {
 });
 
 describe('ssrfFetch', () => {
+  it('applies IPv4 rules to DNS64 socket lookups', async () => {
+    const outbound = createOutboundFetch(defaultOutboundFetchOptions());
+    try {
+      const connect = jest.mocked(Agent).mock.lastCall?.[0]?.connect;
+      if (typeof connect !== 'object' || connect === null || !('lookup' in connect) || connect.lookup === undefined) {
+        throw new Error('expected a guarded lookup');
+      }
+      const records = [{ address: '64:ff9b::808:808', family: 6 }];
+      mockedSocketDnsLookup.mockImplementationOnce((_host, _options, callback) => callback(null, records));
+      const callback = jest.fn();
+      connect.lookup('provider.example.com', { all: true }, callback);
+      expect(callback).toHaveBeenLastCalledWith(null, records);
+
+      mockedSocketDnsLookup.mockImplementationOnce((_host, _options, callback) =>
+        callback(null, [...records, { address: '64:ff9b::a00:1', family: 6 }]),
+      );
+      connect.lookup('provider.example.com', { all: true }, callback);
+      expect(callback).toHaveBeenLastCalledWith(
+        expect.objectContaining({ message: expect.stringContaining('OUTBOUND_URL_ALLOWED_HOSTS') }),
+        '',
+      );
+    } finally {
+      await outbound.close();
+    }
+  });
+
   it('does not call fetch for a blocked URL', async () => {
     const fetchSpy = jest.spyOn(globalThis, 'fetch');
     await expect(ssrfFetch('http://169.254.169.254/')).rejects.toThrow(/blocked/);
