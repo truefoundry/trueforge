@@ -1,6 +1,8 @@
 import { MESSAGE_CUSTOM_KEY } from '@truefoundry/trueforge-assistant-ui-runtime';
 
 import { parseSandboxArtifacts, type SandboxArtifact } from '../atoms/SandboxArtifactDownload.js';
+import type { SessionEventItem } from '../server/types.js';
+import { MAIN_THREAD_ID } from './sessionEventTimeline.js';
 
 export type SessionOutputFile = SandboxArtifact & {
   turnId: string;
@@ -12,6 +14,8 @@ type MessageLike = {
   metadata?: { custom?: Record<string, unknown> };
   parts?: readonly { type: string; text?: string }[];
 };
+
+type ModelMessageEvent = Extract<SessionEventItem['event'], { type: 'model.message' }>;
 
 const SANDBOX_ARTIFACTS_FENCE_RE = /```sandbox_artifacts\s*\n([\s\S]*?)```/g;
 
@@ -32,6 +36,12 @@ function fenceBodies(text: string): string[] {
   return bodies;
 }
 
+function textsFromModelContent(content: ModelMessageEvent['content']): string[] {
+  if (typeof content === 'string') return content.length > 0 ? [content] : [];
+  if (!Array.isArray(content)) return [];
+  return content.flatMap(part => (part.type === 'text' && part.text.length > 0 ? [part.text] : []));
+}
+
 /** Collects sandbox-generated files from assistant messages, newest first. */
 export function sessionOutputFilesFromMessages(messages: readonly MessageLike[]): SessionOutputFile[] {
   const byPath = new Map<string, SessionOutputFile>();
@@ -43,6 +53,28 @@ export function sessionOutputFilesFromMessages(messages: readonly MessageLike[])
     for (const part of message.parts ?? []) {
       if (part.type !== 'text' || typeof part.text !== 'string') continue;
       for (const body of fenceBodies(part.text)) {
+        for (const file of parseSandboxArtifacts(body)) {
+          if (!byPath.has(file.path)) byPath.set(file.path, { ...file, turnId });
+        }
+      }
+    }
+  }
+  return [...byPath.values()];
+}
+
+/**
+ * Sessions detail already has events (no live chat messages). Walk root-thread
+ * model.message payloads newest-first so the drawer Outputs list matches chat.
+ */
+export function sessionOutputFilesFromEvents(events: readonly SessionEventItem[]): SessionOutputFile[] {
+  const byPath = new Map<string, SessionOutputFile>();
+  for (let index = events.length - 1; index >= 0; index--) {
+    const item = events[index];
+    if (item == null) continue;
+    const { event, turnId } = item;
+    if (event.type !== 'model.message' || event.threadId !== MAIN_THREAD_ID) continue;
+    for (const text of textsFromModelContent(event.content)) {
+      for (const body of fenceBodies(text)) {
         for (const file of parseSandboxArtifacts(body)) {
           if (!byPath.has(file.path)) byPath.set(file.path, { ...file, turnId });
         }

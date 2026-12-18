@@ -35,6 +35,7 @@ import { useSlot } from '../../theme/SlotsProvider.js';
 import { drainListPages } from '../../utils/drainListPages.js';
 import { getErrorMessage } from '../../utils/getErrorMessage.js';
 import { writeOpenScheduleByIdSearch } from '../../utils/scheduleShareUrl.js';
+import { sessionOutputFilesFromEvents } from '../../utils/sessionSandboxOutputs.js';
 import { buildAgentSessionShareHref, sessionTimeRangeFromCreatedAt } from '../../utils/sessionShareUrl.js';
 import { EmptyScreen } from '../EmptyScreen.js';
 import { cn } from '../lib/cn.js';
@@ -260,12 +261,14 @@ export function AgentSessions({
     queryClient,
   );
   const artifactCount = sessionArtifactsQuery.data?.length ?? 0;
+  const hasOutputs = useMemo(() => sessionOutputFilesFromEvents(detailEvents ?? []).length > 0, [detailEvents]);
   // Keep the control on a failed list and while that failed query retries. TanStack clears isError and
   // goes pending when refetching with no data; errorUpdateCount stays so we do not unmount mid-retry.
-  // Hide only after a successful empty list.
+  // Hide only after a successful empty saved list with no sandbox outputs either.
   const showArtifactsControl =
     artifactsSupported &&
-    ((sessionArtifactsQuery.isSuccess && artifactCount > 0) ||
+    (hasOutputs ||
+      (sessionArtifactsQuery.isSuccess && artifactCount > 0) ||
       sessionArtifactsQuery.isError ||
       (sessionArtifactsQuery.isPending && sessionArtifactsQuery.errorUpdateCount > 0));
 
@@ -460,6 +463,7 @@ export function AgentSessions({
               sessionId={selectedSessionId}
               open={artifactsDrawerOpen}
               onOpenChange={setArtifactsDrawerOpen}
+              events={detailEvents ?? []}
             />
           ) : null}
         </>
