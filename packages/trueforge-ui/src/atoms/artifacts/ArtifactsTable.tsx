@@ -116,7 +116,7 @@ export function ArtifactsTable({
       header: '',
       enableSorting: false,
       enableResizing: false,
-      meta: { cellStopPropagation: true },
+      meta: { cellClassName: 'text-right', cellStopPropagation: true },
       cell: ({ row }) => (
         <ArtifactRowActions
           artifact={row.original}
