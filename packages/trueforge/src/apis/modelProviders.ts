@@ -24,6 +24,7 @@ import {
   type ModelProviderManifest,
   type UpdateModelProviderRequest,
 } from '../schemas/modelProvider';
+import { TrueFoundryModelProviderStore } from '../truefoundry/TrueFoundryModelProviderStore';
 import { MissingStoredSecretError, resolveStoredSecretValue, toRedactedSecretValue } from '../utils/secretRedaction';
 
 export interface ModelProvidersRouterDeps<TTransaction> {
@@ -84,11 +85,25 @@ function resolveModelProviderManifestForWrite({
   };
 }
 
-export function toWireProvider(record: ModelProviderRecord): ConfiguredModelProvider {
+function toWireProvider(record: ModelProviderRecord): ConfiguredModelProvider {
   return {
     name: record.name,
     manifest: redactModelProvider(record.manifest),
   };
+}
+
+async function allowedGatewayModelNames<TTransaction>({
+  store,
+  tenant_id,
+  accountName,
+}: {
+  store: TrueFoundryModelProviderStore<TTransaction>;
+  tenant_id: string;
+  accountName: string;
+}): Promise<Set<string>> {
+  const catalog = await store.listGatewayCatalog({ tenant_id });
+  const account = catalog.find(entry => entry.type === 'truefoundry' && entry.name === accountName);
+  return new Set(account?.models.map(model => model.name) ?? []);
 }
 
 export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRouterDeps<TTransaction>) {
@@ -99,24 +114,37 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
   };
 
   const createHandler: RouteHandler<typeof createModelProviderRoute> = async c => {
+    const store = deps.resolveModelProviderStore(c);
     const body: CreateModelProviderRequest = c.req.valid('json');
     const requestContext = deps.resolveRequestContext(c);
     const provider = body.manifest;
     const name = modelProviderName(provider);
-    // Optional on the wire only for TrueFoundry selections, which the generic write path never accepts.
-    if (provider.base_url === undefined) {
-      throw new HTTPException(400, { message: 'base_url is required.' });
-    }
-    try {
-      await assertSafeOutboundUrl(provider.base_url);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : OUTBOUND_URL_BLOCKED;
-      throw new HTTPException(400, { message: message, cause: error });
+    if (provider.type === 'truefoundry') {
+      if (store instanceof TrueFoundryModelProviderStore) {
+        const allowed = await allowedGatewayModelNames({
+          store,
+          tenant_id: requestContext.tenant_id,
+          accountName: name,
+        });
+        if (provider.models.some(model => !allowed.has(model.name))) {
+          throw new HTTPException(400, { message: 'You do not have access to all models in the provided list.' });
+        }
+      }
+    } else {
+      if (provider.base_url === undefined) {
+        throw new HTTPException(400, { message: 'base_url is required.' });
+      }
+      try {
+        await assertSafeOutboundUrl(provider.base_url);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : OUTBOUND_URL_BLOCKED;
+        throw new HTTPException(400, { message: message, cause: error });
+      }
     }
     try {
       // Create has no prior row; redacted keep resolves to MissingStoredSecretError → 400.
       const manifest = resolveModelProviderManifestForWrite({ incoming: provider, existing: undefined });
-      const record = await deps.resolveModelProviderStore(c).createProvider({
+      const record = await store.createProvider({
         tenant_id: requestContext.tenant_id,
         name,
         manifest,
@@ -139,14 +167,25 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
     const requestContext = deps.resolveRequestContext(c);
     const provider = body.manifest;
     const name = modelProviderName(provider);
-    if (provider.base_url === undefined) {
-      throw new HTTPException(400, { message: 'base_url is required.' });
-    }
-    try {
-      await assertSafeOutboundUrl(provider.base_url);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : OUTBOUND_URL_BLOCKED;
-      throw new HTTPException(400, { message: message, cause: error });
+    let allowedGatewayModels: Set<string> | undefined;
+    if (provider.type === 'truefoundry') {
+      if (store instanceof TrueFoundryModelProviderStore) {
+        allowedGatewayModels = await allowedGatewayModelNames({
+          store,
+          tenant_id: requestContext.tenant_id,
+          accountName: name,
+        });
+      }
+    } else {
+      if (provider.base_url === undefined) {
+        throw new HTTPException(400, { message: 'base_url is required.' });
+      }
+      try {
+        await assertSafeOutboundUrl(provider.base_url);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : OUTBOUND_URL_BLOCKED;
+        throw new HTTPException(400, { message: message, cause: error });
+      }
     }
     try {
       // Lock → resolve secret from that snapshot → upsert, all in one txn so concurrent keep
@@ -154,6 +193,14 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
       const outcome = await deps.withTransaction(
         async (transaction): Promise<{ conflict: string } | { conflict: undefined; record: ModelProviderRecord }> => {
           const existing = await store.getProviderForUpdate({ tenant_id: requestContext.tenant_id, name }, transaction);
+          if (allowedGatewayModels !== undefined) {
+            const existingNames = new Set(existing?.manifest.models.map(model => model.name) ?? []);
+            if (
+              provider.models.some(model => !allowedGatewayModels.has(model.name) && !existingNames.has(model.name))
+            ) {
+              throw new HTTPException(400, { message: 'You do not have access to all models in the provided list.' });
+            }
+          }
           const manifest = resolveModelProviderManifestForWrite({
             incoming: provider,
             existing: existing?.manifest,

@@ -20,7 +20,6 @@ import { createConfigurationRouter } from './apis/configuration';
 import { createMcpOAuthRouter } from './apis/mcpOAuth';
 import { createMcpServersRouter } from './apis/mcpServers';
 import { createModelProvidersRouter } from './apis/modelProviders';
-import { createModelSelectionRouter } from './apis/modelSelection';
 import { createModelsRouter } from './apis/models';
 import { createPermissionsRouter } from './apis/permissions';
 import { createRoleAssignmentsRouter } from './apis/roleAssignments';
@@ -659,19 +658,6 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
       createModelProvidersRouter({
         resolveModelProviderStore: c => deps.resolveModelProviderStore({ c }),
         resolveAgentStore: resolveHttpAgentStore,
-        withTransaction: deps.withTransaction,
-        resolveRequestContext,
-      }),
-      adminAuthMiddleware,
-    ),
-  );
-  app.route(
-    '/api/v1/settings/models',
-    withAuth(
-      createModelSelectionRouter({
-        resolveModelProviderStore: c => deps.resolveModelProviderStore({ c }),
-        resolveAgentStore: resolveHttpAgentStore,
-        configurationStore: deps.configurationStore,
         withTransaction: deps.withTransaction,
         resolveRequestContext,
       }),

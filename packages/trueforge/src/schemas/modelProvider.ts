@@ -7,7 +7,6 @@ import {
   ROOT_ROUTING_CATEGORIES,
   SUPPORTED_REASONING_EFFORTS,
   VERCEL_AI_PROVIDER_NAMES,
-  parseModelFqn,
 } from '@truefoundry/trueforge-core/core';
 import { NameSchema, uniqueNames, type ResourceName } from './common';
 
@@ -290,15 +289,6 @@ export const ListModelProvidersResponseSchema = z
 
 export const DeleteModelProviderResponseSchema = z.object({}).openapi('DeleteModelProviderResponse');
 
-export const UpdateModelSelectionRequestSchema = z
-  .object({
-    names: z
-      .array(z.string().refine(name => parseModelFqn(name) !== undefined, 'Use the full model name, account/model.'))
-      .describe('Full names (account/model) of the tenant’s selected models. Empty resets to all gateway models.'),
-  })
-  .strict()
-  .openapi('UpdateModelSelectionRequest');
-
 /** Provider identity on the models list read view. */
 export const AvailableModelProviderSchema = z
   .object({
@@ -337,7 +327,6 @@ export type ModelProviderManifest = z.infer<typeof ModelProviderManifestSchema>;
 export type ConfiguredModelProvider = z.infer<typeof ConfiguredModelProviderSchema>;
 export type CreateModelProviderRequest = z.infer<typeof CreateModelProviderRequestSchema>;
 export type UpdateModelProviderRequest = z.infer<typeof UpdateModelProviderRequestSchema>;
-export type UpdateModelSelectionRequest = z.infer<typeof UpdateModelSelectionRequestSchema>;
 export type AvailableModelProvider = z.infer<typeof AvailableModelProviderSchema>;
 export type AutoRouting = z.infer<typeof AutoRoutingSchema>;
 export type AvailableModel = z.infer<typeof AvailableModelSchema>;

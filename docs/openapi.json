@@ -7950,22 +7950,6 @@
         ],
         "type": "object"
       },
-      "UpdateModelSelectionRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "names": {
-            "description": "Full names (account/model) of the tenant’s selected models. Empty resets to all gateway models.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "names"
-        ],
-        "type": "object"
-      },
       "UpdateRoleAssignmentsRequest": {
         "additionalProperties": false,
         "properties": {
@@ -15190,82 +15174,6 @@
           "modelProviders"
         ],
         "x-fern-sdk-method-name": "delete"
-      }
-    },
-    "/api/v1/settings/models": {
-      "put": {
-        "description": "Replaces the tenant’s selected TrueFoundry models across all gateway accounts in one transaction.",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateModelSelectionRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ListModelProvidersResponse"
-                }
-              }
-            },
-            "description": "Updated configured model providers"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RequestErrorResponse"
-                }
-              }
-            },
-            "description": "Invalid request body or inaccessible model name."
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RequestErrorResponse"
-                }
-              }
-            },
-            "description": "OIDC is configured and the request has no valid session cookie."
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RequestErrorResponse"
-                }
-              }
-            },
-            "description": "OIDC is configured and the caller is authenticated but not an admin."
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RequestErrorResponse"
-                }
-              }
-            },
-            "description": "A removed model is still referenced by a saved agent or an active Auto candidate list."
-          }
-        },
-        "summary": "Set selected models across accounts",
-        "tags": [
-          "Models"
-        ],
-        "x-fern-sdk-group-name": [
-          "settings",
-          "models"
-        ],
-        "x-fern-sdk-method-name": "set_selection"
       }
     },
     "/api/v1/settings/sandbox-providers": {

@@ -11,7 +11,6 @@ import {
   GetModelProviderResponseSchema,
   ListModelProvidersResponseSchema,
   UpdateModelProviderRequestSchema,
-  UpdateModelSelectionRequestSchema,
 } from '../schemas/modelProvider';
 import { OpenApiTag } from './openapiTags';
 
@@ -142,44 +141,6 @@ export const deleteModelProviderRoute = createRoute({
     424: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
       description: 'Unsupported operation because the model providers are managed by external system',
-    },
-  },
-});
-
-export const putModelSelectionRoute = createRoute({
-  method: 'put',
-  path: '/',
-  tags: [OpenApiTag.MODELS],
-  summary: 'Set selected models across accounts',
-  description: 'Replaces the tenant’s selected TrueFoundry models across all gateway accounts in one transaction.',
-  'x-fern-sdk-group-name': ['settings', 'models'],
-  'x-fern-sdk-method-name': 'set_selection',
-  request: {
-    body: {
-      content: { 'application/json': { schema: UpdateModelSelectionRequestSchema } },
-      required: true,
-    },
-  },
-  responses: {
-    200: {
-      content: { 'application/json': { schema: ListModelProvidersResponseSchema } },
-      description: 'Updated configured model providers',
-    },
-    400: {
-      content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Invalid request body or inaccessible model name.',
-    },
-    401: {
-      content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'OIDC is configured and the request has no valid session cookie.',
-    },
-    403: {
-      content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'OIDC is configured and the caller is authenticated but not an admin.',
-    },
-    409: {
-      content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'A removed model is still referenced by a saved agent or an active Auto candidate list.',
     },
   },
 });

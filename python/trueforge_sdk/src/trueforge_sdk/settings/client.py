@@ -13,7 +13,6 @@ if typing.TYPE_CHECKING:
     from .mcp_servers.client import AsyncMcpServersClient, McpServersClient
     from .memory_providers.client import AsyncMemoryProvidersClient, MemoryProvidersClient
     from .model_providers.client import AsyncModelProvidersClient, ModelProvidersClient
-    from .models.client import AsyncModelsClient, ModelsClient
     from .sandbox_providers.client import AsyncSandboxProvidersClient, SandboxProvidersClient
     from .skills.client import AsyncSkillsClient, SkillsClient
     from .web_search_providers.client import AsyncWebSearchProvidersClient, WebSearchProvidersClient
@@ -28,7 +27,6 @@ class SettingsClient:
         self._mcp_servers: typing.Optional[McpServersClient] = None
         self._memory_providers: typing.Optional[MemoryProvidersClient] = None
         self._model_providers: typing.Optional[ModelProvidersClient] = None
-        self._models: typing.Optional[ModelsClient] = None
         self._sandbox_providers: typing.Optional[SandboxProvidersClient] = None
         self._skills: typing.Optional[SkillsClient] = None
         self._web_search_providers: typing.Optional[WebSearchProvidersClient] = None
@@ -85,14 +83,6 @@ class SettingsClient:
         return self._model_providers
 
     @property
-    def models(self):
-        if self._models is None:
-            from .models.client import ModelsClient  # noqa: E402
-
-            self._models = ModelsClient(client_wrapper=self._client_wrapper)
-        return self._models
-
-    @property
     def sandbox_providers(self):
         if self._sandbox_providers is None:
             from .sandbox_providers.client import SandboxProvidersClient  # noqa: E402
@@ -126,7 +116,6 @@ class AsyncSettingsClient:
         self._mcp_servers: typing.Optional[AsyncMcpServersClient] = None
         self._memory_providers: typing.Optional[AsyncMemoryProvidersClient] = None
         self._model_providers: typing.Optional[AsyncModelProvidersClient] = None
-        self._models: typing.Optional[AsyncModelsClient] = None
         self._sandbox_providers: typing.Optional[AsyncSandboxProvidersClient] = None
         self._skills: typing.Optional[AsyncSkillsClient] = None
         self._web_search_providers: typing.Optional[AsyncWebSearchProvidersClient] = None
@@ -181,14 +170,6 @@ class AsyncSettingsClient:
 
             self._model_providers = AsyncModelProvidersClient(client_wrapper=self._client_wrapper)
         return self._model_providers
-
-    @property
-    def models(self):
-        if self._models is None:
-            from .models.client import AsyncModelsClient  # noqa: E402
-
-            self._models = AsyncModelsClient(client_wrapper=self._client_wrapper)
-        return self._models
 
     @property
     def sandbox_providers(self):

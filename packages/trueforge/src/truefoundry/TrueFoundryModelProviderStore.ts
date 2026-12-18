@@ -1,3 +1,4 @@
+import { HTTPException } from 'hono/http-exception';
 import type { Logger } from 'winston';
 import type { RequestContext } from '../auth/identity';
 import type { AgentRecord } from '../db/agentStore';
@@ -23,7 +24,6 @@ import {
   type ResolveGatewayAuthorization,
   type ResolveServiceFoundryAuthorization,
 } from './accessToken';
-import { trueFoundryManaged } from './errors';
 import { gatewayMetadataHeadersForTurn } from './gatewayMetadata';
 import {
   filterEnvModels,
@@ -130,62 +130,19 @@ export class TrueFoundryModelProviderStore<TTransaction = never> implements IMod
     input: GetModelProviderForUpdateInput,
     transaction: TTransaction,
   ): Promise<ModelProviderRecord | undefined> {
-    void input;
-    void transaction;
-    return trueFoundryManaged();
+    return this.#inner.getProviderForUpdate(input, transaction);
   }
 
   createProvider(input: CreateModelProviderInput, transaction?: TTransaction): Promise<ModelProviderRecord> {
-    void input;
-    void transaction;
-    return trueFoundryManaged();
+    return this.#inner.createProvider({ ...input, manifest: toStoredManifest(input.manifest) }, transaction);
   }
 
   upsertProvider(input: UpsertModelProviderInput, transaction?: TTransaction): Promise<ModelProviderRecord> {
-    void input;
-    void transaction;
-    return trueFoundryManaged();
+    return this.#inner.upsertProvider({ ...input, manifest: toStoredManifest(input.manifest) }, transaction);
   }
 
   deleteProvider(input: DeleteModelProviderInput, transaction?: TTransaction): Promise<boolean> {
-    void input;
-    void transaction;
-    return trueFoundryManaged();
-  }
-
-  /**
-   * Replaces the stored selection with one row per gateway account. Generic provider writes stay closed so the
-   * selection endpoint, which runs the agent and Auto checks first, is the only way to narrow or widen it.
-   * Rows that are not TrueFoundry selections are left untouched.
-   */
-  async replaceSelection(
-    input: { tenant_id: string; accounts: { name: string; modelNames: string[] }[] },
-    transaction?: TTransaction,
-  ): Promise<void> {
-    const keep = new Set(input.accounts.map(account => account.name));
-    for (const row of await this.listSelection({ tenant_id: input.tenant_id }, transaction)) {
-      if (!keep.has(row.name)) {
-        await this.#inner.deleteProvider({ tenant_id: input.tenant_id, name: row.name }, transaction);
-      }
-    }
-    for (const account of input.accounts) {
-      await this.#inner.upsertProvider(
-        {
-          tenant_id: input.tenant_id,
-          name: account.name,
-          manifest: {
-            type: 'truefoundry',
-            name: account.name,
-            models: account.modelNames.map(modelName => ({
-              name: modelName,
-              model_id: `${account.name}/${modelName}`,
-              properties: {},
-            })),
-          },
-        },
-        transaction,
-      );
-    }
+    return this.#inner.deleteProvider(input, transaction);
   }
 
   async listModels(input: ListModelProvidersInput, transaction?: TTransaction): Promise<ModelInfo[]> {
@@ -303,6 +260,23 @@ function groupModelsByAccount(models: TrueFoundryEnabledModel[]): [string, TrueF
     }
   }
   return [...byAccount.entries()].sort(([left], [right]) => left.localeCompare(right));
+}
+
+function toStoredManifest(manifest: ModelProviderManifest): ModelProviderManifest {
+  if (manifest.type !== 'truefoundry') {
+    throw new HTTPException(400, {
+      message: 'Only truefoundry model providers can be configured in TrueFoundry mode.',
+    });
+  }
+  return {
+    type: 'truefoundry',
+    name: manifest.name,
+    models: manifest.models.map(model => ({
+      name: model.name,
+      model_id: `${manifest.name}/${model.name}`,
+      properties: {},
+    })),
+  };
 }
 
 function toManifest(input: {
