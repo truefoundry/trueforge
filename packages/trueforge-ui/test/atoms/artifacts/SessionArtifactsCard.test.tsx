@@ -173,8 +173,8 @@ describe('SessionArtifactsCard', () => {
         selectedKey={undefined}
         onOpen={vi.fn()}
         outputFiles={[
-          { name: 'report.csv', path: '/tmp/report.csv' },
-          { name: 'notes.txt', path: '/tmp/notes.txt' },
+          { name: 'report.csv', path: '/tmp/report.csv', turnId: 't1' },
+          { name: 'notes.txt', path: '/tmp/notes.txt', turnId: 't1' },
         ]}
       />,
     );
@@ -183,6 +183,22 @@ describe('SessionArtifactsCard', () => {
     expect(screen.getByRole('region', { name: 'Saved artifacts' })).toBeInTheDocument();
     expect(screen.getByText('report.csv')).toBeInTheDocument();
     expect(screen.getByText('notes.txt')).toBeInTheDocument();
+  });
+
+  it('opens an output file on row click', () => {
+    const onOpenOutput = vi.fn();
+    render(
+      <SessionArtifactsCard
+        artifacts={[]}
+        selectedKey={undefined}
+        onOpen={vi.fn()}
+        outputFiles={[{ name: 'report.csv', path: '/tmp/report.csv', turnId: 't1' }]}
+        onOpenOutput={onOpenOutput}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'report.csv' }));
+    expect(onOpenOutput).toHaveBeenCalledWith({ name: 'report.csv', path: '/tmp/report.csv', turnId: 't1' });
   });
 
   it('does not show a scroll arrow when the list fits', () => {

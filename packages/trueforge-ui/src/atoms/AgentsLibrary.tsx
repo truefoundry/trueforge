@@ -234,7 +234,7 @@ function AgentConfigurationSummary({
   return (
     <div className={cn('flex min-w-0 flex-col gap-0.5', className)}>
       {modelLabel != null ? (
-        <Tooltip content={modelTitle}>
+        <Tooltip content={modelTitle} side="bottom">
           <span className="truncate text-sm text-text-primary" aria-label={modelTitle}>
             {modelLabel}
           </span>
@@ -249,6 +249,7 @@ function AgentConfigurationSummary({
           {mcpCount > 0 ? (
             <Tooltip
               content={mountNamesTooltip({ title: 'MCP', names: mcpNames })}
+              side="bottom"
               className="max-w-xs whitespace-normal"
             >
               <span className="cursor-default" aria-label={`MCP: ${mcpNames.join(', ')}`}>
@@ -263,6 +264,7 @@ function AgentConfigurationSummary({
                 title: skillsCount === 1 ? 'Skill' : 'Skills',
                 names: skillNames,
               })}
+              side="bottom"
               className="max-w-xs whitespace-normal"
             >
               <span className="cursor-default" aria-label={`Skills: ${skillNames.join(', ')}`}>
@@ -439,7 +441,7 @@ function AgentSchedulesBadge({
       onClick={onOpen}
     >
       {activeCount > 0 ? (
-        <Tooltip content={scheduleNamesTooltip(summary.activeNames)} className="whitespace-normal">
+        <Tooltip content={scheduleNamesTooltip(summary.activeNames)} side="bottom" className="whitespace-normal">
           <span className="inline-flex items-center gap-1 rounded-md border border-emerald-600/30 bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:border-emerald-400/35 dark:bg-emerald-500/15 dark:text-emerald-300">
             <Icon name="calendar-clock" className="size-3.5 shrink-0" />
             <span>{activeCount} Active</span>
@@ -447,7 +449,7 @@ function AgentSchedulesBadge({
         </Tooltip>
       ) : null}
       {pausedCount > 0 ? (
-        <Tooltip content={scheduleNamesTooltip(summary.pausedNames)} className="whitespace-normal">
+        <Tooltip content={scheduleNamesTooltip(summary.pausedNames)} side="bottom" className="whitespace-normal">
           <span className="inline-flex items-center gap-1 rounded-md border border-amber-600/30 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-800 dark:border-amber-400/35 dark:bg-amber-500/15 dark:text-amber-300">
             {activeCount === 0 ? <Icon name="calendar-clock" className="size-3.5 shrink-0" /> : null}
             <span>{pausedCount} Paused</span>
@@ -566,7 +568,12 @@ export function AgentLibraryRow({
             <AgentSpendCell usage={usage} loading={usageLoading} agentName={agent.name} />
           </TableCell>
           <TableCell className="min-w-0 overflow-hidden">
-            <AgentLibrarySparklineCell points={usage?.dailyPoints} loading={usageLoading} agentName={agent.name} />
+            <AgentLibrarySparklineCell
+              points={usage?.dailyPoints}
+              loading={usageLoading}
+              agentName={agent.name}
+              totalSessions={usage?.totalSessions}
+            />
           </TableCell>
         </>
       ) : null}
@@ -803,7 +810,7 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
   if (!open) return null;
 
   // Headers + sort; body cells come from SlottedAgentLibraryRow via renderRow.
-  // Column widths come from DataTable defaults / user resize — no per-column size literals.
+  // Configuration and Sessions need more than the DataTable default so model names and count+sparkline fit.
   const columns: ColumnDef<AgentLibraryEntry>[] = [
     {
       accessorKey: 'name',
@@ -815,6 +822,8 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
       id: 'configuration',
       header: 'Configuration',
       enableSorting: false,
+      size: 240,
+      minSize: 140,
     },
     ...(showSchedulesColumn
       ? [
@@ -831,11 +840,14 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
             id: 'spend',
             header: agentLibraryUsageLabels.spend,
             enableSorting: false,
+            size: 140,
           } satisfies ColumnDef<AgentLibraryEntry>,
           {
             id: 'sessionsSparkline',
             header: agentLibraryUsageLabels.sessionsSparkline,
             enableSorting: false,
+            size: 200,
+            minSize: 140,
             meta: { headerClassName: 'whitespace-nowrap' },
           } satisfies ColumnDef<AgentLibraryEntry>,
         ]

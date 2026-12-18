@@ -6,10 +6,10 @@ import { useCanManageArtifact } from '../../hooks/useCanManageArtifact.js';
 import { Icon } from '../../icons/Icon.js';
 import type { Artifact } from '../../server/types.js';
 import { useSlot } from '../../theme/SlotsProvider.js';
+import type { SessionOutputFile } from '../../utils/sessionSandboxOutputs.js';
 import { cn } from '../lib/cn.js';
 import { Skeleton } from '../primitives/Skeleton.js';
 import { LightTooltip } from '../primitives/Tooltip.js';
-import type { SandboxArtifact } from '../SandboxArtifactDownload.js';
 import { artifactPreviewKey } from './artifactDisplay.js';
 import { SessionArtifactListItem, SessionArtifactsListPanel } from './SessionArtifactsList.js';
 
@@ -29,7 +29,10 @@ export type SessionArtifactsCardProps = {
   /** When false, hides the hover share control for every row. Rows also need artifact manage access. Defaults to true. */
   shareEnabled?: boolean;
   /** Sandbox-generated files for this session (not yet required to be saved). */
-  outputFiles?: readonly SandboxArtifact[];
+  outputFiles?: readonly SessionOutputFile[];
+  selectedOutputPath?: string;
+  /** Opens the same preview pane as a saved artifact row. */
+  onOpenOutput?: (file: SessionOutputFile) => void;
   className?: string;
 };
 
@@ -80,6 +83,8 @@ export function SessionArtifactsCard({
   foldersWithOpenFile,
   shareEnabled = true,
   outputFiles = [],
+  selectedOutputPath,
+  onOpenOutput,
   className,
 }: SessionArtifactsCardProps) {
   const [openFolders, setOpenFolders] = useState<ReadonlySet<string>>(new Set());
@@ -151,7 +156,11 @@ export function SessionArtifactsCard({
         >
           {outputFiles.map((file, index) => (
             <li key={file.path}>
-              <SessionArtifactListItem name={file.name} />
+              <SessionArtifactListItem
+                name={file.name}
+                selected={file.path === selectedOutputPath}
+                {...(onOpenOutput != null ? { onClick: () => onOpenOutput(file) } : {})}
+              />
               {index < outputFiles.length - 1 ? <div role="separator" className="bg-border mx-1 h-px" /> : null}
             </li>
           ))}
