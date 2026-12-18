@@ -655,7 +655,6 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
     withAuth(
       createModelProvidersRouter({
         resolveModelProviderStore: c => deps.resolveModelProviderStore({ c }),
-        resolveAgentStore: resolveHttpAgentStore,
         configurationStore: deps.configurationStore,
         withTransaction: deps.withTransaction,
         resolveRequestContext,

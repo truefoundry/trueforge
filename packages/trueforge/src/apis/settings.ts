@@ -51,7 +51,6 @@ export function createSettingsRouter<TTransaction>(deps: SettingsRouterDeps<TTra
     '/model-providers',
     createModelProvidersRouter({
       resolveModelProviderStore: c => deps.resolveModelProviderStore({ c }),
-      resolveAgentStore: deps.resolveAgentStore,
       configurationStore: deps.configurationStore,
       withTransaction: deps.withTransaction,
       resolveRequestContext: deps.resolveRequestContext,

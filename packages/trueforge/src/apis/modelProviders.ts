@@ -3,7 +3,6 @@ import { assertSafeOutboundUrl, OUTBOUND_URL_BLOCKED } from '@truefoundry/truefo
 import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { ResolveRequestContext } from '../auth/identity';
-import type { IAgentStore } from '../db/agentStore';
 import { removeAutoCandidateModels, type IConfigurationStore } from '../db/configurationStore';
 import {
   ModelProviderNameConflictError,
@@ -17,7 +16,6 @@ import {
   listModelProvidersRoute,
   putModelProviderRoute,
 } from '../routes/modelProviderRoutes';
-import { findCatalogUsageConflict } from '../runtime/catalogUsage';
 import type { CatalogTrueFoundryModelProvider } from '../schemas/modelCatalog';
 import {
   modelProviderName,
@@ -31,18 +29,9 @@ import { MissingStoredSecretError, resolveStoredSecretValue, toRedactedSecretVal
 
 export interface ModelProvidersRouterDeps<TTransaction> {
   resolveModelProviderStore: (c: Context) => IModelProviderStore<TTransaction>;
-  resolveAgentStore: (c: Context) => IAgentStore<TTransaction>;
   configurationStore: IConfigurationStore<TTransaction>;
   withTransaction: WithTransaction<TTransaction>;
   resolveRequestContext: ResolveRequestContext;
-}
-
-/** Thrown inside a transaction so a refused write rolls back what it already saved, such as pruned Auto candidates. */
-class ModelProviderInUseError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'ModelProviderInUseError';
-  }
 }
 
 /** Fully-qualified names an upsert would drop, so agents pointing at them can be caught first. */
@@ -330,45 +319,25 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
     const { name } = c.req.valid('param');
     const requestContext = deps.resolveRequestContext(c);
     const gatewayCatalog = await gatewayCatalogFor({ store, tenant_id: requestContext.tenant_id });
-    try {
-      const deleted = await deps.withTransaction(async transaction => {
-        const existing = await store.getProviderForUpdate({ tenant_id: requestContext.tenant_id, name }, transaction);
-        if (existing === undefined) {
-          return false;
-        }
-        // Agents name a model, not a provider, so the provider itself is the reference to check.
-        const conflict = await findCatalogUsageConflict(
-          {
-            agentStore: deps.resolveAgentStore(c),
-            tenant_id: requestContext.tenant_id,
-            entity: 'model_provider',
-            names: [name],
-          },
-          transaction,
-        );
-        if (conflict !== undefined) {
-          throw new ModelProviderInUseError(conflict);
-        }
-        await pruneAutoCandidates({
-          store,
-          configurationStore: deps.configurationStore,
-          tenant_id: requestContext.tenant_id,
-          names: existing.manifest.models.map(model => `${name}/${model.name}`),
-          catalog: gatewayCatalog,
-          transaction,
-        });
-        return store.deleteProvider({ tenant_id: requestContext.tenant_id, name }, transaction);
+    const deleted = await deps.withTransaction(async transaction => {
+      const existing = await store.getProviderForUpdate({ tenant_id: requestContext.tenant_id, name }, transaction);
+      if (existing === undefined) {
+        return false;
+      }
+      await pruneAutoCandidates({
+        store,
+        configurationStore: deps.configurationStore,
+        tenant_id: requestContext.tenant_id,
+        names: existing.manifest.models.map(model => `${name}/${model.name}`),
+        catalog: gatewayCatalog,
+        transaction,
       });
-      if (!deleted) {
-        return c.json({ error: { message: `Model provider not found: ${name}` } }, 404);
-      }
-      return c.json({}, 200);
-    } catch (error) {
-      if (error instanceof ModelProviderInUseError) {
-        return c.json({ error: { message: error.message } }, 409);
-      }
-      throw error;
+      return store.deleteProvider({ tenant_id: requestContext.tenant_id, name }, transaction);
+    });
+    if (!deleted) {
+      return c.json({ error: { message: `Model provider not found: ${name}` } }, 404);
     }
+    return c.json({}, 200);
   };
 
   const router = new OpenAPIHono();

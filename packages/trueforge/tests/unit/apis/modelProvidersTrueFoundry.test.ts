@@ -77,7 +77,6 @@ async function createRouter({ candidateModels, storedModels }: { candidateModels
   const router = mountWithErrorHandler(
     createModelProvidersRouter({
       resolveModelProviderStore: () => store,
-      resolveAgentStore: () => agentStore,
       configurationStore,
       withTransaction: callback => db.transaction().execute(callback),
       resolveRequestContext: () => requestContext,
@@ -184,7 +183,7 @@ describe('TrueFoundry model provider writes and Auto candidates', () => {
   });
 });
 
-describe('TrueFoundry refused writes store nothing', () => {
+describe('TrueFoundry model provider writes with agents in use', () => {
   async function createRouterWithAgentUsing({
     modelName,
     storedModels,
@@ -220,7 +219,7 @@ describe('TrueFoundry refused writes store nothing', () => {
     expect(rows.map(row => row.manifest.models.map(model => model.name))).toEqual([['gpt-4']]);
   });
 
-  it('DELETE of an account an agent uses returns 409 and keeps the stored row', async () => {
+  it('DELETE of an account an agent uses still removes its row', async () => {
     const { router, inner } = await createRouterWithAgentUsing({
       modelName: `${ACCOUNT}/gpt-4`,
       storedModels: ['gpt-4', 'gpt-5'],
@@ -228,8 +227,8 @@ describe('TrueFoundry refused writes store nothing', () => {
 
     const response = await router.request(`/${ACCOUNT}`, { method: 'DELETE' });
 
-    expect(response.status).toBe(409);
-    expect((await inner.listProviders({ tenant_id: TENANT })).map(row => row.name)).toEqual([ACCOUNT]);
+    expect(response.status).toBe(200);
+    expect(await inner.listProviders({ tenant_id: TENANT })).toEqual([]);
   });
 
   it('DELETE of an account that is not stored returns 404 and stores no rows', async () => {
