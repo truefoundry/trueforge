@@ -13,7 +13,12 @@ import { MAX_ATTACHED_ARTIFACTS } from '../../events/schema';
 import type { InstructionBuilder } from '../../InstructionBuilder';
 import { type CallToolResponse, isCallToolResponseResult, toolResultResponse } from '../../mcp/IMCPServer';
 import { defineTool, LocalToolMCP, type ToolDefinition } from '../../mcp/LocalToolMCP';
-import { type ArtifactOperation, elapsedSeconds, getOperationMetrics } from '../../observability/operationMetrics';
+import {
+  type ArtifactOperation,
+  type ArtifactOperationOutcome,
+  elapsedSeconds,
+  getOperationMetrics,
+} from '../../observability/operationMetrics';
 import type { ArtifactTransferFileResult } from '../../sandbox/artifacts/artifactTransfer';
 import { ArtifactTransferError, type HarnessSandbox, type SandboxInfo } from '../../sandbox/Sandbox';
 import type { AgentTracing } from '../../tracing/AgentTracing';
@@ -213,7 +218,7 @@ class ArtifactTools extends LocalToolMCP {
       return run();
     }
     const startedMs = performance.now();
-    let outcome: 'success' | 'error' = 'error';
+    let outcome: ArtifactOperationOutcome = 'error';
     try {
       const response = await run();
       outcome = isCallToolResponseResult(response) && response.result.isError === true ? 'error' : 'success';
