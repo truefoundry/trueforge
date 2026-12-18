@@ -23,7 +23,7 @@ permissions: {}
 jobs:
   generate:
     name: Generate OpenAPI and SDKs
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     environment: trueforge-internal
     timeout-minutes: 30
     # Bot pushes from this workflow would otherwise re-enter forever.
@@ -37,7 +37,7 @@ jobs:
       id-token: write
     steps:
       - name: Check out branch
-        uses: actions/checkout@v7
+        uses: useblacksmith/checkout@v1
         with:
           ref: ${{ github.ref_name }}
           persist-credentials: false

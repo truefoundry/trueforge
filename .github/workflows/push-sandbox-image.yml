@@ -42,7 +42,7 @@ jobs:
   print-uri:
     name: Print pushed image URI
     needs: [build]
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     steps:
       - env:
           IMAGE_URI: ${{ vars.TRUEFOUNDRY_ARTIFACTORY_PUBLIC_REPOSITORY }}/trueforge-sandbox:${{ github.sha }}
@@ -54,13 +54,13 @@ jobs:
     name: Open SANDBOX_IMAGE_URI pin PR
     if: github.ref == 'refs/heads/main'
     needs: [build]
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     environment: trueforge-internal
     permissions:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: useblacksmith/checkout@v1
         with:
           persist-credentials: false
 
