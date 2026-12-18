@@ -81,7 +81,6 @@ async function getOrCreateThreadSession<TTransaction>({
     external_id: null,
     created_by_subject: channelTurnSubject(agent),
     agent: { type: 'reference', id: agent.id, name: agent.name },
-    metadata: { 'tfg.source': 'channel' },
   });
   const held = await channelStore.getOrCreateChannelSubscription({
     tenant_id,

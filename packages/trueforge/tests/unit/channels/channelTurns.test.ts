@@ -146,7 +146,7 @@ describe('startChannelTurn', () => {
       created_by_subject: channelTurnSubject(agent),
       agent: { type: 'reference', id: agent.id, name: agent.name },
       source: null,
-      metadata: { 'tfg.source': 'channel' },
+      metadata: {},
     });
     expect(await channelStore.getChannelSubscription(subscriptionKey)).toMatchObject({ session_id: sessionId });
     expect(mockedStart).toHaveBeenCalledWith(
