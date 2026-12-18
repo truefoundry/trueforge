@@ -464,7 +464,9 @@ export function AgentSessions({
               open={artifactsDrawerOpen}
               onOpenChange={setArtifactsDrawerOpen}
               events={detailEvents ?? []}
-              eventsReady={detailEvents != null}
+              // Only the current `updatedAt` timeline counts as ready — retained events while
+              // that request is in flight must not lock auto-preview onto a saved artifact.
+              eventsReady={eventsQuery.data != null}
             />
           ) : null}
         </>

@@ -31,7 +31,8 @@ export type SessionArtifactsDrawerContainerProps = {
   /** Session timeline events; used to list sandbox Outputs in the drawer. */
   events?: readonly SessionEventItem[];
   /**
-   * False while the session timeline is still loading. Auto-preview waits so a late
+   * False until the current session timeline request has data (not retained/stale
+   * events while `updatedAt` refetch is in flight). Auto-preview waits so a late
    * Outputs list can win over the first saved artifact. Defaults to true for callers
    * that already have a final events list (or none).
    */
@@ -135,10 +136,10 @@ function SessionArtifactsDrawerBody({
     [downloadSandboxFile, openFilePreview, sessionId, track],
   );
 
-  // Prefer the first Output when present. Wait for eventsReady before falling back to a saved
-  // artifact so a still-loading timeline cannot lock auto-preview onto the wrong row.
+  // Prefer the first Output when present. Wait for the current timeline (eventsReady) so
+  // retained/stale events during an `updatedAt` refetch cannot lock auto-preview early.
   useEffect(() => {
-    if (!open || target != null || hasAutoSelectedRef.current) return;
+    if (!open || target != null || hasAutoSelectedRef.current || !eventsReady) return;
 
     const firstOutput = canPreviewOutputs ? outputFiles[0] : undefined;
     if (firstOutput != null) {
@@ -147,7 +148,7 @@ function SessionArtifactsDrawerBody({
       return;
     }
 
-    if (!eventsReady || loading || artifactServer == null) return;
+    if (loading || artifactServer == null) return;
     const first = artifacts[0];
     if (first == null) return;
     hasAutoSelectedRef.current = true;

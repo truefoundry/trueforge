@@ -228,6 +228,7 @@ describe('SessionArtifactsDrawerContainer', () => {
       artifacts,
       downloadSandboxFile,
     });
+    // Retained/stale timeline (no Outputs) while the current `updatedAt` request is still loading.
     const { rerender } = render(
       <SlotsProvider>
         <AnalyticsProvider track={track}>
