@@ -396,7 +396,7 @@ describe('ArtifactsPage', () => {
     expect(await screen.findByRole('dialog')).toHaveTextContent('Dummy site and all the files in this folder?');
   });
 
-  it('explains a deep link to a deleted artifact instead of showing the raw API error', async () => {
+  it('shows the API message when a deep link points to a deleted artifact', async () => {
     const notFound = Object.assign(new Error('Artifact not found: a1'), { statusCode: 404 });
     renderWith(
       createMockArtifactServer({
@@ -410,8 +410,7 @@ describe('ArtifactsPage', () => {
         <OpenArtifactRoute shared={false} />
       </ToasterProvider>,
     );
-    expect(await screen.findByText(/may have been removed/)).toBeInTheDocument();
-    expect(screen.queryByText(/Artifact not found: a1/)).not.toBeInTheDocument();
+    expect(await screen.findByText('Artifact not found: a1')).toBeInTheDocument();
   });
 
   it('deletes on confirm and refetches the list', async () => {
@@ -531,7 +530,7 @@ describe('ArtifactsPage folder artifacts', () => {
     );
   });
 
-  it('tells a viewer without access, instead of a generic failure, when the files are refused', async () => {
+  it('shows the API message, not a generic failure, when the files are refused', async () => {
     const forbidden = Object.assign(new Error('Forbidden'), { statusCode: 403 });
     const { server } = folderServer();
     renderWith({
@@ -542,7 +541,7 @@ describe('ArtifactsPage folder artifacts', () => {
 
     fireEvent.click(await screen.findByText('Dummy site'));
     const panel = await screen.findByRole('complementary', { name: 'Preview of index.html' });
-    expect(await within(panel).findAllByText("You don't have access to open this artifact.")).toHaveLength(2);
+    expect(await within(panel).findAllByText('Forbidden')).toHaveLength(2);
     expect(screen.queryByText("Couldn't load these files.")).not.toBeInTheDocument();
   });
 

@@ -145,7 +145,10 @@ export function SessionArtifactsCard({
           </button>
           {shareEnabled ? <ArtifactRowShare artifact={artifact} /> : null}
         </div>
-        {folderOpen ? <div className="pl-3">{renderFolderFiles(artifact)}</div> : null}
+        {/* Nesting goes through the tree's row padding so a selected file highlights edge to edge; text-xs matches the rows above. */}
+        {folderOpen ? (
+          <div className="[--folder-tree-indent:0.75rem] [&_button]:text-xs">{renderFolderFiles(artifact)}</div>
+        ) : null}
       </>
     );
   };

@@ -6,7 +6,6 @@ import { useToasterOptional } from '../containers/ToasterContainer.js';
 import type { FilePreviewPresentation } from '../filePreview/FilePreviewContext.js';
 import { useOptionalShellMode } from '../server/ShellModeContext.js';
 import type { Artifact, ArtifactServer } from '../server/types.js';
-import { artifactErrorMessage } from '../utils/artifactErrorMessage.js';
 import { artifactIdFromRef, artifactRef } from '../utils/artifactRef.js';
 
 type RoutePreview = {
@@ -97,8 +96,7 @@ export function useArtifactRoutePreview({
         }
       } catch (caught) {
         if (cancelled) return;
-        const friendly = artifactErrorMessage({ error: caught, fallback: '' });
-        toaster?.showError(friendly === '' ? caught : new Error(friendly, { cause: caught }));
+        toaster?.showError(caught);
         clearArtifactRefs();
       }
     };
