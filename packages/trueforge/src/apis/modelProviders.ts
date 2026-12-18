@@ -142,22 +142,43 @@ async function persistImplicitSelection<TTransaction>({
   }
 }
 
-/** In TrueFoundry mode the removed models also leave Auto's candidates, which the old selection endpoint handled. */
+/**
+ * In TrueFoundry mode the removed models leave Auto's candidates, and so do selected models the gateway no
+ * longer offers, since Auto cannot route to them.
+ */
 async function pruneAutoCandidates<TTransaction>({
   store,
   configurationStore,
   tenant_id,
   names,
+  catalog,
   transaction,
 }: {
   store: IModelProviderStore<TTransaction>;
   configurationStore: IConfigurationStore<TTransaction>;
   tenant_id: string;
   names: string[];
+  catalog: CatalogTrueFoundryModelProvider[] | undefined;
   transaction: TTransaction;
 }): Promise<void> {
-  if (store instanceof TrueFoundryModelProviderStore && names.length > 0) {
-    await removeAutoCandidateModels({ tenant_id, store: configurationStore, names, transaction });
+  if (!(store instanceof TrueFoundryModelProviderStore)) {
+    return;
+  }
+  const stripped = new Set(names);
+  if (catalog !== undefined) {
+    const offered = new Set(catalog.flatMap(account => account.models.map(model => `${account.name}/${model.name}`)));
+    const selection = await store.listSelection({ tenant_id }, transaction);
+    for (const row of selection) {
+      for (const model of row.manifest.models) {
+        const fqn = `${row.name}/${model.name}`;
+        if (!offered.has(fqn)) {
+          stripped.add(fqn);
+        }
+      }
+    }
+  }
+  if (stripped.size > 0) {
+    await removeAutoCandidateModels({ tenant_id, store: configurationStore, names: [...stripped], transaction });
   }
 }
 
@@ -279,6 +300,7 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
           configurationStore: deps.configurationStore,
           tenant_id: requestContext.tenant_id,
           names: droppedNames,
+          catalog: gatewayCatalog,
           transaction,
         });
         return store.upsertProvider({ tenant_id: requestContext.tenant_id, name, manifest }, transaction);
@@ -331,6 +353,7 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
           configurationStore: deps.configurationStore,
           tenant_id: requestContext.tenant_id,
           names: existing.manifest.models.map(model => `${name}/${model.name}`),
+          catalog: gatewayCatalog,
           transaction,
         });
         return store.deleteProvider({ tenant_id: requestContext.tenant_id, name }, transaction);
