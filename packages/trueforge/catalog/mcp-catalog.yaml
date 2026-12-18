@@ -132,3 +132,9 @@ mcp_servers:
       type: header
       headers:
         X-Api-Key: YOUR_SERPLY_API_KEY
+  - type: remote
+    name: yir
+    url: https://gateway.yir.ai/mcp
+    description: Generate images, video and audio through one API with models such as GPT Image, Nano Banana, Seedance, Kling and Veo. Sign in with your Yir account (OAuth); listing models and quoting prices are free, and each generation is charged to your Yir balance.
+    auth:
+      type: dcr
