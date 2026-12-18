@@ -37,6 +37,16 @@ Open **Settings → Models**, pick a provider, and paste your API key. Models fr
 
 The provider list comes from the shipped model catalog — see [Initial Setup](/harness/initial-setup#what-is-supported-out-of-the-box) for how catalogs work and how to change what the UI offers.
 
+## Connecting a TrueFoundry AI Gateway
+
+The `truefoundry` provider type connects a TrueFoundry AI Gateway. Leave out `models` when you save it, and TrueForge reads the gateway's `GET {base_url}/models` and adds every active chat model. Each model gets the gateway id as `model_id` (`tfy-managed/gpt-6.2-sol`) and a hyphen-only name (`gpt-6-2-sol`). The gateway does not report context lengths, so these are left unset. Save the provider again to pick up models added to or removed from the gateway; to choose models or set their properties yourself, list them in `models` as usual.
+
+```bash
+curl -X PUT http://localhost:8790/api/v1/settings/model-providers \
+  -H 'Content-Type: application/json' \
+  -d '{"manifest":{"type":"truefoundry","base_url":"https://<tenant>.truefoundry.cloud/api/llm","auth":{"api_key":"<gateway-key>"}}}'
+```
+
 ## Adding a custom provider
 
 Use the `custom` provider type for vLLM, Ollama, a corporate gateway, or any other OpenAI-compatible API. Custom providers are not in the catalog — you add them yourself with a base URL, API key, and the model IDs you want exposed.
