@@ -73,6 +73,12 @@ export type ParallelWebOperation = 'search' | 'extract';
 
 export type ParallelWebOutcome = 'success' | 'error';
 
+/** Artifact tool call. Artifact ids, tenant ids, and file names stay off the label. */
+export type ArtifactOperation = 'push' | 'pull' | 'list' | 'update';
+
+/** `error` covers any failed tool response, including caller errors such as a missing artifact. */
+export type ArtifactOperationOutcome = 'success' | 'error';
+
 /** How a Code Mode approval ended. `denied_by_user` is a person's deny; the rest are host-side. */
 export type CodeModeApprovalWaitOutcome = 'allowed' | 'denied_by_user' | 'expired' | 'run_ended' | 'turn_ended';
 
@@ -156,6 +162,11 @@ export interface OperationMetrics {
     durationSeconds: number;
   }): void;
   recordParallelWebPartialErrors(options: { count: number }): void;
+  recordArtifactOperation(options: {
+    operation: ArtifactOperation;
+    outcome: ArtifactOperationOutcome;
+    durationSeconds: number;
+  }): void;
   recordServiceFoundryRequest(options: {
     operation: ServiceFoundryOperation;
     outcome: ServiceFoundryOutcome;

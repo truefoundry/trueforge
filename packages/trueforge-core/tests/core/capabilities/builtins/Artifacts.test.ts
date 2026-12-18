@@ -18,6 +18,15 @@ import { ArtifactTransferError, type ArtifactTransferRun } from '../../../../src
 import { NOOP_AGENT_TRACING } from '../../../../src/core/tracing/NoopAgentTracing';
 import { makeSilentLogger } from '../../harnessMocks';
 
+const mockMetrics = {
+  recordArtifactOperation: jest.fn(),
+};
+
+jest.mock('../../../../src/core/observability/operationMetrics', () => ({
+  ...jest.requireActual('../../../../src/core/observability/operationMetrics'),
+  getOperationMetrics: () => mockMetrics,
+}));
+
 const SANDBOX_INFO = { sandbox_id: 'v1:test:raw-1' };
 const BASE_PATH = '/home/trueforge/report';
 const FILES = [
@@ -569,5 +578,38 @@ describe('update_artifact', () => {
     const { isError, body } = await update({ artifact_id: 'art-1', name: 'Renamed' });
     expect(isError).toBe(true);
     expect(body).toEqual({ error_message: expected });
+  });
+});
+
+describe('artifact operation metrics', () => {
+  beforeEach(() => {
+    mockMetrics.recordArtifactOperation.mockClear();
+  });
+
+  it('records a successful call with its operation', async () => {
+    const { list } = setup();
+    await list({});
+    expect(mockMetrics.recordArtifactOperation).toHaveBeenCalledTimes(1);
+    expect(mockMetrics.recordArtifactOperation).toHaveBeenCalledWith({
+      operation: 'list',
+      outcome: 'success',
+      durationSeconds: expect.any(Number),
+    });
+  });
+
+  it('records a failed tool response as an error', async () => {
+    const { update } = setup({ existing: undefined });
+    await update({ artifact_id: 'art-1', name: 'Renamed' });
+    expect(mockMetrics.recordArtifactOperation).toHaveBeenCalledWith(
+      expect.objectContaining({ operation: 'update', outcome: 'error' }),
+    );
+  });
+
+  it('records an error when the handler throws past its own catch', async () => {
+    const { pull } = setup({ existingError: new Error('db down') });
+    await expect(pull({ artifact_id: 'art-1' })).rejects.toThrow('db down');
+    expect(mockMetrics.recordArtifactOperation).toHaveBeenCalledWith(
+      expect.objectContaining({ operation: 'pull', outcome: 'error' }),
+    );
   });
 });

@@ -140,6 +140,19 @@ export function createOperationMetrics(registry: Registry): OperationMetrics {
     help: 'Page errors returned by a successful Parallel extract',
     registers: [registry],
   });
+  const artifactOperations = new Counter({
+    name: 'tfg_artifact_operations_total',
+    help: 'Artifact push, pull, list, and update tool calls',
+    labelNames: ['operation', 'outcome'],
+    registers: [registry],
+  });
+  const artifactDuration = new Histogram({
+    name: 'tfg_artifact_operation_duration_seconds',
+    help: 'Artifact tool call duration in seconds',
+    labelNames: ['operation', 'outcome'],
+    buckets: HTTP_REQUEST_DURATION_BUCKETS_SECONDS,
+    registers: [registry],
+  });
   const serviceFoundryRequests = new Counter({
     name: 'tfg_servicefoundry_requests_total',
     help: 'ServiceFoundry control-plane requests',
@@ -247,6 +260,10 @@ export function createOperationMetrics(registry: Registry): OperationMetrics {
     },
     recordParallelWebPartialErrors({ count }): void {
       parallelPartialErrors.inc(count);
+    },
+    recordArtifactOperation({ operation, outcome, durationSeconds }): void {
+      artifactOperations.inc({ operation, outcome });
+      artifactDuration.observe({ operation, outcome }, durationSeconds);
     },
     recordServiceFoundryRequest({ operation, outcome, statusClass, durationSeconds }): void {
       serviceFoundryRequests.inc({ operation, outcome, status_class: statusClass });
