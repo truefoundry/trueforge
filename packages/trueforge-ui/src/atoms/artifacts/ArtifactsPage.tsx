@@ -233,7 +233,7 @@ function ArtifactsPageBody() {
         modal={!previewFullPage}
         className={cn(previewFullPage && 'invisible')}
       >
-        <FilePreviewHost fillContainer fullPagePortalTarget={fullPagePortalTarget} fullPageBleed />
+        <FilePreviewHost fillContainer fullPagePortalTarget={fullPagePortalTarget} fullPageEdgeToEdge />
       </SideDrawer>
       {editing != null ? (
         <ArtifactEditDialog
