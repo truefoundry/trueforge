@@ -113,9 +113,11 @@ function AgentLibrarySparkline({
   if (points.length === 0 || points.every(point => point.value === 0)) {
     return (
       <span
-        className="bg-border/80 mt-3 block h-px w-20"
+        className="text-sm font-normal text-text-secondary/70"
         aria-label={`No sessions in the last ${String(AGENT_LIBRARY_SPARKLINE_DAYS)} days for ${agentName}`}
-      />
+      >
+        No data
+      </span>
     );
   }
 
@@ -211,17 +213,59 @@ function AgentLibrarySparkline({
   );
 }
 
+function AgentSessionsCount({
+  totalSessions,
+  agentName,
+}: {
+  totalSessions: number | null | undefined;
+  agentName: string;
+}) {
+  if (totalSessions == null) {
+    return (
+      <span
+        className="text-text-secondary text-sm tabular-nums"
+        aria-label={`Session count unavailable for ${agentName}`}
+      >
+        —
+      </span>
+    );
+  }
+  return (
+    <span
+      className="text-text-primary text-sm leading-none tabular-nums"
+      aria-label={`${String(totalSessions)} sessions`}
+    >
+      {totalSessions}
+    </span>
+  );
+}
+
+function hasSparklineActivity(points: readonly AgentLibraryDailyPoint[] | null | undefined): boolean {
+  return points != null && points.length > 0 && points.some(point => point.value !== 0);
+}
+
 export function AgentLibrarySparklineCell({
   points,
   loading,
   agentName,
+  totalSessions,
 }: {
   points: readonly AgentLibraryDailyPoint[] | null | undefined;
   loading: boolean;
   agentName: string;
+  totalSessions?: number | null;
 }) {
-  if (loading) return <Skeleton className="h-7 w-20 rounded" />;
-  return <AgentLibrarySparkline points={points} agentName={agentName} />;
+  if (loading) return <Skeleton className="h-7 w-28 rounded" />;
+  // Empty window: only the muted "No data" label — no count beside it.
+  if (!hasSparklineActivity(points)) {
+    return <AgentLibrarySparkline points={points} agentName={agentName} />;
+  }
+  return (
+    <div className="flex min-w-0 items-end gap-2">
+      <AgentLibrarySparkline points={points} agentName={agentName} />
+      <AgentSessionsCount totalSessions={totalSessions} agentName={agentName} />
+    </div>
+  );
 }
 
 export function AgentSpendCell({
@@ -286,7 +330,12 @@ export function AgentLibraryUsageCells({ usage, loading, agentName, showMetrics 
         <AgentSpendCell usage={usage} loading={loading} agentName={agentName} />
       </UsageField>
       <UsageField label={agentLibraryUsageLabels.sessionsSparkline}>
-        <AgentLibrarySparklineCell points={usage?.dailyPoints} loading={loading} agentName={agentName} />
+        <AgentLibrarySparklineCell
+          points={usage?.dailyPoints}
+          loading={loading}
+          agentName={agentName}
+          totalSessions={usage?.totalSessions}
+        />
       </UsageField>
     </div>
   );

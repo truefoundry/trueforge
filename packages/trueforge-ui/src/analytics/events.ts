@@ -119,6 +119,7 @@ export const AnalyticsEvents = {
     CHAT_PREVIEW_OPENED: 'trueforge.artifact.chat_preview_opened',
     SAVE_REQUESTED: 'trueforge.artifact.save_requested',
     SESSION_CARD_FOLDER_TOGGLED: 'trueforge.artifact.session_card_folder_toggled',
+    SESSION_CARD_OUTPUT_PREVIEW_OPENED: 'trueforge.artifact.session_card_output_preview_opened',
     SESSION_CARD_PREVIEW_OPENED: 'trueforge.artifact.session_card_preview_opened',
     SESSION_CARD_SHOW_MORE: 'trueforge.artifact.session_card_show_more',
     SESSION_CARD_TOGGLED: 'trueforge.artifact.session_card_toggled',
