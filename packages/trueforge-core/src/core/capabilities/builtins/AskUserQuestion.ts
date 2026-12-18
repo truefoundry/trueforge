@@ -34,6 +34,7 @@ export class AskUserQuestion extends ClientSideTool {
           'Rules:',
           '- Provide as many options as the question needs (0-5). When you include options, each must be a genuinely distinct, mutually exclusive outcome that meaningfully changes what you do next.',
           `- MUST NOT use <${OPENUI_SECTION_TAG}> for asking the user a question.`,
+          '- MUST NOT ask for permission to run a tool. Call the tool directly: when it needs approval, the harness asks the user and waits for their answer.',
           '- The user picks exactly one option — multi-select is not available.',
           '- Options must be mutually exclusive. If a valid choice is a combination of other options, include it as a separate option with the combined data.',
           '- Every option must commit the user to a specific outcome. Do not add an option whose purpose is to let the user describe, specify, or type their own answer. Do not add an option like "Other" or "Something else".',
