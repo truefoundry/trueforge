@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.191.0-rc.1
+
+### Patch Changes
+
+- 3e73d20: Prefetch session artifacts when opening session details and show the Artifacts control with a count only when the session has artifacts.
+- 411dfbb: Maximize and minimize the file preview instantly, without the clip-path animation that made it jitter.
+- 9a831a4: Open the session artifacts panel and refresh its listing when an artifact is saved during a live turn.
+- 94ec84b: Right-align and narrow the Artifacts table actions column so row menus sit on the table edge.
+- e58ce56: The artifacts listing table shows a Created by column after Updated.
+- 2ea8b7f: Add artifact sharing: an artifact access server port (viewer, editor and manager roles) with a role-assignments adapter, and a share popover with a copyable link and a role menu. Share is available from the artifacts table, the preview header and the session artifacts list, and a dedicated share route opens shared previews maximized.
+- 097e6fa: Add a `secondary` Badge variant for soft chips (same look as role Tags).
+- c1c6775: Show agent icon and name under the chat title in the history hover tip; place Agents, Schedules, schedule task, and agents-registry name tooltips below and text-anchored.
+- 6e13ef7: Add Delete to the Artifacts page row menu, shown to artifact managers. It asks for confirmation, then removes the artifact and its files. `ArtifactServer` gains `deleteArtifact`.
+
+  Artifact preview, folder list and deep-link errors now show the API's own message instead of fixed access and not-found copy.
+
+- 0a034f9: Simplify Agents Library metrics: show Total Spend with details on hover, and a 30d sessions sparkline instead of the cost graph.
+- Start the 0.191.0 release candidate line.
+- a011d4d: Shorten the schedule action label to "Run", keep New Chat unselected while the collapsed Chat History flyout is open, add TanStack column resizing to shared list tables, and use a dark-mode gradient border on selected sidebar items.
+- 097e6fa: Hide save on already-saved chat artifact previews, show an Artifact badge instead, and shorten the sandbox save prompt.
+- 4711fb6: Show sandbox-generated files in an Output section above Saved artifacts in the session panel. Each section sizes to its content up to half the panel height, then scrolls with a down arrow.
+- 7ed4ca4: Fix the new chat title not appearing in the sidebar when the user opens another chat, opens Settings or Sessions, or starts a new chat while the first turn is still running.
+- Updated dependencies [2b30517]
+- Updated dependencies [2ea8b7f]
+- Updated dependencies [c1c6775]
+- Updated dependencies [6e13ef7]
+- Updated dependencies
+- Updated dependencies [7e98477]
+- Updated dependencies [d60af65]
+  - @truefoundry/trueforge-sdk@0.191.0-rc.1
+  - @truefoundry/trueforge-assistant-ui-runtime@0.191.0-rc.1
+
 ## 0.190.0
 
 ### Patch Changes

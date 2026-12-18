@@ -1,3 +1,5 @@
+## [0.191.0-rc.1] - 2026-12-18
+
 ## [0.190.0] - 2026-12-17
 
 ## [0.190.0-rc.1] - 2026-12-16
@@ -7,6 +9,15 @@
 ## [0.189.0-rc.1] - 2026-12-07
 
 ## [0.0.0] - 2026-12-03
+
+## 0.191.0-rc.1
+
+### Patch Changes
+
+- 2b30517: Add `DELETE /api/v1/artifacts/{artifact_id}` to delete an artifact with its versions, stored files and access grants. Only the artifact's creator or a manager may delete it. `IObjectStore` gains `deleteObjects`.
+- Start the 0.191.0 release candidate line.
+- 7e98477: Add agent channels: people who can manage an agent can connect a Slack app to it through `/api/v1/channels` (create, list, get, update, delete, with credentials redacted on read). Deleting an agent deletes its channels.
+- d60af65: Slack channels receive events: `POST /api/v1/webhooks/slack` verifies and classifies @mentions, direct messages and thread replies for the channel's Slack app (no agent turn yet). The Slack manifest gains `team_id`, checked with Slack together with the app and bot token when saved, and `continues_conversation` to keep answering a thread without another mention.
 
 ## 0.190.0
 
