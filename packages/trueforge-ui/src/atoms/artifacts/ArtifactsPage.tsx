@@ -12,6 +12,7 @@ import {
   useFilePreview,
   type FilePreviewPresentation,
 } from '../../filePreview/FilePreviewContext.js';
+import { ArtifactPermissionsProvider } from '../../hooks/useArtifactAllows.js';
 import { useArtifactRoutePreview } from '../../hooks/useArtifactRoutePreview.js';
 import { useServerQueryClient } from '../../server/queryClient.js';
 import { queryKeys } from '../../server/queryKeys.js';
@@ -197,100 +198,102 @@ function ArtifactsPageBody() {
   };
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col bg-primary-bg">
-      <span ref={portalAnchorRef} className="hidden" aria-hidden />
-      <PageHeader
-        title="Artifacts"
-        end={
-          <div className="w-64">
-            <SearchInput query={searchInput} setQuery={setSearchInput} placeholder="Search artifacts by name" />
+    <ArtifactPermissionsProvider artifacts={artifacts}>
+      <div className="relative flex h-full min-h-0 flex-col bg-primary-bg">
+        <span ref={portalAnchorRef} className="hidden" aria-hidden />
+        <PageHeader
+          title="Artifacts"
+          end={
+            <div className="w-64">
+              <SearchInput query={searchInput} setQuery={setSearchInput} placeholder="Search artifacts by name" />
+            </div>
+          }
+        />
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className={cn('min-h-0 flex-1 overflow-auto', error != null ? 'flex flex-col' : undefined)}>
+            {error != null ? (
+              <div role="alert" className="flex flex-1 flex-col items-center justify-center">
+                <EmptyScreen
+                  title="Couldn't load artifacts"
+                  description={error}
+                  className="h-auto min-h-0 flex-none py-0"
+                />
+              </div>
+            ) : showSkeleton ? (
+              <div className="flex flex-col gap-2 py-1" role="status" aria-label="Loading artifacts">
+                {Array.from({ length: 5 }, (_, i) => (
+                  <Skeleton key={i} className="h-12 w-full rounded-md" />
+                ))}
+              </div>
+            ) : artifacts.length === 0 ? (
+              <ArtifactsEmptyState title={name} />
+            ) : (
+              <ArtifactsTable
+                artifacts={artifacts}
+                selectedKey={preview.target?.turnId}
+                onOpen={handleOpenPreview}
+                onDownload={downloadArtifact}
+                onEdit={setEditing}
+                onShare={setSharing}
+                onDelete={setPendingDelete}
+              />
+            )}
           </div>
-        }
-      />
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className={cn('min-h-0 flex-1 overflow-auto', error != null ? 'flex flex-col' : undefined)}>
-          {error != null ? (
-            <div role="alert" className="flex flex-1 flex-col items-center justify-center">
-              <EmptyScreen
-                title="Couldn't load artifacts"
-                description={error}
-                className="h-auto min-h-0 flex-none py-0"
+          {!showSkeleton && error == null && (artifacts.length > 0 || hasPageNav) ? (
+            <div className="shrink-0 border-t border-border">
+              <TableTokenPagination
+                pageSize={pageSize}
+                rowCount={artifacts.length}
+                canPrev={previousPageToken != null}
+                canNext={nextPageToken != null}
+                onPrev={() => setPageCursor({ scope: pageScope, token: previousPageToken })}
+                onNext={handleNextPage}
+                pageSizeOptions={PAGE_SIZE_OPTIONS}
+                onPageSizeChange={setPageSize}
               />
             </div>
-          ) : showSkeleton ? (
-            <div className="flex flex-col gap-2 py-1" role="status" aria-label="Loading artifacts">
-              {Array.from({ length: 5 }, (_, i) => (
-                <Skeleton key={i} className="h-12 w-full rounded-md" />
-              ))}
-            </div>
-          ) : artifacts.length === 0 ? (
-            <ArtifactsEmptyState title={name} />
-          ) : (
-            <ArtifactsTable
-              artifacts={artifacts}
-              selectedKey={preview.target?.turnId}
-              onOpen={handleOpenPreview}
-              onDownload={downloadArtifact}
-              onEdit={setEditing}
-              onShare={setSharing}
-              onDelete={setPendingDelete}
-            />
-          )}
+          ) : null}
         </div>
-        {!showSkeleton && error == null && (artifacts.length > 0 || hasPageNav) ? (
-          <div className="shrink-0 border-t border-border">
-            <TableTokenPagination
-              pageSize={pageSize}
-              rowCount={artifacts.length}
-              canPrev={previousPageToken != null}
-              canNext={nextPageToken != null}
-              onPrev={() => setPageCursor({ scope: pageScope, token: previousPageToken })}
-              onNext={handleNextPage}
-              pageSizeOptions={PAGE_SIZE_OPTIONS}
-              onPageSizeChange={setPageSize}
-            />
-          </div>
+        <SideDrawer
+          open={previewOpen}
+          onOpenChange={handlePreviewDrawerOpenChange}
+          title={preview.target?.name ?? 'Preview'}
+          hideHeader
+          size="2xl"
+          bodyClassName="overflow-hidden"
+          modal={!previewFullPage}
+          className={cn(previewFullPage && 'invisible')}
+        >
+          <FilePreviewHost fillContainer fullPagePortalTarget={fullPagePortalTarget} fullPageEdgeToEdge />
+        </SideDrawer>
+        {editing != null ? (
+          <ArtifactEditDialog
+            artifact={editing}
+            saving={renameArtifact.isPending}
+            onCancel={() => setEditing(null)}
+            onSave={handleSaveRename}
+          />
         ) : null}
+        {pendingDelete != null ? (
+          <ConfirmDeleteDialog
+            title="Delete artifact?"
+            description={
+              <>
+                Delete <span className="font-medium text-text-primary">{pendingDelete.name}</span>
+                {pendingDelete.filesMetadata.isDir ? ' and all the files in this folder' : ' and its file'}? This cannot
+                be undone, and anyone it was shared with loses access.
+              </>
+            }
+            confirmLabel="Delete"
+            busy={deleteArtifact.isPending}
+            error={deleteArtifact.error == null ? null : getErrorMessage(deleteArtifact.error, 'Try again.')}
+            onCancel={handleCancelDelete}
+            onConfirm={handleConfirmDelete}
+          />
+        ) : null}
+        {sharing == null ? null : <ShareArtifactDialog artifact={sharing} open onOpenChange={handleShareOpenChange} />}
       </div>
-      <SideDrawer
-        open={previewOpen}
-        onOpenChange={handlePreviewDrawerOpenChange}
-        title={preview.target?.name ?? 'Preview'}
-        hideHeader
-        size="2xl"
-        bodyClassName="overflow-hidden"
-        modal={!previewFullPage}
-        className={cn(previewFullPage && 'invisible')}
-      >
-        <FilePreviewHost fillContainer fullPagePortalTarget={fullPagePortalTarget} fullPageEdgeToEdge />
-      </SideDrawer>
-      {editing != null ? (
-        <ArtifactEditDialog
-          artifact={editing}
-          saving={renameArtifact.isPending}
-          onCancel={() => setEditing(null)}
-          onSave={handleSaveRename}
-        />
-      ) : null}
-      {pendingDelete != null ? (
-        <ConfirmDeleteDialog
-          title="Delete artifact?"
-          description={
-            <>
-              Delete <span className="font-medium text-text-primary">{pendingDelete.name}</span>
-              {pendingDelete.filesMetadata.isDir ? ' and all the files in this folder' : ' and its file'}? This cannot
-              be undone, and anyone it was shared with loses access.
-            </>
-          }
-          confirmLabel="Delete"
-          busy={deleteArtifact.isPending}
-          error={deleteArtifact.error == null ? null : getErrorMessage(deleteArtifact.error, 'Try again.')}
-          onCancel={handleCancelDelete}
-          onConfirm={handleConfirmDelete}
-        />
-      ) : null}
-      {sharing == null ? null : <ShareArtifactDialog artifact={sharing} open onOpenChange={handleShareOpenChange} />}
-    </div>
+    </ArtifactPermissionsProvider>
   );
 }
 

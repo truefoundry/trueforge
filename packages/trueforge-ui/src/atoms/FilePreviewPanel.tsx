@@ -33,7 +33,8 @@ export type FilePreviewPanelProps = {
   placement: 'side' | 'overlay' | 'full' | 'fill';
   view: FilePreviewView;
   onClose: () => void;
-  onDownload: () => void;
+  /** Omit to hide the download control (e.g. the viewer lacks read access). */
+  onDownload?: () => void;
   onEnterFullPage?: () => void;
   onExitFullPage?: () => void;
   onReload?: () => void;
@@ -397,7 +398,7 @@ export function FilePreviewPanel({
           </LightTooltip>
         ) : null}
         {shareControl}
-        {previewing ? (
+        {previewing && onDownload != null ? (
           <LightTooltip title="Download" side="bottom">
             <button
               type="button"
