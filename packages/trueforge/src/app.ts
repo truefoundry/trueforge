@@ -14,7 +14,7 @@ import { createAgentsRouter } from './apis/agents';
 import { createArtifactsRouter } from './apis/artifacts';
 import { createAuthRouter } from './apis/auth';
 import { createCapabilitiesRouter } from './apis/capabilities';
-import { createCatalogRouter } from './apis/catalog';
+import { createCatalogRouter, type ListModelProviderCatalog } from './apis/catalog';
 import { createChannelsRouter } from './apis/channels';
 import { createConfigurationRouter } from './apis/configuration';
 import { createMcpOAuthRouter } from './apis/mcpOAuth';
@@ -46,7 +46,6 @@ import {
 import type { DecisionModelCatalog } from './catalog/DecisionModelCatalog';
 import type { McpCatalog } from './catalog/McpCatalog';
 import type { MemoryCatalog } from './catalog/MemoryCatalog';
-import type { ModelCatalog } from './catalog/ModelCatalog';
 import type { SandboxCatalog } from './catalog/SandboxCatalog';
 import type { SkillCatalog } from './catalog/SkillCatalog';
 import type { WebSearchCatalog } from './catalog/WebSearchCatalog';
@@ -316,7 +315,8 @@ export interface ServerDeps<TTransaction> {
   eventSubscriptions: EventSubscriptionRegistry<TurnStreamingEvent>;
   logger: Logger;
   mcpCatalog: McpCatalog;
-  modelCatalog: ModelCatalog;
+  /** Settings picker for model providers: the gateway's in TrueFoundry mode, else the shipped catalog. */
+  listModelProviderCatalog: ListModelProviderCatalog;
   /** Discovered openid-client configuration; undefined when browser login is disabled. */
   oidcClient: Configuration | undefined;
   /** Redis client used for redis request-reply */
@@ -460,15 +460,13 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
     '/api/v1/catalogs',
     withAuth(
       createCatalogRouter({
-        modelCatalog: deps.modelCatalog,
+        listModelProviderCatalog: deps.listModelProviderCatalog,
         mcpCatalog: deps.mcpCatalog,
         skillCatalog: deps.skillCatalog,
         sandboxCatalog: deps.sandboxCatalog,
         webSearchCatalog: deps.webSearchCatalog,
         memoryCatalog: deps.memoryCatalog,
         decisionModelCatalog: deps.decisionModelCatalog,
-        resolveModelProviderStore: c => deps.resolveModelProviderStore({ c }),
-        resolveRequestContext,
       }),
       authMiddleware,
     ),
@@ -658,6 +656,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
       createModelProvidersRouter({
         resolveModelProviderStore: c => deps.resolveModelProviderStore({ c }),
         resolveAgentStore: resolveHttpAgentStore,
+        configurationStore: deps.configurationStore,
         withTransaction: deps.withTransaction,
         resolveRequestContext,
       }),
@@ -677,6 +676,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
         webSearchProviderStore: deps.webSearchProviderStore,
         memoryProviderStore: deps.memoryProviderStore,
         decisionModelStore: deps.decisionModelStore,
+        configurationStore: deps.configurationStore,
         resolveAgentStore: resolveHttpAgentStore,
         withTransaction: deps.withTransaction,
         logger: deps.logger,

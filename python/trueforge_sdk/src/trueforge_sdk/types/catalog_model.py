@@ -10,11 +10,6 @@ from .resource_name import ResourceName
 
 
 class CatalogModel(UncheckedBaseModel):
-    available: typing.Optional[bool] = pydantic.Field(default=None)
-    """
-    False when a selected TrueFoundry model is no longer available in the gateway.
-    """
-
     canonical_model: typing.Optional[str] = pydantic.Field(default=None)
     """
     Provider-neutral model id, e.g. "openai/gpt-5-4-mini".

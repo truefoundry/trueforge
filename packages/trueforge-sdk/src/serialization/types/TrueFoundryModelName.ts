@@ -4,9 +4,11 @@ import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
 
-export const GatewayName: core.serialization.Schema<serializers.GatewayName.Raw, TrueForge.GatewayName> =
-    core.serialization.string();
+export const TrueFoundryModelName: core.serialization.Schema<
+    serializers.TrueFoundryModelName.Raw,
+    TrueForge.TrueFoundryModelName
+> = core.serialization.string();
 
-export declare namespace GatewayName {
+export declare namespace TrueFoundryModelName {
     export type Raw = string;
 }

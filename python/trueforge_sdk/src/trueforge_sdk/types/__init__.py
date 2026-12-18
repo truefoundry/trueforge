@@ -116,7 +116,6 @@ if typing.TYPE_CHECKING:
     from .finish_reason import FinishReason
     from .fireworks_model_provider import FireworksModelProvider
     from .fixed_model import FixedModel
-    from .gateway_name import GatewayName
     from .generative_ui_config import GenerativeUiConfig
     from .get_agent_code_snippets_response import GetAgentCodeSnippetsResponse
     from .get_agent_response import GetAgentResponse
@@ -335,6 +334,7 @@ if typing.TYPE_CHECKING:
     from .true_forge_system_tool_info import TrueForgeSystemToolInfo
     from .true_foundry_configured_model import TrueFoundryConfiguredModel
     from .true_foundry_mcp_server_manifest import TrueFoundryMcpServerManifest
+    from .true_foundry_model_name import TrueFoundryModelName
     from .true_foundry_model_provider import TrueFoundryModelProvider
     from .true_foundry_registry_skill import TrueFoundryRegistrySkill
     from .true_foundry_system_tool_info import TrueFoundrySystemToolInfo
@@ -490,7 +490,6 @@ _dynamic_imports: typing.Dict[str, str] = {
     "FinishReason": ".finish_reason",
     "FireworksModelProvider": ".fireworks_model_provider",
     "FixedModel": ".fixed_model",
-    "GatewayName": ".gateway_name",
     "GenerativeUiConfig": ".generative_ui_config",
     "GetAgentCodeSnippetsResponse": ".get_agent_code_snippets_response",
     "GetAgentResponse": ".get_agent_response",
@@ -709,6 +708,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "TrueForgeSystemToolInfo": ".true_forge_system_tool_info",
     "TrueFoundryConfiguredModel": ".true_foundry_configured_model",
     "TrueFoundryMcpServerManifest": ".true_foundry_mcp_server_manifest",
+    "TrueFoundryModelName": ".true_foundry_model_name",
     "TrueFoundryModelProvider": ".true_foundry_model_provider",
     "TrueFoundryRegistrySkill": ".true_foundry_registry_skill",
     "TrueFoundrySystemToolInfo": ".true_foundry_system_tool_info",
@@ -888,7 +888,6 @@ __all__ = [
     "FinishReason",
     "FireworksModelProvider",
     "FixedModel",
-    "GatewayName",
     "GenerativeUiConfig",
     "GetAgentCodeSnippetsResponse",
     "GetAgentResponse",
@@ -1107,6 +1106,7 @@ __all__ = [
     "TrueForgeSystemToolInfo",
     "TrueFoundryConfiguredModel",
     "TrueFoundryMcpServerManifest",
+    "TrueFoundryModelName",
     "TrueFoundryModelProvider",
     "TrueFoundryRegistrySkill",
     "TrueFoundrySystemToolInfo",

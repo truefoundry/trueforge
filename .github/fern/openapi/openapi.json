@@ -999,10 +999,6 @@
       "CatalogModel": {
         "additionalProperties": false,
         "properties": {
-          "available": {
-            "description": "False when a selected TrueFoundry model is no longer available in the gateway.",
-            "type": "boolean"
-          },
           "canonical_model": {
             "description": "Provider-neutral model id, e.g. \"openai/gpt-5-4-mini\".",
             "minLength": 1,
@@ -1139,7 +1135,7 @@
             "type": "array"
           },
           "name": {
-            "$ref": "#/components/schemas/GatewayName"
+            "$ref": "#/components/schemas/TrueFoundryModelName"
           },
           "type": {
             "enum": [
@@ -1657,10 +1653,6 @@
       "ConfiguredModel": {
         "additionalProperties": false,
         "properties": {
-          "available": {
-            "description": "False when a selected TrueFoundry model is no longer available in the gateway.",
-            "type": "boolean"
-          },
           "canonical_model": {
             "description": "Provider-neutral model id, e.g. \"openai/gpt-5-4-mini\".",
             "minLength": 1,
@@ -1692,7 +1684,7 @@
             "$ref": "#/components/schemas/ModelProviderManifest"
           },
           "name": {
-            "$ref": "#/components/schemas/GatewayName"
+            "$ref": "#/components/schemas/TrueFoundryModelName"
           }
         },
         "required": [
@@ -2400,12 +2392,6 @@
           "name"
         ],
         "type": "object"
-      },
-      "GatewayName": {
-        "description": "Name as spelled on the TrueFoundry gateway.",
-        "minLength": 1,
-        "pattern": "^[^/\\s]+$",
-        "type": "string"
       },
       "GenerativeUIConfig": {
         "default": {
@@ -7083,7 +7069,7 @@
         "additionalProperties": false,
         "properties": {
           "available": {
-            "description": "False when a selected TrueFoundry model is no longer available in the gateway.",
+            "description": "False when a selected model is no longer available in the gateway.",
             "type": "boolean"
           },
           "canonical_model": {
@@ -7097,7 +7083,7 @@
             "type": "string"
           },
           "name": {
-            "$ref": "#/components/schemas/GatewayName"
+            "$ref": "#/components/schemas/TrueFoundryModelName"
           },
           "properties": {
             "$ref": "#/components/schemas/ModelProperties"
@@ -7144,6 +7130,12 @@
         ],
         "type": "object"
       },
+      "TrueFoundryModelName": {
+        "description": "Name as spelled on the TrueFoundry gateway.",
+        "minLength": 1,
+        "pattern": "^[^/\\s]+$",
+        "type": "string"
+      },
       "TrueFoundryModelProvider": {
         "additionalProperties": false,
         "properties": {
@@ -7164,7 +7156,7 @@
             "type": "array"
           },
           "name": {
-            "$ref": "#/components/schemas/GatewayName"
+            "$ref": "#/components/schemas/TrueFoundryModelName"
           },
           "type": {
             "enum": [

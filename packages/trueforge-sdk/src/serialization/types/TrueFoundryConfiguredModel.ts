@@ -3,8 +3,8 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
-import { GatewayName } from "./GatewayName.js";
 import { ModelProperties } from "./ModelProperties.js";
+import { TrueFoundryModelName } from "./TrueFoundryModelName.js";
 
 export const TrueFoundryConfiguredModel: core.serialization.ObjectSchema<
     serializers.TrueFoundryConfiguredModel.Raw,
@@ -13,7 +13,7 @@ export const TrueFoundryConfiguredModel: core.serialization.ObjectSchema<
     available: core.serialization.boolean().optional(),
     canonicalModel: core.serialization.property("canonical_model", core.serialization.string().optional()),
     modelId: core.serialization.property("model_id", core.serialization.string()),
-    name: GatewayName,
+    name: TrueFoundryModelName,
     properties: ModelProperties,
 });
 
@@ -22,7 +22,7 @@ export declare namespace TrueFoundryConfiguredModel {
         available?: boolean | null;
         canonical_model?: string | null;
         model_id: string;
-        name: GatewayName.Raw;
+        name: TrueFoundryModelName.Raw;
         properties: ModelProperties.Raw;
     }
 }

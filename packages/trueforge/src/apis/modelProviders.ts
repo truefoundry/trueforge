@@ -4,6 +4,7 @@ import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { ResolveRequestContext } from '../auth/identity';
 import type { IAgentStore } from '../db/agentStore';
+import { removeAutoCandidateModels, type IConfigurationStore } from '../db/configurationStore';
 import {
   ModelProviderNameConflictError,
   type IModelProviderStore,
@@ -17,6 +18,7 @@ import {
   putModelProviderRoute,
 } from '../routes/modelProviderRoutes';
 import { findCatalogUsageConflict } from '../runtime/catalogUsage';
+import type { CatalogTrueFoundryModelProvider } from '../schemas/modelCatalog';
 import {
   modelProviderName,
   type ConfiguredModelProvider,
@@ -30,6 +32,7 @@ import { MissingStoredSecretError, resolveStoredSecretValue, toRedactedSecretVal
 export interface ModelProvidersRouterDeps<TTransaction> {
   resolveModelProviderStore: (c: Context) => IModelProviderStore<TTransaction>;
   resolveAgentStore: (c: Context) => IAgentStore<TTransaction>;
+  configurationStore: IConfigurationStore<TTransaction>;
   withTransaction: WithTransaction<TTransaction>;
   resolveRequestContext: ResolveRequestContext;
 }
@@ -92,18 +95,62 @@ function toWireProvider(record: ModelProviderRecord): ConfiguredModelProvider {
   };
 }
 
-async function allowedGatewayModelNames<TTransaction>({
+/** The gateway catalog, fetched before a transaction opens; undefined outside TrueFoundry mode. */
+function gatewayCatalogFor<TTransaction>({
   store,
   tenant_id,
+}: {
+  store: IModelProviderStore<TTransaction>;
+  tenant_id: string;
+}): Promise<CatalogTrueFoundryModelProvider[]> | undefined {
+  return store instanceof TrueFoundryModelProviderStore ? store.listGatewayCatalog({ tenant_id }) : undefined;
+}
+
+function allowedGatewayModelNames({
+  catalog,
   accountName,
 }: {
-  store: TrueFoundryModelProviderStore<TTransaction>;
-  tenant_id: string;
+  catalog: CatalogTrueFoundryModelProvider[];
   accountName: string;
-}): Promise<Set<string>> {
-  const catalog = await store.listGatewayCatalog({ tenant_id });
-  const account = catalog.find(entry => entry.type === 'truefoundry' && entry.name === accountName);
+}): Set<string> {
+  const account = catalog.find(entry => entry.name === accountName);
   return new Set(account?.models.map(model => model.name) ?? []);
+}
+
+/** Persists the implicit "everything selected" state so the first write does not shrink it to one account. */
+async function persistImplicitSelection<TTransaction>({
+  store,
+  tenant_id,
+  catalog,
+  transaction,
+}: {
+  store: IModelProviderStore<TTransaction>;
+  tenant_id: string;
+  catalog: CatalogTrueFoundryModelProvider[] | undefined;
+  transaction: TTransaction;
+}): Promise<void> {
+  if (store instanceof TrueFoundryModelProviderStore && catalog !== undefined) {
+    await store.seedSelection({ tenant_id, catalog }, transaction);
+  }
+}
+
+/** In TrueFoundry mode the removed models also leave Auto's candidates, which the old selection endpoint handled. */
+async function pruneAutoCandidates<TTransaction>({
+  store,
+  configurationStore,
+  tenant_id,
+  names,
+  transaction,
+}: {
+  store: IModelProviderStore<TTransaction>;
+  configurationStore: IConfigurationStore<TTransaction>;
+  tenant_id: string;
+  names: string[];
+  transaction: TTransaction;
+}): Promise<void> {
+  if (store instanceof TrueFoundryModelProviderStore && names.length > 0) {
+    await removeAutoCandidateModels({ tenant_id, store: configurationStore, names, transaction });
+  }
 }
 
 export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRouterDeps<TTransaction>) {
@@ -119,13 +166,11 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
     const requestContext = deps.resolveRequestContext(c);
     const provider = body.manifest;
     const name = modelProviderName(provider);
+    let gatewayCatalog: CatalogTrueFoundryModelProvider[] | undefined;
     if (provider.type === 'truefoundry') {
-      if (store instanceof TrueFoundryModelProviderStore) {
-        const allowed = await allowedGatewayModelNames({
-          store,
-          tenant_id: requestContext.tenant_id,
-          accountName: name,
-        });
+      gatewayCatalog = await gatewayCatalogFor({ store, tenant_id: requestContext.tenant_id });
+      if (gatewayCatalog !== undefined) {
+        const allowed = allowedGatewayModelNames({ catalog: gatewayCatalog, accountName: name });
         if (provider.models.some(model => !allowed.has(model.name))) {
           throw new HTTPException(400, { message: 'You do not have access to all models in the provided list.' });
         }
@@ -144,10 +189,14 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
     try {
       // Create has no prior row; redacted keep resolves to MissingStoredSecretError → 400.
       const manifest = resolveModelProviderManifestForWrite({ incoming: provider, existing: undefined });
-      const record = await store.createProvider({
-        tenant_id: requestContext.tenant_id,
-        name,
-        manifest,
+      const record = await deps.withTransaction(async transaction => {
+        await persistImplicitSelection({
+          store,
+          tenant_id: requestContext.tenant_id,
+          catalog: gatewayCatalog,
+          transaction,
+        });
+        return store.createProvider({ tenant_id: requestContext.tenant_id, name, manifest }, transaction);
       });
       return c.json({ data: toWireProvider(record) }, 201);
     } catch (error) {
@@ -167,14 +216,12 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
     const requestContext = deps.resolveRequestContext(c);
     const provider = body.manifest;
     const name = modelProviderName(provider);
+    let gatewayCatalog: CatalogTrueFoundryModelProvider[] | undefined;
     let allowedGatewayModels: Set<string> | undefined;
     if (provider.type === 'truefoundry') {
-      if (store instanceof TrueFoundryModelProviderStore) {
-        allowedGatewayModels = await allowedGatewayModelNames({
-          store,
-          tenant_id: requestContext.tenant_id,
-          accountName: name,
-        });
+      gatewayCatalog = await gatewayCatalogFor({ store, tenant_id: requestContext.tenant_id });
+      if (gatewayCatalog !== undefined) {
+        allowedGatewayModels = allowedGatewayModelNames({ catalog: gatewayCatalog, accountName: name });
       }
     } else {
       if (provider.base_url === undefined) {
@@ -192,6 +239,12 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
       // cannot re-write a secret over a rotate that committed in between.
       const outcome = await deps.withTransaction(
         async (transaction): Promise<{ conflict: string } | { conflict: undefined; record: ModelProviderRecord }> => {
+          await persistImplicitSelection({
+            store,
+            tenant_id: requestContext.tenant_id,
+            catalog: gatewayCatalog,
+            transaction,
+          });
           const existing = await store.getProviderForUpdate({ tenant_id: requestContext.tenant_id, name }, transaction);
           if (allowedGatewayModels !== undefined) {
             const existingNames = new Set(existing?.manifest.models.map(model => model.name) ?? []);
@@ -205,18 +258,30 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
             incoming: provider,
             existing: existing?.manifest,
           });
+          const droppedNames = droppedModelNames({
+            provider_name: name,
+            existing: existing?.manifest,
+            incoming: manifest,
+          });
           const conflict = await findCatalogUsageConflict(
             {
               agentStore: deps.resolveAgentStore(c),
               tenant_id: requestContext.tenant_id,
               entity: 'model',
-              names: droppedModelNames({ provider_name: name, existing: existing?.manifest, incoming: manifest }),
+              names: droppedNames,
             },
             transaction,
           );
           if (conflict !== undefined) {
             return { conflict };
           }
+          await pruneAutoCandidates({
+            store,
+            configurationStore: deps.configurationStore,
+            tenant_id: requestContext.tenant_id,
+            names: droppedNames,
+            transaction,
+          });
           return {
             conflict: undefined,
             record: await store.upsertProvider({ tenant_id: requestContext.tenant_id, name, manifest }, transaction),
@@ -239,7 +304,15 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
     const store = deps.resolveModelProviderStore(c);
     const { name } = c.req.valid('param');
     const requestContext = deps.resolveRequestContext(c);
+    const gatewayCatalog = await gatewayCatalogFor({ store, tenant_id: requestContext.tenant_id });
     const outcome = await deps.withTransaction(async transaction => {
+      // An unknown name must stay a 404 without writing the implicit selection.
+      await persistImplicitSelection({
+        store,
+        tenant_id: requestContext.tenant_id,
+        catalog: gatewayCatalog?.some(account => account.name === name) ? gatewayCatalog : undefined,
+        transaction,
+      });
       const existing = await store.getProviderForUpdate({ tenant_id: requestContext.tenant_id, name }, transaction);
       if (existing === undefined) {
         return { deleted: false, conflict: undefined };
@@ -257,6 +330,13 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
       if (conflict !== undefined) {
         return { deleted: false, conflict };
       }
+      await pruneAutoCandidates({
+        store,
+        configurationStore: deps.configurationStore,
+        tenant_id: requestContext.tenant_id,
+        names: existing.manifest.models.map(model => `${name}/${model.name}`),
+        transaction,
+      });
       const deleted = await store.deleteProvider({ tenant_id: requestContext.tenant_id, name }, transaction);
       return { deleted, conflict: undefined };
     });

@@ -3,4 +3,4 @@
 /**
  * Name as spelled on the TrueFoundry gateway.
  */
-export type GatewayName = string;
+export type TrueFoundryModelName = string;

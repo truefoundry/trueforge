@@ -65,6 +65,43 @@ export async function getAutoModelRoutingForTenant({
   return manifest.auto_model_routing;
 }
 
+/**
+ * Drops `names` from the tenant's Auto candidates. The Auto switch stays as is: capabilities report why Auto is
+ * unavailable when the remaining candidates no longer cover every tier.
+ */
+export async function removeAutoCandidateModels<TTransaction>({
+  tenant_id,
+  store,
+  names,
+  transaction,
+}: {
+  tenant_id: string;
+  store: IConfigurationStore<TTransaction>;
+  names: string[];
+  transaction: TTransaction;
+}): Promise<void> {
+  const record = await store.getConfiguration(tenant_id, transaction);
+  const manifest = record?.manifest ?? DEFAULT_CONFIGURATION_MANIFEST;
+  const removed = new Set(names);
+  const { candidate_models } = manifest.auto_model_routing;
+  if (!candidate_models.some(name => removed.has(name))) {
+    return;
+  }
+  await store.upsertConfiguration(
+    {
+      tenant_id,
+      manifest: {
+        ...manifest,
+        auto_model_routing: {
+          ...manifest.auto_model_routing,
+          candidate_models: candidate_models.filter(name => !removed.has(name)),
+        },
+      },
+    },
+    transaction,
+  );
+}
+
 /** Whether agents in this tenant may use memory. Creates the row if missing: ingestion only sees tenants with one. */
 export async function isMemoryEnabledForTenant({
   tenant_id,

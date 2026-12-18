@@ -5,29 +5,24 @@ import { STANDALONE_REQUEST_CONTEXT } from '../../../src/auth/identity';
 import { DecisionModelCatalog } from '../../../src/catalog/DecisionModelCatalog';
 import { McpCatalog } from '../../../src/catalog/McpCatalog';
 import { MemoryCatalog } from '../../../src/catalog/MemoryCatalog';
-import { ModelCatalog } from '../../../src/catalog/ModelCatalog';
 import { SandboxCatalog } from '../../../src/catalog/SandboxCatalog';
 import { SkillCatalog } from '../../../src/catalog/SkillCatalog';
 import { WebSearchCatalog } from '../../../src/catalog/WebSearchCatalog';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
 import { SqliteDecisionModelStore } from '../../../src/db/sqlite/decision-model-store/SqliteDecisionModelStore';
-import { SqliteModelProviderStore } from '../../../src/db/sqlite/model-provider-store/SqliteModelProviderStore';
 import { DecisionModelManifestSchema, DecisionModelTypeSchema } from '../../../src/schemas/decisionModel';
 import { toRedactedSecretValue } from '../../../src/utils/secretRedaction';
 
 describe('decision model catalog', () => {
-  const modelProviderStore = new SqliteModelProviderStore(createSqliteDb(':memory:'));
   const catalogRouter = createCatalogRouter({
-    modelCatalog: ModelCatalog.load(),
+    listModelProviderCatalog: () => Promise.resolve([]),
     mcpCatalog: McpCatalog.load(),
     skillCatalog: SkillCatalog.load(),
     sandboxCatalog: SandboxCatalog.load(),
     webSearchCatalog: WebSearchCatalog.load(),
     memoryCatalog: MemoryCatalog.load(),
     decisionModelCatalog: DecisionModelCatalog.load(),
-    resolveModelProviderStore: () => modelProviderStore,
-    resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
   });
 
   it('ships well-known providers with preset models and no credentials or endpoint', () => {

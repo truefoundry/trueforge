@@ -5,14 +5,14 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
-from .gateway_name import GatewayName
 from .model_properties import ModelProperties
+from .true_foundry_model_name import TrueFoundryModelName
 
 
 class TrueFoundryConfiguredModel(UncheckedBaseModel):
     available: typing.Optional[bool] = pydantic.Field(default=None)
     """
-    False when a selected TrueFoundry model is no longer available in the gateway.
+    False when a selected model is no longer available in the gateway.
     """
 
     canonical_model: typing.Optional[str] = pydantic.Field(default=None)
@@ -25,7 +25,7 @@ class TrueFoundryConfiguredModel(UncheckedBaseModel):
     Upstream, provider-specific identifier sent to the provider API.
     """
 
-    name: GatewayName
+    name: TrueFoundryModelName
     properties: ModelProperties
 
     if IS_PYDANTIC_V2:

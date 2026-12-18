@@ -96,6 +96,7 @@ import { RequestReplyExecutor, RequestReplyRouter, type RedisClient } from '@tru
 import type { Transaction } from 'kysely';
 import type { Logger } from 'winston';
 
+import type { ListModelProviderCatalog } from './apis/catalog';
 import { createServerApp } from './app';
 import { TrueForgeAuthorizer, type Authorizer } from './auth/authorizer';
 import { createAuthenticator } from './auth/createAuthenticator';
@@ -143,6 +144,7 @@ import { MemoryProviderCache, type TenantMemoryDeps } from './memory/providers';
 import { createOperationMetrics } from './observability/agentMetrics';
 import { startSdkMetrics } from './observability/sdkMetrics';
 import {
+  buildListModelProviderCatalog,
   buildResolveAgentStore,
   buildResolveMcpServerStore,
   buildResolveModelProviderStore,
@@ -179,6 +181,7 @@ interface ServerPersistence<TTransaction> {
   agentStore: IAgentStore<TTransaction>;
   artifactStore: IArtifactStore;
   destroyDb: () => Promise<void>;
+  listModelProviderCatalog: ListModelProviderCatalog;
   mcpOAuthStore: IMcpServerWithAuthStore<TTransaction>;
   /** Connected Redis (client + mode) for distributed peering; undefined in standalone. */
   redis: ConnectedRedis | undefined;
@@ -368,6 +371,12 @@ async function createStandalonePersistence(options: {
     agentStore,
     artifactStore: new SqliteArtifactStore(db),
     destroyDb: () => db.destroy(),
+    listModelProviderCatalog: buildListModelProviderCatalog({
+      modelCatalog: ModelCatalog.load(),
+      persistenceStore: modelProviderStore,
+      client: undefined,
+      logger,
+    }),
     mcpOAuthStore: mcpServerStore,
     redis: undefined,
     resolveAgentStore: () => agentStore,
@@ -552,6 +561,12 @@ async function createDistributedPersistence(options: {
     agentStore,
     artifactStore: new PostgresArtifactStore(db),
     destroyDb: () => db.destroy(),
+    listModelProviderCatalog: buildListModelProviderCatalog({
+      modelCatalog: ModelCatalog.load(),
+      persistenceStore: modelProviderStore,
+      client: serviceFoundryClient,
+      logger,
+    }),
     mcpOAuthStore: mcpServerWithAuthStore,
     redis: await connectRedis({
       connection: redisConnection,
@@ -721,7 +736,7 @@ async function createServerRuntime<TTransaction>(persistence: ServerPersistence<
     eventSubscriptions,
     logger,
     mcpCatalog: McpCatalog.load(),
-    modelCatalog: ModelCatalog.load(),
+    listModelProviderCatalog: persistence.listModelProviderCatalog,
     oidcClient,
     redis: redis?.client,
     requestReplyRouter,

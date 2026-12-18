@@ -5,14 +5,12 @@ import { STANDALONE_REQUEST_CONTEXT } from '../../../src/auth/identity';
 import { DecisionModelCatalog } from '../../../src/catalog/DecisionModelCatalog';
 import { McpCatalog } from '../../../src/catalog/McpCatalog';
 import { MemoryCatalog } from '../../../src/catalog/MemoryCatalog';
-import { ModelCatalog } from '../../../src/catalog/ModelCatalog';
 import { SandboxCatalog } from '../../../src/catalog/SandboxCatalog';
 import { SkillCatalog } from '../../../src/catalog/SkillCatalog';
 import { WebSearchCatalog } from '../../../src/catalog/WebSearchCatalog';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import type { ISandboxProviderStore } from '../../../src/db/sandboxProviderStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
-import { SqliteModelProviderStore } from '../../../src/db/sqlite/model-provider-store/SqliteModelProviderStore';
 import { SqliteSandboxEnvironmentStore } from '../../../src/db/sqlite/sandbox-environment-store/SqliteSandboxEnvironmentStore';
 import { SqliteSandboxProviderStore } from '../../../src/db/sqlite/sandbox-provider-store/SqliteSandboxProviderStore';
 import { toRedactedSecretValue } from '../../../src/utils/secretRedaction';
@@ -92,17 +90,14 @@ describe('sandboxProviders router', () => {
       logger,
       resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
     });
-    const modelProviderStore = new SqliteModelProviderStore(db);
     catalogRouter = createCatalogRouter({
-      modelCatalog: ModelCatalog.load(),
+      listModelProviderCatalog: () => Promise.resolve([]),
       mcpCatalog: McpCatalog.load(),
       skillCatalog: SkillCatalog.load(),
       sandboxCatalog: SandboxCatalog.load(),
       webSearchCatalog: WebSearchCatalog.load(),
       memoryCatalog: MemoryCatalog.load(),
       decisionModelCatalog: DecisionModelCatalog.load(),
-      resolveModelProviderStore: () => modelProviderStore,
-      resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
     });
   });
 

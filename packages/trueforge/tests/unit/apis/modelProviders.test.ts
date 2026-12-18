@@ -28,6 +28,7 @@ import { SqliteSandboxProviderStore } from '../../../src/db/sqlite/sandbox-provi
 import { SqliteSkillStore } from '../../../src/db/sqlite/skill-store/SqliteSkillStore';
 import { SqliteOAuthTokenStore } from '../../../src/db/sqlite/token-store/SqliteOAuthTokenStore';
 import { SqliteWebSearchProviderStore } from '../../../src/db/sqlite/web-search-provider-store/SqliteWebSearchProviderStore';
+import { buildListModelProviderCatalog } from '../../../src/resolvers';
 import { toRedactedSecretValue } from '../../../src/utils/secretRedaction';
 import { mountWithErrorHandler } from '../mountWithErrorHandler';
 
@@ -149,6 +150,7 @@ async function createRouters(): Promise<{
         webSearchProviderStore: new SqliteWebSearchProviderStore(db),
         memoryProviderStore: new SqliteMemoryProviderStore(db),
         decisionModelStore: new SqliteDecisionModelStore(db),
+        configurationStore: new SqliteConfigurationStore(db),
         resolveAgentStore: () => agentStore,
         withTransaction: callback => db.transaction().execute(callback),
         logger: winston.createLogger({ silent: true }),
@@ -156,15 +158,18 @@ async function createRouters(): Promise<{
       }),
     ),
     catalogRouter: createCatalogRouter({
-      modelCatalog: ModelCatalog.load(),
+      listModelProviderCatalog: buildListModelProviderCatalog({
+        modelCatalog: ModelCatalog.load(),
+        persistenceStore: modelProviderStore,
+        client: undefined,
+        logger: winston.createLogger({ silent: true }),
+      }),
       mcpCatalog: McpCatalog.load(),
       skillCatalog: SkillCatalog.load(),
       sandboxCatalog: SandboxCatalog.load(),
       webSearchCatalog: WebSearchCatalog.load(),
       memoryCatalog: MemoryCatalog.load(),
       decisionModelCatalog: DecisionModelCatalog.load(),
-      resolveModelProviderStore: () => modelProviderStore,
-      resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
     }),
     modelsRouter: createModelsRouter({
       resolveModelProviderStore: () => modelProviderStore,

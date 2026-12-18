@@ -15,7 +15,7 @@ import {
   type UpsertModelProviderInput,
 } from '../db/modelProviderStore';
 import type { TurnMetadata } from '../db/turnMetadata';
-import type { CatalogModelProvider } from '../schemas/modelCatalog';
+import type { CatalogTrueFoundryModelProvider } from '../schemas/modelCatalog';
 import type { ModelProviderManifest } from '../schemas/modelProvider';
 import {
   accessTokenForRequest,
@@ -80,6 +80,7 @@ export class TrueFoundryModelProviderStore<TTransaction = never> implements IMod
           auth: { api_key: gateway.accessToken },
           models: record.manifest.models.map(model => {
             const gatewayModel = gatewayByFqn.get(`${record.name}/${model.name}`);
+            // A selected model the gateway dropped stays listed as unavailable, so an admin can still see and remove it.
             if (gatewayModel === undefined) {
               return { ...model, available: false };
             }
@@ -145,6 +146,31 @@ export class TrueFoundryModelProviderStore<TTransaction = never> implements IMod
     return this.#inner.deleteProvider(input, transaction);
   }
 
+  /**
+   * With no stored rows every gateway account counts as selected. Writing that state out before the first edit
+   * keeps the other accounts selected once a stored row turns the rows into the whole selection.
+   * `catalog` is fetched by the caller because a transaction must not wait on the gateway.
+   */
+  async seedSelection(
+    input: { tenant_id: string; catalog: CatalogTrueFoundryModelProvider[] },
+    transaction: TTransaction,
+  ): Promise<void> {
+    const stored = await this.listSelection({ tenant_id: input.tenant_id }, transaction);
+    if (stored.length > 0) {
+      return;
+    }
+    for (const account of input.catalog) {
+      await this.#inner.upsertProvider(
+        {
+          tenant_id: input.tenant_id,
+          name: account.name,
+          manifest: toStoredManifest({ type: 'truefoundry', name: account.name, models: account.models }),
+        },
+        transaction,
+      );
+    }
+  }
+
   async listModels(input: ListModelProvidersInput, transaction?: TTransaction): Promise<ModelInfo[]> {
     const [persisted, gateway] = await Promise.all([
       this.listSelection(input, transaction),
@@ -168,7 +194,7 @@ export class TrueFoundryModelProviderStore<TTransaction = never> implements IMod
   }
 
   /** Full caller-accessible gateway catalog, unfiltered by DB selection (for the Settings picker). */
-  async listGatewayCatalog(input: ListModelProvidersInput): Promise<CatalogModelProvider[]> {
+  async listGatewayCatalog(input: ListModelProvidersInput): Promise<CatalogTrueFoundryModelProvider[]> {
     const { models } = await this.#records({ tenant_id: input.tenant_id });
     return groupModelsByAccount(models).map(([accountName, accountModels]) => ({
       type: 'truefoundry' as const,

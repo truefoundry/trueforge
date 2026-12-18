@@ -67,15 +67,15 @@ export const ResolvedModelPropertiesSchema = z
   .openapi('ResolvedModelProperties');
 
 /**
- * Gateway account and model names keep the spelling TrueFoundry gives them (dots and underscores included),
- * so they cannot use the local resource-name rule. Only `/` is reserved, for the `account/model` full name.
+ * One half of a fully qualified `account/model` name, as TrueFoundry spells it (dots and underscores included),
+ * so it cannot use the local resource-name rule. Only `/` is reserved, since it separates the two halves.
  */
-export const GatewayNameSchema = z
+export const TrueFoundryModelNameSchema = z
   .string()
   .min(1)
   .regex(/^[^/\s]+$/, 'must not contain "/" or whitespace')
   .describe('Name as spelled on the TrueFoundry gateway.')
-  .openapi('GatewayName');
+  .openapi('TrueFoundryModelName');
 
 export const ConfiguredModelSchema = z
   .object({
@@ -83,16 +83,15 @@ export const ConfiguredModelSchema = z
     name: NameSchema,
     canonical_model: z.string().min(1).optional().describe('Provider-neutral model id, e.g. "openai/gpt-5-4-mini".'),
     properties: ModelPropertiesSchema,
-    available: z
-      .boolean()
-      .optional()
-      .describe('False when a selected TrueFoundry model is no longer available in the gateway.'),
   })
   .strict()
   .openapi('ConfiguredModel');
 
 /** A gateway model: a configured model named the way the gateway spells it. */
-export const TrueFoundryConfiguredModelSchema = ConfiguredModelSchema.extend({ name: GatewayNameSchema })
+export const TrueFoundryConfiguredModelSchema = ConfiguredModelSchema.extend({
+  name: TrueFoundryModelNameSchema,
+  available: z.boolean().optional().describe('False when a selected model is no longer available in the gateway.'),
+})
   .strict()
   .openapi('TrueFoundryConfiguredModel');
 
@@ -196,7 +195,7 @@ const AlibabaModelProviderSchema = wellKnownProviderSchema({
  */
 const TrueFoundryModelProviderSchema = ModelProviderManifestBaseSchema.extend({
   type: z.literal('truefoundry'),
-  name: GatewayNameSchema,
+  name: TrueFoundryModelNameSchema,
   models: z
     .array(TrueFoundryConfiguredModelSchema)
     .min(1)
@@ -255,7 +254,7 @@ export function modelProviderName(provider: ModelProviderManifest): ResourceName
 /** Settings wire item: identity column plus nested manifest. */
 export const ConfiguredModelProviderSchema = z
   .object({
-    name: GatewayNameSchema,
+    name: TrueFoundryModelNameSchema,
     manifest: ModelProviderManifestSchema,
   })
   .strict()
