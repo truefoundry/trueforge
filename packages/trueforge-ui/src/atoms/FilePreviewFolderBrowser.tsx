@@ -17,6 +17,11 @@ export type FilePreviewFolderBrowserProps = {
 
 const INDENT_REM = 0.75;
 
+/** A host nests the tree by setting `--folder-tree-indent` so selected rows still span its full width. */
+function levelPadding(depth: number): string {
+  return `calc(var(--folder-tree-indent, 0rem) + ${String(depth * INDENT_REM + 0.5)}rem)`;
+}
+
 function entryName(path: string): string {
   return path.replace(/\/$/, '').split('/').pop() ?? path;
 }
@@ -38,7 +43,7 @@ function FolderLevel({
       <div
         role="status"
         aria-label="Loading files"
-        style={{ paddingLeft: `${String(depth * INDENT_REM + 0.5)}rem` }}
+        style={{ paddingLeft: levelPadding(depth) }}
         className="flex flex-col gap-2 py-2 pr-2"
       >
         {['w-3/4', 'w-1/2', 'w-2/3'].map(width => (
@@ -55,7 +60,7 @@ function FolderLevel({
 
   const renderEntry = (entry: ArtifactFile) => {
     const name = entryName(entry.path);
-    const indent = { paddingLeft: `${String(depth * INDENT_REM + 0.5)}rem` };
+    const indent = { paddingLeft: levelPadding(depth) };
     if (entry.isDir) {
       const open = tree.expanded.has(entry.path);
       return (

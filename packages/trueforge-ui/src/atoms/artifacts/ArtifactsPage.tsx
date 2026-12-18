@@ -24,6 +24,7 @@ import { triggerBrowserDownload } from '../../utils/triggerBrowserDownload.js';
 import { EmptyScreen } from '../EmptyScreen.js';
 import { cn } from '../lib/cn.js';
 import { PageHeader } from '../PageHeader.js';
+import ConfirmDeleteDialog from '../primitives/ConfirmDeleteDialog.js';
 import SearchInput from '../primitives/SearchInput.js';
 import { SideDrawer } from '../primitives/SideDrawer.js';
 import { Skeleton } from '../primitives/Skeleton.js';
@@ -32,6 +33,7 @@ import { artifactPreviewTarget } from './artifactDisplay.js';
 import { ArtifactEditDialog, useRenameArtifact } from './ArtifactEditDialog.js';
 import { ArtifactsEmptyState } from './ArtifactsEmptyState.js';
 import { ArtifactsTable } from './ArtifactsTable.js';
+import { useDeleteArtifact } from './useDeleteArtifact.js';
 
 const PAGE_SIZE_OPTIONS = [10, 25] as const;
 const SEARCH_DEBOUNCE_MS = 300;
@@ -72,6 +74,7 @@ function ArtifactsPageBody() {
   const [name, setName] = useState('');
   const [editing, setEditing] = useState<Artifact | null>(null);
   const [sharing, setSharing] = useState<Artifact | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<Artifact | null>(null);
   const [pageSize, setPageSize] = useState(DEFAULT_TABLE_PAGE_SIZE);
   const pageScope = JSON.stringify([pageSize, name]);
   const [pageCursor, setPageCursor] = useState<{ scope: string; token: string | undefined }>({
@@ -139,6 +142,31 @@ function ArtifactsPageBody() {
   });
 
   const renameArtifact = useRenameArtifact();
+  const deleteArtifact = useDeleteArtifact();
+
+  const closeDeleteDialog = () => {
+    setPendingDelete(null);
+    deleteArtifact.reset();
+  };
+
+  const handleCancelDelete = () => {
+    if (!deleteArtifact.isPending) closeDeleteDialog();
+  };
+
+  const handleConfirmDelete = () => {
+    if (pendingDelete == null) return;
+    const target = pendingDelete;
+    deleteArtifact.mutate(
+      { artifact: target },
+      {
+        onSuccess: () => {
+          if (preview.target?.artifact?.id === target.id) closePreview();
+          setPageCursor({ scope: pageScope, token: undefined });
+          closeDeleteDialog();
+        },
+      },
+    );
+  };
 
   const downloadArtifact = async (artifact: Artifact) => {
     try {
@@ -207,6 +235,7 @@ function ArtifactsPageBody() {
                 onDownload={downloadArtifact}
                 onEdit={setEditing}
                 onShare={setSharing}
+                onDelete={setPendingDelete}
               />
             )}
           </div>
@@ -232,12 +261,10 @@ function ArtifactsPageBody() {
           hideHeader
           size="2xl"
           bodyClassName="overflow-hidden"
-          className={cn(
-            previewFullPage &&
-              'invisible backdrop:bg-transparent backdrop:backdrop-blur-none dark:backdrop:bg-transparent',
-          )}
+          modal={!previewFullPage}
+          className={cn(previewFullPage && 'invisible')}
         >
-          <FilePreviewHost fillContainer fullPagePortalTarget={fullPagePortalTarget} />
+          <FilePreviewHost fillContainer fullPagePortalTarget={fullPagePortalTarget} fullPageEdgeToEdge />
         </SideDrawer>
         {editing != null ? (
           <ArtifactEditDialog
@@ -245,6 +272,23 @@ function ArtifactsPageBody() {
             saving={renameArtifact.isPending}
             onCancel={() => setEditing(null)}
             onSave={handleSaveRename}
+          />
+        ) : null}
+        {pendingDelete != null ? (
+          <ConfirmDeleteDialog
+            title="Delete artifact?"
+            description={
+              <>
+                Delete <span className="font-medium text-text-primary">{pendingDelete.name}</span>
+                {pendingDelete.filesMetadata.isDir ? ' and all the files in this folder' : ' and its file'}? This cannot
+                be undone, and anyone it was shared with loses access.
+              </>
+            }
+            confirmLabel="Delete"
+            busy={deleteArtifact.isPending}
+            error={deleteArtifact.error == null ? null : getErrorMessage(deleteArtifact.error, 'Try again.')}
+            onCancel={handleCancelDelete}
+            onConfirm={handleConfirmDelete}
           />
         ) : null}
         {sharing == null ? null : <ShareArtifactDialog artifact={sharing} open onOpenChange={handleShareOpenChange} />}
