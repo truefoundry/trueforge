@@ -158,6 +158,7 @@ function AgentLibrarySparkline({
       open={hover != null && hoverPoint != null}
       anchor={hover != null ? { left: hover.clientX, top: hover.clientY } : null}
       interactive={false}
+      triggerClassName="min-w-0 flex-1"
       content={
         hoverPoint == null ? null : (
           <span className="flex flex-col gap-0.5 text-left">
@@ -170,10 +171,9 @@ function AgentLibrarySparkline({
       }
     >
       <svg
-        width={width}
-        height={height}
         viewBox={`0 0 ${String(width)} ${String(height)}`}
-        className="cursor-crosshair overflow-visible text-indigo-500"
+        preserveAspectRatio="none"
+        className="h-7 w-full cursor-crosshair overflow-visible text-indigo-500"
         aria-label={`Daily sessions over ${String(AGENT_LIBRARY_SPARKLINE_DAYS)} days for ${agentName}`}
         role="img"
         onMouseMove={onMouseMove}
@@ -223,7 +223,7 @@ function AgentSessionsCount({
   if (totalSessions == null) {
     return (
       <span
-        className="text-text-secondary text-sm tabular-nums"
+        className="shrink-0 text-sm text-text-secondary tabular-nums"
         aria-label={`Session count unavailable for ${agentName}`}
       >
         —
@@ -232,7 +232,7 @@ function AgentSessionsCount({
   }
   return (
     <span
-      className="text-text-primary text-sm leading-none tabular-nums"
+      className="shrink-0 text-sm leading-none text-text-primary tabular-nums"
       aria-label={`${String(totalSessions)} sessions`}
     >
       {totalSessions}

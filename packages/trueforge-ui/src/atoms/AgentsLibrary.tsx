@@ -822,7 +822,7 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
       id: 'configuration',
       header: 'Configuration',
       enableSorting: false,
-      size: 220,
+      size: 240,
       minSize: 140,
     },
     ...(showSchedulesColumn
@@ -840,6 +840,7 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
             id: 'spend',
             header: agentLibraryUsageLabels.spend,
             enableSorting: false,
+            size: 140,
           } satisfies ColumnDef<AgentLibraryEntry>,
           {
             id: 'sessionsSparkline',
