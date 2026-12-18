@@ -4,13 +4,14 @@ import type { Context } from 'hono';
 import type { ResolveRequestContext } from '../auth/identity';
 import type { IAgentStore } from '../db/agentStore';
 import { getAutoModelRoutingForTenant, type IConfigurationStore } from '../db/configurationStore';
-import type { IModelProviderStore, ModelProviderRecord } from '../db/modelProviderStore';
+import type { IModelProviderStore } from '../db/modelProviderStore';
 import type { WithTransaction } from '../db/transaction';
 import { putModelSelectionRoute } from '../routes/modelProviderRoutes';
 import { findCatalogUsageConflict } from '../runtime/catalogUsage';
 import { DEFAULT_CONFIGURATION_MANIFEST } from '../schemas/configuration';
-import type { ConfiguredModelProvider, UpdateModelSelectionRequest } from '../schemas/modelProvider';
+import type { UpdateModelSelectionRequest } from '../schemas/modelProvider';
 import { TrueFoundryModelProviderStore } from '../truefoundry/TrueFoundryModelProviderStore';
+import { toWireProvider } from './modelProviders';
 
 export interface ModelSelectionRouterDeps<TTransaction> {
   resolveModelProviderStore: (c: Context) => IModelProviderStore<TTransaction>;
@@ -18,14 +19,6 @@ export interface ModelSelectionRouterDeps<TTransaction> {
   configurationStore: IConfigurationStore;
   withTransaction: WithTransaction<TTransaction>;
   resolveRequestContext: ResolveRequestContext;
-}
-
-function toWireProvider(record: ModelProviderRecord): ConfiguredModelProvider {
-  if (record.manifest.auth === undefined) {
-    return { name: record.name, manifest: record.manifest };
-  }
-  const { auth: _auth, ...rest } = record.manifest;
-  return { name: record.name, manifest: rest };
 }
 
 export function createModelSelectionRouter<TTransaction>(deps: ModelSelectionRouterDeps<TTransaction>) {
@@ -92,13 +85,10 @@ export function createModelSelectionRouter<TTransaction>(deps: ModelSelectionRou
       );
 
       if (removedFqns.length > 0) {
-        const usageConflict = await findCatalogUsageConflict({
-          tenant_id,
-          agentStore: deps.resolveAgentStore(c),
-          transaction: tx,
-          kind: 'model',
-          names: removedFqns,
-        });
+        const usageConflict = await findCatalogUsageConflict(
+          { agentStore: deps.resolveAgentStore(c), tenant_id, entity: 'model', names: removedFqns },
+          tx,
+        );
         if (usageConflict !== undefined) {
           return { status: 409 as const, message: usageConflict };
         }

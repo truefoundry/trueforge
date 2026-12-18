@@ -84,7 +84,7 @@ function resolveModelProviderManifestForWrite({
   };
 }
 
-function toWireProvider(record: ModelProviderRecord): ConfiguredModelProvider {
+export function toWireProvider(record: ModelProviderRecord): ConfiguredModelProvider {
   return {
     name: record.name,
     manifest: redactModelProvider(record.manifest),
@@ -104,7 +104,10 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
     const provider = body.manifest;
     const name = modelProviderName(provider);
     try {
-      await assertSafeOutboundUrl(provider.base_url);
+      // TrueFoundry selections carry no base_url; the gateway URL is resolved at read time.
+      if (provider.base_url !== undefined) {
+        await assertSafeOutboundUrl(provider.base_url);
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : OUTBOUND_URL_BLOCKED;
       throw new HTTPException(400, { message: message, cause: error });
@@ -136,7 +139,9 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
     const provider = body.manifest;
     const name = modelProviderName(provider);
     try {
-      await assertSafeOutboundUrl(provider.base_url);
+      if (provider.base_url !== undefined) {
+        await assertSafeOutboundUrl(provider.base_url);
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : OUTBOUND_URL_BLOCKED;
       throw new HTTPException(400, { message: message, cause: error });
