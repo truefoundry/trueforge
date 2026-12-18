@@ -64,6 +64,13 @@ export function toUiCatalogModelProviderEntry(
       models: [],
     };
   }
+  if (provider.type === 'truefoundry') {
+    return {
+      type: provider.type,
+      name: provider.name,
+      models: provider.models.map(toUiModelEntry),
+    };
+  }
   return {
     type: provider.type,
     name: provider.type,
