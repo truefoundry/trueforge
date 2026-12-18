@@ -128,23 +128,26 @@ describe('updateRoleGrants', () => {
     await db.destroy();
   });
 
-  it('grants roles on an artifact, storing a tenant subject as tenant-wide', async () => {
+  it('grants roles on an artifact, including the tenant-wide `user` / `*` subject', async () => {
+    const getUsersByIds = jest.spyOn(userStore, 'getUsersByIds');
     await update({
       caller: 'owner',
       grants: [
         artifactGrant({ subject: user('alice'), role: 'artifact-editor' }),
         artifactGrant({ subject: { subject_type: 'team', subject_id: 'eng' }, role: 'artifact-viewer' }),
         artifactGrant({ subject: { subject_type: 'virtual_account', subject_id: 'bot' }, role: 'artifact-editor' }),
-        artifactGrant({ subject: { subject_type: 'tenant', subject_id: TENANT }, role: 'artifact-viewer' }),
+        artifactGrant({ subject: user('*'), role: 'artifact-viewer' }),
       ],
     });
 
     expect(await artifactRoles()).toEqual([
       ['team', 'eng', 'artifact-viewer'],
-      ['tenant', TENANT, 'artifact-viewer'],
+      ['user', '*', 'artifact-viewer'],
       ['user', 'alice', 'artifact-editor'],
       ['virtual_account', 'bot', 'artifact-editor'],
     ]);
+    // `*` is everyone, so it is never looked up as a user.
+    expect(getUsersByIds).toHaveBeenCalledWith(expect.objectContaining({ ids: ['alice'] }));
   });
 
   it('changes a role only alongside a revoke of the existing one, and lets managers do it', async () => {
@@ -214,12 +217,12 @@ describe('updateRoleGrants', () => {
     expect(await artifactRoles()).toEqual([]);
   });
 
-  it('revokes every role of a subject, matching the tenant ID to the tenant-wide grant', async () => {
+  it('revokes every role of a subject, including the tenant-wide grant', async () => {
     await update({
       caller: 'owner',
       grants: [
         artifactGrant({ subject: user('alice'), role: 'artifact-viewer' }),
-        artifactGrant({ subject: { subject_type: 'tenant', subject_id: TENANT }, role: 'artifact-viewer' }),
+        artifactGrant({ subject: user('*'), role: 'artifact-viewer' }),
       ],
     });
 
@@ -227,7 +230,7 @@ describe('updateRoleGrants', () => {
       caller: 'owner',
       revocations: [
         { subject_id: 'alice', resource_id: ARTIFACT_ID },
-        { subject_id: TENANT, resource_id: ARTIFACT_ID },
+        { subject_id: '*', resource_id: ARTIFACT_ID },
       ],
     });
 
@@ -281,7 +284,7 @@ describe('updateRoleGrants', () => {
   it('rejects invalid grants', async () => {
     const invalid: UpdateRoleAssignmentsRequestGrant[] = [
       artifactGrant({ subject: user('alice'), role: 'session-viewer' }),
-      artifactGrant({ subject: { subject_type: 'tenant', subject_id: 'other-tenant' }, role: 'artifact-viewer' }),
+      artifactGrant({ subject: { subject_type: 'team', subject_id: '*' }, role: 'artifact-viewer' }),
       artifactGrant({ subject: user('nobody'), role: 'artifact-viewer' }),
     ];
     for (const grant of invalid) {
@@ -442,7 +445,7 @@ describe('updateRoleGrants', () => {
           artifactGrant({ subject: user('alice'), role: 'artifact-viewer' }),
           artifactGrant({ subject: user('bob'), role: 'artifact-editor' }),
           sessionGrant({ subject: user('alice') }),
-          sessionGrant({ subject: { subject_type: 'tenant', subject_id: TENANT } }),
+          sessionGrant({ subject: user('*') }),
         ],
       });
 
@@ -451,7 +454,7 @@ describe('updateRoleGrants', () => {
         ['user', 'bob', 'artifact-editor'],
       ]);
       expect(await sessionRoles()).toEqual([
-        ['tenant', TENANT, 'session-viewer'],
+        ['user', '*', 'session-viewer'],
         ['user', 'alice', 'session-viewer'],
       ]);
       expect(getArtifactCreatorIds).toHaveBeenCalledTimes(1);

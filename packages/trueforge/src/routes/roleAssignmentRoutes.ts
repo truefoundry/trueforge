@@ -39,10 +39,6 @@ export const listRoleAssignmentsRoute = createRoute({
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
       description: 'Unauthenticated.',
     },
-    403: {
-      content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Caller cannot read the resource.',
-    },
     404: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
       description: 'Resource not found or not accessible to the caller.',

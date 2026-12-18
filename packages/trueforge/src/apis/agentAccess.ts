@@ -6,9 +6,8 @@
 import type { TokenPagination } from '@truefoundry/trueforge-core/agent-session';
 import type { AgentAction, Authorizer } from '../auth/authorizer';
 import type { RequestContext } from '../auth/identity';
-import type { IAccessControlStore } from '../db/accessControlStore';
+import { ALL_USERS_SUBJECT_ID, type IAccessControlStore, type RoleGrantSubject } from '../db/accessControlStore';
 import type { AgentRecord, IAgentStore } from '../db/agentStore';
-import type { SessionGrantSubject } from '../schemas/sessionGrant';
 
 /** The agent only when the caller may act on it, so callers answer 404 for missing and forbidden alike. */
 export async function agentIfAccessible(input: {
@@ -138,8 +137,8 @@ export async function canReadSession<TTransaction>(input: {
   if (input.created_by_subject_id === context.subject.id) {
     return true;
   }
-  // A `user` grant only matches user callers; service accounts and agents read through `tenant` grants.
-  const subjects: SessionGrantSubject[] = [{ subject_type: 'tenant', subject_id: context.tenant_id }];
+  // A `user` grant only matches individual user callers; service accounts and agents read through the tenant-wide grant.
+  const subjects: RoleGrantSubject[] = [{ subject_type: 'user', subject_id: ALL_USERS_SUBJECT_ID }];
   if (context.subject.type === 'user') {
     subjects.push({ subject_type: 'user', subject_id: context.subject.id });
   }

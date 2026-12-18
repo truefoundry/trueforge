@@ -131,7 +131,7 @@ describe('role assignments API', () => {
 
   it('lists artifact subjects with their role and display name', async () => {
     await update('owner', {
-      grant: [artifactGrant('alice', 'artifact-viewer'), artifactGrant(TENANT, 'artifact-editor', 'tenant')],
+      grant: [artifactGrant('alice', 'artifact-viewer'), artifactGrant('*', 'artifact-editor')],
     });
 
     const response = await list('owner', `resource_type=artifact&resource_id=${ARTIFACT_ID}`);
@@ -142,7 +142,7 @@ describe('role assignments API', () => {
         .map(({ subject, role }) => [subject.subject_type, subject.subject_id, subject.subject_display_name, role])
         .sort(),
     ).toEqual([
-      ['tenant', TENANT, TENANT, 'artifact-editor'],
+      ['user', '*', '*', 'artifact-editor'],
       ['user', 'alice', 'Alice', 'artifact-viewer'],
     ]);
   });
@@ -228,14 +228,14 @@ describe('role assignments API', () => {
       await update('owner', { grant: [artifactGrant('bob', 'artifact-viewer')] });
 
       const response = await update('owner', {
-        grant: [artifactGrant('alice', 'artifact-editor'), artifactGrant(TENANT, 'artifact-viewer', 'tenant')],
+        grant: [artifactGrant('alice', 'artifact-editor'), artifactGrant('*', 'artifact-viewer')],
         revoke: [{ subject_id: 'bob', resource_id: ARTIFACT_ID }],
       });
 
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({});
       expect(await artifactRoles()).toEqual([
-        ['tenant', TENANT, 'artifact-viewer'],
+        ['user', '*', 'artifact-viewer'],
         ['user', 'alice', 'artifact-editor'],
       ]);
     });
@@ -247,6 +247,7 @@ describe('role assignments API', () => {
       expect((await update('alice', { grant: [artifactGrant('bob', 'artifact-viewer')] })).status).toBe(403);
       expect((await update('owner', { grant: [artifactGrant('nobody', 'artifact-viewer')] })).status).toBe(422);
       expect((await update('owner', { grant: [artifactGrant('bob', 'site-admin')] })).status).toBe(400);
+      expect((await update('owner', { grant: [artifactGrant(TENANT, 'artifact-viewer', 'tenant')] })).status).toBe(400);
       expect((await update('owner', {})).status).toBe(400);
       expect(await artifactRoles()).toEqual([['user', 'alice', 'artifact-viewer']]);
     });

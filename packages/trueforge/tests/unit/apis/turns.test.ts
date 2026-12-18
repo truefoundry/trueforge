@@ -371,7 +371,7 @@ describe('turns', () => {
       await new SqliteAccessControlStore(db).createAccessGrants({
         tenant_id: 'default',
         session_id: 'shared-session',
-        subjects: [{ subject_type: 'tenant', subject_id: 'default' }],
+        subjects: [{ subject_type: 'user', subject_id: '*' }],
       });
 
       const app = new OpenAPIHono();

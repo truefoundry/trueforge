@@ -32,7 +32,12 @@ import { z } from 'zod';
 import type { Authorizer } from '../auth/authorizer';
 import { createdBySubjectFromRequestContext, type RequestContext, type ResolveRequestContext } from '../auth/identity';
 import configuration from '../config';
-import type { AccessGrantRecord, IAccessControlStore } from '../db/accessControlStore';
+import {
+  ALL_USERS_SUBJECT_ID,
+  type AccessGrantRecord,
+  type IAccessControlStore,
+  type RoleGrantSubject,
+} from '../db/accessControlStore';
 import type { AgentRecord, IAgentStore } from '../db/agentStore';
 import type { IArtifactStore } from '../db/artifactStore';
 import type { IConfigurationStore } from '../db/configurationStore';
@@ -323,11 +328,28 @@ function uniqueSubjects(subjects: readonly SessionGrantSubject[]): SessionGrantS
   return [...byKey.values()];
 }
 
-function toWireSessionGrant(record: AccessGrantRecord): SessionGrant {
-  return {
-    subject: { subject_type: record.subject_type, subject_id: record.subject_id },
-    created_at: record.created_at,
-  };
+/** A `tenant` subject is stored as the tenant-wide `user` / `*` grant; another tenant's subject has none. */
+function toStoredSubjects(input: { tenant_id: string; subjects: readonly SessionGrantSubject[] }): RoleGrantSubject[] {
+  return input.subjects.flatMap((subject): RoleGrantSubject[] => {
+    if (subject.subject_type !== 'tenant') {
+      return [{ subject_type: 'user', subject_id: subject.subject_id }];
+    }
+    return subject.subject_id === input.tenant_id ? [{ subject_type: 'user', subject_id: ALL_USERS_SUBJECT_ID }] : [];
+  });
+}
+
+/** Session grants only expose user and tenant subjects, so other stored subject types are skipped. */
+function toWireSessionGrants(input: { tenant_id: string; records: readonly AccessGrantRecord[] }): SessionGrant[] {
+  return input.records.flatMap((record): SessionGrant[] => {
+    if (record.subject_type !== 'user') {
+      return [];
+    }
+    const subject: SessionGrantSubject =
+      record.subject_id === ALL_USERS_SUBJECT_ID
+        ? { subject_type: 'tenant', subject_id: input.tenant_id }
+        : { subject_type: 'user', subject_id: record.subject_id };
+    return [{ subject, created_at: record.created_at }];
+  });
 }
 
 type ValidateSessionSpecDeps<TTransaction = never> = Pick<
@@ -804,7 +826,7 @@ export function createSessionsRouter<TTransaction>(deps: SessionsRouterDeps<TTra
       tenant_id: requestContext.tenant_id,
       session_ids: [sessionId],
     });
-    return c.json({ data: records.map(toWireSessionGrant) }, 200);
+    return c.json({ data: toWireSessionGrants({ tenant_id: requestContext.tenant_id, records }) }, 200);
   };
 
   const updateSessionGrantsHandler: RouteHandler<typeof updateSessionGrantsRoute> = async c => {
@@ -833,15 +855,17 @@ export function createSessionsRouter<TTransaction>(deps: SessionsRouterDeps<TTra
       }
     }
     await deps.withTransaction(async transaction => {
-      if (toGrant.length > 0) {
+      const grantSubjects = toStoredSubjects({ tenant_id: requestContext.tenant_id, subjects: toGrant });
+      const revokeSubjects = toStoredSubjects({ tenant_id: requestContext.tenant_id, subjects: toRevoke });
+      if (grantSubjects.length > 0) {
         await deps.accessControlStore.createAccessGrants(
-          { tenant_id: requestContext.tenant_id, session_id: sessionId, subjects: toGrant },
+          { tenant_id: requestContext.tenant_id, session_id: sessionId, subjects: grantSubjects },
           transaction,
         );
       }
-      if (toRevoke.length > 0) {
+      if (revokeSubjects.length > 0) {
         await deps.accessControlStore.deleteAccessGrants(
-          { tenant_id: requestContext.tenant_id, session_id: sessionId, subjects: toRevoke },
+          { tenant_id: requestContext.tenant_id, session_id: sessionId, subjects: revokeSubjects },
           transaction,
         );
       }
@@ -850,7 +874,7 @@ export function createSessionsRouter<TTransaction>(deps: SessionsRouterDeps<TTra
       tenant_id: requestContext.tenant_id,
       session_ids: [sessionId],
     });
-    return c.json({ data: records.map(toWireSessionGrant) }, 200);
+    return c.json({ data: toWireSessionGrants({ tenant_id: requestContext.tenant_id, records }) }, 200);
   };
 
   const router = new OpenAPIHono();

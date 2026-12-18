@@ -28,8 +28,8 @@ export type RoleResourceType = (typeof ROLES)[number]['resource_type'];
 
 /** Subject types each resource type's roles can be granted to. */
 export const ROLE_SUBJECT_TYPES: Record<RoleResourceType, readonly RoleGrantSubject['subject_type'][]> = {
-  session: ['user', 'tenant'],
-  artifact: ['user', 'team', 'virtual_account', 'tenant'],
+  session: ['user'],
+  artifact: ['user', 'team', 'virtual_account'],
 };
 
 /** Most distinct resource ids one role grant read accepts. */

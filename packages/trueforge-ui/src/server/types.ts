@@ -197,4 +197,8 @@ export type {
   WebSearchProviderCatalogEntry,
 } from '@truefoundry/trueforge-assistant-ui-runtime/server';
 
-export { TURN_STATUS, sessionListStartTimestamp } from '@truefoundry/trueforge-assistant-ui-runtime/server';
+export {
+  TENANT_ACCESS_SUBJECT_ID,
+  TURN_STATUS,
+  sessionListStartTimestamp,
+} from '@truefoundry/trueforge-assistant-ui-runtime/server';

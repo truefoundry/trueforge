@@ -9,15 +9,17 @@ import { useOptionalResolvedRoutes } from '../routing/ResolvedRoutesContext.js';
 import { useServerQueryClient } from '../server/queryClient.js';
 import { queryKeys } from '../server/queryKeys.js';
 import { useOptionalServer } from '../server/ServerContext.js';
-import type {
-  Artifact,
-  ArtifactAccessGrant,
-  ArtifactAccessRole,
-  ArtifactAccessServer,
-  DirectoryUser,
+import {
+  TENANT_ACCESS_SUBJECT_ID,
+  type Artifact,
+  type ArtifactAccessGrant,
+  type ArtifactAccessRole,
+  type ArtifactAccessServer,
+  type DirectoryUser,
 } from '../server/types.js';
 import { drainListPages } from '../utils/drainListPages.js';
 import {
+  isTenantGrant,
   isUserGrantFor,
   ownerFromSubject,
   toUserSubjects,
@@ -88,8 +90,11 @@ export function useShareArtifactDialog(
   );
   const { refetch: refetchGrants } = grantsQuery;
   const grants = grantsQuery.data;
-  const collaborators = useMemo(() => (grants ?? []).filter(grant => grant.subjectType === 'user'), [grants]);
-  const tenantGrant = grants?.find(grant => grant.subjectType === 'tenant');
+  const collaborators = useMemo(
+    () => (grants ?? []).filter(grant => grant.subjectType === 'user' && !isTenantGrant(grant)),
+    [grants],
+  );
+  const tenantGrant = grants?.find(isTenantGrant);
   const serverPermission = tenantGrant != null ? ARTIFACT_SHARE_TENANT : ARTIFACT_SHARE_PRIVATE;
   const serverTenantRole: ArtifactAccessRole =
     tenantGrant?.role === 'artifact-editor' ? 'artifact-editor' : 'artifact-viewer';
@@ -121,10 +126,10 @@ export function useShareArtifactDialog(
         if (next === ARTIFACT_SHARE_TENANT) {
           await artifactAccess.updateAccess({
             artifactId,
-            grant: [{ subjectType: 'tenant', subjectId: tenantId, role: 'artifact-viewer' }],
+            grant: [{ subjectType: 'user', subjectId: TENANT_ACCESS_SUBJECT_ID, role: 'artifact-viewer' }],
           });
         } else {
-          await artifactAccess.updateAccess({ artifactId, revoke: [{ subjectId: tenantId }] });
+          await artifactAccess.updateAccess({ artifactId, revoke: [{ subjectId: TENANT_ACCESS_SUBJECT_ID }] });
         }
       },
       onSettled: () => queryClient.invalidateQueries({ queryKey: grantsKey }),
@@ -149,17 +154,15 @@ export function useShareArtifactDialog(
         if (next === 'artifact-manager') throw new Error('Tenant manager access is unavailable.');
         return artifactAccess.updateAccess({
           artifactId,
-          revoke: [{ subjectId: tenantId }],
-          grant: [{ subjectType: 'tenant', subjectId: tenantId, role: next }],
+          revoke: [{ subjectId: TENANT_ACCESS_SUBJECT_ID }],
+          grant: [{ subjectType: 'user', subjectId: TENANT_ACCESS_SUBJECT_ID, role: next }],
         });
       },
       onMutate: async next => {
         await queryClient.cancelQueries({ queryKey: grantsKey });
         const previous = queryClient.getQueryData<ArtifactAccessGrant[]>(grantsKey);
         queryClient.setQueryData<ArtifactAccessGrant[]>(grantsKey, current =>
-          current?.map(grant =>
-            grant.subjectType === 'tenant' && grant.subjectId === tenantId ? { ...grant, role: next } : grant,
-          ),
+          current?.map(grant => (isTenantGrant(grant) ? { ...grant, role: next } : grant)),
         );
         return { previous };
       },

@@ -83,8 +83,8 @@ describe('useShareArtifactDialog', () => {
       data: [
         grant({}),
         grant({
-          subjectType: 'tenant',
-          subjectId: 't1',
+          subjectType: 'user',
+          subjectId: '*',
           role: 'artifact-editor',
           displayName: null,
           email: null,
@@ -107,8 +107,8 @@ describe('useShareArtifactDialog', () => {
         ? {
             data: [
               grant({
-                subjectType: 'tenant',
-                subjectId: 't1',
+                subjectType: 'user',
+                subjectId: '*',
                 role: 'artifact-editor',
                 displayName: null,
                 email: null,
@@ -135,14 +135,14 @@ describe('useShareArtifactDialog', () => {
     await act(() => result.current.changePermission('tenant'));
     expect(updateAccess).toHaveBeenCalledWith({
       artifactId: 'art1',
-      grant: [{ subjectType: 'tenant', subjectId: 't1', role: 'artifact-viewer' }],
+      grant: [{ subjectType: 'user', subjectId: '*', role: 'artifact-viewer' }],
     });
 
     listAccess.mockResolvedValue({
       data: [
         grant({
-          subjectType: 'tenant',
-          subjectId: 't1',
+          subjectType: 'user',
+          subjectId: '*',
           role: 'artifact-viewer',
           displayName: null,
           email: null,
@@ -153,8 +153,8 @@ describe('useShareArtifactDialog', () => {
     await act(() => result.current.changeTenantRole('artifact-editor'));
     expect(updateAccess).toHaveBeenCalledWith({
       artifactId: 'art1',
-      revoke: [{ subjectId: 't1' }],
-      grant: [{ subjectType: 'tenant', subjectId: 't1', role: 'artifact-editor' }],
+      revoke: [{ subjectId: '*' }],
+      grant: [{ subjectType: 'user', subjectId: '*', role: 'artifact-editor' }],
     });
 
     updateAccess.mockClear();
@@ -276,9 +276,7 @@ describe('useShareArtifactDialog', () => {
     expect(result.current.canChangePermission).toBe(false);
 
     resolveGrants({
-      data: [
-        grant({ subjectType: 'tenant', subjectId: 't1', role: 'artifact-editor', displayName: null, email: null }),
-      ],
+      data: [grant({ subjectType: 'user', subjectId: '*', role: 'artifact-editor', displayName: null, email: null })],
     });
     await waitFor(() => {
       expect(result.current.canShare).toBe(true);
