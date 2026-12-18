@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { AnalyticsProvider } from '@/analytics/AnalyticsProvider.js';
@@ -173,7 +173,7 @@ describe('SessionArtifactsDrawerContainer', () => {
     expect(entry).toHaveAttribute('aria-current', 'true');
   });
 
-  it('fills the drawer preview pane by default and opens full page in a modal over the drawer', async () => {
+  it('fills the drawer preview pane by default and portals full-page expand into aui_main-pane', async () => {
     const listSessionArtifacts = vi.fn(async () => [artifact('a1', 'report.html')]);
     const onOpenChange = vi.fn();
     const artifacts = createMockArtifactServer({ listSessionArtifacts });
@@ -184,13 +184,15 @@ describe('SessionArtifactsDrawerContainer', () => {
     const { container } = render(
       <SlotsProvider>
         <ServerProvider server={server} capabilities={artifactsCapabilities()}>
-          <SessionArtifactsDrawerContainer sessionId="sess-1" open onOpenChange={onOpenChange} />
+          <div data-slot="aui_main-pane" className="relative">
+            <SessionArtifactsDrawerContainer sessionId="sess-1" open onOpenChange={onOpenChange} />
+          </div>
         </ServerProvider>
       </SlotsProvider>,
     );
 
     const preview = await waitFor(() => {
-      const el = container.querySelector<HTMLElement>('[data-slot="aui_file-preview"]');
+      const el = container.querySelector('[data-slot="aui_file-preview"]');
       expect(el).not.toBeNull();
       return el;
     });
@@ -201,21 +203,22 @@ describe('SessionArtifactsDrawerContainer', () => {
     expect(drawerDialog).toHaveAttribute('open');
 
     fireEvent.click(screen.getByRole('button', { name: 'Full page' }));
-    const modal = await screen.findByRole('dialog', { name: 'Full page preview of report.html' });
-    expect(within(modal).getByRole('complementary', { name: 'Preview of report.html' })).toHaveAttribute(
-      'data-placement',
-      'full',
-    );
-    // The drawer and its preview stay put underneath; maximizing must not close the drawer.
-    expect(drawerDialog).toContainElement(preview);
-    expect(preview).toHaveAttribute('data-placement', 'fill');
+    const mainPane = container.querySelector('[data-slot="aui_main-pane"]');
+    await waitFor(() => {
+      const expanded = mainPane?.querySelector(':scope > dialog > [data-slot="aui_file-preview"]');
+      expect(expanded).not.toBeNull();
+      expect(expanded).toHaveAttribute('data-placement', 'full');
+    });
+    // Expanding must not close the underlying drawer.
     expect(drawerDialog).toHaveAttribute('open');
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
 
-    fireEvent.click(within(modal).getByRole('button', { name: 'Exit full page' }));
-    await waitFor(() => expect(modal).not.toBeInTheDocument());
-    expect(drawerDialog).toContainElement(preview);
-    expect(drawerDialog).toHaveAttribute('open');
+    fireEvent.click(screen.getByRole('button', { name: 'Exit full page' }));
+    await waitFor(() => {
+      const restored = drawerDialog?.querySelector('[data-slot="aui_file-preview"]');
+      expect(restored).not.toBeNull();
+      expect(restored).toHaveAttribute('data-placement', 'fill');
+    });
   });
 
   it('resets show-more expansion when the session changes while open', async () => {

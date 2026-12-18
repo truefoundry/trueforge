@@ -1,7 +1,7 @@
 'use client';
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useState, type ComponentType } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 
 import { useTrackAnalytics } from '../../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../../analytics/events.js';
@@ -58,6 +58,14 @@ function ArtifactsPageBody() {
   const preview = useFilePreview();
   const { close: closePreview, open: openFilePreview } = preview;
   const ShareArtifactDialog = useSlot('ShareArtifactDialog');
+  const portalAnchorRef = useRef<HTMLSpanElement>(null);
+  const [fullPagePortalTarget, setFullPagePortalTarget] = useState<HTMLElement | null>(null);
+
+  // Resolve the layout main pane so full-page expand covers the page up to the sidebar menu.
+  useLayoutEffect(() => {
+    const mainPane = portalAnchorRef.current?.closest('[data-slot="aui_main-pane"]');
+    setFullPagePortalTarget(mainPane instanceof HTMLElement ? mainPane : null);
+  }, []);
 
   const [searchInput, setSearchInput] = useState('');
   const [name, setName] = useState('');
@@ -71,6 +79,7 @@ function ArtifactsPageBody() {
   });
   const pageToken = pageCursor.scope === pageScope ? pageCursor.token : undefined;
   const previewOpen = preview.target != null;
+  const previewFullPage = preview.presentation === 'full' && fullPagePortalTarget != null;
 
   // The preview target outlives this page in a shared provider, so clear it on both ends.
   useEffect(() => {
@@ -161,6 +170,7 @@ function ArtifactsPageBody() {
 
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-primary-bg">
+      <span ref={portalAnchorRef} className="hidden" aria-hidden />
       <PageHeader
         title="Artifacts"
         end={
@@ -220,8 +230,12 @@ function ArtifactsPageBody() {
         hideHeader
         size="2xl"
         bodyClassName="overflow-hidden"
+        className={cn(
+          previewFullPage &&
+            'invisible backdrop:bg-transparent backdrop:backdrop-blur-none dark:backdrop:bg-transparent',
+        )}
       >
-        <FilePreviewHost fillContainer />
+        <FilePreviewHost fillContainer fullPagePortalTarget={fullPagePortalTarget} />
       </SideDrawer>
       {editing != null ? (
         <ArtifactEditDialog

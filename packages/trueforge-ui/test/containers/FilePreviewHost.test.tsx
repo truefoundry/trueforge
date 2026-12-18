@@ -2,20 +2,9 @@
 import { AssistantRuntimeProvider, useExternalStoreRuntime, type ThreadMessageLike } from '@assistant-ui/react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { trueForgeExtras } from '@truefoundry/trueforge-assistant-ui-runtime';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { ThreadContainer } from '@/containers/ThreadContainer.js';
-
-beforeAll(() => {
-  // jsdom has no <dialog> modal support, which the full-page preview relies on.
-  HTMLDialogElement.prototype.showModal = function showModal() {
-    this.setAttribute('open', '');
-  };
-  HTMLDialogElement.prototype.close = function close() {
-    this.removeAttribute('open');
-    this.dispatchEvent(new Event('close'));
-  };
-});
 
 const artifactMessage = {
   role: 'assistant',
@@ -152,20 +141,18 @@ describe('sandbox file preview', () => {
     );
 
     fireEvent.click(within(panel).getByRole('button', { name: 'Full page' }));
-    const modal = screen.getByRole('dialog', { name: 'Full page preview of Metrics redesign' });
-    const fullPage = within(modal).getByRole('complementary', { name: 'Preview of Metrics redesign' });
+    const fullPage = screen.getByRole('complementary', { name: 'Preview of Metrics redesign' });
     expect(fullPage).toHaveAttribute('data-placement', 'full');
-    expect(within(fullPage).getByTitle('Metrics redesign')).toHaveAttribute('srcdoc', html);
-    // The side pane stays mounted underneath so the chat never reflows, but drops its frame so only one copy runs.
-    expect(panel).toBeInTheDocument();
-    expect(panel).toHaveAttribute('data-placement', 'side');
-    expect(within(panel).queryByTitle('Metrics redesign')).not.toBeInTheDocument();
+    expect(fullPage.parentElement).toHaveAttribute('data-slot', 'aui_file-preview-row');
+    expect(fullPage).not.toHaveClass('fixed');
+    // Side width stays reserved so chat does not expand under the overlay (minimize would otherwise jump).
+    expect(document.querySelector('[data-slot="aui_file-preview-slot"]')).toBeInTheDocument();
 
-    fireEvent.click(within(modal).getByRole('button', { name: 'Exit full page' }));
-    expect(screen.queryByRole('dialog', { name: 'Full page preview of Metrics redesign' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Exit full page' }));
     const side = screen.getByRole('complementary', { name: 'Preview of Metrics redesign' });
-    expect(side).toBe(panel);
-    expect(within(side).getByTitle('Metrics redesign')).toHaveAttribute('srcdoc', html);
+    expect(side).toHaveAttribute('data-placement', 'side');
+    expect(side.parentElement).not.toBe(document.body);
+    expect(document.querySelector('[data-slot="aui_file-preview-slot"]')).not.toBeInTheDocument();
 
     fireEvent.click(within(side).getByRole('button', { name: 'Download Metrics redesign' }));
     await waitFor(() => {
