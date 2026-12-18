@@ -57,10 +57,16 @@ export type FilePreviewHostProps = {
   fillContainer?: boolean;
   /** Portal target when expanded to full page (e.g. the layout main pane next to the sidebar). */
   fullPagePortalTarget?: HTMLElement | null;
+  /** Maximize to the viewport edges (non-modal) instead of the portal target's rectangle. */
+  fullPageBleed?: boolean;
 };
 
 /** Side pane, or a preview that fills the chat column without covering the app sidebar. */
-export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }: FilePreviewHostProps = {}) {
+export function FilePreviewHost({
+  fillContainer = false,
+  fullPagePortalTarget,
+  fullPageBleed = false,
+}: FilePreviewHostProps = {}) {
   const preview = useFilePreview();
   const FilePreviewPanel = useSlot('FilePreviewPanel');
   const ShareArtifactDialog = useSlot('ShareArtifactDialog');
@@ -172,6 +178,7 @@ export function FilePreviewHost({ fillContainer = false, fullPagePortalTarget }:
           }
         : {})}
       {...(fullPagePortalTarget !== undefined ? { fullPagePortalTarget } : {})}
+      fullPageBleed={fullPageBleed}
       {...(folder == null
         ? {}
         : {

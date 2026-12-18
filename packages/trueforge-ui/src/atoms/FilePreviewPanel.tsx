@@ -47,6 +47,8 @@ export type FilePreviewPanelProps = {
   onWidthChange?: (widthPx: number) => void;
   /** When expanded to `full`, portal into this container (e.g. main pane next to the sidebar) instead of staying inside a drawer. */
   fullPagePortalTarget?: HTMLElement | null;
+  /** With a portal target, span from its left edge to the viewport's top, right, and bottom, non-modally so the sidebar stays usable. */
+  fullPageBleed?: boolean;
 };
 
 function PreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
@@ -143,10 +145,12 @@ function PreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
 
 function FullPagePreviewDialog({
   boundsTarget,
+  bleed,
   onExit,
   children,
 }: {
   boundsTarget: HTMLElement;
+  bleed: boolean;
   onExit?: () => void;
   children: ReactNode;
 }) {
@@ -155,7 +159,10 @@ function FullPagePreviewDialog({
 
   useLayoutEffect(() => {
     const el = dialogRef.current;
-    if (el != null && !el.open) el.showModal();
+    if (el != null && !el.open) {
+      if (bleed) el.show();
+      else el.showModal();
+    }
     const sync = () => setRect(boundsTarget.getBoundingClientRect());
     sync();
     window.addEventListener('resize', sync);
@@ -163,7 +170,7 @@ function FullPagePreviewDialog({
       window.removeEventListener('resize', sync);
       if (el?.open) el.close();
     };
-  }, [boundsTarget]);
+  }, [boundsTarget, bleed]);
 
   const handleCancel = (event: React.SyntheticEvent<HTMLDialogElement>) => {
     event.preventDefault();
@@ -176,13 +183,24 @@ function FullPagePreviewDialog({
       ref={dialogRef}
       closedby="closerequest"
       onCancel={handleCancel}
-      style={{
-        left: `${rect.left}px`,
-        top: `${rect.top}px`,
-        width: `${rect.width}px`,
-        height: `${rect.height}px`,
-      }}
-      className="fixed m-0 max-h-none max-w-none overflow-hidden border-0 bg-transparent p-0 backdrop:bg-transparent"
+      style={
+        bleed
+          ? { left: `${rect.left - 1}px`, top: 0, width: `calc(100vw - ${rect.left - 1}px)`, height: '100dvh' }
+          : {
+              left: `${rect.left}px`,
+              top: `${rect.top}px`,
+              width: `${rect.width}px`,
+              height: `${rect.height}px`,
+            }
+      }
+      className={cn(
+        'fixed m-0 max-h-none max-w-none overflow-hidden border-0 p-0 backdrop:bg-transparent',
+        // Starts 1px left to sit exactly on the shell card's border, so the divider runs unbroken up to the top
+        // edge where the card's rounded corner would otherwise end it.
+        bleed
+          ? 'z-50 border-l border-border bg-primary-bg [&>[data-slot=aui_file-preview]]:rounded-none'
+          : 'bg-transparent',
+      )}
     >
       {children}
     </dialog>,
@@ -211,6 +229,7 @@ export function FilePreviewPanel({
   widthPx,
   onWidthChange,
   fullPagePortalTarget,
+  fullPageBleed = false,
 }: FilePreviewPanelProps) {
   const panelRef = useRef<HTMLElement>(null);
   // A folder has nothing to reload or download until one of its files is open.
@@ -431,6 +450,7 @@ export function FilePreviewPanel({
     return (
       <FullPagePreviewDialog
         boundsTarget={fullPagePortalTarget}
+        bleed={fullPageBleed}
         {...(onExitFullPage != null ? { onExit: onExitFullPage } : {})}
       >
         {panel}

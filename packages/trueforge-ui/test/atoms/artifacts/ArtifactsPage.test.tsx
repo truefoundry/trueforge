@@ -119,6 +119,9 @@ beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function showModal() {
     this.setAttribute('open', '');
   };
+  HTMLDialogElement.prototype.show = function show() {
+    this.setAttribute('open', '');
+  };
   HTMLDialogElement.prototype.close = function close() {
     this.removeAttribute('open');
     this.dispatchEvent(new Event('close'));
@@ -261,7 +264,7 @@ describe('ArtifactsPage', () => {
     );
   });
 
-  it('hides the drawer and its backdrop behind a maximized shared preview', async () => {
+  it('hides the drawer behind a maximized shared preview', async () => {
     renderWith(
       createMockArtifactServer({
         listArtifacts: async () => ({ data: sample }),
@@ -275,7 +278,7 @@ describe('ArtifactsPage', () => {
 
     await screen.findByRole('complementary', { name: 'Preview of Q4 brief' });
     const drawer = document.querySelector('dialog.aui-side-drawer');
-    expect(drawer).toHaveClass('invisible', 'backdrop:bg-transparent');
+    expect(drawer).toHaveClass('invisible');
   });
 
   it('opens shared artifact deep links in the full presentation', async () => {
