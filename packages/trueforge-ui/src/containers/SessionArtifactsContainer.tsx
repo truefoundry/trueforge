@@ -92,6 +92,8 @@ export function SessionArtifactsContainer() {
   const canManageSession = useActiveSessionCanManage();
   const { artifactServer, sessionId, artifacts, loading } = useSessionArtifactsQuery();
 
+  // Output mirrors the loaded chat window only. Older turns stay out until history
+  // pages in (scroll-up); Saved artifacts still cover the whole session via the API.
   const outputFiles = useMemo(() => sessionOutputFilesFromMessages(messages), [messages]);
 
   // A turn can create artifacts, so the list is refreshed when the run ends rather than on every stream tick.
