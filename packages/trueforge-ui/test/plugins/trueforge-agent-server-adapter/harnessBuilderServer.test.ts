@@ -44,6 +44,7 @@ describe('harnessBuilderServer', () => {
           name: 'openai/o3',
           provider: { name: 'openai' },
           canonicalModel: 'openai/o3',
+          allowed: true,
           properties: {
             contextLength: 200_000,
             maxOutputTokens: 100_000,
@@ -74,6 +75,7 @@ describe('harnessBuilderServer', () => {
           name: 'openai/gpt-4o',
           provider: { name: 'openai' },
           canonicalModel: null,
+          allowed: true,
           properties: {
             autoRouting: { supported: false, unsupportedReason: 'The model has no canonical model mapping.' },
           },
@@ -100,12 +102,21 @@ describe('harnessBuilderServer', () => {
               model_id: 'gpt-5-6-sol',
               name: 'openai/gpt-5-6-sol',
               provider: { name: 'openai' },
+              allowed: true,
               properties: { auto_routing: SUPPORTED_WIRE },
             },
             {
               model_id: 'local-llama',
               name: 'internal/local-llama',
               provider: { name: 'internal' },
+              allowed: true,
+              properties: { auto_routing: UNSUPPORTED_WIRE },
+            },
+            {
+              model_id: 'disallowed-model',
+              name: 'internal/disallowed-model',
+              provider: { name: 'internal' },
+              allowed: false,
               properties: { auto_routing: UNSUPPORTED_WIRE },
             },
           ],

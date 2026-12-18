@@ -8,6 +8,7 @@ import { ResolvedModelProperties } from "./ResolvedModelProperties.js";
 
 export const AvailableModel: core.serialization.ObjectSchema<serializers.AvailableModel.Raw, TrueForge.AvailableModel> =
     core.serialization.object({
+        allowed: core.serialization.boolean(),
         canonicalModel: core.serialization.property("canonical_model", core.serialization.string().nullable()),
         modelId: core.serialization.property("model_id", core.serialization.string()),
         name: core.serialization.string(),
@@ -18,6 +19,7 @@ export const AvailableModel: core.serialization.ObjectSchema<serializers.Availab
 
 export declare namespace AvailableModel {
     export interface Raw {
+        allowed: boolean;
         canonical_model?: string | null;
         model_id: string;
         name: string;

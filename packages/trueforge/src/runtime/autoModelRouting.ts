@@ -8,7 +8,7 @@ import type { IModelProviderStore, ModelInfo } from '../db/modelProviderStore';
 import type { AutoModelRoutingConfiguration } from '../schemas/configuration';
 import type { AutoRouting } from '../schemas/modelProvider';
 
-/** The models Auto may route to: those the caller can access, narrowed to the candidate list. */
+/** The models Auto may route to: those the caller can access, narrowed to the tenant's Auto candidate list. */
 export async function listAutoCandidateModels({
   tenant_id,
   modelProviderStore,

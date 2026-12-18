@@ -3,6 +3,8 @@
 import type * as TrueForge from "../index.js";
 
 export interface AvailableModel {
+    /** Whether the model is allowed by the tenant's model settings. */
+    allowed: boolean;
     /** Provider-neutral model id; null when unknown. */
     canonicalModel: string | null;
     /** Upstream, provider-specific identifier sent to the provider API. */

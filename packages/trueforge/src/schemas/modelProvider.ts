@@ -284,6 +284,7 @@ export const AvailableModelSchema = z
     provider: AvailableModelProviderSchema,
     canonical_model: z.string().min(1).nullable().describe('Provider-neutral model id; null when unknown.'),
     properties: ResolvedModelPropertiesSchema,
+    allowed: z.boolean().describe("Whether the model is allowed by the tenant's model settings."),
     warning: z
       .string()
       .min(1)

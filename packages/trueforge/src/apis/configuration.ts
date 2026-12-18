@@ -2,7 +2,7 @@ import { OpenAPIHono, type RouteHandler } from '@hono/zod-openapi';
 import { MIN_AUTO_CANDIDATE_MODELS } from '@truefoundry/trueforge-core/core';
 import type { Context } from 'hono';
 import type { ResolveRequestContext } from '../auth/identity';
-import type { ConfigurationRecord, IConfigurationStore } from '../db/configurationStore';
+import { isModelAllowedForTenant, type ConfigurationRecord, type IConfigurationStore } from '../db/configurationStore';
 import type { IModelProviderStore } from '../db/modelProviderStore';
 import { getConfigurationRoute, patchConfigurationRoute } from '../routes/configurationRoutes';
 import { validateAutoCandidateModels } from '../runtime/autoModelRouting';
@@ -42,6 +42,10 @@ function applyAutoModelRoutingPatch({
 }): AutoModelRoutingConfiguration {
   if (patch === undefined) {
     return current;
+  }
+  // Auto off means no candidates, even if the same patch sends a list.
+  if (patch.enabled === false) {
+    return { enabled: false, candidate_models: [] };
   }
   return {
     enabled: patch.enabled ?? current.enabled,
@@ -101,16 +105,38 @@ export function createConfigurationRouter(deps: ConfigurationRouterDeps) {
       (await store.getConfiguration(requestContext.tenant_id))?.manifest ?? DEFAULT_CONFIGURATION_MANIFEST;
     const manifest = applyPatch({ current, patch: body.manifest });
 
-    // Auto is never on without a valid list; turning it off or patching other switches skips this check.
     const autoPatch = body.manifest.models?.auto_routing;
-    if (autoPatch?.candidate_models !== undefined || autoPatch?.enabled === true) {
-      const routing = await deps.resolveModelRouting(requestContext.tenant_id);
-      if (routing.status === 'unavailable') {
-        const message =
-          routing.reason === 'no_decision_model'
-            ? 'Configure a decision model before changing auto model routing.'
-            : 'Model routing is not enabled for this tenant.';
-        return c.json({ error: { message } }, 400);
+    // Drop Auto candidates that the new allowlist no longer includes, unless the caller sent a new candidate list.
+    let autoCandidatesDropped = false;
+    if (body.manifest.models?.names !== undefined && autoPatch?.candidate_models === undefined) {
+      const allowedCandidates = manifest.models.auto_routing.candidate_models.filter(name =>
+        isModelAllowedForTenant({ name, allowedModelNames: manifest.models.names }),
+      );
+      if (allowedCandidates.length !== manifest.models.auto_routing.candidate_models.length) {
+        autoCandidatesDropped = true;
+        manifest.models.auto_routing = {
+          ...manifest.models.auto_routing,
+          candidate_models: allowedCandidates,
+        };
+      }
+    }
+
+    // Auto is never on without a valid list; turning it off or patching other switches skips this check.
+    const isAutoChange =
+      autoPatch?.enabled !== false && (autoPatch?.candidate_models !== undefined || autoPatch?.enabled === true);
+    const shouldValidateAuto = isAutoChange || (autoCandidatesDropped && manifest.models.auto_routing.enabled);
+    if (shouldValidateAuto) {
+      // Routing availability is only required when the caller explicitly changes Auto; a models.names-only
+      // update that drops candidates shouldn't be blocked if routing was later disabled for the tenant.
+      if (isAutoChange) {
+        const routing = await deps.resolveModelRouting(requestContext.tenant_id);
+        if (routing.status === 'unavailable') {
+          const message =
+            routing.reason === 'no_decision_model'
+              ? 'Configure a decision model before changing auto model routing.'
+              : 'Model routing is not enabled for this tenant.';
+          return c.json({ error: { message } }, 400);
+        }
       }
       const { candidate_models } = manifest.models.auto_routing;
       if (candidate_models.length < MIN_AUTO_CANDIDATE_MODELS) {
@@ -129,6 +155,12 @@ export function createConfigurationRouter(deps: ConfigurationRouterDeps) {
       }
       if (rejection !== undefined) {
         return c.json({ error: { message: rejection.message } }, 400);
+      }
+      if (candidate_models.some(name => !isModelAllowedForTenant({ name, allowedModelNames: manifest.models.names }))) {
+        return c.json(
+          { error: { message: 'Auto candidate models must be included in the tenant’s allowed models.' } },
+          400,
+        );
       }
     }
 

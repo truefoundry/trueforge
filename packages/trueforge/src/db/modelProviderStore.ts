@@ -22,7 +22,7 @@ export interface ListModelProvidersInput {
 }
 
 /** Store model. `canonical_model` is null when unknown; `cost` is undefined without integration metadata. */
-export interface ModelInfo extends Omit<AvailableModel, 'properties'> {
+export interface ModelInfo extends Omit<AvailableModel, 'properties' | 'allowed'> {
   /** Configured properties only; `auto_routing` is computed per request. */
   properties: ModelProperties;
   /** Blended USD per million tokens: 0.75 × input + 0.25 × output. */

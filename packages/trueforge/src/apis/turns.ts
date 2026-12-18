@@ -79,7 +79,11 @@ import type { IAccessControlStore } from '../db/accessControlStore';
 import type { AgentRecord, IAgentStore } from '../db/agentStore';
 import type { IArtifactStore } from '../db/artifactStore';
 import type { ICapabilitiesStore } from '../db/capabilitiesStore';
-import { getAutoModelRoutingForTenant, type IConfigurationStore } from '../db/configurationStore';
+import {
+  getAllowedModelNamesForTenant,
+  getAutoModelRoutingForTenant,
+  type IConfigurationStore,
+} from '../db/configurationStore';
 import type { IMcpServerWithAuthStore } from '../db/mcpServerStore';
 import type { IModelProviderStore } from '../db/modelProviderStore';
 import type { ISandboxEnvironmentStore } from '../db/sandboxEnvironmentStore';
@@ -419,7 +423,11 @@ async function turnModelRouting(input: {
     question: routing.question,
     moveDownConfidence: routing.moveDownConfidence,
     listModels: () =>
-      listAutoCandidateModels({ tenant_id, modelProviderStore, autoModelRouting: input.autoModelRouting }),
+      listAutoCandidateModels({
+        tenant_id,
+        modelProviderStore,
+        autoModelRouting: input.autoModelRouting,
+      }),
     candidateModels: candidate_models,
   };
 }
@@ -435,6 +443,7 @@ function createTurnResolver(deps: {
   sandboxEnvironmentStore: ISandboxEnvironmentStore;
   agentStore: IAgentStore;
   modelProviderStore: IModelProviderStore;
+  allowedModelNames: readonly string[];
   modelRouting: ModelRouterDeps | undefined;
   webSearchProvider: IWebSearchProvider | undefined;
   /** Root-thread memory for this turn; undefined when memory doesn't apply to the session. */
@@ -457,6 +466,7 @@ function createTurnResolver(deps: {
     sandboxEnvironmentStore,
     agentStore,
     modelProviderStore,
+    allowedModelNames,
     modelRouting,
     webSearchProvider,
     memoryCapability,
@@ -481,6 +491,7 @@ function createTurnResolver(deps: {
         name,
         store: modelProviderStore,
         turnMetadata,
+        allowedModelNames,
       });
       return {
         modelClient: withTurnCallTags(
@@ -810,7 +821,7 @@ async function prepareTurnExecution<TTransaction>(input: {
 }> {
   assertGatewayMetadataRequestHeaders(input.requestHeaders);
   const abortController = new AbortController();
-  const [webSearchProvider, memoryCapability, autoModelRouting] = await Promise.all([
+  const [webSearchProvider, memoryCapability, autoModelRouting, allowedModelNames] = await Promise.all([
     resolveWebSearchProvider({
       tenant_id: input.session.tenant_id,
       store: input.deps.webSearchProviderStore,
@@ -825,6 +836,7 @@ async function prepareTurnExecution<TTransaction>(input: {
       logger: input.deps.logger,
     }),
     getAutoModelRoutingForTenant({ tenant_id: input.session.tenant_id, store: input.deps.configurationStore }),
+    getAllowedModelNamesForTenant({ tenant_id: input.session.tenant_id, store: input.deps.configurationStore }),
   ]);
   const sessionAgent = input.session.record.agent;
 
@@ -862,6 +874,7 @@ async function prepareTurnExecution<TTransaction>(input: {
     sandboxEnvironmentStore: input.deps.sandboxEnvironmentStore,
     agentStore: input.deps.agentStore,
     modelProviderStore: input.deps.modelProviderStore,
+    allowedModelNames,
     modelRouting: await turnModelRouting({
       resolveModelRouting: input.deps.resolveModelRouting,
       autoModelRouting,

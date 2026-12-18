@@ -34,10 +34,19 @@ const model = (name: string, canonical_model: string | null): ModelInfo => ({
 interface ListedModel {
   name: string;
   canonical_model: string | null;
+  allowed: boolean;
   properties: { auto_routing: unknown };
 }
 
-async function listModels({ models, enabled }: { models: ModelInfo[]; enabled: string[] }) {
+async function listModels({
+  models,
+  enabled,
+  allowed = [],
+}: {
+  models: ModelInfo[];
+  enabled: string[];
+  allowed?: string[];
+}) {
   const db = createSqliteDb(':memory:');
   await migrateSqliteToLatest(db);
   const configurationStore = new SqliteConfigurationStore(db);
@@ -46,7 +55,7 @@ async function listModels({ models, enabled }: { models: ModelInfo[]; enabled: s
     manifest: {
       web_search: { enabled: true },
       memory: { enabled: true },
-      models: { names: [], auto_routing: { enabled: true, candidate_models: enabled } },
+      models: { names: allowed, auto_routing: { enabled: true, candidate_models: enabled } },
     },
   });
   const router = createModelsRouter({
@@ -113,5 +122,33 @@ describe('GET /models auto_routing', () => {
 
     expect(listed.get('acct/sonnet')?.canonical_model).toBe('anthropic/claude-sonnet-5-5');
     expect(listed.get('acct/custom')?.canonical_model).toBeNull();
+  });
+
+  it('marks each model as allowed or disallowed based on tenant models.names', async () => {
+    const listed = await listModels({
+      models: [
+        model('acct/sonnet', 'anthropic/claude-sonnet-5-5'),
+        model('acct/fable', 'anthropic/claude-fable-5-2'),
+        model('acct/luna', 'openai/gpt-6-luna'),
+      ],
+      enabled: ['acct/sonnet'],
+      allowed: ['acct/sonnet', 'acct/luna'],
+    });
+
+    expect([...listed.keys()]).toEqual(['acct/sonnet', 'acct/fable', 'acct/luna']);
+    expect(listed.get('acct/sonnet')?.allowed).toBe(true);
+    expect(listed.get('acct/fable')?.allowed).toBe(false);
+    expect(listed.get('acct/luna')?.allowed).toBe(true);
+  });
+
+  it('marks every model as allowed when tenant models.names is empty', async () => {
+    const listed = await listModels({
+      models: [model('acct/sonnet', 'anthropic/claude-sonnet-5-5'), model('acct/fable', 'anthropic/claude-fable-5-2')],
+      enabled: [],
+      allowed: [],
+    });
+
+    expect(listed.get('acct/sonnet')?.allowed).toBe(true);
+    expect(listed.get('acct/fable')?.allowed).toBe(true);
   });
 });
