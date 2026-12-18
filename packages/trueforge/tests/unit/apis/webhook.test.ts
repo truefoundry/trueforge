@@ -6,6 +6,7 @@ import { createSlackWebhookRouter } from '../../../src/apis/webhook';
 import { createdBySubjectFromRequestContext, STANDALONE_REQUEST_CONTEXT } from '../../../src/auth/identity';
 import { startChannelTurn } from '../../../src/channels/channelTurns';
 import { slackUserName } from '../../../src/channels/slack/api';
+import { SlackChannelAdapter } from '../../../src/channels/slack/slackChannelAdapter';
 import type { AgentRecord } from '../../../src/db/agentStore';
 import { McpServerWithAuthStore } from '../../../src/db/McpServerWithAuthStore';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
@@ -44,7 +45,7 @@ const mockedSlackUserName = jest.mocked(slackUserName);
 const APP_ID = 'A0SLACKAPP';
 const SIGNING_SECRET = 'test-signing-secret';
 const THREAD_TS = '1765371234.000100';
-const THREAD_REF = `slack:T0TEAM:C0ENG:${THREAD_TS}`;
+const THREAD_REF = `slack:C0ENG:${THREAD_TS}`;
 
 function eventCallback({
   appId = APP_ID,
@@ -198,7 +199,8 @@ describe('slack webhook', () => {
       expect.objectContaining({
         threadRef: THREAD_REF,
         subscription: undefined,
-        content: `[From: hary in a Slack channel, thread ${THREAD_REF}, mentioned you]\n@U0BOT hi`,
+        content: `[From: hary in a Slack channel, thread ${THREAD_REF}, message ${THREAD_TS}, mentioned you]\n@U0BOT hi`,
+        adapter: expect.any(SlackChannelAdapter),
       }),
     );
     expect(mockedStartChannelTurn.mock.calls[0]?.[0].channel.id).toBe(channel.id);
@@ -230,7 +232,7 @@ describe('slack webhook', () => {
       metadata: {},
       source: null,
     });
-    await subscribed.channelStore.createChannelSubscription({
+    await subscribed.channelStore.getOrCreateChannelSubscription({
       tenant_id: subscribed.channel.tenant_id,
       channel_id: subscribed.channel.id,
       thread_ref: THREAD_REF,
@@ -238,7 +240,10 @@ describe('slack webhook', () => {
     });
     await subscribed.send(signedPost({ body: eventCallback({ event: threadReply }) }));
     expect(mockedStartChannelTurn).toHaveBeenCalledWith(
-      expect.objectContaining({ subscription: expect.objectContaining({ session_id: 'session-1' }) }),
+      expect.objectContaining({
+        subscription: expect.objectContaining({ session_id: 'session-1' }),
+        content: expect.stringContaining(`message ${threadReply.ts}, thread you follow]`),
+      }),
     );
   });
 

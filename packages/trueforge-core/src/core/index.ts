@@ -357,6 +357,10 @@ export type {
   ObjectStoreEntry,
 } from './artifacts/ArtifactsProvider';
 
+// Channels
+export type { ChannelMessagesPage } from './capabilities/builtins/ChannelTools';
+export type { IChannelAdapter } from './channels/ChannelAdapter';
+
 // Skills: the ISkillMounter seam lets hosts plug in their own skill sources
 export { InstructionBuilder } from './InstructionBuilder';
 export { SKILLS_PREAMBLE, SkillMounter, getSkillPath, renderSkillPromptBody } from './sandbox/skills';

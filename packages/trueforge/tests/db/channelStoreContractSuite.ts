@@ -193,7 +193,7 @@ export function runChannelStoreContractSuite<TTransaction>(deps: {
   });
 
   describe('subscriptions', () => {
-    const THREAD_REF = 'slack:T0TEAM:C0ENG:1765371234.000100';
+    const THREAD_REF = 'slack:C0ENG:1765371234.000100';
 
     async function seedSession(agent: { id: string; name: string }): Promise<string> {
       const session_id = `session-${String(Math.random()).slice(2, 12)}`;
@@ -230,11 +230,11 @@ export function runChannelStoreContractSuite<TTransaction>(deps: {
       const key = { tenant_id: TENANT, channel_id: channel.id, thread_ref: THREAD_REF };
       expect(await store.getChannelSubscription(key)).toBeUndefined();
 
-      expect(await store.createChannelSubscription({ ...key, session_id: first })).toMatchObject({
+      expect(await store.getOrCreateChannelSubscription({ ...key, session_id: first })).toMatchObject({
         ...key,
         session_id: first,
       });
-      expect(await store.createChannelSubscription({ ...key, session_id: second })).toMatchObject({
+      expect(await store.getOrCreateChannelSubscription({ ...key, session_id: second })).toMatchObject({
         session_id: first,
       });
       expect(await store.getChannelSubscription(key)).toMatchObject({ session_id: first });
@@ -245,7 +245,7 @@ export function runChannelStoreContractSuite<TTransaction>(deps: {
       const store = deps.getChannelStore();
       const { agent, channel } = await seedChannel();
       const key = { tenant_id: TENANT, channel_id: channel.id, thread_ref: THREAD_REF };
-      await store.createChannelSubscription({ ...key, session_id: await seedSession(agent) });
+      await store.getOrCreateChannelSubscription({ ...key, session_id: await seedSession(agent) });
 
       await store.deleteChannel({ tenant_id: TENANT, id: channel.id });
       expect(await store.getChannelSubscription(key)).toBeUndefined();
