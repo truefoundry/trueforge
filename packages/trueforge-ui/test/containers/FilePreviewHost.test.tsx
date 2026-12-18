@@ -156,14 +156,16 @@ describe('sandbox file preview', () => {
     const fullPage = within(modal).getByRole('complementary', { name: 'Preview of Metrics redesign' });
     expect(fullPage).toHaveAttribute('data-placement', 'full');
     expect(within(fullPage).getByTitle('Metrics redesign')).toHaveAttribute('srcdoc', html);
-    // The side pane stays mounted underneath, so the chat never reflows and restore does not reload it.
+    // The side pane stays mounted underneath so the chat never reflows, but drops its frame so only one copy runs.
     expect(panel).toBeInTheDocument();
     expect(panel).toHaveAttribute('data-placement', 'side');
+    expect(within(panel).queryByTitle('Metrics redesign')).not.toBeInTheDocument();
 
     fireEvent.click(within(modal).getByRole('button', { name: 'Exit full page' }));
     expect(screen.queryByRole('dialog', { name: 'Full page preview of Metrics redesign' })).not.toBeInTheDocument();
     const side = screen.getByRole('complementary', { name: 'Preview of Metrics redesign' });
     expect(side).toBe(panel);
+    expect(within(side).getByTitle('Metrics redesign')).toHaveAttribute('srcdoc', html);
 
     fireEvent.click(within(side).getByRole('button', { name: 'Download Metrics redesign' }));
     await waitFor(() => {

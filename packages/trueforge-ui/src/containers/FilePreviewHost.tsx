@@ -179,6 +179,7 @@ export function FilePreviewHost({ fillContainer = false }: FilePreviewHostProps 
       <FilePreviewPanel
         {...panelProps}
         placement={placement}
+        covered={preview.presentation === 'full'}
         {...(placement === 'side' && widthPx != null ? { widthPx } : {})}
         {...(placement === 'side'
           ? {
@@ -189,7 +190,7 @@ export function FilePreviewHost({ fillContainer = false }: FilePreviewHostProps 
             }
           : {})}
       />
-      {/* When maximized, a second panel opens in a modal so the pane underneath keeps its loaded frame and layout. */}
+      {/* When maximized, a second panel opens in a modal; the pane underneath keeps its layout but not its frame. */}
       {preview.presentation === 'full' ? <FilePreviewPanel {...panelProps} placement="full" /> : null}
     </>
   );

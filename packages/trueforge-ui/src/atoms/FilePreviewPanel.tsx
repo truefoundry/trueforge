@@ -47,6 +47,8 @@ export type FilePreviewPanelProps = {
   /** Side-pane width in CSS pixels. Overlay, fill, and full-page placement ignore this. */
   widthPx?: number;
   onWidthChange?: (widthPx: number) => void;
+  /** Set while a full-page copy covers this pane: the body unmounts so its frame stops running scripts and media. */
+  covered?: boolean;
 };
 
 function PreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
@@ -214,6 +216,7 @@ export function FilePreviewPanel({
   folder,
   widthPx,
   onWidthChange,
+  covered = false,
 }: FilePreviewPanelProps) {
   const panelRef = useRef<HTMLElement>(null);
   const modalRef = useRef<HTMLDialogElement>(null);
@@ -433,7 +436,7 @@ export function FilePreviewPanel({
               : 'overflow-auto',
           )}
         >
-          {previewing ? (
+          {covered ? null : previewing ? (
             <PreviewBody name={name} view={view} />
           ) : (
             <div className="flex h-full items-center justify-center px-6 text-center text-sm text-text-secondary">

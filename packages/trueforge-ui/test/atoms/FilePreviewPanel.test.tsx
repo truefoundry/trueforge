@@ -2,7 +2,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { FilePreviewPanel } from '@/atoms/FilePreviewPanel.js';
+import { FilePreviewPanel, type FilePreviewPanelProps } from '@/atoms/FilePreviewPanel.js';
 
 beforeAll(() => {
   // jsdom has no <dialog> modal support, which the full-page preview relies on.
@@ -213,6 +213,22 @@ describe('FilePreviewPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close preview' }));
     expect(onClose).toHaveBeenCalledOnce();
     expect(onExitFullPage).toHaveBeenCalledTimes(3);
+  });
+
+  it('drops its frame while a full-page copy covers it, and restores it after', () => {
+    const props: FilePreviewPanelProps = {
+      name: 'dashboard.html',
+      placement: 'side',
+      view: { status: 'html', text: '<h1>Dashboard</h1>' },
+      onClose: vi.fn(),
+      onDownload: vi.fn(),
+    };
+    const { rerender } = render(<FilePreviewPanel {...props} covered />);
+    expect(screen.getByRole('complementary', { name: 'Preview of dashboard.html' })).toBeInTheDocument();
+    expect(screen.queryByTitle('dashboard.html')).not.toBeInTheDocument();
+
+    rerender(<FilePreviewPanel {...props} />);
+    expect(screen.getByTitle('dashboard.html')).toHaveAttribute('srcdoc', '<h1>Dashboard</h1>');
   });
 
   it('shows the folder files beside a hint, with no download or reload until a file is open', () => {
