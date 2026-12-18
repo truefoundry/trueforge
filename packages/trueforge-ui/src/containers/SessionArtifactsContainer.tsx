@@ -149,7 +149,7 @@ export function SessionArtifactsContainer() {
         open ? 'w-[20rem] border-l border-border opacity-100' : 'invisible h-0 w-0 overflow-hidden opacity-0',
       )}
     >
-      <div className="w-[20rem] p-2">
+      <div className="flex h-full min-h-0 w-[20rem] flex-col p-2">
         <SessionArtifactsCard
           artifacts={artifacts ?? []}
           loading={loading}

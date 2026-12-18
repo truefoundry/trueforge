@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { useCanManageArtifact } from '../../hooks/useCanManageArtifact.js';
 import { Icon } from '../../icons/Icon.js';
@@ -9,20 +9,14 @@ import { useSlot } from '../../theme/SlotsProvider.js';
 import { cn } from '../lib/cn.js';
 import { Skeleton } from '../primitives/Skeleton.js';
 import { LightTooltip } from '../primitives/Tooltip.js';
+import type { SandboxArtifact } from '../SandboxArtifactDownload.js';
 import { artifactPreviewKey, artifactType } from './artifactDisplay.js';
-
-/** Rows shown before "Show N more", so a long session does not cover the chat. */
-export const SESSION_ARTIFACTS_VISIBLE_COUNT = 6;
-
-export type SessionOutputFileRow = {
-  name: string;
-  path: string;
-};
 
 export type SessionArtifactsCardProps = {
   artifacts: Artifact[];
   selectedKey: string | undefined;
   onOpen: (artifact: Artifact) => void;
+  /** Fired when the user scrolls a list via the overflow arrow. */
   onShowMore?: () => void;
   /** True until the first list arrives, so the card shows placeholders instead of looking empty. */
   loading?: boolean;
@@ -34,9 +28,7 @@ export type SessionArtifactsCardProps = {
   /** When false, hides the hover share control for every row. Rows also need artifact manage access. Defaults to true. */
   shareEnabled?: boolean;
   /** Sandbox-generated files for this session (not yet required to be saved). */
-  outputFiles?: readonly SessionOutputFileRow[];
-  selectedOutputPath?: string;
-  onOpenOutput?: (file: SessionOutputFileRow) => void;
+  outputFiles?: readonly SandboxArtifact[];
   className?: string;
 };
 
@@ -80,14 +72,14 @@ function ArtifactRowShare({ artifact }: { artifact: Artifact }) {
 function SessionArtifactListItem({
   name,
   isDir = false,
-  selected,
+  selected = false,
   onClick,
   trailing,
   chevron,
 }: {
   name: string;
   isDir?: boolean;
-  selected: boolean;
+  selected?: boolean;
   onClick?: () => void;
   trailing?: ReactNode;
   chevron?: 'open' | 'closed';
@@ -126,35 +118,75 @@ function SessionArtifactListItem({
   );
 }
 
-/** Bordered card used for both Output and Saved artifacts. */
+/** Shared Output / Saved card: content-sized up to half the panel, then scrolls with a down arrow. */
 function SessionArtifactsListPanel({
   title,
-  ariaLabel,
   className,
   headerExtra,
   children,
-  footer,
+  onScrollMore,
 }: {
   title: string;
-  ariaLabel: string;
   className?: string;
-  /** Shown above the list (loading skeleton / empty copy). */
   headerExtra?: ReactNode;
   children: ReactNode;
-  footer?: ReactNode;
+  onScrollMore?: () => void;
 }) {
+  const listRef = useRef<HTMLUListElement>(null);
+  const [canScrollDown, setCanScrollDown] = useState(false);
+
+  const updateScrollState = useCallback(() => {
+    const list = listRef.current;
+    if (list == null) {
+      setCanScrollDown(false);
+      return;
+    }
+    setCanScrollDown(list.scrollTop + list.clientHeight < list.scrollHeight - 1);
+  }, []);
+
+  useEffect(() => {
+    const list = listRef.current;
+    if (list == null) return;
+    updateScrollState();
+    const observer = new ResizeObserver(updateScrollState);
+    observer.observe(list);
+    list.addEventListener('scroll', updateScrollState, { passive: true });
+    return () => {
+      observer.disconnect();
+      list.removeEventListener('scroll', updateScrollState);
+    };
+  }, [updateScrollState, children]);
+
+  const handleScrollMore = () => {
+    const list = listRef.current;
+    if (list == null) return;
+    onScrollMore?.();
+    list.scrollBy({ top: Math.max(list.clientHeight * 0.75, 2.5 * 16), behavior: 'smooth' });
+  };
+
   return (
     <section
-      aria-label={ariaLabel}
+      aria-label={title}
       className={cn(
-        'flex flex-col gap-1 overflow-hidden rounded-lg border border-border bg-card-bg p-2 shadow-sm',
+        'relative flex max-h-[50%] min-h-0 shrink-0 flex-col gap-1 overflow-hidden rounded-lg border border-border bg-card-bg p-2 shadow-sm',
         className,
       )}
     >
-      <h2 className="px-1 text-xs font-medium text-text-secondary">{title}</h2>
-      {headerExtra}
-      <ul className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</ul>
-      {footer}
+      <h2 className="shrink-0 px-1 text-xs font-medium text-text-secondary">{title}</h2>
+      {headerExtra == null ? null : <div className="shrink-0">{headerExtra}</div>}
+      <ul ref={listRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        {children}
+      </ul>
+      {canScrollDown ? (
+        <button
+          type="button"
+          aria-label={`Show more ${title}`}
+          onClick={handleScrollMore}
+          className="absolute bottom-2 left-1/2 z-10 flex size-6 -translate-x-1/2 cursor-pointer items-center justify-center rounded-full border border-border bg-card-bg text-text-secondary shadow-sm hover:text-text-primary"
+        >
+          <Icon name="chevron-down" size={14} />
+        </button>
+      ) : null}
     </section>
   );
 }
@@ -170,14 +202,9 @@ export function SessionArtifactsCard({
   foldersWithOpenFile,
   shareEnabled = true,
   outputFiles = [],
-  selectedOutputPath,
-  onOpenOutput,
   className,
 }: SessionArtifactsCardProps) {
-  const [expanded, setExpanded] = useState(false);
   const [openFolders, setOpenFolders] = useState<ReadonlySet<string>>(new Set());
-  const hiddenCount = Math.max(artifacts.length - SESSION_ARTIFACTS_VISIBLE_COUNT, 0);
-  const visible = expanded ? artifacts : artifacts.slice(0, SESSION_ARTIFACTS_VISIBLE_COUNT);
   const hasOutput = outputFiles.length > 0;
 
   // Auto-preview (and opening a nested file) leaves the folder row unselected; expand so the tree shows the file.
@@ -195,11 +222,6 @@ export function SessionArtifactsCard({
       return changed ? next : current;
     });
   }, [foldersWithOpenFile]);
-
-  const handleToggleExpanded = () => {
-    if (!expanded) onShowMore?.();
-    setExpanded(current => !current);
-  };
 
   const toggleFolder = (artifact: Artifact) => {
     onToggleFolder?.(artifact);
@@ -235,22 +257,17 @@ export function SessionArtifactsCard({
   return (
     <div
       aria-label="Session artifacts"
-      className={cn('flex max-h-[70vh] w-72 flex-col gap-2', className == null ? undefined : 'w-full max-h-none')}
+      className={cn('flex h-full min-h-0 w-72 flex-col gap-2', className == null ? undefined : 'w-full')}
     >
       {hasOutput ? (
-        // Half of the panel max (70vh): % max-height needs a fixed parent height we do not have here.
         <SessionArtifactsListPanel
           title="Output"
-          ariaLabel="Output"
-          className={cn(className, 'max-h-[35vh] min-h-0 shrink-0')}
+          className={className}
+          {...(onShowMore === undefined ? {} : { onScrollMore: onShowMore })}
         >
           {outputFiles.map((file, index) => (
             <li key={file.path}>
-              <SessionArtifactListItem
-                name={file.name}
-                selected={file.path === selectedOutputPath}
-                {...(onOpenOutput != null ? { onClick: () => onOpenOutput(file) } : {})}
-              />
+              <SessionArtifactListItem name={file.name} />
               {index < outputFiles.length - 1 ? <div role="separator" className="bg-border mx-1 h-px" /> : null}
             </li>
           ))}
@@ -258,8 +275,8 @@ export function SessionArtifactsCard({
       ) : null}
       <SessionArtifactsListPanel
         title="Saved artifacts"
-        ariaLabel="Saved artifacts"
-        className={cn(className, 'min-h-0 flex-1 overflow-y-auto')}
+        className={className}
+        {...(onShowMore === undefined ? {} : { onScrollMore: onShowMore })}
         headerExtra={
           <>
             {loading ? <ArtifactRowsSkeleton /> : null}
@@ -268,23 +285,11 @@ export function SessionArtifactsCard({
             ) : null}
           </>
         }
-        footer={
-          hiddenCount > 0 ? (
-            <button
-              type="button"
-              aria-expanded={expanded}
-              onClick={handleToggleExpanded}
-              className="w-fit cursor-pointer px-1 pt-1 text-xs text-text-secondary hover:text-text-primary"
-            >
-              {expanded ? 'Show less' : `Show ${hiddenCount} more`}
-            </button>
-          ) : null
-        }
       >
-        {visible.map((artifact, index) => (
+        {artifacts.map((artifact, index) => (
           <li key={artifact.id}>
             {renderArtifactRow(artifact)}
-            {index < visible.length - 1 ? <div role="separator" className="bg-border mx-1 h-px" /> : null}
+            {index < artifacts.length - 1 ? <div role="separator" className="bg-border mx-1 h-px" /> : null}
           </li>
         ))}
       </SessionArtifactsListPanel>
