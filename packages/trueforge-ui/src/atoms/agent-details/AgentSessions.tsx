@@ -260,9 +260,14 @@ export function AgentSessions({
     queryClient,
   );
   const artifactCount = sessionArtifactsQuery.data?.length ?? 0;
-  // Keep the control on a failed list so reload (or opening the drawer) can retry; hide only on a successful empty list.
+  // Keep the control on a failed list and while that failed query retries. TanStack clears isError and
+  // goes pending when refetching with no data; errorUpdateCount stays so we do not unmount mid-retry.
+  // Hide only after a successful empty list.
   const showArtifactsControl =
-    artifactsSupported && ((sessionArtifactsQuery.isSuccess && artifactCount > 0) || sessionArtifactsQuery.isError);
+    artifactsSupported &&
+    ((sessionArtifactsQuery.isSuccess && artifactCount > 0) ||
+      sessionArtifactsQuery.isError ||
+      (sessionArtifactsQuery.isPending && sessionArtifactsQuery.errorUpdateCount > 0));
 
   const isDetailReloading =
     hasSelection &&
@@ -401,6 +406,11 @@ export function AgentSessions({
   useEffect(() => {
     setArtifactsDrawerOpen(false);
   }, [selectedSessionId]);
+
+  // Drop a stale open flag when the control hides (e.g. retry succeeds empty) so a later remount stays closed.
+  useEffect(() => {
+    if (!showArtifactsControl) setArtifactsDrawerOpen(false);
+  }, [showArtifactsControl]);
 
   const handleOpenArtifacts = () => {
     setArtifactsDrawerOpen(true);
