@@ -275,8 +275,9 @@ function ArtifactsPageBody() {
           title="Delete artifact?"
           description={
             <>
-              Delete <span className="font-medium text-text-primary">{pendingDelete.name}</span> and all its files? This
-              cannot be undone, and anyone it was shared with loses access.
+              Delete <span className="font-medium text-text-primary">{pendingDelete.name}</span>
+              {pendingDelete.filesMetadata.isDir ? ' and all the files in this folder' : ' and its file'}? This cannot
+              be undone, and anyone it was shared with loses access.
             </>
           }
           confirmLabel="Delete"

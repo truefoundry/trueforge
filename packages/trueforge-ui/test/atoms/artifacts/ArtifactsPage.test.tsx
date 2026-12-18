@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { ArtifactsButton } from '@/atoms/ArtifactsButton.js';
 import { ArtifactsPage } from '@/atoms/artifacts/ArtifactsPage.js';
+import { ToasterProvider } from '@/containers/ToasterContainer.js';
 import { CurrentUserProvider } from '@/contexts/CurrentUserContext.js';
 import { ServerProvider } from '@/server/ServerContext.js';
 import { ShellModeProvider, useOptionalShellMode } from '@/server/ShellModeContext.js';
@@ -376,6 +377,41 @@ describe('ArtifactsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(deleteArtifact).not.toHaveBeenCalled();
+  });
+
+  it('words the delete warning by whether the artifact is a file or a folder', async () => {
+    const site = artifact({ id: 'f1', name: 'Dummy site', isDir: true });
+    renderWith(
+      createMockArtifactServer({ listArtifacts: async () => ({ data: [q4Brief, site] }) }),
+      <ArtifactsPage />,
+      {
+        shareAs: 'user-1',
+      },
+    );
+    expect(await openDeleteDialog()).toHaveTextContent('Q4 brief and its file?');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Dummy site' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Dummy site and all the files in this folder?');
+  });
+
+  it('explains a deep link to a deleted artifact instead of showing the raw API error', async () => {
+    const notFound = Object.assign(new Error('Artifact not found: a1'), { statusCode: 404 });
+    renderWith(
+      createMockArtifactServer({
+        listArtifacts: async () => ({ data: sample }),
+        getArtifact: async () => {
+          throw notFound;
+        },
+      }),
+      <ToasterProvider>
+        <ArtifactsPage />
+        <OpenArtifactRoute shared={false} />
+      </ToasterProvider>,
+    );
+    expect(await screen.findByText(/may have been removed/)).toBeInTheDocument();
+    expect(screen.queryByText(/Artifact not found: a1/)).not.toBeInTheDocument();
   });
 
   it('deletes on confirm and refetches the list', async () => {
