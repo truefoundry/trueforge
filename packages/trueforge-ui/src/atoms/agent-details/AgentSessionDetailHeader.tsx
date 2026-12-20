@@ -26,12 +26,14 @@ export function AgentSessionDetailHeader({
   sessionId,
   onClose,
   metadata,
+  agentBinding,
   resumeHref,
   onResume,
   resumeLabel,
   canResume = true,
   canShare = true,
   artifactsSupported = false,
+  artifactCount = 0,
   onOpenArtifacts,
   onReload,
   isReloading = false,
@@ -42,14 +44,23 @@ export function AgentSessionDetailHeader({
     Object.entries(metadata ?? {}).filter(([key]) => !HIDDEN_METADATA_KEYS.has(key)),
   );
   const hasMetadata = Object.keys(visibleMetadata).length > 0;
+  // Caller gates visibility (empty vs failed list); count badge is only for a known positive total.
   const showArtifacts = artifactsSupported && onOpenArtifacts != null;
+  const artifactsLabel = artifactCount > 0 ? `Artifacts (${artifactCount})` : 'Artifacts';
 
   return (
     <div className="flex shrink-0 flex-col border-b border-border">
       <div className="flex shrink-0 items-center gap-3 p-3">
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 pb-0.5">
-          <h2 className="min-w-0 truncate text-sm font-semibold leading-none text-text-primary">{title}</h2>
-          <code className="min-w-0 truncate font-mono text-xs leading-none text-text-secondary">{sessionId}</code>
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden pb-0.5">
+          <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
+            <h2 className="min-w-0 truncate text-sm font-semibold leading-none text-text-primary">{title}</h2>
+            <code className="min-w-0 truncate font-mono text-xs leading-none text-text-secondary">{sessionId}</code>
+          </div>
+          {agentBinding != null ? (
+            <span className="inline-flex shrink-0 items-center rounded-full border border-border bg-secondary-bg/40 px-2.5 py-1 text-xs text-text-secondary">
+              {agentBinding}
+            </span>
+          ) : null}
         </div>
         {onReload != null ? (
           <IconButton
@@ -67,11 +78,20 @@ export function AgentSessionDetailHeader({
           <IconButton
             type="button"
             variant="secondary"
-            aria-label="Artifacts"
-            tooltip="Artifacts"
+            className="relative"
+            aria-label={artifactsLabel}
+            tooltip={artifactsLabel}
             onClick={onOpenArtifacts}
           >
             <Icon name="gallery-horizontal-end" />
+            {artifactCount > 0 ? (
+              <span
+                aria-hidden
+                className="absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary-button-bg px-1 text-[0.625rem] font-medium leading-none text-primary-button-text"
+              >
+                {artifactCount}
+              </span>
+            ) : null}
           </IconButton>
         ) : null}
         {canShare ? (

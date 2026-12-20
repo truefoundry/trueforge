@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { ThreadPrimitive } from '@assistant-ui/react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { AnalyticsProvider } from '@/analytics/AnalyticsProvider.js';
@@ -8,7 +8,7 @@ import { AnalyticsEvents } from '@/analytics/events.js';
 import { AssistantMessageContainer } from '@/containers/AssistantMessageContainer.js';
 import { FilePreviewProvider, useFilePreview } from '@/filePreview/FilePreviewContext.js';
 import { ServerProvider } from '@/server/ServerContext.js';
-import type { Artifact } from '@/server/types.js';
+import type { Artifact, ListPermissionsResponse, PermissionsServer } from '@/server/types.js';
 import { SlotsProvider } from '@/theme/SlotsProvider.js';
 import { triggerBrowserDownload } from '@/utils/triggerBrowserDownload.js';
 
@@ -43,12 +43,19 @@ function renderPushArtifact({
   result,
   artifacts,
   track,
+  path = '/opt/tf/outputs/basic-html/index.html',
+  permissions,
 }: {
   result: unknown;
   artifacts?: ReturnType<typeof createMockArtifactServer>;
   track?: (eventName: string, data?: Record<string, string | number | boolean | undefined>) => void;
+  path?: string;
+  permissions?: PermissionsServer;
 }) {
-  const server = createMockAgentUIServer(artifacts === undefined ? {} : { artifacts });
+  const server = createMockAgentUIServer({
+    ...(artifacts === undefined ? {} : { artifacts }),
+    ...(permissions === undefined ? {} : { permissions }),
+  });
   return render(
     <SlotsProvider>
       <AnalyticsProvider {...(track === undefined ? {} : { track })}>
@@ -62,7 +69,7 @@ function renderPushArtifact({
                     type: 'tool-call',
                     toolCallId: 'push-1',
                     toolName: 'push_artifact',
-                    args: {},
+                    args: { path },
                     result,
                   },
                 ],
@@ -304,6 +311,48 @@ describe('PushArtifactResultContainer', () => {
     });
   });
 
+  it('shows the API error as the tooltip when getArtifact fails', async () => {
+    const fence = '```sandbox_artifacts\n[report.pdf](/tmp/report.pdf)\n```';
+    const server = createMockAgentUIServer({
+      artifacts: createMockArtifactServer({
+        getArtifact: async () => {
+          throw new Error('Artifact not found: art-1');
+        },
+      }),
+    });
+
+    render(
+      <SlotsProvider>
+        <ServerProvider server={server}>
+          <RuntimeHarness
+            messages={[
+              {
+                role: 'assistant',
+                content: [
+                  {
+                    type: 'tool-call',
+                    toolCallId: 'push-1',
+                    toolName: 'push_artifact',
+                    args: {},
+                    result: { artifact_id: 'art-1', name: 'report.pdf' },
+                  },
+                  { type: 'text', text: `Files ready:\n\n${fence}` },
+                ],
+              },
+            ]}
+          >
+            <ThreadPrimitive.Messages>{() => <AssistantMessageContainer />}</ThreadPrimitive.Messages>
+          </RuntimeHarness>
+        </ServerProvider>
+      </SlotsProvider>,
+    );
+
+    const chip = await screen.findByTestId('aui-push-artifact-result');
+    fireEvent.mouseEnter(within(chip).getByText('report.pdf'));
+    expect(await screen.findByText('Artifact not found: art-1')).toBeInTheDocument();
+    expect(screen.queryByText('Artifact preview is unavailable')).not.toBeInTheDocument();
+  });
+
   it('opens FilePreview through artifactPreviewTarget on chip click', async () => {
     const artifact = sampleArtifact();
     const track = vi.fn();
@@ -352,6 +401,28 @@ describe('PushArtifactResultContainer', () => {
     expect(triggerBrowserDownload).toHaveBeenCalledWith(blob, artifact.name);
   });
 
+  it('hides download when the permissions server grants no read on the artifact', async () => {
+    const artifact = sampleArtifact();
+
+    renderPushArtifact({
+      result: { artifact_id: artifact.id, name: artifact.name },
+      artifacts: createMockArtifactServer({ getArtifact: async () => artifact }),
+      permissions: {
+        listPermissions: vi.fn(
+          async ({ resourceIds }: { resourceIds: string[] }): Promise<ListPermissionsResponse> => ({
+            data: {
+              type: 'artifact',
+              permissions: Object.fromEntries(resourceIds.map(id => [id, []])),
+            },
+          }),
+        ),
+      },
+    });
+
+    await screen.findByRole('button', { name: new RegExp(artifact.name) });
+    expect(screen.queryByRole('button', { name: `Download ${artifact.name}` })).not.toBeInTheDocument();
+  });
+
   it('hides download for a folder artifact', async () => {
     const artifact = sampleArtifact({
       name: 'site',
@@ -370,6 +441,24 @@ describe('PushArtifactResultContainer', () => {
       expect(screen.getByTestId('aui-push-artifact-result')).toBeInTheDocument();
     });
     expect(screen.queryByRole('button', { name: `Download ${artifact.name}` })).not.toBeInTheDocument();
+  });
+
+  it('shows an Artifact badge on saved preview cards and no save button', async () => {
+    const artifact = sampleArtifact({
+      name: 'chart.png',
+      filesMetadata: { isDir: false, sizeBytes: 12, entryPoint: 'chart.png' },
+    });
+    renderPushArtifact({
+      result: { artifact_id: artifact.id, name: artifact.name },
+      artifacts: createMockArtifactServer({
+        getArtifact: async () => artifact,
+        readArtifactFile: async () => new Blob(['png'], { type: 'image/png' }),
+      }),
+    });
+
+    expect(await screen.findByRole('button', { name: `Enlarge preview of ${artifact.name}` })).toBeInTheDocument();
+    expect(screen.getByText('Artifact')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: `Save ${artifact.name}` })).not.toBeInTheDocument();
   });
 
   it('falls back to the tool card when push_artifact fails', () => {

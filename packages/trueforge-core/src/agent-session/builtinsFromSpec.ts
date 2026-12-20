@@ -7,12 +7,14 @@ import type { IArtifactsProvider } from '../core/artifacts/ArtifactsProvider';
 import type { AgentCapability } from '../core/capabilities/AgentCapability';
 import { artifacts } from '../core/capabilities/builtins/Artifacts';
 import { askUserQuestion } from '../core/capabilities/builtins/AskUserQuestion';
+import { channelTools } from '../core/capabilities/builtins/ChannelTools';
 import { contextCompaction } from '../core/capabilities/builtins/ContextCompaction';
 import { currentDateTime } from '../core/capabilities/builtins/CurrentDateTime';
 import { dynamicSubAgents } from '../core/capabilities/builtins/DynamicSubAgents';
 import { largeToolResponse } from '../core/capabilities/builtins/LargeToolResponse';
 import { openUI } from '../core/capabilities/builtins/OpenUI';
 import { webSearch } from '../core/capabilities/builtins/WebSearch';
+import type { IChannelAdapter } from '../core/channels/ChannelAdapter';
 import type { HarnessSandbox } from '../core/sandbox/Sandbox';
 import type { AgentTracing } from '../core/tracing/AgentTracing';
 import type { IWebSearchProvider } from '../core/web-search/WebSearchProvider';
@@ -26,9 +28,10 @@ export function builtinsFromSpec(input: {
   tracing: AgentTracing;
   webSearchProvider: IWebSearchProvider | undefined;
   artifactsProvider: IArtifactsProvider | undefined;
+  channelAdapter: IChannelAdapter | undefined;
   logger: Logger;
 }): AgentCapability[] {
-  const { spec, isChild, sandbox, tracing, webSearchProvider, artifactsProvider, logger } = input;
+  const { spec, isChild, sandbox, tracing, webSearchProvider, artifactsProvider, channelAdapter, logger } = input;
   const config = spec.config;
   const capabilities: AgentCapability[] = [currentDateTime({ tracing })];
 
@@ -73,6 +76,10 @@ export function builtinsFromSpec(input: {
 
   if (!isChild && sandbox !== undefined && artifactsProvider && config.artifacts.enabled) {
     capabilities.push(artifacts({ provider: artifactsProvider, sandbox, tracing, logger }));
+  }
+
+  if (!isChild && channelAdapter !== undefined) {
+    capabilities.push(channelTools({ adapter: channelAdapter, tracing }));
   }
 
   return capabilities;

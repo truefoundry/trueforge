@@ -28,6 +28,7 @@ import type {
 } from '@truefoundry/trueforge-core/core';
 import type { CurrentContextUsage } from '@truefoundry/trueforge-core/core/runtime/contextUsage';
 import type { ColumnType, Generated, JSONColumnType } from 'kysely';
+import type { ChannelManifest, ChannelStatus, ChannelType } from '../../schemas/channel';
 import type { ConfigurationManifest } from '../../schemas/configuration';
 import type { DecisionModelManifest } from '../../schemas/decisionModel';
 import type { McpServerManifest } from '../../schemas/mcpServer';
@@ -605,6 +606,36 @@ export interface ScheduleRunTable {
 }
 
 /**
+ * External messaging apps connected to an agent — immutable ULID `id` PK.
+ * UNIQUE (tenant_id, agent_id, type); UNIQUE (type, external_ref)
+ * FK (agent_id) → agent(id) ON DELETE CASCADE
+ */
+export interface ChannelTable {
+  id: string;
+  tenant_id: string;
+  type: ChannelType;
+  agent_id: string;
+  /** Create-time copy of the agent's name. */
+  agent_name: string;
+  /** Inbound routing key: the Slack app id for `slack`. */
+  external_ref: string;
+  manifest: JSONColumnType<ChannelManifest, ChannelManifest, ChannelManifest>;
+  /** Mirrors `manifest.status`. */
+  status: ChannelStatus;
+  created_by_subject: JSONColumnType<Subject, Subject, Subject>;
+  created_at: Date;
+  updated_at: Date;
+}
+
+/** PRIMARY KEY (tenant_id, channel_id, thread_ref): which session an external conversation thread continues. */
+export interface ChannelSubscriptionTable {
+  tenant_id: string;
+  channel_id: string;
+  thread_ref: string;
+  session_id: string;
+}
+
+/**
  * PRIMARY KEY (id)
  * UNIQUE (tenant_id, name) — the natural lookup key.
  */
@@ -733,6 +764,8 @@ export interface Database {
   sandbox_environment_secret: SandboxEnvironmentSecretTable;
   schedule: ScheduleTable;
   schedule_run: ScheduleRunTable;
+  channel: ChannelTable;
+  channel_subscription: ChannelSubscriptionTable;
   mcp_server: McpServerTable;
   oauth_token: OAuthTokenTable;
   oauth_pending_authorization: OAuthPendingAuthorizationTable;

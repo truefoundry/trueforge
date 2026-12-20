@@ -1,0 +1,36 @@
+'use client';
+
+import { useAui, useAuiState } from '@assistant-ui/react';
+import { useCallback } from 'react';
+
+import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
+import { AnalyticsEvents } from '../analytics/events.js';
+import { useSessionReplay } from '../containers/sessionReplayContext.js';
+import { useActiveSessionCanManage } from './useResourcePermissions.js';
+
+/** Prompt that asks the agent to push one sandbox file into artifacts. */
+export function saveArtifactPrompt({ path }: { path: string }): string {
+  return `Push the sandbox file ${path} to artifacts`;
+}
+
+/** Sends the save prompt for `path`. Hidden when this chat cannot start a new turn. */
+export function useSaveArtifactPrompt({ path }: { path: string }): {
+  onSave: () => void;
+  saveDisabled: boolean;
+  showSave: boolean;
+} {
+  const aui = useAui();
+  const track = useTrackAnalytics();
+  const saveDisabled = useAuiState(s => s.thread.isRunning);
+  const isSessionReplay = useSessionReplay();
+  const canManageSession = useActiveSessionCanManage();
+  const showSave = !isSessionReplay && canManageSession;
+
+  const onSave = useCallback(() => {
+    if (!showSave || saveDisabled || path.length === 0) return;
+    track(AnalyticsEvents.Artifact.SAVE_REQUESTED);
+    aui.thread().append(saveArtifactPrompt({ path }));
+  }, [aui, path, saveDisabled, showSave, track]);
+
+  return { onSave, saveDisabled, showSave };
+}

@@ -2,20 +2,21 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 
+import { useCanManageArtifact } from '../../hooks/useCanManageArtifact.js';
 import { Icon } from '../../icons/Icon.js';
 import type { Artifact } from '../../server/types.js';
+import { useSlot } from '../../theme/SlotsProvider.js';
+import type { SessionOutputFile } from '../../utils/sessionSandboxOutputs.js';
 import { cn } from '../lib/cn.js';
 import { Skeleton } from '../primitives/Skeleton.js';
-import { artifactPreviewKey, artifactType } from './artifactDisplay.js';
-
-/** Rows shown before "Show N more", so a long session does not cover the chat. */
-export const SESSION_ARTIFACTS_VISIBLE_COUNT = 6;
+import { LightTooltip } from '../primitives/Tooltip.js';
+import { artifactPreviewKey } from './artifactDisplay.js';
+import { SessionArtifactListItem, SessionArtifactsListPanel } from './SessionArtifactsList.js';
 
 export type SessionArtifactsCardProps = {
   artifacts: Artifact[];
   selectedKey: string | undefined;
   onOpen: (artifact: Artifact) => void;
-  onShowMore?: () => void;
   /** True until the first list arrives, so the card shows placeholders instead of looking empty. */
   loading?: boolean;
   /** Lists a folder row's files inside the card; without it a folder row opens like a file. Expanding it also calls `onOpen`. */
@@ -23,6 +24,15 @@ export type SessionArtifactsCardProps = {
   onToggleFolder?: (artifact: Artifact) => void;
   /** When a nested file is previewed (including auto-open), expand those folders so the tree can highlight it. */
   foldersWithOpenFile?: ReadonlySet<string>;
+  /** When false, hides the hover share control for every row. Rows also need artifact manage access. Defaults to true. */
+  shareEnabled?: boolean;
+  /** Sandbox-generated files for this session (not yet required to be saved). */
+  outputFiles?: readonly SessionOutputFile[];
+  selectedOutputPath?: string;
+  /** Opens the same preview pane as a saved artifact row. */
+  onOpenOutput?: (file: SessionOutputFile) => void;
+  /** Drawer: full-width column; panels grow with content instead of capping at half height. */
+  uncapped?: boolean;
   className?: string;
 };
 
@@ -39,21 +49,46 @@ function ArtifactRowsSkeleton() {
   );
 }
 
+/** Share stays hidden unless the viewer can manage this artifact; the session role does not decide it. */
+function ArtifactRowShare({ artifact }: { artifact: Artifact }) {
+  const ShareArtifactDialog = useSlot('ShareArtifactDialog');
+  const { canManage } = useCanManageArtifact(artifact);
+  if (!canManage) return null;
+  const trigger = (
+    <button
+      type="button"
+      aria-label={`Share ${artifact.name}`}
+      className="text-text-secondary hover:text-text-primary flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md focus-visible:opacity-100 aria-expanded:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
+    >
+      <Icon name="share" size={14} />
+    </button>
+  );
+  return (
+    <LightTooltip title="Share" side="bottom">
+      <span className="inline-flex">
+        <ShareArtifactDialog artifact={artifact} trigger={trigger} />
+      </span>
+    </LightTooltip>
+  );
+}
+
 export function SessionArtifactsCard({
   artifacts,
   selectedKey,
   onOpen,
-  onShowMore,
   loading = false,
   renderFolderFiles,
   onToggleFolder,
   foldersWithOpenFile,
+  shareEnabled = true,
+  outputFiles = [],
+  selectedOutputPath,
+  onOpenOutput,
+  uncapped = false,
   className,
 }: SessionArtifactsCardProps) {
-  const [expanded, setExpanded] = useState(false);
   const [openFolders, setOpenFolders] = useState<ReadonlySet<string>>(new Set());
-  const hiddenCount = Math.max(artifacts.length - SESSION_ARTIFACTS_VISIBLE_COUNT, 0);
-  const visible = expanded ? artifacts : artifacts.slice(0, SESSION_ARTIFACTS_VISIBLE_COUNT);
+  const hasOutput = outputFiles.length > 0;
 
   // Auto-preview (and opening a nested file) leaves the folder row unselected; expand so the tree shows the file.
   useEffect(() => {
@@ -71,11 +106,6 @@ export function SessionArtifactsCard({
     });
   }, [foldersWithOpenFile]);
 
-  const handleToggleExpanded = () => {
-    if (!expanded) onShowMore?.();
-    setExpanded(current => !current);
-  };
-
   const toggleFolder = (artifact: Artifact) => {
     onToggleFolder?.(artifact);
     // Expanding a folder previews its entry file; collapsing leaves the preview as it is.
@@ -89,64 +119,66 @@ export function SessionArtifactsCard({
 
   const renderArtifactRow = (artifact: Artifact) => {
     const isDir = artifact.filesMetadata.isDir;
-    const type = artifactType({ name: artifact.name, isDir });
     const asTree = isDir && renderFolderFiles != null;
     const folderOpen = asTree && openFolders.has(artifact.id);
+    const chevron = asTree ? (folderOpen ? 'open' : 'closed') : undefined;
     return (
       <>
-        <button
-          type="button"
-          title={artifact.name}
-          {...(asTree ? { 'aria-expanded': folderOpen } : {})}
+        <SessionArtifactListItem
+          name={artifact.name}
+          isDir={isDir}
+          selected={artifactPreviewKey(artifact) === selectedKey}
           onClick={() => (asTree ? toggleFolder(artifact) : onOpen(artifact))}
-          className={cn(
-            'flex w-full cursor-pointer items-center gap-2 rounded-md px-1 py-1.5 text-left text-xs text-text-primary hover:bg-secondary-button-hover',
-            artifactPreviewKey(artifact) === selectedKey && 'bg-secondary-button-hover',
-          )}
-        >
-          {asTree ? (
-            <Icon name={folderOpen ? 'chevron-down' : 'chevron-right'} size={14} className="text-text-secondary" />
-          ) : null}
-          <Icon name={type.icon} size={14} className="text-primary-button-bg" />
-          <span className="min-w-0 flex-1 truncate">{artifact.name}</span>
-        </button>
-        {folderOpen ? <div className="pl-3">{renderFolderFiles(artifact)}</div> : null}
+          {...(chevron === undefined ? {} : { chevron })}
+          {...(shareEnabled ? { trailing: <ArtifactRowShare artifact={artifact} /> } : {})}
+        />
+        {/* Nesting goes through the tree's row padding so a selected file highlights edge to edge; text-xs matches the rows above. */}
+        {folderOpen ? (
+          <div className="[--folder-tree-indent:0.75rem] [&_button]:text-xs">{renderFolderFiles(artifact)}</div>
+        ) : null}
       </>
     );
   };
 
   return (
-    <section
+    <div
       aria-label="Session artifacts"
-      className={cn(
-        'flex max-h-[70vh] w-72 flex-col gap-1 overflow-y-auto rounded-xl border border-border bg-card-bg p-3 shadow-sm',
-        className,
-      )}
+      className={cn('flex h-full min-h-0 w-72 flex-col gap-2 overflow-hidden', className)}
     >
-      <h2 className="px-1 text-xs font-medium text-text-secondary">Artifacts</h2>
-      {loading ? <ArtifactRowsSkeleton /> : null}
-      {!loading && artifacts.length === 0 ? (
-        <p className="px-1 py-1.5 text-xs text-text-secondary">No artifacts yet</p>
+      {hasOutput ? (
+        <SessionArtifactsListPanel title="Outputs" {...(uncapped ? { className: 'max-h-none' } : {})}>
+          {outputFiles.map((file, index) => (
+            <li key={file.path}>
+              <SessionArtifactListItem
+                name={file.name}
+                selected={file.path === selectedOutputPath}
+                {...(onOpenOutput != null ? { onClick: () => onOpenOutput(file) } : {})}
+              />
+              {index < outputFiles.length - 1 ? <div role="separator" className="bg-border mx-1 h-px" /> : null}
+            </li>
+          ))}
+        </SessionArtifactsListPanel>
       ) : null}
-      <ul className="flex flex-col">
-        {visible.map((artifact, index) => (
+      <SessionArtifactsListPanel
+        title="Saved artifacts"
+        {...(uncapped ? { className: 'max-h-none' } : {})}
+        headerExtra={
+          <>
+            {loading ? <ArtifactRowsSkeleton /> : null}
+            {!loading && artifacts.length === 0 ? (
+              <p className="px-1 py-1.5 text-xs text-text-secondary">No saved artifacts yet</p>
+            ) : null}
+          </>
+        }
+      >
+        {artifacts.map((artifact, index) => (
           <li key={artifact.id}>
             {renderArtifactRow(artifact)}
-            {index < visible.length - 1 ? <div role="separator" className="bg-border mx-1 h-px" /> : null}
+            {index < artifacts.length - 1 ? <div role="separator" className="bg-border mx-1 h-px" /> : null}
           </li>
         ))}
-      </ul>
-      {hiddenCount > 0 ? (
-        <button
-          type="button"
-          aria-expanded={expanded}
-          onClick={handleToggleExpanded}
-          className="w-fit cursor-pointer px-1 pt-1 text-xs text-text-secondary hover:text-text-primary"
-        >
-          {expanded ? 'Show less' : `Show ${hiddenCount} more`}
-        </button>
-      ) : null}
-    </section>
+      </SessionArtifactsListPanel>
+    </div>
   );
 }
 

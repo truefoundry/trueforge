@@ -1,34 +1,12 @@
 import type { TrueForge, TrueForgeApi } from '@truefoundry/trueforge-sdk';
 
-import type { DirectoryUser, ListResult, SessionAccessGrant, SessionAccessServer } from '../../server/types.js';
-import { toListResult } from './chatServer.js';
+import type { SessionAccessGrant, SessionAccessServer } from '../../server/types.js';
 import { createTrueForgeClient, type CreateTrueForgeClientOptions } from './client.js';
-
-/** `GET /users?ids=` rejects more than 100 ids. */
-const USER_LOOKUP_CHUNK = 100;
+import { searchDirectoryUsers, usersById } from './directoryUsers.js';
 
 export type CreateHarnessSessionAccessServerOptions = CreateTrueForgeClientOptions & {
   client?: TrueForge;
 };
-
-function toDirectoryUser(user: TrueForgeApi.User): DirectoryUser {
-  return { id: user.id, displayName: user.displayName, email: user.email };
-}
-
-async function usersById({
-  client,
-  ids,
-}: {
-  client: TrueForge;
-  ids: string[];
-}): Promise<Map<string, TrueForgeApi.User>> {
-  const byId = new Map<string, TrueForgeApi.User>();
-  for (let start = 0; start < ids.length; start += USER_LOOKUP_CHUNK) {
-    const page = await client.users.list({ ids: ids.slice(start, start + USER_LOOKUP_CHUNK).join(',') });
-    for (const user of page.data) byId.set(user.id, user);
-  }
-  return byId;
-}
 
 async function toAccessGrants({
   client,
@@ -67,13 +45,6 @@ export function createHarnessSessionAccessServer(
     async revokeAccess({ sessionId, subjectType, subjectId }) {
       await client.sessions.updateGrants(sessionId, { revoke: [{ subjectType, subjectId }] });
     },
-    async searchUsers(req): Promise<ListResult<DirectoryUser>> {
-      const page = await client.users.list({
-        ...(req.query === undefined || req.query.length === 0 ? {} : { query: req.query }),
-        ...(req.limit === undefined ? {} : { limit: req.limit }),
-        ...(req.pageToken === undefined || req.pageToken.length === 0 ? {} : { pageToken: req.pageToken }),
-      });
-      return toListResult(page, toDirectoryUser);
-    },
+    searchUsers: req => searchDirectoryUsers({ client, req }),
   };
 }

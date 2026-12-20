@@ -1,7 +1,7 @@
 'use client';
 
 import { skipToken, useQuery } from '@tanstack/react-query';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../analytics/events.js';
@@ -13,11 +13,13 @@ import {
 } from '../atoms/artifacts/artifactDisplay.js';
 import { FilePreviewProvider, useFilePreview } from '../filePreview/FilePreviewContext.js';
 import { openFolderFilePath } from '../filePreview/folderFileTarget.js';
+import { ActiveSessionPermissionsProvider, useResourcePermissions } from '../hooks/useResourcePermissions.js';
 import { useServerQueryClient } from '../server/queryClient.js';
 import { queryKeys } from '../server/queryKeys.js';
-import { useOptionalArtifactServer } from '../server/ServerContext.js';
-import type { Artifact } from '../server/types.js';
+import { useOptionalArtifactServer, useServer } from '../server/ServerContext.js';
+import type { Artifact, SessionEventItem } from '../server/types.js';
 import { useSlot } from '../theme/SlotsProvider.js';
+import { sessionOutputFilesFromEvents, type SessionOutputFile } from '../utils/sessionSandboxOutputs.js';
 import { FilePreviewFolderBrowserContainer } from './FilePreviewFolderBrowserContainer.js';
 import { FilePreviewHost } from './FilePreviewHost.js';
 
@@ -25,11 +27,27 @@ export type SessionArtifactsDrawerContainerProps = {
   sessionId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Session timeline events; used to list sandbox Outputs in the drawer. */
+  events?: readonly SessionEventItem[];
+  /**
+   * False while the current timeline request is still in flight. True once it has
+   * data, or once it has failed (callers may keep retained events). Auto-preview
+   * waits so a late Outputs list can win over the first saved artifact. Defaults
+   * to true for callers that already have a final events list (or none).
+   */
+  eventsReady?: boolean;
 };
 
-function SessionArtifactsDrawerBody({ sessionId, open, onOpenChange }: SessionArtifactsDrawerContainerProps) {
+function SessionArtifactsDrawerBody({
+  sessionId,
+  open,
+  onOpenChange,
+  events = [],
+  eventsReady = true,
+}: SessionArtifactsDrawerContainerProps) {
   const SessionArtifactsDrawer = useSlot('SessionArtifactsDrawer');
   const artifactServer = useOptionalArtifactServer();
+  const server = useServer();
   const queryClient = useServerQueryClient();
   const track = useTrackAnalytics();
   const preview = useFilePreview();
@@ -38,6 +56,11 @@ function SessionArtifactsDrawerBody({ sessionId, open, onOpenChange }: SessionAr
   const hasAutoSelectedRef = useRef(false);
   const anchorRef = useRef<HTMLSpanElement>(null);
   const [fullPagePortalTarget, setFullPagePortalTarget] = useState<HTMLElement | null>(null);
+  const sessionPermissionIds = useMemo(() => [sessionId], [sessionId]);
+  const { allows } = useResourcePermissions({ resourceType: 'session', resourceIds: sessionPermissionIds });
+  const canManageSession = allows(sessionId, 'MANAGE');
+  const downloadSandboxFile = server.downloadSandboxFile;
+  const canPreviewOutputs = downloadSandboxFile != null;
 
   // Resolve the layout main pane next to the sidebar so full-page expand covers the page up to the sidebar menu.
   useLayoutEffect(() => {
@@ -56,6 +79,7 @@ function SessionArtifactsDrawerBody({ sessionId, open, onOpenChange }: SessionAr
   );
 
   const artifacts = useMemo(() => listQuery.data ?? [], [listQuery.data]);
+  const outputFiles = useMemo(() => sessionOutputFilesFromEvents(events), [events]);
   const foldersWithOpenFile = useMemo(() => folderIdsWithOpenFile({ target, artifacts }), [target, artifacts]);
   const loading = listQuery.isPending;
 
@@ -95,9 +119,33 @@ function SessionArtifactsDrawerBody({ sessionId, open, onOpenChange }: SessionAr
     );
   };
 
-  // When the drawer opens onto a loaded list with nothing selected, preview the first artifact once.
+  const openOutput = useCallback(
+    (file: SessionOutputFile) => {
+      if (downloadSandboxFile == null) return;
+      track(AnalyticsEvents.Artifact.SESSIONS_DRAWER_OUTPUT_PREVIEW_OPENED, { turn_id: file.turnId });
+      openFilePreview({
+        name: file.name,
+        path: file.path,
+        turnId: file.turnId,
+        load: () => downloadSandboxFile({ sessionId, turnId: file.turnId, path: file.path }),
+      });
+    },
+    [downloadSandboxFile, openFilePreview, sessionId, track],
+  );
+
+  // Prefer the first Output when present. Wait for the current timeline (eventsReady) so
+  // retained/stale events during an `updatedAt` refetch cannot lock auto-preview early.
   useEffect(() => {
-    if (!open || loading || artifactServer == null || target != null || hasAutoSelectedRef.current) return;
+    if (!open || target != null || hasAutoSelectedRef.current || !eventsReady) return;
+
+    const firstOutput = canPreviewOutputs ? outputFiles[0] : undefined;
+    if (firstOutput != null) {
+      hasAutoSelectedRef.current = true;
+      openOutput(firstOutput);
+      return;
+    }
+
+    if (loading || artifactServer == null) return;
     const first = artifacts[0];
     if (first == null) return;
     hasAutoSelectedRef.current = true;
@@ -111,7 +159,19 @@ function SessionArtifactsDrawerBody({ sessionId, open, onOpenChange }: SessionAr
         ...(openPath === undefined ? {} : { filePath: openPath }),
       }),
     );
-  }, [open, loading, artifacts, target, artifactServer, openFilePreview, track]);
+  }, [
+    open,
+    loading,
+    eventsReady,
+    artifacts,
+    outputFiles,
+    target,
+    artifactServer,
+    canPreviewOutputs,
+    openFilePreview,
+    openOutput,
+    track,
+  ]);
 
   const renderFolderFiles = (artifact: Artifact) => {
     if (artifactServer == null) return null;
@@ -127,6 +187,11 @@ function SessionArtifactsDrawerBody({ sessionId, open, onOpenChange }: SessionAr
     );
   };
 
+  const selectedOutputPath =
+    target != null && outputFiles.some(file => file.path === target.path && file.turnId === target.turnId)
+      ? target.path
+      : undefined;
+
   const previewPane =
     target == null ? (
       <div className="flex flex-1 items-center justify-center px-6 text-center text-sm text-text-secondary">
@@ -137,7 +202,7 @@ function SessionArtifactsDrawerBody({ sessionId, open, onOpenChange }: SessionAr
     );
 
   return (
-    <>
+    <ActiveSessionPermissionsProvider sessionId={sessionId}>
       <span ref={anchorRef} className="hidden" aria-hidden />
       <SessionArtifactsDrawer
         open={open}
@@ -147,15 +212,18 @@ function SessionArtifactsDrawerBody({ sessionId, open, onOpenChange }: SessionAr
         loading={loading}
         selectedKey={selectedArtifactKey({ target, artifacts })}
         foldersWithOpenFile={foldersWithOpenFile}
+        shareEnabled={canManageSession}
         onOpenArtifact={artifact => openArtifact(artifact)}
-        onShowMore={() => track(AnalyticsEvents.Artifact.SESSIONS_DRAWER_SHOW_MORE)}
         renderFolderFiles={renderFolderFiles}
         onToggleFolder={artifact =>
           track(AnalyticsEvents.Artifact.SESSIONS_DRAWER_FOLDER_TOGGLED, { artifact_id: artifact.id })
         }
+        outputFiles={outputFiles}
+        {...(selectedOutputPath === undefined ? {} : { selectedOutputPath })}
+        {...(canPreviewOutputs ? { onOpenOutput: openOutput } : {})}
         preview={previewPane}
       />
-    </>
+    </ActiveSessionPermissionsProvider>
   );
 }
 

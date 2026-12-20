@@ -187,6 +187,7 @@ describe('capabilities routers', () => {
         web_search: { enabled: tenantWebSearchEnabled },
         memory: { enabled: tenantMemoryEnabled },
         auto_model_routing: { enabled: tenantAutoEnabled, candidate_models: tenantAutoCandidateModels },
+        models: { names: [] },
       },
       updated_at: '2026-01-01T00:00:00.000Z',
     };
@@ -318,13 +319,14 @@ describe('capabilities routers', () => {
   });
 
   describe('artifacts', () => {
-    const artifactsKeys = ['STANDALONE', 'ARTIFACTS'] as const;
+    const artifactsKeys = ['STANDALONE', 'ARTIFACTS_ENABLED', 'ARTIFACTS_TENANT_ALLOWLIST'] as const;
     let previousArtifacts: Map<(typeof artifactsKeys)[number], unknown> | undefined;
 
-    function setArtifactsConfig(artifacts: unknown) {
+    function setArtifactsConfig({ enabled, allowlist }: { enabled: boolean; allowlist: string[] }) {
       previousArtifacts = new Map(artifactsKeys.map(key => [key, Reflect.get(configuration, key)]));
       Reflect.set(configuration, 'STANDALONE', false);
-      Reflect.set(configuration, 'ARTIFACTS', artifacts);
+      Reflect.set(configuration, 'ARTIFACTS_ENABLED', enabled);
+      Reflect.set(configuration, 'ARTIFACTS_TENANT_ALLOWLIST', allowlist);
     }
 
     afterEach(() => {
@@ -334,42 +336,34 @@ describe('capabilities routers', () => {
       previousArtifacts = undefined;
     });
 
-    it('reports artifacts not configured when the ARTIFACTS feature flag is unset', async () => {
+    it('reports artifacts not configured when ARTIFACTS_ENABLED is off', async () => {
       disableOidcAuth();
-      setArtifactsConfig(undefined);
+      setArtifactsConfig({ enabled: false, allowlist: [] });
       const response = await makeRouter().request('/');
       expect(response.status).toBe(200);
       expect(await response.json()).toHaveProperty('data.artifacts', { status: 'not_supported' });
     });
 
-    it('reports artifacts not configured when the tenant is not listed', async () => {
+    it('reports artifacts not configured when the tenant is not in the allowlist', async () => {
       disableOidcAuth();
-      setArtifactsConfig({ tenants: { other: { enabled: 'on' } }, max_files: 25, max_total_bytes: 100 });
+      setArtifactsConfig({ enabled: true, allowlist: ['other'] });
       const response = await makeRouter().request('/');
       expect(response.status).toBe(200);
       expect(await response.json()).toHaveProperty('data.artifacts', { status: 'not_supported' });
     });
 
-    it('reports artifacts not configured when the tenant flag is off', async () => {
-      disableOidcAuth();
-      setArtifactsConfig({ tenants: { default: { enabled: 'off' } }, max_files: 25, max_total_bytes: 100 });
-      const response = await makeRouter().request('/');
-      expect(response.status).toBe(200);
-      expect(await response.json()).toHaveProperty('data.artifacts', { status: 'not_supported' });
-    });
-
-    it('reports artifacts enabled when the tenant flag is on and a sandbox is available', async () => {
+    it('reports artifacts enabled for an allowlisted tenant when a sandbox is available', async () => {
       disableOidcAuth();
       mockActiveDefaultStatus = 'ready';
-      setArtifactsConfig({ tenants: { default: { enabled: 'on' } }, max_files: 25, max_total_bytes: 100 });
+      setArtifactsConfig({ enabled: true, allowlist: ['default'] });
       const response = await makeRouter().request('/');
       expect(response.status).toBe(200);
       expect(await response.json()).toHaveProperty('data.artifacts', { status: 'enabled' });
     });
 
-    it('reports artifacts disabled when the tenant flag is on but no sandbox is available', async () => {
+    it('reports artifacts disabled for an allowlisted tenant when no sandbox is available', async () => {
       disableOidcAuth();
-      setArtifactsConfig({ tenants: { default: { enabled: 'on' } }, max_files: 25, max_total_bytes: 100 });
+      setArtifactsConfig({ enabled: true, allowlist: ['default'] });
       const response = await makeRouter().request('/');
       expect(response.status).toBe(200);
       expect(await response.json()).toHaveProperty('data.artifacts', {
@@ -571,6 +565,7 @@ describe('capabilities routers', () => {
             roles: ['tenant-admin'],
             user_credential: null,
           }),
+        refresh: jest.fn(),
       };
       const response = await makeRouter({ tenantAutoEnabled: false, authenticator }).request('/');
       expect(response.status).toBe(200);

@@ -1,20 +1,31 @@
 import type { ISessionStore } from '@truefoundry/trueforge-core/agent-session';
+import type { IAccessControlStore, RoleGrantSubject } from '../db/accessControlStore';
 import type { AgentRecord, IAgentStore } from '../db/agentStore';
+import type { IArtifactStore } from '../db/artifactStore';
 import type { ISandboxEnvironmentStore } from '../db/sandboxEnvironmentStore';
 import type { IScheduleStore } from '../db/scheduleStore';
+import type { ITeamStore } from '../db/teamStore';
 import {
   AGENT_OWNER_PERMISSIONS,
   AGENT_USE_PERMISSIONS,
+  ARTIFACT_OWNER_PERMISSIONS,
   emptyPermissionsByResourceId,
-  listPermissionsData,
+  resolvedPermissions,
   SCHEDULE_OWNER_PERMISSIONS,
   SESSION_OWNER_PERMISSIONS,
   TENANT_CREATE_AGENT_PERMISSIONS,
   TENANT_CREATE_SANDBOX_ENVIRONMENT_PERMISSIONS,
-  type ListPermissionsData,
+  type ResolvedPermission,
+  type ResolvedPermissions,
   type ResourcePermission,
 } from '../schemas/permissions';
-import { canEditSchedule, canManageOrDeleteEnvironment, type RequestContext } from './identity';
+import { roleActions, type RoleResourceType } from '../schemas/roles';
+import {
+  canEditSchedule,
+  canManageOrDeleteEnvironment,
+  TRUEFOUNDRY_VIRTUAL_ACCOUNT_SUBJECT_TYPE,
+  type RequestContext,
+} from './identity';
 
 export type AgentAction = 'read' | 'use' | 'manage' | 'delete';
 
@@ -29,13 +40,32 @@ export type GetPermissionsInput =
   | (GetPermissionsBase & { resourceType: 'agent'; store: IAgentStore })
   | (GetPermissionsBase & { resourceType: 'schedule'; store: IScheduleStore })
   | (GetPermissionsBase & { resourceType: 'sandbox_environment'; store: ISandboxEnvironmentStore })
-  | (GetPermissionsBase & { resourceType: 'session'; store: Pick<ISessionStore, 'getOwnedIds'> })
+  | (GetPermissionsBase & {
+      resourceType: 'session';
+      store: Pick<ISessionStore, 'getOwnedIds'>;
+      accessControlStore: Pick<IAccessControlStore, 'listSubjectRoleGrants'>;
+    })
+  | (GetPermissionsBase & {
+      resourceType: 'artifact';
+      store: Pick<IArtifactStore, 'getOwnedIds'>;
+      accessControlStore: Pick<IAccessControlStore, 'listSubjectRoleGrants'>;
+      teamStore: Pick<ITeamStore, 'getCallerTeamIds'>;
+    })
   | (GetPermissionsBase & { resourceType: 'tenant' });
 
 export interface Authorizer {
   listAgentAccess(input: { context: RequestContext; action: AgentAction }): Promise<AgentListAccess>;
   canAccessAgent(input: { context: RequestContext; action: AgentAction; agent: AgentRecord }): Promise<boolean>;
-  getPermissions(input: GetPermissionsInput): Promise<ListPermissionsData>;
+  getPermissions(input: GetPermissionsInput): Promise<ResolvedPermissions>;
+}
+
+/** Whether the caller may perform `action` on every resource in `resourceIds`. */
+export async function hasPermission(
+  input: GetPermissionsInput & { authorizer: Authorizer; action: ResolvedPermission },
+): Promise<boolean> {
+  const { authorizer, action, ...permissionsInput } = input;
+  const { permissions } = await authorizer.getPermissions(permissionsInput);
+  return input.resourceIds.every(id => (permissions[id] ?? []).includes(action));
 }
 
 /** Schedule MANAGE/DELETE via {@link canEditSchedule} (admin or creator). */
@@ -43,7 +73,7 @@ export async function resolveSchedulePermissions(input: {
   requestContext: RequestContext;
   resourceIds: readonly string[];
   store: IScheduleStore;
-}): Promise<ListPermissionsData> {
+}): Promise<ResolvedPermissions> {
   const data = emptyPermissionsByResourceId(input.resourceIds);
   // Batch ownership columns only (never full manifest/task) and dedupe ids for the IN list.
   const schedules = await input.store.getSchedulesByIds({
@@ -55,14 +85,14 @@ export async function resolveSchedulePermissions(input: {
       data[schedule.id] = [...SCHEDULE_OWNER_PERMISSIONS];
     }
   }
-  return listPermissionsData('schedule', data);
+  return resolvedPermissions('schedule', data);
 }
 
 export async function resolveSandboxEnvironmentPermissions(input: {
   requestContext: RequestContext;
   resourceIds: readonly string[];
   store: ISandboxEnvironmentStore;
-}): Promise<ListPermissionsData> {
+}): Promise<ResolvedPermissions> {
   const data = emptyPermissionsByResourceId(input.resourceIds);
   const environments = await input.store.getEnvironmentsByIds({
     tenant_id: input.requestContext.tenant_id,
@@ -81,11 +111,91 @@ export async function resolveSandboxEnvironmentPermissions(input: {
     }
     data[environment.id] = granted;
   }
-  return listPermissionsData('sandbox_environment', data);
+  return resolvedPermissions('sandbox_environment', data);
 }
 
-function tenantCreatePermissions(requestContext: RequestContext): ListPermissionsData {
-  return listPermissionsData('tenant', {
+/** The tenant, plus the caller when the caller is a user. */
+function tenantAndUserSubjects(requestContext: RequestContext): RoleGrantSubject[] {
+  const subjects: RoleGrantSubject[] = [{ subject_type: 'tenant', subject_id: requestContext.tenant_id }];
+  if (requestContext.subject.type === 'user') {
+    subjects.push({ subject_type: 'user', subject_id: requestContext.subject.id });
+  }
+  return subjects;
+}
+
+/** Union of owner actions for creators and the actions of roles granted to `subjects`. */
+async function resolveRoleGrantPermissions(input: {
+  requestContext: RequestContext;
+  resourceType: RoleResourceType;
+  resourceIds: readonly string[];
+  store: Pick<ISessionStore, 'getOwnedIds'> | Pick<IArtifactStore, 'getOwnedIds'>;
+  accessControlStore: Pick<IAccessControlStore, 'listSubjectRoleGrants'>;
+  ownerPermissions: readonly ResolvedPermission[];
+  subjects: RoleGrantSubject[];
+}): Promise<ResolvedPermissions> {
+  const { requestContext, resourceIds } = input;
+  const { tenant_id } = requestContext;
+  const [ownedIds, grants] = await Promise.all([
+    input.store.getOwnedIds({ tenant_id, ids: resourceIds, subject_id: requestContext.subject.id }),
+    input.accessControlStore.listSubjectRoleGrants({
+      tenant_id,
+      resource_type: input.resourceType,
+      resource_ids: resourceIds,
+      subjects: input.subjects,
+    }),
+  ]);
+  const data = emptyPermissionsByResourceId(resourceIds);
+  for (const grant of grants) {
+    const actions = roleActions({ role: grant.role, resource_type: input.resourceType });
+    data[grant.resource_id] = [...new Set([...(data[grant.resource_id] ?? []), ...actions])];
+  }
+  for (const id of ownedIds) {
+    data[id] = [...new Set([...(data[id] ?? []), ...input.ownerPermissions])];
+  }
+  return resolvedPermissions(input.resourceType, data);
+}
+
+/** Sessions can only be shared with users or the tenant. */
+export async function resolveSessionPermissions(
+  input: Extract<GetPermissionsInput, { resourceType: 'session' }>,
+): Promise<ResolvedPermissions> {
+  return resolveRoleGrantPermissions({
+    ...input,
+    ownerPermissions: SESSION_OWNER_PERMISSIONS,
+    subjects: tenantAndUserSubjects(input.requestContext),
+  });
+}
+
+/** Artifact grant subjects matching the caller: the tenant, plus the user and their teams, or the virtual account. */
+export async function callerArtifactRoleGrantSubjects(input: {
+  requestContext: RequestContext;
+  teamStore: Pick<ITeamStore, 'getCallerTeamIds'>;
+}): Promise<RoleGrantSubject[]> {
+  const { requestContext } = input;
+  const subjects = tenantAndUserSubjects(requestContext);
+  if (requestContext.subject.type === 'user') {
+    const teamIds = await input.teamStore.getCallerTeamIds({ context: requestContext });
+    subjects.push(...teamIds.map((subject_id): RoleGrantSubject => ({ subject_type: 'team', subject_id })));
+  }
+  if (requestContext.subject.type === TRUEFOUNDRY_VIRTUAL_ACCOUNT_SUBJECT_TYPE) {
+    subjects.push({ subject_type: 'virtual_account', subject_id: requestContext.subject.id });
+  }
+  return subjects;
+}
+
+/** Artifacts can also be shared with the caller's teams or virtual account. */
+export async function resolveArtifactPermissions(
+  input: Extract<GetPermissionsInput, { resourceType: 'artifact' }>,
+): Promise<ResolvedPermissions> {
+  return resolveRoleGrantPermissions({
+    ...input,
+    ownerPermissions: ARTIFACT_OWNER_PERMISSIONS,
+    subjects: await callerArtifactRoleGrantSubjects(input),
+  });
+}
+
+function tenantCreatePermissions(requestContext: RequestContext): ResolvedPermissions {
+  return resolvedPermissions('tenant', {
     agent: [...TENANT_CREATE_AGENT_PERMISSIONS],
     sandbox_environment: canManageOrDeleteEnvironment(requestContext, { action: 'create' })
       ? [...TENANT_CREATE_SANDBOX_ENVIRONMENT_PERMISSIONS]
@@ -105,14 +215,13 @@ export class TrueForgeAuthorizer implements Authorizer {
     return Promise.resolve(input.agent.created_by_subject.subject_id === input.context.subject.id);
   }
 
-  async getPermissions(input: GetPermissionsInput): Promise<ListPermissionsData> {
+  async getPermissions(input: GetPermissionsInput): Promise<ResolvedPermissions> {
     if (input.resourceType === 'tenant') {
       return tenantCreatePermissions(input.requestContext);
     }
 
-    const data = emptyPermissionsByResourceId(input.resourceIds);
-
     if (input.resourceType === 'agent') {
+      const data = emptyPermissionsByResourceId(input.resourceIds);
       const ownedIds = await input.store.getOwnedIds({
         tenant_id: input.requestContext.tenant_id,
         ids: input.resourceIds,
@@ -122,7 +231,7 @@ export class TrueForgeAuthorizer implements Authorizer {
       for (const id of input.resourceIds) {
         data[id] = owned.has(id) ? [...AGENT_OWNER_PERMISSIONS] : [...AGENT_USE_PERMISSIONS];
       }
-      return listPermissionsData('agent', data);
+      return resolvedPermissions('agent', data);
     }
 
     if (input.resourceType === 'schedule') {
@@ -133,14 +242,10 @@ export class TrueForgeAuthorizer implements Authorizer {
       return resolveSandboxEnvironmentPermissions(input);
     }
 
-    const ownedIds = await input.store.getOwnedIds({
-      tenant_id: input.requestContext.tenant_id,
-      ids: input.resourceIds,
-      subject_id: input.requestContext.subject.id,
-    });
-    for (const id of ownedIds) {
-      data[id] = [...SESSION_OWNER_PERMISSIONS];
+    if (input.resourceType === 'session') {
+      return resolveSessionPermissions(input);
     }
-    return listPermissionsData('session', data);
+
+    return resolveArtifactPermissions(input);
   }
 }

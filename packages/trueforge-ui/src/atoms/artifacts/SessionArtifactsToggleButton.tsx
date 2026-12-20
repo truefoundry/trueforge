@@ -37,11 +37,11 @@ export function SessionArtifactsToggleButton() {
       // The card column only exists at lg and up, so the control is hidden below it.
       className="hidden lg:inline-flex"
       aria-pressed={open}
-      title={open ? 'Hide artifacts' : 'Show artifacts'}
+      title={open ? 'Hide outputs' : 'Show outputs'}
       onClick={toggleArtifacts}
     >
       <Icon name="gallery-horizontal-end" />
-      Artifacts
+      Outputs
     </Button.Ghost>
   );
 }

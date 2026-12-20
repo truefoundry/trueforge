@@ -1,7 +1,15 @@
-import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import {
+  DeleteObjectsCommand,
+  GetObjectCommand,
+  ListObjectsV2Command,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import type { ArtifactFile, IObjectStore, ObjectStoreEntry } from '@truefoundry/trueforge-core/core';
 import type { S3Config } from '../config';
+
+const DELETE_OBJECTS_MAX_KEYS = 1000;
 
 export class S3ObjectStore implements IObjectStore {
   readonly #client: S3Client;
@@ -71,6 +79,24 @@ export class S3ObjectStore implements IObjectStore {
     return [...files, ...dirs];
   }
 
+  async deleteObjects({ prefix }: { prefix: string }) {
+    const keys = (await this.listObjects({ prefix, single_level: false })).map(file => this.#key(file.relative_path));
+    for (let start = 0; start < keys.length; start += DELETE_OBJECTS_MAX_KEYS) {
+      const { Errors = [] } = await this.#client.send(
+        new DeleteObjectsCommand({
+          Bucket: this.#bucket,
+          Delete: { Objects: keys.slice(start, start + DELETE_OBJECTS_MAX_KEYS).map(Key => ({ Key })), Quiet: true },
+        }),
+      );
+      // S3 reports per-key failures in a successful response.
+      if (Errors.length > 0) {
+        throw new Error(
+          `Failed to delete ${String(Errors.length)} objects under ${prefix}: ${Errors[0]?.Message ?? ''}`,
+        );
+      }
+    }
+  }
+
   #key(relativePath: string): string {
     return this.#prefix === '' ? relativePath : `${this.#prefix}/${relativePath}`;
   }
@@ -80,7 +106,6 @@ export function createS3ObjectStore(config: S3Config): S3ObjectStore {
   return new S3ObjectStore({
     client: new S3Client({
       ...(config.region !== undefined ? { region: config.region } : {}),
-      ...(config.endpoint !== undefined ? { endpoint: config.endpoint, forcePathStyle: true } : {}),
     }),
     bucket: config.bucket,
     prefix: config.prefix,

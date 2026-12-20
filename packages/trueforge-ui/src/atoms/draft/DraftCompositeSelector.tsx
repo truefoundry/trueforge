@@ -14,7 +14,7 @@ import { enabledBuiltInTools } from './draftBuiltInTools.js';
 import type { DraftComposerAction } from './DraftComposerActionsMenu.js';
 import { DraftConnectorsPanel } from './DraftConnectorsPanel.js';
 import { DraftEnvironmentPanel } from './DraftEnvironmentPanel.js';
-import { draftMountsFromSpec, type DraftMount } from './draftMounts.js';
+import { draftMountsFromSpec, mergeDraftMcpMounts, type DraftMount } from './draftMounts.js';
 import { DraftSelectionChips } from './DraftSelectionChips.js';
 import { DraftSkillsPanel } from './DraftSkillsPanel.js';
 import { skillFamilyId } from './SkillVersionSelector.js';
@@ -46,6 +46,8 @@ export function DraftCompositeSelector({ disabled, onAttach }: DraftCompositeSel
   const localSkillsRef = useRef(localSkills);
   localMcpRef.current = localMcp;
   localSkillsRef.current = localSkills;
+  const specMcpServersRef = useRef(agentSpec?.mcpServers);
+  specMcpServersRef.current = agentSpec?.mcpServers;
 
   const environmentsCapabilityEnabled = capabilities?.sandbox?.environments?.enabled === true;
   const hasValidModel = Boolean(agentSpec && modelSelectionKey(agentSpec.model).trim());
@@ -70,7 +72,7 @@ export function DraftCompositeSelector({ disabled, onAttach }: DraftCompositeSel
     if (!dirtyRef.current) return;
     dirtyRef.current = false;
     updateAgentSpec?.({
-      mcpServers: localMcpRef.current,
+      mcpServers: mergeDraftMcpMounts(localMcpRef.current, specMcpServersRef.current ?? []),
       skills: localSkillsRef.current,
     });
   }, [clearFlushTimer, updateAgentSpec]);

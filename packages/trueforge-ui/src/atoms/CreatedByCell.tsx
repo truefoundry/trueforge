@@ -18,8 +18,9 @@ export function CreatedByCell({ subject }: CreatedByCellProps) {
   const label = createdByLabel(subject);
   const initials = getUserInitials(label) || '?';
   return (
-    <Tooltip content={label} side="bottom">
-      <span className="flex min-w-0 max-w-[14rem] items-center gap-2">
+    // Block + max width so truncate has a real bound (max-w-full alone follows content-sized tips).
+    <Tooltip content={label} side="bottom" triggerClassName="block min-w-0 w-full max-w-[14rem]">
+      <span className="flex min-w-0 w-full items-center gap-2">
         <Avatar size="sm" aria-hidden>
           <AvatarFallback>{initials}</AvatarFallback>
         </Avatar>

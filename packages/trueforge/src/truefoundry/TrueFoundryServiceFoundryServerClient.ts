@@ -31,9 +31,13 @@ const TFG_AGENT_SKILL_VERSIONS_RESOLVE_PATH = 'internal/tfg/agent-skill-versions
 const AGENT_SKILLS_PATH = 'v1/agent-skills';
 const AGENT_SKILL_VERSIONS_PATH = 'v1/agent-skill-versions';
 const SESSION_PATH = 'v1/session';
+const OAUTH2_TOKEN_PATH = 'v1/oauth2/token';
+const TENANT_PUBLIC_CONFIG_PATH = 'v1/tenants/config/public';
 const AGENT_PERMISSIONS_PATH = 'v1/authorize/permissions';
 const VEND_TOKEN_PATH = 'internal/vend-token';
 const SUBJECTS_PEEK_PATH = 'v1/subjects/peek';
+/** Peek ids travel in the `filter` query param; chunk so the URL stays well under server header limits. */
+export const PEEK_IDS_CHUNK_SIZE = 50;
 const AGENT_SKILLS_PAGE_SIZE = 100;
 /** SFY resolve `@ArrayMaxSize(50)` — chunk larger AgentSpec skill lists. */
 const AGENT_SKILL_RESOLVE_CHUNK_SIZE = 50;
@@ -50,10 +54,15 @@ const SessionSubjectSchema = z.object({
   subjectSlug: z.string().nullable().optional(),
 });
 
+const SessionTeamSchema = z.object({
+  id: z.string().min(1),
+});
+
 const GetSessionUserSchema = z.object({
   tenantName: z.string().min(1),
   roles: z.array(z.string()),
   subject: SessionSubjectSchema,
+  teams: z.array(SessionTeamSchema).nullish(),
 });
 
 const GetSessionUnauthenticatedSchema = z.object({
@@ -75,6 +84,10 @@ export type GetSessionResponse = z.infer<typeof GetSessionAuthenticatedSchema>;
  */
 const TenantControlPlaneUrlSchema = z.object({
   controlPlaneURL: z.url(),
+});
+
+const TenantPublicConfigSchema = z.object({
+  tenantName: z.string().min(1),
 });
 
 const ListResponseSchema = z.union([
@@ -103,10 +116,14 @@ const SERVICE_FOUNDRY_OPERATIONS: {
   readonly deleteMcpAuth: ServiceFoundryOperation;
   readonly getSession: ServiceFoundryOperation;
   readonly getTenantControlPlaneUrl: ServiceFoundryOperation;
+  readonly refreshSession: ServiceFoundryOperation;
+  readonly getTenantNameForHost: ServiceFoundryOperation;
   readonly getAgentPermissions: ServiceFoundryOperation;
   readonly getTenantPermissions: ServiceFoundryOperation;
   readonly vendToken: ServiceFoundryOperation;
   readonly peekUsers: ServiceFoundryOperation;
+  readonly peekTeams: ServiceFoundryOperation;
+  readonly peekVirtualAccounts: ServiceFoundryOperation;
 } = {
   listProviderIntegrations: 'model_providers',
   listGatewayInstallations: 'gateway_installations',
@@ -122,10 +139,14 @@ const SERVICE_FOUNDRY_OPERATIONS: {
   deleteMcpAuth: 'mcp_servers',
   getSession: 'get_session',
   getTenantControlPlaneUrl: 'get_session',
+  refreshSession: 'get_session',
+  getTenantNameForHost: 'get_session',
   getAgentPermissions: 'agent_permissions',
   getTenantPermissions: 'tenant_permissions',
   vendToken: 'vend_token',
   peekUsers: 'users',
+  peekTeams: 'teams',
+  peekVirtualAccounts: 'virtual_accounts',
 };
 
 const ServiceFoundryErrorSchema = z.object({
@@ -174,6 +195,22 @@ const PeekUsersResponseSchema = z.object({
 export type PeekUser = z.infer<typeof PeekUserSchema>;
 export type PeekUsersResponse = z.infer<typeof PeekUsersResponseSchema>;
 
+/** Peeked teams and virtual accounts carry only an id and a name. */
+const PeekNamedSubjectSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+});
+
+const PeekTeamsResponseSchema = z.object({
+  teams: z.array(PeekNamedSubjectSchema),
+});
+
+const PeekVirtualAccountsResponseSchema = z.object({
+  virtualAccounts: z.array(PeekNamedSubjectSchema),
+});
+
+export type PeekNamedSubject = z.infer<typeof PeekNamedSubjectSchema>;
+
 export interface PutRemoteAgentInput {
   accessToken: string;
   name: string;
@@ -217,6 +254,10 @@ export class TrueFoundryServiceFoundryServerClient {
   readonly #httpAgentTimeoutMs: number;
   readonly #apiKey: string;
   readonly #controlPlaneUrlByTenant = new LRUCache<string, string>({
+    max: TENANT_CONTROL_PLANE_URL_CACHE_MAX,
+    ttl: TENANT_CONTROL_PLANE_URL_TTL_MS,
+  });
+  readonly #tenantNameByHost = new LRUCache<string, string>({
     max: TENANT_CONTROL_PLANE_URL_CACHE_MAX,
     ttl: TENANT_CONTROL_PLANE_URL_TTL_MS,
   });
@@ -633,6 +674,55 @@ export class TrueFoundryServiceFoundryServerClient {
     return controlPlaneURL;
   }
 
+  /** `POST v1/oauth2/token` refresh grant; returns ServiceFoundry's `Set-Cookie` values. Rejection → 401. */
+  async refreshSession(input: {
+    refreshToken: string;
+    tenantName: string;
+    forwardedHeaders: Record<string, string>;
+  }): Promise<string[]> {
+    let setCookies: string[] = [];
+    try {
+      await this.#requestJson({
+        operation: SERVICE_FOUNDRY_OPERATIONS.refreshSession,
+        url: this.#url(OAUTH2_TOKEN_PATH),
+        method: 'POST',
+        headers: { ...input.forwardedHeaders, cookie: `refreshToken=${encodeURIComponent(input.refreshToken)}` },
+        body: { grantType: 'refresh_token', tenantName: input.tenantName },
+        onResponse: response => {
+          setCookies = response.headers.getSetCookie();
+        },
+      });
+    } catch (error) {
+      if (error instanceof HTTPException && error.status !== 500) {
+        throw new HTTPException(401, { message: 'Session refresh failed', cause: error });
+      }
+      throw error;
+    }
+    return setCookies;
+  }
+
+  /** Tenant owning `hostName` from the public tenant config. Cached per host for 5 minutes. */
+  async getTenantNameForHost(hostName: string): Promise<string> {
+    const cached = this.#tenantNameByHost.get(hostName);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const payload = await this.#requestJson({
+      operation: SERVICE_FOUNDRY_OPERATIONS.getTenantNameForHost,
+      url: this.#url(TENANT_PUBLIC_CONFIG_PATH, { hostName }),
+      method: 'GET',
+    });
+    const parsed = TenantPublicConfigSchema.safeParse(payload);
+    if (!parsed.success) {
+      throw new HTTPException(500, {
+        message: 'TrueFoundry ServiceFoundry tenant config response was malformed',
+        cause: parsed.error,
+      });
+    }
+    this.#tenantNameByHost.set(hostName, parsed.data.tenantName);
+    return parsed.data.tenantName;
+  }
+
   async getAgentPermissions(input: {
     accessToken: string;
     externalIds?: readonly string[];
@@ -726,13 +816,67 @@ export class TrueFoundryServiceFoundryServerClient {
     return parsed.data;
   }
 
+  /** `GET v1/subjects/peek` for tenant teams by id, with the caller's token. */
+  async peekTeams(input: { accessToken: string; ids: readonly string[] }): Promise<PeekNamedSubject[]> {
+    const { teams } = await this.#peekSubjectsByIds({
+      ...input,
+      operation: SERVICE_FOUNDRY_OPERATIONS.peekTeams,
+      subjectType: 'team',
+      schema: PeekTeamsResponseSchema,
+    });
+    return teams;
+  }
+
+  /** `GET v1/subjects/peek` for tenant virtual accounts by id, with the caller's token. */
+  async peekVirtualAccounts(input: { accessToken: string; ids: readonly string[] }): Promise<PeekNamedSubject[]> {
+    const { virtualAccounts } = await this.#peekSubjectsByIds({
+      ...input,
+      operation: SERVICE_FOUNDRY_OPERATIONS.peekVirtualAccounts,
+      subjectType: 'virtualaccount',
+      schema: PeekVirtualAccountsResponseSchema,
+    });
+    return virtualAccounts;
+  }
+
+  async #peekSubjectsByIds<T>(input: {
+    accessToken: string;
+    ids: readonly string[];
+    operation: ServiceFoundryOperation;
+    subjectType: string;
+    schema: z.ZodType<T>;
+  }): Promise<T> {
+    const payload = await this.#requestJson({
+      operation: input.operation,
+      url: this.#url(SUBJECTS_PEEK_PATH, {
+        filter: JSON.stringify({ subjects: input.ids.map(id => ({ subjectType: input.subjectType, subjectId: id })) }),
+      }),
+      accessToken: input.accessToken,
+      method: 'GET',
+    });
+    const parsed = input.schema.safeParse(payload);
+    if (!parsed.success) {
+      this.#logger.error('TrueFoundry ServiceFoundry subjects response was malformed', {
+        ...extractErrorLogFields(parsed.error),
+      });
+      throw new HTTPException(424, {
+        message: 'TrueFoundry ServiceFoundry subjects response was malformed',
+        cause: parsed.error,
+      });
+    }
+    return parsed.data;
+  }
+
   /**
    * Exchange a TrueFoundry API key for dual agent-scoped tokens.
    * Wire `actorToken` is the agent identity. Wire `subjectToken` is the user with the agent in `act`.
+   * Without a `subject` (the agent acting on its own), both are the agent identity's token.
    * Authenticated with the server API key, not the user bearer.
+   *
+   * This is where agent access is enforced for saved-agent turns (including schedules): ServiceFoundry
+   * checks the subject's USE_AGENT grant (agent RBAC lives there) before minting tokens.
    */
   async vendToken(input: {
-    subject: { id: string; type: string; display_name: string };
+    subject?: { id: string; type: string; display_name: string };
     agentId: string;
     tenantName: string;
   }): Promise<VendedTokens> {
@@ -744,7 +888,7 @@ export class TrueFoundryServiceFoundryServerClient {
       body: {
         identity: {
           tenantName: input.tenantName,
-          subject: { id: input.subject.id, type: input.subject.type },
+          ...(input.subject === undefined ? {} : { subject: { id: input.subject.id, type: input.subject.type } }),
           actor: { id: input.agentId, type: 'agent' },
         },
       },
@@ -791,12 +935,15 @@ export class TrueFoundryServiceFoundryServerClient {
   async #requestJson(input: {
     operation: ServiceFoundryOperation;
     url: URL;
-    accessToken: string;
+    /** Omitted for public ServiceFoundry endpoints. */
+    accessToken?: string;
     method: 'GET' | 'DELETE' | 'POST' | 'PUT';
+    headers?: Record<string, string>;
     body?: unknown;
     timeoutMs?: number;
     /** Treat HTTP 404 as success (idempotent DELETE). */
     notFoundOk?: boolean;
+    onResponse?: (response: Awaited<ReturnType<typeof undiciFetch>>) => void;
   }): Promise<unknown> {
     const startedAt = Date.now();
     const startedMs = performance.now();
@@ -811,8 +958,9 @@ export class TrueFoundryServiceFoundryServerClient {
     };
     const timeoutMs = input.timeoutMs ?? this.#httpTimeoutMs;
     const headers: Record<string, string> = {
+      ...input.headers,
       accept: 'application/json',
-      authorization: `Bearer ${input.accessToken}`,
+      ...(input.accessToken !== undefined ? { authorization: `Bearer ${input.accessToken}` } : {}),
       'user-agent': TRUEFORGE_USER_AGENT,
     };
     let body: string | undefined;
@@ -870,6 +1018,7 @@ export class TrueFoundryServiceFoundryServerClient {
         message: `TrueFoundry ServiceFoundry server request failed: ${detail ?? `HTTP ${String(response.status)}`}`,
       });
     }
+    input.onResponse?.(response);
     if (response.status === 204) {
       record('success', response.status);
       return undefined;

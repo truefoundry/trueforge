@@ -151,6 +151,31 @@
         ],
         "type": "object"
       },
+      "AgentListPermissionsData": {
+        "properties": {
+          "permissions": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/ResourcePermission"
+              },
+              "type": "array"
+            },
+            "description": "Granted actions keyed by resource id.",
+            "type": "object"
+          },
+          "type": {
+            "enum": [
+              "agent"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "permissions"
+        ],
+        "type": "object"
+      },
       "AgentParent": {
         "properties": {
           "thread_id": {
@@ -457,6 +482,40 @@
           "entry_point"
         ],
         "type": "object"
+      },
+      "ArtifactListPermissionsData": {
+        "properties": {
+          "permissions": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/ArtifactResourcePermission"
+              },
+              "type": "array"
+            },
+            "description": "Granted actions keyed by resource id.",
+            "type": "object"
+          },
+          "type": {
+            "enum": [
+              "artifact"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "permissions"
+        ],
+        "type": "object"
+      },
+      "ArtifactResourcePermission": {
+        "description": "Granted action on an artifact.",
+        "enum": [
+          "READ",
+          "WRITE",
+          "MANAGE"
+        ],
+        "type": "string"
       },
       "ArtifactsCapability": {
         "properties": {
@@ -1147,6 +1206,103 @@
         ],
         "type": "string"
       },
+      "Channel": {
+        "additionalProperties": false,
+        "properties": {
+          "agent_name": {
+            "$ref": "#/components/schemas/ResourceName"
+          },
+          "created_at": {
+            "description": "ISO-8601 create time.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by_subject": {
+            "$ref": "#/components/schemas/Subject"
+          },
+          "id": {
+            "type": "string"
+          },
+          "manifest": {
+            "$ref": "#/components/schemas/ChannelManifest"
+          },
+          "updated_at": {
+            "description": "ISO-8601 last update time.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "agent_name",
+          "manifest",
+          "created_by_subject",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "ChannelManifest": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "app_id": {
+                "description": "Slack app id (`api_app_id`). A Slack app can back one channel.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "bot_token": {
+                "description": "Slack bot token (xoxb-…). Responses are redacted; on PUT, a real value sets/rotates and a redacted value keeps the stored secret.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "continues_conversation": {
+                "default": true,
+                "description": "After the agent is mentioned in a thread, keep listening to that thread and reply without being mentioned again when a message is meant for it.",
+                "type": "boolean"
+              },
+              "signing_secret": {
+                "description": "Slack signing secret. Responses are redacted; on PUT, a real value sets/rotates and a redacted value keeps the stored secret.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "status": {
+                "$ref": "#/components/schemas/ChannelStatus"
+              },
+              "team_id": {
+                "description": "Slack workspace id (`T…`) the app is installed in.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": {
+                "description": "Channel type.",
+                "enum": [
+                  "slack"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "app_id",
+              "team_id",
+              "signing_secret",
+              "bot_token"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "ChannelStatus": {
+        "default": "active",
+        "description": "`paused` switches the channel off: inbound events are acknowledged and ignored.",
+        "enum": [
+          "active",
+          "paused"
+        ],
+        "type": "string"
+      },
       "ChatCompletionChunkDeltaToolCall": {
         "properties": {
           "function": {
@@ -1381,6 +1537,9 @@
           "memory": {
             "$ref": "#/components/schemas/MemoryConfiguration"
           },
+          "models": {
+            "$ref": "#/components/schemas/ModelsConfiguration"
+          },
           "web_search": {
             "$ref": "#/components/schemas/WebSearchConfiguration"
           }
@@ -1388,7 +1547,8 @@
         "required": [
           "web_search",
           "memory",
-          "auto_model_routing"
+          "auto_model_routing",
+          "models"
         ],
         "type": "object"
       },
@@ -1400,6 +1560,9 @@
           },
           "memory": {
             "$ref": "#/components/schemas/MemoryConfiguration"
+          },
+          "models": {
+            "$ref": "#/components/schemas/ModelsConfiguration"
           },
           "web_search": {
             "$ref": "#/components/schemas/WebSearchConfiguration"
@@ -1589,6 +1752,22 @@
         "required": [
           "name",
           "description",
+          "manifest"
+        ],
+        "type": "object"
+      },
+      "CreateChannelRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "agent_name": {
+            "$ref": "#/components/schemas/ResourceName"
+          },
+          "manifest": {
+            "$ref": "#/components/schemas/ChannelManifest"
+          }
+        },
+        "required": [
+          "agent_name",
           "manifest"
         ],
         "type": "object"
@@ -2017,6 +2196,14 @@
         "properties": {},
         "type": "object"
       },
+      "DeleteArtifactResponse": {
+        "properties": {},
+        "type": "object"
+      },
+      "DeleteChannelResponse": {
+        "properties": {},
+        "type": "object"
+      },
       "DeleteDecisionModelResponse": {
         "properties": {},
         "type": "object"
@@ -2251,6 +2438,17 @@
         ],
         "type": "object"
       },
+      "GetChannelResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Channel"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
       "GetConfigurationResponse": {
         "properties": {
           "data": {
@@ -2406,6 +2604,9 @@
             "maxLength": 128,
             "minLength": 1,
             "type": "string"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/SessionMetadata"
           },
           "source": {
             "$ref": "#/components/schemas/SessionSourceSchedule"
@@ -2836,6 +3037,24 @@
         ],
         "type": "object"
       },
+      "ListChannelsResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/Channel"
+            },
+            "type": "array"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/TokenPagination"
+          }
+        },
+        "required": [
+          "data",
+          "pagination"
+        ],
+        "type": "object"
+      },
       "ListDecisionModelsResponse": {
         "properties": {
           "data": {
@@ -2910,28 +3129,56 @@
         "type": "object"
       },
       "ListPermissionsData": {
-        "properties": {
-          "permissions": {
-            "additionalProperties": {
-              "items": {
-                "$ref": "#/components/schemas/ResourcePermission"
-              },
-              "type": "array"
-            },
-            "description": "Keyed by resource id for resource types, or by entity kind for `tenant` (e.g. `agent` → `CREATE`).",
-            "type": "object"
+        "discriminator": {
+          "mapping": {
+            "agent": "#/components/schemas/AgentListPermissionsData",
+            "artifact": "#/components/schemas/ArtifactListPermissionsData",
+            "sandbox_environment": "#/components/schemas/SandboxEnvironmentListPermissionsData",
+            "schedule": "#/components/schemas/ScheduleListPermissionsData",
+            "session": "#/components/schemas/SessionListPermissionsData",
+            "tenant": "#/components/schemas/TenantListPermissionsData"
           },
-          "type": {
-            "$ref": "#/components/schemas/PermissionResourceType"
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/AgentListPermissionsData"
+          },
+          {
+            "$ref": "#/components/schemas/ScheduleListPermissionsData"
+          },
+          {
+            "$ref": "#/components/schemas/TenantListPermissionsData"
+          },
+          {
+            "$ref": "#/components/schemas/SandboxEnvironmentListPermissionsData"
+          },
+          {
+            "$ref": "#/components/schemas/SessionListPermissionsData"
+          },
+          {
+            "$ref": "#/components/schemas/ArtifactListPermissionsData"
+          }
+        ]
+      },
+      "ListPermissionsRequest": {
+        "properties": {
+          "resources": {
+            "description": "Resources to evaluate, grouped by resource type.",
+            "items": {
+              "$ref": "#/components/schemas/ListPermissionsResources"
+            },
+            "maxItems": 6,
+            "minItems": 1,
+            "type": "array"
           }
         },
         "required": [
-          "type",
-          "permissions"
+          "resources"
         ],
         "type": "object"
       },
-      "ListPermissionsRequest": {
+      "ListPermissionsResources": {
         "properties": {
           "resource_ids": {
             "description": "Resource ids of `resource_type` to evaluate.",
@@ -2955,11 +3202,54 @@
       "ListPermissionsResponse": {
         "properties": {
           "data": {
-            "$ref": "#/components/schemas/ListPermissionsData"
+            "items": {
+              "$ref": "#/components/schemas/ListPermissionsData"
+            },
+            "type": "array"
           }
         },
         "required": [
           "data"
+        ],
+        "type": "object"
+      },
+      "ListRoleAssignmentsResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ListRoleAssignmentsResponseItem"
+            },
+            "type": "array"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/TokenPagination"
+          }
+        },
+        "required": [
+          "data",
+          "pagination"
+        ],
+        "type": "object"
+      },
+      "ListRoleAssignmentsResponseItem": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "description": "When the role was granted (ISO-8601 UTC).",
+            "format": "date-time",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/Subject"
+          }
+        },
+        "required": [
+          "subject",
+          "role",
+          "created_at"
         ],
         "type": "object"
       },
@@ -4052,6 +4342,22 @@
           }
         ]
       },
+      "ModelsConfiguration": {
+        "additionalProperties": false,
+        "properties": {
+          "names": {
+            "description": "Full names (account/model) of the tenant’s models. Empty until models are added.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "names"
+        ],
+        "type": "object"
+      },
       "MoonshotModelProvider": {
         "additionalProperties": false,
         "properties": {
@@ -4238,7 +4544,8 @@
           "schedule",
           "session",
           "tenant",
-          "sandbox_environment"
+          "sandbox_environment",
+          "artifact"
         ],
         "type": "string"
       },
@@ -4528,6 +4835,70 @@
         ],
         "type": "object"
       },
+      "Role": {
+        "description": "Role granted to a subject on a resource.",
+        "enum": [
+          "session-viewer",
+          "artifact-viewer",
+          "artifact-editor",
+          "artifact-manager"
+        ],
+        "type": "string"
+      },
+      "RoleAssignmentResource": {
+        "additionalProperties": false,
+        "properties": {
+          "resource_id": {
+            "description": "ID of the resource.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "resource_type": {
+            "$ref": "#/components/schemas/RoleAssignmentResourceType"
+          }
+        },
+        "required": [
+          "resource_type",
+          "resource_id"
+        ],
+        "type": "object"
+      },
+      "RoleAssignmentResourceType": {
+        "description": "Kind of resource the roles are granted on.",
+        "enum": [
+          "artifact"
+        ],
+        "type": "string"
+      },
+      "RoleAssignmentSubject": {
+        "additionalProperties": false,
+        "properties": {
+          "subject_id": {
+            "description": "ID of the subject; your tenant ID for a `tenant` subject.",
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "subject_type": {
+            "$ref": "#/components/schemas/RoleAssignmentSubjectType"
+          }
+        },
+        "required": [
+          "subject_id",
+          "subject_type"
+        ],
+        "type": "object"
+      },
+      "RoleAssignmentSubjectType": {
+        "description": "Kind of subject. A `tenant` subject is everyone in the tenant.",
+        "enum": [
+          "user",
+          "team",
+          "virtual_account",
+          "tenant"
+        ],
+        "type": "string"
+      },
       "RuntimeConfig": {
         "default": {
           "artifacts": {
@@ -4775,6 +5146,31 @@
           "deleted"
         ],
         "type": "string"
+      },
+      "SandboxEnvironmentListPermissionsData": {
+        "properties": {
+          "permissions": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/ResourcePermission"
+              },
+              "type": "array"
+            },
+            "description": "Granted actions keyed by resource id.",
+            "type": "object"
+          },
+          "type": {
+            "enum": [
+              "sandbox_environment"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "permissions"
+        ],
+        "type": "object"
       },
       "SandboxEnvironmentManifest": {
         "additionalProperties": false,
@@ -5028,6 +5424,31 @@
           "created_by_subject",
           "created_at",
           "updated_at"
+        ],
+        "type": "object"
+      },
+      "ScheduleListPermissionsData": {
+        "properties": {
+          "permissions": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/ResourcePermission"
+              },
+              "type": "array"
+            },
+            "description": "Granted actions keyed by resource id.",
+            "type": "object"
+          },
+          "type": {
+            "enum": [
+              "schedule"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "permissions"
         ],
         "type": "object"
       },
@@ -5460,6 +5881,31 @@
         ],
         "type": "object"
       },
+      "SessionListPermissionsData": {
+        "properties": {
+          "permissions": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/SessionResourcePermission"
+              },
+              "type": "array"
+            },
+            "description": "Granted actions keyed by resource id.",
+            "type": "object"
+          },
+          "type": {
+            "enum": [
+              "session"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "permissions"
+        ],
+        "type": "object"
+      },
       "SessionMetadata": {
         "additionalProperties": {
           "description": "Metadata value; at most 128 characters.",
@@ -5700,6 +6146,15 @@
           "value"
         ],
         "type": "object"
+      },
+      "SessionResourcePermission": {
+        "description": "Granted action on a session.",
+        "enum": [
+          "USE",
+          "MANAGE",
+          "DELETE"
+        ],
+        "type": "string"
       },
       "SessionSharingCapability": {
         "properties": {
@@ -5976,6 +6431,31 @@
           "supported",
           "categories",
           "enabled"
+        ],
+        "type": "object"
+      },
+      "TenantListPermissionsData": {
+        "properties": {
+          "permissions": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/ResourcePermission"
+              },
+              "type": "array"
+            },
+            "description": "Granted actions keyed by entity kind (e.g. `agent` → `CREATE`).",
+            "type": "object"
+          },
+          "type": {
+            "enum": [
+              "tenant"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "permissions"
         ],
         "type": "object"
       },
@@ -7343,6 +7823,18 @@
         ],
         "type": "object"
       },
+      "UpdateChannelRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "manifest": {
+            "$ref": "#/components/schemas/ChannelManifest"
+          }
+        },
+        "required": [
+          "manifest"
+        ],
+        "type": "object"
+      },
       "UpdateConfigurationRequest": {
         "additionalProperties": false,
         "properties": {
@@ -7401,6 +7893,75 @@
         "required": [
           "manifest"
         ],
+        "type": "object"
+      },
+      "UpdateRoleAssignmentsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "grant": {
+            "default": [],
+            "description": "Roles to grant (up to 50).",
+            "items": {
+              "$ref": "#/components/schemas/UpdateRoleAssignmentsRequestGrant"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "revoke": {
+            "default": [],
+            "description": "Subjects whose roles on a resource are removed (up to 50).",
+            "items": {
+              "$ref": "#/components/schemas/UpdateRoleAssignmentsRequestRevocation"
+            },
+            "maxItems": 50,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateRoleAssignmentsRequestGrant": {
+        "additionalProperties": false,
+        "properties": {
+          "resource": {
+            "$ref": "#/components/schemas/RoleAssignmentResource"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/RoleAssignmentSubject"
+          }
+        },
+        "required": [
+          "subject",
+          "role",
+          "resource"
+        ],
+        "type": "object"
+      },
+      "UpdateRoleAssignmentsRequestRevocation": {
+        "additionalProperties": false,
+        "properties": {
+          "resource_id": {
+            "description": "ID of the resource.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "subject_id": {
+            "description": "ID of the subject; your tenant ID for a `tenant` subject.",
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject_id",
+          "resource_id"
+        ],
+        "type": "object"
+      },
+      "UpdateRoleAssignmentsResponse": {
+        "properties": {},
         "type": "object"
       },
       "UpdateSandboxEnvironmentRequest": {
@@ -7982,7 +8543,7 @@
                 }
               }
             },
-            "description": "Permissions envelope: `{ type, permissions }`."
+            "description": "One `{ type, permissions }` entry per requested resource type, in request order."
           },
           "400": {
             "content": {
@@ -8347,7 +8908,7 @@
     },
     "/api/internal/sessions/get-or-create-by-external-id": {
       "post": {
-        "description": "Idempotent get-or-create: returns the existing session for this `external_id`, or creates one",
+        "description": "Idempotent get-or-create: returns the existing session for this `external_id`, or creates one. Optional `metadata` is applied only on create and ignored for an existing session.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -8599,7 +9160,7 @@
     },
     "/api/v1/agents/{agent_id}": {
       "delete": {
-        "description": "Delete a configured agent by immutable id.",
+        "description": "Delete a configured agent by immutable id, along with its channels.",
         "parameters": [
           {
             "description": "Immutable agent identifier.",
@@ -8774,7 +9335,7 @@
                 }
               }
             },
-            "description": "The agent spec is valid but requires a capability this server does not provide (e.g. sandbox or skills)."
+            "description": "The agent spec is valid but requires a capability this server does not provide (e.g. sandbox or skills), or the agent has an active channel and the spec needs a person in the UI."
           }
         },
         "summary": "Update an agent",
@@ -8860,7 +9421,7 @@
     },
     "/api/v1/artifacts": {
       "get": {
-        "description": "List artifacts created by the caller, most recently updated first. Optionally filter by session or name substring.",
+        "description": "List artifacts the caller can read (created by them or shared with them), most recently updated first. Optionally filter by name substring.",
         "parameters": [
           {
             "description": "Page size. Defaults to 25",
@@ -8945,6 +9506,72 @@
       }
     },
     "/api/v1/artifacts/{artifact_id}": {
+      "delete": {
+        "description": "Delete an artifact.",
+        "parameters": [
+          {
+            "description": "Artifact identifier.",
+            "in": "path",
+            "name": "artifact_id",
+            "required": true,
+            "schema": {
+              "description": "Artifact identifier.",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteArtifactResponse"
+                }
+              }
+            },
+            "description": "Artifact deleted."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthenticated."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Caller lacks MANAGE access to the artifact."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Artifact not found."
+          }
+        },
+        "summary": "Delete an artifact",
+        "tags": [
+          "Artifacts"
+        ],
+        "x-fern-sdk-group-name": [
+          "artifacts"
+        ],
+        "x-fern-sdk-method-name": "delete"
+      },
       "get": {
         "description": "Get an artifact with its files metadata.",
         "parameters": [
@@ -8989,7 +9616,7 @@
                 }
               }
             },
-            "description": "Caller is not the artifact creator."
+            "description": "Caller does not have access to the artifact."
           },
           "404": {
             "content": {
@@ -9078,7 +9705,7 @@
                 }
               }
             },
-            "description": "Caller is not the artifact creator."
+            "description": "Caller does not have access to the artifact."
           },
           "404": {
             "content": {
@@ -9167,7 +9794,7 @@
                 }
               }
             },
-            "description": "Caller is not the artifact creator."
+            "description": "Caller lacks WRITE access to the artifact."
           },
           "404": {
             "content": {
@@ -9327,6 +9954,32 @@
           "auth"
         ],
         "x-fern-sdk-method-name": "me"
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "description": "Renews the browser session cookies from the refresh-token cookie. Returns 401 when the session cannot be renewed.",
+        "responses": {
+          "204": {
+            "description": "Session cookies renewed."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "The session cannot be renewed; sign in again."
+          }
+        },
+        "summary": "Refresh the browser session",
+        "tags": [
+          "Auth"
+        ],
+        "x-excluded": true,
+        "x-fern-ignore": true
       }
     },
     "/api/v1/capabilities": {
@@ -9614,6 +10267,387 @@
           "webSearchProviders"
         ],
         "x-fern-sdk-method-name": "list"
+      }
+    },
+    "/api/v1/channels": {
+      "get": {
+        "description": "List the channels of the given agents that the caller created or whose agent they manage, newest first.",
+        "parameters": [
+          {
+            "description": "Page size. Defaults to 25",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "description": "Page size. Defaults to 25",
+              "maximum": 25,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque token from a previous response `next_page_token`.",
+            "in": "query",
+            "name": "page_token",
+            "required": false,
+            "schema": {
+              "description": "Opaque token from a previous response `next_page_token`.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Agents whose channels to list (comma-separated names).",
+            "in": "query",
+            "name": "agent_names",
+            "required": true,
+            "schema": {
+              "description": "Agents whose channels to list (comma-separated names).",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListChannelsResponse"
+                }
+              }
+            },
+            "description": "Paginated matching channels. Secrets are redacted."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid query parameters or page token."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthenticated."
+          }
+        },
+        "summary": "List channels",
+        "tags": [
+          "Channels"
+        ],
+        "x-fern-pagination": {
+          "cursor": "$request.page_token",
+          "next_cursor": "$response.pagination.next_page_token",
+          "results": "$response.data"
+        },
+        "x-fern-sdk-group-name": [
+          "channels"
+        ],
+        "x-fern-sdk-method-name": "list"
+      },
+      "post": {
+        "description": "Connect an external messaging app to an agent, at most one per channel type. The app's credentials are checked before saving.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateChannelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetChannelResponse"
+                }
+              }
+            },
+            "description": "The created channel."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid body, a redacted secret on create, or credentials the app rejects."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthenticated."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Agent not found, or you cannot manage it."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "The agent already has a channel of this type, or the app already backs a channel."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Slack could not check the credentials right now; retry."
+          }
+        },
+        "summary": "Create a channel",
+        "tags": [
+          "Channels"
+        ],
+        "x-fern-sdk-group-name": [
+          "channels"
+        ],
+        "x-fern-sdk-method-name": "create"
+      }
+    },
+    "/api/v1/channels/{channel_id}": {
+      "delete": {
+        "description": "Delete a channel. Its app stops reaching the agent.",
+        "parameters": [
+          {
+            "description": "Immutable channel identifier.",
+            "in": "path",
+            "name": "channel_id",
+            "required": true,
+            "schema": {
+              "description": "Immutable channel identifier.",
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteChannelResponse"
+                }
+              }
+            },
+            "description": "Channel deleted."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthenticated."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Channel not found, or you cannot manage its agent."
+          }
+        },
+        "summary": "Delete a channel",
+        "tags": [
+          "Channels"
+        ],
+        "x-fern-sdk-group-name": [
+          "channels"
+        ],
+        "x-fern-sdk-method-name": "delete"
+      },
+      "get": {
+        "description": "A single channel. Secrets are redacted.",
+        "parameters": [
+          {
+            "description": "Immutable channel identifier.",
+            "in": "path",
+            "name": "channel_id",
+            "required": true,
+            "schema": {
+              "description": "Immutable channel identifier.",
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetChannelResponse"
+                }
+              }
+            },
+            "description": "The channel."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthenticated."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Channel not found, or you cannot manage its agent."
+          }
+        },
+        "summary": "Get a channel",
+        "tags": [
+          "Channels"
+        ],
+        "x-fern-sdk-group-name": [
+          "channels"
+        ],
+        "x-fern-sdk-method-name": "get"
+      },
+      "put": {
+        "description": "Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.",
+        "parameters": [
+          {
+            "description": "Immutable channel identifier.",
+            "in": "path",
+            "name": "channel_id",
+            "required": true,
+            "schema": {
+              "description": "Immutable channel identifier.",
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateChannelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetChannelResponse"
+                }
+              }
+            },
+            "description": "The updated channel."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid body, a redacted secret with no stored value to keep, or credentials the app rejects."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthenticated."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Channel not found, or you cannot manage its agent."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "The app already backs another channel, or the channel changed while saving."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Slack could not check the credentials right now; retry."
+          }
+        },
+        "summary": "Update a channel",
+        "tags": [
+          "Channels"
+        ],
+        "x-fern-sdk-group-name": [
+          "channels"
+        ],
+        "x-fern-sdk-method-name": "update"
       }
     },
     "/api/v1/mcp-servers": {
@@ -10088,6 +11122,214 @@
           "description": "List the models you can reference in an agent or draft manifest. Use it to find a valid model identifier before setting one on an agent.",
           "name": "list_models"
         }
+      }
+    },
+    "/api/v1/role-assignments": {
+      "get": {
+        "description": "List the subjects granted a role on a resource, oldest grant first. Requires read access to the resource.",
+        "parameters": [
+          {
+            "description": "Kind of resource the roles are granted on.",
+            "in": "query",
+            "name": "resource_type",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RoleAssignmentResourceType"
+            }
+          },
+          {
+            "description": "ID of the resource.",
+            "in": "query",
+            "name": "resource_id",
+            "required": true,
+            "schema": {
+              "description": "ID of the resource.",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size. Defaults to 25",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "description": "Page size. Defaults to 25",
+              "maximum": 25,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque token from a previous response `next_page_token`.",
+            "in": "query",
+            "name": "page_token",
+            "required": false,
+            "schema": {
+              "description": "Opaque token from a previous response `next_page_token`.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListRoleAssignmentsResponse"
+                }
+              }
+            },
+            "description": "Paginated role assignments."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid query parameters or page token."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthenticated."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Caller cannot read the resource."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Resource not found or not accessible to the caller."
+          }
+        },
+        "summary": "List role assignments",
+        "tags": [
+          "Users"
+        ],
+        "x-fern-pagination": {
+          "cursor": "$request.page_token",
+          "next_cursor": "$response.pagination.next_page_token",
+          "results": "$response.data"
+        },
+        "x-fern-sdk-group-name": [
+          "role_assignments"
+        ],
+        "x-fern-sdk-method-name": "list"
+      },
+      "post": {
+        "description": "Grant and revoke roles on resources in one atomic request; revokes apply first. Requires manage access to every resource. Changing a role needs a revoke of the existing role.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRoleAssignmentsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateRoleAssignmentsResponse"
+                }
+              }
+            },
+            "description": "Roles updated."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid request body."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthenticated."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Caller cannot manage a resource."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Resource not found or not accessible to the caller."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "A subject already holds another role on the resource."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid role, subject or user."
+          }
+        },
+        "summary": "Update role assignments",
+        "tags": [
+          "Users"
+        ],
+        "x-fern-sdk-group-name": [
+          "role_assignments"
+        ],
+        "x-fern-sdk-method-name": "update"
       }
     },
     "/api/v1/sandbox-environments": {
@@ -14541,6 +15783,9 @@
     },
     {
       "name": "Schedules"
+    },
+    {
+      "name": "Channels"
     },
     {
       "name": "Agent Sessions"

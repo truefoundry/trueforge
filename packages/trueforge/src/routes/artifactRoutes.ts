@@ -4,6 +4,7 @@
  */
 import { createRoute, z } from '@hono/zod-openapi';
 import {
+  DeleteArtifactResponseSchema,
   GetArtifactResponseSchema,
   ListArtifactFilesRequestQuerySchema,
   ListArtifactFilesResponseSchema,
@@ -26,7 +27,7 @@ export const listArtifactsRoute = createRoute({
   tags: [OpenApiTag.ARTIFACTS],
   summary: 'List artifacts',
   description:
-    'List artifacts created by the caller, most recently updated first. Optionally filter by session or name substring.',
+    'List artifacts the caller can read (created by them or shared with them), most recently updated first. Optionally filter by name substring.',
   'x-fern-sdk-group-name': ['artifacts'],
   'x-fern-sdk-method-name': 'list',
   'x-fern-pagination': TOKEN_PAGINATION,
@@ -71,7 +72,7 @@ export const getArtifactRoute = createRoute({
     },
     403: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Caller is not the artifact creator.',
+      description: 'Caller does not have access to the artifact.',
     },
     404: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
@@ -108,7 +109,7 @@ export const listArtifactFilesRoute = createRoute({
     },
     403: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Caller is not the artifact creator.',
+      description: 'Caller does not have access to the artifact.',
     },
     404: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
@@ -147,7 +148,38 @@ export const updateArtifactRoute = createRoute({
     },
     403: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Caller is not the artifact creator.',
+      description: 'Caller lacks WRITE access to the artifact.',
+    },
+    404: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: 'Artifact not found.',
+    },
+  },
+});
+
+export const deleteArtifactRoute = createRoute({
+  method: 'delete',
+  path: '/{artifact_id}',
+  tags: [OpenApiTag.ARTIFACTS],
+  summary: 'Delete an artifact',
+  description: 'Delete an artifact.',
+  'x-fern-sdk-group-name': ['artifacts'],
+  'x-fern-sdk-method-name': 'delete',
+  request: {
+    params: ArtifactIdParamsSchema,
+  },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: DeleteArtifactResponseSchema } },
+      description: 'Artifact deleted.',
+    },
+    401: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: 'Unauthenticated.',
+    },
+    403: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: 'Caller lacks MANAGE access to the artifact.',
     },
     404: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
