@@ -58,13 +58,14 @@ export class TrueFoundryModelProviderStore<TTransaction = never> implements IMod
     this.#resolveGatewayAuthorization = tokens.resolveGatewayAuthorization;
   }
 
-  /** Empty when nothing is stored (no selection shown); access still comes from listModels. */
   async listProviders(input: ListModelProvidersInput, transaction?: TTransaction): Promise<ModelProviderRecord[]> {
-    const persisted = await this.listSelection(input, transaction);
+    const [persisted, gateway] = await Promise.all([
+      this.listSelection(input, transaction),
+      this.#records({ tenant_id: input.tenant_id }),
+    ]);
     if (persisted.length === 0) {
-      return [];
+      return gateway.records;
     }
-    const gateway = await this.#records({ tenant_id: input.tenant_id });
     const gatewayByFqn = new Map(gateway.models.map(model => [`${model.accountName}/${model.modelName}`, model]));
     return persisted.map(record => {
       if (record.manifest.type !== 'truefoundry') {
