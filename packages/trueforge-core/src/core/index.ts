@@ -361,6 +361,11 @@ export type {
   ObjectStorePutInput,
 } from './artifacts/ArtifactsProvider';
 
+// Attachments
+export { AttachmentContentCache } from './attachments/AttachmentContentCache';
+export { attachmentObjectKey, sessionAttachmentsPrefix } from './attachments/attachmentPath';
+export { SessionAttachmentResolver } from './attachments/SessionAttachmentResolver';
+
 // Channels
 export type { ChannelMessagesPage } from './capabilities/builtins/ChannelTools';
 export type { IChannelAdapter } from './channels/ChannelAdapter';
