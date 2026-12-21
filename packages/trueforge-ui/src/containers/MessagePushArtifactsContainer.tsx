@@ -15,25 +15,32 @@ import { useOptionalSessionArtifactsPanel } from './SessionArtifactsPanelContext
  */
 export function MessagePushArtifactsContainer() {
   const parts = useAuiState(s => s.message.parts);
-  const running = useAuiState(s => s.message.status?.type === 'running');
+  // Stream updates can land the saved push in the same paint that ends the turn, so a live run is
+  // remembered for this mount instead of requiring the message to still be running.
+  const live = useAuiState(s => s.message.status?.type === 'running' || s.thread.isRunning);
   const sessionId = useAuiState(s => s.threadListItem.remoteId);
   const panel = useOptionalSessionArtifactsPanel();
   const queryClient = useServerQueryClient();
   const saved = savedPushArtifacts(parts);
 
-  // Open only when a push is saved after this message mounted and while it streams, so history,
-  // remounts, pause/resume and sessionId changes never reopen a panel the user closed.
-  const savedCount = saved.length;
-  const handledCount = useRef(savedCount);
+  // History mounts never see a live run, so completed transcripts stay closed. Retry reuses this
+  // assistant slot after a live run, so a new push_artifact id after rewind opens the panel again.
+  const sawLive = useRef(live);
+  if (live) sawLive.current = true;
+  const handledIds = useRef(new Set<string>());
+  const savedToolCallIdsKey = saved.map(item => item.toolCallId).join('\n');
   const setOpen = panel?.setOpen;
   useEffect(() => {
-    if (!running || savedCount <= handledCount.current) return;
-    handledCount.current = savedCount;
+    const savedToolCallIds = savedToolCallIdsKey === '' ? [] : savedToolCallIdsKey.split('\n');
+    const unseen = savedToolCallIds.filter(id => !handledIds.current.has(id));
+    if (unseen.length === 0) return;
+    for (const id of unseen) handledIds.current.add(id);
+    if (!sawLive.current) return;
     if (sessionId != null && sessionId !== '') {
       void queryClient.invalidateQueries({ queryKey: queryKeys.artifacts.session(sessionId) });
     }
     setOpen?.(true);
-  }, [running, savedCount, sessionId, queryClient, setOpen]);
+  }, [live, savedToolCallIdsKey, sessionId, queryClient, setOpen]);
 
   if (saved.length === 0) return null;
 

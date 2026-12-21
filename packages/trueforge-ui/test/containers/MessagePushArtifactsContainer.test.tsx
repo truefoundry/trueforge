@@ -1,0 +1,190 @@
+// @vitest-environment jsdom
+import { ThreadPrimitive, type ThreadMessageLike } from '@assistant-ui/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+
+import { MessagePushArtifactsContainer } from '@/containers/MessagePushArtifactsContainer.js';
+import {
+  SessionArtifactsPanelProvider,
+  useOptionalSessionArtifactsPanel,
+} from '@/containers/SessionArtifactsPanelContext.js';
+import { ServerProvider } from '@/server/ServerContext.js';
+import { SlotsProvider } from '@/theme/SlotsProvider.js';
+
+import { createMockAgentUIServer } from '../server/mockServer.js';
+import { RuntimeHarness } from './RuntimeHarness.js';
+
+function pushResult(artifactId: string, name: string) {
+  return { artifact_id: artifactId, name, url: `/artifacts/${artifactId}` };
+}
+
+function runningAssistant(content: ThreadMessageLike['content']): ThreadMessageLike {
+  return {
+    id: 'asst-1',
+    role: 'assistant',
+    content,
+    status: { type: 'running' },
+  };
+}
+
+function savedPush(toolCallId: string, artifactId: string, name: string): ThreadMessageLike['content'] {
+  return [
+    {
+      type: 'tool-call',
+      toolCallId,
+      toolName: 'push_artifact',
+      args: {},
+      result: pushResult(artifactId, name),
+    },
+  ];
+}
+
+function runningPush(toolCallId: string): ThreadMessageLike['content'] {
+  return [{ type: 'tool-call', toolCallId, toolName: 'push_artifact', args: {} }];
+}
+
+function PanelProbe() {
+  const panel = useOptionalSessionArtifactsPanel();
+  const open = panel?.open === true;
+  function handleClose() {
+    panel?.setOpen(false);
+  }
+  return (
+    <>
+      <output aria-label="Panel open">{open ? 'open' : 'closed'}</output>
+      <button type="button" onClick={handleClose}>
+        Close panel
+      </button>
+    </>
+  );
+}
+
+function Harness({ messages, isRunning }: { messages: ThreadMessageLike[]; isRunning?: boolean }) {
+  return (
+    <SlotsProvider>
+      <ServerProvider server={createMockAgentUIServer()}>
+        <SessionArtifactsPanelProvider>
+          <RuntimeHarness messages={messages} isRunning={isRunning}>
+            <PanelProbe />
+            <ThreadPrimitive.Messages>{() => <MessagePushArtifactsContainer />}</ThreadPrimitive.Messages>
+          </RuntimeHarness>
+        </SessionArtifactsPanelProvider>
+      </ServerProvider>
+    </SlotsProvider>
+  );
+}
+
+describe('MessagePushArtifactsContainer', () => {
+  it('opens the artifacts panel when a live turn saves a push_artifact', async () => {
+    const view = render(<Harness messages={[runningAssistant([])]} isRunning />);
+
+    expect(screen.getByLabelText('Panel open')).toHaveTextContent('closed');
+
+    view.rerender(<Harness messages={[runningAssistant(savedPush('push-1', 'art-1', 'notes.md'))]} isRunning />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Panel open')).toHaveTextContent('open');
+    });
+  });
+
+  it('opens the artifacts panel when a live message first appears with a saved push_artifact', async () => {
+    render(<Harness messages={[runningAssistant(savedPush('push-1', 'art-1', 'notes.md'))]} isRunning />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Panel open')).toHaveTextContent('open');
+    });
+  });
+
+  it('opens the artifacts panel when a live turn saves a push_artifact in the same update that ends the run', async () => {
+    const view = render(<Harness messages={[runningAssistant([])]} isRunning />);
+    view.rerender(
+      <Harness
+        messages={[
+          {
+            id: 'asst-1',
+            role: 'assistant',
+            content: savedPush('push-1', 'art-1', 'notes.md'),
+            status: { type: 'complete' },
+          },
+        ]}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Panel open')).toHaveTextContent('open');
+    });
+  });
+
+  it('opens the artifacts panel when a live thread saves a push_artifact as the message completes', async () => {
+    render(
+      <Harness
+        isRunning
+        messages={[
+          {
+            id: 'asst-1',
+            role: 'assistant',
+            content: savedPush('push-1', 'art-1', 'notes.md'),
+            status: { type: 'complete' },
+          },
+        ]}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Panel open')).toHaveTextContent('open');
+    });
+  });
+
+  it('does not open the artifacts panel when mounting a completed history message', () => {
+    render(
+      <Harness
+        messages={[
+          {
+            id: 'asst-1',
+            role: 'assistant',
+            content: savedPush('push-1', 'art-1', 'notes.md'),
+            status: { type: 'complete' },
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByTestId('aui-message-push-artifacts')).toBeInTheDocument();
+    expect(screen.getByLabelText('Panel open')).toHaveTextContent('closed');
+  });
+
+  it('does not reopen after the user closes the panel while the same live save is still on the message', async () => {
+    const view = render(<Harness messages={[runningAssistant([])]} isRunning />);
+    view.rerender(<Harness messages={[runningAssistant(savedPush('push-1', 'art-1', 'notes.md'))]} isRunning />);
+    await waitFor(() => {
+      expect(screen.getByLabelText('Panel open')).toHaveTextContent('open');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close panel' }));
+    expect(screen.getByLabelText('Panel open')).toHaveTextContent('closed');
+
+    view.rerender(<Harness messages={[runningAssistant(savedPush('push-1', 'art-1', 'notes.md'))]} isRunning />);
+    expect(screen.getByLabelText('Panel open')).toHaveTextContent('closed');
+  });
+
+  it('opens the artifacts panel again when a retried last turn saves a new push_artifact on the same assistant slot', async () => {
+    const view = render(<Harness messages={[runningAssistant([])]} isRunning />);
+    view.rerender(<Harness messages={[runningAssistant(savedPush('push-1', 'art-1', 'notes.md'))]} isRunning />);
+    await waitFor(() => {
+      expect(screen.getByLabelText('Panel open')).toHaveTextContent('open');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close panel' }));
+    expect(screen.getByLabelText('Panel open')).toHaveTextContent('closed');
+
+    // Try again rewinds this assistant message in place, then the retried run saves a new push.
+    view.rerender(<Harness messages={[runningAssistant(runningPush('push-2'))]} isRunning />);
+    expect(screen.getByLabelText('Panel open')).toHaveTextContent('closed');
+
+    view.rerender(<Harness messages={[runningAssistant(savedPush('push-2', 'art-2', 'report.md'))]} isRunning />);
+    await waitFor(() => {
+      expect(screen.getByText('report.md')).toBeInTheDocument();
+    });
+    expect(screen.getByLabelText('Panel open')).toHaveTextContent('open');
+  });
+});
