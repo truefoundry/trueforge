@@ -5,6 +5,7 @@ import { useSlot, useThemeMode } from '../theme/SlotsProvider.js';
 import type { FilePreviewView } from './FilePreviewPanel.js';
 import { auiButtonClass } from './lib/buttonClasses.js';
 import { cn } from './lib/cn.js';
+import { keepThumbnailInert } from './lib/keepThumbnailInert.js';
 import { Badge } from './primitives/Badge.js';
 import { Spinner } from './primitives/Spinner.js';
 import { Tooltip } from './primitives/Tooltip.js';
@@ -264,7 +265,7 @@ export function InlineFilePreviewCard({
       )}
     >
       <div className="relative">
-        <div aria-hidden="true" inert>
+        <div aria-hidden="true" ref={keepThumbnailInert}>
           <Thumbnail name={name} view={view} />
         </div>
         <button

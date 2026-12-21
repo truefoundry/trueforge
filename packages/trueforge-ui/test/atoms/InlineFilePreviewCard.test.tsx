@@ -98,6 +98,27 @@ describe('InlineFilePreviewCard', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Available after the response is complete');
   });
 
+  it('inerts markdown thumbnail controls so they stay out of the tab order', () => {
+    const { container } = render(
+      <InlineFilePreviewCard
+        name="notes.md"
+        enlarged={false}
+        view={{ status: 'markdown', text: 'See [docs](https://example.com/docs).' }}
+        onEnlarge={vi.fn()}
+        onDownload={vi.fn()}
+      />,
+    );
+
+    const thumbnailRoot = container.querySelector('[aria-hidden="true"]');
+    expect(thumbnailRoot).toBeInstanceOf(HTMLElement);
+    if (!(thumbnailRoot instanceof HTMLElement)) {
+      throw new Error('expected thumbnail wrapper');
+    }
+    // This happens on React 18 hosts, and in jsdom, where boolean inert never becomes a live DOM flag.
+    expect(thumbnailRoot.inert).toBe(true);
+    expect(thumbnailRoot.querySelector('a[href="https://example.com/docs"]')).not.toBeNull();
+  });
+
   it('shows a markdown-rendered source thumbnail for text files', () => {
     render(
       <InlineFilePreviewCard
