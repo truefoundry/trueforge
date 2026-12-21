@@ -637,7 +637,7 @@ describe('ComposerContainer', () => {
     fireEvent.change(input, { target: { value: 'hi' } });
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Loading…' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Loading capabilities…' })).toBeDisabled();
     });
   });
 
@@ -658,7 +658,7 @@ describe('ComposerContainer', () => {
     fireEvent.change(input, { target: { value: 'hi' } });
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Loading…' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Loading capabilities…' })).toBeDisabled();
     });
 
     agentSpecState.agentSpec = {

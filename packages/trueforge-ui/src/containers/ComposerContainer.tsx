@@ -298,7 +298,7 @@ function MutableDraftComposer({
       : modelUnavailable
         ? 'Select an available model'
         : capabilityDefaultsPending
-          ? 'Loading…'
+          ? 'Loading capabilities…'
           : sandboxPending
             ? 'Loading environment…'
             : undefined;
