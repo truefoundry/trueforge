@@ -3,7 +3,9 @@ import { CancellationReason } from '../../src/agent-session/schemas/turn';
 import { Sessions } from '../../src/agent-session/Sessions';
 import { InMemorySessionStore } from '../../src/agent-session/store/InMemorySessionStore';
 import { TRUEFORGE_MCP_ID, TurnResourceResolver } from '../../src/agent-session/TurnResourceResolver';
+import type { MCPInitializeEvent, ToolApprovalPolicy } from '../../src/core/events/schema';
 import { RemoteMCP } from '../../src/core/mcp/RemoteMCP';
+import { ToolSet } from '../../src/core/mcp/ToolSet';
 import { makeStubPublicSandbox } from '../core/harnessMocks';
 import {
   emptyLlmStream,
@@ -113,6 +115,50 @@ describe('TurnHandle.stream()', () => {
         total_reasoning_tokens: 3,
         total_cost_in_usd: 0.42,
       },
+    });
+  });
+
+  it('keeps approval policies on the checkpoint but omits them from mcp.initialize', async () => {
+    const { store, session } = await createSession();
+    const policy: ToolApprovalPolicy = { type: 'allow_session' };
+    const connection = { id: 'notes', name: 'notes', session_id: 'sess-1' };
+    const toolSet = new ToolSet({
+      source: {
+        name: 'notes',
+        id: 'notes',
+        serverClass: 'local',
+        listTools: () => Promise.resolve({ result: { tools: [] }, newConnectionInfo: connection }),
+        callTool: jest.fn(),
+        toolCallInfo: jest.fn(),
+      },
+      selectors: { enableTools: ['@all'], disableTools: [], preloadTools: [], requireApprovalForTools: [] },
+      preload: true,
+      approvalPolicies: { write_note: policy },
+    });
+    const turn = await session.createTurn({
+      turn_id: mintTestTurnId(),
+      active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
+      input: [{ type: EventType.USER_MESSAGE, content: 'hello' }],
+      previous_turn_id: 'none',
+      abortController: new AbortController(),
+      resolver: makeTestResolver({ extraCapabilities: [{ systemToolSets: [toolSet] }] }),
+    });
+
+    const streamed: MCPInitializeEvent[] = [];
+    for await (const event of turn.stream()) {
+      if (event.type === EventType.MCP_INITIALIZE) {
+        streamed.push(event);
+      }
+    }
+    const { data } = await turn.listEvents({ limit: 50 });
+    const persisted = data.flatMap(e => (e.type === EventType.MCP_INITIALIZE ? [e.mcp_servers] : []));
+
+    expect(streamed.map(e => e.mcp_servers)).toEqual([[connection]]);
+    expect(persisted).toEqual([[connection]]);
+    const stored = await store.getTurn({ session_id: 's1', turn_id: turn.id });
+    expect(stored?.snapshot.mcp_servers?.['notes']).toEqual({
+      ...connection,
+      approval_policies: { write_note: policy },
     });
   });
 
