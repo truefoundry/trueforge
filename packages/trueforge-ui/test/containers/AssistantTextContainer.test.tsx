@@ -224,7 +224,7 @@ describe('AssistantTextContainer', () => {
     try {
       render(<ExtrasHarness />);
 
-      fireEvent.click(await screen.findByText('report.txt'));
+      fireEvent.click(await screen.findByRole('button', { name: 'Download report.txt' }));
 
       await waitFor(() => {
         expect(downloadSandboxFile).toHaveBeenCalledWith({ turnId: 'turn-42', path: '/tmp/report.txt' });

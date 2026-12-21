@@ -20,11 +20,12 @@ export function useSaveArtifactPrompt({ path }: { path: string }): {
   showSave: boolean;
 } {
   const aui = useAui();
+  const hasThread = aui.thread.source !== null;
   const track = useTrackAnalytics();
-  const saveDisabled = useAuiState(s => s.thread.isRunning);
+  const saveDisabled = useAuiState(s => (hasThread ? s.thread.isRunning : false));
   const isSessionReplay = useSessionReplay();
   const canManageSession = useActiveSessionCanManage();
-  const showSave = !isSessionReplay && canManageSession;
+  const showSave = hasThread && !isSessionReplay && canManageSession;
 
   const onSave = useCallback(() => {
     if (!showSave || saveDisabled || path.length === 0) return;
