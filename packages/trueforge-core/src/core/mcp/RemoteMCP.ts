@@ -372,6 +372,7 @@ export class RemoteMCP implements ToolSource {
       mcp_server_id: this.id,
       mcp_server_name: this.name,
       is_approval_required: false,
+      connector_fingerprint: this.connectorFingerprint,
     });
   }
 
