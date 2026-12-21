@@ -2,6 +2,7 @@
 
 import type { ColumnDef } from '@tanstack/react-table';
 
+import { useArtifactAllows } from '../../hooks/useArtifactAllows.js';
 import { useCanManageArtifact } from '../../hooks/useCanManageArtifact.js';
 import { Icon } from '../../icons/Icon.js';
 import type { Artifact } from '../../server/types.js';
@@ -30,7 +31,8 @@ type ArtifactRowActionsProps = Pick<ArtifactsTableProps, 'onDownload' | 'onEdit'
 
 /** Share and Delete stay hidden unless the viewer can manage this artifact: grants cannot load and the API refuses the delete. */
 function ArtifactRowActions({ artifact, onDownload, onEdit, onShare, onDelete }: ArtifactRowActionsProps) {
-  const canManage = useCanManageArtifact(artifact);
+  const { canManage } = useCanManageArtifact(artifact);
+  const { allows } = useArtifactAllows(artifact);
   return (
     <DropdownMenu
       align="end"
@@ -48,7 +50,7 @@ function ArtifactRowActions({ artifact, onDownload, onEdit, onShare, onDelete }:
       {canManage ? <RowActionItem label="Share" icon="share" onClick={() => onShare(artifact)} /> : null}
       <RowActionItem label="Edit" icon="pencil" onClick={() => onEdit(artifact)} />
       {/* The API serves files one by one and has no archive route, so a folder has nothing to download. */}
-      {artifact.filesMetadata.isDir ? null : (
+      {artifact.filesMetadata.isDir || !allows('READ') ? null : (
         <RowActionItem label="Download" icon="download" onClick={() => onDownload(artifact)} />
       )}
       {canManage ? (

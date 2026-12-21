@@ -24,6 +24,8 @@ export type AgentLibraryDailyPoint = {
 };
 
 export type AgentLibraryUsageStats = {
+  /** Sessions in the meters window; prefers the agent-wide figure when visible. */
+  totalSessions: number | null;
   /** Spend on the sessions the viewer created. */
   createdByMeCostUsd: number | null;
   /** Spend across every user's sessions; null when the viewer may not see it. */
@@ -70,6 +72,7 @@ function usageFromQueries({ meters, chart }: UsageQueries): AgentLibraryUsageSta
   const meterRows = meters?.data;
   const cost = meterRows == null ? { createdByMe: null, total: null } : meterPair(meterRows, 'total_cost_in_usd');
   return {
+    totalSessions: meterRows == null ? null : meterValue(meterRows, 'total_sessions'),
     createdByMeCostUsd: cost.createdByMe,
     totalCostUsd: cost.total,
     costPerSessionUsd: meterRows == null ? null : meterValue(meterRows, 'cost_per_session_in_usd'),
