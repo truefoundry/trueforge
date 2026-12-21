@@ -11,11 +11,13 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 
+import { isHtmlPreviewLinkMessage, withHtmlLinkBridge } from '../filePreview/htmlLinkBridge.js';
 import { clampPreviewWidth, sessionArtifactsReservedPx } from '../filePreview/previewPaneWidth.js';
 import { FILE_PREVIEW_HIGHLIGHT_CHAR_LIMIT, type ReadFilePreviewResult } from '../filePreview/readFilePreview.js';
 import { Icon } from '../icons/Icon.js';
 import { useSlot, useThemeMode } from '../theme/SlotsProvider.js';
 import { artifactType } from './artifacts/artifactDisplay.js';
+import { openExternalHttpUrl } from './externalUrlTrust.js';
 import { auiButtonClass } from './lib/buttonClasses.js';
 import { cn } from './lib/cn.js';
 import { Button } from './primitives/Button.js';
@@ -51,6 +53,73 @@ export type FilePreviewPanelProps = {
   /** With a portal target, span from its left edge to the viewport's top, right, and bottom, non-modally so the sidebar stays usable. */
   fullPageEdgeToEdge?: boolean;
 };
+
+function previewParentOrigin(): string {
+  return typeof window === 'undefined' ? '' : window.location.origin;
+}
+
+function parseMailtoHref(href: string): URL | null {
+  try {
+    const parsed = new URL(href);
+    return parsed.protocol === 'mailto:' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function isAbsoluteHttpHref(href: string): boolean {
+  try {
+    const parsed = new URL(href);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+/** Opens mailto in the mail client. Kept separate so `openExternalHttpUrl` still rejects non-http(s). */
+function openMailtoHref(url: URL): void {
+  window.open(url.href, '_blank', 'noopener,noreferrer');
+}
+
+function openHtmlPreviewLink(href: string): void {
+  const mailto = parseMailtoHref(href);
+  if (mailto != null) {
+    openMailtoHref(mailto);
+    return;
+  }
+  // Relative hrefs would resolve against the chat URL inside openExternalHttpUrl, so only absolute http(s) is forwarded.
+  if (!isAbsoluteHttpHref(href)) return;
+  openExternalHttpUrl(href);
+}
+
+function HtmlPreviewFrame({ name, html }: { name: string; html: string }) {
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const srcDoc = withHtmlLinkBridge({ html, parentOrigin: previewParentOrigin() });
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      const frameWindow = iframeRef.current?.contentWindow;
+      // Sandboxed srcdoc cannot share the chat origin, so the sender window is the only reliable check.
+      if (frameWindow == null || event.source !== frameWindow) return;
+      if (!isHtmlPreviewLinkMessage(event.data)) return;
+      openHtmlPreviewLink(event.data.href);
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+
+  return (
+    <iframe
+      ref={iframeRef}
+      title={name}
+      // Scripts and forms run only after the page is opened. Popups stay off, and same-origin is omitted so the page cannot read the chat.
+      sandbox="allow-scripts allow-forms"
+      referrerPolicy="no-referrer"
+      srcDoc={srcDoc}
+      className="absolute inset-0 h-full w-full border-0 bg-white"
+    />
+  );
+}
 
 function PreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
   const SyntaxHighlighter = useSlot('SyntaxHighlighter');
@@ -104,16 +173,7 @@ function PreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
   }
 
   if (view.status === 'html') {
-    return (
-      <iframe
-        title={name}
-        // Scripts and forms run only after the page is opened. Popups stay off, and same-origin is omitted so the page cannot read the chat.
-        sandbox="allow-scripts allow-forms"
-        referrerPolicy="no-referrer"
-        srcDoc={view.text}
-        className="absolute inset-0 h-full w-full border-0 bg-white"
-      />
-    );
+    return <HtmlPreviewFrame name={name} html={view.text} />;
   }
 
   if (view.status === 'markdown') {
