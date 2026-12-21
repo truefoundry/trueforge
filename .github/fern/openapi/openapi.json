@@ -6966,8 +6966,17 @@
             "description": "ISO 8601 event timestamp.",
             "type": "string"
           },
+          "exec_duration_ms": {
+            "description": "Milliseconds spent in the sandbox exec command. Setup and approval waits are excluded.",
+            "minimum": 0,
+            "type": "integer"
+          },
           "id": {
             "description": "Unique identifier for the event (monotonic ULID).",
+            "type": "string"
+          },
+          "started_at": {
+            "description": "ISO 8601 time when this tool call was dispatched. Absent on events recorded before this field existed.",
             "type": "string"
           },
           "thread_id": {

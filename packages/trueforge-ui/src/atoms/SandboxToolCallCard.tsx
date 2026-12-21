@@ -4,6 +4,8 @@ import type { ReactNode } from 'react';
 
 import { Icon } from '../icons/Icon.js';
 import { useSlot } from '../theme/SlotsProvider.js';
+import { formatTimelineDuration } from '../utils/sessionEventTimeline.js';
+import { formatDuration } from '../utils/toolCallParsing.js';
 import { cn } from './lib/cn.js';
 import type { ToolCallStatus } from './ToolCallCard.js';
 
@@ -21,7 +23,8 @@ export type SandboxToolCallCardProps = {
   viewMode?: 'terminal' | 'code';
   hasContent?: boolean;
   onViewModeChange?: (viewMode: 'terminal' | 'code') => void;
-  durationText?: string;
+  execDurationMs?: number;
+  totalDurationMs?: number;
   approvalSlot?: ReactNode;
   /** When set, this card is the scroll/flash target for approval banner navigation. */
   approvalId?: string;
@@ -191,6 +194,23 @@ function SandboxBody({
   );
 }
 
+function formatSandboxDurationText({
+  execDurationMs,
+  totalDurationMs,
+}: {
+  execDurationMs: number | undefined;
+  totalDurationMs: number | undefined;
+}): string | undefined {
+  if (totalDurationMs == null || !Number.isFinite(totalDurationMs) || totalDurationMs < 0) {
+    return undefined;
+  }
+  const totalText = formatTimelineDuration(totalDurationMs);
+  if (execDurationMs == null || !Number.isFinite(execDurationMs) || execDurationMs < 0) {
+    return `total ${totalText}`;
+  }
+  return `exec ${formatDuration(execDurationMs)} · total ${totalText}`;
+}
+
 export function SandboxToolCallCard({
   name,
   intent,
@@ -205,7 +225,8 @@ export function SandboxToolCallCard({
   viewMode = 'terminal',
   hasContent = false,
   onViewModeChange,
-  durationText,
+  execDurationMs,
+  totalDurationMs,
   approvalSlot,
   approvalId,
   dataTestPrefix,
@@ -213,6 +234,7 @@ export function SandboxToolCallCard({
 }: SandboxToolCallCardProps) {
   const ToolCallCard = useSlot('ToolCallCard');
   const awaiting = status === 'running';
+  const finishedDurationText = formatSandboxDurationText({ execDurationMs, totalDurationMs });
 
   return (
     <ToolCallCard
@@ -222,7 +244,8 @@ export function SandboxToolCallCard({
       expanded={expanded}
       onToggle={onToggle}
       awaiting={awaiting}
-      awaitingText={durationText ?? 'Running…'}
+      awaitingText="Running…"
+      statusText={awaiting ? undefined : finishedDurationText}
       showResponseLine={false}
       status={awaiting ? undefined : status}
       exitCode={exitCode}

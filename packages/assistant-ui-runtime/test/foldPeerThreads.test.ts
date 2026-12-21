@@ -64,6 +64,35 @@ describe('tool call timing', () => {
     });
   });
 
+  it('keeps saved startedAt and execDurationMs from tool.response', () => {
+    const state = new PeerThreadFoldState();
+    ingestTurnEvent(state, {
+      type: 'model.message',
+      id: 'm-saved',
+      threadId: ROOT_THREAD_ID,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      toolCalls: [{ id: 'call-exec', type: 'function', function: { name: 'exec', arguments: '{}' } }],
+    });
+    ingestTurnEvent(state, {
+      type: 'tool.response',
+      id: 'r-saved',
+      threadId: ROOT_THREAD_ID,
+      toolCallId: 'call-exec',
+      content: 'ok',
+      createdAt: '2026-01-01T00:00:41.000Z',
+      startedAt: '2026-01-01T00:00:00.000Z',
+      execDurationMs: 3200,
+    });
+
+    expect(buildRootAssistantFoldForIds(state, ['m-saved']).toolCallServerTimings).toEqual({
+      'call-exec': {
+        startedAt: '2026-01-01T00:00:00.000Z',
+        completedAt: '2026-01-01T00:00:41.000Z',
+        execDurationMs: 3200,
+      },
+    });
+  });
+
   it('uses the denial time as the finish time of a denied tool call', () => {
     const state = new PeerThreadFoldState();
     ingestTurnEvent(state, {

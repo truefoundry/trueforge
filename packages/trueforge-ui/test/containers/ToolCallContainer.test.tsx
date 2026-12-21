@@ -28,11 +28,21 @@ function openApprovalMenu() {
   fireEvent.click(screen.getByRole('button', { name: 'More approval options' }));
 }
 
-function renderToolCallMessage(content: ThreadMessageLike['content'], overrides?: SlotOverrides) {
-  const message: ThreadMessageLike = { role: 'assistant', content };
+function renderToolCallMessage(
+  content: ThreadMessageLike['content'],
+  overrides?: SlotOverrides,
+  custom?: Record<string, unknown>,
+  isRunning = false,
+) {
+  const message: ThreadMessageLike = {
+    role: 'assistant',
+    content,
+    ...(isRunning ? { status: { type: 'running' } } : {}),
+    ...(custom != null ? { metadata: { custom } } : {}),
+  };
   return render(
     <SlotsProvider overrides={overrides}>
-      <RuntimeHarness messages={[message]}>
+      <RuntimeHarness messages={[message]} isRunning={isRunning}>
         <ThreadPrimitive.Messages>{() => <AssistantMessageContainer />}</ThreadPrimitive.Messages>
       </RuntimeHarness>
     </SlotsProvider>,
@@ -155,6 +165,69 @@ describe('ToolCallContainer', () => {
         resultJson: JSON.stringify(result, null, 2),
       }),
     );
+  });
+
+  it('passes saved exec and total times to a finished sandbox card', () => {
+    const SandboxToolCallCard = createSandboxToolCallCardProbe();
+
+    renderToolCallMessage(
+      [
+        {
+          type: 'tool-call',
+          toolCallId: 'sandbox-timed',
+          toolName: 'sandbox_exec',
+          args: {},
+          argsText: JSON.stringify({ command: 'pnpm test', intent: 'Run focused tests' }),
+          result: { success: true, response: { exitCode: 0, result: 'ok' } },
+        },
+      ],
+      { SandboxToolCallCard },
+      {
+        toolCallServerTiming: {
+          'sandbox-timed': {
+            startedAt: '2026-01-01T00:00:00.000Z',
+            completedAt: '2026-01-01T00:00:41.000Z',
+            execDurationMs: 3200,
+          },
+        },
+      },
+    );
+
+    expect(SandboxToolCallCard.mock.calls[0]?.[0]).toEqual(
+      expect.objectContaining({
+        status: 'success',
+        execDurationMs: 3200,
+        totalDurationMs: 41000,
+      }),
+    );
+  });
+
+  it('does not pass a live elapsed counter to a running sandbox card', () => {
+    const SandboxToolCallCard = createSandboxToolCallCardProbe();
+
+    renderToolCallMessage(
+      [
+        {
+          type: 'tool-call',
+          toolCallId: 'sandbox-running',
+          toolName: 'sandbox_exec',
+          args: {},
+          argsText: JSON.stringify({ command: 'sleep 10', intent: 'Wait' }),
+        },
+      ],
+      { SandboxToolCallCard },
+      undefined,
+      true,
+    );
+
+    expect(SandboxToolCallCard.mock.calls[0]?.[0]).toEqual(
+      expect.objectContaining({
+        status: 'running',
+      }),
+    );
+    expect(SandboxToolCallCard.mock.calls[0]?.[0]).not.toHaveProperty('durationText');
+    expect(SandboxToolCallCard.mock.calls[0]?.[0]?.execDurationMs).toBeUndefined();
+    expect(SandboxToolCallCard.mock.calls[0]?.[0]?.totalDurationMs).toBeUndefined();
   });
 
   it('marks sandbox calls with MCP error payloads as failed', () => {

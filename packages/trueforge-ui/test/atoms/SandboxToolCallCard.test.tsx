@@ -13,7 +13,7 @@ vi.mock('@/atoms/MonacoEditorCore.js', () => ({
 }));
 
 describe('SandboxToolCallCard', () => {
-  it('uses intent as the title, reports running duration, and toggles expansion', () => {
+  it('uses intent as the title, shows Running without a counter, and toggles expansion', () => {
     const onToggle = vi.fn();
     render(
       <SandboxToolCallCard
@@ -22,14 +22,17 @@ describe('SandboxToolCallCard', () => {
         status="running"
         expanded={false}
         onToggle={onToggle}
-        durationText="3s"
+        execDurationMs={3200}
+        totalDurationMs={41000}
         hasContent
         command="pnpm install"
       />,
     );
 
     expect(screen.getByText('Install dependencies')).toBeInTheDocument();
-    expect(screen.getByText('3s')).toBeInTheDocument();
+    expect(screen.getByText('Running…')).toBeInTheDocument();
+    expect(screen.queryByText('3s')).not.toBeInTheDocument();
+    expect(screen.queryByText(/exec /)).not.toBeInTheDocument();
     expect(screen.queryByText('pnpm install')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Expand step' }));
@@ -106,5 +109,21 @@ describe('SandboxToolCallCard', () => {
     expect(screen.getByTestId('sandbox-sandbox')).toBeInTheDocument();
     expect(screen.queryByText('hidden command')).not.toBeInTheDocument();
     expect(screen.queryByText('hidden result')).not.toBeInTheDocument();
+  });
+
+  it('renders saved exec and total durations once the call has finished', () => {
+    render(
+      <SandboxToolCallCard
+        name="run_command"
+        status="success"
+        expanded={false}
+        onToggle={() => {}}
+        execDurationMs={3200}
+        totalDurationMs={41000}
+      />,
+    );
+
+    expect(screen.getByText('exec 3.2s · total 41s')).toBeInTheDocument();
+    expect(screen.queryByText('Running…')).not.toBeInTheDocument();
   });
 });

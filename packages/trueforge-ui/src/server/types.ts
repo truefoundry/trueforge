@@ -161,6 +161,7 @@ export type {
   ToolApprovalPolicyAllowSession,
   ToolApprovalPolicyItem,
   ToolBase,
+  ToolResponseEvent,
   Turn,
   TurnDoneMetrics,
   TurnInboundEvent,

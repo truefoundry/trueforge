@@ -46,6 +46,8 @@ export interface CallToolResolvedResponse {
   // Set on every sandbox-backed call; used for tracing.
   sandboxInfo?: SandboxInfo | undefined;
   events?: readonly RegisteredPassthroughEvent[] | undefined;
+  // Present only after a sandbox `provider.exec` ran; setup and approval waits are excluded.
+  execDurationMs?: number | undefined;
 }
 
 export type CallToolResultResponse = CallToolResolvedResponse | AuthRequiredResponse;
