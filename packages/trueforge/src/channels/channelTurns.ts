@@ -1,7 +1,7 @@
 import type { Sessions, Subject } from '@truefoundry/trueforge-core/agent-session';
-import { startTurnInProcess, type BeginTurnExecutionDeps } from '../apis/turns';
 import type { AgentRecord } from '../db/agentStore';
 import type { ChannelRecord, ChannelSubscriptionRecord, IChannelStore } from '../db/channelStore';
+import type { ServerTurn } from '../runtime/serverTurn';
 import { newId } from '../utils/id';
 
 /**
@@ -57,12 +57,8 @@ async function getOrCreateThreadSession<TTransaction>({
   return getOrCreateThreadSession({ channel, agent, threadRef, subscription: held, sessions, channelStore });
 }
 
-// TODO: share one turn-trigger interface with schedules once schedule turns get channel tools.
-/**
- * Starts a turn for one channel message on its thread's session. Chains to the session's last turn, cancelling it
- * if it is still running.
- */
-export async function startChannelTurn<TTransaction>({
+/** Prepares a turn for one channel message on its thread's session, continuing the session's last turn. */
+export async function prepareChannelTurn<TTransaction>({
   channel,
   agent,
   threadRef,
@@ -70,7 +66,6 @@ export async function startChannelTurn<TTransaction>({
   content,
   sessions,
   channelStore,
-  execution,
 }: {
   channel: ChannelRecord;
   agent: AgentRecord;
@@ -80,15 +75,11 @@ export async function startChannelTurn<TTransaction>({
   content: string;
   sessions: Sessions<TTransaction>;
   channelStore: IChannelStore<TTransaction>;
-  execution: BeginTurnExecutionDeps<TTransaction>;
-}): Promise<{ session_id: string; turn_id: string }> {
-  const session = await getOrCreateThreadSession({ channel, agent, threadRef, subscription, sessions, channelStore });
-  const turn = await startTurnInProcess({
-    session,
+}): Promise<ServerTurn<TTransaction>> {
+  return {
+    session: await getOrCreateThreadSession({ channel, agent, threadRef, subscription, sessions, channelStore }),
     input: [{ type: 'user.message', content }],
     previous_turn_id: 'auto',
     userRef: channelTurnSubject(agent).subject_id,
-    deps: execution,
-  });
-  return { session_id: session.session_id, turn_id: turn.id };
+  };
 }

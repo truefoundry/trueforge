@@ -1,14 +1,16 @@
-import type { SessionHandle, Sessions, UserMessage } from '@truefoundry/trueforge-core/agent-session';
+import type { Sessions } from '@truefoundry/trueforge-core/agent-session';
 import type { Logger } from 'winston';
 import type { AgentRecord, IAgentStore } from '../db/agentStore';
 import {
   cronRunName,
   type IScheduleStore,
   type ScheduleDispatchItem,
+  type ScheduleRecord,
   type ScheduleRunRecord,
 } from '../db/scheduleStore';
 import type { WithTransaction } from '../db/transaction';
 import { nextTriggerAfter } from '../runtime/cron';
+import type { ServerTurn } from '../runtime/serverTurn';
 import { InvalidCronError, type ScheduleRunStatus } from '../schemas/schedule';
 import type { ControlLoop } from './Controller';
 import { internalTrueForgeClient } from './internalTrueForgeClient';
@@ -68,46 +70,43 @@ export class ScheduleNotFoundError extends Error {
   }
 }
 
-/**
- * Start a schedule run in-process: get-or-create a session keyed by `run.id`,
- * then prepare a non-streaming turn with the schedule task when that session has
- * none. Idempotent on retry — returns `undefined` when a turn already exists.
- * Session owner and turn `userRef` are the schedule creator so ownership stays
- * with the schedule even when an admin triggers run-now.
- *
- * Callers start the turn (e.g. via `startTurnInProcess`) with request-scoped stores.
- */
-export interface PreparedScheduleTurn<TTransaction> {
-  session: SessionHandle<TTransaction>;
-  input: UserMessage[];
-  previous_turn_id: string;
-  userRef: string;
-  agent: AgentRecord;
-}
-
-export async function startScheduleRun<TTransaction>(params: {
-  item: ScheduleDispatchItem;
-  sessions: Sessions<TTransaction>;
+/** The schedule's agent, by name; throws ScheduleAgentNotFoundError when it is gone. */
+export async function loadScheduleAgent({
+  schedule,
+  agentStore,
+}: {
+  schedule: ScheduleRecord;
   agentStore: IAgentStore;
-  scheduleStore: Pick<IScheduleStore<TTransaction>, 'updateRun'>;
-}): Promise<PreparedScheduleTurn<TTransaction> | undefined> {
-  const {
-    item: { run, schedule },
-    sessions,
-    agentStore,
-    scheduleStore,
-  } = params;
-
-  const named = await agentStore.getAgent({ tenant_id: schedule.tenant_id, name: schedule.agent_name });
-  if (named === undefined) {
+}): Promise<AgentRecord> {
+  const agent = await agentStore.getAgent({ tenant_id: schedule.tenant_id, name: schedule.agent_name });
+  if (agent === undefined) {
     throw new ScheduleAgentNotFoundError(schedule.agent_name);
   }
+  return agent;
+}
 
+/**
+ * Prepare a schedule run's turn: get-or-create a session keyed by `run.id`, link the run to it, and prepare a turn
+ * with the schedule task when that session has none. Idempotent on retry: returns `undefined` when a turn already
+ * exists. Session owner and turn `userRef` are the schedule creator so ownership stays with the schedule even when an
+ * admin triggers run-now.
+ */
+export async function prepareScheduleRun<TTransaction>({
+  item: { run, schedule },
+  agent,
+  sessions,
+  scheduleStore,
+}: {
+  item: ScheduleDispatchItem;
+  agent: AgentRecord;
+  sessions: Sessions<TTransaction>;
+  scheduleStore: Pick<IScheduleStore<TTransaction>, 'updateRun'>;
+}): Promise<ServerTurn<TTransaction> | undefined> {
   const { session } = await sessions.getOrCreateByExternalId({
     tenant_id: schedule.tenant_id,
     external_id: run.id,
     created_by_subject: schedule.created_by_subject,
-    agent: { type: 'reference', id: named.id, name: named.name },
+    agent: { type: 'reference', id: agent.id, name: agent.name },
     source: { type: 'schedule', id: schedule.id, run_id: run.id },
     metadata: { 'tfg.source': 'schedule' },
   });
@@ -131,7 +130,6 @@ export async function startScheduleRun<TTransaction>(params: {
     input: [{ type: 'user.message', content: schedule.manifest.task }],
     previous_turn_id: 'none',
     userRef: schedule.created_by_subject.subject_id,
-    agent: named,
   };
 }
 
