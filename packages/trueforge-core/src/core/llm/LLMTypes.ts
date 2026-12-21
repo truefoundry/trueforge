@@ -49,6 +49,10 @@ export const InternalToolCallInfoSchema = z.object({
   is_client_side: z.boolean().optional().describe('Whether the client must supply the tool result.'),
   // Runtime + wire: deviation from origin/main OpenAPI (which omitted this field) is accepted.
   is_thread_creation: z.boolean().optional().describe('Whether this tool call creates a subagent thread.'),
+  connector_fingerprint: z
+    .string()
+    .optional()
+    .describe('Fingerprint of the MCP connector the call was routed to; set only for remote MCP servers.'),
 });
 
 export const TrueFoundrySystemToolInfoSchema = z
