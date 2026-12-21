@@ -1,4 +1,5 @@
 import type { CallToolRequest } from '@modelcontextprotocol/sdk/types.js';
+import { createHash } from 'node:crypto';
 import type { Logger } from 'winston';
 import { applyErrorPrefix, MCP_ERROR_PREFIX, McpConnectionError, stripErrorPrefix } from '../errors';
 import type { MCPServerInitInfo } from '../events/schema';
@@ -41,6 +42,18 @@ function redactUrlForTrace(url: string): string {
   }
 }
 
+/** Opaque SHA-256 fingerprint of the resolved MCP connector endpoint URL. */
+export function computeConnectorFingerprint(url: string): string {
+  let normalized = url;
+  try {
+    const parsedUrl = new URL(url);
+    normalized = `${parsedUrl.protocol}//${parsedUrl.host}${parsedUrl.pathname}${parsedUrl.search}`;
+  } catch {
+    // Keep raw url if unparseable.
+  }
+  return createHash('sha256').update(normalized).digest('hex');
+}
+
 /**
  * What a headers resolver returns: the headers to send, or a signal that auth is required.
  * On a 401, `onUnauthorized` may offer a way to start authorization consent. Without the hook, the 401 fails.
@@ -71,6 +84,7 @@ export class RemoteMCP implements ToolSource {
   readonly id: string;
   readonly serverClass: McpServerClass = 'remote';
   readonly description?: string | undefined;
+  readonly connectorFingerprint: string;
 
   private readonly connection: McpConnection;
   private readonly signal: AbortSignal;
@@ -123,6 +137,7 @@ export class RemoteMCP implements ToolSource {
     this.logger = params.logger;
     this.tracing = params.tracing ?? NOOP_AGENT_TRACING;
     this.traceUrl = redactUrlForTrace(params.connection.url);
+    this.connectorFingerprint = computeConnectorFingerprint(params.connection.url);
   }
 
   getSessionId(): string | undefined {
@@ -441,6 +456,7 @@ export class RemoteMCP implements ToolSource {
         id: this.id,
         session_id: this.sessionId ?? undefined,
         transport_type: this.resolvedTransportType,
+        connector_fingerprint: this.connectorFingerprint,
       };
     })().finally(() => {
       this.connectPromise = undefined;
