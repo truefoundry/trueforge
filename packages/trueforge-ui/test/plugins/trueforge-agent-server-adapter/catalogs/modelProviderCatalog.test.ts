@@ -107,6 +107,19 @@ describe('modelProviderCatalog mappers', () => {
     );
   });
 
+  it('maps available from a TrueFoundry list row and never writes it back', () => {
+    const listed = toUiModelProvider({
+      name: 'acct',
+      manifest: {
+        type: 'truefoundry',
+        name: 'acct',
+        models: [{ modelId: 'haiku', name: 'haiku', properties: {}, available: false }],
+      },
+    });
+    assert.equal(listed.models[0]?.available, false);
+    assert.equal('available' in toHarnessModelEntry({ id: 'haiku', name: 'haiku', available: false }), false);
+  });
+
   it('maps catalog presets and names them after their type', () => {
     assert.deepEqual(
       toUiCatalogModelProviderEntry({
