@@ -649,7 +649,7 @@ jobs:
             printf '%s\n' "$changelogs" > "$CHANGELOGS_FILE"
           fi
 
-          drift="$(xargs -r git diff --name-only origin/main "$RELEASE_SHA" -- < "$CHANGELOGS_FILE")"
+          drift="$(xargs -r -d '\n' git diff --name-only origin/main "$RELEASE_SHA" -- < "$CHANGELOGS_FILE")"
           if [ -s "$CONSUMED_FILE" ] || [ -n "$drift" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           else
@@ -705,9 +705,10 @@ jobs:
             # against an older main would recommit that stale tree and revert
             # whatever landed in between.
             git reset -q --hard origin/main
-            xargs -r git rm -q --ignore-unmatch -- < "$CONSUMED_FILE"
-            xargs -r git checkout "$RELEASE_SHA" -- < "$CHANGELOGS_FILE"
-            if [ -n "$(git diff --name-only)" ] || [ -n "$(git ls-files --others --exclude-standard)" ]; then
+            xargs -r -d '\n' git rm -q --ignore-unmatch -- < "$CONSUMED_FILE"
+            xargs -r -d '\n' git checkout "$RELEASE_SHA" -- < "$CHANGELOGS_FILE"
+            bad="$(git diff --cached --name-only | grep -Ev '^(\.changeset/[^/]+\.md|packages/.+/CHANGELOG\.md)$' || true)"
+            if [ -n "$bad" ] || [ -n "$(git ls-files --others --exclude-standard)" ]; then
               echo "::error::back-merge touched files outside the consumed changesets and changelogs"
               git status --porcelain
               exit 1
