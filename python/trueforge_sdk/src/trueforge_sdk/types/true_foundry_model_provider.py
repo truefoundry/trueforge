@@ -5,9 +5,9 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
+from .fqn_segment import FqnSegment
 from .model_provider_auth import ModelProviderAuth
 from .true_foundry_configured_model import TrueFoundryConfiguredModel
-from .true_foundry_model_name import TrueFoundryModelName
 
 
 class TrueFoundryModelProvider(UncheckedBaseModel):
@@ -22,7 +22,7 @@ class TrueFoundryModelProvider(UncheckedBaseModel):
     Models selected from this gateway account (at least one).
     """
 
-    name: TrueFoundryModelName
+    name: FqnSegment
     type: typing.Literal["truefoundry"] = "truefoundry"
 
     if IS_PYDANTIC_V2:

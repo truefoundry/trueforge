@@ -3,26 +3,24 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
+import { FqnSegment } from "./FqnSegment.js";
 import { ModelProperties } from "./ModelProperties.js";
-import { TrueFoundryModelName } from "./TrueFoundryModelName.js";
 
 export const TrueFoundryConfiguredModel: core.serialization.ObjectSchema<
     serializers.TrueFoundryConfiguredModel.Raw,
     TrueForge.TrueFoundryConfiguredModel
 > = core.serialization.object({
-    available: core.serialization.boolean().optional(),
     canonicalModel: core.serialization.property("canonical_model", core.serialization.string().optional()),
     modelId: core.serialization.property("model_id", core.serialization.string()),
-    name: TrueFoundryModelName,
+    name: FqnSegment,
     properties: ModelProperties,
 });
 
 export declare namespace TrueFoundryConfiguredModel {
     export interface Raw {
-        available?: boolean | null;
         canonical_model?: string | null;
         model_id: string;
-        name: TrueFoundryModelName.Raw;
+        name: FqnSegment.Raw;
         properties: ModelProperties.Raw;
     }
 }

@@ -1,9 +1,10 @@
+import { OpenAPIHono } from '@hono/zod-openapi';
 import { AgentSpecSchema } from '@truefoundry/trueforge-core/agent-session';
 import { configureOutboundUrlGuard } from '@truefoundry/trueforge-core/core';
 import winston from 'winston';
 import { createCatalogRouter } from '../../../src/apis/catalog';
+import { createModelProvidersRouter } from '../../../src/apis/modelProviders';
 import { createModelsRouter } from '../../../src/apis/models';
-import { createSettingsRouter } from '../../../src/apis/settings';
 import { createdBySubjectFromRequestContext, STANDALONE_REQUEST_CONTEXT } from '../../../src/auth/identity';
 import { DecisionModelCatalog } from '../../../src/catalog/DecisionModelCatalog';
 import { McpCatalog } from '../../../src/catalog/McpCatalog';
@@ -12,22 +13,12 @@ import { ModelCatalog } from '../../../src/catalog/ModelCatalog';
 import { SandboxCatalog } from '../../../src/catalog/SandboxCatalog';
 import { SkillCatalog } from '../../../src/catalog/SkillCatalog';
 import { WebSearchCatalog } from '../../../src/catalog/WebSearchCatalog';
-import configuration from '../../../src/config';
-import { McpServerWithAuthStore } from '../../../src/db/McpServerWithAuthStore';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import type { IModelProviderStore } from '../../../src/db/modelProviderStore';
 import { SqliteAgentStore } from '../../../src/db/sqlite/agent-store/SqliteAgentStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
 import { SqliteConfigurationStore } from '../../../src/db/sqlite/configuration-store/SqliteConfigurationStore';
-import { SqliteDecisionModelStore } from '../../../src/db/sqlite/decision-model-store/SqliteDecisionModelStore';
-import { SqliteMcpServerStore } from '../../../src/db/sqlite/mcp-server-store/SqliteMcpServerStore';
-import { SqliteMemoryProviderStore } from '../../../src/db/sqlite/memory-provider-store/SqliteMemoryProviderStore';
 import { SqliteModelProviderStore } from '../../../src/db/sqlite/model-provider-store/SqliteModelProviderStore';
-import { SqliteSandboxEnvironmentStore } from '../../../src/db/sqlite/sandbox-environment-store/SqliteSandboxEnvironmentStore';
-import { SqliteSandboxProviderStore } from '../../../src/db/sqlite/sandbox-provider-store/SqliteSandboxProviderStore';
-import { SqliteSkillStore } from '../../../src/db/sqlite/skill-store/SqliteSkillStore';
-import { SqliteOAuthTokenStore } from '../../../src/db/sqlite/token-store/SqliteOAuthTokenStore';
-import { SqliteWebSearchProviderStore } from '../../../src/db/sqlite/web-search-provider-store/SqliteWebSearchProviderStore';
 import { buildListModelProviderCatalog } from '../../../src/resolvers';
 import { toRedactedSecretValue } from '../../../src/utils/secretRedaction';
 import { mountWithErrorHandler } from '../mountWithErrorHandler';
@@ -131,32 +122,19 @@ async function createRouters(): Promise<{
   const db = createSqliteDb(':memory:');
   await migrateSqliteToLatest(db);
   const modelProviderStore = new SqliteModelProviderStore(db);
-  const tokenStore = new SqliteOAuthTokenStore(db);
   const agentStore = new SqliteAgentStore(db);
+  const settingsRouter = new OpenAPIHono();
+  settingsRouter.route(
+    '/model-providers',
+    createModelProvidersRouter({
+      resolveModelProviderStore: () => modelProviderStore,
+      configurationStore: new SqliteConfigurationStore(db),
+      withTransaction: callback => db.transaction().execute(callback),
+      resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
+    }),
+  );
   return {
-    settingsRouter: mountWithErrorHandler(
-      createSettingsRouter({
-        resolveModelProviderStore: () => modelProviderStore,
-        resolveMcpServerStore: () =>
-          new McpServerWithAuthStore({
-            store: new SqliteMcpServerStore(db),
-            tokenStore,
-            clientName: configuration.MCP_DCR_OAUTH_CLIENT_NAME,
-          }),
-        tokenStore,
-        resolveSkillStore: () => new SqliteSkillStore(db),
-        sandboxProviderStore: new SqliteSandboxProviderStore(db),
-        sandboxEnvironmentStore: new SqliteSandboxEnvironmentStore(db),
-        webSearchProviderStore: new SqliteWebSearchProviderStore(db),
-        memoryProviderStore: new SqliteMemoryProviderStore(db),
-        decisionModelStore: new SqliteDecisionModelStore(db),
-        configurationStore: new SqliteConfigurationStore(db),
-        resolveAgentStore: () => agentStore,
-        withTransaction: callback => db.transaction().execute(callback),
-        logger: winston.createLogger({ silent: true }),
-        resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
-      }),
-    ),
+    settingsRouter: mountWithErrorHandler(settingsRouter),
     catalogRouter: createCatalogRouter({
       listModelProviderCatalog: buildListModelProviderCatalog({
         modelCatalog: ModelCatalog.load(),

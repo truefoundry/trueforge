@@ -67,15 +67,15 @@ export const ResolvedModelPropertiesSchema = z
   .openapi('ResolvedModelProperties');
 
 /**
- * One half of a fully qualified `account/model` name, as TrueFoundry spells it (dots and underscores included),
- * so it cannot use the local resource-name rule. Only `/` is reserved, since it separates the two halves.
+ * One half of a fully qualified `provider/model` name. Names are spelled as the gateway spells them (dots and
+ * underscores included), so they skip the local resource-name rule. Only `/` is reserved, since it separates the halves.
  */
-export const TrueFoundryModelNameSchema = z
+export const FqnSegmentSchema = z
   .string()
   .min(1)
   .regex(/^[^/\s]+$/, 'must not contain "/" or whitespace')
-  .describe('Name as spelled on the TrueFoundry gateway.')
-  .openapi('TrueFoundryModelName');
+  .describe('One half of a `provider/model` name.')
+  .openapi('FqnSegment');
 
 export const ConfiguredModelSchema = z
   .object({
@@ -89,11 +89,19 @@ export const ConfiguredModelSchema = z
 
 /** A gateway model: a configured model named the way the gateway spells it. */
 export const TrueFoundryConfiguredModelSchema = ConfiguredModelSchema.extend({
-  name: TrueFoundryModelNameSchema,
-  available: z.boolean().optional().describe('False when a selected model is no longer available in the gateway.'),
+  name: FqnSegmentSchema,
 })
   .strict()
   .openapi('TrueFoundryConfiguredModel');
+
+/** Returned by GET /settings/model-providers: a gateway model plus read-only availability. */
+export const ResolvedTrueFoundryConfiguredModelSchema = z
+  .object({
+    ...TrueFoundryConfiguredModelSchema.shape,
+    available: z.boolean().optional().describe('False when a selected model is no longer available in the gateway.'),
+  })
+  .strict()
+  .openapi('ResolvedTrueFoundryConfiguredModel');
 
 /** Adds issues when two models share a `model_id` or a `name`. */
 export function refineUniqueModels(models: { model_id: string; name: string }[], ctx: z.RefinementCtx): void {
@@ -195,7 +203,7 @@ const AlibabaModelProviderSchema = wellKnownProviderSchema({
  */
 const TrueFoundryModelProviderSchema = ModelProviderManifestBaseSchema.extend({
   type: z.literal('truefoundry'),
-  name: TrueFoundryModelNameSchema,
+  name: FqnSegmentSchema,
   models: z
     .array(TrueFoundryConfiguredModelSchema)
     .min(1)
@@ -205,6 +213,17 @@ const TrueFoundryModelProviderSchema = ModelProviderManifestBaseSchema.extend({
 })
   .strict()
   .openapi('TrueFoundryModelProvider');
+
+const ResolvedTrueFoundryModelProviderSchema = z
+  .object({
+    ...TrueFoundryModelProviderSchema.shape,
+    models: z
+      .array(ResolvedTrueFoundryConfiguredModelSchema)
+      .min(1)
+      .describe('Models selected from this gateway account (at least one).'),
+  })
+  .strict()
+  .openapi('ResolvedTrueFoundryModelProvider');
 
 /** The one type a caller names, because only it supplies its own endpoint. */
 const CustomModelProviderSchema = ModelProviderManifestBaseSchema.extend({
@@ -246,6 +265,23 @@ const ModelProviderBodySchema = z
 
 export const ModelProviderManifestSchema = ModelProviderBodySchema.openapi('ModelProviderManifest');
 
+/** Read view of a configured provider manifest: carries read-only `available` on TrueFoundry models. */
+export const ConfiguredModelProviderManifestSchema = z
+  .discriminatedUnion('type', [
+    OpenAiModelProviderSchema,
+    AnthropicModelProviderSchema,
+    GoogleGeminiModelProviderSchema,
+    FireworksModelProviderSchema,
+    ZaiModelProviderSchema,
+    MoonshotModelProviderSchema,
+    TogetherAIModelProviderSchema,
+    AlibabaModelProviderSchema,
+    ResolvedTrueFoundryModelProviderSchema,
+    CustomModelProviderSchema,
+  ])
+  .superRefine(refineModelProviderManifest)
+  .openapi('ConfiguredModelProviderManifest');
+
 /** The row's key: `custom` and `truefoundry` carry a name of their own. */
 export function modelProviderName(provider: ModelProviderManifest): ResourceName {
   return provider.type === 'custom' || provider.type === 'truefoundry' ? provider.name : provider.type;
@@ -254,8 +290,8 @@ export function modelProviderName(provider: ModelProviderManifest): ResourceName
 /** Settings wire item: identity column plus nested manifest. */
 export const ConfiguredModelProviderSchema = z
   .object({
-    name: TrueFoundryModelNameSchema,
-    manifest: ModelProviderManifestSchema,
+    name: FqnSegmentSchema,
+    manifest: ConfiguredModelProviderManifestSchema,
   })
   .strict()
   .openapi('ConfiguredModelProvider');
@@ -323,6 +359,7 @@ export const ListAvailableModelsResponseSchema = z
   .openapi('ListAvailableModelsResponse');
 
 export type ModelProviderManifest = z.infer<typeof ModelProviderManifestSchema>;
+export type ConfiguredModelProviderManifest = z.infer<typeof ConfiguredModelProviderManifestSchema>;
 export type ConfiguredModelProvider = z.infer<typeof ConfiguredModelProviderSchema>;
 export type CreateModelProviderRequest = z.infer<typeof CreateModelProviderRequestSchema>;
 export type UpdateModelProviderRequest = z.infer<typeof UpdateModelProviderRequestSchema>;

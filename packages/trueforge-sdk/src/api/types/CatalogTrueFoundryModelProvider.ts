@@ -5,6 +5,6 @@ import type * as TrueForge from "../index.js";
 export interface CatalogTrueFoundryModelProvider {
     /** Models available in this gateway account. */
     models: TrueForge.TrueFoundryConfiguredModel[];
-    name: TrueForge.TrueFoundryModelName;
+    name: TrueForge.FqnSegment;
     type: "truefoundry";
 }

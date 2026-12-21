@@ -84,6 +84,7 @@ if typing.TYPE_CHECKING:
     from .configured_memory_provider import ConfiguredMemoryProvider
     from .configured_model import ConfiguredModel
     from .configured_model_provider import ConfiguredModelProvider
+    from .configured_model_provider_manifest import ConfiguredModelProviderManifest
     from .configured_sandbox_provider import ConfiguredSandboxProvider
     from .configured_skill import ConfiguredSkill
     from .configured_web_search_provider import ConfiguredWebSearchProvider
@@ -116,6 +117,7 @@ if typing.TYPE_CHECKING:
     from .finish_reason import FinishReason
     from .fireworks_model_provider import FireworksModelProvider
     from .fixed_model import FixedModel
+    from .fqn_segment import FqnSegment
     from .generative_ui_config import GenerativeUiConfig
     from .get_agent_code_snippets_response import GetAgentCodeSnippetsResponse
     from .get_agent_response import GetAgentResponse
@@ -236,6 +238,8 @@ if typing.TYPE_CHECKING:
     from .request_error_response import RequestErrorResponse
     from .request_error_response_error import RequestErrorResponseError
     from .resolved_model_properties import ResolvedModelProperties
+    from .resolved_true_foundry_configured_model import ResolvedTrueFoundryConfiguredModel
+    from .resolved_true_foundry_model_provider import ResolvedTrueFoundryModelProvider
     from .resource_name import ResourceName
     from .resource_permission import ResourcePermission
     from .response_format import ResponseFormat
@@ -334,7 +338,6 @@ if typing.TYPE_CHECKING:
     from .true_forge_system_tool_info import TrueForgeSystemToolInfo
     from .true_foundry_configured_model import TrueFoundryConfiguredModel
     from .true_foundry_mcp_server_manifest import TrueFoundryMcpServerManifest
-    from .true_foundry_model_name import TrueFoundryModelName
     from .true_foundry_model_provider import TrueFoundryModelProvider
     from .true_foundry_registry_skill import TrueFoundryRegistrySkill
     from .true_foundry_system_tool_info import TrueFoundrySystemToolInfo
@@ -458,6 +461,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ConfiguredMemoryProvider": ".configured_memory_provider",
     "ConfiguredModel": ".configured_model",
     "ConfiguredModelProvider": ".configured_model_provider",
+    "ConfiguredModelProviderManifest": ".configured_model_provider_manifest",
     "ConfiguredSandboxProvider": ".configured_sandbox_provider",
     "ConfiguredSkill": ".configured_skill",
     "ConfiguredWebSearchProvider": ".configured_web_search_provider",
@@ -490,6 +494,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "FinishReason": ".finish_reason",
     "FireworksModelProvider": ".fireworks_model_provider",
     "FixedModel": ".fixed_model",
+    "FqnSegment": ".fqn_segment",
     "GenerativeUiConfig": ".generative_ui_config",
     "GetAgentCodeSnippetsResponse": ".get_agent_code_snippets_response",
     "GetAgentResponse": ".get_agent_response",
@@ -610,6 +615,8 @@ _dynamic_imports: typing.Dict[str, str] = {
     "RequestErrorResponse": ".request_error_response",
     "RequestErrorResponseError": ".request_error_response_error",
     "ResolvedModelProperties": ".resolved_model_properties",
+    "ResolvedTrueFoundryConfiguredModel": ".resolved_true_foundry_configured_model",
+    "ResolvedTrueFoundryModelProvider": ".resolved_true_foundry_model_provider",
     "ResourceName": ".resource_name",
     "ResourcePermission": ".resource_permission",
     "ResponseFormat": ".response_format",
@@ -708,7 +715,6 @@ _dynamic_imports: typing.Dict[str, str] = {
     "TrueForgeSystemToolInfo": ".true_forge_system_tool_info",
     "TrueFoundryConfiguredModel": ".true_foundry_configured_model",
     "TrueFoundryMcpServerManifest": ".true_foundry_mcp_server_manifest",
-    "TrueFoundryModelName": ".true_foundry_model_name",
     "TrueFoundryModelProvider": ".true_foundry_model_provider",
     "TrueFoundryRegistrySkill": ".true_foundry_registry_skill",
     "TrueFoundrySystemToolInfo": ".true_foundry_system_tool_info",
@@ -856,6 +862,7 @@ __all__ = [
     "ConfiguredMemoryProvider",
     "ConfiguredModel",
     "ConfiguredModelProvider",
+    "ConfiguredModelProviderManifest",
     "ConfiguredSandboxProvider",
     "ConfiguredSkill",
     "ConfiguredWebSearchProvider",
@@ -888,6 +895,7 @@ __all__ = [
     "FinishReason",
     "FireworksModelProvider",
     "FixedModel",
+    "FqnSegment",
     "GenerativeUiConfig",
     "GetAgentCodeSnippetsResponse",
     "GetAgentResponse",
@@ -1008,6 +1016,8 @@ __all__ = [
     "RequestErrorResponse",
     "RequestErrorResponseError",
     "ResolvedModelProperties",
+    "ResolvedTrueFoundryConfiguredModel",
+    "ResolvedTrueFoundryModelProvider",
     "ResourceName",
     "ResourcePermission",
     "ResponseFormat",
@@ -1106,7 +1116,6 @@ __all__ = [
     "TrueForgeSystemToolInfo",
     "TrueFoundryConfiguredModel",
     "TrueFoundryMcpServerManifest",
-    "TrueFoundryModelName",
     "TrueFoundryModelProvider",
     "TrueFoundryRegistrySkill",
     "TrueFoundrySystemToolInfo",

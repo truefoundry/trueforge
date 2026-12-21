@@ -20,6 +20,7 @@ import type { CatalogTrueFoundryModelProvider } from '../schemas/modelCatalog';
 import {
   modelProviderName,
   type ConfiguredModelProvider,
+  type ConfiguredModelProviderManifest,
   type CreateModelProviderRequest,
   type ModelProviderManifest,
   type UpdateModelProviderRequest,
@@ -41,7 +42,7 @@ function droppedModelNames({
   incoming,
 }: {
   provider_name: string;
-  existing: ModelProviderManifest | undefined;
+  existing: ConfiguredModelProviderManifest | undefined;
   incoming: ModelProviderManifest;
 }): string[] {
   if (existing === undefined) {
@@ -51,7 +52,7 @@ function droppedModelNames({
   return existing.models.filter(model => !kept.has(model.name)).map(model => `${provider_name}/${model.name}`);
 }
 
-function redactModelProvider(manifest: ModelProviderManifest): ModelProviderManifest {
+function redactModelProvider(manifest: ConfiguredModelProviderManifest): ConfiguredModelProviderManifest {
   if (manifest.auth === undefined) {
     return manifest;
   }
@@ -66,7 +67,7 @@ function resolveModelProviderManifestForWrite({
   existing,
 }: {
   incoming: ModelProviderManifest;
-  existing: ModelProviderManifest | undefined;
+  existing: ConfiguredModelProviderManifest | undefined;
 }): ModelProviderManifest {
   if (!('auth' in incoming) || incoming.auth === undefined) {
     return incoming;
@@ -103,6 +104,21 @@ function gatewayCatalogFor<TTransaction>({
   return store instanceof TrueFoundryModelProviderStore ? store.listGatewayCatalog({ tenant_id }) : undefined;
 }
 
+/** A TrueFoundry provider can only be written where a gateway exists to check its models against. */
+async function gatewayCatalogForTrueFoundryWrite<TTransaction>({
+  store,
+  tenant_id,
+}: {
+  store: IModelProviderStore<TTransaction>;
+  tenant_id: string;
+}): Promise<CatalogTrueFoundryModelProvider[]> {
+  const catalog = await gatewayCatalogFor({ store, tenant_id });
+  if (catalog === undefined) {
+    throw new HTTPException(400, { message: 'TrueFoundry model providers are only available in TrueFoundry mode.' });
+  }
+  return catalog;
+}
+
 function allowedGatewayModelNames({
   catalog,
   accountName,
@@ -131,7 +147,7 @@ async function removedSelectionNames<TTransaction>({
   tenant_id: string;
   catalog: CatalogTrueFoundryModelProvider[] | undefined;
   name: string;
-  existing: ModelProviderManifest | undefined;
+  existing: ConfiguredModelProviderManifest | undefined;
   incoming: ModelProviderManifest;
   transaction: TTransaction;
 }): Promise<string[]> {
@@ -148,8 +164,8 @@ async function removedSelectionNames<TTransaction>({
 }
 
 /**
- * In TrueFoundry mode the removed models leave Auto's candidates, and so do selected models the gateway no
- * longer offers, since Auto cannot route to them.
+ * Removed models leave Auto's candidates, and in TrueFoundry mode so do selected models the gateway no longer
+ * offers, since Auto cannot route to them.
  */
 async function pruneAutoCandidates<TTransaction>({
   store,
@@ -166,11 +182,8 @@ async function pruneAutoCandidates<TTransaction>({
   catalog: CatalogTrueFoundryModelProvider[] | undefined;
   transaction: TTransaction;
 }): Promise<void> {
-  if (!(store instanceof TrueFoundryModelProviderStore)) {
-    return;
-  }
   const stripped = new Set(names);
-  if (catalog !== undefined) {
+  if (store instanceof TrueFoundryModelProviderStore && catalog !== undefined) {
     const offered = new Set(catalog.flatMap(account => account.models.map(model => `${account.name}/${model.name}`)));
     const selection = await store.listSelection({ tenant_id }, transaction);
     for (const row of selection) {
@@ -202,12 +215,10 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
     const name = modelProviderName(provider);
     let gatewayCatalog: CatalogTrueFoundryModelProvider[] | undefined;
     if (provider.type === 'truefoundry') {
-      gatewayCatalog = await gatewayCatalogFor({ store, tenant_id: requestContext.tenant_id });
-      if (gatewayCatalog !== undefined) {
-        const allowed = allowedGatewayModelNames({ catalog: gatewayCatalog, accountName: name });
-        if (provider.models.some(model => !allowed.has(model.name))) {
-          throw new HTTPException(400, { message: 'You do not have access to all models in the provided list.' });
-        }
+      gatewayCatalog = await gatewayCatalogForTrueFoundryWrite({ store, tenant_id: requestContext.tenant_id });
+      const allowed = allowedGatewayModelNames({ catalog: gatewayCatalog, accountName: name });
+      if (provider.models.some(model => !allowed.has(model.name))) {
+        throw new HTTPException(400, { message: 'You do not have access to all models in the provided list.' });
       }
     } else {
       try {
@@ -260,10 +271,8 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
     let gatewayCatalog: CatalogTrueFoundryModelProvider[] | undefined;
     let allowedGatewayModels: Set<string> | undefined;
     if (provider.type === 'truefoundry') {
-      gatewayCatalog = await gatewayCatalogFor({ store, tenant_id: requestContext.tenant_id });
-      if (gatewayCatalog !== undefined) {
-        allowedGatewayModels = allowedGatewayModelNames({ catalog: gatewayCatalog, accountName: name });
-      }
+      gatewayCatalog = await gatewayCatalogForTrueFoundryWrite({ store, tenant_id: requestContext.tenant_id });
+      allowedGatewayModels = allowedGatewayModelNames({ catalog: gatewayCatalog, accountName: name });
     } else {
       try {
         await assertSafeOutboundUrl(provider.base_url);

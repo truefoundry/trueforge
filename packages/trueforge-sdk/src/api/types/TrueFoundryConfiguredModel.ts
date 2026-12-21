@@ -3,12 +3,10 @@
 import type * as TrueForge from "../index.js";
 
 export interface TrueFoundryConfiguredModel {
-    /** False when a selected model is no longer available in the gateway. */
-    available?: boolean;
     /** Provider-neutral model id, e.g. "openai/gpt-5-4-mini". */
     canonicalModel?: string;
     /** Upstream, provider-specific identifier sent to the provider API. */
     modelId: string;
-    name: TrueForge.TrueFoundryModelName;
+    name: TrueForge.FqnSegment;
     properties: TrueForge.ModelProperties;
 }

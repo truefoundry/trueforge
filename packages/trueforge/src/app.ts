@@ -666,7 +666,6 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
     '/api/v1/settings',
     withAdminAuth(
       createSettingsRouter({
-        resolveModelProviderStore: deps.resolveModelProviderStore,
         resolveMcpServerStore: deps.resolveMcpServerStore,
         tokenStore: deps.tokenStore,
         resolveSkillStore: c => deps.resolveSkillStore({ c }),
@@ -675,7 +674,6 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
         webSearchProviderStore: deps.webSearchProviderStore,
         memoryProviderStore: deps.memoryProviderStore,
         decisionModelStore: deps.decisionModelStore,
-        configurationStore: deps.configurationStore,
         resolveAgentStore: resolveHttpAgentStore,
         withTransaction: deps.withTransaction,
         logger: deps.logger,

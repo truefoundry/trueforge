@@ -4,11 +4,9 @@ import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
 
-export const TrueFoundryModelName: core.serialization.Schema<
-    serializers.TrueFoundryModelName.Raw,
-    TrueForge.TrueFoundryModelName
-> = core.serialization.string();
+export const FqnSegment: core.serialization.Schema<serializers.FqnSegment.Raw, TrueForge.FqnSegment> =
+    core.serialization.string();
 
-export declare namespace TrueFoundryModelName {
+export declare namespace FqnSegment {
     export type Raw = string;
 }

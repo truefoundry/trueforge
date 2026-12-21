@@ -5,16 +5,11 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
+from .fqn_segment import FqnSegment
 from .model_properties import ModelProperties
-from .true_foundry_model_name import TrueFoundryModelName
 
 
 class TrueFoundryConfiguredModel(UncheckedBaseModel):
-    available: typing.Optional[bool] = pydantic.Field(default=None)
-    """
-    False when a selected model is no longer available in the gateway.
-    """
-
     canonical_model: typing.Optional[str] = pydantic.Field(default=None)
     """
     Provider-neutral model id, e.g. "openai/gpt-5-4-mini".
@@ -25,7 +20,7 @@ class TrueFoundryConfiguredModel(UncheckedBaseModel):
     Upstream, provider-specific identifier sent to the provider API.
     """
 
-    name: TrueFoundryModelName
+    name: FqnSegment
     properties: ModelProperties
 
     if IS_PYDANTIC_V2:
