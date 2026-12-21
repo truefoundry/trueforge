@@ -5,14 +5,23 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { THREAD_VIEWPORT_SELECTOR } from '../atoms/ThreadShell.js';
 import { useSlot } from '../theme/SlotsProvider.js';
+import { captureHistoryScrollAnchor, holdHistoryScrollAnchor } from '../utils/historyScrollAnchor.js';
 
 /** How close to the viewport top (px) before the next older page is fetched. */
 const TOP_THRESHOLD_PX = 200;
 
+function waitForAnimationFrame(): Promise<void> {
+  return new Promise(resolve => {
+    requestAnimationFrame(() => {
+      resolve();
+    });
+  });
+}
+
 /**
  * Renders `HistoryLoader` at the top of the message list and fetches
- * the next older history page when the user scrolls near it. Scroll position
- * is preserved across the prepend so the list doesn't jump.
+ * the next older page when the user scrolls near it. The visible message is
+ * kept in place across the prepend, including while virtualized rows measure.
  *
  * Must be rendered inside `ThreadViewportShell` (it locates the scroll root
  * via the `aui_thread-viewport` data-slot on its nearest scrollable ancestor).
@@ -23,6 +32,14 @@ export function HistoryLoaderContainer() {
 
   const [sentinel, setSentinel] = useState<HTMLDivElement | null>(null);
   const inflightRef = useRef(false);
+  const stopHoldRef = useRef<(() => void) | null>(null);
+
+  useEffect(
+    () => () => {
+      stopHoldRef.current?.();
+    },
+    [],
+  );
 
   const maybeLoadOlder = useCallback(async () => {
     if (inflightRef.current) return;
@@ -31,17 +48,21 @@ export function HistoryLoaderContainer() {
     const viewport = sentinel?.closest<HTMLElement>(THREAD_VIEWPORT_SELECTOR) ?? null;
     const prevScrollHeight = viewport?.scrollHeight ?? 0;
     const prevScrollTop = viewport?.scrollTop ?? 0;
+    const anchor = viewport == null ? null : captureHistoryScrollAnchor(viewport);
 
     try {
       await loadOlderHistory();
-      // Wait for React to commit the prepended messages, then restore the
-      // user's anchor so the list doesn't jump to the oldest message.
-      requestAnimationFrame(() => {
-        if (viewport == null) return;
-        const delta = viewport.scrollHeight - prevScrollHeight;
-        if (delta > 0) {
-          viewport.scrollTo({ top: prevScrollTop + delta, behavior: 'instant' });
-        }
+      // loadOlderHistory resolves after the snapshot write, before React commits
+      // the prepended rows. Two frames later those rows are in the DOM, first as
+      // virtual estimates and then at measured height.
+      await waitForAnimationFrame();
+      await waitForAnimationFrame();
+      if (viewport == null) return;
+      stopHoldRef.current?.();
+      stopHoldRef.current = holdHistoryScrollAnchor({
+        viewport,
+        anchor,
+        fallback: { prevScrollHeight, prevScrollTop },
       });
     } catch {
       // Runtime surfaces the error via onError; the sentinel stays retryable.

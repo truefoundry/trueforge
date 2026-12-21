@@ -106,4 +106,73 @@ describe('HistoryLoaderContainer', () => {
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(loadOlderHistory).not.toHaveBeenCalled();
   });
+
+  it('keeps the visible message anchored after older history is prepended', async () => {
+    const viewport = document.createElement('div');
+    viewport.dataset['slot'] = 'aui_thread-viewport';
+    let scrollTop = 40;
+    Object.defineProperty(viewport, 'scrollTop', {
+      configurable: true,
+      get: () => scrollTop,
+      set: (value: number) => {
+        scrollTop = value;
+      },
+    });
+    Object.defineProperty(viewport, 'scrollTo', {
+      configurable: true,
+      value: (options?: ScrollToOptions | number) => {
+        if (typeof options === 'number') {
+          viewport.scrollTop = options;
+          return;
+        }
+        if (options?.top != null) viewport.scrollTop = options.top;
+      },
+    });
+    viewport.getBoundingClientRect = () => ({
+      top: 0,
+      bottom: 400,
+      left: 0,
+      right: 320,
+      width: 320,
+      height: 400,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    const anchor = document.createElement('div');
+    anchor.dataset['messageId'] = 'visible';
+    let anchorTop = 40;
+    anchor.getBoundingClientRect = () => {
+      const top = anchorTop - viewport.scrollTop;
+      return {
+        top,
+        bottom: top + 160,
+        left: 0,
+        right: 320,
+        width: 320,
+        height: 160,
+        x: 0,
+        y: top,
+        toJSON: () => ({}),
+      };
+    };
+
+    const loadOlderHistory = vi.fn().mockImplementation(async () => {
+      // Prepend older rows, including a later measurement that grows them past the estimate.
+      anchorTop = 240;
+      Object.defineProperty(viewport, 'scrollHeight', { configurable: true, get: () => 720 });
+    });
+
+    Object.defineProperty(viewport, 'scrollHeight', { configurable: true, get: () => 600 });
+    document.body.append(viewport);
+    render(<Harness hasOlderHistory={true} loadOlderHistory={loadOlderHistory} />, { container: viewport });
+    viewport.append(anchor);
+
+    observerCallbacks.forEach(cb => cb([{ isIntersecting: true }]));
+    await waitFor(() => expect(loadOlderHistory).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(viewport.scrollTop).toBe(240));
+    expect(anchorTop - viewport.scrollTop).toBe(0);
+    viewport.remove();
+  });
 });
