@@ -168,7 +168,7 @@ Open **Build Agent** from the sidebar. The **Agent Config** panel on the left is
   <img src="/images/save-agent.png" alt="The Save agent dialog with an agent name and a description field" />
 </Frame>
 
-Available in the UI today: **model**, **instructions**, **MCP servers** (attach, tool selection, tool approval, preload), **skills**, **sandbox** (on/off and file downloads), **web search**, **memory**, **iteration limit**, **context compaction**, and the **Dynamic sub-agents**, **Generative UI**, and **Ask user questions** toggles.
+Available in the UI today: **model**, **instructions**, **MCP servers** (attach, tool selection, tool approval, preload), **skills**, **sandbox** (on/off and file downloads), **artifacts**, **web search**, **memory**, **iteration limit**, **context compaction**, and the **Dynamic sub-agents**, **Generative UI**, and **Ask user questions** toggles.
 
 <Note>
   A few options are still API only: model parameters (temperature, top_p, and so on), response format, and seed messages. See [Create an agent via the API](#create-an-agent-via-the-api).
@@ -414,6 +414,7 @@ Runtime behavior. Every field has a default, so `config` can be omitted entirely
 | Field                | Default                | Set via  | Description                                                                                                                        |
 | -------------------- | ---------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `sandbox`            | `{ "enabled": false }` | UI + API | [Sandbox](/sandbox) for code execution, files, and skills.                                                                         |
+| `artifacts`          | `{ "enabled": false }` | UI + API | Save, share, and reuse [artifacts](/artifacts) with `push_artifact`, `pull_artifact`, `list_artifacts`, and `update_artifact`. Requires a sandbox. |
 | `web_search`         | `{ "enabled": false }` | UI + API | Built-in [`web_search` and `web_fetch` tools](/web-search) backed by the configured provider. |
 | `memory`             | `{ "enabled": false }` | UI + API | [Long-term memory](/memory) of each user, with the `memory_search` and `memory_add` tools. |
 | `generative_ui`      | `{ "enabled": true }`  | UI + API | [Generative UI](#generative-ui) (OpenUI blocks).                                                                               |
@@ -429,6 +430,10 @@ Runtime behavior. Every field has a default, so `config` can be omitted entirely
 | `enabled`                    | `false` | UI + API | Give the agent a sandbox. Required for skills and Code Mode.                                                                                                                                            |
 | `environment_name`           | —       | UI + API | Name of a configured sandbox environment. **Required** when sandbox is enabled and the provider supports environments (Daytona). See [Sandbox](/sandbox).                                              |
 | `file_downloads`             | `true`  | API      | Allow clients to download files the agent produces in the sandbox.                                                                                                                                     |
+
+#### `config.artifacts`
+
+Set `config.artifacts.enabled` to `true` to let the agent save and reuse [artifacts](/artifacts). The field defaults to `false` in an agent spec and requires `config.sandbox.enabled: true` plus tenant enablement. Turning off the agent's sandbox also turns off **Artifacts** in the builder.
 
 #### `config.context_management`
 

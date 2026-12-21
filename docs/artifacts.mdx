@@ -1,55 +1,176 @@
 ---
-title: 'Save and share agent artifacts'
+title: 'Artifacts'
 sidebarTitle: 'Artifacts'
-description: 'Save files from an agent chat, share them with others, and reuse them in another chat.'
+description: 'Save files and folders from agent runs, share them with others, and reuse them across chats.'
 ---
 
-An **artifact** is a file or folder you save from an agent's sandbox. For example, you can save an HTML report, share it with a teammate, then attach it to another chat to update it. Saved artifacts stay available after the sandbox is deleted.
+**Artifacts** stores files and folders you save from an agent's sandbox so they outlive the session. Save a report, share it with teammates, or attach it to a later chat to update it in place. Open **Artifacts** from the sidebar to browse, preview, and manage artifacts you created or that were shared with you.
 
 | In the Artifacts panel | What it contains |
 | --- | --- |
 | **Outputs** | Files the agent produced in the current session. They still live in the [sandbox](/sandbox#lifecycle) and aren't saved automatically. Downloading an output doesn't save it as an artifact. |
-| **Saved artifacts** | Files or folders saved from this session. You can also find them on the **Artifacts** page in the sidebar. |
+| **Saved artifacts** | Files or folders saved from this session. They also appear on the **Artifacts** page in the sidebar. |
 
 <Note>
-  Artifacts are available on TrueFoundry Cloud for tenants with the feature enabled. The agent must have a sandbox and [Artifacts enabled](#enable-artifacts).
+  Artifacts are available on TrueFoundry Cloud for tenants with the feature enabled. An agent needs a [sandbox](/sandbox) to save or pull artifacts.
 </Note>
 
-## Enable Artifacts
+## Enable artifacts on an agent
 
-- **New Chat:** Artifacts is on by default when the tenant has access and the chat has a sandbox. To turn it off, open **+ → Connectors** and switch off **Artifacts** under **Built-in**.
-- **Saved agents:** In **Runtime Config**, turn on **Sandbox**, then enable **Artifacts** next to **File downloads**. If you turn off the sandbox, Artifacts turns off too.
-- **API:** In the [agent spec](/create-agent/overview#config), set `config.sandbox.enabled` and `config.artifacts.enabled` to `true`. Both default to `false` in the spec.
+| Where | How |
+| --- | --- |
+| **New Chat** | On by default when the tenant and the chat's sandbox support it. Turn it off under **+ → Connectors → Built-in → Artifacts**. |
+| **Saved agents** | **Build Agent → Runtime Config → Sandbox → Artifacts** (next to **File downloads**). |
+| **API** | `config.artifacts.enabled` (requires `config.sandbox.enabled: true`). |
 
-## Save an output
+In the [agent spec](/create-agent/overview#config), `config.artifacts.enabled` defaults to `false`. Turning off an agent's sandbox also turns off **Artifacts**.
 
-1. Ask the agent to create a file. For example: “Create a one-page HTML report for this week's project status with sections for progress, risks, and next steps.”
-2. Use the save control on the file preview. You can also ask the agent to save the file: “Save the HTML report as an artifact named Weekly status report.”
-3. Open the chat's **Artifacts** panel and look under **Saved artifacts**. You can also open **Artifacts** from the sidebar to find it later.
+## Saving and reusing artifacts
+
+### Save an output
+
+1. Ask the agent to create a file. For example: "Create a one-page HTML report for this week's project status with sections for progress, risks, and next steps."
+2. Use the save control on the file preview, or ask the agent directly: "Save the HTML report as an artifact named Weekly status report."
+3. After the save finishes, the preview card shows an **Artifact** badge, and the **Artifacts** panel lists it under **Saved artifacts**.
 
 New artifacts are private to their creator until shared.
 
-## Share an artifact
-
-1. Open **Artifacts** from the sidebar and choose **Share** from the artifact's row menu.
-2. Add specific people by name or email, or change **General access** from **Restricted** to **Everyone within** your tenant. People you add start with **Can view**. For tenant-wide access, choose **Can view** or **Can edit**.
-3. Copy the **Share URL** and send it to the people who should open it. The link doesn't grant access on its own.
-
-| Access | What it allows |
-| --- | --- |
-| **Can view** | Open and read the artifact. |
-| **Can edit** | View and update the artifact and its files. |
-| **Can manage** | Edit the artifact and change who can access it. |
-
-You must own the artifact or have **Can manage** access to share it. Sharing a folder artifact grants access to the whole artifact, not to selected files. [Sharing a session](/sessions#sharing-a-session) doesn't grant access to its artifacts.
-
-## Reuse or update an artifact
+### Reuse or update an artifact
 
 1. In a chat with Artifacts enabled, open the **+** menu in the composer and choose **Add artifact**.
-2. Select an artifact you can view, then tell the agent what to do with it. For example: “Add this week's milestones to the attached report and save the changes to the same artifact.”
+2. Pick up to 10 artifacts you can view, then tell the agent what to do with them. For example: "Add this week's milestones to the attached report and save the changes to the same artifact."
 
-To update an existing artifact, you must own it or have **Can edit** or **Can manage** access. Saving changes to the same artifact creates a new version rather than a separate artifact.
+Updating an existing artifact requires ownership or **Can edit** / **Can manage** access. Saving changes to the same artifact pushes a new version rather than creating a separate artifact.
 
-## Use the API
+## Managing artifacts
 
-Use [List artifacts](/api-reference/artifacts/list-artifacts) to find artifacts you can read, or [List session artifacts](/api-reference/agent-sessions/list-session-artifacts) to find saved artifacts associated with a session.
+Open **Artifacts** from the sidebar to see every artifact you created or that has been shared with you, newest update first. Each row shows **Name**, **Size**, **Updated**, and **Created by**.
+
+From the **Artifacts** page you can:
+
+- **Search** artifacts by name.
+- **Preview** an artifact by clicking its row to open the side drawer.
+- Open the row menu to **Share** (managers only), **Edit** (rename), **Download** (single-file artifacts only; folder download isn't available), or **Delete** (managers only).
+
+## Sharing an artifact
+
+The creator of an artifact, or anyone with **Can manage** access, can share it with specific people or with everyone in their tenant.
+
+<Note>
+  Sharing with specific people needs a user directory, which TrueForge has when it runs on the TrueFoundry platform.
+</Note>
+
+### Share from the UI
+
+Open **Share** from the artifact's row menu on the **Artifacts** page, from the preview header, or from the session's **Artifacts** panel.
+
+- **Add people:** search by name or email to invite collaborators. People you add start with **Can view**, and you can change or remove their role from the list.
+- **General access:** choose **Restricted** (only people you added) or **Everyone within** your tenant with **Can view** or **Can edit** access.
+- **Share URL:** copy the link once access is granted and send it to recipients. Opening a share link displays the artifact preview maximized. The link doesn't grant access on its own.
+
+### What people you share with can do
+
+| Role | UI label | What it allows |
+| --- | --- | --- |
+| `artifact-viewer` | **Can view** | Open, preview, download (single-file artifacts), and attach the artifact in chats. |
+| `artifact-editor` | **Can edit** | Everything in **Can view**, plus rename the artifact and push new versions to it. |
+| `artifact-manager` | **Can manage** | Everything in **Can edit**, plus share the artifact, change roles, and delete it. |
+
+Sharing applies to the entire artifact — you can't share individual files inside a folder artifact. [Sharing a session](/sessions#sharing-a-session) doesn't grant access to artifacts saved during that session.
+
+### Share from the SDK
+
+Manage artifact roles with [Update role assignments](/api-reference/users/update-role-assignments), which grants and revokes roles in one atomic request (revokes apply first), and list current grants with [List role assignments](/api-reference/users/list-role-assignments). Look up users through [List users](/api-reference/users/list-users).
+
+<CodeGroup>
+```typescript TypeScript wrap
+import { TrueForge } from '@truefoundry/trueforge-sdk';
+
+const client = new TrueForge({ baseUrl: process.env.TRUEFORGE_BASE_URL ?? 'http://localhost:8790' });
+
+const { data: users } = await client.users.list({ query: 'alice@example.com' });
+const artifact = { resourceType: 'artifact' as const, resourceId: artifactId };
+const alice = { subjectType: 'user' as const, subjectId: users[0].id };
+
+// Grant Alice edit access, then revoke it.
+await client.roleAssignments.update({
+  grant: [{ resource: artifact, subject: alice, role: 'artifact-editor' }],
+});
+await client.roleAssignments.update({
+  revoke: [{ resourceId: artifactId, subjectId: alice.subjectId }],
+});
+
+// Share read-only with everyone in the tenant.
+const { data: me } = await client.auth.me();
+await client.roleAssignments.update({
+  grant: [
+    {
+      resource: artifact,
+      subject: { subjectType: 'tenant', subjectId: me.tenantId },
+      role: 'artifact-viewer',
+    },
+  ],
+});
+```
+
+```python Python wrap
+import os
+from trueforge_sdk import (
+    RoleAssignmentResource,
+    RoleAssignmentSubject,
+    TrueForge,
+    UpdateRoleAssignmentsRequestGrant,
+    UpdateRoleAssignmentsRequestRevocation,
+)
+
+client = TrueForge(base_url=os.environ.get("TRUEFORGE_BASE_URL", "http://localhost:8790"))
+
+user = next(iter(client.users.list(query="alice@example.com")))
+artifact = RoleAssignmentResource(resource_type="artifact", resource_id=artifact_id)
+alice = RoleAssignmentSubject(subject_type="user", subject_id=user.id)
+
+# Grant Alice edit access, then revoke it.
+client.role_assignments.update(
+    grant=[UpdateRoleAssignmentsRequestGrant(resource=artifact, subject=alice, role="artifact-editor")],
+)
+client.role_assignments.update(
+    revoke=[UpdateRoleAssignmentsRequestRevocation(resource_id=artifact_id, subject_id=alice.subject_id)],
+)
+
+# Share read-only with everyone in the tenant.
+me = client.auth.me().data
+client.role_assignments.update(
+    grant=[
+        UpdateRoleAssignmentsRequestGrant(
+            resource=artifact,
+            subject=RoleAssignmentSubject(subject_type="tenant", subject_id=me.tenant_id),
+            role="artifact-viewer",
+        )
+    ],
+)
+```
+</CodeGroup>
+
+To change an existing role, revoke the subject's current role and grant the new one in the same request. Revoking a person doesn't remove access they have through a tenant or team grant.
+
+## What the agent gets
+
+When `config.artifacts.enabled` is `true` and the agent has a sandbox, the harness mounts four built-in tools on the main agent ([subagents](/key-features/subagents) don't receive artifact tools):
+
+- `push_artifact` saves a sandbox file or directory as a new artifact, or pushes a new version to an existing `artifact_id`.
+- `pull_artifact` copies an artifact's files into the sandbox so the agent can read or edit them (at most 10 pulls per turn).
+- `list_artifacts` lists artifacts the user can access, most recently updated first (up to 25 per page).
+- `update_artifact` renames an artifact without renaming files inside it.
+
+The harness instructs the agent to leave scratch files in the sandbox and only save when asked, pull earlier work before editing it, and push updates to the same `artifact_id`. Each saved version holds up to **25 files** and **25 MB** in total; empty files and paths containing symlinks are rejected.
+
+## Manage artifacts through the API
+
+- `GET /api/v1/artifacts` — [List artifacts](/api-reference/artifacts/list-artifacts) you can read, optionally filtered by name.
+- `GET /api/v1/artifacts/{artifact_id}` — [Get an artifact](/api-reference/artifacts/get-an-artifact) and its file metadata.
+- `GET /api/v1/artifacts/{artifact_id}/files` — [List artifact files](/api-reference/artifacts/list-artifact-files) in a directory, with download URLs.
+- `POST /api/v1/artifacts/{artifact_id}/update` — [Update an artifact](/api-reference/artifacts/update-an-artifact) (rename; requires write access).
+- `DELETE /api/v1/artifacts/{artifact_id}` — [Delete an artifact](/api-reference/artifacts/delete-an-artifact) and its stored files (requires manage access).
+- `GET /api/v1/sessions/{session_id}/artifacts` — [List session artifacts](/api-reference/agent-sessions/list-session-artifacts) created or updated in a session.
+- `GET /api/v1/role-assignments` and `POST /api/v1/role-assignments` — [List](/api-reference/users/list-role-assignments) and [update](/api-reference/users/update-role-assignments) artifact sharing roles.
+- `GET /api/v1/capabilities` — [Get server capabilities](/api-reference/capabilities/get-server-capabilities); check `artifacts.status` (`enabled`, `disabled`, or `not_supported`).
