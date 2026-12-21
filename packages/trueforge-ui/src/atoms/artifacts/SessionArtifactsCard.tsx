@@ -17,8 +17,6 @@ export type SessionArtifactsCardProps = {
   artifacts: Artifact[];
   selectedKey: string | undefined;
   onOpen: (artifact: Artifact) => void;
-  /** Fired when the user scrolls a list via the overflow arrow. */
-  onShowMore?: () => void;
   /** True until the first list arrives, so the card shows placeholders instead of looking empty. */
   loading?: boolean;
   /** Lists a folder row's files inside the card; without it a folder row opens like a file. Expanding it also calls `onOpen`. */
@@ -33,6 +31,8 @@ export type SessionArtifactsCardProps = {
   selectedOutputPath?: string;
   /** Opens the same preview pane as a saved artifact row. */
   onOpenOutput?: (file: SessionOutputFile) => void;
+  /** Drawer: full-width column; panels grow with content instead of capping at half height. */
+  uncapped?: boolean;
   className?: string;
 };
 
@@ -76,7 +76,6 @@ export function SessionArtifactsCard({
   artifacts,
   selectedKey,
   onOpen,
-  onShowMore,
   loading = false,
   renderFolderFiles,
   onToggleFolder,
@@ -85,6 +84,7 @@ export function SessionArtifactsCard({
   outputFiles = [],
   selectedOutputPath,
   onOpenOutput,
+  uncapped = false,
   className,
 }: SessionArtifactsCardProps) {
   const [openFolders, setOpenFolders] = useState<ReadonlySet<string>>(new Set());
@@ -143,17 +143,10 @@ export function SessionArtifactsCard({
   return (
     <div
       aria-label="Session artifacts"
-      className={cn(
-        'flex h-full min-h-0 w-72 flex-col gap-2 overflow-hidden',
-        className == null ? undefined : 'w-full',
-      )}
+      className={cn('flex h-full min-h-0 w-72 flex-col gap-2 overflow-hidden', className)}
     >
       {hasOutput ? (
-        <SessionArtifactsListPanel
-          title="Outputs"
-          className={className}
-          {...(onShowMore === undefined ? {} : { onScrollMore: onShowMore })}
-        >
+        <SessionArtifactsListPanel title="Outputs" {...(uncapped ? { className: 'max-h-none' } : {})}>
           {outputFiles.map((file, index) => (
             <li key={file.path}>
               <SessionArtifactListItem
@@ -168,8 +161,7 @@ export function SessionArtifactsCard({
       ) : null}
       <SessionArtifactsListPanel
         title="Saved artifacts"
-        className={className}
-        {...(onShowMore === undefined ? {} : { onScrollMore: onShowMore })}
+        {...(uncapped ? { className: 'max-h-none' } : {})}
         headerExtra={
           <>
             {loading ? <ArtifactRowsSkeleton /> : null}
