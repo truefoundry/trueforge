@@ -467,6 +467,7 @@ export const MCPServerInitInfoSchema = z
       .record(z.string(), ToolApprovalPolicySchema)
       .optional()
       .describe('Sticky per-tool approval policies (keyed by tool name) that auto-allow future calls.'),
+    connector_fingerprint: z.string().optional().describe('Opaque fingerprint of the resolved MCP connector endpoint.'),
   })
   .openapi('MCPServerInitInfo');
 

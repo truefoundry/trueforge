@@ -149,6 +149,7 @@ export interface ToolSource {
   readonly id: string;
   readonly serverClass: McpServerClass;
   readonly description?: string | undefined;
+  readonly connectorFingerprint?: string | undefined;
 
   listTools(): Promise<ListToolsResolvedResponse | AuthRequiredResponse>;
 
