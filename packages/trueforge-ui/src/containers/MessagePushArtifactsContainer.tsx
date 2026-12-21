@@ -15,32 +15,47 @@ import { useOptionalSessionArtifactsPanel } from './SessionArtifactsPanelContext
  */
 export function MessagePushArtifactsContainer() {
   const parts = useAuiState(s => s.message.parts);
-  // Stream updates can land the saved push in the same paint that ends the turn, so a live run is
-  // remembered for this mount instead of requiring the message to still be running.
-  const live = useAuiState(s => s.message.status?.type === 'running' || s.thread.isRunning);
-  const sessionId = useAuiState(s => s.threadListItem.remoteId);
+  const messageId = useAuiState(s => s.message.id);
+  const isLast = useAuiState(s => s.message.isLast);
+  const messageRunning = useAuiState(s => s.message.status?.type === 'running');
+  const threadRunning = useAuiState(s => s.thread.isRunning);
+  const remoteId = useAuiState(s => s.threadListItem.remoteId);
+  const sessionId = remoteId == null || remoteId === '' ? null : remoteId;
   const panel = useOptionalSessionArtifactsPanel();
   const queryClient = useServerQueryClient();
   const saved = savedPushArtifacts(parts);
 
-  // History mounts never see a live run, so completed transcripts stay closed. Retry reuses this
-  // assistant slot after a live run, so a new push_artifact id after rewind opens the panel again.
-  const sawLive = useRef(live);
-  if (live) sawLive.current = true;
-  const handledIds = useRef(new Set<string>());
+  // Older completed messages can mount while a later turn is running (history paging). Only this
+  // message running, or the last assistant while the thread is running, counts as a live save.
+  const isLiveTurn = messageRunning || (isLast && threadRunning);
+  const trackedMessageId = useRef(messageId);
+  const sawLive = useRef(isLiveTurn);
+  const openedToolCallIds = useRef(new Set<string>());
+  // Assistant-ui keys messages by index, so history prepends can reuse this instance for another turn.
+  if (trackedMessageId.current !== messageId) {
+    trackedMessageId.current = messageId;
+    sawLive.current = isLiveTurn;
+    openedToolCallIds.current = new Set();
+  }
+  if (isLiveTurn) sawLive.current = true;
   const savedToolCallIdsKey = saved.map(item => item.toolCallId).join('\n');
   const setOpen = panel?.setOpen;
   useEffect(() => {
+    panel?.resetIfSessionChanged(sessionId);
+    if (isLiveTurn) panel?.markLiveRun();
     const savedToolCallIds = savedToolCallIdsKey === '' ? [] : savedToolCallIdsKey.split('\n');
-    const unseen = savedToolCallIds.filter(id => !handledIds.current.has(id));
-    if (unseen.length === 0) return;
-    for (const id of unseen) handledIds.current.add(id);
-    if (!sawLive.current) return;
-    if (sessionId != null && sessionId !== '') {
+    const newSavedToolCallIds = savedToolCallIds.filter(id => !openedToolCallIds.current.has(id));
+    if (newSavedToolCallIds.length === 0) return;
+    for (const id of newSavedToolCallIds) openedToolCallIds.current.add(id);
+    // Retry can remount the last assistant after the save already landed. A live run on this session
+    // visit still opens Outputs, while opening completed history never recorded a live run.
+    const lastAssistantAfterSessionLiveRun = isLast && panel?.hadLiveRun() === true;
+    if (!sawLive.current && !lastAssistantAfterSessionLiveRun) return;
+    if (sessionId != null) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.artifacts.session(sessionId) });
     }
     setOpen?.(true);
-  }, [live, savedToolCallIdsKey, sessionId, queryClient, setOpen]);
+  }, [isLiveTurn, isLast, savedToolCallIdsKey, sessionId, queryClient, setOpen, panel]);
 
   if (saved.length === 0) return null;
 

@@ -1,10 +1,15 @@
 'use client';
 
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 
 type SessionArtifactsPanelValue = {
   open: boolean;
   setOpen: (open: boolean) => void;
+  /** Reset the live-run flag when the shell stays mounted across a session switch. */
+  resetIfSessionChanged: (sessionId: string | null) => void;
+  markLiveRun: () => void;
+  clearLiveRun: () => void;
+  hadLiveRun: () => boolean;
 };
 
 const SessionArtifactsPanelContext = createContext<SessionArtifactsPanelValue | null>(null);
@@ -18,7 +23,25 @@ export function SessionArtifactsPanelProvider({
   defaultOpen?: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen);
-  const value = useMemo(() => ({ open, setOpen }), [open]);
+  const sessionIdRef = useRef<string | null | undefined>(undefined);
+  const liveRunRef = useRef(false);
+  const resetIfSessionChanged = useCallback((sessionId: string | null) => {
+    if (sessionIdRef.current !== sessionId) {
+      sessionIdRef.current = sessionId;
+      liveRunRef.current = false;
+    }
+  }, []);
+  const markLiveRun = useCallback(() => {
+    liveRunRef.current = true;
+  }, []);
+  const clearLiveRun = useCallback(() => {
+    liveRunRef.current = false;
+  }, []);
+  const hadLiveRun = useCallback(() => liveRunRef.current, []);
+  const value = useMemo(
+    () => ({ open, setOpen, resetIfSessionChanged, markLiveRun, clearLiveRun, hadLiveRun }),
+    [open, resetIfSessionChanged, markLiveRun, clearLiveRun, hadLiveRun],
+  );
   return <SessionArtifactsPanelContext.Provider value={value}>{children}</SessionArtifactsPanelContext.Provider>;
 }
 

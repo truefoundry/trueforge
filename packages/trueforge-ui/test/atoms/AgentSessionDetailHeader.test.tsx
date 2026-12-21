@@ -40,7 +40,7 @@ describe('AgentSessionDetailHeader', () => {
     expect(share).toBeInTheDocument();
     expect(share).not.toHaveTextContent('Share');
     expect(screen.queryByRole('button', { name: 'Copy session link' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Artifacts' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Outputs' })).not.toBeInTheDocument();
   });
 
   it('disables Share when canShare is false', () => {
@@ -55,7 +55,7 @@ describe('AgentSessionDetailHeader', () => {
     expect(screen.getByRole('button', { name: 'Share' })).toBeDisabled();
   });
 
-  it('shows Artifacts with count before Share when supported and opens via onOpenArtifacts', () => {
+  it('shows Outputs before Share when supported and opens via onOpenArtifacts', () => {
     const onOpenArtifacts = vi.fn();
     render(
       <AgentSessionDetailHeader
@@ -63,48 +63,45 @@ describe('AgentSessionDetailHeader', () => {
         sessionId="sess-1"
         onClose={() => undefined}
         artifactsSupported
-        artifactCount={3}
         onOpenArtifacts={onOpenArtifacts}
       />,
     );
-    const artifacts = screen.getByRole('button', { name: 'Artifacts (3)' });
+    const outputs = screen.getByRole('button', { name: 'Outputs' });
     const share = screen.getByRole('button', { name: 'Share' });
-    expect(artifacts).toHaveTextContent('3');
-    expect(artifacts.compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    fireEvent.click(artifacts);
+    expect(outputs).not.toHaveTextContent(/\d/);
+    expect(outputs.compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(outputs);
     expect(onOpenArtifacts).toHaveBeenCalledOnce();
   });
 
-  it('hides Artifacts when the caller marks them unsupported', () => {
+  it('hides Outputs when the caller marks them unsupported', () => {
     render(
       <AgentSessionDetailHeader
         title="Help me find more details"
         sessionId="sess-1"
         onClose={() => undefined}
         artifactsSupported={false}
-        artifactCount={0}
         onOpenArtifacts={() => undefined}
       />,
     );
-    expect(screen.queryByRole('button', { name: /Artifacts/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Outputs/ })).not.toBeInTheDocument();
   });
 
-  it('shows Artifacts without a count badge when the list failed and count is unknown', () => {
+  it('shows Outputs without a count badge when the list failed', () => {
     render(
       <AgentSessionDetailHeader
         title="Help me find more details"
         sessionId="sess-1"
         onClose={() => undefined}
         artifactsSupported
-        artifactCount={0}
         onOpenArtifacts={() => undefined}
       />,
     );
-    expect(screen.getByRole('button', { name: 'Artifacts' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Artifacts' })).not.toHaveTextContent('0');
+    expect(screen.getByRole('button', { name: 'Outputs' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Outputs' })).not.toHaveTextContent('0');
   });
 
-  it('shows Reload before Artifacts and Share and calls onReload', () => {
+  it('shows Reload before Outputs and Share and calls onReload', () => {
     const onReload = vi.fn();
     const onOpenArtifacts = vi.fn();
     render(
@@ -113,16 +110,15 @@ describe('AgentSessionDetailHeader', () => {
         sessionId="sess-1"
         onClose={() => undefined}
         artifactsSupported
-        artifactCount={2}
         onOpenArtifacts={onOpenArtifacts}
         onReload={onReload}
       />,
     );
     const reload = screen.getByRole('button', { name: 'Reload session' });
-    const artifacts = screen.getByRole('button', { name: 'Artifacts (2)' });
+    const outputs = screen.getByRole('button', { name: 'Outputs' });
     const share = screen.getByRole('button', { name: 'Share' });
-    expect(reload.compareDocumentPosition(artifacts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(artifacts.compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(reload.compareDocumentPosition(outputs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(outputs.compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(reload);
     expect(onReload).toHaveBeenCalledOnce();
   });
