@@ -379,6 +379,8 @@ describe('TrueForgeUI', () => {
 
     expect(await screen.findByRole('button', { name: 'Start new chat' })).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Message input' })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message input' }), { target: { value: 'hi' } });
+    expect(screen.getByRole('button', { name: 'Loading…' })).toBeDisabled();
   });
 });
 

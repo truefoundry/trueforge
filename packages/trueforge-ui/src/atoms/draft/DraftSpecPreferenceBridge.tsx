@@ -203,6 +203,56 @@ export function reconcileDraftWebSearch({
 }
 
 /**
+ * This happens when the shell mounts before capabilities resolve. A new draft must not create
+ * its session until those New Chat / New Agent defaults have landed on the live spec.
+ */
+export function newDraftCapabilityDefaultsPending({
+  agentSpec,
+  capabilities,
+  capabilitiesSettled,
+  preferenceKind,
+}: {
+  agentSpec: AgentSpec | null | undefined;
+  capabilities: AgentBuilderCapabilitiesResponse['data'] | null;
+  capabilitiesSettled: boolean;
+  preferenceKind: DraftPreferenceKind;
+}): boolean {
+  if (!capabilitiesSettled) return true;
+  if (capabilities == null || agentSpec == null) return false;
+
+  const sandboxUpdate = reconcileDraftSandbox({
+    agentSpec,
+    sandboxEnabled: capabilities.sandbox.enabled,
+    artifactsStatus: capabilities.artifacts?.status,
+    artifactsExplicitOff: persistedArtifactsEnabled() === false,
+    kind: preferenceKind,
+  });
+  if (Object.keys(sandboxUpdate).length > 0) return true;
+
+  const webSearchUpdate = reconcileDraftWebSearch({
+    agentSpec,
+    webSearchEnabled: capabilities.webSearch?.enabled,
+    previousWebSearchEnabled: preferenceKind === 'chat' ? null : undefined,
+    explicitOff: persistedWebSearchEnabled(preferenceKind) === false,
+    kind: preferenceKind,
+  });
+  if (Object.keys(webSearchUpdate).length > 0) return true;
+
+  if (preferenceKind === 'agent') {
+    const memoryEnabled = capabilities.memory?.enabled ?? false;
+    const memoryUpdate = reconcileDraftMemory({ agentSpec, memoryEnabled });
+    if (Object.keys(memoryUpdate).length > 0) return true;
+  }
+
+  return (
+    preferenceKind === 'chat' &&
+    capabilities.autoModelRouting.status === 'enabled' &&
+    chatAutoModelDefaultPending() &&
+    agentSpec.model.type !== 'auto'
+  );
+}
+
+/**
  * Available → default on when absent; an explicit toggle is kept, and an off left over from an
  * outage is recovered (see `recoverMemoryAfterCapabilityAvailable`). Unavailable memory that is on
  * is cleared so save can't 422 while the Memory row is hidden.

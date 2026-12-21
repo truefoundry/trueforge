@@ -3,4 +3,4 @@
 '@truefoundry/trueforge': patch
 ---
 
-Render the chat shell after auth without waiting on models or capabilities.
+Render the chat shell after auth without waiting on models or capabilities. New Chat send stays blocked until those capability defaults land on the draft.

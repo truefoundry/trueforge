@@ -3,7 +3,11 @@ import { render, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DraftCatalogProvider } from '@/atoms/draft/DraftCatalogProvider.js';
-import { DraftSpecPreferenceBridge, reconcileDraftMemory } from '@/atoms/draft/DraftSpecPreferenceBridge.js';
+import {
+  DraftSpecPreferenceBridge,
+  newDraftCapabilityDefaultsPending,
+  reconcileDraftMemory,
+} from '@/atoms/draft/DraftSpecPreferenceBridge.js';
 import {
   chatAutoModelDefaultPending,
   markChatAutoModelDefaulted,
@@ -86,6 +90,60 @@ beforeEach(() => {
   updateAgentSpec.mockClear();
   localStorage.clear();
   mode = { status: 'active', isMutable: true, isCreateAgent: false };
+});
+
+describe('newDraftCapabilityDefaultsPending', () => {
+  const capabilities = {
+    sandbox: { enabled: true },
+    skill: { enabled: true },
+    autoModelRouting: { status: 'disabled' as const },
+    sessionSharing: tenantSessionSharing,
+    webSearch: { enabled: true },
+  };
+
+  it('stays pending until capabilities settle', () => {
+    expect(
+      newDraftCapabilityDefaultsPending({
+        agentSpec: { model: { type: 'fixed', name: 'model' } },
+        capabilities: null,
+        capabilitiesSettled: false,
+        preferenceKind: 'chat',
+      }),
+    ).toBe(true);
+  });
+
+  it('stays pending until New Chat defaults are on the spec', () => {
+    expect(
+      newDraftCapabilityDefaultsPending({
+        agentSpec: { model: { type: 'fixed', name: 'model' } },
+        capabilities,
+        capabilitiesSettled: true,
+        preferenceKind: 'chat',
+      }),
+    ).toBe(true);
+    expect(
+      newDraftCapabilityDefaultsPending({
+        agentSpec: {
+          model: { type: 'fixed', name: 'model' },
+          config: { sandbox: { enabled: true }, webSearch: { enabled: true } },
+        },
+        capabilities,
+        capabilitiesSettled: true,
+        preferenceKind: 'chat',
+      }),
+    ).toBe(false);
+  });
+
+  it('does not block send after capabilities fail to load', () => {
+    expect(
+      newDraftCapabilityDefaultsPending({
+        agentSpec: { model: { type: 'fixed', name: 'model' } },
+        capabilities: null,
+        capabilitiesSettled: true,
+        preferenceKind: 'chat',
+      }),
+    ).toBe(false);
+  });
 });
 
 describe('DraftSpecPreferenceBridge web search', () => {
