@@ -5,11 +5,13 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState, type
 type SessionArtifactsPanelValue = {
   open: boolean;
   setOpen: (open: boolean) => void;
-  /** Reset the live-run flag when the shell stays mounted across a session switch. */
+  /** Reset visit state when the shell stays mounted across a session switch. */
   resetIfSessionChanged: (sessionId: string | null) => void;
   markLiveRun: () => void;
   clearLiveRun: () => void;
   hadLiveRun: () => boolean;
+  /** Returns ids not seen this session visit and records them as seen. */
+  claimUnseenToolCallIds: (toolCallIds: readonly string[]) => string[];
 };
 
 const SessionArtifactsPanelContext = createContext<SessionArtifactsPanelValue | null>(null);
@@ -25,10 +27,12 @@ export function SessionArtifactsPanelProvider({
   const [open, setOpen] = useState(defaultOpen);
   const sessionIdRef = useRef<string | null | undefined>(undefined);
   const liveRunRef = useRef(false);
+  const seenSavedToolCallIdsRef = useRef(new Set<string>());
   const resetIfSessionChanged = useCallback((sessionId: string | null) => {
     if (sessionIdRef.current !== sessionId) {
       sessionIdRef.current = sessionId;
       liveRunRef.current = false;
+      seenSavedToolCallIdsRef.current = new Set();
     }
   }, []);
   const markLiveRun = useCallback(() => {
@@ -38,9 +42,22 @@ export function SessionArtifactsPanelProvider({
     liveRunRef.current = false;
   }, []);
   const hadLiveRun = useCallback(() => liveRunRef.current, []);
+  const claimUnseenToolCallIds = useCallback((toolCallIds: readonly string[]) => {
+    const unseen = toolCallIds.filter(id => !seenSavedToolCallIdsRef.current.has(id));
+    for (const id of unseen) seenSavedToolCallIdsRef.current.add(id);
+    return unseen;
+  }, []);
   const value = useMemo(
-    () => ({ open, setOpen, resetIfSessionChanged, markLiveRun, clearLiveRun, hadLiveRun }),
-    [open, resetIfSessionChanged, markLiveRun, clearLiveRun, hadLiveRun],
+    () => ({
+      open,
+      setOpen,
+      resetIfSessionChanged,
+      markLiveRun,
+      clearLiveRun,
+      hadLiveRun,
+      claimUnseenToolCallIds,
+    }),
+    [open, resetIfSessionChanged, markLiveRun, clearLiveRun, hadLiveRun, claimUnseenToolCallIds],
   );
   return <SessionArtifactsPanelContext.Provider value={value}>{children}</SessionArtifactsPanelContext.Provider>;
 }

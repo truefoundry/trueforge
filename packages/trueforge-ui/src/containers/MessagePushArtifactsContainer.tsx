@@ -30,26 +30,23 @@ export function MessagePushArtifactsContainer() {
   const isLiveTurn = messageRunning || (isLast && threadRunning);
   const trackedMessageId = useRef(messageId);
   const sawLive = useRef(isLiveTurn);
-  const openedToolCallIds = useRef(new Set<string>());
   // Assistant-ui keys messages by index, so history prepends can reuse this instance for another turn.
   if (trackedMessageId.current !== messageId) {
     trackedMessageId.current = messageId;
     sawLive.current = isLiveTurn;
-    openedToolCallIds.current = new Set();
   }
   if (isLiveTurn) sawLive.current = true;
   const savedToolCallIdsKey = saved.map(item => item.toolCallId).join('\n');
   const setOpen = panel?.setOpen;
   useEffect(() => {
-    panel?.resetIfSessionChanged(sessionId);
-    if (isLiveTurn) panel?.markLiveRun();
+    if (panel == null) return;
     const savedToolCallIds = savedToolCallIdsKey === '' ? [] : savedToolCallIdsKey.split('\n');
-    const newSavedToolCallIds = savedToolCallIds.filter(id => !openedToolCallIds.current.has(id));
-    if (newSavedToolCallIds.length === 0) return;
-    for (const id of newSavedToolCallIds) openedToolCallIds.current.add(id);
-    // Retry can remount the last assistant after the save already landed. A live run on this session
-    // visit still opens Outputs, while opening completed history never recorded a live run.
-    const lastAssistantAfterSessionLiveRun = isLast && panel?.hadLiveRun() === true;
+    // Session-level ids survive remounts (history paging, retry), so only a save this visit has not
+    // seen can open Outputs; closing the panel also never reopens for the same save.
+    if (panel.claimUnseenToolCallIds(savedToolCallIds).length === 0) return;
+    // Retry can remount the last assistant after the save already landed; the session-level live-run
+    // flag (kept by SessionArtifactsLiveRunTracker) still opens Outputs, while completed history does not.
+    const lastAssistantAfterSessionLiveRun = isLast && panel.hadLiveRun();
     if (!sawLive.current && !lastAssistantAfterSessionLiveRun) return;
     if (sessionId != null) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.artifacts.session(sessionId) });

@@ -106,7 +106,7 @@ describe('MessagePushArtifactsContainer', () => {
             id: 'asst-1',
             role: 'assistant',
             content: savedPush('push-1', 'art-1', 'notes.md'),
-            status: { type: 'complete' },
+            status: { type: 'complete', reason: 'stop' },
           },
         ]}
       />,
@@ -126,7 +126,7 @@ describe('MessagePushArtifactsContainer', () => {
             id: 'asst-1',
             role: 'assistant',
             content: savedPush('push-1', 'art-1', 'notes.md'),
-            status: { type: 'complete' },
+            status: { type: 'complete', reason: 'stop' },
           },
         ]}
       />,
@@ -145,7 +145,7 @@ describe('MessagePushArtifactsContainer', () => {
             id: 'asst-1',
             role: 'assistant',
             content: savedPush('push-1', 'art-1', 'notes.md'),
-            status: { type: 'complete' },
+            status: { type: 'complete', reason: 'stop' },
           },
         ]}
       />,
@@ -164,7 +164,7 @@ describe('MessagePushArtifactsContainer', () => {
             id: 'asst-old',
             role: 'assistant',
             content: savedPush('push-old', 'art-old', 'notes.md'),
-            status: { type: 'complete' },
+            status: { type: 'complete', reason: 'stop' },
           },
           { id: 'user-2', role: 'user', content: 'try again' },
           runningAssistant([]),
@@ -236,7 +236,7 @@ describe('MessagePushArtifactsContainer', () => {
             id: 'asst-2',
             role: 'assistant',
             content: savedPush('push-2', 'art-2', 'report.md'),
-            status: { type: 'complete' },
+            status: { type: 'complete', reason: 'stop' },
           },
         ]}
       />,
@@ -246,5 +246,71 @@ describe('MessagePushArtifactsContainer', () => {
       expect(screen.getByText('report.md')).toBeInTheDocument();
     });
     expect(screen.getByLabelText('Panel open')).toHaveTextContent('open');
+  });
+
+  it('does not reopen when history paging remounts the last assistant after a live save', async () => {
+    const user2 = { id: 'user-2', role: 'user' as const, content: 'save a report' };
+    const view = render(
+      <Harness
+        isRunning
+        messages={[
+          user2,
+          {
+            id: 'asst-2',
+            role: 'assistant',
+            content: [],
+            status: { type: 'running' },
+          },
+        ]}
+      />,
+    );
+    view.rerender(
+      <Harness
+        isRunning
+        messages={[
+          user2,
+          {
+            id: 'asst-2',
+            role: 'assistant',
+            content: savedPush('push-2', 'art-2', 'report.md'),
+            status: { type: 'complete', reason: 'stop' },
+          },
+        ]}
+      />,
+    );
+    await waitFor(() => {
+      expect(screen.getByLabelText('Panel open')).toHaveTextContent('open');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close panel' }));
+    expect(screen.getByLabelText('Panel open')).toHaveTextContent('closed');
+
+    // Older history prepends shift index keys, so the last assistant remounts with the same save.
+    view.rerender(
+      <Harness
+        messages={[
+          { id: 'user-1', role: 'user', content: 'save notes' },
+          {
+            id: 'asst-1',
+            role: 'assistant',
+            content: savedPush('push-1', 'art-1', 'notes.md'),
+            status: { type: 'complete', reason: 'stop' },
+          },
+          user2,
+          {
+            id: 'asst-2',
+            role: 'assistant',
+            content: savedPush('push-2', 'art-2', 'report.md'),
+            status: { type: 'complete', reason: 'stop' },
+          },
+        ]}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('notes.md')).toBeInTheDocument();
+      expect(screen.getByText('report.md')).toBeInTheDocument();
+    });
+    expect(screen.getByLabelText('Panel open')).toHaveTextContent('closed');
   });
 });
