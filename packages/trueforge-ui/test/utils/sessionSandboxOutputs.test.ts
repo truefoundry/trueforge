@@ -7,10 +7,13 @@ describe('sessionOutputFilesFromMessages', () => {
     const messages = [
       {
         role: 'user',
+        id: 't1-user',
         parts: [{ type: 'text', text: 'make a file' }],
       },
       {
         role: 'assistant',
+        id: 't1-assistant',
+        metadata: { custom: { turnId: 't1' } },
         parts: [
           {
             type: 'text',
@@ -20,6 +23,8 @@ describe('sessionOutputFilesFromMessages', () => {
       },
       {
         role: 'assistant',
+        id: 't2-assistant',
+        metadata: { custom: { turnId: 't2' } },
         parts: [
           {
             type: 'text',
@@ -38,8 +43,8 @@ describe('sessionOutputFilesFromMessages', () => {
 
     // Later message wins for order; files keep their fence order within that message.
     expect(sessionOutputFilesFromMessages(messages)).toEqual([
-      { name: 'report.csv', path: '/tmp/report.csv' },
-      { name: 'notes.txt', path: '/tmp/notes.txt' },
+      { name: 'report.csv', path: '/tmp/report.csv', turnId: 't2' },
+      { name: 'notes.txt', path: '/tmp/notes.txt', turnId: 't2' },
     ]);
   });
 
@@ -47,6 +52,8 @@ describe('sessionOutputFilesFromMessages', () => {
     const messages = [
       {
         role: 'assistant',
+        id: 't1-assistant',
+        metadata: { custom: { turnId: 't1' } },
         parts: [
           {
             type: 'text',
@@ -56,6 +63,8 @@ describe('sessionOutputFilesFromMessages', () => {
       },
       {
         role: 'assistant',
+        id: 't2-assistant',
+        metadata: { custom: { turnId: 't2' } },
         parts: [
           {
             type: 'text',
@@ -66,14 +75,16 @@ describe('sessionOutputFilesFromMessages', () => {
     ];
 
     expect(sessionOutputFilesFromMessages(messages)).toEqual([
-      { name: 'new.html', path: '/tmp/new.html' },
-      { name: 'old.html', path: '/tmp/old.html' },
+      { name: 'new.html', path: '/tmp/new.html', turnId: 't2' },
+      { name: 'old.html', path: '/tmp/old.html', turnId: 't1' },
     ]);
   });
 
   it('returns an empty list when there are no sandbox fences', () => {
-    expect(sessionOutputFilesFromMessages([{ role: 'assistant', parts: [{ type: 'text', text: 'hello' }] }])).toEqual(
-      [],
-    );
+    expect(
+      sessionOutputFilesFromMessages([
+        { role: 'assistant', id: 't1-assistant', parts: [{ type: 'text', text: 'hello' }] },
+      ]),
+    ).toEqual([]);
   });
 });
