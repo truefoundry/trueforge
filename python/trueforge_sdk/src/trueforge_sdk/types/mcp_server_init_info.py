@@ -17,6 +17,11 @@ class McpServerInitInfo(UncheckedBaseModel):
     Sticky per-tool approval policies (keyed by tool name) that auto-allow future calls.
     """
 
+    connector_fingerprint: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    Opaque fingerprint of the resolved MCP connector endpoint.
+    """
+
     id: str = pydantic.Field()
     """
     Internal MCP server id.

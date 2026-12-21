@@ -16,6 +16,7 @@ export const McpServerInitInfo: core.serialization.ObjectSchema<
             .record(core.serialization.string(), ComponentsSchemasToolApprovalPolicyAllowSession)
             .optional(),
     ),
+    connectorFingerprint: core.serialization.property("connector_fingerprint", core.serialization.string().optional()),
     id: core.serialization.string(),
     name: core.serialization.string(),
     sessionId: core.serialization.property("session_id", core.serialization.string().optional()),
@@ -25,6 +26,7 @@ export const McpServerInitInfo: core.serialization.ObjectSchema<
 export declare namespace McpServerInitInfo {
     export interface Raw {
         approval_policies?: Record<string, ComponentsSchemasToolApprovalPolicyAllowSession.Raw> | null;
+        connector_fingerprint?: string | null;
         id: string;
         name: string;
         session_id?: string | null;
