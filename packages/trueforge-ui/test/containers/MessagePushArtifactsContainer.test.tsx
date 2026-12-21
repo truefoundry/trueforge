@@ -85,6 +85,22 @@ function Harness({
 }
 
 describe('MessagePushArtifactsContainer', () => {
+  it('does not reopen a closed panel when the thread view remounts during the same live turn', async () => {
+    const messages = [runningAssistant(savedPush('push-1', 'art-1', 'notes.md'))];
+    const view = render(<Harness messages={messages} isRunning />);
+    await waitFor(() => {
+      expect(screen.getByLabelText('Panel open')).toHaveTextContent('open');
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Close panel' }));
+
+    view.rerender(<Harness messages={messages} isRunning withTracker={false} />);
+    view.rerender(<Harness messages={messages} isRunning />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Panel open')).toHaveTextContent('closed');
+    });
+  });
+
   it('renders cards without touching panel state when no tracker is mounted (session detail)', () => {
     render(
       <Harness withTracker={false} messages={[runningAssistant(savedPush('push-1', 'art-1', 'notes.md'))]} isRunning />,
