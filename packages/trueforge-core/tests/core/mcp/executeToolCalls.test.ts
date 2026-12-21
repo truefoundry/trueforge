@@ -168,6 +168,7 @@ describe('executeToolCalls', () => {
 
   it('runs an approved call when the connector fingerprint still matches', async () => {
     const toolSet = makeMockIMCPServer({ name: 'github', preload: true });
+    toolSet.callTool = jest.fn(() => Promise.resolve(toolResultResponse({ text: 'ok' })));
     toolSet.toolCallInfo = jest.fn(() =>
       Promise.resolve({
         type: 'mcp',
