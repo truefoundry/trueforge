@@ -10,7 +10,7 @@ import { useActiveSessionCanManage } from './useResourcePermissions.js';
 
 /** Prompt that asks the agent to push one sandbox file into artifacts. */
 export function saveArtifactPrompt({ path }: { path: string }): string {
-  return `Push the sandbox file ${path} to artifacts`;
+  return `Push the sandbox file ${path} to artifacts. Push it as a new artifact only if it does not exist.`;
 }
 
 /** Sends the save prompt for `path`. Hidden when this chat cannot start a new turn. */
