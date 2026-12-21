@@ -1,82 +1,24 @@
 'use client';
 
-import { ThreadPrimitive, useAuiState, type ThreadMessageLike } from '@assistant-ui/react';
+import { type ThreadMessageLike } from '@assistant-ui/react';
 import {
   CANCELLATION_REASON_CUSTOM_KEY,
   convertTurnsToThreadMessages,
   isMcpServerAuthInfoList,
 } from '@truefoundry/trueforge-assistant-ui-runtime';
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { AssistantMessageBubble, type AssistantMessageBubbleProps } from '../atoms/AssistantMessageBubble.js';
-import { Markdown, type MarkdownProps } from '../atoms/Markdown.js';
-import { MessageActionBar } from '../atoms/MessageActionBar.js';
-import { ToolApprovalBar, type ToolApprovalBarProps } from '../atoms/ToolApprovalBar.js';
-import { ToolCallCard, type ToolCallCardProps } from '../atoms/ToolCallCard.js';
-import type { UserMessageActionBarProps } from '../atoms/UserMessageActionBar.js';
+import type { VirtualListHandle } from '../atoms/primitives/VirtualList.js';
 import { useServer } from '../server/ServerContext.js';
 import type { AgentChatServer, SessionEventItem } from '../server/types.js';
-import type { SlotOverrides } from '../theme/SlotsProvider.js';
 import { useSlot } from '../theme/SlotsProvider.js';
 import { buildSessionMetrics } from '../utils/buildSessionMetrics.js';
 import { buildSessionTimelineSegments, sessionHasOpenPause } from '../utils/buildSessionTimelineSegments.js';
 import { createCachedListEventsBridge } from '../utils/cachedListEventsBridge.js';
 import { getTurnInputSummary } from '../utils/sessionTimelineEvents.js';
 import { aggregateSessionTurnBand, buildSessionTurnViews, type SessionTurnView } from '../utils/sessionTurnViews.js';
-import { AssistantMessageContainer } from './AssistantMessageContainer.js';
-import { ReadOnlySessionTurnRuntime } from './ReadOnlySessionTurnRuntime.js';
-import { UserMessageContainer } from './UserMessageContainer.js';
-
-function ReadOnlyMarkdown(props: MarkdownProps) {
-  return (
-    <Markdown
-      {...props}
-      readOnly
-      onDownloadArtifact={undefined}
-      sandboxDownloadReadOnlyTooltip="Download File is not available in read-only mode"
-    />
-  );
-}
-
-/** Copy + timestamp only — edit/retry are not meaningful in session details. */
-function ReadOnlyUserMessageActionBar({ isCopied, onCopy, createdAt, className }: UserMessageActionBarProps) {
-  return <MessageActionBar isCopied={isCopied} onCopy={onCopy} createdAt={createdAt} className={className} />;
-}
-
-/** HITL Allow/Deny is only for live chat — session detail is a historical replay. */
-function ReadOnlyToolApprovalBar(props: ToolApprovalBarProps) {
-  return <ToolApprovalBar {...props} readOnly />;
-}
-
-/** Nothing will answer a paused approval in a replay, so drop the "Awaiting Response" spinner. */
-function ReadOnlyToolCallCard(props: ToolCallCardProps) {
-  return <ToolCallCard {...props} awaiting={props.approvalSlot ? false : props.awaiting} />;
-}
-
-/** In session detail replay, render any pending MCP authorization prompt in readOnly mode. */
-function ReadOnlyAssistantMessageBubble(props: AssistantMessageBubbleProps) {
-  const McpAuthPrompt = useSlot('McpAuthPrompt');
-  const custom = useAuiState(s => s.message.metadata.custom);
-  const rawServers = custom?.pendingMcpAuth === true ? custom?.mcpServers : undefined;
-  const mcpServers = isMcpServerAuthInfoList(rawServers) ? rawServers : undefined;
-
-  return (
-    <AssistantMessageBubble {...props}>
-      {props.children}
-      {mcpServers != null && mcpServers.length > 0 ? (
-        <McpAuthPrompt servers={mcpServers} readOnly={true} onConnect={() => {}} />
-      ) : null}
-    </AssistantMessageBubble>
-  );
-}
-
-const READ_ONLY_SLOT_OVERRIDES: SlotOverrides = {
-  AssistantMessageBubble: ReadOnlyAssistantMessageBubble,
-  UserMessageActionBar: ReadOnlyUserMessageActionBar,
-  Markdown: ReadOnlyMarkdown,
-  ToolApprovalBar: ReadOnlyToolApprovalBar,
-  ToolCallCard: ReadOnlyToolCallCard,
-};
+import { isSessionTurnListItemVisible, SessionTurnList } from './SessionTurnList.js';
+import { VIRTUALIZE_MESSAGE_THRESHOLD } from './ThreadMessageList.js';
 
 type TurnCreatedEvent = Extract<SessionEventItem['event'], { type: 'turn.created' }>;
 type UserMessageInput = Extract<NonNullable<TurnCreatedEvent['input']>[number], { type: 'user.message' }>;
@@ -241,7 +183,6 @@ export function AgentSessionTimelineContainer({
   sessionMetrics: sessionMetricsHint,
 }: AgentSessionTimelineContainerProps) {
   const server = useServer();
-  const AgentSessionTurnHeader = useSlot('AgentSessionTurnHeader');
   const AgentSessionEventTimeline = useSlot('AgentSessionEventTimeline');
   const AgentSessionMetricsStrip = useSlot('AgentSessionMetricsStrip');
   const MessageListSkeleton = useSlot('MessageListSkeleton');
@@ -252,6 +193,7 @@ export function AgentSessionTimelineContainer({
   const messages = loaded?.sessionId === sessionId ? loaded.messages : undefined;
   const [loadFailed, setLoadFailed] = useState(false);
   const sectionRefs = useRef(new Map<number, HTMLElement>());
+  const turnListRef = useRef<VirtualListHandle>(null);
 
   const allTurnViews = useMemo(() => buildSessionTurnViews(events), [events]);
   const renderableTurnViews = useMemo(() => allTurnViews.filter(turn => turn.renderable), [allTurnViews]);
@@ -274,9 +216,37 @@ export function AgentSessionTimelineContainer({
     [sessionMetricsHint, timelineSegments, allTurnViews],
   );
 
-  const handleSelectTurn = useCallback((index: number) => {
-    sectionRefs.current.get(index)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const turnListItems = useMemo(() => {
+    if (messages === undefined) return [];
+    return renderableTurnViews
+      .map(turn => ({
+        turn: aggregateSessionTurnBand(allTurnViews, turn.turnNumber) ?? turn,
+        messages: messagesForTurn(messages, turn),
+      }))
+      .filter(isSessionTurnListItemVisible);
+  }, [allTurnViews, messages, renderableTurnViews]);
+  // Long replays mount every turn's runtime and markdown at once, so window them past the chat threshold.
+  const virtualizeTurns =
+    turnListItems.length > 1 &&
+    turnListItems.reduce((total, item) => total + item.messages.length, 0) >= VIRTUALIZE_MESSAGE_THRESHOLD;
+
+  const handleSectionMount = useCallback((turnNumber: number, node: HTMLElement | null) => {
+    if (node == null) sectionRefs.current.delete(turnNumber - 1);
+    else sectionRefs.current.set(turnNumber - 1, node);
   }, []);
+
+  const handleSelectTurn = useCallback(
+    (index: number) => {
+      if (virtualizeTurns) {
+        // The target section may be unmounted, so scroll by list position rather than by element.
+        const itemIndex = turnListItems.findIndex(item => item.turn.turnNumber - 1 === index);
+        if (itemIndex >= 0) turnListRef.current?.scrollToIndex(itemIndex, { align: 'start', behavior: 'smooth' });
+        return;
+      }
+      sectionRefs.current.get(index)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    },
+    [turnListItems, virtualizeTurns],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -346,90 +316,14 @@ export function AgentSessionTimelineContainer({
         className="pb-4"
         {...(contentMaxWidth == null ? {} : { contentMaxWidth })}
       >
-        <div className="flex flex-col gap-4">
-          {renderableTurnViews.map(turn => (
-            <SessionTurnSection
-              key={turn.turnId}
-              turn={aggregateSessionTurnBand(allTurnViews, turn.turnNumber) ?? turn}
-              messages={messagesForTurn(messages, turn)}
-              AgentSessionTurnHeader={AgentSessionTurnHeader}
-              onMount={node => {
-                if (node == null) sectionRefs.current.delete(turn.turnNumber - 1);
-                else sectionRefs.current.set(turn.turnNumber - 1, node);
-              }}
-            />
-          ))}
-        </div>
+        <SessionTurnList
+          items={turnListItems}
+          virtualized={virtualizeTurns}
+          handleRef={turnListRef}
+          onSectionMount={handleSectionMount}
+        />
       </ThreadViewportShell>
     </div>
-  );
-}
-
-function SessionTurnSection({
-  turn,
-  messages,
-  AgentSessionTurnHeader,
-  onMount,
-}: {
-  turn: SessionTurnView;
-  messages: ThreadMessageLike[];
-  AgentSessionTurnHeader: ComponentType<{
-    turnNumber: number;
-    totalTokens?: number;
-    inputTokens?: number;
-    outputTokens?: number;
-    cachedTokens?: number;
-    cacheReadTokens?: number;
-    cacheWriteTokens?: number;
-    inputTokensBreakdown?: SessionTurnView['inputTokensBreakdown'];
-    durationMs?: number;
-    totalCostInUsd?: number;
-    modelName?: string;
-  }>;
-  onMount: (node: HTMLElement | null) => void;
-}) {
-  const isRunning = turn.done == null;
-  if (!turn.showHeader && messages.length === 0 && !isRunning) {
-    return null;
-  }
-
-  return (
-    <section ref={onMount} id={`session-turn-${turn.turnNumber}`} className="flex flex-col gap-2">
-      {turn.showHeader ? (
-        <AgentSessionTurnHeader
-          turnNumber={turn.turnNumber}
-          totalTokens={turn.totalTokens}
-          inputTokens={turn.inputTokens}
-          outputTokens={turn.outputTokens}
-          cachedTokens={turn.cachedTokens}
-          cacheReadTokens={turn.cacheReadTokens}
-          cacheWriteTokens={turn.cacheWriteTokens}
-          inputTokensBreakdown={turn.inputTokensBreakdown}
-          durationMs={turn.durationMs}
-          totalCostInUsd={turn.totalCostInUsd}
-          modelName={turn.modelName}
-        />
-      ) : null}
-      {messages.length > 0 ? (
-        <ReadOnlySessionTurnRuntime slotOverrides={READ_ONLY_SLOT_OVERRIDES} messages={messages}>
-          <ThreadPrimitive.Root asChild>
-            <div className="aui-root aui-thread-root flex w-full flex-col">
-              <ThreadPrimitive.Messages>
-                {({ message }) => (message.role === 'user' ? <UserMessageContainer /> : <AssistantMessageContainer />)}
-              </ThreadPrimitive.Messages>
-            </div>
-          </ThreadPrimitive.Root>
-        </ReadOnlySessionTurnRuntime>
-      ) : null}
-      {isRunning ? (
-        <div
-          role="status"
-          className="border-warning-bg bg-warning-bg/10 text-warning-bg inline-flex w-fit max-w-full items-center gap-3 rounded-xl border px-3 py-1.5 text-sm font-medium leading-[1.4]"
-        >
-          Turn is still in running, all events might not be visible
-        </div>
-      ) : null}
-    </section>
   );
 }
 

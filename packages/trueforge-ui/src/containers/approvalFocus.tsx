@@ -13,7 +13,7 @@ import {
   type RefObject,
 } from 'react';
 
-import { findSubAgentAncestorsForApproval } from '../utils/findApprovalAncestors.js';
+import { findApprovalLocation } from '../utils/findApprovalAncestors.js';
 
 const FLASH_MS = 2000;
 const MOUNT_RETRY_MS = 50;
@@ -22,6 +22,8 @@ const MOUNT_RETRY_MAX = 12;
 type ApprovalFocusApi = {
   registerTarget: (approvalId: string, getElement: () => HTMLElement | null) => () => void;
   registerExpand: (toolCallId: string, expand: () => void) => () => void;
+  /** A windowed message list registers this so off-screen messages can be mounted before focusing. */
+  registerScrollToMessage: (scrollToMessage: (messageIndex: number) => void) => () => void;
   focus: (approvalId: string) => void;
   flashingApprovalId: string | null;
 };
@@ -31,6 +33,7 @@ const ApprovalFocusContext = createContext<ApprovalFocusApi | null>(null);
 export function ApprovalFocusProvider({ children }: { children: ReactNode }) {
   const targetsRef = useRef(new Map<string, () => HTMLElement | null>());
   const expandsRef = useRef(new Map<string, () => void>());
+  const scrollToMessageRef = useRef<((messageIndex: number) => void) | null>(null);
   const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [flashingApprovalId, setFlashingApprovalId] = useState<string | null>(null);
@@ -54,6 +57,15 @@ export function ApprovalFocusProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const registerScrollToMessage = useCallback((scrollToMessage: (messageIndex: number) => void) => {
+    scrollToMessageRef.current = scrollToMessage;
+    return () => {
+      if (scrollToMessageRef.current === scrollToMessage) {
+        scrollToMessageRef.current = null;
+      }
+    };
+  }, []);
+
   const startFlash = useCallback((approvalId: string) => {
     if (flashTimerRef.current != null) clearTimeout(flashTimerRef.current);
     setFlashingApprovalId(approvalId);
@@ -73,7 +85,9 @@ export function ApprovalFocusProvider({ children }: { children: ReactNode }) {
 
   const focus = useCallback(
     (approvalId: string) => {
-      const ancestors = findSubAgentAncestorsForApproval(messages, approvalId);
+      const location = findApprovalLocation(messages, approvalId);
+      const ancestors = location?.subAgentAncestors ?? [];
+      let requestedScroll = false;
 
       if (retryTimerRef.current != null) {
         clearInterval(retryTimerRef.current);
@@ -86,7 +100,15 @@ export function ApprovalFocusProvider({ children }: { children: ReactNode }) {
         }
 
         const el = targetsRef.current.get(approvalId)?.() ?? null;
-        if (el == null) return false;
+        if (el == null) {
+          // When the owning message is outside the virtualized window it is not in the DOM,
+          // so scroll it into the window once and let the retry loop find the target after it mounts.
+          if (!requestedScroll && location != null) {
+            requestedScroll = true;
+            scrollToMessageRef.current?.(location.messageIndex);
+          }
+          return false;
+        }
         el.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
         startFlash(approvalId);
         return true;
@@ -112,10 +134,11 @@ export function ApprovalFocusProvider({ children }: { children: ReactNode }) {
     () => ({
       registerTarget,
       registerExpand,
+      registerScrollToMessage,
       focus,
       flashingApprovalId,
     }),
-    [registerTarget, registerExpand, focus, flashingApprovalId],
+    [registerTarget, registerExpand, registerScrollToMessage, focus, flashingApprovalId],
   );
 
   return <ApprovalFocusContext.Provider value={api}>{children}</ApprovalFocusContext.Provider>;

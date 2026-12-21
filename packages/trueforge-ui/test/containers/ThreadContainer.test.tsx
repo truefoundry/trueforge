@@ -2,10 +2,12 @@
 import type { ThreadMessageLike } from '@assistant-ui/react';
 import { render, screen, waitFor } from '@testing-library/react';
 import { useEffect, useRef, type ReactNode } from 'react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { isNewChatView, ThreadContainer } from '@/containers/ThreadContainer.js';
+import { VIRTUALIZE_MESSAGE_THRESHOLD } from '@/containers/ThreadMessageList.js';
 import { ShellModeProvider, useShellMode } from '@/server/ShellModeContext.js';
+import { stubElementLayout } from '../stubElementLayout.js';
 import { RuntimeHarness } from './RuntimeHarness.js';
 
 function EditAgentBootstrap({ children }: { children: ReactNode }) {
@@ -137,5 +139,40 @@ describe('ThreadContainer', () => {
   it('omits the composer while a session-less thread is loading', () => {
     renderThread([], { isLoading: true, composer: <div data-testid="composer-slot" /> });
     expect(screen.queryByTestId('composer-slot')).not.toBeInTheDocument();
+  });
+
+  describe('long conversations', () => {
+    function buildMessages(count: number): ThreadMessageLike[] {
+      return Array.from({ length: count }, (_, index) => ({
+        id: `msg-${index}`,
+        role: index % 2 === 0 ? 'user' : 'assistant',
+        content: `message body ${index}`,
+      }));
+    }
+
+    let restoreLayout: () => void;
+
+    beforeEach(() => {
+      restoreLayout = stubElementLayout({ viewportHeight: 600, rowHeight: 120 });
+    });
+
+    afterEach(() => {
+      restoreLayout();
+    });
+
+    it('mounts every message below the virtualization threshold', () => {
+      renderThread(buildMessages(VIRTUALIZE_MESSAGE_THRESHOLD - 1));
+      expect(screen.getByText('message body 0')).toBeInTheDocument();
+      expect(screen.getByText(`message body ${VIRTUALIZE_MESSAGE_THRESHOLD - 2}`)).toBeInTheDocument();
+    });
+
+    it('windows the list and keeps the latest message mounted past the threshold', async () => {
+      renderThread(buildMessages(300));
+
+      expect(await screen.findByText('message body 0')).toBeInTheDocument();
+      expect(screen.getByText('message body 299')).toBeInTheDocument();
+      expect(screen.queryByText('message body 150')).not.toBeInTheDocument();
+      expect(document.querySelectorAll('[data-slot="virtual-list"] [data-index]').length).toBeLessThan(30);
+    });
   });
 });

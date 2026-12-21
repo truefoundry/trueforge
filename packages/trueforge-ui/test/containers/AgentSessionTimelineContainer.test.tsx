@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AgentSessionTimelineContainer } from '@/containers/AgentSessionTimelineContainer.js';
 import { ServerProvider } from '@/server/ServerContext.js';
 import type { SessionEventItem } from '@/server/types.js';
 import { SlotsProvider } from '@/theme/SlotsProvider.js';
 import { createMockAgentUIServer } from '../server/mockServer.js';
+import { stubElementLayout } from '../stubElementLayout.js';
 
 type TurnDoneEvent = Extract<SessionEventItem['event'], { type: 'turn.done' }>;
 
@@ -152,6 +153,9 @@ const groupingEvents: SessionEventItem[] = [
     },
   },
 ];
+
+/** Matches any scroll offset far enough down to prove an unmounted turn was targeted. */
+const pastFirstScreens = { asymmetricMatch: (value: unknown) => typeof value === 'number' && value > 5000 };
 
 describe('AgentSessionTimelineContainer', () => {
   it('passes grouped turns to the timeline slot and scrolls on select', async () => {
@@ -926,5 +930,83 @@ describe('AgentSessionTimelineContainer', () => {
     expect(screen.getByRole('button', { name: /Connect/ })).toBeDisabled();
     expect(screen.getByText('MCP authorization completed')).toBeInTheDocument();
     expect(screen.getByText('Hello! How can I help you today?')).toBeInTheDocument();
+  });
+
+  describe('long sessions', () => {
+    let restoreLayout: () => void;
+
+    beforeEach(() => {
+      restoreLayout = stubElementLayout({ viewportHeight: 600, rowHeight: 300 });
+    });
+
+    afterEach(() => {
+      restoreLayout();
+    });
+
+    function buildLongSession(turnCount: number): SessionEventItem[] {
+      return Array.from({ length: turnCount }, (_, index): SessionEventItem[] => {
+        const turnId = `long-turn-${index}`;
+        return [
+          {
+            turnId,
+            event: {
+              type: 'turn.created',
+              id: `${turnId}-created`,
+              turnId,
+              previousTurnId: index === 0 ? null : `long-turn-${index - 1}`,
+              input: [{ type: 'user.message', content: `request ${index}` }],
+              state: { status: 'running' },
+              createdAt: '2026-01-01T00:00:00.000Z',
+              threadId: null,
+            },
+          },
+          {
+            turnId,
+            event: {
+              type: 'model.message',
+              id: `${turnId}-model`,
+              threadId: 'main',
+              content: `response ${index}`,
+              createdAt: '2026-01-01T00:00:01.000Z',
+            },
+          },
+          {
+            turnId,
+            event: { type: 'turn.done', id: `${turnId}-done`, state: doneState, createdAt: doneState.completedAt },
+          },
+        ];
+      }).flat();
+    }
+
+    it('windows turn sections and scrolls to an unmounted turn from the timeline', async () => {
+      const { container } = render(
+        <SlotsProvider
+          overrides={{
+            AgentSessionEventTimeline: ({ onSelectTurn }) => (
+              <button type="button" onClick={() => onSelectTurn?.(25)}>
+                jump to turn 26
+              </button>
+            ),
+          }}
+        >
+          <ServerProvider server={createMockAgentUIServer()}>
+            <AgentSessionTimelineContainer sessionId="sess-long" events={buildLongSession(30)} />
+          </ServerProvider>
+        </SlotsProvider>,
+      );
+
+      expect(await screen.findByText('request 0')).toBeInTheDocument();
+      expect(screen.queryByText('response 29')).not.toBeInTheDocument();
+      expect(container.querySelectorAll('[data-slot="virtual-list"] > [data-index]').length).toBeLessThan(10);
+
+      const scrollRoot = container.querySelector<HTMLElement>('[data-slot="agent-session-scroll"]');
+      if (scrollRoot == null) throw new Error('scroll root missing');
+
+      const scrollTo = vi.spyOn(scrollRoot, 'scrollTo').mockImplementation(() => {});
+
+      fireEvent.click(screen.getByRole('button', { name: 'jump to turn 26' }));
+
+      expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ top: pastFirstScreens }));
+    });
   });
 });

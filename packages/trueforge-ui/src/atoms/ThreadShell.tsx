@@ -2,6 +2,9 @@ import { forwardRef, type ComponentPropsWithRef, type CSSProperties, type ReactN
 
 import { cn } from './lib/cn.js';
 
+/** Locates the scroll root from descendants that need to follow or restore its scroll position. */
+export const THREAD_VIEWPORT_SELECTOR = '[data-slot="aui_thread-viewport"]';
+
 const THREAD_MAX_WIDTH = '44rem';
 const THREAD_CONTENT_MAX_WIDTH = `var(--thread-max-width, ${THREAD_MAX_WIDTH})`;
 

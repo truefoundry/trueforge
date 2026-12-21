@@ -10,31 +10,13 @@ import { useOptionalShellMode } from '../server/ShellModeContext.js';
 import { useSlot } from '../theme/SlotsProvider.js';
 import { isNewChatView } from '../utils/isNewChatView.js';
 import { ApprovalFocusProvider } from './approvalFocus.js';
-import { AssistantMessageContainer } from './AssistantMessageContainer.js';
 import { FilePreviewHost } from './FilePreviewHost.js';
 import { HistoryLoaderContainer } from './HistoryLoaderContainer.js';
 import { ResumeUnavailableContainer } from './ResumeUnavailableContainer.js';
 import { SessionArtifactsContainer } from './SessionArtifactsContainer.js';
-import { UserEditComposerContainer } from './UserEditComposerContainer.js';
-import { UserMessageContainer } from './UserMessageContainer.js';
+import { ThreadMessageList } from './ThreadMessageList.js';
 
 export { isNewChatView } from '../utils/isNewChatView.js';
-
-/** Mount-only lift. Keyed by message.id via ThreadPrimitive.Messages — not content (streaming). */
-function AnimatedMessageShell({ children }: { children: ReactNode }) {
-  return <div className="animate-in fade-in slide-in-from-bottom-1 fill-mode-both duration-200">{children}</div>;
-}
-
-function ThreadMessage({ isEditing }: { isEditing: boolean }) {
-  const role = useAuiState(s => s.message.role);
-  if (role === 'user') {
-    if (isEditing) {
-      return <UserEditComposerContainer />;
-    }
-    return <UserMessageContainer />;
-  }
-  return <AssistantMessageContainer />;
-}
 
 export type ThreadContainerProps = {
   /** Composer for the empty-welcome and docked bottom areas. `<Thread />` passes `<ComposerContainer />`. */
@@ -90,13 +72,7 @@ export function ThreadContainer({ composer }: ThreadContainerProps) {
                           <>
                             <HistoryLoaderContainer />
                             <MessageGroup>
-                              <ThreadPrimitive.Messages>
-                                {({ message }) => (
-                                  <AnimatedMessageShell>
-                                    <ThreadMessage isEditing={message.role === 'user' && message.composer.isEditing} />
-                                  </AnimatedMessageShell>
-                                )}
-                              </ThreadPrimitive.Messages>
+                              <ThreadMessageList />
                               <ResumeUnavailableContainer />
                             </MessageGroup>
                           </>
