@@ -3,6 +3,7 @@ const THREAD_CONTENT_SELECTOR = '[data-slot="aui_thread-content"]';
 const VIRTUAL_LIST_SELECTOR = '[data-slot="virtual-list"]';
 /** Keep correcting while prepended virtual rows replace their estimated heights. */
 const HOLD_MS = 800;
+const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ', 'Spacebar']);
 
 export type HistoryScrollAnchor = {
   messageId: string;
@@ -133,21 +134,22 @@ export function holdHistoryScrollAnchor({
   fallback: HistoryScrollFallback;
 }): () => void {
   let stopped = false;
-  let anchoredOnce = false;
   let frameId = 0;
   let framesLeft = 12;
   let disconnect = () => {};
   let timeoutId = 0;
+  let expectedScrollTop = viewport.scrollTop;
 
   const apply = () => {
     if (stopped) return;
-    const anchored = restoreHistoryScrollAnchor({
+    // If measurement unmounts the anchored virtual row, keep the height fallback
+    // so the viewport can move back far enough for that row to remount.
+    restoreHistoryScrollAnchor({
       viewport,
       anchor,
       fallback,
-      allowFallback: !anchoredOnce,
     });
-    if (anchored) anchoredOnce = true;
+    expectedScrollTop = viewport.scrollTop;
   };
 
   const stop = () => {
@@ -155,9 +157,23 @@ export function holdHistoryScrollAnchor({
     stopped = true;
     viewport.removeEventListener('wheel', stop);
     viewport.removeEventListener('touchmove', stop);
+    viewport.removeEventListener('pointerdown', stop);
+    viewport.removeEventListener('scroll', onScroll);
+    window.removeEventListener('keydown', onKeyDown);
     disconnect();
     window.clearTimeout(timeoutId);
     if (frameId !== 0) window.cancelAnimationFrame(frameId);
+  };
+
+  const onScroll = () => {
+    if (stopped) return;
+    // Programmatic restore also fires scroll; only a moved viewport means the
+    // user took over with the keyboard, scrollbar, or another scroller.
+    if (Math.abs(viewport.scrollTop - expectedScrollTop) > 1) stop();
+  };
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (SCROLL_KEYS.has(event.key)) stop();
   };
 
   const tick = () => {
@@ -171,6 +187,9 @@ export function holdHistoryScrollAnchor({
   apply();
   viewport.addEventListener('wheel', stop, { passive: true });
   viewport.addEventListener('touchmove', stop, { passive: true });
+  viewport.addEventListener('pointerdown', stop, { passive: true });
+  viewport.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('keydown', onKeyDown);
   disconnect = observeAnchorLayout({ viewport, anchor, onChange: apply });
   timeoutId = window.setTimeout(stop, HOLD_MS);
   frameId = window.requestAnimationFrame(tick);

@@ -204,4 +204,73 @@ describe('historyScrollAnchor', () => {
     expect(viewport.scrollTop).toBe(280);
     stop();
   });
+
+  it('stops restoring after keyboard or scrollbar scrolling', () => {
+    const visible = { id: 'visible', top: 80, height: 160 };
+    const messages: LayoutMessage[] = [visible];
+    const viewport = renderViewport(messages);
+    viewport.scrollTop = 80;
+    stubViewportLayout({ viewport, messages, scrollHeight: () => 500 });
+    const observers: Array<() => void> = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class implements ResizeObserver {
+        constructor(private readonly callback: ResizeObserverCallback) {
+          observers.push(() => this.callback([], this));
+        }
+        observe() {}
+        disconnect() {}
+        unobserve() {}
+      },
+    );
+
+    const stop = holdHistoryScrollAnchor({
+      viewport,
+      anchor: captureHistoryScrollAnchor(viewport),
+      fallback: { prevScrollHeight: 500, prevScrollTop: 80 },
+    });
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown' }));
+    viewport.scrollTop = 180;
+    viewport.dispatchEvent(new Event('scroll'));
+    visible.top = 280;
+    stubViewportLayout({ viewport, messages, scrollHeight: () => 700 });
+    observers.forEach(notify => notify());
+
+    expect(viewport.scrollTop).toBe(180);
+    stop();
+  });
+
+  it('keeps correcting after measurement unmounts the anchored message', () => {
+    const visible = { id: 'visible', top: 80, height: 160 };
+    const messages: LayoutMessage[] = [visible];
+    const viewport = renderViewport(messages);
+    viewport.scrollTop = 80;
+    stubViewportLayout({ viewport, messages, scrollHeight: () => 500 });
+    const observers: Array<() => void> = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class implements ResizeObserver {
+        constructor(private readonly callback: ResizeObserverCallback) {
+          observers.push(() => this.callback([], this));
+        }
+        observe() {}
+        disconnect() {}
+        unobserve() {}
+      },
+    );
+
+    const stop = holdHistoryScrollAnchor({
+      viewport,
+      anchor: captureHistoryScrollAnchor(viewport),
+      fallback: { prevScrollHeight: 500, prevScrollTop: 80 },
+    });
+
+    viewport.replaceChildren();
+    stubViewportLayout({ viewport, messages: [], scrollHeight: () => 700 });
+    observers.forEach(notify => notify());
+
+    expect(viewport.scrollTop).toBe(280);
+    stop();
+  });
 });

@@ -1,5 +1,6 @@
 'use client';
 
+import { useAuiState } from '@assistant-ui/react';
 import { useTrueForgeHistoryPagination } from '@truefoundry/trueforge-assistant-ui-runtime';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -29,21 +30,31 @@ function waitForAnimationFrame(): Promise<void> {
 export function HistoryLoaderContainer() {
   const HistoryLoader = useSlot('HistoryLoader');
   const { hasOlderHistory, isLoadingOlderHistory, loadOlderHistory } = useTrueForgeHistoryPagination();
+  const remoteId = useAuiState(s => s.threadListItem.remoteId);
 
   const [sentinel, setSentinel] = useState<HTMLDivElement | null>(null);
   const inflightRef = useRef(false);
   const stopHoldRef = useRef<(() => void) | null>(null);
+  const loadGenerationRef = useRef(0);
 
-  useEffect(
-    () => () => {
-      stopHoldRef.current?.();
-    },
-    [],
-  );
+  const abandonPendingRestore = useCallback(() => {
+    loadGenerationRef.current += 1;
+    inflightRef.current = false;
+    stopHoldRef.current?.();
+    stopHoldRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    // This cleanup runs on unmount and when the open session changes. The thread
+    // viewport stays mounted across those switches, so a delayed restore from the
+    // previous load must not move the new session's scroll position.
+    return () => abandonPendingRestore();
+  }, [abandonPendingRestore, remoteId]);
 
   const maybeLoadOlder = useCallback(async () => {
     if (inflightRef.current) return;
     inflightRef.current = true;
+    const generation = loadGenerationRef.current;
 
     const viewport = sentinel?.closest<HTMLElement>(THREAD_VIEWPORT_SELECTOR) ?? null;
     const prevScrollHeight = viewport?.scrollHeight ?? 0;
@@ -57,7 +68,8 @@ export function HistoryLoaderContainer() {
       // virtual estimates and then at measured height.
       await waitForAnimationFrame();
       await waitForAnimationFrame();
-      if (viewport == null) return;
+      if (generation !== loadGenerationRef.current) return;
+      if (viewport == null || !viewport.isConnected) return;
       stopHoldRef.current?.();
       stopHoldRef.current = holdHistoryScrollAnchor({
         viewport,
@@ -67,7 +79,9 @@ export function HistoryLoaderContainer() {
     } catch {
       // Runtime surfaces the error via onError; the sentinel stays retryable.
     } finally {
-      inflightRef.current = false;
+      if (generation === loadGenerationRef.current) {
+        inflightRef.current = false;
+      }
     }
   }, [sentinel, loadOlderHistory]);
 

@@ -175,4 +175,62 @@ describe('HistoryLoaderContainer', () => {
     expect(anchorTop - viewport.scrollTop).toBe(0);
     viewport.remove();
   });
+
+  it('does not restore a stale history anchor after the loader unmounts', async () => {
+    const viewport = document.createElement('div');
+    viewport.dataset['slot'] = 'aui_thread-viewport';
+    let scrollTop = 40;
+    Object.defineProperty(viewport, 'scrollTop', {
+      configurable: true,
+      get: () => scrollTop,
+      set: (value: number) => {
+        scrollTop = value;
+      },
+    });
+    Object.defineProperty(viewport, 'scrollTo', {
+      configurable: true,
+      value: (options?: ScrollToOptions | number) => {
+        if (typeof options === 'number') {
+          viewport.scrollTop = options;
+          return;
+        }
+        if (options?.top != null) viewport.scrollTop = options.top;
+      },
+    });
+    viewport.getBoundingClientRect = () => ({
+      top: 0,
+      bottom: 400,
+      left: 0,
+      right: 320,
+      width: 320,
+      height: 400,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    let resolveLoad: (() => void) | undefined;
+    const loadOlderHistory = vi.fn().mockImplementation(
+      () =>
+        new Promise<void>(resolve => {
+          resolveLoad = resolve;
+        }),
+    );
+
+    Object.defineProperty(viewport, 'scrollHeight', { configurable: true, get: () => 600 });
+    document.body.append(viewport);
+    const view = render(<Harness hasOlderHistory={true} loadOlderHistory={loadOlderHistory} />, {
+      container: viewport,
+    });
+
+    observerCallbacks.forEach(cb => cb([{ isIntersecting: true }]));
+    await waitFor(() => expect(loadOlderHistory).toHaveBeenCalledTimes(1));
+    view.unmount();
+    Object.defineProperty(viewport, 'scrollHeight', { configurable: true, get: () => 900 });
+    resolveLoad?.();
+    await new Promise(resolve => setTimeout(resolve, 50));
+
+    expect(viewport.scrollTop).toBe(40);
+    viewport.remove();
+  });
 });
