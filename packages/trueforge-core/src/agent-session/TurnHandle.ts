@@ -815,7 +815,12 @@ export class TurnHandle<TTransaction = never, TTurnCustom extends object = Recor
         // re-emitted on every reconnect, so carrying the full policy map would inflate each one.
         const connectionEvent: MCPInitializeEvent = {
           ...event,
-          mcp_servers: event.mcp_servers.map(({ approval_policies: _approvalPolicies, ...connection }) => connection),
+          mcp_servers: event.mcp_servers.map(server => ({
+            id: server.id,
+            name: server.name,
+            session_id: server.session_id,
+            transport_type: server.transport_type,
+          })),
         };
         await this.writeStore('append', () =>
           this.store.withTransaction(async transaction => {

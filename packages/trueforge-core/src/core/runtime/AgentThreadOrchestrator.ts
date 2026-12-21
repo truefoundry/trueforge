@@ -290,8 +290,9 @@ export class AgentThreadOrchestrator {
   }
 
   // Pure: every `server_name` must match an approval tool set on some thread, and every
-  // `(server_name, name)` must match an open pending approval tool call. Returns one
-  // error string per invalid entry (empty when all valid). Applies nothing.
+  // `(server_name, name)` must match an open pending approval: a parked call in a thread's
+  // context or a Code Mode call parked in the broker. Returns one error string per invalid
+  // entry (empty when all valid). Applies nothing.
   private validateApprovalPolicies(policies: ToolApprovalPolicyItem[]): string[] {
     const knownServerNames = new Set<string>();
     const pendingToolsByServer = new Map<string, Set<string>>();
@@ -315,7 +316,11 @@ export class AgentThreadOrchestrator {
         errors.push(`policies[${String(index)}]: unknown server_name '${policy.server_name}'`);
         return;
       }
-      if (!pendingToolsByServer.get(policy.server_name)?.has(policy.name)) {
+      const pendingInContext = pendingToolsByServer.get(policy.server_name)?.has(policy.name) === true;
+      const pendingInCodeMode =
+        (this.codeModeApprovalBroker?.pendingIdsForTool({ serverName: policy.server_name, toolName: policy.name })
+          .length ?? 0) > 0;
+      if (!pendingInContext && !pendingInCodeMode) {
         errors.push(
           `policies[${String(index)}]: tool '${policy.name}' on server '${policy.server_name}' has no open pending approval`,
         );
