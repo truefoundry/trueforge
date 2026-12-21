@@ -18,7 +18,7 @@ Runs started by a [schedule](/schedules) appear here too, marked **Scheduled run
 
 ## Session detail
 
-Click a session to open it. The detail view has three parts.
+Click a session to open its summary metrics, event timeline, and transcript.
 
 ### Summary metrics
 
@@ -37,6 +37,10 @@ Together they make it easy to pinpoint where a run failed, whether a turn was ca
 <Frame caption="A session opened for inspection: summary metrics, the event timeline, and the turn-by-turn transcript.">
   ![A session detail view with summary metrics (turns, duration, tokens, context, tool calls, subagents, errors), an event-type timeline, and the turn-by-turn transcript with expandable agent steps](/images/sessions-detail.png)
 </Frame>
+
+### Artifacts and outputs
+
+When Artifacts is available, open **Artifacts** in the session detail header to see the run's files. **Outputs** lists files produced in the sandbox. **Saved artifacts** lists the files and folders saved from the session. See [Save and share agent artifacts](/artifacts) to learn how to keep a file after the sandbox is deleted.
 
 ## Resuming a run
 
@@ -66,7 +70,7 @@ Open the session and click **Share**.
 
 Opening the share link shows a read-only view of the session: its summary metrics, event timeline, and transcript.
 
-They can't send messages, resume the run, edit or delete the session, download sandbox files, or change who it's shared with. Shared sessions don't appear in their sessions list, so they open them from the link.
+They can't send messages, resume the run, edit or delete the session, download sandbox files, or change who it's shared with. Shared sessions don't appear in their sessions list, so they open them from the link. Saved artifacts have [separate access controls](/artifacts#share-an-artifact); sharing the session doesn't give viewers access to them.
 
 Changes to access take effect immediately. While general access is **Everyone within** your tenant, everyone in the tenant can still open the session, including people you removed. Switch to **Restricted** to limit it to the people you added.
 

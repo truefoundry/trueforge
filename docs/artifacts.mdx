@@ -1,0 +1,55 @@
+---
+title: 'Save and share agent artifacts'
+sidebarTitle: 'Artifacts'
+description: 'Save files from an agent chat, share them with others, and reuse them in another chat.'
+---
+
+An **artifact** is a file or folder you save from an agent's sandbox. For example, you can save an HTML report, share it with a teammate, then attach it to another chat to update it. Saved artifacts stay available after the sandbox is deleted.
+
+| In the Artifacts panel | What it contains |
+| --- | --- |
+| **Outputs** | Files the agent produced in the current session. They still live in the [sandbox](/sandbox#lifecycle) and aren't saved automatically. Downloading an output doesn't save it as an artifact. |
+| **Saved artifacts** | Files or folders saved from this session. You can also find them on the **Artifacts** page in the sidebar. |
+
+<Note>
+  Artifacts are available on TrueFoundry Cloud for tenants with the feature enabled. The agent must have a sandbox and [Artifacts enabled](#enable-artifacts).
+</Note>
+
+## Enable Artifacts
+
+- **New Chat:** Artifacts is on by default when the tenant has access and the chat has a sandbox. To turn it off, open **+ → Connectors** and switch off **Artifacts** under **Built-in**.
+- **Saved agents:** In **Runtime Config**, turn on **Sandbox**, then enable **Artifacts** next to **File downloads**. If you turn off the sandbox, Artifacts turns off too.
+- **API:** In the [agent spec](/create-agent/overview#config), set `config.sandbox.enabled` and `config.artifacts.enabled` to `true`. Both default to `false` in the spec.
+
+## Save an output
+
+1. Ask the agent to create a file. For example: “Create a one-page HTML report for this week's project status with sections for progress, risks, and next steps.”
+2. Use the save control on the file preview. You can also ask the agent to save the file: “Save the HTML report as an artifact named Weekly status report.”
+3. Open the chat's **Artifacts** panel and look under **Saved artifacts**. You can also open **Artifacts** from the sidebar to find it later.
+
+New artifacts are private to their creator until shared.
+
+## Share an artifact
+
+1. Open **Artifacts** from the sidebar and choose **Share** from the artifact's row menu.
+2. Add specific people by name or email, or change **General access** from **Restricted** to **Everyone within** your tenant. People you add start with **Can view**. For tenant-wide access, choose **Can view** or **Can edit**.
+3. Copy the **Share URL** and send it to the people who should open it. The link doesn't grant access on its own.
+
+| Access | What it allows |
+| --- | --- |
+| **Can view** | Open and read the artifact. |
+| **Can edit** | View and update the artifact and its files. |
+| **Can manage** | Edit the artifact and change who can access it. |
+
+You must own the artifact or have **Can manage** access to share it. Sharing a folder artifact grants access to the whole artifact, not to selected files. [Sharing a session](/sessions#sharing-a-session) doesn't grant access to its artifacts.
+
+## Reuse or update an artifact
+
+1. In a chat with Artifacts enabled, open the **+** menu in the composer and choose **Add artifact**.
+2. Select an artifact you can view, then tell the agent what to do with it. For example: “Add this week's milestones to the attached report and save the changes to the same artifact.”
+
+To update an existing artifact, you must own it or have **Can edit** or **Can manage** access. Saving changes to the same artifact creates a new version rather than a separate artifact.
+
+## Use the API
+
+Use [List artifacts](/api-reference/artifacts/list-artifacts) to find artifacts you can read, or [List session artifacts](/api-reference/agent-sessions/list-session-artifacts) to find saved artifacts associated with a session.
