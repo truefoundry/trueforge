@@ -660,6 +660,26 @@ describe('orchestration: a policy that lands mid-pause resolves an existing pend
     ).rejects.toThrow(/unknown server_name/);
     expect(toolSet.getApprovalPolicies()).toEqual({});
   });
+
+  it('send() rejects a policy for a tool with no open pending approval and applies nothing (fail-closed)', async () => {
+    const { orchestrator, toolSet } = makeApprovalHarnessWithUserToolSet(ROOT_FINAL);
+
+    await expect(
+      (async () => {
+        for await (const _batch of orchestrator.send([
+          {
+            type: EventType.USER_TOOL_APPROVAL_POLICY,
+            id: newEventId(),
+            created_at: new Date().toISOString(),
+            policies: [{ server_name: toolSet.name, name: 'non_existent_tool', policy: { type: 'allow_session' } }],
+          },
+        ])) {
+          void _batch;
+        }
+      })(),
+    ).rejects.toThrow(/has no open pending approval/);
+    expect(toolSet.getApprovalPolicies()).toEqual({});
+  });
 });
 
 describe('orchestration: a policy that lands while the root is finishing', () => {

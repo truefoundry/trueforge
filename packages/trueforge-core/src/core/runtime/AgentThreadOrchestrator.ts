@@ -289,13 +289,23 @@ export class AgentThreadOrchestrator {
     yield* thread.send(messages);
   }
 
-  // Pure: every `server_name` must match an approval tool set on some thread. Returns one
-  // error string per unknown name (empty when all valid). Applies nothing.
+  // Pure: every `server_name` must match an approval tool set on some thread, and every
+  // `(server_name, name)` must match an open pending approval tool call. Returns one
+  // error string per invalid entry (empty when all valid). Applies nothing.
   private validateApprovalPolicies(policies: ToolApprovalPolicyItem[]): string[] {
     const knownServerNames = new Set<string>();
+    const pendingToolsByServer = new Map<string, Set<string>>();
     for (const thread of this.agentThreads.values()) {
       for (const toolSet of thread.getToolSets().filter(t => t.supportsApprovals)) {
         knownServerNames.add(toolSet.name);
+      }
+      for (const pending of thread.getPendingApprovalTools()) {
+        let tools = pendingToolsByServer.get(pending.server_name);
+        if (tools === undefined) {
+          tools = new Set<string>();
+          pendingToolsByServer.set(pending.server_name, tools);
+        }
+        tools.add(pending.name);
       }
     }
 
@@ -303,6 +313,12 @@ export class AgentThreadOrchestrator {
     policies.forEach((policy, index) => {
       if (!knownServerNames.has(policy.server_name)) {
         errors.push(`policies[${String(index)}]: unknown server_name '${policy.server_name}'`);
+        return;
+      }
+      if (!pendingToolsByServer.get(policy.server_name)?.has(policy.name)) {
+        errors.push(
+          `policies[${String(index)}]: tool '${policy.name}' on server '${policy.server_name}' has no open pending approval`,
+        );
       }
     });
     return errors;

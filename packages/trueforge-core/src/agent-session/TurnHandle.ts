@@ -4,6 +4,7 @@
 import { AgentHarnessError } from '../core/errors';
 import type {
   MCPAuthRequiredEvent,
+  MCPInitializeEvent,
   MCPServerInitInfo,
   ModelMessageDeltaEvent,
   ThreadDoneEvent,
@@ -810,6 +811,12 @@ export class TurnHandle<TTransaction = never, TTurnCustom extends object = Recor
       }
 
       case HarnessEventType.MCP_INITIALIZE: {
+        // Approval policies belong on the checkpoint only; the event announces connections and is
+        // re-emitted on every reconnect, so carrying the full policy map would inflate each one.
+        const connectionEvent: MCPInitializeEvent = {
+          ...event,
+          mcp_servers: event.mcp_servers.map(({ approval_policies: _approvalPolicies, ...connection }) => connection),
+        };
         await this.writeStore('append', () =>
           this.store.withTransaction(async transaction => {
             await this.store.patchMCPServers(
@@ -825,10 +832,10 @@ export class TurnHandle<TTransaction = never, TTurnCustom extends object = Recor
               },
               transaction,
             );
-            await this.store.appendToEvents({ ...scope, events: [event] }, transaction);
+            await this.store.appendToEvents({ ...scope, events: [connectionEvent] }, transaction);
           }),
         );
-        yield event;
+        yield connectionEvent;
         return;
       }
 
