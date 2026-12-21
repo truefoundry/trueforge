@@ -449,7 +449,6 @@ export class PostgresSandboxEnvironmentStore implements ISandboxEnvironmentStore
         ON tip.environment_id = version.environment_id
        AND tip.version = version.version
       WHERE version.status = 'pending'
-        AND environment.lifecycle_stage = 'active'
       ORDER BY version.created_at ASC
     `.execute(db);
     return rows.rows.map(row => row.id);
@@ -470,11 +469,12 @@ export class PostgresSandboxEnvironmentStore implements ISandboxEnvironmentStore
         'ver.environment_id',
         'ver.version',
         'ver.external_ref',
+        'env.lifecycle_stage',
+        'env.updated_at as environment_updated_at',
         'ver.manifest',
         'ver.internal_metadata',
       ])
       .where('ver.id', '=', input.environment_version_id)
-      .where('env.lifecycle_stage', '=', 'active')
       .executeTakeFirst();
     if (!row) {
       return undefined;
@@ -486,6 +486,7 @@ export class PostgresSandboxEnvironmentStore implements ISandboxEnvironmentStore
       environment_name: row.environment_name,
       version: row.version,
       external_ref: row.external_ref,
+      environment_deleted_at: row.lifecycle_stage === 'deleted' ? row.environment_updated_at.toISOString() : null,
       manifest: parseStoredSandboxEnvironmentManifest(row.manifest),
       internal_metadata: SandboxEnvironmentVersionInternalMetadataSchema.parse(row.internal_metadata),
     };
@@ -635,6 +636,19 @@ export class PostgresSandboxEnvironmentStore implements ISandboxEnvironmentStore
     input: MarkSandboxEnvironmentVersionReadyInput,
     db: Transaction<Database>,
   ): Promise<SandboxEnvironmentWithVersion | undefined> {
+    // Locks the parent against a concurrent delete. A deleted environment's version stays pending,
+    // so the build loop still deletes its snapshot.
+    const parent = await db
+      .selectFrom('sandbox_environment as env')
+      .innerJoin('sandbox_environment_version as ver', 'ver.environment_id', 'env.id')
+      .select('env.id')
+      .where('ver.id', '=', input.environment_version_id)
+      .where('env.lifecycle_stage', '=', 'active')
+      .forUpdate('env')
+      .executeTakeFirst();
+    if (!parent) {
+      return undefined;
+    }
     const versionRow = await db
       .updateTable('sandbox_environment_version')
       .set({
@@ -841,6 +855,45 @@ export class PostgresSandboxEnvironmentStore implements ISandboxEnvironmentStore
       },
       internal_metadata: { secrets },
     };
+  }
+
+  async listVersionExternalRefs(
+    input: { environment_id: string },
+    transaction?: Transaction<Database>,
+  ): Promise<string[]> {
+    const db = transaction ?? this.#db;
+    const rows = await db
+      .selectFrom('sandbox_environment_version')
+      .select('external_ref')
+      .distinct()
+      .where('environment_id', '=', input.environment_id)
+      .execute();
+    return rows.map(row => row.external_ref);
+  }
+
+  async listExternalRefsInUse(
+    input: { external_refs: readonly string[] },
+    transaction?: Transaction<Database>,
+  ): Promise<string[]> {
+    if (input.external_refs.length === 0) {
+      return [];
+    }
+    const db = transaction ?? this.#db;
+    const rows = await db
+      .selectFrom('sandbox_environment_version as ver')
+      .innerJoin('sandbox_environment as env', 'env.id', 'ver.environment_id')
+      .select('ver.external_ref')
+      .distinct()
+      .where('env.lifecycle_stage', '=', 'active')
+      .where('ver.external_ref', 'in', [...input.external_refs])
+      .where(eb =>
+        eb.or([
+          eb('ver.version', '=', eb.ref('env.active_version')),
+          eb.and([eb('ver.status', '=', 'pending'), eb('ver.version', '>', eb.ref('env.active_version'))]),
+        ]),
+      )
+      .execute();
+    return rows.map(row => row.external_ref);
   }
 
   async listSecretsByEnvironment(

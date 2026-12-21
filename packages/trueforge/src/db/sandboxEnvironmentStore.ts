@@ -115,6 +115,8 @@ export interface SandboxEnvironmentVersionForProgress {
   external_ref: string;
   manifest: StoredSandboxEnvironmentManifest;
   internal_metadata: SandboxEnvironmentVersionInternalMetadata;
+  /** When the environment was deleted while this version was pending; its build is then only cleaned up. */
+  environment_deleted_at: string | null;
 }
 
 export interface GetSandboxEnvironmentVersionInput {
@@ -303,9 +305,12 @@ export interface ISandboxEnvironmentStore<TTransaction = never> {
     input: UpsertSandboxEnvironmentInput,
     transaction?: TTransaction,
   ): Promise<SandboxEnvironmentWithVersion>;
-  /** Latest pending version id per environment across tenants (oldest first). */
+  /**
+   * Latest pending version id per environment across tenants (oldest first), deleted environments
+   * included so a build still running at delete time gets its snapshot cleaned up.
+   */
   listLatestPendingVersions(transaction?: TTransaction): Promise<string[]>;
-  /** Version row + parent fields for controller progress. */
+  /** Version row + parent fields for controller progress, also when the environment was deleted. */
   getSandboxEnvironmentVersion(
     input: GetSandboxEnvironmentVersionInput,
     transaction?: TTransaction,
@@ -327,6 +332,13 @@ export interface ISandboxEnvironmentStore<TTransaction = never> {
    * environment matched, and refuses to delete the tenant's default environment.
    */
   deleteEnvironment(input: DeleteSandboxEnvironmentInput): Promise<string | undefined>;
+  /** Distinct `external_ref`s of every version of an environment, deleted or not. */
+  listVersionExternalRefs(input: { environment_id: string }, transaction?: TTransaction): Promise<string[]>;
+  /**
+   * The subset of `external_refs` that an active environment, in any tenant, still needs: its
+   * active version, or a pending version newer than it.
+   */
+  listExternalRefsInUse(input: { external_refs: readonly string[] }, transaction?: TTransaction): Promise<string[]>;
   listSecretsByEnvironment(
     input: { environment_id: string },
     transaction?: TTransaction,

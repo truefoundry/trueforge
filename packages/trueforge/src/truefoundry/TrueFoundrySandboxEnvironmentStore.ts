@@ -308,6 +308,14 @@ export class TrueFoundrySandboxEnvironmentStore<
     return this.#persistence.deleteEnvironment(input);
   }
 
+  listVersionExternalRefs(input: { environment_id: string }, transaction?: TTransaction): Promise<string[]> {
+    return this.#persistence.listVersionExternalRefs(input, transaction);
+  }
+
+  listExternalRefsInUse(input: { external_refs: readonly string[] }, transaction?: TTransaction): Promise<string[]> {
+    return this.#persistence.listExternalRefsInUse(input, transaction);
+  }
+
   listSecretsByEnvironment(
     input: { environment_id: string },
     transaction?: TTransaction,
