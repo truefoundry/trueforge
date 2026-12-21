@@ -3,4 +3,4 @@
 '@truefoundry/trueforge': patch
 ---
 
-Artifact push, pull, list, and update calls now report `tfg_artifact_operations_total` and `tfg_artifact_operation_duration_seconds` by operation and outcome on `GET /metrics`.
+Artifact push, pull, list, and update calls now report `tfg_artifact_operations_total` and `tfg_artifact_operation_duration_seconds` on `GET /metrics`. The `outcome` label separates `success`, `rejected` (caller error), `storage_error` (object store), `transfer_error` (sandbox upload or download), and `error`.

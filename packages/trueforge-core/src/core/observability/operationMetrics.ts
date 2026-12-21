@@ -76,8 +76,12 @@ export type ParallelWebOutcome = 'success' | 'error';
 /** Artifact tool call. Artifact ids, tenant ids, and file names stay off the label. */
 export type ArtifactOperation = 'push' | 'pull' | 'list' | 'update';
 
-/** `error` covers any failed tool response, including caller errors such as a missing artifact. */
-export type ArtifactOperationOutcome = 'success' | 'error';
+/**
+ * `rejected` is a caller error such as a missing artifact or no access. `storage_error` is an object
+ * store failure (access denied, missing bucket, no files under the stored prefix). `transfer_error`
+ * is a sandbox upload or download failure. `error` is anything else that failed.
+ */
+export type ArtifactOperationOutcome = 'success' | 'rejected' | 'storage_error' | 'transfer_error' | 'error';
 
 /** How a Code Mode approval ended. `denied_by_user` is a person's deny; the rest are host-side. */
 export type CodeModeApprovalWaitOutcome = 'allowed' | 'denied_by_user' | 'expired' | 'run_ended' | 'turn_ended';

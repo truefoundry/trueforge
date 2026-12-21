@@ -162,6 +162,26 @@ function sandboxOnError(error: unknown, metadata: SandboxMetadata): SandboxMetad
   );
 }
 
+/** Set by a handler when an infrastructure step fails, so the metric can tell it from a caller error. */
+interface ArtifactCall {
+  failure: Exclude<ArtifactOperationOutcome, 'success' | 'rejected'> | undefined;
+}
+
+/** Runs an object store call and marks the call as a storage failure if it throws. */
+async function viaObjectStore<T>(call: ArtifactCall, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    call.failure = 'storage_error';
+    throw error;
+  }
+}
+
+/** Keeps a storage failure already marked, otherwise tells a sandbox transfer failure from the rest. */
+function markThrown(call: ArtifactCall, error: unknown): void {
+  call.failure ??= error instanceof ArtifactTransferError ? 'transfer_error' : 'error';
+}
+
 interface ArtifactsOptions {
   provider: IArtifactsProvider;
   sandbox: Pick<HarnessSandbox, 'gatherArtifactDirMetadata' | 'uploadArtifactFiles' | 'downloadArtifactFiles'>;
@@ -185,25 +205,25 @@ class ArtifactTools extends LocalToolMCP {
         name: PUSH_ARTIFACT_TOOL_NAME,
         description: pushArtifactToolDescription(options.provider.limits),
         schema: pushArtifactInputSchema,
-        handler: input => this.observe('push', () => this.push(input)),
+        handler: input => this.observe('push', call => this.push(input, call)),
       }),
       defineTool({
         name: PULL_ARTIFACT_TOOL_NAME,
         description: PULL_ARTIFACT_TOOL_DESCRIPTION,
         schema: pullArtifactInputSchema,
-        handler: input => this.observe('pull', () => this.pull(input)),
+        handler: input => this.observe('pull', call => this.pull(input, call)),
       }),
       defineTool({
         name: LIST_ARTIFACTS_TOOL_NAME,
         description: LIST_ARTIFACTS_TOOL_DESCRIPTION,
         schema: listArtifactsInputSchema,
-        handler: input => this.observe('list', () => this.list(input)),
+        handler: input => this.observe('list', call => this.list(input, call)),
       }),
       defineTool({
         name: UPDATE_ARTIFACT_TOOL_NAME,
         description: UPDATE_ARTIFACT_TOOL_DESCRIPTION,
         schema: updateArtifactInputSchema,
-        handler: input => this.observe('update', () => this.update(input)),
+        handler: input => this.observe('update', call => this.update(input, call)),
       }),
     ];
   }
@@ -212,23 +232,31 @@ class ArtifactTools extends LocalToolMCP {
     return this.#tools;
   }
 
-  private async observe(operation: ArtifactOperation, run: () => Promise<CallToolResponse>): Promise<CallToolResponse> {
+  private async observe(
+    operation: ArtifactOperation,
+    run: (call: ArtifactCall) => Promise<CallToolResponse>,
+  ): Promise<CallToolResponse> {
+    const call: ArtifactCall = { failure: undefined };
     const metrics = getOperationMetrics();
     if (metrics === undefined) {
-      return run();
+      return run(call);
     }
     const startedMs = performance.now();
     let outcome: ArtifactOperationOutcome = 'error';
     try {
-      const response = await run();
-      outcome = isCallToolResponseResult(response) && response.result.isError === true ? 'error' : 'success';
+      const response = await run(call);
+      const failed = isCallToolResponseResult(response) && response.result.isError === true;
+      outcome = failed ? (call.failure ?? 'rejected') : 'success';
       return response;
+    } catch (error) {
+      outcome = call.failure ?? 'error';
+      throw error;
     } finally {
       metrics.recordArtifactOperation({ operation, outcome, durationSeconds: elapsedSeconds(startedMs) });
     }
   }
 
-  private async push(input: PushArtifactInput): Promise<CallToolResponse> {
+  private async push(input: PushArtifactInput, call: ArtifactCall): Promise<CallToolResponse> {
     const { provider, sandbox, logger } = this.#options;
     let artifactId: string;
     let name: string;
@@ -271,11 +299,13 @@ class ArtifactTools extends LocalToolMCP {
 
       const files = await Promise.all(
         check.files.map(async file => {
-          const { url, headers } = await provider.objectStore.presignPut({
-            relative_path: keyOf(file.relative_path),
-            size_bytes: file.size_bytes,
-            sha256_b64: file.sha256_b64,
-          });
+          const { url, headers } = await viaObjectStore(call, () =>
+            provider.objectStore.presignPut({
+              relative_path: keyOf(file.relative_path),
+              size_bytes: file.size_bytes,
+              sha256_b64: file.sha256_b64,
+            }),
+          );
           return { relative_path: file.relative_path, url, headers };
         }),
       );
@@ -284,22 +314,25 @@ class ArtifactTools extends LocalToolMCP {
         request: { base_path: check.base_path, files },
       });
       if (!uploaded.result.success) {
+        call.failure = 'transfer_error';
         return failure(`Upload failed: ${failedTransfers(uploaded.result.files)}`, metadata);
       }
 
       // The presigned PUTs are the only writers under this fresh prefix and S3 rejects a body that does not
       // match the signed size and sha256, so the expected keys at the expected sizes mean the approved bytes.
       const stored = new Map(
-        (await provider.objectStore.listObjects({ prefix: `${rootPath}/`, single_level: false })).map(o => [
-          o.relative_path,
-          o.size_bytes,
-        ]),
+        (
+          await viaObjectStore(call, () =>
+            provider.objectStore.listObjects({ prefix: `${rootPath}/`, single_level: false }),
+          )
+        ).map(o => [o.relative_path, o.size_bytes]),
       );
       const mismatched = [
         ...check.files.filter(f => stored.get(keyOf(f.relative_path)) !== f.size_bytes).map(f => f.relative_path),
         ...(stored.size > check.files.length ? ['unexpected objects'] : []),
       ];
       if (mismatched.length > 0) {
+        call.failure = 'storage_error';
         return failure(`Upload verification failed: ${mismatched.join(', ')}`, metadata);
       }
 
@@ -324,6 +357,7 @@ class ArtifactTools extends LocalToolMCP {
         overrides: metadata,
       });
     } catch (error) {
+      markThrown(call, error);
       logger.error('push_artifact failed', { ...extractErrorLogFields(error), reportable_error: { error } });
       return failure(
         `Push failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -332,7 +366,7 @@ class ArtifactTools extends LocalToolMCP {
     }
   }
 
-  private async pull(input: PullArtifactInput): Promise<CallToolResponse> {
+  private async pull(input: PullArtifactInput, call: ArtifactCall): Promise<CallToolResponse> {
     const { provider, sandbox, logger } = this.#options;
     this.#pullCount += 1;
     if (this.#pullCount > MAX_ATTACHED_ARTIFACTS) {
@@ -347,16 +381,17 @@ class ArtifactTools extends LocalToolMCP {
     let metadata: SandboxMetadata;
     try {
       const prefix = `${filesMetadata.root_path}/`;
-      const keys = (await provider.objectStore.listObjects({ prefix, single_level: false })).flatMap(o =>
-        o.is_dir ? [] : [o.relative_path],
-      );
+      const keys = (
+        await viaObjectStore(call, () => provider.objectStore.listObjects({ prefix, single_level: false }))
+      ).flatMap(o => (o.is_dir ? [] : [o.relative_path]));
       if (keys.length === 0) {
+        call.failure = 'storage_error';
         return failure(`No files found for artifact: ${input.artifact_id}`, undefined);
       }
       const files = await Promise.all(
         keys.map(async key => ({
           relative_path: key.slice(prefix.length),
-          url: await provider.objectStore.presignGet({ relative_path: key }),
+          url: await viaObjectStore(call, () => provider.objectStore.presignGet({ relative_path: key })),
         })),
       );
       const downloaded = await sandbox.downloadArtifactFiles({
@@ -366,6 +401,7 @@ class ArtifactTools extends LocalToolMCP {
       });
       metadata = { sandboxInfo: downloaded.sandboxInfo, sandboxCreated: downloaded.sandboxCreated };
       if (!downloaded.result.success) {
+        call.failure = 'transfer_error';
         return failure(`Download failed: ${failedTransfers(downloaded.result.files)}`, metadata);
       }
       return toolResultResponse({
@@ -373,6 +409,7 @@ class ArtifactTools extends LocalToolMCP {
         overrides: metadata,
       });
     } catch (error) {
+      markThrown(call, error);
       logger.error('pull_artifact failed', { ...extractErrorLogFields(error), reportable_error: { error } });
       return failure(
         `Pull failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -381,7 +418,7 @@ class ArtifactTools extends LocalToolMCP {
     }
   }
 
-  private async list(input: ListArtifactsInput): Promise<CallToolResponse> {
+  private async list(input: ListArtifactsInput, call: ArtifactCall): Promise<CallToolResponse> {
     const { provider, logger } = this.#options;
     try {
       const listed = await provider.listArtifacts({
@@ -396,12 +433,13 @@ class ArtifactTools extends LocalToolMCP {
       }
       return toolResultResponse({ text: JSON.stringify(listed.page) });
     } catch (error) {
+      markThrown(call, error);
       logger.error('list_artifacts failed', { ...extractErrorLogFields(error), reportable_error: { error } });
       return failure(`List failed: ${error instanceof Error ? error.message : String(error)}`, undefined);
     }
   }
 
-  private async update(input: UpdateArtifactInput): Promise<CallToolResponse> {
+  private async update(input: UpdateArtifactInput, call: ArtifactCall): Promise<CallToolResponse> {
     const { provider, logger } = this.#options;
     try {
       const artifact = await provider.getArtifactWithAccess({ artifact_id: input.artifact_id });
@@ -417,6 +455,7 @@ class ArtifactTools extends LocalToolMCP {
       }
       return toolResultResponse({ text: JSON.stringify({ data: updated }) });
     } catch (error) {
+      markThrown(call, error);
       logger.error('update_artifact failed', { ...extractErrorLogFields(error), reportable_error: { error } });
       return failure(`Update failed: ${error instanceof Error ? error.message : String(error)}`, undefined);
     }
