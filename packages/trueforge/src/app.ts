@@ -555,6 +555,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
     sessionStore: deps.sessionStore,
     webSearchProviderStore: deps.webSearchProviderStore,
     configurationStore: deps.configurationStore,
+    channelStore: deps.channelStore,
     redis: deps.redis,
   };
   app.route(
@@ -598,13 +599,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
       authMiddleware,
     ),
   );
-  app.route(
-    SLACK_WEBHOOK_PATH,
-    createSlackWebhookRouter({
-      ...scheduleTurnExecutionRouterDeps,
-      channelStore: deps.channelStore,
-    }),
-  );
+  app.route(SLACK_WEBHOOK_PATH, createSlackWebhookRouter(scheduleTurnExecutionRouterDeps));
   app.route(
     '/api/v1/artifacts',
     withAuth(
@@ -752,6 +747,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
       sandboxProviderStore: deps.sandboxProviderStore,
       sessions: deps.sessions,
       sessionStore: deps.sessionStore,
+      channelStore: deps.channelStore,
       teamStore: deps.teamStore,
     }),
   );

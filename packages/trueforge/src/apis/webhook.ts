@@ -13,8 +13,7 @@ import { channelTurnSubject, startChannelTurn } from '../channels/channelTurns';
 import { slackUserName } from '../channels/slack/api';
 import { decideInbound } from '../channels/slack/gate';
 import { isSignedSlackRequest, slackInboundEvent, slackTurnContent, type SlackSender } from '../channels/slack/inbound';
-import { SlackChannelAdapter } from '../channels/slack/slackChannelAdapter';
-import type { ChannelRecord, IChannelStore } from '../db/channelStore';
+import type { ChannelRecord } from '../db/channelStore';
 import { updateLogContext } from '../logger';
 import { serverTurnExecutionDeps, type ServerTurnExecutionDeps } from './serverTurns';
 
@@ -28,7 +27,6 @@ const SlackEnvelopeSchema = z.looseObject({
 });
 
 export interface SlackWebhookRouterDeps<TTransaction> extends ServerTurnExecutionDeps<TTransaction> {
-  channelStore: IChannelStore<TTransaction>;
   sessions: Sessions<TTransaction>;
 }
 
@@ -150,11 +148,6 @@ export function createSlackWebhookRouter<TTransaction>(deps: SlackWebhookRouterD
           threadRef: inbound.threadRef,
           subscription,
           content: slackTurnContent({ speaker, inbound, reason: decision.reason }),
-          adapter: new SlackChannelAdapter({
-            botToken: channel.manifest.bot_token,
-            botUserId: inbound.botUserId,
-            logger,
-          }),
           sessions: deps.sessions,
           channelStore,
           execution,

@@ -7,6 +7,7 @@ import type { RequestContext } from '../../../src/auth/identity';
 import { ScheduleAgentNotFoundError, startScheduleRun } from '../../../src/controller/scheduleDispatch';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import { SqliteAgentStore } from '../../../src/db/sqlite/agent-store/SqliteAgentStore';
+import { SqliteChannelStore } from '../../../src/db/sqlite/channel-store/SqliteChannelStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
 import { SqliteScheduleStore } from '../../../src/db/sqlite/schedule-store/SqliteScheduleStore';
 import { SqliteSessionStore } from '../../../src/db/sqlite/session-store/SqliteSessionStore';
@@ -60,6 +61,7 @@ function stubTurnExecutionDeps(
   agentStore: SqliteAgentStore,
   scheduleStore: SqliteScheduleStore,
   sessionStore: SqliteSessionStore,
+  channelStore: SqliteChannelStore,
 ) {
   return {
     activeTurns: new ActiveTurnRegistry({ logger: winston.createLogger({ silent: true }) }),
@@ -77,6 +79,7 @@ function stubTurnExecutionDeps(
     sessionStore,
     webSearchProviderStore: {} as never,
     configurationStore: {} as never,
+    channelStore,
   };
 }
 
@@ -109,7 +112,7 @@ async function setup(authorizer: Authorizer = new TrueForgeAuthorizer()) {
   app.route(
     '/',
     createSchedulesRouter({
-      ...stubTurnExecutionDeps(agentStore, scheduleStore, new SqliteSessionStore(db)),
+      ...stubTurnExecutionDeps(agentStore, scheduleStore, new SqliteSessionStore(db), new SqliteChannelStore(db)),
       resolveAgentStore: () => agentStore,
       withTransaction: callback => db.transaction().execute(callback),
       resolveRequestContext: () => current,
@@ -519,7 +522,7 @@ describe('internal schedule execution', () => {
       triggered_at: new Date(),
     });
     const app = createScheduleExecutionRouter(
-      stubTurnExecutionDeps(agentStore, scheduleStore, new SqliteSessionStore(db)),
+      stubTurnExecutionDeps(agentStore, scheduleStore, new SqliteSessionStore(db), new SqliteChannelStore(db)),
     );
 
     const response = await app.request('/runs/execute', {
@@ -542,7 +545,7 @@ describe('internal schedule execution', () => {
     const agentStore = new SqliteAgentStore(db);
     const scheduleStore = new SqliteScheduleStore(db);
     const app = createScheduleExecutionRouter(
-      stubTurnExecutionDeps(agentStore, scheduleStore, new SqliteSessionStore(db)),
+      stubTurnExecutionDeps(agentStore, scheduleStore, new SqliteSessionStore(db), new SqliteChannelStore(db)),
     );
 
     const response = await app.request('/runs/execute', {

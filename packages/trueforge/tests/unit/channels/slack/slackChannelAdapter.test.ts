@@ -8,14 +8,18 @@ const BOT_USER_ID = 'U0BOT';
 
 type SlackHandler = (params: URLSearchParams) => Record<string, unknown>;
 
-/** Stands in for the Slack Web API; records each call's method and form parameters. */
+/** Stands in for the Slack Web API, which names the bot user `BOT_USER_ID`; records each call's method and form parameters. */
 function fakeSlackApi(handlers: Record<string, SlackHandler>) {
   const calls: { method: string; params: URLSearchParams }[] = [];
+  const all: Record<string, SlackHandler> = {
+    'auth.test': () => ({ ok: true, team_id: 'T0TEAM', bot_id: 'B0BOT', user_id: BOT_USER_ID }),
+    ...handlers,
+  };
   jest.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
     const method = new URL(input instanceof Request ? input.url : input).pathname.split('/').pop() ?? '';
     const params = new URLSearchParams(typeof init?.body === 'string' ? init.body : '');
     calls.push({ method, params });
-    const body = handlers[method]?.(params) ?? { ok: false, error: 'unknown_method' };
+    const body = all[method]?.(params) ?? { ok: false, error: 'unknown_method' };
     return Promise.resolve(Response.json(body));
   });
   return calls;
@@ -23,7 +27,7 @@ function fakeSlackApi(handlers: Record<string, SlackHandler>) {
 
 function adapter() {
   const logger = createLogger({ silent: true });
-  return new SlackChannelAdapter({ botToken: 'xoxb-test', botUserId: BOT_USER_ID, logger });
+  return new SlackChannelAdapter({ botToken: 'xoxb-test', logger });
 }
 
 afterEach(() => {
@@ -129,5 +133,34 @@ describe('SlackChannelAdapter', () => {
       ],
       before: '1765371300.000100',
     });
+  });
+
+  it("lists the channels the bot is in across pages, by their '#' names", async () => {
+    const calls = fakeSlackApi({
+      'users.conversations': params =>
+        params.get('cursor') === null
+          ? { ok: true, channels: [{ id: 'C0ENG', name: 'eng' }], response_metadata: { next_cursor: 'page-2' } }
+          : { ok: true, channels: [{ id: 'G0OPS', name: 'ops' }], response_metadata: { next_cursor: '' } },
+    });
+    expect(await adapter().listDestinations()).toEqual([
+      { id: 'C0ENG', name: '#eng' },
+      { id: 'G0OPS', name: '#ops' },
+    ]);
+    expect(calls.map(call => call.params.get('types'))).toEqual([
+      'public_channel,private_channel',
+      'public_channel,private_channel',
+    ]);
+  });
+
+  it('starts a new thread with a top-level message and returns its thread ref', async () => {
+    const calls = fakeSlackApi({
+      'chat.postMessage': () => ({ ok: true, channel: 'C0ENG', ts: '1765371600.000100' }),
+    });
+    expect(await adapter().startThread({ destination: 'C0ENG', markdown: 'Daily **summary**' })).toEqual({
+      thread_ref: 'slack:C0ENG:1765371600.000100',
+    });
+    expect(calls.map(({ method, params }) => [method, Object.fromEntries(params)])).toEqual([
+      ['chat.postMessage', { channel: 'C0ENG', markdown_text: 'Daily **summary**' }],
+    ]);
   });
 });

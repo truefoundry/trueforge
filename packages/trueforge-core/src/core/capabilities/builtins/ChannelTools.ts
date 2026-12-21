@@ -12,6 +12,8 @@ export const CHANNEL_TOOLS_SERVER_ID = 'built_in:channel';
 export const CHANNEL_REPLY_TOOL_NAME = 'reply';
 export const CHANNEL_REACT_TOOL_NAME = 'react';
 export const CHANNEL_FETCH_MESSAGES_TOOL_NAME = 'fetch_messages';
+export const CHANNEL_LIST_DESTINATIONS_TOOL_NAME = 'list_destinations';
+export const CHANNEL_START_THREAD_TOOL_NAME = 'start_thread';
 const CHANNEL_INSTRUCTION_TAG = 'channel';
 
 const DEFAULT_FETCH_LIMIT = 30;
@@ -60,6 +62,22 @@ const fetchMessagesInputSchema = z
   })
   .strict();
 
+const listDestinationsInputSchema = z.object({}).strict();
+
+const startThreadInputSchema = z
+  .object({
+    destination: z.string().min(1).describe(`A destination id from ${CHANNEL_LIST_DESTINATIONS_TOOL_NAME}.`),
+    text: z.string().min(1).describe('The message, in Markdown.'),
+  })
+  .strict();
+
+const channelDestinationSchema = z.object({
+  id: z.string(),
+  /** The name people see, e.g. `#eng` on Slack. */
+  name: z.string(),
+});
+export type ChannelDestination = z.infer<typeof channelDestinationSchema>;
+
 const channelMessageSchema = z.object({
   id: z.string(),
   /** The author's name as the channel shows it. */
@@ -90,6 +108,8 @@ function buildChannelInstruction(builder: InstructionBuilder): void {
       Your final answer is not shown in the thread; post there with ${CHANNEL_REPLY_TOOL_NAME}. Always reply when mentioned or messaged directly. In a thread you follow, people may be talking to each other: reply only to messages meant for you, questions you can answer, or corrections to what you said; otherwise end your turn without replying. For thanks or a quick acknowledgement, ${CHANNEL_REACT_TOOL_NAME} instead.
 
       You see only mentions, direct messages and replies in threads you follow; when the rest of a thread matters, read it with ${CHANNEL_FETCH_MESSAGES_TOOL_NAME}.
+
+      Start a new thread with ${CHANNEL_START_THREAD_TOOL_NAME} only when asked to or when your task says so; find where with ${CHANNEL_LIST_DESTINATIONS_TOOL_NAME}. You follow every thread you start.
     `.trim(),
   );
 }
@@ -98,7 +118,7 @@ function ok(result: Record<string, unknown>): CallToolResponse {
   return toolResultResponse({ text: JSON.stringify(result) });
 }
 
-/** Tools that reply, react and read in the chat threads a channel turn can act on. */
+/** Tools that reply, react and read in the agent's threads, and start new ones. */
 class ChannelTools extends LocalToolMCP {
   readonly name = CHANNEL_TOOLS_SERVER_ID;
   readonly displayName = 'Channel';
@@ -136,6 +156,24 @@ class ChannelTools extends LocalToolMCP {
             limit: input.limit,
           });
           return ok(channelMessagesPageSchema.parse(page));
+        },
+      }),
+      defineTool({
+        name: CHANNEL_LIST_DESTINATIONS_TOOL_NAME,
+        description: 'List where you can start a new thread, e.g. the Slack channels you are in.',
+        schema: listDestinationsInputSchema,
+        handler: async () => {
+          const destinations = await adapter.listDestinations();
+          return ok({ destinations: z.array(channelDestinationSchema).parse(destinations) });
+        },
+      }),
+      defineTool({
+        name: CHANNEL_START_THREAD_TOOL_NAME,
+        description: 'Start a new thread with a message. You follow it, so replies there reach you.',
+        schema: startThreadInputSchema,
+        handler: async input => {
+          const { thread_ref } = await adapter.startThread({ destination: input.destination, markdown: input.text });
+          return ok({ posted: true, thread: thread_ref });
         },
       }),
     ];

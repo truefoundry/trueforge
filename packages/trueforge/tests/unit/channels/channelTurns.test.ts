@@ -1,5 +1,4 @@
 import { AgentSpecSchema, Sessions, type TurnStreamingEvent } from '@truefoundry/trueforge-core/agent-session';
-import type { IChannelAdapter } from '@truefoundry/trueforge-core/core';
 import { createLogger } from 'winston';
 import { startTurnInProcess } from '../../../src/apis/turns';
 import { createdBySubjectFromRequestContext, STANDALONE_REQUEST_CONTEXT } from '../../../src/auth/identity';
@@ -32,7 +31,6 @@ jest.mock('../../../src/apis/turns', () => {
 const mockedStart = jest.mocked(startTurnInProcess);
 
 const THREAD_REF = 'slack:C0ENG:1765371234.000100';
-const MESSAGE_ID = '1765371300.000100';
 /** The turn engine is not under test: it stops each turn right after the session is chosen. */
 const TURN_ENGINE_STOPPED = 'turn engine not under test';
 
@@ -86,15 +84,12 @@ async function setup() {
     skillStore: new SqliteSkillStore(db),
     capabilitiesStore: new EmptyCapabilitiesStore(),
     memory: undefined,
-    channelAdapter: undefined,
+    channelStore,
     sessionStore,
   };
   const subscriptionKey = { tenant_id: channel.tenant_id, channel_id: channel.id, thread_ref: THREAD_REF };
   /** Starts a turn and returns the id of the session it started on. */
-  const startWith = async (
-    subscription: ChannelSubscriptionRecord | undefined,
-    { adapter = fakeAdapter().adapter }: { adapter?: IChannelAdapter } = {},
-  ) => {
+  const startWith = async (subscription: ChannelSubscriptionRecord | undefined) => {
     await expect(
       startChannelTurn({
         channel,
@@ -102,7 +97,6 @@ async function setup() {
         threadRef: THREAD_REF,
         subscription,
         content: 'hary - why is the deploy failing?',
-        adapter,
         sessions,
         channelStore,
         execution,
@@ -114,19 +108,8 @@ async function setup() {
     }
     return session.session_id;
   };
-  const start = async (options: { adapter?: IChannelAdapter } = {}) =>
-    startWith(await channelStore.getChannelSubscription(subscriptionKey), options);
+  const start = async () => startWith(await channelStore.getChannelSubscription(subscriptionKey));
   return { agent, channel, channelStore, sessions, subscriptionKey, start, startWith };
-}
-
-function fakeAdapter() {
-  const reply = jest.fn((_input: { thread_ref: string; markdown: string }) => Promise.resolve());
-  const adapter: IChannelAdapter = {
-    reply,
-    react: () => Promise.resolve(),
-    fetchMessages: () => Promise.resolve({ messages: [] }),
-  };
-  return { adapter, reply };
 }
 
 beforeEach(() => {
@@ -170,31 +153,6 @@ describe('startChannelTurn', () => {
     const first = await start();
     const raced = await startWith(undefined);
     expect(raced).toBe(first);
-  });
-
-  it("gives the turn channel tools that act only in the session's subscribed threads", async () => {
-    const { start } = await setup();
-    const { adapter, reply } = fakeAdapter();
-    await start({ adapter });
-    const channelAdapter = mockedStart.mock.lastCall?.[0].deps.channelAdapter;
-    if (channelAdapter === undefined) {
-      throw new Error('expected a channel adapter');
-    }
-
-    await channelAdapter.reply({ thread_ref: THREAD_REF, markdown: 'Rolled back.' });
-    expect(reply).toHaveBeenCalledWith({ thread_ref: THREAD_REF, markdown: 'Rolled back.' });
-
-    const otherThread = 'slack:C0PAYROLL:1765371999.000100';
-    await expect(channelAdapter.reply({ thread_ref: otherThread, markdown: 'hi' })).rejects.toThrow(
-      `This conversation does not follow thread ${otherThread}.`,
-    );
-    await expect(
-      channelAdapter.react({ thread_ref: otherThread, message_id: MESSAGE_ID, emoji: 'eyes' }),
-    ).rejects.toThrow('does not follow');
-    await expect(channelAdapter.fetchMessages({ thread_ref: otherThread, limit: 10 })).rejects.toThrow(
-      'does not follow',
-    );
-    expect(reply).not.toHaveBeenCalledWith(expect.objectContaining({ thread_ref: otherThread }));
   });
 });
 
