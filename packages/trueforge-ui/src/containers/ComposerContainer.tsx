@@ -2,7 +2,7 @@
 
 import { ComposerPrimitive, useAui, useAuiState } from '@assistant-ui/react';
 import { useTrueForgeAgentSpec, useTrueForgeCancel } from '@truefoundry/trueforge-assistant-ui-runtime';
-import { useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../analytics/events.js';
@@ -268,6 +268,13 @@ function MutableDraftComposer({
   const shell = useOptionalShellMode();
   const preferenceKind =
     shell?.mode.status === 'active' && shell.mode.isMutable && shell.mode.isCreateAgent ? 'agent' : 'chat';
+  const boundAgentId = shell?.mode.status === 'active' ? shell.mode.agentId : undefined;
+  const webSearchEnabled = capabilities?.webSearch?.enabled;
+  const previousWebSearchEnabledRef = useRef(webSearchEnabled);
+  const previousWebSearchEnabled = previousWebSearchEnabledRef.current;
+  useEffect(() => {
+    previousWebSearchEnabledRef.current = webSearchEnabled;
+  }, [webSearchEnabled]);
   const modelKey = agentSpec ? modelSelectionKey(agentSpec.model).trim() : '';
   const hasModel = modelKey.length > 0;
   // A saved chat can still name a model the catalog dropped. Send stays off until the user picks one,
@@ -281,16 +288,18 @@ function MutableDraftComposer({
       models,
       isAutoModelKept: keepsAutoModel(capabilities),
     });
-  // A saved chat already stored its capability values. A new draft must wait so the first
-  // createSession does not freeze web search, artifacts, or Auto at the pre-capability seed.
+  // A saved chat or bound agent already stored its capability values. A new draft must wait so the
+  // first createSession does not freeze web search, artifacts, or Auto at the pre-capability seed.
+  const editsStoredSpec = preferenceKind === 'chat' ? draftSessionId != null : boundAgentId != null;
   const capabilityDefaultsPending =
-    draftSessionId == null &&
+    !editsStoredSpec &&
     shell?.pendingSessionId == null &&
     newDraftCapabilityDefaultsPending({
       agentSpec,
       capabilities,
       capabilitiesSettled,
       preferenceKind,
+      previousWebSearchEnabled,
     });
   const sendBlockedReason =
     !hasModel && (!loaded || loading)

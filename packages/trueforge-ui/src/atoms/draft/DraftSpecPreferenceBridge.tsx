@@ -211,11 +211,14 @@ export function newDraftCapabilityDefaultsPending({
   capabilities,
   capabilitiesSettled,
   preferenceKind,
+  previousWebSearchEnabled,
 }: {
   agentSpec: AgentSpec | null | undefined;
   capabilities: AgentBuilderCapabilitiesResponse['data'] | null;
   capabilitiesSettled: boolean;
   preferenceKind: DraftPreferenceKind;
+  /** Capability from the previous render. Seeded hosts already know web search on first paint. */
+  previousWebSearchEnabled?: boolean | null | undefined;
 }): boolean {
   if (!capabilitiesSettled) return true;
   if (capabilities == null || agentSpec == null) return false;
@@ -232,7 +235,7 @@ export function newDraftCapabilityDefaultsPending({
   const webSearchUpdate = reconcileDraftWebSearch({
     agentSpec,
     webSearchEnabled: capabilities.webSearch?.enabled,
-    previousWebSearchEnabled: preferenceKind === 'chat' ? null : undefined,
+    previousWebSearchEnabled,
     explicitOff: persistedWebSearchEnabled(preferenceKind) === false,
     kind: preferenceKind,
   });

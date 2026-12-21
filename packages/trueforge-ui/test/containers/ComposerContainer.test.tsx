@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { AppendMessage } from '@assistant-ui/react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AnalyticsProvider } from '@/analytics/AnalyticsProvider.js';
@@ -14,7 +14,7 @@ import {
   type CustomActionRendererProps,
 } from '@/server/CustomActionRenderersContext.js';
 import { ServerProvider } from '@/server/ServerContext.js';
-import { ShellModeProvider } from '@/server/ShellModeContext.js';
+import { ShellModeProvider, useShellMode } from '@/server/ShellModeContext.js';
 import type { AgentSpec, AgentUIServer, SandboxEnvironment } from '@/server/types.js';
 import { SlotsProvider } from '@/theme/SlotsProvider.js';
 import { createMockAgentUIServer, createMockSandboxEnvironmentServer } from '../server/mockServer.js';
@@ -666,6 +666,113 @@ describe('ComposerContainer', () => {
       config: { sandbox: { enabled: true, environmentName: 'team-base' }, webSearch: { enabled: true } },
     };
     rerenderComposer();
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Send message' })).toBeEnabled();
+    });
+  });
+
+  it('allows send while editing a saved agent whose stored spec skipped New Agent defaults', async () => {
+    agentSpecState.agentSpec = {
+      model: { type: 'fixed', name: 'test/model' },
+      config: { sandbox: { enabled: true, environmentName: 'team-base' } },
+    };
+
+    function BindSavedAgent() {
+      const shell = useShellMode();
+      const selectLibraryAgent = shell.selectLibraryAgent;
+      useEffect(() => {
+        selectLibraryAgent({
+          isMutable: true,
+          isCreateAgent: true,
+          agentId: 'saved-agent',
+          agentName: 'saved-agent',
+          agentSpec: agentSpecState.agentSpec,
+        });
+      }, [selectLibraryAgent]);
+      return null;
+    }
+
+    const server = createMockAgentUIServer({
+      getCapabilities: async () => ({
+        data: {
+          sandbox: { enabled: true, environments: { enabled: true } },
+          skill: { enabled: true },
+          autoModelRouting: { status: 'disabled' },
+          sessionSharing: { granularity: 'tenant' },
+          webSearch: { enabled: true },
+          memory: { enabled: true },
+        },
+      }),
+      sandboxEnvironments: createMockSandboxEnvironmentServer({
+        listEnvironments: async () => ({ data: [defaultSandboxEnv] }),
+      }),
+    });
+
+    render(
+      <ServerProvider server={server}>
+        <ShellModeProvider
+          agentConfig={{
+            mode: 'AgentComposer',
+            defaultAgentSpec: { model: { type: 'fixed', name: 'test/model' } },
+          }}
+        >
+          <BindSavedAgent />
+          <RuntimeHarness messages={[]}>
+            <ComposerBusyProvider>
+              <ComposerContainer />
+            </ComposerBusyProvider>
+          </RuntimeHarness>
+        </ShellModeProvider>
+      </ServerProvider>,
+    );
+
+    const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message input' });
+    fireEvent.change(input, { target: { value: 'hi' } });
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Send message' })).toBeEnabled();
+    });
+  });
+
+  it('allows send when seeded capabilities keep an unstored web-search off', async () => {
+    agentSpecState.agentSpec = {
+      model: { type: 'fixed', name: 'test/model' },
+      config: { sandbox: { enabled: true, environmentName: 'team-base' }, webSearch: { enabled: false } },
+    };
+    const capabilities = {
+      sandbox: { enabled: true, environments: { enabled: true } },
+      skill: { enabled: true },
+      autoModelRouting: { status: 'disabled' as const },
+      sessionSharing: { granularity: 'tenant' as const },
+      webSearch: { enabled: true },
+    };
+    const server = createMockAgentUIServer({
+      getCapabilities: async () => ({ data: capabilities }),
+      sandboxEnvironments: createMockSandboxEnvironmentServer({
+        listEnvironments: async () => ({ data: [defaultSandboxEnv] }),
+      }),
+    });
+
+    render(
+      <ServerProvider server={server} capabilities={capabilities}>
+        <ShellModeProvider
+          agentConfig={{
+            mode: 'AgentComposer',
+            defaultAgentSpec: { model: { type: 'fixed', name: 'test/model' } },
+          }}
+        >
+          <RuntimeHarness messages={[]}>
+            <ComposerBusyProvider>
+              <ComposerContainer />
+            </ComposerBusyProvider>
+          </RuntimeHarness>
+        </ShellModeProvider>
+      </ServerProvider>,
+    );
+
+    const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message input' });
+    fireEvent.change(input, { target: { value: 'hi' } });
 
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Send message' })).toBeEnabled();
