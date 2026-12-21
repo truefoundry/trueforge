@@ -150,7 +150,9 @@ describe('ComposerArtifactsPanel', () => {
 
     const option = await screen.findByRole('option', { name: /Q4 brief/ });
     expect(option).toHaveAttribute('aria-selected', 'false');
+    expect(option).toHaveTextContent('alice');
     expect(screen.getByRole('option', { name: /Eval results/ })).toBeInTheDocument();
+    expect(screen.queryByText(/^You ·/)).not.toBeInTheDocument();
 
     fireEvent.click(option);
     await waitFor(() => {
@@ -230,5 +232,37 @@ describe('ComposerArtifactsPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByRole('option', { name: /Eval results/ })).toBeInTheDocument();
     expect(listArtifacts).toHaveBeenCalledTimes(3);
+  });
+
+  it('shows the creator from createdBySubject, falling back to subject id', async () => {
+    const listArtifacts = vi.fn().mockResolvedValue({
+      data: [
+        artifact({
+          id: 'a1',
+          name: 'Shared brief',
+          createdBySubject: { subjectId: 'user-2', subjectType: 'user', subjectDisplayName: 'bob' },
+        }),
+        artifact({
+          id: 'a2',
+          name: 'Unnamed owner',
+          createdBySubject: { subjectId: 'user-3', subjectType: 'user', subjectDisplayName: '' },
+        }),
+      ],
+    });
+
+    const server = createMockAgentUIServer({
+      artifacts: createMockArtifactServer({ listArtifacts }),
+    });
+
+    render(
+      <AttachmentRuntimeHarness>
+        <ServerProvider server={server} capabilities={enabledCapabilities}>
+          <ComposerArtifactsPanel />
+        </ServerProvider>
+      </AttachmentRuntimeHarness>,
+    );
+
+    expect(await screen.findByRole('option', { name: /Shared brief/ })).toHaveTextContent('bob');
+    expect(screen.getByRole('option', { name: /Unnamed owner/ })).toHaveTextContent('user-3');
   });
 });
