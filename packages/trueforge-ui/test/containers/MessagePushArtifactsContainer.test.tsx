@@ -60,13 +60,21 @@ function PanelProbe() {
   );
 }
 
-function Harness({ messages, isRunning }: { messages: ThreadMessageLike[]; isRunning?: boolean }) {
+function Harness({
+  messages,
+  isRunning,
+  withTracker = true,
+}: {
+  messages: ThreadMessageLike[];
+  isRunning?: boolean;
+  withTracker?: boolean;
+}) {
   return (
     <SlotsProvider>
       <ServerProvider server={createMockAgentUIServer()}>
         <SessionArtifactsPanelProvider>
           <RuntimeHarness messages={messages} isRunning={isRunning}>
-            <SessionArtifactsLiveRunTracker />
+            {withTracker ? <SessionArtifactsLiveRunTracker /> : null}
             <PanelProbe />
             <ThreadPrimitive.Messages>{() => <MessagePushArtifactsContainer />}</ThreadPrimitive.Messages>
           </RuntimeHarness>
@@ -77,6 +85,15 @@ function Harness({ messages, isRunning }: { messages: ThreadMessageLike[]; isRun
 }
 
 describe('MessagePushArtifactsContainer', () => {
+  it('renders cards without touching panel state when no tracker is mounted (session detail)', () => {
+    render(
+      <Harness withTracker={false} messages={[runningAssistant(savedPush('push-1', 'art-1', 'notes.md'))]} isRunning />,
+    );
+
+    expect(screen.getByLabelText('Panel open')).toHaveTextContent('closed');
+    expect(screen.getByTestId('aui-message-push-artifacts')).toBeInTheDocument();
+  });
+
   it('opens the artifacts panel when a live turn saves a push_artifact', async () => {
     const view = render(<Harness messages={[runningAssistant([])]} isRunning />);
 
