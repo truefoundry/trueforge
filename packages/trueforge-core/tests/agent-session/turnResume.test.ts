@@ -2,18 +2,23 @@
  * End-to-end same-turn resume tests at the agent-session level. Exercises the
  * TurnHandle.send → orchestrator resume seam the POST /events handler drives in production.
  */
-import { MAIN_THREAD_ID } from '../../src/agent-session/models/TurnRecord';
+import { MAIN_THREAD_ID, type TurnRecord } from '../../src/agent-session/models/TurnRecord';
+import { AgentSpecSchema } from '../../src/agent-session/schemas/agentSpec';
 import { EventType } from '../../src/agent-session/schemas/events';
 import { CancellationReason } from '../../src/agent-session/schemas/turn';
 import { Sessions } from '../../src/agent-session/Sessions';
 import { InMemorySessionStore } from '../../src/agent-session/store/InMemorySessionStore';
 import { TurnOwnershipLostError } from '../../src/agent-session/store/SessionStoreErrors';
 import type { TurnStreamingEvent } from '../../src/agent-session/TurnHandle';
+import { createInitialTurnMetricsCheckpoint } from '../../src/agent-session/turnMetrics';
+import { TurnResourceResolver } from '../../src/agent-session/TurnResourceResolver';
 import type { AgentCapability } from '../../src/core/capabilities/AgentCapability';
-import { newEventId } from '../../src/core/events/schema';
+import { type MCPServerInitInfo, newEventId } from '../../src/core/events/schema';
 import type { IToolSet, ListToolsResponse, ToolSource } from '../../src/core/mcp/IMCPServer';
 import { toolResultResponse } from '../../src/core/mcp/IMCPServer';
+import { computeConnectorFingerprint, RemoteMCP } from '../../src/core/mcp/RemoteMCP';
 import { ToolSet } from '../../src/core/mcp/ToolSet';
+import { NOOP_AGENT_TRACING } from '../../src/core/tracing/NoopAgentTracing';
 import { withTimeout } from '../../src/core/util/promiseUtils';
 import {
   textReplyStream,
@@ -22,7 +27,14 @@ import {
   WRITE_NOTE_TOOL_NAME,
   writeNoteToolCallStream,
 } from '../orchestration/helpers/helpers';
-import { makeAgentSpec, makeTestResolver, mintTestTurnId, sendWithInbox, TEST_ACTIVE_EXECUTOR_ID } from './testHelpers';
+import {
+  makeAgentSpec,
+  makeSilentLogger,
+  makeTestResolver,
+  mintTestTurnId,
+  sendWithInbox,
+  TEST_ACTIVE_EXECUTOR_ID,
+} from './testHelpers';
 
 /** notes MCP source exposing an approval-gated write_note tool; `callTool` proves allow runs it. */
 function makeWriteNoteSource(callTool: ToolSource['callTool']): ToolSource {
@@ -716,5 +728,131 @@ describe('TurnHandle.send() MCP-auth continuation', () => {
         },
       ]),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe('TurnResourceResolver MCP connector binding', () => {
+  const URL_A = 'https://mcp-a.example.com/github';
+  const URL_B = 'https://mcp-b.example.com/github';
+  const spec = AgentSpecSchema.parse({
+    model: { type: 'fixed', name: 'test-provider/test-model' },
+    instructions: 'test',
+    mcp_servers: [{ name: 'github' }],
+  });
+
+  /** Resolver whose only MCP server `github` resolves to `url`. */
+  function makeConnectorResolver(url: string): TurnResourceResolver {
+    return new TurnResourceResolver({
+      llm: () => Promise.reject(new Error('llm not expected')),
+      mcp: name => Promise.resolve(name === 'github' ? { name: 'github', description: 'GitHub MCP', url } : undefined),
+      mcpRequestTimeoutMs: 5_000,
+      mcpConnectTimeoutMs: 5_000,
+      modelRouting: undefined,
+      logger: makeSilentLogger(),
+    });
+  }
+
+  /** Completed previous turn whose snapshot holds the given persisted MCP server records. */
+  function makePreviousTurn(mcpServers: Record<string, MCPServerInitInfo>): TurnRecord {
+    const now = new Date();
+    return {
+      turn_id: 'turn-prev',
+      session_id: 's1',
+      first_turn_id: 'turn-prev',
+      ancestor_ids: [],
+      previous_turn_id: null,
+      active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
+      state: { status: 'done', output: null, required_actions: [], completed_at: now.toISOString() },
+      input: [],
+      created_at: now,
+      updated_at: now,
+      custom: null,
+      snapshot: {
+        ...createInitialTurnMetricsCheckpoint(now.toISOString()),
+        threads: {},
+        mcp_servers: mcpServers,
+        sandbox_info: null,
+      },
+    };
+  }
+
+  /** Resolves the `github` tool set for a turn that follows `previousTurn`, with `url` as the current connector. */
+  async function resolveGithubToolSet(url: string, previousTurn: TurnRecord) {
+    const resolved = await makeConnectorResolver(url).resolveAgentDefinition({
+      spec,
+      previousTurn,
+      signal: new AbortController().signal,
+      tracing: NOOP_AGENT_TRACING,
+    });
+    const toolSet = resolved.definition.toolSets?.[0];
+    expect(toolSet).toBeDefined();
+    return toolSet;
+  }
+
+  it('carries over approval_policies and session_id when connector_fingerprint matches', async () => {
+    const previousTurn = makePreviousTurn({
+      github: {
+        id: 'github',
+        name: 'github',
+        session_id: 'mcp-sess-1',
+        connector_fingerprint: computeConnectorFingerprint(URL_A),
+        approval_policies: { create_pr: { type: 'allow_session' } },
+      },
+    });
+
+    const toolSet = await resolveGithubToolSet(URL_A, previousTurn);
+
+    expect(toolSet?.getApprovalPolicies()).toEqual({ create_pr: { type: 'allow_session' } });
+  });
+
+  it('drops approval_policies and session_id when connector_fingerprint mismatches', async () => {
+    const previousTurn = makePreviousTurn({
+      github: {
+        id: 'github',
+        name: 'github',
+        session_id: 'mcp-sess-1',
+        connector_fingerprint: computeConnectorFingerprint(URL_A),
+        approval_policies: { create_pr: { type: 'allow_session' } },
+      },
+    });
+
+    const toolSet = await resolveGithubToolSet(URL_B, previousTurn);
+
+    expect(toolSet?.getApprovalPolicies()).toEqual({});
+  });
+
+  it('drops approval_policies and session_id for legacy snapshots without connector_fingerprint', async () => {
+    const previousTurn = makePreviousTurn({
+      github: {
+        id: 'github',
+        name: 'github',
+        session_id: 'mcp-sess-1',
+        approval_policies: { create_pr: { type: 'allow_session' } },
+      },
+    });
+
+    const toolSet = await resolveGithubToolSet(URL_A, previousTurn);
+
+    expect(toolSet?.getApprovalPolicies()).toEqual({});
+  });
+
+  it('gives the same fingerprint for the same URL and a different one for a different URL', () => {
+    const connection = { name: 'github', description: '', url: URL_A };
+    const signal = new AbortController().signal;
+    const logger = makeSilentLogger();
+    const requestTimeoutMs = 5_000;
+    const connectTimeoutMs = 5_000;
+    const mcpA = new RemoteMCP({ id: 'github', connection, requestTimeoutMs, connectTimeoutMs, logger, signal });
+    const mcpB = new RemoteMCP({
+      id: 'github',
+      connection: { ...connection, url: URL_B },
+      requestTimeoutMs,
+      connectTimeoutMs,
+      logger,
+      signal,
+    });
+
+    expect(mcpA.connectorFingerprint).toBe(computeConnectorFingerprint(URL_A));
+    expect(mcpA.connectorFingerprint).not.toBe(mcpB.connectorFingerprint);
   });
 });
