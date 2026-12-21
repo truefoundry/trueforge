@@ -179,6 +179,12 @@ const TrueFoundryModelProviderSchema = ModelProviderManifestBaseSchema.extend({
   type: z.literal('truefoundry'),
   base_url: z.url().describe('Base URL of the TrueFoundry AI gateway the models are invoked against.'),
   auth: ModelProviderAuthSchema.optional(),
+  models: z
+    .array(ConfiguredModelSchema)
+    .default([])
+    .describe(
+      "Models exposed by this provider. Omit (or send []) when saving to use the gateway's active chat models from GET {base_url}/models; save again to refresh.",
+    ),
 })
   .strict()
   .openapi('TrueFoundryModelProvider');
