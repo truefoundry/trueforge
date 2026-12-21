@@ -63,34 +63,37 @@ describe('sandbox file preview', () => {
     try {
       render(<PreviewHarness downloadSandboxFile={downloadSandboxFile} />);
 
-      fireEvent.click(await screen.findByRole('button', { name: 'Preview report.txt' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Enlarge preview of report.txt' }));
 
       const panel = await screen.findByRole('complementary', { name: 'Preview of report.txt' });
       await waitFor(() => {
         expect(panel).toHaveTextContent('hello harness');
       });
-      expect(downloadSandboxFile).toHaveBeenCalledTimes(1);
       expect(downloadSandboxFile).toHaveBeenCalledWith({ turnId: 'turn-42', path: '/tmp/report.txt' });
       expect(anchorClick).not.toHaveBeenCalled();
-      expect(screen.getByRole('button', { name: 'Preview report.txt' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('button', { name: 'Enlarge preview of report.txt' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      const callsBeforePanelDownload = downloadSandboxFile.mock.calls.length;
 
       fireEvent.click(within(panel).getByRole('button', { name: 'Download report.txt' }));
       await waitFor(() => {
         expect(anchorClick).toHaveBeenCalledTimes(1);
       });
-      expect(downloadSandboxFile).toHaveBeenCalledTimes(1);
+      expect(downloadSandboxFile).toHaveBeenCalledTimes(callsBeforePanelDownload);
 
-      fireEvent.click(
-        within(screen.getByTestId('aui-sandbox-artifacts')).getByRole('button', { name: 'Download report.txt' }),
-      );
+      const card = document.querySelector<HTMLElement>('[data-slot="aui_inline-file-preview"]');
+      if (card == null) throw new Error('Expected inline file preview card');
+      fireEvent.click(within(card).getByRole('button', { name: 'Download report.txt' }));
       await waitFor(() => {
-        expect(downloadSandboxFile).toHaveBeenCalledTimes(2);
+        expect(downloadSandboxFile).toHaveBeenCalledTimes(callsBeforePanelDownload + 1);
       });
       expect(anchorClick).toHaveBeenCalledTimes(2);
 
       fireEvent.click(within(panel).getByRole('button', { name: 'Reload preview' }));
       await waitFor(() => {
-        expect(downloadSandboxFile).toHaveBeenCalledTimes(3);
+        expect(downloadSandboxFile).toHaveBeenCalledTimes(callsBeforePanelDownload + 2);
       });
 
       fireEvent.click(within(panel).getByRole('button', { name: 'Close preview' }));

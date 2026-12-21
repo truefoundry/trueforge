@@ -6,32 +6,39 @@ import { describe, expect, it, vi } from 'vitest';
 import { ChatFileDownload } from '@/atoms/ChatFileDownload.js';
 import { FilePreviewLoaderScope, FilePreviewProvider, FilePreviewTurnScope } from '@/filePreview/FilePreviewContext.js';
 
-/** Enables inline previews, so image, PDF and HTML artifacts render as preview cards. */
-function WithPreviews({ children }: { children: ReactNode }) {
+/** ChatFileDownload save actions need an assistant runtime; download tests share the same wrapper. */
+function WithRuntime({ children }: { children: ReactNode }) {
   const runtime = useExternalStoreRuntime({
     messages: [] as ThreadMessageLike[],
     isRunning: false,
     convertMessage: (next: ThreadMessageLike) => next,
     onNew: async () => {},
   });
+  return <AssistantRuntimeProvider runtime={runtime}>{children}</AssistantRuntimeProvider>;
+}
+
+/** Enables inline previews, so image, PDF and HTML artifacts render as preview cards. */
+function WithPreviews({ children }: { children: ReactNode }) {
   return (
-    <AssistantRuntimeProvider runtime={runtime}>
+    <WithRuntime>
       <FilePreviewProvider>
         <FilePreviewTurnScope turnId="turn-1">
           <FilePreviewLoaderScope load={async () => new Blob(['x'])}>{children}</FilePreviewLoaderScope>
         </FilePreviewTurnScope>
       </FilePreviewProvider>
-    </AssistantRuntimeProvider>
+    </WithRuntime>
   );
 }
 
 describe('ChatFileDownload', () => {
   it('renders direct download links with singular and plural summaries', () => {
     const { rerender } = render(
-      <ChatFileDownload
-        files={[{ name: 'report.pdf', path: '/report.pdf' }]}
-        fileDownloadBaseUrl="https://files.example.com"
-      />,
+      <WithRuntime>
+        <ChatFileDownload
+          files={[{ name: 'report.pdf', path: '/report.pdf' }]}
+          fileDownloadBaseUrl="https://files.example.com"
+        />
+      </WithRuntime>,
     );
 
     expect(screen.getByText('1 file generated')).toBeInTheDocument();
@@ -40,13 +47,15 @@ describe('ChatFileDownload', () => {
     expect(reportLink).toHaveAttribute('download', 'report.pdf');
 
     rerender(
-      <ChatFileDownload
-        files={[
-          { name: 'report.pdf', path: '/report.pdf' },
-          { name: 'data.csv', path: '/data.csv' },
-        ]}
-        fileDownloadBaseUrl="/downloads"
-      />,
+      <WithRuntime>
+        <ChatFileDownload
+          files={[
+            { name: 'report.pdf', path: '/report.pdf' },
+            { name: 'data.csv', path: '/data.csv' },
+          ]}
+          fileDownloadBaseUrl="/downloads"
+        />
+      </WithRuntime>,
     );
     expect(screen.getByText('2 files generated')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Download data.csv' })).toHaveAttribute('href', '/downloads/data.csv');
@@ -54,14 +63,16 @@ describe('ChatFileDownload', () => {
 
   it('encodes artifact names that would otherwise break or rewrite the URL', () => {
     render(
-      <ChatFileDownload
-        files={[
-          { name: 'my report#final,v2.csv', path: '/tmp/my report#final,v2.csv' },
-          { name: 'a&b?c%d.txt', path: '/tmp/a&b?c%d.txt' },
-          { name: 'ünïcode.txt', path: '/tmp/ünïcode.txt' },
-        ]}
-        fileDownloadBaseUrl="https://files.example.com"
-      />,
+      <WithRuntime>
+        <ChatFileDownload
+          files={[
+            { name: 'my report#final,v2.csv', path: '/tmp/my report#final,v2.csv' },
+            { name: 'a&b?c%d.txt', path: '/tmp/a&b?c%d.txt' },
+            { name: 'ünïcode.txt', path: '/tmp/ünïcode.txt' },
+          ]}
+          fileDownloadBaseUrl="https://files.example.com"
+        />
+      </WithRuntime>,
     );
 
     expect(screen.getByRole('link', { name: 'Download my report#final,v2.csv' })).toHaveAttribute(
@@ -94,6 +105,47 @@ describe('ChatFileDownload', () => {
     );
   });
 
+  it('shows save next to download on chips when preview is unavailable', () => {
+    render(
+      <WithRuntime>
+        <ChatFileDownload
+          files={[
+            { name: 'styles.css', path: '/styles.css' },
+            { name: 'script.js', path: '/script.js' },
+          ]}
+          fileDownloadBaseUrl="https://files.example.com"
+        />
+      </WithRuntime>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Save styles.css' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save script.js' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Download styles.css' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Download script.js' })).toBeInTheDocument();
+  });
+
+  it('shows the same preview card for source files as for html', async () => {
+    render(
+      <WithPreviews>
+        <ChatFileDownload
+          files={[
+            { name: 'index.html', path: '/index.html' },
+            { name: 'styles.css', path: '/styles.css' },
+            { name: 'script.js', path: '/script.js' },
+          ]}
+          fileDownloadBaseUrl="https://files.example.com"
+        />
+      </WithPreviews>,
+    );
+
+    expect(screen.queryByText(/files generated/)).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Enlarge preview of index.html' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enlarge preview of styles.css' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enlarge preview of script.js' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save styles.css' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save script.js' })).toBeInTheDocument();
+  });
+
   it('shows per-file progress and suppresses duplicate artifact downloads', async () => {
     let resolveDownload: (() => void) | undefined;
     const downloadPromise = new Promise<void>(resolve => {
@@ -101,19 +153,21 @@ describe('ChatFileDownload', () => {
     });
     const onDownloadArtifact = vi.fn(() => downloadPromise);
     render(
-      <ChatFileDownload
-        files={[{ name: 'bundle.zip', path: '/bundle.zip' }]}
-        onDownloadArtifact={onDownloadArtifact}
-      />,
+      <WithRuntime>
+        <ChatFileDownload
+          files={[{ name: 'bundle.zip', path: '/bundle.zip' }]}
+          onDownloadArtifact={onDownloadArtifact}
+        />
+      </WithRuntime>,
     );
 
-    fireEvent.click(screen.getByRole('link', { name: 'Download bundle.zip' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download bundle.zip' }));
     expect(onDownloadArtifact).toHaveBeenCalledWith('/bundle.zip', 'bundle.zip');
 
-    const downloadingLink = screen.getByRole('link', { name: 'Downloading bundle.zip' });
-    expect(downloadingLink).toHaveAttribute('aria-busy', 'true');
+    const downloading = screen.getByRole('button', { name: 'Downloading bundle.zip' });
+    expect(downloading).toHaveAttribute('aria-busy', 'true');
     expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument();
-    fireEvent.click(downloadingLink);
+    fireEvent.click(downloading);
     expect(onDownloadArtifact).toHaveBeenCalledOnce();
 
     if (resolveDownload === undefined) {
@@ -125,36 +179,41 @@ describe('ChatFileDownload', () => {
       await downloadPromise;
     });
 
-    expect(screen.getByRole('link', { name: 'Download bundle.zip' })).not.toHaveAttribute('aria-busy');
+    expect(screen.getByRole('button', { name: 'Download bundle.zip' })).not.toHaveAttribute('aria-busy');
     expect(screen.queryByRole('status', { name: 'Loading' })).not.toBeInTheDocument();
   });
 
   it('renders read-only filenames without interactive download controls', () => {
     render(
-      <ChatFileDownload
-        readOnly
-        files={[
-          { name: 'one.txt', path: '/one.txt' },
-          { name: 'two.txt', path: '/two.txt' },
-        ]}
-        fileDownloadBaseUrl="/downloads"
-        onDownloadArtifact={vi.fn(async () => {})}
-      />,
+      <WithRuntime>
+        <ChatFileDownload
+          readOnly
+          files={[
+            { name: 'one.txt', path: '/one.txt' },
+            { name: 'two.txt', path: '/two.txt' },
+          ]}
+          fileDownloadBaseUrl="/downloads"
+          onDownloadArtifact={vi.fn(async () => {})}
+        />
+      </WithRuntime>,
     );
 
     expect(screen.getByText('one.txt')).toBeInTheDocument();
     expect(screen.getByText('two.txt')).toBeInTheDocument();
     expect(screen.queryAllByRole('link')).toHaveLength(0);
     expect(screen.queryByLabelText(/Download /)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Save / })).not.toBeInTheDocument();
   });
 
   it('shows a read-only tooltip on hover when configured', () => {
     render(
-      <ChatFileDownload
-        readOnly
-        readOnlyTooltip="Download File is not available in read-only mode"
-        files={[{ name: 'report.txt', path: '/report.txt' }]}
-      />,
+      <WithRuntime>
+        <ChatFileDownload
+          readOnly
+          readOnlyTooltip="Download File is not available in read-only mode"
+          files={[{ name: 'report.txt', path: '/report.txt' }]}
+        />
+      </WithRuntime>,
     );
 
     fireEvent.mouseEnter(screen.getByText('report.txt').parentElement ?? screen.getByText('report.txt'));
@@ -162,7 +221,11 @@ describe('ChatFileDownload', () => {
   });
 
   it('marks files as unavailable when no download mechanism is configured', () => {
-    render(<ChatFileDownload files={[{ name: 'offline.txt', path: '/offline.txt' }]} />);
+    render(
+      <WithRuntime>
+        <ChatFileDownload files={[{ name: 'offline.txt', path: '/offline.txt' }]} />
+      </WithRuntime>,
+    );
 
     const unavailable = screen.getByLabelText('Download offline.txt');
     expect(unavailable).not.toHaveAttribute('href');

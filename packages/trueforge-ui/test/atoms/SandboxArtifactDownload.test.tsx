@@ -71,10 +71,10 @@ describe('parseSandboxArtifacts', () => {
 });
 
 describe('SandboxArtifactDownload', () => {
-  it('renders download links for link-format artifacts', () => {
+  it('renders download controls for link-format artifacts', () => {
     const onDownload = vi.fn(async () => {});
     render(<SandboxArtifactDownload code={'[hello.js](/tmp/hello.js)'} onDownloadArtifact={onDownload} />);
-    expect(screen.getByRole('link', { name: /Download hello\.js/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Download hello\.js/i })).toBeInTheDocument();
     expect(screen.getByText('1 file generated')).toBeInTheDocument();
   });
 
@@ -83,7 +83,7 @@ describe('SandboxArtifactDownload', () => {
     render(<SandboxArtifactDownload code={'[Report](/tmp/report(final).csv)'} onDownloadArtifact={onDownload} />);
 
     await act(async () => {
-      screen.getByRole('link', { name: 'Download Report' }).click();
+      screen.getByRole('button', { name: 'Download Report' }).click();
     });
 
     expect(onDownload).toHaveBeenCalledWith('/tmp/report(final).csv', 'Report');
@@ -100,16 +100,16 @@ describe('SandboxArtifactDownload', () => {
     render(<SandboxArtifactDownload code={'[hello.js](/tmp/hello.js)'} onDownloadArtifact={onDownload} />);
 
     await act(async () => {
-      screen.getByRole('link', { name: /Download hello\.js/i }).click();
+      screen.getByRole('button', { name: /Download hello\.js/i }).click();
     });
-    expect(screen.getByRole('link', { name: /Downloading hello\.js/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Downloading hello\.js/i })).toBeInTheDocument();
     expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument();
 
     await act(async () => {
       resolveDownload();
       await Promise.resolve();
     });
-    expect(screen.getByRole('link', { name: /Download hello\.js/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Download hello\.js/i })).toBeInTheDocument();
     expect(screen.queryByRole('status', { name: 'Loading' })).not.toBeInTheDocument();
   });
 
