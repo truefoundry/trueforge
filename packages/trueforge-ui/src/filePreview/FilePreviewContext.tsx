@@ -46,24 +46,9 @@ const FilePreviewContext = createContext<FilePreviewContextValue | null>(null);
 const FilePreviewTurnContext = createContext<string | undefined>(undefined);
 const FilePreviewLoaderContext = createContext<((path: string) => Promise<Blob>) | null>(null);
 
-export function FilePreviewProvider({ children }: { children: ReactNode }) {
+function useFilePreviewStore(): FilePreviewContextValue {
   const [target, setTarget] = useState<SandboxFilePreviewTarget | null>(null);
   const [presentation, setPresentation] = useState<FilePreviewPresentation>('panel');
-  const threadId = useAuiState(state => state.threadListItem.id);
-  const isNewChat = useAuiState(isNewChatView);
-
-  // Local id changes for unsaved threads too. remoteId stays null until the session is stored.
-  const previousThreadId = useRef(threadId);
-  if (previousThreadId.current !== threadId) {
-    previousThreadId.current = threadId;
-    setTarget(null);
-  }
-
-  const previousIsNewChat = useRef(isNewChat);
-  if (previousIsNewChat.current !== isNewChat) {
-    previousIsNewChat.current = isNewChat;
-    if (isNewChat) setTarget(null);
-  }
 
   const open = useCallback((next: SandboxFilePreviewTarget, options?: OpenFilePreviewOptions) => {
     setTarget(next);
@@ -73,10 +58,37 @@ export function FilePreviewProvider({ children }: { children: ReactNode }) {
     setTarget(null);
     setPresentation('panel');
   }, []);
-  const value = useMemo(
+
+  return useMemo(
     () => ({ target, presentation, open, close, setPresentation }),
     [target, presentation, open, close, setPresentation],
   );
+}
+
+/** Preview state without assistant-ui. Session detail uses this while Thread (and its host) is unmounted. */
+export function StandaloneFilePreviewProvider({ children }: { children: ReactNode }) {
+  const value = useFilePreviewStore();
+  return <FilePreviewContext.Provider value={value}>{children}</FilePreviewContext.Provider>;
+}
+
+export function FilePreviewProvider({ children }: { children: ReactNode }) {
+  const value = useFilePreviewStore();
+  const { close } = value;
+  const threadId = useAuiState(state => state.threadListItem.id);
+  const isNewChat = useAuiState(isNewChatView);
+
+  // Local id changes for unsaved threads too. remoteId stays null until the session is stored.
+  const previousThreadId = useRef(threadId);
+  if (previousThreadId.current !== threadId) {
+    previousThreadId.current = threadId;
+    close();
+  }
+
+  const previousIsNewChat = useRef(isNewChat);
+  if (previousIsNewChat.current !== isNewChat) {
+    previousIsNewChat.current = isNewChat;
+    if (isNewChat) close();
+  }
 
   return <FilePreviewContext.Provider value={value}>{children}</FilePreviewContext.Provider>;
 }
