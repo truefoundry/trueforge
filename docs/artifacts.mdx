@@ -40,7 +40,7 @@ New artifacts are private to their creator until shared.
 1. In a chat with Artifacts enabled, open the **+** menu in the composer and choose **Add artifact**.
 2. Pick up to 10 artifacts you can view, then tell the agent what to do with them. For example: "Add this week's milestones to the attached report and save the changes to the same artifact."
 
-Updating an existing artifact requires ownership or **Can edit** / **Can manage** access. Saving changes to the same artifact pushes a new version rather than creating a separate artifact.
+Updating an existing artifact requires ownership or **Can edit** / **Can manage** access. Saving changes to the same artifact updates it in place rather than creating a separate artifact.
 
 ## Managing artifacts
 
@@ -70,11 +70,11 @@ Open **Share** from the artifact's row menu on the **Artifacts** page, from the 
 
 ### What people you share with can do
 
-| Role | UI label | What it allows |
-| --- | --- | --- |
-| `artifact-viewer` | **Can view** | Open, preview, download (single-file artifacts), and attach the artifact in chats. |
-| `artifact-editor` | **Can edit** | Everything in **Can view**, plus rename the artifact and push new versions to it. |
-| `artifact-manager` | **Can manage** | Everything in **Can edit**, plus share the artifact, change roles, and delete it. |
+| Access | What it allows |
+| --- | --- |
+| **Can view** | Open, preview, download (single-file artifacts), and attach the artifact in chats. |
+| **Can edit** | Everything in **Can view**, plus rename the artifact and update its files. |
+| **Can manage** | Everything in **Can edit**, plus share the artifact, change roles, and delete it. |
 
 Sharing applies to the entire artifact — you can't share individual files inside a folder artifact. [Sharing a session](/sessions#sharing-a-session) doesn't grant access to artifacts saved during that session.
 
@@ -151,18 +151,18 @@ client.role_assignments.update(
 ```
 </CodeGroup>
 
-To change an existing role, revoke the subject's current role and grant the new one in the same request. Revoking a person doesn't remove access they have through a tenant or team grant.
+Role values for artifacts are `artifact-viewer`, `artifact-editor`, and `artifact-manager`. To change an existing role, revoke the subject's current role and grant the new one in the same request. Revoking a person doesn't remove access they have through a tenant grant.
 
 ## What the agent gets
 
 When `config.artifacts.enabled` is `true` and the agent has a sandbox, the harness mounts four built-in tools on the main agent ([subagents](/key-features/subagents) don't receive artifact tools):
 
-- `push_artifact` saves a sandbox file or directory as a new artifact, or pushes a new version to an existing `artifact_id`.
+- `push_artifact` saves a sandbox file or directory as a new artifact, or updates an existing `artifact_id`.
 - `pull_artifact` copies an artifact's files into the sandbox so the agent can read or edit them (at most 10 pulls per turn).
 - `list_artifacts` lists artifacts the user can access, most recently updated first (up to 25 per page).
 - `update_artifact` renames an artifact without renaming files inside it.
 
-The harness instructs the agent to leave scratch files in the sandbox and only save when asked, pull earlier work before editing it, and push updates to the same `artifact_id`. Each saved version holds up to **25 files** and **25 MB** in total; empty files and paths containing symlinks are rejected.
+The harness instructs the agent to leave scratch files in the sandbox and only save when asked, pull earlier work before editing it, and push updates to the same `artifact_id`. Each artifact holds up to **25 files** and **25 MB** in total; empty files and paths containing symlinks are rejected.
 
 ## Manage artifacts through the API
 
