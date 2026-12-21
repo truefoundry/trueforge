@@ -235,8 +235,24 @@ export const ArtifactContentPartSchema = z
   .openapi('ArtifactContent');
 export type ArtifactContentPart = z.infer<typeof ArtifactContentPartSchema>;
 
+export const AttachmentContentPartSchema = z
+  .object({
+    type: z.literal('attachment').describe('Object-stored attachment content part.'),
+    attachment_id: z.string().min(1).describe('Session-scoped attachment identifier.'),
+    name: z.string().min(1).describe('Filename presented to the agent.'),
+    mime_type: z.string().min(1).describe('Media type of the stored bytes.'),
+    size_bytes: z.number().int().nonnegative().describe('Decoded attachment size in bytes.'),
+  })
+  .openapi('AttachmentContent');
+export type AttachmentContentPart = z.infer<typeof AttachmentContentPartSchema>;
+
 export const UserContentPartSchema = z
-  .discriminatedUnion('type', [TextContentPartSchema, FileContentPartSchema, ArtifactContentPartSchema])
+  .discriminatedUnion('type', [
+    TextContentPartSchema,
+    FileContentPartSchema,
+    AttachmentContentPartSchema,
+    ArtifactContentPartSchema,
+  ])
   .openapi('UserMessageContentItem');
 export type UserContentPart = z.infer<typeof UserContentPartSchema>;
 
@@ -245,7 +261,7 @@ export const UserMessageSchema = z
     type: z.literal(EventType.USER_MESSAGE).describe('User message input item.'),
     content: z
       .union([z.string(), z.array(UserContentPartSchema)])
-      .describe('Plain string or structured text/file content parts.'),
+      .describe('Plain string or structured user content parts.'),
   })
   .openapi('UserMessage');
 export type UserMessage = z.infer<typeof UserMessageSchema>;

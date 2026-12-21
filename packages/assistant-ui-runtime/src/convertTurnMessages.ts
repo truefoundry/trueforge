@@ -15,6 +15,8 @@ import {
   toolCallsRequiredAssistantStatus,
 } from './assistantMessageStatus.js';
 import type {
+  AttachmentContent,
+  CreateTurnUserMessageContent,
   McpAuthRequiredEvent,
   PersistedTurnEvent,
   SessionEventItem,
@@ -939,6 +941,31 @@ function fileContentToAttachment(file: FileContent, attachmentId: string): Compl
   };
 }
 
+type StoredCompleteAttachment = CompleteAttachment & {
+  attachmentId: string;
+  attachmentSessionId: string | undefined;
+  sizeBytes: number;
+};
+const INLINE_ATTACHMENT_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif']);
+
+function storedContentToAttachment(
+  part: AttachmentContent,
+  attachmentId: string,
+  options?: ProjectSessionMessagesOptions,
+): StoredCompleteAttachment {
+  return {
+    id: attachmentId,
+    type: INLINE_ATTACHMENT_TYPES.has(part.mimeType.toLowerCase()) ? 'image' : 'file',
+    name: part.name,
+    contentType: part.mimeType,
+    attachmentId: part.attachmentId,
+    attachmentSessionId: options?.attachmentSessionId,
+    sizeBytes: part.sizeBytes,
+    status: { type: 'complete' },
+    content: [],
+  };
+}
+
 /** Projects gateway turn input onto an assistant-ui user message (text + attachments). */
 export function buildUserMessageFromTurnInput(
   turnId: string,
@@ -975,6 +1002,11 @@ export function buildUserMessageFromTurnInput(
           break;
         case 'artifact':
           attachments.push(artifactPartToAttachment(part, `${turnId}-artifact-${String(attachments.length)}`));
+          break;
+        case 'attachment':
+          attachments.push(
+            storedContentToAttachment(part, `${turnId}-attachment-${String(attachments.length)}`, options),
+          );
           break;
       }
     }
@@ -1978,7 +2010,7 @@ export async function convertTurnsToThreadMessages(
   sessionId: string,
 ): Promise<ConvertTurnsResult> {
   const snapshot = await buildSnapshotFromSession(server, sessionId);
-  const messages = projectSessionMessages(snapshot);
+  const messages = projectSessionMessages(snapshot, { attachmentSessionId: sessionId });
 
   return {
     messages,
@@ -2006,7 +2038,7 @@ export function getTurnMessageContent(message: AppendMessage): string {
   return text;
 }
 
-type UserMessageContentItem = Exclude<UserMessageContent, string>[number];
+type UserMessageContentItem = Exclude<CreateTurnUserMessageContent, string>[number];
 type FileContent = Extract<UserMessageContentItem, { type: 'file' }>;
 type TextContent = Extract<UserMessageContentItem, { type: 'text' }>;
 
@@ -2035,7 +2067,7 @@ type ArtifactContent = Extract<UserMessageContentItem, { type: 'artifact' }>;
  * attachments as SDK `FileContent` / artifact parts. Mirrors how assistant-ui
  * surfaces attachment content on `message.attachments[].content`.
  */
-export function buildUserMessageContent(message: AppendMessage): UserMessageContent {
+export function buildUserMessageContent(message: AppendMessage): CreateTurnUserMessageContent {
   const items: UserMessageContentItem[] = [];
 
   for (const part of message.content) {
@@ -2130,10 +2162,10 @@ export function extractEditedText(message: AppendMessage): string {
 }
 
 /** Original gateway user-message content from a turn record (for reset). */
-export function extractTurnUserMessageContent(input: TurnInputItem[] | undefined): UserMessageContent {
+export function extractTurnUserMessageContent(input: TurnInputItem[] | undefined): CreateTurnUserMessageContent {
   for (const item of input ?? []) {
     if (item.type === EVENT_TYPE.USER_MESSAGE) {
-      return item.content;
+      return typeof item.content === 'string' ? item.content : item.content.filter(part => part.type !== 'attachment');
     }
   }
   return '';
@@ -2146,7 +2178,7 @@ export function extractTurnUserMessageContent(input: TurnInputItem[] | undefined
 export function buildEditedUserMessageContent(
   editedText: string,
   originalInput: TurnInputItem[] | undefined,
-): UserMessageContent {
+): CreateTurnUserMessageContent {
   const attachedParts: UserMessageContentItem[] = [];
   for (const item of originalInput ?? []) {
     if (item.type !== EVENT_TYPE.USER_MESSAGE) {

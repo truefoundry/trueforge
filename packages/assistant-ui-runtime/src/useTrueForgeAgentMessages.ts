@@ -2,13 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
+  CreateTurnUserMessageContent,
   McpAuthRequiredEvent,
   Turn,
   TurnInboundEventItem,
   TurnInputItem,
   TurnStateCancelled,
   UserMcpAuthContinueInputEvent,
-  UserMessageContent,
   UserToolApprovalInputEvent,
   UserToolApprovalPolicyInputEvent,
   UserToolResponseInputEvent,
@@ -79,7 +79,7 @@ export interface UseTrueForgeAgentMessagesOptions {
 }
 
 export interface SendTurnOptions {
-  userMessage: UserMessageContent;
+  userMessage: CreateTurnUserMessageContent;
   previousTurnId?: string | null;
   /** Invoked only when the user turn fails before the gateway registers it. */
   onPreTurnFailure?: () => void;
@@ -141,7 +141,7 @@ interface RunStreamOptions {
   reconnect: RunStreamReconnect;
 }
 
-function buildUserTurnInput(content: UserMessageContent): TurnInputItem {
+function buildUserTurnInput(content: CreateTurnUserMessageContent): TurnInputItem {
   return { type: EVENT_TYPE.USER_MESSAGE, content };
 }
 
@@ -596,8 +596,9 @@ export function useTrueForgeAgentMessages({
         cache.set(messageId, fallback);
         return fallback;
       },
+      ...(sessionId === undefined ? {} : { attachmentSessionId: sessionId }),
     }),
-    [],
+    [sessionId],
   );
 
   const messages = useMemo(() => projectSessionMessages(snapshot, projectOptions), [snapshot, projectOptions]);
@@ -1568,7 +1569,7 @@ export function useTrueForgeAgentMessages({
   }, [markResumeUnavailable, runStream, server, sessionId]);
 
   const branchFromTurn = useCallback(
-    async (turnId: string, userMessage: UserMessageContent) => {
+    async (turnId: string, userMessage: CreateTurnUserMessageContent) => {
       let committed: SessionSnapshot;
       let previousTurnId: string;
       let rewound: SessionSnapshot;

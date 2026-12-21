@@ -12,9 +12,12 @@ import {
   ChatCompletionChunkDeltaSchema,
   ChatCompletionChunkDeltaToolCallSchema,
   ChatCompletionChunkFinishReasonSchema,
+  ChatCompletionContentPartFileSchema,
+  ChatCompletionContentPartImageSchema,
+  ChatCompletionContentPartInputAudioSchema,
+  ChatCompletionContentPartTextSchema,
   ChatCompletionMessageToolCallSchema,
   ChatCompletionToolMessageParamSchema,
-  ChatCompletionUserMessageParamSchema,
 } from './openaiSchemas';
 
 export const ThinkingBlockSchema = z
@@ -140,10 +143,32 @@ export const ExtendedChunkDeltaSchema = ChatCompletionChunkDeltaSchema.omit({ to
   })
   .openapi('ExtendedChunkDelta');
 
-export const LLMUserMessageSchema = ChatCompletionUserMessageParamSchema.pick({
-  role: true,
-  content: true,
-}).openapi('LLMUserMessage');
+export const AttachmentRefContentPartSchema = z
+  .object({
+    type: z.literal('attachment_ref').describe('Attachment resolved immediately before a model call.'),
+    attachment_id: z.string().min(1).describe('Session-scoped attachment identifier.'),
+    name: z.string().min(1).describe('Filename presented to the model.'),
+    mime_type: z.string().min(1).describe('Media type of the stored bytes.'),
+    size_bytes: z.number().int().nonnegative().describe('Decoded attachment size in bytes.'),
+  })
+  .openapi('AttachmentRefContentPart');
+
+export const LLMUserContentPartSchema = z.discriminatedUnion('type', [
+  ChatCompletionContentPartTextSchema,
+  ChatCompletionContentPartImageSchema,
+  ChatCompletionContentPartInputAudioSchema,
+  ChatCompletionContentPartFileSchema,
+  AttachmentRefContentPartSchema,
+]);
+
+export const LLMUserMessageSchema = z
+  .object({
+    role: z.literal('user').describe('User message role.'),
+    content: z
+      .union([z.string(), z.array(LLMUserContentPartSchema)])
+      .describe('User message content, including unresolved attachment references.'),
+  })
+  .openapi('LLMUserMessage');
 
 export const LLMToolMessageSchema = ChatCompletionToolMessageParamSchema.omit({ content: true })
   .extend({
@@ -180,6 +205,7 @@ export type InternalEnrichedAssistantMessage = z.infer<typeof InternalEnrichedAs
 export type EnrichedAssistantMessage = z.infer<typeof EnrichedAssistantMessageSchema>;
 export type ExtendedDeltaToolCall = z.infer<typeof ExtendedChunkDeltaToolCallSchema>;
 export type ExtendedDelta = z.infer<typeof ExtendedChunkDeltaSchema>;
+export type AttachmentRefContentPart = z.infer<typeof AttachmentRefContentPartSchema>;
 export type LLMUserMessage = z.infer<typeof LLMUserMessageSchema>;
 export type LLMToolMessage = z.infer<typeof LLMToolMessageSchema>;
 export type CompletionUsage = z.infer<typeof CompletionUsageSchema>;

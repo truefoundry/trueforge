@@ -35,7 +35,7 @@ export type {
 export { AgentThreadOrchestrator, DEFAULT_MAX_PARALLEL_SUB_AGENTS } from './runtime/AgentThreadOrchestrator';
 export type { CreateDynamicSubAgentThread } from './runtime/CreateDynamicSubAgentThread';
 export { isAgentUserMessage, isEmptyMessageContent } from './runtime/UserInputMessage';
-export type { UserMessage } from './runtime/UserInputMessage';
+export type { UserContentPart, UserMessage } from './runtime/UserInputMessage';
 
 // Capability contracts
 export type { AgentCapability, CapabilityState, JsonValue } from './capabilities/AgentCapability';
@@ -152,6 +152,7 @@ export {
 // Event contracts
 export {
   ActionRequiredEventSchema,
+  AttachmentContentPartSchema,
   CompactionTriggerSchema,
   EventIdSchema,
   EventType,
@@ -168,7 +169,9 @@ export {
   ToolApprovalRequiredEventSchema,
   ToolResponseEventSchema,
   ToolResponseRequiredEventSchema,
+  UserContentPartSchema,
   UserMCPAuthContinueEventSchema,
+  UserMessageSchema,
   UserToolApprovalEventSchema,
   UserToolApprovalPolicyEventSchema,
   UserToolResponseEventSchema,
@@ -176,6 +179,7 @@ export {
 } from './events/schema';
 export type {
   AgentOutputEvent,
+  AttachmentContentPart,
   CompactionTrigger,
   MCPAuthRequiredEvent,
   MCPServerAuthInfo,
@@ -363,7 +367,7 @@ export type {
 
 // Attachments
 export { AttachmentContentCache } from './attachments/AttachmentContentCache';
-export { attachmentObjectKey, sessionAttachmentsPrefix } from './attachments/attachmentPath';
+export { attachmentObjectKey, isSafeObjectKeySegment, sessionAttachmentsPrefix } from './attachments/attachmentPath';
 export { SessionAttachmentResolver } from './attachments/SessionAttachmentResolver';
 
 // Channels

@@ -43,15 +43,18 @@ import type {
 } from '@truefoundry/trueforge-core/core';
 import {
   AgentHarnessError,
+  AttachmentContentCache,
   existingSandboxIdForProvider,
   extractErrorLogFields,
   getOperationMetrics,
   McpConnectionError,
   newEventId,
+  ObjectStoreObjectTooLargeError,
   PromiseTimeoutError,
   rawSandboxId,
   redisKey,
   SandboxError,
+  SessionAttachmentResolver,
   VercelAILLM,
   withTimeout,
 } from '@truefoundry/trueforge-core/core';
@@ -97,6 +100,7 @@ import type { ResolveObjectStore } from '../resolvers';
 import {
   createAndExecuteTurnRoute,
   downloadSandboxFileRoute,
+  getAttachmentContentRoute,
   getTurnRoute,
   listTurnEventsRoute,
   listTurnsRoute,
@@ -136,6 +140,8 @@ import { canReadAgentBoundResource, canReadSession } from './agentAccess';
 const FORBIDDEN_SESSION_ACCESS = 'Only the session creator can access this session';
 const FORBIDDEN_CREATE_TURN = 'Only the session creator can create turns';
 const MAX_OWNERSHIP_ATTEMPTS = 3;
+const MAX_ATTACHMENT_CACHE_BYTES = 25 * 1024 * 1024;
+const INLINE_ATTACHMENT_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif']);
 
 export function toWireTurn(record: TurnRecordWithoutSnapshot): Turn {
   return {
@@ -448,6 +454,8 @@ function createTurnResolver(deps: {
   trueforgeMcp: McpConnection | undefined;
   /** `push_artifact` provider; undefined when artifacts are off for the tenant. */
   artifactsProvider: IArtifactsProvider | undefined;
+  attachmentResolver: SessionAttachmentResolver | undefined;
+  attachmentContentCache: AttachmentContentCache | undefined;
   channelAdapter: IChannelAdapter | undefined;
 }): TurnResourceResolver {
   const {
@@ -468,6 +476,8 @@ function createTurnResolver(deps: {
     capabilitiesStore,
     trueforgeMcp,
     artifactsProvider,
+    attachmentResolver,
+    attachmentContentCache,
     channelAdapter,
   } = deps;
   const tenant_id = session.tenant_id;
@@ -475,6 +485,8 @@ function createTurnResolver(deps: {
 
   return new TurnResourceResolver({
     modelRouting,
+    attachmentResolver,
+    attachmentContentCache,
     llm: async name => {
       const resolved = await getModelDetails({
         tenant_id,
@@ -855,6 +867,22 @@ async function prepareTurnExecution<TTransaction>(input: {
           resolveObjectStore: input.deps.resolveObjectStore,
           artifactsEnabled: artifactsEnabledForTenant(input.session.tenant_id),
         });
+  const objectStore = input.deps.resolveObjectStore?.(input.session.tenant_id);
+  const attachmentResolver =
+    objectStore === undefined
+      ? undefined
+      : new SessionAttachmentResolver({
+          objectStore,
+          tenant_id: input.session.tenant_id,
+          session_id: input.session.session_id,
+        });
+  const attachmentContentCache =
+    attachmentResolver === undefined
+      ? undefined
+      : new AttachmentContentCache({
+          resolver: attachmentResolver,
+          max_bytes: MAX_ATTACHMENT_CACHE_BYTES,
+        });
   const resolver = createTurnResolver({
     mcpServerStore: input.deps.mcpServerStore,
     skillStore: input.deps.skillStore,
@@ -879,6 +907,8 @@ async function prepareTurnExecution<TTransaction>(input: {
     capabilitiesStore: input.deps.capabilitiesStore,
     trueforgeMcp,
     artifactsProvider,
+    attachmentResolver,
+    attachmentContentCache,
     channelAdapter: input.deps.channelAdapter,
   });
   let executionTimer: NodeJS.Timeout | undefined;
@@ -2020,6 +2050,66 @@ export function createTurnsRouter<TTransaction>(deps: TurnsRouterDeps<TTransacti
     return c.json({ data: toWireTurn(turn) }, 200);
   };
 
+  const getAttachmentContentHandler: RouteHandler<typeof getAttachmentContentRoute> = async c => {
+    const { session_id: sessionId, attachment_id: attachmentId } = c.req.valid('param');
+    const requestContext = deps.resolveRequestContext(c);
+    const session = await deps.sessions.get({
+      tenant_id: requestContext.tenant_id,
+      session_id: sessionId,
+    });
+    if (!session) {
+      return c.json({ error: { message: `Session not found: ${sessionId}` } }, 404);
+    }
+    const allowed = await canReadSession({
+      session_id: session.record.session_id,
+      accessControlStore: deps.accessControlStore,
+      store: deps.resolveAgentStore(requestContext),
+      context: requestContext,
+      authorizer: deps.authorizer,
+      agent_id: session.record.agent.type === 'reference' ? session.record.agent.id : undefined,
+      created_by_subject_id: session.record.created_by_subject.subject_id,
+    });
+    if (!allowed) {
+      return c.json({ error: { message: FORBIDDEN_SESSION_ACCESS } }, 403);
+    }
+
+    const objectStore = deps.resolveObjectStore?.(requestContext.tenant_id);
+    if (objectStore === undefined) {
+      return c.json({ error: { message: `Attachment not found: ${attachmentId}` } }, 404);
+    }
+    const resolver = new SessionAttachmentResolver({
+      objectStore,
+      tenant_id: requestContext.tenant_id,
+      session_id: sessionId,
+    });
+    try {
+      const object = await resolver.getObject({
+        attachment_id: attachmentId,
+        max_bytes: MAX_ATTACHMENT_CACHE_BYTES,
+      });
+      if (object === undefined) {
+        return c.json({ error: { message: `Attachment not found: ${attachmentId}` } }, 404);
+      }
+      const contentType = object.content_type ?? 'application/octet-stream';
+      const normalizedType = contentType.split(';', 1)[0]?.trim().toLowerCase();
+      const disposition =
+        normalizedType !== undefined && INLINE_ATTACHMENT_TYPES.has(normalizedType) ? 'inline' : 'attachment';
+      return c.body(Uint8Array.from(object.body).buffer, 200, {
+        'Cache-Control': 'private, max-age=31536000, immutable',
+        'Content-Length': String(object.body.byteLength),
+        'Content-Disposition': `${disposition}; filename="${attachmentId.replaceAll(/[^a-zA-Z0-9._-]/g, '_')}"`,
+        'Content-Security-Policy': 'sandbox',
+        'Content-Type': contentType,
+        'X-Content-Type-Options': 'nosniff',
+      });
+    } catch (error) {
+      if (error instanceof ObjectStoreObjectTooLargeError) {
+        return c.json({ error: { message: error.message } }, 413);
+      }
+      throw error;
+    }
+  };
+
   const downloadSandboxFileHandler: RouteHandler<typeof downloadSandboxFileRoute> = async c => {
     const { session_id: sessionId, turn_id: turnId } = c.req.valid('param');
     const { path } = c.req.valid('query');
@@ -2507,6 +2597,7 @@ export function createTurnsRouter<TTransaction>(deps: TurnsRouterDeps<TTransacti
   router.openapi(createAndExecuteTurnRoute, createAndExecuteTurnHandler);
   router.openapi(listTurnsRoute, listTurnsHandler);
   router.openapi(getTurnRoute, getTurnHandler);
+  router.openapi(getAttachmentContentRoute, getAttachmentContentHandler);
   router.openapi(downloadSandboxFileRoute, downloadSandboxFileHandler);
   router.openapi(listTurnEventsRoute, listTurnEventsHandler);
   router.openapi(postTurnEventsRoute, postTurnEventsHandler);

@@ -328,6 +328,46 @@ class SessionsClient:
         _response = self._raw_client.list_artifacts(session_id=session_id, request_options=request_options)
         return _response.data
 
+    def get_attachment_content(
+        self, *, session_id: str, attachment_id: str, request_options: typing.Optional[RequestOptions] = None
+    ) -> typing.Iterator[bytes]:
+        """
+        Download attachment bytes from a readable session.
+
+        Parameters
+        ----------
+        session_id : str
+            Session identifier.
+
+        attachment_id : str
+            Attachment identifier.
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration. You can pass in configuration such as `chunk_size`, and more to customize the request and response.
+
+        Returns
+        -------
+        typing.Iterator[bytes]
+            Attachment contents.
+
+        Examples
+        --------
+        from trueforge_sdk import TrueForge
+
+        client = TrueForge(
+            token="YOUR_TOKEN",
+            base_url="https://yourhost.com/path/to/api",
+        )
+        client.sessions.get_attachment_content(
+            session_id="session_id",
+            attachment_id="attachment_id",
+        )
+        """
+        with self._raw_client.get_attachment_content(
+            session_id=session_id, attachment_id=attachment_id, request_options=request_options
+        ) as r:
+            yield from r.data
+
     def cancel(
         self, *, session_id: str, request_options: typing.Optional[RequestOptions] = None
     ) -> CancelSessionResponse:
@@ -1298,6 +1338,55 @@ class AsyncSessionsClient:
         """
         _response = await self._raw_client.list_artifacts(session_id=session_id, request_options=request_options)
         return _response.data
+
+    async def get_attachment_content(
+        self, *, session_id: str, attachment_id: str, request_options: typing.Optional[RequestOptions] = None
+    ) -> typing.AsyncIterator[bytes]:
+        """
+        Download attachment bytes from a readable session.
+
+        Parameters
+        ----------
+        session_id : str
+            Session identifier.
+
+        attachment_id : str
+            Attachment identifier.
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration. You can pass in configuration such as `chunk_size`, and more to customize the request and response.
+
+        Returns
+        -------
+        typing.AsyncIterator[bytes]
+            Attachment contents.
+
+        Examples
+        --------
+        import asyncio
+
+        from trueforge_sdk import AsyncTrueForge
+
+        client = AsyncTrueForge(
+            token="YOUR_TOKEN",
+            base_url="https://yourhost.com/path/to/api",
+        )
+
+
+        async def main() -> None:
+            await client.sessions.get_attachment_content(
+                session_id="session_id",
+                attachment_id="attachment_id",
+            )
+
+
+        asyncio.run(main())
+        """
+        async with self._raw_client.get_attachment_content(
+            session_id=session_id, attachment_id=attachment_id, request_options=request_options
+        ) as r:
+            async for _chunk in r.data:
+                yield _chunk
 
     async def cancel(
         self, *, session_id: str, request_options: typing.Optional[RequestOptions] = None

@@ -612,6 +612,41 @@ describe('convertTurnMessages', () => {
         ],
       });
     });
+
+    it('maps stored attachment metadata without embedding bytes', () => {
+      const message = buildUserMessageFromTurnInput(
+        'turn-1',
+        [
+          {
+            type: 'user.message',
+            content: [
+              {
+                type: 'attachment',
+                attachmentId: 'att-1',
+                name: 'chart.png',
+                mimeType: 'image/png',
+                sizeBytes: 42,
+              },
+            ],
+          },
+        ],
+        createdAt,
+        { attachmentSessionId: 'session-1' },
+      );
+
+      if (message.role !== 'user') {
+        throw new Error('expected user message');
+      }
+      expect(message.attachments[0]).toMatchObject({
+        type: 'image',
+        name: 'chart.png',
+        contentType: 'image/png',
+        attachmentId: 'att-1',
+        attachmentSessionId: 'session-1',
+        sizeBytes: 42,
+        content: [],
+      });
+    });
   });
 
   describe('buildEditedUserMessageContent', () => {

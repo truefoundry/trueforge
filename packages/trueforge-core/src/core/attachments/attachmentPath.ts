@@ -1,5 +1,9 @@
+export function isSafeObjectKeySegment(value: string): boolean {
+  return value !== '' && value !== '.' && value !== '..' && !value.includes('/') && !value.includes('\\');
+}
+
 function assertSafeKeySegment({ name, value }: { name: string; value: string }): void {
-  if (value === '' || value === '.' || value === '..' || value.includes('/') || value.includes('\\')) {
+  if (!isSafeObjectKeySegment(value)) {
     throw new Error(`${name} is not a safe object-key segment`);
   }
 }

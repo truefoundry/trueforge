@@ -4,9 +4,10 @@ import {
   CancellationReason,
   Sessions,
   TurnNotFoundError,
+  type CreateTurnUserMessage,
   type TurnStreamingEvent,
-  type UserMessage,
 } from '@truefoundry/trueforge-core/agent-session';
+import { attachmentObjectKey, type IObjectStore } from '@truefoundry/trueforge-core/core';
 import { RequestReplyRouter } from '@truefoundry/trueforge-core/request-reply';
 import type { Kysely } from 'kysely';
 import { createLogger } from 'winston';
@@ -74,7 +75,7 @@ function turnExecutionStores(db: Kysely<Database>, tokenStore: SqliteOAuthTokenS
 
 /** Valid create-turn body; `input` is required. */
 function createTurnBody(overrides: { stream?: boolean } = {}): {
-  input: UserMessage[];
+  input: CreateTurnUserMessage[];
   stream?: boolean;
 } {
   return {
@@ -106,7 +107,7 @@ describe('turns', () => {
   });
 
   describe('deriveSessionTitle', () => {
-    function userMessage(content: string): UserMessage[] {
+    function userMessage(content: string): CreateTurnUserMessage[] {
       return [{ type: 'user.message', content }];
     }
 
@@ -220,6 +221,10 @@ describe('turns', () => {
       expect(getResponse.status).toBe(403);
       expect(await getResponse.json()).toEqual(forbiddenAccess);
 
+      const attachmentResponse = await app.request('/s1/attachments/att-1/content');
+      expect(attachmentResponse.status).toBe(403);
+      expect(await attachmentResponse.json()).toEqual(forbiddenAccess);
+
       const eventsResponse = await app.request('/s1/turns/any-turn/events');
       expect(eventsResponse.status).toBe(403);
       expect(await eventsResponse.json()).toEqual(forbiddenAccess);
@@ -250,6 +255,94 @@ describe('turns', () => {
       );
       expect(downloadResponse.status).toBe(403);
       expect(await downloadResponse.json()).toEqual(forbiddenAccess);
+    });
+
+    it('serves session-authorized raster attachments with immutable response headers', async () => {
+      const db = createSqliteDb(':memory:');
+      await migrateSqliteToLatest(db);
+      const sessionStore = new SqliteSessionStore(db);
+      const sessions = new Sessions({ sessionStore });
+      await sessionStore.createSession({
+        tenant_id: 'default',
+        session_id: 's1',
+        created_by_subject: {
+          subject_id: STANDALONE_REQUEST_CONTEXT.subject.id,
+          subject_type: STANDALONE_REQUEST_CONTEXT.subject.type,
+          subject_display_name: STANDALONE_REQUEST_CONTEXT.subject.display_name,
+        },
+        agent: {
+          type: 'inline',
+          spec: AgentSpecSchema.parse({ model: { type: 'fixed', name: 'test-provider/test-model' } }),
+        },
+        custom: null,
+        metadata: {},
+        external_id: null,
+        source: null,
+      });
+
+      const getObject: IObjectStore['getObject'] = jest.fn(() =>
+        Promise.resolve({
+          body: new Uint8Array([1, 2, 3]),
+          size_bytes: 3,
+          content_type: 'image/png',
+          metadata: {},
+        }),
+      );
+      const objectStore: IObjectStore = {
+        putObject: () => Promise.resolve(),
+        headObject: () => Promise.resolve(undefined),
+        getObject,
+        deleteObject: () => Promise.resolve(),
+        presignPut: () => Promise.resolve({ url: 'https://example.test/put', headers: {} }),
+        presignGet: () => Promise.resolve('https://example.test/get'),
+        listObjects: () => Promise.resolve([]),
+        deleteObjects: () => Promise.resolve(),
+      };
+      const tokenStore = new SqliteOAuthTokenStore(db);
+      const app = new OpenAPIHono();
+      app.route(
+        '/',
+        createTurnsRouter({
+          resolveModelRouting: noModelRouting,
+          activeTurns: new ActiveTurnRegistry({ logger: createLogger({ silent: true }) }),
+          authorizer: new TrueForgeAuthorizer(),
+          eventSubscriptions: new EventSubscriptionRegistry(undefined),
+          logger: createLogger({ silent: true }),
+          requestReplyRouter: new RequestReplyRouter(),
+          resolveAgentStore: () => new SqliteAgentStore(db),
+          resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
+          resolveTurnExecutionStores: () => Promise.resolve(turnExecutionStores(db, tokenStore)),
+          resolveObjectStore: () => objectStore,
+          sandboxEnvironmentStore: new SqliteSandboxEnvironmentStore(db),
+          sandboxProviderStore: new SqliteSandboxProviderStore(db),
+          sessions,
+          sessionStore,
+          accessControlStore: new SqliteAccessControlStore(db),
+        }),
+      );
+
+      const response = await app.request('/s1/attachments/att-1/content');
+
+      expect(response.status).toBe(200);
+      expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+      expect(response.headers.get('cache-control')).toBe('private, max-age=31536000, immutable');
+      expect(response.headers.get('content-length')).toBe('3');
+      expect(response.headers.get('content-disposition')).toBe('inline; filename="att-1"');
+      expect(response.headers.get('content-security-policy')).toBe('sandbox');
+      expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(getObject).toHaveBeenCalledWith({
+        relative_path: attachmentObjectKey({
+          tenant_id: 'default',
+          session_id: 's1',
+          attachment_id: 'att-1',
+        }),
+        max_bytes: 25 * 1024 * 1024,
+      });
+
+      const invalidResponse = await app.request('/s1/attachments/bad%5Cid/content');
+
+      expect(invalidResponse.status).toBe(400);
+      expect(getObject).toHaveBeenCalledTimes(1);
     });
 
     it('lets an agent manager use read routes but keeps create-turn and sandbox download creator-only', async () => {

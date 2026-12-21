@@ -2,4 +2,8 @@
 
 import type * as TrueForge from "../index.js";
 
-export type UserMessageContentItem = TrueForge.ArtifactContent | TrueForge.FileContent | TrueForge.TextContent;
+export type UserMessageContentItem =
+    | TrueForge.ArtifactContent
+    | TrueForge.AttachmentContent
+    | TrueForge.FileContent
+    | TrueForge.TextContent;

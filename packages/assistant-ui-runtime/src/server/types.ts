@@ -334,17 +334,39 @@ export const TOOL_APPROVAL_POLICY_ACTION_TYPE = {
 // Turn input / state — what runtime sends and reads
 // ---------------------------------------------------------------------------
 
-export type UserMessageContent =
-  | string
-  | (
-      | { type: 'text'; text: string }
-      | { type: 'file'; name: string; data: string }
-      | { type: 'artifact'; name: string; artifactId: string }
-    )[];
+export interface TextContent {
+  type: 'text';
+  text: string;
+}
+export interface FileContent {
+  type: 'file';
+  name: string;
+  data: string;
+}
+export interface ArtifactContent {
+  type: 'artifact';
+  name: string;
+  artifactId: string;
+}
+export interface AttachmentContent {
+  type: 'attachment';
+  attachmentId: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
+export type UserMessageContent = string | (TextContent | FileContent | ArtifactContent | AttachmentContent)[];
+export type CreateTurnUserMessageContent = string | (TextContent | FileContent | ArtifactContent)[];
 
 export interface UserMessage {
   type: typeof EVENT_TYPE.USER_MESSAGE;
   content: UserMessageContent;
+}
+
+export interface CreateTurnUserMessage {
+  type: typeof EVENT_TYPE.USER_MESSAGE;
+  content: CreateTurnUserMessageContent;
 }
 
 export type ApprovalDecision =
@@ -464,7 +486,7 @@ export interface Turn {
 
 export interface CreateTurnRequest {
   sessionId: string;
-  input: UserMessage[];
+  input: CreateTurnUserMessage[];
   previousTurnId?: PreviousTurnIdInput;
   abortSignal?: AbortSignal;
   headers?: Record<string, string>;
@@ -534,6 +556,7 @@ export interface AgentChatServer<
     order?: ListSessionsOrder;
   }): Promise<ListResult<TTurn>>;
   getTurn(req: { sessionId: string; turnId: string }): Promise<TTurn>;
+  getAttachmentContent?(req: { sessionId: string; attachmentId: string }): Promise<Blob>;
   listEvents(req: {
     sessionId: string;
     pageToken?: string;

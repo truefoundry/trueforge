@@ -1,5 +1,5 @@
 import { AgentSandboxRequiredError, InvalidAgentSendInputError, InvalidFileInputError } from '../../../src/core/errors';
-import { EventType } from '../../../src/core/events/schema';
+import { EventType, type UserMessage } from '../../../src/core/events/schema';
 import {
   buildAttachedArtifactsAnnouncement,
   buildUploadedFilesAnnouncement,
@@ -8,7 +8,6 @@ import {
   isEmptyMessageContent,
   processAgentUserInput,
   type FileContentPart,
-  type UserMessage,
 } from '../../../src/core/runtime/UserInputMessage';
 import '../harnessMocks';
 import { makeStubPublicSandbox } from '../harnessMocks';
@@ -62,6 +61,48 @@ describe('UserInputMessage validation', () => {
     const { message } = await processAgentUserInput(msg, undefined, false);
 
     expect(message.content).toEqual([{ type: 'text', text: 'hello' }]);
+  });
+
+  it('keeps stored images and PDFs byte-free until the model call', async () => {
+    const msg: UserMessage = {
+      type: EventType.USER_MESSAGE,
+      content: [
+        {
+          type: 'attachment',
+          attachment_id: 'image-1',
+          name: 'chart.png',
+          mime_type: 'image/png',
+          size_bytes: 12,
+        },
+        {
+          type: 'attachment',
+          attachment_id: 'pdf-1',
+          name: 'report.pdf',
+          mime_type: 'application/pdf',
+          size_bytes: 34,
+        },
+      ],
+    };
+
+    const result = await processAgentUserInput(msg, undefined, false);
+
+    expect(result.message.content).toEqual([
+      {
+        type: 'attachment_ref',
+        attachment_id: 'image-1',
+        name: 'chart.png',
+        mime_type: 'image/png',
+        size_bytes: 12,
+      },
+      {
+        type: 'attachment_ref',
+        attachment_id: 'pdf-1',
+        name: 'report.pdf',
+        mime_type: 'application/pdf',
+        size_bytes: 34,
+      },
+    ]);
+    expect(result.attachmentErrors).toEqual([]);
   });
 
   it('announces attached artifact names and ids before the text', async () => {

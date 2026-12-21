@@ -4,6 +4,7 @@
  * Handlers are registered in apis/turns.ts.
  */
 import { createRoute, z } from '@hono/zod-openapi';
+import { isSafeObjectKeySegment } from '@truefoundry/trueforge-core/core';
 import { ASSUME_USER_HEADER_PARAM } from '../auth/assumeUser';
 import { RequestErrorResponseSchema } from '../schemas/errors';
 import {
@@ -27,6 +28,13 @@ import { SessionIdParamsSchema } from './sessionRoutes';
 
 export const TurnIdParamsSchema = SessionIdParamsSchema.extend({
   turn_id: z.string().min(1).describe('Turn identifier.'),
+});
+
+const ObjectKeySegmentSchema = z.string().min(1).refine(isSafeObjectKeySegment, 'Invalid identifier.');
+
+export const AttachmentContentParamsSchema = SessionIdParamsSchema.extend({
+  session_id: ObjectKeySegmentSchema.describe('Session identifier.'),
+  attachment_id: ObjectKeySegmentSchema.describe('Attachment identifier.'),
 });
 
 export const listTurnsRoute = createRoute({
@@ -88,6 +96,41 @@ export const getTurnRoute = createRoute({
     404: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
       description: 'Session or turn not found.',
+    },
+  },
+});
+
+export const getAttachmentContentRoute = createRoute({
+  method: 'get',
+  path: '/{session_id}/attachments/{attachment_id}/content',
+  tags: [OpenApiTag.AGENT_SESSIONS],
+  summary: 'Get attachment content',
+  description: 'Download attachment bytes from a readable session.',
+  'x-fern-sdk-group-name': ['sessions'],
+  'x-fern-sdk-method-name': 'get_attachment_content',
+  request: {
+    params: AttachmentContentParamsSchema,
+  },
+  responses: {
+    200: {
+      content: { 'application/octet-stream': { schema: z.string().openapi({ format: 'binary' }) } },
+      description: 'Attachment contents.',
+    },
+    400: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: 'Session or attachment identifier is invalid.',
+    },
+    403: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: 'Caller cannot read this session.',
+    },
+    404: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: 'Session or attachment not found.',
+    },
+    413: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: 'Attachment exceeds the download limit.',
     },
   },
 });

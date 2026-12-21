@@ -1,7 +1,9 @@
-import type { ChatCompletionContentPart } from 'openai/resources/chat';
+import { ulid } from 'ulid';
+import type { SessionAttachmentResolver } from '../attachments/SessionAttachmentResolver';
 import { AgentSandboxRequiredError, InvalidAgentSendInputError, InvalidFileInputError } from '../errors';
 import {
   type ArtifactContentPart,
+  type AttachmentContentPart,
   EventType,
   type FileContentPart,
   MAX_ATTACHED_ARTIFACTS,
@@ -10,7 +12,7 @@ import {
   type UserMessage,
 } from '../events/schema';
 import type { LLMUserMessage } from '../llm/LLMTypes';
-import type { HarnessSandbox, SandboxInfo } from '../sandbox/Sandbox';
+import { ArtifactTransferError, type HarnessSandbox, type SandboxInfo } from '../sandbox/Sandbox';
 import type { AgentSendInput } from './AgentThread.types';
 import { internalSystemTag } from './contextUtils';
 
@@ -144,14 +146,18 @@ function partitionContent(parts: readonly AgentUserContentPart[]): {
   fileParts: FileContentPart[];
   textParts: TextContentPart[];
   artifactParts: ArtifactContentPart[];
+  attachmentParts: AttachmentContentPart[];
 } {
   const fileParts: FileContentPart[] = [];
   const textParts: TextContentPart[] = [];
   const artifactParts: ArtifactContentPart[] = [];
+  const attachmentParts: AttachmentContentPart[] = [];
 
   for (const part of parts) {
     if (isFileContentPart(part)) {
       fileParts.push(part);
+    } else if (part.type === 'attachment') {
+      attachmentParts.push(part);
     } else if (part.type === 'artifact') {
       artifactParts.push(part);
     } else {
@@ -159,27 +165,29 @@ function partitionContent(parts: readonly AgentUserContentPart[]): {
     }
   }
 
-  return { fileParts, textParts, artifactParts };
+  return { fileParts, textParts, artifactParts, attachmentParts };
 }
 
 export interface ProcessAgentUserInputResult {
   message: LLMUserMessage;
   sandboxCreated?: SandboxInfo | undefined;
+  attachmentErrors: { attachment_id: string; error: unknown }[];
 }
 
 export async function processAgentUserInput(
   msg: UserMessage,
   sandbox: HarnessSandbox | undefined,
   artifactToolsMounted: boolean,
+  attachmentResolver?: SessionAttachmentResolver,
 ): Promise<ProcessAgentUserInputResult> {
   if (typeof msg.content === 'string') {
-    return { message: { role: 'user', content: msg.content }, sandboxCreated: undefined };
+    return { message: { role: 'user', content: msg.content }, sandboxCreated: undefined, attachmentErrors: [] };
   }
 
-  const { fileParts, textParts, artifactParts } = partitionContent(msg.content);
+  const { fileParts, textParts, artifactParts, attachmentParts } = partitionContent(msg.content);
 
-  if (fileParts.length === 0 && artifactParts.length === 0) {
-    return { message: { role: 'user', content: textParts }, sandboxCreated: undefined };
+  if (fileParts.length === 0 && artifactParts.length === 0 && attachmentParts.length === 0) {
+    return { message: { role: 'user', content: textParts }, sandboxCreated: undefined, attachmentErrors: [] };
   }
 
   // Attached artifacts are only readable through pull_artifact.
@@ -189,8 +197,9 @@ export async function processAgentUserInput(
     );
   }
 
-  const modelParts: ChatCompletionContentPart[] = [];
+  const modelParts: Exclude<LLMUserMessage['content'], string> = [];
   const filesToUploadToSandbox: { filename: string; buffer: Buffer; mime: string }[] = [];
+  const attachmentErrors: { attachment_id: string; error: unknown }[] = [];
 
   for (const filePart of fileParts) {
     const filename = filePart.name.replace(/^\/+/, '');
@@ -259,11 +268,67 @@ export async function processAgentUserInput(
     }
   }
 
+  for (const attachment of attachmentParts) {
+    const filename = attachment.name.replace(/^\/+/, '');
+    validatePublicFilename(filename);
+    if (isInlineMime(attachment.mime_type)) {
+      modelParts.push({
+        type: 'attachment_ref',
+        attachment_id: attachment.attachment_id,
+        name: filename,
+        mime_type: attachment.mime_type,
+        size_bytes: attachment.size_bytes,
+      });
+      continue;
+    }
+    if (!sandbox) {
+      throw new AgentSandboxRequiredError(
+        'File uploads requiring sandbox are not supported: no sandbox configured for this agent',
+      );
+    }
+    try {
+      if (attachmentResolver === undefined) {
+        throw new Error('Attachment storage is not configured for this execution');
+      }
+      const downloaded = await sandbox.downloadArtifactFiles({
+        requestId: ulid().toLowerCase(),
+        artifactId: attachment.attachment_id,
+        request: {
+          files: [
+            {
+              relative_path: filename,
+              url: await attachmentResolver.getDownloadUrl({ attachment_id: attachment.attachment_id }),
+            },
+          ],
+        },
+      });
+      if (downloaded.sandboxCreated) {
+        sandboxCreated = downloaded.sandboxInfo;
+      }
+      const [file] = downloaded.result.files;
+      if (!downloaded.result.success || file?.error !== null) {
+        throw new Error(file?.error ?? 'Attachment download failed');
+      }
+      modelParts.push({
+        type: 'text',
+        text: buildUploadedFilesAnnouncement([
+          { filename, path: file.path, mime: attachment.mime_type, size: attachment.size_bytes },
+        ]),
+      });
+    } catch (error) {
+      if (error instanceof ArtifactTransferError && error.sandboxCreated) {
+        sandboxCreated = error.sandboxInfo;
+      }
+      attachmentErrors.push({ attachment_id: attachment.attachment_id, error });
+      modelParts.push({ type: 'text', text: `[Attachment unavailable: ${filename}]` });
+    }
+  }
+
   if (artifactParts.length > 0) {
     modelParts.push({ type: 'text', text: buildAttachedArtifactsAnnouncement(artifactParts) });
   }
 
   modelParts.push(...textParts);
 
-  return { message: { role: 'user', content: modelParts }, sandboxCreated };
+  return { message: { role: 'user', content: modelParts }, sandboxCreated, attachmentErrors };
 }

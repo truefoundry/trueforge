@@ -1,11 +1,10 @@
 import type {
-  EVENT_TYPE,
+  CreateTurnUserMessageContent,
   McpAuthRequiredEvent,
   SessionEventItem,
   Turn,
   TurnCreatedEvent,
   TurnDoneEvent,
-  TurnInputItem,
 } from './server/index.js';
 import { TURN_STATUS } from './server/index.js';
 
@@ -88,7 +87,7 @@ export interface ActiveStreamState {
 export interface PendingUserMessage {
   turnId: string;
   /** Gateway user.message content (text-only string or text/file parts). */
-  content: Extract<TurnInputItem, { type: typeof EVENT_TYPE.USER_MESSAGE }>['content'];
+  content: CreateTurnUserMessageContent;
   createdAt: Date;
 }
 
@@ -114,6 +113,7 @@ export interface SessionSnapshot {
 
 export interface ProjectSessionMessagesOptions {
   getCreatedAt?: (messageId: string, fallback: Date, replace?: boolean) => Date;
+  attachmentSessionId?: string;
 }
 
 export function emptyRequiredActionsOverlay(): RequiredActionsOverlay {

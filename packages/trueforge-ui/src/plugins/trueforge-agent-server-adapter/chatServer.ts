@@ -16,13 +16,14 @@ import { readSessionIsCreateAgent } from '../../atoms/lib/sessionCreateAgent.js'
 import type {
   AgentChatServer,
   CreateSessionRequest,
+  CreateTurnUserMessage,
+  CreateTurnUserMessageContent,
   ListResult,
   Model,
   Session,
   Turn,
   TurnInboundEventItem,
   TurnInputItem,
-  UserMessage,
   UserMessageContent,
 } from '../../server/types.js';
 import { createTrueForgeClient, type CreateTrueForgeClientOptions } from './client.js';
@@ -171,7 +172,9 @@ function sequenceNumberFromSseId(id: string | undefined): number | undefined {
   return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : undefined;
 }
 
-function toHarnessContent(content: UserMessageContent): TrueForgeApi.CreateTurnSessionsStreamRequestInputItemContent {
+function toHarnessContent(
+  content: CreateTurnUserMessageContent,
+): TrueForgeApi.CreateTurnSessionsStreamRequestInputItemContent {
   if (typeof content === 'string') return content;
   return content.map(part => {
     if (part.type === 'text') return part;
@@ -185,7 +188,7 @@ function toHarnessContent(content: UserMessageContent): TrueForgeApi.CreateTurnS
   });
 }
 
-function toHarnessInput(input: UserMessage[]): HarnessCreateTurnInput {
+function toHarnessInput(input: CreateTurnUserMessage[]): HarnessCreateTurnInput {
   return input.map(item => ({ ...item, content: toHarnessContent(item.content) }));
 }
 
@@ -198,6 +201,11 @@ export function createHarnessChatServer(
 ): AgentChatServer<HarnessAgentSpec, HarnessUiSession, HarnessCreateSessionRequest> {
   const client = options.client ?? createTrueForgeClient(options);
   return {
+    async getAttachmentContent({ sessionId, attachmentId }) {
+      const response = await client.sessions.getAttachmentContent(sessionId, attachmentId);
+      return response.blob();
+    },
+
     // The sandbox is resolved server-side from the turn, so `sandboxId` is accepted for parity
     // with hosts that address sandboxes directly and deliberately not forwarded.
     async downloadSandboxFile({ sessionId, turnId, path }) {
@@ -266,7 +274,7 @@ export function createHarnessChatServer(
       headers,
     }: {
       sessionId: string;
-      input: UserMessage[];
+      input: CreateTurnUserMessage[];
       previousTurnId?: string;
       headers?: Record<string, string>;
     }) {

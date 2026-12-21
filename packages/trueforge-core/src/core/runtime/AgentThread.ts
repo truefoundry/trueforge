@@ -1,5 +1,7 @@
 import type { ChatCompletionMessageParam, ChatCompletionTool } from 'openai/resources/chat';
 import type { Logger } from 'winston';
+import type { AttachmentContentCache } from '../attachments/AttachmentContentCache';
+import type { SessionAttachmentResolver } from '../attachments/SessionAttachmentResolver';
 import type { AgentCapability, CapabilityState } from '../capabilities/AgentCapability';
 import type {
   AgentContextProcessorOutput,
@@ -37,6 +39,7 @@ import {
   type ToolResponseEvent,
   type ToolResponseRequiredEvent,
   type UserMCPAuthContinueEvent,
+  type UserMessage,
   type UserToolApprovalEvent,
   type UserToolApprovalMessage,
   type UserToolResponseEvent,
@@ -111,9 +114,10 @@ import {
 } from './contextUtils';
 import { CALL_TOOL_NAME, DeferredTool } from './DeferredTool';
 import { finishReasonErrorMessage } from './finishReasonError';
+import { materializeAttachmentRefs } from './materializeAttachmentRefs';
 import { createEmptyAgentThreadMetrics, updateMetricsFromUsage, type AgentThreadMetrics } from './metrics';
 import { getClosableOpenToolCallIds, OpenToolCallCloser } from './OpenToolCallCloser';
-import { isEmptyMessageContent, processAgentUserInput, type UserMessage } from './UserInputMessage';
+import { isEmptyMessageContent, processAgentUserInput } from './UserInputMessage';
 
 const DEFAULT_ITERATION_LIMIT = 25;
 
@@ -525,6 +529,8 @@ export class AgentThread {
   private convertedTools: ConvertToolsResult | undefined;
   private pendingSandboxCreatedEvents: SandboxCreatedEvent[] = [];
   private sandbox?: HarnessSandbox | undefined;
+  private readonly attachmentResolver: SessionAttachmentResolver | undefined;
+  private readonly attachmentContentCache: AttachmentContentCache | undefined;
   private readonly tracing: AgentTracing;
   private readonly logger: Logger;
 
@@ -557,6 +563,8 @@ export class AgentThread {
     this.preComputedCompletion = input.preComputedCompletion;
     this.pendingMCPAuth = input.pendingMCPAuth ?? false;
     this.sandbox = input.sandbox;
+    this.attachmentResolver = input.attachmentResolver;
+    this.attachmentContentCache = input.attachmentContentCache;
 
     const capabilities = input.capabilities ?? [];
     this.systemToolSets = capabilities.flatMap(c => c.systemToolSets ?? []);
@@ -638,8 +646,14 @@ export class AgentThread {
     const sandboxCreatedEvents: SandboxCreatedEvent[] = [];
     const artifactToolsMounted = this.systemToolSets.some(toolSet => toolSet.name === ARTIFACTS_SERVER_ID);
     for (const message of messages) {
-      const result = await processAgentUserInput(message, this.sandbox, artifactToolsMounted);
+      const result = await processAgentUserInput(message, this.sandbox, artifactToolsMounted, this.attachmentResolver);
       contextMessages.push(result.message);
+      for (const { attachment_id, error } of result.attachmentErrors) {
+        this.logger.warn('Attachment could not be downloaded into the sandbox', {
+          attachment_id,
+          ...extractErrorLogFields(error),
+        });
+      }
       if (result.sandboxCreated) {
         sandboxCreatedEvents.push(buildSandboxCreatedEvent(result.sandboxCreated));
       }
@@ -1046,7 +1060,7 @@ export class AgentThread {
     this.iterations = 0;
   }
 
-  private transformToLLMRequest(tools: ChatCompletionTool[]): LLMCreateParamsStreaming {
+  private async transformToLLMRequest(tools: ChatCompletionTool[]): Promise<LLMCreateParamsStreaming> {
     let messages: ChatCompletionMessageParam[] = [];
 
     if (this.instruction) {
@@ -1056,17 +1070,20 @@ export class AgentThread {
       });
     }
 
-    if (this.definition.messages) {
-      for (const msg of this.definition.messages) {
-        if (isLLMContextMessage(msg)) {
-          messages.push(toOpenAIChatMessage(msg));
-        }
-      }
-    }
-
     // NOTE: all this code-golf is to remove `tool_info` before sending the message to Gateway
     // ApprovalDecisionMessage rows are persisted in context but must not be sent to the LLM.
-    const contextMessages = this.context.filter(isLLMContextMessage).map(msg => toOpenAIChatMessage(msg));
+    const definitionMessages = this.definition.messages?.filter(isLLMContextMessage) ?? [];
+    const materializedContext = await materializeAttachmentRefs({
+      messages: [...definitionMessages, ...this.context.filter(isLLMContextMessage)],
+      cache: this.attachmentContentCache,
+      onUnavailable: ({ attachment_id, error }) => {
+        this.logger.warn('Attachment could not be materialized for the model', {
+          attachment_id,
+          ...extractErrorLogFields(error),
+        });
+      },
+    });
+    const contextMessages = materializedContext.map(msg => toOpenAIChatMessage(msg));
 
     messages.push(...contextMessages);
 
@@ -1387,7 +1404,7 @@ export class AgentThread {
       yield event;
     }
 
-    const requestBody = this.transformToLLMRequest(tools);
+    const requestBody = await this.transformToLLMRequest(tools);
     // Duration includes the provider stream and each delta's drain. appendToContext stays outside.
     const requestStartedMs = performance.now();
     const { model, autoRouted } = this.requireResolved();

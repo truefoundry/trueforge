@@ -40,4 +40,29 @@ describe('TurnSchema', () => {
       }).success,
     ).toBe(true);
   });
+
+  it('reads stored attachment metadata without accepting it on create', () => {
+    const attachment = {
+      type: 'attachment',
+      attachment_id: 'att_1',
+      name: 'chart.png',
+      mime_type: 'image/png',
+      size_bytes: 42,
+    };
+    expect(
+      TurnSchema.safeParse({
+        id: 'turn_1',
+        session_id: 'session_1',
+        previous_turn_id: null,
+        input: [{ type: 'user.message', content: [attachment] }],
+        state: { status: 'running' },
+        created_at: '2026-01-01T00:00:00.000Z',
+      }).success,
+    ).toBe(true);
+    expect(
+      CreateTurnRequestSchema.safeParse({
+        input: [{ type: 'user.message', content: [attachment] }],
+      }).success,
+    ).toBe(false);
+  });
 });

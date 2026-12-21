@@ -73,6 +73,9 @@ function toOpenAIUserContent(content: LLMUserMessage['content']): string | ChatC
       });
       continue;
     }
+    if (part.type === 'attachment_ref') {
+      throw new Error(`Attachment ${part.attachment_id} was not materialized before the model call`);
+    }
     parts.push({
       type: 'file',
       file: {

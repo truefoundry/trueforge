@@ -1,4 +1,4 @@
-import type { SessionHandle, Sessions, UserMessage } from '@truefoundry/trueforge-core/agent-session';
+import type { CreateTurnUserMessage, SessionHandle, Sessions } from '@truefoundry/trueforge-core/agent-session';
 import type { Logger } from 'winston';
 import type { AgentRecord, IAgentStore } from '../db/agentStore';
 import {
@@ -79,7 +79,7 @@ export class ScheduleNotFoundError extends Error {
  */
 export interface PreparedScheduleTurn<TTransaction> {
   session: SessionHandle<TTransaction>;
-  input: UserMessage[];
+  input: CreateTurnUserMessage[];
   previous_turn_id: string;
   userRef: string;
   agent: AgentRecord;

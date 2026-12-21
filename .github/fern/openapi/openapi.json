@@ -585,6 +585,45 @@
         ],
         "type": "object"
       },
+      "AttachmentContent": {
+        "properties": {
+          "attachment_id": {
+            "description": "Session-scoped attachment identifier.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "mime_type": {
+            "description": "Media type of the stored bytes.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "description": "Filename presented to the agent.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "size_bytes": {
+            "description": "Decoded attachment size in bytes.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": {
+            "description": "Object-stored attachment content part.",
+            "enum": [
+              "attachment"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "attachment_id",
+          "name",
+          "mime_type",
+          "size_bytes"
+        ],
+        "type": "object"
+      },
       "AutoCapability": {
         "properties": {
           "reason": {
@@ -8146,7 +8185,7 @@
                 "type": "array"
               }
             ],
-            "description": "Plain string or structured text/file content parts."
+            "description": "Plain string or structured user content parts."
           },
           "type": {
             "description": "User message input item.",
@@ -8166,6 +8205,7 @@
         "discriminator": {
           "mapping": {
             "artifact": "#/components/schemas/ArtifactContent",
+            "attachment": "#/components/schemas/AttachmentContent",
             "file": "#/components/schemas/FileContent",
             "text": "#/components/schemas/TextContent"
           },
@@ -8177,6 +8217,9 @@
           },
           {
             "$ref": "#/components/schemas/FileContent"
+          },
+          {
+            "$ref": "#/components/schemas/AttachmentContent"
           },
           {
             "$ref": "#/components/schemas/ArtifactContent"
@@ -12927,6 +12970,96 @@
           "sessions"
         ],
         "x-fern-sdk-method-name": "list_artifacts"
+      }
+    },
+    "/api/v1/sessions/{session_id}/attachments/{attachment_id}/content": {
+      "get": {
+        "description": "Download attachment bytes from a readable session.",
+        "parameters": [
+          {
+            "description": "Session identifier.",
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "description": "Session identifier.",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Attachment identifier.",
+            "in": "path",
+            "name": "attachment_id",
+            "required": true,
+            "schema": {
+              "description": "Attachment identifier.",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Attachment contents."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Session or attachment identifier is invalid."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Caller cannot read this session."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Session or attachment not found."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Attachment exceeds the download limit."
+          }
+        },
+        "summary": "Get attachment content",
+        "tags": [
+          "Agent Sessions"
+        ],
+        "x-fern-sdk-group-name": [
+          "sessions"
+        ],
+        "x-fern-sdk-method-name": "get_attachment_content"
       }
     },
     "/api/v1/sessions/{session_id}/cancel": {
