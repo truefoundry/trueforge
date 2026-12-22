@@ -84,6 +84,7 @@ describe('AgentThread model.message reasoning_content', () => {
           decision: null,
         }),
       context: [{ role: 'user', content: 'hi' }],
+      execApprovalGate: undefined,
     });
 
     let append: AgentThreadAppendContext | undefined;

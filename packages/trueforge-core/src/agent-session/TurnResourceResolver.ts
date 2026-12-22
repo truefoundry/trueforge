@@ -135,8 +135,8 @@ export class TurnResourceResolver<
       webSearchProvider?: IWebSearchProvider | undefined;
       /** Host artifacts provider for this turn; omit when artifacts are off. */
       artifactsProvider?: IArtifactsProvider | undefined;
-      /** Classifies shell commands before they run; omit to leave `exec` ungated. */
-      execApprovalGate?: ExecApprovalGate | undefined;
+      /** Classifies shell commands before they run; undefined leaves `exec` ungated. */
+      execApprovalGate: ExecApprovalGate | undefined;
       /** Set for a turn started from a channel message. */
       channelAdapter?: IChannelAdapter | undefined;
       /**

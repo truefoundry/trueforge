@@ -152,6 +152,7 @@ export function makeTestResolver<TTurnCustom extends object = Record<string, nev
     },
     mcpRequestTimeoutMs: 60_000,
     mcpConnectTimeoutMs: 5_000,
+    execApprovalGate: undefined,
     logger: makeSilentLogger(),
     ...(options?.agent !== undefined ? { agent: options.agent } : {}),
     ...(options?.sandbox
@@ -177,6 +178,7 @@ export function makeTestResolver<TTurnCustom extends object = Record<string, nev
     createTracing: () => base.createTracing(),
     autoModelRouterAvailable: base.autoModelRouterAvailable,
     routingCandidateModels: base.routingCandidateModels,
+    execApprovalGate: base.execApprovalGate,
     channelAdapter: base.channelAdapter,
     resolveAgentSpec: input => base.resolveAgentSpec(input),
     resolveSandbox: input => {

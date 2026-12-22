@@ -249,8 +249,8 @@ export interface AgentThreadConstructorInput {
   /** Restores a wait on `user.mcp_auth_continue` when the thread is rebuilt from a snapshot. */
   pendingMCPAuth?: boolean | undefined;
   sandbox?: HarnessSandbox | undefined;
-  /** Classifies this thread's shell commands before they run. Omitted when exec approvals are off. */
-  execApprovalGate?: ExecApprovalGate | undefined;
+  /** Classifies this thread's shell commands before they run. Undefined when exec approvals are off. */
+  execApprovalGate: ExecApprovalGate | undefined;
   capabilities?: readonly AgentCapability[] | undefined;
   /**
    * Previous turn's capability_state for hydration. Optional — omit on first
