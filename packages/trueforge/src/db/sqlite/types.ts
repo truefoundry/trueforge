@@ -440,7 +440,6 @@ export interface ScheduleRunTable {
 /**
  * External messaging apps connected to an agent — mirrors the Postgres `channel` table.
  * UNIQUE (tenant_id, agent_id, type); UNIQUE (type, external_ref)
- * `self_subscribe` is INTEGER 0/1 (STRICT has no boolean).
  */
 export interface ChannelTable {
   id: string;
@@ -451,7 +450,6 @@ export interface ChannelTable {
   external_ref: string;
   manifest: JsonbColumn<ChannelManifest>;
   status: ChannelStatus;
-  self_subscribe: number;
   created_by_subject: JsonbColumn<Subject>;
   created_at: string;
   updated_at: string;

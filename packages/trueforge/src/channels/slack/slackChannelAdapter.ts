@@ -55,10 +55,9 @@ interface SlackMessagePage {
 /**
  * A Slack channel acting for one session's turn with the channel's bot token. The model names the thread, so it acts
  * only in threads the session follows. It starts threads only in listed destinations, and the session follows them
- * when the channel's `self_subscribe` is on.
+ * when the manifest's `self_subscribe` is on.
  */
 export class SlackChannelAdapter<TTransaction> implements IChannelAdapter {
-  readonly selfSubscribe: boolean;
   readonly #channel: ChannelRecord;
   readonly #sessionId: string;
   readonly #channelStore: Pick<
@@ -83,7 +82,6 @@ export class SlackChannelAdapter<TTransaction> implements IChannelAdapter {
     channelStore: Pick<IChannelStore<TTransaction>, 'getChannelSubscription' | 'getOrCreateChannelSubscription'>;
     logger: Logger;
   }) {
-    this.selfSubscribe = channel.self_subscribe;
     this.#channel = channel;
     this.#sessionId = sessionId;
     this.#channelStore = channelStore;
@@ -177,7 +175,7 @@ export class SlackChannelAdapter<TTransaction> implements IChannelAdapter {
       markdownText: markdown,
     });
     const thread_ref = `slack:${posted.channel ?? destination}:${posted.id}`;
-    if (this.selfSubscribe) {
+    if (this.#channel.manifest.self_subscribe) {
       await this.#channelStore.getOrCreateChannelSubscription({
         tenant_id: this.#channel.tenant_id,
         channel_id: this.#channel.id,

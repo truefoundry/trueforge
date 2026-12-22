@@ -11,14 +11,12 @@ export const UpdateChannelRequest: core.serialization.Schema<
     TrueForge.UpdateChannelRequest
 > = core.serialization.object({
     manifest: ChannelManifest,
-    selfSubscribe: core.serialization.property("self_subscribe", core.serialization.boolean().optional()),
-    status: ChannelStatus.optional(),
+    status: ChannelStatus,
 });
 
 export declare namespace UpdateChannelRequest {
     export interface Raw {
         manifest: ChannelManifest.Raw;
-        self_subscribe?: boolean | null;
-        status?: ChannelStatus.Raw | null;
+        status: ChannelStatus.Raw;
     }
 }

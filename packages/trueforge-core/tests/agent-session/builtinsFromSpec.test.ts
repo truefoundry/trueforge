@@ -219,7 +219,6 @@ describe('builtinsFromSpec artifacts', () => {
 describe('builtinsFromSpec channels', () => {
   const spec = AgentSpecSchema.parse({ model: { type: 'fixed', name: 'provider/model' } });
   const channelAdapter: IChannelAdapter = {
-    selfSubscribe: true,
     reply: () => Promise.resolve(),
     react: () => Promise.resolve(),
     fetchMessages: () => Promise.resolve({ messages: [] }),

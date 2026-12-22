@@ -14,6 +14,7 @@ export const ChannelManifest: core.serialization.ObjectSchema<
         "continues_conversation",
         core.serialization.boolean().optional(),
     ),
+    selfSubscribe: core.serialization.property("self_subscribe", core.serialization.boolean().optional()),
     signingSecret: core.serialization.property("signing_secret", core.serialization.string()),
     teamId: core.serialization.property("team_id", core.serialization.string()),
     type: core.serialization.stringLiteral("slack"),
@@ -24,6 +25,7 @@ export declare namespace ChannelManifest {
         app_id: string;
         bot_token: string;
         continues_conversation?: boolean | null;
+        self_subscribe?: boolean | null;
         signing_secret: string;
         team_id: string;
         type: "slack";

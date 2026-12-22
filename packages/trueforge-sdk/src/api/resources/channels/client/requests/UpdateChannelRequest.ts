@@ -11,12 +11,11 @@ import type * as TrueForge from "../../../../index.js";
  *             signingSecret: "signing_secret",
  *             teamId: "team_id",
  *             type: "slack"
- *         }
+ *         },
+ *         status: "active"
  *     }
  */
 export interface UpdateChannelRequest {
     manifest: TrueForge.ChannelManifest;
-    /** When true, the agent follows threads it starts, so replies there continue the conversation that started them. */
-    selfSubscribe?: boolean;
-    status?: TrueForge.ChannelStatus;
+    status: TrueForge.ChannelStatus;
 }

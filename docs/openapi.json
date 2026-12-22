@@ -1226,10 +1226,6 @@
           "manifest": {
             "$ref": "#/components/schemas/ChannelManifest"
           },
-          "self_subscribe": {
-            "description": "When true, the agent follows threads it starts, so replies there continue the conversation that started them.",
-            "type": "boolean"
-          },
           "status": {
             "$ref": "#/components/schemas/ChannelStatus"
           },
@@ -1243,7 +1239,6 @@
           "id",
           "agent_name",
           "status",
-          "self_subscribe",
           "manifest",
           "created_by_subject",
           "created_at",
@@ -1269,6 +1264,11 @@
               "continues_conversation": {
                 "default": true,
                 "description": "After the agent is mentioned in a thread, keep listening to that thread and reply without being mentioned again when a message is meant for it.",
+                "type": "boolean"
+              },
+              "self_subscribe": {
+                "default": false,
+                "description": "Subscribes to responses on threads started by the agent.",
                 "type": "boolean"
               },
               "signing_secret": {
@@ -1769,11 +1769,6 @@
           },
           "manifest": {
             "$ref": "#/components/schemas/ChannelManifest"
-          },
-          "self_subscribe": {
-            "default": false,
-            "description": "When true, the agent follows threads it starts, so replies there continue the conversation that started them.",
-            "type": "boolean"
           },
           "status": {
             "$ref": "#/components/schemas/ChannelStatus"
@@ -7842,16 +7837,12 @@
           "manifest": {
             "$ref": "#/components/schemas/ChannelManifest"
           },
-          "self_subscribe": {
-            "default": false,
-            "description": "When true, the agent follows threads it starts, so replies there continue the conversation that started them.",
-            "type": "boolean"
-          },
           "status": {
             "$ref": "#/components/schemas/ChannelStatus"
           }
         },
         "required": [
+          "status",
           "manifest"
         ],
         "type": "object"
@@ -10574,7 +10565,7 @@
         "x-fern-sdk-method-name": "get"
       },
       "put": {
-        "description": "Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.",
+        "description": "Replace the status and manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.",
         "parameters": [
           {
             "description": "Immutable channel identifier.",

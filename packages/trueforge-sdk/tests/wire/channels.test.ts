@@ -27,7 +27,6 @@ describe("ChannelsClient", () => {
                         team_id: "team_id",
                         type: "slack",
                     },
-                    self_subscribe: true,
                     status: "active",
                     updated_at: "2024-01-15T09:30:00Z",
                 },
@@ -61,7 +60,6 @@ describe("ChannelsClient", () => {
                         teamId: "team_id",
                         type: "slack",
                     },
-                    selfSubscribe: true,
                     status: "active",
                     updatedAt: new Date("2024-01-15T09:30:00.000Z"),
                 },
@@ -139,11 +137,11 @@ describe("ChannelsClient", () => {
                     app_id: "app_id",
                     bot_token: "bot_token",
                     continues_conversation: true,
+                    self_subscribe: true,
                     signing_secret: "signing_secret",
                     team_id: "team_id",
                     type: "slack",
                 },
-                self_subscribe: true,
                 status: "active",
                 updated_at: "2024-01-15T09:30:00Z",
             },
@@ -182,11 +180,11 @@ describe("ChannelsClient", () => {
                     appId: "app_id",
                     botToken: "bot_token",
                     continuesConversation: true,
+                    selfSubscribe: true,
                     signingSecret: "signing_secret",
                     teamId: "team_id",
                     type: "slack",
                 },
-                selfSubscribe: true,
                 status: "active",
                 updatedAt: new Date("2024-01-15T09:30:00.000Z"),
             },
@@ -371,11 +369,11 @@ describe("ChannelsClient", () => {
                     app_id: "app_id",
                     bot_token: "bot_token",
                     continues_conversation: true,
+                    self_subscribe: true,
                     signing_secret: "signing_secret",
                     team_id: "team_id",
                     type: "slack",
                 },
-                self_subscribe: true,
                 status: "active",
                 updated_at: "2024-01-15T09:30:00Z",
             },
@@ -404,11 +402,11 @@ describe("ChannelsClient", () => {
                     appId: "app_id",
                     botToken: "bot_token",
                     continuesConversation: true,
+                    selfSubscribe: true,
                     signingSecret: "signing_secret",
                     teamId: "team_id",
                     type: "slack",
                 },
-                selfSubscribe: true,
                 status: "active",
                 updatedAt: new Date("2024-01-15T09:30:00.000Z"),
             },
@@ -464,6 +462,7 @@ describe("ChannelsClient", () => {
                 team_id: "team_id",
                 type: "slack",
             },
+            status: "active",
         };
         const rawResponseBody = {
             data: {
@@ -479,11 +478,11 @@ describe("ChannelsClient", () => {
                     app_id: "app_id",
                     bot_token: "bot_token",
                     continues_conversation: true,
+                    self_subscribe: true,
                     signing_secret: "signing_secret",
                     team_id: "team_id",
                     type: "slack",
                 },
-                self_subscribe: true,
                 status: "active",
                 updated_at: "2024-01-15T09:30:00Z",
             },
@@ -506,6 +505,7 @@ describe("ChannelsClient", () => {
                 teamId: "team_id",
                 type: "slack",
             },
+            status: "active",
         });
         expect(response).toEqual({
             data: {
@@ -521,11 +521,11 @@ describe("ChannelsClient", () => {
                     appId: "app_id",
                     botToken: "bot_token",
                     continuesConversation: true,
+                    selfSubscribe: true,
                     signingSecret: "signing_secret",
                     teamId: "team_id",
                     type: "slack",
                 },
-                selfSubscribe: true,
                 status: "active",
                 updatedAt: new Date("2024-01-15T09:30:00.000Z"),
             },
@@ -537,6 +537,7 @@ describe("ChannelsClient", () => {
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
         const rawRequestBody = {
             manifest: { app_id: "x", bot_token: "x", signing_secret: "x", team_id: "x", type: "slack" },
+            status: "active",
         };
         const rawResponseBody = { error: { message: "message" } };
 
@@ -558,6 +559,7 @@ describe("ChannelsClient", () => {
                     teamId: "x",
                     type: "slack",
                 },
+                status: "active",
             });
         }).rejects.toThrow(TrueForgeTypes.BadRequestError);
     });
@@ -567,6 +569,7 @@ describe("ChannelsClient", () => {
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
         const rawRequestBody = {
             manifest: { app_id: "x", bot_token: "x", signing_secret: "x", team_id: "x", type: "slack" },
+            status: "active",
         };
         const rawResponseBody = { error: { message: "message" } };
 
@@ -588,6 +591,7 @@ describe("ChannelsClient", () => {
                     teamId: "x",
                     type: "slack",
                 },
+                status: "active",
             });
         }).rejects.toThrow(TrueForgeTypes.UnauthorizedError);
     });
@@ -597,6 +601,7 @@ describe("ChannelsClient", () => {
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
         const rawRequestBody = {
             manifest: { app_id: "x", bot_token: "x", signing_secret: "x", team_id: "x", type: "slack" },
+            status: "active",
         };
         const rawResponseBody = { error: { message: "message" } };
 
@@ -618,6 +623,7 @@ describe("ChannelsClient", () => {
                     teamId: "x",
                     type: "slack",
                 },
+                status: "active",
             });
         }).rejects.toThrow(TrueForgeTypes.NotFoundError);
     });
@@ -627,6 +633,7 @@ describe("ChannelsClient", () => {
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
         const rawRequestBody = {
             manifest: { app_id: "x", bot_token: "x", signing_secret: "x", team_id: "x", type: "slack" },
+            status: "active",
         };
         const rawResponseBody = { error: { message: "message" } };
 
@@ -648,6 +655,7 @@ describe("ChannelsClient", () => {
                     teamId: "x",
                     type: "slack",
                 },
+                status: "active",
             });
         }).rejects.toThrow(TrueForgeTypes.ConflictError);
     });
@@ -657,6 +665,7 @@ describe("ChannelsClient", () => {
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
         const rawRequestBody = {
             manifest: { app_id: "x", bot_token: "x", signing_secret: "x", team_id: "x", type: "slack" },
+            status: "active",
         };
         const rawResponseBody = { error: { message: "message" } };
 
@@ -678,6 +687,7 @@ describe("ChannelsClient", () => {
                     teamId: "x",
                     type: "slack",
                 },
+                status: "active",
             });
         }).rejects.toThrow(TrueForgeTypes.BadGatewayError);
     });

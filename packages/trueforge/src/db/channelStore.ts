@@ -13,8 +13,6 @@ export interface ChannelRecord {
   external_ref: string;
   manifest: ChannelManifest;
   status: ChannelStatus;
-  /** Starting a thread makes the session follow it. */
-  self_subscribe: boolean;
   created_by_subject: Subject;
   /** ISO-8601 UTC instant. */
   created_at: string;
@@ -62,17 +60,15 @@ export interface CreateChannelInput {
   agent_id: string;
   agent_name: string;
   status: ChannelStatus;
-  self_subscribe: boolean;
   manifest: ChannelManifest;
   created_by_subject: Subject;
 }
 
-/** Replaces an existing channel's settings and manifest; the agent is fixed at create. */
+/** Replaces an existing channel's status and manifest; the agent is fixed at create. */
 export interface UpdateChannelInput {
   tenant_id: string;
   id: string;
   status: ChannelStatus;
-  self_subscribe: boolean;
   manifest: ChannelManifest;
 }
 

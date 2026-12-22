@@ -13,7 +13,6 @@ export const CreateChannelRequest: core.serialization.Schema<
 > = core.serialization.object({
     agentName: core.serialization.property("agent_name", ResourceName),
     manifest: ChannelManifest,
-    selfSubscribe: core.serialization.property("self_subscribe", core.serialization.boolean().optional()),
     status: ChannelStatus.optional(),
 });
 
@@ -21,7 +20,6 @@ export declare namespace CreateChannelRequest {
     export interface Raw {
         agent_name: ResourceName.Raw;
         manifest: ChannelManifest.Raw;
-        self_subscribe?: boolean | null;
         status?: ChannelStatus.Raw | null;
     }
 }

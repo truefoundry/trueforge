@@ -23,10 +23,10 @@ const CHANNEL: ChannelRecord = {
     signing_secret: 'test-signing-secret',
     bot_token: 'xoxb-test',
     continues_conversation: true,
+    self_subscribe: true,
     team_id: 'T0TEAM',
   },
   status: 'active',
-  self_subscribe: true,
   created_by_subject: createdBySubjectFromRequestContext(STANDALONE_REQUEST_CONTEXT),
   created_at: '2026-12-01T00:00:00.000Z',
   updated_at: '2026-12-01T00:00:00.000Z',
@@ -84,7 +84,7 @@ function adapter({
 }: { channelStore?: ReturnType<typeof fakeChannelStore>; selfSubscribe?: boolean } = {}) {
   const logger = createLogger({ silent: true });
   return new SlackChannelAdapter({
-    channel: { ...CHANNEL, self_subscribe: selfSubscribe },
+    channel: { ...CHANNEL, manifest: { ...CHANNEL.manifest, self_subscribe: selfSubscribe } },
     sessionId: SESSION_ID,
     channelStore,
     logger,
@@ -252,7 +252,6 @@ describe('SlackChannelAdapter', () => {
     const channelStore = fakeChannelStore();
     const slack = adapter({ channelStore, selfSubscribe: false });
 
-    expect(slack.selfSubscribe).toBe(false);
     expect(await slack.startThread({ destination: 'C0ENG', markdown: 'Hi' })).toEqual({
       thread_ref: `slack:C0ENG:${NEW_THREAD_TS}`,
     });

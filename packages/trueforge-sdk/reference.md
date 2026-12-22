@@ -1105,7 +1105,7 @@ await client.channels.get("channel_id");
 <dl>
 <dd>
 
-Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.
+Replace the status and manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.
 </dd>
 </dl>
 </dd>
@@ -1127,7 +1127,8 @@ await client.channels.update("channel_id", {
         signingSecret: "signing_secret",
         teamId: "team_id",
         type: "slack"
-    }
+    },
+    status: "active"
 });
 
 ```

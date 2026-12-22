@@ -133,7 +133,6 @@ class RawChannelsClient:
         *,
         agent_name: ResourceName,
         manifest: ChannelManifest,
-        self_subscribe: typing.Optional[bool] = False,
         status: typing.Optional[ChannelStatus] = OMIT,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> HttpResponse[GetChannelResponse]:
@@ -145,9 +144,6 @@ class RawChannelsClient:
         agent_name : ResourceName
 
         manifest : ChannelManifest
-
-        self_subscribe : typing.Optional[bool]
-            When true, the agent follows threads it starts, so replies there continue the conversation that started them.
 
         status : typing.Optional[ChannelStatus]
 
@@ -167,7 +163,6 @@ class RawChannelsClient:
                 "manifest": convert_and_respect_annotation_metadata(
                     object_=manifest, annotation=ChannelManifest, direction="write"
                 ),
-                "self_subscribe": self_subscribe,
                 "status": status,
             },
             headers={
@@ -320,12 +315,11 @@ class RawChannelsClient:
         *,
         channel_id: str,
         manifest: ChannelManifest,
-        self_subscribe: typing.Optional[bool] = False,
-        status: typing.Optional[ChannelStatus] = OMIT,
+        status: ChannelStatus,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> HttpResponse[GetChannelResponse]:
         """
-        Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.
+        Replace the status and manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.
 
         Parameters
         ----------
@@ -334,10 +328,7 @@ class RawChannelsClient:
 
         manifest : ChannelManifest
 
-        self_subscribe : typing.Optional[bool]
-            When true, the agent follows threads it starts, so replies there continue the conversation that started them.
-
-        status : typing.Optional[ChannelStatus]
+        status : ChannelStatus
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -354,7 +345,6 @@ class RawChannelsClient:
                 "manifest": convert_and_respect_annotation_metadata(
                     object_=manifest, annotation=ChannelManifest, direction="write"
                 ),
-                "self_subscribe": self_subscribe,
                 "status": status,
             },
             headers={
@@ -608,7 +598,6 @@ class AsyncRawChannelsClient:
         *,
         agent_name: ResourceName,
         manifest: ChannelManifest,
-        self_subscribe: typing.Optional[bool] = False,
         status: typing.Optional[ChannelStatus] = OMIT,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> AsyncHttpResponse[GetChannelResponse]:
@@ -620,9 +609,6 @@ class AsyncRawChannelsClient:
         agent_name : ResourceName
 
         manifest : ChannelManifest
-
-        self_subscribe : typing.Optional[bool]
-            When true, the agent follows threads it starts, so replies there continue the conversation that started them.
 
         status : typing.Optional[ChannelStatus]
 
@@ -642,7 +628,6 @@ class AsyncRawChannelsClient:
                 "manifest": convert_and_respect_annotation_metadata(
                     object_=manifest, annotation=ChannelManifest, direction="write"
                 ),
-                "self_subscribe": self_subscribe,
                 "status": status,
             },
             headers={
@@ -795,12 +780,11 @@ class AsyncRawChannelsClient:
         *,
         channel_id: str,
         manifest: ChannelManifest,
-        self_subscribe: typing.Optional[bool] = False,
-        status: typing.Optional[ChannelStatus] = OMIT,
+        status: ChannelStatus,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> AsyncHttpResponse[GetChannelResponse]:
         """
-        Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.
+        Replace the status and manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.
 
         Parameters
         ----------
@@ -809,10 +793,7 @@ class AsyncRawChannelsClient:
 
         manifest : ChannelManifest
 
-        self_subscribe : typing.Optional[bool]
-            When true, the agent follows threads it starts, so replies there continue the conversation that started them.
-
-        status : typing.Optional[ChannelStatus]
+        status : ChannelStatus
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -829,7 +810,6 @@ class AsyncRawChannelsClient:
                 "manifest": convert_and_respect_annotation_metadata(
                     object_=manifest, annotation=ChannelManifest, direction="write"
                 ),
-                "self_subscribe": self_subscribe,
                 "status": status,
             },
             headers={

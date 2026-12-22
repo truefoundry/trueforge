@@ -1106,7 +1106,7 @@ client.channels.list(
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L87-L143">create</a>(...) -> GetChannelResponse</code></summary>
+<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L87-L135">create</a>(...) -> GetChannelResponse</code></summary>
 <dl>
 <dd>
 
@@ -1181,14 +1181,6 @@ client.channels.create(
 <dl>
 <dd>
 
-**self_subscribe:** `typing.Optional[bool]` — When true, the agent follows threads it starts, so replies there continue the conversation that started them.
-    
-</dd>
-</dl>
-
-<dl>
-<dd>
-
 **status:** `typing.Optional[ChannelStatus]` 
     
 </dd>
@@ -1209,7 +1201,7 @@ client.channels.create(
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L145-L175">get</a>(...) -> GetChannelResponse</code></summary>
+<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L137-L167">get</a>(...) -> GetChannelResponse</code></summary>
 <dl>
 <dd>
 
@@ -1281,7 +1273,7 @@ client.channels.get(
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L177-L234">update</a>(...) -> GetChannelResponse</code></summary>
+<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L169-L219">update</a>(...) -> GetChannelResponse</code></summary>
 <dl>
 <dd>
 
@@ -1293,7 +1285,7 @@ client.channels.get(
 <dl>
 <dd>
 
-Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.
+Replace the status and manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.
 </dd>
 </dl>
 </dd>
@@ -1308,7 +1300,7 @@ Replace the manifest; the agent is fixed at create. A redacted secret keeps the 
 <dd>
 
 ```python
-from trueforge_sdk import TrueForge, ChannelManifest
+from trueforge_sdk import TrueForge, ChannelManifest, ChannelStatus
 
 client = TrueForge(
     token="<token>",
@@ -1324,6 +1316,7 @@ client.channels.update(
         team_id="team_id",
         type="slack",
     ),
+    status=ChannelStatus.ACTIVE,
 )
 
 ```
@@ -1356,15 +1349,7 @@ client.channels.update(
 <dl>
 <dd>
 
-**self_subscribe:** `typing.Optional[bool]` — When true, the agent follows threads it starts, so replies there continue the conversation that started them.
-    
-</dd>
-</dl>
-
-<dl>
-<dd>
-
-**status:** `typing.Optional[ChannelStatus]` 
+**status:** `ChannelStatus` 
     
 </dd>
 </dl>
@@ -1384,7 +1369,7 @@ client.channels.update(
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L236-L268">delete</a>(...) -> DeleteChannelResponse</code></summary>
+<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L221-L253">delete</a>(...) -> DeleteChannelResponse</code></summary>
 <dl>
 <dd>
 

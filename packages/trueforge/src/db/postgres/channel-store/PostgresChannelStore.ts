@@ -39,7 +39,6 @@ function toRecord(row: Selectable<ChannelTable>): ChannelRecord {
     external_ref: row.external_ref,
     manifest: parseStoredChannelManifest(row.manifest),
     status: row.status,
-    self_subscribe: row.self_subscribe,
     created_by_subject: SubjectSchema.parse(row.created_by_subject),
     created_at: row.created_at.toISOString(),
     updated_at: row.updated_at.toISOString(),
@@ -143,7 +142,6 @@ export class PostgresChannelStore implements IChannelStore<Transaction<Database>
           external_ref: channelExternalRef(input.manifest),
           manifest: json(input.manifest),
           status: input.status,
-          self_subscribe: input.self_subscribe,
           created_by_subject: json(input.created_by_subject),
           created_at: now(),
           updated_at: now(),
@@ -172,7 +170,6 @@ export class PostgresChannelStore implements IChannelStore<Transaction<Database>
           external_ref: channelExternalRef(input.manifest),
           manifest: json(input.manifest),
           status: input.status,
-          self_subscribe: input.self_subscribe,
           updated_at: now(),
         })
         .where('tenant_id', '=', input.tenant_id)

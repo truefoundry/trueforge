@@ -621,7 +621,6 @@ export interface ChannelTable {
   external_ref: string;
   manifest: JSONColumnType<ChannelManifest, ChannelManifest, ChannelManifest>;
   status: ChannelStatus;
-  self_subscribe: boolean;
   created_by_subject: JSONColumnType<Subject, Subject, Subject>;
   created_at: Date;
   updated_at: Date;

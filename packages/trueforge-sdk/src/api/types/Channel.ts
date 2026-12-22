@@ -9,8 +9,6 @@ export interface Channel {
     createdBySubject: TrueForge.Subject;
     id: string;
     manifest: TrueForge.ChannelManifest;
-    /** When true, the agent follows threads it starts, so replies there continue the conversation that started them. */
-    selfSubscribe: boolean;
     status: TrueForge.ChannelStatus;
     /** ISO-8601 last update time. */
     updatedAt: Date;

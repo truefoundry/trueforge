@@ -22,11 +22,6 @@ class Channel(UncheckedBaseModel):
     created_by_subject: Subject
     id: str
     manifest: ChannelManifest
-    self_subscribe: bool = pydantic.Field()
-    """
-    When true, the agent follows threads it starts, so replies there continue the conversation that started them.
-    """
-
     status: ChannelStatus
     updated_at: dt.datetime = pydantic.Field()
     """

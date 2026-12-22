@@ -15,7 +15,6 @@ export const Channel: core.serialization.ObjectSchema<serializers.Channel.Raw, T
         createdBySubject: core.serialization.property("created_by_subject", Subject),
         id: core.serialization.string(),
         manifest: ChannelManifest,
-        selfSubscribe: core.serialization.property("self_subscribe", core.serialization.boolean()),
         status: ChannelStatus,
         updatedAt: core.serialization.property("updated_at", core.serialization.date()),
     });
@@ -27,7 +26,6 @@ export declare namespace Channel {
         created_by_subject: Subject.Raw;
         id: string;
         manifest: ChannelManifest.Raw;
-        self_subscribe: boolean;
         status: ChannelStatus.Raw;
         updated_at: string;
     }

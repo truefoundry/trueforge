@@ -12,7 +12,7 @@ import type { ChannelManifest } from '../../src/schemas/channel';
 
 const TENANT = 'default';
 const USER_SUBJECT: Subject = { subject_id: 'tester', subject_type: 'user', subject_display_name: 'tester' };
-const SETTINGS: Pick<CreateChannelInput, 'status' | 'self_subscribe'> = { status: 'active', self_subscribe: false };
+const ACTIVE: Pick<CreateChannelInput, 'status'> = { status: 'active' };
 
 function manifest(overrides: Partial<ChannelManifest> = {}): ChannelManifest {
   return {
@@ -21,6 +21,7 @@ function manifest(overrides: Partial<ChannelManifest> = {}): ChannelManifest {
     signing_secret: 'test-signing-secret',
     bot_token: 'xoxb-test',
     continues_conversation: true,
+    self_subscribe: false,
     team_id: 'T0TEAM',
     ...overrides,
   };
@@ -51,7 +52,7 @@ export function runChannelStoreContractSuite<TTransaction>(deps: {
       tenant_id: TENANT,
       agent_id: agent.id,
       agent_name: agent.name,
-      ...SETTINGS,
+      ...ACTIVE,
       manifest: manifest(),
       created_by_subject: USER_SUBJECT,
     });
@@ -62,7 +63,6 @@ export function runChannelStoreContractSuite<TTransaction>(deps: {
       agent_id: agent.id,
       external_ref: 'A0APP',
       status: 'active',
-      self_subscribe: false,
       manifest: manifest(),
       created_by_subject: USER_SUBJECT,
     });
@@ -80,7 +80,7 @@ export function runChannelStoreContractSuite<TTransaction>(deps: {
       tenant_id: TENANT,
       agent_id: agent.id,
       agent_name: agent.name,
-      ...SETTINGS,
+      ...ACTIVE,
       created_by_subject: USER_SUBJECT,
     };
     await store.createChannel({ ...base, manifest: manifest() });
@@ -93,7 +93,7 @@ export function runChannelStoreContractSuite<TTransaction>(deps: {
     ).rejects.toBeInstanceOf(ChannelExternalRefConflictError);
   });
 
-  it('updates the settings and manifest, and lists by agent names within the visibility filter', async () => {
+  it('updates the status and manifest, and lists by agent names within the visibility filter', async () => {
     const store = deps.getChannelStore();
     const agent = await seedAgent();
     const other = await seedAgent();
@@ -101,7 +101,7 @@ export function runChannelStoreContractSuite<TTransaction>(deps: {
       tenant_id: TENANT,
       agent_id: agent.id,
       agent_name: agent.name,
-      ...SETTINGS,
+      ...ACTIVE,
       manifest: manifest(),
       created_by_subject: USER_SUBJECT,
     });
@@ -110,14 +110,12 @@ export function runChannelStoreContractSuite<TTransaction>(deps: {
       tenant_id: TENANT,
       id: created.id,
       status: 'paused',
-      self_subscribe: true,
-      manifest: manifest({ continues_conversation: false }),
+      manifest: manifest({ self_subscribe: true }),
     });
     expect(paused).toMatchObject({
       agent_id: agent.id,
       status: 'paused',
-      self_subscribe: true,
-      manifest: manifest({ continues_conversation: false }),
+      manifest: manifest({ self_subscribe: true }),
     });
 
     const page = (agentNames: string[], createdByOrAgentIds?: { created_by_subject_id: string; agent_ids: string[] }) =>
@@ -148,7 +146,7 @@ export function runChannelStoreContractSuite<TTransaction>(deps: {
         tenant_id: TENANT,
         agent_id: agent.id,
         agent_name: agent.name,
-        ...SETTINGS,
+        ...ACTIVE,
         manifest: manifest(),
         created_by_subject: USER_SUBJECT,
       }),
@@ -162,7 +160,7 @@ export function runChannelStoreContractSuite<TTransaction>(deps: {
       tenant_id: TENANT,
       agent_id: agent.id,
       agent_name: agent.name,
-      ...SETTINGS,
+      ...ACTIVE,
       created_by_subject: USER_SUBJECT,
     };
     const first = await store.createChannel({ ...base, manifest: manifest({ app_id: 'A0FIRST' }) });
@@ -183,7 +181,7 @@ export function runChannelStoreContractSuite<TTransaction>(deps: {
       tenant_id: TENANT,
       agent_id: agent.id,
       agent_name: agent.name,
-      ...SETTINGS,
+      ...ACTIVE,
       manifest: manifest(),
       created_by_subject: USER_SUBJECT,
     });
@@ -241,7 +239,7 @@ export function runChannelStoreContractSuite<TTransaction>(deps: {
         tenant_id: TENANT,
         agent_id: agent.id,
         agent_name: agent.name,
-        ...SETTINGS,
+        ...ACTIVE,
         manifest: manifest({ app_id: `A0${String(Math.random()).slice(2, 10)}` }),
         created_by_subject: USER_SUBJECT,
       });

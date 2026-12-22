@@ -9,12 +9,6 @@ export const ChannelStatusSchema = z
   .describe('`paused` switches the channel off: inbound events are acknowledged and ignored.')
   .openapi('ChannelStatus');
 
-const SelfSubscribeSchema = z
-  .boolean()
-  .describe(
-    'When true, the agent follows threads it starts, so replies there continue the conversation that started them.',
-  );
-
 const SecretFieldDescription =
   'Responses are redacted; on PUT, a real value sets/rotates and a redacted value keeps the stored secret.';
 
@@ -31,6 +25,7 @@ const SlackChannelManifestSchema = z
       .describe(
         'After the agent is mentioned in a thread, keep listening to that thread and reply without being mentioned again when a message is meant for it.',
       ),
+    self_subscribe: z.boolean().default(false).describe('Subscribes to responses on threads started by the agent.'),
   })
   .strict();
 
@@ -44,7 +39,6 @@ export const ChannelSchema = z
     id: z.string(),
     agent_name: NameSchema,
     status: ChannelStatusSchema,
-    self_subscribe: SelfSubscribeSchema,
     manifest: ChannelManifestSchema,
     created_by_subject: SubjectSchema,
     created_at: z.iso.datetime().describe('ISO-8601 create time.'),
@@ -57,7 +51,6 @@ export const CreateChannelRequestSchema = z
   .object({
     agent_name: NameSchema,
     status: ChannelStatusSchema.default('active'),
-    self_subscribe: SelfSubscribeSchema.default(false),
     manifest: ChannelManifestSchema,
   })
   .strict()
@@ -66,8 +59,7 @@ export const CreateChannelRequestSchema = z
 /** The agent is fixed at create; everything else is replaced. */
 export const UpdateChannelRequestSchema = z
   .object({
-    status: ChannelStatusSchema.default('active'),
-    self_subscribe: SelfSubscribeSchema.default(false),
+    status: ChannelStatusSchema,
     manifest: ChannelManifestSchema,
   })
   .strict()
