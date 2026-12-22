@@ -7,13 +7,16 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
 
 
-class AttachmentReferenceContent(UncheckedBaseModel):
+class StoredFileReferenceContent(UncheckedBaseModel):
     attachment_id: str = pydantic.Field()
     """
-    Id of the session attachment to reuse.
+    Id of the stored session file to reuse.
     """
 
-    type: typing.Literal["attachment"] = "attachment"
+    type: typing.Literal["file"] = pydantic.Field(default="file")
+    """
+    Existing stored file content part.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow")  # type: ignore # Pydantic v2

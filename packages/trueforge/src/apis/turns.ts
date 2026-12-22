@@ -32,7 +32,7 @@ import {
 } from '@truefoundry/trueforge-core/agent-session';
 import type {
   AgentCapability,
-  AttachmentContentPart,
+  FileContentPart,
   IArtifactsProvider,
   IChannelAdapter,
   ILLM,
@@ -43,6 +43,7 @@ import type {
   ModelRouterDeps,
   ObjectStoreObjectMetadata,
   ResolveHeadersResult,
+  StoredFileContentPart,
   UserContentPart,
   UserMessage,
 } from '@truefoundry/trueforge-core/core';
@@ -159,16 +160,14 @@ const ATTACHMENT_NAME_METADATA_KEY = 'name_b64';
 // This is the threshold size to decide whether to store attachments in the object store or keep them inline in DB
 const DEFAULT_ATTACHMENT_INLINE_MAX_BYTES = 100 * 1024;
 
-type FileContentPart = Extract<UserContentPart, { type: 'file' }>;
-
 function newAttachmentId(filename: string): string {
   return `${newId()}_${sanitizeFilename(filename)}`;
 }
 
-function storedAttachmentFromMetadata(input: {
+function storedFileFromMetadata(input: {
   attachment_id: string;
   metadata: ObjectStoreObjectMetadata | undefined;
-}): AttachmentContentPart {
+}): StoredFileContentPart {
   if (input.metadata === undefined) {
     throw new HTTPException(404, { message: `Attachment not found: ${input.attachment_id}` });
   }
@@ -187,7 +186,7 @@ function storedAttachmentFromMetadata(input: {
     throw new Error(`Attachment ${input.attachment_id} has invalid filename metadata`);
   }
   return {
-    type: 'attachment',
+    type: 'file',
     attachment_id: input.attachment_id,
     name,
     mime_type: mimeType,
@@ -260,19 +259,22 @@ export async function prepareStoredAttachments(input: {
           session_id: input.session_id,
         });
   const files: { part: FileContentPart; decoded: ReturnType<typeof decodeFileDataUri> }[] = [];
-  const resolvedAttachments = new Map<object, AttachmentContentPart>();
+  const reusedFiles = new Map<object, StoredFileContentPart>();
   for (const message of input.messages) {
     if (typeof message.content !== 'string') {
       for (const part of message.content) {
-        if (part.type === 'file') {
+        if (part.type !== 'file') {
+          continue;
+        }
+        if ('data' in part) {
           files.push({ part, decoded: decodeFileDataUri(part.data) });
-        } else if (part.type === 'attachment') {
+        } else {
           if (resolver === undefined) {
             throw new HTTPException(404, { message: `Attachment not found: ${part.attachment_id}` });
           }
-          resolvedAttachments.set(
+          reusedFiles.set(
             part,
-            storedAttachmentFromMetadata({
+            storedFileFromMetadata({
               attachment_id: part.attachment_id,
               metadata: await resolver.getMetadata({ attachment_id: part.attachment_id }),
             }),
@@ -284,7 +286,7 @@ export async function prepareStoredAttachments(input: {
   const totalFileBytes = files.reduce((total, file) => total + file.decoded.body.byteLength, 0);
   const objectStore = input.objectStore;
   const shouldStoreFiles = objectStore !== undefined && totalFileBytes > input.inline_max_bytes;
-  const storedFiles = new Map<FileContentPart, AttachmentContentPart>();
+  const storedFiles = new Map<FileContentPart, StoredFileContentPart>();
   if (objectStore !== undefined && shouldStoreFiles) {
     const uploads = files.map(file => ({ ...file, attachment_id: newAttachmentId(file.part.name) }));
     await uploadStoredFiles({
@@ -295,7 +297,7 @@ export async function prepareStoredAttachments(input: {
     });
     for (const file of uploads) {
       storedFiles.set(file.part, {
-        type: 'attachment',
+        type: 'file',
         attachment_id: file.attachment_id,
         name: file.part.name,
         mime_type: file.decoded.mime_type,
@@ -311,16 +313,16 @@ export async function prepareStoredAttachments(input: {
     }
     const content: UserContentPart[] = [];
     for (const part of message.content) {
-      if (part.type === 'attachment') {
-        const resolvedAttachment = resolvedAttachments.get(part);
-        if (resolvedAttachment === undefined) {
-          throw new Error(`Resolved attachment result missing for ${part.attachment_id}`);
-        }
-        content.push(resolvedAttachment);
-        continue;
-      }
       if (part.type !== 'file') {
         content.push(part);
+        continue;
+      }
+      if (!('data' in part)) {
+        const reusedFile = reusedFiles.get(part);
+        if (reusedFile === undefined) {
+          throw new Error(`Reused file result missing for ${part.attachment_id}`);
+        }
+        content.push(reusedFile);
         continue;
       }
       if (!shouldStoreFiles) {

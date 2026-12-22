@@ -15,12 +15,13 @@ import {
   toolCallsRequiredAssistantStatus,
 } from './assistantMessageStatus.js';
 import type {
-  AttachmentContent,
   CreateTurnUserMessage,
   CreateTurnUserMessageContent,
+  FileContent,
   McpAuthRequiredEvent,
   PersistedTurnEvent,
   SessionEventItem,
+  StoredFileContent,
   Turn,
   TurnCreatedEvent,
   TurnEvent,
@@ -949,8 +950,8 @@ type StoredCompleteAttachment = CompleteAttachment & {
 };
 const INLINE_ATTACHMENT_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif']);
 
-function storedContentToAttachment(
-  part: AttachmentContent,
+function storedFileToAttachment(
+  part: StoredFileContent,
   attachmentId: string,
   options?: ProjectSessionMessagesOptions,
 ): StoredCompleteAttachment {
@@ -999,17 +1000,16 @@ export function buildUserMessageFromTurnInput(
           content.push({ type: 'text', text: part.text });
           break;
         case 'file':
-          attachments.push(fileContentToAttachment(part, `${turnId}-file-${String(attachments.length)}`));
+          if ('data' in part) {
+            attachments.push(fileContentToAttachment(part, `${turnId}-file-${String(attachments.length)}`));
+          } else if ('name' in part) {
+            attachments.push(
+              storedFileToAttachment(part, `${turnId}-attachment-${String(attachments.length)}`, options),
+            );
+          }
           break;
         case 'artifact':
           attachments.push(artifactPartToAttachment(part, `${turnId}-artifact-${String(attachments.length)}`));
-          break;
-        case 'attachment':
-          if ('name' in part) {
-            attachments.push(
-              storedContentToAttachment(part, `${turnId}-attachment-${String(attachments.length)}`, options),
-            );
-          }
           break;
       }
     }
@@ -2043,7 +2043,6 @@ export function getTurnMessageContent(message: AppendMessage): string {
 }
 
 type UserMessageContentItem = Exclude<CreateTurnUserMessageContent, string>[number];
-type FileContent = Extract<UserMessageContentItem, { type: 'file' }>;
 type TextContent = Extract<UserMessageContentItem, { type: 'text' }>;
 type StoredUserMessageContentItem = Exclude<UserMessageContent, string>[number];
 
@@ -2178,15 +2177,15 @@ export function extractTurnUserMessageContent(
 }
 
 function toCreateTurnContentPart(part: StoredUserMessageContentItem | UserMessageContentItem): UserMessageContentItem {
-  if (part.type === 'attachment') {
-    return { type: 'attachment', attachmentId: part.attachmentId };
+  if (part.type === 'file' && 'attachmentId' in part) {
+    return { type: 'file', attachmentId: part.attachmentId };
   }
   return part;
 }
 
 /**
  * Builds resubmit content for a text-only edit: replaces text with `editedText`
- * while preserving original file, artifact, and stored attachment parts.
+ * while preserving original inline file, stored file, and artifact parts.
  */
 export function buildEditedUserMessageContent(
   editedText: string,
@@ -2202,7 +2201,7 @@ export function buildEditedUserMessageContent(
       continue;
     }
     for (const part of content) {
-      if (part.type === 'file' || part.type === 'artifact' || part.type === 'attachment') {
+      if (part.type === 'file' || part.type === 'artifact') {
         attachedParts.push(toCreateTurnContentPart(part));
       }
     }

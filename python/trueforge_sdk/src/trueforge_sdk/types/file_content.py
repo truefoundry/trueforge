@@ -18,7 +18,10 @@ class FileContent(UncheckedBaseModel):
     Filename presented to the agent.
     """
 
-    type: typing.Literal["file"] = "file"
+    type: typing.Literal["file"] = pydantic.Field(default="file")
+    """
+    File attachment content part.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow")  # type: ignore # Pydantic v2

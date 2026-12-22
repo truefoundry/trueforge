@@ -141,7 +141,7 @@ The server contract also accepts and preserves `user.tool_approval_policy` event
 
 `trueForgeAttachmentAdapter` converts assistant-ui attachment input into TrueForge user-message content. Hosts can override it through the runtime `adapters` option.
 
-New files are sent to the server as data URIs. When an object store is configured and their total decoded size for a turn exceeds 100 KiB, every new file in that turn is stored by the backend and turn history contains session-scoped attachment references. Otherwise, every new file remains inline. Edit and rerun reuse stored attachment IDs without resending their bytes.
+New files are sent to the server as data URIs. When an object store is configured and their total decoded size for a turn exceeds 100 KiB, every new file in that turn is stored by the backend and turn history contains `file` parts with an `attachmentId` instead of `data`. Otherwise, every new file remains inline. Edit and rerun reuse stored attachment IDs without resending their bytes.
 
 ## Package exports
 

@@ -1,5 +1,5 @@
 import { InvalidPageTokenError, type CreateTurnUserMessage } from '@truefoundry/trueforge-core/agent-session';
-import type { AttachmentContentPart, IArtifactsProvider, UserContentPart } from '@truefoundry/trueforge-core/core';
+import type { IArtifactsProvider, UserContentPart } from '@truefoundry/trueforge-core/core';
 import { HTTPException } from 'hono/http-exception';
 import { toWireArtifact } from '../apis/artifacts';
 import { callerArtifactRoleGrantSubjects, type Authorizer } from '../auth/authorizer';
@@ -13,8 +13,8 @@ import type { ResolveObjectStore } from '../resolvers';
  * Rejects artifacts the user cannot pull and adds each attached artifact's stored name to the persisted part.
  */
 type CreateTurnContentPart = Exclude<CreateTurnUserMessage['content'], string>[number];
-type CreateTurnAttachmentPart = Extract<CreateTurnContentPart, { type: 'attachment' }>;
-type ArtifactResolvedContentPart = Exclude<UserContentPart, AttachmentContentPart> | CreateTurnAttachmentPart;
+type ArtifactResolvedContentPart =
+  Exclude<CreateTurnContentPart, { type: 'artifact' }> | Extract<UserContentPart, { type: 'artifact' }>;
 export interface ArtifactResolvedUserMessage {
   type: CreateTurnUserMessage['type'];
   content: string | ArtifactResolvedContentPart[];

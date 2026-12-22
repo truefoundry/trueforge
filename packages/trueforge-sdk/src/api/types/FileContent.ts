@@ -5,5 +5,6 @@ export interface FileContent {
     data: string;
     /** Filename presented to the agent. */
     name: string;
+    /** File attachment content part. */
     type: "file";
 }

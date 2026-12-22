@@ -3,8 +3,8 @@
 import typing
 
 from .artifact_content import ArtifactContent
-from .attachment_content import AttachmentContent
 from .file_content import FileContent
+from .stored_file_content import StoredFileContent
 from .text_content import TextContent
 
-UserMessageContentItem = typing.Union[ArtifactContent, AttachmentContent, FileContent, TextContent]
+UserMessageContentItem = typing.Union[TextContent, FileContent, StoredFileContent, ArtifactContent]

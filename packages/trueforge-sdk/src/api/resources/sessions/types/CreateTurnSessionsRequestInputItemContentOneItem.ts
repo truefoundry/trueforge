@@ -3,7 +3,7 @@
 import type * as TrueForge from "../../../index.js";
 
 export type CreateTurnSessionsRequestInputItemContentOneItem =
-    | TrueForge.AttachArtifactContent
-    | TrueForge.AttachmentReferenceContent
+    | TrueForge.TextContent
     | TrueForge.FileContent
-    | TrueForge.TextContent;
+    | TrueForge.AttachArtifactContent
+    | TrueForge.StoredFileReferenceContent;

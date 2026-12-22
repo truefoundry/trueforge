@@ -31,8 +31,6 @@ if typing.TYPE_CHECKING:
     from .artifacts_config import ArtifactsConfig
     from .ask_user_questions_config import AskUserQuestionsConfig
     from .attach_artifact_content import AttachArtifactContent
-    from .attachment_content import AttachmentContent
-    from .attachment_reference_content import AttachmentReferenceContent
     from .auto_capability import AutoCapability
     from .auto_capability_status import AutoCapabilityStatus
     from .auto_model import AutoModel
@@ -311,6 +309,8 @@ if typing.TYPE_CHECKING:
     from .skill_capability import SkillCapability
     from .skill_manifest import SkillManifest
     from .skill_version import SkillVersion
+    from .stored_file_content import StoredFileContent
+    from .stored_file_reference_content import StoredFileReferenceContent
     from .subject import Subject
     from .supported_auto_routing import SupportedAutoRouting
     from .tenant_list_permissions_data import TenantListPermissionsData
@@ -406,8 +406,6 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ArtifactsConfig": ".artifacts_config",
     "AskUserQuestionsConfig": ".ask_user_questions_config",
     "AttachArtifactContent": ".attach_artifact_content",
-    "AttachmentContent": ".attachment_content",
-    "AttachmentReferenceContent": ".attachment_reference_content",
     "AutoCapability": ".auto_capability",
     "AutoCapabilityStatus": ".auto_capability_status",
     "AutoModel": ".auto_model",
@@ -686,6 +684,8 @@ _dynamic_imports: typing.Dict[str, str] = {
     "SkillCapability": ".skill_capability",
     "SkillManifest": ".skill_manifest",
     "SkillVersion": ".skill_version",
+    "StoredFileContent": ".stored_file_content",
+    "StoredFileReferenceContent": ".stored_file_reference_content",
     "Subject": ".subject",
     "SupportedAutoRouting": ".supported_auto_routing",
     "TenantListPermissionsData": ".tenant_list_permissions_data",
@@ -805,8 +805,6 @@ __all__ = [
     "ArtifactsConfig",
     "AskUserQuestionsConfig",
     "AttachArtifactContent",
-    "AttachmentContent",
-    "AttachmentReferenceContent",
     "AutoCapability",
     "AutoCapabilityStatus",
     "AutoModel",
@@ -1085,6 +1083,8 @@ __all__ = [
     "SkillCapability",
     "SkillManifest",
     "SkillVersion",
+    "StoredFileContent",
+    "StoredFileReferenceContent",
     "Subject",
     "SupportedAutoRouting",
     "TenantListPermissionsData",

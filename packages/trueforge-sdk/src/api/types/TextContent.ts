@@ -3,5 +3,6 @@
 export interface TextContent {
     /** Plain-text content. */
     text: string;
+    /** Text content part. */
     type: "text";
 }

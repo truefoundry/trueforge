@@ -176,8 +176,14 @@ interface UserMessage {
 
 type UserMessageContent =
   | string
-  | Array<{ type: "text"; text: string } | { type: "file"; name: string; data: string }>;
+  | Array<
+      | { type: "text"; text: string }
+      | { type: "file"; name: string; data: string }
+      | { type: "file"; attachmentId: string }
+    >;
 ```
+
+New files always arrive with `data`. A file with `attachmentId` appears only when the user edits or reruns a message whose stored file your server returned in the turn's `input` as `{ type: "file", attachmentId, name, mimeType, sizeBytes }`. Servers that keep every file inline never receive it.
 
 `createTurn` only starts a new turn from a chat message, so `input` always holds a `user.message`. Approvals, answers, and MCP sign-in never arrive here - they go to `sendTurnEvents` on the turn that is waiting for them.
 

@@ -161,12 +161,12 @@ const AttachArtifactContentPartSchema = z
   })
   .openapi('AttachArtifactContent');
 
-const AttachmentReferenceContentPartSchema = z
+const StoredFileReferenceContentPartSchema = z
   .object({
-    type: z.literal('attachment').describe('Existing session attachment content part.'),
-    attachment_id: z.string().min(1).describe('Id of the session attachment to reuse.'),
+    type: z.literal('file').describe('Existing stored file content part.'),
+    attachment_id: z.string().min(1).describe('Id of the stored session file to reuse.'),
   })
-  .openapi('AttachmentReferenceContent');
+  .openapi('StoredFileReferenceContent');
 
 /**
  * Wire type for the previous_turn_id field. Includes the default so the schema
@@ -184,15 +184,16 @@ export const CreateTurnRequestSchema = z
             .union([
               z.string().min(1),
               z.array(
-                z.discriminatedUnion('type', [
+                // Not a discriminatedUnion: both file parts (inline or object store) share `type: 'file'`
+                z.union([
                   TextContentPartSchema,
                   FileContentPartSchema,
                   AttachArtifactContentPartSchema,
-                  AttachmentReferenceContentPartSchema,
+                  StoredFileReferenceContentPartSchema,
                 ]),
               ),
             ])
-            .describe('Plain string or structured text, file, artifact, or attachment content parts.'),
+            .describe('Plain string or structured text, file, or artifact content parts.'),
         }),
       )
       .min(1)

@@ -3,10 +3,10 @@ import type { SessionAttachmentResolver } from '../attachments/SessionAttachment
 import { AgentSandboxRequiredError, InvalidAgentSendInputError, InvalidFileInputError } from '../errors';
 import {
   type ArtifactContentPart,
-  type AttachmentContentPart,
   EventType,
   type FileContentPart,
   MAX_ATTACHED_ARTIFACTS,
+  type StoredFileContentPart,
   type TextContentPart,
   type UserContentPart,
   type UserMessage,
@@ -22,7 +22,11 @@ export type AgentUserMessageContent = UserMessage['content'];
 export type AgentUserContentPart = UserContentPart;
 
 function isFileContentPart(part: UserContentPart): part is FileContentPart {
-  return part.type === 'file';
+  return part.type === 'file' && 'data' in part;
+}
+
+function isStoredFileContentPart(part: UserContentPart): part is StoredFileContentPart {
+  return part.type === 'file' && 'attachment_id' in part;
 }
 
 export function isAgentUserMessage(msg: AgentSendInput): msg is UserMessage {
@@ -146,18 +150,18 @@ function partitionContent(parts: readonly AgentUserContentPart[]): {
   fileParts: FileContentPart[];
   textParts: TextContentPart[];
   artifactParts: ArtifactContentPart[];
-  attachmentParts: AttachmentContentPart[];
+  storedFileParts: StoredFileContentPart[];
 } {
   const fileParts: FileContentPart[] = [];
   const textParts: TextContentPart[] = [];
   const artifactParts: ArtifactContentPart[] = [];
-  const attachmentParts: AttachmentContentPart[] = [];
+  const storedFileParts: StoredFileContentPart[] = [];
 
   for (const part of parts) {
     if (isFileContentPart(part)) {
       fileParts.push(part);
-    } else if (part.type === 'attachment') {
-      attachmentParts.push(part);
+    } else if (isStoredFileContentPart(part)) {
+      storedFileParts.push(part);
     } else if (part.type === 'artifact') {
       artifactParts.push(part);
     } else {
@@ -165,7 +169,7 @@ function partitionContent(parts: readonly AgentUserContentPart[]): {
     }
   }
 
-  return { fileParts, textParts, artifactParts, attachmentParts };
+  return { fileParts, textParts, artifactParts, storedFileParts };
 }
 
 export interface ProcessAgentUserInputResult {
@@ -184,9 +188,9 @@ export async function processAgentUserInput(
     return { message: { role: 'user', content: msg.content }, sandboxCreated: undefined, attachmentErrors: [] };
   }
 
-  const { fileParts, textParts, artifactParts, attachmentParts } = partitionContent(msg.content);
+  const { fileParts, textParts, artifactParts, storedFileParts } = partitionContent(msg.content);
 
-  if (fileParts.length === 0 && artifactParts.length === 0 && attachmentParts.length === 0) {
+  if (fileParts.length === 0 && artifactParts.length === 0 && storedFileParts.length === 0) {
     return { message: { role: 'user', content: textParts }, sandboxCreated: undefined, attachmentErrors: [] };
   }
 
@@ -268,16 +272,16 @@ export async function processAgentUserInput(
     }
   }
 
-  for (const attachment of attachmentParts) {
-    const filename = attachment.name.replace(/^\/+/, '');
+  for (const storedFile of storedFileParts) {
+    const filename = storedFile.name.replace(/^\/+/, '');
     validatePublicFilename(filename);
-    if (isInlineMime(attachment.mime_type)) {
+    if (isInlineMime(storedFile.mime_type)) {
       modelParts.push({
-        type: 'attachment_ref',
-        attachment_id: attachment.attachment_id,
+        type: 'attachment',
+        attachment_id: storedFile.attachment_id,
         name: filename,
-        mime_type: attachment.mime_type,
-        size_bytes: attachment.size_bytes,
+        mime_type: storedFile.mime_type,
+        size_bytes: storedFile.size_bytes,
       });
       continue;
     }
@@ -290,10 +294,10 @@ export async function processAgentUserInput(
       if (attachmentResolver === undefined) {
         throw new Error('Attachment storage is not configured for this execution');
       }
-      const presignedUrl = await attachmentResolver.getDownloadUrl({ attachment_id: attachment.attachment_id });
+      const presignedUrl = await attachmentResolver.getDownloadUrl({ attachment_id: storedFile.attachment_id });
       const downloaded = await sandbox.downloadArtifactFiles({
         requestId: ulid().toLowerCase(),
-        artifactId: attachment.attachment_id,
+        artifactId: storedFile.attachment_id,
         request: {
           files: [
             {
@@ -313,14 +317,14 @@ export async function processAgentUserInput(
       modelParts.push({
         type: 'text',
         text: buildUploadedFilesAnnouncement([
-          { filename, path: file.path, mime: attachment.mime_type, size: attachment.size_bytes },
+          { filename, path: file.path, mime: storedFile.mime_type, size: storedFile.size_bytes },
         ]),
       });
     } catch (error) {
       if (error instanceof ArtifactTransferError && error.sandboxCreated) {
         sandboxCreated = error.sandboxInfo;
       }
-      attachmentErrors.push({ attachment_id: attachment.attachment_id, error });
+      attachmentErrors.push({ attachment_id: storedFile.attachment_id, error });
       modelParts.push({ type: 'text', text: `[Attachment unavailable: ${filename}]` });
     }
   }

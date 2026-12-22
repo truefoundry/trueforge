@@ -1,13 +1,13 @@
 import type { AttachmentContentCache } from '../attachments/AttachmentContentCache';
-import type { AttachmentRefContentPart, LLMUserMessage } from '../llm/LLMTypes';
+import type { AttachmentContentPart, LLMUserMessage } from '../llm/LLMTypes';
 import type { LLMContextMessage } from './AgentThread.types';
 
-function unavailablePart(part: AttachmentRefContentPart): { type: 'text'; text: string } {
+function unavailablePart(part: AttachmentContentPart): { type: 'text'; text: string } {
   return { type: 'text', text: `[Attachment unavailable: ${part.name}]` };
 }
 
 async function materializePart(
-  part: AttachmentRefContentPart,
+  part: AttachmentContentPart,
   cache: AttachmentContentCache | undefined,
   onUnavailable: (input: { attachment_id: string; error: unknown }) => void,
 ): Promise<Exclude<LLMUserMessage['content'], string>[number]> {
@@ -33,7 +33,7 @@ async function materializePart(
   }
 }
 
-export async function materializeAttachmentRefs(input: {
+export async function materializeAttachments(input: {
   messages: readonly LLMContextMessage[];
   cache: AttachmentContentCache | undefined;
   onUnavailable: (input: { attachment_id: string; error: unknown }) => void;
@@ -45,9 +45,7 @@ export async function materializeAttachmentRefs(input: {
       }
       const content = await Promise.all(
         message.content.map(part =>
-          part.type === 'attachment_ref'
-            ? materializePart(part, input.cache, input.onUnavailable)
-            : Promise.resolve(part),
+          part.type === 'attachment' ? materializePart(part, input.cache, input.onUnavailable) : Promise.resolve(part),
         ),
       );
       return { ...message, content };

@@ -7,7 +7,7 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
 
 
-class AttachmentContent(UncheckedBaseModel):
+class StoredFileContent(UncheckedBaseModel):
     attachment_id: str = pydantic.Field()
     """
     Session-scoped attachment identifier.
@@ -25,10 +25,13 @@ class AttachmentContent(UncheckedBaseModel):
 
     size_bytes: int = pydantic.Field()
     """
-    Decoded attachment size in bytes.
+    Decoded file size in bytes.
     """
 
-    type: typing.Literal["attachment"] = "attachment"
+    type: typing.Literal["file"] = pydantic.Field(default="file")
+    """
+    Stored file content part.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow")  # type: ignore # Pydantic v2

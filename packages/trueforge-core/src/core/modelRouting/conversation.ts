@@ -47,15 +47,15 @@ function textOf(content: MessageContent): string {
     let piece = '';
     if (part.type === 'text') {
       piece = part.text.startsWith(SYSTEM_TAG_START) ? textFromInternal(part.text) : part.text;
-    } else if (part.type === 'file' && 'name' in part) {
+    } else if (part.type === 'attachment' || (part.type === 'file' && 'attachment_id' in part)) {
+      piece = attachedFileNote(part.name, part.mime_type);
+    } else if (part.type === 'file' && 'data' in part) {
       piece = attachedFileNote(part.name, parseMimeFromDataUri(part.data));
     } else if (part.type === 'file') {
       const fileData = part.file.file_data;
       piece = attachedFileNote(part.file.filename, fileData !== undefined ? parseMimeFromDataUri(fileData) : undefined);
     } else if (part.type === 'artifact') {
       piece = attachedArtifactNote(part.name);
-    } else if (part.type === 'attachment' || part.type === 'attachment_ref') {
-      piece = attachedFileNote(part.name, part.mime_type);
     } else if (part.type === 'image_url') {
       const mime = parseMimeFromDataUri(part.image_url.url);
       piece = mime !== undefined ? `[attached image: ${mime}]` : '[attached image]';

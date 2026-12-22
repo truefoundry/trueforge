@@ -3,7 +3,7 @@
 import type * as TrueForge from "../../../index.js";
 
 /**
- * Plain string or structured text, file, artifact, or attachment content parts.
+ * Plain string or structured text, file, or artifact content parts.
  */
 export type CreateTurnSessionsRequestInputItemContent =
     | string

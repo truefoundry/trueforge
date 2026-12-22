@@ -114,7 +114,7 @@ import {
 } from './contextUtils';
 import { CALL_TOOL_NAME, DeferredTool } from './DeferredTool';
 import { finishReasonErrorMessage } from './finishReasonError';
-import { materializeAttachmentRefs } from './materializeAttachmentRefs';
+import { materializeAttachments } from './materializeAttachments';
 import { createEmptyAgentThreadMetrics, updateMetricsFromUsage, type AgentThreadMetrics } from './metrics';
 import { getClosableOpenToolCallIds, OpenToolCallCloser } from './OpenToolCallCloser';
 import { isEmptyMessageContent, processAgentUserInput } from './UserInputMessage';
@@ -1073,7 +1073,7 @@ export class AgentThread {
     // NOTE: all this code-golf is to remove `tool_info` before sending the message to Gateway
     // ApprovalDecisionMessage rows are persisted in context but must not be sent to the LLM.
     const definitionMessages = this.definition.messages?.filter(isLLMContextMessage) ?? [];
-    const materializedContext = await materializeAttachmentRefs({
+    const materializedContext = await materializeAttachments({
       messages: [...definitionMessages, ...this.context.filter(isLLMContextMessage)],
       cache: this.attachmentContentCache,
       onUnavailable: ({ attachment_id, error }) => {

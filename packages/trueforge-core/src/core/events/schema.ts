@@ -235,24 +235,20 @@ export const ArtifactContentPartSchema = z
   .openapi('ArtifactContent');
 export type ArtifactContentPart = z.infer<typeof ArtifactContentPartSchema>;
 
-export const AttachmentContentPartSchema = z
+export const StoredFileContentPartSchema = z
   .object({
-    type: z.literal('attachment').describe('Object-stored attachment content part.'),
+    type: z.literal('file').describe('Stored file content part.'),
     attachment_id: z.string().min(1).describe('Session-scoped attachment identifier.'),
     name: z.string().min(1).describe('Filename presented to the agent.'),
     mime_type: z.string().min(1).describe('Media type of the stored bytes.'),
-    size_bytes: z.number().int().nonnegative().describe('Decoded attachment size in bytes.'),
+    size_bytes: z.number().int().nonnegative().describe('Decoded file size in bytes.'),
   })
-  .openapi('AttachmentContent');
-export type AttachmentContentPart = z.infer<typeof AttachmentContentPartSchema>;
+  .openapi('StoredFileContent');
+export type StoredFileContentPart = z.infer<typeof StoredFileContentPartSchema>;
 
+// Not a discriminatedUnion: inline and stored files share `type: 'file'`, which Zod rejects as a duplicate.
 export const UserContentPartSchema = z
-  .discriminatedUnion('type', [
-    TextContentPartSchema,
-    FileContentPartSchema,
-    AttachmentContentPartSchema,
-    ArtifactContentPartSchema,
-  ])
+  .union([TextContentPartSchema, FileContentPartSchema, StoredFileContentPartSchema, ArtifactContentPartSchema])
   .openapi('UserMessageContentItem');
 export type UserContentPart = z.infer<typeof UserContentPartSchema>;
 

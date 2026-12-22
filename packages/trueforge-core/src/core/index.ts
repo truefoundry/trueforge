@@ -152,7 +152,6 @@ export {
 // Event contracts
 export {
   ActionRequiredEventSchema,
-  AttachmentContentPartSchema,
   CompactionTriggerSchema,
   EventIdSchema,
   EventType,
@@ -161,6 +160,7 @@ export {
   ModelMessageDeltaEventSchema,
   ModelMessageEventSchema,
   SandboxCreatedEventSchema,
+  StoredFileContentPartSchema,
   ThreadContextCompactionFinishedEventSchema,
   ThreadContextCompactionStartedEventSchema,
   ThreadCreatedEventSchema,
@@ -179,11 +179,12 @@ export {
 } from './events/schema';
 export type {
   AgentOutputEvent,
-  AttachmentContentPart,
   CompactionTrigger,
+  FileContentPart,
   MCPAuthRequiredEvent,
   MCPServerAuthInfo,
   MCPServerInitInfo,
+  StoredFileContentPart,
   ThreadContextCompactionFinishedEvent,
   ThreadContextCompactionStartedEvent,
   ThreadDoneEvent,

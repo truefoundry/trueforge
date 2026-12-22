@@ -585,66 +585,6 @@
         ],
         "type": "object"
       },
-      "AttachmentContent": {
-        "properties": {
-          "attachment_id": {
-            "description": "Session-scoped attachment identifier.",
-            "minLength": 1,
-            "type": "string"
-          },
-          "mime_type": {
-            "description": "Media type of the stored bytes.",
-            "minLength": 1,
-            "type": "string"
-          },
-          "name": {
-            "description": "Filename presented to the agent.",
-            "minLength": 1,
-            "type": "string"
-          },
-          "size_bytes": {
-            "description": "Decoded attachment size in bytes.",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "type": {
-            "description": "Object-stored attachment content part.",
-            "enum": [
-              "attachment"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "type",
-          "attachment_id",
-          "name",
-          "mime_type",
-          "size_bytes"
-        ],
-        "type": "object"
-      },
-      "AttachmentReferenceContent": {
-        "properties": {
-          "attachment_id": {
-            "description": "Id of the session attachment to reuse.",
-            "minLength": 1,
-            "type": "string"
-          },
-          "type": {
-            "description": "Existing session attachment content part.",
-            "enum": [
-              "attachment"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "type",
-          "attachment_id"
-        ],
-        "type": "object"
-      },
       "AutoCapability": {
         "properties": {
           "reason": {
@@ -2009,16 +1949,7 @@
                     },
                     {
                       "items": {
-                        "discriminator": {
-                          "mapping": {
-                            "artifact": "#/components/schemas/AttachArtifactContent",
-                            "attachment": "#/components/schemas/AttachmentReferenceContent",
-                            "file": "#/components/schemas/FileContent",
-                            "text": "#/components/schemas/TextContent"
-                          },
-                          "propertyName": "type"
-                        },
-                        "oneOf": [
+                        "anyOf": [
                           {
                             "$ref": "#/components/schemas/TextContent"
                           },
@@ -2029,14 +1960,14 @@
                             "$ref": "#/components/schemas/AttachArtifactContent"
                           },
                           {
-                            "$ref": "#/components/schemas/AttachmentReferenceContent"
+                            "$ref": "#/components/schemas/StoredFileReferenceContent"
                           }
                         ]
                       },
                       "type": "array"
                     }
                   ],
-                  "description": "Plain string or structured text, file, artifact, or attachment content parts."
+                  "description": "Plain string or structured text, file, or artifact content parts."
                 },
                 "type": {
                   "description": "User message input item.",
@@ -6456,6 +6387,66 @@
         ],
         "type": "object"
       },
+      "StoredFileContent": {
+        "properties": {
+          "attachment_id": {
+            "description": "Session-scoped attachment identifier.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "mime_type": {
+            "description": "Media type of the stored bytes.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "description": "Filename presented to the agent.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "size_bytes": {
+            "description": "Decoded file size in bytes.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": {
+            "description": "Stored file content part.",
+            "enum": [
+              "file"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "attachment_id",
+          "name",
+          "mime_type",
+          "size_bytes"
+        ],
+        "type": "object"
+      },
+      "StoredFileReferenceContent": {
+        "properties": {
+          "attachment_id": {
+            "description": "Id of the stored session file to reuse.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": {
+            "description": "Existing stored file content part.",
+            "enum": [
+              "file"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "attachment_id"
+        ],
+        "type": "object"
+      },
       "Subject": {
         "additionalProperties": false,
         "description": "Identity of a subject.",
@@ -8242,16 +8233,7 @@
         "type": "object"
       },
       "UserMessageContentItem": {
-        "discriminator": {
-          "mapping": {
-            "artifact": "#/components/schemas/ArtifactContent",
-            "attachment": "#/components/schemas/AttachmentContent",
-            "file": "#/components/schemas/FileContent",
-            "text": "#/components/schemas/TextContent"
-          },
-          "propertyName": "type"
-        },
-        "oneOf": [
+        "anyOf": [
           {
             "$ref": "#/components/schemas/TextContent"
           },
@@ -8259,7 +8241,7 @@
             "$ref": "#/components/schemas/FileContent"
           },
           {
-            "$ref": "#/components/schemas/AttachmentContent"
+            "$ref": "#/components/schemas/StoredFileContent"
           },
           {
             "$ref": "#/components/schemas/ArtifactContent"

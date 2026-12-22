@@ -1,7 +1,7 @@
 import { AttachmentContentCache } from '../../../src/core/attachments/AttachmentContentCache';
-import { materializeAttachmentRefs } from '../../../src/core/runtime/materializeAttachmentRefs';
+import { materializeAttachments } from '../../../src/core/runtime/materializeAttachments';
 
-describe('materializeAttachmentRefs', () => {
+describe('materializeAttachments', () => {
   it('loads image and PDF bytes immediately before a model request', async () => {
     const getObject = jest.fn(({ attachment_id }: { attachment_id: string; max_bytes: number }) => {
       const body = attachment_id === 'image-1' ? new Uint8Array([1, 2]) : new Uint8Array([3, 4, 5]);
@@ -15,20 +15,20 @@ describe('materializeAttachmentRefs', () => {
     const cache = new AttachmentContentCache({ resolver: { getObject }, max_bytes: 10 });
     const onUnavailable = jest.fn();
 
-    const messages = await materializeAttachmentRefs({
+    const messages = await materializeAttachments({
       messages: [
         {
           role: 'user',
           content: [
             {
-              type: 'attachment_ref',
+              type: 'attachment',
               attachment_id: 'image-1',
               name: 'chart.png',
               mime_type: 'image/png',
               size_bytes: 2,
             },
             {
-              type: 'attachment_ref',
+              type: 'attachment',
               attachment_id: 'pdf-1',
               name: 'report.pdf',
               mime_type: 'application/pdf',
@@ -63,13 +63,13 @@ describe('materializeAttachmentRefs', () => {
     });
     const onUnavailable = jest.fn();
 
-    const messages = await materializeAttachmentRefs({
+    const messages = await materializeAttachments({
       messages: [
         {
           role: 'user',
           content: [
             {
-              type: 'attachment_ref',
+              type: 'attachment',
               attachment_id: 'missing',
               name: 'missing.png',
               mime_type: 'image/png',

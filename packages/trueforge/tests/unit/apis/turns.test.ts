@@ -131,7 +131,7 @@ describe('turns', () => {
 
       expect(result?.[0]?.content).toEqual([
         expect.objectContaining({
-          type: 'attachment',
+          type: 'file',
           attachment_id: expect.stringMatching(/^[0-9a-hjkmnp-tv-z]{26}_reports_Q4_final___\.bin$/),
           name: smallFilename,
           mime_type: 'application/octet-stream',
@@ -139,7 +139,7 @@ describe('turns', () => {
         }),
         { type: 'text', text: 'between files' },
         expect.objectContaining({
-          type: 'attachment',
+          type: 'file',
           name: 'large.bin',
           mime_type: 'application/octet-stream',
           size_bytes: 102_400,
@@ -172,7 +172,7 @@ describe('turns', () => {
         messages: [
           {
             type: 'user.message',
-            content: [{ type: 'attachment', attachment_id: 'attachment-1' }],
+            content: [{ type: 'file', attachment_id: 'attachment-1' }],
           },
         ],
         objectStore: objectStore({ headObject }),
@@ -183,7 +183,7 @@ describe('turns', () => {
 
       expect(result?.[0]?.content).toEqual([
         {
-          type: 'attachment',
+          type: 'file',
           attachment_id: 'attachment-1',
           name: 'trusted.png',
           mime_type: 'image/png',

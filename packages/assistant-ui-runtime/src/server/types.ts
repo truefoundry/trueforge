@@ -348,22 +348,24 @@ export interface ArtifactContent {
   name: string;
   artifactId: string;
 }
-export interface AttachmentContent {
-  type: 'attachment';
+/** A file kept in the object store; told apart from `FileContent` by `attachmentId`. */
+export interface StoredFileContent {
+  type: 'file';
   attachmentId: string;
   name: string;
   mimeType: string;
   sizeBytes: number;
 }
-export interface AttachmentReferenceContent {
-  type: 'attachment';
+/** Reuses a stored file on edit or rerun; the server fills in the name, type, and size. */
+export interface StoredFileReferenceContent {
+  type: 'file';
   attachmentId: string;
 }
 
 export type UserMessageContent =
-  string | (TextContent | FileContent | ArtifactContent | AttachmentContent | AttachmentReferenceContent)[];
+  string | (TextContent | FileContent | StoredFileContent | StoredFileReferenceContent | ArtifactContent)[];
 export type CreateTurnUserMessageContent =
-  string | (TextContent | FileContent | ArtifactContent | AttachmentReferenceContent)[];
+  string | (TextContent | FileContent | StoredFileReferenceContent | ArtifactContent)[];
 
 export interface UserMessage {
   type: typeof EVENT_TYPE.USER_MESSAGE;
