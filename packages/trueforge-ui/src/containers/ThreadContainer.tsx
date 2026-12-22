@@ -109,7 +109,7 @@ export function ThreadContainer({ composer }: ThreadContainerProps) {
 
                   {/* Startup has no remote id yet. An open session keeps the composer while history loads. */}
                   {!isEmpty && (remoteId != null || !showMessageSkeleton) && (
-                    <div className="flex shrink-0 flex-col">
+                    <div className="flex shrink-0 flex-col px-3">
                       <ThreadComposerAreaShell isEmpty={isEmpty}>
                         <ThreadPrimitive.ScrollToBottom asChild>
                           <ScrollToBottomButton />

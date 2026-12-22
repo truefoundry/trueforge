@@ -46,6 +46,7 @@ describe('ThreadViewportShell', () => {
       'justify-center',
       'pb-4',
     );
+    expect(viewport.querySelector('[data-slot="aui_thread-content"]')).not.toHaveClass('px-3');
     expect(viewport.querySelector('[data-slot="aui_thread-content"]')).toHaveStyle({
       maxWidth: 'var(--thread-max-width, 44rem)',
     });
@@ -98,8 +99,8 @@ describe('ThreadComposerAreaShell', () => {
 
     const composer = screen.getByTestId('composer');
     expect(composer).toHaveAttribute('data-slot', 'aui_thread-composer');
-    expect(composer).toHaveClass('host-composer');
-    expect(composer).not.toHaveClass('rounded-t-(--composer-radius)');
+    expect(composer).toHaveClass('host-composer', 'max-w-(--thread-max-width)');
+    expect(composer).not.toHaveClass('px-3', 'sm:px-4', 'rounded-t-(--composer-radius)');
 
     rerender(
       <ThreadComposerAreaShell isEmpty={false} data-testid="composer">

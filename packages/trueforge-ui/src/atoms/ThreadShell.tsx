@@ -59,11 +59,11 @@ export const ThreadViewportShell = forwardRef<HTMLDivElement, ThreadViewportShel
       )}
       {...rest}
     >
-      <div className="flex min-h-full w-full min-w-0 shrink-0">
+      <div className="flex min-h-full w-full min-w-0 shrink-0 px-3">
         <div
           data-slot="aui_thread-content"
           className={cn(
-            'mx-auto flex w-full min-w-0 flex-1 flex-col px-3 pt-3',
+            'mx-auto flex w-full min-w-0 flex-1 flex-col pt-3',
             isEmpty ? 'min-h-full justify-center pb-4' : 'pb-32',
           )}
           style={{ maxWidth: contentMaxWidth ?? THREAD_CONTENT_MAX_WIDTH }}
@@ -87,7 +87,7 @@ export const ThreadComposerAreaShell = forwardRef<HTMLDivElement, ThreadComposer
       ref={ref}
       data-slot="aui_thread-composer"
       className={cn(
-        'aui-thread-composer bg-card-bg relative mx-auto flex w-full min-w-0 max-w-(--thread-max-width) shrink-0 flex-col gap-3 px-3 pb-[max(1rem,env(safe-area-inset-bottom,0px))] sm:gap-4 sm:px-4 md:pb-[max(1.5rem,env(safe-area-inset-bottom,0px))]',
+        'aui-thread-composer bg-card-bg relative mx-auto flex w-full min-w-0 max-w-(--thread-max-width) shrink-0 flex-col gap-3 pb-[max(1rem,env(safe-area-inset-bottom,0px))] sm:gap-4 md:pb-[max(1.5rem,env(safe-area-inset-bottom,0px))]',
         !isEmpty && 'rounded-t-(--composer-radius)',
         className,
       )}
