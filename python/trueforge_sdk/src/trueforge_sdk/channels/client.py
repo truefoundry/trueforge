@@ -7,6 +7,7 @@ from ..core.pagination import AsyncPager, SyncPager
 from ..core.request_options import RequestOptions
 from ..types.channel import Channel
 from ..types.channel_manifest import ChannelManifest
+from ..types.channel_status import ChannelStatus
 from ..types.delete_channel_response import DeleteChannelResponse
 from ..types.get_channel_response import GetChannelResponse
 from ..types.list_channels_response import ListChannelsResponse
@@ -88,6 +89,8 @@ class ChannelsClient:
         *,
         agent_name: ResourceName,
         manifest: ChannelManifest,
+        self_subscribe: typing.Optional[bool] = False,
+        status: typing.Optional[ChannelStatus] = OMIT,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> GetChannelResponse:
         """
@@ -98,6 +101,11 @@ class ChannelsClient:
         agent_name : ResourceName
 
         manifest : ChannelManifest
+
+        self_subscribe : typing.Optional[bool]
+            When true, the agent follows threads it starts, so replies there continue the conversation that started them.
+
+        status : typing.Optional[ChannelStatus]
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -125,7 +133,13 @@ class ChannelsClient:
             ),
         )
         """
-        _response = self._raw_client.create(agent_name=agent_name, manifest=manifest, request_options=request_options)
+        _response = self._raw_client.create(
+            agent_name=agent_name,
+            manifest=manifest,
+            self_subscribe=self_subscribe,
+            status=status,
+            request_options=request_options,
+        )
         return _response.data
 
     def get(self, *, channel_id: str, request_options: typing.Optional[RequestOptions] = None) -> GetChannelResponse:
@@ -161,7 +175,13 @@ class ChannelsClient:
         return _response.data
 
     def update(
-        self, *, channel_id: str, manifest: ChannelManifest, request_options: typing.Optional[RequestOptions] = None
+        self,
+        *,
+        channel_id: str,
+        manifest: ChannelManifest,
+        self_subscribe: typing.Optional[bool] = False,
+        status: typing.Optional[ChannelStatus] = OMIT,
+        request_options: typing.Optional[RequestOptions] = None,
     ) -> GetChannelResponse:
         """
         Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.
@@ -172,6 +192,11 @@ class ChannelsClient:
             Immutable channel identifier.
 
         manifest : ChannelManifest
+
+        self_subscribe : typing.Optional[bool]
+            When true, the agent follows threads it starts, so replies there continue the conversation that started them.
+
+        status : typing.Optional[ChannelStatus]
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -199,7 +224,13 @@ class ChannelsClient:
             ),
         )
         """
-        _response = self._raw_client.update(channel_id=channel_id, manifest=manifest, request_options=request_options)
+        _response = self._raw_client.update(
+            channel_id=channel_id,
+            manifest=manifest,
+            self_subscribe=self_subscribe,
+            status=status,
+            request_options=request_options,
+        )
         return _response.data
 
     def delete(
@@ -317,6 +348,8 @@ class AsyncChannelsClient:
         *,
         agent_name: ResourceName,
         manifest: ChannelManifest,
+        self_subscribe: typing.Optional[bool] = False,
+        status: typing.Optional[ChannelStatus] = OMIT,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> GetChannelResponse:
         """
@@ -327,6 +360,11 @@ class AsyncChannelsClient:
         agent_name : ResourceName
 
         manifest : ChannelManifest
+
+        self_subscribe : typing.Optional[bool]
+            When true, the agent follows threads it starts, so replies there continue the conversation that started them.
+
+        status : typing.Optional[ChannelStatus]
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -363,7 +401,11 @@ class AsyncChannelsClient:
         asyncio.run(main())
         """
         _response = await self._raw_client.create(
-            agent_name=agent_name, manifest=manifest, request_options=request_options
+            agent_name=agent_name,
+            manifest=manifest,
+            self_subscribe=self_subscribe,
+            status=status,
+            request_options=request_options,
         )
         return _response.data
 
@@ -410,7 +452,13 @@ class AsyncChannelsClient:
         return _response.data
 
     async def update(
-        self, *, channel_id: str, manifest: ChannelManifest, request_options: typing.Optional[RequestOptions] = None
+        self,
+        *,
+        channel_id: str,
+        manifest: ChannelManifest,
+        self_subscribe: typing.Optional[bool] = False,
+        status: typing.Optional[ChannelStatus] = OMIT,
+        request_options: typing.Optional[RequestOptions] = None,
     ) -> GetChannelResponse:
         """
         Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.
@@ -421,6 +469,11 @@ class AsyncChannelsClient:
             Immutable channel identifier.
 
         manifest : ChannelManifest
+
+        self_subscribe : typing.Optional[bool]
+            When true, the agent follows threads it starts, so replies there continue the conversation that started them.
+
+        status : typing.Optional[ChannelStatus]
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -457,7 +510,11 @@ class AsyncChannelsClient:
         asyncio.run(main())
         """
         _response = await self._raw_client.update(
-            channel_id=channel_id, manifest=manifest, request_options=request_options
+            channel_id=channel_id,
+            manifest=manifest,
+            self_subscribe=self_subscribe,
+            status=status,
+            request_options=request_options,
         )
         return _response.data
 

@@ -16,4 +16,7 @@ import type * as TrueForge from "../../../../index.js";
  */
 export interface UpdateChannelRequest {
     manifest: TrueForge.ChannelManifest;
+    /** When true, the agent follows threads it starts, so replies there continue the conversation that started them. */
+    selfSubscribe?: boolean;
+    status?: TrueForge.ChannelStatus;
 }

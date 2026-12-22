@@ -5,7 +5,6 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
-from .channel_status import ChannelStatus
 
 
 class ChannelManifest(UncheckedBaseModel):
@@ -29,7 +28,6 @@ class ChannelManifest(UncheckedBaseModel):
     Slack signing secret. Responses are redacted; on PUT, a real value sets/rotates and a redacted value keeps the stored secret.
     """
 
-    status: typing.Optional[ChannelStatus] = None
     team_id: str = pydantic.Field()
     """
     Slack workspace id (`T…`) the app is installed in.

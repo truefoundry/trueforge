@@ -4,16 +4,21 @@ import type * as TrueForge from "../../../../../api/index.js";
 import * as core from "../../../../../core/index.js";
 import type * as serializers from "../../../../index.js";
 import { ChannelManifest } from "../../../../types/ChannelManifest.js";
+import { ChannelStatus } from "../../../../types/ChannelStatus.js";
 
 export const UpdateChannelRequest: core.serialization.Schema<
     serializers.UpdateChannelRequest.Raw,
     TrueForge.UpdateChannelRequest
 > = core.serialization.object({
     manifest: ChannelManifest,
+    selfSubscribe: core.serialization.property("self_subscribe", core.serialization.boolean().optional()),
+    status: ChannelStatus.optional(),
 });
 
 export declare namespace UpdateChannelRequest {
     export interface Raw {
         manifest: ChannelManifest.Raw;
+        self_subscribe?: boolean | null;
+        status?: ChannelStatus.Raw | null;
     }
 }

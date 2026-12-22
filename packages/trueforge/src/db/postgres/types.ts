@@ -620,8 +620,8 @@ export interface ChannelTable {
   /** Inbound routing key: the Slack app id for `slack`. */
   external_ref: string;
   manifest: JSONColumnType<ChannelManifest, ChannelManifest, ChannelManifest>;
-  /** Mirrors `manifest.status`. */
   status: ChannelStatus;
+  self_subscribe: boolean;
   created_by_subject: JSONColumnType<Subject, Subject, Subject>;
   created_at: Date;
   updated_at: Date;

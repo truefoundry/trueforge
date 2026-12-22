@@ -1226,6 +1226,13 @@
           "manifest": {
             "$ref": "#/components/schemas/ChannelManifest"
           },
+          "self_subscribe": {
+            "description": "When true, the agent follows threads it starts, so replies there continue the conversation that started them.",
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ChannelStatus"
+          },
           "updated_at": {
             "description": "ISO-8601 last update time.",
             "format": "date-time",
@@ -1235,6 +1242,8 @@
         "required": [
           "id",
           "agent_name",
+          "status",
+          "self_subscribe",
           "manifest",
           "created_by_subject",
           "created_at",
@@ -1267,9 +1276,6 @@
                 "minLength": 1,
                 "type": "string"
               },
-              "status": {
-                "$ref": "#/components/schemas/ChannelStatus"
-              },
               "team_id": {
                 "description": "Slack workspace id (`T…`) the app is installed in.",
                 "minLength": 1,
@@ -1295,7 +1301,6 @@
         ]
       },
       "ChannelStatus": {
-        "default": "active",
         "description": "`paused` switches the channel off: inbound events are acknowledged and ignored.",
         "enum": [
           "active",
@@ -1764,6 +1769,14 @@
           },
           "manifest": {
             "$ref": "#/components/schemas/ChannelManifest"
+          },
+          "self_subscribe": {
+            "default": false,
+            "description": "When true, the agent follows threads it starts, so replies there continue the conversation that started them.",
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ChannelStatus"
           }
         },
         "required": [
@@ -7828,6 +7841,14 @@
         "properties": {
           "manifest": {
             "$ref": "#/components/schemas/ChannelManifest"
+          },
+          "self_subscribe": {
+            "default": false,
+            "description": "When true, the agent follows threads it starts, so replies there continue the conversation that started them.",
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ChannelStatus"
           }
         },
         "required": [

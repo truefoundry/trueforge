@@ -139,9 +139,11 @@ describe('channels router', () => {
       'created_by_subject',
       'id',
       'manifest',
+      'self_subscribe',
+      'status',
       'updated_at',
     ]);
-    expect(data).toMatchObject({ agent_name: 'support' });
+    expect(data).toMatchObject({ agent_name: 'support', status: 'active', self_subscribe: false });
     expect(data.manifest).toEqual({
       type: 'slack',
       app_id: APP_ID,
@@ -149,10 +151,9 @@ describe('channels router', () => {
       signing_secret: toRedactedSecretValue(SIGNING_SECRET),
       bot_token: toRedactedSecretValue(BOT_TOKEN),
       continues_conversation: true,
-      status: 'active',
     });
     const stored = await channelStore.getChannel({ tenant_id: TENANT, id: data.id });
-    expect(stored?.manifest).toEqual({ ...slackManifest(), continues_conversation: true, status: 'active' });
+    expect(stored?.manifest).toEqual({ ...slackManifest(), continues_conversation: true });
   });
 
   it('rejects redacted secrets on create and unknown manifest fields', async () => {
@@ -169,6 +170,12 @@ describe('channels router', () => {
       manifest: slackManifest({ respond_to: ['mention'] }),
     });
     expect(unknownField.status).toBe(400);
+
+    const statusInManifest = await createChannel({
+      agent_name: 'support',
+      manifest: slackManifest({ status: 'paused' }),
+    });
+    expect(statusInManifest.status).toBe(400);
     expect(mockedVerifySlackManifest).not.toHaveBeenCalled();
   });
 
@@ -223,13 +230,13 @@ describe('channels router', () => {
 
     const paused = await router.request(
       `/${data.id}`,
-      jsonInit({ method: 'PUT', body: { manifest: { ...data.manifest, status: 'paused' } } }),
+      jsonInit({ method: 'PUT', body: { status: 'paused', self_subscribe: true, manifest: data.manifest } }),
     );
 
     expect(paused.status).toBe(200);
     expect(mockedVerifySlackManifest).not.toHaveBeenCalled();
     const stored = await channelStore.getChannel({ tenant_id: TENANT, id: data.id });
-    expect(stored).toMatchObject({ agent_name: 'support', status: 'paused' });
+    expect(stored).toMatchObject({ agent_name: 'support', status: 'paused', self_subscribe: true });
     expect(stored?.manifest).toMatchObject({ signing_secret: SIGNING_SECRET, bot_token: BOT_TOKEN, team_id: TEAM_ID });
 
     const rotated = await router.request(

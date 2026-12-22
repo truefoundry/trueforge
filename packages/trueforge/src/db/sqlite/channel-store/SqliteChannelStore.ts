@@ -39,6 +39,7 @@ function channelColumns(eb: ExpressionBuilder<Database, 'channel'>) {
     'external_ref' as const,
     jsonText<ChannelManifest>(eb.ref('manifest')).as('manifest'),
     'status' as const,
+    'self_subscribe' as const,
     jsonText<Subject>(eb.ref('created_by_subject')).as('created_by_subject'),
     'created_at' as const,
     'updated_at' as const,
@@ -54,6 +55,7 @@ interface ChannelRow {
   external_ref: string;
   manifest: ChannelManifest;
   status: ChannelStatus;
+  self_subscribe: number;
   created_by_subject: Subject;
   created_at: string;
   updated_at: string;
@@ -63,6 +65,7 @@ function toRecord(row: ChannelRow): ChannelRecord {
   return {
     ...row,
     manifest: parseStoredChannelManifest(row.manifest),
+    self_subscribe: row.self_subscribe === 1,
     created_by_subject: SubjectSchema.parse(row.created_by_subject),
   };
 }
@@ -173,7 +176,8 @@ export class SqliteChannelStore implements IChannelStore<Transaction<Database>> 
           agent_name: input.agent_name,
           external_ref: channelExternalRef(input.manifest),
           manifest: jsonbBind(input.manifest),
-          status: input.manifest.status,
+          status: input.status,
+          self_subscribe: input.self_subscribe ? 1 : 0,
           created_by_subject: jsonbBind(input.created_by_subject),
           created_at: timestamp,
           updated_at: timestamp,
@@ -201,7 +205,8 @@ export class SqliteChannelStore implements IChannelStore<Transaction<Database>> 
           type: input.manifest.type,
           external_ref: channelExternalRef(input.manifest),
           manifest: jsonbBind(input.manifest),
-          status: input.manifest.status,
+          status: input.status,
+          self_subscribe: input.self_subscribe ? 1 : 0,
           updated_at: nowIso(),
         })
         .where('tenant_id', '=', input.tenant_id)

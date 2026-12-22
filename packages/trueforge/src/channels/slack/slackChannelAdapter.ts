@@ -54,9 +54,11 @@ interface SlackMessagePage {
 
 /**
  * A Slack channel acting for one session's turn with the channel's bot token. The model names the thread, so it acts
- * only in threads the session follows; the session follows threads it starts, and starts them only in listed destinations.
+ * only in threads the session follows. It starts threads only in listed destinations, and the session follows them
+ * when the channel's `self_subscribe` is on.
  */
 export class SlackChannelAdapter<TTransaction> implements IChannelAdapter {
+  readonly selfSubscribe: boolean;
   readonly #channel: ChannelRecord;
   readonly #sessionId: string;
   readonly #channelStore: Pick<
@@ -81,6 +83,7 @@ export class SlackChannelAdapter<TTransaction> implements IChannelAdapter {
     channelStore: Pick<IChannelStore<TTransaction>, 'getChannelSubscription' | 'getOrCreateChannelSubscription'>;
     logger: Logger;
   }) {
+    this.selfSubscribe = channel.self_subscribe;
     this.#channel = channel;
     this.#sessionId = sessionId;
     this.#channelStore = channelStore;
@@ -174,12 +177,14 @@ export class SlackChannelAdapter<TTransaction> implements IChannelAdapter {
       markdownText: markdown,
     });
     const thread_ref = `slack:${posted.channel ?? destination}:${posted.id}`;
-    await this.#channelStore.getOrCreateChannelSubscription({
-      tenant_id: this.#channel.tenant_id,
-      channel_id: this.#channel.id,
-      thread_ref,
-      session_id: this.#sessionId,
-    });
+    if (this.selfSubscribe) {
+      await this.#channelStore.getOrCreateChannelSubscription({
+        tenant_id: this.#channel.tenant_id,
+        channel_id: this.#channel.id,
+        thread_ref,
+        session_id: this.#sessionId,
+      });
+    }
     return { thread_ref };
   }
 

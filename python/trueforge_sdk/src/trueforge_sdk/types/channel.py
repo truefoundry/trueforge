@@ -7,6 +7,7 @@ import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
 from .channel_manifest import ChannelManifest
+from .channel_status import ChannelStatus
 from .resource_name import ResourceName
 from .subject import Subject
 
@@ -21,6 +22,12 @@ class Channel(UncheckedBaseModel):
     created_by_subject: Subject
     id: str
     manifest: ChannelManifest
+    self_subscribe: bool = pydantic.Field()
+    """
+    When true, the agent follows threads it starts, so replies there continue the conversation that started them.
+    """
+
+    status: ChannelStatus
     updated_at: dt.datetime = pydantic.Field()
     """
     ISO-8601 last update time.

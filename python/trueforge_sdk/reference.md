@@ -1018,7 +1018,7 @@ client.server.get_capabilities()
 </details>
 
 ## Channels
-<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L35-L84">list</a>(...) -> ListChannelsResponse</code></summary>
+<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L36-L85">list</a>(...) -> ListChannelsResponse</code></summary>
 <dl>
 <dd>
 
@@ -1106,7 +1106,7 @@ client.channels.list(
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L86-L129">create</a>(...) -> GetChannelResponse</code></summary>
+<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L87-L143">create</a>(...) -> GetChannelResponse</code></summary>
 <dl>
 <dd>
 
@@ -1181,6 +1181,22 @@ client.channels.create(
 <dl>
 <dd>
 
+**self_subscribe:** `typing.Optional[bool]` — When true, the agent follows threads it starts, so replies there continue the conversation that started them.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**status:** `typing.Optional[ChannelStatus]` 
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
 **request_options:** `typing.Optional[RequestOptions]` — Request-specific configuration.
     
 </dd>
@@ -1193,7 +1209,7 @@ client.channels.create(
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L131-L161">get</a>(...) -> GetChannelResponse</code></summary>
+<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L145-L175">get</a>(...) -> GetChannelResponse</code></summary>
 <dl>
 <dd>
 
@@ -1265,7 +1281,7 @@ client.channels.get(
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L163-L203">update</a>(...) -> GetChannelResponse</code></summary>
+<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L177-L234">update</a>(...) -> GetChannelResponse</code></summary>
 <dl>
 <dd>
 
@@ -1340,6 +1356,22 @@ client.channels.update(
 <dl>
 <dd>
 
+**self_subscribe:** `typing.Optional[bool]` — When true, the agent follows threads it starts, so replies there continue the conversation that started them.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**status:** `typing.Optional[ChannelStatus]` 
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
 **request_options:** `typing.Optional[RequestOptions]` — Request-specific configuration.
     
 </dd>
@@ -1352,7 +1384,7 @@ client.channels.update(
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L205-L237">delete</a>(...) -> DeleteChannelResponse</code></summary>
+<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L236-L268">delete</a>(...) -> DeleteChannelResponse</code></summary>
 <dl>
 <dd>
 

@@ -117,6 +117,8 @@ async function setup({ status = 'active' }: { status?: 'active' | 'paused' } = {
     tenant_id: STANDALONE_REQUEST_CONTEXT.tenant_id,
     agent_id: agent.id,
     agent_name: agent.name,
+    status,
+    self_subscribe: false,
     manifest: {
       type: 'slack',
       app_id: APP_ID,
@@ -124,7 +126,6 @@ async function setup({ status = 'active' }: { status?: 'active' | 'paused' } = {
       signing_secret: SIGNING_SECRET,
       bot_token: 'xoxb-test',
       continues_conversation: true,
-      status,
     },
     created_by_subject: createdBySubjectFromRequestContext(STANDALONE_REQUEST_CONTEXT),
   });

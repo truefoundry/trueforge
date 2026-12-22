@@ -23,10 +23,10 @@ const CHANNEL: ChannelRecord = {
     signing_secret: 'test-signing-secret',
     bot_token: 'xoxb-test',
     continues_conversation: true,
-    status: 'active',
     team_id: 'T0TEAM',
   },
   status: 'active',
+  self_subscribe: true,
   created_by_subject: createdBySubjectFromRequestContext(STANDALONE_REQUEST_CONTEXT),
   created_at: '2026-12-01T00:00:00.000Z',
   updated_at: '2026-12-01T00:00:00.000Z',
@@ -78,9 +78,17 @@ function fakeChannelStore({ failFollow = false }: { failFollow?: boolean } = {})
   };
 }
 
-function adapter(channelStore = fakeChannelStore()) {
+function adapter({
+  channelStore = fakeChannelStore(),
+  selfSubscribe = true,
+}: { channelStore?: ReturnType<typeof fakeChannelStore>; selfSubscribe?: boolean } = {}) {
   const logger = createLogger({ silent: true });
-  return new SlackChannelAdapter({ channel: CHANNEL, sessionId: SESSION_ID, channelStore, logger });
+  return new SlackChannelAdapter({
+    channel: { ...CHANNEL, self_subscribe: selfSubscribe },
+    sessionId: SESSION_ID,
+    channelStore,
+    logger,
+  });
 }
 
 afterEach(() => {
@@ -225,7 +233,7 @@ describe('SlackChannelAdapter', () => {
       'chat.postMessage': () => ({ ok: true, channel: 'C0ENG', ts: NEW_THREAD_TS }),
     });
     const channelStore = fakeChannelStore();
-    const slack = adapter(channelStore);
+    const slack = adapter({ channelStore });
 
     expect(await slack.startThread({ destination: 'C0ENG', markdown: 'Daily **summary**' })).toEqual({
       thread_ref: `slack:C0ENG:${NEW_THREAD_TS}`,
@@ -237,6 +245,21 @@ describe('SlackChannelAdapter', () => {
       ['chat.postMessage', null],
       ['chat.postMessage', NEW_THREAD_TS],
     ]);
+  });
+
+  it('starts a thread without following it when self-subscribe is off', async () => {
+    fakeSlackApi({ 'chat.postMessage': () => ({ ok: true, channel: 'C0ENG', ts: NEW_THREAD_TS }) });
+    const channelStore = fakeChannelStore();
+    const slack = adapter({ channelStore, selfSubscribe: false });
+
+    expect(slack.selfSubscribe).toBe(false);
+    expect(await slack.startThread({ destination: 'C0ENG', markdown: 'Hi' })).toEqual({
+      thread_ref: `slack:C0ENG:${NEW_THREAD_TS}`,
+    });
+    expect([...channelStore.subscriptions.keys()]).toEqual([THREAD_REF, DM_REF]);
+    await expect(slack.reply({ thread_ref: `slack:C0ENG:${NEW_THREAD_TS}`, markdown: 'More.' })).rejects.toThrow(
+      'does not follow',
+    );
   });
 
   it('refuses an unlisted destination, reusing the listed destinations', async () => {
@@ -254,7 +277,7 @@ describe('SlackChannelAdapter', () => {
     fakeSlackApi({ 'chat.postMessage': () => ({ ok: false, error: 'not_in_channel' }) });
     const channelStore = fakeChannelStore();
 
-    await expect(adapter(channelStore).startThread({ destination: 'C0ENG', markdown: 'Hi' })).rejects.toThrow();
+    await expect(adapter({ channelStore }).startThread({ destination: 'C0ENG', markdown: 'Hi' })).rejects.toThrow();
     expect([...channelStore.subscriptions.keys()]).toEqual([THREAD_REF, DM_REF]);
   });
 
@@ -262,7 +285,10 @@ describe('SlackChannelAdapter', () => {
     fakeSlackApi({ 'chat.postMessage': () => ({ ok: true, channel: 'C0ENG', ts: NEW_THREAD_TS }) });
 
     await expect(
-      adapter(fakeChannelStore({ failFollow: true })).startThread({ destination: 'C0ENG', markdown: 'Hi' }),
+      adapter({ channelStore: fakeChannelStore({ failFollow: true }) }).startThread({
+        destination: 'C0ENG',
+        markdown: 'Hi',
+      }),
     ).rejects.toThrow('database unavailable');
   });
 });

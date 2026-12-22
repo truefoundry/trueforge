@@ -14,7 +14,7 @@ import { NOOP_AGENT_TRACING } from '../../../../src/core/tracing/NoopAgentTracin
 const THREAD_REF = 'slack:C1:100.0';
 const MESSAGE_ID = '105.0';
 
-function makeChannel() {
+function makeChannel({ selfSubscribe = true }: { selfSubscribe?: boolean } = {}) {
   const reply = jest.fn((_input: Parameters<IChannelAdapter['reply']>[0]) => Promise.resolve());
   const react = jest.fn((_input: Parameters<IChannelAdapter['react']>[0]) => Promise.resolve());
   const fetchMessages = jest.fn((_input: Parameters<IChannelAdapter['fetchMessages']>[0]) =>
@@ -31,7 +31,7 @@ function makeChannel() {
   const startThread = jest.fn((_input: Parameters<IChannelAdapter['startThread']>[0]) =>
     Promise.resolve({ thread_ref: 'slack:C1:200.0' }),
   );
-  const channel: IChannelAdapter = { reply, react, fetchMessages, listDestinations, startThread };
+  const channel: IChannelAdapter = { selfSubscribe, reply, react, fetchMessages, listDestinations, startThread };
   return { channel, reply, react, fetchMessages, startThread };
 }
 
@@ -108,4 +108,28 @@ describe('channelTools', () => {
     });
     expect(startThread).toHaveBeenCalledWith({ destination: 'C1', markdown: 'Daily summary' });
   });
+
+  it.each([
+    { selfSubscribe: true, instruction: 'You follow every thread you start.', description: 'You follow it' },
+    { selfSubscribe: false, instruction: 'You do not follow threads you start', description: undefined },
+  ])(
+    'tells the agent whether it follows threads it starts (selfSubscribe: $selfSubscribe)',
+    async ({ selfSubscribe, instruction, description }) => {
+      const { capability, toolSet } = toolSetFor(makeChannel({ selfSubscribe }).channel);
+      const builder = new InstructionBuilder('capabilities');
+      capability.instructionBuilders?.[0]?.(builder);
+      expect(builder.build()).toContain(instruction);
+
+      const listed = await toolSet.listTools();
+      if ('authRequired' in listed) {
+        throw new Error('expected listTools result');
+      }
+      const startThreadTool = listed.result.tools.find(tool => tool.name === CHANNEL_START_THREAD_TOOL_NAME);
+      if (description === undefined) {
+        expect(startThreadTool?.description).toBe('Start a new thread with a message.');
+      } else {
+        expect(startThreadTool?.description).toContain(description);
+      }
+    },
+  );
 });
