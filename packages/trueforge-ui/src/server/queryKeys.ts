@@ -74,6 +74,7 @@ export const queryKeys = {
     all: () => key('settings'),
     configuration: () => key('settings', 'configuration'),
     modelProviderCatalog: () => key('settings', 'model-provider-catalog'),
+    modelProviders: () => key('settings', 'model-providers'),
     connectors: (query?: string) => key('settings', 'connectors', query ?? ''),
     connector: (id: string) => key('settings', 'connector', id),
     connectorToolsAll: () => key('settings', 'connector-tools'),

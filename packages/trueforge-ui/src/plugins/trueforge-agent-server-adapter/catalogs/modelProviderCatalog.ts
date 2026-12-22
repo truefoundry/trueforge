@@ -24,16 +24,29 @@ export type UiModelEntry = ModelEntry & {
 export type UiModelProvider = ModelProviderBase<UiModelEntry>;
 export type UiModelProviderCatalogEntry = ModelProviderCatalogEntry<UiModelEntry>;
 
-export function toUiModelEntry(model: TrueForgeApi.ConfiguredModel): UiModelEntry {
+function modelAvailable(
+  model: TrueForgeApi.ConfiguredModel | TrueForgeApi.ResolvedTrueFoundryConfiguredModel,
+): boolean | undefined {
+  // Only a TrueFoundry list row carries `available`; catalog and write shapes omit it.
+  if (!('available' in model)) return undefined;
+  return typeof model.available === 'boolean' ? model.available : undefined;
+}
+
+export function toUiModelEntry(
+  model: TrueForgeApi.ConfiguredModel | TrueForgeApi.ResolvedTrueFoundryConfiguredModel,
+): UiModelEntry {
+  const available = modelAvailable(model);
   return {
     id: model.modelId,
     name: model.name,
     ...(model.canonicalModel === undefined ? {} : { canonicalModel: model.canonicalModel }),
+    ...(available === undefined ? {} : { available }),
     properties: model.properties,
   };
 }
 
 export function toHarnessModelEntry(model: UiModelEntry): TrueForgeApi.ConfiguredModel {
+  // `available` is read-only on the list response; the write schema rejects unknown fields.
   return {
     modelId: model.id,
     name: model.name,
