@@ -213,7 +213,6 @@ export * from "./ModelParams.js";
 export * from "./ModelProperties.js";
 export * from "./ModelProviderAuth.js";
 export * from "./ModelProviderManifest.js";
-export * from "./ModelsConfiguration.js";
 export * from "./MoonshotModelProvider.js";
 export * from "./OpenAiDecisionModel.js";
 export * from "./OpenAiModelProvider.js";
