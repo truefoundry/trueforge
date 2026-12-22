@@ -65,6 +65,8 @@ export const UpdateArtifactResponseSchema = z.object({ data: ArtifactSchema }).o
 
 export const GetArtifactResponseSchema = z.object({ data: ArtifactSchema }).openapi('GetArtifactResponse');
 
+export const DeleteArtifactResponseSchema = z.object({}).openapi('DeleteArtifactResponse');
+
 export const ListArtifactFilesRequestQuerySchema = z
   .object({
     path: z

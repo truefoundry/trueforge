@@ -59,6 +59,15 @@ export interface Authorizer {
   getPermissions(input: GetPermissionsInput): Promise<ResolvedPermissions>;
 }
 
+/** Whether the caller may perform `action` on every resource in `resourceIds`. */
+export async function hasPermission(
+  input: GetPermissionsInput & { authorizer: Authorizer; action: ResolvedPermission },
+): Promise<boolean> {
+  const { authorizer, action, ...permissionsInput } = input;
+  const { permissions } = await authorizer.getPermissions(permissionsInput);
+  return input.resourceIds.every(id => (permissions[id] ?? []).includes(action));
+}
+
 /** Schedule MANAGE/DELETE via {@link canEditSchedule} (admin or creator). */
 export async function resolveSchedulePermissions(input: {
   requestContext: RequestContext;

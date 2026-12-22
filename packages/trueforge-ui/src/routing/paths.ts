@@ -1,3 +1,5 @@
+import { artifactRef } from '../utils/artifactRef.js';
+import { SHARED_ARTIFACT_QUERY } from '../utils/artifactShareUrl.js';
 import { clearEnvironmentShareSearch } from '../utils/environmentShareUrl.js';
 import { clearLibraryShareSearch } from '../utils/libraryShareUrl.js';
 import {
@@ -53,6 +55,8 @@ export function resolveRoutesConfig(routes?: RoutesConfig): ResolvedRoutes {
     environments: resolveOptional(paths?.environments, DEFAULTS.environments),
     artifacts,
     artifact: artifacts == null ? null : `${artifacts}/:artifactRef`,
+    sharedArtifact:
+      artifacts == null ? null : resolveOptional(paths?.sharedArtifact, `${artifacts}/share/:artifactRef`),
     buildAgent: resolveOptional(paths?.buildAgent, DEFAULTS.buildAgent),
     agent: resolveOptional(paths?.agent, DEFAULTS.agent),
     session: resolveOptional(paths?.session, DEFAULTS.session),
@@ -94,6 +98,8 @@ export function buildPath(place: RoutePlace, routes: ResolvedRoutes): string | n
       return routes.artifacts;
     case 'artifact':
       return routes.artifact == null ? null : fillTemplate(routes.artifact, place.artifactRef);
+    case 'sharedArtifact':
+      return routes.sharedArtifact == null ? null : fillTemplate(routes.sharedArtifact, place.artifactRef);
     case 'buildAgent':
       return routes.buildAgent;
     case 'agent':
@@ -179,6 +185,45 @@ export function buildSharedSessionHref({
     timeRange: null,
     createdByMe: null,
   });
+  return url.toString();
+}
+
+/** Absolute artifact preview URL for the share dialog copy action; a query link when the host has no router. */
+export function buildArtifactShareHref({
+  artifact,
+  routes,
+  href = typeof window === 'undefined' ? 'http://localhost/' : window.location.href,
+}: {
+  artifact: { name: string; id: string };
+  routes: ResolvedRoutes | null;
+  href?: string;
+}): string {
+  const ref = artifactRef(artifact);
+  const url = new URL(href);
+  if (routes == null) {
+    // Another place's share query would open alongside the preview, so only host params survive.
+    writeSessionShareSearch(url.searchParams, {
+      sessionId: null,
+      agentId: null,
+      tab: null,
+      view: null,
+      timeRange: null,
+      createdByMe: null,
+    });
+    clearScheduleShareSearch(url.searchParams);
+    clearEnvironmentShareSearch(url.searchParams);
+    clearLibraryShareSearch(url.searchParams);
+    url.searchParams.set(SHARED_ARTIFACT_QUERY, ref);
+    url.hash = '';
+    return url.toString();
+  }
+  const place: RoutePlace = { type: 'sharedArtifact', artifactRef: ref };
+  const artifactPath = buildPath(place, routes);
+  if (artifactPath == null) return '';
+  const basename = routes.basename.endsWith('/') ? routes.basename.slice(0, -1) : routes.basename;
+  url.pathname = `${basename}${artifactPath}` || '/';
+  url.search = sanitizeSearchForPlace(place, url.search);
+  url.hash = '';
   return url.toString();
 }
 
@@ -325,6 +370,10 @@ export function matchPath(pathname: string, routes: ResolvedRoutes): RoutePlace 
   if (routes.artifacts != null && normalized === routes.artifacts) {
     return { type: 'artifacts' };
   }
+  if (routes.sharedArtifact != null) {
+    const artifactRef = matchTemplate(routes.sharedArtifact, segments);
+    if (artifactRef != null) return { type: 'sharedArtifact', artifactRef };
+  }
   if (routes.artifact != null) {
     const artifactRef = matchTemplate(routes.artifact, segments);
     if (artifactRef != null) return { type: 'artifact', artifactRef };
@@ -372,6 +421,7 @@ export function placesEqual(a: RoutePlace, b: RoutePlace): boolean {
   if (a.type === 'agent' && b.type === 'agent') return a.agentName === b.agentName;
   if (a.type === 'libraryAgent' && b.type === 'libraryAgent') return a.agentId === b.agentId;
   if (a.type === 'artifact' && b.type === 'artifact') return a.artifactRef === b.artifactRef;
+  if (a.type === 'sharedArtifact' && b.type === 'sharedArtifact') return a.artifactRef === b.artifactRef;
   if (a.type === 'session' && b.type === 'session') return a.sessionId === b.sessionId;
   if (a.type === 'sharedSession' && b.type === 'sharedSession') return a.sessionId === b.sessionId;
   return true;

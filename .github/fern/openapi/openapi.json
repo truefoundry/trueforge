@@ -2083,6 +2083,10 @@
         "properties": {},
         "type": "object"
       },
+      "DeleteArtifactResponse": {
+        "properties": {},
+        "type": "object"
+      },
       "DeleteDecisionModelResponse": {
         "properties": {},
         "type": "object"
@@ -9344,6 +9348,72 @@
       }
     },
     "/api/v1/artifacts/{artifact_id}": {
+      "delete": {
+        "description": "Delete an artifact.",
+        "parameters": [
+          {
+            "description": "Artifact identifier.",
+            "in": "path",
+            "name": "artifact_id",
+            "required": true,
+            "schema": {
+              "description": "Artifact identifier.",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteArtifactResponse"
+                }
+              }
+            },
+            "description": "Artifact deleted."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthenticated."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Caller lacks MANAGE access to the artifact."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Artifact not found."
+          }
+        },
+        "summary": "Delete an artifact",
+        "tags": [
+          "Artifacts"
+        ],
+        "x-fern-sdk-group-name": [
+          "artifacts"
+        ],
+        "x-fern-sdk-method-name": "delete"
+      },
       "get": {
         "description": "Get an artifact with its files metadata.",
         "parameters": [

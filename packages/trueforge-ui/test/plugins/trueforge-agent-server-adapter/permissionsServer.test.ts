@@ -23,6 +23,24 @@ describe('createHarnessPermissionsServer', () => {
     });
     expect(fetchMock).toHaveBeenCalledOnce();
   });
+
+  it('delegates artifact requests to the SDK', async () => {
+    const fetchMock: typeof fetch = vi.fn(async (_input, init) => {
+      expect(init?.body).toBe(
+        JSON.stringify({ resources: [{ resource_type: 'artifact', resource_ids: ['artifact-1'] }] }),
+      );
+      return Response.json({ data: [{ type: 'artifact', permissions: { 'artifact-1': ['READ', 'WRITE'] } }] });
+    });
+    const server = createHarnessPermissionsServer({
+      baseUrl: 'https://trueforge.test',
+      token: 'test-token',
+      fetch: fetchMock,
+    });
+
+    await expect(server.listPermissions({ resourceType: 'artifact', resourceIds: ['artifact-1'] })).resolves.toEqual({
+      data: { type: 'artifact', permissions: { 'artifact-1': ['READ', 'WRITE'] } },
+    });
+  });
 });
 
 describe('createTrueForgeAgentUIServer permissions', () => {

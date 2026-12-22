@@ -22,6 +22,7 @@ import {
 const runtimeState = vi.hoisted(() => ({ remoteId: 's1' as string | null, isRunning: false }));
 
 vi.mock('@assistant-ui/react', () => ({
+  useAui: () => ({}),
   useAuiState: (selector: (state: unknown) => unknown) =>
     selector({
       thread: { isRunning: runtimeState.isRunning, isLoading: false, messages: [] },
@@ -160,7 +161,7 @@ describe('SessionArtifactsContainer', () => {
     renderContainer({ artifacts: createMockArtifactServer({ listSessionArtifacts }) });
 
     expect(await screen.findByRole('status', { name: 'Loading artifacts' })).toBeInTheDocument();
-    expect(screen.queryByText('No artifacts yet')).not.toBeInTheDocument();
+    expect(screen.queryByText('No saved artifacts yet')).not.toBeInTheDocument();
 
     resolveList([artifact('a1', 'report.html')]);
     expect(await screen.findByText('report.html')).toBeInTheDocument();
@@ -176,7 +177,7 @@ describe('SessionArtifactsContainer', () => {
       track,
     });
 
-    fireEvent.click(await screen.findByRole('button', { name: /Dummy site/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Dummy site' }));
     expect(screen.getByLabelText('Preview target')).toHaveTextContent('index.html');
     expect(await screen.findByRole('button', { name: /index\.html/ })).toBeInTheDocument();
     expect(listArtifactFiles).toHaveBeenCalledWith({ id: 'f1', path: '' });
@@ -197,18 +198,20 @@ describe('SessionArtifactsContainer', () => {
       artifacts: createMockArtifactServer({ listSessionArtifacts, listArtifactFiles: listSiteFiles }),
     });
 
-    const folderRow = await screen.findByRole('button', { name: /Dummy site/ });
+    const folderRow = await screen.findByRole('button', { name: 'Dummy site' });
     fireEvent.click(folderRow);
     const file = await screen.findByRole('button', { name: /index\.html/ });
     expect(file).toHaveAttribute('aria-current', 'true');
-    expect(folderRow).not.toHaveClass('bg-secondary-button-hover');
+    expect(folderRow.parentElement).not.toHaveClass('bg-secondary-button-hover');
 
     fireEvent.click(screen.getByRole('button', { name: /^assets$/ }));
     fireEvent.click(await screen.findByRole('button', { name: /app\.js/ }));
     expect(screen.getByLabelText('Preview target')).toHaveTextContent('app.js');
     expect(screen.getByRole('button', { name: /app\.js/ })).toHaveAttribute('aria-current', 'true');
     expect(screen.getByRole('button', { name: /index\.html/ })).not.toHaveAttribute('aria-current');
-    expect(screen.getByRole('button', { name: /Dummy site/ })).not.toHaveClass('bg-secondary-button-hover');
+    expect(screen.getByRole('button', { name: 'Dummy site' }).parentElement).not.toHaveClass(
+      'bg-secondary-button-hover',
+    );
   });
 
   it('drops expanded subfolders when a new version of the folder arrives while a run polls', async () => {
@@ -220,7 +223,7 @@ describe('SessionArtifactsContainer', () => {
       artifacts: createMockArtifactServer({ listSessionArtifacts, listArtifactFiles: listSiteFiles }),
     });
 
-    fireEvent.click(await screen.findByRole('button', { name: /Dummy site/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Dummy site' }));
     fireEvent.click(await screen.findByRole('button', { name: /^assets$/ }));
     expect(await screen.findByText('app.js')).toBeInTheDocument();
 
@@ -256,7 +259,7 @@ describe('SessionArtifactsContainer', () => {
     });
 
     expect(await screen.findByText('report.html')).toBeInTheDocument();
-    const toggle = screen.getByRole('button', { name: 'Artifacts' });
+    const toggle = screen.getByRole('button', { name: 'Outputs' });
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
 
     const column = () => screen.getByLabelText('Session artifacts').closest('[data-state]');
@@ -268,10 +271,10 @@ describe('SessionArtifactsContainer', () => {
     expect(column()).toHaveClass('invisible');
     // Collapsed height keeps the column from holding vertical space while closed.
     expect(column()).toHaveClass('h-0');
-    expect(screen.getByRole('button', { name: 'Artifacts' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Outputs' })).toHaveAttribute('aria-pressed', 'false');
     expect(track).toHaveBeenCalledWith(AnalyticsEvents.Artifact.SESSION_CARD_TOGGLED, { open: false });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Artifacts' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Outputs' }));
     expect(column()).toHaveAttribute('data-state', 'open');
     expect(track).toHaveBeenCalledWith(AnalyticsEvents.Artifact.SESSION_CARD_TOGGLED, { open: true });
   });
@@ -280,8 +283,8 @@ describe('SessionArtifactsContainer', () => {
     const listSessionArtifacts = vi.fn(async () => []);
     renderContainer({ artifacts: createMockArtifactServer({ listSessionArtifacts }), withToggle: true });
 
-    expect(screen.getByRole('button', { name: 'Artifacts' })).toBeInTheDocument();
-    expect(await screen.findByText('No artifacts yet')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Outputs' })).toBeInTheDocument();
+    expect(await screen.findByText('No saved artifacts yet')).toBeInTheDocument();
   });
 
   it('does not list or poll while closed, and refetches each time it is opened', async () => {
@@ -297,16 +300,16 @@ describe('SessionArtifactsContainer', () => {
     await act(() => vi.advanceTimersByTimeAsync(SESSION_ARTIFACTS_RUN_POLL_MS * 2));
     expect(listSessionArtifacts).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Artifacts' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Outputs' }));
     expect(await screen.findByText('report.html')).toBeInTheDocument();
     expect(listSessionArtifacts).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Artifacts' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Outputs' }));
     const callsWhileClosed = listSessionArtifacts.mock.calls.length;
     await act(() => vi.advanceTimersByTimeAsync(SESSION_ARTIFACTS_RUN_POLL_MS * 2));
     expect(listSessionArtifacts).toHaveBeenCalledTimes(callsWhileClosed);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Artifacts' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Outputs' }));
     await waitFor(() => expect(listSessionArtifacts.mock.calls.length).toBeGreaterThan(callsWhileClosed));
   });
 
@@ -318,7 +321,7 @@ describe('SessionArtifactsContainer', () => {
       compact: true,
     });
 
-    expect(screen.queryByRole('button', { name: 'Artifacts' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Outputs' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Session artifacts')).not.toBeInTheDocument();
     expect(listSessionArtifacts).not.toHaveBeenCalled();
   });
@@ -331,7 +334,7 @@ describe('SessionArtifactsContainer', () => {
       status: 'not_supported',
     });
 
-    expect(screen.queryByRole('button', { name: 'Artifacts' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Outputs' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Session artifacts')).not.toBeInTheDocument();
     expect(listSessionArtifacts).not.toHaveBeenCalled();
   });
@@ -340,7 +343,7 @@ describe('SessionArtifactsContainer', () => {
     runtimeState.remoteId = null;
     renderContainer({ artifacts: createMockArtifactServer(), withToggle: true });
 
-    expect(screen.queryByRole('button', { name: 'Artifacts' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Outputs' })).not.toBeInTheDocument();
   });
 
   it('renders nothing without an artifact server or a stored session', async () => {

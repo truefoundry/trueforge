@@ -70,6 +70,19 @@ describe('FilePreviewPanel', () => {
     expect(onDownload).toHaveBeenCalledOnce();
   });
 
+  it('hides the download control when no download handler is given', () => {
+    render(
+      <FilePreviewPanel
+        name="chart.png"
+        placement="overlay"
+        view={{ status: 'media', media: 'image', objectUrl: 'blob:chart' }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: /^Download/ })).not.toBeInTheDocument();
+  });
+
   it('shows a load error and closes on Escape', () => {
     const onClose = vi.fn();
     render(
@@ -102,6 +115,21 @@ describe('FilePreviewPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Reload preview' }));
     expect(onReload).toHaveBeenCalledOnce();
+  });
+
+  it('renders a host-owned share control in the header', () => {
+    render(
+      <FilePreviewPanel
+        name="report.txt"
+        placement="side"
+        view={{ status: 'text', text: 'draft' }}
+        onClose={vi.fn()}
+        onDownload={vi.fn()}
+        shareControl={<button type="button" aria-label="Share report.txt" />}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Share report.txt' })).toBeInTheDocument();
   });
 
   it('widens the side pane from the resize handle', () => {

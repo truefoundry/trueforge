@@ -149,6 +149,7 @@ describe('serverChrome', () => {
     expect(disabled.environments).toBeNull();
     expect(disabled.artifacts).toBeNull();
     expect(disabled.artifact).toBeNull();
+    expect(disabled.sharedArtifact).toBeNull();
     expect(disabled.root).toBe('/');
     expect(disabled.library).toBe('/library');
 
@@ -173,5 +174,6 @@ describe('serverChrome', () => {
     expect(enabled.environments).toBe('/environments');
     expect(enabled.artifacts).toBe('/artifacts');
     expect(enabled.artifact).toBe('/artifacts/:artifactRef');
+    expect(enabled.sharedArtifact).toBe('/artifacts/share/:artifactRef');
   });
 });

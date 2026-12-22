@@ -43,7 +43,9 @@ export function AgentSessionDetailHeader({
     Object.entries(metadata ?? {}).filter(([key]) => !HIDDEN_METADATA_KEYS.has(key)),
   );
   const hasMetadata = Object.keys(visibleMetadata).length > 0;
+  // Caller gates visibility so the control stays hidden when the session has nothing to show.
   const showArtifacts = artifactsSupported && onOpenArtifacts != null;
+  const artifactsLabel = 'Outputs';
 
   return (
     <div className="flex shrink-0 flex-col border-b border-border">
@@ -75,8 +77,8 @@ export function AgentSessionDetailHeader({
           <IconButton
             type="button"
             variant="secondary"
-            aria-label="Artifacts"
-            tooltip="Artifacts"
+            aria-label={artifactsLabel}
+            tooltip={artifactsLabel}
             onClick={onOpenArtifacts}
           >
             <Icon name="gallery-horizontal-end" />
