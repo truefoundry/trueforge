@@ -196,6 +196,26 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
     );
   });
 
+  it('keeps a model load error visible when Auto also failed', async () => {
+    renderAutoSettings({
+      autoModelRouting: { status: 'enabled' },
+      models: platform,
+      catalog: catalogFromModels(platform),
+      listModelProviders: async () => {
+        throw new Error('Could not load the saved models');
+      },
+      configuration: {
+        getConfiguration: async () => {
+          throw new Error('Could not load Auto settings');
+        },
+        updateConfiguration: vi.fn(),
+      },
+    });
+
+    expect(await screen.findByText('Could not load Auto settings')).toBeInTheDocument();
+    expect(await screen.findByText('Could not load the saved models')).toBeInTheDocument();
+  });
+
   it('narrows the list with search and says when nothing matches', async () => {
     renderTenant({ selected: ['acct/haiku', 'acct/sonnet'] });
     await screen.findByRole('button', { name: 'Remove haiku' });
@@ -277,6 +297,40 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
       await waitFor(() => expect(createModelProvider).toHaveBeenCalled());
       expect(createModelProvider.mock.calls[0]?.[0]).toMatchObject({ type: 'truefoundry', name: 'other' });
       expect(await screen.findByRole('button', { name: 'Remove mini' })).toBeInTheDocument();
+    });
+
+    it('asks before saving an empty selection that would make every gateway model available', async () => {
+      const { updateModelProvider, deleteModelProvider } = renderTenant({ selected: ['acct/haiku'] });
+      await openPicker();
+
+      fireEvent.click(option('haiku'));
+      fireEvent.click(save());
+
+      expect(await screen.findByText('Remove the model allow-list?')).toBeInTheDocument();
+      expect(screen.getByText(/every TrueFoundry model becomes available again/)).toBeInTheDocument();
+      expect(updateModelProvider).not.toHaveBeenCalled();
+      expect(deleteModelProvider).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByText('Remove the model allow-list?')).toBeNull());
+      expect(deleteModelProvider).not.toHaveBeenCalled();
+
+      fireEvent.click(save());
+      fireEvent.click(await screen.findByRole('button', { name: 'Clear allow-list' }));
+
+      await waitFor(() => expect(deleteModelProvider).toHaveBeenCalledWith({ id: 'acct' }));
+    });
+
+    it('asks before saving when every saved model is unavailable', async () => {
+      const { deleteModelProvider } = renderTenant({ selected: ['acct/gone'] });
+      await openPicker();
+
+      expect(within(dialog()).getByText('0 selected')).toBeInTheDocument();
+      expect(save()).toBeEnabled();
+      fireEvent.click(save());
+
+      expect(await screen.findByText('Remove the model allow-list?')).toBeInTheDocument();
+      expect(deleteModelProvider).not.toHaveBeenCalled();
     });
 
     it('warns and drops a saved model the platform no longer lists on save', async () => {
@@ -380,6 +434,45 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
   });
 
   describe('Auto routing on the same rows', () => {
+    it('holds Use-in-Auto while the allow-list save is in flight', async () => {
+      const updateConfiguration = echoing();
+      const { updateModelProvider } = renderTenant({
+        selected: covering,
+        config: configuration({ candidates: covering }),
+        updateConfiguration,
+      });
+
+      let release: (value: ModelProviderBase) => void = () => undefined;
+      updateModelProvider.mockImplementation(
+        () =>
+          new Promise<ModelProviderBase>(resolve => {
+            release = resolve;
+          }),
+      );
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Remove gemini' }));
+      fireEvent.click(
+        within(screen.getByRole('dialog', { name: 'Remove model from TrueForge?' })).getByRole('button', {
+          name: 'Remove Model',
+        }),
+      );
+
+      await waitFor(() => expect(updateModelProvider).toHaveBeenCalled());
+      expect(screen.getByRole('switch', { name: 'Use acct/haiku in Auto' })).toBeDisabled();
+      fireEvent.click(screen.getByRole('switch', { name: 'Use acct/haiku in Auto' }));
+      expect(updateConfiguration).not.toHaveBeenCalled();
+
+      release({
+        id: 'acct',
+        type: 'truefoundry',
+        name: 'acct',
+        models: covering
+          .filter(name => name !== 'acct/gemini')
+          .map(name => ({ id: name.slice('acct/'.length), name: name.slice('acct/'.length) })),
+      });
+      await waitFor(() => expect(screen.getByRole('switch', { name: 'Use acct/haiku in Auto' })).toBeEnabled());
+    });
+
     it('saves the candidate list when a Use-in-Auto switch flips', async () => {
       const updateConfiguration = echoing();
       renderTenant({

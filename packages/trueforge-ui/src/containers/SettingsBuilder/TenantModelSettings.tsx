@@ -60,6 +60,7 @@ const TenantModelSettings = ({ auto, showAutoMode }: TenantModelSettingsProps) =
     modelsByFullName,
     active: showAutoMode,
     allowedNames: selectedNameSet,
+    held: tenant.saving,
   });
   // Auto needs rows to pick from. With no allow-list those rows are the full gateway catalog, and they stay unremovable.
   const listGatewayModels = unrestricted && showAutoMode && auto.switchedOn;
@@ -75,7 +76,7 @@ const TenantModelSettings = ({ auto, showAutoMode }: TenantModelSettingsProps) =
     [gatewayProviders, listGatewayModels, tenant.providers, tenant.models, tenant.modelsReady, query],
   );
 
-  const loadError = auto.errorMessage === null ? tenant.loadError : null;
+  const loadError = tenant.loadError;
   const trimmedQuery = query.trim();
   const removalInAuto =
     pendingRemoval !== null &&

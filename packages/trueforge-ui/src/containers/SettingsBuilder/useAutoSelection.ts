@@ -25,12 +25,15 @@ export function useAutoSelection({
   modelsByFullName,
   active,
   allowedNames,
+  held = false,
 }: {
   auto: UseAutoModelRouting;
   modelsByFullName: ReadonlyMap<string, ModelSelection>;
   active: boolean;
   /** When set, turn-on draft picks outside this set are dropped (e.g. after removing an allowed model). */
   allowedNames?: ReadonlySet<string> | undefined;
+  /** Hold Use-in-Auto while another tenant write is in flight, so a queued save cannot use a stale candidate list. */
+  held?: boolean;
 }): { columns: AutoColumnState | null; turnOn: AutoTurnOnState | null } {
   const [draft, setDraft] = useState<string[] | null>(null);
   useEffect(() => {
@@ -48,6 +51,7 @@ export function useAutoSelection({
       : rawSelectedNames;
 
   const handleToggle = (fullName: string) => {
+    if (held) return;
     if (auto.turningOn) {
       setDraft(prev => {
         const base = prev ?? [];
@@ -55,7 +59,7 @@ export function useAutoSelection({
       });
       return;
     }
-    const current = auto.routing?.candidateModels ?? [];
+    const current = auto.pendingCandidateModels ?? auto.routing?.candidateModels ?? [];
     auto.saveCandidates(
       current.includes(fullName) ? current.filter(name => name !== fullName) : [...current, fullName],
     );
@@ -66,7 +70,7 @@ export function useAutoSelection({
       ? {
           selected: new Set(selectedNames),
           turningOn: auto.turningOn,
-          saving: auto.saving,
+          saving: auto.saving || held,
           atLimit: selectedNames.length >= MAX_AUTO_CANDIDATE_MODELS,
           onToggle: handleToggle,
         }

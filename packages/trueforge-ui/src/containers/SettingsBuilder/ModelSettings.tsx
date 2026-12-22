@@ -407,6 +407,16 @@ const ModelSettings = () => {
   if (canManageProviders && catalogQuery.isPending) {
     return <p className="py-8 text-center text-sm text-text-secondary">Loading…</p>;
   }
+  if (canManageProviders && catalogQuery.isError) {
+    return (
+      <>
+        <h3 className="text-xl font-semibold tracking-tight text-text-primary">Models</h3>
+        <p className="mt-3 rounded-md border border-failure-bg/30 bg-failure-bg/10 px-3 py-2 text-sm text-failure-bg">
+          {getErrorMessage(catalogQuery.error, 'Failed to load models')}
+        </p>
+      </>
+    );
+  }
   if (trueFoundryMode) {
     return <TenantModelSettings auto={auto} showAutoMode={showAutoMode} />;
   }

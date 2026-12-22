@@ -395,6 +395,31 @@ describe('ModelSettings Auto mode switch', () => {
       expect(screen.queryByRole('button', { name: 'Add Custom Provider' })).toBeNull();
     });
 
+    it('does not open the standalone editor when the catalog fails to load', async () => {
+      const server = createMockAgentUIServer({
+        catalog: createMockCatalog({
+          modelCatalog: {
+            getModelProviderCatalog: async () => {
+              throw new Error('Gateway catalog unavailable');
+            },
+            listModelProviders: async () => [builtInProvider],
+            createModelProvider: vi.fn(),
+            updateModelProvider: vi.fn(),
+          },
+        }),
+      });
+
+      render(
+        <ServerProvider server={server}>
+          <ModelSettings />
+        </ServerProvider>,
+      );
+
+      expect(await screen.findByText('Gateway catalog unavailable')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Add Custom Provider' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Add Models' })).toBeNull();
+    });
+
     it('blocks removing a model that Auto still uses', async () => {
       renderStandalone({
         configuration: { getConfiguration: async () => withModels(covering), updateConfiguration: vi.fn() },

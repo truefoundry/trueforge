@@ -1,16 +1,17 @@
 'use client';
 
-import { memo, useCallback, useMemo, useState, type ChangeEvent } from 'react';
+import { useCallback, useMemo, useState, type ChangeEvent } from 'react';
 
-import { contextSublabel, ProviderMark } from '../../atoms/draft/DraftModelCatalogPanel.js';
+import { ProviderMark } from '../../atoms/draft/DraftModelCatalogPanel.js';
 import { normalizeModelSearchText } from '../../atoms/draft/modelSearch.js';
 import { cn } from '../../atoms/lib/cn.js';
 import { auiInputClass } from '../../atoms/lib/inputClasses.js';
 import { Button } from '../../atoms/primitives/Button.js';
 import { CenteredModal } from '../../atoms/primitives/CenteredModal.js';
-import { Checkbox } from '../../atoms/primitives/Checkbox.js';
+import ConfirmDeleteDialog from '../../atoms/primitives/ConfirmDeleteDialog.js';
 import type { ModelEntry, ModelProviderCatalogEntry } from '../../server/types.js';
 import { getErrorMessage } from '../../utils/getErrorMessage.js';
+import TenantModelPickerOption, { type PickerModel } from './TenantModelPickerOption.js';
 
 type TenantModelPickerModalProps = {
   open: boolean;
@@ -22,14 +23,6 @@ type TenantModelPickerModalProps = {
   initialSelected: readonly string[];
   /** Saves the chosen names; a rejection is shown in the footer and keeps the modal open. */
   onSave: (names: string[]) => Promise<void>;
-};
-
-type PickerModel = {
-  fullName: string;
-  id: string;
-  name: string;
-  contextLength?: number;
-  maxOutputTokens?: number;
 };
 
 type AccountSection = {
@@ -78,39 +71,6 @@ function matchesNeedle({ model, account, needle }: { model: PickerModel; account
   );
 }
 
-type OptionProps = {
-  model: PickerModel;
-  checked: boolean;
-  onToggle: (name: string) => void;
-};
-
-/** One model row. Memoized so ticking a model re-renders only the rows whose state changed. */
-const Option = memo(({ model, checked, onToggle }: OptionProps) => {
-  const sublabel = contextSublabel({
-    ...(model.contextLength === undefined ? {} : { contextLength: model.contextLength }),
-    ...(model.maxOutputTokens === undefined ? {} : { maxOutputTokens: model.maxOutputTokens }),
-  });
-  return (
-    <button
-      type="button"
-      role="option"
-      aria-selected={checked}
-      aria-label={model.id}
-      className="flex w-full cursor-pointer items-center gap-3 px-3.5 py-2 text-left text-sm text-text-primary hover:bg-ghost-button-hover focus-visible:bg-ghost-button-hover focus-visible:outline-none"
-      onClick={() => onToggle(model.fullName)}
-    >
-      <Checkbox checked={checked} className="size-4.5 rounded-[0.3125rem]" />
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate" title={model.id}>
-          {model.id}
-        </span>
-        {sublabel === null ? null : <span className="truncate text-xs text-text-secondary">{sublabel}</span>}
-      </span>
-    </button>
-  );
-});
-Option.displayName = 'TenantModelPickerOption';
-
 /**
  * Two-pane picker for the models TrueForge may use: gateway accounts on the left, that account's models on the right.
  * Ticks edit a local draft that Save writes as the selection. The modal is mounted only while open, so the draft resets
@@ -143,6 +103,7 @@ const TenantModelPickerModal = ({
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
 
   const toggle = useCallback((name: string) => {
     setSelected(current => {
@@ -158,12 +119,22 @@ const TenantModelPickerModal = ({
     setError(null);
     try {
       await onSave([...selected]);
+      setConfirmClear(false);
       onOpenChange(false);
     } catch (err) {
+      setConfirmClear(false);
       setError(getErrorMessage(err, 'Failed to save models'));
     } finally {
       setSaving(false);
     }
+  };
+
+  const requestSave = () => {
+    if (selected.size === 0) {
+      setConfirmClear(true);
+      return;
+    }
+    void handleSave();
   };
 
   const needle = normalizeModelSearchText(query);
@@ -220,7 +191,7 @@ const TenantModelPickerModal = ({
               </p>
             )}
           </div>
-          <Button.Primary type="button" disabled={saving || unchanged} onClick={() => void handleSave()}>
+          <Button.Primary type="button" disabled={saving || unchanged} onClick={requestSave}>
             Save
           </Button.Primary>
         </div>
@@ -284,11 +255,28 @@ const TenantModelPickerModal = ({
         >
           {activeSection
             ? activeSection.models.map(model => (
-                <Option key={model.fullName} model={model} checked={selected.has(model.fullName)} onToggle={toggle} />
+                <TenantModelPickerOption
+                  key={model.fullName}
+                  model={model}
+                  checked={selected.has(model.fullName)}
+                  onToggle={toggle}
+                />
               ))
             : null}
         </div>
       </div>
+      {confirmClear ? (
+        <ConfirmDeleteDialog
+          title="Remove the model allow-list?"
+          confirmLabel="Clear allow-list"
+          description="No models will stay selected, so every TrueFoundry model becomes available again."
+          busy={saving}
+          onCancel={() => {
+            if (!saving) setConfirmClear(false);
+          }}
+          onConfirm={() => void handleSave()}
+        />
+      ) : null}
     </CenteredModal>
   );
 };
