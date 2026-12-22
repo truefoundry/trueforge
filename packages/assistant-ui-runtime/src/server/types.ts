@@ -1432,6 +1432,8 @@ export interface SlackChannelManifest {
   botToken: string;
   /** After a mention, keep answering that thread without another mention. Defaults to true. */
   continuesConversation?: boolean;
+  /** Subscribe to responses on threads the agent started. Defaults to false. */
+  selfSubscribe?: boolean;
 }
 
 /** Wire manifest for `/api/v1/channels`; only Slack today. */

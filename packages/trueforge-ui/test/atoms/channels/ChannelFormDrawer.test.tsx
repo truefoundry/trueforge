@@ -34,6 +34,7 @@ const existing: Channel = {
     signingSecret: redacted,
     botToken: redacted,
     continuesConversation: true,
+    selfSubscribe: false,
   },
   createdAt: '2026-12-01T10:00:00.000Z',
   updatedAt: '2026-12-10T12:00:00.000Z',
@@ -124,6 +125,7 @@ describe('ChannelFormDrawer', () => {
           signingSecret: 'signing',
           botToken: 'xoxb-token',
           continuesConversation: true,
+          selfSubscribe: false,
         },
       });
     });
@@ -149,8 +151,28 @@ describe('ChannelFormDrawer', () => {
           signingSecret: redacted,
           botToken: redacted,
           continuesConversation: true,
+          selfSubscribe: false,
         },
       });
+    });
+  });
+
+  it('keeps selfSubscribe when saving an edit', async () => {
+    const subscribed: Channel = {
+      ...existing,
+      manifest: { ...existing.manifest, selfSubscribe: true },
+    };
+    const updateChannel = vi.fn(async req => ({ ...subscribed, ...req }));
+    renderDrawer({ mode: 'edit', channel: subscribed, updateChannel });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => {
+      expect(updateChannel).toHaveBeenCalledWith(
+        expect.objectContaining({
+          manifest: expect.objectContaining({ selfSubscribe: true }),
+        }),
+      );
     });
   });
 

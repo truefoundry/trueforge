@@ -63,6 +63,8 @@ function manifestFromForm({
       mode,
     }),
     continuesConversation: values.continuesConversation,
+    // The form does not edit this; keep the stored value so a save does not reset it.
+    selfSubscribe: channel?.manifest.selfSubscribe ?? false,
   };
 }
 

@@ -7,7 +7,6 @@ import {
   type Channel,
   type ChannelManifest,
   type ChannelServer,
-  type ChannelStatus,
   type CreateChannelRequest,
   type ListChannelsParams,
   type ListResult,
@@ -31,10 +30,6 @@ function toIsoInstant(value: Date | string): string {
   return value;
 }
 
-function wireStatus(manifest: TrueForgeApi.ChannelManifest): ChannelStatus {
-  return manifest.status ?? 'active';
-}
-
 function toUiManifest(manifest: TrueForgeApi.ChannelManifest): ChannelManifest {
   return {
     type: SLACK_CHANNEL_TYPE,
@@ -43,6 +38,7 @@ function toUiManifest(manifest: TrueForgeApi.ChannelManifest): ChannelManifest {
     signingSecret: manifest.signingSecret,
     botToken: manifest.botToken,
     continuesConversation: manifest.continuesConversation ?? true,
+    selfSubscribe: manifest.selfSubscribe ?? false,
   };
 }
 
@@ -52,7 +48,7 @@ function toUiChannel(wire: TrueForgeApi.Channel, index: AgentIndex): Channel {
     id: wire.id,
     agentId,
     agentName: wire.agentName,
-    status: wireStatus(wire.manifest),
+    status: wire.status,
     manifest: toUiManifest(wire.manifest),
     createdBySubject: wire.createdBySubject,
     createdAt: toIsoInstant(wire.createdAt),
@@ -60,13 +56,7 @@ function toUiChannel(wire: TrueForgeApi.Channel, index: AgentIndex): Channel {
   };
 }
 
-function toWireManifest({
-  manifest,
-  status,
-}: {
-  manifest: ChannelManifest;
-  status: ChannelStatus;
-}): TrueForgeApi.ChannelManifest {
+function toWireManifest(manifest: ChannelManifest): TrueForgeApi.ChannelManifest {
   return {
     type: SLACK_CHANNEL_TYPE,
     appId: manifest.appId,
@@ -74,7 +64,7 @@ function toWireManifest({
     signingSecret: manifest.signingSecret,
     botToken: manifest.botToken,
     continuesConversation: manifest.continuesConversation ?? true,
-    status,
+    selfSubscribe: manifest.selfSubscribe ?? false,
   };
 }
 
@@ -109,7 +99,8 @@ export function createChannelServer(options: { client: TrueForge; baseUrl?: stri
       const agentName = resolveAgentName({ agentId: req.agentId, index });
       const { data } = await client.channels.create({
         agentName,
-        manifest: toWireManifest({ manifest: req.manifest, status: req.status ?? 'active' }),
+        status: req.status ?? 'active',
+        manifest: toWireManifest(req.manifest),
       });
       return toUiChannel(data, index);
     },
@@ -117,7 +108,8 @@ export function createChannelServer(options: { client: TrueForge; baseUrl?: stri
     async updateChannel(req: UpdateChannelRequest): Promise<Channel> {
       const index = await loadAgentIndex(client);
       const { data } = await client.channels.update(req.id, {
-        manifest: toWireManifest({ manifest: req.manifest, status: req.status }),
+        status: req.status,
+        manifest: toWireManifest(req.manifest),
       });
       return toUiChannel(data, index);
     },

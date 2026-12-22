@@ -14,11 +14,13 @@ function wireChannel(
     agentName?: string;
     status?: 'active' | 'paused';
     continuesConversation?: boolean;
+    selfSubscribe?: boolean;
   } = {},
 ) {
   return {
     id: overrides.id ?? 'ch-1',
     agentName: overrides.agentName ?? 'alpha',
+    status: overrides.status ?? 'active',
     createdAt: new Date('2024-01-01T00:00:00.000Z'),
     updatedAt: new Date('2024-01-02T00:00:00.000Z'),
     createdBySubject: {
@@ -33,7 +35,7 @@ function wireChannel(
       signingSecret: redacted,
       botToken: redacted,
       continuesConversation: overrides.continuesConversation ?? true,
-      status: overrides.status ?? 'active',
+      selfSubscribe: overrides.selfSubscribe ?? false,
     },
   };
 }
@@ -79,9 +81,9 @@ function mockClient(
 }
 
 describe('createChannelServer', () => {
-  it('maps agentIds to agentNames and flattens status from the manifest', async () => {
+  it('maps agentIds to agentNames and reads status from the channel', async () => {
     const list = vi.fn(async () => ({
-      data: [wireChannel({ status: 'paused', continuesConversation: false })],
+      data: [wireChannel({ status: 'paused', continuesConversation: false, selfSubscribe: true })],
       response: { pagination: { limit: 10, nextPageToken: 'tok', previousPageToken: 'prev' } },
       hasNextPage: () => true,
       getNextPage: async () => undefined,
@@ -110,6 +112,7 @@ describe('createChannelServer', () => {
         signingSecret: redacted,
         botToken: redacted,
         continuesConversation: false,
+        selfSubscribe: true,
       },
     });
     expect(page.data[0]?.manifest).not.toHaveProperty('status');
@@ -128,7 +131,7 @@ describe('createChannelServer', () => {
     expect(client.agents.list).not.toHaveBeenCalled();
   });
 
-  it('puts status on the wire manifest for create and pause', async () => {
+  it('sends status beside the manifest for create and pause', async () => {
     const create = vi.fn(async () => ({ data: wireChannel() }));
     const update = vi.fn(async () => ({ data: wireChannel({ status: 'paused' }) }));
     const server = createChannelServer({ client: mockClient({ create, update }) });
@@ -139,12 +142,14 @@ describe('createChannelServer', () => {
       signingSecret: 'signing',
       botToken: 'xoxb-token',
       continuesConversation: true,
+      selfSubscribe: true,
     };
 
     await server.createChannel({ agentId: 'a1', manifest, status: 'active' });
     expect(create).toHaveBeenCalledWith({
       agentName: 'alpha',
-      manifest: { ...manifest, status: 'active' },
+      status: 'active',
+      manifest,
     });
 
     await server.updateChannel({
@@ -153,11 +158,11 @@ describe('createChannelServer', () => {
       manifest: { ...manifest, signingSecret: redacted, botToken: redacted },
     });
     expect(update).toHaveBeenCalledWith('ch-1', {
+      status: 'paused',
       manifest: {
         ...manifest,
         signingSecret: redacted,
         botToken: redacted,
-        status: 'paused',
       },
     });
   });
