@@ -559,11 +559,11 @@ export function AgentLibraryRow({
 
   return (
     <TableRow className={hasNoSchedules ? 'group' : undefined}>
-      {/* Fixed width so truncate works; 11.7rem = 65% of prior w-72. */}
-      <TableCell className="w-[11.7rem] max-w-[11.7rem]">{nameContent}</TableCell>
-      <TableCell>{configurationSummary}</TableCell>
+      {/* Widths come from DataTable `<colgroup>`; min-w-0 keeps truncate working while resizing. */}
+      <TableCell className="min-w-0 overflow-hidden">{nameContent}</TableCell>
+      <TableCell className="min-w-0 overflow-hidden">{configurationSummary}</TableCell>
       {scheduleSummary !== undefined ? (
-        <TableCell className="w-[9.1rem] max-w-[9.1rem]">
+        <TableCell className="min-w-0 overflow-hidden">
           <AgentSchedulesContent
             scheduleSummary={scheduleSummary}
             agentName={agent.name}
@@ -575,18 +575,18 @@ export function AgentLibraryRow({
       ) : null}
       {showMetricsColumns ? (
         <>
-          <TableCell>
+          <TableCell className="min-w-0 overflow-hidden">
             <AgentSessionsCell usage={usage} loading={usageLoading} agentName={agent.name} />
           </TableCell>
-          <TableCell>
+          <TableCell className="min-w-0 overflow-hidden">
             <AgentSpendCell usage={usage} loading={usageLoading} agentName={agent.name} />
           </TableCell>
-          <TableCell className="w-28">
+          <TableCell className="min-w-0 overflow-hidden">
             <AgentLibrarySparklineCell points={usage?.dailyPoints} loading={usageLoading} agentName={agent.name} />
           </TableCell>
         </>
       ) : null}
-      <TableCell className="w-px">
+      <TableCell className="min-w-0 overflow-hidden">
         <div className="flex items-center justify-end gap-1">
           {tryButton}
           {overflowMenu}
@@ -828,14 +828,14 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
 
   if (!open) return null;
 
-  // Headers + sort only; body cells come from SlottedAgentLibraryRow via renderRow.
+  // Headers + sort; body cells come from SlottedAgentLibraryRow via renderRow.
+  // Column widths come from DataTable defaults / user resize — no per-column size literals.
   const columns: ColumnDef<AgentLibraryTableRow>[] = [
     {
       accessorKey: 'name',
       header: 'Agent',
       sortingFn: 'alphanumeric',
       sortDescFirst: false,
-      meta: { headerClassName: 'w-[11.7rem] min-w-[11.7rem]' },
     },
     {
       id: 'configuration',
@@ -848,7 +848,6 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
             id: 'schedules',
             header: 'Schedules',
             enableSorting: false,
-            meta: { headerClassName: 'w-[9.1rem] max-w-[9.1rem]' },
           } satisfies ColumnDef<AgentLibraryTableRow>,
         ]
       : []),
@@ -873,7 +872,6 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
             id: 'daily',
             header: agentLibraryUsageLabels.daily,
             enableSorting: false,
-            meta: { headerClassName: 'w-28' },
           } satisfies ColumnDef<AgentLibraryTableRow>,
         ]
       : []),
@@ -881,7 +879,7 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
       id: 'actions',
       header: () => <span className="sr-only">Actions</span>,
       enableSorting: false,
-      meta: { headerClassName: 'w-px' },
+      enableResizing: false,
     },
   ];
 
