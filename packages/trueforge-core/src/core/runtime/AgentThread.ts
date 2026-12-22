@@ -42,6 +42,7 @@ import {
   type UserToolResponseEvent,
   type UserToolResponseMessage,
 } from '../events/schema';
+import type { ExecApprovalGate } from '../execApproval/ExecApprovalGate';
 import { InstructionBuilder, ROOT_AGENT_IDENTITY } from '../InstructionBuilder';
 import type { LLMCreateParamsStreaming } from '../llm/ILLM';
 import {
@@ -64,7 +65,7 @@ import { executeToolCalls } from '../mcp/executeToolCalls';
 import type { IToolSet, MCPAuthRequired } from '../mcp/IMCPServer';
 import { ToolSet } from '../mcp/ToolSet';
 import { elapsedSeconds, getOperationMetrics, type LlmRequestOutcome } from '../observability/operationMetrics';
-import type { HarnessSandbox, SandboxInfo } from '../sandbox/Sandbox';
+import { isSandboxExecToolCall, type HarnessSandbox, type SandboxInfo } from '../sandbox/Sandbox';
 import type { AgentTracing } from '../tracing/AgentTracing';
 import { describeUnknownError, extractErrorLogFields, isReportableError } from '../util/errorLogFields';
 import type { AgentDefinition } from './AgentDefinition';
@@ -525,6 +526,7 @@ export class AgentThread {
   private convertedTools: ConvertToolsResult | undefined;
   private pendingSandboxCreatedEvents: SandboxCreatedEvent[] = [];
   private sandbox?: HarnessSandbox | undefined;
+  private readonly execApprovalGate: ExecApprovalGate | undefined;
   private readonly tracing: AgentTracing;
   private readonly logger: Logger;
 
@@ -557,6 +559,7 @@ export class AgentThread {
     this.preComputedCompletion = input.preComputedCompletion;
     this.pendingMCPAuth = input.pendingMCPAuth ?? false;
     this.sandbox = input.sandbox;
+    this.execApprovalGate = input.execApprovalGate;
 
     const capabilities = input.capabilities ?? [];
     this.systemToolSets = capabilities.flatMap(c => c.systemToolSets ?? []);
@@ -1373,6 +1376,39 @@ export class AgentThread {
     return { ...delta, tool_calls: [...(delta.tool_calls ?? []), ...resolvedToolCalls] };
   }
 
+  /**
+   * Classifies the shell commands this message wants to run, while the arguments are complete and `tool_info` is
+   * not yet frozen into the context. Marking a command as needing approval is what pauses the turn and raises the
+   * card for it.
+   */
+  private async withExecApprovals(
+    assistantMessage: InternalEnrichedAssistantMessage,
+  ): Promise<InternalEnrichedAssistantMessage> {
+    const gate = this.execApprovalGate;
+    const toolCalls = assistantMessage.tool_calls;
+    if (gate === undefined || toolCalls === undefined) {
+      return assistantMessage;
+    }
+    const execCalls = toolCalls.filter(toolCall => isSandboxExecToolCall(toolCall.tool_info));
+    if (execCalls.length === 0) {
+      return assistantMessage;
+    }
+    const verdicts = await gate.classify({
+      toolCalls: execCalls,
+      context: this.context,
+      sandbox: this.sandbox,
+      threadId: this.threadId,
+    });
+    return {
+      ...assistantMessage,
+      tool_calls: toolCalls.map(toolCall =>
+        verdicts.get(toolCall.id)?.outcome === 'review'
+          ? { ...toolCall, tool_info: { ...toolCall.tool_info, is_approval_required: true } }
+          : toolCall,
+      ),
+    };
+  }
+
   private async *stepLLMCall(
     tools: ChatCompletionTool[],
     toolMapping: Map<string, MappedMCPTool>,
@@ -1489,13 +1525,15 @@ export class AgentThread {
       usage: result.value.usage,
       toolMapping,
     });
-    const assistantMessage: InternalEnrichedAssistantMessage = await enrichAssistantMessage({
-      assistantMessage: result.value.output,
-      toolMapping,
-      // During context persistence, we have the complete message and hence the tool arguments are available.
-      // Hence, we resolve the underlying tool to get the tool information.
-      resolveUnderlyingTool: true,
-    });
+    const assistantMessage: InternalEnrichedAssistantMessage = await this.withExecApprovals(
+      await enrichAssistantMessage({
+        assistantMessage: result.value.output,
+        toolMapping,
+        // During context persistence, we have the complete message and hence the tool arguments are available.
+        // Hence, we resolve the underlying tool to get the tool information.
+        resolveUnderlyingTool: true,
+      }),
+    );
     const contextAssistantMessage = toContextAssistantMessage(assistantMessage);
     const finishReason = result.value.finish_reason;
     const agentAssistantMessage = buildModelMessageEvent({

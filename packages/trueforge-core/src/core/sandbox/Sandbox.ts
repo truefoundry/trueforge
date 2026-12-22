@@ -3,6 +3,7 @@ import dedent from 'dedent';
 import type { Logger } from 'winston';
 import { z } from 'zod';
 import { InstructionBuilder } from '../InstructionBuilder';
+import type { InternalToolCallInfo } from '../llm/LLMTypes';
 import { estimateTokensForString } from '../llm/usage';
 import type { MappedMCPTool } from '../mcp/convertMCPServers';
 import { toolResultResponse, type CallToolResponse, type IToolSet, type ToolCallContext } from '../mcp/IMCPServer';
@@ -43,7 +44,7 @@ import { CodeModeApprovalBroker } from './codeMode/CodeModeApprovalBroker';
 import { CodeModeDispatcher } from './codeMode/CodeModeDispatcher';
 import { type CodeModeClientInstall, type CodeModeTransport } from './codeMode/CodeModeTransport';
 import { ensureExecSuccess, shellEscape, type SandboxProvider } from './provider/Provider';
-import { SandboxNotAvailableError, validateNoPathTraversal } from './SandboxErrors';
+import { SandboxFileNotFoundError, SandboxNotAvailableError, validateNoPathTraversal } from './SandboxErrors';
 import { formatSandboxId, rawSandboxId } from './sandboxRef';
 import { sandboxScripts } from './sandboxScripts.gen';
 // Import submodules, not the ./skills barrel, to avoid a cycle (the mounters import from Sandbox).
@@ -220,7 +221,7 @@ function injectMCPClientEnv(params: {
   };
 }
 
-const sandboxExecSchema = z.object({
+export const sandboxExecSchema = z.object({
   intent: z
     .string()
     .describe(
@@ -266,7 +267,44 @@ const CODE_MODE_APPROVAL_GUIDANCE = dedent`
     `;
 
 export const SANDBOX_MCP_SERVER_ID = 'sandbox';
-type SandboxExecInput = z.infer<typeof sandboxExecSchema>;
+export type SandboxExecInput = z.infer<typeof sandboxExecSchema>;
+
+/** True for the sandbox shell tool, whatever name the model was given for it. */
+export function isSandboxExecToolCall(toolInfo: InternalToolCallInfo): boolean {
+  return toolInfo.mcp_server_id === SANDBOX_MCP_SERVER_ID && toolInfo.original_tool_name === SANDBOX_EXEC_TOOL_NAME;
+}
+
+/** Where an exec runs, as told to the exec decision model. */
+export interface SandboxExecEnvironment {
+  provider_type: string;
+  /** Null before this session has a sandbox. */
+  sandbox_id: string | null;
+  file_uploads_dir: string;
+  skills_dir: string;
+}
+
+/** A file the exec decision gate asked for. A failed read is evidence about the command, not an error. */
+export type SandboxDecisionFile =
+  | { status: 'read'; path: string; content: string; truncated: boolean }
+  | { status: 'missing'; path: string }
+  | { status: 'unreadable'; path: string; reason: string };
+
+/** What the exec decision gate needs from the sandbox a command is about to run in. */
+export interface ExecDecisionSandbox {
+  readonly execEnvironment: SandboxExecEnvironment;
+  readDecisionFile(params: { path: string; maxChars: number }): Promise<SandboxDecisionFile>;
+}
+
+const FILE_EXCERPT_MARKER = '\n\n[… excerpt …]\n\n';
+
+/** Head and tail of an oversized file, so both the shebang and whatever the script ends with survive. */
+function excerptFile(content: string, maxChars: number): string {
+  const half = Math.floor((maxChars - FILE_EXCERPT_MARKER.length) / 2);
+  if (half <= 0) {
+    return content.slice(0, Math.max(0, maxChars));
+  }
+  return `${content.slice(0, half)}${FILE_EXCERPT_MARKER}${content.slice(-half)}`;
+}
 
 /**
  * Environment-erased sandbox for the harness (Daytona tip / TFY / local share one handle type).
@@ -275,7 +313,7 @@ type SandboxExecInput = z.infer<typeof sandboxExecSchema>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- harness erase across providers
 export type HarnessSandbox = Sandbox<any>;
 
-export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
+export class Sandbox<TEnvironment = undefined> extends LocalToolMCP implements ExecDecisionSandbox {
   readonly name = SANDBOX_MCP_SERVER_ID;
   readonly displayName = 'Sandbox';
   override readonly description = 'Persistent sandbox environment for code execution';
@@ -666,6 +704,14 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     if (context === undefined) {
       throw new Error('Sandbox exec requires a tool call id and a thread id');
     }
+    // LocalToolMCP has no deny handling of its own, so a command the user refused would otherwise run.
+    if (context.approvalDecision?.status === 'deny') {
+      const reason = context.approvalDecision.reason ?? 'no reason provided';
+      return toolResultResponse({
+        text: JSON.stringify({ error: `User denied tool call: ${reason}` }),
+        isError: true,
+      });
+    }
     const { toolCallId: sandboxToolCallId, threadId } = context;
     this.codeModeDispatcher?.beginExec({
       sandboxToolCallId,
@@ -769,6 +815,47 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
         newConnectionInfo: undefined,
         sandboxCreated: true,
         sandboxInfo: recreated.sandboxInfo,
+      };
+    }
+  }
+
+  get execEnvironment(): SandboxExecEnvironment {
+    const promptSandboxId = this.promptSandboxId();
+    return {
+      provider_type: this.provider.type,
+      sandbox_id: this.existingSandboxInfo?.sandbox_id ?? null,
+      file_uploads_dir: this.provider.getFileUploadsDir(promptSandboxId),
+      skills_dir: this.provider.getSkillsDir(promptSandboxId),
+    };
+  }
+
+  /**
+   * Reads a file the agent's pending command refers to, capped at `maxChars`. Host-initiated, so it never
+   * creates a sandbox and never re-enters the exec tool.
+   */
+  async readDecisionFile(params: { path: string; maxChars: number }): Promise<SandboxDecisionFile> {
+    const sandboxInfo = this.existingSandboxInfo;
+    if (sandboxInfo === undefined) {
+      return { status: 'missing', path: params.path };
+    }
+    try {
+      const content = await this.provider.downloadFile({
+        sandboxId: this.providerSandboxId(sandboxInfo.sandbox_id),
+        path: params.path,
+      });
+      const text = content.toString('utf-8');
+      if (text.length <= params.maxChars) {
+        return { status: 'read', path: params.path, content: text, truncated: false };
+      }
+      return { status: 'read', path: params.path, content: excerptFile(text, params.maxChars), truncated: true };
+    } catch (error) {
+      if (error instanceof SandboxFileNotFoundError) {
+        return { status: 'missing', path: params.path };
+      }
+      return {
+        status: 'unreadable',
+        path: params.path,
+        reason: error instanceof Error ? error.message : 'read failed',
       };
     }
   }

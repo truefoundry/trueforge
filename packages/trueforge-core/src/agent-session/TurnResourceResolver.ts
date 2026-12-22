@@ -4,6 +4,7 @@ import type { AgentCapability } from '../core/capabilities/AgentCapability';
 import type { IChannelAdapter } from '../core/channels/ChannelAdapter';
 import { AgentHarnessError } from '../core/errors';
 import type { ToolApprovalPolicy } from '../core/events/schema';
+import type { ExecApprovalGate } from '../core/execApproval/ExecApprovalGate';
 import type { ILLM } from '../core/llm/ILLM';
 import type { ModelParams } from '../core/llm/model';
 import type { VercelAIProviderName } from '../core/llm/VercelAILLM';
@@ -134,6 +135,8 @@ export class TurnResourceResolver<
       webSearchProvider?: IWebSearchProvider | undefined;
       /** Host artifacts provider for this turn; omit when artifacts are off. */
       artifactsProvider?: IArtifactsProvider | undefined;
+      /** Classifies shell commands before they run; omit to leave `exec` ungated. */
+      execApprovalGate?: ExecApprovalGate | undefined;
       /** Set for a turn started from a channel message. */
       channelAdapter?: IChannelAdapter | undefined;
       /**
@@ -165,6 +168,10 @@ export class TurnResourceResolver<
 
   get artifactsProvider(): IArtifactsProvider | undefined {
     return this.deps.artifactsProvider;
+  }
+
+  get execApprovalGate(): ExecApprovalGate | undefined {
+    return this.deps.execApprovalGate;
   }
 
   get channelAdapter(): IChannelAdapter | undefined {
