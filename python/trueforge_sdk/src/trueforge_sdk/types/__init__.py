@@ -84,7 +84,6 @@ if typing.TYPE_CHECKING:
     from .configured_memory_provider import ConfiguredMemoryProvider
     from .configured_model import ConfiguredModel
     from .configured_model_provider import ConfiguredModelProvider
-    from .configured_model_provider_manifest import ConfiguredModelProviderManifest
     from .configured_sandbox_provider import ConfiguredSandboxProvider
     from .configured_skill import ConfiguredSkill
     from .configured_web_search_provider import ConfiguredWebSearchProvider
@@ -238,8 +237,6 @@ if typing.TYPE_CHECKING:
     from .request_error_response import RequestErrorResponse
     from .request_error_response_error import RequestErrorResponseError
     from .resolved_model_properties import ResolvedModelProperties
-    from .resolved_true_foundry_configured_model import ResolvedTrueFoundryConfiguredModel
-    from .resolved_true_foundry_model_provider import ResolvedTrueFoundryModelProvider
     from .resource_name import ResourceName
     from .resource_permission import ResourcePermission
     from .response_format import ResponseFormat
@@ -461,7 +458,6 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ConfiguredMemoryProvider": ".configured_memory_provider",
     "ConfiguredModel": ".configured_model",
     "ConfiguredModelProvider": ".configured_model_provider",
-    "ConfiguredModelProviderManifest": ".configured_model_provider_manifest",
     "ConfiguredSandboxProvider": ".configured_sandbox_provider",
     "ConfiguredSkill": ".configured_skill",
     "ConfiguredWebSearchProvider": ".configured_web_search_provider",
@@ -615,8 +611,6 @@ _dynamic_imports: typing.Dict[str, str] = {
     "RequestErrorResponse": ".request_error_response",
     "RequestErrorResponseError": ".request_error_response_error",
     "ResolvedModelProperties": ".resolved_model_properties",
-    "ResolvedTrueFoundryConfiguredModel": ".resolved_true_foundry_configured_model",
-    "ResolvedTrueFoundryModelProvider": ".resolved_true_foundry_model_provider",
     "ResourceName": ".resource_name",
     "ResourcePermission": ".resource_permission",
     "ResponseFormat": ".response_format",
@@ -862,7 +856,6 @@ __all__ = [
     "ConfiguredMemoryProvider",
     "ConfiguredModel",
     "ConfiguredModelProvider",
-    "ConfiguredModelProviderManifest",
     "ConfiguredSandboxProvider",
     "ConfiguredSkill",
     "ConfiguredWebSearchProvider",
@@ -1016,8 +1009,6 @@ __all__ = [
     "RequestErrorResponse",
     "RequestErrorResponseError",
     "ResolvedModelProperties",
-    "ResolvedTrueFoundryConfiguredModel",
-    "ResolvedTrueFoundryModelProvider",
     "ResourceName",
     "ResourcePermission",
     "ResponseFormat",

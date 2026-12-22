@@ -5,13 +5,17 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
-from .configured_model_provider_manifest import ConfiguredModelProviderManifest
 from .fqn_segment import FqnSegment
+from .model_provider_manifest import ModelProviderManifest
 
 
 class ConfiguredModelProvider(UncheckedBaseModel):
-    manifest: ConfiguredModelProviderManifest
+    manifest: ModelProviderManifest
     name: FqnSegment
+    unavailable_models: typing.Optional[typing.List[FqnSegment]] = pydantic.Field(default=None)
+    """
+    Selected model names no longer available in the gateway.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow")  # type: ignore # Pydantic v2

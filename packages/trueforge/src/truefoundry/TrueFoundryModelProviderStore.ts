@@ -70,6 +70,21 @@ export class TrueFoundryModelProviderStore<TTransaction = never> implements IMod
       if (record.manifest.type !== 'truefoundry') {
         return record;
       }
+      const unavailableModels: string[] = [];
+      const models = record.manifest.models.map(model => {
+        const gatewayModel = gatewayByFqn.get(`${record.name}/${model.name}`);
+        // A selected model the gateway dropped stays listed so an admin can still see and remove it.
+        if (gatewayModel === undefined) {
+          unavailableModels.push(model.name);
+          return model;
+        }
+        return {
+          name: gatewayModel.modelName,
+          model_id: `${gatewayModel.accountName}/${gatewayModel.modelName}`,
+          properties: gatewayModel.properties,
+          ...(gatewayModel.canonical_model === null ? {} : { canonical_model: gatewayModel.canonical_model }),
+        };
+      });
       return {
         ...record,
         manifest: {
@@ -77,20 +92,9 @@ export class TrueFoundryModelProviderStore<TTransaction = never> implements IMod
           name: record.manifest.name,
           base_url: gateway.gatewayUrl,
           auth: { api_key: gateway.accessToken },
-          models: record.manifest.models.map(model => {
-            const gatewayModel = gatewayByFqn.get(`${record.name}/${model.name}`);
-            // A selected model the gateway dropped stays listed as unavailable, so an admin can still see and remove it.
-            if (gatewayModel === undefined) {
-              return { ...model, available: false };
-            }
-            return {
-              name: gatewayModel.modelName,
-              model_id: `${gatewayModel.accountName}/${gatewayModel.modelName}`,
-              properties: gatewayModel.properties,
-              ...(gatewayModel.canonical_model === null ? {} : { canonical_model: gatewayModel.canonical_model }),
-            };
-          }),
+          models,
         },
+        ...(unavailableModels.length > 0 ? { unavailable_models: unavailableModels } : {}),
       };
     });
   }

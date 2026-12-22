@@ -3,20 +3,25 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
-import { ConfiguredModelProviderManifest } from "./ConfiguredModelProviderManifest.js";
 import { FqnSegment } from "./FqnSegment.js";
+import { ModelProviderManifest } from "./ModelProviderManifest.js";
 
 export const ConfiguredModelProvider: core.serialization.ObjectSchema<
     serializers.ConfiguredModelProvider.Raw,
     TrueForge.ConfiguredModelProvider
 > = core.serialization.object({
-    manifest: ConfiguredModelProviderManifest,
+    manifest: ModelProviderManifest,
     name: FqnSegment,
+    unavailableModels: core.serialization.property(
+        "unavailable_models",
+        core.serialization.list(FqnSegment).optional(),
+    ),
 });
 
 export declare namespace ConfiguredModelProvider {
     export interface Raw {
-        manifest: ConfiguredModelProviderManifest.Raw;
+        manifest: ModelProviderManifest.Raw;
         name: FqnSegment.Raw;
+        unavailable_models?: FqnSegment.Raw[] | null;
     }
 }

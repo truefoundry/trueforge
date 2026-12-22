@@ -1681,10 +1681,17 @@
         "additionalProperties": false,
         "properties": {
           "manifest": {
-            "$ref": "#/components/schemas/ConfiguredModelProviderManifest"
+            "$ref": "#/components/schemas/ModelProviderManifest"
           },
           "name": {
             "$ref": "#/components/schemas/FqnSegment"
+          },
+          "unavailable_models": {
+            "description": "Selected model names no longer available in the gateway.",
+            "items": {
+              "$ref": "#/components/schemas/FqnSegment"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -1692,55 +1699,6 @@
           "manifest"
         ],
         "type": "object"
-      },
-      "ConfiguredModelProviderManifest": {
-        "discriminator": {
-          "mapping": {
-            "alibaba": "#/components/schemas/AlibabaModelProvider",
-            "anthropic": "#/components/schemas/AnthropicModelProvider",
-            "custom": "#/components/schemas/CustomModelProvider",
-            "fireworks": "#/components/schemas/FireworksModelProvider",
-            "google-gemini": "#/components/schemas/GoogleGeminiModelProvider",
-            "moonshot": "#/components/schemas/MoonshotModelProvider",
-            "openai": "#/components/schemas/OpenAIModelProvider",
-            "together": "#/components/schemas/TogetherAIModelProvider",
-            "truefoundry": "#/components/schemas/ResolvedTrueFoundryModelProvider",
-            "zai": "#/components/schemas/ZaiModelProvider"
-          },
-          "propertyName": "type"
-        },
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/OpenAIModelProvider"
-          },
-          {
-            "$ref": "#/components/schemas/AnthropicModelProvider"
-          },
-          {
-            "$ref": "#/components/schemas/GoogleGeminiModelProvider"
-          },
-          {
-            "$ref": "#/components/schemas/FireworksModelProvider"
-          },
-          {
-            "$ref": "#/components/schemas/ZaiModelProvider"
-          },
-          {
-            "$ref": "#/components/schemas/MoonshotModelProvider"
-          },
-          {
-            "$ref": "#/components/schemas/TogetherAIModelProvider"
-          },
-          {
-            "$ref": "#/components/schemas/AlibabaModelProvider"
-          },
-          {
-            "$ref": "#/components/schemas/ResolvedTrueFoundryModelProvider"
-          },
-          {
-            "$ref": "#/components/schemas/CustomModelProvider"
-          }
-        ]
       },
       "ConfiguredSandboxProvider": {
         "additionalProperties": false,
@@ -2443,7 +2401,7 @@
         "type": "object"
       },
       "FqnSegment": {
-        "description": "One half of a `provider/model` name.",
+        "description": "One half of a `provider/model` name. This is the name accepted by the TrueFoundry gateway.",
         "minLength": 1,
         "pattern": "^[^/\\s]+$",
         "type": "string"
@@ -4775,73 +4733,6 @@
         },
         "required": [
           "auto_routing"
-        ],
-        "type": "object"
-      },
-      "ResolvedTrueFoundryConfiguredModel": {
-        "additionalProperties": false,
-        "properties": {
-          "available": {
-            "description": "False when a selected model is no longer available in the gateway.",
-            "type": "boolean"
-          },
-          "canonical_model": {
-            "description": "Provider-neutral model id, e.g. \"openai/gpt-5-4-mini\".",
-            "minLength": 1,
-            "type": "string"
-          },
-          "model_id": {
-            "description": "Upstream, provider-specific identifier sent to the provider API.",
-            "minLength": 1,
-            "type": "string"
-          },
-          "name": {
-            "$ref": "#/components/schemas/FqnSegment"
-          },
-          "properties": {
-            "$ref": "#/components/schemas/ModelProperties"
-          }
-        },
-        "required": [
-          "model_id",
-          "name",
-          "properties"
-        ],
-        "type": "object"
-      },
-      "ResolvedTrueFoundryModelProvider": {
-        "additionalProperties": false,
-        "properties": {
-          "auth": {
-            "$ref": "#/components/schemas/ModelProviderAuth"
-          },
-          "base_url": {
-            "description": "Base URL of the TrueFoundry AI gateway the models are invoked against.",
-            "format": "uri",
-            "type": "string"
-          },
-          "models": {
-            "description": "Models selected from this gateway account (at least one).",
-            "items": {
-              "$ref": "#/components/schemas/ResolvedTrueFoundryConfiguredModel"
-            },
-            "minItems": 1,
-            "type": "array"
-          },
-          "name": {
-            "$ref": "#/components/schemas/FqnSegment"
-          },
-          "type": {
-            "enum": [
-              "truefoundry"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "models",
-          "type",
-          "name"
         ],
         "type": "object"
       },

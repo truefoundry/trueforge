@@ -20,7 +20,6 @@ import type { CatalogTrueFoundryModelProvider } from '../schemas/modelCatalog';
 import {
   modelProviderName,
   type ConfiguredModelProvider,
-  type ConfiguredModelProviderManifest,
   type CreateModelProviderRequest,
   type ModelProviderManifest,
   type UpdateModelProviderRequest,
@@ -42,7 +41,7 @@ function droppedModelNames({
   incoming,
 }: {
   provider_name: string;
-  existing: ConfiguredModelProviderManifest | undefined;
+  existing: ModelProviderManifest | undefined;
   incoming: ModelProviderManifest;
 }): string[] {
   if (existing === undefined) {
@@ -52,7 +51,7 @@ function droppedModelNames({
   return existing.models.filter(model => !kept.has(model.name)).map(model => `${provider_name}/${model.name}`);
 }
 
-function redactModelProvider(manifest: ConfiguredModelProviderManifest): ConfiguredModelProviderManifest {
+function redactModelProvider(manifest: ModelProviderManifest): ModelProviderManifest {
   if (manifest.auth === undefined) {
     return manifest;
   }
@@ -67,7 +66,7 @@ function resolveModelProviderManifestForWrite({
   existing,
 }: {
   incoming: ModelProviderManifest;
-  existing: ConfiguredModelProviderManifest | undefined;
+  existing: ModelProviderManifest | undefined;
 }): ModelProviderManifest {
   if (!('auth' in incoming) || incoming.auth === undefined) {
     return incoming;
@@ -90,6 +89,7 @@ function toWireProvider(record: ModelProviderRecord): ConfiguredModelProvider {
   return {
     name: record.name,
     manifest: redactModelProvider(record.manifest),
+    ...(record.unavailable_models !== undefined ? { unavailable_models: record.unavailable_models } : {}),
   };
 }
 
@@ -147,7 +147,7 @@ async function removedSelectionNames<TTransaction>({
   tenant_id: string;
   catalog: CatalogTrueFoundryModelProvider[] | undefined;
   name: string;
-  existing: ConfiguredModelProviderManifest | undefined;
+  existing: ModelProviderManifest | undefined;
   incoming: ModelProviderManifest;
   transaction: TTransaction;
 }): Promise<string[]> {

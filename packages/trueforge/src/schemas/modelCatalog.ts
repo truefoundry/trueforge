@@ -6,11 +6,11 @@ import { z } from '@hono/zod-openapi';
 import { uniqueTypes } from './common';
 import {
   ConfiguredModelSchema,
-  FqnSegmentSchema,
   ModelProviderTypeSchema,
   ReasoningEffortSchema,
   refineUniqueModels,
   TrueFoundryConfiguredModelSchema,
+  TrueFoundryGatewayNameSchema,
 } from './modelProvider';
 
 /**
@@ -48,7 +48,7 @@ export const CatalogCustomModelProviderSchema = z
 export const CatalogTrueFoundryModelProviderSchema = z
   .object({
     type: z.literal('truefoundry'),
-    name: FqnSegmentSchema,
+    name: TrueFoundryGatewayNameSchema,
     models: z.array(TrueFoundryConfiguredModelSchema).describe('Models available in this gateway account.'),
   })
   .strict()

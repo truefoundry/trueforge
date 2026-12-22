@@ -24,29 +24,21 @@ export type UiModelEntry = ModelEntry & {
 export type UiModelProvider = ModelProviderBase<UiModelEntry>;
 export type UiModelProviderCatalogEntry = ModelProviderCatalogEntry<UiModelEntry>;
 
-function modelAvailable(
-  model: TrueForgeApi.ConfiguredModel | TrueForgeApi.ResolvedTrueFoundryConfiguredModel,
-): boolean | undefined {
-  // Only a TrueFoundry list row carries `available`; catalog and write shapes omit it.
-  if (!('available' in model)) return undefined;
-  return typeof model.available === 'boolean' ? model.available : undefined;
-}
-
 export function toUiModelEntry(
-  model: TrueForgeApi.ConfiguredModel | TrueForgeApi.ResolvedTrueFoundryConfiguredModel,
+  model: TrueForgeApi.ConfiguredModel,
+  unavailableModels?: ReadonlySet<string>,
 ): UiModelEntry {
-  const available = modelAvailable(model);
   return {
     id: model.modelId,
     name: model.name,
     ...(model.canonicalModel === undefined ? {} : { canonicalModel: model.canonicalModel }),
-    ...(available === undefined ? {} : { available }),
+    ...(unavailableModels?.has(model.name) ? { available: false } : {}),
     properties: model.properties,
   };
 }
 
 export function toHarnessModelEntry(model: UiModelEntry): TrueForgeApi.ConfiguredModel {
-  // `available` is read-only on the list response; the write schema rejects unknown fields.
+  // `available` is derived from `unavailableModels` on read; the write schema rejects unknown fields.
   return {
     modelId: model.id,
     name: model.name,
@@ -56,13 +48,14 @@ export function toHarnessModelEntry(model: UiModelEntry): TrueForgeApi.Configure
 }
 
 export function toUiModelProvider(provider: TrueForgeApi.ConfiguredModelProvider): UiModelProvider {
-  const { name, manifest } = provider;
+  const { name, manifest, unavailableModels } = provider;
+  const unavailable = unavailableModels && unavailableModels.length > 0 ? new Set(unavailableModels) : undefined;
   return {
     id: name,
     type: manifest.type,
     name,
     ...(manifest.baseUrl === undefined ? {} : { baseUrl: manifest.baseUrl }),
-    models: manifest.models.map(toUiModelEntry),
+    models: manifest.models.map(model => toUiModelEntry(model, unavailable)),
   };
 }
 
@@ -81,14 +74,14 @@ export function toUiCatalogModelProviderEntry(
     return {
       type: provider.type,
       name: provider.name,
-      models: provider.models.map(toUiModelEntry),
+      models: provider.models.map(model => toUiModelEntry(model)),
     };
   }
   return {
     type: provider.type,
     name: provider.type,
     ...(provider.logo === undefined ? {} : { logo: provider.logo }),
-    models: provider.models.map(toUiModelEntry),
+    models: provider.models.map(model => toUiModelEntry(model)),
   };
 }
 

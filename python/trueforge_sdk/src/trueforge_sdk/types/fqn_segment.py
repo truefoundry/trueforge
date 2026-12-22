@@ -2,5 +2,5 @@
 
 FqnSegment = str
 """
-One half of a `provider/model` name.
+One half of a `provider/model` name. This is the name accepted by the TrueFoundry gateway.
 """

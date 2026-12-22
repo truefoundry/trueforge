@@ -3,6 +3,8 @@
 import type * as TrueForge from "../index.js";
 
 export interface ConfiguredModelProvider {
-    manifest: TrueForge.ConfiguredModelProviderManifest;
+    manifest: TrueForge.ModelProviderManifest;
     name: TrueForge.FqnSegment;
+    /** Selected model names no longer available in the gateway. */
+    unavailableModels?: TrueForge.FqnSegment[];
 }

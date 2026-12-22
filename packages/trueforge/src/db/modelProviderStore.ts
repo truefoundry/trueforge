@@ -4,18 +4,14 @@
  * TrueFoundry (read-only ServiceFoundry server listing).
  */
 import type { ResourceName } from '../schemas/common';
-import type {
-  AvailableModel,
-  ConfiguredModelProviderManifest,
-  ModelProperties,
-  ModelProviderManifest,
-} from '../schemas/modelProvider';
+import type { AvailableModel, ModelProperties, ModelProviderManifest } from '../schemas/modelProvider';
 import type { TurnMetadata } from './turnMetadata';
 
 export interface ModelProviderRecord {
   tenant_id: string;
   name: ResourceName;
-  manifest: ConfiguredModelProviderManifest;
+  manifest: ModelProviderManifest;
+  unavailable_models?: string[];
   /** ISO-8601 UTC instant. */
   created_at: string;
   /** ISO-8601 UTC instant. */
