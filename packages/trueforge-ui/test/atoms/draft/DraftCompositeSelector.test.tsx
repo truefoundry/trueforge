@@ -326,6 +326,9 @@ describe('DraftCompositeSelector', () => {
     openAddMenu();
     openSubmenu(/Connectors/);
     fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Select all connectors' }));
+    const selectAll = screen.getByRole('menuitemcheckbox', { name: 'Select all connectors' });
+    expect(selectAll).toHaveAttribute('aria-checked', 'mixed');
+    expect(selectAll).toHaveTextContent('2 of 3 selected');
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300);
     });

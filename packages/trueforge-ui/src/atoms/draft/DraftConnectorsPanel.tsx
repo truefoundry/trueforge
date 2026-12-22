@@ -145,6 +145,9 @@ export function DraftConnectorsPanel({
   const showBulkAction = bulkSelectableConnectors.length > 0 || selectedFilteredConnectors.length > 0;
   const allBulkSelected = showBulkAction && bulkSelectableConnectors.every(c => selectedMcpIds.has(c.id));
   const someSelected = selectedFilteredConnectors.length > 0;
+  // The header reads checked only when every visible row is checked. Rows that need Connect stay unchecked after Select all.
+  const allVisibleSelected =
+    filteredConnectors.length > 0 && selectedFilteredConnectors.length === filteredConnectors.length;
 
   const handleSelectAll = () => {
     onSetConnectorsSelected(
@@ -183,7 +186,7 @@ export function DraftConnectorsPanel({
           type="button"
           role="menuitemcheckbox"
           aria-label="Select all connectors"
-          aria-checked={allBulkSelected ? true : someSelected ? 'mixed' : false}
+          aria-checked={allVisibleSelected ? true : someSelected ? 'mixed' : false}
           className="hover:bg-ghost-button-hover border-border mb-1 flex w-full cursor-pointer items-center gap-2 rounded-md border-b px-2 py-2 text-left"
           onClick={handleSelectAll}
         >
@@ -191,7 +194,7 @@ export function DraftConnectorsPanel({
           <span className="text-text-secondary text-xs">
             {selectedFilteredConnectors.length} of {filteredConnectors.length} selected
           </span>
-          <Checkbox checked={allBulkSelected} indeterminate={someSelected && !allBulkSelected} />
+          <Checkbox checked={allVisibleSelected} indeterminate={someSelected && !allVisibleSelected} />
         </button>
       ) : null}
       <div className="min-h-0 flex-1 overflow-y-auto">
