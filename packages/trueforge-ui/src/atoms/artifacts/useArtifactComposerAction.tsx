@@ -13,22 +13,83 @@ import { isArtifactsChromeEnabled } from '../../server/serverChrome.js';
 import {
   useOptionalAgentSessionsServer,
   useOptionalArtifactServer,
+  useOptionalServer,
   useServerCapabilities,
 } from '../../server/ServerContext.js';
 import { useOptionalShellMode, type ShellMode } from '../../server/ShellModeContext.js';
-import type { AgentSpec } from '../../server/types.js';
+import type { AgentSessionsServer, AgentSpec, AgentUIServer } from '../../server/types.js';
 import { useSlot } from '../../theme/SlotsProvider.js';
 import type { DraftComposerAction } from '../draft/DraftComposerActionsMenu.js';
+import { findAgentByName } from '../lib/useSearchAgentsList.js';
 
 type SpecArtifactsAttach = {
   enabled: boolean;
   settled: boolean;
 };
 
-function namedAgentId(mode: ShellMode | undefined): string | null {
-  if (mode == null || mode.status !== 'active' || mode.isMutable) return null;
-  const id = mode.agentId ?? mode.agentName;
-  return id == null || id === '' ? null : id;
+type NamedChatIdentity = {
+  agentId: string | null;
+  agentName: string | null;
+};
+
+function emptyToNull(value: string | undefined): string | null {
+  return value == null || value === '' ? null : value;
+}
+
+function namedChatIdentity(mode: ShellMode | undefined): NamedChatIdentity {
+  if (mode == null || mode.status !== 'active' || mode.isMutable) {
+    return { agentId: null, agentName: null };
+  }
+  return {
+    agentId: emptyToNull(mode.agentId),
+    agentName: emptyToNull(mode.agentName),
+  };
+}
+
+function namedLookupKey({ agentId, agentName }: NamedChatIdentity): string | null {
+  return agentId ?? agentName;
+}
+
+/**
+ * This happens when SingleAgent, history resume, or name-based Try store the agent
+ * name in `agentId`. `getAgent` only accepts the immutable id, so look the name up first.
+ */
+async function resolveNamedAgentId({
+  server,
+  agentId,
+  agentName,
+}: {
+  server: AgentUIServer | null;
+  agentId: string | null;
+  agentName: string | null;
+}): Promise<string | null> {
+  if (agentId != null && agentName != null && agentId !== agentName) {
+    return agentId;
+  }
+  const name = agentName ?? agentId;
+  if (name == null) return null;
+  if (server != null) {
+    const found = await findAgentByName({ server, agentName: name });
+    const resolvedId = found?.agentId ?? found?.name;
+    if (resolvedId != null && resolvedId !== '') return resolvedId;
+  }
+  return name;
+}
+
+async function loadNamedAgent({
+  sessions,
+  server,
+  identity,
+}: {
+  sessions: AgentSessionsServer;
+  server: AgentUIServer | null;
+  identity: NamedChatIdentity;
+}) {
+  const agentId = await resolveNamedAgentId({ server, ...identity });
+  if (agentId == null) {
+    throw new Error('Named chat is missing an agent identity.');
+  }
+  return sessions.getAgent({ agentId });
 }
 
 function specArtifactsEnabled(spec: AgentSpec): boolean {
@@ -41,21 +102,29 @@ function specArtifactsEnabled(spec: AgentSpec): boolean {
  * agent-detail keep the tenant capability gate only.
  */
 function useSpecArtifactsAttach(): SpecArtifactsAttach {
-  const { agentSpec } = useTrueForgeAgentSpec();
+  const { agentSpec, isSpecLoading } = useTrueForgeAgentSpec();
   const shell = useOptionalShellMode();
+  const server = useOptionalServer();
   const sessions = useOptionalAgentSessionsServer();
   const queryClient = useServerQueryClient();
-  const namedId = namedAgentId(shell?.mode);
-  const fetchNamed = agentSpec == null && namedId != null && sessions != null;
+  const identity = namedChatIdentity(shell?.mode);
+  const lookupKey = namedLookupKey(identity);
+  const fetchNamed = agentSpec == null && lookupKey != null && sessions != null;
   const namedQuery = useQuery(
     {
-      queryKey: queryKeys.agentDetails.agent(namedId ?? ''),
+      queryKey: queryKeys.agentDetails.agent(lookupKey ?? ''),
       queryFn:
-        !fetchNamed || sessions == null || namedId == null ? skipToken : () => sessions.getAgent({ agentId: namedId }),
+        !fetchNamed || sessions == null || lookupKey == null
+          ? skipToken
+          : () => loadNamedAgent({ sessions, server, identity }),
     },
     queryClient,
   );
 
+  // When a resumed draft is still loading, agentSpec is the in-memory seed, not the stored session setting.
+  if (isSpecLoading) {
+    return { enabled: false, settled: false };
+  }
   if (agentSpec != null) {
     return { enabled: specArtifactsEnabled(agentSpec), settled: true };
   }
@@ -65,7 +134,8 @@ function useSpecArtifactsAttach(): SpecArtifactsAttach {
   }
   if (fetchNamed) {
     if (namedQuery.data == null) {
-      return { enabled: false, settled: namedQuery.isError };
+      // A lookup miss or transient error is not a settled Artifacts refusal.
+      return { enabled: false, settled: false };
     }
     return { enabled: specArtifactsEnabled(namedQuery.data.agentSpec), settled: true };
   }

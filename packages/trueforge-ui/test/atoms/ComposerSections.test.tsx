@@ -26,11 +26,17 @@ import {
 
 const specState = vi.hoisted(() => ({
   agentSpec: null as AgentSpec | null,
+  isSpecLoading: false,
+  draftSessionId: undefined as string | undefined,
 }));
 
 vi.mock('@truefoundry/trueforge-assistant-ui-runtime', async importOriginal => ({
   ...(await importOriginal<typeof import('@truefoundry/trueforge-assistant-ui-runtime')>()),
-  useTrueForgeAgentSpec: () => ({ agentSpec: specState.agentSpec }),
+  useTrueForgeAgentSpec: () => ({
+    agentSpec: specState.agentSpec,
+    isSpecLoading: specState.isSpecLoading,
+    draftSessionId: specState.draftSessionId,
+  }),
 }));
 
 const enabledCapabilities: AgentBuilderCapabilitiesResponse['data'] = {
@@ -124,6 +130,8 @@ function renderLeftSection({
 describe('ComposerLeftSection', () => {
   beforeEach(() => {
     specState.agentSpec = null;
+    specState.isSpecLoading = false;
+    specState.draftSessionId = undefined;
   });
 
   it('renders an attachment button that adds files or photos directly', () => {
@@ -250,6 +258,121 @@ describe('ComposerLeftSection', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Add' }));
     expect(screen.getByRole('menuitem', { name: 'Add artifact' })).toBeInTheDocument();
+  });
+
+  it('resolves a named chat by agent name before loading the published Artifacts setting', async () => {
+    const onAttach = vi.fn();
+    specState.agentSpec = null;
+    const getAgent = vi.fn(async ({ agentId }: { agentId: string }) => {
+      if (agentId !== 'agt_support') {
+        throw new Error(`Agent not found: ${agentId}`);
+      }
+      return {
+        agentId: 'agt_support',
+        name: 'support',
+        agentSpec: {
+          model: { type: 'fixed' as const, name: 'openai/gpt-4.1' },
+          config: { artifacts: { enabled: true } },
+        },
+      };
+    });
+    const searchAgents = vi.fn(async ({ query }: { query?: string }) => ({
+      data: query === 'support' ? [{ name: 'support', agentId: 'agt_support' }] : [],
+    }));
+    const server = createMockAgentUIServer({
+      artifacts: createMockArtifactServer(),
+      sessions: createMockAgentSessionsServer({ getAgent }),
+      searchAgents,
+    });
+
+    render(
+      <RuntimeHarness messages={[]}>
+        <ServerProvider server={server} capabilities={enabledCapabilities}>
+          <ShellModeProvider agentConfig={{ mode: 'SingleAgent', name: 'support' }}>
+            <ComposerLeftSection disabled={false} isRunning={false} onAttach={onAttach} />
+          </ShellModeProvider>
+        </ServerProvider>
+      </RuntimeHarness>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add' }));
+    expect(screen.getByRole('menuitem', { name: 'Add artifact' })).toBeInTheDocument();
+    expect(getAgent).toHaveBeenCalledWith({ agentId: 'agt_support' });
+    expect(getAgent).not.toHaveBeenCalledWith({ agentId: 'support' });
+  });
+
+  it('keeps Add artifact hidden while a resumed draft spec is still loading', async () => {
+    const server = createMockAgentUIServer({ artifacts: createMockArtifactServer() });
+
+    function LoadingDraftComposer() {
+      const [specReady, setSpecReady] = useState(false);
+      specState.draftSessionId = 'draft-1';
+      specState.isSpecLoading = !specReady;
+      specState.agentSpec = {
+        model: { type: 'fixed', name: 'openai/gpt-4.1' },
+        config: { artifacts: { enabled: specReady } },
+      };
+      return (
+        <>
+          <ComposerLeftSection disabled={false} isRunning={false} onAttach={() => undefined} />
+          <AttachmentProbe />
+          <button type="button" onClick={() => setSpecReady(true)}>
+            Finish spec load
+          </button>
+        </>
+      );
+    }
+
+    render(
+      <AttachmentRuntimeHarness>
+        <ServerProvider server={server} capabilities={enabledCapabilities}>
+          <LoadingDraftComposer />
+        </ServerProvider>
+      </AttachmentRuntimeHarness>,
+    );
+
+    expect(screen.queryByRole('button', { name: 'Add' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Stage attachments' }));
+    await waitFor(() => {
+      expect(screen.getByLabelText('Composer attachments')).toHaveTextContent('Q4 brief');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Finish spec load' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add' }));
+    expect(screen.getByRole('menuitem', { name: 'Add artifact' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Composer attachments')).toHaveTextContent('Q4 brief');
+  });
+
+  it('keeps staged artifact chips when named-agent lookup fails', async () => {
+    specState.agentSpec = null;
+    const getAgent = vi.fn(async () => {
+      throw new Error('temporary lookup failure');
+    });
+    const server = createMockAgentUIServer({
+      artifacts: createMockArtifactServer(),
+      sessions: createMockAgentSessionsServer({ getAgent }),
+    });
+
+    render(
+      <AttachmentRuntimeHarness>
+        <ServerProvider server={server} capabilities={enabledCapabilities}>
+          <ShellModeProvider agentConfig={{ mode: 'SingleAgent', name: 'support' }}>
+            <ComposerLeftSection disabled={false} isRunning={false} onAttach={() => undefined} />
+            <AttachmentProbe />
+          </ShellModeProvider>
+        </ServerProvider>
+      </AttachmentRuntimeHarness>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stage attachments' }));
+    await waitFor(() => {
+      expect(screen.getByLabelText('Composer attachments')).toHaveTextContent('Q4 brief');
+    });
+    await waitFor(() => expect(getAgent).toHaveBeenCalled());
+    expect(screen.queryByRole('menuitem', { name: 'Add artifact' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Composer attachments')).toHaveTextContent('Q4 brief');
+    expect(screen.getByLabelText('Composer attachments')).toHaveTextContent('notes.txt');
   });
 
   it('drops staged artifact attachments when Artifacts is turned off', async () => {
