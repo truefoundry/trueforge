@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
+  CreateTurnUserMessage,
   CreateTurnUserMessageContent,
   McpAuthRequiredEvent,
   Turn,
@@ -141,7 +142,7 @@ interface RunStreamOptions {
   reconnect: RunStreamReconnect;
 }
 
-function buildUserTurnInput(content: CreateTurnUserMessageContent): TurnInputItem {
+function buildUserTurnInput(content: CreateTurnUserMessageContent): CreateTurnUserMessage {
   return { type: EVENT_TYPE.USER_MESSAGE, content };
 }
 
@@ -492,7 +493,10 @@ async function resolveActiveSessionId(
   return remoteId;
 }
 
-function resolveTurnInput(snapshot: SessionSnapshot, turnId: string): TurnInputItem[] | undefined {
+function resolveTurnInput(
+  snapshot: SessionSnapshot,
+  turnId: string,
+): TurnInputItem[] | CreateTurnUserMessage[] | undefined {
   const turnRecord = snapshot.turns.find(turn => turn.id === turnId);
   if (turnRecord?.input != null) {
     return turnRecord.input;

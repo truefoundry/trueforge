@@ -161,6 +161,13 @@ const AttachArtifactContentPartSchema = z
   })
   .openapi('AttachArtifactContent');
 
+const AttachAttachmentContentPartSchema = z
+  .object({
+    type: z.literal('attachment').describe('Existing session attachment content part.'),
+    attachment_id: z.string().min(1).describe('Id of the session attachment to reuse.'),
+  })
+  .openapi('AttachAttachmentContent');
+
 /**
  * Wire type for the previous_turn_id field. Includes the default so the schema
  * can be referenced directly without re-wrapping (re-wrapping strips the $ref).
@@ -181,10 +188,11 @@ export const CreateTurnRequestSchema = z
                   TextContentPartSchema,
                   FileContentPartSchema,
                   AttachArtifactContentPartSchema,
+                  AttachAttachmentContentPartSchema,
                 ]),
               ),
             ])
-            .describe('Plain string or structured text, file, or artifact content parts.'),
+            .describe('Plain string or structured text, file, artifact, or attachment content parts.'),
         }),
       )
       .min(1)

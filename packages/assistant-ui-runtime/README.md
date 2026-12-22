@@ -141,6 +141,8 @@ The server contract also accepts and preserves `user.tool_approval_policy` event
 
 `trueForgeAttachmentAdapter` converts assistant-ui attachment input into TrueForge user-message content. Hosts can override it through the runtime `adapters` option.
 
+New files are sent to the server as data URIs. When attachment object-store writes are enabled, files larger than `ATTACHMENT_INLINE_MAX_BYTES` are stored by the backend and turn history contains a session-scoped attachment reference; smaller files remain inline. Edit and rerun reuse stored attachment IDs without resending their bytes.
+
 ## Package exports
 
 - `@truefoundry/trueforge-assistant-ui-runtime`

@@ -16,6 +16,7 @@ import {
 } from './assistantMessageStatus.js';
 import type {
   AttachmentContent,
+  CreateTurnUserMessage,
   CreateTurnUserMessageContent,
   McpAuthRequiredEvent,
   PersistedTurnEvent,
@@ -969,7 +970,7 @@ function storedContentToAttachment(
 /** Projects gateway turn input onto an assistant-ui user message (text + attachments). */
 export function buildUserMessageFromTurnInput(
   turnId: string,
-  input: Turn['input'],
+  input: Turn['input'] | CreateTurnUserMessage[],
   createdAt: string | Date,
   options?: ProjectSessionMessagesOptions,
 ): ThreadMessage {
@@ -1004,9 +1005,11 @@ export function buildUserMessageFromTurnInput(
           attachments.push(artifactPartToAttachment(part, `${turnId}-artifact-${String(attachments.length)}`));
           break;
         case 'attachment':
-          attachments.push(
-            storedContentToAttachment(part, `${turnId}-attachment-${String(attachments.length)}`, options),
-          );
+          if ('name' in part) {
+            attachments.push(
+              storedContentToAttachment(part, `${turnId}-attachment-${String(attachments.length)}`, options),
+            );
+          }
           break;
       }
     }
@@ -1510,6 +1513,7 @@ function abandonSupersededPausedMessages(messages: readonly ThreadMessage[]): Th
 
 function projectHistoryTurns(snapshot: SessionSnapshot, options?: ProjectSessionMessagesOptions): ThreadMessage[] {
   const messages: ThreadMessage[] = [];
+  const turnInputs = snapshot.turns.map(turn => ({ input: turn.input ?? [] }));
   let lastAssistantIndex: number | undefined;
   let groupRootIds: string[] = [];
   let sandboxId: string | undefined;
@@ -1531,12 +1535,12 @@ function projectHistoryTurns(snapshot: SessionSnapshot, options?: ProjectSession
     const turnUpdate = buildTurnUpdateFromFold(snapshot.fold, record, groupRootIds);
     let content = turnUpdate.content;
 
-    const subsequentDecisions = collectSubsequentApprovalDecisions(snapshot.turns, turnIndex);
+    const subsequentDecisions = collectSubsequentApprovalDecisions(turnInputs, turnIndex);
     if (subsequentDecisions.size > 0) {
       content = applyApprovalDecisionsToContent(content, subsequentDecisions);
     }
 
-    const subsequentResponses = collectSubsequentToolResponses(snapshot.turns, turnIndex);
+    const subsequentResponses = collectSubsequentToolResponses(turnInputs, turnIndex);
     if (subsequentResponses.size > 0) {
       content = applyStagedResponsesToContent(content, subsequentResponses);
     }
@@ -2041,6 +2045,7 @@ export function getTurnMessageContent(message: AppendMessage): string {
 type UserMessageContentItem = Exclude<CreateTurnUserMessageContent, string>[number];
 type FileContent = Extract<UserMessageContentItem, { type: 'file' }>;
 type TextContent = Extract<UserMessageContentItem, { type: 'text' }>;
+type StoredUserMessageContentItem = Exclude<UserMessageContent, string>[number];
 
 function toFileDataUri(data: string, mimeType: string): string {
   // FileContent expects a data URI (`data:<mime>;base64,<payload>`).
@@ -2131,13 +2136,12 @@ export function buildUserMessageContent(message: AppendMessage): CreateTurnUserM
 }
 
 /** Derives display text from gateway user-message content (drops file parts). */
-export function userMessageContentToText(content: UserMessageContent): string {
+export function userMessageContentToText(content: UserMessageContent | CreateTurnUserMessageContent): string {
   if (typeof content === 'string') {
     return content;
   }
   return content
-    .filter((item): item is TextContent => item.type === 'text')
-    .map(item => item.text)
+    .flatMap(item => (item.type === 'text' ? [item.text] : []))
     .join('\n')
     .trim();
 }
@@ -2162,18 +2166,27 @@ export function extractEditedText(message: AppendMessage): string {
 }
 
 /** Original gateway user-message content from a turn record (for reset). */
-export function extractTurnUserMessageContent(input: TurnInputItem[] | undefined): CreateTurnUserMessageContent {
+export function extractTurnUserMessageContent(
+  input: (TurnInputItem | CreateTurnUserMessage)[] | undefined,
+): CreateTurnUserMessageContent {
   for (const item of input ?? []) {
     if (item.type === EVENT_TYPE.USER_MESSAGE) {
-      return typeof item.content === 'string' ? item.content : item.content.filter(part => part.type !== 'attachment');
+      return typeof item.content === 'string' ? item.content : item.content.map(toCreateTurnContentPart);
     }
   }
   return '';
 }
 
+function toCreateTurnContentPart(part: StoredUserMessageContentItem | UserMessageContentItem): UserMessageContentItem {
+  if (part.type === 'attachment') {
+    return { type: 'attachment', attachmentId: part.attachmentId };
+  }
+  return part;
+}
+
 /**
  * Builds resubmit content for a text-only edit: replaces text with `editedText`
- * while preserving original file and artifact parts from the turn record.
+ * while preserving original file, artifact, and stored attachment parts.
  */
 export function buildEditedUserMessageContent(
   editedText: string,
@@ -2189,8 +2202,8 @@ export function buildEditedUserMessageContent(
       continue;
     }
     for (const part of content) {
-      if (part.type === 'file' || part.type === 'artifact') {
-        attachedParts.push(part);
+      if (part.type === 'file' || part.type === 'artifact' || part.type === 'attachment') {
+        attachedParts.push(toCreateTurnContentPart(part));
       }
     }
   }

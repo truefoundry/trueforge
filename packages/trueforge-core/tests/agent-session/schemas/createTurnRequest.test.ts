@@ -41,7 +41,7 @@ describe('TurnSchema', () => {
     ).toBe(true);
   });
 
-  it('reads stored attachment metadata without accepting it on create', () => {
+  it('reads stored attachment metadata and accepts only its id on create', () => {
     const attachment = {
       type: 'attachment',
       attachment_id: 'att_1',
@@ -60,8 +60,16 @@ describe('TurnSchema', () => {
       }).success,
     ).toBe(true);
     expect(
-      CreateTurnRequestSchema.safeParse({
+      CreateTurnRequestSchema.parse({
         input: [{ type: 'user.message', content: [attachment] }],
+      }).input,
+    ).toEqual([{ type: 'user.message', content: [{ type: 'attachment', attachment_id: 'att_1' }] }]);
+  });
+
+  it('rejects an empty attachment id', () => {
+    expect(
+      CreateTurnRequestSchema.safeParse({
+        input: [{ type: 'user.message', content: [{ type: 'attachment', attachment_id: '' }] }],
       }).success,
     ).toBe(false);
   });

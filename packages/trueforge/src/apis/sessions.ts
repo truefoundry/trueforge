@@ -17,7 +17,7 @@ import {
   SessionStoreNotFoundError,
   TurnNotFoundError,
 } from '@truefoundry/trueforge-core/agent-session';
-import { extractErrorLogFields } from '@truefoundry/trueforge-core/core';
+import { extractErrorLogFields, sessionAttachmentsPrefix } from '@truefoundry/trueforge-core/core';
 import {
   redisRequest,
   RequestTimeoutError,
@@ -46,6 +46,7 @@ import type { WithTransaction } from '../db/transaction';
 import type { IUserStore } from '../db/userStore';
 import type { IWebSearchProviderStore } from '../db/webSearchProviderStore';
 import { updateLogContext } from '../logger';
+import type { ResolveObjectStore } from '../resolvers';
 import {
   cancelSessionRoute,
   createSessionRoute,
@@ -130,6 +131,7 @@ export interface SessionsRouterDeps<TTransaction = never> {
     runAsAgent?: AgentRecord;
   }) => IModelProviderStore;
   resolveRequestContext: ResolveRequestContext;
+  resolveObjectStore?: ResolveObjectStore | undefined;
   resolveSkillStore: (input: { c: Context; allowInlineResources?: boolean }) => ISkillStore;
   sandboxEnvironmentStore: ISandboxEnvironmentStore;
   sandboxProviderStore: ISandboxProviderStore;
@@ -599,6 +601,12 @@ export function createSessionsRouter<TTransaction>(deps: SessionsRouterDeps<TTra
     ) {
       return c.json({ error: { message: FORBIDDEN_SESSION_ACCESS } }, 403);
     }
+    await deps.resolveObjectStore?.(requestContext.tenant_id)?.deleteObjects({
+      prefix: sessionAttachmentsPrefix({
+        tenant_id: requestContext.tenant_id,
+        session_id: sessionId,
+      }),
+    });
     await deps.sessionStore.deleteSession({
       tenant_id: requestContext.tenant_id,
       session_id: sessionId,

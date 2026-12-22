@@ -1,4 +1,5 @@
 import type {
+  CreateTurnUserMessage,
   CreateTurnUserMessageContent,
   McpAuthRequiredEvent,
   SessionEventItem,
@@ -53,7 +54,9 @@ export interface SessionHistoryPagination {
 }
 
 /** Turn metadata retained for cross-turn projection and subsequent required-action replay. */
-export type SessionTurnRecord = Pick<Turn, 'id' | 'createdAt' | 'state' | 'input'> & {
+export type SessionTurnRecord = Pick<Turn, 'id' | 'createdAt' | 'state'> & {
+  /** Stored server input, or ID-only create input while a local turn is pending. */
+  input?: Turn['input'] | CreateTurnUserMessage[] | undefined;
   /** Denormalized from `input` for user/assistant interleaving during projection. */
   userText?: string | undefined;
   /** Root-thread `model.message` ids ingested with this turn (for per-group projection). */

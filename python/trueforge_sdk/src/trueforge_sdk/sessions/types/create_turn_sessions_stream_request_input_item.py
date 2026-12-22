@@ -11,7 +11,7 @@ from .create_turn_sessions_stream_request_input_item_content import CreateTurnSe
 class CreateTurnSessionsStreamRequestInputItem(UncheckedBaseModel):
     content: CreateTurnSessionsStreamRequestInputItemContent = pydantic.Field()
     """
-    Plain string or structured text, file, or artifact content parts.
+    Plain string or structured text, file, artifact, or attachment content parts.
     """
 
     type: typing.Literal["user.message"] = pydantic.Field(default="user.message")

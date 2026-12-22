@@ -585,6 +585,27 @@
         ],
         "type": "object"
       },
+      "AttachAttachmentContent": {
+        "properties": {
+          "attachment_id": {
+            "description": "Id of the session attachment to reuse.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": {
+            "description": "Existing session attachment content part.",
+            "enum": [
+              "attachment"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "attachment_id"
+        ],
+        "type": "object"
+      },
       "AttachmentContent": {
         "properties": {
           "attachment_id": {
@@ -1991,6 +2012,7 @@
                         "discriminator": {
                           "mapping": {
                             "artifact": "#/components/schemas/AttachArtifactContent",
+                            "attachment": "#/components/schemas/AttachAttachmentContent",
                             "file": "#/components/schemas/FileContent",
                             "text": "#/components/schemas/TextContent"
                           },
@@ -2005,13 +2027,16 @@
                           },
                           {
                             "$ref": "#/components/schemas/AttachArtifactContent"
+                          },
+                          {
+                            "$ref": "#/components/schemas/AttachAttachmentContent"
                           }
                         ]
                       },
                       "type": "array"
                     }
                   ],
-                  "description": "Plain string or structured text, file, or artifact content parts."
+                  "description": "Plain string or structured text, file, artifact, or attachment content parts."
                 },
                 "type": {
                   "description": "User message input item.",

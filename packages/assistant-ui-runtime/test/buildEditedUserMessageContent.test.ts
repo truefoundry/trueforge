@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildEditedUserMessageContent,
+  extractTurnUserMessageContent,
   parseTurnIdFromMessageId,
   resolveBranchPreviousTurnId,
 } from '../src/convertTurnMessages.js';
@@ -47,5 +48,53 @@ describe('buildEditedUserMessageContent', () => {
         },
       ]),
     ).toEqual([{ type: 'text', text: 'updated question' }, filePart]);
+  });
+
+  it('preserves stored attachments by id only', () => {
+    expect(
+      buildEditedUserMessageContent('updated question', [
+        {
+          type: 'user.message',
+          content: [
+            { type: 'text', text: 'original question' },
+            {
+              type: 'attachment',
+              attachmentId: 'att-1',
+              name: 'report.pdf',
+              mimeType: 'application/pdf',
+              sizeBytes: 42,
+            },
+          ],
+        },
+      ]),
+    ).toEqual([
+      { type: 'text', text: 'updated question' },
+      { type: 'attachment', attachmentId: 'att-1' },
+    ]);
+  });
+});
+
+describe('extractTurnUserMessageContent', () => {
+  it('preserves stored attachments by id for rerun', () => {
+    expect(
+      extractTurnUserMessageContent([
+        {
+          type: 'user.message',
+          content: [
+            { type: 'text', text: 'original question' },
+            {
+              type: 'attachment',
+              attachmentId: 'att-1',
+              name: 'report.pdf',
+              mimeType: 'application/pdf',
+              sizeBytes: 42,
+            },
+          ],
+        },
+      ]),
+    ).toEqual([
+      { type: 'text', text: 'original question' },
+      { type: 'attachment', attachmentId: 'att-1' },
+    ]);
   });
 });

@@ -23,6 +23,7 @@ export * from "./ArtifactsCapabilityStatus.js";
 export * from "./ArtifactsConfig.js";
 export * from "./AskUserQuestionsConfig.js";
 export * from "./AttachArtifactContent.js";
+export * from "./AttachAttachmentContent.js";
 export * from "./AttachmentContent.js";
 export * from "./AutoCapability.js";
 export * from "./AutoCapabilityStatus.js";

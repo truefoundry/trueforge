@@ -137,6 +137,23 @@ mount them with `extraVolumes` / `extraVolumeMounts`, which apply to both
 deployments. `server.extraEnv` and `controller.extraEnv` remain available for
 per-deployment entries.
 
+## Attachment object storage
+
+Attachments stay inline by default. To store decoded attachments larger than
+100 KiB in the configured object store, set these values through `env`:
+
+```yaml
+env:
+  OBJECT_STORE_SETTINGS: '{"type":"s3","uri":"s3://my-bucket/trueforge","region":"us-east-1"}'
+  ATTACHMENT_OBJECT_STORE_WRITES_ENABLED: "true"
+  ATTACHMENT_INLINE_MAX_BYTES: "102400"
+```
+
+Roll out a build that can read object-stored attachments to every replica before
+enabling writes. Turning writes off again keeps new files inline without making
+existing object-stored attachments unreadable. If no object store is configured,
+files remain inline even when the write flag is enabled.
+
 ## Custom CA
 
 Honoured from `global.customCA`, whether set on this chart or inherited from a

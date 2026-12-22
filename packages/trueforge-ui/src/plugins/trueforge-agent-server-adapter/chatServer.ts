@@ -180,6 +180,7 @@ function toHarnessContent(
     if (part.type === 'text') return part;
     // When resending an edited turn the part carries the stored name; the server sets it, so only the id is sent.
     if (part.type === 'artifact') return { type: 'artifact', artifactId: part.artifactId };
+    if (part.type === 'attachment') return { type: 'attachment', attachmentId: part.attachmentId };
     const { name, data } = part;
     if (typeof name !== 'string' || typeof data !== 'string') {
       throw new Error('File attachment must carry a string `name` and a data-URI `data`');

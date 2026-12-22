@@ -34,6 +34,7 @@ const DEFAULT_PORT = 8790;
 const DEFAULT_HOST = 'localhost';
 /** Default HTTP request body ceiling: 30 MB. */
 const DEFAULT_MAX_REQUEST_BODY_BYTES = 30 * 1024 * 1024;
+const DEFAULT_ATTACHMENT_INLINE_MAX_BYTES = 100 * 1024;
 /**
  * Package root whether this module runs as `src/config.ts` (tsx) or is bundled
  * into `dist/main.js` / `dist/cli.js` (`import.meta` → `dist/` → parent).
@@ -364,6 +365,22 @@ function parseBoolean(options: { envKey: string; raw: string | undefined; defaul
     return false;
   }
   throw new Error(`Environment variable ${envKey} must be "true" or "false", got "${raw}"`);
+}
+
+export function parseAttachmentInlineMaxBytes(raw: string | undefined): number {
+  return parsePositiveInt({
+    envKey: 'ATTACHMENT_INLINE_MAX_BYTES',
+    raw,
+    defaultValue: DEFAULT_ATTACHMENT_INLINE_MAX_BYTES,
+  });
+}
+
+export function parseAttachmentObjectStoreWritesEnabled(raw: string | undefined): boolean {
+  return parseBoolean({
+    envKey: 'ATTACHMENT_OBJECT_STORE_WRITES_ENABLED',
+    raw,
+    defaultValue: false,
+  });
 }
 
 function parsePostgresSchema(raw: string | undefined): string {
@@ -898,6 +915,16 @@ export interface SharedServerConfiguration {
    */
   MAX_REQUEST_BODY_BYTES: number;
   /**
+   * Max decoded bytes for an attachment to remain inline.
+   * Env: `ATTACHMENT_INLINE_MAX_BYTES`. Default 102400 (100 KiB).
+   */
+  ATTACHMENT_INLINE_MAX_BYTES: number;
+  /**
+   * Store attachments above the inline limit in the configured object store.
+   * Env: `ATTACHMENT_OBJECT_STORE_WRITES_ENABLED`. Default false.
+   */
+  ATTACHMENT_OBJECT_STORE_WRITES_ENABLED: boolean;
+  /**
    * Max bytes for incoming HTTP request headers. Env: `MAX_HTTP_HEADER_SIZE_BYTES`.
    * Default: Node's own limit (16 KB unless `--max-http-header-size` is set).
    */
@@ -1396,6 +1423,10 @@ const shared: SharedServerConfiguration = {
     raw: getEnv('MAX_REQUEST_BODY_BYTES'),
     defaultValue: DEFAULT_MAX_REQUEST_BODY_BYTES,
   }),
+  ATTACHMENT_INLINE_MAX_BYTES: parseAttachmentInlineMaxBytes(getEnv('ATTACHMENT_INLINE_MAX_BYTES')),
+  ATTACHMENT_OBJECT_STORE_WRITES_ENABLED: parseAttachmentObjectStoreWritesEnabled(
+    getEnv('ATTACHMENT_OBJECT_STORE_WRITES_ENABLED'),
+  ),
   MAX_HTTP_HEADER_SIZE_BYTES: parsePositiveInt({
     envKey: 'MAX_HTTP_HEADER_SIZE_BYTES',
     raw: getEnv('MAX_HTTP_HEADER_SIZE_BYTES'),

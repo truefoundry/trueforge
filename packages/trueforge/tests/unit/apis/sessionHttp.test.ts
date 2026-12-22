@@ -1,5 +1,6 @@
 import { OpenAPIHono } from '@hono/zod-openapi';
 import { AgentSpecSchema, Sessions, type TurnHandle } from '@truefoundry/trueforge-core/agent-session';
+import { sessionAttachmentsPrefix, type IObjectStore } from '@truefoundry/trueforge-core/core';
 import { RequestReplyRouter } from '@truefoundry/trueforge-core/request-reply';
 import type { Transaction } from 'kysely';
 import { createClient } from 'redis';
@@ -96,6 +97,7 @@ describe('sessions HTTP agent binding', () => {
   let resolveModelProviderStore: jest.Mock;
   let resolveMcpServerStore: jest.Mock;
   let resolveSkillStore: jest.Mock;
+  let deleteAttachmentObjects: jest.Mock;
 
   beforeEach(async () => {
     const db = createSqliteDb(':memory:');
@@ -134,6 +136,17 @@ describe('sessions HTTP agent binding', () => {
     resolveModelProviderStore = jest.fn(() => modelProviderStore);
     resolveMcpServerStore = jest.fn(() => mcpServerStore);
     resolveSkillStore = jest.fn(() => skillStore);
+    deleteAttachmentObjects = jest.fn(() => Promise.resolve());
+    const objectStore: IObjectStore = {
+      putObject: () => Promise.resolve(),
+      headObject: () => Promise.resolve(undefined),
+      getObject: () => Promise.resolve(undefined),
+      deleteObject: () => Promise.resolve(),
+      presignPut: () => Promise.resolve({ url: 'https://example.test/put', headers: {} }),
+      presignGet: () => Promise.resolve('https://example.test/get'),
+      listObjects: () => Promise.resolve([]),
+      deleteObjects: deleteAttachmentObjects,
+    };
     const deps: SessionsRouterDeps<Transaction<Database>> = {
       resolveModelRouting: noModelRouting,
       accessControlStore: new SqliteAccessControlStore(db),
@@ -146,6 +159,7 @@ describe('sessions HTTP agent binding', () => {
       resolveAgentStore: () => agentStore,
       resolveMcpServerStore,
       resolveModelProviderStore,
+      resolveObjectStore: () => objectStore,
       resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
       resolveSkillStore,
       sandboxEnvironmentStore,
@@ -206,6 +220,58 @@ describe('sessions HTTP agent binding', () => {
         authorizer: deps.authorizer,
       }),
     );
+  });
+
+  it('deletes the attachment prefix before deleting the session row', async () => {
+    await sessionStore.createSession({
+      tenant_id: 'default',
+      session_id: 'cleanup-session',
+      created_by_subject: {
+        subject_id: STANDALONE_REQUEST_CONTEXT.subject.id,
+        subject_type: STANDALONE_REQUEST_CONTEXT.subject.type,
+        subject_display_name: STANDALONE_REQUEST_CONTEXT.subject.display_name,
+      },
+      agent: { type: 'inline', spec: inlineSpec },
+      custom: null,
+      metadata: {},
+      external_id: null,
+      source: null,
+    });
+
+    const response = await app.request('/cleanup-session', { method: 'DELETE' });
+
+    expect(response.status).toBe(204);
+    expect(deleteAttachmentObjects).toHaveBeenCalledWith({
+      prefix: sessionAttachmentsPrefix({ tenant_id: 'default', session_id: 'cleanup-session' }),
+    });
+    await expect(
+      sessionStore.getSession({ tenant_id: 'default', session_id: 'cleanup-session' }),
+    ).resolves.toBeUndefined();
+  });
+
+  it('keeps the session row when attachment cleanup fails', async () => {
+    await sessionStore.createSession({
+      tenant_id: 'default',
+      session_id: 'retry-cleanup-session',
+      created_by_subject: {
+        subject_id: STANDALONE_REQUEST_CONTEXT.subject.id,
+        subject_type: STANDALONE_REQUEST_CONTEXT.subject.type,
+        subject_display_name: STANDALONE_REQUEST_CONTEXT.subject.display_name,
+      },
+      agent: { type: 'inline', spec: inlineSpec },
+      custom: null,
+      metadata: {},
+      external_id: null,
+      source: null,
+    });
+    deleteAttachmentObjects.mockRejectedValueOnce(new Error('object store unavailable'));
+
+    const response = await app.request('/retry-cleanup-session', { method: 'DELETE' });
+
+    expect(response.status).toBe(500);
+    await expect(
+      sessionStore.getSession({ tenant_id: 'default', session_id: 'retry-cleanup-session' }),
+    ).resolves.toBeDefined();
   });
 
   it('creates a session from an inline AgentSpec', async () => {

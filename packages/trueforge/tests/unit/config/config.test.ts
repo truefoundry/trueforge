@@ -1,12 +1,14 @@
 import { DEFAULT_MOVE_DOWN_CONFIDENCE, DEFAULT_ROUTING_QUESTION } from '@truefoundry/trueforge-core/core';
 import type { ServerConfiguration } from '../../../src/config';
-import {
+import configuration, {
   artifactsCapabilityForTenant,
   artifactsEnabledForTenant,
   buildRedisStandaloneUrl,
   enabledTenantModelRouting,
   getPublicUiBasePath,
   globalModelLoggingEnabled,
+  parseAttachmentInlineMaxBytes,
+  parseAttachmentObjectStoreWritesEnabled,
   parseObjectStoreConfig,
   parseTrueFoundryModelRouting,
 } from '../../../src/config';
@@ -14,6 +16,25 @@ import {
   hasTrueFoundrySandboxProviderConfig,
   resolveTrueFoundrySandboxProviderConfig,
 } from '../../../src/truefoundry/resolveTrueFoundrySandboxProviderConfig';
+
+describe('attachment storage configuration', () => {
+  it('keeps object-store writes off and up to 100 KiB inline by default', () => {
+    expect(configuration.ATTACHMENT_OBJECT_STORE_WRITES_ENABLED).toBe(false);
+    expect(configuration.ATTACHMENT_INLINE_MAX_BYTES).toBe(102_400);
+    expect(parseAttachmentObjectStoreWritesEnabled(undefined)).toBe(false);
+    expect(parseAttachmentInlineMaxBytes(undefined)).toBe(102_400);
+  });
+
+  it('parses explicit attachment storage settings', () => {
+    expect(parseAttachmentObjectStoreWritesEnabled('TRUE')).toBe(true);
+    expect(parseAttachmentInlineMaxBytes('204800')).toBe(204_800);
+  });
+
+  it('rejects invalid attachment storage settings', () => {
+    expect(() => parseAttachmentObjectStoreWritesEnabled('yes')).toThrow('ATTACHMENT_OBJECT_STORE_WRITES_ENABLED');
+    expect(() => parseAttachmentInlineMaxBytes('0')).toThrow('ATTACHMENT_INLINE_MAX_BYTES');
+  });
+});
 
 /** Minimal distributed config slice for resolve tests (unused fields are irrelevant). */
 function distributed(overrides: {

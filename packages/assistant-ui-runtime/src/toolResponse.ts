@@ -9,7 +9,13 @@ import {
   isRequiresActionToolCalls,
   toolCallsRequiredAssistantStatus,
 } from './assistantMessageStatus.js';
-import type { ToolResponseRequiredEvent, Turn, TurnInputItem, UserToolResponseInputEvent } from './server/index.js';
+import type {
+  CreateTurnUserMessage,
+  ToolResponseRequiredEvent,
+  Turn,
+  TurnInputItem,
+  UserToolResponseInputEvent,
+} from './server/index.js';
 import { APPROVAL_DECISION_STATUS, EVENT_TYPE, TURN_STATUS } from './server/index.js';
 
 import { ROOT_THREAD_ID } from './constants.js';
@@ -25,6 +31,11 @@ export interface AskUserQuestionInterruptPayload {
 }
 
 export type StoredToolResponse = Pick<UserToolResponseInputEvent, 'content'>;
+
+type TurnInput = Turn['input'] | CreateTurnUserMessage[];
+interface TurnWithInput {
+  input?: TurnInput | undefined;
+}
 
 export type RespondToToolResponseOptions = Pick<UserToolResponseInputEvent, 'toolCallId' | 'content'>;
 
@@ -243,7 +254,7 @@ export function mergeStagedResponsesIntoContent(
   return applyStagedResponsesToContentMap(incoming, staged);
 }
 
-export function extractToolResponsesFromTurnInput(input: Turn['input'] | undefined): UserToolResponseInputEvent[] {
+export function extractToolResponsesFromTurnInput(input: TurnInput | undefined): UserToolResponseInputEvent[] {
   const events: UserToolResponseInputEvent[] = [];
   for (const item of input ?? []) {
     if (item.type === EVENT_TYPE.USER_TOOL_RESPONSE) {
@@ -273,7 +284,7 @@ export function applyUserToolResponsesToFold(fold: PeerThreadFoldState, inputs: 
 }
 
 export function collectSubsequentToolResponses(
-  turns: readonly Pick<Turn, 'input'>[],
+  turns: readonly TurnWithInput[],
   fromIndex: number,
 ): Map<string, StoredToolResponse> {
   const responses = new Map<string, StoredToolResponse>();

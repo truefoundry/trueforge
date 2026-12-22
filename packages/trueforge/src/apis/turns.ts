@@ -32,18 +32,25 @@ import {
 } from '@truefoundry/trueforge-core/agent-session';
 import type {
   AgentCapability,
+  AttachmentContentPart,
   IArtifactsProvider,
   IChannelAdapter,
   ILLM,
+  IObjectStore,
   IWebSearchProvider,
   LLMRequestOptions,
   McpConnection,
   ModelRouterDeps,
+  ObjectStoreObjectMetadata,
   ResolveHeadersResult,
+  UserContentPart,
+  UserMessage,
 } from '@truefoundry/trueforge-core/core';
 import {
   AgentHarnessError,
   AttachmentContentCache,
+  attachmentObjectKey,
+  decodeFileDataUri,
   existingSandboxIdForProvider,
   extractErrorLogFields,
   getOperationMetrics,
@@ -73,7 +80,11 @@ import { HTTPException } from 'hono/http-exception';
 import { streamSSE } from 'hono/streaming';
 import type { Logger } from 'winston';
 import { z } from 'zod';
-import { resolveAttachedArtifacts, resolveTurnArtifactsProvider } from '../artifacts/turnArtifacts';
+import {
+  resolveAttachedArtifacts,
+  resolveTurnArtifactsProvider,
+  type ArtifactResolvedUserMessage,
+} from '../artifacts/turnArtifacts';
 import { applyAssumeUserToContext, ASSUME_USER_HEADER } from '../auth/assumeUser';
 import type { Authorizer } from '../auth/authorizer';
 import { requestContextFromWire, type RequestContext, type ResolveRequestContext } from '../auth/identity';
@@ -141,7 +152,170 @@ const FORBIDDEN_SESSION_ACCESS = 'Only the session creator can access this sessi
 const FORBIDDEN_CREATE_TURN = 'Only the session creator can create turns';
 const MAX_OWNERSHIP_ATTEMPTS = 3;
 const MAX_ATTACHMENT_CACHE_BYTES = 25 * 1024 * 1024;
+const ATTACHMENT_NAME_METADATA_KEY = 'name_b64';
 const INLINE_ATTACHMENT_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif']);
+
+function storedAttachmentFromMetadata(input: {
+  attachment_id: string;
+  metadata: ObjectStoreObjectMetadata | undefined;
+}): AttachmentContentPart {
+  if (input.metadata === undefined) {
+    throw new HTTPException(404, { message: `Attachment not found: ${input.attachment_id}` });
+  }
+  const encodedName = input.metadata.metadata[ATTACHMENT_NAME_METADATA_KEY];
+  const mimeType = input.metadata.content_type;
+  if (encodedName === undefined || mimeType === undefined || mimeType.length === 0) {
+    throw new Error(`Attachment ${input.attachment_id} has invalid object metadata`);
+  }
+  const nameBytes = Buffer.from(encodedName, 'base64');
+  const name = nameBytes.toString('utf8');
+  if (
+    name.length === 0 ||
+    nameBytes.toString('base64') !== encodedName ||
+    !Buffer.from(name, 'utf8').equals(nameBytes)
+  ) {
+    throw new Error(`Attachment ${input.attachment_id} has invalid filename metadata`);
+  }
+  return {
+    type: 'attachment',
+    attachment_id: input.attachment_id,
+    name,
+    mime_type: mimeType,
+    size_bytes: input.metadata.size_bytes,
+  };
+}
+
+async function rollbackCreatedAttachments(input: {
+  objectStore: IObjectStore | undefined;
+  tenant_id: string;
+  session_id: string;
+  attachment_ids: readonly string[];
+  cause: unknown;
+}): Promise<never> {
+  const objectStore = input.objectStore;
+  if (objectStore === undefined || input.attachment_ids.length === 0) {
+    throw input.cause;
+  }
+  const results = await Promise.allSettled(
+    input.attachment_ids.map(attachment_id =>
+      objectStore.deleteObject({
+        relative_path: attachmentObjectKey({
+          tenant_id: input.tenant_id,
+          session_id: input.session_id,
+          attachment_id,
+        }),
+      }),
+    ),
+  );
+  const cleanupErrors: unknown[] = [];
+  for (const result of results) {
+    if (result.status === 'rejected') {
+      const cleanupError: unknown = result.reason;
+      cleanupErrors.push(cleanupError);
+    }
+  }
+  if (cleanupErrors.length === 0) {
+    throw input.cause;
+  }
+  throw new AggregateError(
+    [input.cause, ...cleanupErrors],
+    'Turn preparation failed and newly uploaded attachments could not be fully removed',
+    { cause: input.cause },
+  );
+}
+
+export async function prepareStoredAttachments(input: {
+  messages: ArtifactResolvedUserMessage[] | undefined;
+  objectStore: IObjectStore | undefined;
+  tenant_id: string;
+  session_id: string;
+  writes_enabled: boolean;
+  inline_max_bytes: number;
+}): Promise<{ messages: UserMessage[] | undefined; created_attachment_ids: string[] }> {
+  if (input.messages === undefined) {
+    return { messages: undefined, created_attachment_ids: [] };
+  }
+  const resolver =
+    input.objectStore === undefined
+      ? undefined
+      : new SessionAttachmentResolver({
+          objectStore: input.objectStore,
+          tenant_id: input.tenant_id,
+          session_id: input.session_id,
+        });
+  const createdAttachmentIds: string[] = [];
+  const messages: UserMessage[] = [];
+  try {
+    for (const message of input.messages) {
+      if (typeof message.content === 'string') {
+        messages.push({ type: message.type, content: message.content });
+        continue;
+      }
+      const content: UserContentPart[] = [];
+      for (const part of message.content) {
+        if (part.type === 'attachment') {
+          if (resolver === undefined) {
+            throw new HTTPException(404, { message: `Attachment not found: ${part.attachment_id}` });
+          }
+          content.push(
+            storedAttachmentFromMetadata({
+              attachment_id: part.attachment_id,
+              metadata: await resolver.getMetadata({ attachment_id: part.attachment_id }),
+            }),
+          );
+          continue;
+        }
+        if (part.type !== 'file') {
+          content.push(part);
+          continue;
+        }
+        const decoded = decodeFileDataUri(part.data);
+        if (
+          input.objectStore === undefined ||
+          !input.writes_enabled ||
+          decoded.body.byteLength <= input.inline_max_bytes
+        ) {
+          content.push(part);
+          continue;
+        }
+        if (decoded.body.byteLength > MAX_ATTACHMENT_CACHE_BYTES) {
+          throw new HTTPException(413, {
+            message: `Attachment exceeds the ${String(MAX_ATTACHMENT_CACHE_BYTES)} byte object-store limit`,
+          });
+        }
+        const attachmentId = newId();
+        await input.objectStore.putObject({
+          relative_path: attachmentObjectKey({
+            tenant_id: input.tenant_id,
+            session_id: input.session_id,
+            attachment_id: attachmentId,
+          }),
+          body: decoded.body,
+          content_type: decoded.mime_type,
+          metadata: { [ATTACHMENT_NAME_METADATA_KEY]: Buffer.from(part.name, 'utf8').toString('base64') },
+        });
+        createdAttachmentIds.push(attachmentId);
+        content.push({
+          type: 'attachment',
+          attachment_id: attachmentId,
+          name: part.name,
+          mime_type: decoded.mime_type,
+          size_bytes: decoded.body.byteLength,
+        });
+      }
+      messages.push({ type: message.type, content });
+    }
+    return { messages, created_attachment_ids: createdAttachmentIds };
+  } catch (error) {
+    return rollbackCreatedAttachments({
+      objectStore: input.objectStore,
+      tenant_id: input.tenant_id,
+      session_id: input.session_id,
+      attachment_ids: createdAttachmentIds,
+      cause: error,
+    });
+  }
+}
 
 export function toWireTurn(record: TurnRecordWithoutSnapshot): Turn {
   return {
@@ -1012,19 +1186,52 @@ export async function beginTurnExecution<TTransaction>(
   // First turn only: derive the title from the first user message. The store
   // never overwrites an existing title.
   const title = session.record.last_turn_details ? undefined : deriveSessionTitle(input);
-  const resolvedInput = await resolveAttachedArtifacts({ messages: input, artifactsProvider });
+  const artifactResolvedInput = await resolveAttachedArtifacts({ messages: input, artifactsProvider });
+  const objectStore = deps.resolveObjectStore?.(tenantId);
+  const preparedAttachments = await prepareStoredAttachments({
+    messages: artifactResolvedInput,
+    objectStore,
+    tenant_id: tenantId,
+    session_id: sessionId,
+    writes_enabled: configuration.ATTACHMENT_OBJECT_STORE_WRITES_ENABLED,
+    inline_max_bytes: configuration.ATTACHMENT_INLINE_MAX_BYTES,
+  });
 
   // Freeze the predecessor in the store and leave its generator parked. A paused previous
   // turn stays in memory until the keepalive timer offloads it. That is deliberate.
-  const turn = await session.createTurn({
-    turn_id: turnId,
-    active_executor_id: configuration.EXECUTOR_ID,
-    resolver,
-    abortController,
-    previous_turn_id: previousTurnId,
-    input: resolvedInput,
-    update_session_title_if_not_exist: title,
-  });
+  let turn: TurnHandle<TTransaction>;
+  try {
+    turn = await session.createTurn({
+      turn_id: turnId,
+      active_executor_id: configuration.EXECUTOR_ID,
+      resolver,
+      abortController,
+      previous_turn_id: previousTurnId,
+      input: preparedAttachments.messages,
+      update_session_title_if_not_exist: title,
+    });
+  } catch (error) {
+    let turnWasNotPersisted: boolean;
+    try {
+      turnWasNotPersisted = (await session.getTurn(turnId)) === undefined;
+    } catch (verificationError) {
+      deps.logger.warn('Could not verify turn persistence after create failed; retaining uploaded attachments', {
+        turn_id: turnId,
+        ...extractErrorLogFields(verificationError),
+      });
+      throw error;
+    }
+    if (!turnWasNotPersisted) {
+      throw error;
+    }
+    return rollbackCreatedAttachments({
+      objectStore,
+      tenant_id: tenantId,
+      session_id: sessionId,
+      attachment_ids: preparedAttachments.created_attachment_ids,
+      cause: error,
+    });
+  }
 
   // A new turn is running immediately. Pause and the later resume are handled from the drain.
   executionTimeout.start();

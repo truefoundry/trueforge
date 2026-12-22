@@ -31,6 +31,7 @@ if typing.TYPE_CHECKING:
     from .artifacts_config import ArtifactsConfig
     from .ask_user_questions_config import AskUserQuestionsConfig
     from .attach_artifact_content import AttachArtifactContent
+    from .attach_attachment_content import AttachAttachmentContent
     from .attachment_content import AttachmentContent
     from .auto_capability import AutoCapability
     from .auto_capability_status import AutoCapabilityStatus
@@ -404,6 +405,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ArtifactsConfig": ".artifacts_config",
     "AskUserQuestionsConfig": ".ask_user_questions_config",
     "AttachArtifactContent": ".attach_artifact_content",
+    "AttachAttachmentContent": ".attach_attachment_content",
     "AttachmentContent": ".attachment_content",
     "AutoCapability": ".auto_capability",
     "AutoCapabilityStatus": ".auto_capability_status",
@@ -801,6 +803,7 @@ __all__ = [
     "ArtifactsConfig",
     "AskUserQuestionsConfig",
     "AttachArtifactContent",
+    "AttachAttachmentContent",
     "AttachmentContent",
     "AutoCapability",
     "AutoCapabilityStatus",

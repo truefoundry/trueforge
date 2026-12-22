@@ -140,6 +140,7 @@ export type {
   ArtifactContent,
   ArtifactFile,
   ArtifactServer,
+  AttachAttachmentContent,
   AttachmentContent,
   AuthenticateConnectorRequest,
   AutoModel,

@@ -26,8 +26,10 @@ import {
   createTurnsRouter,
   deriveSessionTitle,
   headersForwardedWithTurnEvents,
+  prepareStoredAttachments,
   turnStreamId,
 } from '../../../src/apis/turns';
+import type { ArtifactResolvedUserMessage } from '../../../src/artifacts/turnArtifacts';
 import { TrueForgeAuthorizer, type Authorizer } from '../../../src/auth/authorizer';
 import { STANDALONE_REQUEST_CONTEXT } from '../../../src/auth/identity';
 import { EmptyCapabilitiesStore } from '../../../src/db/capabilitiesStore';
@@ -84,7 +86,163 @@ function createTurnBody(overrides: { stream?: boolean } = {}): {
   };
 }
 
+function objectStore(input: {
+  putObject?: IObjectStore['putObject'];
+  headObject?: IObjectStore['headObject'];
+  deleteObject?: IObjectStore['deleteObject'];
+}): IObjectStore {
+  return {
+    putObject: input.putObject ?? (() => Promise.resolve()),
+    headObject: input.headObject ?? (() => Promise.resolve(undefined)),
+    getObject: () => Promise.resolve(undefined),
+    deleteObject: input.deleteObject ?? (() => Promise.resolve()),
+    presignPut: () => Promise.resolve({ url: 'https://example.test/put', headers: {} }),
+    presignGet: () => Promise.resolve('https://example.test/get'),
+    listObjects: () => Promise.resolve([]),
+    deleteObjects: () => Promise.resolve(),
+  };
+}
+
+function fileDataUri(size: number): string {
+  return `data:application/octet-stream;base64,${Buffer.alloc(size, 1).toString('base64')}`;
+}
+
 describe('turns', () => {
+  describe('stored attachment preparation', () => {
+    it('keeps the threshold inline and uploads files one byte over it', async () => {
+      const putObject: IObjectStore['putObject'] = jest.fn(() => Promise.resolve());
+      const result = await prepareStoredAttachments({
+        messages: [
+          {
+            type: 'user.message',
+            content: [
+              { type: 'file', name: 'inline.bin', data: fileDataUri(102_400) },
+              { type: 'file', name: 'stored.bin', data: fileDataUri(102_401) },
+            ],
+          },
+        ],
+        objectStore: objectStore({ putObject }),
+        tenant_id: 'tenant-1',
+        session_id: 'session-1',
+        writes_enabled: true,
+        inline_max_bytes: 102_400,
+      });
+
+      expect(result.messages?.[0]?.content).toEqual([
+        { type: 'file', name: 'inline.bin', data: fileDataUri(102_400) },
+        expect.objectContaining({
+          type: 'attachment',
+          name: 'stored.bin',
+          mime_type: 'application/octet-stream',
+          size_bytes: 102_401,
+        }),
+      ]);
+      expect(putObject).toHaveBeenCalledTimes(1);
+      expect(putObject).toHaveBeenCalledWith(
+        expect.objectContaining({
+          body: expect.any(Uint8Array),
+          content_type: 'application/octet-stream',
+          metadata: { name_b64: Buffer.from('stored.bin').toString('base64') },
+        }),
+      );
+    });
+
+    it.each([
+      ['writes disabled', false, objectStore({})],
+      ['object storage unavailable', true, undefined],
+    ])('keeps files inline when %s', async (_label, writesEnabled, store) => {
+      const message = {
+        type: 'user.message',
+        content: [{ type: 'file', name: 'large.bin', data: fileDataUri(102_401) }],
+      } satisfies ArtifactResolvedUserMessage;
+
+      await expect(
+        prepareStoredAttachments({
+          messages: [message],
+          objectStore: store,
+          tenant_id: 'tenant-1',
+          session_id: 'session-1',
+          writes_enabled: writesEnabled,
+          inline_max_bytes: 102_400,
+        }),
+      ).resolves.toEqual({ messages: [message], created_attachment_ids: [] });
+    });
+
+    it('reuses only metadata read through the session-scoped resolver', async () => {
+      const headObject: IObjectStore['headObject'] = jest.fn(() =>
+        Promise.resolve({
+          size_bytes: 42,
+          content_type: 'image/png',
+          metadata: { name_b64: Buffer.from('trusted.png').toString('base64') },
+        }),
+      );
+
+      const result = await prepareStoredAttachments({
+        messages: [
+          {
+            type: 'user.message',
+            content: [{ type: 'attachment', attachment_id: 'attachment-1' }],
+          },
+        ],
+        objectStore: objectStore({ headObject }),
+        tenant_id: 'tenant-1',
+        session_id: 'session-1',
+        writes_enabled: false,
+        inline_max_bytes: 102_400,
+      });
+
+      expect(result.messages?.[0]?.content).toEqual([
+        {
+          type: 'attachment',
+          attachment_id: 'attachment-1',
+          name: 'trusted.png',
+          mime_type: 'image/png',
+          size_bytes: 42,
+        },
+      ]);
+      expect(headObject).toHaveBeenCalledWith({
+        relative_path: attachmentObjectKey({
+          tenant_id: 'tenant-1',
+          session_id: 'session-1',
+          attachment_id: 'attachment-1',
+        }),
+      });
+    });
+
+    it('removes objects uploaded earlier in a failed preparation', async () => {
+      let uploadCount = 0;
+      const putObject: IObjectStore['putObject'] = jest.fn(() => {
+        uploadCount += 1;
+        return uploadCount === 1 ? Promise.resolve() : Promise.reject(new Error('upload failed'));
+      });
+      const deleteObject: IObjectStore['deleteObject'] = jest.fn(() => Promise.resolve());
+
+      await expect(
+        prepareStoredAttachments({
+          messages: [
+            {
+              type: 'user.message',
+              content: [
+                { type: 'file', name: 'first.bin', data: fileDataUri(2) },
+                { type: 'file', name: 'second.bin', data: fileDataUri(2) },
+              ],
+            },
+          ],
+          objectStore: objectStore({ putObject, deleteObject }),
+          tenant_id: 'tenant-1',
+          session_id: 'session-1',
+          writes_enabled: true,
+          inline_max_bytes: 1,
+        }),
+      ).rejects.toThrow('upload failed');
+
+      expect(deleteObject).toHaveBeenCalledTimes(1);
+      expect(deleteObject).toHaveBeenCalledWith({
+        relative_path: expect.stringMatching(/^attachments\/tenant-1\/session-1\//),
+      });
+    });
+  });
+
   it('forwards only turn-resource headers to the owning replica', () => {
     expect(
       headersForwardedWithTurnEvents({

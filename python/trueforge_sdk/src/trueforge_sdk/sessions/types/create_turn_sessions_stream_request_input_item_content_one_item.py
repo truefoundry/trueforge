@@ -3,7 +3,10 @@
 import typing
 
 from ...types.attach_artifact_content import AttachArtifactContent
+from ...types.attach_attachment_content import AttachAttachmentContent
 from ...types.file_content import FileContent
 from ...types.text_content import TextContent
 
-CreateTurnSessionsStreamRequestInputItemContentOneItem = typing.Union[AttachArtifactContent, FileContent, TextContent]
+CreateTurnSessionsStreamRequestInputItemContentOneItem = typing.Union[
+    AttachArtifactContent, AttachAttachmentContent, FileContent, TextContent
+]
