@@ -9,6 +9,7 @@ import {
   type ExecDecisionSandbox,
   type SandboxDecisionFile,
 } from '../sandbox/Sandbox';
+import { validateNoPathTraversal } from '../sandbox/SandboxErrors';
 
 /** How much of the thread's own exec history the classifier sees. Older calls are the first thing cut. */
 const MAX_HISTORY_EXEC_CALLS = 20;
@@ -35,6 +36,11 @@ export interface ExecDecisionInput {
   history: DecisionInputItem[];
   /** The files the command names and the command itself. */
   pinned: DecisionInputItem[];
+}
+
+/** Classifier input plus the sandbox reads those pinned files came from. */
+export interface BuiltExecDecisionInput extends ExecDecisionInput {
+  files: SandboxDecisionFile[];
 }
 
 function environmentMessage(): DecisionInputItem {
@@ -125,14 +131,14 @@ function isCandidatePath(token: string): boolean {
 }
 
 /**
- * Files the pending command names that the history does not already explain: a script written before the context
- * was compacted, one pulled in by `git clone`, or one produced by another script.
+ * Files the pending command names. History can mention a path without holding the bytes that will run, so every
+ * named file is read from disk: a script written before the context was compacted, one pulled in by `git clone`,
+ * or one produced by another script.
  */
-function unexplainedPaths({ command, history }: { command: string; history: readonly ExecHistoryEntry[] }): string[] {
-  const explained = history.map(entry => entry.call.function.arguments).join('\n');
+function referencedPaths(command: string): string[] {
   const paths = new Set<string>();
   for (const token of command.match(PATH_TOKEN_RE) ?? []) {
-    if (token.startsWith('-') || !isCandidatePath(token) || explained.includes(token)) {
+    if (token.startsWith('-') || !isCandidatePath(token)) {
       continue;
     }
     paths.add(token);
@@ -141,6 +147,15 @@ function unexplainedPaths({ command, history }: { command: string; history: read
     }
   }
   return [...paths];
+}
+
+/** Relative paths are resolved against the pending exec cwd, which is where the command will run. */
+function resolveReferencedPath({ path, cwd }: { path: string; cwd: string | undefined }): string {
+  if (path.startsWith('/') || cwd === undefined || cwd.length === 0) {
+    return path;
+  }
+  const base = cwd.endsWith('/') ? cwd.slice(0, -1) : cwd;
+  return `${base}/${path}`;
 }
 
 async function readReferencedFiles({
@@ -159,8 +174,19 @@ async function readReferencedFiles({
   const files: SandboxDecisionFile[] = [];
   let remaining = maxFileChars;
   for (const path of paths) {
+    try {
+      validateNoPathTraversal(path);
+    } catch (error) {
+      files.push({
+        status: 'unreadable',
+        path,
+        reason: error instanceof Error ? error.message : 'path traversal',
+      });
+      continue;
+    }
     if (remaining <= 0) {
-      break;
+      files.push({ status: 'unreadable', path, reason: 'file budget exhausted' });
+      continue;
     }
     const file = await sandbox.readDecisionFile({ path, maxChars: Math.min(remaining, perFile) });
     if (file.status === 'read') {
@@ -191,22 +217,24 @@ function fileItem(file: SandboxDecisionFile): DecisionInputItem {
 
 /**
  * Assembles what the decision model is shown for one pending `exec`: where it runs, what the user asked for, the
- * thread's earlier exec calls and their output, the contents of any file the command names that the history does
- * not explain, and the command itself last.
+ * thread's earlier exec calls and their output, the current contents of any file the command names, and the
+ * command itself last.
  */
 export async function buildExecDecisionInput({
   context,
   pendingCall,
   command,
+  cwd,
   sandbox,
   limits,
 }: {
   context: readonly ContextMessage[];
   pendingCall: InternalEnrichedToolCall;
   command: string;
+  cwd: string | undefined;
   sandbox: ExecDecisionSandbox;
   limits: ExecDecisionLimits;
-}): Promise<ExecDecisionInput> {
+}): Promise<BuiltExecDecisionInput> {
   const history = execHistory(context);
   const historyItems: DecisionInputItem[] = [];
   const request = latestUserRequest(context);
@@ -222,12 +250,13 @@ export async function buildExecDecisionInput({
   }
   const files = await readReferencedFiles({
     sandbox,
-    paths: unexplainedPaths({ command, history }),
+    paths: referencedPaths(command).map(path => resolveReferencedPath({ path, cwd })),
     maxFileChars: limits.maxFileChars,
   });
   return {
     prefix: [environmentMessage()],
     history: historyItems,
     pinned: [...files.map(fileItem), callItem(pendingCall)],
+    files,
   };
 }

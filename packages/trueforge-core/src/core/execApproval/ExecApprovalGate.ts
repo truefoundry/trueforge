@@ -3,7 +3,7 @@ import type { DecisionModel } from '../decision/IDecisionModel';
 import type { InternalEnrichedToolCall } from '../llm/LLMTypes';
 import { predicateRequest, readPredicate } from '../modelRouting/classification';
 import type { ContextMessage } from '../runtime/AgentThread.types';
-import { sandboxExecSchema, type ExecDecisionSandbox } from '../sandbox/Sandbox';
+import { sandboxExecSchema, type ExecDecisionSandbox, type SandboxExecInput } from '../sandbox/Sandbox';
 import { describeUnknownError } from '../util/errorLogFields';
 import { buildExecDecisionInput, type ExecDecisionLimits } from './execDecisionInput';
 import { EXEC_DECISION_QUESTION } from './question';
@@ -75,39 +75,44 @@ export class ExecApprovalGate {
     threadId: string;
   }): Promise<ExecVerdict> {
     const startedMs = Date.now();
-    const command = readCommand(input.call.function.arguments);
-    if (command === undefined) {
+    const execInput = readExecInput(input.call.function.arguments);
+    if (execInput === undefined) {
       return { outcome: 'review', reason: 'command arguments could not be read', decision: null };
     }
     let isTruncated: boolean | undefined;
     let verdict: ExecVerdict;
     let failure: unknown;
     try {
-      const classifier = await this.deps.classifier();
-      const { prefix, history, pinned } = await buildExecDecisionInput({
+      const { prefix, history, pinned, files } = await buildExecDecisionInput({
         context: input.context,
         pendingCall: input.call,
-        command,
+        command: execInput.command,
+        cwd: execInput.cwd,
         sandbox: input.sandbox,
         limits: this.deps.limits,
       });
-      const request = predicateRequest({
-        input: history,
-        prefix,
-        pinned,
-        name: EXEC_DECISION_QUESTION.name,
-        instructions: EXEC_DECISION_QUESTION.instructions,
-        contextLength: classifier.properties.contextLength,
-      });
-      isTruncated = request.isTruncated;
-      const decision = await classifier.client.create(request.body, {
-        metadata: {
-          'tfg.thread_id': input.threadId,
-          'tfg.usage_reason': 'exec_approval',
-          'tfg.model_type': 'fixed',
-        },
-      });
-      verdict = this.toVerdict(readPredicate({ decision, name: EXEC_DECISION_QUESTION.name }));
+      if (files.some(file => file.status !== 'read')) {
+        verdict = { outcome: 'review', reason: 'referenced file could not be read', decision: null };
+      } else {
+        const classifier = await this.deps.classifier();
+        const request = predicateRequest({
+          input: history,
+          prefix,
+          pinned,
+          name: EXEC_DECISION_QUESTION.name,
+          instructions: EXEC_DECISION_QUESTION.instructions,
+          contextLength: classifier.properties.contextLength,
+        });
+        isTruncated = request.isTruncated;
+        const decision = await classifier.client.create(request.body, {
+          metadata: {
+            'tfg.thread_id': input.threadId,
+            'tfg.usage_reason': 'exec_approval',
+            'tfg.model_type': 'fixed',
+          },
+        });
+        verdict = this.toVerdict(readPredicate({ decision, name: EXEC_DECISION_QUESTION.name }));
+      }
     } catch (error) {
       failure = error;
       verdict = { outcome: 'review', reason: 'classification failed', decision: null };
@@ -137,8 +142,8 @@ export class ExecApprovalGate {
   }
 }
 
-/** The shell command the call would run; undefined when the model's arguments are not readable as one. */
-function readCommand(args: string): string | undefined {
+/** The pending exec, or undefined when the model's arguments are not readable as one. */
+function readExecInput(args: string): SandboxExecInput | undefined {
   let parsed: unknown;
   try {
     parsed = JSON.parse(args);
@@ -146,5 +151,5 @@ function readCommand(args: string): string | undefined {
     return undefined;
   }
   const result = sandboxExecSchema.safeParse(parsed);
-  return result.success ? result.data.command : undefined;
+  return result.success ? result.data : undefined;
 }
