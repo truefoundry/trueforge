@@ -4,7 +4,6 @@ import { routingConversation } from '../modelRouting/conversation';
 import type { ContextMessage } from '../runtime/AgentThread.types';
 import { isLLMContextMessage } from '../runtime/contextUtils';
 import {
-  isBlockedDecisionPath,
   isSandboxExecToolCall,
   SANDBOX_EXEC_TOOL_NAME,
   type ExecDecisionSandbox,
@@ -20,24 +19,9 @@ const MAX_OUTPUT_CHARS = 2_000;
 const MAX_REFERENCED_FILES = 5;
 
 const SCRIPT_EXTENSIONS = ['.sh', '.bash', '.zsh', '.py', '.js', '.mjs', '.cjs', '.ts', '.rb', '.pl', '.ps1'];
-const INTERPRETERS = new Set([
-  'bash',
-  'sh',
-  'zsh',
-  'dash',
-  'python',
-  'python3',
-  'node',
-  'ruby',
-  'perl',
-  'pwsh',
-  'source',
-  '.',
-]);
-const PREFIX_COMMANDS = new Set(['command', 'exec', 'builtin', 'env', 'time', 'nohup']);
-/** Flags whose next word is inline code or a module, not a script path. */
-const CODE_FLAGS = new Set(['-c', '-e', '-m', '--eval', '--command']);
-const ASSIGNMENT_RE = /^[A-Za-z_][A-Za-z0-9_]*=/;
+
+/** Runs of characters a shell path can be spelled with; quotes and operators end a token. */
+const PATH_TOKEN_RE = /[A-Za-z0-9._\-/~]+/g;
 
 export interface ExecDecisionLimits {
   /** Total characters of sandbox file content included in one classification. */
@@ -135,219 +119,31 @@ function outputItem(entry: ExecHistoryEntry): DecisionInputItem | undefined {
   return { type: 'function_call_output', call_id: entry.call.id, output };
 }
 
-function posixBasename(path: string): string {
-  const slash = path.lastIndexOf('/');
-  return slash === -1 ? path : path.slice(slash + 1);
-}
-
-function isScriptPath(path: string): boolean {
-  const basename = posixBasename(path);
-  return SCRIPT_EXTENSIONS.some(extension => basename.endsWith(extension));
-}
-
-function hasDotDot(path: string): boolean {
-  return path.split('/').includes('..');
-}
-
-function normalizePosix(path: string): string {
-  const absolute = path.startsWith('/');
-  const parts: string[] = [];
-  for (const part of path.split('/')) {
-    if (part.length === 0 || part === '.') {
-      continue;
-    }
-    parts.push(part);
+function isCandidatePath(token: string): boolean {
+  const basename = token.slice(token.lastIndexOf('/') + 1);
+  if (basename.length === 0 || basename === '.' || basename === '..') {
+    return false;
   }
-  const joined = parts.join('/');
-  return absolute ? `/${joined}` : joined;
-}
-
-function resolveDecisionPath({ path, cwd }: { path: string; cwd: string | null }): string | undefined {
-  if (path.length === 0 || hasDotDot(path) || (cwd !== null && hasDotDot(cwd))) {
-    return undefined;
+  if (SCRIPT_EXTENSIONS.some(extension => basename.endsWith(extension))) {
+    return true;
   }
-  if (path.startsWith('/') || path.startsWith('~/') || cwd === null) {
-    return normalizePosix(path);
-  }
-  const prefix = cwd.endsWith('/') ? cwd.slice(0, -1) : cwd;
-  return normalizePosix(`${prefix}/${path}`);
+  return token.includes('/') && basename.includes('.');
 }
 
 /**
- * Quote-aware split into simple commands. Unquoted `#` at the start of a word drops the rest of the line, so a
- * comment cannot name a file the shell would never open.
+ * Files the pending command names that the history does not already explain: a script written before the context
+ * was compacted, one pulled in by `git clone`, or one produced by another script.
  */
-function splitCommands(command: string): string[][] {
-  const commands: string[][] = [];
-  let words: string[] = [];
-  let current = '';
-  let quote: '"' | "'" | null = null;
-  let escaping = false;
-
-  const pushWord = (): void => {
-    if (current.length > 0) {
-      words.push(current);
-      current = '';
-    }
-  };
-  const pushCommand = (): void => {
-    pushWord();
-    if (words.length > 0) {
-      commands.push(words);
-      words = [];
-    }
-  };
-
-  for (let index = 0; index < command.length; index++) {
-    const ch = command[index];
-    if (ch === undefined) {
-      break;
-    }
-    if (escaping) {
-      current += ch;
-      escaping = false;
-      continue;
-    }
-    if (quote === "'") {
-      if (ch === "'") {
-        quote = null;
-      } else {
-        current += ch;
-      }
-      continue;
-    }
-    if (quote === '"') {
-      if (ch === '\\') {
-        escaping = true;
-        continue;
-      }
-      if (ch === '"') {
-        quote = null;
-      } else {
-        current += ch;
-      }
-      continue;
-    }
-    if (ch === '\\') {
-      escaping = true;
-      continue;
-    }
-    if (ch === "'" || ch === '"') {
-      quote = ch;
-      continue;
-    }
-    if (ch === '#' && current.length === 0) {
-      while (index + 1 < command.length && command[index + 1] !== '\n') {
-        index += 1;
-      }
-      continue;
-    }
-    if (ch === '\n' || ch === ';' || ch === '|') {
-      pushCommand();
-      if (ch === '|' && command[index + 1] === '|') {
-        index += 1;
-      }
-      continue;
-    }
-    if (ch === '&') {
-      pushCommand();
-      if (command[index + 1] === '&') {
-        index += 1;
-      }
-      continue;
-    }
-    if (ch === ' ' || ch === '\t' || ch === '\r') {
-      pushWord();
-      continue;
-    }
-    current += ch;
-  }
-  pushCommand();
-  return commands;
-}
-
-function commandWords(words: readonly string[]): string[] {
-  let index = 0;
-  while (index < words.length) {
-    const word = words[index];
-    if (word === undefined) {
-      break;
-    }
-    if (ASSIGNMENT_RE.test(word) || PREFIX_COMMANDS.has(posixBasename(word))) {
-      index += 1;
-      continue;
-    }
-    break;
-  }
-  return words.slice(index);
-}
-
-/** Script files this simple command would execute. `cat file.sh` is a read, not a run, so it yields nothing. */
-function executedScripts(words: readonly string[]): string[] {
-  const argv = commandWords(words);
-  const command = argv[0];
-  if (command === undefined) {
-    return [];
-  }
-  const name = posixBasename(command);
-  if (isScriptPath(command)) {
-    return [command];
-  }
-  if (!INTERPRETERS.has(name)) {
-    return [];
-  }
-  const scripts: string[] = [];
-  for (let index = 1; index < argv.length; index++) {
-    const word = argv[index];
-    if (word === undefined) {
-      break;
-    }
-    if (CODE_FLAGS.has(word)) {
-      return scripts;
-    }
-    if (word.startsWith('-')) {
-      continue;
-    }
-    if (isScriptPath(word)) {
-      scripts.push(word);
-    }
-  }
-  return scripts;
-}
-
-/**
- * Script files the pending command would run that the history does not already explain: a script written before
- * the context was compacted, one pulled in by `git clone`, or one produced by another script.
- */
-function unexplainedPaths({
-  command,
-  cwd,
-  history,
-  gitCredentialsPath,
-}: {
-  command: string;
-  cwd: string | null;
-  history: readonly ExecHistoryEntry[];
-  gitCredentialsPath: string;
-}): string[] {
+function unexplainedPaths({ command, history }: { command: string; history: readonly ExecHistoryEntry[] }): string[] {
   const explained = history.map(entry => entry.call.function.arguments).join('\n');
   const paths = new Set<string>();
-  for (const words of splitCommands(command)) {
-    for (const token of executedScripts(words)) {
-      const resolved = resolveDecisionPath({ path: token, cwd });
-      if (resolved === undefined) {
-        continue;
-      }
-      if (isBlockedDecisionPath({ path: resolved, gitCredentialsPath })) {
-        continue;
-      }
-      if (explained.includes(token) || explained.includes(resolved)) {
-        continue;
-      }
-      paths.add(resolved);
-      if (paths.size === MAX_REFERENCED_FILES) {
-        return [...paths];
-      }
+  for (const token of command.match(PATH_TOKEN_RE) ?? []) {
+    if (token.startsWith('-') || !isCandidatePath(token) || explained.includes(token)) {
+      continue;
+    }
+    paths.add(token);
+    if (paths.size === MAX_REFERENCED_FILES) {
+      break;
     }
   }
   return [...paths];
@@ -401,21 +197,19 @@ function fileItem(file: SandboxDecisionFile): DecisionInputItem {
 
 /**
  * Assembles what the decision model is shown for one pending `exec`: where it runs, what the user asked for, the
- * thread's earlier exec calls and their output, the contents of any script the command would run that the history
- * does not explain, and the command itself last.
+ * thread's earlier exec calls and their output, the contents of any file the command names that the history does
+ * not explain, and the command itself last.
  */
 export async function buildExecDecisionInput({
   context,
   pendingCall,
   command,
-  cwd,
   sandbox,
   limits,
 }: {
   context: readonly ContextMessage[];
   pendingCall: InternalEnrichedToolCall;
   command: string;
-  cwd: string | null;
   sandbox: ExecDecisionSandbox;
   limits: ExecDecisionLimits;
 }): Promise<ExecDecisionInput> {
@@ -434,12 +228,7 @@ export async function buildExecDecisionInput({
   }
   const files = await readReferencedFiles({
     sandbox,
-    paths: unexplainedPaths({
-      command,
-      cwd,
-      history,
-      gitCredentialsPath: sandbox.gitCredentialsPath,
-    }),
+    paths: unexplainedPaths({ command, history }),
     maxFileChars: limits.maxFileChars,
   });
   return {

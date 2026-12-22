@@ -71,8 +71,8 @@ export class ExecApprovalGate {
     threadId: string;
   }): Promise<ExecVerdict> {
     const startedMs = Date.now();
-    const exec = readExec(input.call.function.arguments);
-    if (exec === undefined) {
+    const command = readCommand(input.call.function.arguments);
+    if (command === undefined) {
       return { outcome: 'review', reason: 'command arguments could not be read', decision: null };
     }
     let isTruncated: boolean | undefined;
@@ -83,8 +83,7 @@ export class ExecApprovalGate {
       const { prefix, history, pinned } = await buildExecDecisionInput({
         context: input.context,
         pendingCall: input.call,
-        command: exec.command,
-        cwd: exec.cwd,
+        command,
         sandbox: input.sandbox,
         limits: this.deps.limits,
       });
@@ -135,8 +134,8 @@ export class ExecApprovalGate {
   }
 }
 
-/** The shell command and cwd the call would run; undefined when the model's arguments are not readable. */
-function readExec(args: string): { command: string; cwd: string | null } | undefined {
+/** The shell command the call would run; undefined when the model's arguments are not readable as one. */
+function readCommand(args: string): string | undefined {
   let parsed: unknown;
   try {
     parsed = JSON.parse(args);
@@ -144,8 +143,5 @@ function readExec(args: string): { command: string; cwd: string | null } | undef
     return undefined;
   }
   const result = sandboxExecSchema.safeParse(parsed);
-  if (!result.success) {
-    return undefined;
-  }
-  return { command: result.data.command, cwd: result.data.cwd ?? null };
+  return result.success ? result.data.command : undefined;
 }
