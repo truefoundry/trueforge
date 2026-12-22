@@ -5,8 +5,8 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
-from .fqn_segment import FqnSegment
 from .model_properties import ModelProperties
+from .true_foundry_gateway_name import TrueFoundryGatewayName
 
 
 class TrueFoundryConfiguredModel(UncheckedBaseModel):
@@ -20,7 +20,7 @@ class TrueFoundryConfiguredModel(UncheckedBaseModel):
     Upstream, provider-specific identifier sent to the provider API.
     """
 
-    name: FqnSegment
+    name: TrueFoundryGatewayName
     properties: ModelProperties
 
     if IS_PYDANTIC_V2:

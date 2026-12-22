@@ -3,9 +3,9 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
-import { FqnSegment } from "./FqnSegment.js";
 import { ModelProviderAuth } from "./ModelProviderAuth.js";
 import { TrueFoundryConfiguredModel } from "./TrueFoundryConfiguredModel.js";
+import { TrueFoundryGatewayName } from "./TrueFoundryGatewayName.js";
 
 export const TrueFoundryModelProvider: core.serialization.ObjectSchema<
     serializers.TrueFoundryModelProvider.Raw,
@@ -14,7 +14,7 @@ export const TrueFoundryModelProvider: core.serialization.ObjectSchema<
     auth: ModelProviderAuth.optional(),
     baseUrl: core.serialization.property("base_url", core.serialization.string().optional()),
     models: core.serialization.list(TrueFoundryConfiguredModel),
-    name: FqnSegment,
+    name: TrueFoundryGatewayName,
     type: core.serialization.stringLiteral("truefoundry"),
 });
 
@@ -23,7 +23,7 @@ export declare namespace TrueFoundryModelProvider {
         auth?: ModelProviderAuth.Raw | null;
         base_url?: string | null;
         models: TrueFoundryConfiguredModel.Raw[];
-        name: FqnSegment.Raw;
+        name: TrueFoundryGatewayName.Raw;
         type: "truefoundry";
     }
 }

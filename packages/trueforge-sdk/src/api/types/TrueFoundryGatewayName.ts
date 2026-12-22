@@ -3,4 +3,4 @@
 /**
  * One half of a `provider/model` name. This is the name accepted by the TrueFoundry gateway.
  */
-export type FqnSegment = string;
+export type TrueFoundryGatewayName = string;

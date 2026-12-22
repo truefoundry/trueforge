@@ -1135,7 +1135,7 @@
             "type": "array"
           },
           "name": {
-            "$ref": "#/components/schemas/FqnSegment"
+            "$ref": "#/components/schemas/TrueFoundryGatewayName"
           },
           "type": {
             "enum": [
@@ -1684,12 +1684,12 @@
             "$ref": "#/components/schemas/ModelProviderManifest"
           },
           "name": {
-            "$ref": "#/components/schemas/FqnSegment"
+            "$ref": "#/components/schemas/TrueFoundryGatewayName"
           },
           "unavailable_models": {
             "description": "Selected model names no longer available in the gateway.",
             "items": {
-              "$ref": "#/components/schemas/FqnSegment"
+              "$ref": "#/components/schemas/TrueFoundryGatewayName"
             },
             "type": "array"
           }
@@ -2399,12 +2399,6 @@
           "name"
         ],
         "type": "object"
-      },
-      "FqnSegment": {
-        "description": "One half of a `provider/model` name. This is the name accepted by the TrueFoundry gateway.",
-        "minLength": 1,
-        "pattern": "^[^/\\s]+$",
-        "type": "string"
       },
       "GenerativeUIConfig": {
         "default": {
@@ -7092,7 +7086,7 @@
             "type": "string"
           },
           "name": {
-            "$ref": "#/components/schemas/FqnSegment"
+            "$ref": "#/components/schemas/TrueFoundryGatewayName"
           },
           "properties": {
             "$ref": "#/components/schemas/ModelProperties"
@@ -7104,6 +7098,12 @@
           "properties"
         ],
         "type": "object"
+      },
+      "TrueFoundryGatewayName": {
+        "description": "One half of a `provider/model` name. This is the name accepted by the TrueFoundry gateway.",
+        "minLength": 1,
+        "pattern": "^[^/\\s]+$",
+        "type": "string"
       },
       "TrueFoundryMCPServerManifest": {
         "additionalProperties": false,
@@ -7159,7 +7159,7 @@
             "type": "array"
           },
           "name": {
-            "$ref": "#/components/schemas/FqnSegment"
+            "$ref": "#/components/schemas/TrueFoundryGatewayName"
           },
           "type": {
             "enum": [

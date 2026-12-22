@@ -75,7 +75,7 @@ export const TrueFoundryGatewayNameSchema = z
   .min(1)
   .regex(/^[^/\s]+$/, 'must not contain "/" or whitespace')
   .describe('One half of a `provider/model` name. This is the name accepted by the TrueFoundry gateway.')
-  .openapi('FqnSegment');
+  .openapi('TrueFoundryGatewayName');
 
 export const ConfiguredModelSchema = z
   .object({

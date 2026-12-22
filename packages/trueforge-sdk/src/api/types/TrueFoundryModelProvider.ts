@@ -8,6 +8,6 @@ export interface TrueFoundryModelProvider {
     baseUrl?: string;
     /** Models selected from this gateway account (at least one). */
     models: TrueForge.TrueFoundryConfiguredModel[];
-    name: TrueForge.FqnSegment;
+    name: TrueForge.TrueFoundryGatewayName;
     type: "truefoundry";
 }

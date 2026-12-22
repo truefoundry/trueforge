@@ -3,22 +3,22 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
-import { FqnSegment } from "./FqnSegment.js";
 import { TrueFoundryConfiguredModel } from "./TrueFoundryConfiguredModel.js";
+import { TrueFoundryGatewayName } from "./TrueFoundryGatewayName.js";
 
 export const CatalogTrueFoundryModelProvider: core.serialization.ObjectSchema<
     serializers.CatalogTrueFoundryModelProvider.Raw,
     TrueForge.CatalogTrueFoundryModelProvider
 > = core.serialization.object({
     models: core.serialization.list(TrueFoundryConfiguredModel),
-    name: FqnSegment,
+    name: TrueFoundryGatewayName,
     type: core.serialization.stringLiteral("truefoundry"),
 });
 
 export declare namespace CatalogTrueFoundryModelProvider {
     export interface Raw {
         models: TrueFoundryConfiguredModel.Raw[];
-        name: FqnSegment.Raw;
+        name: TrueFoundryGatewayName.Raw;
         type: "truefoundry";
     }
 }

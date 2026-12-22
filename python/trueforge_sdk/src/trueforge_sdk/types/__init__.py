@@ -116,7 +116,6 @@ if typing.TYPE_CHECKING:
     from .finish_reason import FinishReason
     from .fireworks_model_provider import FireworksModelProvider
     from .fixed_model import FixedModel
-    from .fqn_segment import FqnSegment
     from .generative_ui_config import GenerativeUiConfig
     from .get_agent_code_snippets_response import GetAgentCodeSnippetsResponse
     from .get_agent_response import GetAgentResponse
@@ -334,6 +333,7 @@ if typing.TYPE_CHECKING:
     from .tool_response_required_event import ToolResponseRequiredEvent
     from .true_forge_system_tool_info import TrueForgeSystemToolInfo
     from .true_foundry_configured_model import TrueFoundryConfiguredModel
+    from .true_foundry_gateway_name import TrueFoundryGatewayName
     from .true_foundry_mcp_server_manifest import TrueFoundryMcpServerManifest
     from .true_foundry_model_provider import TrueFoundryModelProvider
     from .true_foundry_registry_skill import TrueFoundryRegistrySkill
@@ -490,7 +490,6 @@ _dynamic_imports: typing.Dict[str, str] = {
     "FinishReason": ".finish_reason",
     "FireworksModelProvider": ".fireworks_model_provider",
     "FixedModel": ".fixed_model",
-    "FqnSegment": ".fqn_segment",
     "GenerativeUiConfig": ".generative_ui_config",
     "GetAgentCodeSnippetsResponse": ".get_agent_code_snippets_response",
     "GetAgentResponse": ".get_agent_response",
@@ -708,6 +707,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ToolResponseRequiredEvent": ".tool_response_required_event",
     "TrueForgeSystemToolInfo": ".true_forge_system_tool_info",
     "TrueFoundryConfiguredModel": ".true_foundry_configured_model",
+    "TrueFoundryGatewayName": ".true_foundry_gateway_name",
     "TrueFoundryMcpServerManifest": ".true_foundry_mcp_server_manifest",
     "TrueFoundryModelProvider": ".true_foundry_model_provider",
     "TrueFoundryRegistrySkill": ".true_foundry_registry_skill",
@@ -888,7 +888,6 @@ __all__ = [
     "FinishReason",
     "FireworksModelProvider",
     "FixedModel",
-    "FqnSegment",
     "GenerativeUiConfig",
     "GetAgentCodeSnippetsResponse",
     "GetAgentResponse",
@@ -1106,6 +1105,7 @@ __all__ = [
     "ToolResponseRequiredEvent",
     "TrueForgeSystemToolInfo",
     "TrueFoundryConfiguredModel",
+    "TrueFoundryGatewayName",
     "TrueFoundryMcpServerManifest",
     "TrueFoundryModelProvider",
     "TrueFoundryRegistrySkill",

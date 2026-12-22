@@ -7,6 +7,6 @@ export interface TrueFoundryConfiguredModel {
     canonicalModel?: string;
     /** Upstream, provider-specific identifier sent to the provider API. */
     modelId: string;
-    name: TrueForge.FqnSegment;
+    name: TrueForge.TrueFoundryGatewayName;
     properties: TrueForge.ModelProperties;
 }
