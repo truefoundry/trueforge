@@ -110,15 +110,42 @@ function fileDataUri(size: number): string {
 
 describe('turns', () => {
   describe('stored attachment preparation', () => {
-    it('keeps the threshold inline and uploads files one byte over it', async () => {
+    it('keeps every file inline when their total size equals the threshold', async () => {
+      const putObject: IObjectStore['putObject'] = jest.fn(() => Promise.resolve());
+      const messages = [
+        {
+          type: 'user.message',
+          content: [{ type: 'file', name: 'first.bin', data: fileDataUri(40_000) }],
+        },
+        {
+          type: 'user.message',
+          content: [{ type: 'file', name: 'second.bin', data: fileDataUri(62_400) }],
+        },
+      ] satisfies ArtifactResolvedUserMessage[];
+
+      const result = await prepareStoredAttachments({
+        messages,
+        objectStore: objectStore({ putObject }),
+        tenant_id: 'tenant-1',
+        session_id: 'session-1',
+        writes_enabled: true,
+        inline_max_bytes: 102_400,
+      });
+
+      expect(result).toEqual(messages);
+      expect(putObject).not.toHaveBeenCalled();
+    });
+
+    it('uploads every file when their total size is one byte over the threshold', async () => {
       const putObject: IObjectStore['putObject'] = jest.fn(() => Promise.resolve());
       const result = await prepareStoredAttachments({
         messages: [
           {
             type: 'user.message',
             content: [
-              { type: 'file', name: 'inline.bin', data: fileDataUri(102_400) },
-              { type: 'file', name: 'stored.bin', data: fileDataUri(102_401) },
+              { type: 'file', name: 'small.bin', data: fileDataUri(1) },
+              { type: 'text', text: 'between files' },
+              { type: 'file', name: 'large.bin', data: fileDataUri(102_400) },
             ],
           },
         ],
@@ -129,21 +156,28 @@ describe('turns', () => {
         inline_max_bytes: 102_400,
       });
 
-      expect(result.messages?.[0]?.content).toEqual([
-        { type: 'file', name: 'inline.bin', data: fileDataUri(102_400) },
+      expect(result?.[0]?.content).toEqual([
         expect.objectContaining({
           type: 'attachment',
-          name: 'stored.bin',
+          name: 'small.bin',
           mime_type: 'application/octet-stream',
-          size_bytes: 102_401,
+          size_bytes: 1,
+        }),
+        { type: 'text', text: 'between files' },
+        expect.objectContaining({
+          type: 'attachment',
+          name: 'large.bin',
+          mime_type: 'application/octet-stream',
+          size_bytes: 102_400,
         }),
       ]);
-      expect(putObject).toHaveBeenCalledTimes(1);
-      expect(putObject).toHaveBeenCalledWith(
+      expect(putObject).toHaveBeenCalledTimes(2);
+      expect(putObject).toHaveBeenNthCalledWith(
+        1,
         expect.objectContaining({
           body: expect.any(Uint8Array),
           content_type: 'application/octet-stream',
-          metadata: { name_b64: Buffer.from('stored.bin').toString('base64') },
+          metadata: { name_b64: Buffer.from('small.bin').toString('base64') },
         }),
       );
     });
@@ -166,7 +200,7 @@ describe('turns', () => {
           writes_enabled: writesEnabled,
           inline_max_bytes: 102_400,
         }),
-      ).resolves.toEqual({ messages: [message], created_attachment_ids: [] });
+      ).resolves.toEqual([message]);
     });
 
     it('reuses only metadata read through the session-scoped resolver', async () => {
@@ -192,7 +226,7 @@ describe('turns', () => {
         inline_max_bytes: 102_400,
       });
 
-      expect(result.messages?.[0]?.content).toEqual([
+      expect(result?.[0]?.content).toEqual([
         {
           type: 'attachment',
           attachment_id: 'attachment-1',
@@ -210,7 +244,57 @@ describe('turns', () => {
       });
     });
 
-    it('removes objects uploaded earlier in a failed preparation', async () => {
+    it('uploads no more than three files concurrently', async () => {
+      let activeUploads = 0;
+      let maxActiveUploads = 0;
+      const releases: (() => void)[] = [];
+      const putObject: IObjectStore['putObject'] = jest.fn(
+        () =>
+          new Promise<void>(resolve => {
+            activeUploads += 1;
+            maxActiveUploads = Math.max(maxActiveUploads, activeUploads);
+            releases.push(() => {
+              activeUploads -= 1;
+              resolve();
+            });
+          }),
+      );
+
+      const preparation = prepareStoredAttachments({
+        messages: [
+          {
+            type: 'user.message',
+            content: Array.from({ length: 5 }, (_, index) => ({
+              type: 'file' as const,
+              name: `file-${String(index)}.bin`,
+              data: fileDataUri(1),
+            })),
+          },
+        ],
+        objectStore: objectStore({ putObject }),
+        tenant_id: 'tenant-1',
+        session_id: 'session-1',
+        writes_enabled: true,
+        inline_max_bytes: 1,
+      });
+
+      expect(putObject).toHaveBeenCalledTimes(3);
+      expect(activeUploads).toBe(3);
+      releases.shift()?.();
+      await Promise.resolve();
+      expect(putObject).toHaveBeenCalledTimes(4);
+      releases.shift()?.();
+      await Promise.resolve();
+      expect(putObject).toHaveBeenCalledTimes(5);
+      for (const release of releases) {
+        release();
+      }
+
+      await expect(preparation).resolves.toHaveLength(1);
+      expect(maxActiveUploads).toBe(3);
+    });
+
+    it('propagates upload failure without deleting uploaded objects', async () => {
       let uploadCount = 0;
       const putObject: IObjectStore['putObject'] = jest.fn(() => {
         uploadCount += 1;
@@ -237,10 +321,7 @@ describe('turns', () => {
         }),
       ).rejects.toThrow('upload failed');
 
-      expect(deleteObject).toHaveBeenCalledTimes(1);
-      expect(deleteObject).toHaveBeenCalledWith({
-        relative_path: expect.stringMatching(/^attachments\/tenant-1\/session-1\//),
-      });
+      expect(deleteObject).not.toHaveBeenCalled();
     });
   });
 

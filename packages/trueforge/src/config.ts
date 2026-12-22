@@ -915,12 +915,12 @@ export interface SharedServerConfiguration {
    */
   MAX_REQUEST_BODY_BYTES: number;
   /**
-   * Max decoded bytes for an attachment to remain inline.
+   * Max total decoded file bytes for a turn to keep all new files inline.
    * Env: `ATTACHMENT_INLINE_MAX_BYTES`. Default 102400 (100 KiB).
    */
   ATTACHMENT_INLINE_MAX_BYTES: number;
   /**
-   * Store attachments above the inline limit in the configured object store.
+   * Store all new turn files when their total decoded size exceeds the inline limit.
    * Env: `ATTACHMENT_OBJECT_STORE_WRITES_ENABLED`. Default false.
    */
   ATTACHMENT_OBJECT_STORE_WRITES_ENABLED: boolean;

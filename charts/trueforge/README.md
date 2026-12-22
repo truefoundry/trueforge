@@ -139,8 +139,8 @@ per-deployment entries.
 
 ## Attachment object storage
 
-Attachments stay inline by default. To store decoded attachments larger than
-100 KiB in the configured object store, set these values through `env`:
+Attachments stay inline by default. To store all new files when their total
+decoded size for a turn exceeds 100 KiB, set these values through `env`:
 
 ```yaml
 env:

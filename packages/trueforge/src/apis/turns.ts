@@ -154,8 +154,11 @@ const FORBIDDEN_SESSION_ACCESS = 'Only the session creator can access this sessi
 const FORBIDDEN_CREATE_TURN = 'Only the session creator can create turns';
 const MAX_OWNERSHIP_ATTEMPTS = 3;
 const MAX_ATTACHMENT_CACHE_BYTES = 25 * 1024 * 1024;
+const ATTACHMENT_UPLOAD_CONCURRENCY = 3;
 const ATTACHMENT_NAME_METADATA_KEY = 'name_b64';
 const INLINE_ATTACHMENT_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif']);
+
+type FileContentPart = Extract<UserContentPart, { type: 'file' }>;
 
 function storedAttachmentFromMetadata(input: {
   attachment_id: string;
@@ -187,43 +190,50 @@ function storedAttachmentFromMetadata(input: {
   };
 }
 
-async function rollbackCreatedAttachments(input: {
-  objectStore: IObjectStore | undefined;
+async function uploadStoredFiles(input: {
+  objectStore: IObjectStore;
   tenant_id: string;
   session_id: string;
-  attachment_ids: readonly string[];
-  cause: unknown;
-}): Promise<never> {
-  const objectStore = input.objectStore;
-  if (objectStore === undefined || input.attachment_ids.length === 0) {
-    throw input.cause;
-  }
+  files: readonly {
+    part: FileContentPart;
+    decoded: ReturnType<typeof decodeFileDataUri>;
+    attachment_id: string;
+  }[];
+}): Promise<void> {
+  let nextIndex = 0;
+  let uploadFailed = false;
+  const uploadNext = async (): Promise<void> => {
+    while (!uploadFailed) {
+      const file = input.files[nextIndex];
+      nextIndex += 1;
+      if (file === undefined) {
+        return;
+      }
+      try {
+        await input.objectStore.putObject({
+          relative_path: attachmentObjectKey({
+            tenant_id: input.tenant_id,
+            session_id: input.session_id,
+            attachment_id: file.attachment_id,
+          }),
+          body: file.decoded.body,
+          content_type: file.decoded.mime_type,
+          metadata: { [ATTACHMENT_NAME_METADATA_KEY]: Buffer.from(file.part.name, 'utf8').toString('base64') },
+        });
+      } catch (error) {
+        uploadFailed = true;
+        throw error;
+      }
+    }
+  };
   const results = await Promise.allSettled(
-    input.attachment_ids.map(attachment_id =>
-      objectStore.deleteObject({
-        relative_path: attachmentObjectKey({
-          tenant_id: input.tenant_id,
-          session_id: input.session_id,
-          attachment_id,
-        }),
-      }),
-    ),
+    Array.from({ length: Math.min(ATTACHMENT_UPLOAD_CONCURRENCY, input.files.length) }, uploadNext),
   );
-  const cleanupErrors: unknown[] = [];
   for (const result of results) {
     if (result.status === 'rejected') {
-      const cleanupError: unknown = result.reason;
-      cleanupErrors.push(cleanupError);
+      throw result.reason;
     }
   }
-  if (cleanupErrors.length === 0) {
-    throw input.cause;
-  }
-  throw new AggregateError(
-    [input.cause, ...cleanupErrors],
-    'Turn preparation failed and newly uploaded attachments could not be fully removed',
-    { cause: input.cause },
-  );
 }
 
 export async function prepareStoredAttachments(input: {
@@ -233,9 +243,9 @@ export async function prepareStoredAttachments(input: {
   session_id: string;
   writes_enabled: boolean;
   inline_max_bytes: number;
-}): Promise<{ messages: UserMessage[] | undefined; created_attachment_ids: string[] }> {
+}): Promise<UserMessage[] | undefined> {
   if (input.messages === undefined) {
-    return { messages: undefined, created_attachment_ids: [] };
+    return undefined;
   }
   const resolver =
     input.objectStore === undefined
@@ -245,78 +255,83 @@ export async function prepareStoredAttachments(input: {
           tenant_id: input.tenant_id,
           session_id: input.session_id,
         });
-  const createdAttachmentIds: string[] = [];
-  const messages: UserMessage[] = [];
-  try {
-    for (const message of input.messages) {
-      if (typeof message.content === 'string') {
-        messages.push({ type: message.type, content: message.content });
-        continue;
-      }
-      const content: UserContentPart[] = [];
+  const files: { part: FileContentPart; decoded: ReturnType<typeof decodeFileDataUri> }[] = [];
+  const resolvedAttachments = new Map<object, AttachmentContentPart>();
+  for (const message of input.messages) {
+    if (typeof message.content !== 'string') {
       for (const part of message.content) {
-        if (part.type === 'attachment') {
+        if (part.type === 'file') {
+          files.push({ part, decoded: decodeFileDataUri(part.data) });
+        } else if (part.type === 'attachment') {
           if (resolver === undefined) {
             throw new HTTPException(404, { message: `Attachment not found: ${part.attachment_id}` });
           }
-          content.push(
+          resolvedAttachments.set(
+            part,
             storedAttachmentFromMetadata({
               attachment_id: part.attachment_id,
               metadata: await resolver.getMetadata({ attachment_id: part.attachment_id }),
             }),
           );
-          continue;
         }
-        if (part.type !== 'file') {
-          content.push(part);
-          continue;
-        }
-        const decoded = decodeFileDataUri(part.data);
-        if (
-          input.objectStore === undefined ||
-          !input.writes_enabled ||
-          decoded.body.byteLength <= input.inline_max_bytes
-        ) {
-          content.push(part);
-          continue;
-        }
-        if (decoded.body.byteLength > MAX_ATTACHMENT_CACHE_BYTES) {
-          throw new HTTPException(413, {
-            message: `Attachment exceeds the ${String(MAX_ATTACHMENT_CACHE_BYTES)} byte object-store limit`,
-          });
-        }
-        const attachmentId = newId();
-        await input.objectStore.putObject({
-          relative_path: attachmentObjectKey({
-            tenant_id: input.tenant_id,
-            session_id: input.session_id,
-            attachment_id: attachmentId,
-          }),
-          body: decoded.body,
-          content_type: decoded.mime_type,
-          metadata: { [ATTACHMENT_NAME_METADATA_KEY]: Buffer.from(part.name, 'utf8').toString('base64') },
-        });
-        createdAttachmentIds.push(attachmentId);
-        content.push({
-          type: 'attachment',
-          attachment_id: attachmentId,
-          name: part.name,
-          mime_type: decoded.mime_type,
-          size_bytes: decoded.body.byteLength,
-        });
       }
-      messages.push({ type: message.type, content });
     }
-    return { messages, created_attachment_ids: createdAttachmentIds };
-  } catch (error) {
-    return rollbackCreatedAttachments({
-      objectStore: input.objectStore,
+  }
+  const totalFileBytes = files.reduce((total, file) => total + file.decoded.body.byteLength, 0);
+  const objectStore = input.objectStore;
+  const shouldStoreFiles = objectStore !== undefined && input.writes_enabled && totalFileBytes > input.inline_max_bytes;
+  const storedFiles = new Map<FileContentPart, AttachmentContentPart>();
+  if (objectStore !== undefined && shouldStoreFiles) {
+    const uploads = files.map(file => ({ ...file, attachment_id: newId() }));
+    await uploadStoredFiles({
+      objectStore,
       tenant_id: input.tenant_id,
       session_id: input.session_id,
-      attachment_ids: createdAttachmentIds,
-      cause: error,
+      files: uploads,
     });
+    for (const file of uploads) {
+      storedFiles.set(file.part, {
+        type: 'attachment',
+        attachment_id: file.attachment_id,
+        name: file.part.name,
+        mime_type: file.decoded.mime_type,
+        size_bytes: file.decoded.body.byteLength,
+      });
+    }
   }
+  const messages: UserMessage[] = [];
+  for (const message of input.messages) {
+    if (typeof message.content === 'string') {
+      messages.push({ type: message.type, content: message.content });
+      continue;
+    }
+    const content: UserContentPart[] = [];
+    for (const part of message.content) {
+      if (part.type === 'attachment') {
+        const resolvedAttachment = resolvedAttachments.get(part);
+        if (resolvedAttachment === undefined) {
+          throw new Error(`Resolved attachment result missing for ${part.attachment_id}`);
+        }
+        content.push(resolvedAttachment);
+        continue;
+      }
+      if (part.type !== 'file') {
+        content.push(part);
+        continue;
+      }
+      if (!shouldStoreFiles) {
+        content.push(part);
+        continue;
+      }
+      const storedFile = storedFiles.get(part);
+      if (storedFile === undefined) {
+        throw new Error(`Stored attachment result missing for ${part.name}`);
+      }
+      content.push(storedFile);
+    }
+    messages.push({ type: message.type, content });
+  }
+  return messages;
 }
 
 export function toWireTurn(record: TurnRecordWithoutSnapshot): Turn {
@@ -1207,39 +1222,15 @@ export async function beginTurnExecution<TTransaction>(
 
   // Freeze the predecessor in the store and leave its generator parked. A paused previous
   // turn stays in memory until the keepalive timer offloads it. That is deliberate.
-  let turn: TurnHandle<TTransaction>;
-  try {
-    turn = await session.createTurn({
-      turn_id: turnId,
-      active_executor_id: configuration.EXECUTOR_ID,
-      resolver,
-      abortController,
-      previous_turn_id: previousTurnId,
-      input: preparedAttachments.messages,
-      update_session_title_if_not_exist: title,
-    });
-  } catch (error) {
-    let turnWasNotPersisted: boolean;
-    try {
-      turnWasNotPersisted = (await session.getTurn(turnId)) === undefined;
-    } catch (verificationError) {
-      deps.logger.warn('Could not verify turn persistence after create failed; retaining uploaded attachments', {
-        turn_id: turnId,
-        ...extractErrorLogFields(verificationError),
-      });
-      throw error;
-    }
-    if (!turnWasNotPersisted) {
-      throw error;
-    }
-    return rollbackCreatedAttachments({
-      objectStore,
-      tenant_id: tenantId,
-      session_id: sessionId,
-      attachment_ids: preparedAttachments.created_attachment_ids,
-      cause: error,
-    });
-  }
+  const turn = await session.createTurn({
+    turn_id: turnId,
+    active_executor_id: configuration.EXECUTOR_ID,
+    resolver,
+    abortController,
+    previous_turn_id: previousTurnId,
+    input: preparedAttachments,
+    update_session_title_if_not_exist: title,
+  });
 
   // A new turn is running immediately. Pause and the later resume are handled from the drain.
   executionTimeout.start();
