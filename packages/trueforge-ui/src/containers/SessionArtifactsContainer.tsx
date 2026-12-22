@@ -185,7 +185,6 @@ export function SessionArtifactsContainer() {
             foldersWithOpenFile={foldersWithOpenFile}
             shareEnabled={canManageSession}
             onOpen={artifact => openArtifact(artifact)}
-            onShowMore={() => track(AnalyticsEvents.Artifact.SESSION_CARD_SHOW_MORE)}
             renderFolderFiles={renderFolderFiles}
             onToggleFolder={artifact =>
               track(AnalyticsEvents.Artifact.SESSION_CARD_FOLDER_TOGGLED, { artifact_id: artifact.id })

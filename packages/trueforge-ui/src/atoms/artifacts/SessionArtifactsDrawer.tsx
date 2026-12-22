@@ -4,24 +4,28 @@ import type { ReactNode } from 'react';
 
 import type { Artifact } from '../../server/types.js';
 import { useSlot } from '../../theme/SlotsProvider.js';
+import type { SessionOutputFile } from '../../utils/sessionSandboxOutputs.js';
 import { SideDrawer } from '../primitives/SideDrawer.js';
 
 export type SessionArtifactsDrawerProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Remounts list UI ("Show more", open folders) when the viewed session changes. */
+  /** Remounts list UI (open folders) when the viewed session changes. */
   sessionId: string;
   artifacts: Artifact[];
   /** True until the first list arrives. */
   loading?: boolean;
   selectedKey: string | undefined;
   onOpenArtifact: (artifact: Artifact) => void;
-  onShowMore?: () => void;
   renderFolderFiles?: (artifact: Artifact) => ReactNode;
   onToggleFolder?: (artifact: Artifact) => void;
   foldersWithOpenFile?: ReadonlySet<string>;
   /** When false, hides per-artifact share controls. Defaults to true. */
   shareEnabled?: boolean;
+  /** Sandbox-generated files for this session (same Outputs list as the chat panel). */
+  outputFiles?: readonly SessionOutputFile[];
+  selectedOutputPath?: string;
+  onOpenOutput?: (file: SessionOutputFile) => void;
   /** Right-pane preview (FilePreviewHost) or empty-state placeholder. */
   preview: ReactNode;
 };
@@ -35,11 +39,13 @@ export function SessionArtifactsDrawer({
   loading = false,
   selectedKey,
   onOpenArtifact,
-  onShowMore,
   renderFolderFiles,
   onToggleFolder,
   foldersWithOpenFile,
   shareEnabled = true,
+  outputFiles = [],
+  selectedOutputPath,
+  onOpenOutput,
   preview,
 }: SessionArtifactsDrawerProps) {
   const SessionArtifactsCard = useSlot('SessionArtifactsCard');
@@ -62,11 +68,14 @@ export function SessionArtifactsDrawer({
             selectedKey={selectedKey}
             onOpen={onOpenArtifact}
             shareEnabled={shareEnabled}
-            {...(onShowMore === undefined ? {} : { onShowMore })}
+            outputFiles={outputFiles}
+            {...(selectedOutputPath === undefined ? {} : { selectedOutputPath })}
+            {...(onOpenOutput === undefined ? {} : { onOpenOutput })}
             {...(renderFolderFiles === undefined ? {} : { renderFolderFiles })}
             {...(onToggleFolder === undefined ? {} : { onToggleFolder })}
             {...(foldersWithOpenFile === undefined ? {} : { foldersWithOpenFile })}
-            className="max-h-none w-full rounded-none border-0 p-0 shadow-none"
+            uncapped
+            className="w-full"
           />
         </div>
         <div data-slot="aui_file-preview-row" className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
