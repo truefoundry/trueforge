@@ -140,12 +140,6 @@ export function createOperationMetrics(registry: Registry): OperationMetrics {
     help: 'Page errors returned by a successful Parallel extract',
     registers: [registry],
   });
-  const artifactOperations = new Counter({
-    name: 'tfg_artifact_operations_total',
-    help: 'Artifact push, pull, list, and update tool calls',
-    labelNames: ['operation', 'outcome'],
-    registers: [registry],
-  });
   const artifactDuration = new Histogram({
     name: 'tfg_artifact_operation_duration_seconds',
     help: 'Artifact tool call duration in seconds',
@@ -262,7 +256,6 @@ export function createOperationMetrics(registry: Registry): OperationMetrics {
       parallelPartialErrors.inc(count);
     },
     recordArtifactOperation({ operation, outcome, durationSeconds }): void {
-      artifactOperations.inc({ operation, outcome });
       artifactDuration.observe({ operation, outcome }, durationSeconds);
     },
     recordServiceFoundryRequest({ operation, outcome, statusClass, durationSeconds }): void {

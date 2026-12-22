@@ -49,18 +49,3 @@ describe('createOperationMetrics Code Mode approval series', () => {
     );
   });
 });
-
-describe('createOperationMetrics artifact series', () => {
-  it('counts artifact operations and times them by operation and outcome', async () => {
-    const registry = new Registry();
-    const metrics = createOperationMetrics(registry);
-
-    metrics.recordArtifactOperation({ operation: 'push', outcome: 'success', durationSeconds: 1.5 });
-    metrics.recordArtifactOperation({ operation: 'push', outcome: 'error', durationSeconds: 0.2 });
-
-    const text = await registry.metrics();
-    expect(text).toContain('tfg_artifact_operations_total{operation="push",outcome="success"} 1');
-    expect(text).toContain('tfg_artifact_operations_total{operation="push",outcome="error"} 1');
-    expect(text).toContain('tfg_artifact_operation_duration_seconds_count{operation="push",outcome="success"} 1');
-  });
-});

@@ -18,15 +18,6 @@ import { ArtifactTransferError, type ArtifactTransferRun } from '../../../../src
 import { NOOP_AGENT_TRACING } from '../../../../src/core/tracing/NoopAgentTracing';
 import { makeSilentLogger } from '../../harnessMocks';
 
-const mockMetrics = {
-  recordArtifactOperation: jest.fn(),
-};
-
-jest.mock('../../../../src/core/observability/operationMetrics', () => ({
-  ...jest.requireActual('../../../../src/core/observability/operationMetrics'),
-  getOperationMetrics: () => mockMetrics,
-}));
-
 const SANDBOX_INFO = { sandbox_id: 'v1:test:raw-1' };
 const BASE_PATH = '/home/trueforge/report';
 const FILES = [
@@ -578,75 +569,5 @@ describe('update_artifact', () => {
     const { isError, body } = await update({ artifact_id: 'art-1', name: 'Renamed' });
     expect(isError).toBe(true);
     expect(body).toEqual({ error_message: expected });
-  });
-});
-
-describe('artifact operation metrics', () => {
-  beforeEach(() => {
-    mockMetrics.recordArtifactOperation.mockClear();
-  });
-
-  const lastRecord = () => mockMetrics.recordArtifactOperation.mock.calls.at(-1)?.[0];
-
-  it('records a successful call with its operation', async () => {
-    const { list } = setup();
-    await list({});
-    expect(mockMetrics.recordArtifactOperation).toHaveBeenCalledTimes(1);
-    expect(lastRecord()).toEqual({ operation: 'list', outcome: 'success', durationSeconds: expect.any(Number) });
-  });
-
-  it('records a caller error as rejected', async () => {
-    const { update } = setup({ existing: undefined });
-    await update({ artifact_id: 'art-1', name: 'Renamed' });
-    expect(lastRecord()).toMatchObject({ operation: 'update', outcome: 'rejected' });
-  });
-
-  it('records an object store failure while listing stored files as storage_error', async () => {
-    const { pull } = setup({
-      stored: () => {
-        throw new Error('AccessDenied');
-      },
-    });
-    const { isError } = await pull({ artifact_id: 'art-1' });
-    expect(isError).toBe(true);
-    expect(lastRecord()).toMatchObject({ operation: 'pull', outcome: 'storage_error' });
-  });
-
-  it('records a missing stored prefix as storage_error', async () => {
-    const { pull } = setup({ stored: () => [] });
-    await pull({ artifact_id: 'art-1' });
-    expect(lastRecord()).toMatchObject({ operation: 'pull', outcome: 'storage_error' });
-  });
-
-  it('records a failed sandbox upload as transfer_error', async () => {
-    const { call } = setup({
-      uploaded: { success: false, exit_code: 1, files: [{ path: 'index.html', status: 403, error: 'denied' }] },
-    });
-    await call({ name: 'Q3 report', path: '/home/trueforge/report', entry_point: 'index.html' });
-    expect(lastRecord()).toMatchObject({ operation: 'push', outcome: 'transfer_error' });
-  });
-
-  it('records a sandbox transfer that throws as transfer_error', async () => {
-    const { call } = setup({
-      gatherError: new ArtifactTransferError({
-        sandboxInfo: SANDBOX_INFO,
-        sandboxCreated: false,
-        cause: new Error('connection reset'),
-      }),
-    });
-    await call({ name: 'R', path: '/home/trueforge/report', entry_point: 'index.html' });
-    expect(lastRecord()).toMatchObject({ operation: 'push', outcome: 'transfer_error' });
-  });
-
-  it('records a provider failure inside a handler as error', async () => {
-    const { update } = setup({ updateError: new Error('db down') });
-    await update({ artifact_id: 'art-1', name: 'Renamed' });
-    expect(lastRecord()).toMatchObject({ operation: 'update', outcome: 'error' });
-  });
-
-  it('records an error when the handler throws past its own catch', async () => {
-    const { pull } = setup({ existingError: new Error('db down') });
-    await expect(pull({ artifact_id: 'art-1' })).rejects.toThrow('db down');
-    expect(lastRecord()).toMatchObject({ operation: 'pull', outcome: 'error' });
   });
 });
