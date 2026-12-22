@@ -7,7 +7,7 @@ import { isSettingsSectionEnabled } from '../../server/serverChrome.js';
 import { useOptionalCatalogServer, useServerCapabilities } from '../../server/ServerContext.js';
 import { useOptionalShellMode } from '../../server/ShellModeContext.js';
 import type { ConnectorState } from '../../server/types.js';
-import { Button } from '../primitives/Button.js';
+import { Checkbox } from '../primitives/Checkbox.js';
 import { WEB_SEARCH_ONE_WAY_OFF_HINT, WEB_SEARCH_UNAVAILABLE_HINT, webSearchGate } from './agentCapabilities.js';
 import {
   ARTIFACTS_BUILTIN_DESCRIPTION,
@@ -144,6 +144,7 @@ export function DraftConnectorsPanel({
   const selectedFilteredConnectors = filteredConnectors.filter(c => selectedMcpIds.has(c.id));
   const showBulkAction = bulkSelectableConnectors.length > 0 || selectedFilteredConnectors.length > 0;
   const allBulkSelected = showBulkAction && bulkSelectableConnectors.every(c => selectedMcpIds.has(c.id));
+  const someSelected = selectedFilteredConnectors.length > 0;
 
   const handleSelectAll = () => {
     onSetConnectorsSelected(
@@ -178,11 +179,20 @@ export function DraftConnectorsPanel({
     <div className="flex min-h-0 flex-1 flex-col px-3 py-4">
       <CatalogSearchField value={query} onChange={setQuery} placeholder="Search connectors..." />
       {showBulkAction ? (
-        <div className="flex justify-end pb-1">
-          <Button.Ghost type="button" size="small" onClick={handleSelectAll}>
-            {allBulkSelected ? 'Deselect all' : 'Select all'}
-          </Button.Ghost>
-        </div>
+        <button
+          type="button"
+          role="menuitemcheckbox"
+          aria-label="Select all connectors"
+          aria-checked={allBulkSelected ? true : someSelected ? 'mixed' : false}
+          className="hover:bg-ghost-button-hover border-border mb-1 flex w-full cursor-pointer items-center gap-2 rounded-md border-b px-2 py-2 text-left"
+          onClick={handleSelectAll}
+        >
+          <span className="text-text-primary flex-1 text-sm font-medium">Select all connectors</span>
+          <span className="text-text-secondary text-xs">
+            {selectedFilteredConnectors.length} of {filteredConnectors.length} selected
+          </span>
+          <Checkbox checked={allBulkSelected} indeterminate={someSelected && !allBulkSelected} />
+        </button>
       ) : null}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {showTrueforgeBuiltin || showWebSearchBuiltin || showArtifactsBuiltin ? (

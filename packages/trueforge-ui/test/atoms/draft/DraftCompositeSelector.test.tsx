@@ -242,10 +242,16 @@ describe('DraftCompositeSelector', () => {
     renderSelector({ track });
     openAddMenu();
     openSubmenu(/Connectors/);
-    fireEvent.click(await screen.findByRole('button', { name: 'Select all' }));
+    const selectAll = await screen.findByRole('menuitemcheckbox', { name: 'Select all connectors' });
+    expect(selectAll).toHaveAttribute('aria-checked', 'mixed');
+    expect(selectAll).toHaveTextContent('1 of 2 selected');
+    fireEvent.click(selectAll);
 
     expect(screen.getByRole('menuitemcheckbox', { name: /GitHub/ })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByRole('button', { name: 'Deselect all' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Select all connectors' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
     expect(track).toHaveBeenCalledWith(AnalyticsEvents.Composer.CONNECTORS_SELECT_ALL, { selected: true, count: 2 });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300);
@@ -273,7 +279,7 @@ describe('DraftCompositeSelector', () => {
     openSubmenu(/Connectors/);
     await screen.findByRole('menuitemcheckbox', { name: /GitHub/ });
     fireEvent.change(screen.getByPlaceholderText('Search connectors...'), { target: { value: 'git' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Deselect all' }));
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Select all connectors' }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300);
     });
@@ -298,7 +304,7 @@ describe('DraftCompositeSelector', () => {
     });
     openAddMenu();
     openSubmenu(/Connectors/);
-    fireEvent.click(await screen.findByRole('button', { name: 'Deselect all' }));
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Select all connectors' }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300);
     });
@@ -319,7 +325,7 @@ describe('DraftCompositeSelector', () => {
     });
     openAddMenu();
     openSubmenu(/Connectors/);
-    fireEvent.click(await screen.findByRole('button', { name: 'Select all' }));
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Select all connectors' }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300);
     });
