@@ -500,7 +500,7 @@ client.agents.delete(
 </details>
 
 ## Artifacts
-<details><summary><code>client.artifacts.<a href="src/trueforge_sdk/artifacts/client.py#L34-L79">list</a>(...) -> ListArtifactsResponse</code></summary>
+<details><summary><code>client.artifacts.<a href="src/trueforge_sdk/artifacts/client.py#L35-L80">list</a>(...) -> ListArtifactsResponse</code></summary>
 <dl>
 <dd>
 
@@ -586,7 +586,7 @@ client.artifacts.list()
 </dl>
 </details>
 
-<details><summary><code>client.artifacts.<a href="src/trueforge_sdk/artifacts/client.py#L81-L111">get</a>(...) -> GetArtifactResponse</code></summary>
+<details><summary><code>client.artifacts.<a href="src/trueforge_sdk/artifacts/client.py#L82-L112">get</a>(...) -> GetArtifactResponse</code></summary>
 <dl>
 <dd>
 
@@ -658,7 +658,79 @@ client.artifacts.get(
 </dl>
 </details>
 
-<details><summary><code>client.artifacts.<a href="src/trueforge_sdk/artifacts/client.py#L113-L152">list_files</a>(...) -> ListArtifactFilesResponse</code></summary>
+<details><summary><code>client.artifacts.<a href="src/trueforge_sdk/artifacts/client.py#L114-L146">delete</a>(...) -> DeleteArtifactResponse</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Delete an artifact.
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```python
+from trueforge_sdk import TrueForge
+
+client = TrueForge(
+    token="<token>",
+    base_url="https://yourhost.com/path/to/api",
+)
+
+client.artifacts.delete(
+    artifact_id="artifact_id",
+)
+
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**artifact_id:** `str` — Artifact identifier.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**request_options:** `typing.Optional[RequestOptions]` — Request-specific configuration.
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.artifacts.<a href="src/trueforge_sdk/artifacts/client.py#L148-L187">list_files</a>(...) -> ListArtifactFilesResponse</code></summary>
 <dl>
 <dd>
 
@@ -738,7 +810,7 @@ client.artifacts.list_files(
 </dl>
 </details>
 
-<details><summary><code>client.artifacts.<a href="src/trueforge_sdk/artifacts/client.py#L154-L190">update</a>(...) -> UpdateArtifactResponse</code></summary>
+<details><summary><code>client.artifacts.<a href="src/trueforge_sdk/artifacts/client.py#L189-L225">update</a>(...) -> UpdateArtifactResponse</code></summary>
 <dl>
 <dd>
 

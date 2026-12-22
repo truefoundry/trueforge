@@ -24,6 +24,8 @@ export interface IObjectStore {
    * `prefix` directory (ending with `/`): files, then sub-directories (ending with `/`).
    */
   listObjects(input: { prefix: string; single_level: boolean }): Promise<ObjectStoreEntry[]>;
+  /** Deletes every file whose path starts with `prefix`. */
+  deleteObjects(input: { prefix: string }): Promise<void>;
 }
 
 /** `last_modified` is an ISO-8601 UTC instant. */
