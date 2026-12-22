@@ -4,6 +4,6 @@ import type * as TrueForge from "../../../index.js";
 
 export type CreateTurnSessionsStreamRequestInputItemContentOneItem =
     | TrueForge.AttachArtifactContent
-    | TrueForge.AttachAttachmentContent
+    | TrueForge.AttachmentReferenceContent
     | TrueForge.FileContent
     | TrueForge.TextContent;

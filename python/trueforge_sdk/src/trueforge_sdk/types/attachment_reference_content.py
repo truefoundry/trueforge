@@ -7,7 +7,7 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
 
 
-class AttachAttachmentContent(UncheckedBaseModel):
+class AttachmentReferenceContent(UncheckedBaseModel):
     attachment_id: str = pydantic.Field()
     """
     Id of the session attachment to reuse.

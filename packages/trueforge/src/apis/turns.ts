@@ -157,6 +157,8 @@ const MAX_ATTACHMENT_CACHE_BYTES = 25 * 1024 * 1024;
 const ATTACHMENT_UPLOAD_CONCURRENCY = 3;
 const ATTACHMENT_NAME_METADATA_KEY = 'name_b64';
 const INLINE_ATTACHMENT_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif']);
+// This is the threshold size to decide whether to store attachments in the object store or keep them inline in DB
+const DEFAULT_ATTACHMENT_INLINE_MAX_BYTES = 100 * 1024;
 
 type FileContentPart = Extract<UserContentPart, { type: 'file' }>;
 
@@ -241,7 +243,6 @@ export async function prepareStoredAttachments(input: {
   objectStore: IObjectStore | undefined;
   tenant_id: string;
   session_id: string;
-  writes_enabled: boolean;
   inline_max_bytes: number;
 }): Promise<UserMessage[] | undefined> {
   if (input.messages === undefined) {
@@ -279,7 +280,7 @@ export async function prepareStoredAttachments(input: {
   }
   const totalFileBytes = files.reduce((total, file) => total + file.decoded.body.byteLength, 0);
   const objectStore = input.objectStore;
-  const shouldStoreFiles = objectStore !== undefined && input.writes_enabled && totalFileBytes > input.inline_max_bytes;
+  const shouldStoreFiles = objectStore !== undefined && totalFileBytes > input.inline_max_bytes;
   const storedFiles = new Map<FileContentPart, AttachmentContentPart>();
   if (objectStore !== undefined && shouldStoreFiles) {
     const uploads = files.map(file => ({ ...file, attachment_id: newId() }));
@@ -1216,8 +1217,7 @@ export async function beginTurnExecution<TTransaction>(
     objectStore,
     tenant_id: tenantId,
     session_id: sessionId,
-    writes_enabled: configuration.ATTACHMENT_OBJECT_STORE_WRITES_ENABLED,
-    inline_max_bytes: configuration.ATTACHMENT_INLINE_MAX_BYTES,
+    inline_max_bytes: DEFAULT_ATTACHMENT_INLINE_MAX_BYTES,
   });
 
   // Freeze the predecessor in the store and leave its generator parked. A paused previous

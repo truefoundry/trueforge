@@ -355,15 +355,15 @@ export interface AttachmentContent {
   mimeType: string;
   sizeBytes: number;
 }
-export interface AttachAttachmentContent {
+export interface AttachmentReferenceContent {
   type: 'attachment';
   attachmentId: string;
 }
 
 export type UserMessageContent =
-  string | (TextContent | FileContent | ArtifactContent | AttachmentContent | AttachAttachmentContent)[];
+  string | (TextContent | FileContent | ArtifactContent | AttachmentContent | AttachmentReferenceContent)[];
 export type CreateTurnUserMessageContent =
-  string | (TextContent | FileContent | ArtifactContent | AttachAttachmentContent)[];
+  string | (TextContent | FileContent | ArtifactContent | AttachmentReferenceContent)[];
 
 export interface UserMessage {
   type: typeof EVENT_TYPE.USER_MESSAGE;

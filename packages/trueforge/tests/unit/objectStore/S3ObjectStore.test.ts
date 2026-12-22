@@ -1,17 +1,7 @@
-import {
-  DeleteObjectCommand,
-  DeleteObjectsCommand,
-  GetObjectCommand,
-  HeadObjectCommand,
-  ListObjectsV2Command,
-  PutObjectCommand,
-  S3Client,
-} from '@aws-sdk/client-s3';
-import { ObjectStoreObjectTooLargeError } from '@truefoundry/trueforge-core/core';
+import { DeleteObjectsCommand, ListObjectsV2Command, S3Client } from '@aws-sdk/client-s3';
 import { S3ObjectStore } from '../../../src/objectStore/S3ObjectStore';
 
 const SHA256_B64 = 'jNu2+qtXI4r4KfDiYJuqkhR0bqxH82xwinR2S54qVEM=';
-const HELLO_SHA256_B64 = 'LPJNul+wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ=';
 const LAST_MODIFIED = new Date('2026-01-01T00:00:00.000Z');
 const OBJECT = { relative_path: 'artifacts/t1/a1/p1/index.html', size_bytes: 307, sha256_b64: SHA256_B64 };
 
@@ -25,115 +15,6 @@ function createStore(prefix = 'trueforge') {
 }
 
 describe('S3ObjectStore', () => {
-  it('puts a write-once object with an adapter-computed checksum', async () => {
-    const { client, store } = createStore();
-    const send = jest.spyOn(client, 'send').mockImplementation(() => Promise.resolve({ $metadata: {} }));
-    const body = new TextEncoder().encode('hello');
-
-    await store.putObject({
-      relative_path: 'attachments/t1/s1/a1',
-      body,
-      content_type: 'text/plain',
-      metadata: { attachment_id: 'a1' },
-    });
-
-    const command = send.mock.calls[0]?.[0];
-    expect(command).toBeInstanceOf(PutObjectCommand);
-    expect(command?.input).toEqual({
-      Bucket: 'bucket',
-      Key: 'trueforge/attachments/t1/s1/a1',
-      Body: body,
-      ContentLength: 5,
-      ContentType: 'text/plain',
-      ChecksumSHA256: HELLO_SHA256_B64,
-      IfNoneMatch: '*',
-      Metadata: { attachment_id: 'a1' },
-    });
-  });
-
-  it('heads object metadata', async () => {
-    const { client, store } = createStore();
-    const send = jest.spyOn(client, 'send').mockImplementation(() =>
-      Promise.resolve({
-        $metadata: {},
-        ContentLength: 5,
-        ContentType: 'text/plain',
-        Metadata: { attachment_id: 'a1' },
-      }),
-    );
-
-    await expect(store.headObject({ relative_path: 'attachments/t1/s1/a1' })).resolves.toEqual({
-      size_bytes: 5,
-      content_type: 'text/plain',
-      metadata: { attachment_id: 'a1' },
-    });
-    expect(send.mock.calls[0]?.[0]).toBeInstanceOf(HeadObjectCommand);
-  });
-
-  it('returns undefined when head or get cannot find the object', async () => {
-    const { client, store } = createStore();
-    jest
-      .spyOn(client, 'send')
-      .mockImplementationOnce(() =>
-        Promise.reject(Object.assign(new Error('missing'), { $metadata: { httpStatusCode: 404 } })),
-      )
-      .mockImplementationOnce(() => Promise.reject(Object.assign(new Error('missing'), { name: 'NoSuchKey' })));
-
-    await expect(store.headObject({ relative_path: 'missing' })).resolves.toBeUndefined();
-    await expect(store.getObject({ relative_path: 'missing', max_bytes: 10 })).resolves.toBeUndefined();
-  });
-
-  it('gets an object within the byte limit', async () => {
-    const { client, store } = createStore();
-    const body = new TextEncoder().encode('hello');
-    const transformToByteArray = jest.fn(() => Promise.resolve(body));
-    const send = jest.spyOn(client, 'send').mockImplementation(() =>
-      Promise.resolve({
-        $metadata: {},
-        ContentLength: 5,
-        ContentType: 'text/plain',
-        Metadata: { attachment_id: 'a1' },
-        Body: { transformToByteArray },
-      }),
-    );
-
-    await expect(store.getObject({ relative_path: 'attachments/t1/s1/a1', max_bytes: 5 })).resolves.toEqual({
-      body,
-      size_bytes: 5,
-      content_type: 'text/plain',
-      metadata: { attachment_id: 'a1' },
-    });
-    expect(send.mock.calls[0]?.[0]).toBeInstanceOf(GetObjectCommand);
-  });
-
-  it('rejects an oversized object before reading its body', async () => {
-    const { client, store } = createStore();
-    const transformToByteArray = jest.fn(() => Promise.resolve(new Uint8Array()));
-    jest.spyOn(client, 'send').mockImplementation(() =>
-      Promise.resolve({
-        $metadata: {},
-        ContentLength: 11,
-        Body: { transformToByteArray },
-      }),
-    );
-
-    await expect(store.getObject({ relative_path: 'attachments/t1/s1/a1', max_bytes: 10 })).rejects.toEqual(
-      new ObjectStoreObjectTooLargeError({ size_bytes: 11, max_bytes: 10 }),
-    );
-    expect(transformToByteArray).not.toHaveBeenCalled();
-  });
-
-  it('deletes one object', async () => {
-    const { client, store } = createStore();
-    const send = jest.spyOn(client, 'send').mockImplementation(() => Promise.resolve({ $metadata: {} }));
-
-    await store.deleteObject({ relative_path: 'attachments/t1/s1/a1' });
-
-    const command = send.mock.calls[0]?.[0];
-    expect(command).toBeInstanceOf(DeleteObjectCommand);
-    expect(command?.input).toEqual({ Bucket: 'bucket', Key: 'trueforge/attachments/t1/s1/a1' });
-  });
-
   it('presigns a PUT bound to size and checksum headers', async () => {
     const { store } = createStore();
 

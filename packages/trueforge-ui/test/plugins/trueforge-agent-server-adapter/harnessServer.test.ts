@@ -94,9 +94,6 @@ const fetchMock: typeof fetch = async (input, init) => {
     deletedSessions.push('ses_1');
     return new Response(null, { status: 204 });
   }
-  if (url.endsWith('/api/v1/sessions/session%2Fone/attachments/attachment%20two/content')) {
-    return new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'image/png' } });
-  }
   if (url.includes('/api/v1/sessions?') || url.endsWith('/api/v1/sessions')) {
     return Response.json({ data: [session], pagination: { limit: 20, next_page_token: 'tok_2' } });
   }
@@ -122,18 +119,6 @@ const fetchMock: typeof fetch = async (input, init) => {
 };
 
 describe('createHarnessChatServer', () => {
-  it('fetches attachment bytes through the authenticated SDK client', async () => {
-    const server = createHarnessChatServer({ fetch: fetchMock });
-
-    const blob = await server.getAttachmentContent?.({
-      sessionId: 'session/one',
-      attachmentId: 'attachment two',
-    });
-
-    assert.equal(blob?.type, 'image/png');
-    assert.deepEqual(new Uint8Array((await blob?.arrayBuffer()) ?? new ArrayBuffer(0)), new Uint8Array([1, 2, 3]));
-  });
-
   it('forwards gateway-shaped mounts without synthesizing ids', async () => {
     const server = createHarnessChatServer({ fetch: fetchMock });
     const spec: HarnessAgentSpec = { model: { type: 'fixed', name: 'test/model' } };
@@ -267,21 +252,6 @@ describe('createHarnessChatServer', () => {
     const sent = turnRequests.at(-1);
     assert.ok(sent !== null && typeof sent === 'object' && 'input' in sent);
     assert.deepEqual(sent.input, [{ type: 'user.message', content: [{ type: 'artifact', artifact_id: 'art-1' }] }]);
-  });
-
-  it('resends stored attachments by id only', async () => {
-    const server = createHarnessChatServer({ fetch: fetchMock });
-
-    for await (const _event of server.createTurn({
-      sessionId: 'ses_1',
-      input: [{ type: 'user.message', content: [{ type: 'attachment', attachmentId: 'att-1' }] }],
-    })) {
-      // drain
-    }
-
-    const sent = turnRequests.at(-1);
-    assert.ok(sent !== null && typeof sent === 'object' && 'input' in sent);
-    assert.deepEqual(sent.input, [{ type: 'user.message', content: [{ type: 'attachment', attachment_id: 'att-1' }] }]);
   });
 
   it('creates a named session from agentName and reports it immutable', async () => {

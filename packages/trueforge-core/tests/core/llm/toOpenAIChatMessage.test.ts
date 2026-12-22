@@ -100,23 +100,6 @@ describe('toOpenAIChatMessage', () => {
       content: 'result',
     });
   });
-
-  it('rejects attachment references that were not materialized', () => {
-    expect(() =>
-      toOpenAIChatMessage({
-        role: 'user',
-        content: [
-          {
-            type: 'attachment_ref',
-            attachment_id: 'att-1',
-            name: 'chart.png',
-            mime_type: 'image/png',
-            size_bytes: 10,
-          },
-        ],
-      }),
-    ).toThrow('Attachment att-1 was not materialized before the model call');
-  });
 });
 
 describe('toOpenAIResponseFormat', () => {

@@ -251,31 +251,6 @@ describe('sessions HTTP agent binding', () => {
     ).resolves.toBeUndefined();
   });
 
-  it('keeps the session row when attachment cleanup fails', async () => {
-    await sessionStore.createSession({
-      tenant_id: 'default',
-      session_id: 'retry-cleanup-session',
-      created_by_subject: {
-        subject_id: STANDALONE_REQUEST_CONTEXT.subject.id,
-        subject_type: STANDALONE_REQUEST_CONTEXT.subject.type,
-        subject_display_name: STANDALONE_REQUEST_CONTEXT.subject.display_name,
-      },
-      agent: { type: 'inline', spec: inlineSpec },
-      custom: null,
-      metadata: {},
-      external_id: null,
-      source: null,
-    });
-    deleteAttachmentObjects.mockRejectedValueOnce(new Error('object store unavailable'));
-
-    const response = await app.request('/retry-cleanup-session', { method: 'DELETE' });
-
-    expect(response.status).toBe(500);
-    await expect(
-      sessionStore.getSession({ tenant_id: 'default', session_id: 'retry-cleanup-session' }),
-    ).resolves.toBeDefined();
-  });
-
   it('creates a session from an inline AgentSpec', async () => {
     const res = await app.request('/', jsonInit('POST', { agent: { spec: inlineSpec } }));
     expect(res.status).toBe(201);

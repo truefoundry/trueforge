@@ -585,27 +585,6 @@
         ],
         "type": "object"
       },
-      "AttachAttachmentContent": {
-        "properties": {
-          "attachment_id": {
-            "description": "Id of the session attachment to reuse.",
-            "minLength": 1,
-            "type": "string"
-          },
-          "type": {
-            "description": "Existing session attachment content part.",
-            "enum": [
-              "attachment"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "type",
-          "attachment_id"
-        ],
-        "type": "object"
-      },
       "AttachmentContent": {
         "properties": {
           "attachment_id": {
@@ -642,6 +621,27 @@
           "name",
           "mime_type",
           "size_bytes"
+        ],
+        "type": "object"
+      },
+      "AttachmentReferenceContent": {
+        "properties": {
+          "attachment_id": {
+            "description": "Id of the session attachment to reuse.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": {
+            "description": "Existing session attachment content part.",
+            "enum": [
+              "attachment"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "attachment_id"
         ],
         "type": "object"
       },
@@ -2012,7 +2012,7 @@
                         "discriminator": {
                           "mapping": {
                             "artifact": "#/components/schemas/AttachArtifactContent",
-                            "attachment": "#/components/schemas/AttachAttachmentContent",
+                            "attachment": "#/components/schemas/AttachmentReferenceContent",
                             "file": "#/components/schemas/FileContent",
                             "text": "#/components/schemas/TextContent"
                           },
@@ -2029,7 +2029,7 @@
                             "$ref": "#/components/schemas/AttachArtifactContent"
                           },
                           {
-                            "$ref": "#/components/schemas/AttachAttachmentContent"
+                            "$ref": "#/components/schemas/AttachmentReferenceContent"
                           }
                         ]
                       },

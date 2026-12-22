@@ -174,8 +174,6 @@ apiKey: "placeholder-value-please-generate-your-own"
 #   TRUEFOUNDRY_MODEL_ROUTING: '{"decision_model":{"name":"acct/model","api_key":"..."},"all_tenants":"on"}'
 # Object store and artifacts (off by default; see packages/trueforge/.env.example):
 #   OBJECT_STORE_SETTINGS: '{"type":"s3","uri":"s3://my-bucket/trueforge","region":"us-east-1"}'
-#   ATTACHMENT_OBJECT_STORE_WRITES_ENABLED: "false"   # enable after every replica supports attachment refs
-#   ATTACHMENT_INLINE_MAX_BYTES: "102400"   # total decoded file bytes per turn; above this, all new files use storage
 #   ARTIFACTS_ENABLED: "true"   # needs the object store
 #   ARTIFACTS_TENANT_ALLOWLIST: '["tenant-a"]'   # unset or empty: every tenant
 env: {}

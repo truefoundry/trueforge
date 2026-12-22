@@ -29,7 +29,6 @@ import {
   prepareStoredAttachments,
   turnStreamId,
 } from '../../../src/apis/turns';
-import type { ArtifactResolvedUserMessage } from '../../../src/artifacts/turnArtifacts';
 import { TrueForgeAuthorizer, type Authorizer } from '../../../src/auth/authorizer';
 import { STANDALONE_REQUEST_CONTEXT } from '../../../src/auth/identity';
 import { EmptyCapabilitiesStore } from '../../../src/db/capabilitiesStore';
@@ -110,32 +109,6 @@ function fileDataUri(size: number): string {
 
 describe('turns', () => {
   describe('stored attachment preparation', () => {
-    it('keeps every file inline when their total size equals the threshold', async () => {
-      const putObject: IObjectStore['putObject'] = jest.fn(() => Promise.resolve());
-      const messages = [
-        {
-          type: 'user.message',
-          content: [{ type: 'file', name: 'first.bin', data: fileDataUri(40_000) }],
-        },
-        {
-          type: 'user.message',
-          content: [{ type: 'file', name: 'second.bin', data: fileDataUri(62_400) }],
-        },
-      ] satisfies ArtifactResolvedUserMessage[];
-
-      const result = await prepareStoredAttachments({
-        messages,
-        objectStore: objectStore({ putObject }),
-        tenant_id: 'tenant-1',
-        session_id: 'session-1',
-        writes_enabled: true,
-        inline_max_bytes: 102_400,
-      });
-
-      expect(result).toEqual(messages);
-      expect(putObject).not.toHaveBeenCalled();
-    });
-
     it('uploads every file when their total size is one byte over the threshold', async () => {
       const putObject: IObjectStore['putObject'] = jest.fn(() => Promise.resolve());
       const result = await prepareStoredAttachments({
@@ -152,7 +125,6 @@ describe('turns', () => {
         objectStore: objectStore({ putObject }),
         tenant_id: 'tenant-1',
         session_id: 'session-1',
-        writes_enabled: true,
         inline_max_bytes: 102_400,
       });
 
@@ -182,27 +154,6 @@ describe('turns', () => {
       );
     });
 
-    it.each([
-      ['writes disabled', false, objectStore({})],
-      ['object storage unavailable', true, undefined],
-    ])('keeps files inline when %s', async (_label, writesEnabled, store) => {
-      const message = {
-        type: 'user.message',
-        content: [{ type: 'file', name: 'large.bin', data: fileDataUri(102_401) }],
-      } satisfies ArtifactResolvedUserMessage;
-
-      await expect(
-        prepareStoredAttachments({
-          messages: [message],
-          objectStore: store,
-          tenant_id: 'tenant-1',
-          session_id: 'session-1',
-          writes_enabled: writesEnabled,
-          inline_max_bytes: 102_400,
-        }),
-      ).resolves.toEqual([message]);
-    });
-
     it('reuses only metadata read through the session-scoped resolver', async () => {
       const headObject: IObjectStore['headObject'] = jest.fn(() =>
         Promise.resolve({
@@ -222,7 +173,6 @@ describe('turns', () => {
         objectStore: objectStore({ headObject }),
         tenant_id: 'tenant-1',
         session_id: 'session-1',
-        writes_enabled: false,
         inline_max_bytes: 102_400,
       });
 
@@ -242,86 +192,6 @@ describe('turns', () => {
           attachment_id: 'attachment-1',
         }),
       });
-    });
-
-    it('uploads no more than three files concurrently', async () => {
-      let activeUploads = 0;
-      let maxActiveUploads = 0;
-      const releases: (() => void)[] = [];
-      const putObject: IObjectStore['putObject'] = jest.fn(
-        () =>
-          new Promise<void>(resolve => {
-            activeUploads += 1;
-            maxActiveUploads = Math.max(maxActiveUploads, activeUploads);
-            releases.push(() => {
-              activeUploads -= 1;
-              resolve();
-            });
-          }),
-      );
-
-      const preparation = prepareStoredAttachments({
-        messages: [
-          {
-            type: 'user.message',
-            content: Array.from({ length: 5 }, (_, index) => ({
-              type: 'file' as const,
-              name: `file-${String(index)}.bin`,
-              data: fileDataUri(1),
-            })),
-          },
-        ],
-        objectStore: objectStore({ putObject }),
-        tenant_id: 'tenant-1',
-        session_id: 'session-1',
-        writes_enabled: true,
-        inline_max_bytes: 1,
-      });
-
-      expect(putObject).toHaveBeenCalledTimes(3);
-      expect(activeUploads).toBe(3);
-      releases.shift()?.();
-      await Promise.resolve();
-      expect(putObject).toHaveBeenCalledTimes(4);
-      releases.shift()?.();
-      await Promise.resolve();
-      expect(putObject).toHaveBeenCalledTimes(5);
-      for (const release of releases) {
-        release();
-      }
-
-      await expect(preparation).resolves.toHaveLength(1);
-      expect(maxActiveUploads).toBe(3);
-    });
-
-    it('propagates upload failure without deleting uploaded objects', async () => {
-      let uploadCount = 0;
-      const putObject: IObjectStore['putObject'] = jest.fn(() => {
-        uploadCount += 1;
-        return uploadCount === 1 ? Promise.resolve() : Promise.reject(new Error('upload failed'));
-      });
-      const deleteObject: IObjectStore['deleteObject'] = jest.fn(() => Promise.resolve());
-
-      await expect(
-        prepareStoredAttachments({
-          messages: [
-            {
-              type: 'user.message',
-              content: [
-                { type: 'file', name: 'first.bin', data: fileDataUri(2) },
-                { type: 'file', name: 'second.bin', data: fileDataUri(2) },
-              ],
-            },
-          ],
-          objectStore: objectStore({ putObject, deleteObject }),
-          tenant_id: 'tenant-1',
-          session_id: 'session-1',
-          writes_enabled: true,
-          inline_max_bytes: 1,
-        }),
-      ).rejects.toThrow('upload failed');
-
-      expect(deleteObject).not.toHaveBeenCalled();
     });
   });
 

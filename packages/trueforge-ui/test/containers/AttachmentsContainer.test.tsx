@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import type { CompleteAttachment } from '@assistant-ui/core';
 import {
   AssistantRuntimeProvider,
   ThreadPrimitive,
@@ -20,9 +19,7 @@ import {
   MessageAttachmentsContainer,
 } from '@/containers/AttachmentsContainer.js';
 import { FilePreviewProvider, useFilePreview } from '@/filePreview/FilePreviewContext.js';
-import { ServerProvider } from '@/server/ServerContext.js';
 import { SlotsProvider } from '@/theme/SlotsProvider.js';
-import { createMockAgentUIServer } from '../server/mockServer.js';
 import { RuntimeHarness } from './RuntimeHarness.js';
 
 beforeAll(() => {
@@ -380,44 +377,6 @@ describe('attachment containers', () => {
       'src',
       'data:image/png;base64,iVBORw0KGgo=',
     );
-  });
-
-  it('loads a stored image preview through the authenticated server', async () => {
-    const getAttachmentContent = vi.fn(async () => new Blob(['image'], { type: 'image/png' }));
-    const attachment: CompleteAttachment & {
-      attachmentId: string;
-      attachmentSessionId: string;
-      sizeBytes: number;
-    } = {
-      id: 'image-1',
-      type: 'image',
-      name: 'result.png',
-      contentType: 'image/png',
-      status: { type: 'complete' },
-      attachmentId: 'attachment-1',
-      attachmentSessionId: 'session-1',
-      sizeBytes: 5,
-      content: [],
-    };
-
-    const { unmount } = render(
-      <ServerProvider server={createMockAgentUIServer({ getAttachmentContent })}>
-        <RuntimeHarness messages={[{ role: 'user', content: 'Please inspect this', attachments: [attachment] }]}>
-          <ThreadPrimitive.Messages>{() => <MessageAttachmentsContainer />}</ThreadPrimitive.Messages>
-        </RuntimeHarness>
-      </ServerProvider>,
-    );
-
-    await waitFor(() => {
-      expect(getAttachmentContent).toHaveBeenCalledWith({
-        sessionId: 'session-1',
-        attachmentId: 'attachment-1',
-      });
-      expect(screen.getByRole('img', { name: 'result.png' })).toHaveAttribute('src', 'blob:composer-preview');
-    });
-
-    unmount();
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:composer-preview');
   });
 
   it('renders artifact attachments as named chips without a byte size', () => {

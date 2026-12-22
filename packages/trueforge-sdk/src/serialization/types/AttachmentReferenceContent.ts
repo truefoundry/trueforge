@@ -4,15 +4,15 @@ import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
 
-export const AttachAttachmentContent: core.serialization.ObjectSchema<
-    serializers.AttachAttachmentContent.Raw,
-    TrueForge.AttachAttachmentContent
+export const AttachmentReferenceContent: core.serialization.ObjectSchema<
+    serializers.AttachmentReferenceContent.Raw,
+    TrueForge.AttachmentReferenceContent
 > = core.serialization.object({
     attachmentId: core.serialization.property("attachment_id", core.serialization.string()),
     type: core.serialization.stringLiteral("attachment"),
 });
 
-export declare namespace AttachAttachmentContent {
+export declare namespace AttachmentReferenceContent {
     export interface Raw {
         attachment_id: string;
         type: "attachment";
