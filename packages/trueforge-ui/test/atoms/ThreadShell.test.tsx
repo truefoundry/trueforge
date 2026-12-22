@@ -18,6 +18,12 @@ describe('ThreadRootShell', () => {
     expect(root.style.getPropertyValue('--composer-bg')).toBe('');
     expect(root.style.color).toBe('red');
   });
+
+  it('sets the default chat column width to 48rem', () => {
+    render(<ThreadRootShell data-testid="thread-root" />);
+
+    expect(screen.getByTestId('thread-root').style.getPropertyValue('--thread-max-width')).toBe('48rem');
+  });
 });
 
 describe('ThreadViewportShell', () => {
@@ -38,7 +44,7 @@ describe('ThreadViewportShell', () => {
       'pb-4',
     );
     expect(viewport.querySelector('[data-slot="aui_thread-content"]')).toHaveStyle({
-      maxWidth: 'var(--thread-max-width, 44rem)',
+      maxWidth: 'var(--thread-max-width, 48rem)',
     });
     expect(viewport).toHaveTextContent('Welcome');
 

@@ -2,7 +2,7 @@ import { forwardRef, type ComponentPropsWithRef, type CSSProperties, type ReactN
 
 import { cn } from './lib/cn.js';
 
-const THREAD_MAX_WIDTH = '44rem';
+const THREAD_MAX_WIDTH = '48rem';
 const THREAD_CONTENT_MAX_WIDTH = `var(--thread-max-width, ${THREAD_MAX_WIDTH})`;
 
 const THREAD_CSS_VARS: CSSProperties = {
