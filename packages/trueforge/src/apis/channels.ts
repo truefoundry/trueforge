@@ -71,6 +71,7 @@ function toWireChannel(record: ChannelRecord): Channel {
   return {
     id: record.id,
     agent_name: record.agent_name,
+    status: record.status,
     manifest: {
       ...record.manifest,
       signing_secret: toRedactedSecretValue(record.manifest.signing_secret),
@@ -162,6 +163,7 @@ export function createChannelsRouter<TTransaction>(deps: ChannelsRouterDeps<TTra
             tenant_id: requestContext.tenant_id,
             agent_id: agent.id,
             agent_name: agent.name,
+            status: body.status,
             manifest: body.manifest,
             created_by_subject: createdBySubjectFromRequestContext(requestContext),
           },
@@ -225,7 +227,7 @@ export function createChannelsRouter<TTransaction>(deps: ChannelsRouterDeps<TTra
         if (manifest.bot_token !== incomingToken) {
           throw new ChannelChangedError();
         }
-        return await deps.channelStore.updateChannel({ ...key, manifest }, transaction);
+        return await deps.channelStore.updateChannel({ ...key, status: body.status, manifest }, transaction);
       });
       if (record === undefined) {
         return notFound();

@@ -1226,6 +1226,9 @@
           "manifest": {
             "$ref": "#/components/schemas/ChannelManifest"
           },
+          "status": {
+            "$ref": "#/components/schemas/ChannelStatus"
+          },
           "updated_at": {
             "description": "ISO-8601 last update time.",
             "format": "date-time",
@@ -1235,6 +1238,7 @@
         "required": [
           "id",
           "agent_name",
+          "status",
           "manifest",
           "created_by_subject",
           "created_at",
@@ -1262,13 +1266,15 @@
                 "description": "After the agent is mentioned in a thread, keep listening to that thread and reply without being mentioned again when a message is meant for it.",
                 "type": "boolean"
               },
+              "self_subscribe": {
+                "default": false,
+                "description": "Subscribes to responses on threads started by the agent.",
+                "type": "boolean"
+              },
               "signing_secret": {
                 "description": "Slack signing secret. Responses are redacted; on PUT, a real value sets/rotates and a redacted value keeps the stored secret.",
                 "minLength": 1,
                 "type": "string"
-              },
-              "status": {
-                "$ref": "#/components/schemas/ChannelStatus"
               },
               "team_id": {
                 "description": "Slack workspace id (`T…`) the app is installed in.",
@@ -1295,7 +1301,6 @@
         ]
       },
       "ChannelStatus": {
-        "default": "active",
         "description": "`paused` switches the channel off: inbound events are acknowledged and ignored.",
         "enum": [
           "active",
@@ -1764,6 +1769,9 @@
           },
           "manifest": {
             "$ref": "#/components/schemas/ChannelManifest"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ChannelStatus"
           }
         },
         "required": [
@@ -7828,9 +7836,13 @@
         "properties": {
           "manifest": {
             "$ref": "#/components/schemas/ChannelManifest"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ChannelStatus"
           }
         },
         "required": [
+          "status",
           "manifest"
         ],
         "type": "object"
@@ -10553,7 +10565,7 @@
         "x-fern-sdk-method-name": "get"
       },
       "put": {
-        "description": "Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.",
+        "description": "Replace the status and manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.",
         "parameters": [
           {
             "description": "Immutable channel identifier.",
