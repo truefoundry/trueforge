@@ -1418,16 +1418,17 @@ export type ChannelType = 'slack';
 export type ChannelStatus = 'active' | 'paused';
 
 /**
- * Slack channel credentials and status.
+ * Slack channel credentials.
  * Reads redact `signingSecret` / `botToken`; PUT with a redacted value keeps the stored secret.
  */
 export interface SlackChannelManifest {
   type: 'slack';
   appId: string;
+  teamId: string;
   signingSecret: string;
   botToken: string;
-  /** Defaults to `active` on create when the host omits it. */
-  status?: ChannelStatus;
+  /** After a mention, keep answering that thread without another mention. Defaults to true. */
+  continuesConversation?: boolean;
 }
 
 /** Wire manifest for `/api/v1/channels`; only Slack today. */
@@ -1435,11 +1436,11 @@ export type ChannelManifest = SlackChannelManifest;
 
 export interface Channel {
   id: string;
-  name: string;
   /** Stable agent id (`AgentSelectorEntry.agentId`). */
   agentId: string;
   /** Display name; omit when the host only has `agentId`. */
   agentName?: string;
+  status: ChannelStatus;
   manifest: ChannelManifest;
   /** Creator when the host persists one; omit to hide Created-by UI. */
   createdBySubject?: Subject;
@@ -1450,21 +1451,22 @@ export interface Channel {
 }
 
 export interface ListChannelsParams extends Pick<PageParams, 'limit' | 'pageToken'> {
-  /** Filter to channels for this agent (`AgentSelectorEntry.agentId`). */
-  agentId?: string;
+  /** Agents whose channels to list (`AgentSelectorEntry.agentId`). Required; there is no unscoped list. */
+  agentIds: string[];
 }
 
 export interface CreateChannelRequest {
   agentId: string;
-  name: string;
   manifest: ChannelManifest;
+  /** Defaults to `active` on create when the host omits it. */
+  status?: ChannelStatus;
 }
 
-/** The agent is fixed at create; only the label and the manifest change. */
+/** The agent is fixed at create; status and the manifest are replaced. */
 export interface UpdateChannelRequest {
   id: string;
-  name: string;
   manifest: ChannelManifest;
+  status: ChannelStatus;
 }
 
 export interface ChannelServer<
@@ -1472,11 +1474,13 @@ export interface ChannelServer<
   TCreate extends CreateChannelRequest = CreateChannelRequest,
   TUpdate extends UpdateChannelRequest = UpdateChannelRequest,
 > {
-  listChannels(req?: ListChannelsParams): Promise<ListResult<TChannel>>;
+  listChannels(req: ListChannelsParams): Promise<ListResult<TChannel>>;
   getChannel(req: { id: string }): Promise<TChannel>;
   createChannel(req: TCreate): Promise<TChannel>;
   updateChannel(req: TUpdate): Promise<TChannel>;
   deleteChannel(req: { id: string }): Promise<void>;
+  /** Slack Events Request URL. Omit to hide the copy row in the channel form. */
+  slackWebhookUrl?: string;
 }
 
 // ---------------------------------------------------------------------------

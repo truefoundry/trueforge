@@ -18,6 +18,7 @@ import { AgentMetricCard } from '../atoms/agent-details/AgentMetricCard.js';
 import { AgentMetricsTimeRangeFilter } from '../atoms/agent-details/AgentMetricsTimeRangeFilter.js';
 import { AgentMetricStatistics, AgentMetricsView } from '../atoms/agent-details/AgentMetricsView.js';
 import { AgentOverviewCard } from '../atoms/agent-details/AgentOverviewCard.js';
+import { AgentOverviewChannelCard } from '../atoms/agent-details/AgentOverviewChannelCard.js';
 import { AgentSessionDetailHeader } from '../atoms/agent-details/AgentSessionDetailHeader.js';
 import { AgentSessionListRow } from '../atoms/agent-details/AgentSessionListRow.js';
 import { AgentSessionMetricsStrip } from '../atoms/agent-details/AgentSessionMetricsStrip.js';
@@ -32,6 +33,7 @@ import type {
   AgentSessionEventTimelineProps,
   AgentSessionsProps,
 } from '../atoms/agent-details/types.js';
+import { AgentLibraryChannelCell } from '../atoms/AgentLibraryChannelCell.js';
 import { AgentLibraryUsageCells } from '../atoms/AgentLibraryUsage.js';
 import { AgentSearchListPanel } from '../atoms/AgentSearchListPanel.js';
 import { AgentLibraryRow, AgentsLibrary } from '../atoms/AgentsLibrary.js';
@@ -51,7 +53,10 @@ import { AttachmentCard } from '../atoms/AttachmentCard.js';
 import { AttachmentPickerButton } from '../atoms/AttachmentPickerButton.js';
 import { AttachmentPreviewDialog } from '../atoms/AttachmentPreviewDialog.js';
 import { AutoAvailableCard } from '../atoms/autoAvailable/AutoAvailableCard.js';
+import { ChannelFormDrawer } from '../atoms/channels/ChannelFormDrawer.js';
+import { ChannelFormFields } from '../atoms/channels/ChannelFormFields.js';
 import type { ChannelsPageProps } from '../atoms/channels/ChannelsPage.js';
+import { ChannelStatusBadge } from '../atoms/channels/ChannelStatusBadge.js';
 import { ChatFileDownload } from '../atoms/ChatFileDownload.js';
 import { ChatHistorySearchButton } from '../atoms/ChatHistorySearchButton.js';
 import { ClearChatButton } from '../atoms/ClearChatButton.js';
@@ -292,6 +297,7 @@ export const defaultSlots = {
   ThreadListNewButton,
   AgentsLibrary,
   AgentLibraryRow,
+  AgentLibraryChannelCell,
   AgentLibraryUsageCells,
   AgentsLibraryButton,
   ApprovalNavBanner,
@@ -302,6 +308,7 @@ export const defaultSlots = {
   AgentDetailsUnavailable,
   AgentOverview,
   AgentOverviewCard,
+  AgentOverviewChannelCard,
   AgentMetrics: AgentMetricsContainer,
   AgentMetricsView,
   AgentMetricsTimeRangeFilter,
@@ -322,6 +329,9 @@ export const defaultSlots = {
   AgentCodeBlock,
   SchedulesPage,
   ChannelsPage,
+  ChannelStatusBadge,
+  ChannelFormFields,
+  ChannelFormDrawer,
   ScheduleTaskFullScreenEditor,
   SchedulesButton,
   EnvironmentsPage,

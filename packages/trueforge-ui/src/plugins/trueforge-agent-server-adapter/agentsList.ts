@@ -35,6 +35,30 @@ export async function listAgentsPage({
   return toListResult(page, agent => agent);
 }
 
+export type AgentIndex = {
+  idToName: ReadonlyMap<string, string>;
+  nameToId: ReadonlyMap<string, string>;
+};
+
+export async function loadAgentIndex(client: TrueForge): Promise<AgentIndex> {
+  const agents = await drainAgentsList(client);
+  const idToName = new Map<string, string>();
+  const nameToId = new Map<string, string>();
+  for (const agent of agents) {
+    idToName.set(agent.id, agent.name);
+    nameToId.set(agent.name, agent.id);
+  }
+  return { idToName, nameToId };
+}
+
+/** Wire lists filter by agent name; the UI filters by id, so either form is accepted. */
+export function resolveAgentName({ agentId, index }: { agentId: string; index: AgentIndex }): string {
+  const byId = index.idToName.get(agentId);
+  if (byId != null) return byId;
+  if (index.nameToId.has(agentId)) return agentId;
+  throw new Error(`Unknown agent: ${agentId}`);
+}
+
 /** Drain every agents page into one array (name lookups, indexes). */
 export async function drainAgentsList(client: TrueForge): Promise<TrueForgeApi.Agent[]> {
   const items: TrueForgeApi.Agent[] = [];

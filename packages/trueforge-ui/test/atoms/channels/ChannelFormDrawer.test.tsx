@@ -1,0 +1,183 @@
+// @vitest-environment jsdom
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { ChannelFormDrawer } from '@/atoms/channels/ChannelFormDrawer.js';
+import { ServerProvider } from '@/server/ServerContext.js';
+import type { Channel, ChannelServer } from '@/server/types.js';
+import { createMockAgentUIServer, createMockChannelServer } from '../../server/mockServer.js';
+
+const redacted = 'xox-***REDACTED***-abc';
+
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function showModal() {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.show = function show() {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function close() {
+    this.removeAttribute('open');
+    this.dispatchEvent(new Event('close'));
+  };
+});
+
+const existing: Channel = {
+  id: 'ch-live',
+  agentId: 'agent-1',
+  agentName: 'alpha',
+  status: 'active',
+  manifest: {
+    type: 'slack',
+    appId: 'A0123PROD01',
+    teamId: 'T07ABC12345',
+    signingSecret: redacted,
+    botToken: redacted,
+    continuesConversation: true,
+  },
+  createdAt: '2026-12-01T10:00:00.000Z',
+  updatedAt: '2026-12-10T12:00:00.000Z',
+};
+
+function httpError(message: string): Error {
+  return Object.assign(new Error(message), { body: { error: { message } } });
+}
+
+function renderDrawer({
+  mode,
+  channel,
+  createChannel,
+  updateChannel,
+}: {
+  mode: 'create' | 'edit';
+  channel?: Channel;
+  createChannel?: ChannelServer['createChannel'];
+  updateChannel?: ChannelServer['updateChannel'];
+}) {
+  const server = createMockAgentUIServer({
+    channels: createMockChannelServer({
+      createChannel:
+        createChannel ??
+        (async req => ({
+          ...existing,
+          manifest: req.manifest,
+          status: req.status ?? 'active',
+        })),
+      updateChannel:
+        updateChannel ??
+        (async req => ({
+          ...existing,
+          manifest: req.manifest,
+          status: req.status,
+        })),
+      slackWebhookUrl: 'https://forge.example/api/v1/webhooks/slack',
+    }),
+  });
+  render(
+    <ServerProvider server={server}>
+      <ChannelFormDrawer
+        open
+        mode={mode}
+        agentId="agent-1"
+        onOpenChange={() => undefined}
+        {...(channel == null ? {} : { channel })}
+      />
+    </ServerProvider>,
+  );
+}
+
+describe('ChannelFormDrawer', () => {
+  it('creates a channel from the form', async () => {
+    const createChannel = vi.fn(async req => ({
+      ...existing,
+      manifest: req.manifest,
+      status: req.status ?? 'active',
+    }));
+    renderDrawer({ mode: 'create', createChannel });
+
+    fireEvent.change(screen.getByLabelText('Workspace ID'), { target: { value: 'T07ABC12345' } });
+    fireEvent.change(screen.getByLabelText('App ID'), { target: { value: 'A0123PROD01' } });
+    fireEvent.change(screen.getByLabelText('Signing secret'), { target: { value: 'signing' } });
+    fireEvent.change(screen.getByLabelText('Bot token'), { target: { value: 'xoxb-token' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => {
+      expect(createChannel).toHaveBeenCalledWith({
+        agentId: 'agent-1',
+        status: 'active',
+        manifest: {
+          type: 'slack',
+          appId: 'A0123PROD01',
+          teamId: 'T07ABC12345',
+          signingSecret: 'signing',
+          botToken: 'xoxb-token',
+          continuesConversation: true,
+        },
+      });
+    });
+    expect(screen.getByDisplayValue('https://forge.example/api/v1/webhooks/slack')).toBeInTheDocument();
+  });
+
+  it('sends the stored redacted secrets when edit fields stay blank', async () => {
+    const updateChannel = vi.fn(async req => ({ ...existing, ...req }));
+    renderDrawer({ mode: 'edit', channel: existing, updateChannel });
+
+    expect(screen.getByLabelText('Signing secret')).toHaveValue('');
+    expect(screen.getAllByPlaceholderText('Leave blank to keep the current secret')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => {
+      expect(updateChannel).toHaveBeenCalledWith({
+        id: existing.id,
+        status: 'active',
+        manifest: {
+          type: 'slack',
+          appId: existing.manifest.appId,
+          teamId: existing.manifest.teamId,
+          signingSecret: redacted,
+          botToken: redacted,
+          continuesConversation: true,
+        },
+      });
+    });
+  });
+
+  it('rotates a secret when the edit field is filled', async () => {
+    const updateChannel = vi.fn(async req => ({ ...existing, ...req }));
+    renderDrawer({ mode: 'edit', channel: existing, updateChannel });
+
+    fireEvent.change(screen.getByLabelText('Bot token'), { target: { value: 'xoxb-rotated' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => {
+      expect(updateChannel).toHaveBeenCalledWith(
+        expect.objectContaining({
+          manifest: expect.objectContaining({
+            signingSecret: redacted,
+            botToken: 'xoxb-rotated',
+          }),
+        }),
+      );
+    });
+  });
+
+  it.each([
+    ['Slack rejected the credentials', '400'],
+    ['This agent already has a Slack channel', '409'],
+    ['Slack is unavailable', '502'],
+  ])('keeps the form and shows a %s error', async message => {
+    const createChannel = vi.fn(async () => {
+      throw httpError(message);
+    });
+    renderDrawer({ mode: 'create', createChannel });
+
+    fireEvent.change(screen.getByLabelText('Workspace ID'), { target: { value: 'T07ABC12345' } });
+    fireEvent.change(screen.getByLabelText('App ID'), { target: { value: 'A0123PROD01' } });
+    fireEvent.change(screen.getByLabelText('Signing secret'), { target: { value: 'signing' } });
+    fireEvent.change(screen.getByLabelText('Bot token'), { target: { value: 'xoxb-token' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(screen.getByLabelText('App ID')).toHaveValue('A0123PROD01');
+  });
+});

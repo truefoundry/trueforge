@@ -1,56 +1,205 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { ChannelsPage } from '@/atoms/channels/ChannelsPage.js';
-import { createMockChannelServer } from '@/plugins/trueforge-agent-server-adapter/channels/mockChannelServer.js';
 import { ServerProvider } from '@/server/ServerContext.js';
-import { createMockAgentUIServer } from '../../server/mockServer.js';
+import type { Channel, ListPermissionsResponse } from '@/server/types.js';
+import { createMockAgentUIServer, createMockChannelServer } from '../../server/mockServer.js';
 
-function renderPage({ agentId = 'agent-1' }: { agentId?: string } = {}) {
-  const channels = createMockChannelServer();
-  const server = createMockAgentUIServer({ channels });
+const live: Channel = {
+  id: 'ch-live',
+  agentId: 'agent-1',
+  agentName: 'alpha',
+  status: 'active',
+  manifest: {
+    type: 'slack',
+    appId: 'A0123PROD01',
+    teamId: 'T07ABC12345',
+    signingSecret: '***REDACTED***',
+    botToken: '***REDACTED***',
+    continuesConversation: true,
+  },
+  createdBySubject: {
+    subjectId: 'user-alex',
+    subjectType: 'user',
+    subjectDisplayName: 'Alex Chen',
+  },
+  createdAt: '2026-12-01T10:00:00.000Z',
+  updatedAt: '2026-12-10T12:00:00.000Z',
+};
+
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function showModal() {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function close() {
+    this.removeAttribute('open');
+    this.dispatchEvent(new Event('close'));
+  };
+});
+
+afterEach(() => {
+  window.history.replaceState(null, '', '/');
+});
+
+function renderPage({
+  agentId = 'agent-1',
+  channels = [live],
+  listError,
+  listChannels,
+  updateChannel,
+  deleteChannel,
+  permissions,
+}: {
+  agentId?: string;
+  channels?: Channel[];
+  listError?: Error;
+  listChannels?: () => Promise<{ data: Channel[] }>;
+  updateChannel?: (req: { id: string; manifest: Channel['manifest']; status: Channel['status'] }) => Promise<Channel>;
+  deleteChannel?: (req: { id: string }) => Promise<void>;
+  permissions?: ListPermissionsResponse['data']['permissions'];
+} = {}) {
+  const channelServer = createMockChannelServer({
+    listChannels: listChannels
+      ? listChannels
+      : async () => {
+          if (listError != null) throw listError;
+          return { data: channels };
+        },
+    updateChannel: updateChannel ?? (async req => ({ ...live, ...req, status: req.status })),
+    deleteChannel: deleteChannel ?? (async () => undefined),
+    slackWebhookUrl: 'https://forge.example/api/v1/webhooks/slack',
+  });
+  const server = createMockAgentUIServer({
+    channels: channelServer,
+    ...(permissions == null
+      ? {}
+      : {
+          permissions: {
+            listPermissions: async ({ resourceType }) => ({
+              data: { type: resourceType, permissions },
+            }),
+          },
+        }),
+  });
   render(
     <ServerProvider server={server}>
       <ChannelsPage agentId={agentId} />
     </ServerProvider>,
   );
-  return { channels };
+  return { channelServer };
 }
 
 describe('ChannelsPage', () => {
-  it('lists mock channels for the agent', async () => {
+  it('lists the agent Slack channel by app and workspace id', async () => {
     renderPage();
 
-    expect(await screen.findByText('slack-prod')).toBeInTheDocument();
-    expect(screen.getByText('slack-staging')).toBeInTheDocument();
-    expect(screen.getByText('A0123PROD01')).toBeInTheDocument();
-    expect(screen.getByText('Active')).toBeInTheDocument();
-    expect(screen.getByText('Paused')).toBeInTheDocument();
+    expect(await screen.findByText('A0123PROD01')).toBeInTheDocument();
+    expect(screen.getByText('T07ABC12345')).toBeInTheDocument();
+    expect(screen.getByText('Slack')).toBeInTheDocument();
+    expect(screen.getByText('Live')).toBeInTheDocument();
   });
 
-  it('filters by name search', async () => {
+  it('shows a loading skeleton before the list arrives', async () => {
+    let release: ((value: { data: Channel[] }) => void) | undefined;
+    const pending = new Promise<{ data: Channel[] }>(resolve => {
+      release = resolve;
+    });
+    renderPage({ listChannels: () => pending });
+
+    expect(screen.getByRole('status', { name: 'Loading channels' })).toBeInTheDocument();
+    release?.({ data: [live] });
+    expect(await screen.findByText('A0123PROD01')).toBeInTheDocument();
+  });
+
+  it('filters by app id search', async () => {
     renderPage();
 
-    expect(await screen.findByText('slack-prod')).toBeInTheDocument();
-    fireEvent.change(screen.getByPlaceholderText('Search channels by name'), { target: { value: 'staging' } });
+    expect(await screen.findByText('A0123PROD01')).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText('Search chat channels'), { target: { value: 'missing' } });
 
     await waitFor(() => {
-      expect(screen.queryByText('slack-prod')).not.toBeInTheDocument();
+      expect(screen.queryByText('A0123PROD01')).not.toBeInTheDocument();
     });
-    expect(screen.getByText('slack-staging')).toBeInTheDocument();
+    expect(screen.getByText('No Chat Channels Found')).toBeInTheDocument();
   });
 
   it('filters by status', async () => {
     renderPage();
 
-    expect(await screen.findByText('slack-prod')).toBeInTheDocument();
+    expect(await screen.findByText('Live')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Filter by status' }));
     fireEvent.click(await screen.findByRole('option', { name: 'Paused' }));
 
     await waitFor(() => {
-      expect(screen.queryByText('slack-prod')).not.toBeInTheDocument();
+      expect(screen.queryByText('A0123PROD01')).not.toBeInTheDocument();
     });
-    expect(screen.getByText('slack-staging')).toBeInTheDocument();
+    expect(screen.getByText('No Chat Channels Found')).toBeInTheDocument();
+  });
+
+  it('shows the empty state when the agent has no channel', async () => {
+    renderPage({ channels: [] });
+
+    expect(await screen.findByText('No Chat Channels Found')).toBeInTheDocument();
+    expect(screen.getByText('Connect Slack to let people talk to this agent.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New Chat Channel' })).toBeEnabled();
+  });
+
+  it('shows a load error', async () => {
+    renderPage({ listError: new Error('network down') });
+
+    expect(await screen.findByText("Couldn't load chat channels")).toBeInTheDocument();
+    expect(screen.getByText('network down')).toBeInTheDocument();
+  });
+
+  it('disables New Chat Channel once a Slack channel exists', async () => {
+    renderPage();
+
+    expect(await screen.findByText('A0123PROD01')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New Chat Channel' })).toBeDisabled();
+  });
+
+  it('disables create and row actions without agent MANAGE', async () => {
+    renderPage({
+      channels: [],
+      permissions: { 'agent-1': ['USE'] },
+    });
+
+    expect(await screen.findByText('No Chat Channels Found')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'New Chat Channel' })).toBeDisabled();
+    });
+  });
+
+  it('pauses a live channel with the full manifest', async () => {
+    const updateChannel = vi.fn(async req => ({ ...live, status: req.status }));
+    renderPage({ updateChannel });
+
+    expect(await screen.findByText('A0123PROD01')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for A0123PROD01' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Pause' }));
+
+    await waitFor(() => {
+      expect(updateChannel).toHaveBeenCalledWith({
+        id: live.id,
+        manifest: live.manifest,
+        status: 'paused',
+      });
+    });
+  });
+
+  it('deletes a channel after confirmation', async () => {
+    const deleteChannel = vi.fn(async () => undefined);
+    renderPage({ deleteChannel });
+
+    expect(await screen.findByText('A0123PROD01')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for A0123PROD01' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => {
+      expect(deleteChannel).toHaveBeenCalledWith({ id: live.id });
+    });
   });
 });

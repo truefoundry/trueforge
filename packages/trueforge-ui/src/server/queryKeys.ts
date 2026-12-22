@@ -106,6 +106,7 @@ export const queryKeys = {
     all: () => key('channels'),
     list: (params: ListChannelsParams) => key('channels', 'list', params),
     detail: (channelId: string) => key('channels', 'detail', channelId),
+    forAgents: (agentIds: readonly string[]) => key('channels', 'for-agents', agentIds),
   },
   environments: {
     all: () => key('environments'),

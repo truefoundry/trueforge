@@ -5,7 +5,6 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AgentDetailsPage } from '@/atoms/agent-details/AgentDetailsPage.js';
 import { AgentSessions } from '@/atoms/agent-details/AgentSessions.js';
-import { createMockChannelServer } from '@/plugins/trueforge-agent-server-adapter/channels/mockChannelServer.js';
 import { ServerProvider } from '@/server/ServerContext.js';
 import { ShellModeProvider, useShellMode } from '@/server/ShellModeContext.js';
 import type {
@@ -20,7 +19,7 @@ import type {
   SessionListEntry,
 } from '@/server/types.js';
 import { SlotsProvider, type SlotOverrides } from '@/theme/SlotsProvider.js';
-import { createMockAgentUIServer, createMockScheduleServer } from '../server/mockServer.js';
+import { createMockAgentUIServer, createMockChannelServer, createMockScheduleServer } from '../server/mockServer.js';
 
 const intersectionObservers: IntersectionObserverMock[] = [];
 
@@ -385,7 +384,7 @@ describe('AgentDetailsPage', () => {
       },
     });
 
-    fireEvent.click(await screen.findByRole('tab', { name: 'Channels' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Chat Channels' }));
     expect(screen.getByText('Channels for agent-1')).toBeInTheDocument();
     expect(new URL(window.location.href).searchParams.get('tab')).toBe('channels');
   });
@@ -412,7 +411,7 @@ describe('AgentDetailsPage', () => {
       expect(await screen.findByRole('heading', { name: 'Best viewed on desktop' })).toBeInTheDocument();
       expect(screen.queryByText('Schedules mounted')).not.toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole('tab', { name: 'Channels' }));
+      fireEvent.click(screen.getByRole('tab', { name: 'Chat Channels' }));
       expect(await screen.findByRole('heading', { name: 'Best viewed on desktop' })).toBeInTheDocument();
       expect(screen.queryByText('Channels mounted')).not.toBeInTheDocument();
     });

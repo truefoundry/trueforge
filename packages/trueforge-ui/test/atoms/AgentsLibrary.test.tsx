@@ -17,6 +17,7 @@ import {
   createMockAgentMetricsServer,
   createMockAgentSessionsServer,
   createMockAgentUIServer,
+  createMockChannelServer,
   createMockScheduleServer,
 } from '../server/mockServer.js';
 
@@ -1164,5 +1165,85 @@ describe('AgentsLibraryButton', () => {
     expect(spendTooltip).toHaveTextContent('Total spend —');
     expect(spendTooltip).toHaveTextContent('Cost per session $0.40');
     expect(spendTooltip).toHaveTextContent('The agent-wide total is only visible to people who manage this agent.');
+  });
+
+  it('shows a connected chat channel and opens the tab', async () => {
+    const listChannels = vi.fn(async () => ({
+      data: [
+        {
+          id: 'ch-1',
+          agentId: 'alpha-agent',
+          agentName: 'alpha-agent',
+          status: 'active' as const,
+          manifest: {
+            type: 'slack' as const,
+            appId: 'A0123PROD01',
+            teamId: 'T07ABC12345',
+            signingSecret: '***',
+            botToken: '***',
+            continuesConversation: true,
+          },
+          createdAt: '2026-12-01T10:00:00.000Z',
+          updatedAt: '2026-12-10T12:00:00.000Z',
+        },
+      ],
+    }));
+    const server = createMockAgentUIServer({
+      searchAgents: vi.fn(async () => ({
+        data: [
+          { name: 'alpha-agent', agentId: 'alpha-agent' },
+          { name: 'beta-agent', agentId: 'beta-agent' },
+        ],
+      })),
+      sessions: {
+        getAgent: vi.fn(),
+        getCodeSnippets: vi.fn(),
+        listSessions: vi.fn(async () => ({ data: [] })),
+        listSessionEvents: vi.fn(async () => ({ data: [] })),
+      },
+      channels: createMockChannelServer({ listChannels }),
+    });
+
+    renderLibrary(<LibraryHarness />, { server });
+    fireEvent.click(screen.getByRole('button', { name: 'Open library' }));
+
+    await waitFor(() => {
+      expect(listChannels).toHaveBeenCalledWith(expect.objectContaining({ agentIds: ['alpha-agent', 'beta-agent'] }));
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Open chat channel for alpha-agent' }));
+    expect(screen.getByTestId('library-agent-id')).toHaveTextContent('alpha-agent');
+    expect(new URL(window.location.href).searchParams.get('tab')).toBe('channels');
+    expect(new URL(window.location.href).searchParams.get('channelIsNew')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add chat channel for beta-agent' }));
+    expect(screen.getByTestId('library-agent-id')).toHaveTextContent('beta-agent');
+    expect(new URL(window.location.href).searchParams.get('channelIsNew')).toBe('true');
+  });
+
+  it('hides + Add when the caller cannot manage the agent', async () => {
+    const server = createMockAgentUIServer({
+      searchAgents: vi.fn(async () => ({ data: [{ name: 'alpha-agent', agentId: 'alpha-agent' }] })),
+      sessions: {
+        getAgent: vi.fn(),
+        getCodeSnippets: vi.fn(),
+        listSessions: vi.fn(async () => ({ data: [] })),
+        listSessionEvents: vi.fn(async () => ({ data: [] })),
+      },
+      channels: createMockChannelServer({ listChannels: async () => ({ data: [] }) }),
+      permissions: {
+        listPermissions: vi.fn(async (): Promise<ListPermissionsResponse> => ({
+          data: { type: 'agent', permissions: { 'alpha-agent': ['USE'] } },
+        })),
+      },
+    });
+
+    renderLibrary(<LibraryHarness />, { server });
+    fireEvent.click(screen.getByRole('button', { name: 'Open library' }));
+
+    await screen.findByRole('button', { name: 'Chat with agent alpha-agent' });
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Add chat channel for alpha-agent' })).not.toBeInTheDocument();
+    });
   });
 });

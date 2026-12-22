@@ -6,6 +6,7 @@ import EmptyIcon from './empty.svg';
 import McpServerIcon from './mcp-server.svg';
 import MessageAi3LineIcon from './message-ai-3-line.svg';
 import SearchGlobeIcon from './search-globe.svg';
+import SlackIcon from './slack.svg';
 import TrueForgeLogomarkDarkIcon from './trueforge-logomark-dark.svg';
 import TrueForgeLogomarkLightIcon from './trueforge-logomark-light.svg';
 
@@ -252,6 +253,7 @@ const defaults: Record<string, IconEntry> = {
   empty: EmptyIcon,
   'trueforge-logomark-light': TrueForgeLogomarkLightIcon,
   'trueforge-logomark-dark': TrueForgeLogomarkDarkIcon,
+  slack: SlackIcon,
   layers: Layers,
   'library-big': LibraryBig,
   'book-text': BookText,

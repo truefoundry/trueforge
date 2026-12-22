@@ -2,87 +2,255 @@
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
-import { useMemo, useState, type ComponentType } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 
+import { useTrackAnalytics } from '../../analytics/AnalyticsProvider.js';
+import { AnalyticsEvents } from '../../analytics/events.js';
+import { useToasterOptional } from '../../containers/ToasterContainer.js';
+import { useResourcePermissions } from '../../hooks/useResourcePermissions.js';
 import { Icon } from '../../icons/Icon.js';
 import { useServerQueryClient } from '../../server/queryClient.js';
 import { queryKeys } from '../../server/queryKeys.js';
 import { useChannelServer } from '../../server/ServerContext.js';
 import type { Channel, ChannelStatus } from '../../server/types.js';
+import { useSlot } from '../../theme/SlotsProvider.js';
+import {
+  CHANNEL_SHARE_CHANGE_EVENT,
+  readChannelShareSearch,
+  replaceChannelShareSearch,
+} from '../../utils/channelShareUrl.js';
 import { hasCreatedBySubject } from '../../utils/createdBySubject.js';
 import { getErrorMessage } from '../../utils/getErrorMessage.js';
 import { CreatedByCell } from '../CreatedByCell.js';
 import { EmptyScreen } from '../EmptyScreen.js';
+import { auiButtonClass } from '../lib/buttonClasses.js';
 import { cn } from '../lib/cn.js';
 import { formatAbsoluteDateTime } from '../lib/dateFormat.js';
 import { PageHeader } from '../PageHeader.js';
+import { Button } from '../primitives/Button.js';
+import ConfirmDeleteDialog from '../primitives/ConfirmDeleteDialog.js';
 import { DataTable } from '../primitives/DataTable.js';
+import { DropdownMenu, DropdownMenuItem } from '../primitives/DropdownMenu.js';
 import { PopoverSelect } from '../primitives/PopoverSelect.js';
 import SearchInput from '../primitives/SearchInput.js';
 import { Skeleton } from '../primitives/Skeleton.js';
-import { ChannelStatusBadge } from './ChannelStatusBadge.js';
+import { Tooltip } from '../primitives/Tooltip.js';
 
 export type ChannelsPageProps = {
   /** Agent details embed — list is scoped to this agent. */
   agentId: string;
 };
 
+type DrawerState = { kind: 'closed' } | { kind: 'create' } | { kind: 'edit'; channel: Channel };
+
 const STATUS_FILTER_OPTIONS: Array<{ value: 'all' | ChannelStatus; label: string }> = [
   { value: 'all', label: 'All statuses' },
-  { value: 'active', label: 'Active' },
+  { value: 'active', label: 'Live' },
   { value: 'paused', label: 'Paused' },
 ];
 
-function channelStatus(channel: Channel): ChannelStatus {
-  return channel.manifest.status ?? 'active';
-}
+const EMPTY_CHANNELS: Channel[] = [];
+const ALREADY_CONNECTED = 'This agent already has a Slack channel.';
 
 function channelTypeLabel(channel: Channel): string {
   return channel.manifest.type === 'slack' ? 'Slack' : channel.manifest.type;
 }
 
+function ChannelRowActions({
+  channel,
+  canManage,
+  onEdit,
+  onTogglePause,
+  onDelete,
+}: {
+  channel: Channel;
+  canManage: boolean;
+  onEdit: () => void;
+  onTogglePause: () => void;
+  onDelete: () => void;
+}) {
+  const PermissionGuard = useSlot('PermissionGuard');
+  return (
+    <DropdownMenu
+      align="end"
+      trigger={
+        <button
+          type="button"
+          className={auiButtonClass({ variant: 'ghost', size: 'icon', className: 'h-8 w-6' })}
+          aria-label={`Actions for ${channel.manifest.appId}`}
+        >
+          <Icon name="ellipsis-vertical" />
+        </button>
+      }
+    >
+      <PermissionGuard allowed={canManage}>
+        <DropdownMenuItem onClick={onEdit}>
+          <Icon name="pencil" className="size-3.5" />
+          Edit
+        </DropdownMenuItem>
+      </PermissionGuard>
+      <PermissionGuard allowed={canManage}>
+        <DropdownMenuItem onClick={onTogglePause}>
+          <Icon name={channel.status === 'active' ? 'pause' : 'play'} className="size-3.5" />
+          {channel.status === 'active' ? 'Pause' : 'Resume'}
+        </DropdownMenuItem>
+      </PermissionGuard>
+      <PermissionGuard allowed={canManage}>
+        <DropdownMenuItem className="text-failure-bg focus:text-failure-bg" onClick={onDelete}>
+          <Icon name="trash" className="size-3.5" />
+          Delete
+        </DropdownMenuItem>
+      </PermissionGuard>
+    </DropdownMenu>
+  );
+}
+
+function initialDrawerState(): DrawerState {
+  return readChannelShareSearch(window.location.search).isNew ? { kind: 'create' } : { kind: 'closed' };
+}
+
 export function ChannelsPage({ agentId }: ChannelsPageProps) {
   const channelServer = useChannelServer();
   const queryClient = useServerQueryClient();
+  const toaster = useToasterOptional();
+  const track = useTrackAnalytics();
+  const ChannelStatusBadge = useSlot('ChannelStatusBadge');
+  const ChannelFormDrawer = useSlot('ChannelFormDrawer');
+  const PermissionGuard = useSlot('PermissionGuard');
   const [nameQuery, setNameQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | ChannelStatus>('all');
+  const [drawer, setDrawer] = useState<DrawerState>(initialDrawerState);
+  const [pendingDelete, setPendingDelete] = useState<Channel | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const didConsumeIsNewRef = useRef(false);
 
+  const { allows: allowsAgent } = useResourcePermissions({
+    resourceType: 'agent',
+    resourceIds: [agentId],
+  });
+  const canManage = allowsAgent(agentId, 'MANAGE');
+
+  const listParams = useMemo(() => ({ agentIds: [agentId] }), [agentId]);
   const listQuery = useQuery(
     {
-      queryKey: queryKeys.channels.list({ agentId }),
-      queryFn: () => channelServer.listChannels({ agentId }),
+      queryKey: queryKeys.channels.list(listParams),
+      queryFn: () => channelServer.listChannels(listParams),
       placeholderData: keepPreviousData,
     },
     queryClient,
   );
 
-  const channels = useMemo(() => listQuery.data?.data ?? [], [listQuery.data?.data]);
+  const channels = listQuery.data?.data ?? EMPTY_CHANNELS;
   const error = listQuery.isError ? getErrorMessage(listQuery.error) : null;
   const showSkeleton = listQuery.isPending && listQuery.data == null;
   const showCreatedByColumn = hasCreatedBySubject(channels);
+  const hasSlackChannel = channels.some(channel => channel.manifest.type === 'slack');
+  const canCreate = canManage && !hasSlackChannel && !showSkeleton;
+
+  const invalidateChannelQueries = useCallback(async () => {
+    await queryClient.invalidateQueries({ queryKey: queryKeys.channels.all() });
+  }, [queryClient]);
+
+  useEffect(() => {
+    if (didConsumeIsNewRef.current) return;
+    if (!readChannelShareSearch(window.location.search).isNew) return;
+    didConsumeIsNewRef.current = true;
+    replaceChannelShareSearch({ isNew: null });
+  }, []);
+
+  useEffect(() => {
+    const onShareChange = () => {
+      if (!readChannelShareSearch(window.location.search).isNew) return;
+      replaceChannelShareSearch({ isNew: null });
+      if (canCreate) setDrawer({ kind: 'create' });
+    };
+    window.addEventListener(CHANNEL_SHARE_CHANGE_EVENT, onShareChange);
+    return () => window.removeEventListener(CHANNEL_SHARE_CHANGE_EVENT, onShareChange);
+  }, [canCreate]);
+
+  useEffect(() => {
+    if (drawer.kind !== 'create') return;
+    if (canManage && !hasSlackChannel) return;
+    if (listQuery.isPending) return;
+    setDrawer({ kind: 'closed' });
+  }, [canManage, drawer.kind, hasSlackChannel, listQuery.isPending]);
 
   const filtered = useMemo(() => {
     const q = nameQuery.trim().toLowerCase();
     return channels.filter(channel => {
-      if (statusFilter !== 'all' && channelStatus(channel) !== statusFilter) return false;
+      if (statusFilter !== 'all' && channel.status !== statusFilter) return false;
       if (q === '') return true;
       return (
-        channel.name.toLowerCase().includes(q) ||
         channel.manifest.appId.toLowerCase().includes(q) ||
+        channel.manifest.teamId.toLowerCase().includes(q) ||
         channelTypeLabel(channel).toLowerCase().includes(q)
       );
     });
   }, [channels, nameQuery, statusFilter]);
 
-  const columns: ColumnDef<Channel>[] = useMemo(() => {
+  const handleTogglePause = async (channel: Channel) => {
+    if (!canManage) return;
+    const nextStatus: ChannelStatus = channel.status === 'active' ? 'paused' : 'active';
+    try {
+      await channelServer.updateChannel({
+        id: channel.id,
+        manifest: channel.manifest,
+        status: nextStatus,
+      });
+      await invalidateChannelQueries();
+      track(AnalyticsEvents.Channel.TOGGLED, {
+        channel_id: channel.id,
+        agent_id: channel.agentId,
+        next_status: nextStatus,
+      });
+    } catch (caught) {
+      toaster?.showError(caught);
+    }
+  };
+
+  const handleDelete = async (channel: Channel) => {
+    if (!canManage) return;
+    setDeleteBusy(true);
+    setDeleteError(null);
+    try {
+      await channelServer.deleteChannel({ id: channel.id });
+      await invalidateChannelQueries();
+      track(AnalyticsEvents.Channel.DELETED, { channel_id: channel.id, agent_id: channel.agentId });
+      setPendingDelete(null);
+    } catch (caught) {
+      setDeleteError(getErrorMessage(caught, 'Could not delete the chat channel.'));
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
+
+  const handleCreateClick = () => {
+    if (!canCreate) return;
+    setDrawer({ kind: 'create' });
+  };
+
+  const handleDeleteCancel = () => {
+    if (deleteBusy) return;
+    setPendingDelete(null);
+    setDeleteError(null);
+  };
+
+  const columns: ColumnDef<Channel>[] = (() => {
     const cols: ColumnDef<Channel>[] = [
       {
-        accessorKey: 'name',
-        header: 'Channel Name',
+        id: 'channel',
+        header: 'Channel',
         sortingFn: 'alphanumeric',
         sortDescFirst: false,
+        accessorFn: row => row.manifest.appId,
         meta: { cellClassName: 'w-48 max-w-48' },
-        cell: ({ row }) => <span className="text-text-primary block truncate font-medium">{row.original.name}</span>,
+        cell: ({ row }) => (
+          <span className="flex min-w-0 flex-col">
+            <span className="text-text-primary block truncate font-medium">{row.original.manifest.appId}</span>
+            <span className="text-text-secondary mt-0.5 block truncate text-xs">{row.original.manifest.teamId}</span>
+          </span>
+        ),
       },
       {
         id: 'type',
@@ -90,25 +258,18 @@ export function ChannelsPage({ agentId }: ChannelsPageProps) {
         enableSorting: false,
         cell: ({ row }) => (
           <span className="flex min-w-0 items-center gap-1.5 text-sm">
-            <Icon name="message-circle" className="size-3.5 shrink-0" />
+            <Icon name="slack" className="size-3.5 shrink-0" />
             <span className="truncate">{channelTypeLabel(row.original)}</span>
           </span>
         ),
-      },
-      {
-        id: 'appId',
-        header: 'App ID',
-        enableSorting: false,
-        meta: { cellClassName: 'w-40 max-w-40' },
-        cell: ({ row }) => <span className="block truncate font-mono text-xs">{row.original.manifest.appId}</span>,
       },
       {
         id: 'status',
         header: 'Status',
         sortingFn: 'alphanumeric',
         sortDescFirst: false,
-        accessorFn: row => channelStatus(row),
-        cell: ({ row }) => <ChannelStatusBadge status={channelStatus(row.original)} />,
+        accessorFn: row => row.status,
+        cell: ({ row }) => <ChannelStatusBadge status={row.original.status} />,
       },
     ];
     if (showCreatedByColumn) {
@@ -119,20 +280,65 @@ export function ChannelsPage({ agentId }: ChannelsPageProps) {
         cell: ({ row }) => <CreatedByCell subject={row.original.createdBySubject} />,
       });
     }
-    cols.push({
-      id: 'updatedAt',
-      header: 'Updated',
-      sortingFn: 'alphanumeric',
-      sortDescFirst: true,
-      accessorFn: row => row.updatedAt,
-      cell: ({ row }) => {
-        const updated = new Date(row.original.updatedAt);
-        if (Number.isNaN(updated.getTime())) return <span className="text-text-secondary text-sm">—</span>;
-        return <span className="text-text-secondary text-sm">{formatAbsoluteDateTime(updated)}</span>;
+    cols.push(
+      {
+        id: 'updatedAt',
+        header: 'Updated',
+        sortingFn: 'alphanumeric',
+        sortDescFirst: true,
+        accessorFn: row => row.updatedAt,
+        cell: ({ row }) => {
+          const updated = new Date(row.original.updatedAt);
+          if (Number.isNaN(updated.getTime())) return <span className="text-text-secondary text-sm">—</span>;
+          return <span className="text-text-secondary text-sm">{formatAbsoluteDateTime(updated)}</span>;
+        },
       },
-    });
+      {
+        id: 'actions',
+        header: () => <span className="sr-only">Actions</span>,
+        enableSorting: false,
+        enableResizing: false,
+        meta: { cellClassName: 'text-right', cellStopPropagation: true },
+        cell: ({ row }) => {
+          const channel = row.original;
+          return (
+            <ChannelRowActions
+              channel={channel}
+              canManage={canManage}
+              onEdit={() => {
+                if (canManage) setDrawer({ kind: 'edit', channel });
+              }}
+              onTogglePause={() => void handleTogglePause(channel)}
+              onDelete={() => {
+                if (!canManage) return;
+                setDeleteError(null);
+                setPendingDelete(channel);
+              }}
+            />
+          );
+        },
+      },
+    );
     return cols;
-  }, [showCreatedByColumn]);
+  })();
+
+  const createButton = (
+    <Button.Primary type="button" disabled={!canCreate} onClick={handleCreateClick}>
+      <Icon name="plus" className="size-3.5" />
+      New Chat Channel
+    </Button.Primary>
+  );
+
+  let createControl = createButton;
+  if (!canManage) {
+    createControl = <PermissionGuard allowed={false}>{createButton}</PermissionGuard>;
+  } else if (hasSlackChannel) {
+    createControl = (
+      <Tooltip content={ALREADY_CONNECTED} side="bottom">
+        <span className="inline-flex">{createButton}</span>
+      </Tooltip>
+    );
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-card-bg">
@@ -140,7 +346,7 @@ export function ChannelsPage({ agentId }: ChannelsPageProps) {
         end={
           <>
             <div className="w-full sm:w-60">
-              <SearchInput query={nameQuery} setQuery={setNameQuery} placeholder="Search channels by name" />
+              <SearchInput query={nameQuery} setQuery={setNameQuery} placeholder="Search chat channels" />
             </div>
             <PopoverSelect
               value={statusFilter}
@@ -149,6 +355,7 @@ export function ChannelsPage({ agentId }: ChannelsPageProps) {
               className="sm:w-40"
               aria-label="Filter by status"
             />
+            {createControl}
           </>
         }
       />
@@ -164,21 +371,21 @@ export function ChannelsPage({ agentId }: ChannelsPageProps) {
           ) : error != null ? (
             <div role="alert" className="flex flex-1 flex-col items-center justify-center">
               <EmptyScreen
-                title="Couldn't load channels"
+                title="Couldn't load chat channels"
                 description={error}
                 className="h-auto min-h-0 flex-none py-0"
               />
             </div>
           ) : channels.length === 0 ? (
             <EmptyScreen
-              title="No Channels Found"
-              description="Connect a Slack app to reach this agent from a channel."
+              title="No Chat Channels Found"
+              description="Connect Slack to let people talk to this agent."
               className="min-h-full"
             />
           ) : filtered.length === 0 ? (
             <EmptyScreen
-              title="No Channels Found"
-              description="No channels match your filters."
+              title="No Chat Channels Found"
+              description="No chat channels match your filters."
               className="min-h-full"
             />
           ) : (
@@ -191,6 +398,45 @@ export function ChannelsPage({ agentId }: ChannelsPageProps) {
           )}
         </div>
       </div>
+
+      {drawer.kind === 'create' ? (
+        <ChannelFormDrawer
+          open
+          mode="create"
+          agentId={agentId}
+          onOpenChange={open => {
+            if (!open) setDrawer({ kind: 'closed' });
+          }}
+          onSaved={() => {
+            void invalidateChannelQueries();
+          }}
+        />
+      ) : null}
+      {drawer.kind === 'edit' ? (
+        <ChannelFormDrawer
+          open
+          mode="edit"
+          agentId={agentId}
+          channel={drawer.channel}
+          onOpenChange={open => {
+            if (!open) setDrawer({ kind: 'closed' });
+          }}
+          onSaved={() => {
+            void invalidateChannelQueries();
+          }}
+        />
+      ) : null}
+      {pendingDelete != null ? (
+        <ConfirmDeleteDialog
+          title="Delete chat channel?"
+          description="Slack will stop reaching this agent. This cannot be undone."
+          confirmLabel="Delete"
+          busy={deleteBusy}
+          error={deleteError}
+          onCancel={handleDeleteCancel}
+          onConfirm={() => void handleDelete(pendingDelete)}
+        />
+      ) : null}
     </div>
   );
 }
