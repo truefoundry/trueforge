@@ -116,12 +116,15 @@ export function buildHtmlLinkBridgeScript({ parentOrigin }: { parentOrigin: stri
     if(!anchor)return;
     var decision=decide(anchor.getAttribute('href'));
     if(decision.action==='allow-default')return;
+    // The page already cancelled this click, so the preview must not open a tab.
+    if(event.defaultPrevented)return;
     event.preventDefault();
     if(decision.action!=='open')return;
     parent.postMessage({type:TYPE,href:decision.href},ORIGIN);
   }
-  document.addEventListener('click',onActivate,true);
-  document.addEventListener('auxclick',onActivate,true);
+  // Bubble after the page's own handlers so preventDefault / return false can cancel the open.
+  document.addEventListener('click',onActivate,false);
+  document.addEventListener('auxclick',onActivate,false);
 })();`;
 }
 

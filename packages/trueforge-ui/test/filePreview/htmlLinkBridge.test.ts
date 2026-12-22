@@ -148,4 +148,17 @@ describe('html link bridge script', () => {
     }
     expect(posted).toEqual([]);
   });
+
+  it('does not open a link the preview page already cancelled', () => {
+    const posted = installBridge();
+    const anchor = addLink('https://example.com/docs');
+    const cancelClick = (event: Event) => {
+      event.preventDefault();
+    };
+    anchor.addEventListener('click', cancelClick);
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    anchor.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+    expect(posted).toEqual([]);
+  });
 });
