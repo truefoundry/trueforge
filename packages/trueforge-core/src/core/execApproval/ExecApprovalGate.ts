@@ -91,7 +91,10 @@ export class ExecApprovalGate {
         sandbox: input.sandbox,
         limits: this.deps.limits,
       });
-      if (files.some(file => file.status !== 'read')) {
+      // A missing path is evidence for the classifier, not a reason to skip it: writes name files
+      // that do not exist yet, and URL tokens are not files. A path that exists but could not be
+      // read still fails closed so an unread script body cannot slip through.
+      if (files.some(file => file.status === 'unreadable')) {
         verdict = { outcome: 'review', reason: 'referenced file could not be read', decision: null };
       } else {
         const classifier = await this.deps.classifier();

@@ -14,6 +14,10 @@ const readableSandbox: ExecDecisionSandbox = {
   readDecisionFile: ({ path }) => Promise.resolve({ status: 'read', path, content: 'echo ok', truncated: false }),
 };
 
+const unreadableSandbox: ExecDecisionSandbox = {
+  readDecisionFile: ({ path }) => Promise.resolve({ status: 'unreadable', path, reason: 'permission denied' }),
+};
+
 const execCall: InternalEnrichedToolCall = {
   id: 'call-1',
   type: 'function',
@@ -142,7 +146,7 @@ describe('ExecApprovalGate', () => {
         },
       ],
       context: [],
-      sandbox,
+      sandbox: unreadableSandbox,
       threadId: 'main',
     });
 
@@ -152,6 +156,28 @@ describe('ExecApprovalGate', () => {
       reason: 'referenced file could not be read',
       decision: null,
     });
+  });
+
+  it('classifies a command whose named file does not exist yet', async () => {
+    const create = jest.fn().mockResolvedValue(decisionWith({ type: 'predicate', name: 'safe', probability: 0.9 }));
+    const verdicts = await gateWith({ create }).classify({
+      toolCalls: [
+        {
+          ...execCall,
+          id: 'call-write',
+          function: {
+            name: 'exec',
+            arguments: JSON.stringify({ intent: 'Write script', command: 'cat > deploy.sh' }),
+          },
+        },
+      ],
+      context: [],
+      sandbox,
+      threadId: 'main',
+    });
+
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(verdicts.get('call-write')).toEqual({ outcome: 'run', decision: { probability: 0.9 } });
   });
 
   it('reads a named script under the pending cwd before classifying', async () => {
