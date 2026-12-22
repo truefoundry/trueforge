@@ -1,7 +1,10 @@
 import type { SessionHandle, UserMessage } from '@truefoundry/trueforge-core/agent-session';
 
-/** A turn the server starts on its own, for a schedule run or a channel message. */
-export interface ServerTurn<TTransaction> {
+/**
+ * A turn triggered by an automation rather than a client: a schedule run or a message on the agent's channel.
+ * The server starts it on its own, so no client is attached.
+ */
+export interface TriggeredTurn<TTransaction> {
   session: SessionHandle<TTransaction>;
   input: UserMessage[];
   /** `none` starts the session's first turn; `auto` continues its last turn, cancelling it if it is still running. */

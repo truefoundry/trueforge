@@ -8,6 +8,7 @@ import {
 } from '@truefoundry/trueforge-core/core';
 import type { Logger } from 'winston';
 import { z } from 'zod';
+import type { ChannelRecord, IChannelStore } from '../../db/channelStore';
 import { slackApiOptions, slackBotUserId, slackUserName } from './api';
 import { slackSender } from './inbound';
 
@@ -51,20 +52,44 @@ interface SlackMessagePage {
   before: string | undefined;
 }
 
-/** A Slack channel acting for one turn with the channel's bot token. */
-export class SlackChannelAdapter implements IChannelAdapter {
+/**
+ * A Slack channel acting for one session's turn with the channel's bot token. The model names the thread, so it acts
+ * only in threads the session follows; the session follows threads it starts, and starts them only in listed destinations.
+ */
+export class SlackChannelAdapter<TTransaction> implements IChannelAdapter {
+  readonly #channel: ChannelRecord;
+  readonly #sessionId: string;
+  readonly #channelStore: Pick<
+    IChannelStore<TTransaction>,
+    'getChannelSubscription' | 'getOrCreateChannelSubscription'
+  >;
   readonly #botToken: string;
   readonly #logger: Logger;
   readonly #userNames = new Map<string, Promise<string>>();
   #botUserId: Promise<string | undefined> | undefined;
+  /** The adapter lives one turn, so the listed destinations do too. */
+  #destinations: ChannelDestination[] | undefined;
 
-  constructor({ botToken, logger }: { botToken: string; logger: Logger }) {
-    this.#botToken = botToken;
+  constructor({
+    channel,
+    sessionId,
+    channelStore,
+    logger,
+  }: {
+    channel: ChannelRecord;
+    sessionId: string;
+    channelStore: Pick<IChannelStore<TTransaction>, 'getChannelSubscription' | 'getOrCreateChannelSubscription'>;
+    logger: Logger;
+  }) {
+    this.#channel = channel;
+    this.#sessionId = sessionId;
+    this.#channelStore = channelStore;
+    this.#botToken = channel.manifest.bot_token;
     this.#logger = logger;
   }
 
   async reply({ thread_ref, markdown }: { thread_ref: string; markdown: string }): Promise<void> {
-    const { channel, threadTs } = parseSlackThreadRef(thread_ref);
+    const { channel, threadTs } = await this.#followedThread(thread_ref);
     await postSlackMessage({
       ...slackApiOptions(this.#botToken),
       channel,
@@ -74,7 +99,7 @@ export class SlackChannelAdapter implements IChannelAdapter {
   }
 
   async react({ thread_ref, message_id, emoji }: { thread_ref: string; message_id: string; emoji: string }) {
-    const { channel } = parseSlackThreadRef(thread_ref);
+    const { channel } = await this.#followedThread(thread_ref);
     const response = await callSlackApi(
       'reactions.add',
       { channel, timestamp: message_id, name: emoji },
@@ -92,7 +117,7 @@ export class SlackChannelAdapter implements IChannelAdapter {
     before?: string | undefined;
     limit: number;
   }): Promise<ChannelMessagesPage> {
-    const { channel, threadTs } = parseSlackThreadRef(thread_ref);
+    const { channel, threadTs } = await this.#followedThread(thread_ref);
     const page =
       threadTs === ''
         ? await this.#directMessages({ channel, before, limit })
@@ -134,16 +159,41 @@ export class SlackChannelAdapter implements IChannelAdapter {
       // Slack sends an empty cursor on the last page.
       cursor = next === undefined || next === '' ? undefined : next;
     } while (cursor !== undefined);
+    this.#destinations = destinations;
     return destinations;
   }
 
   async startThread({ destination, markdown }: { destination: string; markdown: string }) {
+    const listed = this.#destinations ?? (await this.listDestinations());
+    if (!listed.some(listedDestination => listedDestination.id === destination)) {
+      throw new Error(`${destination} is not a listed destination.`);
+    }
     const posted = await postSlackMessage({
       ...slackApiOptions(this.#botToken),
       channel: destination,
       markdownText: markdown,
     });
-    return { thread_ref: `slack:${posted.channel ?? destination}:${posted.id}` };
+    const thread_ref = `slack:${posted.channel ?? destination}:${posted.id}`;
+    await this.#channelStore.getOrCreateChannelSubscription({
+      tenant_id: this.#channel.tenant_id,
+      channel_id: this.#channel.id,
+      thread_ref,
+      session_id: this.#sessionId,
+    });
+    return { thread_ref };
+  }
+
+  async #followedThread(threadRef: string): Promise<{ channel: string; threadTs: string }> {
+    const parsed = parseSlackThreadRef(threadRef);
+    const subscription = await this.#channelStore.getChannelSubscription({
+      tenant_id: this.#channel.tenant_id,
+      channel_id: this.#channel.id,
+      thread_ref: threadRef,
+    });
+    if (subscription?.session_id !== this.#sessionId) {
+      throw new Error(`This conversation does not follow thread ${threadRef}.`);
+    }
+    return parsed;
   }
 
   /** Undefined when Slack cannot say, so no message is marked as the agent's. */

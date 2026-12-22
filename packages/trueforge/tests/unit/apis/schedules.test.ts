@@ -4,11 +4,7 @@ import winston from 'winston';
 import { createScheduleExecutionRouter, createSchedulesRouter } from '../../../src/apis/schedules';
 import { TrueForgeAuthorizer, type Authorizer } from '../../../src/auth/authorizer';
 import type { RequestContext } from '../../../src/auth/identity';
-import {
-  loadScheduleAgent,
-  prepareScheduleRun,
-  ScheduleAgentNotFoundError,
-} from '../../../src/controller/scheduleDispatch';
+import { prepareScheduleRun } from '../../../src/controller/scheduleDispatch';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import { SqliteAgentStore } from '../../../src/db/sqlite/agent-store/SqliteAgentStore';
 import { SqliteChannelStore } from '../../../src/db/sqlite/channel-store/SqliteChannelStore';
@@ -31,12 +27,10 @@ jest.mock('../../../src/controller/scheduleDispatch', () => {
   return {
     ...actual,
     prepareScheduleRun: jest.fn().mockResolvedValue(undefined),
-    loadScheduleAgent: jest.fn(actual.loadScheduleAgent),
   };
 });
 
 const mockedPrepareScheduleRun = jest.mocked(prepareScheduleRun);
-const mockedLoadScheduleAgent = jest.mocked(loadScheduleAgent);
 
 const ALICE: RequestContext = {
   tenant_id: 'default',
@@ -544,7 +538,6 @@ describe('internal schedule execution', () => {
 
   it('maps a schedule whose agent is gone to 404 without preparing a turn', async () => {
     mockedPrepareScheduleRun.mockReset();
-    mockedLoadScheduleAgent.mockRejectedValueOnce(new ScheduleAgentNotFoundError('reporter'));
     const db = createSqliteDb(':memory:');
     await migrateSqliteToLatest(db);
     const agentStore = new SqliteAgentStore(db);
@@ -578,6 +571,7 @@ describe('internal schedule execution', () => {
     const app = createScheduleExecutionRouter(
       stubTurnExecutionDeps(agentStore, scheduleStore, new SqliteSessionStore(db), new SqliteChannelStore(db)),
     );
+    jest.spyOn(agentStore, 'getAgent').mockResolvedValueOnce(undefined);
 
     const response = await app.request('/runs/execute', {
       method: 'POST',
@@ -586,6 +580,7 @@ describe('internal schedule execution', () => {
     });
 
     expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: { message: 'Agent not found: reporter' } });
     expect(mockedPrepareScheduleRun).not.toHaveBeenCalled();
   });
 

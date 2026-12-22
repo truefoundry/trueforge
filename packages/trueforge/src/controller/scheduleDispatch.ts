@@ -1,16 +1,15 @@
 import type { Sessions } from '@truefoundry/trueforge-core/agent-session';
 import type { Logger } from 'winston';
-import type { AgentRecord, IAgentStore } from '../db/agentStore';
+import type { AgentRecord } from '../db/agentStore';
 import {
   cronRunName,
   type IScheduleStore,
   type ScheduleDispatchItem,
-  type ScheduleRecord,
   type ScheduleRunRecord,
 } from '../db/scheduleStore';
 import type { WithTransaction } from '../db/transaction';
 import { nextTriggerAfter } from '../runtime/cron';
-import type { ServerTurn } from '../runtime/serverTurn';
+import type { TriggeredTurn } from '../runtime/triggeredTurn';
 import { InvalidCronError, type ScheduleRunStatus } from '../schemas/schedule';
 import type { ControlLoop } from './Controller';
 import { internalTrueForgeClient } from './internalTrueForgeClient';
@@ -70,21 +69,6 @@ export class ScheduleNotFoundError extends Error {
   }
 }
 
-/** The schedule's agent, by name; throws ScheduleAgentNotFoundError when it is gone. */
-export async function loadScheduleAgent({
-  schedule,
-  agentStore,
-}: {
-  schedule: ScheduleRecord;
-  agentStore: IAgentStore;
-}): Promise<AgentRecord> {
-  const agent = await agentStore.getAgent({ tenant_id: schedule.tenant_id, name: schedule.agent_name });
-  if (agent === undefined) {
-    throw new ScheduleAgentNotFoundError(schedule.agent_name);
-  }
-  return agent;
-}
-
 /**
  * Prepare a schedule run's turn: get-or-create a session keyed by `run.id`, link the run to it, and prepare a turn
  * with the schedule task when that session has none. Idempotent on retry: returns `undefined` when a turn already
@@ -101,7 +85,7 @@ export async function prepareScheduleRun<TTransaction>({
   agent: AgentRecord;
   sessions: Sessions<TTransaction>;
   scheduleStore: Pick<IScheduleStore<TTransaction>, 'updateRun'>;
-}): Promise<ServerTurn<TTransaction> | undefined> {
+}): Promise<TriggeredTurn<TTransaction> | undefined> {
   const { session } = await sessions.getOrCreateByExternalId({
     tenant_id: schedule.tenant_id,
     external_id: run.id,

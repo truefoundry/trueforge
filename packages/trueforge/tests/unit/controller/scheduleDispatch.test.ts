@@ -1,10 +1,8 @@
 import { AgentSpecSchema } from '@truefoundry/trueforge-core/agent-session';
 import { internalTrueForgeClient } from '../../../src/controller/internalTrueForgeClient';
 import {
-  loadScheduleAgent,
   loadScheduleDispatchItem,
   prepareScheduleRun,
-  ScheduleAgentNotFoundError,
   scheduleDispatchLoop,
   scheduleRunFailureReason,
   ScheduleRunNotFoundError,
@@ -134,25 +132,6 @@ describe('scheduleDispatchLoop', () => {
       'Failed to hand off triggered run',
       expect.objectContaining({ run_id: 'run-1' }),
     );
-  });
-});
-
-describe('loadScheduleAgent', () => {
-  it("looks up the schedule's agent by name", async () => {
-    const getAgent = jest.fn().mockResolvedValue(agentRecord());
-    expect(await loadScheduleAgent({ schedule: item().schedule, agentStore: { getAgent } as never })).toEqual(
-      agentRecord(),
-    );
-    expect(getAgent).toHaveBeenCalledWith({ tenant_id: 'default', name: 'reporter' });
-  });
-
-  it('throws when the schedule agent is missing', async () => {
-    await expect(
-      loadScheduleAgent({
-        schedule: item().schedule,
-        agentStore: { getAgent: jest.fn().mockResolvedValue(undefined) } as never,
-      }),
-    ).rejects.toBeInstanceOf(ScheduleAgentNotFoundError);
   });
 });
 

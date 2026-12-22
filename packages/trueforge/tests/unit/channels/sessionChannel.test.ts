@@ -115,22 +115,6 @@ describe('sessionChannelAdapter', () => {
     ]);
   });
 
-  it('starts threads only in listed destinations, reusing the listed destinations', async () => {
-    const { adapterFor } = await setup();
-    const calls = fakeSlackApi();
-    const adapter = await adapterFor();
-    if (adapter === undefined) {
-      throw new Error('expected a channel adapter');
-    }
-
-    expect(await adapter.listDestinations()).toEqual([{ id: 'C0ENG', name: '#eng' }]);
-    await expect(adapter.startThread({ destination: 'U0ALICE', markdown: 'Hi' })).rejects.toThrow(
-      'U0ALICE is not a listed destination.',
-    );
-    await adapter.startThread({ destination: 'C0ENG', markdown: 'Daily summary' });
-    expect(calls.map(call => call.method)).toEqual(['users.conversations', 'chat.postMessage']);
-  });
-
   it('gives no adapter when the channel is paused', async () => {
     const { adapterFor } = await setup({ status: 'paused' });
     expect(await adapterFor()).toBeUndefined();

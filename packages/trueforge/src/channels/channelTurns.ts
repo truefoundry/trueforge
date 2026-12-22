@@ -1,7 +1,7 @@
 import type { Sessions, Subject } from '@truefoundry/trueforge-core/agent-session';
 import type { AgentRecord } from '../db/agentStore';
 import type { ChannelRecord, ChannelSubscriptionRecord, IChannelStore } from '../db/channelStore';
-import type { ServerTurn } from '../runtime/serverTurn';
+import type { TriggeredTurn } from '../runtime/triggeredTurn';
 import { newId } from '../utils/id';
 
 /**
@@ -75,7 +75,7 @@ export async function prepareChannelTurn<TTransaction>({
   content: string;
   sessions: Sessions<TTransaction>;
   channelStore: IChannelStore<TTransaction>;
-}): Promise<ServerTurn<TTransaction>> {
+}): Promise<TriggeredTurn<TTransaction>> {
   return {
     session: await getOrCreateThreadSession({ channel, agent, threadRef, subscription, sessions, channelStore }),
     input: [{ type: 'user.message', content }],

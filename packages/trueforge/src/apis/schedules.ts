@@ -14,7 +14,6 @@ import {
   type ResolveRequestContext,
 } from '../auth/identity';
 import {
-  loadScheduleAgent,
   loadScheduleDispatchItem,
   prepareScheduleRun,
   ScheduleAgentNotFoundError,
@@ -167,7 +166,13 @@ export function createScheduleExecutionRouter<TTransaction>(deps: ScheduleTurnEx
         }),
       );
       updateLogContext({ tenant_id: item.schedule.tenant_id });
-      const agent = await loadScheduleAgent({ schedule: item.schedule, agentStore: deps.agentStore });
+      const agent = await deps.agentStore.getAgent({
+        tenant_id: item.schedule.tenant_id,
+        name: item.schedule.agent_name,
+      });
+      if (agent === undefined) {
+        throw new ScheduleAgentNotFoundError(item.schedule.agent_name);
+      }
       await startScheduleRunOnRequest({ c, item, agent, deps });
     } catch (error) {
       if (
