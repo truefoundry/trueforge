@@ -1,18 +1,22 @@
 import type { Logger } from 'winston';
 import type { DecisionModel } from '../decision/IDecisionModel';
 import type { InternalEnrichedToolCall } from '../llm/LLMTypes';
-import type { DecisionModelChoice } from '../llm/openaiSchemas';
-import { classificationRequest, readClassification } from '../modelRouting/classification';
+import { predicateRequest, readPredicate } from '../modelRouting/classification';
 import type { ContextMessage } from '../runtime/AgentThread.types';
 import { sandboxExecSchema, type ExecDecisionSandbox } from '../sandbox/Sandbox';
 import { describeUnknownError } from '../util/errorLogFields';
-import { EXEC_DECISION_CATEGORIES, EXEC_DECISION_QUESTION } from './categories';
 import { buildExecDecisionInput, type ExecDecisionLimits } from './execDecisionInput';
+import { EXEC_DECISION_QUESTION } from './question';
+
+/** How likely the decision model thinks the pending command is safe. */
+export interface ExecSafetyScore {
+  probability: number;
+}
 
 /** What the gate decided about one pending `exec` call. */
 export type ExecVerdict =
-  | { outcome: 'run'; decision: DecisionModelChoice }
-  | { outcome: 'review'; reason: string; decision: DecisionModelChoice | null };
+  | { outcome: 'run'; decision: ExecSafetyScore }
+  | { outcome: 'review'; reason: string; decision: ExecSafetyScore | null };
 
 export interface ExecApprovalGateDeps {
   /** The decision model for this turn. One call per pending `exec`. */
@@ -87,11 +91,12 @@ export class ExecApprovalGate {
         sandbox: input.sandbox,
         limits: this.deps.limits,
       });
-      const request = classificationRequest({
+      const request = predicateRequest({
         input: history,
         prefix,
         pinned,
-        prompt: EXEC_DECISION_QUESTION,
+        name: EXEC_DECISION_QUESTION.name,
+        instructions: EXEC_DECISION_QUESTION.instructions,
         contextLength: classifier.properties.contextLength,
       });
       isTruncated = request.isTruncated;
@@ -102,7 +107,7 @@ export class ExecApprovalGate {
           'tfg.model_type': 'fixed',
         },
       });
-      verdict = this.toVerdict(readClassification({ decision, categories: EXEC_DECISION_CATEGORIES }));
+      verdict = this.toVerdict(readPredicate({ decision, name: EXEC_DECISION_QUESTION.name }));
     } catch (error) {
       failure = error;
       verdict = { outcome: 'review', reason: 'classification failed', decision: null };
@@ -120,17 +125,15 @@ export class ExecApprovalGate {
     return verdict;
   }
 
-  private toVerdict(classification: DecisionModelChoice | undefined): ExecVerdict {
-    if (classification === undefined) {
+  private toVerdict(probability: number | undefined): ExecVerdict {
+    if (probability === undefined) {
       return { outcome: 'review', reason: 'classifier gave no usable answer', decision: null };
     }
-    if (classification.confidence < this.deps.minConfidence) {
-      return { outcome: 'review', reason: 'classifier was not confident enough', decision: classification };
+    const decision = { probability };
+    if (probability < this.deps.minConfidence) {
+      return { outcome: 'review', reason: 'command is not clearly safe', decision };
     }
-    if (classification.choice !== 'safe') {
-      return { outcome: 'review', reason: 'command changes state beyond this sandbox', decision: classification };
-    }
-    return { outcome: 'run', decision: classification };
+    return { outcome: 'run', decision };
   }
 }
 

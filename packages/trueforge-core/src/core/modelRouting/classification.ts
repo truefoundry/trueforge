@@ -95,14 +95,65 @@ export function classificationRequest({
   prompt: ClassificationPrompt;
   contextLength: number | undefined;
 }): { body: DecisionModelCreateParams; isTruncated: boolean } {
-  const questions: DecisionModelCreateParams['questions'] = [
-    {
-      type: 'choice',
-      name: 'category',
-      instructions: prompt.instructions,
-      choices: Object.entries(prompt.categories).map(([value, description]) => ({ value, description })),
-    },
-  ];
+  return fitDecisionRequest({
+    input,
+    prefix,
+    pinned,
+    questions: [
+      {
+        type: 'choice',
+        name: 'category',
+        instructions: prompt.instructions,
+        choices: Object.entries(prompt.categories).map(([value, description]) => ({ value, description })),
+      },
+    ],
+    contextLength,
+  });
+}
+
+/**
+ * The decision request for a yes/no statement. Input is trimmed the same way as a classification: `prefix` and
+ * `pinned` stay whole, and only the middle input is cut.
+ */
+export function predicateRequest({
+  input,
+  prefix = [],
+  pinned = [],
+  name,
+  instructions,
+  contextLength,
+}: {
+  input: string | DecisionInputItem[];
+  /** Stable framing placed before `input`. */
+  prefix?: readonly DecisionInputItem[] | undefined;
+  /** What the question is about, placed after `input`. */
+  pinned?: readonly DecisionInputItem[] | undefined;
+  name: string;
+  instructions: string;
+  contextLength: number | undefined;
+}): { body: DecisionModelCreateParams; isTruncated: boolean } {
+  return fitDecisionRequest({
+    input,
+    prefix,
+    pinned,
+    questions: [{ type: 'predicate', name, instructions }],
+    contextLength,
+  });
+}
+
+function fitDecisionRequest({
+  input,
+  prefix,
+  pinned,
+  questions,
+  contextLength,
+}: {
+  input: string | DecisionInputItem[];
+  prefix: readonly DecisionInputItem[];
+  pinned: readonly DecisionInputItem[];
+  questions: DecisionModelCreateParams['questions'];
+  contextLength: number | undefined;
+}): { body: DecisionModelCreateParams; isTruncated: boolean } {
   const budgetTokens = Math.floor((contextLength ?? DEFAULT_CONTEXT_TOKENS) * CONTEXT_BUDGET_RATIO);
   const maxChars = Math.max(
     0,
@@ -147,4 +198,19 @@ export function readClassification({
         probability <= 1,
     ),
   };
+}
+
+/**
+ * The named predicate's probability that the statement is true; undefined when the decision model gave no usable
+ * score in [0, 1].
+ */
+export function readPredicate({ decision, name }: { decision: Decision; name: string }): number | undefined {
+  const answer = decision.answers.find(candidate => candidate.name === name);
+  if (answer?.type !== 'predicate') {
+    return undefined;
+  }
+  if (!Number.isFinite(answer.probability) || answer.probability < 0 || answer.probability > 1) {
+    return undefined;
+  }
+  return answer.probability;
 }

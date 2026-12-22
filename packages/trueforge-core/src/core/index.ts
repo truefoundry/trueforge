@@ -150,9 +150,14 @@ export {
 } from './modelRouting/router';
 
 // Sandbox exec decision gate
-export { EXEC_DECISION_CATEGORIES, EXEC_DECISION_QUESTION, type ExecDecisionCategory } from './execApproval/categories';
-export { ExecApprovalGate, type ExecApprovalGateDeps, type ExecVerdict } from './execApproval/ExecApprovalGate';
+export {
+  ExecApprovalGate,
+  type ExecApprovalGateDeps,
+  type ExecSafetyScore,
+  type ExecVerdict,
+} from './execApproval/ExecApprovalGate';
 export type { ExecDecisionLimits } from './execApproval/execDecisionInput';
+export { EXEC_DECISION_QUESTION } from './execApproval/question';
 
 // Event contracts
 export {
