@@ -11,9 +11,11 @@ import type * as TrueForge from "../../../../index.js";
  *             signingSecret: "signing_secret",
  *             teamId: "team_id",
  *             type: "slack"
- *         }
+ *         },
+ *         status: "active"
  *     }
  */
 export interface UpdateChannelRequest {
     manifest: TrueForge.ChannelManifest;
+    status: TrueForge.ChannelStatus;
 }

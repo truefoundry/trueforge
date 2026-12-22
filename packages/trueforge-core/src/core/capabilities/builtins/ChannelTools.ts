@@ -109,7 +109,7 @@ function buildChannelInstruction(builder: InstructionBuilder): void {
 
       You see only mentions, direct messages and replies in threads you follow; when the rest of a thread matters, read it with ${CHANNEL_FETCH_MESSAGES_TOOL_NAME}.
 
-      Start a new thread with ${CHANNEL_START_THREAD_TOOL_NAME} only when asked to or when your task says so; find where with ${CHANNEL_LIST_DESTINATIONS_TOOL_NAME}. You follow every thread you start.
+      Start a new thread with ${CHANNEL_START_THREAD_TOOL_NAME} only when asked to or when your task says so; find where with ${CHANNEL_LIST_DESTINATIONS_TOOL_NAME}.
     `.trim(),
   );
 }
@@ -169,7 +169,7 @@ class ChannelTools extends LocalToolMCP {
       }),
       defineTool({
         name: CHANNEL_START_THREAD_TOOL_NAME,
-        description: 'Start a new thread with a message. You follow it, so replies there reach you.',
+        description: 'Start a new thread with a message.',
         schema: startThreadInputSchema,
         handler: async input => {
           const { thread_ref } = await adapter.startThread({ destination: input.destination, markdown: input.text });
