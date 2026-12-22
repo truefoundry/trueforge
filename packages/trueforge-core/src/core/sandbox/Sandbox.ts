@@ -292,7 +292,50 @@ export type SandboxDecisionFile =
 /** What the exec decision gate needs from the sandbox a command is about to run in. */
 export interface ExecDecisionSandbox {
   readonly execEnvironment: SandboxExecEnvironment;
+  /** Credential-store path. Kept off the prompt environment so the decision model never sees it. */
+  readonly gitCredentialsPath: string;
   readDecisionFile(params: { path: string; maxChars: number }): Promise<SandboxDecisionFile>;
+}
+
+const SECRET_BASENAMES = new Set(['.git-credentials', '.env', '.env.local']);
+
+function posixBasename(path: string): string {
+  const slash = path.lastIndexOf('/');
+  return slash === -1 ? path : path.slice(slash + 1);
+}
+
+function normalizeDecisionPath(path: string): string {
+  const absolute = path.startsWith('/');
+  const parts: string[] = [];
+  for (const part of path.split('/')) {
+    if (part.length === 0 || part === '.') {
+      continue;
+    }
+    parts.push(part);
+  }
+  const joined = parts.join('/');
+  if (absolute) {
+    return `/${joined}`;
+  }
+  return joined;
+}
+
+/** True when a preflight read would expose credentials or another secret file. */
+export function isBlockedDecisionPath({
+  path,
+  gitCredentialsPath,
+}: {
+  path: string;
+  gitCredentialsPath: string;
+}): boolean {
+  if (path === '~/.git-credentials' || path.endsWith('/.git-credentials')) {
+    return true;
+  }
+  const basename = posixBasename(path);
+  if (SECRET_BASENAMES.has(basename)) {
+    return true;
+  }
+  return normalizeDecisionPath(path) === normalizeDecisionPath(gitCredentialsPath);
 }
 
 const FILE_EXCERPT_MARKER = '\n\n[… excerpt …]\n\n';
@@ -829,11 +872,21 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP implements E
     };
   }
 
+  get gitCredentialsPath(): string {
+    const sandboxInfo = this.existingSandboxInfo;
+    const sandboxId =
+      sandboxInfo === undefined ? this.promptSandboxId() : this.providerSandboxId(sandboxInfo.sandbox_id);
+    return this.provider.getGitCredentialsPath(sandboxId);
+  }
+
   /**
    * Reads a file the agent's pending command refers to, capped at `maxChars`. Host-initiated, so it never
    * creates a sandbox and never re-enters the exec tool.
    */
   async readDecisionFile(params: { path: string; maxChars: number }): Promise<SandboxDecisionFile> {
+    if (isBlockedDecisionPath({ path: params.path, gitCredentialsPath: this.gitCredentialsPath })) {
+      return { status: 'unreadable', path: params.path, reason: 'blocked' };
+    }
     const sandboxInfo = this.existingSandboxInfo;
     if (sandboxInfo === undefined) {
       return { status: 'missing', path: params.path };

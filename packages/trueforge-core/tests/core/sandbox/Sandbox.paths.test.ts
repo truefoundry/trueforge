@@ -2,6 +2,7 @@ import { InstructionBuilder } from '../../../src/core/InstructionBuilder';
 import type { CodeModeTransport } from '../../../src/core/sandbox/codeMode/CodeModeTransport';
 import type { ExecResult, SandboxExecParams, SandboxProvider } from '../../../src/core/sandbox/provider/Provider';
 import { SANDBOX_EXEC_TOOL_NAME, Sandbox } from '../../../src/core/sandbox/Sandbox';
+import { SandboxFileNotFoundError } from '../../../src/core/sandbox/SandboxErrors';
 import { sandboxScripts } from '../../../src/core/sandbox/sandboxScripts.gen';
 import { REQUESTED_SKILLS_FILE_NAME, SkillMounter, type GitSkill } from '../../../src/core/sandbox/skills/SkillMounter';
 import { NOOP_AGENT_TRACING } from '../../../src/core/tracing/NoopAgentTracing';
@@ -207,5 +208,37 @@ describe('Sandbox provider-owned paths', () => {
     const init = execCalls.find(item => item.command.includes('ln -sf'));
     expect(init?.command).toContain("ln -sf '../mcp_client.py'");
     expect(init?.command).toContain('mcp-client/bin/mcp-client');
+  });
+
+  it('refuses to download the git credentials file for a decision read', async () => {
+    const downloadFile = jest.fn();
+    const sandbox = makeSandbox(makeProvider({ downloadFile }), { existingSandboxId: 'raw-1' });
+    await expect(sandbox.readDecisionFile({ path: '/prov/.git-credentials', maxChars: 100 })).resolves.toEqual({
+      status: 'unreadable',
+      path: '/prov/.git-credentials',
+      reason: 'blocked',
+    });
+    expect(downloadFile).not.toHaveBeenCalled();
+  });
+
+  it('downloads a normal script for a decision read', async () => {
+    const downloadFile = jest.fn().mockResolvedValue(Buffer.from('echo deploy', 'utf-8'));
+    const sandbox = makeSandbox(makeProvider({ downloadFile }), { existingSandboxId: 'raw-1' });
+    await expect(sandbox.readDecisionFile({ path: 'deploy.sh', maxChars: 100 })).resolves.toEqual({
+      status: 'read',
+      path: 'deploy.sh',
+      content: 'echo deploy',
+      truncated: false,
+    });
+    expect(downloadFile).toHaveBeenCalledWith({ sandboxId: 'raw-1', path: 'deploy.sh' });
+  });
+
+  it('reports a missing script without treating it as a blocked secret', async () => {
+    const downloadFile = jest.fn().mockRejectedValue(new SandboxFileNotFoundError('missing.sh'));
+    const sandbox = makeSandbox(makeProvider({ downloadFile }), { existingSandboxId: 'raw-1' });
+    await expect(sandbox.readDecisionFile({ path: 'missing.sh', maxChars: 100 })).resolves.toEqual({
+      status: 'missing',
+      path: 'missing.sh',
+    });
   });
 });
