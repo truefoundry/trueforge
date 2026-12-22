@@ -1,10 +1,37 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import {
+  AssistantRuntimeProvider,
+  useAui,
+  useAuiState,
+  useExternalStoreRuntime,
+  type AttachmentAdapter,
+  type PendingAttachment,
+  type ThreadMessageLike,
+} from '@assistant-ui/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { createArtifactAttachment } from '@truefoundry/trueforge-assistant-ui-runtime';
+import { useState, type ReactNode } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ComposerLeftSection, ComposerRightSection, ComposerSendButton } from '@/atoms/ComposerSections.js';
 import { ServerProvider } from '@/server/ServerContext.js';
-import type { AgentBuilderCapabilitiesResponse } from '@/server/types.js';
-import { createMockAgentUIServer, createMockArtifactServer, tenantSessionSharing } from '../server/mockServer.js';
+import { ShellModeProvider } from '@/server/ShellModeContext.js';
+import type { AgentBuilderCapabilitiesResponse, AgentSpec } from '@/server/types.js';
+import { RuntimeHarness } from '../containers/RuntimeHarness.js';
+import {
+  createMockAgentSessionsServer,
+  createMockAgentUIServer,
+  createMockArtifactServer,
+  tenantSessionSharing,
+} from '../server/mockServer.js';
+
+const specState = vi.hoisted(() => ({
+  agentSpec: null as AgentSpec | null,
+}));
+
+vi.mock('@truefoundry/trueforge-assistant-ui-runtime', async importOriginal => ({
+  ...(await importOriginal<typeof import('@truefoundry/trueforge-assistant-ui-runtime')>()),
+  useTrueForgeAgentSpec: () => ({ agentSpec: specState.agentSpec }),
+}));
 
 const enabledCapabilities: AgentBuilderCapabilitiesResponse['data'] = {
   sandbox: { enabled: true },
@@ -14,10 +41,95 @@ const enabledCapabilities: AgentBuilderCapabilitiesResponse['data'] = {
   artifacts: { status: 'enabled' },
 };
 
+function AttachmentRuntimeHarness({ children }: { children: ReactNode }) {
+  const adapter: AttachmentAdapter = {
+    accept: '*',
+    add: async ({ file }) =>
+      ({
+        id: `pending-${file.name}`,
+        type: 'file',
+        name: file.name,
+        contentType: file.type,
+        file,
+        status: { type: 'requires-action', reason: 'composer-send' },
+      }) satisfies PendingAttachment,
+    remove: async () => {},
+    send: async attachment => ({
+      ...attachment,
+      status: { type: 'complete' },
+      content: [
+        {
+          type: 'file',
+          data: 'data:application/octet-stream;base64,AA==',
+          mimeType: attachment.contentType ?? 'application/octet-stream',
+          filename: attachment.name,
+        },
+      ],
+    }),
+  };
+  const runtime = useExternalStoreRuntime<ThreadMessageLike>({
+    messages: [],
+    convertMessage: message => message,
+    onNew: async () => {},
+    adapters: { attachments: adapter },
+  });
+  return <AssistantRuntimeProvider runtime={runtime}>{children}</AssistantRuntimeProvider>;
+}
+
+function AttachmentProbe() {
+  const aui = useAui();
+  const attachments = useAuiState(state => state.composer.attachments);
+  return (
+    <>
+      <output aria-label="Composer attachments">{attachments.map(attachment => attachment.name).join(',')}</output>
+      <button
+        type="button"
+        onClick={() => {
+          void aui.composer().addAttachment(
+            createArtifactAttachment({
+              artifactId: 'a1',
+              name: 'Q4 brief',
+            }),
+          );
+          void aui.composer().addAttachment({
+            type: 'file',
+            name: 'notes.txt',
+            contentType: 'text/plain',
+            content: [{ type: 'file', mimeType: 'text/plain', filename: 'notes.txt', data: 'hello' }],
+          });
+        }}
+      >
+        Stage attachments
+      </button>
+    </>
+  );
+}
+
+function renderLeftSection({
+  onAttach,
+  disabled = false,
+  isRunning = false,
+}: {
+  onAttach?: () => void;
+  disabled?: boolean;
+  isRunning?: boolean;
+} = {}) {
+  return render(
+    <RuntimeHarness messages={[]}>
+      <ComposerLeftSection disabled={disabled} isRunning={isRunning} {...(onAttach == null ? {} : { onAttach })} />
+    </RuntimeHarness>,
+  );
+}
+
 describe('ComposerLeftSection', () => {
+  beforeEach(() => {
+    specState.agentSpec = null;
+  });
+
   it('renders an attachment button that adds files or photos directly', () => {
     const onAttach = vi.fn();
-    render(<ComposerLeftSection disabled={false} isRunning={false} onAttach={onAttach} />);
+    specState.agentSpec = null;
+    renderLeftSection({ onAttach });
 
     const trigger = screen.getByRole('button', { name: 'Add Files or photos' });
     expect(trigger).toHaveAttribute('type', 'button');
@@ -32,23 +144,154 @@ describe('ComposerLeftSection', () => {
   });
 
   it('renders nothing when attachment handling is unavailable', () => {
-    const { container } = render(<ComposerLeftSection disabled isRunning />);
+    specState.agentSpec = null;
+    const { container } = renderLeftSection({ disabled: true, isRunning: true });
     expect(container).toBeEmptyDOMElement();
   });
 
   it('shows Add artifact after Add Files when artifacts are enabled', () => {
     const onAttach = vi.fn();
+    specState.agentSpec = {
+      model: { type: 'fixed', name: 'openai/gpt-4.1' },
+      config: { artifacts: { enabled: true } },
+    };
     const server = createMockAgentUIServer({ artifacts: createMockArtifactServer() });
 
     render(
-      <ServerProvider server={server} capabilities={enabledCapabilities}>
-        <ComposerLeftSection disabled={false} isRunning={false} onAttach={onAttach} />
-      </ServerProvider>,
+      <RuntimeHarness messages={[]}>
+        <ServerProvider server={server} capabilities={enabledCapabilities}>
+          <ComposerLeftSection disabled={false} isRunning={false} onAttach={onAttach} />
+        </ServerProvider>
+      </RuntimeHarness>,
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     const items = screen.getAllByRole('menuitem');
     expect(items.map(item => item.textContent)).toEqual(['Add Files or photos', 'Add artifact']);
+  });
+
+  it('hides Add artifact when the spec has Artifacts turned off', () => {
+    const onAttach = vi.fn();
+    specState.agentSpec = {
+      model: { type: 'fixed', name: 'openai/gpt-4.1' },
+      config: { artifacts: { enabled: false } },
+    };
+    const server = createMockAgentUIServer({ artifacts: createMockArtifactServer() });
+
+    render(
+      <RuntimeHarness messages={[]}>
+        <ServerProvider server={server} capabilities={enabledCapabilities}>
+          <ComposerLeftSection disabled={false} isRunning={false} onAttach={onAttach} />
+        </ServerProvider>
+      </RuntimeHarness>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Add Files or photos' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Add artifact' })).not.toBeInTheDocument();
+  });
+
+  it('hides Add artifact on a named chat when the published agent has Artifacts off', async () => {
+    const onAttach = vi.fn();
+    specState.agentSpec = null;
+    const getAgent = vi.fn(async () => ({
+      agentId: 'support',
+      name: 'support',
+      agentSpec: {
+        model: { type: 'fixed' as const, name: 'openai/gpt-4.1' },
+        config: { artifacts: { enabled: false } },
+      },
+    }));
+    const server = createMockAgentUIServer({
+      artifacts: createMockArtifactServer(),
+      sessions: createMockAgentSessionsServer({ getAgent }),
+    });
+
+    render(
+      <RuntimeHarness messages={[]}>
+        <ServerProvider server={server} capabilities={enabledCapabilities}>
+          <ShellModeProvider agentConfig={{ mode: 'SingleAgent', name: 'support' }}>
+            <ComposerLeftSection disabled={false} isRunning={false} onAttach={onAttach} />
+          </ShellModeProvider>
+        </ServerProvider>
+      </RuntimeHarness>,
+    );
+
+    await waitFor(() => expect(getAgent).toHaveBeenCalledWith({ agentId: 'support' }));
+    expect(screen.getByRole('button', { name: 'Add Files or photos' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Add artifact' })).not.toBeInTheDocument();
+  });
+
+  it('shows Add artifact on a named chat when the published agent has Artifacts on', async () => {
+    const onAttach = vi.fn();
+    specState.agentSpec = null;
+    const getAgent = vi.fn(async () => ({
+      agentId: 'support',
+      name: 'support',
+      agentSpec: {
+        model: { type: 'fixed' as const, name: 'openai/gpt-4.1' },
+        config: { artifacts: { enabled: true } },
+      },
+    }));
+    const server = createMockAgentUIServer({
+      artifacts: createMockArtifactServer(),
+      sessions: createMockAgentSessionsServer({ getAgent }),
+    });
+
+    render(
+      <RuntimeHarness messages={[]}>
+        <ServerProvider server={server} capabilities={enabledCapabilities}>
+          <ShellModeProvider agentConfig={{ mode: 'SingleAgent', name: 'support' }}>
+            <ComposerLeftSection disabled={false} isRunning={false} onAttach={onAttach} />
+          </ShellModeProvider>
+        </ServerProvider>
+      </RuntimeHarness>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add' }));
+    expect(screen.getByRole('menuitem', { name: 'Add artifact' })).toBeInTheDocument();
+  });
+
+  it('drops staged artifact attachments when Artifacts is turned off', async () => {
+    const server = createMockAgentUIServer({ artifacts: createMockArtifactServer() });
+
+    function SpecToggleComposer() {
+      const [artifactsOn, setArtifactsOn] = useState(true);
+      specState.agentSpec = {
+        model: { type: 'fixed', name: 'openai/gpt-4.1' },
+        config: { artifacts: { enabled: artifactsOn } },
+      };
+      return (
+        <>
+          <ComposerLeftSection disabled={false} isRunning={false} onAttach={() => undefined} />
+          <AttachmentProbe />
+          <button type="button" onClick={() => setArtifactsOn(false)}>
+            Turn artifacts off
+          </button>
+        </>
+      );
+    }
+
+    render(
+      <AttachmentRuntimeHarness>
+        <ServerProvider server={server} capabilities={enabledCapabilities}>
+          <SpecToggleComposer />
+        </ServerProvider>
+      </AttachmentRuntimeHarness>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stage attachments' }));
+    await waitFor(() => {
+      expect(screen.getByLabelText('Composer attachments')).toHaveTextContent('Q4 brief');
+    });
+    expect(screen.getByLabelText('Composer attachments')).toHaveTextContent('notes.txt');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Turn artifacts off' }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Composer attachments')).toHaveTextContent('notes.txt');
+    });
+    expect(screen.getByLabelText('Composer attachments')).not.toHaveTextContent('Q4 brief');
   });
 });
 
