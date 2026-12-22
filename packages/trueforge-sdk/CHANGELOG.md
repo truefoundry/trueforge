@@ -1,3 +1,5 @@
+## [0.190.1] - 2026-12-22
+
 ## [0.190.0] - 2026-12-17
 
 ## [0.190.0-rc.1] - 2026-12-16
@@ -7,6 +9,12 @@
 ## [0.189.0-rc.1] - 2026-12-07
 
 ## [0.0.0] - 2026-12-03
+
+## 0.190.1
+
+### Patch Changes
+
+- 3939e18: Add `DELETE /api/v1/artifacts/{artifact_id}` to delete an artifact with its versions, stored files and access grants. Only the artifact's creator or a manager may delete it. `IObjectStore` gains `deleteObjects`.
 
 ## 0.190.0
 

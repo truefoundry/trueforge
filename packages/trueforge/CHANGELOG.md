@@ -1,5 +1,37 @@
 # @truefoundry/trueforge
 
+## 0.190.1
+
+### Patch Changes
+
+- 3939e18: Add `DELETE /api/v1/artifacts/{artifact_id}` to delete an artifact with its versions, stored files and access grants. Only the artifact's creator or a manager may delete it. `IObjectStore` gains `deleteObjects`.
+- 3939e18: `push_artifact` tells the Agent that a new artifact is private until the user shares it. The artifacts instruction and all artifact tool descriptions are shorter and drop their examples.
+- 3939e18: Prefetch session artifacts when opening session details and show the Artifacts control with a count only when the session has artifacts.
+- 3939e18: Maximize and minimize the file preview instantly, without the clip-path animation that made it jitter.
+- 3939e18: Open the session artifacts panel and refresh its listing when an artifact is saved during a live turn.
+- 3939e18: Right-align and narrow the Artifacts table actions column so row menus sit on the table edge.
+- 3939e18: The artifacts listing table shows a Created by column after Updated.
+- 3939e18: Agents Registry: merge session count with the 30d sparkline (No data empty state), widen Configuration/Sessions columns, bottom-align tooltips, open Output files in preview like artifacts, and lighten the Artifact badge weight.
+- 3939e18: Hide the artifact Download control without read access, fetch artifact permissions for a whole list in one request, and drop the static "Created by me" heading from the attach-artifacts popup.
+- 3939e18: Add artifact sharing: an artifact access server port (viewer, editor and manager roles) with a role-assignments adapter, and a share popover with a copyable link and a role menu. Share is available from the artifacts table, the preview header and the session artifacts list, and a dedicated share route opens shared previews maximized.
+- 3939e18: Add a `secondary` Badge variant for soft chips (same look as role Tags).
+- 3939e18: Expand inline chat preview cards to all sandbox file types and folder artifact entry files, polish save/artifact controls and source thumbnails, and support side preview in session details.
+- 3939e18: The attach-artifacts picker shows each artifact's creator from createdBySubject instead of a static "You".
+- 3939e18: Add Delete to the Artifacts page row menu, shown to artifact managers. It asks for confirmation, then removes the artifact and its files. `ArtifactServer` gains `deleteArtifact`.
+
+  Artifact preview, folder list and deep-link errors now show the API's own message instead of fixed access and not-found copy.
+
+- 3939e18: Simplify Agents Library metrics: show Total Spend with details on hover, and a 30d sessions sparkline instead of the cost graph.
+- 3939e18: Reopen the session artifacts panel when a retried turn saves a new artifact, including after the last assistant remounts, without opening it for older history or for the same save remounting after a live run. Sessions detail header and drawer now use Outputs without a count badge, matching the chat panel label.
+- 3939e18: Shorten the schedule action label to "Run", keep New Chat unselected while the collapsed Chat History flyout is open, add TanStack column resizing to shared list tables, and use a dark-mode gradient border on selected sidebar items.
+- 3939e18: Hide save on already-saved chat artifact previews, show an Artifact badge instead, and shorten the sandbox save prompt.
+- 3939e18: Show sandbox-generated files in an Output section above Saved artifacts in the session panel. Each section sizes to its content up to half the panel height, then scrolls with a down arrow.
+- 3939e18: Sessions artifacts drawer lists sandbox Outputs like the chat panel, with accordion containers for Outputs and Saved artifacts, and opens output files in the drawer preview.
+- Updated dependencies [3939e18]
+- Updated dependencies [3939e18]
+  - @truefoundry/trueforge-core@0.190.1
+  - @truefoundry/trueforge-sdk@0.190.1
+
 ## 0.190.0
 
 ### Patch Changes

@@ -1,5 +1,12 @@
 # @truefoundry/trueforge-core
 
+## 0.190.1
+
+### Patch Changes
+
+- 3939e18: Add `DELETE /api/v1/artifacts/{artifact_id}` to delete an artifact with its versions, stored files and access grants. Only the artifact's creator or a manager may delete it. `IObjectStore` gains `deleteObjects`.
+- 3939e18: `push_artifact` tells the Agent that a new artifact is private until the user shares it. The artifacts instruction and all artifact tool descriptions are shorter and drop their examples.
+
 ## 0.190.0
 
 ### Patch Changes
