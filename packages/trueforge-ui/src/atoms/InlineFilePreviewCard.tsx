@@ -1,12 +1,30 @@
 'use client';
 
 import { Icon } from '../icons/Icon.js';
+import { useSlot, useThemeMode } from '../theme/SlotsProvider.js';
 import type { FilePreviewView } from './FilePreviewPanel.js';
 import { auiButtonClass } from './lib/buttonClasses.js';
 import { cn } from './lib/cn.js';
+import { keepThumbnailInert } from './lib/keepThumbnailInert.js';
 import { Badge } from './primitives/Badge.js';
 import { Spinner } from './primitives/Spinner.js';
 import { Tooltip } from './primitives/Tooltip.js';
+
+/**
+ * Clip Prism/Markdown chrome so a card thumbnail never scrolls and always fills the frame.
+ * Prism oneDark paints a block background on `code` (not only `pre`); leave that on and the
+ * wrapped text looks selected against the card surface.
+ */
+const SOURCE_THUMBNAIL_OVERFLOW_CLASS = cn(
+  'h-full w-full min-w-0 overflow-hidden',
+  '[&_.aui-markdown]:h-full [&_.aui-markdown]:w-full [&_.aui-markdown]:max-w-none [&_.aui-markdown]:overflow-hidden',
+  '[&_.aui-syntax-highlighter]:my-0 [&_.aui-syntax-highlighter]:h-full [&_.aui-syntax-highlighter]:w-full [&_.aui-syntax-highlighter]:max-w-none [&_.aui-syntax-highlighter]:!overflow-hidden [&_.aui-syntax-highlighter]:rounded-none [&_.aui-syntax-highlighter]:!bg-transparent',
+  '[&_.aui-syntax-highlighter_pre]:!m-0 [&_.aui-syntax-highlighter_pre]:!h-full [&_.aui-syntax-highlighter_pre]:!w-full [&_.aui-syntax-highlighter_pre]:!max-w-none [&_.aui-syntax-highlighter_pre]:!overflow-hidden [&_.aui-syntax-highlighter_pre]:!bg-transparent [&_.aui-syntax-highlighter_pre]:!p-0 [&_.aui-syntax-highlighter_pre]:![text-shadow:none]',
+  '[&_.aui-syntax-highlighter_code]:!bg-transparent [&_.aui-syntax-highlighter_code]:!whitespace-pre-wrap [&_.aui-syntax-highlighter_code]:!break-all [&_.aui-syntax-highlighter_code]:![text-shadow:none]',
+  '[&_.aui-syntax-highlighter_span]:!bg-transparent',
+  '[&_.aui-inline-code]:!bg-transparent [&_.aui-inline-code]:rounded-none [&_.aui-inline-code]:px-0',
+  '[&_.aui-syntax-highlighter_button]:hidden',
+);
 
 export type InlineFilePreviewCardProps = {
   name: string;
@@ -91,9 +109,48 @@ function Thumbnail({ name, view }: { name: string; view: FilePreviewView }) {
     );
   }
 
+  if (view.status === 'text' || view.status === 'markdown') {
+    return <SourceThumbnail name={name} view={view} />;
+  }
+
   return (
     <div className="flex aspect-video items-center justify-center bg-primary-bg px-4 text-center text-xs text-text-secondary">
       Open the preview to read this file.
+    </div>
+  );
+}
+
+function SourceThumbnail({
+  name,
+  view,
+}: {
+  name: string;
+  view: Extract<FilePreviewView, { status: 'text' | 'markdown' }>;
+}) {
+  const Markdown = useSlot('Markdown');
+  const SyntaxHighlighter = useSlot('SyntaxHighlighter');
+  const darkTheme = useThemeMode() === 'dark';
+  const snippet = view.text.slice(0, 2000);
+
+  return (
+    <div title={`Thumbnail of ${name}`} className="aspect-video overflow-hidden bg-card-bg">
+      <div
+        className={cn(
+          'pointer-events-none h-full w-full overflow-hidden p-3 text-[0.625rem] leading-relaxed text-text-primary',
+          SOURCE_THUMBNAIL_OVERFLOW_CLASS,
+        )}
+      >
+        {view.status === 'markdown' ? (
+          <Markdown content={snippet} className="text-[0.625rem] leading-relaxed" />
+        ) : (
+          <SyntaxHighlighter
+            code={snippet}
+            darkTheme={darkTheme}
+            className="m-0 h-full w-full !overflow-hidden rounded-none text-[0.625rem] leading-relaxed"
+            {...(view.language === undefined ? {} : { language: view.language })}
+          />
+        )}
+      </div>
     </div>
   );
 }
@@ -109,7 +166,11 @@ function DownloadControl({
   downloadHref?: string;
   downloadBusy: boolean;
 }) {
-  const className = auiButtonClass({ variant: 'ghost', size: 'icon', className: 'h-7 w-7' });
+  const className = auiButtonClass({
+    variant: 'ghost',
+    size: 'icon',
+    className: 'h-7 w-7 text-text-primary',
+  });
   const label = downloadBusy ? `Downloading ${name}` : `Download ${name}`;
   const icon = downloadBusy ? <Spinner size={14} /> : <Icon name="download" size={14} />;
 
@@ -157,21 +218,28 @@ export function SaveArtifactButton({
         onSave();
       }}
       aria-label={`Save ${name}`}
-      title={disabled ? undefined : 'Save'}
       className={auiButtonClass({
         variant: 'ghost',
-        size: 'icon',
-        className: 'h-7 w-7 disabled:pointer-events-none',
+        size: 'small',
+        className: 'h-7 text-primary-button-bg disabled:pointer-events-none',
       })}
     >
-      <Icon name="save" size={14} />
+      <Icon name="plus" size={14} />
+      Save
     </button>
   );
 
-  if (!disabled) return button;
+  if (disabled) {
+    return (
+      <Tooltip content="Available after the response is complete" interactive={false}>
+        <span className="inline-flex">{button}</span>
+      </Tooltip>
+    );
+  }
+
   return (
-    <Tooltip content="Available after the response is complete" interactive={false}>
-      <span className="inline-flex">{button}</span>
+    <Tooltip content="Save as artifact" interactive={false}>
+      {button}
     </Tooltip>
   );
 }
@@ -196,19 +264,23 @@ export function InlineFilePreviewCard({
         enlarged ? 'border-primary-button-bg' : 'border-border',
       )}
     >
-      <button
-        type="button"
-        onClick={onEnlarge}
-        aria-pressed={enlarged}
-        aria-label={`Enlarge preview of ${name}`}
-        className="block w-full cursor-pointer text-left"
-      >
-        <Thumbnail name={name} view={view} />
-      </button>
+      <div className="relative">
+        <div aria-hidden="true" ref={keepThumbnailInert}>
+          <Thumbnail name={name} view={view} />
+        </div>
+        <button
+          type="button"
+          onClick={onEnlarge}
+          aria-pressed={enlarged}
+          aria-label={`Enlarge preview of ${name}`}
+          className="absolute inset-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-button-bg"
+        />
+      </div>
       <footer className="flex items-center gap-1 border-t border-border px-2.5 py-1.5">
         <span className="min-w-0 flex-1 truncate text-sm text-text-primary">{name}</span>
         {showArtifactBadge ? (
-          <Badge variant="secondary" shape="pill" size="sm">
+          <Badge variant="secondary" shape="pill" size="sm" className="text-primary-button-bg">
+            <Icon name="check" size={12} aria-hidden />
             Artifact
           </Badge>
         ) : onSave != null ? (

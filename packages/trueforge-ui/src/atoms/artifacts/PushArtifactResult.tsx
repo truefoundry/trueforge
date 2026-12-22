@@ -101,8 +101,8 @@ function ArtifactChip({
           aria-label={downloadBusy ? `Downloading ${name}` : `Download ${name}`}
           title={downloadBusy ? `Downloading ${name}` : `Download ${name}`}
           className={cn(
-            'inline-flex items-center text-primary-button-bg',
-            downloadBusy ? 'cursor-progress' : 'cursor-pointer hover:text-primary-button-bg',
+            'inline-flex items-center text-text-primary',
+            downloadBusy ? 'cursor-progress' : 'cursor-pointer hover:text-text-primary',
           )}
         >
           {downloadBusy ? <Spinner size={14} /> : <Icon name="download" size={14} />}

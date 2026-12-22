@@ -1,11 +1,12 @@
 'use client';
 
 import { skipToken, useQuery } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef } from 'react';
+import { tryGetTrueForgeExtras } from '@truefoundry/trueforge-assistant-ui-runtime';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../analytics/events.js';
-import { useAuiState } from '../assistant-ui.js';
+import { useAui, useAuiState } from '../assistant-ui.js';
 import {
   artifactPreviewKey,
   artifactPreviewTarget,
@@ -24,7 +25,7 @@ import { isArtifactsChromeEnabled } from '../server/serverChrome.js';
 import { useOptionalArtifactServer, useServerCapabilities } from '../server/ServerContext.js';
 import type { Artifact } from '../server/types.js';
 import { useSlot } from '../theme/SlotsProvider.js';
-import { sessionOutputFilesFromMessages } from '../utils/sessionSandboxOutputs.js';
+import { sessionOutputFilesFromMessages, type SessionOutputFile } from '../utils/sessionSandboxOutputs.js';
 import { FilePreviewFolderBrowserContainer } from './FilePreviewFolderBrowserContainer.js';
 import { useOptionalSessionArtifactsPanel } from './SessionArtifactsPanelContext.js';
 
@@ -84,6 +85,7 @@ export function SessionArtifactsContainer() {
   const SessionArtifactsCard = useSlot('SessionArtifactsCard');
   const queryClient = useServerQueryClient();
   const track = useTrackAnalytics();
+  const aui = useAui();
   const preview = useFilePreview();
   const panel = useOptionalSessionArtifactsPanel();
   const { open: openFilePreview } = preview;
@@ -92,6 +94,7 @@ export function SessionArtifactsContainer() {
   const supported = useSessionArtifactsSupported();
   const canManageSession = useActiveSessionCanManage();
   const { artifactServer, sessionId, artifacts, loading } = useSessionArtifactsQuery();
+  const canPreviewOutputs = tryGetTrueForgeExtras(aui) != null;
 
   // Output mirrors the loaded chat window only. Older turns stay out until history
   // pages in (scroll-up); Saved artifacts still cover the whole session via the API.
@@ -109,6 +112,21 @@ export function SessionArtifactsContainer() {
   const foldersWithOpenFile = useMemo(
     () => folderIdsWithOpenFile({ target: preview.target, artifacts: artifacts ?? [] }),
     [preview.target, artifacts],
+  );
+
+  const openOutput = useCallback(
+    (file: SessionOutputFile) => {
+      const extras = tryGetTrueForgeExtras(aui);
+      if (extras == null) return;
+      track(AnalyticsEvents.Artifact.SESSION_CARD_OUTPUT_PREVIEW_OPENED, { turn_id: file.turnId });
+      openFilePreview({
+        name: file.name,
+        path: file.path,
+        turnId: file.turnId,
+        load: () => extras.downloadSandboxFile({ turnId: file.turnId, path: file.path }),
+      });
+    },
+    [aui, openFilePreview, track],
   );
 
   if (!supported || artifactServer == null || sessionId == null) return null;
@@ -139,6 +157,12 @@ export function SessionArtifactsContainer() {
     );
   };
 
+  const selectedOutputPath =
+    preview.target != null &&
+    outputFiles.some(file => file.path === preview.target?.path && file.turnId === preview.target.turnId)
+      ? preview.target.path
+      : undefined;
+
   // Sibling of the chat column (not inside the scroll root) so the left border runs the full pane
   // height. Hiding collapses width in place rather than unmounting so the chat can widen smoothly;
   // `invisible` drops the collapsed card from focus once the transition ends.
@@ -161,12 +185,13 @@ export function SessionArtifactsContainer() {
             foldersWithOpenFile={foldersWithOpenFile}
             shareEnabled={canManageSession}
             onOpen={artifact => openArtifact(artifact)}
-            onShowMore={() => track(AnalyticsEvents.Artifact.SESSION_CARD_SHOW_MORE)}
             renderFolderFiles={renderFolderFiles}
             onToggleFolder={artifact =>
               track(AnalyticsEvents.Artifact.SESSION_CARD_FOLDER_TOGGLED, { artifact_id: artifact.id })
             }
             outputFiles={outputFiles}
+            {...(selectedOutputPath === undefined ? {} : { selectedOutputPath })}
+            {...(canPreviewOutputs ? { onOpenOutput: openOutput } : {})}
           />
         </ArtifactPermissionsProvider>
       </div>

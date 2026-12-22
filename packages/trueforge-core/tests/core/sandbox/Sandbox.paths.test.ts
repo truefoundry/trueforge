@@ -45,7 +45,6 @@ function makeSandbox(
     provider,
     existingSandboxId: options.existingSandboxId,
     skillMounter: options.skillMounter,
-    codeModeApprovalsEnabled: false,
     codeModeApprovalTimeoutMs: 120_000,
     mcpRequestTimeoutMs: 60_000,
     mcpConnectTimeoutMs: 5_000,

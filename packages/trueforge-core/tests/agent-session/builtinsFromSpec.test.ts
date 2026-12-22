@@ -226,6 +226,8 @@ describe('builtinsFromSpec channels', () => {
     reply: () => Promise.resolve(),
     react: () => Promise.resolve(),
     fetchMessages: () => Promise.resolve({ messages: [] }),
+    listDestinations: () => Promise.resolve([]),
+    startThread: () => Promise.resolve({ thread_ref: 'slack:C1:1.0' }),
   };
   const hasChannelTools = (capabilities: ReturnType<typeof builtinsFromSpec>) =>
     capabilities.some(cap => cap.systemToolSets?.some(ts => ts.name === CHANNEL_TOOLS_SERVER_ID));

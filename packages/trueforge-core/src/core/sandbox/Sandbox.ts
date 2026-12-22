@@ -147,12 +147,7 @@ export interface SandboxOptions<TEnvironment = undefined> {
   fileDownloadEnabled?: boolean | undefined;
   /** Pre-resolved credential-store file content (null = clear / no git auth). */
   resolvedGitCredentialsContent?: string | null | undefined;
-  /**
-   * When false, a Code Mode call that needs approval is refused. When true, the call waits on a
-   * decision instead. Also used for timeout floors at construction.
-   */
-  codeModeApprovalsEnabled: boolean;
-  /** How long a gated Code Mode call waits for a decision before it fails. */
+  /** How long a gated Code Mode call waits for a decision before it fails. Sets timeout floors. */
   codeModeApprovalTimeoutMs: number;
   /** Used to derive the Code Mode NATS wait as request + connect. */
   mcpRequestTimeoutMs: number;
@@ -247,6 +242,29 @@ export function createSandboxLargeToolResponseGuidance(): string {
   return `For use cases where the Agent needs a subset of fields from the MCP response or needs deterministic processing, write code with the provided MCP client and use <${SANDBOX_MCP_REMINDER_TAG}>.`;
 }
 
+const CODE_MODE_APPROVAL_GUIDANCE = dedent`
+    A tool that needs approval waits on a person, so it is the one case where the Agent MUST
+    start the calls together instead of sequentially: the user then answers them in one sitting.
+    The Agent MUST NOT await one approval-gated call before starting the next, and MUST keep
+    the group small.
+
+       Code:  # Approval-gated calls: start them all, then await as a group.
+              results = await asyncio.gather(*[call_tool("{server}", "{tool_a}", body=b) for b in bodies])
+
+    A refused call is an answer, not a failure: it returns a \`ToolCallDenied\` instead of
+    raising, the tool never ran, and the rest of the script still works. The Agent MUST check
+    for it before using a result from an approval-gated call, and MUST report what the user
+    declined rather than retrying it or treating it as a broken tool. \`cause\` may be "user",
+    "expired", "run_ended", or "turn_ended"; scripts can ignore it and only check the type.
+
+       Code:  from mcp_client import call_tool, ToolCallDenied
+              result = await call_tool("{server}", "{tool_a}", body={"param1": "value1"})
+              if isinstance(result, ToolCallDenied):
+                  print(f"not done: {result.reason}")
+              else:
+                  print(result["b"])
+    `;
+
 export const SANDBOX_MCP_SERVER_ID = 'sandbox';
 type SandboxExecInput = z.infer<typeof sandboxExecSchema>;
 
@@ -271,13 +289,11 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
   private sandboxInitPromise?: Promise<void> | undefined;
   private codeExecToolSets: readonly IToolSet[] = [];
   private readonly fileDownloadEnabled: boolean;
-  /** True when gated Code Mode calls wait for a decision instead of being refused. */
-  readonly codeModeApprovalsEnabled: boolean;
   /** How long a gated Code Mode call waits for a decision before it fails. */
   readonly codeModeApprovalTimeoutMs: number;
   private readonly requestTimeoutSeconds: number;
-  /** Undefined leaves the provider default alone. */
-  private readonly execTimeoutSeconds: number | undefined;
+  /** Floor over the provider default, so an exec outlives the approval wait it may contain. */
+  private readonly execTimeoutSeconds: number;
   private readonly skillMounter?: ISkillMounter | undefined;
   private cachedSkillsSection?: string | undefined;
   private readonly logger: Logger;
@@ -285,7 +301,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
   private readonly resolvedGitCredentialsContent: string | null;
   private codeModeDispatcher: CodeModeDispatcher | undefined;
   /**
-   * Present once Code Mode is configured with approvals on. Sandbox owns construction/close;
+   * Present once Code Mode is configured. Sandbox owns construction/close;
    * the orchestrator holds the same reference to drain, settle, and cancel.
    */
   codeModeApprovalBroker: CodeModeApprovalBroker | undefined = undefined;
@@ -312,20 +328,16 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     this.existingSandboxId = options.existingSandboxId;
     this.skillMounter = options.skillMounter;
     this.fileDownloadEnabled = options.fileDownloadEnabled ?? false;
-    this.codeModeApprovalsEnabled = options.codeModeApprovalsEnabled;
     this.codeModeApprovalTimeoutMs = options.codeModeApprovalTimeoutMs;
     const mcpBoundTimeoutMs = options.mcpRequestTimeoutMs + options.mcpConnectTimeoutMs;
     // A gated call is answered on the same request it was made on, so the wait covers the whole
     // decision window and then the call the allow replays.
-    const approvalBoundMs = this.codeModeApprovalsEnabled ? this.codeModeApprovalTimeoutMs : 0;
     this.requestTimeoutSeconds =
-      Math.ceil((mcpBoundTimeoutMs + approvalBoundMs) / 1000) + NATS_REQUEST_TIMEOUT_BUFFER_SECONDS;
+      Math.ceil((mcpBoundTimeoutMs + this.codeModeApprovalTimeoutMs) / 1000) + NATS_REQUEST_TIMEOUT_BUFFER_SECONDS;
     // The exec has to outlive the bridge request it contains, which already covers the whole
     // decision window and the MCP call an allow replays. Raising it is a floor, never a cut: an
     // operator who configured a longer provider timeout keeps it.
-    this.execTimeoutSeconds = this.codeModeApprovalsEnabled
-      ? Math.max(options.provider.defaultExecTimeoutSeconds, this.requestTimeoutSeconds)
-      : undefined;
+    this.execTimeoutSeconds = Math.max(options.provider.defaultExecTimeoutSeconds, this.requestTimeoutSeconds);
     this.logger = options.logger.child({ module: 'Sandbox' });
     this.resolvedGitCredentialsContent = options.resolvedGitCredentialsContent ?? null;
 
@@ -362,7 +374,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     return this.codeModeDispatcher !== undefined;
   }
 
-  /** Mounts Code Mode for this turn. Creates the approval broker when approvals are enabled. */
+  /** Mounts Code Mode for this turn, together with the approval broker gated calls wait on. */
   configureCodeMode(servers: readonly IToolSet[]): void {
     if (!servers.length) {
       return;
@@ -371,12 +383,9 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
       throw new Error('Code Mode is already configured for this Sandbox');
     }
     this.codeExecToolSets = servers;
-    this.codeModeApprovalBroker = this.codeModeApprovalsEnabled
-      ? new CodeModeApprovalBroker({ approvalTimeoutMs: this.codeModeApprovalTimeoutMs })
-      : undefined;
+    this.codeModeApprovalBroker = new CodeModeApprovalBroker({ approvalTimeoutMs: this.codeModeApprovalTimeoutMs });
     this.codeModeDispatcher = new CodeModeDispatcher({
       toolSets: servers,
-      approvalsEnabled: this.codeModeApprovalsEnabled,
       logger: this.logger,
     });
     this.codeModeTransport = this.provider.createCodeModeTransport();
@@ -561,39 +570,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
         mcp-client call-tool {server} {tool} '{"param":"value"}' > data && cat data # Never do this. Call tool without Code Mode.
         `;
 
-    builder.addSection(
-      SANDBOX_MCP_REMINDER_TAG,
-      [usage, this.renderCodeModeApprovalGuidance(), antiPatterns].filter(part => part !== '').join('\n\n'),
-    );
-  }
-
-  /** Empty while approvals are off: a gated tool is refused outright, so there is nothing to wait on. */
-  private renderCodeModeApprovalGuidance(): string {
-    if (!this.codeModeApprovalsEnabled) {
-      return '';
-    }
-    return dedent`
-        A tool that needs approval waits on a person, so it is the one case where the Agent MUST
-        start the calls together instead of sequentially: the user then answers them in one sitting.
-        The Agent MUST NOT await one approval-gated call before starting the next, and MUST keep
-        the group small.
-
-           Code:  # Approval-gated calls: start them all, then await as a group.
-                  results = await asyncio.gather(*[call_tool("{server}", "{tool_a}", body=b) for b in bodies])
-
-        A refused call is an answer, not a failure: it returns a \`ToolCallDenied\` instead of
-        raising, the tool never ran, and the rest of the script still works. The Agent MUST check
-        for it before using a result from an approval-gated call, and MUST report what the user
-        declined rather than retrying it or treating it as a broken tool. \`cause\` may be "user",
-        "expired", "run_ended", or "turn_ended"; scripts can ignore it and only check the type.
-
-           Code:  from mcp_client import call_tool, ToolCallDenied
-                  result = await call_tool("{server}", "{tool_a}", body={"param1": "value1"})
-                  if isinstance(result, ToolCallDenied):
-                      print(f"not done: {result.reason}")
-                  else:
-                      print(result["b"])
-        `;
+    builder.addSection(SANDBOX_MCP_REMINDER_TAG, [usage, CODE_MODE_APPROVAL_GUIDANCE, antiPatterns].join('\n\n'));
   }
 
   private get requiredSandboxInfo(): SandboxInfo {
