@@ -91,6 +91,7 @@ export function createMockArtifactServer(overrides: Partial<ArtifactServer> = {}
     getArtifact: unavailable,
     listArtifactFiles: async () => [],
     updateArtifact: unavailable,
+    deleteArtifact: unavailable,
     readArtifactFile: unavailable,
     ...overrides,
   };

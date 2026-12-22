@@ -12,6 +12,7 @@ import { useLoadedFilePreview } from '../filePreview/useLoadedFilePreview.js';
 import { useOptionalArtifactServer } from '../server/ServerContext.js';
 import type { Artifact } from '../server/types.js';
 import { useSlot } from '../theme/SlotsProvider.js';
+import { getErrorMessage } from '../utils/getErrorMessage.js';
 import { triggerBrowserDownload } from '../utils/triggerBrowserDownload.js';
 import { usePushArtifactSandboxCoverage } from './PushArtifactSandboxCoverage.js';
 import { useToasterOptional } from './ToasterContainer.js';
@@ -31,13 +32,13 @@ export function PushArtifactResultContainer({ toolCallId, artifactId, name }: Pu
   const reportCoverage = usePushArtifactSandboxCoverage()?.report;
 
   const [artifact, setArtifact] = useState<Artifact | null>(null);
-  const [fetchFailed, setFetchFailed] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [downloadBusy, setDownloadBusy] = useState(false);
 
   // When ArtifactServer is missing or getArtifact failed, report unavailable so the
   // message can keep its sandbox_artifacts fence instead of hiding it behind a dead chip.
   const status =
-    artifactServer == null || fetchFailed
+    artifactServer == null || fetchError != null
       ? PushArtifactStatus.Unavailable
       : artifact == null
         ? PushArtifactStatus.Loading
@@ -57,13 +58,13 @@ export function PushArtifactResultContainer({ toolCallId, artifactId, name }: Pu
   useEffect(() => {
     if (artifactServer == null) return;
     let cancelled = false;
-    setFetchFailed(false);
+    setFetchError(null);
     void artifactServer.getArtifact({ id: artifactId }).then(
       next => {
         if (!cancelled) setArtifact(next);
       },
-      () => {
-        if (!cancelled) setFetchFailed(true);
+      (caught: unknown) => {
+        if (!cancelled) setFetchError(getErrorMessage(caught, 'Artifact preview is unavailable'));
       },
     );
     return () => {
@@ -115,8 +116,8 @@ export function PushArtifactResultContainer({ toolCallId, artifactId, name }: Pu
     return <PushArtifactResult name={name} status={PushArtifactStatus.Unavailable} />;
   }
 
-  if (fetchFailed) {
-    return <PushArtifactResult name={name} status={PushArtifactStatus.Unavailable} />;
+  if (fetchError != null) {
+    return <PushArtifactResult name={name} status={PushArtifactStatus.Unavailable} unavailableReason={fetchError} />;
   }
 
   if (artifact == null || target == null) {

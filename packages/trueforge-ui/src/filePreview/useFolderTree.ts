@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useServerQueryClient } from '../server/queryClient.js';
 import { queryKeys } from '../server/queryKeys.js';
 import type { ArtifactFile } from '../server/types.js';
-import { artifactErrorMessage } from '../utils/artifactErrorMessage.js';
+import { getErrorMessage } from '../utils/getErrorMessage.js';
 
 const LEVEL_ERROR_MESSAGE = "Couldn't load these files.";
 
@@ -70,7 +70,7 @@ export function useFolderTree({
               ? current
               : {
                   ...current,
-                  [path]: { status: 'error', message: artifactErrorMessage({ error, fallback: LEVEL_ERROR_MESSAGE }) },
+                  [path]: { status: 'error', message: getErrorMessage(error, LEVEL_ERROR_MESSAGE) },
                 },
           );
         });

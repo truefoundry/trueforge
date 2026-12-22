@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { ThreadPrimitive } from '@assistant-ui/react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { AnalyticsProvider } from '@/analytics/AnalyticsProvider.js';
@@ -306,6 +306,48 @@ describe('PushArtifactResultContainer', () => {
       expect(screen.getByTestId('aui-push-artifact-result')).toBeInTheDocument();
       expect(screen.getByTestId('aui-sandbox-artifacts')).toBeInTheDocument();
     });
+  });
+
+  it('shows the API error as the tooltip when getArtifact fails', async () => {
+    const fence = '```sandbox_artifacts\n[report.pdf](/tmp/report.pdf)\n```';
+    const server = createMockAgentUIServer({
+      artifacts: createMockArtifactServer({
+        getArtifact: async () => {
+          throw new Error('Artifact not found: art-1');
+        },
+      }),
+    });
+
+    render(
+      <SlotsProvider>
+        <ServerProvider server={server}>
+          <RuntimeHarness
+            messages={[
+              {
+                role: 'assistant',
+                content: [
+                  {
+                    type: 'tool-call',
+                    toolCallId: 'push-1',
+                    toolName: 'push_artifact',
+                    args: {},
+                    result: { artifact_id: 'art-1', name: 'report.pdf' },
+                  },
+                  { type: 'text', text: `Files ready:\n\n${fence}` },
+                ],
+              },
+            ]}
+          >
+            <ThreadPrimitive.Messages>{() => <AssistantMessageContainer />}</ThreadPrimitive.Messages>
+          </RuntimeHarness>
+        </ServerProvider>
+      </SlotsProvider>,
+    );
+
+    const chip = await screen.findByTestId('aui-push-artifact-result');
+    fireEvent.mouseEnter(within(chip).getByText('report.pdf'));
+    expect(await screen.findByText('Artifact not found: art-1')).toBeInTheDocument();
+    expect(screen.queryByText('Artifact preview is unavailable')).not.toBeInTheDocument();
   });
 
   it('opens FilePreview through artifactPreviewTarget on chip click', async () => {
