@@ -274,15 +274,6 @@ export function isSandboxExecToolCall(toolInfo: InternalToolCallInfo): boolean {
   return toolInfo.mcp_server_id === SANDBOX_MCP_SERVER_ID && toolInfo.original_tool_name === SANDBOX_EXEC_TOOL_NAME;
 }
 
-/** Where an exec runs, as told to the exec decision model. */
-export interface SandboxExecEnvironment {
-  provider_type: string;
-  /** Null before this session has a sandbox. */
-  sandbox_id: string | null;
-  file_uploads_dir: string;
-  skills_dir: string;
-}
-
 /** A file the exec decision gate asked for. A failed read is evidence about the command, not an error. */
 export type SandboxDecisionFile =
   | { status: 'read'; path: string; content: string; truncated: boolean }
@@ -291,7 +282,6 @@ export type SandboxDecisionFile =
 
 /** What the exec decision gate needs from the sandbox a command is about to run in. */
 export interface ExecDecisionSandbox {
-  readonly execEnvironment: SandboxExecEnvironment;
   readDecisionFile(params: { path: string; maxChars: number }): Promise<SandboxDecisionFile>;
 }
 
@@ -817,16 +807,6 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP implements E
         sandboxInfo: recreated.sandboxInfo,
       };
     }
-  }
-
-  get execEnvironment(): SandboxExecEnvironment {
-    const promptSandboxId = this.promptSandboxId();
-    return {
-      provider_type: this.provider.type,
-      sandbox_id: this.existingSandboxInfo?.sandbox_id ?? null,
-      file_uploads_dir: this.provider.getFileUploadsDir(promptSandboxId),
-      skills_dir: this.provider.getSkillsDir(promptSandboxId),
-    };
   }
 
   /**

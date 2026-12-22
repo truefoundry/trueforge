@@ -7,12 +7,6 @@ import type { ExecDecisionSandbox } from '../../../src/core/sandbox/Sandbox';
 import { makeSilentLogger } from '../harnessMocks';
 
 const sandbox: ExecDecisionSandbox = {
-  execEnvironment: {
-    provider_type: 'local',
-    sandbox_id: 'sbx-1',
-    file_uploads_dir: '/uploads',
-    skills_dir: '/skills',
-  },
   readDecisionFile: ({ path }) => Promise.resolve({ status: 'missing', path }),
 };
 
