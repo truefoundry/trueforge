@@ -128,12 +128,11 @@ export function ChannelFormDrawer({ open, onOpenChange, mode, agentId, channel, 
       open={open}
       onOpenChange={onOpenChange}
       title={isEdit ? 'Edit Chat Channel' : 'New Chat Channel'}
-      description={isEdit ? 'Update the Slack app connected to this agent.' : 'Connect a Slack app to this agent.'}
       anchor="right"
       size="lg"
       headerIcon={
-        <span className="text-primary-button-bg inline-flex size-8 items-center justify-center">
-          <Icon name="slack" className="size-5" />
+        <span className="text-primary-button-bg inline-flex size-8 shrink-0 items-center justify-center">
+          <Icon name="radio" className="size-5" />
         </span>
       }
       footer={
@@ -158,7 +157,7 @@ export function ChannelFormDrawer({ open, onOpenChange, mode, agentId, channel, 
         </div>
       }
     >
-      <form id="channel-form" onSubmit={event => void handleSave(event)}>
+      <form id="channel-form" className="flex flex-col gap-4 px-5 py-4" onSubmit={event => void handleSave(event)}>
         <ChannelFormFields
           values={form}
           onChange={setForm}

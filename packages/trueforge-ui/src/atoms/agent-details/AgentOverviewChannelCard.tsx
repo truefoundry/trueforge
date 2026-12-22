@@ -37,7 +37,7 @@ export function AgentOverviewChannelCard({ agentId }: AgentOverviewChannelCardPr
   if (!enabled || channel == null) return null;
 
   return (
-    <AgentOverviewCard title="Chat Channel" icon="slack" count={1}>
+    <AgentOverviewCard title="Chat Channel" icon="radio" count={1}>
       <div className="flex min-w-0 items-center gap-1.5 text-xs">
         <Icon name="slack" className="size-3.5 shrink-0" />
         <span className="min-w-0 truncate text-text-primary">{channel.manifest.appId}</span>

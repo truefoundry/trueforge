@@ -8,7 +8,7 @@ const tabs: Array<{ id: AgentDetailsTab; label: string; icon: string }> = [
   { id: 'overview', label: 'Overview', icon: 'info' },
   { id: 'sessions', label: 'Sessions', icon: 'message-square-text' },
   { id: 'schedules', label: 'Schedules', icon: 'calendar-clock' },
-  { id: 'channels', label: 'Chat Channels', icon: 'message-circle' },
+  { id: 'channels', label: 'Chat Channels', icon: 'radio' },
   { id: 'code', label: 'Use In Code', icon: 'code' },
   { id: 'metrics', label: 'Metrics', icon: 'chart' },
 ];

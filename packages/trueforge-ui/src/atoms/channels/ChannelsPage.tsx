@@ -50,7 +50,7 @@ const STATUS_FILTER_OPTIONS: Array<{ value: 'all' | ChannelStatus; label: string
 ];
 
 const EMPTY_CHANNELS: Channel[] = [];
-const ALREADY_CONNECTED = 'This agent already has a Slack channel.';
+const ALREADY_CONNECTED = 'You can add only one Slack channel to an agent right now.';
 
 function channelTypeLabel(channel: Channel): string {
   return channel.manifest.type === 'slack' ? 'Slack' : channel.manifest.type;

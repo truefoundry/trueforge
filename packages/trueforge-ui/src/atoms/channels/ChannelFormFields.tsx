@@ -124,6 +124,32 @@ export function ChannelFormFields({ values, onChange, mode, webhookUrl }: Channe
         />
       </label>
 
+      {webhookUrl != null && webhookUrl !== '' ? (
+        <div className="flex flex-col gap-1.5">
+          <label className="text-sm font-medium text-text-primary" htmlFor={webhookField}>
+            Slack Request URL
+          </label>
+          <div className="flex h-9 items-center overflow-hidden rounded-md border border-input-border bg-input-box-bg">
+            <input
+              id={webhookField}
+              className="h-full min-w-0 flex-1 cursor-text bg-transparent px-3 text-sm text-text-primary outline-none"
+              value={webhookUrl}
+              readOnly
+            />
+            <button
+              type="button"
+              className="inline-flex h-full shrink-0 cursor-pointer items-center justify-center border-l border-input-border px-2.5 text-text-secondary hover:bg-ghost-button-hover hover:text-text-primary"
+              title={copied ? 'Copied' : 'Copy'}
+              aria-label={copied ? 'Copied' : 'Copy Slack Request URL'}
+              onClick={handleCopyWebhook}
+            >
+              <Icon name={copied ? 'check' : 'copy'} className="size-3.5" />
+            </button>
+          </div>
+          <p className="text-xs text-text-secondary">Paste this into the Slack app Event Subscriptions Request URL.</p>
+        </div>
+      ) : null}
+
       <div className="flex items-center justify-between gap-3">
         <label className="text-sm font-medium text-text-primary" htmlFor={continuesField}>
           Keep replying in threads
@@ -135,27 +161,6 @@ export function ChannelFormFields({ values, onChange, mode, webhookUrl }: Channe
           aria-label="Keep replying in threads"
         />
       </div>
-
-      {webhookUrl != null && webhookUrl !== '' ? (
-        <div className="flex flex-col gap-1.5">
-          <label className="text-sm font-medium text-text-primary" htmlFor={webhookField}>
-            Slack Request URL
-          </label>
-          <div className="flex items-center gap-2">
-            <input id={webhookField} className={auiInputClass('h-9')} value={webhookUrl} readOnly />
-            <button
-              type="button"
-              className="inline-flex h-9 shrink-0 cursor-pointer items-center justify-center rounded-md border border-input-border px-2 text-text-secondary hover:bg-ghost-button-hover hover:text-text-primary"
-              title={copied ? 'Copied' : 'Copy'}
-              aria-label={copied ? 'Copied' : 'Copy Slack Request URL'}
-              onClick={handleCopyWebhook}
-            >
-              <Icon name={copied ? 'check' : 'copy'} className="size-3.5" />
-            </button>
-          </div>
-          <p className="text-xs text-text-secondary">Paste this into the Slack app Event Subscriptions Request URL.</p>
-        </div>
-      ) : null}
     </div>
   );
 }

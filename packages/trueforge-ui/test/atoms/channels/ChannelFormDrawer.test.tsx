@@ -87,6 +87,18 @@ function renderDrawer({
 }
 
 describe('ChannelFormDrawer', () => {
+  it('keeps the Slack Request URL above Keep replying in threads and visible when that toggle is off', () => {
+    renderDrawer({ mode: 'create' });
+
+    expect(screen.queryByText('Connect a Slack app to this agent.')).not.toBeInTheDocument();
+    const webhook = screen.getByLabelText('Slack Request URL');
+    const keepReplying = screen.getByRole('switch', { name: 'Keep replying in threads' });
+    expect(webhook.compareDocumentPosition(keepReplying) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    fireEvent.click(keepReplying);
+    expect(screen.getByLabelText('Slack Request URL')).toBeInTheDocument();
+  });
+
   it('creates a channel from the form', async () => {
     const createChannel = vi.fn(async req => ({
       ...existing,
