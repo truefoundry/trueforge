@@ -155,7 +155,6 @@ const AutoModelCandidateList = ({
     for (const row of rows) {
       const remaining = rows.filter(item => item.name !== row.name);
       const ok = canSaveSelection({
-        selectedCount: remaining.length,
         gaps: uncoveredTiers(tierCoverageCounts(remaining.map(item => item.categories))),
         hasProblem: remaining.some(item => item.problem !== null),
       });
@@ -249,11 +248,7 @@ const AutoModelCandidateList = ({
                         type="button"
                         aria-label={`Remove ${row.name}`}
                         disabled={saving || !removable}
-                        title={
-                          removable
-                            ? undefined
-                            : 'Auto needs at least 3 models covering every tier. Edit the list in Add Models.'
-                        }
+                        title={removable ? undefined : 'Auto needs a model in every tier. Edit the list in Add Models.'}
                         className="inline-flex size-7 items-center justify-center justify-self-end rounded-md text-text-secondary hover:bg-ghost-button-hover hover:text-failure-bg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring disabled:opacity-50"
                         onClick={() => handleRemove(row.name)}
                       >

@@ -269,7 +269,7 @@ describe('settings configuration router', () => {
 
         expect(patched.status).toBe(400);
         expect(await patched.json()).toEqual({
-          error: { message: 'Choose at least 3 candidate models before turning on auto model routing.' },
+          error: { message: 'Choose candidate models covering every tier before turning on auto model routing.' },
         });
         // A rejected patch writes nothing, not even the default row.
         await expect(store.getConfiguration(tenantId)).resolves.toBeUndefined();
@@ -379,13 +379,13 @@ describe('settings configuration router', () => {
       });
     });
 
-    it('accepts 3 to 10 distinct models and rejects anything else, including an empty list, keeping the saved list', async () => {
+    it('accepts up to 10 distinct models covering every tier and rejects anything else, including an empty list, keeping the saved list', async () => {
       const { router, store } = await createRouter();
       await router.request('/', patchInit({ auto_model_routing: { candidate_models: four } }));
       const repeated = Array.from({ length: 4 }, () => 'acct/model-0');
 
-      for (const tooFew of [[], modelNames(2), repeated, modelNames(11)]) {
-        const rejected = await router.request('/', patchInit({ auto_model_routing: { candidate_models: tooFew } }));
+      for (const invalid of [[], modelNames(2), repeated, modelNames(11)]) {
+        const rejected = await router.request('/', patchInit({ auto_model_routing: { candidate_models: invalid } }));
         expect(rejected.status).toBe(400);
       }
       expect(await savedList(store)).toEqual(four);
@@ -420,7 +420,10 @@ describe('settings configuration router', () => {
 
     describe('with model routing set up for the tenant', () => {
       // flash covers basic and standard, argon covers advanced, fable covers frontier.
+      // sonnet covers basic to advanced and opus covers standard to frontier, so the two cover every tier.
       const canonicalModels = {
+        'acct/sonnet': 'anthropic/claude-sonnet-5-5',
+        'acct/opus': 'anthropic/claude-opus-5-5',
         'acct/flash': 'google/gemini-3-8-flash',
         'acct/argon': 'google/gemini-4-argon',
         'acct/fable': 'anthropic/claude-fable-5-2',
@@ -473,6 +476,19 @@ describe('settings configuration router', () => {
         const covering = ['acct/flash', 'acct/argon', 'acct/fable', 'acct/haiku'];
 
         expect((await patchList(router, covering)).status).toBe(200);
+        expect(await savedList(store)).toEqual(covering);
+      });
+
+      it('accepts fewer than three models when together they cover every category', async () => {
+        const { router, store } = await createRouter({ accessibleModels, canonicalModels });
+        const covering = ['acct/sonnet', 'acct/opus'];
+
+        const patched = await router.request(
+          '/',
+          patchInit({ auto_model_routing: { enabled: true, candidate_models: covering } }),
+        );
+
+        expect(patched.status).toBe(200);
         expect(await savedList(store)).toEqual(covering);
       });
     });

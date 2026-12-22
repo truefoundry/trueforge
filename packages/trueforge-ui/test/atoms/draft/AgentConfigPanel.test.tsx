@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { AgentConfigPanel } from '@/atoms/draft/AgentConfigPanel.js';
 import { withInitialUserMessages } from '@/atoms/draft/agentConfigMessages.js';
 import { CompactLayoutProvider } from '@/atoms/lib/CompactLayoutContext.js';
-import type { AgentSpec, ModelSelection } from '@/server/types.js';
+import type { AgentSpec, AutoRoutingCategory, ModelSelection } from '@/server/types.js';
 import { SlotsProvider } from '@/theme/SlotsProvider.js';
 
 beforeAll(() => {
@@ -494,13 +494,14 @@ describe('AgentConfigPanel', () => {
 });
 
 describe('AgentConfigPanel with an Auto model', () => {
-  const routable = (name: string): ModelSelection => ({
+  const routable = (
+    name: string,
+    categories: AutoRoutingCategory[] = ['basic', 'standard', 'advanced', 'frontier'],
+  ): ModelSelection => ({
     id: name.slice(name.indexOf('/') + 1),
     name,
     provider: { name: 'Anthropic' },
-    properties: {
-      autoRouting: { supported: true, enabled: true, categories: ['basic', 'standard', 'advanced', 'frontier'] },
-    },
+    properties: { autoRouting: { supported: true, enabled: true, categories } },
   });
   const workspaceModels = ['sonnet', 'haiku', 'opus', 'fable'].map(name => routable(`anthropic/${name}`));
   const candidateModels = workspaceModels.map(item => item.name);
@@ -566,29 +567,46 @@ describe('AgentConfigPanel with an Auto model', () => {
     expect(onChange).toHaveBeenCalledWith({ model: { type: 'auto', candidateModels } });
   });
 
-  it('tops the list up from the workspace when syncing would leave too few candidates', async () => {
+  it('keeps a short list as it is when syncing leaves every tier covered', async () => {
     const onChange = vi.fn();
-    renderAuto({ candidates: [...candidateModels.slice(0, 2), 'anthropic/retired'], onChange });
+    renderAuto({ candidates: ['anthropic/sonnet', 'anthropic/retired'], onChange });
 
     fireEvent.mouseEnter(screen.getByText('1 model removed from workspace list'));
     const card = await screen.findByRole('tooltip');
     expect(card).not.toHaveTextContent("Can't sync");
     fireEvent.click(within(card).getByRole('button', { name: 'Sync with workspace' }));
 
-    expect(onChange).toHaveBeenCalledWith({ model: { type: 'auto', candidateModels: candidateModels.slice(0, 3) } });
+    expect(onChange).toHaveBeenCalledWith({ model: { type: 'auto', candidateModels: ['anthropic/sonnet'] } });
   });
 
-  it('disables Sync when the workspace models cannot make a valid list', async () => {
+  it('adds a workspace model when syncing would leave a tier uncovered', async () => {
     const onChange = vi.fn();
+    const basicOnly = routable('anthropic/mini', ['basic']);
     renderAuto({
-      candidates: [...candidateModels.slice(0, 2), 'anthropic/retired'],
+      candidates: [basicOnly.name, 'anthropic/retired'],
       onChange,
-      models: workspaceModels.slice(0, 2),
+      models: [basicOnly, ...workspaceModels],
     });
 
     fireEvent.mouseEnter(screen.getByText('1 model removed from workspace list'));
     const card = await screen.findByRole('tooltip');
-    expect(card).toHaveTextContent("Can't sync: workspace models aren't enough (pick at least 3).");
+    fireEvent.click(within(card).getByRole('button', { name: 'Sync with workspace' }));
+
+    expect(onChange).toHaveBeenCalledWith({
+      model: { type: 'auto', candidateModels: [basicOnly.name, 'anthropic/sonnet'] },
+    });
+  });
+
+  it('disables Sync when the workspace models cannot cover every tier', async () => {
+    const onChange = vi.fn();
+    const basicOnly = routable('anthropic/mini', ['basic']);
+    renderAuto({ candidates: [basicOnly.name, 'anthropic/retired'], onChange, models: [basicOnly] });
+
+    fireEvent.mouseEnter(screen.getByText('1 model removed from workspace list'));
+    const card = await screen.findByRole('tooltip');
+    expect(card).toHaveTextContent(
+      "Can't sync: workspace models aren't enough (add a model that handles Standard, Advanced, and Frontier).",
+    );
     const sync = within(card).getByRole('button', { name: 'Sync with workspace' });
     expect(sync).toBeDisabled();
     fireEvent.click(sync);

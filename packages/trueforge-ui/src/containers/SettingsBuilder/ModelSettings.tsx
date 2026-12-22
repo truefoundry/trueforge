@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useTrackAnalytics } from '@/analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '@/analytics/events.js';
-import { MAX_AUTO_CANDIDATE_MODELS, MIN_AUTO_CANDIDATE_MODELS } from '@/atoms/draft/autoModel.js';
+import { MAX_AUTO_CANDIDATE_MODELS } from '@/atoms/draft/autoModel.js';
 import { cn } from '@/atoms/lib/cn.js';
 import { Button } from '@/atoms/primitives/Button.js';
 import { CatalogLogo } from '@/atoms/primitives/CatalogLogo.js';
@@ -152,7 +152,7 @@ const ModelSettings = () => {
         }
       : null;
 
-  // The draft's validity: enough models, no flagged ones, and every tier covered.
+  // The draft's validity: no flagged models and every tier covered.
   const draftCategories = autoSelectedNames.map(name => {
     const routing = modelsByFullName.get(name)?.properties.autoRouting;
     return routing?.supported === true ? routing.categories : [];
@@ -165,11 +165,9 @@ const ModelSettings = () => {
     selectedCount: autoSelectedNames.length,
     gaps: draftGaps,
     hasProblem: draftHasProblem,
-    belowMinimum: autoSelectedNames.length < MIN_AUTO_CANDIDATE_MODELS,
     action: 'turn on Auto',
   });
   const draftCanTurnOn = canSaveSelection({
-    selectedCount: autoSelectedNames.length,
     gaps: draftGaps,
     hasProblem: draftHasProblem,
   });

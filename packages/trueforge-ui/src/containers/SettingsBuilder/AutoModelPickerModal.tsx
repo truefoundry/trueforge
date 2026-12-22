@@ -2,7 +2,7 @@
 
 import { memo, useCallback, useMemo, useState, type ChangeEvent } from 'react';
 
-import { MAX_AUTO_CANDIDATE_MODELS, MIN_AUTO_CANDIDATE_MODELS } from '../../atoms/draft/autoModel.js';
+import { MAX_AUTO_CANDIDATE_MODELS } from '../../atoms/draft/autoModel.js';
 import { groupModelsByProvider, ProviderMark, type ProviderSection } from '../../atoms/draft/DraftModelCatalogPanel.js';
 import { modelMatchesQuery, normalizeModelSearchText } from '../../atoms/draft/modelSearch.js';
 import { cn } from '../../atoms/lib/cn.js';
@@ -12,7 +12,13 @@ import { CenteredModal } from '../../atoms/primitives/CenteredModal.js';
 import { Checkbox } from '../../atoms/primitives/Checkbox.js';
 import { Tooltip } from '../../atoms/primitives/Tooltip.js';
 import type { ModelSelection } from '../../server/types.js';
-import { AUTO_ROUTING_TIERS, describeSelection, tierCoverageCounts, uncoveredTiers } from './autoRoutingTiers.js';
+import {
+  AUTO_ROUTING_TIERS,
+  canSaveSelection,
+  describeSelection,
+  tierCoverageCounts,
+  uncoveredTiers,
+} from './autoRoutingTiers.js';
 import { TierCells, TierColumnHeaders } from './TierCells.js';
 
 /** Why a model can't be ticked right now, shown in a tooltip on the row. */
@@ -194,15 +200,13 @@ const AutoModelPickerModal = ({
   const gaps = uncoveredTiers(tierCoverageCounts(categoriesList));
   // A ticked name the admin can't see, or one that no longer supports Auto routing, would be refused by the server.
   const hasProblem = [...selected].some(name => modelsByName.get(name)?.properties.autoRouting?.supported !== true);
-  const belowMinimum = selected.size < MIN_AUTO_CANDIDATE_MODELS;
   const status = describeSelection({
     selectedCount: selected.size,
     gaps,
     hasProblem,
-    belowMinimum,
     action: turningOn ? 'turn on Auto' : 'update',
   });
-  const canSave = !belowMinimum && !hasProblem && gaps.length === 0;
+  const canSave = canSaveSelection({ gaps, hasProblem });
 
   const needle = normalizeModelSearchText(query);
 

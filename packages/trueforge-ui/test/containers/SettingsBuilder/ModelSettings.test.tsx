@@ -507,7 +507,7 @@ describe('ModelSettings Auto mode switch', () => {
 
       // The empty-selection validation lives in the picker footer.
       await openPicker();
-      expect(modalStatus()).toHaveTextContent('No models selected. Pick at least 3 to update.');
+      expect(modalStatus()).toHaveTextContent('No models selected. Pick models that cover every tier to update.');
       expect(save()).toBeDisabled();
     });
 
@@ -612,20 +612,19 @@ describe('ModelSettings Auto mode switch', () => {
 
       await openPicker();
       fireEvent.click(option('haiku'));
-      fireEvent.click(option('opus'));
 
-      // Nothing is saved while picking; two models is below the minimum, so Save is held back.
+      // Nothing is saved while picking; haiku alone leaves Advanced and Frontier uncovered, so Save is held back.
       expect(updateConfiguration).not.toHaveBeenCalled();
       expect(save()).toBeDisabled();
       expect(screen.queryByRole('button', { name: 'Remove acct/haiku' })).toBeNull();
 
-      fireEvent.click(option('sonnet'));
+      fireEvent.click(option('opus'));
       expect(save()).toBeEnabled();
       fireEvent.click(save());
 
       await waitFor(() =>
         expect(updateConfiguration).toHaveBeenCalledWith({
-          autoModelRouting: { candidateModels: ['acct/haiku', 'acct/opus', 'acct/sonnet'] },
+          autoModelRouting: { candidateModels: ['acct/haiku', 'acct/opus'] },
         }),
       );
       await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
@@ -651,16 +650,11 @@ describe('ModelSettings Auto mode switch', () => {
       expect(screen.getByRole('button', { name: 'Remove acct/sonnet' })).toBeInTheDocument();
     });
 
-    it('holds Save back until at least three models are chosen', async () => {
+    it('allows Save with fewer than three models once they cover every tier', async () => {
       renderPicker();
 
       await openPicker();
-      // Two models already cover every tier, so only the minimum count is missing.
       for (const id of ['haiku', 'opus']) fireEvent.click(option(id));
-      expect(save()).toBeDisabled();
-      expect(modalStatus()).toHaveTextContent('Pick at least 3 to update.');
-
-      fireEvent.click(option('sonnet'));
       expect(save()).toBeEnabled();
       expect(within(dialog()).queryByRole('status')).toBeNull();
     });
@@ -759,13 +753,21 @@ describe('ModelSettings Auto mode switch', () => {
       await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove acct/grok' })).toBeNull());
     });
 
-    it('holds a row trash whose removal would drop the list below the minimum', async () => {
-      // Exactly the minimum, so removing any one would fall under it.
-      renderPicker({ saved: [haiku.name, sonnet.name, opus.name] });
+    it('keeps a short list trimmable while the rest still covers every tier', async () => {
+      const updateConfiguration = saveEchoing();
+      // sonnet's tiers are also served by haiku and opus, so removing it leaves a valid two-model list.
+      renderPicker({ saved: [haiku.name, sonnet.name, opus.name], updateConfiguration });
 
       const trash = await screen.findByRole('button', { name: 'Remove acct/haiku' });
       expect(trash).toBeDisabled();
-      expect(trash).toHaveAttribute('title', expect.stringContaining('at least 3'));
+      expect(trash).toHaveAttribute('title', expect.stringContaining('a model in every tier'));
+      fireEvent.click(screen.getByRole('button', { name: 'Remove acct/sonnet' }));
+
+      await waitFor(() =>
+        expect(updateConfiguration).toHaveBeenCalledWith({
+          autoModelRouting: { candidateModels: [haiku.name, opus.name] },
+        }),
+      );
     });
 
     it('holds a row trash that would uncover a tier but keeps a redundant one removable', async () => {
@@ -904,9 +906,11 @@ describe('ModelSettings Auto mode switch', () => {
 
         await openPicker();
         expect(save()).toBeDisabled();
-        expect(modalStatus()).toHaveTextContent('Pick at least 3 to turn on Auto.');
+        expect(modalStatus()).toHaveTextContent(
+          'No models selected. Pick models that cover every tier to turn on Auto.',
+        );
 
-        for (const model of [haiku, sonnet, opus]) fireEvent.click(option(model.name.replace('acct/', '')));
+        for (const model of [haiku, opus]) fireEvent.click(option(model.name.replace('acct/', '')));
         expect(save()).toBeEnabled();
       });
 
@@ -1151,7 +1155,9 @@ describe('ModelSettings Auto mode switch', () => {
 
       const turnOn = await screen.findByRole('button', { name: 'Turn on Auto' });
       expect(turnOn).toBeDisabled();
-      expect(screen.getByRole('status')).toHaveTextContent('No models selected. Pick at least 3 to turn on Auto.');
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'No models selected. Pick models that cover every tier to turn on Auto.',
+      );
       expect(updateConfiguration).not.toHaveBeenCalled();
 
       // A partial list is still held back (here a tier is left uncovered).

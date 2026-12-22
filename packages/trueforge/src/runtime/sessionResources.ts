@@ -1,7 +1,6 @@
 import type { AgentSpec } from '@truefoundry/trueforge-core/agent-session';
 import {
   AUTO_MODEL,
-  MIN_AUTO_CANDIDATE_MODELS,
   parseModelFqn,
   Sandbox,
   SkillMounter,
@@ -326,7 +325,7 @@ export async function validateAgentSpec({
     // Only a chat may leave the list empty; a saved agent must list its own models.
     if (listed.length === 0 && !allowDefaultCandidates) {
       throw new HTTPException(422, {
-        message: `model.candidate_models needs at least ${String(MIN_AUTO_CANDIDATE_MODELS)} models`,
+        message: 'model.candidate_models must list models covering every routing tier',
       });
     }
     if (listed.length > 0) {
