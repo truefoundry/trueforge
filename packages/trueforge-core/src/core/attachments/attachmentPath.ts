@@ -1,4 +1,4 @@
-const MAX_FILENAME_LENGTH = 100;
+const MAX_FILENAME_LENGTH = 30;
 
 export function isSafeObjectKeySegment(value: string): boolean {
   return value !== '' && value !== '.' && value !== '..' && !value.includes('/') && !value.includes('\\');

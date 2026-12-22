@@ -1,7 +1,7 @@
 import type { IObjectStore, ObjectStoreObject, ObjectStoreObjectMetadata } from '../artifacts/ArtifactsProvider';
 import { attachmentObjectKey } from './attachmentPath';
 
-type AttachmentReadStore = Pick<IObjectStore, 'getObject' | 'headObject' | 'presignGet'>;
+type AttachmentReadStore = Pick<IObjectStore, 'headObject' | 'presignGet'>;
 
 /** Reads attachments only from the tenant and session fixed at construction. */
 export class SessionAttachmentResolver {
@@ -19,15 +19,18 @@ export class SessionAttachmentResolver {
     return this.#objectStore.headObject({ relative_path: this.#key(input.attachment_id) });
   }
 
-  getObject(input: { attachment_id: string; max_bytes: number }): Promise<ObjectStoreObject | undefined> {
-    return this.#objectStore.getObject({
+  async getObject(input: { attachment_id: string; max_bytes: number }): Promise<ObjectStoreObject | undefined> {
+    const { object } = await this.#objectStore.presignGet({
       relative_path: this.#key(input.attachment_id),
+      download: true,
       max_bytes: input.max_bytes,
     });
+    return object;
   }
 
-  getDownloadUrl(input: { attachment_id: string }): Promise<string> {
-    return this.#objectStore.presignGet({ relative_path: this.#key(input.attachment_id) });
+  async getDownloadUrl(input: { attachment_id: string }): Promise<string> {
+    const { url } = await this.#objectStore.presignGet({ relative_path: this.#key(input.attachment_id) });
+    return url;
   }
 
   #key(attachmentId: string): string {

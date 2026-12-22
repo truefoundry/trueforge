@@ -10,6 +10,7 @@ import {
 import { attachmentObjectKey, type IObjectStore } from '@truefoundry/trueforge-core/core';
 import { RequestReplyRouter } from '@truefoundry/trueforge-core/request-reply';
 import type { Kysely } from 'kysely';
+import { createHash } from 'node:crypto';
 import { createLogger } from 'winston';
 import { createEmptyAgentThreadMetrics } from '../../../../trueforge-core/src/core/runtime/metrics';
 import {
@@ -87,17 +88,13 @@ function createTurnBody(overrides: { stream?: boolean } = {}): {
 }
 
 function objectStore(input: {
-  putObject?: IObjectStore['putObject'];
   headObject?: IObjectStore['headObject'];
-  deleteObject?: IObjectStore['deleteObject'];
+  presignPut?: IObjectStore['presignPut'];
 }): IObjectStore {
   return {
-    putObject: input.putObject ?? (() => Promise.resolve()),
     headObject: input.headObject ?? (() => Promise.resolve(undefined)),
-    getObject: () => Promise.resolve(undefined),
-    deleteObject: input.deleteObject ?? (() => Promise.resolve()),
-    presignPut: () => Promise.resolve({ url: 'https://example.test/put', headers: {} }),
-    presignGet: () => Promise.resolve('https://example.test/get'),
+    presignPut: input.presignPut ?? (() => Promise.resolve({ url: 'https://example.test/put', headers: {} })),
+    presignGet: () => Promise.resolve({ url: 'https://example.test/get', object: undefined }),
     listObjects: () => Promise.resolve([]),
     deleteObjects: () => Promise.resolve(),
   };
@@ -110,7 +107,9 @@ function fileDataUri(size: number): string {
 describe('turns', () => {
   describe('stored attachment preparation', () => {
     it('uploads every file when their total size is one byte over the threshold', async () => {
-      const putObject: IObjectStore['putObject'] = jest.fn(() => Promise.resolve());
+      const presignPut: IObjectStore['presignPut'] = jest.fn(() =>
+        Promise.resolve({ url: 'https://example.test/put', headers: {} }),
+      );
       const smallFilename = 'reports/Q4 final\\初稿.bin';
       const result = await prepareStoredAttachments({
         messages: [
@@ -123,7 +122,7 @@ describe('turns', () => {
             ],
           },
         ],
-        objectStore: objectStore({ putObject }),
+        objectStore: objectStore({ presignPut }),
         tenant_id: 'tenant-1',
         session_id: 'session-1',
         inline_max_bytes: 102_400,
@@ -145,14 +144,16 @@ describe('turns', () => {
           size_bytes: 102_400,
         }),
       ]);
-      expect(putObject).toHaveBeenCalledTimes(2);
-      expect(putObject).toHaveBeenNthCalledWith(
+      expect(presignPut).toHaveBeenCalledTimes(2);
+      expect(presignPut).toHaveBeenNthCalledWith(
         1,
         expect.objectContaining({
           relative_path: expect.stringMatching(
             /^attachments\/tenant-1\/session-1\/[0-9a-hjkmnp-tv-z]{26}_reports_Q4_final___\.bin$/,
           ),
-          body: expect.any(Uint8Array),
+          size_bytes: 1,
+          sha256_b64: createHash('sha256').update(Buffer.alloc(1, 1)).digest('base64'),
+          file_content: expect.any(Uint8Array),
           content_type: 'application/octet-stream',
           metadata: { name_b64: Buffer.from(smallFilename).toString('base64') },
         }),
@@ -397,13 +398,10 @@ describe('turns', () => {
       });
 
       const presignGet = jest.fn(({ relative_path }: { relative_path: string }) =>
-        Promise.resolve(`https://example.test/${relative_path}`),
+        Promise.resolve({ url: `https://example.test/${relative_path}`, object: undefined }),
       );
       const objectStore: IObjectStore = {
-        putObject: () => Promise.resolve(),
         headObject: () => Promise.resolve(undefined),
-        getObject: () => Promise.resolve(undefined),
-        deleteObject: () => Promise.resolve(),
         presignPut: () => Promise.resolve({ url: 'https://example.test/put', headers: {} }),
         presignGet,
         listObjects: () => Promise.resolve([]),

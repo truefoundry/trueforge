@@ -6,10 +6,14 @@ describe('SessionAttachmentResolver', () => {
   it('scopes metadata, content, and download URLs to its tenant and session', async () => {
     const body = new TextEncoder().encode('hello');
     const headObject = jest.fn(() => Promise.resolve(metadata));
-    const getObject = jest.fn(() => Promise.resolve({ ...metadata, body }));
-    const presignGet = jest.fn(() => Promise.resolve('https://objects.test/download'));
+    const presignGet = jest.fn(({ download }: { download?: boolean | undefined }) =>
+      Promise.resolve({
+        url: 'https://objects.test/download',
+        object: download === true ? { ...metadata, body } : undefined,
+      }),
+    );
     const resolver = new SessionAttachmentResolver({
-      objectStore: { headObject, getObject, presignGet },
+      objectStore: { headObject, presignGet },
       tenant_id: 't1',
       session_id: 's1',
     });
@@ -22,8 +26,10 @@ describe('SessionAttachmentResolver', () => {
     await expect(resolver.getDownloadUrl({ attachment_id: 'a1' })).resolves.toBe('https://objects.test/download');
 
     expect(headObject).toHaveBeenCalledWith({ relative_path: 'attachments/t1/s1/a1' });
-    expect(getObject).toHaveBeenCalledWith({ relative_path: 'attachments/t1/s1/a1', max_bytes: 10 });
-    expect(presignGet).toHaveBeenCalledWith({ relative_path: 'attachments/t1/s1/a1' });
+    expect(presignGet.mock.calls).toEqual([
+      [{ relative_path: 'attachments/t1/s1/a1', download: true, max_bytes: 10 }],
+      [{ relative_path: 'attachments/t1/s1/a1' }],
+    ]);
   });
 
   it('rejects an unsafe attachment id before accessing the store', () => {
@@ -31,8 +37,7 @@ describe('SessionAttachmentResolver', () => {
     const resolver = new SessionAttachmentResolver({
       objectStore: {
         headObject,
-        getObject: () => Promise.resolve(undefined),
-        presignGet: () => Promise.resolve('https://objects.test/download'),
+        presignGet: () => Promise.resolve({ url: 'https://objects.test/download', object: undefined }),
       },
       tenant_id: 't1',
       session_id: 's1',

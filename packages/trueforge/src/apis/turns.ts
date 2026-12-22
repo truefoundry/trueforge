@@ -79,6 +79,7 @@ import {
 import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { streamSSE } from 'hono/streaming';
+import { createHash } from 'node:crypto';
 import type { Logger } from 'winston';
 import { z } from 'zod';
 import {
@@ -214,13 +215,15 @@ async function uploadStoredFiles(input: {
         return;
       }
       try {
-        await input.objectStore.putObject({
+        await input.objectStore.presignPut({
           relative_path: attachmentObjectKey({
             tenant_id: input.tenant_id,
             session_id: input.session_id,
             attachment_id: file.attachment_id,
           }),
-          body: file.decoded.body,
+          size_bytes: file.decoded.body.byteLength,
+          sha256_b64: createHash('sha256').update(file.decoded.body).digest('base64'),
+          file_content: file.decoded.body,
           content_type: file.decoded.mime_type,
           metadata: { [ATTACHMENT_NAME_METADATA_KEY]: Buffer.from(file.part.name, 'utf8').toString('base64') },
         });

@@ -361,6 +361,7 @@ export type {
   IArtifactsProvider,
   IObjectStore,
   ObjectStoreEntry,
+  ObjectStoreGetInput,
   ObjectStoreObject,
   ObjectStoreObjectMetadata,
   ObjectStorePutInput,

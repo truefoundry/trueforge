@@ -14,11 +14,19 @@ export interface ArtifactFile {
 
 export interface ObjectStorePutInput {
   relative_path: string;
-  body: Uint8Array;
-  content_type: string;
-  /** Metadata keys and values must be portable across object-store providers. */
-  metadata: Record<string, string>;
+  size_bytes: number;
+  sha256_b64: string;
+  /** When set, the backend uploads these bytes itself, without replacing an existing object. */
+  file_content?: Uint8Array | undefined;
+  /** Stored with `file_content`; ignored when only presigning. */
+  content_type?: string | undefined;
+  /** Stored with `file_content`; keys and values must be portable across object-store providers. */
+  metadata?: Record<string, string> | undefined;
 }
+
+export type ObjectStoreGetInput =
+  | { relative_path: string; download?: false | undefined }
+  | { relative_path: string; download: true; max_bytes: number };
 
 export interface ObjectStoreObjectMetadata {
   size_bytes: number;
@@ -40,18 +48,15 @@ export class ObjectStoreObjectTooLargeError extends Error {
 // TODO: make this generic enough for a local file system store.
 /** Object storage used through backend operations and direct client presigned URLs. */
 export interface IObjectStore {
-  /** Creates an object without replacing an existing object at the same path. */
-  putObject(input: ObjectStorePutInput): Promise<void>;
   /** Metadata for an object, or undefined when it does not exist. */
   headObject(input: { relative_path: string }): Promise<ObjectStoreObjectMetadata | undefined>;
-  /** An object bounded by `max_bytes`, or undefined when it does not exist. */
-  getObject(input: { relative_path: string; max_bytes: number }): Promise<ObjectStoreObject | undefined>;
-  /** Deletes one object; deleting a missing object succeeds. */
-  deleteObject(input: { relative_path: string }): Promise<void>;
-  /** PUT URL signed to the file's size and sha256; `headers` must be sent unchanged. */
-  presignPut(file: ArtifactFile): Promise<{ url: string; headers: Record<string, string> }>;
-  /** Short-lived GET URL for the file. */
-  presignGet(file: Pick<ArtifactFile, 'relative_path'>): Promise<string>;
+  /**
+   * PUT URL signed to the file's size and sha256; `headers` must be sent unchanged. Uploads first when
+   * `file_content` is set.
+   */
+  presignPut(input: ObjectStorePutInput): Promise<{ url: string; headers: Record<string, string> }>;
+  /** Short-lived GET URL for the file. `object` is set only when `download` is true and the file exists. */
+  presignGet(input: ObjectStoreGetInput): Promise<{ url: string; object: ObjectStoreObject | undefined }>;
   /**
    * Every file whose path starts with `prefix`, or with `single_level` only the immediate children of the
    * `prefix` directory (ending with `/`): files, then sub-directories (ending with `/`).

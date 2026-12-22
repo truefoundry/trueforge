@@ -1,5 +1,4 @@
 import {
-  DeleteObjectCommand,
   DeleteObjectsCommand,
   GetObjectCommand,
   HeadObjectCommand,
@@ -9,14 +8,13 @@ import {
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import {
-  type ArtifactFile,
   type IObjectStore,
   type ObjectStoreEntry,
+  type ObjectStoreGetInput,
   type ObjectStoreObjectMetadata,
   ObjectStoreObjectTooLargeError,
   type ObjectStorePutInput,
 } from '@truefoundry/trueforge-core/core';
-import { createHash } from 'node:crypto';
 import type { S3Config } from '../config';
 
 const DELETE_OBJECTS_MAX_KEYS = 1000;
@@ -61,21 +59,6 @@ export class S3ObjectStore implements IObjectStore {
     this.#presignTtlSeconds = input.presignTtlSeconds;
   }
 
-  async putObject({ relative_path, body, content_type, metadata }: ObjectStorePutInput): Promise<void> {
-    await this.#client.send(
-      new PutObjectCommand({
-        Bucket: this.#bucket,
-        Key: this.#key(relative_path),
-        Body: body,
-        ContentLength: body.byteLength,
-        ContentType: content_type,
-        ChecksumSHA256: createHash('sha256').update(body).digest('base64'),
-        IfNoneMatch: '*',
-        Metadata: metadata,
-      }),
-    );
-  }
-
   async headObject({ relative_path }: { relative_path: string }) {
     try {
       const response = await this.#client.send(
@@ -90,7 +73,7 @@ export class S3ObjectStore implements IObjectStore {
     }
   }
 
-  async getObject({ relative_path, max_bytes }: { relative_path: string; max_bytes: number }) {
+  async #download({ relative_path, max_bytes }: { relative_path: string; max_bytes: number }) {
     if (!Number.isSafeInteger(max_bytes) || max_bytes < 0) {
       throw new RangeError('max_bytes must be a non-negative safe integer');
     }
@@ -118,17 +101,32 @@ export class S3ObjectStore implements IObjectStore {
     }
   }
 
-  async deleteObject({ relative_path }: { relative_path: string }): Promise<void> {
-    await this.#client.send(new DeleteObjectCommand({ Bucket: this.#bucket, Key: this.#key(relative_path) }));
-  }
-
-  async presignPut({ relative_path, size_bytes, sha256_b64 }: ArtifactFile) {
-    const command = new PutObjectCommand({
+  async presignPut({
+    relative_path,
+    size_bytes,
+    sha256_b64,
+    file_content,
+    content_type,
+    metadata,
+  }: ObjectStorePutInput) {
+    const input = {
       Bucket: this.#bucket,
       Key: this.#key(relative_path),
       ContentLength: size_bytes,
       ChecksumSHA256: sha256_b64,
-    });
+    };
+    if (file_content) {
+      await this.#client.send(
+        new PutObjectCommand({
+          ...input,
+          Body: file_content,
+          ContentType: content_type,
+          Metadata: metadata,
+          IfNoneMatch: '*',
+        }),
+      );
+    }
+    const command = new PutObjectCommand(input);
     // Keeps the checksum a signed header, so S3 rejects a body that does not match it.
     const url = await getSignedUrl(this.#client, command, {
       expiresIn: this.#presignTtlSeconds,
@@ -138,9 +136,11 @@ export class S3ObjectStore implements IObjectStore {
     return { url, headers: { 'content-length': String(size_bytes), 'x-amz-checksum-sha256': sha256_b64 } };
   }
 
-  async presignGet({ relative_path }: Pick<ArtifactFile, 'relative_path'>) {
-    const command = new GetObjectCommand({ Bucket: this.#bucket, Key: this.#key(relative_path) });
-    return getSignedUrl(this.#client, command, { expiresIn: this.#presignTtlSeconds });
+  async presignGet(input: ObjectStoreGetInput) {
+    const object = input.download === true ? await this.#download(input) : undefined;
+    const command = new GetObjectCommand({ Bucket: this.#bucket, Key: this.#key(input.relative_path) });
+    const url = await getSignedUrl(this.#client, command, { expiresIn: this.#presignTtlSeconds });
+    return { url, object };
   }
 
   async listObjects({ prefix, single_level }: { prefix: string; single_level: boolean }) {

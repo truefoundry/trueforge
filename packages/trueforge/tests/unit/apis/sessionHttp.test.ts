@@ -139,12 +139,9 @@ describe('sessions HTTP agent binding', () => {
     resolveSkillStore = jest.fn(() => skillStore);
     deleteAttachmentObjects = jest.fn(() => Promise.resolve());
     const objectStore: IObjectStore = {
-      putObject: () => Promise.resolve(),
       headObject: () => Promise.resolve(undefined),
-      getObject: () => Promise.resolve(undefined),
-      deleteObject: () => Promise.resolve(),
       presignPut: () => Promise.resolve({ url: 'https://example.test/put', headers: {} }),
-      presignGet: () => Promise.resolve('https://example.test/get'),
+      presignGet: () => Promise.resolve({ url: 'https://example.test/get', object: undefined }),
       listObjects: () => Promise.resolve([]),
       deleteObjects: deleteAttachmentObjects,
     };
