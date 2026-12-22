@@ -70,6 +70,8 @@ describe('ExecApprovalGate', () => {
 
     expect(create).toHaveBeenCalledTimes(1);
     const body = create.mock.calls[0]?.[0];
+    expect(EXEC_DECISION_QUESTION.instructions).toContain('Those commands need review.');
+    expect(EXEC_DECISION_QUESTION.instructions).toContain('cd, pushd or popd');
     expect(body?.questions).toEqual([
       {
         type: 'predicate',
