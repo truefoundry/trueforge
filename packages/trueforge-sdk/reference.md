@@ -3045,7 +3045,7 @@ await client.sessions.listArtifacts("session_id");
 </dl>
 </details>
 
-<details><summary><code>client.sessions.<a href="/src/api/resources/sessions/client/Client.ts">getAttachmentContent</a>(session_id, attachment_id) -> core.BinaryResponse</code></summary>
+<details><summary><code>client.sessions.<a href="/src/api/resources/sessions/client/Client.ts">getAttachmentUrls</a>(session_id, { ...params }) -> TrueForge.GetAttachmentUrlsResponse</code></summary>
 <dl>
 <dd>
 
@@ -3057,7 +3057,7 @@ await client.sessions.listArtifacts("session_id");
 <dl>
 <dd>
 
-Download attachment bytes from a readable session.
+Get short-lived download URLs for attachments in a readable session. Ids are not checked for existence; the URL of a missing attachment returns 404.
 </dd>
 </dl>
 </dd>
@@ -3072,7 +3072,9 @@ Download attachment bytes from a readable session.
 <dd>
 
 ```typescript
-await client.sessions.getAttachmentContent("session_id", "attachment_id");
+await client.sessions.getAttachmentUrls("session_id", {
+    attachmentIds: "attachment_ids"
+});
 
 ```
 </dd>
@@ -3096,7 +3098,7 @@ await client.sessions.getAttachmentContent("session_id", "attachment_id");
 <dl>
 <dd>
 
-**attachment_id:** `string` — Attachment identifier.
+**request:** `TrueForge.GetAttachmentUrlsSessionsRequest` 
     
 </dd>
 </dl>

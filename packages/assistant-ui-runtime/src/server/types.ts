@@ -562,7 +562,8 @@ export interface AgentChatServer<
     order?: ListSessionsOrder;
   }): Promise<ListResult<TTurn>>;
   getTurn(req: { sessionId: string; turnId: string }): Promise<TTurn>;
-  getAttachmentContent?(req: { sessionId: string; attachmentId: string }): Promise<Blob>;
+  /** Short-lived download URLs keyed by attachment id. */
+  getAttachmentUrls?(req: { sessionId: string; attachmentIds: string[] }): Promise<Record<string, string>>;
   listEvents(req: {
     sessionId: string;
     pageToken?: string;

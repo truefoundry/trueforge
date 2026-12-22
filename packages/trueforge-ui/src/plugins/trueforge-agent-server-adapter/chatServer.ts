@@ -197,14 +197,23 @@ function toHarnessInboundEvents(events: TurnInboundEventItem[]): TrueForgeApi.Tu
   return events.map(event => ({ ...event }));
 }
 
+/** When a thread shows more images than the API accepts per call, the ids are sent in groups of this size. */
+const ATTACHMENT_URLS_MAX_IDS = 50;
+
 export function createHarnessChatServer(
   options: CreateHarnessChatServerOptions = {},
 ): AgentChatServer<HarnessAgentSpec, HarnessUiSession, HarnessCreateSessionRequest> {
   const client = options.client ?? createTrueForgeClient(options);
   return {
-    async getAttachmentContent({ sessionId, attachmentId }) {
-      const response = await client.sessions.getAttachmentContent(sessionId, attachmentId);
-      return response.blob();
+    async getAttachmentUrls({ sessionId, attachmentIds }) {
+      const urls: Record<string, string> = {};
+      for (let start = 0; start < attachmentIds.length; start += ATTACHMENT_URLS_MAX_IDS) {
+        const response = await client.sessions.getAttachmentUrls(sessionId, {
+          attachmentIds: attachmentIds.slice(start, start + ATTACHMENT_URLS_MAX_IDS).join(','),
+        });
+        Object.assign(urls, response.data);
+      }
+      return urls;
     },
 
     // The sandbox is resolved server-side from the turn, so `sandboxId` is accepted for parity

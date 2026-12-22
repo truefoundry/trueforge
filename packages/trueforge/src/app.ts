@@ -727,7 +727,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
     }),
   );
   turnsRouter.use('/:session_id/turns/:turn_id/*', authMiddleware);
-  turnsRouter.use('/:session_id/attachments/:attachment_id/content', authMiddleware);
+  turnsRouter.use('/:session_id/attachments/content', authMiddleware);
   turnsRouter.route(
     '/',
     createTurnsRouter({

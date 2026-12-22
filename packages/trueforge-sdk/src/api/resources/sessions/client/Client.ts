@@ -691,46 +691,59 @@ export class SessionsClient {
     }
 
     /**
-     * Download attachment bytes from a readable session.
+     * Get short-lived download URLs for attachments in a readable session. Ids are not checked for existence; the URL of a missing attachment returns 404.
+     *
+     * @param {string} session_id - Session identifier.
+     * @param {TrueForge.GetAttachmentUrlsSessionsRequest} request
+     * @param {SessionsClient.RequestOptions} requestOptions - Request-specific configuration.
      *
      * @throws {@link TrueForge.BadRequestError}
      * @throws {@link TrueForge.ForbiddenError}
      * @throws {@link TrueForge.NotFoundError}
-     * @throws {@link TrueForge.ContentTooLargeError}
      * @throws {@link errors.TrueForgeError}
      * @throws {@link errors.TrueForgeTimeoutError}
+     *
+     * @example
+     *     await client.sessions.getAttachmentUrls("session_id", {
+     *         attachmentIds: "attachment_ids"
+     *     })
      */
-    public getAttachmentContent(
+    public getAttachmentUrls(
         session_id: string,
-        attachment_id: string,
+        request: TrueForge.GetAttachmentUrlsSessionsRequest,
         requestOptions?: SessionsClient.RequestOptions,
-    ): core.HttpResponsePromise<core.BinaryResponse> {
-        return core.HttpResponsePromise.fromPromise(
-            this.__getAttachmentContent(session_id, attachment_id, requestOptions),
-        );
+    ): core.HttpResponsePromise<TrueForge.GetAttachmentUrlsResponse> {
+        return core.HttpResponsePromise.fromPromise(this.__getAttachmentUrls(session_id, request, requestOptions));
     }
 
-    private async __getAttachmentContent(
+    private async __getAttachmentUrls(
         session_id: string,
-        attachment_id: string,
+        request: TrueForge.GetAttachmentUrlsSessionsRequest,
         requestOptions?: SessionsClient.RequestOptions,
-    ): Promise<core.WithRawResponse<core.BinaryResponse>> {
+    ): Promise<core.WithRawResponse<TrueForge.GetAttachmentUrlsResponse>> {
+        const { attachmentIds } = request;
+        const _queryParams: Record<string, unknown> = {
+            attachment_ids: attachmentIds,
+        };
         const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
         const _headers: core.Fetcher.Args["headers"] = mergeHeaders(
             _authRequest.headers,
             this._options?.headers,
             requestOptions?.headers,
         );
-        const _response = await (this._options.fetcher ?? core.fetcher)<core.BinaryResponse>({
+        const _response = await (this._options.fetcher ?? core.fetcher)({
             url: core.url.join(
                 (await core.Supplier.get(this._options.baseUrl)) ??
                     (await core.Supplier.get(this._options.environment)),
-                `api/v1/sessions/${core.url.encodePathParam(session_id, errors.TrueForgeError)}/attachments/${core.url.encodePathParam(attachment_id, errors.TrueForgeError)}/content`,
+                `api/v1/sessions/${core.url.encodePathParam(session_id, errors.TrueForgeError)}/attachments/content`,
             ),
             method: "GET",
             headers: _headers,
-            queryString: core.url.queryBuilder().mergeAdditional(requestOptions?.queryParams).build(),
-            responseType: "binary-response",
+            queryString: core.url
+                .queryBuilder()
+                .addMany(_queryParams)
+                .mergeAdditional(requestOptions?.queryParams)
+                .build(),
             timeoutMs: (requestOptions?.timeoutInSeconds ?? this._options?.timeoutInSeconds ?? 60) * 1000,
             maxRetries: requestOptions?.maxRetries ?? this._options?.maxRetries,
             abortSignal: requestOptions?.abortSignal,
@@ -738,7 +751,16 @@ export class SessionsClient {
             logging: this._options.logging,
         });
         if (_response.ok) {
-            return { data: _response.body, rawResponse: _response.rawResponse };
+            return {
+                data: serializers.GetAttachmentUrlsResponse.parseOrThrow(_response.body, {
+                    unrecognizedObjectKeys: "passthrough",
+                    allowUnrecognizedUnionMembers: true,
+                    allowUnrecognizedEnumValues: true,
+                    skipValidation: true,
+                    breadcrumbsPrefix: ["response"],
+                }),
+                rawResponse: _response.rawResponse,
+            };
         }
 
         if (_response.error.reason === "status-code") {
@@ -776,17 +798,6 @@ export class SessionsClient {
                         }),
                         _response.rawResponse,
                     );
-                case 413:
-                    throw new TrueForge.ContentTooLargeError(
-                        serializers.RequestErrorResponse.parseOrThrow(_response.error.body, {
-                            unrecognizedObjectKeys: "passthrough",
-                            allowUnrecognizedUnionMembers: true,
-                            allowUnrecognizedEnumValues: true,
-                            skipValidation: true,
-                            breadcrumbsPrefix: ["response"],
-                        }),
-                        _response.rawResponse,
-                    );
                 default:
                     throw new errors.TrueForgeError({
                         statusCode: _response.error.statusCode,
@@ -800,7 +811,7 @@ export class SessionsClient {
             _response.error,
             _response.rawResponse,
             "GET",
-            "/api/v1/sessions/{session_id}/attachments/{attachment_id}/content",
+            "/api/v1/sessions/{session_id}/attachments/content",
         );
     }
 

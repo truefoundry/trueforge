@@ -111,12 +111,13 @@ describe('turns', () => {
   describe('stored attachment preparation', () => {
     it('uploads every file when their total size is one byte over the threshold', async () => {
       const putObject: IObjectStore['putObject'] = jest.fn(() => Promise.resolve());
+      const smallFilename = 'reports/Q4 final\\初稿.bin';
       const result = await prepareStoredAttachments({
         messages: [
           {
             type: 'user.message',
             content: [
-              { type: 'file', name: 'small.bin', data: fileDataUri(1) },
+              { type: 'file', name: smallFilename, data: fileDataUri(1) },
               { type: 'text', text: 'between files' },
               { type: 'file', name: 'large.bin', data: fileDataUri(102_400) },
             ],
@@ -131,7 +132,8 @@ describe('turns', () => {
       expect(result?.[0]?.content).toEqual([
         expect.objectContaining({
           type: 'attachment',
-          name: 'small.bin',
+          attachment_id: expect.stringMatching(/^[0-9a-hjkmnp-tv-z]{26}_reports_Q4_final___\.bin$/),
+          name: smallFilename,
           mime_type: 'application/octet-stream',
           size_bytes: 1,
         }),
@@ -147,9 +149,12 @@ describe('turns', () => {
       expect(putObject).toHaveBeenNthCalledWith(
         1,
         expect.objectContaining({
+          relative_path: expect.stringMatching(
+            /^attachments\/tenant-1\/session-1\/[0-9a-hjkmnp-tv-z]{26}_reports_Q4_final___\.bin$/,
+          ),
           body: expect.any(Uint8Array),
           content_type: 'application/octet-stream',
-          metadata: { name_b64: Buffer.from('small.bin').toString('base64') },
+          metadata: { name_b64: Buffer.from(smallFilename).toString('base64') },
         }),
       );
     });
@@ -332,7 +337,7 @@ describe('turns', () => {
       expect(getResponse.status).toBe(403);
       expect(await getResponse.json()).toEqual(forbiddenAccess);
 
-      const attachmentResponse = await app.request('/s1/attachments/att-1/content');
+      const attachmentResponse = await app.request('/s1/attachments/content?attachment_ids=att-1');
       expect(attachmentResponse.status).toBe(403);
       expect(await attachmentResponse.json()).toEqual(forbiddenAccess);
 
@@ -368,7 +373,7 @@ describe('turns', () => {
       expect(await downloadResponse.json()).toEqual(forbiddenAccess);
     });
 
-    it('serves session-authorized raster attachments with immutable response headers', async () => {
+    it('maps attachment ids of any file type to presigned URLs', async () => {
       const db = createSqliteDb(':memory:');
       await migrateSqliteToLatest(db);
       const sessionStore = new SqliteSessionStore(db);
@@ -391,21 +396,16 @@ describe('turns', () => {
         source: null,
       });
 
-      const getObject: IObjectStore['getObject'] = jest.fn(() =>
-        Promise.resolve({
-          body: new Uint8Array([1, 2, 3]),
-          size_bytes: 3,
-          content_type: 'image/png',
-          metadata: {},
-        }),
+      const presignGet = jest.fn(({ relative_path }: { relative_path: string }) =>
+        Promise.resolve(`https://example.test/${relative_path}`),
       );
       const objectStore: IObjectStore = {
         putObject: () => Promise.resolve(),
         headObject: () => Promise.resolve(undefined),
-        getObject,
+        getObject: () => Promise.resolve(undefined),
         deleteObject: () => Promise.resolve(),
         presignPut: () => Promise.resolve({ url: 'https://example.test/put', headers: {} }),
-        presignGet: () => Promise.resolve('https://example.test/get'),
+        presignGet,
         listObjects: () => Promise.resolve([]),
         deleteObjects: () => Promise.resolve(),
       };
@@ -427,33 +427,30 @@ describe('turns', () => {
           sandboxEnvironmentStore: new SqliteSandboxEnvironmentStore(db),
           sandboxProviderStore: new SqliteSandboxProviderStore(db),
           sessions,
+          channelStore: new SqliteChannelStore(db),
           sessionStore,
           accessControlStore: new SqliteAccessControlStore(db),
         }),
       );
 
-      const response = await app.request('/s1/attachments/att-1/content');
+      const response = await app.request('/s1/attachments/content?attachment_ids=photo.png,report.pdf');
 
       expect(response.status).toBe(200);
-      expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
-      expect(response.headers.get('cache-control')).toBe('private, max-age=31536000, immutable');
-      expect(response.headers.get('content-length')).toBe('3');
-      expect(response.headers.get('content-disposition')).toBe('inline; filename="att-1"');
-      expect(response.headers.get('content-security-policy')).toBe('sandbox');
-      expect(response.headers.get('x-content-type-options')).toBe('nosniff');
-      expect(getObject).toHaveBeenCalledWith({
-        relative_path: attachmentObjectKey({
-          tenant_id: 'default',
-          session_id: 's1',
-          attachment_id: 'att-1',
-        }),
-        max_bytes: 25 * 1024 * 1024,
+      const key = { tenant_id: 'default', session_id: 's1' };
+      expect(await response.json()).toEqual({
+        data: {
+          'photo.png': `https://example.test/${attachmentObjectKey({ ...key, attachment_id: 'photo.png' })}`,
+          'report.pdf': `https://example.test/${attachmentObjectKey({ ...key, attachment_id: 'report.pdf' })}`,
+        },
       });
 
-      const invalidResponse = await app.request('/s1/attachments/bad%5Cid/content');
-
-      expect(invalidResponse.status).toBe(400);
-      expect(getObject).toHaveBeenCalledTimes(1);
+      presignGet.mockClear();
+      const tooManyIds = Array.from({ length: 51 }, (_, index) => `att-${String(index)}`).join(',');
+      for (const ids of ['photo.png,bad%5Cid', '', tooManyIds]) {
+        const invalidResponse = await app.request(`/s1/attachments/content?attachment_ids=${ids}`);
+        expect(invalidResponse.status).toBe(400);
+      }
+      expect(presignGet).not.toHaveBeenCalled();
     });
 
     it('lets an agent manager use read routes but keeps create-turn and sandbox download creator-only', async () => {

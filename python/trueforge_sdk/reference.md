@@ -3052,7 +3052,7 @@ client.schedules.list_runs(
 </details>
 
 ## Sessions
-<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L57-L142">list</a>(...) -> ListSessionsResponse</code></summary>
+<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L58-L143">list</a>(...) -> ListSessionsResponse</code></summary>
 <dl>
 <dd>
 
@@ -3194,7 +3194,7 @@ client.sessions.list()
 </dl>
 </details>
 
-<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L144-L183">create</a>(...) -> GetSessionResponse</code></summary>
+<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L145-L184">create</a>(...) -> GetSessionResponse</code></summary>
 <dl>
 <dd>
 
@@ -3276,7 +3276,7 @@ client.sessions.create(
 </dl>
 </details>
 
-<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L185-L215">get</a>(...) -> GetSessionResponse</code></summary>
+<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L186-L216">get</a>(...) -> GetSessionResponse</code></summary>
 <dl>
 <dd>
 
@@ -3348,7 +3348,7 @@ client.sessions.get(
 </dl>
 </details>
 
-<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L217-L246">delete</a>(...)</code></summary>
+<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L218-L247">delete</a>(...)</code></summary>
 <dl>
 <dd>
 
@@ -3420,7 +3420,7 @@ client.sessions.delete(
 </dl>
 </details>
 
-<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L248-L295">update</a>(...) -> GetSessionResponse</code></summary>
+<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L249-L296">update</a>(...) -> GetSessionResponse</code></summary>
 <dl>
 <dd>
 
@@ -3516,7 +3516,7 @@ client.sessions.update(
 </dl>
 </details>
 
-<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L297-L329">list_artifacts</a>(...) -> ListSessionArtifactsResponse</code></summary>
+<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L298-L330">list_artifacts</a>(...) -> ListSessionArtifactsResponse</code></summary>
 <dl>
 <dd>
 
@@ -3588,7 +3588,7 @@ client.sessions.list_artifacts(
 </dl>
 </details>
 
-<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L331-L369">get_attachment_content</a>(...) -> typing.Iterator[bytes]</code></summary>
+<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L332-L370">get_attachment_urls</a>(...) -> GetAttachmentUrlsResponse</code></summary>
 <dl>
 <dd>
 
@@ -3600,7 +3600,7 @@ client.sessions.list_artifacts(
 <dl>
 <dd>
 
-Download attachment bytes from a readable session.
+Get short-lived download URLs for attachments in a readable session. Ids are not checked for existence; the URL of a missing attachment returns 404.
 </dd>
 </dl>
 </dd>
@@ -3622,9 +3622,9 @@ client = TrueForge(
     base_url="https://yourhost.com/path/to/api",
 )
 
-client.sessions.get_attachment_content(
+client.sessions.get_attachment_urls(
     session_id="session_id",
-    attachment_id="attachment_id",
+    attachment_ids="attachment_ids",
 )
 
 ```
@@ -3649,7 +3649,7 @@ client.sessions.get_attachment_content(
 <dl>
 <dd>
 
-**attachment_id:** `str` — Attachment identifier.
+**attachment_ids:** `str` — Comma-separated attachment ids, up to 50.
     
 </dd>
 </dl>
@@ -3669,7 +3669,7 @@ client.sessions.get_attachment_content(
 </dl>
 </details>
 
-<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L371-L403">cancel</a>(...) -> CancelSessionResponse</code></summary>
+<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L372-L404">cancel</a>(...) -> CancelSessionResponse</code></summary>
 <dl>
 <dd>
 
@@ -3741,7 +3741,7 @@ client.sessions.cancel(
 </dl>
 </details>
 
-<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L405-L462">list_events</a>(...) -> ListSessionEventsResponse</code></summary>
+<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L406-L463">list_events</a>(...) -> ListSessionEventsResponse</code></summary>
 <dl>
 <dd>
 
@@ -3837,7 +3837,7 @@ client.sessions.list_events(
 </dl>
 </details>
 
-<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L464-L496">list_grants</a>(...) -> ListSessionGrantsResponse</code></summary>
+<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L465-L497">list_grants</a>(...) -> ListSessionGrantsResponse</code></summary>
 <dl>
 <dd>
 
@@ -3909,7 +3909,7 @@ client.sessions.list_grants(
 </dl>
 </details>
 
-<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L498-L543">update_grants</a>(...) -> ListSessionGrantsResponse</code></summary>
+<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L499-L544">update_grants</a>(...) -> ListSessionGrantsResponse</code></summary>
 <dl>
 <dd>
 
@@ -3997,7 +3997,7 @@ client.sessions.update_grants(
 </dl>
 </details>
 
-<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L545-L602">list_turns</a>(...) -> ListTurnsResponse</code></summary>
+<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L546-L603">list_turns</a>(...) -> ListTurnsResponse</code></summary>
 <dl>
 <dd>
 
@@ -4093,7 +4093,7 @@ client.sessions.list_turns(
 </dl>
 </details>
 
-<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L604-L672">create_turn_stream</a>(...) -> typing.Iterator[bytes]</code></summary>
+<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L605-L673">create_turn_stream</a>(...) -> typing.Iterator[bytes]</code></summary>
 <dl>
 <dd>
 
@@ -4208,7 +4208,7 @@ client.sessions.create_turn_stream(
 </dl>
 </details>
 
-<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L674-L736">create_turn</a>(...) -> GetTurnResponse</code></summary>
+<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L675-L737">create_turn</a>(...) -> GetTurnResponse</code></summary>
 <dl>
 <dd>
 
@@ -4323,7 +4323,7 @@ client.sessions.create_turn_stream(
 </dl>
 </details>
 
-<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L738-L774">get_turn</a>(...) -> GetTurnResponse</code></summary>
+<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L739-L775">get_turn</a>(...) -> GetTurnResponse</code></summary>
 <dl>
 <dd>
 
@@ -4404,7 +4404,7 @@ client.sessions.get_turn(
 </dl>
 </details>
 
-<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L776-L818">download_sandbox_file</a>(...) -> typing.Iterator[bytes]</code></summary>
+<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L777-L819">download_sandbox_file</a>(...) -> typing.Iterator[bytes]</code></summary>
 <dl>
 <dd>
 
@@ -4494,7 +4494,7 @@ client.sessions.download_sandbox_file(
 </dl>
 </details>
 
-<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L820-L883">list_turn_events</a>(...) -> ListTurnEventsResponse</code></summary>
+<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L821-L884">list_turn_events</a>(...) -> ListTurnEventsResponse</code></summary>
 <dl>
 <dd>
 
@@ -4599,7 +4599,7 @@ client.sessions.list_turn_events(
 </dl>
 </details>
 
-<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L885-L932">create_turn_events</a>(...) -> CreateTurnEventResponse</code></summary>
+<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L886-L933">create_turn_events</a>(...) -> CreateTurnEventResponse</code></summary>
 <dl>
 <dd>
 
@@ -4693,7 +4693,7 @@ client.sessions.create_turn_events(
 </dl>
 </details>
 
-<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L934-L999">subscribe_to_turn</a>(...) -> typing.Iterator[bytes]</code></summary>
+<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L935-L1000">subscribe_to_turn</a>(...) -> typing.Iterator[bytes]</code></summary>
 <dl>
 <dd>
 

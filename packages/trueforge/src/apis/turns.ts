@@ -56,11 +56,11 @@ import {
   getOperationMetrics,
   McpConnectionError,
   newEventId,
-  ObjectStoreObjectTooLargeError,
   PromiseTimeoutError,
   rawSandboxId,
   redisKey,
   SandboxError,
+  sanitizeFilename,
   SessionAttachmentResolver,
   VercelAILLM,
   withTimeout,
@@ -113,7 +113,7 @@ import type { ResolveObjectStore } from '../resolvers';
 import {
   createAndExecuteTurnRoute,
   downloadSandboxFileRoute,
-  getAttachmentContentRoute,
+  getAttachmentUrlsRoute,
   getTurnRoute,
   listTurnEventsRoute,
   listTurnsRoute,
@@ -156,11 +156,14 @@ const MAX_OWNERSHIP_ATTEMPTS = 3;
 const MAX_ATTACHMENT_CACHE_BYTES = 25 * 1024 * 1024;
 const ATTACHMENT_UPLOAD_CONCURRENCY = 3;
 const ATTACHMENT_NAME_METADATA_KEY = 'name_b64';
-const INLINE_ATTACHMENT_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif']);
 // This is the threshold size to decide whether to store attachments in the object store or keep them inline in DB
 const DEFAULT_ATTACHMENT_INLINE_MAX_BYTES = 100 * 1024;
 
 type FileContentPart = Extract<UserContentPart, { type: 'file' }>;
+
+function newAttachmentId(filename: string): string {
+  return `${newId()}_${sanitizeFilename(filename)}`;
+}
 
 function storedAttachmentFromMetadata(input: {
   attachment_id: string;
@@ -283,7 +286,7 @@ export async function prepareStoredAttachments(input: {
   const shouldStoreFiles = objectStore !== undefined && totalFileBytes > input.inline_max_bytes;
   const storedFiles = new Map<FileContentPart, AttachmentContentPart>();
   if (objectStore !== undefined && shouldStoreFiles) {
-    const uploads = files.map(file => ({ ...file, attachment_id: newId() }));
+    const uploads = files.map(file => ({ ...file, attachment_id: newAttachmentId(file.part.name) }));
     await uploadStoredFiles({
       objectStore,
       tenant_id: input.tenant_id,
@@ -2256,8 +2259,9 @@ export function createTurnsRouter<TTransaction>(deps: TurnsRouterDeps<TTransacti
     return c.json({ data: toWireTurn(turn) }, 200);
   };
 
-  const getAttachmentContentHandler: RouteHandler<typeof getAttachmentContentRoute> = async c => {
-    const { session_id: sessionId, attachment_id: attachmentId } = c.req.valid('param');
+  const getAttachmentUrlsHandler: RouteHandler<typeof getAttachmentUrlsRoute> = async c => {
+    const { session_id: sessionId } = c.req.valid('param');
+    const { attachment_ids: attachmentIds } = c.req.valid('query');
     const requestContext = deps.resolveRequestContext(c);
     const session = await deps.sessions.get({
       tenant_id: requestContext.tenant_id,
@@ -2281,39 +2285,17 @@ export function createTurnsRouter<TTransaction>(deps: TurnsRouterDeps<TTransacti
 
     const objectStore = deps.resolveObjectStore?.(requestContext.tenant_id);
     if (objectStore === undefined) {
-      return c.json({ error: { message: `Attachment not found: ${attachmentId}` } }, 404);
+      return c.json({ error: { message: 'Object store is not configured.' } }, 404);
     }
     const resolver = new SessionAttachmentResolver({
       objectStore,
       tenant_id: requestContext.tenant_id,
       session_id: sessionId,
     });
-    try {
-      const object = await resolver.getObject({
-        attachment_id: attachmentId,
-        max_bytes: MAX_ATTACHMENT_CACHE_BYTES,
-      });
-      if (object === undefined) {
-        return c.json({ error: { message: `Attachment not found: ${attachmentId}` } }, 404);
-      }
-      const contentType = object.content_type ?? 'application/octet-stream';
-      const normalizedType = contentType.split(';', 1)[0]?.trim().toLowerCase();
-      const disposition =
-        normalizedType !== undefined && INLINE_ATTACHMENT_TYPES.has(normalizedType) ? 'inline' : 'attachment';
-      return c.body(Uint8Array.from(object.body).buffer, 200, {
-        'Cache-Control': 'private, max-age=31536000, immutable',
-        'Content-Length': String(object.body.byteLength),
-        'Content-Disposition': `${disposition}; filename="${attachmentId.replaceAll(/[^a-zA-Z0-9._-]/g, '_')}"`,
-        'Content-Security-Policy': 'sandbox',
-        'Content-Type': contentType,
-        'X-Content-Type-Options': 'nosniff',
-      });
-    } catch (error) {
-      if (error instanceof ObjectStoreObjectTooLargeError) {
-        return c.json({ error: { message: error.message } }, 413);
-      }
-      throw error;
-    }
+    const entries = await Promise.all(
+      attachmentIds.map(async id => [id, await resolver.getDownloadUrl({ attachment_id: id })] as const),
+    );
+    return c.json({ data: Object.fromEntries(entries) }, 200);
   };
 
   const downloadSandboxFileHandler: RouteHandler<typeof downloadSandboxFileRoute> = async c => {
@@ -2803,7 +2785,7 @@ export function createTurnsRouter<TTransaction>(deps: TurnsRouterDeps<TTransacti
   router.openapi(createAndExecuteTurnRoute, createAndExecuteTurnHandler);
   router.openapi(listTurnsRoute, listTurnsHandler);
   router.openapi(getTurnRoute, getTurnHandler);
-  router.openapi(getAttachmentContentRoute, getAttachmentContentHandler);
+  router.openapi(getAttachmentUrlsRoute, getAttachmentUrlsHandler);
   router.openapi(downloadSandboxFileRoute, downloadSandboxFileHandler);
   router.openapi(listTurnEventsRoute, listTurnEventsHandler);
   router.openapi(postTurnEventsRoute, postTurnEventsHandler);

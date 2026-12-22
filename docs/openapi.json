@@ -2480,6 +2480,21 @@
         ],
         "type": "object"
       },
+      "GetAttachmentUrlsResponse": {
+        "properties": {
+          "data": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Short-lived download URLs keyed by attachment id.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
       "GetAvailableMCPServerResponse": {
         "properties": {
           "data": {
@@ -12997,9 +13012,9 @@
         "x-fern-sdk-method-name": "list_artifacts"
       }
     },
-    "/api/v1/sessions/{session_id}/attachments/{attachment_id}/content": {
+    "/api/v1/sessions/{session_id}/attachments/content": {
       "get": {
-        "description": "Download attachment bytes from a readable session.",
+        "description": "Get short-lived download URLs for attachments in a readable session. Ids are not checked for existence; the URL of a missing attachment returns 404.",
         "parameters": [
           {
             "description": "Session identifier.",
@@ -13013,13 +13028,12 @@
             }
           },
           {
-            "description": "Attachment identifier.",
-            "in": "path",
-            "name": "attachment_id",
+            "description": "Comma-separated attachment ids, up to 50.",
+            "in": "query",
+            "name": "attachment_ids",
             "required": true,
             "schema": {
-              "description": "Attachment identifier.",
-              "minLength": 1,
+              "description": "Comma-separated attachment ids, up to 50.",
               "type": "string"
             }
           }
@@ -13027,14 +13041,13 @@
         "responses": {
           "200": {
             "content": {
-              "application/octet-stream": {
+              "application/json": {
                 "schema": {
-                  "format": "binary",
-                  "type": "string"
+                  "$ref": "#/components/schemas/GetAttachmentUrlsResponse"
                 }
               }
             },
-            "description": "Attachment contents."
+            "description": "Download URLs keyed by attachment id."
           },
           "400": {
             "content": {
@@ -13044,7 +13057,7 @@
                 }
               }
             },
-            "description": "Session or attachment identifier is invalid."
+            "description": "Session or attachment identifiers are invalid."
           },
           "403": {
             "content": {
@@ -13064,27 +13077,17 @@
                 }
               }
             },
-            "description": "Session or attachment not found."
-          },
-          "413": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RequestErrorResponse"
-                }
-              }
-            },
-            "description": "Attachment exceeds the download limit."
+            "description": "Session not found, or no object store is configured."
           }
         },
-        "summary": "Get attachment content",
+        "summary": "Get attachment download URLs",
         "tags": [
           "Agent Sessions"
         ],
         "x-fern-sdk-group-name": [
           "sessions"
         ],
-        "x-fern-sdk-method-name": "get_attachment_content"
+        "x-fern-sdk-method-name": "get_attachment_urls"
       }
     },
     "/api/v1/sessions/{session_id}/cancel": {

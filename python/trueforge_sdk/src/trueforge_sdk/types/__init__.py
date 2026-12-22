@@ -121,6 +121,7 @@ if typing.TYPE_CHECKING:
     from .get_agent_code_snippets_response import GetAgentCodeSnippetsResponse
     from .get_agent_response import GetAgentResponse
     from .get_artifact_response import GetArtifactResponse
+    from .get_attachment_urls_response import GetAttachmentUrlsResponse
     from .get_available_mcp_server_response import GetAvailableMcpServerResponse
     from .get_capabilities_response import GetCapabilitiesResponse
     from .get_channel_response import GetChannelResponse
@@ -495,6 +496,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "GetAgentCodeSnippetsResponse": ".get_agent_code_snippets_response",
     "GetAgentResponse": ".get_agent_response",
     "GetArtifactResponse": ".get_artifact_response",
+    "GetAttachmentUrlsResponse": ".get_attachment_urls_response",
     "GetAvailableMcpServerResponse": ".get_available_mcp_server_response",
     "GetCapabilitiesResponse": ".get_capabilities_response",
     "GetChannelResponse": ".get_channel_response",
@@ -893,6 +895,7 @@ __all__ = [
     "GetAgentCodeSnippetsResponse",
     "GetAgentResponse",
     "GetArtifactResponse",
+    "GetAttachmentUrlsResponse",
     "GetAvailableMcpServerResponse",
     "GetCapabilitiesResponse",
     "GetChannelResponse",

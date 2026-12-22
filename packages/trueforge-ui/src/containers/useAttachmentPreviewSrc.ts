@@ -4,6 +4,7 @@ import { useAuiState } from '@assistant-ui/react';
 import { useEffect, useLayoutEffect, useState } from 'react';
 
 import { useOptionalServer } from '../server/ServerContext.js';
+import type { AgentUIServer } from '../server/types.js';
 
 export function isImageAttachment(type: string, contentType?: string): boolean {
   return type === 'image' || (contentType?.startsWith('image/') ?? false);
@@ -26,7 +27,36 @@ function useFileObjectUrl(file: File | undefined): string | undefined {
   return src;
 }
 
-function useStoredAttachmentObjectUrl(input: {
+let openBatch:
+  { server: AgentUIServer; sessionId: string; ids: Set<string>; urls: Promise<Record<string, string>> } | undefined;
+
+/** When several images mount together, their effects all run before the microtask, so they share one request. */
+async function loadAttachmentUrl({
+  server,
+  sessionId,
+  attachmentId,
+}: {
+  server: AgentUIServer;
+  sessionId: string;
+  attachmentId: string;
+}): Promise<string | undefined> {
+  if (openBatch?.server !== server || openBatch.sessionId !== sessionId) {
+    const ids = new Set<string>();
+    const urls = Promise.resolve().then(() => {
+      openBatch = undefined;
+      return server.getAttachmentUrls?.({ sessionId, attachmentIds: [...ids] }) ?? {};
+    });
+    openBatch = { server, sessionId, ids, urls };
+  }
+  openBatch.ids.add(attachmentId);
+  return (await openBatch.urls)[attachmentId];
+}
+
+function useStoredAttachmentUrl({
+  attachmentId,
+  enabled,
+  sessionId,
+}: {
   attachmentId: string | undefined;
   enabled: boolean;
   sessionId: string | undefined;
@@ -35,39 +65,31 @@ function useStoredAttachmentObjectUrl(input: {
   const [src, setSrc] = useState<string | undefined>(undefined);
 
   useEffect(() => {
-    if (
-      !input.enabled ||
-      input.attachmentId === undefined ||
-      input.sessionId === undefined ||
-      server?.getAttachmentContent === undefined
-    ) {
-      setSrc(undefined);
-      return;
-    }
+    setSrc(undefined);
+    if (!enabled || attachmentId === undefined || sessionId === undefined || server == null) return;
 
     let active = true;
-    let objectUrl: string | undefined;
-    void server
-      .getAttachmentContent({ sessionId: input.sessionId, attachmentId: input.attachmentId })
-      .then(blob => {
-        if (!active) return;
-        objectUrl = URL.createObjectURL(blob);
-        setSrc(objectUrl);
+    void loadAttachmentUrl({ server, sessionId, attachmentId })
+      .then(url => {
+        if (!active || url === undefined) return;
+        // When the object is missing or the URL has expired, the load fails and the file chip stays.
+        const image = new Image();
+        image.onload = () => {
+          if (active) setSrc(url);
+        };
+        image.src = url;
       })
-      .catch(() => {
-        if (active) setSrc(undefined);
-      });
+      .catch(() => undefined);
 
     return () => {
       active = false;
-      if (objectUrl !== undefined) URL.revokeObjectURL(objectUrl);
     };
-  }, [input.attachmentId, input.enabled, input.sessionId, server]);
+  }, [attachmentId, enabled, sessionId, server]);
 
   return src;
 }
 
-/** Preview URL for staged composer files (object URL) or sent message attachments (data URI). */
+/** Preview URL for staged composer files (object URL) or sent message attachments (data URI or download URL). */
 export function useAttachmentPreviewSrc(): string | undefined {
   const type = useAuiState(s => s.attachment.type);
   const contentType = useAuiState(s => s.attachment.contentType);
@@ -91,7 +113,7 @@ export function useAttachmentPreviewSrc(): string | undefined {
 
   const image = isImageAttachment(type, contentType);
   const fileSrc = useFileObjectUrl(image ? file : undefined);
-  const storedSrc = useStoredAttachmentObjectUrl({ attachmentId, enabled: image, sessionId });
+  const storedSrc = useStoredAttachmentUrl({ attachmentId, enabled: image, sessionId });
   if (!image) return undefined;
   return fileSrc ?? contentSrc ?? storedSrc;
 }

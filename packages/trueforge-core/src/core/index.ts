@@ -367,7 +367,12 @@ export type {
 
 // Attachments
 export { AttachmentContentCache } from './attachments/AttachmentContentCache';
-export { attachmentObjectKey, isSafeObjectKeySegment, sessionAttachmentsPrefix } from './attachments/attachmentPath';
+export {
+  attachmentObjectKey,
+  isSafeObjectKeySegment,
+  sanitizeFilename,
+  sessionAttachmentsPrefix,
+} from './attachments/attachmentPath';
 export { decodeFileDataUri } from './attachments/dataUri';
 export type { DecodedDataUri } from './attachments/dataUri';
 export { SessionAttachmentResolver } from './attachments/SessionAttachmentResolver';
