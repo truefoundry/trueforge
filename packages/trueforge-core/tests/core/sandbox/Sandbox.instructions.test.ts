@@ -29,10 +29,9 @@ function makeProvider(): SandboxProvider {
   };
 }
 
-function renderCodeModePrompt(codeModeApprovalsEnabled: boolean): string {
+function renderCodeModePrompt(): string {
   const sandbox = new Sandbox({
     provider: makeProvider(),
-    codeModeApprovalsEnabled,
     codeModeApprovalTimeoutMs: 120_000,
     mcpRequestTimeoutMs: 60_000,
     mcpConnectTimeoutMs: 5_000,
@@ -46,18 +45,16 @@ function renderCodeModePrompt(codeModeApprovalsEnabled: boolean): string {
 }
 
 describe('Sandbox Code Mode instructions', () => {
-  it('tells the agent to start approval-gated calls together when approvals are on', () => {
-    const prompt = renderCodeModePrompt(true);
+  it('tells the agent to start approval-gated calls together', () => {
+    const prompt = renderCodeModePrompt();
 
     expect(prompt).toContain('A tool that needs approval waits on a person');
     expect(prompt).toContain('MUST NOT await one approval-gated call before starting the next');
   });
 
-  it('says nothing about waiting for approval when approvals are off', () => {
-    const prompt = renderCodeModePrompt(false);
+  it('keeps the rest of the Code Mode section alongside the approval guidance', () => {
+    const prompt = renderCodeModePrompt();
 
-    expect(prompt).not.toContain('approval-gated');
-    // The flag only adds guidance; the rest of the Code Mode section is untouched.
     expect(prompt).toContain('The Agent MUST NOT fan out a large number of concurrent calls');
   });
 });

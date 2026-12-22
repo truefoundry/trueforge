@@ -133,8 +133,6 @@ runCodeModeTransportContractSuite(async (): Promise<CodeModeTransportContractFix
   });
   const dispatcher = new CodeModeDispatcher({
     toolSets: [makeDemoToolSet()],
-    approvalsEnabled: false,
-    approvalTimeoutMs: 120_000,
     logger: makeSilentLogger(),
   });
 
