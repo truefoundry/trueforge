@@ -1,0 +1,144 @@
+# trueforge for int-kernel-dev-ctl-aws-euw1:truefoundry (kernel-dev root control plane).
+# Spec exported from the live workspace (2026-12-22). Secrets are tfy-secret://kernel-dev references.
+env:
+  ARTIFACTS: "{\"tenants\":{\"truefoundry\":{\"enabled\":\"on\"}},\"max_files\":25,\"max_total_bytes\":26214400}"
+  REDIS_URL: "tfy-secret://kernel-dev:trueforge:REDIS_URL"
+  S3_CONFIG: "{\"bucket\":\"int-dev-ctl-aws-euwest1-truefoundry\",\"region\":\"eu-west-1\",\"prefix\":\"trueforge\",\"presign_ttl_seconds\":300}"
+  SERVER_URL: "http://trueforge.truefoundry.svc.cluster.local:8790"
+  STANDALONE: "false"
+  DATABASE_URL: "tfy-secret://kernel-dev:trueforge:DATABASE_URL"
+  MTLS_ENABLED: "true"
+  MTLS_CERTS_DIR: /etc/tls/truefoundry
+  SENTRY_ENABLED: "true"
+  PUBLIC_BASE_URL: "https://dev.kernel-dev-ctl-aws-euwest1.internal.tfy.dev/trueforge"
+  TRUEFORGE_API_KEY: "tfy-secret://kernel-dev:trueforge:TRUEFORGE_API_KEY"
+  TRUEFOUNDRY_API_KEY: "tfy-secret://kernel-dev:trueforge:TRUEFOUNDRY_API_KEY"
+  SENTRY_ADDITIONAL_TAGS: "{\"priority\":\"p1\",\"team\":\"trueforge-team\"}"
+  TRUEFOUNDRY_TENANT_NAME: truefoundry-dev
+  TRUEFOUNDRY_MTLS_ENABLED: "true"
+  TRUEFOUNDRY_MODEL_ROUTING: "tfy-secret://kernel-dev:trueforge:TRUEFOUNDRY_MODEL_ROUTING"
+  LIST_EVENTS_PAGE_LIMIT_MAX: "500"
+  OUTBOUND_URL_ALLOWED_HOSTS: "[\"internal.app.kernel-dev-ctl-aws-euwest1.internal.tfy.dev\"]"
+  TRUEFOUNDRY_MEMORY_API_KEY: "tfy-secret://kernel-dev:trueforge:TRUEFOUNDRY_MEMORY_API_KEY"
+  TRUEFOUNDRY_MEMORY_ENABLED: "true"
+  TRUEFOUNDRY_MTLS_CERTS_DIR: /etc/tls/truefoundry
+  CODE_MODE_APPROVALS_ENABLED: "true"
+  SANDBOX_ENVIRONMENT_CPU_MAX: "4"
+  TRUEFOUNDRY_AUTH_SERVER_URL: "https://auth-server.app.kernel-dev-ctl-aws-euwest1.internal.tfy.dev"
+  TRUEFOUNDRY_MEMORY_PROVIDER: zep
+  TRUEFOUNDRY_SANDBOX_API_KEY: "tfy-secret://kernel-dev:trueforge:TRUEFOUNDRY_SANDBOX_API_KEY"
+  TRUEFOUNDRY_SANDBOX_ENABLED: "true"
+  TRUEFOUNDRY_SANDBOX_PROVIDER: daytona
+  TRUEFOUNDRY_SANDBOX_SETTINGS: "{\"snapshotName\":\"truefoundry-platform-dev-5fee272\",\"timeoutMs\":300000,\"autoStopIntervalInMinutes\":5,\"autoArchiveIntervalInMinutes\":60,\"autoDeleteIntervalInMinutes\":7200}"
+  TRUEFOUNDRY_WEB_SEARCH_PROVIDER: "tfy-secret://kernel-dev:trueforge:TRUEFOUNDRY_WEB_SEARCH_PROVIDER"
+  SANDBOX_ENVIRONMENT_DISK_GIB_MAX: "10"
+  SANDBOX_ENVIRONMENT_MEMORY_GIB_MAX: "8"
+  TRUEFOUNDRY_SERVICEFOUNDRY_SERVER_URL: "http://servicefoundry-server.truefoundry.svc.cluster.local:3000"
+  TRUEFOUNDRY_TENANT_ID_TO_ALLOWED_MODEL_PROVIDER_ACCOUNTS: "{\"truefoundry\":[\"tfy-ai-anthropic\",\"tfy-ai-bedrock\",\"tfy-ai-openai\",\"tfy-ai-openrouter\",\"tfy-ai-vertex\",\"archit-typesafe\"]}"
+name: trueforge
+type: service
+image:
+  type: build
+  build_spec:
+    type: dockerfile
+    build_args:
+      BUILD_BASE_IMAGE: "tfy.jfrog.io/tfy-images/node:24-dev"
+      RUNTIME_BASE_IMAGE: "tfy.jfrog.io/tfy-images/node:24"
+      VITE_SANDBOX_ENVIRONMENTS_ENABLED: "true"
+    dockerfile_path: ./Dockerfile
+    build_context_path: ./
+  build_source:
+    ref: "c3e7ebd68d517f48bda9b31346fde5a8e7de386a"
+    type: git
+    repo_url: "https://github.com/truefoundry/trueforge"
+    branch_name: main
+ports:
+  - host: trueforge-truefoundry-8000.app.kernel-dev-ctl-aws-euwest1.internal.tfy.dev
+    port: 8790
+    expose: true
+    protocol: TCP
+    app_protocol: http
+labels:
+  tfy_openapi_path: openapi.json
+replicas: 2
+kustomize:
+  patch:
+    patches:
+      - patch: |-
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata:
+              name: trueforge
+            spec:
+              template:
+                spec:
+                  securityContext:
+                    fsGroup: 10001
+                  volumes:
+                  - name: tls
+                    secret:
+                      secretName: truefoundry-internal-tls
+                      defaultMode: 0440
+                      optional: true
+                  containers:
+                    - name: trueforge
+                      securityContext:
+                        runAsUser: 10001
+                        runAsGroup: 10001
+                        allowPrivilegeEscalation: false
+                        readOnlyRootFilesystem: true
+                        capabilities:
+                          drop:
+                          - ALL
+                      volumeMounts:
+                      - name: tls
+                        mountPath: /etc/tls/truefoundry
+                        readOnly: true
+        target:
+          kind: Deployment
+          name: trueforge
+resources:
+  node:
+    type: node_selector
+    capacity_type: spot_fallback_on_demand
+  cpu_limit: 0.5
+  cpu_request: 0.25
+  memory_limit: 750
+  memory_request: 500
+  ephemeral_storage_limit: 1000
+  ephemeral_storage_request: 800
+startup_probe:
+  config:
+    path: /healthz
+    port: 8790
+    type: http
+    scheme: HTTPS
+  period_seconds: 5
+  timeout_seconds: 5
+  failure_threshold: 30
+  success_threshold: 1
+  initial_delay_seconds: 0
+workspace_fqn: "int-kernel-dev-ctl-aws-euw1:truefoundry"
+liveness_probe:
+  config:
+    path: /healthz
+    port: 8790
+    type: http
+    scheme: HTTPS
+  period_seconds: 10
+  timeout_seconds: 5
+  failure_threshold: 6
+  success_threshold: 1
+  initial_delay_seconds: 0
+readiness_probe:
+  config:
+    path: /healthz
+    port: 8790
+    type: http
+    scheme: HTTPS
+  period_seconds: 10
+  timeout_seconds: 5
+  failure_threshold: 6
+  success_threshold: 1
+  initial_delay_seconds: 0
+allow_interception: false
