@@ -134,6 +134,18 @@ describe('ThreadContainer', () => {
     expect(composer.closest('[data-slot="aui_thread-composer"]')).toBeNull();
   });
 
+  it('keeps the empty chat at 44rem and widens to 48rem once a message is sent', () => {
+    const { rerender } = renderThread([], { composer: <div data-testid="composer-slot" /> });
+    expect(document.querySelector('.aui-thread-root')).toHaveStyle({ '--thread-max-width': '44rem' });
+
+    rerender(
+      <RuntimeHarness messages={[{ role: 'user', content: 'hi' }]}>
+        <ThreadContainer composer={<div data-testid="composer-slot" />} />
+      </RuntimeHarness>,
+    );
+    expect(document.querySelector('.aui-thread-root')).toHaveStyle({ '--thread-max-width': '48rem' });
+  });
+
   it('omits the composer while a session-less thread is loading', () => {
     renderThread([], { isLoading: true, composer: <div data-testid="composer-slot" /> });
     expect(screen.queryByTestId('composer-slot')).not.toBeInTheDocument();

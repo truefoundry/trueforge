@@ -77,7 +77,7 @@ export function ThreadContainer({ composer }: ThreadContainerProps) {
       <ComposerBusyProvider>
         <ApprovalFocusProvider>
           <ThreadPrimitive.Root asChild>
-            <ThreadRootShell>
+            <ThreadRootShell isEmpty={isEmpty}>
               <SessionArtifactsLiveRunTracker />
               <div data-slot="aui_file-preview-row" className="relative flex min-h-0 w-full min-w-0 flex-1">
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col">

@@ -2,28 +2,38 @@ import { forwardRef, type ComponentPropsWithRef, type CSSProperties, type ReactN
 
 import { cn } from './lib/cn.js';
 
+const THREAD_EMPTY_MAX_WIDTH = '44rem';
 const THREAD_MAX_WIDTH = '48rem';
-const THREAD_CONTENT_MAX_WIDTH = `var(--thread-max-width, ${THREAD_MAX_WIDTH})`;
+const THREAD_CONTENT_MAX_WIDTH = `var(--thread-max-width, ${THREAD_EMPTY_MAX_WIDTH})`;
 
-const THREAD_CSS_VARS: CSSProperties = {
-  ['--thread-max-width' as string]: THREAD_MAX_WIDTH,
-  ['--composer-padding' as string]: '8px',
+function threadMaxWidth(isEmpty: boolean | undefined): string {
+  // Empty welcome stays at the original column; the first sent message widens transcript and composer together.
+  return isEmpty === false ? THREAD_MAX_WIDTH : THREAD_EMPTY_MAX_WIDTH;
+}
+
+export type ThreadRootShellProps = ComponentPropsWithRef<'div'> & {
+  /** True on a brand-new chat with no messages yet. */
+  isEmpty?: boolean;
 };
 
-export type ThreadRootShellProps = ComponentPropsWithRef<'div'>;
-
 export const ThreadRootShell = forwardRef<HTMLDivElement, ThreadRootShellProps>(
-  ({ className, style, ...rest }, ref) => (
-    <div
-      ref={ref}
-      className={cn(
-        'font-sans-flex aui-root aui-thread-root bg-card-bg @container flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden',
-        className,
-      )}
-      style={{ ...THREAD_CSS_VARS, ...style }}
-      {...rest}
-    />
-  ),
+  ({ className, style, isEmpty, ...rest }, ref) => {
+    const cssVars: CSSProperties = {
+      ['--thread-max-width' as string]: threadMaxWidth(isEmpty),
+      ['--composer-padding' as string]: '8px',
+    };
+    return (
+      <div
+        ref={ref}
+        className={cn(
+          'font-sans-flex aui-root aui-thread-root bg-card-bg @container flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden',
+          className,
+        )}
+        style={{ ...cssVars, ...style }}
+        {...rest}
+      />
+    );
+  },
 );
 ThreadRootShell.displayName = 'ThreadRootShell';
 

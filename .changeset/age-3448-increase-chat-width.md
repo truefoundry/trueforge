@@ -3,4 +3,4 @@
 '@truefoundry/trueforge': patch
 ---
 
-Widen the chat transcript and composer column from 44rem to 48rem (768px).
+Keep the empty chat column at 44rem and widen the transcript and composer to 48rem (768px) after the first message.
