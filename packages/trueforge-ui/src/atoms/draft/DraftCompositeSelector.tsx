@@ -122,6 +122,23 @@ export function DraftCompositeSelector({ disabled, onAttach }: DraftCompositeSel
     scheduleFlush();
   };
 
+  const setConnectorsSelected = ({ connectors, selected }: { connectors: ConnectorState[]; selected: boolean }) => {
+    const ids = new Set(connectors.map(connector => connector.id));
+    setLocalMcp(previous =>
+      selected
+        ? [
+            ...previous,
+            ...connectors
+              .filter(connector => !previous.some(mount => mount.id === connector.id))
+              .map(connector => ({ id: connector.id, name: connector.name })),
+          ]
+        : previous.filter(mount => !ids.has(mount.id)),
+    );
+    track(AnalyticsEvents.Composer.CONNECTORS_SELECT_ALL, { selected, count: connectors.length });
+    dirtyRef.current = true;
+    scheduleFlush();
+  };
+
   const toggleSkill = (skill: AgentSkill) => {
     const family = skillFamilyId(skill.id);
     const adding = !localSkillsRef.current.some(item => skillFamilyId(item.id) === family);
@@ -169,7 +186,12 @@ export function DraftCompositeSelector({ disabled, onAttach }: DraftCompositeSel
             icon: 'plug',
             onSelect: () => trackMenuItem('connectors'),
             submenu: (
-              <DraftConnectorsPanel selected={selectedMcp} onToggleConnector={toggleConnector} onClose={closeMenu} />
+              <DraftConnectorsPanel
+                selected={selectedMcp}
+                onToggleConnector={toggleConnector}
+                onSetConnectorsSelected={setConnectorsSelected}
+                onClose={closeMenu}
+              />
             ),
           },
           {

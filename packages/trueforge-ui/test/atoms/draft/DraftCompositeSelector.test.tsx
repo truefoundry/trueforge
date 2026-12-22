@@ -237,6 +237,77 @@ describe('DraftCompositeSelector', () => {
     expect(screen.queryByRole('menuitemcheckbox', { name: /Slack/ })).not.toBeInTheDocument();
   });
 
+  it('selects every visible connector with Select all and flushes once', async () => {
+    const track = vi.fn();
+    renderSelector({ track });
+    openAddMenu();
+    openSubmenu(/Connectors/);
+    fireEvent.click(await screen.findByRole('button', { name: 'Select all' }));
+
+    expect(screen.getByRole('menuitemcheckbox', { name: /GitHub/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('button', { name: 'Deselect all' })).toBeInTheDocument();
+    expect(track).toHaveBeenCalledWith(AnalyticsEvents.Composer.CONNECTORS_SELECT_ALL, { selected: true, count: 2 });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    expect(updateAgentSpec).toHaveBeenCalledOnce();
+    expect(updateAgentSpec).toHaveBeenCalledWith({
+      mcpServers: [
+        { id: 'slack', name: 'Slack' },
+        { id: 'github', name: 'GitHub' },
+      ],
+      skills: [{ id: 'research', name: 'Research' }],
+    });
+  });
+
+  it('deselects only the connectors matching the search', async () => {
+    agentSpec = {
+      ...agentSpec,
+      mcpServers: [
+        { id: 'slack', name: 'Slack' },
+        { id: 'github', name: 'GitHub' },
+      ],
+    };
+    renderSelector();
+    openAddMenu();
+    openSubmenu(/Connectors/);
+    await screen.findByRole('menuitemcheckbox', { name: /GitHub/ });
+    fireEvent.change(screen.getByPlaceholderText('Search connectors...'), { target: { value: 'git' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Deselect all' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+
+    expect(updateAgentSpec).toHaveBeenCalledWith({
+      mcpServers: [{ id: 'slack', name: 'Slack' }],
+      skills: [{ id: 'research', name: 'Research' }],
+    });
+  });
+
+  it('skips connectors that still need to connect when selecting all', async () => {
+    const unconnected = Object.assign(
+      { id: 'notion', name: 'Notion', authenticated: false },
+      { auth: { type: 'dcr' } },
+    );
+    renderSelector({
+      getMcp: async () => [{ id: 'github', name: 'GitHub', authenticated: true }, unconnected],
+    });
+    openAddMenu();
+    openSubmenu(/Connectors/);
+    fireEvent.click(await screen.findByRole('button', { name: 'Select all' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+
+    expect(updateAgentSpec).toHaveBeenCalledWith({
+      mcpServers: [
+        { id: 'slack', name: 'Slack' },
+        { id: 'github', name: 'GitHub' },
+      ],
+      skills: [{ id: 'research', name: 'Research' }],
+    });
+  });
+
   it('lists selected connectors under a Selected heading', async () => {
     renderSelector();
     openAddMenu();

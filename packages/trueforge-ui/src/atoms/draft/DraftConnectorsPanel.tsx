@@ -7,6 +7,7 @@ import { isSettingsSectionEnabled } from '../../server/serverChrome.js';
 import { useOptionalCatalogServer, useServerCapabilities } from '../../server/ServerContext.js';
 import { useOptionalShellMode } from '../../server/ShellModeContext.js';
 import type { ConnectorState } from '../../server/types.js';
+import { Button } from '../primitives/Button.js';
 import { WEB_SEARCH_ONE_WAY_OFF_HINT, WEB_SEARCH_UNAVAILABLE_HINT, webSearchGate } from './agentCapabilities.js';
 import {
   ARTIFACTS_BUILTIN_DESCRIPTION,
@@ -34,11 +35,18 @@ import { connectorsWithSelectedStubs } from './mcpConnectorStubs.js';
 export type DraftConnectorsPanelProps = {
   selected: DraftMount[];
   onToggleConnector: (connector: ConnectorState) => void;
+  /** Adds or removes every connector in `connectors` in one update. */
+  onSetConnectorsSelected: (change: { connectors: ConnectorState[]; selected: boolean }) => void;
   /** Closes the enclosing menu before navigating to settings. */
   onClose: () => void;
 };
 
-export function DraftConnectorsPanel({ selected, onToggleConnector, onClose }: DraftConnectorsPanelProps) {
+export function DraftConnectorsPanel({
+  selected,
+  onToggleConnector,
+  onSetConnectorsSelected,
+  onClose,
+}: DraftConnectorsPanelProps) {
   const { connectors, connectorLogos, loading, ensureLoaded, refreshConnectors } = useDraftCatalog();
   const capabilities = useServerCapabilities();
   const settingsCatalog = useOptionalCatalogServer();
@@ -130,6 +138,14 @@ export function DraftConnectorsPanel({ selected, onToggleConnector, onClose }: D
   }, [catalogConnectors, needle]);
   const pinnedSelectedConnectors = filteredConnectors.filter(c => pinnedMcpIds.has(c.id));
   const pinnedAvailableConnectors = filteredConnectors.filter(c => !pinnedMcpIds.has(c.id));
+  // A connector that still needs its OAuth connect step cannot be mounted yet, so bulk select skips it.
+  const bulkSelectableConnectors = filteredConnectors.filter(c => !isUnauthenticatedDcrConnector(c));
+  const allBulkSelected =
+    bulkSelectableConnectors.length > 0 && bulkSelectableConnectors.every(c => selectedMcpIds.has(c.id));
+
+  const handleSelectAll = () => {
+    onSetConnectorsSelected({ connectors: bulkSelectableConnectors, selected: !allBulkSelected });
+  };
 
   const openSettings = () => {
     onClose();
@@ -155,6 +171,13 @@ export function DraftConnectorsPanel({ selected, onToggleConnector, onClose }: D
   return (
     <div className="flex min-h-0 flex-1 flex-col px-3 py-4">
       <CatalogSearchField value={query} onChange={setQuery} placeholder="Search connectors..." />
+      {bulkSelectableConnectors.length > 0 ? (
+        <div className="flex justify-end pb-1">
+          <Button.Ghost type="button" size="small" onClick={handleSelectAll}>
+            {allBulkSelected ? 'Deselect all' : 'Select all'}
+          </Button.Ghost>
+        </div>
+      ) : null}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {showTrueforgeBuiltin || showWebSearchBuiltin || showArtifactsBuiltin ? (
           <>
