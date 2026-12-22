@@ -138,13 +138,19 @@ export function DraftConnectorsPanel({
   }, [catalogConnectors, needle]);
   const pinnedSelectedConnectors = filteredConnectors.filter(c => pinnedMcpIds.has(c.id));
   const pinnedAvailableConnectors = filteredConnectors.filter(c => !pinnedMcpIds.has(c.id));
-  // A connector that still needs its OAuth connect step cannot be mounted yet, so bulk select skips it.
+  // A connector that still needs its OAuth connect step cannot be mounted yet, so Select all skips it.
+  // Deselect all still clears one that is already mounted, for example after its OAuth expired.
   const bulkSelectableConnectors = filteredConnectors.filter(c => !isUnauthenticatedDcrConnector(c));
-  const allBulkSelected =
-    bulkSelectableConnectors.length > 0 && bulkSelectableConnectors.every(c => selectedMcpIds.has(c.id));
+  const selectedFilteredConnectors = filteredConnectors.filter(c => selectedMcpIds.has(c.id));
+  const showBulkAction = bulkSelectableConnectors.length > 0 || selectedFilteredConnectors.length > 0;
+  const allBulkSelected = showBulkAction && bulkSelectableConnectors.every(c => selectedMcpIds.has(c.id));
 
   const handleSelectAll = () => {
-    onSetConnectorsSelected({ connectors: bulkSelectableConnectors, selected: !allBulkSelected });
+    onSetConnectorsSelected(
+      allBulkSelected
+        ? { connectors: selectedFilteredConnectors, selected: false }
+        : { connectors: bulkSelectableConnectors, selected: true },
+    );
   };
 
   const openSettings = () => {
@@ -171,7 +177,7 @@ export function DraftConnectorsPanel({
   return (
     <div className="flex min-h-0 flex-1 flex-col px-3 py-4">
       <CatalogSearchField value={query} onChange={setQuery} placeholder="Search connectors..." />
-      {bulkSelectableConnectors.length > 0 ? (
+      {showBulkAction ? (
         <div className="flex justify-end pb-1">
           <Button.Ghost type="button" size="small" onClick={handleSelectAll}>
             {allBulkSelected ? 'Deselect all' : 'Select all'}

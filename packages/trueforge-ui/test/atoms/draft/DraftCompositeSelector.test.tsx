@@ -284,6 +284,31 @@ describe('DraftCompositeSelector', () => {
     });
   });
 
+  it('deselects a selected connector that needs to reconnect', async () => {
+    agentSpec = {
+      ...agentSpec,
+      mcpServers: [
+        { id: 'slack', name: 'Slack' },
+        { id: 'notion', name: 'Notion' },
+      ],
+    };
+    const expired = Object.assign({ id: 'notion', name: 'Notion', authenticated: false }, { auth: { type: 'dcr' } });
+    renderSelector({
+      getMcp: async () => [{ id: 'slack', name: 'Slack', authenticated: true }, expired],
+    });
+    openAddMenu();
+    openSubmenu(/Connectors/);
+    fireEvent.click(await screen.findByRole('button', { name: 'Deselect all' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+
+    expect(updateAgentSpec).toHaveBeenCalledWith({
+      mcpServers: [],
+      skills: [{ id: 'research', name: 'Research' }],
+    });
+  });
+
   it('skips connectors that still need to connect when selecting all', async () => {
     const unconnected = Object.assign(
       { id: 'notion', name: 'Notion', authenticated: false },
