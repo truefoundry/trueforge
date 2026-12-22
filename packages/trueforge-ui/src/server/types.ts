@@ -206,4 +206,8 @@ export type {
   WebSearchProviderCatalogEntry,
 } from '@truefoundry/trueforge-assistant-ui-runtime/server';
 
-export { TURN_STATUS, sessionListStartTimestamp } from '@truefoundry/trueforge-assistant-ui-runtime/server';
+export {
+  SLACK_CHANNEL_TYPE,
+  TURN_STATUS,
+  sessionListStartTimestamp,
+} from '@truefoundry/trueforge-assistant-ui-runtime/server';

@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { ChannelsPage } from '@/atoms/channels/ChannelsPage.js';
 import { ServerProvider } from '@/server/ServerContext.js';
 import type { Channel, ListPermissionsResponse } from '@/server/types.js';
+import { replaceChannelShareSearch } from '@/utils/channelShareUrl.js';
 import { createMockAgentUIServer, createMockChannelServer } from '../../server/mockServer.js';
 
 const live: Channel = {
@@ -51,6 +52,7 @@ function renderPage({
   updateChannel,
   deleteChannel,
   permissions,
+  listPermissions,
 }: {
   agentId?: string;
   channels?: Channel[];
@@ -59,6 +61,7 @@ function renderPage({
   updateChannel?: (req: { id: string; manifest: Channel['manifest']; status: Channel['status'] }) => Promise<Channel>;
   deleteChannel?: (req: { id: string }) => Promise<void>;
   permissions?: ListPermissionsResponse['data']['permissions'];
+  listPermissions?: () => Promise<ListPermissionsResponse>;
 } = {}) {
   const channelServer = createMockChannelServer({
     listChannels: listChannels
@@ -82,6 +85,7 @@ function renderPage({
             }),
           },
         }),
+    ...(listPermissions == null ? {} : { permissions: { listPermissions } }),
   });
   render(
     <ServerProvider server={server}>
@@ -169,6 +173,63 @@ describe('ChannelsPage', () => {
     expect(await screen.findByText('No Chat Channels Found')).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'New Chat Channel' })).toBeDisabled();
+    });
+  });
+
+  describe('create link', () => {
+    function deferredPermissions() {
+      let resolve: (value: ListPermissionsResponse) => void = () => undefined;
+      const promise = new Promise<ListPermissionsResponse>(res => {
+        resolve = res;
+      });
+      return {
+        listPermissions: () => promise,
+        grant: (granted: ListPermissionsResponse['data']['permissions'][string]) =>
+          resolve({ data: { type: 'agent', permissions: { 'agent-1': granted } } }),
+      };
+    }
+
+    it('keeps the create drawer open when the list loads before permissions', async () => {
+      window.history.replaceState(null, '', '/?channelIsNew=true');
+      const { listPermissions, grant } = deferredPermissions();
+      renderPage({ channels: [], listPermissions });
+
+      expect(await screen.findByText('No Chat Channels Found')).toBeInTheDocument();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+      grant(['MANAGE']);
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'New Chat Channel' })).toBeEnabled();
+      });
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('closes the create drawer once permissions load without MANAGE', async () => {
+      window.history.replaceState(null, '', '/?channelIsNew=true');
+      const { listPermissions, grant } = deferredPermissions();
+      renderPage({ channels: [], listPermissions });
+
+      expect(await screen.findByText('No Chat Channels Found')).toBeInTheDocument();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+      grant(['USE']);
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      });
+    });
+
+    it('opens the create drawer when the link fires while permissions load', async () => {
+      const { listPermissions, grant } = deferredPermissions();
+      renderPage({ channels: [], listPermissions });
+      expect(await screen.findByText('No Chat Channels Found')).toBeInTheDocument();
+
+      act(() => {
+        replaceChannelShareSearch({ isNew: true });
+      });
+      grant(['MANAGE']);
+
+      expect(await screen.findByRole('dialog')).toBeInTheDocument();
+      expect(new URL(window.location.href).searchParams.get('channelIsNew')).toBeNull();
     });
   });
 

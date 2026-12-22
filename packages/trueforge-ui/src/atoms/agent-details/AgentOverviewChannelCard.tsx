@@ -8,6 +8,7 @@ import { queryKeys } from '../../server/queryKeys.js';
 import { isChannelsChromeEnabled } from '../../server/serverChrome.js';
 import { useOptionalChannelServer } from '../../server/ServerContext.js';
 import { useSlot } from '../../theme/SlotsProvider.js';
+import { channelTypeIcon } from '../channels/channelTypeIcon.js';
 
 export type AgentOverviewChannelCardProps = {
   agentId: string;
@@ -32,17 +33,21 @@ export function AgentOverviewChannelCard({ agentId }: AgentOverviewChannelCardPr
     queryClient,
   );
 
-  const channel = listQuery.data?.data[0];
+  const channels = listQuery.data?.data ?? [];
   // Viewers who cannot manage the agent often get an empty list even when a channel exists.
-  if (!enabled || channel == null) return null;
+  if (!enabled || channels.length === 0) return null;
 
   return (
-    <AgentOverviewCard title="Chat Channel" icon="radio" count={1}>
-      <div className="flex min-w-0 items-center gap-1.5 text-xs">
-        <Icon name="slack" className="size-3.5 shrink-0" />
-        <span className="min-w-0 truncate text-text-primary">{channel.manifest.appId}</span>
-        <ChannelStatusBadge status={channel.status} />
-      </div>
+    <AgentOverviewCard title="Chat Channel" icon="radio" count={channels.length}>
+      <ul className="flex flex-col gap-1.5">
+        {channels.map(channel => (
+          <li key={channel.id} className="flex min-w-0 items-center gap-1.5 text-xs">
+            <Icon name={channelTypeIcon(channel.manifest.type)} className="size-3.5 shrink-0" />
+            <span className="min-w-0 truncate text-text-primary">{channel.manifest.appId}</span>
+            <ChannelStatusBadge status={channel.status} />
+          </li>
+        ))}
+      </ul>
     </AgentOverviewCard>
   );
 }

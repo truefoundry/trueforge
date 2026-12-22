@@ -497,7 +497,7 @@ export function AgentLibraryRow({
   const description = agentDisplayDescription(agent);
   const usageLoading = showMetricsColumns && usage == null;
   const hasNoSchedules = scheduleSummary != null && scheduleSummary.count === 0;
-  const hasNoChannel = channelSummary != null && channelSummary.channel == null;
+  const hasNoChannel = channelSummary != null && channelSummary.channels.length === 0;
   const usageCells = (
     <SlottedUsageCells
       loading={usageLoading}
@@ -627,7 +627,10 @@ export function AgentLibraryRow({
 function summarizeChannelsByAgent(channels: readonly Channel[]): Map<string, AgentChannelSummary> {
   const map = new Map<string, AgentChannelSummary>();
   for (const channel of channels) {
-    const summary = { channel };
+    const summary = map.get(channel.agentId) ?? { channels: [] };
+    if (!summary.channels.some(existing => existing.id === channel.id)) {
+      summary.channels.push(channel);
+    }
     map.set(channel.agentId, summary);
     if (channel.agentName != null && channel.agentName !== '' && channel.agentName !== channel.agentId) {
       map.set(channel.agentName, summary);
@@ -784,7 +787,7 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
   const channelAgentIds = agents.map(libraryAgentId);
   const channelSummaryQuery = useQuery(
     {
-      queryKey: queryKeys.channels.forAgents(channelAgentIds),
+      queryKey: queryKeys.channels.getAgentChannels(channelAgentIds),
       queryFn: () =>
         channelServer == null
           ? Promise.reject(new Error('Channels server is not configured.'))
@@ -867,7 +870,7 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
     return showChannelsColumn
       ? (channelByAgent?.get(id) ??
           channelByAgent?.get(agent.name) ??
-          (channelByAgent == null ? null : { channel: null }))
+          (channelByAgent == null ? null : { channels: [] }))
       : undefined;
   };
 

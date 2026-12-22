@@ -1221,6 +1221,55 @@ describe('AgentsLibraryButton', () => {
     expect(new URL(window.location.href).searchParams.get('channelIsNew')).toBe('true');
   });
 
+  it('shows every chat channel returned for an agent', async () => {
+    const channel = {
+      agentId: 'alpha-agent',
+      agentName: 'alpha-agent',
+      status: 'active' as const,
+      manifest: {
+        type: 'slack' as const,
+        teamId: 'T07ABC12345',
+        signingSecret: '***',
+        botToken: '***',
+        continuesConversation: true,
+      },
+      createdAt: '2026-12-01T10:00:00.000Z',
+      updatedAt: '2026-12-10T12:00:00.000Z',
+    };
+    const server = createMockAgentUIServer({
+      searchAgents: vi.fn(async () => ({ data: [{ name: 'alpha-agent', agentId: 'alpha-agent' }] })),
+      sessions: {
+        getAgent: vi.fn(),
+        getCodeSnippets: vi.fn(),
+        listSessions: vi.fn(async () => ({ data: [] })),
+        listSessionEvents: vi.fn(async () => ({ data: [] })),
+      },
+      channels: createMockChannelServer({
+        listChannels: async () => ({
+          data: [
+            { ...channel, id: 'ch-1', manifest: { ...channel.manifest, appId: 'A0123PROD01' } },
+            {
+              ...channel,
+              id: 'ch-2',
+              status: 'paused' as const,
+              manifest: { ...channel.manifest, appId: 'A0456PROD02' },
+            },
+          ],
+        }),
+      }),
+    });
+
+    renderLibrary(<LibraryHarness />, { server });
+    fireEvent.click(screen.getByRole('button', { name: 'Open library' }));
+
+    expect(
+      await screen.findByRole('button', { name: 'Open chat channel A0123PROD01 for alpha-agent' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open chat channel A0456PROD02 for alpha-agent' })).toBeInTheDocument();
+    expect(screen.getByText('A0123PROD01')).toBeInTheDocument();
+    expect(screen.getByText('A0456PROD02')).toBeInTheDocument();
+  });
+
   it('hides + Add when the caller cannot manage the agent', async () => {
     const server = createMockAgentUIServer({
       searchAgents: vi.fn(async () => ({ data: [{ name: 'alpha-agent', agentId: 'alpha-agent' }] })),

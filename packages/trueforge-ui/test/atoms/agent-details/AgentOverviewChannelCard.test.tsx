@@ -61,6 +61,24 @@ describe('AgentOverview chat channel card', () => {
     expect(screen.getByText('Live')).toBeInTheDocument();
   });
 
+  it('shows every returned channel for the agent', async () => {
+    renderOverview([
+      live,
+      {
+        ...live,
+        id: 'ch-paused',
+        status: 'paused',
+        manifest: { ...live.manifest, appId: 'A0456PROD02' },
+      },
+    ]);
+
+    expect(await screen.findByRole('heading', { name: 'Chat Channel (2)' })).toBeInTheDocument();
+    expect(screen.getByText('A0123PROD01')).toBeInTheDocument();
+    expect(screen.getByText('A0456PROD02')).toBeInTheDocument();
+    expect(screen.getByText('Live')).toBeInTheDocument();
+    expect(screen.getByText('Paused')).toBeInTheDocument();
+  });
+
   it('hides the card when no channel is returned', async () => {
     renderOverview([]);
 

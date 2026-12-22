@@ -12,7 +12,7 @@ import { Icon } from '../../icons/Icon.js';
 import { useServerQueryClient } from '../../server/queryClient.js';
 import { queryKeys } from '../../server/queryKeys.js';
 import { useChannelServer } from '../../server/ServerContext.js';
-import type { Channel, ChannelStatus } from '../../server/types.js';
+import { SLACK_CHANNEL_TYPE, type Channel, type ChannelStatus } from '../../server/types.js';
 import { useSlot } from '../../theme/SlotsProvider.js';
 import {
   CHANNEL_SHARE_CHANGE_EVENT,
@@ -35,6 +35,7 @@ import { PopoverSelect } from '../primitives/PopoverSelect.js';
 import SearchInput from '../primitives/SearchInput.js';
 import { Skeleton } from '../primitives/Skeleton.js';
 import { Tooltip } from '../primitives/Tooltip.js';
+import { channelTypeIcon } from './channelTypeIcon.js';
 
 export type ChannelsPageProps = {
   /** Agent details embed — list is scoped to this agent. */
@@ -53,7 +54,7 @@ const EMPTY_CHANNELS: Channel[] = [];
 const ALREADY_CONNECTED = 'You can add only one Slack channel to an agent right now.';
 
 function channelTypeLabel(channel: Channel): string {
-  return channel.manifest.type === 'slack' ? 'Slack' : channel.manifest.type;
+  return channel.manifest.type === SLACK_CHANNEL_TYPE ? 'Slack' : channel.manifest.type;
 }
 
 function ChannelRowActions({
@@ -125,7 +126,7 @@ export function ChannelsPage({ agentId }: ChannelsPageProps) {
   const [deleteBusy, setDeleteBusy] = useState(false);
   const didConsumeIsNewRef = useRef(false);
 
-  const { allows: allowsAgent } = useResourcePermissions({
+  const { allows: allowsAgent, loading: permissionsLoading } = useResourcePermissions({
     resourceType: 'agent',
     resourceIds: [agentId],
   });
@@ -145,7 +146,7 @@ export function ChannelsPage({ agentId }: ChannelsPageProps) {
   const error = listQuery.isError ? getErrorMessage(listQuery.error) : null;
   const showSkeleton = listQuery.isPending && listQuery.data == null;
   const showCreatedByColumn = hasCreatedBySubject(channels);
-  const hasSlackChannel = channels.some(channel => channel.manifest.type === 'slack');
+  const hasSlackChannel = channels.some(channel => channel.manifest.type === SLACK_CHANNEL_TYPE);
   const canCreate = canManage && !hasSlackChannel && !showSkeleton;
 
   const invalidateChannelQueries = useCallback(async () => {
@@ -163,18 +164,19 @@ export function ChannelsPage({ agentId }: ChannelsPageProps) {
     const onShareChange = () => {
       if (!readChannelShareSearch(window.location.search).isNew) return;
       replaceChannelShareSearch({ isNew: null });
-      if (canCreate) setDrawer({ kind: 'create' });
+      setDrawer({ kind: 'create' });
     };
     window.addEventListener(CHANNEL_SHARE_CHANGE_EVENT, onShareChange);
     return () => window.removeEventListener(CHANNEL_SHARE_CHANGE_EVENT, onShareChange);
-  }, [canCreate]);
+  }, []);
 
+  // The link opens the drawer before access is known; close it only once both reads settle.
   useEffect(() => {
     if (drawer.kind !== 'create') return;
     if (canManage && !hasSlackChannel) return;
-    if (listQuery.isPending) return;
+    if (listQuery.isPending || permissionsLoading) return;
     setDrawer({ kind: 'closed' });
-  }, [canManage, drawer.kind, hasSlackChannel, listQuery.isPending]);
+  }, [canManage, drawer.kind, hasSlackChannel, listQuery.isPending, permissionsLoading]);
 
   const filtered = useMemo(() => {
     const q = nameQuery.trim().toLowerCase();
@@ -258,7 +260,7 @@ export function ChannelsPage({ agentId }: ChannelsPageProps) {
         enableSorting: false,
         cell: ({ row }) => (
           <span className="flex min-w-0 items-center gap-1.5 text-sm">
-            <Icon name="slack" className="size-3.5 shrink-0" />
+            <Icon name={channelTypeIcon(row.original.manifest.type)} className="size-3.5 shrink-0" />
             <span className="truncate">{channelTypeLabel(row.original)}</span>
           </span>
         ),

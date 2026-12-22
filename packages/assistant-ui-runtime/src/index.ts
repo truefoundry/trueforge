@@ -92,6 +92,7 @@ export { useTrueForgeAgentRuntime } from './useTrueForgeAgentRuntime.js';
 export {
   APPROVAL_DECISION_STATUS,
   EVENT_TYPE,
+  SLACK_CHANNEL_TYPE,
   SYSTEM_TOOL_NAME,
   TOOL_APPROVAL_POLICY_ACTION_TYPE,
   TOOL_INFO_TYPE,

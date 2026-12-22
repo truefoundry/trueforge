@@ -2,10 +2,11 @@
 
 import { Icon } from '../icons/Icon.js';
 import type { Channel } from '../server/types.js';
+import { channelTypeIcon } from './channels/channelTypeIcon.js';
 import { Button } from './primitives/Button.js';
 
 export type AgentChannelSummary = {
-  channel: Channel | null;
+  channels: Channel[];
 };
 
 export type AgentLibraryChannelCellProps = {
@@ -33,22 +34,35 @@ export function AgentLibraryChannelCell({
       </span>
     );
   }
-  if (summary.channel != null) {
-    const channel = summary.channel;
-    const live = channel.status === 'active';
+  if (summary.channels.length > 0) {
     return (
-      <button
-        type="button"
-        aria-label={`Open chat channel for ${agentName}`}
-        className="inline-flex min-w-0 cursor-pointer items-center gap-1.5"
-        onClick={onOpen}
-        disabled={onOpen == null}
-      >
-        <Icon name="slack" className="size-3.5 shrink-0" />
-        <span className="max-w-28 truncate text-sm text-text-primary">{channel.manifest.appId}</span>
-        <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${live ? 'bg-emerald-500' : 'bg-amber-500'}`} />
-        <span className="sr-only">{live ? 'Live' : 'Paused'}</span>
-      </button>
+      <div className="flex min-w-0 flex-col gap-1">
+        {summary.channels.map(channel => {
+          const live = channel.status === 'active';
+          const label =
+            summary.channels.length === 1
+              ? `Open chat channel for ${agentName}`
+              : `Open chat channel ${channel.manifest.appId} for ${agentName}`;
+          return (
+            <button
+              key={channel.id}
+              type="button"
+              aria-label={label}
+              className="inline-flex min-w-0 cursor-pointer items-center gap-1.5"
+              onClick={onOpen}
+              disabled={onOpen == null}
+            >
+              <Icon name={channelTypeIcon(channel.manifest.type)} className="size-3.5 shrink-0" />
+              <span className="max-w-28 truncate text-sm text-text-primary">{channel.manifest.appId}</span>
+              <span
+                aria-hidden
+                className={`size-1.5 shrink-0 rounded-full ${live ? 'bg-emerald-500' : 'bg-amber-500'}`}
+              />
+              <span className="sr-only">{live ? 'Live' : 'Paused'}</span>
+            </button>
+          );
+        })}
+      </div>
     );
   }
   if (!canManageAgent) {

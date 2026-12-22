@@ -6,7 +6,7 @@ import { useTrackAnalytics } from '../../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../../analytics/events.js';
 import { Icon } from '../../icons/Icon.js';
 import { useChannelServer } from '../../server/ServerContext.js';
-import type { Channel, ChannelManifest } from '../../server/types.js';
+import { SLACK_CHANNEL_TYPE, type Channel, type ChannelManifest } from '../../server/types.js';
 import { useSlot } from '../../theme/SlotsProvider.js';
 import { getErrorMessage } from '../../utils/getErrorMessage.js';
 import { Button } from '../primitives/Button.js';
@@ -49,7 +49,7 @@ function manifestFromForm({
   mode: 'create' | 'edit';
 }): ChannelManifest {
   return {
-    type: 'slack',
+    type: SLACK_CHANNEL_TYPE,
     appId: values.appId.trim(),
     teamId: values.teamId.trim(),
     signingSecret: secretForSave({

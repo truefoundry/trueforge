@@ -2,15 +2,16 @@
  * Harness ChannelServer adapter — maps flat runtime DTOs to SDK wire (manifest + agentName).
  */
 import type { TrueForge, TrueForgeApi } from '@truefoundry/trueforge-sdk';
-import type {
-  Channel,
-  ChannelManifest,
-  ChannelServer,
-  ChannelStatus,
-  CreateChannelRequest,
-  ListChannelsParams,
-  ListResult,
-  UpdateChannelRequest,
+import {
+  SLACK_CHANNEL_TYPE,
+  type Channel,
+  type ChannelManifest,
+  type ChannelServer,
+  type ChannelStatus,
+  type CreateChannelRequest,
+  type ListChannelsParams,
+  type ListResult,
+  type UpdateChannelRequest,
 } from '../../../server/types.js';
 import { loadAgentIndex, resolveAgentName, type AgentIndex } from '../agentsList.js';
 import { toListResult } from '../chatServer.js';
@@ -36,7 +37,7 @@ function wireStatus(manifest: TrueForgeApi.ChannelManifest): ChannelStatus {
 
 function toUiManifest(manifest: TrueForgeApi.ChannelManifest): ChannelManifest {
   return {
-    type: 'slack',
+    type: SLACK_CHANNEL_TYPE,
     appId: manifest.appId,
     teamId: manifest.teamId,
     signingSecret: manifest.signingSecret,
@@ -67,7 +68,7 @@ function toWireManifest({
   status: ChannelStatus;
 }): TrueForgeApi.ChannelManifest {
   return {
-    type: 'slack',
+    type: SLACK_CHANNEL_TYPE,
     appId: manifest.appId,
     teamId: manifest.teamId,
     signingSecret: manifest.signingSecret,

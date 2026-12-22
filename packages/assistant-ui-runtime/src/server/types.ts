@@ -1415,6 +1415,9 @@ export interface ScheduleServer<
 
 export type ChannelType = 'slack';
 
+/** Discriminator for the Slack channel manifest. */
+export const SLACK_CHANNEL_TYPE = 'slack' satisfies ChannelType;
+
 export type ChannelStatus = 'active' | 'paused';
 
 /**
