@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { AnalyticsProvider } from '@/analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '@/analytics/events.js';
-import { SESSION_ARTIFACTS_VISIBLE_COUNT } from '@/atoms/artifacts/SessionArtifactsCard.js';
 import { SessionArtifactsDrawerContainer } from '@/containers/SessionArtifactsDrawerContainer.js';
 import { ServerProvider } from '@/server/ServerContext.js';
 import type { AgentBuilderCapabilitiesResponse, Artifact } from '@/server/types.js';
@@ -153,7 +152,7 @@ describe('SessionArtifactsDrawerContainer', () => {
     const listSessionArtifacts = vi.fn(async () => []);
     renderDrawer({ listSessionArtifacts });
     await waitFor(() => expect(listSessionArtifacts).toHaveBeenCalled());
-    expect(await screen.findByText('No artifacts yet')).toBeInTheDocument();
+    expect(await screen.findByText('No saved artifacts yet')).toBeInTheDocument();
     expect(screen.getByText('Select an artifact to preview')).toBeInTheDocument();
   });
 
@@ -221,10 +220,8 @@ describe('SessionArtifactsDrawerContainer', () => {
     });
   });
 
-  it('resets show-more expansion when the session changes while open', async () => {
-    const many = Array.from({ length: SESSION_ARTIFACTS_VISIBLE_COUNT + 2 }, (_, index) =>
-      artifact(`a${String(index)}`, `file-${String(index)}.txt`),
-    );
+  it('remounts the list when the session changes while open', async () => {
+    const many = Array.from({ length: 8 }, (_, index) => artifact(`a${String(index)}`, `file-${String(index)}.txt`));
     const listSessionArtifacts = vi.fn(async ({ sessionId }: { sessionId: string }) =>
       sessionId === 'sess-1' ? many : [artifact('b1', 'other.txt'), ...many.slice(1)],
     );
@@ -242,8 +239,7 @@ describe('SessionArtifactsDrawerContainer', () => {
     );
 
     await screen.findByRole('button', { name: 'file-0.txt' });
-    fireEvent.click(screen.getByRole('button', { name: 'Show 2 more' }));
-    expect(screen.getByRole('button', { name: 'Show less' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'file-7.txt' })).toBeInTheDocument();
 
     rerender(
       <SlotsProvider>
@@ -254,8 +250,7 @@ describe('SessionArtifactsDrawerContainer', () => {
     );
 
     await screen.findByRole('button', { name: 'other.txt' });
-    expect(screen.getByRole('button', { name: 'Show 2 more' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Show less' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'file-0.txt' })).not.toBeInTheDocument();
   });
 
   it('Escape on the preview closes only the preview, not the drawer', async () => {
