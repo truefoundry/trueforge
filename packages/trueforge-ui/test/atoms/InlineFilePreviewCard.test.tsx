@@ -93,4 +93,22 @@ describe('InlineFilePreviewCard', () => {
     fireEvent.mouseEnter(save.parentElement ?? save);
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Available after the response is complete');
   });
+
+  it('shows an Artifact badge instead of save when the card is already saved', () => {
+    const onSave = vi.fn();
+    render(
+      <InlineFilePreviewCard
+        name="Metrics redesign"
+        enlarged={false}
+        view={{ status: 'html', text: '<h1>Metrics</h1>' }}
+        onEnlarge={vi.fn()}
+        onSave={onSave}
+        showArtifactBadge
+        onDownload={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Artifact')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save Metrics redesign' })).not.toBeInTheDocument();
+  });
 });
