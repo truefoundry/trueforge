@@ -33,7 +33,6 @@ export function AgentSessionDetailHeader({
   canResume = true,
   canShare = true,
   artifactsSupported = false,
-  artifactCount = 0,
   onOpenArtifacts,
   onReload,
   isReloading = false,
@@ -44,9 +43,9 @@ export function AgentSessionDetailHeader({
     Object.entries(metadata ?? {}).filter(([key]) => !HIDDEN_METADATA_KEYS.has(key)),
   );
   const hasMetadata = Object.keys(visibleMetadata).length > 0;
-  // Caller gates visibility (empty vs failed list); count badge is only for a known positive total.
+  // Caller gates visibility so the control stays hidden when the session has nothing to show.
   const showArtifacts = artifactsSupported && onOpenArtifacts != null;
-  const artifactsLabel = artifactCount > 0 ? `Artifacts (${artifactCount})` : 'Artifacts';
+  const artifactsLabel = 'Outputs';
 
   return (
     <div className="flex shrink-0 flex-col border-b border-border">
@@ -78,20 +77,11 @@ export function AgentSessionDetailHeader({
           <IconButton
             type="button"
             variant="secondary"
-            className="relative"
             aria-label={artifactsLabel}
             tooltip={artifactsLabel}
             onClick={onOpenArtifacts}
           >
             <Icon name="gallery-horizontal-end" />
-            {artifactCount > 0 ? (
-              <span
-                aria-hidden
-                className="absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary-button-bg px-1 text-[0.625rem] font-medium leading-none text-primary-button-text"
-              >
-                {artifactCount}
-              </span>
-            ) : null}
           </IconButton>
         ) : null}
         {canShare ? (

@@ -16,6 +16,7 @@ import { FilePreviewHost } from './FilePreviewHost.js';
 import { HistoryLoaderContainer } from './HistoryLoaderContainer.js';
 import { ResumeUnavailableContainer } from './ResumeUnavailableContainer.js';
 import { SessionArtifactsContainer } from './SessionArtifactsContainer.js';
+import { SessionArtifactsLiveRunTracker } from './SessionArtifactsLiveRunTracker.js';
 import { UserEditComposerContainer } from './UserEditComposerContainer.js';
 import { UserMessageContainer } from './UserMessageContainer.js';
 
@@ -79,6 +80,7 @@ export function ThreadContainer({ composer }: ThreadContainerProps) {
         <ApprovalFocusProvider>
           <ThreadPrimitive.Root asChild>
             <ThreadRootShell>
+              <SessionArtifactsLiveRunTracker />
               <div data-slot="aui_file-preview-row" className="relative flex min-h-0 w-full min-w-0 flex-1">
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                   <ThreadPrimitive.Viewport asChild autoScroll>
