@@ -256,7 +256,6 @@ export function buildTurnSandbox<TEnvironment = undefined>(input: {
     ...(input.environment !== undefined ? { environment: input.environment } : {}),
     existingSandboxId: input.existingSandboxId,
     fileDownloadEnabled: input.fileDownloadEnabled,
-    codeModeApprovalsEnabled: configuration.CODE_MODE_APPROVALS_ENABLED,
     codeModeApprovalTimeoutMs: configuration.CODE_MODE_APPROVAL_TIMEOUT_MS,
     mcpRequestTimeoutMs: configuration.MCP_REQUEST_TIMEOUT_MS,
     mcpConnectTimeoutMs: configuration.MCP_CONNECT_TIMEOUT_MS,
