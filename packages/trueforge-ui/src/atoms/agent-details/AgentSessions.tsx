@@ -8,6 +8,7 @@ import { useTrackAnalytics } from '../../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../../analytics/events.js';
 import { withSessionProps } from '../../analytics/sessionProps.js';
 import { useToasterOptional } from '../../containers/ToasterContainer.js';
+import { OPEN_SESSION_TURN_POLL_MS } from '../../hooks/usePollOpenSessionTurns.js';
 import { useResourcePermissions } from '../../hooks/useResourcePermissions.js';
 import { useSessionShareSearch } from '../../hooks/useSessionShareSearch.js';
 import { Icon } from '../../icons/Icon.js';
@@ -152,6 +153,9 @@ export function AgentSessions({
     {
       ...sessionDetailQuery({ server: chatServer, sessionId: selectedSessionId ?? '' }),
       enabled: hasSelection,
+      // Channel replies create turns on a session this view does not stream. Creating a turn
+      // bumps `updatedAt`, which is the events query key, so a new turn loads its timeline.
+      refetchInterval: hasSelection ? OPEN_SESSION_TURN_POLL_MS : false,
     },
     queryClient,
   );
@@ -175,6 +179,8 @@ export function AgentSessions({
       enabled: detailSession != null,
       // A running turn appends events without bumping `updatedAt`, so that timeline must not be reused.
       staleTime: isLastTurnRunning(detailSession) ? 0 : Infinity,
+      // A running turn appends events without moving `updatedAt`, and this view has no live stream.
+      refetchInterval: isLastTurnRunning(detailSession) ? OPEN_SESSION_TURN_POLL_MS : false,
     },
     queryClient,
   );
@@ -242,10 +248,15 @@ export function AgentSessions({
 
   // Reload from the page header refetches the list and the open session, including its timeline.
   const refreshKeyRef = useRef(refreshKey);
+  const [headerRefreshPending, setHeaderRefreshPending] = useState(false);
+  const [detailReloadPending, setDetailReloadPending] = useState(false);
   useEffect(() => {
     if (refreshKeyRef.current === refreshKey) return;
     refreshKeyRef.current = refreshKey;
-    void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all() });
+    setHeaderRefreshPending(true);
+    void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all() }).finally(() => {
+      setHeaderRefreshPending(false);
+    });
   }, [queryClient, refreshKey]);
 
   const artifactsSupported =
@@ -275,22 +286,33 @@ export function AgentSessions({
       sessionArtifactsQuery.isError ||
       (sessionArtifactsQuery.isPending && sessionArtifactsQuery.errorUpdateCount > 0));
 
+  // Background polls refetch without the reload spinner. Only the first load and an explicit
+  // reload (this header, or the page header's refresh key) report as loading.
   const isDetailReloading =
     hasSelection &&
-    (detailQuery.isFetching || eventsQuery.isFetching || (artifactsSupported && sessionArtifactsQuery.isFetching));
+    (detailQuery.isLoading ||
+      eventsQuery.isLoading ||
+      (artifactsSupported && sessionArtifactsQuery.isLoading) ||
+      headerRefreshPending ||
+      detailReloadPending);
   const handleReloadSessionDetail = useCallback(async () => {
     if (selectedSessionId == null || selectedSessionId.length === 0) return;
     track(
       AnalyticsEvents.AgentDetails.SESSION_DETAIL_REFRESHED,
       withSessionProps(undefined, { sessionId: selectedSessionId, agentId }),
     );
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: queryKeys.sessions.detail(selectedSessionId) }),
-      queryClient.invalidateQueries({
-        queryKey: [...queryKeys.sessions.all(), 'events', selectedSessionId],
-      }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.artifacts.session(selectedSessionId) }),
-    ]);
+    setDetailReloadPending(true);
+    try {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.sessions.detail(selectedSessionId) }),
+        queryClient.invalidateQueries({
+          queryKey: [...queryKeys.sessions.all(), 'events', selectedSessionId],
+        }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.artifacts.session(selectedSessionId) }),
+      ]);
+    } finally {
+      setDetailReloadPending(false);
+    }
   }, [agentId, queryClient, selectedSessionId, track]);
 
   const isLoading = listQuery.isFetching || isDetailReloading;

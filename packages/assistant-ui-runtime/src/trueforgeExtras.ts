@@ -40,6 +40,8 @@ export interface TrueForgeRuntimeExtras {
   cancel: () => Promise<void>;
   resetFromTurn: (turnId: string) => Promise<void>;
   reload: () => void;
+  /** Loads a turn this client did not start. No-op while a send, load, or live turn is in flight. */
+  syncLatestTurn: (turnId: string) => Promise<void>;
   hasOlderHistory: boolean;
   isLoadingOlderHistory: boolean;
   loadOlderHistory: () => Promise<void>;

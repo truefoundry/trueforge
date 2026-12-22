@@ -45,6 +45,7 @@ function McpAuthHarness({
       cancel: async () => {},
       resetFromTurn: async () => {},
       reload: () => {},
+      syncLatestTurn: async () => {},
       hasOlderHistory: false,
       isLoadingOlderHistory: false,
       loadOlderHistory: async () => {},

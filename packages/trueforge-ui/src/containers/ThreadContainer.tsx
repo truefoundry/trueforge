@@ -5,6 +5,7 @@ import { useEffect, type ReactNode } from 'react';
 import { preloadMarkdownOpenUI } from '../atoms/Markdown.js';
 import { FilePreviewBoundary } from '../filePreview/FilePreviewContext.js';
 import { ComposerBusyProvider } from '../hooks/useComposerBusyState.js';
+import { usePollOpenSessionTurns } from '../hooks/usePollOpenSessionTurns.js';
 import { useSyncThreadListLastTurnStatus } from '../hooks/useSyncThreadListLastTurnStatus.js';
 import { useOptionalShellMode } from '../server/ShellModeContext.js';
 import { useSlot } from '../theme/SlotsProvider.js';
@@ -47,6 +48,7 @@ export function ThreadContainer({ composer }: ThreadContainerProps) {
     void preloadMarkdownOpenUI();
   }, []);
   useSyncThreadListLastTurnStatus();
+  usePollOpenSessionTurns();
 
   const shell = useOptionalShellMode();
   const WelcomeScreen = useSlot('WelcomeScreen');

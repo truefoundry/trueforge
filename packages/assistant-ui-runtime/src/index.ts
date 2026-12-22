@@ -50,6 +50,7 @@ export {
   useTrueForgeRespondToToolResponse,
   useTrueForgeResumeUnavailable,
   useTrueForgeSandboxId,
+  useTrueForgeSyncLatestTurn,
   useTrueForgeToolResponses,
   useTrueForgeTurnId,
   useTrueForgeUpdateAgentSpec,
