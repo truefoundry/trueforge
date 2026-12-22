@@ -1095,12 +1095,6 @@ export interface SharedServerConfiguration {
    */
   CODE_MODE_APPROVAL_TIMEOUT_MS: number;
   /**
-   * Classify every shell command the agent runs and raise an approval card for the ones that are not clearly
-   * safe. Needs model routing for the tenant; without it `exec` stays ungated. Env: `EXEC_APPROVALS_ENABLED`.
-   * Default false.
-   */
-  EXEC_APPROVALS_ENABLED: boolean;
-  /**
    * How sure the classifier must be for a command to run without asking. Anything below goes to the user.
    * Env: `EXEC_APPROVAL_MIN_CONFIDENCE`. Default 0.6.
    */
@@ -1586,11 +1580,6 @@ const shared: SharedServerConfiguration = {
     envKey: 'CODE_MODE_APPROVAL_TIMEOUT_MS',
     raw: getEnv('CODE_MODE_APPROVAL_TIMEOUT_MS'),
     defaultValue: 60_000,
-  }),
-  EXEC_APPROVALS_ENABLED: parseBoolean({
-    envKey: 'EXEC_APPROVALS_ENABLED',
-    raw: getEnv('EXEC_APPROVALS_ENABLED'),
-    defaultValue: false,
   }),
   EXEC_APPROVAL_MIN_CONFIDENCE: parseProbability({
     envKey: 'EXEC_APPROVAL_MIN_CONFIDENCE',

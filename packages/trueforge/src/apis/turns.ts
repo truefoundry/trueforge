@@ -428,8 +428,8 @@ async function turnModelRouting(input: {
 }
 
 /**
- * This turn's shell-command gate, or undefined when exec approvals are off or the tenant has no decision model.
- * Without it `exec` runs ungated, exactly as it did before the flag.
+ * This turn's shell-command gate, or undefined when the tenant has no decision model.
+ * Without it `exec` runs ungated.
  */
 async function turnExecApprovalGate(input: {
   resolveModelRouting: ResolveModelRouting;
@@ -437,9 +437,6 @@ async function turnExecApprovalGate(input: {
   turnMetadata: TurnMetadata;
   logger: Logger;
 }): Promise<ExecApprovalGate | undefined> {
-  if (!configuration.EXEC_APPROVALS_ENABLED) {
-    return undefined;
-  }
   const resolution = await input.resolveModelRouting(input.tenant_id);
   if (resolution.status === 'unavailable') {
     return undefined;
