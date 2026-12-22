@@ -19,7 +19,6 @@ import { StandaloneAuthenticator } from '../src/auth/standaloneAuthenticator';
 import { DecisionModelCatalog } from '../src/catalog/DecisionModelCatalog';
 import { McpCatalog } from '../src/catalog/McpCatalog';
 import { MemoryCatalog } from '../src/catalog/MemoryCatalog';
-import { ModelCatalog } from '../src/catalog/ModelCatalog';
 import { SandboxCatalog } from '../src/catalog/SandboxCatalog';
 import { SkillCatalog } from '../src/catalog/SkillCatalog';
 import { WebSearchCatalog } from '../src/catalog/WebSearchCatalog';
@@ -90,7 +89,7 @@ const configurationStore = new SqliteConfigurationStore(db);
 // HTTP middleware needs a registry. Document generation does not scrape it.
 const httpMetrics = createHttpMetrics();
 const app = createServerApp({
-  modelCatalog: ModelCatalog.load(),
+  listModelProviderCatalog: () => Promise.resolve([]),
   mcpCatalog: McpCatalog.load(),
   skillCatalog: SkillCatalog.load(),
   sandboxCatalog: SandboxCatalog.load(),

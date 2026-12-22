@@ -4,5 +4,7 @@ import type * as TrueForge from "../index.js";
 
 export interface ConfiguredModelProvider {
     manifest: TrueForge.ModelProviderManifest;
-    name: TrueForge.ResourceName;
+    name: TrueForge.TrueFoundryGatewayName;
+    /** Selected model names no longer available in the gateway. */
+    unavailableModels?: TrueForge.TrueFoundryGatewayName[];
 }

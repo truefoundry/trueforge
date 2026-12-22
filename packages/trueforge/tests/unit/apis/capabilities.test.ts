@@ -572,7 +572,8 @@ describe('capabilities routers', () => {
         data: {
           auto_model_routing: { status: 'disabled' },
           settings: {
-            model_providers: { enabled: false, manage_providers: false },
+            // Selecting models is tenant-owned, so a tenant-admin keeps it even while the platform owns the catalog.
+            model_providers: { enabled: true, manage_providers: true },
             auto_model_routing: { enabled: true, manage_providers: true },
             web_search: { enabled: true, manage_providers: false },
           },
