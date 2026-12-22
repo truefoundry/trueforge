@@ -290,6 +290,7 @@ export async function processAgentUserInput(
       if (attachmentResolver === undefined) {
         throw new Error('Attachment storage is not configured for this execution');
       }
+      const presignedUrl = await attachmentResolver.getDownloadUrl({ attachment_id: attachment.attachment_id });
       const downloaded = await sandbox.downloadArtifactFiles({
         requestId: ulid().toLowerCase(),
         artifactId: attachment.attachment_id,
@@ -297,7 +298,7 @@ export async function processAgentUserInput(
           files: [
             {
               relative_path: filename,
-              url: await attachmentResolver.getDownloadUrl({ attachment_id: attachment.attachment_id }),
+              url: presignedUrl,
             },
           ],
         },
