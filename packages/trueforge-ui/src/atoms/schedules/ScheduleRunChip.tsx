@@ -30,7 +30,7 @@ export function ScheduleRunChip({
   const chipClass = cn('inline-flex size-6 shrink-0 items-center justify-center rounded-md border', CHIP_STYLES[kind]);
   const icon = <Icon name={kind === 'failed' ? 'triangle-exclamation' : 'check'} className="size-3.5" />;
   return (
-    <Tooltip content={<ScheduleRunTooltip run={run} />} className="max-w-sm whitespace-normal" side="top">
+    <Tooltip content={<ScheduleRunTooltip run={run} />} className="max-w-sm whitespace-normal" side="bottom">
       {onOpenSession != null && run.sessionId != null && run.sessionId !== '' ? (
         href != null ? (
           <ShellLink

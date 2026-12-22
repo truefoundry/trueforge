@@ -208,7 +208,7 @@ export function InlineFilePreviewCard({
       <footer className="flex items-center gap-1 border-t border-border px-2.5 py-1.5">
         <span className="min-w-0 flex-1 truncate text-sm text-text-primary">{name}</span>
         {showArtifactBadge ? (
-          <Badge variant="secondary" shape="pill" size="sm">
+          <Badge variant="secondary" shape="pill" size="sm" className="font-normal">
             Artifact
           </Badge>
         ) : onSave != null ? (

@@ -1012,6 +1012,13 @@ describe('AgentsLibraryButton', () => {
   it('shows total spend and sessions sparkline when metrics are available', async () => {
     const getMeters = vi.fn(async () => [
       {
+        name: 'total_sessions',
+        aggregateValue: 7,
+        createdByMeAggregateValue: 3,
+        description: 'Total sessions',
+        unit: 'count',
+      },
+      {
         name: 'total_cost_in_usd',
         aggregateValue: 4.5,
         createdByMeAggregateValue: 1.2,
@@ -1099,6 +1106,7 @@ describe('AgentsLibraryButton', () => {
     expect(spendTooltip).not.toHaveTextContent('The agent-wide total is only visible to people who manage this agent.');
     fireEvent.mouseLeave(totalSpend);
 
+    expect(await screen.findByLabelText('7 sessions')).toHaveTextContent('7');
     const sparkline = screen.getByRole('img', { name: 'Daily sessions over 30 days for metrics-agent' });
     expect(sparkline).toHaveClass('text-indigo-500');
     expect(sparkline.querySelector('linearGradient')).not.toBeNull();
