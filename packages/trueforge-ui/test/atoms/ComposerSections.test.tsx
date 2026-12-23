@@ -7,15 +7,18 @@ import {
   type PendingAttachment,
   type ThreadMessageLike,
 } from '@assistant-ui/react';
+import { useQuery } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createArtifactAttachment } from '@truefoundry/trueforge-assistant-ui-runtime';
 import { useState, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ComposerLeftSection, ComposerRightSection, ComposerSendButton } from '@/atoms/ComposerSections.js';
+import { useServerQueryClient } from '@/server/queryClient.js';
+import { queryKeys } from '@/server/queryKeys.js';
 import { ServerProvider } from '@/server/ServerContext.js';
 import { ShellModeProvider } from '@/server/ShellModeContext.js';
-import type { AgentBuilderCapabilitiesResponse, AgentSpec } from '@/server/types.js';
+import type { AgentBuilderCapabilitiesResponse, AgentSessionsServer, AgentSpec } from '@/server/types.js';
 import { RuntimeHarness } from '../containers/RuntimeHarness.js';
 import {
   createMockAgentSessionsServer,
@@ -109,6 +112,18 @@ function AttachmentProbe() {
       </button>
     </>
   );
+}
+
+function PrefetchAgentDetails({ agentId, getAgent }: { agentId: string; getAgent: AgentSessionsServer['getAgent'] }) {
+  const queryClient = useServerQueryClient();
+  const detailQuery = useQuery(
+    {
+      queryKey: queryKeys.agentDetails.agent(agentId),
+      queryFn: () => getAgent({ agentId }),
+    },
+    queryClient,
+  );
+  return <output aria-label="Prefetched agent">{detailQuery.data?.name ?? ''}</output>;
 }
 
 function renderLeftSection({
@@ -299,6 +314,91 @@ describe('ComposerLeftSection', () => {
     expect(screen.getByRole('menuitem', { name: 'Add artifact' })).toBeInTheDocument();
     expect(getAgent).toHaveBeenCalledWith({ agentId: 'agt_support' });
     expect(getAgent).not.toHaveBeenCalledWith({ agentId: 'support' });
+  });
+
+  it('does not reuse a cached agent-details read for a name-based named chat', async () => {
+    specState.agentSpec = null;
+    const getAgent = vi.fn(async ({ agentId }: { agentId: string }) => {
+      if (agentId === 'support') {
+        return {
+          agentId: 'support',
+          name: 'other',
+          agentSpec: {
+            model: { type: 'fixed' as const, name: 'openai/gpt-4.1' },
+            config: { artifacts: { enabled: false } },
+          },
+        };
+      }
+      if (agentId === 'agt_support') {
+        return {
+          agentId: 'agt_support',
+          name: 'support',
+          agentSpec: {
+            model: { type: 'fixed' as const, name: 'openai/gpt-4.1' },
+            config: { artifacts: { enabled: true } },
+          },
+        };
+      }
+      throw new Error(`Agent not found: ${agentId}`);
+    });
+    const searchAgents = vi.fn(async ({ query }: { query?: string }) => ({
+      data: query === 'support' ? [{ name: 'support', agentId: 'agt_support' }] : [],
+    }));
+    const server = createMockAgentUIServer({
+      artifacts: createMockArtifactServer(),
+      sessions: createMockAgentSessionsServer({ getAgent }),
+      searchAgents,
+    });
+
+    render(
+      <RuntimeHarness messages={[]}>
+        <ServerProvider server={server} capabilities={enabledCapabilities}>
+          <PrefetchAgentDetails agentId="support" getAgent={getAgent} />
+          <ShellModeProvider agentConfig={{ mode: 'SingleAgent', name: 'support' }}>
+            <ComposerLeftSection disabled={false} isRunning={false} onAttach={() => undefined} />
+          </ShellModeProvider>
+        </ServerProvider>
+      </RuntimeHarness>,
+    );
+
+    await waitFor(() => expect(screen.getByLabelText('Prefetched agent')).toHaveTextContent('other'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add' }));
+    expect(screen.getByRole('menuitem', { name: 'Add artifact' })).toBeInTheDocument();
+    expect(getAgent).toHaveBeenCalledWith({ agentId: 'agt_support' });
+  });
+
+  it('loads the published Artifacts setting when name search fails', async () => {
+    specState.agentSpec = null;
+    const getAgent = vi.fn(async ({ agentId }: { agentId: string }) => ({
+      agentId,
+      name: 'support',
+      agentSpec: {
+        model: { type: 'fixed' as const, name: 'openai/gpt-4.1' },
+        config: { artifacts: { enabled: true } },
+      },
+    }));
+    const searchAgents = vi.fn(async () => {
+      throw new Error('search unavailable');
+    });
+    const server = createMockAgentUIServer({
+      artifacts: createMockArtifactServer(),
+      sessions: createMockAgentSessionsServer({ getAgent }),
+      searchAgents,
+    });
+
+    render(
+      <RuntimeHarness messages={[]}>
+        <ServerProvider server={server} capabilities={enabledCapabilities}>
+          <ShellModeProvider agentConfig={{ mode: 'SingleAgent', name: 'support' }}>
+            <ComposerLeftSection disabled={false} isRunning={false} onAttach={() => undefined} />
+          </ShellModeProvider>
+        </ServerProvider>
+      </RuntimeHarness>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add' }));
+    expect(screen.getByRole('menuitem', { name: 'Add artifact' })).toBeInTheDocument();
+    expect(getAgent).toHaveBeenCalledWith({ agentId: 'support' });
   });
 
   it('keeps Add artifact hidden while a resumed draft spec is still loading', async () => {

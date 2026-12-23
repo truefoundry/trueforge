@@ -69,9 +69,13 @@ async function resolveNamedAgentId({
   const name = agentName ?? agentId;
   if (name == null) return null;
   if (server != null) {
-    const found = await findAgentByName({ server, agentName: name });
-    const resolvedId = found?.agentId ?? found?.name;
-    if (resolvedId != null && resolvedId !== '') return resolvedId;
+    try {
+      const found = await findAgentByName({ server, agentName: name });
+      const resolvedId = found?.agentId ?? found?.name;
+      if (resolvedId != null && resolvedId !== '') return resolvedId;
+    } catch {
+      // Search can fail while getAgent still accepts the original id or name.
+    }
   }
   return name;
 }
@@ -112,7 +116,10 @@ function useSpecArtifactsAttach(): SpecArtifactsAttach {
   const fetchNamed = agentSpec == null && lookupKey != null && sessions != null;
   const namedQuery = useQuery(
     {
-      queryKey: queryKeys.agentDetails.agent(lookupKey ?? ''),
+      queryKey: queryKeys.agentDetails.namedChat({
+        agentId: identity.agentId ?? '',
+        agentName: identity.agentName ?? '',
+      }),
       queryFn:
         !fetchNamed || sessions == null || lookupKey == null
           ? skipToken
