@@ -693,8 +693,11 @@ export interface ModelEntry {
   name: string;
   /** False when the platform no longer offers a selected model; omitted when the host does not report it. */
   available?: boolean;
-  /** Limits saved on the provider; lets a settings list show them without the resolved model listing. */
-  properties?: ModelProperties;
+  /**
+   * Limits saved on the provider; lets a settings list show them without the resolved model listing.
+   * Auto routing is read from the model listing instead: catalog rows are not configured, so they have no `enabled`.
+   */
+  properties?: Omit<ModelProperties, 'autoRouting'>;
 }
 
 /**
@@ -756,7 +759,11 @@ export interface ModelCatalogServer<
   createModelProvider(req: TCreate): Promise<TProvider>;
   /** Full replace update keyed by provider `id`. */
   updateModelProvider(req: TUpdate): Promise<TProvider>;
+  /** Saves the complete provider list in one call, all or nothing; stored providers left out are removed. */
+  replaceModelProviders?(req: { providers: TCreate[] }): Promise<TProvider[]>;
   deleteModelProvider?(req: { id: string }): Promise<void>;
+  /** Removes one model; `modelName` is the entry's `name`. Removing the last model removes the provider. */
+  deleteModel?(req: { providerId: string; modelName: string }): Promise<void>;
 }
 
 /** Tool row on a connector detail. Host extends for schemas, etc. */

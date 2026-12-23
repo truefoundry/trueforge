@@ -148,6 +148,21 @@ describe('ModelSettings removal', () => {
     expect(updateModelProvider).not.toHaveBeenCalled();
   });
 
+  it('deletes just the model when others remain', async () => {
+    const deleteModel = vi.fn(async () => {});
+    renderAutoSettings({
+      autoModelRouting: { status: 'not_supported' },
+      configuration: { getConfiguration: async () => autoOn, updateConfiguration: vi.fn() },
+      providers: [{ ...builtInProvider, models: [...builtInProvider.models, { id: 'gpt-5.4', name: 'gpt-5-4' }] }],
+      deleteModel,
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove gpt-5-4' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove' }));
+
+    await waitFor(() => expect(deleteModel).toHaveBeenCalledWith({ providerId: 'openai', modelName: 'gpt-5-4' }));
+  });
+
   it('hides the last model’s remove button when the host cannot delete providers', async () => {
     renderWithCatalog({});
 

@@ -92,14 +92,15 @@ export async function getModelDetails({
   }
   // Provider types are adapter names, so this assignment is what keeps them so: a type with no
   // `buildLanguageModel` case fails to compile here.
-  const { type, base_url: baseUrl } = provider.manifest;
+  const { manifest } = provider;
+  const { type, base_url: baseUrl } = manifest;
   return {
     providerConfig: {
       provider: { type, name: provider.name },
       model: { id: model.model_id, name: model.name },
       name,
       baseUrl,
-      apiKey: provider.manifest.auth?.api_key ?? '',
+      apiKey: provider.gateway_token ?? ('auth' in manifest ? manifest.auth?.api_key : undefined) ?? '',
       headers: turnMetadata === undefined ? {} : await store.resolveInvokeHeaders({ record: provider, turnMetadata }),
     },
     defaultModelParams: model.properties.max_output_tokens ? { max_tokens: model.properties.max_output_tokens } : {},

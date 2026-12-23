@@ -83,6 +83,15 @@ const TenantModelSettings = ({ auto, showAutoMode }: TenantModelSettingsProps) =
     auto.routing?.enabled === true &&
     auto.routing.candidateModels.includes(pendingRemoval.fullName);
   const lastSelected = selectedNames.length === 1;
+  let removalEffect = ' will no longer be available in TrueForge.';
+  if (lastSelected) {
+    removalEffect = ` is the last model in the list, so every TrueFoundry model becomes available again.${
+      removalInAuto ? ' It is also removed from Auto Routing. Tier coverage may be affected.' : ''
+    }`;
+  } else if (removalInAuto) {
+    removalEffect =
+      ' is used by Auto Routing. Removing it from TrueForge also removes it from Auto routing. Tier coverage may be affected.';
+  }
 
   const handleOpenPicker = () => setPickerOpen(true);
 
@@ -179,12 +188,7 @@ const TenantModelSettings = ({ auto, showAutoMode }: TenantModelSettingsProps) =
           description={
             <>
               <span className="font-medium text-primary-button-bg">{pendingRemoval.label}</span>
-              {removalInAuto
-                ? ' is used by Auto Routing. Removing it from TrueForge also removes it from Auto routing. Tier coverage may be affected.'
-                : ' will no longer be available in TrueForge.'}
-              {lastSelected
-                ? ' It is the last model in the list, so every TrueFoundry model becomes available again.'
-                : ''}
+              {removalEffect}
             </>
           }
           busy={tenant.saving}

@@ -293,13 +293,12 @@ const ModelSettings = () => {
 
     let removal: Promise<void> | undefined;
     if (pending.kind === 'model' && !removesLastModel(pending)) {
-      removal = updateModels(
-        {
-          provider: pending.provider,
-          models: pending.provider.models.filter(item => item.id !== pending.model.id),
-        },
-        reportError,
-      );
+      const { provider, model } = pending;
+      const deleteModel = modelCatalog.deleteModel;
+      removal =
+        deleteModel === undefined
+          ? updateModels({ provider, models: provider.models.filter(item => item.id !== model.id) }, reportError)
+          : runMutation(() => deleteModel({ providerId: provider.id, modelName: model.name }), reportError);
     } else {
       const deleteModelProvider = modelCatalog.deleteModelProvider;
       if (deleteModelProvider !== undefined) {
