@@ -232,7 +232,8 @@ async function assertProviderUrl({ base_url }: ModelProviderManifest): Promise<v
 
 /**
  * Names that must leave Auto's candidates when `next` replaces every stored model: the removed ones, and in
- * TrueFoundry mode the ones the gateway no longer offers, since Auto cannot route to them.
+ * TrueFoundry mode the ones the gateway no longer offers, since Auto cannot route to them. Clearing the selection
+ * removes them too, although every gateway model is then reachable: a removed model always leaves Auto.
  */
 function namesLeavingAuto({
   stored,
@@ -248,9 +249,8 @@ function namesLeavingAuto({
     return stored.filter(name => !kept.has(name));
   }
   const offered = offeredModelNames(gateway);
-  // With nothing stored every gateway model is selected, and still is when `next` is empty too.
-  const everyModel = next.length === 0 ? [] : offered;
-  const previous = stored.length === 0 ? everyModel : stored;
+  // With nothing stored every gateway model was selected.
+  const previous = stored.length === 0 ? offered : stored;
   const offeredNames = new Set(offered);
   return [...previous.filter(name => !kept.has(name)), ...next.filter(name => !offeredNames.has(name))];
 }

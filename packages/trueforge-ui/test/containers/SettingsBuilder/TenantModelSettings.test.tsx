@@ -412,6 +412,19 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
       await waitFor(() => expect(deleteModelProvider).toHaveBeenCalledWith({ id: 'acct' }));
     });
 
+    it('says the last selected model leaves Auto but stays available', async () => {
+      renderTenant({ selected: ['acct/haiku'], config: configuration({ candidates: ['acct/haiku'] }) });
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Remove haiku' }));
+
+      expect(
+        await screen.findByText(
+          /every TrueFoundry model becomes available again\. It is also removed from Auto Routing/,
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/will no longer be available/)).toBeNull();
+    });
+
     it('warns that a model Auto uses leaves Auto too, and shows the server’s refusal', async () => {
       renderTenant({
         selected: covering,

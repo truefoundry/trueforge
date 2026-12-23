@@ -162,6 +162,27 @@ describe('TrueFoundry model provider writes and Auto candidates', () => {
     expect(await autoRouting(configurationStore)).toEqual({ enabled: true, candidate_models: ['other/model'] });
   });
 
+  it.each([
+    ['DELETE of the last model', `/${ACCOUNT}/models/gpt-4`, { method: 'DELETE' }],
+    [
+      'PUT with an empty list',
+      '/',
+      { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ manifest: [] }) },
+    ],
+  ])('%s still drops the removed model from the Auto candidates', async (_label, path, init) => {
+    const { router, configurationStore, inner, client } = await createRouter({
+      candidateModels: [`${ACCOUNT}/gpt-4`, 'other/model'],
+      storedModels: ['gpt-4'],
+    });
+
+    const response = await router.request(path, init);
+
+    expect(response.status).toBe(200);
+    expect(client.listProviderIntegrations).not.toHaveBeenCalled();
+    expect(await inner.listProviders({ tenant_id: TENANT })).toEqual([]);
+    expect(await autoRouting(configurationStore)).toEqual({ enabled: true, candidate_models: ['other/model'] });
+  });
+
   it('PUT that keeps every model of the account leaves the offered Auto candidates alone', async () => {
     const candidates = [`${ACCOUNT}/gpt-4`, `${ACCOUNT}/gpt-5`];
     const { router, configurationStore } = await createRouter({ candidateModels: candidates });

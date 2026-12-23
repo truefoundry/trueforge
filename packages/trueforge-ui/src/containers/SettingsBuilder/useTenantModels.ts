@@ -1,6 +1,7 @@
 'use client';
 
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMemo } from 'react';
 
 import { useTrackAnalytics } from '@/analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '@/analytics/events.js';
@@ -21,6 +22,7 @@ import type {
 import { getErrorMessage } from '../../utils/getErrorMessage.js';
 import { useToasterOptional } from '../ToasterContainer.js';
 import { fullModelName } from './configuredModelGroups.js';
+import { useModelProviderCatalogQuery, useModelProvidersQuery } from './useModelProviderQueries.js';
 
 const NO_PROVIDERS: ModelProviderBase[] = [];
 const NO_ACCOUNTS: ModelProviderCatalogEntry[] = [];
@@ -156,25 +158,12 @@ export function useTenantModels({ enabled }: { enabled: boolean }): UseTenantMod
   const toaster = useToasterOptional();
   const track = useTrackAnalytics();
 
-  const providersQuery = useQuery(
-    {
-      queryKey: queryKeys.settings.modelProviders(),
-      queryFn: async () => {
-        const listed = await modelCatalog.listModelProviders();
-        return listed.filter(provider => provider.type === 'truefoundry');
-      },
-      enabled,
-    },
-    queryClient,
-  );
-
-  const catalogQuery = useQuery(
-    {
-      queryKey: queryKeys.settings.modelProviderCatalog(),
-      queryFn: () => modelCatalog.getModelProviderCatalog(),
-      enabled,
-    },
-    queryClient,
+  const providersQuery = useModelProvidersQuery({ enabled });
+  const catalogQuery = useModelProviderCatalogQuery({ enabled });
+  const providersData = providersQuery.data;
+  const tenantProviders = useMemo(
+    () => providersData?.filter(provider => provider.type === 'truefoundry'),
+    [providersData],
   );
 
   const modelsQuery = useQuery(
@@ -186,7 +175,7 @@ export function useTenantModels({ enabled }: { enabled: boolean }): UseTenantMod
     queryClient,
   );
 
-  const providers = providersQuery.data;
+  const providers = tenantProviders;
   const accounts = (catalogQuery.data ?? NO_ACCOUNTS).filter(entry => entry.type === 'truefoundry');
   const selectedNames =
     providers === undefined
@@ -243,7 +232,7 @@ export function useTenantModels({ enabled }: { enabled: boolean }): UseTenantMod
   };
 
   return {
-    providers: providersQuery.data ?? (providersQuery.isSuccess ? NO_PROVIDERS : undefined),
+    providers: tenantProviders ?? (providersQuery.isSuccess ? NO_PROVIDERS : undefined),
     accounts,
     selectedNames,
     models: modelsQuery.data ?? NO_MODELS,

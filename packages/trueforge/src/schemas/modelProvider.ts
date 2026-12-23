@@ -127,9 +127,8 @@ export const ConfiguredModelInputSchema = z
   .openapi('ConfiguredModelInput');
 
 /** A gateway model: a configured model named the way the gateway spells it. */
-export const TrueFoundryConfiguredModelInputSchema = ConfiguredModelInputSchema.extend({
-  name: TrueFoundryGatewayNameSchema,
-})
+export const TrueFoundryConfiguredModelInputSchema = z
+  .object({ ...ConfiguredModelInputSchema.shape, name: TrueFoundryGatewayNameSchema })
   .strict()
   .openapi('TrueFoundryConfiguredModelInput');
 
@@ -314,16 +313,46 @@ const outputModels = { models: z.array(ConfiguredModelOutputSchema).describe('Mo
 /** `ModelProviderManifestInput` as the API returns it: the same providers, with output models. */
 export const ModelProviderManifestOutputSchema = z
   .discriminatedUnion('type', [
-    OpenAiModelProviderInputSchema.extend(outputModels).strict().openapi('OpenAIModelProviderOutput'),
-    AnthropicModelProviderInputSchema.extend(outputModels).strict().openapi('AnthropicModelProviderOutput'),
-    GoogleGeminiModelProviderInputSchema.extend(outputModels).strict().openapi('GoogleGeminiModelProviderOutput'),
-    FireworksModelProviderInputSchema.extend(outputModels).strict().openapi('FireworksModelProviderOutput'),
-    ZaiModelProviderInputSchema.extend(outputModels).strict().openapi('ZaiModelProviderOutput'),
-    MoonshotModelProviderInputSchema.extend(outputModels).strict().openapi('MoonshotModelProviderOutput'),
-    TogetherAIModelProviderInputSchema.extend(outputModels).strict().openapi('TogetherAIModelProviderOutput'),
-    AlibabaModelProviderInputSchema.extend(outputModels).strict().openapi('AlibabaModelProviderOutput'),
-    TrueFoundryModelProviderInputSchema.extend(outputModels).strict().openapi('TrueFoundryModelProviderOutput'),
-    CustomModelProviderInputSchema.extend(outputModels).strict().openapi('CustomModelProviderOutput'),
+    z
+      .object({ ...OpenAiModelProviderInputSchema.shape, ...outputModels })
+      .strict()
+      .openapi('OpenAIModelProviderOutput'),
+    z
+      .object({ ...AnthropicModelProviderInputSchema.shape, ...outputModels })
+      .strict()
+      .openapi('AnthropicModelProviderOutput'),
+    z
+      .object({ ...GoogleGeminiModelProviderInputSchema.shape, ...outputModels })
+      .strict()
+      .openapi('GoogleGeminiModelProviderOutput'),
+    z
+      .object({ ...FireworksModelProviderInputSchema.shape, ...outputModels })
+      .strict()
+      .openapi('FireworksModelProviderOutput'),
+    z
+      .object({ ...ZaiModelProviderInputSchema.shape, ...outputModels })
+      .strict()
+      .openapi('ZaiModelProviderOutput'),
+    z
+      .object({ ...MoonshotModelProviderInputSchema.shape, ...outputModels })
+      .strict()
+      .openapi('MoonshotModelProviderOutput'),
+    z
+      .object({ ...TogetherAIModelProviderInputSchema.shape, ...outputModels })
+      .strict()
+      .openapi('TogetherAIModelProviderOutput'),
+    z
+      .object({ ...AlibabaModelProviderInputSchema.shape, ...outputModels })
+      .strict()
+      .openapi('AlibabaModelProviderOutput'),
+    z
+      .object({ ...TrueFoundryModelProviderInputSchema.shape, ...outputModels })
+      .strict()
+      .openapi('TrueFoundryModelProviderOutput'),
+    z
+      .object({ ...CustomModelProviderInputSchema.shape, ...outputModels })
+      .strict()
+      .openapi('CustomModelProviderOutput'),
   ])
   .openapi('ModelProviderManifestOutput');
 
@@ -387,12 +416,14 @@ export const AvailableModelProviderSchema = z
   .openapi('AvailableModelProvider');
 
 /** The settings model in a flat list: fully qualified name plus explicit provider identity for clients. */
-export const AvailableModelSchema = ConfiguredModelOutputSchema.extend({
-  name: z
-    .string()
-    .describe('Fully qualified name `provider_name/model_name`, e.g. "openai/gpt-5-6-sol". Unique within a tenant.'),
-  provider: AvailableModelProviderSchema,
-})
+export const AvailableModelSchema = z
+  .object({
+    ...ConfiguredModelOutputSchema.shape,
+    name: z
+      .string()
+      .describe('Fully qualified name `provider_name/model_name`, e.g. "openai/gpt-5-6-sol". Unique within a tenant.'),
+    provider: AvailableModelProviderSchema,
+  })
   .strict()
   .openapi('AvailableModel');
 
