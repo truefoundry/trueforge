@@ -147,6 +147,11 @@ export function createOperationMetrics(registry: Registry): OperationMetrics {
     buckets: HTTP_REQUEST_DURATION_BUCKETS_SECONDS,
     registers: [registry],
   });
+  // `increase()` misses a series that first appears at 1, so alerts need these to start at 0.
+  for (const operation of ['push', 'pull'] as const) {
+    artifactDuration.zero({ operation, outcome: 'storage_error' });
+    artifactDuration.zero({ operation, outcome: 'transfer_error' });
+  }
   const serviceFoundryRequests = new Counter({
     name: 'tfg_servicefoundry_requests_total',
     help: 'ServiceFoundry control-plane requests',

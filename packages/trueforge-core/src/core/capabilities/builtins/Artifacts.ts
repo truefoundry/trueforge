@@ -153,6 +153,11 @@ function failedTransfers(files: ArtifactTransferFileResult[]): string {
     .join('; ');
 }
 
+/** With presigned URLs, the sandbox is the one S3 tells about denied access or a missing bucket. */
+function transferFailure(files: ArtifactTransferFileResult[]): ArtifactCall['failure'] {
+  return files.some(f => f.status === 403 || f.status === 404) ? 'storage_error' : 'transfer_error';
+}
+
 function sandboxOnError(error: unknown, metadata: SandboxMetadata): SandboxMetadata {
   return (
     metadata ??
@@ -314,7 +319,7 @@ class ArtifactTools extends LocalToolMCP {
         request: { base_path: check.base_path, files },
       });
       if (!uploaded.result.success) {
-        call.failure = 'transfer_error';
+        call.failure = transferFailure(uploaded.result.files);
         return failure(`Upload failed: ${failedTransfers(uploaded.result.files)}`, metadata);
       }
 
@@ -401,7 +406,7 @@ class ArtifactTools extends LocalToolMCP {
       });
       metadata = { sandboxInfo: downloaded.sandboxInfo, sandboxCreated: downloaded.sandboxCreated };
       if (!downloaded.result.success) {
-        call.failure = 'transfer_error';
+        call.failure = transferFailure(downloaded.result.files);
         return failure(`Download failed: ${failedTransfers(downloaded.result.files)}`, metadata);
       }
       return toolResultResponse({

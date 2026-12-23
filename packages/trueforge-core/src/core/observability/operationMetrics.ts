@@ -78,8 +78,9 @@ export type ArtifactOperation = 'push' | 'pull' | 'list' | 'update';
 
 /**
  * `rejected` is a caller error such as a missing artifact or no access. `storage_error` is an object
- * store failure (access denied, missing bucket, no files under the stored prefix). `transfer_error`
- * is a sandbox upload or download failure. `error` is anything else that failed.
+ * store failure (access denied, missing bucket, no files under the stored prefix), including a 403 or
+ * 404 the sandbox got from a presigned URL. `transfer_error` is any other sandbox upload or download
+ * failure. `error` is anything else that failed.
  */
 export type ArtifactOperationOutcome = 'success' | 'rejected' | 'storage_error' | 'transfer_error' | 'error';
 
