@@ -1,6 +1,5 @@
 import { TrueForgeApi } from '@truefoundry/trueforge-sdk';
 
-import { MIN_AUTO_CANDIDATE_MODELS } from '../../atoms/draft/autoModel.js';
 import type { AutoRoutingCategory } from '../../server/types.js';
 
 /** The SDK enum lists categories simplest first; the picker draws its columns in that order. */
@@ -25,17 +24,15 @@ export function formatTierList(tiers: readonly AutoRoutingCategory[]): string {
   return tiers.map(tierLabel).join(', ');
 }
 
-/** True when the selection is ready to save: enough models, none flagged, every tier covered. */
+/** True when the selection is ready to save: none flagged and every tier covered, which an empty list never is. */
 export function canSaveSelection({
-  selectedCount,
   gaps,
   hasProblem,
 }: {
-  selectedCount: number;
   gaps: readonly AutoRoutingCategory[];
   hasProblem: boolean;
 }): boolean {
-  return selectedCount >= MIN_AUTO_CANDIDATE_MODELS && !hasProblem && gaps.length === 0;
+  return !hasProblem && gaps.length === 0;
 }
 
 /** The validation line shown beside Save: what blocks it, or empty when the selection is ready to save. */
@@ -43,21 +40,16 @@ export function describeSelection({
   selectedCount,
   gaps,
   hasProblem,
-  belowMinimum,
   action,
 }: {
   selectedCount: number;
   gaps: readonly AutoRoutingCategory[];
   hasProblem: boolean;
-  belowMinimum: boolean;
   /** What Save does, named in the hints about what blocks it. */
   action: string;
 }): { text: string; warning: boolean } {
   if (selectedCount === 0) {
-    return {
-      text: `No models selected. Pick at least ${String(MIN_AUTO_CANDIDATE_MODELS)} to ${action}.`,
-      warning: false,
-    };
+    return { text: `No models selected. Pick models that cover every tier to ${action}.`, warning: false };
   }
   if (gaps.length > 0) {
     const many = gaps.length > 1;
@@ -67,6 +59,5 @@ export function describeSelection({
     };
   }
   if (hasProblem) return { text: `Remove the flagged models to ${action}.`, warning: false };
-  if (belowMinimum) return { text: `Pick at least ${String(MIN_AUTO_CANDIDATE_MODELS)} to ${action}.`, warning: false };
   return { text: '', warning: false };
 }

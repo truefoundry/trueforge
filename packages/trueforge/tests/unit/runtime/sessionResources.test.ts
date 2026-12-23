@@ -389,7 +389,7 @@ describe('validateAgentSpec', () => {
         }),
       ).rejects.toMatchObject({
         status: 422,
-        message: 'model.candidate_models needs at least 3 models',
+        message: 'model.candidate_models must list models covering every routing tier',
       } satisfies Partial<HTTPException>);
     });
   });
