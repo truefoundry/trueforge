@@ -29,15 +29,19 @@ const teamStore: ITeamStore = {
   getTeamsByIds: () => Promise.resolve([]),
 };
 
-/** Allows nothing itself, like a caller with no ServiceFoundry access except to `ag_inner`. */
+/** Answers for non-agent resources only: an agent decision that reaches it fails the test. */
 const inner: Authorizer = {
-  listAgentAccess: () => Promise.resolve({ kind: 'agent_external_ids', agent_external_ids: ['ag_inner'] }),
-  canAccessAgent: ({ agent }) => Promise.resolve(agent.external_id === 'ag_inner'),
-  getPermissions: ({ resourceIds, resourceType }) =>
-    Promise.resolve({
+  listAgentsWithAccess: () => Promise.reject(new Error('inner must not decide agent access')),
+  canAccessAgent: () => Promise.reject(new Error('inner must not decide agent access')),
+  getPermissions: ({ resourceIds, resourceType }) => {
+    if (resourceType === 'agent') {
+      return Promise.reject(new Error('inner must not decide agent access'));
+    }
+    return Promise.resolve({
       type: resourceType,
-      permissions: Object.fromEntries(resourceIds.map(id => [id, id === 'inner-id' ? ['USE' as const] : []])),
-    }),
+      permissions: Object.fromEntries(resourceIds.map(id => [id, ['MANAGE' as const]])),
+    });
+  },
 };
 
 describe('AgentRoleGrantAuthorizer', () => {
@@ -46,14 +50,14 @@ describe('AgentRoleGrantAuthorizer', () => {
   let agentStore: SqliteAgentStore;
   let authorizer: AgentRoleGrantAuthorizer;
 
-  async function createAgent(name: string, external_id: string): Promise<AgentRecord> {
+  async function createAgent(name: string, external_id: string, creator = 'creator'): Promise<AgentRecord> {
     return agentStore.createAgent({
       tenant_id: TENANT,
       name,
       description: '',
       manifest: AgentSpecSchema.parse({ model: { type: 'fixed', name: 'anthropic/claude-sonnet-4-6' } }),
       external_id,
-      created_by_subject: CREATOR,
+      created_by_subject: { ...CREATOR, subject_id: creator },
     });
   }
 
@@ -73,14 +77,15 @@ describe('AgentRoleGrantAuthorizer', () => {
     await migrateSqliteToLatest(db);
     accessControlStore = new SqliteAccessControlStore(db);
     agentStore = new SqliteAgentStore(db);
-    authorizer = new AgentRoleGrantAuthorizer({ inner, accessControlStore, agentStore, teamStore });
+    authorizer = new AgentRoleGrantAuthorizer({ inner, accessControlStore, teamStore });
   });
 
   afterEach(async () => {
     await db.destroy();
   });
 
-  it('allows the actions a role granted to the user or their team gives, and nothing else', async () => {
+  it('allows the creator and the actions a role granted to the user or their team, and nothing else', async () => {
+    const created = await createAgent('created', 'ag_0', 'alice');
     const used = await createAgent('used', 'ag_1');
     const managed = await createAgent('managed', 'ag_2');
     await grant({ agent: used, role: 'agent-access', subject: { subject_type: 'user', subject_id: 'alice' } });
@@ -90,6 +95,7 @@ describe('AgentRoleGrantAuthorizer', () => {
     const can = (agent: AgentRecord, action: 'read' | 'use' | 'manage' | 'delete') =>
       authorizer.canAccessAgent({ context, action, agent });
 
+    expect(await can(created, 'delete')).toBe(true);
     expect(await can(used, 'use')).toBe(true);
     expect(await can(used, 'read')).toBe(true);
     expect(await can(used, 'manage')).toBe(false);
@@ -98,39 +104,51 @@ describe('AgentRoleGrantAuthorizer', () => {
     expect(await authorizer.canAccessAgent({ context: contextFor('bob'), action: 'use', agent: used })).toBe(false);
   });
 
-  it('keeps what the inner authorizer allows', async () => {
-    const innerAgent = await createAgent('inner', 'ag_inner');
-
-    expect(await authorizer.canAccessAgent({ context: contextFor('alice'), action: 'use', agent: innerAgent })).toBe(
-      true,
-    );
-  });
-
-  it('adds granted agents to the listed external ids', async () => {
+  it('lists the agents granted for the action or created by the caller', async () => {
     const granted = await createAgent('granted', 'ag_1');
-    await createAgent('other', 'ag_2');
+    const created = await createAgent('created', 'ag_2', 'alice');
+    await createAgent('other', 'ag_3');
     await grant({ agent: granted, role: 'agent-manager', subject: { subject_type: 'user', subject_id: 'alice' } });
 
-    const access = await authorizer.listAgentAccess({ context: contextFor('alice'), action: 'manage' });
+    const access = await authorizer.listAgentsWithAccess({ context: contextFor('alice'), action: 'manage' });
 
-    expect(access).toEqual({ kind: 'agent_external_ids', agent_external_ids: ['ag_inner', 'ag_1'] });
-    expect(await authorizer.listAgentAccess({ context: contextFor('alice'), action: 'delete' })).toMatchObject({
-      agent_external_ids: ['ag_inner', 'ag_1'],
+    expect(access).toEqual({ kind: 'agent_ids', agent_ids: [granted.id], created_by_subject_id: 'alice' });
+    expect(await authorizer.listAgentsWithAccess({ context: contextFor('bob'), action: 'use' })).toEqual({
+      kind: 'agent_ids',
+      agent_ids: [],
+      created_by_subject_id: 'bob',
     });
-    expect(await authorizer.listAgentAccess({ context: contextFor('bob'), action: 'use' })).toEqual({
-      kind: 'agent_external_ids',
-      agent_external_ids: ['ag_inner'],
+    const listed = await agentStore.listAgents({
+      tenant_id: TENANT,
+      ids_or_created_by: {
+        ids: access.kind === 'agent_ids' ? access.agent_ids : [],
+        created_by_subject_id: 'alice',
+      },
+      agent_name: undefined,
+      limit: undefined,
+      page_token: undefined,
     });
+    expect(listed.data.map(agent => agent.id).sort()).toEqual([granted.id, created.id].sort());
   });
 
-  it('merges granted actions into agent permissions and leaves other resource types alone', async () => {
+  it('gives agent permissions from ownership and grants, and leaves other resource types to the inner authorizer', async () => {
     const agent = await createAgent('granted', 'ag_1');
-    await grant({ agent, role: 'agent-manager', subject: { subject_type: 'user', subject_id: 'alice' } });
-    const base = { requestContext: contextFor('alice'), resourceIds: [agent.id, 'inner-id'], store: agentStore };
+    const created = await createAgent('created', 'ag_2', 'alice');
+    await grant({ agent, role: 'agent-access', subject: { subject_type: 'user', subject_id: 'alice' } });
+    const base = { requestContext: contextFor('alice'), store: agentStore };
 
-    const { permissions } = await authorizer.getPermissions({ ...base, resourceType: 'agent' });
+    const { permissions } = await authorizer.getPermissions({
+      ...base,
+      resourceType: 'agent',
+      resourceIds: [agent.id, created.id, 'missing'],
+    });
 
-    expect(permissions[agent.id]?.sort()).toEqual(['DELETE', 'MANAGE', 'READ', 'USE']);
-    expect(permissions['inner-id']).toEqual(['USE']);
+    expect(permissions[agent.id]?.sort()).toEqual(['READ', 'USE']);
+    expect(permissions[created.id]?.sort()).toEqual(['DELETE', 'MANAGE', 'USE']);
+    expect(permissions['missing']).toEqual([]);
+    expect(
+      (await authorizer.getPermissions({ ...base, resourceType: 'schedule', resourceIds: ['s1'], store: {} as never }))
+        .permissions,
+    ).toEqual({ s1: ['MANAGE'] });
   });
 });

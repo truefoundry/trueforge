@@ -117,7 +117,7 @@ async function setup(authorizer: Authorizer = new TrueForgeAuthorizer()) {
       withTransaction: callback => db.transaction().execute(callback),
       resolveRequestContext: () => current,
       authorizer: {
-        listAgentAccess: input => currentAuthorizer.listAgentAccess(input),
+        listAgentsWithAccess: input => currentAuthorizer.listAgentsWithAccess(input),
         canAccessAgent: input => currentAuthorizer.canAccessAgent(input),
         getPermissions: input => currentAuthorizer.getPermissions(input),
       },
@@ -222,7 +222,7 @@ describe('schedule RBAC', () => {
     const created = await postJson('/', 'POST', scheduleBody);
     const id = ((await created.json()) as { data: { id: string } }).data.id;
     setAuthorizer({
-      listAgentAccess: input =>
+      listAgentsWithAccess: input =>
         Promise.resolve(
           input.action === 'manage'
             ? { kind: 'agent_external_ids', agent_external_ids: ['reporter-external-id'] }
@@ -424,7 +424,7 @@ describe('create schedule run', () => {
   it('returns 404 when creating a schedule for an agent the caller cannot use', async () => {
     const canAccessAgent = jest.fn((_input: Parameters<Authorizer['canAccessAgent']>[0]) => Promise.resolve(false));
     const denyAll: Authorizer = {
-      listAgentAccess: () => Promise.resolve({ kind: 'agent_external_ids', agent_external_ids: [] }),
+      listAgentsWithAccess: () => Promise.resolve({ kind: 'agent_external_ids', agent_external_ids: [] }),
       canAccessAgent,
       getPermissions: async ({ resourceType, resourceIds }) => ({
         type: resourceType,
@@ -447,7 +447,7 @@ describe('create schedule run', () => {
 
     const canAccessAgent = jest.fn((_input: Parameters<Authorizer['canAccessAgent']>[0]) => Promise.resolve(false));
     setAuthorizer({
-      listAgentAccess: () => Promise.resolve({ kind: 'agent_external_ids', agent_external_ids: [] }),
+      listAgentsWithAccess: () => Promise.resolve({ kind: 'agent_external_ids', agent_external_ids: [] }),
       canAccessAgent,
       getPermissions: async ({ resourceType, resourceIds }) => ({
         type: resourceType,

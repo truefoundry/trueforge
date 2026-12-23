@@ -56,7 +56,7 @@ export interface RoleGrant extends Omit<UpdateRoleAssignmentsRequestGrant, 'reso
 const ROLE_RESOURCE_TYPES = [...new Set(ROLES.map(role => role.resource_type))];
 
 /** The store of `resource_type`, undefined when roles cannot be assigned on it. */
-function resourceTargetOf(input: {
+function findResourceStore(input: {
   resourceStores: RoleResourceStores;
   resource_type: RoleResourceType;
 }): (RoleResourceTarget & { store: IResourceOwnershipStore }) | undefined {
@@ -70,11 +70,11 @@ function resourceTargetOf(input: {
 }
 
 /** The store of `resource_type`; 422 when roles cannot be assigned on it. */
-function requireResourceTarget(input: {
+function resourceStoreOf(input: {
   resourceStores: RoleResourceStores;
   resource_type: RoleResourceType;
 }): RoleResourceTarget & { store: IResourceOwnershipStore } {
-  const target = resourceTargetOf(input);
+  const target = findResourceStore(input);
   if (target === undefined) {
     throw new HTTPException(422, {
       message: `Role assignments are not supported on resource type ${input.resource_type}.`,
@@ -129,7 +129,7 @@ function validateGrants(input: {
   grants: readonly RoleGrant[];
 }): void {
   for (const { subject, role, resource } of input.grants) {
-    requireResourceTarget({ resourceStores: input.resourceStores, resource_type: resource.resource_type });
+    resourceStoreOf({ resourceStores: input.resourceStores, resource_type: resource.resource_type });
     if (!ROLES.some(definition => definition.name === role && definition.resource_type === resource.resource_type)) {
       throw new HTTPException(422, {
         message: `Role ${role} cannot be granted on resource type ${resource.resource_type}.`,
@@ -167,7 +167,7 @@ export async function updateRoleGrants<TTransaction>(input: {
   const targets = (
     await Promise.all(
       ROLE_RESOURCE_TYPES.map(async resource_type => {
-        const target = resourceTargetOf({ resourceStores: deps.resourceStores, resource_type });
+        const target = findResourceStore({ resourceStores: deps.resourceStores, resource_type });
         const grantedIds = grants.flatMap(({ resource }) =>
           resource.resource_type === resource_type ? [resource.resource_id] : [],
         );
@@ -315,7 +315,7 @@ export async function listRoleAssignments<TTransaction>(input: {
 }): Promise<ListRoleAssignmentsResponse> {
   const { deps, context, resource_type, resource_id } = input;
   const { tenant_id } = context;
-  const target = requireResourceTarget({ resourceStores: deps.resourceStores, resource_type });
+  const target = resourceStoreOf({ resourceStores: deps.resourceStores, resource_type });
   const creatorIds = await target.store.getCreatorIds({ tenant_id, resource_ids: [resource_id] });
   if (!creatorIds.has(resource_id)) {
     throw new HTTPException(404, { message: `Resource not found: ${resource_id}` });

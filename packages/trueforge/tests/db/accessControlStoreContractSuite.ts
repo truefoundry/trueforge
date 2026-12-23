@@ -148,7 +148,7 @@ export function runAccessControlStoreContractSuite<TTransaction>(
     });
 
     const granted = (roles: ('agent-session-viewer' | 'agent-manager')[], subject = user('alice')) =>
-      store.listGrantedResourceIdsByRoles({ tenant_id: TENANT, resource_type: 'agent', roles, subjects: [subject] });
+      store.listGrantedResourceIds({ tenant_id: TENANT, resource_type: 'agent', roles, subjects: [subject] });
 
     expect(await granted(['agent-session-viewer'])).toEqual(['a2']);
     expect((await granted(['agent-session-viewer', 'agent-manager'])).sort()).toEqual(['a2', 'a3']);

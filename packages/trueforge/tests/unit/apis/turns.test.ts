@@ -296,7 +296,7 @@ describe('turns', () => {
           accessControlStore: new SqliteAccessControlStore(db),
           activeTurns: new ActiveTurnRegistry({ logger: createLogger({ silent: true }) }),
           authorizer: {
-            listAgentAccess: () => Promise.resolve({ kind: 'agent_external_ids', agent_external_ids: [] }),
+            listAgentsWithAccess: () => Promise.resolve({ kind: 'agent_external_ids', agent_external_ids: [] }),
             canAccessAgent: () => Promise.resolve(false),
             getPermissions: async ({ resourceType, resourceIds }) => ({
               type: resourceType,
@@ -861,7 +861,7 @@ describe('turns', () => {
       Promise.resolve(false),
     );
     const denyAllAuthorizer: Authorizer = {
-      listAgentAccess: () => Promise.resolve({ kind: 'agent_external_ids', agent_external_ids: [] }),
+      listAgentsWithAccess: () => Promise.resolve({ kind: 'agent_external_ids', agent_external_ids: [] }),
       canAccessAgent: deniedCanAccessAgent,
       getPermissions: async ({ resourceType, resourceIds }) => ({
         type: resourceType,

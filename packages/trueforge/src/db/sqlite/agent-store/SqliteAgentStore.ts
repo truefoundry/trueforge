@@ -126,6 +126,15 @@ export class SqliteAgentStore implements IAgentStore<Transaction<Database>> {
     if (input.external_ids !== undefined) {
       query = query.where('external_id', 'in', [...input.external_ids]);
     }
+    if (input.ids_or_created_by !== undefined) {
+      const { ids, created_by_subject_id } = input.ids_or_created_by;
+      query = query.where(eb =>
+        eb.or([
+          ...(ids.length > 0 ? [eb('id', 'in', [...ids])] : []),
+          eb(sql`json_extract(created_by_subject, '$.subject_id')`, '=', created_by_subject_id),
+        ]),
+      );
+    }
     if (input.agent_name !== undefined) {
       query = query.where(sql<boolean>`instr(lower(name), lower(${input.agent_name})) > 0`);
     }

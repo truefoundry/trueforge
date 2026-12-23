@@ -435,6 +435,39 @@ export function runAgentStoreContractSuite({
     expect(cleared?.external_id).toBeNull();
   });
 
+  it('listAgents can filter to agents with given ids or created by a subject', async () => {
+    const store = getStore();
+    const create = (name: string, subject_id: string) =>
+      store.createAgent({
+        tenant_id: TENANT,
+        created_by_subject: { ...CREATED_BY_SUBJECT, subject_id },
+        name,
+        description: '',
+        manifest: manifest(),
+        external_id: null,
+      });
+    const listed = await create('listed', 'someone');
+    const mine = await create('mine', 'me');
+    await create('other', 'someone');
+
+    const names = async (ids: readonly string[]) =>
+      (
+        await store.listAgents({
+          tenant_id: TENANT,
+          ids_or_created_by: { ids, created_by_subject_id: 'me' },
+          agent_name: undefined,
+          limit: undefined,
+          page_token: undefined,
+        })
+      ).data
+        .map(agent => agent.name)
+        .sort();
+
+    expect(await names([listed.id])).toEqual(['listed', 'mine']);
+    expect(await names([])).toEqual(['mine']);
+    expect(mine.name).toBe('mine');
+  });
+
   describe('listAgentCatalogUsage', () => {
     async function seedReferencingAgents(store: IAgentStore): Promise<void> {
       await store.createAgent({

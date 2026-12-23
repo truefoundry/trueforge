@@ -75,7 +75,7 @@ function clearResolvers(...resolvers: jest.Mock[]): void {
 
 const deniedCanAccessAgent = jest.fn((_input: Parameters<Authorizer['canAccessAgent']>[0]) => Promise.resolve(false));
 const denyAllAuthorizer: Authorizer = {
-  listAgentAccess: () => Promise.resolve({ kind: 'agent_external_ids', agent_external_ids: [] }),
+  listAgentsWithAccess: () => Promise.resolve({ kind: 'agent_external_ids', agent_external_ids: [] }),
   canAccessAgent: deniedCanAccessAgent,
   getPermissions: async ({ resourceType, resourceIds }) => ({
     type: resourceType,
@@ -414,7 +414,7 @@ describe('sessions HTTP agent binding', () => {
       ],
     });
     const managerAuthorizer: Authorizer = {
-      listAgentAccess: input =>
+      listAgentsWithAccess: input =>
         Promise.resolve(
           input.action === 'manage'
             ? { kind: 'agent_external_ids', agent_external_ids: ['managed-agent-external'] }
@@ -515,7 +515,7 @@ describe('sessions HTTP agent binding', () => {
       ],
     });
     const managerOnlyAuthorizer: Authorizer = {
-      listAgentAccess: () =>
+      listAgentsWithAccess: () =>
         Promise.resolve({ kind: 'agent_external_ids', agent_external_ids: ['access-only-external'] }),
       canAccessAgent: () => Promise.resolve(true),
       getPermissions: async ({ resourceType, resourceIds }) => ({
@@ -580,7 +580,7 @@ describe('sessions HTTP agent binding', () => {
       return flagOffApp;
     };
     const base: Authorizer = {
-      listAgentAccess: () => Promise.resolve({ kind: 'agent_external_ids', agent_external_ids: [] }),
+      listAgentsWithAccess: () => Promise.resolve({ kind: 'agent_external_ids', agent_external_ids: [] }),
       canAccessAgent: () => Promise.resolve(false),
       getPermissions: async ({ resourceType, resourceIds }) => ({
         type: resourceType,
@@ -591,7 +591,8 @@ describe('sessions HTTP agent binding', () => {
     expect((await router(base).request('/flag-off-session')).status).toBe(403);
     const manager: Authorizer = {
       ...base,
-      listAgentAccess: () => Promise.resolve({ kind: 'agent_external_ids', agent_external_ids: ['flag-off-external'] }),
+      listAgentsWithAccess: () =>
+        Promise.resolve({ kind: 'agent_external_ids', agent_external_ids: ['flag-off-external'] }),
     };
     expect((await router(manager).request('/flag-off-session')).status).toBe(200);
   });
@@ -622,7 +623,7 @@ describe('sessions HTTP agent binding', () => {
     }
     const viewerAuthorizer: Authorizer = {
       // An `all` list scope with no manage right on the agent: the shape that OIDC deployments produce.
-      listAgentAccess: () => Promise.resolve({ kind: 'all' }),
+      listAgentsWithAccess: () => Promise.resolve({ kind: 'all' }),
       canAccessAgent: input => Promise.resolve(input.action !== 'manage'),
       getPermissions: ({ resourceType, resourceIds }) =>
         Promise.resolve({

@@ -60,7 +60,7 @@ export class TrueFoundryAuthorizer implements Authorizer {
     this.#client = client;
   }
 
-  async listAgentAccess(input: { context: RequestContext; action: AgentAction }): Promise<AgentListAccess> {
+  async listAgentsWithAccess(input: { context: RequestContext; action: AgentAction }): Promise<AgentListAccess> {
     const permissions = await this.#client.getAgentPermissions({
       accessToken: requireUserCredential(input.context),
     });

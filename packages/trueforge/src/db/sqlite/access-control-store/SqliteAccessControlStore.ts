@@ -21,7 +21,6 @@ import {
   type DeleteRoleGrantsInput,
   type IAccessControlStore,
   type ListAccessGrantsInput,
-  type ListGrantedResourceIdsByRolesInput,
   type ListGrantedResourceIdsInput,
   type ListResourceRoleGrantsInput,
   type ListSubjectRoleGrantsInput,
@@ -39,21 +38,14 @@ function toRoleGrantRecord(row: Selectable<AccessControlTable>): RoleGrantRecord
   };
 }
 
-/** Ids of `resource_type` resources granted to any of `subjects` with a role allowing `action`. */
-export function listGrantedResourceIds(db: Kysely<Database>, input: ListGrantedResourceIdsInput): Promise<string[]> {
-  return listGrantedResourceIdsByRoles(db, {
-    ...input,
-    roles: rolesGranting({ resource_type: input.resource_type, action: input.action }),
-  });
-}
-
-/** Ids of `resource_type` resources granted to any of `subjects` with one of `roles`. */
-export async function listGrantedResourceIdsByRoles(
+/** Ids of `resource_type` resources granted to any of `subjects` with a role allowing `action`, or one of `roles`. */
+export async function listGrantedResourceIds(
   db: Kysely<Database>,
-  input: ListGrantedResourceIdsByRolesInput,
+  input: ListGrantedResourceIdsInput,
 ): Promise<string[]> {
   const subjects = toStoredGrantSubjects(input);
-  const { roles } = input;
+  const roles =
+    'roles' in input ? input.roles : rolesGranting({ resource_type: input.resource_type, action: input.action });
   if (subjects.length === 0 || roles.length === 0) {
     return [];
   }
@@ -115,10 +107,6 @@ export class SqliteAccessControlStore implements IAccessControlStore<Transaction
       )
       .execute();
     return rows.map(toRoleGrantRecord);
-  }
-
-  listGrantedResourceIdsByRoles(input: ListGrantedResourceIdsByRolesInput): Promise<string[]> {
-    return listGrantedResourceIdsByRoles(this.#db, input);
   }
 
   listGrantedResourceIds(input: ListGrantedResourceIdsInput): Promise<string[]> {

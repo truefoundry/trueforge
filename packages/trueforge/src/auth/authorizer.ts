@@ -29,7 +29,11 @@ import {
 
 export type AgentAction = 'read' | 'use' | 'manage' | 'delete';
 
-export type AgentListAccess = { kind: 'all' } | { kind: 'agent_external_ids'; agent_external_ids: readonly string[] };
+/** Agents the caller may act on: all, those with these external ids, or those with these ids or created by the caller. */
+export type AgentListAccess =
+  | { kind: 'all' }
+  | { kind: 'agent_external_ids'; agent_external_ids: readonly string[] }
+  | { kind: 'agent_ids'; agent_ids: readonly string[]; created_by_subject_id: string };
 
 interface GetPermissionsBase {
   requestContext: RequestContext;
@@ -57,7 +61,7 @@ export type GetPermissionsInput =
   | (GetPermissionsBase & { resourceType: 'tenant' });
 
 export interface Authorizer {
-  listAgentAccess(input: { context: RequestContext; action: AgentAction }): Promise<AgentListAccess>;
+  listAgentsWithAccess(input: { context: RequestContext; action: AgentAction }): Promise<AgentListAccess>;
   canAccessAgent(input: { context: RequestContext; action: AgentAction; agent: AgentRecord }): Promise<boolean>;
   getPermissions(input: GetPermissionsInput): Promise<ResolvedPermissions>;
 }
@@ -207,7 +211,7 @@ function tenantCreatePermissions(requestContext: RequestContext): ResolvedPermis
 }
 
 export class TrueForgeAuthorizer implements Authorizer {
-  listAgentAccess(): Promise<AgentListAccess> {
+  listAgentsWithAccess(): Promise<AgentListAccess> {
     return Promise.resolve({ kind: 'all' });
   }
 
