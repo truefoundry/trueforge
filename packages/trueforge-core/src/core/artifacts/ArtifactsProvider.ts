@@ -66,6 +66,17 @@ export interface IObjectStore {
   deleteObjects(input: { prefix: string }): Promise<void>;
 }
 
+/** Attachment access already bound by the host to one session. */
+export interface IAttachmentReader {
+  getDownloadUrl(input: { attachment_id: string }): Promise<string>;
+}
+
+/** Attachment bytes shared by all threads of one execution; the host bounds the total size. */
+export interface IAttachmentContentCache {
+  /** Undefined when the attachment does not exist; rejects when it does not fit the host's limit. */
+  getObject(input: { attachment_id: string }): Promise<ObjectStoreObject | undefined>;
+}
+
 /** `last_modified` is an ISO-8601 UTC instant. */
 export type ObjectStoreEntry =
   | { is_dir: true; relative_path: string; size_bytes: null; last_modified: null }

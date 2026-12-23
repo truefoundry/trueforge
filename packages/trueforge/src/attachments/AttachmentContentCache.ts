@@ -1,19 +1,17 @@
-import { type ObjectStoreObject, ObjectStoreObjectTooLargeError } from '../artifacts/ArtifactsProvider';
+import {
+  type IAttachmentContentCache,
+  type ObjectStoreObject,
+  ObjectStoreObjectTooLargeError,
+} from '@truefoundry/trueforge-core/core';
+import type { SessionAttachmentResolver } from './SessionAttachmentResolver';
 
-/** Attachment reads already bound by the host to one session. */
-export interface IAttachmentReader {
-  /** Undefined when the attachment does not exist; rejects when it is larger than `max_bytes`. */
-  getObject(input: { attachment_id: string; max_bytes: number }): Promise<ObjectStoreObject | undefined>;
-  getDownloadUrl(input: { attachment_id: string }): Promise<string>;
-}
-
-type AttachmentObjectReader = Pick<IAttachmentReader, 'getObject'>;
+type AttachmentObjectReader = Pick<SessionAttachmentResolver, 'getObject'>;
 
 /**
  * Keeps attachment bytes for one execution, serializing first reads so concurrent
  * requests cannot reserve more than the aggregate byte budget.
  */
-export class AttachmentContentCache {
+export class AttachmentContentCache implements IAttachmentContentCache {
   readonly #resolver: AttachmentObjectReader;
   readonly #maxBytes: number;
   readonly #objects = new Map<string, Promise<ObjectStoreObject | undefined>>();

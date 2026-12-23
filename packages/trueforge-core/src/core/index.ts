@@ -359,6 +359,8 @@ export type {
   ArtifactFile,
   ArtifactPushLimits,
   IArtifactsProvider,
+  IAttachmentContentCache,
+  IAttachmentReader,
   IObjectStore,
   ObjectStoreEntry,
   ObjectStoreGetInput,
@@ -366,10 +368,6 @@ export type {
   ObjectStoreObjectMetadata,
   ObjectStorePutInput,
 } from './artifacts/ArtifactsProvider';
-
-// Attachments
-export { AttachmentContentCache } from './attachments/AttachmentContentCache';
-export type { IAttachmentReader } from './attachments/AttachmentContentCache';
 
 // Channels
 export type { ChannelDestination, ChannelMessagesPage } from './capabilities/builtins/ChannelTools';

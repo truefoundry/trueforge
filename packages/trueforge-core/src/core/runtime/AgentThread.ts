@@ -1,6 +1,6 @@
 import type { ChatCompletionMessageParam, ChatCompletionTool } from 'openai/resources/chat';
 import type { Logger } from 'winston';
-import type { AttachmentContentCache, IAttachmentReader } from '../attachments/AttachmentContentCache';
+import type { IAttachmentContentCache, IAttachmentReader } from '../artifacts/ArtifactsProvider';
 import type { AgentCapability, CapabilityState } from '../capabilities/AgentCapability';
 import type {
   AgentContextProcessorOutput,
@@ -529,7 +529,7 @@ export class AgentThread {
   private pendingSandboxCreatedEvents: SandboxCreatedEvent[] = [];
   private sandbox?: HarnessSandbox | undefined;
   private readonly attachmentResolver: IAttachmentReader | undefined;
-  private readonly attachmentContentCache: AttachmentContentCache | undefined;
+  private readonly attachmentContentCache: IAttachmentContentCache | undefined;
   private readonly tracing: AgentTracing;
   private readonly logger: Logger;
 

@@ -49,7 +49,6 @@ import type {
 } from '@truefoundry/trueforge-core/core';
 import {
   AgentHarnessError,
-  AttachmentContentCache,
   existingSandboxIdForProvider,
   extractErrorLogFields,
   getOperationMetrics,
@@ -83,6 +82,7 @@ import {
   resolveTurnArtifactsProvider,
   type ArtifactResolvedUserMessage,
 } from '../artifacts/turnArtifacts';
+import { AttachmentContentCache } from '../attachments/AttachmentContentCache';
 import { attachmentObjectKey, sanitizeFilename } from '../attachments/attachmentPath';
 import { decodeFileDataUri } from '../attachments/dataUri';
 import { SessionAttachmentResolver } from '../attachments/SessionAttachmentResolver';

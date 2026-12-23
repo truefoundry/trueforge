@@ -1,4 +1,4 @@
-import type { AttachmentContentCache } from '../attachments/AttachmentContentCache';
+import type { IAttachmentContentCache } from '../artifacts/ArtifactsProvider';
 import type { AttachmentContentPart, LLMUserMessage } from '../llm/LLMTypes';
 import type { LLMContextMessage } from './AgentThread.types';
 
@@ -8,7 +8,7 @@ function unavailablePart(part: AttachmentContentPart): { type: 'text'; text: str
 
 async function materializePart(
   part: AttachmentContentPart,
-  cache: AttachmentContentCache | undefined,
+  cache: IAttachmentContentCache | undefined,
   onUnavailable: (input: { attachment_id: string; error: unknown }) => void,
 ): Promise<Exclude<LLMUserMessage['content'], string>[number]> {
   try {
@@ -35,7 +35,7 @@ async function materializePart(
 
 export async function materializeAttachments(input: {
   messages: readonly LLMContextMessage[];
-  cache: AttachmentContentCache | undefined;
+  cache: IAttachmentContentCache | undefined;
   onUnavailable: (input: { attachment_id: string; error: unknown }) => void;
 }): Promise<LLMContextMessage[]> {
   return Promise.all(

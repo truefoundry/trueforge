@@ -1,5 +1,5 @@
 import { ulid } from 'ulid';
-import type { IAttachmentReader } from '../attachments/AttachmentContentCache';
+import type { IAttachmentReader } from '../artifacts/ArtifactsProvider';
 import { AgentSandboxRequiredError, InvalidAgentSendInputError, InvalidFileInputError } from '../errors';
 import {
   type ArtifactContentPart,

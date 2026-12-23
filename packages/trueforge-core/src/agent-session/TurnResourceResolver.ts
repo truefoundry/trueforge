@@ -1,6 +1,9 @@
 import type { Logger } from 'winston';
-import type { IArtifactsProvider } from '../core/artifacts/ArtifactsProvider';
-import type { AttachmentContentCache, IAttachmentReader } from '../core/attachments/AttachmentContentCache';
+import type {
+  IArtifactsProvider,
+  IAttachmentContentCache,
+  IAttachmentReader,
+} from '../core/artifacts/ArtifactsProvider';
 import type { AgentCapability } from '../core/capabilities/AgentCapability';
 import type { IChannelAdapter } from '../core/channels/ChannelAdapter';
 import { AgentHarnessError } from '../core/errors';
@@ -138,7 +141,7 @@ export class TurnResourceResolver<
       /** Session-scoped object-store reads for attachment references. */
       attachmentResolver?: IAttachmentReader | undefined;
       /** Shared attachment-byte cache for this execution and all threads. */
-      attachmentContentCache?: AttachmentContentCache | undefined;
+      attachmentContentCache?: IAttachmentContentCache | undefined;
       /** Set for a turn started from a channel message. */
       channelAdapter?: IChannelAdapter | undefined;
       /**
@@ -176,7 +179,7 @@ export class TurnResourceResolver<
     return this.deps.attachmentResolver;
   }
 
-  get attachmentContentCache(): AttachmentContentCache | undefined {
+  get attachmentContentCache(): IAttachmentContentCache | undefined {
     return this.deps.attachmentContentCache;
   }
 

@@ -1,9 +1,8 @@
-import { AttachmentContentCache } from '../../../src/core/attachments/AttachmentContentCache';
 import { materializeAttachments } from '../../../src/core/runtime/materializeAttachments';
 
 describe('materializeAttachments', () => {
   it('loads image and PDF bytes immediately before a model request', async () => {
-    const getObject = jest.fn(({ attachment_id }: { attachment_id: string; max_bytes: number }) => {
+    const getObject = jest.fn(({ attachment_id }: { attachment_id: string }) => {
       const body = attachment_id === 'image-1' ? new Uint8Array([1, 2]) : new Uint8Array([3, 4, 5]);
       return Promise.resolve({
         body,
@@ -12,7 +11,6 @@ describe('materializeAttachments', () => {
         metadata: {},
       });
     });
-    const cache = new AttachmentContentCache({ resolver: { getObject }, max_bytes: 10 });
     const onUnavailable = jest.fn();
 
     const messages = await materializeAttachments({
@@ -37,7 +35,7 @@ describe('materializeAttachments', () => {
           ],
         },
       ],
-      cache,
+      cache: { getObject },
       onUnavailable,
     });
 
@@ -57,10 +55,6 @@ describe('materializeAttachments', () => {
   });
 
   it('replaces unavailable content with a stable placeholder', async () => {
-    const cache = new AttachmentContentCache({
-      resolver: { getObject: () => Promise.resolve(undefined) },
-      max_bytes: 10,
-    });
     const onUnavailable = jest.fn();
 
     const messages = await materializeAttachments({
@@ -78,7 +72,7 @@ describe('materializeAttachments', () => {
           ],
         },
       ],
-      cache,
+      cache: { getObject: () => Promise.resolve(undefined) },
       onUnavailable,
     });
 
