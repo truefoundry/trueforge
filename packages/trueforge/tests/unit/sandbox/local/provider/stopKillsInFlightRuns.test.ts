@@ -38,29 +38,33 @@ async function waitForFile(path: string, timeoutMs: number): Promise<boolean> {
 }
 
 describeUnix('LocalSandboxProvider.stop', () => {
-  it('refuses a new exec started after stop on the same provider instance', async () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('runs an exec started after stop, so the sandbox files stay usable', async () => {
     const sandboxRootPathParent = await mkdtemp(join(tmpdir(), 'tfy-local-stop-'));
     const codeModeSocketParentPath = join(tmpdir(), 'cm-stop');
     await mkdir(codeModeSocketParentPath, { recursive: true, mode: 0o700 });
     const sandboxRootPath = join(sandboxRootPathParent, 'sandbox');
     await mkdir(join(sandboxRootPath, '.venv', 'bin'), { recursive: true });
     await writeFile(join(sandboxRootPath, '.venv', 'bin', 'python'), '');
+    await writeFile(join(sandboxRootPath, '.venv', 'bin', 'pip'), '');
     const provider = new LocalSandboxProvider({
       sandboxRootPathParent,
       codeModeSocketParentPath,
       support: { supported: true, platform: 'darwin', shell: '/bin/bash', python: '/usr/bin/python3' },
       logger: createLogger({ silent: true }),
     });
-    jest.mocked(runSupervisorSession).mockResolvedValue(session());
+    jest.mocked(runSupervisorSession).mockResolvedValue(session({ stdoutText: 'hi\n' }));
 
     try {
       await provider.stop(sandboxRootPath);
 
       await expect(provider.exec({ sandboxId: sandboxRootPath, command: 'echo hi' })).resolves.toEqual({
-        success: false,
-        error: 'Sandbox was stopped before the command started',
+        success: true,
+        response: { exitCode: 0, result: 'hi\n' },
       });
-      expect(runSupervisorSession).not.toHaveBeenCalled();
     } finally {
       await rm(sandboxRootPathParent, { recursive: true, force: true });
     }

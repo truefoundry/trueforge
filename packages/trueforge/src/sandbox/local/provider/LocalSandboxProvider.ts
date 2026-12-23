@@ -238,12 +238,6 @@ export class LocalSandboxProvider implements SandboxProvider {
   private readonly logger: Logger;
   /** Runs in flight per sandbox root, from before they spawn, so stop() reaches every one. */
   private readonly liveExecs = new Map<string, Set<LiveExec>>();
-  /**
-   * Roots stop() has finished for on this provider instance. A new tracked run after that would
-   * miss the stop (it only marks runs already live). Cleared only by process teardown: each turn
-   * builds a fresh LocalSandboxProvider, so the next turn can exec again.
-   */
-  private readonly stoppedRoots = new Set<string>();
 
   validateAccess(): Promise<void> {
     return Promise.resolve();
@@ -746,12 +740,9 @@ export class LocalSandboxProvider implements SandboxProvider {
   private async withTrackedRun<T>(sandboxRootPath: string, work: (run: LiveExec) => Promise<T>): Promise<T> {
     const run: LiveExec = { stopped: false };
     const runs = this.liveExecs.get(sandboxRootPath) ?? new Set<LiveExec>();
-    // Register before reading stoppedRoots so a concurrent stop() still marks this run.
+    // Registered before any setup runs, so a stop landing mid-setup still marks this run.
     runs.add(run);
     this.liveExecs.set(sandboxRootPath, runs);
-    if (this.stoppedRoots.has(sandboxRootPath)) {
-      run.stopped = true;
-    }
     try {
       return await work(run);
     } finally {
@@ -842,11 +833,10 @@ export class LocalSandboxProvider implements SandboxProvider {
 
   /**
    * Kills every process group still running in this sandbox. The sandbox directory is left in
-   * place, so a later turn reattaches to the same root with its files intact. Also refuses new
-   * tracked runs on this provider instance so a call that starts after stop cannot race past it.
+   * place, so a later turn reattaches to the same root with its files intact. Only runs already
+   * registered are refused; work started after this returns reattaches, as it does on Daytona.
    */
   stop(sandboxId: string): Promise<void> {
-    this.stoppedRoots.add(sandboxId);
     for (const run of this.liveExecs.get(sandboxId) ?? []) {
       run.stopped = true;
       if (run.pid !== undefined) {
