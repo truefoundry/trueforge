@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.191.0-rc.1
+
+### Patch Changes
+
+- 3e73d20: Prefetch session artifacts when opening session details and show the Artifacts control with a count only when the session has artifacts.
+- 411dfbb: Maximize and minimize the file preview instantly, without the clip-path animation that made it jitter.
+- 9a831a4: Open the session artifacts panel and refresh its listing when an artifact is saved during a live turn.
+- 1fc6d04: The preload tooltip on agent config chips no longer blocks clicks on the preload toggle near the bottom of the window.
+- 94ec84b: Right-align and narrow the Artifacts table actions column so row menus sit on the table edge.
+- e58ce56: The artifacts listing table shows a Created by column after Updated.
+- ff7e879: Agents Registry: merge session count with the 30d sparkline (No data empty state), widen Configuration/Sessions columns, bottom-align tooltips, open Output files in preview like artifacts, and lighten the Artifact badge weight.
+- 968bcec: Hide the artifact Download control without read access, fetch artifact permissions for a whole list in one request, and drop the static "Created by me" heading from the attach-artifacts popup.
+- 2ea8b7f: Add artifact sharing: an artifact access server port (viewer, editor and manager roles) with a role-assignments adapter, and a share popover with a copyable link and a role menu. Share is available from the artifacts table, the preview header and the session artifacts list, and a dedicated share route opens shared previews maximized.
+- 097e6fa: Add a `secondary` Badge variant for soft chips (same look as role Tags).
+- 7765979: Expand inline chat preview cards to all sandbox file types and folder artifact entry files, polish save/artifact controls and source thumbnails, and support side preview in session details.
+- c1c6775: Show agent icon and name under the chat title in the history hover tip; place Agents, Schedules, schedule task, and agents-registry name tooltips below and text-anchored.
+- 1832e77: The attach-artifacts picker shows each artifact's creator from createdBySubject instead of a static "You".
+- 6e13ef7: Add Delete to the Artifacts page row menu, shown to artifact managers. It asks for confirmation, then removes the artifact and its files. `ArtifactServer` gains `deleteArtifact`.
+
+  Artifact preview, folder list and deep-link errors now show the API's own message instead of fixed access and not-found copy.
+
+- 0a034f9: Simplify Agents Library metrics: show Total Spend with details on hover, and a 30d sessions sparkline instead of the cost graph.
+- Start the 0.191.0 release candidate line.
+- 0c0a6df: Reopen the session artifacts panel when a retried turn saves a new artifact, including after the last assistant remounts, without opening it for older history or for the same save remounting after a live run. Sessions detail header and drawer now use Outputs without a count badge, matching the chat panel label.
+- a011d4d: Shorten the schedule action label to "Run", keep New Chat unselected while the collapsed Chat History flyout is open, add TanStack column resizing to shared list tables, and use a dark-mode gradient border on selected sidebar items.
+- d2c9db9: Tell the agent to create a new artifact from the sandbox save prompt only when the file does not already exist as an artifact.
+- 097e6fa: Hide save on already-saved chat artifact previews, show an Artifact badge instead, and shorten the sandbox save prompt.
+- 4711fb6: Show sandbox-generated files in an Output section above Saved artifacts in the session panel. Each section sizes to its content up to half the panel height, then scrolls with a down arrow.
+- 97762af: Sessions artifacts drawer lists sandbox Outputs like the chat panel, with accordion containers for Outputs and Saved artifacts, and opens output files in the drawer preview.
+- 7ed4ca4: Fix the new chat title not appearing in the sidebar when the user opens another chat, opens Settings or Sessions, or starts a new chat while the first turn is still running.
+- 26aaa41: Persist TrueFoundry tenant model selection in `model_provider` rows via `/api/v1/settings/model-providers` and expose gateway models via `GET /api/v1/catalogs/model-providers`. With no stored selection, `GET /api/v1/settings/model-providers` returns an empty list while every gateway model stays accessible. Selected models the gateway no longer offers are listed in `unavailable_models` beside `manifest`.
+- 26aaa41: In TrueFoundry mode, Settings > Models lets an admin choose which gateway models TrueForge may use. `+ Add Models` opens an account and model picker, and each row has a remove button with a confirmation. Selected models the gateway no longer lists show "Unavailable in TrueFoundry" and can still be removed. Auto is configured on the same provider-grouped rows, with the Use-in-Auto switch and tier columns. When no allow-list is stored, every gateway model stays reachable and Auto can be turned on from that full catalog. Saving an empty picker selection asks before clearing the allow-list. A catalog load failure no longer opens the standalone provider editor, and model-load errors stay visible if Auto settings also fail.
+- Updated dependencies [2b30517]
+- Updated dependencies [2ea8b7f]
+- Updated dependencies [b25f014]
+- Updated dependencies [c1c6775]
+- Updated dependencies [6e13ef7]
+- Updated dependencies
+- Updated dependencies [d249012]
+- Updated dependencies [7e98477]
+- Updated dependencies [d60af65]
+- Updated dependencies [26aaa41]
+- Updated dependencies [26aaa41]
+  - @truefoundry/trueforge-sdk@0.191.0-rc.1
+  - @truefoundry/trueforge-assistant-ui-runtime@0.191.0-rc.1
+
 ## 0.190.0
 
 ### Patch Changes

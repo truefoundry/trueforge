@@ -1,3 +1,5 @@
+## [0.191.0-rc.1] - 2026-12-23
+
 ## [0.190.0] - 2026-12-17
 
 ## [0.190.0-rc.1] - 2026-12-16
@@ -7,6 +9,18 @@
 ## [0.189.0-rc.1] - 2026-12-07
 
 ## [0.0.0] - 2026-12-03
+
+## 0.191.0-rc.1
+
+### Patch Changes
+
+- 2b30517: Add `DELETE /api/v1/artifacts/{artifact_id}` to delete an artifact with its versions, stored files and access grants. Only the artifact's creator or a manager may delete it. `IObjectStore` gains `deleteObjects`.
+- b25f014: Channels: `status` moves from the Slack manifest to the channel, and the Slack manifest gains `self_subscribe` (default `false`), which subscribes to responses on threads started by the agent.
+- Start the 0.191.0 release candidate line.
+- d249012: Revert the tenant `models.names` setting added in #1685.
+- 7e98477: Add agent channels: people who can manage an agent can connect a Slack app to it through `/api/v1/channels` (create, list, get, update, delete, with credentials redacted on read). Deleting an agent deletes its channels.
+- d60af65: Slack channels receive events: `POST /api/v1/webhooks/slack` verifies and classifies @mentions, direct messages and thread replies for the channel's Slack app (no agent turn yet). The Slack manifest gains `team_id`, checked with Slack together with the app and bot token when saved, and `continues_conversation` to keep answering a thread without another mention.
+- 26aaa41: Persist TrueFoundry tenant model selection in `model_provider` rows via `/api/v1/settings/model-providers` and expose gateway models via `GET /api/v1/catalogs/model-providers`. With no stored selection, `GET /api/v1/settings/model-providers` returns an empty list while every gateway model stays accessible. Selected models the gateway no longer offers are listed in `unavailable_models` beside `manifest`.
 
 ## 0.190.0
 

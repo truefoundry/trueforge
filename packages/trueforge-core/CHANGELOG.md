@@ -1,5 +1,25 @@
 # @truefoundry/trueforge-core
 
+## 0.191.0-rc.1
+
+### Patch Changes
+
+- 2b30517: Add `DELETE /api/v1/artifacts/{artifact_id}` to delete an artifact with its versions, stored files and access grants. Only the artifact's creator or a manager may delete it. `IObjectStore` gains `deleteObjects`.
+- 7d08b4d: Budget the decision model's input at 60% of its context window, and fix middle truncation of very small budgets, so routing no longer sends requests that exceed the decision model's context.
+- 3694e62: `push_artifact` tells the Agent that a new artifact is private until the user shares it. The artifacts instruction and all artifact tool descriptions are shorter and drop their examples.
+- cd06730: Upgrade the Daytona sandbox SDK (`@daytona/sdk`) to 0.240.0 and align its OpenTelemetry and AWS S3 dependencies with it. Daytona now shares the server's OpenTelemetry API instance, so its traces and metrics use the same meter and tracer, and the S3 client satisfies the peer range of `@aws-sdk/lib-storage`.
+- b25f014: Channels: `status` moves from the Slack manifest to the channel, and the Slack manifest gains `self_subscribe` (default `false`), which subscribes to responses on threads started by the agent.
+- c3e7ebd: Code Mode approvals are always on: a script that calls an approval-gated tool waits for the user's decision instead of being refused. The `CODE_MODE_APPROVALS_ENABLED` flag is removed, and `Sandbox` no longer takes `codeModeApprovalsEnabled`.
+- 2fb301d: Security: refresh engine.io-client to 6.6.9 (via @daytona/sdk), which pulls ws >= 8.23.0 and fixes a High advisory.
+- 595b611: Model calls to non-TrueFoundry providers now carry `x-tfg-session-id`, `x-tfg-turn-id`, `x-tfg-thread-id` and, for saved agents, `x-tfg-agent-id`, so a gateway can group a session's calls and tell sub-agent calls apart. The headers are taken from the call's `tfg.*` tags; other tags, including the agent name, are not sent as headers. TrueFoundry calls are unchanged and keep getting the ids in `x-tfy-metadata`.
+- fcd9c55: Refuse to run a resumed MCP tool call when its server or tool now resolves to a different destination than the one it was recorded for.
+- 2602547: Security: bump `hono` to 4.13.16, `vite` to 6.4.6 and `ws` to 8.23.3 (npm-security dependency group).
+- Start the 0.191.0 release candidate line.
+- cd06730: Require Node.js 24 or newer (`engines.node` is now `>=24`). Container images and CI already run on Node 24.
+- b7efa62: Retry HTTP 529 (Anthropic overloaded_error) on model and outbound requests like other not-processed statuses.
+- 20c5b65: Slack channels post: every turn of an agent with a Slack channel gets channel tools, including `list_destinations` and `start_thread` to start a new thread that the session then follows. The Slack app needs the `channels:read` and `groups:read` scopes to list where it can post.
+- 8efa1fc: Slack channels reply: a turn started from Slack gets channel tools to reply in, react to and read the Slack threads its session follows.
+
 ## 0.190.0
 
 ### Patch Changes

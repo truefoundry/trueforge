@@ -1,5 +1,79 @@
 # @truefoundry/trueforge
 
+## 0.191.0-rc.1
+
+### Patch Changes
+
+- 2b30517: Add `DELETE /api/v1/artifacts/{artifact_id}` to delete an artifact with its versions, stored files and access grants. Only the artifact's creator or a manager may delete it. `IObjectStore` gains `deleteObjects`.
+- 3694e62: `push_artifact` tells the Agent that a new artifact is private until the user shares it. The artifacts instruction and all artifact tool descriptions are shorter and drop their examples.
+- 3e73d20: Prefetch session artifacts when opening session details and show the Artifacts control with a count only when the session has artifacts.
+- 411dfbb: Maximize and minimize the file preview instantly, without the clip-path animation that made it jitter.
+- 9a831a4: Open the session artifacts panel and refresh its listing when an artifact is saved during a live turn.
+- 1fc6d04: The preload tooltip on agent config chips no longer blocks clicks on the preload toggle near the bottom of the window.
+- 94ec84b: Right-align and narrow the Artifacts table actions column so row menus sit on the table edge.
+- e58ce56: The artifacts listing table shows a Created by column after Updated.
+- ff7e879: Agents Registry: merge session count with the 30d sparkline (No data empty state), widen Configuration/Sessions columns, bottom-align tooltips, open Output files in preview like artifacts, and lighten the Artifact badge weight.
+- cd06730: Upgrade the Daytona sandbox SDK (`@daytona/sdk`) to 0.240.0 and align its OpenTelemetry and AWS S3 dependencies with it. Daytona now shares the server's OpenTelemetry API instance, so its traces and metrics use the same meter and tracer, and the S3 client satisfies the peer range of `@aws-sdk/lib-storage`.
+- 968bcec: Hide the artifact Download control without read access, fetch artifact permissions for a whole list in one request, and drop the static "Created by me" heading from the attach-artifacts popup.
+- 2ea8b7f: Add artifact sharing: an artifact access server port (viewer, editor and manager roles) with a role-assignments adapter, and a share popover with a copyable link and a role menu. Share is available from the artifacts table, the preview header and the session artifacts list, and a dedicated share route opens shared previews maximized.
+- 097e6fa: Add a `secondary` Badge variant for soft chips (same look as role Tags).
+- b25f014: Channels: `status` moves from the Slack manifest to the channel, and the Slack manifest gains `self_subscribe` (default `false`), which subscribes to responses on threads started by the agent.
+- 7765979: Expand inline chat preview cards to all sandbox file types and folder artifact entry files, polish save/artifact controls and source thumbnails, and support side preview in session details.
+- c1c6775: Show agent icon and name under the chat title in the history hover tip; place Agents, Schedules, schedule task, and agents-registry name tooltips below and text-anchored.
+- c3e7ebd: Code Mode approvals are always on: a script that calls an approval-gated tool waits for the user's decision instead of being refused. The `CODE_MODE_APPROVALS_ENABLED` flag is removed, and `Sandbox` no longer takes `codeModeApprovalsEnabled`.
+- 1832e77: The attach-artifacts picker shows each artifact's creator from createdBySubject instead of a static "You".
+- 6e13ef7: Add Delete to the Artifacts page row menu, shown to artifact managers. It asks for confirmation, then removes the artifact and its files. `ArtifactServer` gains `deleteArtifact`.
+
+  Artifact preview, folder list and deep-link errors now show the API's own message instead of fixed access and not-found copy.
+
+- 2fb301d: Security: refresh engine.io-client to 6.6.9 (via @daytona/sdk), which pulls ws >= 8.23.0 and fixes a High advisory.
+- 595b611: Model calls to non-TrueFoundry providers now carry `x-tfg-session-id`, `x-tfg-turn-id`, `x-tfg-thread-id` and, for saved agents, `x-tfg-agent-id`, so a gateway can group a session's calls and tell sub-agent calls apart. The headers are taken from the call's `tfg.*` tags; other tags, including the agent name, are not sent as headers. TrueFoundry calls are unchanged and keep getting the ids in `x-tfy-metadata`.
+- 0a034f9: Simplify Agents Library metrics: show Total Spend with details on hover, and a 30d sessions sparkline instead of the cost graph.
+- fcd9c55: Refuse to run a resumed MCP tool call when its server or tool now resolves to a different destination than the one it was recorded for.
+- 5bab387: Clear stored MCP OAuth tokens and pending authorizations when an MCP server's URL changes or it stops using DCR. When it stops using DCR, its registered OAuth client is removed too. Previously, switching a DCR server to header or no-auth kept users' tokens and client, so a later switch back to DCR at a new URL could send the old token to that URL.
+- cd8bfff: Add a separate Postgres statement timeout for migrations (`POSTGRES_MIGRATION_STATEMENT_TIMEOUT_MS`, default 60000) so migration and app pool query timeouts can be configured independently.
+- 07a31e3: The CLI's unsupported-Node check works again: `engines.node` is written as a full version (`>=24.0.0`), which the check can read.
+- fc3c7da: Exit with a clear message when the Node version is below `engines.node`, instead of crashing (a bare segfault on Node 22.13).
+- 2602547: Security: bump `hono` to 4.13.16, `vite` to 6.4.6 and `ws` to 8.23.3 (npm-security dependency group).
+- Start the 0.191.0 release candidate line.
+- cd06730: Require Node.js 24 or newer (`engines.node` is now `>=24`). Container images and CI already run on Node 24.
+- 0c0a6df: Reopen the session artifacts panel when a retried turn saves a new artifact, including after the last assistant remounts, without opening it for older history or for the same save remounting after a live run. Sessions detail header and drawer now use Outputs without a count badge, matching the chat panel label.
+- d249012: Revert the tenant `models.names` setting added in #1685.
+- a011d4d: Shorten the schedule action label to "Run", keep New Chat unselected while the collapsed Chat History flyout is open, add TanStack column resizing to shared list tables, and use a dark-mode gradient border on selected sidebar items.
+- 097e6fa: Hide save on already-saved chat artifact previews, show an Artifact badge instead, and shorten the sandbox save prompt.
+- 4711fb6: Show sandbox-generated files in an Output section above Saved artifacts in the session panel. Each section sizes to its content up to half the panel height, then scrolls with a down arrow.
+- 97762af: Sessions artifacts drawer lists sandbox Outputs like the chat panel, with accordion containers for Outputs and Saved artifacts, and opens output files in the drawer preview.
+- 7e98477: Add agent channels: people who can manage an agent can connect a Slack app to it through `/api/v1/channels` (create, list, get, update, delete, with credentials redacted on read). Deleting an agent deletes its channels.
+- 20c5b65: Slack channels post: every turn of an agent with a Slack channel gets channel tools, including `list_destinations` and `start_thread` to start a new thread that the session then follows. The Slack app needs the `channels:read` and `groups:read` scopes to list where it can post.
+- 8efa1fc: Slack channels reply: a turn started from Slack gets channel tools to reply in, react to and read the Slack threads its session follows.
+- e373bb9: Slack channels start agent turns: an @mention or direct message runs the bound agent in a new session subscribed to the Slack thread, and replies in a thread the session is subscribed to continue it. A new message cancels the session's running turn.
+- d60af65: Slack channels receive events: `POST /api/v1/webhooks/slack` verifies and classifies @mentions, direct messages and thread replies for the channel's Slack app (no agent turn yet). The Slack manifest gains `team_id`, checked with Slack together with the app and bot token when saved, and `continues_conversation` to keep answering a thread without another mention.
+- 7ed4ca4: Fix the new chat title not appearing in the sidebar when the user opens another chat, opens Settings or Sessions, or starts a new chat while the first turn is still running.
+- 26aaa41: Persist TrueFoundry tenant model selection in `model_provider` rows via `/api/v1/settings/model-providers` and expose gateway models via `GET /api/v1/catalogs/model-providers`. With no stored selection, `GET /api/v1/settings/model-providers` returns an empty list while every gateway model stays accessible. Selected models the gateway no longer offers are listed in `unavailable_models` beside `manifest`.
+- 26aaa41: In TrueFoundry mode, Settings > Models lets an admin choose which gateway models TrueForge may use. `+ Add Models` opens an account and model picker, and each row has a remove button with a confirmation. Selected models the gateway no longer lists show "Unavailable in TrueFoundry" and can still be removed. Auto is configured on the same provider-grouped rows, with the Use-in-Auto switch and tier columns. When no allow-list is stored, every gateway model stays reachable and Auto can be turned on from that full catalog. Saving an empty picker selection asks before clearing the allow-list. A catalog load failure no longer opens the standalone provider editor, and model-load errors stay visible if Auto settings also fail.
+- cd06730: Upgrade `@sentry/node` to 11.23.0 so it works with the OpenTelemetry 1.10 API that the server now pins. `@sentry/node` 10.x pulled in OpenTelemetry SDK 2.x packages whose peer range excludes `@opentelemetry/api` 1.10, which could leave Sentry's tracing setup inactive.
+- Updated dependencies [2b30517]
+- Updated dependencies [7d08b4d]
+- Updated dependencies [3694e62]
+- Updated dependencies [cd06730]
+- Updated dependencies [b25f014]
+- Updated dependencies [c3e7ebd]
+- Updated dependencies [2fb301d]
+- Updated dependencies [595b611]
+- Updated dependencies [fcd9c55]
+- Updated dependencies [2602547]
+- Updated dependencies
+- Updated dependencies [cd06730]
+- Updated dependencies [b7efa62]
+- Updated dependencies [d249012]
+- Updated dependencies [7e98477]
+- Updated dependencies [20c5b65]
+- Updated dependencies [8efa1fc]
+- Updated dependencies [d60af65]
+- Updated dependencies [26aaa41]
+  - @truefoundry/trueforge-core@0.191.0-rc.1
+  - @truefoundry/trueforge-sdk@0.191.0-rc.1
+
 ## 0.190.0
 
 ### Patch Changes
