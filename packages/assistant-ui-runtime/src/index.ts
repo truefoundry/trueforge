@@ -244,6 +244,7 @@ export type {
   SelectRegistrySkillRequest,
   SendTurnEventsRequest,
   Session,
+  SessionAttachment,
   SessionEventItem,
   SessionLastTurnDetails,
   SessionLastTurnState,

@@ -20,8 +20,8 @@ import { ListSessionGrantsResponseSchema, UpdateSessionGrantsRequestSchema } fro
 import {
   CancelSessionRequestSchema,
   CancelSessionResponseSchema,
-  GetAttachmentUrlsRequestQuerySchema,
-  GetAttachmentUrlsResponseSchema,
+  GetAttachmentsRequestQuerySchema,
+  GetAttachmentsResponseSchema,
   ObjectKeySegmentSchema,
 } from '../schemas/turn';
 import { TOKEN_PAGINATION } from './fernExtensions';
@@ -329,23 +329,22 @@ export const listSessionArtifactsRoute = createRoute({
   },
 });
 
-export const getAttachmentUrlsRoute = createRoute({
+export const listAttachmentsRoute = createRoute({
   method: 'get',
   path: '/{session_id}/attachments',
   tags: [OpenApiTag.AGENT_SESSIONS],
-  summary: 'Get attachment download URLs',
-  description:
-    'Get short-lived download URLs for attachments in a readable session. Ids are not checked for existence; the URL of a missing attachment returns 404.',
+  summary: 'List session attachments',
+  description: 'Get short-lived download URLs for attachments in a session.',
   'x-fern-sdk-group-name': ['sessions'],
-  'x-fern-sdk-method-name': 'get_attachment_urls',
+  'x-fern-sdk-method-name': 'list_attachments',
   request: {
     params: SessionIdParamsSchema.extend({ session_id: ObjectKeySegmentSchema.describe('Session identifier.') }),
-    query: GetAttachmentUrlsRequestQuerySchema,
+    query: GetAttachmentsRequestQuerySchema,
   },
   responses: {
     200: {
-      content: { 'application/json': { schema: GetAttachmentUrlsResponseSchema } },
-      description: 'Download URLs keyed by attachment id.',
+      content: { 'application/json': { schema: GetAttachmentsResponseSchema } },
+      description: 'Requested attachments with download URLs.',
     },
     400: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
@@ -357,7 +356,7 @@ export const getAttachmentUrlsRoute = createRoute({
     },
     404: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Session not found, or no object store is configured.',
+      description: 'Session or attachment not found.',
     },
   },
 });

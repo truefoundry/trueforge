@@ -647,11 +647,11 @@ describe("SessionsClient", () => {
         }).rejects.toThrow(TrueForgeTypes.NotFoundError);
     });
 
-    test("get_attachment_urls (1)", async () => {
+    test("list_attachments (1)", async () => {
         const server = mockServerPool.createServer();
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
 
-        const rawResponseBody = { data: { key: "value" } };
+        const rawResponseBody = { data: [{ id: "id", s3_url: "s3_url" }] };
 
         server
             .mockEndpoint()
@@ -661,17 +661,20 @@ describe("SessionsClient", () => {
             .jsonBody(rawResponseBody)
             .build();
 
-        const response = await client.sessions.getAttachmentUrls("session_id", {
+        const response = await client.sessions.listAttachments("session_id", {
             attachmentIds: "attachment_ids",
         });
         expect(response).toEqual({
-            data: {
-                key: "value",
-            },
+            data: [
+                {
+                    id: "id",
+                    s3Url: "s3_url",
+                },
+            ],
         });
     });
 
-    test("get_attachment_urls (2)", async () => {
+    test("list_attachments (2)", async () => {
         const server = mockServerPool.createServer();
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
 
@@ -686,13 +689,13 @@ describe("SessionsClient", () => {
             .build();
 
         await expect(async () => {
-            return await client.sessions.getAttachmentUrls("session_id", {
+            return await client.sessions.listAttachments("session_id", {
                 attachmentIds: "attachment_ids",
             });
         }).rejects.toThrow(TrueForgeTypes.BadRequestError);
     });
 
-    test("get_attachment_urls (3)", async () => {
+    test("list_attachments (3)", async () => {
         const server = mockServerPool.createServer();
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
 
@@ -707,13 +710,13 @@ describe("SessionsClient", () => {
             .build();
 
         await expect(async () => {
-            return await client.sessions.getAttachmentUrls("session_id", {
+            return await client.sessions.listAttachments("session_id", {
                 attachmentIds: "attachment_ids",
             });
         }).rejects.toThrow(TrueForgeTypes.ForbiddenError);
     });
 
-    test("get_attachment_urls (4)", async () => {
+    test("list_attachments (4)", async () => {
         const server = mockServerPool.createServer();
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
 
@@ -728,7 +731,7 @@ describe("SessionsClient", () => {
             .build();
 
         await expect(async () => {
-            return await client.sessions.getAttachmentUrls("session_id", {
+            return await client.sessions.listAttachments("session_id", {
                 attachmentIds: "attachment_ids",
             });
         }).rejects.toThrow(TrueForgeTypes.NotFoundError);

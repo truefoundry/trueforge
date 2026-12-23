@@ -120,7 +120,7 @@ if typing.TYPE_CHECKING:
     from .get_agent_code_snippets_response import GetAgentCodeSnippetsResponse
     from .get_agent_response import GetAgentResponse
     from .get_artifact_response import GetArtifactResponse
-    from .get_attachment_urls_response import GetAttachmentUrlsResponse
+    from .get_attachments_response import GetAttachmentsResponse
     from .get_available_mcp_server_response import GetAvailableMcpServerResponse
     from .get_capabilities_response import GetCapabilitiesResponse
     from .get_channel_response import GetChannelResponse
@@ -277,6 +277,7 @@ if typing.TYPE_CHECKING:
     from .session_agent_name_ref import SessionAgentNameRef
     from .session_agent_reference import SessionAgentReference
     from .session_agent_spec_body import SessionAgentSpecBody
+    from .session_attachment import SessionAttachment
     from .session_event import SessionEvent
     from .session_event_item import SessionEventItem
     from .session_grant import SessionGrant
@@ -497,7 +498,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "GetAgentCodeSnippetsResponse": ".get_agent_code_snippets_response",
     "GetAgentResponse": ".get_agent_response",
     "GetArtifactResponse": ".get_artifact_response",
-    "GetAttachmentUrlsResponse": ".get_attachment_urls_response",
+    "GetAttachmentsResponse": ".get_attachments_response",
     "GetAvailableMcpServerResponse": ".get_available_mcp_server_response",
     "GetCapabilitiesResponse": ".get_capabilities_response",
     "GetChannelResponse": ".get_channel_response",
@@ -654,6 +655,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "SessionAgentNameRef": ".session_agent_name_ref",
     "SessionAgentReference": ".session_agent_reference",
     "SessionAgentSpecBody": ".session_agent_spec_body",
+    "SessionAttachment": ".session_attachment",
     "SessionEvent": ".session_event",
     "SessionEventItem": ".session_event_item",
     "SessionGrant": ".session_grant",
@@ -898,7 +900,7 @@ __all__ = [
     "GetAgentCodeSnippetsResponse",
     "GetAgentResponse",
     "GetArtifactResponse",
-    "GetAttachmentUrlsResponse",
+    "GetAttachmentsResponse",
     "GetAvailableMcpServerResponse",
     "GetCapabilitiesResponse",
     "GetChannelResponse",
@@ -1055,6 +1057,7 @@ __all__ = [
     "SessionAgentNameRef",
     "SessionAgentReference",
     "SessionAgentSpecBody",
+    "SessionAttachment",
     "SessionEvent",
     "SessionEventItem",
     "SessionGrant",

@@ -4,7 +4,7 @@ import { useAuiState } from '@assistant-ui/react';
 import { useEffect, useLayoutEffect, useState } from 'react';
 
 import { useOptionalServer } from '../server/ServerContext.js';
-import type { AgentUIServer } from '../server/types.js';
+import type { AgentUIServer, SessionAttachment } from '../server/types.js';
 
 export function isImageAttachment(type: string, contentType?: string): boolean {
   return type === 'image' || (contentType?.startsWith('image/') ?? false);
@@ -28,7 +28,7 @@ function useFileObjectUrl(file: File | undefined): string | undefined {
 }
 
 let openBatch:
-  { server: AgentUIServer; sessionId: string; ids: Set<string>; urls: Promise<Record<string, string>> } | undefined;
+  { server: AgentUIServer; sessionId: string; ids: Set<string>; attachments: Promise<SessionAttachment[]> } | undefined;
 
 /** When several images mount together, their effects all run before the microtask, so they share one request. */
 async function loadAttachmentUrl({
@@ -42,14 +42,14 @@ async function loadAttachmentUrl({
 }): Promise<string | undefined> {
   if (openBatch?.server !== server || openBatch.sessionId !== sessionId) {
     const ids = new Set<string>();
-    const urls = Promise.resolve().then(() => {
+    const attachments = Promise.resolve().then(() => {
       openBatch = undefined;
-      return server.getAttachmentUrls?.({ sessionId, attachmentIds: [...ids] }) ?? {};
+      return server.listAttachments?.({ sessionId, attachmentIds: [...ids] }) ?? [];
     });
-    openBatch = { server, sessionId, ids, urls };
+    openBatch = { server, sessionId, ids, attachments };
   }
   openBatch.ids.add(attachmentId);
-  return (await openBatch.urls)[attachmentId];
+  return (await openBatch.attachments).find(attachment => attachment.id === attachmentId)?.s3Url;
 }
 
 function useStoredAttachmentUrl({

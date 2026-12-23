@@ -8,7 +8,7 @@ export { CreateTurnRequestSchema, TurnSchema } from '@truefoundry/trueforge-core
 export type { Turn } from '@truefoundry/trueforge-core/agent-session';
 
 // Keeps the request URL under common 8 KB proxy limits.
-const GET_ATTACHMENT_URLS_MAX_IDS = 50;
+const LIST_ATTACHMENTS_MAX_IDS = 50;
 
 export const ObjectKeySegmentSchema = z.string().min(1).refine(isSafeObjectKeySegment, 'Invalid identifier.');
 
@@ -107,24 +107,30 @@ export const ListTurnEventsResponseSchema = z
   })
   .openapi('ListTurnEventsResponse');
 
-export const GetAttachmentUrlsRequestQuerySchema = z
+export const GetAttachmentsRequestQuerySchema = z
   .object({
     attachment_ids: z
       .string()
       .openapi({
         type: 'string',
-        description: `Comma-separated attachment ids, up to ${String(GET_ATTACHMENT_URLS_MAX_IDS)}.`,
+        description: `Comma-separated attachment ids, up to ${String(LIST_ATTACHMENTS_MAX_IDS)}.`,
       })
       .transform(value => parseCommaSeparatedQuery(value))
-      .pipe(z.array(ObjectKeySegmentSchema).min(1).max(GET_ATTACHMENT_URLS_MAX_IDS)),
+      .pipe(z.array(ObjectKeySegmentSchema).min(1).max(LIST_ATTACHMENTS_MAX_IDS)),
   })
-  .openapi('GetAttachmentUrlsRequestQuery');
+  .openapi('GetAttachmentsRequestQuery');
 
-export const GetAttachmentUrlsResponseSchema = z
+export const SessionAttachmentSchema = z
   .object({
-    data: z.record(z.string(), z.string()).describe('Short-lived download URLs keyed by attachment id.'),
+    id: z.string().describe('Attachment identifier.'),
+    s3_url: z.string().describe('Short-lived download URL.'),
   })
-  .openapi('GetAttachmentUrlsResponse');
+  .strict()
+  .openapi('SessionAttachment');
+
+export const GetAttachmentsResponseSchema = z
+  .object({ data: z.array(SessionAttachmentSchema) })
+  .openapi('GetAttachmentsResponse');
 
 export const DownloadSandboxFileRequestQuerySchema = z
   .object({

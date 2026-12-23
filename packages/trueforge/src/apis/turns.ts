@@ -82,7 +82,7 @@ import {
   resolveTurnArtifactsProvider,
   type ArtifactResolvedUserMessage,
 } from '../artifacts/turnArtifacts';
-import { attachmentObjectKey, sanitizeFilename } from '../attachments/attachmentPath';
+import { attachmentObjectKey } from '../attachments/attachmentPath';
 import { decodeFileDataUri } from '../attachments/dataUri';
 import { ATTACHMENT_TRANSFER_CONCURRENCY, SessionAttachmentResolver } from '../attachments/SessionAttachmentResolver';
 import { applyAssumeUserToContext, ASSUME_USER_HEADER } from '../auth/assumeUser';
@@ -155,10 +155,6 @@ const MAX_OWNERSHIP_ATTEMPTS = 3;
 const ATTACHMENT_NAME_METADATA_KEY = 'name_b64';
 // This is the threshold size to decide whether to store attachments in the object store or keep them inline in DB
 const DEFAULT_ATTACHMENT_INLINE_MAX_BYTES = 100 * 1024;
-
-function newAttachmentId(filename: string): string {
-  return `${newId()}_${sanitizeFilename(filename)}`;
-}
 
 function storedFileFromMetadata(input: {
   attachment_id: string;
@@ -286,7 +282,7 @@ export async function prepareStoredAttachments(input: {
   const shouldStoreFiles = objectStore !== undefined && totalFileBytes > input.inline_max_bytes;
   const storedFiles = new Map<FileContentPart, StoredFileContentPart>();
   if (objectStore !== undefined && shouldStoreFiles) {
-    const uploads = files.map(file => ({ ...file, attachment_id: newAttachmentId(file.part.name) }));
+    const uploads = files.map(file => ({ ...file, attachment_id: newId() }));
     await uploadStoredFiles({
       objectStore,
       tenant_id: input.tenant_id,

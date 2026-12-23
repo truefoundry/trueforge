@@ -3046,7 +3046,7 @@ await client.sessions.listArtifacts("session_id");
 </dl>
 </details>
 
-<details><summary><code>client.sessions.<a href="/src/api/resources/sessions/client/Client.ts">getAttachmentUrls</a>(session_id, { ...params }) -> TrueForge.GetAttachmentUrlsResponse</code></summary>
+<details><summary><code>client.sessions.<a href="/src/api/resources/sessions/client/Client.ts">listAttachments</a>(session_id, { ...params }) -> TrueForge.GetAttachmentsResponse</code></summary>
 <dl>
 <dd>
 
@@ -3058,7 +3058,7 @@ await client.sessions.listArtifacts("session_id");
 <dl>
 <dd>
 
-Get short-lived download URLs for attachments in a readable session. Ids are not checked for existence; the URL of a missing attachment returns 404.
+List the requested attachments of a readable session with short-lived download URLs, in the requested order. Ids are not checked for existence; the URL of a missing attachment returns 404.
 </dd>
 </dl>
 </dd>
@@ -3073,7 +3073,7 @@ Get short-lived download URLs for attachments in a readable session. Ids are not
 <dd>
 
 ```typescript
-await client.sessions.getAttachmentUrls("session_id", {
+await client.sessions.listAttachments("session_id", {
     attachmentIds: "attachment_ids"
 });
 
@@ -3099,7 +3099,7 @@ await client.sessions.getAttachmentUrls("session_id", {
 <dl>
 <dd>
 
-**request:** `TrueForge.GetAttachmentUrlsSessionsRequest` 
+**request:** `TrueForge.ListAttachmentsSessionsRequest` 
     
 </dd>
 </dl>

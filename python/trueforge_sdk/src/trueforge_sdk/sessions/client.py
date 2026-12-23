@@ -10,7 +10,7 @@ from ..core.stream import AsyncStream, Stream, StreamEvent
 from ..types.cancel_session_response import CancelSessionResponse
 from ..types.create_session_agent import CreateSessionAgent
 from ..types.create_turn_event_response import CreateTurnEventResponse
-from ..types.get_attachment_urls_response import GetAttachmentUrlsResponse
+from ..types.get_attachments_response import GetAttachmentsResponse
 from ..types.get_session_response import GetSessionResponse
 from ..types.get_turn_response import GetTurnResponse
 from ..types.list_session_artifacts_response import ListSessionArtifactsResponse
@@ -329,11 +329,11 @@ class SessionsClient:
         _response = self._raw_client.list_artifacts(session_id=session_id, request_options=request_options)
         return _response.data
 
-    def get_attachment_urls(
+    def list_attachments(
         self, *, session_id: str, attachment_ids: str, request_options: typing.Optional[RequestOptions] = None
-    ) -> GetAttachmentUrlsResponse:
+    ) -> GetAttachmentsResponse:
         """
-        Get short-lived download URLs for attachments in a readable session. Ids are not checked for existence; the URL of a missing attachment returns 404.
+        List the requested attachments of a readable session with short-lived download URLs, in the requested order. Ids are not checked for existence; the URL of a missing attachment returns 404.
 
         Parameters
         ----------
@@ -348,8 +348,8 @@ class SessionsClient:
 
         Returns
         -------
-        GetAttachmentUrlsResponse
-            Download URLs keyed by attachment id.
+        GetAttachmentsResponse
+            Requested attachments with download URLs.
 
         Examples
         --------
@@ -359,12 +359,12 @@ class SessionsClient:
             token="YOUR_TOKEN",
             base_url="https://yourhost.com/path/to/api",
         )
-        client.sessions.get_attachment_urls(
+        client.sessions.list_attachments(
             session_id="session_id",
             attachment_ids="attachment_ids",
         )
         """
-        _response = self._raw_client.get_attachment_urls(
+        _response = self._raw_client.list_attachments(
             session_id=session_id, attachment_ids=attachment_ids, request_options=request_options
         )
         return _response.data
@@ -1340,11 +1340,11 @@ class AsyncSessionsClient:
         _response = await self._raw_client.list_artifacts(session_id=session_id, request_options=request_options)
         return _response.data
 
-    async def get_attachment_urls(
+    async def list_attachments(
         self, *, session_id: str, attachment_ids: str, request_options: typing.Optional[RequestOptions] = None
-    ) -> GetAttachmentUrlsResponse:
+    ) -> GetAttachmentsResponse:
         """
-        Get short-lived download URLs for attachments in a readable session. Ids are not checked for existence; the URL of a missing attachment returns 404.
+        List the requested attachments of a readable session with short-lived download URLs, in the requested order. Ids are not checked for existence; the URL of a missing attachment returns 404.
 
         Parameters
         ----------
@@ -1359,8 +1359,8 @@ class AsyncSessionsClient:
 
         Returns
         -------
-        GetAttachmentUrlsResponse
-            Download URLs keyed by attachment id.
+        GetAttachmentsResponse
+            Requested attachments with download URLs.
 
         Examples
         --------
@@ -1375,7 +1375,7 @@ class AsyncSessionsClient:
 
 
         async def main() -> None:
-            await client.sessions.get_attachment_urls(
+            await client.sessions.list_attachments(
                 session_id="session_id",
                 attachment_ids="attachment_ids",
             )
@@ -1383,7 +1383,7 @@ class AsyncSessionsClient:
 
         asyncio.run(main())
         """
-        _response = await self._raw_client.get_attachment_urls(
+        _response = await self._raw_client.list_attachments(
             session_id=session_id, attachment_ids=attachment_ids, request_options=request_options
         )
         return _response.data

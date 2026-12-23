@@ -21,6 +21,7 @@ import type {
   ListResult,
   Model,
   Session,
+  SessionAttachment,
   Turn,
   TurnInboundEventItem,
   TurnInputItem,
@@ -198,22 +199,22 @@ function toHarnessInboundEvents(events: TurnInboundEventItem[]): TrueForgeApi.Tu
 }
 
 /** When a thread shows more images than the API accepts per call, the ids are sent in groups of this size. */
-const ATTACHMENT_URLS_MAX_IDS = 50;
+const LIST_ATTACHMENTS_MAX_IDS = 50;
 
 export function createHarnessChatServer(
   options: CreateHarnessChatServerOptions = {},
 ): AgentChatServer<HarnessAgentSpec, HarnessUiSession, HarnessCreateSessionRequest> {
   const client = options.client ?? createTrueForgeClient(options);
   return {
-    async getAttachmentUrls({ sessionId, attachmentIds }) {
-      const urls: Record<string, string> = {};
-      for (let start = 0; start < attachmentIds.length; start += ATTACHMENT_URLS_MAX_IDS) {
-        const response = await client.sessions.getAttachmentUrls(sessionId, {
-          attachmentIds: attachmentIds.slice(start, start + ATTACHMENT_URLS_MAX_IDS).join(','),
+    async listAttachments({ sessionId, attachmentIds }) {
+      const attachments: SessionAttachment[] = [];
+      for (let start = 0; start < attachmentIds.length; start += LIST_ATTACHMENTS_MAX_IDS) {
+        const response = await client.sessions.listAttachments(sessionId, {
+          attachmentIds: attachmentIds.slice(start, start + LIST_ATTACHMENTS_MAX_IDS).join(','),
         });
-        Object.assign(urls, response.data);
+        attachments.push(...response.data);
       }
-      return urls;
+      return attachments;
     },
 
     // The sandbox is resolved server-side from the turn, so `sandboxId` is accepted for parity

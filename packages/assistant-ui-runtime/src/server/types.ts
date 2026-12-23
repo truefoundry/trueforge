@@ -361,6 +361,12 @@ export interface StoredFileReferenceContent {
   type: 'file';
   attachmentId: string;
 }
+/** Where to download a stored file; `id` is the `attachmentId` of its `StoredFileContent`. */
+export interface SessionAttachment {
+  id: string;
+  /** Short-lived download URL. */
+  s3Url: string;
+}
 
 export type UserMessageContent =
   string | (TextContent | FileContent | StoredFileContent | StoredFileReferenceContent | ArtifactContent)[];
@@ -564,8 +570,8 @@ export interface AgentChatServer<
     order?: ListSessionsOrder;
   }): Promise<ListResult<TTurn>>;
   getTurn(req: { sessionId: string; turnId: string }): Promise<TTurn>;
-  /** Short-lived download URLs keyed by attachment id. */
-  getAttachmentUrls?(req: { sessionId: string; attachmentIds: string[] }): Promise<Record<string, string>>;
+  /** Download URLs for the requested stored files. When omitted, stored images show as file chips. */
+  listAttachments?(req: { sessionId: string; attachmentIds: string[] }): Promise<SessionAttachment[]>;
   listEvents(req: {
     sessionId: string;
     pageToken?: string;

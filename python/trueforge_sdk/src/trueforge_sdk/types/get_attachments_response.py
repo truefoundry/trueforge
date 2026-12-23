@@ -5,13 +5,11 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
+from .session_attachment import SessionAttachment
 
 
-class GetAttachmentUrlsResponse(UncheckedBaseModel):
-    data: typing.Dict[str, str] = pydantic.Field()
-    """
-    Short-lived download URLs keyed by attachment id.
-    """
+class GetAttachmentsResponse(UncheckedBaseModel):
+    data: typing.List[SessionAttachment]
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow")  # type: ignore # Pydantic v2

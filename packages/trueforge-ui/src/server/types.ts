@@ -145,6 +145,7 @@ export type {
   SessionAccessServer,
   SessionAccessSubject,
   SessionAccessSubjectType,
+  SessionAttachment,
   SessionEventItem,
   SessionLastTurnDetails,
   SessionLastTurnState,

@@ -389,8 +389,8 @@ describe('attachment containers', () => {
       }
     }
     vi.stubGlobal('Image', FakeImage);
-    const getAttachmentUrls = vi.fn(async ({ attachmentIds }: { attachmentIds: string[] }) =>
-      Object.fromEntries(attachmentIds.map(id => [id, `https://s3.test/${id}`])),
+    const listAttachments = vi.fn(async ({ attachmentIds }: { attachmentIds: string[] }) =>
+      attachmentIds.map(id => ({ id, s3Url: `https://s3.test/${id}` })),
     );
     const stored = (attachmentId: string, type: 'image' | 'file') => ({
       id: attachmentId,
@@ -404,7 +404,7 @@ describe('attachment containers', () => {
     });
 
     render(
-      <ServerProvider server={createMockAgentUIServer({ getAttachmentUrls })}>
+      <ServerProvider server={createMockAgentUIServer({ listAttachments })}>
         <RuntimeHarness
           messages={[
             { role: 'user', content: 'one', attachments: [stored('a.png', 'image'), stored('report.pdf', 'file')] },
@@ -419,7 +419,7 @@ describe('attachment containers', () => {
     expect(await screen.findByRole('img', { name: 'a.png' })).toHaveAttribute('src', 'https://s3.test/a.png');
     expect(await screen.findByRole('img', { name: 'b.png' })).toHaveAttribute('src', 'https://s3.test/b.png');
     expect(screen.getByText('missing.png')).toBeInTheDocument();
-    expect(getAttachmentUrls.mock.calls).toEqual([
+    expect(listAttachments.mock.calls).toEqual([
       [{ sessionId: 's1', attachmentIds: ['a.png', 'b.png', 'missing.png'] }],
     ]);
     vi.unstubAllGlobals();

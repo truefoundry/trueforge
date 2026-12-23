@@ -53,9 +53,9 @@ import {
   cancelSessionRoute,
   createSessionRoute,
   deleteSessionRoute,
-  getAttachmentUrlsRoute,
   getOrCreateSessionByExternalIdRoute,
   getSessionRoute,
+  listAttachmentsRoute,
   listSessionArtifactsRoute,
   listSessionEventsRoute,
   listSessionGrantsRoute,
@@ -808,7 +808,7 @@ export function createSessionsRouter<TTransaction>(deps: SessionsRouterDeps<TTra
     return c.json({ data: artifacts.map(toWireArtifact) }, 200);
   };
 
-  const getAttachmentUrlsHandler: RouteHandler<typeof getAttachmentUrlsRoute> = async c => {
+  const listAttachmentsHandler: RouteHandler<typeof listAttachmentsRoute> = async c => {
     const { session_id: sessionId } = c.req.valid('param');
     const { attachment_ids: attachmentIds } = c.req.valid('query');
     const requestContext = deps.resolveRequestContext(c);
@@ -841,10 +841,10 @@ export function createSessionsRouter<TTransaction>(deps: SessionsRouterDeps<TTra
       tenant_id: requestContext.tenant_id,
       session_id: sessionId,
     });
-    const entries = await Promise.all(
-      attachmentIds.map(async id => [id, await resolver.getDownloadUrl({ attachment_id: id })] as const),
+    const data = await Promise.all(
+      attachmentIds.map(async id => ({ id, s3_url: await resolver.getDownloadUrl({ attachment_id: id }) })),
     );
-    return c.json({ data: Object.fromEntries(entries) }, 200);
+    return c.json({ data }, 200);
   };
 
   const listSessionGrantsHandler: RouteHandler<typeof listSessionGrantsRoute> = async c => {
@@ -912,7 +912,7 @@ export function createSessionsRouter<TTransaction>(deps: SessionsRouterDeps<TTra
   router.openapi(cancelSessionRoute, cancelSessionHandler);
   router.openapi(listSessionEventsRoute, listSessionEventsHandler);
   router.openapi(listSessionArtifactsRoute, listSessionArtifactsHandler);
-  router.openapi(getAttachmentUrlsRoute, getAttachmentUrlsHandler);
+  router.openapi(listAttachmentsRoute, listAttachmentsHandler);
   router.openapi(listSessionGrantsRoute, listSessionGrantsHandler);
   router.openapi(updateSessionGrantsRoute, updateSessionGrantsHandler);
   deps.requestReplyRouter.registerRoute(SESSIONS_CANCEL_PATH, cancelSessionTurnPeerHandler(deps.activeTurns));

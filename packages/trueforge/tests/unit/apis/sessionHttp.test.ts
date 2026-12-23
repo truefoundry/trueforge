@@ -248,22 +248,22 @@ describe('sessions HTTP agent binding', () => {
     ).resolves.toBeUndefined();
   });
 
-  it('maps attachment ids of any file type to presigned URLs', async () => {
+  it('lists the requested attachments with presigned URLs in the requested order', async () => {
     const created = await app.request('/', jsonInit('POST', { agent: { spec: inlineSpec } }));
     const { data: session } = GetSessionResponseSchema.parse(await created.json());
 
     const path = `/${session.id}/attachments?attachment_ids=`;
     const key = { tenant_id: 'default', session_id: session.id };
 
-    const response = await app.request(`${path}photo.png,report.pdf`);
+    const response = await app.request(`${path}att-2,att-1`);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
-      data: {
-        'photo.png': attachmentObjectKey({ ...key, attachment_id: 'photo.png' }),
-        'report.pdf': attachmentObjectKey({ ...key, attachment_id: 'report.pdf' }),
-      },
+      data: [
+        { id: 'att-2', s3_url: attachmentObjectKey({ ...key, attachment_id: 'att-2' }) },
+        { id: 'att-1', s3_url: attachmentObjectKey({ ...key, attachment_id: 'att-1' }) },
+      ],
     });
-    for (const ids of ['photo.png,bad%5Cid', '', Array(51).fill('att').join(',')]) {
+    for (const ids of ['att-1,bad%5Cid', '', Array(51).fill('att').join(',')]) {
       expect((await app.request(`${path}${ids}`)).status).toBe(400);
     }
   });

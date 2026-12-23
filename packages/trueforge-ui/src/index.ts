@@ -496,6 +496,7 @@ export type {
   SearchAgentsParams,
   SelectRegistrySkillRequest,
   Session,
+  SessionAttachment,
   SessionEventItem,
   SessionListEntry,
   SessionListMetrics,

@@ -3605,7 +3605,7 @@ client.sessions.list_artifacts(
 </dl>
 </details>
 
-<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L332-L370">get_attachment_urls</a>(...) -> GetAttachmentUrlsResponse</code></summary>
+<details><summary><code>client.sessions.<a href="src/trueforge_sdk/sessions/client.py#L332-L370">list_attachments</a>(...) -> GetAttachmentsResponse</code></summary>
 <dl>
 <dd>
 
@@ -3617,7 +3617,7 @@ client.sessions.list_artifacts(
 <dl>
 <dd>
 
-Get short-lived download URLs for attachments in a readable session. Ids are not checked for existence; the URL of a missing attachment returns 404.
+List the requested attachments of a readable session with short-lived download URLs, in the requested order. Ids are not checked for existence; the URL of a missing attachment returns 404.
 </dd>
 </dl>
 </dd>
@@ -3639,7 +3639,7 @@ client = TrueForge(
     base_url="https://yourhost.com/path/to/api",
 )
 
-client.sessions.get_attachment_urls(
+client.sessions.list_attachments(
     session_id="session_id",
     attachment_ids="attachment_ids",
 )

@@ -691,10 +691,10 @@ export class SessionsClient {
     }
 
     /**
-     * Get short-lived download URLs for attachments in a readable session. Ids are not checked for existence; the URL of a missing attachment returns 404.
+     * List the requested attachments of a readable session with short-lived download URLs, in the requested order. Ids are not checked for existence; the URL of a missing attachment returns 404.
      *
      * @param {string} session_id - Session identifier.
-     * @param {TrueForge.GetAttachmentUrlsSessionsRequest} request
+     * @param {TrueForge.ListAttachmentsSessionsRequest} request
      * @param {SessionsClient.RequestOptions} requestOptions - Request-specific configuration.
      *
      * @throws {@link TrueForge.BadRequestError}
@@ -704,23 +704,23 @@ export class SessionsClient {
      * @throws {@link errors.TrueForgeTimeoutError}
      *
      * @example
-     *     await client.sessions.getAttachmentUrls("session_id", {
+     *     await client.sessions.listAttachments("session_id", {
      *         attachmentIds: "attachment_ids"
      *     })
      */
-    public getAttachmentUrls(
+    public listAttachments(
         session_id: string,
-        request: TrueForge.GetAttachmentUrlsSessionsRequest,
+        request: TrueForge.ListAttachmentsSessionsRequest,
         requestOptions?: SessionsClient.RequestOptions,
-    ): core.HttpResponsePromise<TrueForge.GetAttachmentUrlsResponse> {
-        return core.HttpResponsePromise.fromPromise(this.__getAttachmentUrls(session_id, request, requestOptions));
+    ): core.HttpResponsePromise<TrueForge.GetAttachmentsResponse> {
+        return core.HttpResponsePromise.fromPromise(this.__listAttachments(session_id, request, requestOptions));
     }
 
-    private async __getAttachmentUrls(
+    private async __listAttachments(
         session_id: string,
-        request: TrueForge.GetAttachmentUrlsSessionsRequest,
+        request: TrueForge.ListAttachmentsSessionsRequest,
         requestOptions?: SessionsClient.RequestOptions,
-    ): Promise<core.WithRawResponse<TrueForge.GetAttachmentUrlsResponse>> {
+    ): Promise<core.WithRawResponse<TrueForge.GetAttachmentsResponse>> {
         const { attachmentIds } = request;
         const _queryParams: Record<string, unknown> = {
             attachment_ids: attachmentIds,
@@ -752,7 +752,7 @@ export class SessionsClient {
         });
         if (_response.ok) {
             return {
-                data: serializers.GetAttachmentUrlsResponse.parseOrThrow(_response.body, {
+                data: serializers.GetAttachmentsResponse.parseOrThrow(_response.body, {
                     unrecognizedObjectKeys: "passthrough",
                     allowUnrecognizedUnionMembers: true,
                     allowUnrecognizedEnumValues: true,

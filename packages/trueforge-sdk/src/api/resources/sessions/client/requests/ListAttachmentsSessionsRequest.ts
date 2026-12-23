@@ -6,7 +6,7 @@
  *         attachmentIds: "attachment_ids"
  *     }
  */
-export interface GetAttachmentUrlsSessionsRequest {
+export interface ListAttachmentsSessionsRequest {
     /** Comma-separated attachment ids, up to 50. */
     attachmentIds: string;
 }

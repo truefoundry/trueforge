@@ -132,7 +132,7 @@ describe('turns', () => {
       expect(result?.[0]?.content).toEqual([
         expect.objectContaining({
           type: 'file',
-          attachment_id: expect.stringMatching(/^[0-9a-hjkmnp-tv-z]{26}_reports_Q4_final___\.bin$/),
+          attachment_id: expect.stringMatching(/^[0-9a-hjkmnp-tv-z]{26}$/),
           name: smallFilename,
           mime_type: 'application/octet-stream',
           size_bytes: 1,
@@ -149,9 +149,7 @@ describe('turns', () => {
       expect(presignPut).toHaveBeenNthCalledWith(
         1,
         expect.objectContaining({
-          relative_path: expect.stringMatching(
-            /^attachments\/tenant-1\/session-1\/[0-9a-hjkmnp-tv-z]{26}_reports_Q4_final___\.bin$/,
-          ),
+          relative_path: expect.stringMatching(/^attachments\/tenant-1\/session-1\/[0-9a-hjkmnp-tv-z]{26}$/),
           size_bytes: 1,
           sha256_b64: createHash('sha256').update(Buffer.alloc(1, 1)).digest('base64'),
           file_content: expect.any(Uint8Array),

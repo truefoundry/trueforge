@@ -1,12 +1,5 @@
-const MAX_FILENAME_LENGTH = 30;
-
 export function isSafeObjectKeySegment(value: string): boolean {
   return value !== '' && value !== '.' && value !== '..' && !value.includes('/') && !value.includes('\\');
-}
-
-/** Makes an untrusted filename safe for an object key by basically replacing all non-alphanumeric characters with underscores. Keeps the end of long names so the extension survives. */
-export function sanitizeFilename(filename: string): string {
-  return filename.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-MAX_FILENAME_LENGTH);
 }
 
 function assertSafeKeySegment({ name, value }: { name: string; value: string }): void {

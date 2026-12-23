@@ -2449,14 +2449,13 @@
         ],
         "type": "object"
       },
-      "GetAttachmentUrlsResponse": {
+      "GetAttachmentsResponse": {
         "properties": {
           "data": {
-            "additionalProperties": {
-              "type": "string"
+            "items": {
+              "$ref": "#/components/schemas/SessionAttachment"
             },
-            "description": "Short-lived download URLs keyed by attachment id.",
-            "type": "object"
+            "type": "array"
           }
         },
         "required": [
@@ -5731,6 +5730,24 @@
         },
         "required": [
           "spec"
+        ],
+        "type": "object"
+      },
+      "SessionAttachment": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Attachment identifier.",
+            "type": "string"
+          },
+          "s3_url": {
+            "description": "Short-lived download URL.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "s3_url"
         ],
         "type": "object"
       },
@@ -13058,7 +13075,7 @@
     },
     "/api/v1/sessions/{session_id}/attachments": {
       "get": {
-        "description": "Get short-lived download URLs for attachments in a readable session. Ids are not checked for existence; the URL of a missing attachment returns 404.",
+        "description": "List the requested attachments of a readable session with short-lived download URLs, in the requested order. Ids are not checked for existence; the URL of a missing attachment returns 404.",
         "parameters": [
           {
             "description": "Session identifier.",
@@ -13087,11 +13104,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GetAttachmentUrlsResponse"
+                  "$ref": "#/components/schemas/GetAttachmentsResponse"
                 }
               }
             },
-            "description": "Download URLs keyed by attachment id."
+            "description": "Requested attachments with download URLs."
           },
           "400": {
             "content": {
@@ -13124,14 +13141,14 @@
             "description": "Session not found, or no object store is configured."
           }
         },
-        "summary": "Get attachment download URLs",
+        "summary": "List session attachments",
         "tags": [
           "Agent Sessions"
         ],
         "x-fern-sdk-group-name": [
           "sessions"
         ],
-        "x-fern-sdk-method-name": "get_attachment_urls"
+        "x-fern-sdk-method-name": "list_attachments"
       }
     },
     "/api/v1/sessions/{session_id}/cancel": {

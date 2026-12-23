@@ -33,7 +33,7 @@ from ..errors.unprocessable_entity_error import UnprocessableEntityError
 from ..types.cancel_session_response import CancelSessionResponse
 from ..types.create_session_agent import CreateSessionAgent
 from ..types.create_turn_event_response import CreateTurnEventResponse
-from ..types.get_attachment_urls_response import GetAttachmentUrlsResponse
+from ..types.get_attachments_response import GetAttachmentsResponse
 from ..types.get_session_response import GetSessionResponse
 from ..types.get_turn_response import GetTurnResponse
 from ..types.list_session_artifacts_response import ListSessionArtifactsResponse
@@ -568,11 +568,11 @@ class RawSessionsClient:
             )
         raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response_json)
 
-    def get_attachment_urls(
+    def list_attachments(
         self, *, session_id: str, attachment_ids: str, request_options: typing.Optional[RequestOptions] = None
-    ) -> HttpResponse[GetAttachmentUrlsResponse]:
+    ) -> HttpResponse[GetAttachmentsResponse]:
         """
-        Get short-lived download URLs for attachments in a readable session. Ids are not checked for existence; the URL of a missing attachment returns 404.
+        List the requested attachments of a readable session with short-lived download URLs, in the requested order. Ids are not checked for existence; the URL of a missing attachment returns 404.
 
         Parameters
         ----------
@@ -587,8 +587,8 @@ class RawSessionsClient:
 
         Returns
         -------
-        HttpResponse[GetAttachmentUrlsResponse]
-            Download URLs keyed by attachment id.
+        HttpResponse[GetAttachmentsResponse]
+            Requested attachments with download URLs.
         """
         _response = self._client_wrapper.httpx_client.request(
             f"api/v1/sessions/{encode_path_param(session_id)}/attachments",
@@ -601,9 +601,9 @@ class RawSessionsClient:
         try:
             if 200 <= _response.status_code < 300:
                 _data = typing.cast(
-                    GetAttachmentUrlsResponse,
+                    GetAttachmentsResponse,
                     construct_type(
-                        type_=GetAttachmentUrlsResponse,  # type: ignore
+                        type_=GetAttachmentsResponse,  # type: ignore
                         object_=_response.json(),
                     ),
                 )
@@ -2574,11 +2574,11 @@ class AsyncRawSessionsClient:
             )
         raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response_json)
 
-    async def get_attachment_urls(
+    async def list_attachments(
         self, *, session_id: str, attachment_ids: str, request_options: typing.Optional[RequestOptions] = None
-    ) -> AsyncHttpResponse[GetAttachmentUrlsResponse]:
+    ) -> AsyncHttpResponse[GetAttachmentsResponse]:
         """
-        Get short-lived download URLs for attachments in a readable session. Ids are not checked for existence; the URL of a missing attachment returns 404.
+        List the requested attachments of a readable session with short-lived download URLs, in the requested order. Ids are not checked for existence; the URL of a missing attachment returns 404.
 
         Parameters
         ----------
@@ -2593,8 +2593,8 @@ class AsyncRawSessionsClient:
 
         Returns
         -------
-        AsyncHttpResponse[GetAttachmentUrlsResponse]
-            Download URLs keyed by attachment id.
+        AsyncHttpResponse[GetAttachmentsResponse]
+            Requested attachments with download URLs.
         """
         _response = await self._client_wrapper.httpx_client.request(
             f"api/v1/sessions/{encode_path_param(session_id)}/attachments",
@@ -2607,9 +2607,9 @@ class AsyncRawSessionsClient:
         try:
             if 200 <= _response.status_code < 300:
                 _data = typing.cast(
-                    GetAttachmentUrlsResponse,
+                    GetAttachmentsResponse,
                     construct_type(
-                        type_=GetAttachmentUrlsResponse,  # type: ignore
+                        type_=GetAttachmentsResponse,  # type: ignore
                         object_=_response.json(),
                     ),
                 )

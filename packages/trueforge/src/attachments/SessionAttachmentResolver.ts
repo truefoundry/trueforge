@@ -4,6 +4,7 @@ import type {
   ObjectStoreObject,
   ObjectStoreObjectMetadata,
 } from '@truefoundry/trueforge-core/core';
+import { Semaphore } from 'async-mutex';
 import { attachmentObjectKey } from './attachmentPath';
 
 type AttachmentReadStore = Pick<IObjectStore, 'headObject' | 'presignGet'>;
@@ -21,8 +22,7 @@ export class SessionAttachmentResolver implements IAttachmentReader {
   readonly #tenantId: string;
   readonly #sessionId: string;
   readonly #objects = new Map<string, Promise<ObjectStoreObject | undefined>>();
-  readonly #loadTails: Promise<void>[] = [];
-  #loadCount = 0;
+  readonly #downloadSlots = new Semaphore(ATTACHMENT_TRANSFER_CONCURRENCY);
   #retainedBytes = 0;
 
   constructor(input: { objectStore: AttachmentReadStore; tenant_id: string; session_id: string }) {
@@ -41,13 +41,7 @@ export class SessionAttachmentResolver implements IAttachmentReader {
       return cached;
     }
 
-    const queue = this.#loadCount % ATTACHMENT_TRANSFER_CONCURRENCY;
-    this.#loadCount += 1;
-    const load = (this.#loadTails[queue] ?? Promise.resolve()).then(() => this.#load(input.attachment_id));
-    this.#loadTails[queue] = load.then(
-      () => undefined,
-      () => undefined,
-    );
+    const load = this.#downloadSlots.runExclusive(() => this.#load(input.attachment_id));
     this.#objects.set(input.attachment_id, load);
     return load;
   }
